@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ANONYMOUS, HTTP, RETURN_URL, SKIP, assertMessageWithContact, checkoutReady, json } from "./bezahlseite.js";
+import { ACCOUNT_PAGE, ANONYMOUS, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertMessageWithContact, atSignIn, checkoutReady, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { accountPage, PENDING, LONG_ENOUGH_FOR_A_REQUEST_MS, PAYMENT_ARRIVED, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, pause, waitUntil, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
+import { accountPage, PENDING, EXPIRED, LONG_ENOUGH_FOR_A_REQUEST_MS, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, pause, waitUntil, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
 const KNOWN_PLANS = ["starter", "business"];
 const CHECK_AGAIN = /^Noch einmal prüfen$/;
@@ -103,4 +103,32 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
       });
     });
   });
+});
+
+describe("Kundenbereich nach dem Bezahlen: Der Kunde meldet sich an, während die Zahlung noch läuft", { skip: SKIP }, () => {
+  const STILL_WAITING = { state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING };
+  const SIGN_IN = `[...document.querySelectorAll("a[href]")].find((link) => link.checkVisibility() && new URL(link.href).pathname === "/auth/login")`;
+
+  for (const [what, given, reachSignIn] of [
+    ["Er kommt abgemeldet vom Bezahlen zurück", SIGNED_OUT, ({ tab }) => shownMessage(tab, PAYMENT_ARRIVED)],
+    ["Seine Anmeldung läuft ab, während die Seite wartet", STILL_WAITING, async ({ tab, answerWith }) => {
+      await shownMessage(tab, PAYMENT_STILL_RUNNING);
+      answerWith(SIGNED_OUT);
+      await look(tab, "„Deine Anmeldung ist abgelaufen“ steht da", `${EXPIRED}.test(${SEEN}.text)`);
+    }],
+  ]) {
+    test(`${what}: Nach „Anmelden“ sagt /app, dass die Zahlung noch läuft, statt ihn zu einem zweiten Kauf zu schicken`, async () => {
+      await comesBackFromPayment(given, async (opened) => {
+        const { tab, answerWith } = opened;
+        await reachSignIn(opened);
+        await tab.clickOn("„Anmelden“", SIGN_IN);
+        await atSignIn(tab);
+        answerWith(STILL_WAITING);
+        await tab.open(ACCOUNT_PAGE);
+        await shownMessage(tab, PAYMENT_STILL_RUNNING);
+        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+        assertNoSecondPurchase(await tab.evaluate(SEEN), opened);
+      });
+    });
+  }
 });

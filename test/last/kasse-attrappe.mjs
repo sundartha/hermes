@@ -40,7 +40,7 @@ function gibFrei({ kopf, koerper }) {
 
 function kehreZurueck({ url }) {
   if (url.searchParams.get("session_id") !== KASSE) return jsonAntwort({ error: "session_id_required" }, HTTP_FALSCH);
-  return antwort(HTTP_WEITERLEITUNG, { headers: { Location: `/app/nummer?sub=ok&tarif=${url.searchParams.get("plan")}` } });
+  return antwort(HTTP_WEITERLEITUNG, { headers: { Location: `/app?sub=ok&tarif=${url.searchParams.get("plan")}` } });
 }
 
 export function kassenWege({ staging, ersatz, zugang, istAngemeldet }) {

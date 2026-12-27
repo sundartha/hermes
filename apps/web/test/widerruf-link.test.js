@@ -29,7 +29,7 @@ const VIEWPORTS = [DESKTOP, PHONE, PHONE_LANDSCAPE];
 
 const PAGES = [
   "/", "/agb", "/datenschutz", "/impressum", "/support", "/kuendigen", "/legal/terms", "/legal/privacy", "/legal/imprint",
-  "/404", "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen", "/app/nummer",
+  "/404", "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen",
 ];
 
 const TENANT_STATE = Object.freeze({
