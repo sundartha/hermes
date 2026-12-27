@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { assertConfig, config } from "../../src/config.ts";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
+import { OPENAI_KOMPATIBEL } from "../gemeinsam/openai-anbieter.js";
 import { CONFIG_REQUIRED_OK, makeConfigOverrides } from "../helpers.js";
 import {
   mitUmgebung,
@@ -17,6 +18,7 @@ import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-he
 
 const ZEITGRENZE_MS = 120_000;
 const KUERZESTER_VERRATENER_TEIL = 8;
+const FEHLT_ZEILE = /^\s+- fehlt\/ungueltig: (.+)$/gm;
 
 const ATTRAPPEN = {
   TELNYX_API_BASE: "http://127.0.0.1:9",
@@ -52,7 +54,7 @@ const ALLE_PFLICHTNAMEN = PFLICHT_JE_UMGEBUNG.staging;
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
-function startpruefung(umgebungName, geaendert = {}) {
+function pruefeStart(umgebungName, { geaendert = {}, sprachmodell = {} }) {
   const { RENDER_EXTERNAL_URL, ELEVENLABS_ENVIRONMENT } = UMGEBUNGEN[umgebungName];
   const umgebung = { ...PFLICHT_UMGEBUNG_GESETZT, RENDER_EXTERNAL_URL, ELEVENLABS_ENVIRONMENT, ...geaendert };
   const uebrigeKonfiguration = {
@@ -63,12 +65,26 @@ function startpruefung(umgebungName, geaendert = {}) {
     betterstackAlertUrl: HOSTING.BETTERSTACK_ALERT_URL,
     stripeSecretKey: UMGEBUNGEN[umgebungName].STRIPE_SECRET_KEY,
     elevenLabsOutbound: { ...config.voice.elevenLabsOutbound, environment: ELEVENLABS_ENVIRONMENT },
+    ...sprachmodell,
   };
   let erlaubt;
   const ausgabe = fehlerausgabeVon(() => {
     erlaubt = mitUmgebung(umgebung, () => withConfigOverrides(uebrigeKonfiguration, assertConfig));
   }).join("\n");
+  return { erlaubt, ausgabe };
+}
+
+function startpruefung(umgebungName, geaendert = {}) {
+  const { erlaubt, ausgabe } = pruefeStart(umgebungName, { geaendert });
   return { erlaubt, genannt: ALLE_PFLICHTNAMEN.filter((name) => ausgabe.includes(name)) };
+}
+
+function startpruefungOhneClaudeSchluessel(umgebungName, sprachmodell) {
+  const { erlaubt, ausgabe } = pruefeStart(umgebungName, {
+    geaendert: { ANTHROPIC_API_KEY: "" },
+    sprachmodell: { ...sprachmodell, anthropicApiKey: "" },
+  });
+  return { erlaubt, fehlt: [...ausgabe.matchAll(FEHLT_ZEILE)].map(([, eintrag]) => eintrag) };
 }
 
 const ABBRUCH_JE_UMGEBUNG = {
@@ -106,6 +122,17 @@ for (const [umgebungName, pflichtnamen] of Object.entries(PFLICHT_JE_UMGEBUNG)) 
 
   test(`Startprüfung ${umgebungName}: ist alles gesetzt, ist der Start erlaubt und kein Name wird genannt`, () => {
     assert.deepEqual(startpruefung(umgebungName), { erlaubt: true, genannt: [] });
+  });
+
+  test(`Startprüfung ${umgebungName}: mit dem Anbieter anthropic und leerem ANTHROPIC_API_KEY wird der Start verweigert`, () => {
+    assert.deepEqual(startpruefungOhneClaudeSchluessel(umgebungName, { llmProvider: "anthropic" }), {
+      erlaubt: false,
+      fehlt: ["ANTHROPIC_API_KEY (weil LLM_PROVIDER=anthropic)"],
+    });
+  });
+
+  test(`Startprüfung ${umgebungName}: mit dem Anbieter openai-kompatibel ist der Start ohne ANTHROPIC_API_KEY erlaubt`, () => {
+    assert.deepEqual(startpruefungOhneClaudeSchluessel(umgebungName, OPENAI_KOMPATIBEL), { erlaubt: true, fehlt: [] });
   });
 }
 

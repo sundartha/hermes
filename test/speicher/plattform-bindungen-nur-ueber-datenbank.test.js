@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { platformAlertSender } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgStore, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
@@ -205,16 +204,10 @@ test("Alarm-Absender: Instanz B nimmt die Nummer, die Instanz A zuletzt als Alar
   const { a, b } = await zweiInstanzen();
   await a.plattformBindungenAbgleichen([absender(ALTE_ABSENDER_NUMMER)]);
   await a.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]);
-  assert.deepEqual(await platformAlertSender(b), { provider: "telnyx", e164: NEUE_ABSENDER_NUMMER });
-});
-
-test("Alarm-Absender: sind die Bindungen nicht lesbar, gibt es keinen geratenen Absender", async () => {
-  const { a, b } = await zweiInstanzen();
-  await a.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]);
-  b.plattformBindungenLesen = async () => {
-    throw new Error("Bindungen nicht lesbar");
-  };
-  await assert.rejects(Promise.resolve().then(() => platformAlertSender(b)), /Bindungen nicht lesbar/);
+  assert.deepEqual(
+    offeneJeZweck(await b.plattformBindungenLesen(), ALARM).map(({ provider, e164 }) => ({ provider, e164 })),
+    [{ provider: "telnyx", e164: NEUE_ABSENDER_NUMMER }],
+  );
 });
 
 test("Plattform-Bindungen: nach einem Neustart liest der Speicher die offene Bindung aus der Datenbank", async () => {

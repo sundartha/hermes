@@ -7,7 +7,6 @@ import {
   numberBusyReason,
   tenantNumbersForErase,
   findNumber,
-  openPlatformBindingByPurpose,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
@@ -300,15 +299,6 @@ test("Abgleich gibt eine neue Bindung mit Kennung pnu_ zurueck und legt sie in d
   assert.equal(binding.purpose, "outbound_ani");
   assert.equal(binding.releasedAt, null);
   assert.deepEqual((await bindungenIn(db)).map(({ e164, offen }) => [e164, offen]), [[ANI, true]]);
-});
-
-test("openPlatformBindingByPurpose findet nur die offene Bindung genau dieses Zwecks", () => {
-  const alertBinding = bindung({ e164: ALERT_SENDER, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER });
-  const state = {
-    platformNumberUse: [bindung({ e164: ANI, releasedAt: "2026-01-02T00:00:00.000Z" }), alertBinding],
-  };
-  assert.equal(openPlatformBindingByPurpose(state, "outbound_ani"), undefined);
-  assert.equal(openPlatformBindingByPurpose(state, PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER), alertBinding);
 });
 
 test("numberBusyReason meldet einen aktiven Anruf nur, wenn die Nummer Anrufer oder Angerufene ist", () => {

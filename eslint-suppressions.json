@@ -396,11 +396,6 @@
       "count": 1
     }
   },
-  "test/gemeinsam/l0-metrics.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/mcp-ui-w1-bind.test.js": {
     "no-restricted-syntax": {
       "count": 8
