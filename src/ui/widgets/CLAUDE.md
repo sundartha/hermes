@@ -13,6 +13,7 @@ Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `star
 - Keine Node-Globals (`process`, `require`, `Buffer`, `__dirname`): Die Typprüfung (`tsconfig.json` hier, `types: []`) kennt sie nicht.
 - Gebaut wird nur über `src/ui/widget-bauen.ts`.
 - Gerüst, Aussehen, Karten-CSS und Flügel setzt nur `src/ui/karte-zusammensetzen.ts` zusammen. Die Datei rechnet nur auf Text und lädt weder `node:`-Module noch `config.ts` oder esbuild, damit auch der Bau der Website sie benutzen kann.
+- Die Website zeigt die Anrufkarte in der Geschichte der Startseite (`schattenInhalt` für Gerüst und Stile, `Karte` für das Verhalten). Eine Änderung an der Karte ist dort nach dem nächsten Bau zu sehen; ein neues sichtbares Wort braucht eine deutsche Beschriftung in `KARTE_DEUTSCH` (`apps/web/src/lib/texte/geschichte.js`).
 - Die HTML-Widgets neben diesem Dokument bekommen gemeinsamen Code bis zu ihrem Umzug nur über das Bündel aus `widget-bauen.ts`.
 
 `bruecke/` hat nur `start.ts`: den Einstieg der Brücke zum Chat-Programm (`gemeinsam/bruecke-felder.ts`, `gemeinsam/bruecke-host.ts`). Der Katalog setzt sie vor `</body>` jedes Widgets ein. Die Brücke nimmt nur Nachrichten vom Elternfenster an.
