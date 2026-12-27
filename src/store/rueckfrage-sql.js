@@ -3,7 +3,7 @@ import { pendingConsult } from "./state-ops.js";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true),
   set_config('app.current_tenant', $2, true)`;
-const LESEN_SQL = `SELECT status, consults FROM call WHERE id = $1`;
+const LESEN_SQL = `SELECT status, consults, auswertung FROM call WHERE id = $1`;
 const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     SELECT jsonb_agg(
       CASE WHEN eintrag.value->>'id' = $2 AND eintrag.value->>'status' = 'open'
@@ -42,10 +42,14 @@ export function macheRueckfrageSql({ runner, schreiber = runner }) {
     lesen: (callId, tenantId, afterEventId) =>
       imMandanten(tenantId, async (client) => {
         const { rows } = await client.query(LESEN_SQL, [callId]);
-        if (rows.length === 0) return { consult: null, status: null };
+        if (rows.length === 0) return { consult: null, status: null, auswertung: null };
         const zeile = rows[0];
         const zustand = { calls: [{ id: callId, consults: zeile.consults }] };
-        return { consult: pendingConsult(zustand, callId, afterEventId), status: zeile.status };
+        return {
+          consult: pendingConsult(zustand, callId, afterEventId),
+          status: zeile.status,
+          auswertung: zeile.auswertung,
+        };
       }),
     zustellungSetzen: (callId, tenantId, eventId) =>
       imMandanten(tenantId, (client) => client.query(ZUSTELLUNG_SETZEN_SQL, [callId, eventId]), schreiber),

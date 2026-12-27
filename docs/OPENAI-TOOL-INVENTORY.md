@@ -330,7 +330,8 @@ characters still sees the essentials: `place_call` is called only when the user 
 and starts it at once, with no confirmation step, the same four purpose exclusions as the full rule above (not the shorter three-item
 wording used in the `place_call` description), condensed into one sentence, and not to retry a call whose
 failure reason starts with `not-placed`; in consult mode the core also states the follow-up loop
-(`await_call_event` until `event="done"`) and the immediate acknowledgement (`answer_consult`
+(`await_call_event` until `event="done"`, which comes only once the result is stored or no
+evaluation is possible; until then it returns `event="evaluating"`) and the immediate acknowledgement (`answer_consult`
 with `status="working"`). The full sentences quoted above follow, unchanged, right after this
 core.
 

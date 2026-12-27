@@ -41,6 +41,8 @@ interface AntwortAbfrage {
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: AntwortArgumente) => Promise<unknown>) => void;
 }
 
+const ANRUF_BEENDET: readonly string[] = [CONSULT_EVENT.EVALUATING, CONSULT_EVENT.DONE];
+
 const KEIN_ENDE = Object.freeze({
   result_summary: null,
   result_pending: null,
@@ -54,11 +56,16 @@ function endeFelder(done: Ende | null) {
   return { result_summary, result_pending, reached, counterparty_answer, next_steps };
 }
 
+function ereignisName(event: Rueckfrage, done: Ende | null): string {
+  if (!done) return event.event;
+  return done.result_pending ? CONSULT_EVENT.EVALUATING : CONSULT_EVENT.DONE;
+}
+
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
   const done = finished ? pickTranscript(callId, finished) : null;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {
-    event: event.event,
+    event: ereignisName(event, done),
     event_id: event.eventId ?? null,
     questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : [],
     ...outcome,
@@ -81,8 +88,9 @@ export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfr
     async ({ call_id, after_event_id }) => {
       const query = after_event_id ? `?after=${encodeURIComponent(after_event_id)}` : "";
       const event = await pollConsult(`/api/calls/${call_id}/consult${query}`);
-      const finished =
-        event.event === CONSULT_EVENT.DONE ? await call("GET", `/api/calls/${call_id}`) : null;
+      const finished = ANRUF_BEENDET.includes(event.event)
+        ? await call("GET", `/api/calls/${call_id}`)
+        : null;
       const data = awaitEventView({ callId: call_id, event, finished });
       return {
         content: [{ type: "text", text: jsonText(data) }],
