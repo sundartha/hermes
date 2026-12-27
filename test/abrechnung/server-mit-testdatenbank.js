@@ -314,6 +314,15 @@ export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre(
   return angelegt;
 }
 
+export async function sqlWieHermes(text, werte) {
+  const verbindung = await new pg.Pool().connect();
+  try {
+    return await verbindung.query(text, werte);
+  } finally {
+    verbindung.release();
+  }
+}
+
 const EINGANG_ADRESSE = "https://eingang.kv2.betterstack.com/hook";
 
 export function aussenweltAbfangen(testPostfach, vorfaelle, ereignisse) {

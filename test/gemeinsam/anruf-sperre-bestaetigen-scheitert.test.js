@@ -9,7 +9,9 @@ import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrap
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { mandantenAbruf, postgresVorhanden, seedeMandant, starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
+import { HALT_MELDUNG } from "./antwort-halt.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { halteDatenbankAn, stoereDatenbank } from "./datenbank-stoerung.js";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
@@ -24,62 +26,49 @@ const ANRUFER = "+4915112340000";
 const ANRUFE_SQL = "SELECT id, status FROM call WHERE to_e164 = $1 ORDER BY seq";
 const ABO_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1";
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE to_e164 = $1";
-const ZURUECKSETZEN_SPERREN_SQL = `CREATE FUNCTION zuruecksetzen_sperren() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN RAISE EXCEPTION 'zuruecksetzen gesperrt'; END $$;
-  CREATE TRIGGER zuruecksetzen_sperren BEFORE UPDATE ON call FOR EACH ROW
-  WHEN (OLD.status = 'active' AND NEW.status = 'failed') EXECUTE FUNCTION zuruecksetzen_sperren()`;
+const ANLEGEN = Object.freeze({ tabelle: "call", bei: "INSERT" });
+const AUF_FAILED_SETZEN = Object.freeze({ tabelle: "call", bei: "UPDATE", wenn: "OLD.status = 'active' AND NEW.status = 'failed'" });
+const ANDERES_ZIEL = "+4930000000003";
+const BEENDETER_ANRUF = "call_schon_beendet";
+const BEENDETER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, to_e164, status, started_at, ended_at)
+  SELECT '${BEENDETER_ANRUF}', $1, 'tok_schon_beendet', 'outbound', $2, 'completed', jetzt, jetzt FROM to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS jetzt`;
+const NUR_DIE_ZAEHLUNG = Object.freeze({ tabelle: "call", bei: "lesen", wenn: `gelesen.id = '${BEENDETER_ANRUF}'` });
 const SPERRE_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 const SPERRE = [ANRUF_SPERRE_NAMENSRAUM, KUNDE.id];
 const PLAETZE_SQL = "SELECT call_id FROM leitungsplatz WHERE tenant_id = $1";
-const ANLEGEN_SPERREN_SQL = `CREATE FUNCTION anlegen_sperren() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN RAISE EXCEPTION 'anlegen gesperrt'; END $$;
-  CREATE TRIGGER anlegen_sperren BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_sperren()`;
-const ANLEGEN_FREIGEBEN_SQL = "DROP TRIGGER anlegen_sperren ON call";
 const ANLEGEN_FEHLER = "[place_call] Anlegen fehlgeschlagen";
 const ZURUECKNEHMEN_FEHLER = "[pg] Anruf nach gescheitertem Anlegen nicht auf failed gesetzt:";
 
 const RELAIS_HOST = "127.0.0.1";
 const BELIEBIGER_PORT = 0;
-const ANFRAGE_KOPF_BYTES = 5;
-const EINFACHE_ANFRAGE = 0x51;
-const ANLEGEN = "INSERT INTO call\n";
-const ZAEHLUNG = "FROM call\n  WHERE tenant_id = $1 AND direction = 'outbound'";
-const ZAEHLUNG_KAPUTT = "FROM cal_\n  WHERE tenant_id = $1 AND direction = 'outbound'";
-
-const istCommit = (stueck) =>
-  stueck[0] === EINFACHE_ANFRAGE && stueck.toString("latin1", ANFRAGE_KOPF_BYTES).startsWith("COMMIT");
-
-function zaehlungBrechen(stueck) {
-  const stelle = stueck.indexOf(ZAEHLUNG);
-  if (stelle >= 0) stueck.write(ZAEHLUNG_KAPUTT, stelle, "latin1");
-  return stueck;
-}
+const COMMIT_BESTAETIGT = "COMMIT\0";
 
 async function starteAnlegenRelais(datenbankAdresse) {
   const ziel = new URL(datenbankAdresse);
-  const zustand = { bestaetigungBrechen: null, zaehlungBrechen: false };
+  const zustand = { getrennt: 0, vorDemTrennen: async () => undefined };
   const verbindungen = new Set();
 
   function oeffne(kunde) {
-    const verbindung = { kunde, ziel: net.connect({ host: ziel.hostname, port: Number(ziel.port) }) };
+    const verbindung = { kunde, ziel: net.connect({ host: ziel.hostname, port: Number(ziel.port) }), angelegt: false, bestaetigungVerloren: false };
     verbindungen.add(verbindung);
     const schliessen = () => {
       kunde.destroy();
       verbindung.ziel.destroy();
       verbindungen.delete(verbindung);
     };
-    kunde.on("data", (stueck) => {
-      if (zustand.bestaetigungBrechen && stueck.includes(ANLEGEN)) verbindung.angelegt = true;
-      if (verbindung.angelegt && istCommit(stueck)) verbindung.brechen = zustand.bestaetigungBrechen;
-      verbindung.ziel.write(zustand.zaehlungBrechen ? zaehlungBrechen(stueck) : stueck);
-    });
+    kunde.on("data", (stueck) => verbindung.ziel.write(stueck));
     verbindung.ziel.on("data", async (stueck) => {
-      if (!verbindung.brechen) return void kunde.write(stueck);
-      const danach = verbindung.brechen;
-      verbindung.brechen = null;
-      await danach();
-      return schliessen();
+      if (verbindung.bestaetigungVerloren) return;
+      if (stueck.includes(HALT_MELDUNG)) verbindung.angelegt = true;
+      if (!verbindung.angelegt || !stueck.includes(COMMIT_BESTAETIGT)) {
+        kunde.write(stueck);
+        return;
+      }
+      verbindung.bestaetigungVerloren = true;
+      zustand.getrennt += 1;
+      await zustand.vorDemTrennen();
+      schliessen();
     });
     kunde.on("error", schliessen).on("close", schliessen);
     verbindung.ziel.on("error", schliessen).on("close", schliessen);
@@ -93,9 +82,8 @@ async function starteAnlegenRelais(datenbankAdresse) {
   adresse.port = String(server.address().port);
   return {
     adresse: adresse.href,
-    brichtBestaetigung: (danach = async () => {}) => (zustand.bestaetigungBrechen = danach),
-    brichtZaehlung: (an) => (zustand.zaehlungBrechen = an),
-    normal: () => Object.assign(zustand, { bestaetigungBrechen: null, zaehlungBrechen: false }),
+    vorDemTrennen: (arbeit) => (zustand.vorDemTrennen = arbeit),
+    halt: { anzahl: async () => zustand.getrennt, freigeben: async () => undefined },
     async schliessen() {
       for (const { kunde, ziel: zielSocket } of verbindungen) {
         kunde.destroy();
@@ -152,6 +140,8 @@ async function rufeKundenAn(srv, sid) {
   return { status: res.status, xml: await res.text() };
 }
 
+const bestaetigungGehtVerloren = (t, { sql, relais }) => halteDatenbankAn(t, { sql, halt: relais.halt, warteBis }, ANLEGEN);
+
 async function scheitertNichtGewaehlt(kunde) {
   const erste = await antwort(kunde.rufeAn(ZIEL));
   assert.deepEqual([erste.status, erste.body.error], [HTTP_UNAVAILABLE, NICHT_GEWAEHLT]);
@@ -163,10 +153,10 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
-      relais.brichtBestaetigung();
+      const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       await scheitertNichtGewaehlt(kunde);
       assert.deepEqual(await plaetze(sql), [], "nach dem gescheiterten Anlegen ist kein Leitungsplatz belegt");
-      relais.normal();
+      await verlust.beheben();
       const [gescheitert] = await anrufe(sql);
       assert.equal(gescheitert.status, "failed");
       const zweite = await antwort(kunde.rufeAn(ZIEL));
@@ -188,9 +178,10 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
-      relais.brichtBestaetigung(() => sql(BEENDEN_SQL, [ZIEL]));
+      relais.vorDemTrennen(() => sql(BEENDEN_SQL, [ZIEL]));
+      const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       await scheitertNichtGewaehlt(kunde);
-      relais.normal();
+      await verlust.beheben();
       assert.deepEqual((await anrufe(sql)).map((zeile) => zeile.status), ["completed"]);
       assert.equal(anbieter.starts().length, 0);
     });
@@ -203,13 +194,14 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitKundeHinterRelais(t, async ({ srv, kunde, anbieter, relais, sql }) => {
-      await sql(ZURUECKSETZEN_SPERREN_SQL);
-      relais.brichtBestaetigung();
+      const zuruecksetzen = await stoereDatenbank(t, sql, AUF_FAILED_SETZEN);
+      const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       await scheitertNichtGewaehlt(kunde);
-      relais.normal();
+      await verlust.beheben();
       assert.deepEqual((await anrufe(sql)).map((zeile) => zeile.status), ["active"]);
       assert.equal(anbieter.starts().length, 0);
-      assert.ok(srv.stdout.includes(`${ZURUECKNEHMEN_FEHLER} zuruecksetzen gesperrt`), srv.stdout);
+      assert.ok(srv.stdout.includes(`${ZURUECKNEHMEN_FEHLER} ${zuruecksetzen.meldung}`), srv.stdout);
+      await zuruecksetzen.beheben();
     });
   },
 );
@@ -219,8 +211,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql, sperren }) => {
+    await mitKundeHinterRelais(t, async ({ kunde, anbieter, sql, sperren }) => {
+      await sql(BEENDETER_ANRUF_SQL, [KUNDE.id, ANDERES_ZIEL]);
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", SPERRE);
+      let zaehlung;
       const erste = antwort(kunde.rufeAn(ZIEL));
       try {
         await warteBis(t, { quellen: [sperren] }, async () => {
@@ -228,12 +222,12 @@ test(
           const { rows } = await sql(SPERRE_WARTET_SQL);
           return rows[0].anzahl >= 1;
         });
-        relais.brichtZaehlung(true);
+        zaehlung = await stoereDatenbank(t, sql, NUR_DIE_ZAEHLUNG);
       } finally {
         await sql("SELECT pg_advisory_unlock($1, hashtext($2))", SPERRE);
       }
       assert.deepEqual([(await erste).status, (await erste).body.error], [HTTP_UNAVAILABLE, NICHT_GEWAEHLT]);
-      relais.normal();
+      await zaehlung.beheben();
       assert.deepEqual(await anrufe(sql), []);
       assert.deepEqual(await plaetze(sql), [], "nach der gescheiterten Zaehlung ist kein Leitungsplatz belegt");
       assert.equal(anbieter.starts().length, 0);
@@ -252,13 +246,13 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitKundeHinterRelais(t, async ({ srv, kunde, anbieter, sql }) => {
-      await sql(ANLEGEN_SPERREN_SQL);
+      const anlegen = await stoereDatenbank(t, sql, ANLEGEN);
       await scheitertNichtGewaehlt(kunde);
       assert.deepEqual(await plaetze(sql), [], "kein Leitungsplatz ohne Anruf");
       assert.deepEqual(await anrufe(sql), []);
       assert.equal(anbieter.starts().length, 0);
-      assert.ok(srv.stdout.includes(ANLEGEN_FEHLER), srv.stdout);
-      await sql(ANLEGEN_FREIGEBEN_SQL);
+      assert.ok(srv.stdout.includes(`${ANLEGEN_FEHLER} tenant=${KUNDE.id}: ${anlegen.meldung}`), srv.stdout);
+      await anlegen.beheben();
       const zweite = await antwort(kunde.rufeAn(ZIEL));
       assert.equal(zweite.status, HTTP_OK);
       assert.equal(zweite.body.deduplicated, false);
@@ -276,9 +270,9 @@ test(
     if (!postgresVorhanden()) return;
     await mitKundeHinterRelais(t, async ({ srv, relais, sql }) => {
       await sql(ABO_AKTIV_SQL, [KUNDE.id]);
-      relais.brichtBestaetigung();
+      const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       const erste = await rufeKundenAn(srv, "CAbestaetigen1");
-      relais.normal();
+      await verlust.beheben();
       assert.equal(erste.status, HTTP_OK);
       assert.ok(erste.xml.includes(LOCALES.en.turnErrorSpeech), erste.xml);
       assert.doesNotMatch(erste.xml, /<Dial/);
