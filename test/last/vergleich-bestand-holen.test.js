@@ -13,6 +13,7 @@ const EXIT_SIGTERM = 143;
 const MEHR_ALS_EINE_SEITE = 120;
 const RICHTIG = 700;
 const ABLAUF_MUSS_LAUFEN = /Bestand.*(laufen|starten)/;
+const WAHL_DES_ORTES = /\bort\b/i;
 
 const { repo, commit: LAUF } = standDesLaufs();
 const ALT = weitererCommit(repo, "alter Stand");
@@ -63,7 +64,7 @@ const KEIN_ABBILD = [
 
 for (const { fall, artefakte } of KEIN_ABBILD) {
   test(`Lasttest mit Bestand S1, aber ${fall}: der Lauf endet vor dem ersten Aufbau und sagt, dass der Ablauf „Bestand“ für S1 laufen muss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github: { artefakte, ordner: abgelegterBestand() }, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/] });
+    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github: { artefakte, ordner: abgelegterBestand() }, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/], nenntNicht: WAHL_DES_ORTES });
     assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
   });
 }
