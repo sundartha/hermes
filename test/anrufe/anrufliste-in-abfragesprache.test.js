@@ -191,3 +191,19 @@ test("Hält das Modell 10 von 30 Übersetzungen fest, kommt die Liste nach 20 Se
   assert.deepEqual(alleErgebnisseIn(await listeAuf("es", srvMitVielen)), dreissigMal(vomModell("es", ERGEBNIS_ENGLISCH)), "der nächste Abruf");
   assert.equal(modellFuerViele.ergebnisAnfragenAuf("es").length, 30, "Anfragen insgesamt, eine je Anruf");
 });
+
+test("Fragt ein zweiter Assistent 10 Sekunden nach dem ersten dieselbe Liste ab, werden die wartenden Anrufe auch nach Ablauf der ersten Wartezeit noch für ihn übersetzt", GRENZE, async (t) => {
+  await srvMitVielen.uhr.anhalten();
+  halteAntwortenFest(t, modellFuerViele);
+  const erste = listeAuf("sv", srvMitVielen);
+  assert.equal(await bisAngefragt(t, { hermes: srvMitVielen, uebersetzer: modellFuerViele, liste: erste, anzahl: 10 }), 10, "festgehaltene Anfragen");
+
+  await srvMitVielen.uhr.vorstellen(10_000);
+  const zweite = listeAuf("sv", srvMitVielen);
+  await werkzeug(srvMitVielen, "get_agent_number", { language: "en" });
+  await srvMitVielen.uhr.vorstellen(10_000);
+  assert.deepEqual(alleErgebnisseIn(await erste), dreissigMal(ERGEBNIS_ENGLISCH), "die erste Liste nach 20 Sekunden");
+
+  modellFuerViele.freigeben();
+  assert.deepEqual(alleErgebnisseIn(await zweite), dreissigMal(vomModell("sv", ERGEBNIS_ENGLISCH)), "die zweite Liste, 10 Sekunden nach ihrer Anfrage");
+});
