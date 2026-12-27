@@ -175,7 +175,7 @@ function leseAdresse({ umgebung }) {
   return adresse;
 }
 
-async function frageOhneTreibertext(datenbank, sql, gruende = {}) {
+export async function frageOhneTreibertext(datenbank, sql, gruende = {}) {
   try {
     return (await datenbank.abfrage(sql)).rows;
   } catch (fehler) {
@@ -193,11 +193,15 @@ async function pruefeLeserecht(datenbank, warte) {
   }
 }
 
+export async function richteAbfragestatistikEin(datenbank) {
+  await frageOhneTreibertext(datenbank, ANLEGEN_SQL, ERWEITERUNG_FEHLT);
+  await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
+}
+
 export function setzeAbfragenZurueck({ oeffneDatenbank, adresse, warte }) {
   return mitDatenbank(oeffneDatenbank, adresse, async (datenbank) => {
     await pruefeLeserecht(datenbank, warte);
-    await frageOhneTreibertext(datenbank, ANLEGEN_SQL, ERWEITERUNG_FEHLT);
-    await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
+    await richteAbfragestatistikEin(datenbank);
     await frageOhneTreibertext(datenbank, RUECKSETZEN_SQL, RUECKSETZRECHT_FEHLT);
   });
 }

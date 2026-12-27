@@ -31,6 +31,7 @@ const GITHUB_HOECHSTENS_MIN = 360;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
 const AUFRAEUMEN_NACHSCHAU_MIN = 45;
+const EINSPIELEN_HOECHSTENS_MIN = 30;
 const AUSLIEFERN_HOECHSTENS_S = (2 * STAGING_TAKTE.schutzgrenzeMs) / 1000;
 const GRUEN = {
   fehlerquoteProzent: 0.1,
@@ -219,11 +220,12 @@ async function noetigInDerReiheS(art) {
   if (art === "stress") return AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * (sekunden(profil.duration) + auslaufS) + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
   const stufen = profil.stages ?? [{ duration: profil.duration }];
   const nachschauMin = art === "aufraeumen" ? AUFRAEUMEN_NACHSCHAU_MIN : 0;
-  return AUSLIEFERN_HOECHSTENS_S + stufen.reduce((summe, { duration }) => summe + sekunden(duration), 0) + auslaufS + (nachschauMin + FRIST_RESERVE_MIN) * SEKUNDEN_JE.m;
+  const einspielenMin = art === "kurz" ? EINSPIELEN_HOECHSTENS_MIN : 0;
+  return AUSLIEFERN_HOECHSTENS_S + stufen.reduce((summe, { duration }) => summe + sekunden(duration), 0) + auslaufS + (einspielenMin + nachschauMin + FRIST_RESERVE_MIN) * SEKUNDEN_JE.m;
 }
 
 for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"]) {
-  test(`Lasttest: die Frist des Jobs für ${art} reicht für Ausliefern, Last, Auslauf, Nachschau und Reserve und bleibt unter den 6 Stunden, die GitHub einem Job gibt`, async () => {
+  test(`Lasttest: die Frist des Jobs für ${art} reicht für Einspielen des Bestands (nur kurz), Ausliefern, Last, Auslauf, Nachschau und Reserve und bleibt unter den 6 Stunden, die GitHub einem Job gibt`, async () => {
     const frist = fristFuer(art);
     const noetigS = await noetigInDerReiheS(art);
     assert.ok(frist * SEKUNDEN_JE.m >= noetigS, `Frist ${frist} min für ${noetigS} s`);

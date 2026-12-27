@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { fuehreBefehlAus, umgebungOhneZugaenge } from "./befehl.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { holeBestandAbbild } from "./bestand-abbild.mjs";
-import { STUFEN } from "./bestand-stufen.mjs";
+import { STANDARD_BESTAND, STUFEN } from "./bestand-stufen.mjs";
 import { baueAb, leseSekunden, messeLast, STARTABGLEICH_FRIST_S, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -28,7 +28,6 @@ const KERNLISTE_AM_ENDE = /[\d,-]+$/;
 const AUSGECHECKTER_STAND = /^HEAD(?:[~^@]|$)/;
 const JSON_EINRUECKUNG = 2;
 const OHNE_BESTAND = "ohne";
-const STANDARD_BESTAND = "S1";
 const STUFENNAMEN = Object.keys(STUFEN);
 const STUFENPAARE = STUFENNAMEN.flatMap((links, stelle) => STUFENNAMEN.slice(stelle + 1).map((rechts) => [links, rechts]));
 const STUFEN_JE_BESTAND = new Map([[OHNE_BESTAND, []], ...[...STUFENNAMEN.map((stufe) => [stufe]), ...STUFENPAARE].map((stufen) => [stufen.join(":"), stufen])]);
