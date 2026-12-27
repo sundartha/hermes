@@ -82,6 +82,17 @@ test("KV2-3 (b): erwartet -> vorlaeufig -> belegt schreibt, jeder Schritt erlaub
   assert.equal(zeile.betragMikroCents, BELEGT_BETRAG_MIKRO_CENTS);
 });
 
+test("KV2-3 (b): ein neuerer vorlaeufiger Beleg ersetzt Betrag, Versuch und Detail des aelteren in derselben Zeile", async () => {
+  const callId = await seedCall();
+  const vorlaeufig = { callId, traeger: TRAEGER_AI_TOKEN, reife: REIFE.VORLAEUFIG, waehrung: "USD" };
+  await buchen({ ...vorlaeufig, betragMikroCents: 1, versuche: 1 });
+  await buchen({ ...vorlaeufig, betragMikroCents: 2, versuche: 2, detail: { tier: "zweiter-versuch" } });
+  assert.deepEqual(
+    (await belege(callId)).map(({ reife, betragMikroCents, versuche, detail }) => ({ reife, betragMikroCents, versuche, detail })),
+    [{ reife: REIFE.VORLAEUFIG, betragMikroCents: 2, versuche: 2, detail: { tier: "zweiter-versuch" } }],
+  );
+});
+
 test("KV2-3 (b): erwartet -> belegt (Ueberspringen von vorlaeufig) wirft nicht", async () => {
   const callId = await seedCall();
   await buchen({ callId, traeger: TRAEGER_AI_TOKEN, reife: REIFE.ERWARTET });
