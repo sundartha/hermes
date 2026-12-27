@@ -6,6 +6,7 @@ import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
 import { antworteMit, offeneAnfragenBis, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, zweiRunden } from "./ersatz-starten.js";
 
+const LAENGSTER_TEST_S = 900;
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
@@ -91,6 +92,14 @@ async function gemesseneCpu(ersatz) {
   }
   return zuletzt.cpu;
 }
+
+test("ERSATZ-VERBINDUNG-1: eine ruhende Verbindung bleibt laenger offen als der laengste Test, sonst trifft die naechste Anfrage auf eine getrennte Leitung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const antwort = await ersatz.hole("/status");
+  const angekuendigt = antwort.headers.get("keep-alive");
+  const sekunden = Number(/timeout=(\d+)/.exec(angekuendigt)?.[1]);
+  assert.ok(sekunden > LAENGSTER_TEST_S, `der Ersatz haelt ruhende Verbindungen laenger als ${LAENGSTER_TEST_S} s, kuendigt aber an: ${angekuendigt}`);
+});
 
 test("ERSATZ-CPU-1: mit RENDER_CPU_COUNT=0.5 nennt GET /status cpuAnzahl 0.5, also die CPU, die Render dem Dienst wirklich gibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.5" });
