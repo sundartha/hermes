@@ -48,7 +48,7 @@ export async function fahreEchtenLastlaufSchritt(t, art, { messung = GUTE_MESSUN
   const job = artJobs(ablauf).find((eintrag) => eintrag.art === art)?.job;
   assert.ok(job, `der Ablauf „Lasttest“ hat einen Job für die Art ${art}`);
   const ordner = neuerTempOrdner();
-  const zugaenge = { ...ZUGAENGE, STAGING_DATENBANK_URL: DATENBANK_BEI_RENDER, STAGING_METRIK_URL: await starteMesswerte(t) };
+  const zugaenge = { ...ZUGAENGE, STAGING_DATENBANK_URL: `${DATENBANK_BEI_RENDER}?sslmode=require`, STAGING_METRIK_URL: await starteMesswerte(t) };
   const { github, inputs } = VON_HAND(art);
   const { STAGING_ERSATZ_ADRESSE } = zugaenge;
   const secrets = Object.fromEntries(GEHEIM.map((name) => [name, zugaenge[name]]));

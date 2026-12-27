@@ -133,14 +133,14 @@ test("Lasttest: jede Art misst den Commit des Laufs, der Checkout nennt keinen a
   }
 });
 
-test("Lasttest: Zugänge sehen nur Schritte, die ein eigenes Programm aus scripts/last starten: in den Arten, beim Zurückstellen nur Render-Schlüssel und Status-Token, beim Zusammenfassen nur den Render-Schlüssel und den Lesezugang zu Grafana", () => {
+test("Lasttest: Zugänge sehen nur Schritte, die ein eigenes Programm aus scripts/last starten: in den Arten, beim Zurückstellen nur Render-Schlüssel, Status-Token und die Adresse der normalen Datenbank, beim Zusammenfassen nur den Render-Schlüssel und den Lesezugang zu Grafana", () => {
   const { jobs, ...ablauf } = ladeLasttest();
   const namen = artJobs({ jobs, ...ablauf }).map(({ name }) => name);
   const { name: zusammenfassung } = zusammenfassungJob({ jobs });
   assert.ok(namen.length > 0, "der Ablauf kennt die Arten gegen Staging");
   const zurueck = zurueckstellJob({ jobs });
   const gelesen = [...JSON.stringify(zurueck.job).matchAll(/\b(?:secrets|vars)\b(?:\.\w+)?/g)].map(([zugang]) => zugang);
-  assert.deepEqual([...new Set(gelesen)].sort(), ["secrets.RENDER_API_KEY", "secrets.STAGING_STATUS_TOKEN"], "das Zurückstellen braucht keinen weiteren Zugang");
+  assert.deepEqual([...new Set(gelesen)].sort(), ["secrets.RENDER_API_KEY", "secrets.STAGING_DATENBANK_URL", "secrets.STAGING_STATUS_TOKEN"], "das Zurückstellen braucht keinen weiteren Zugang");
   assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   for (const [name, { steps, ...job }] of Object.entries(jobs)) {
     assert.doesNotMatch(JSON.stringify(job), NUTZT_GEHEIMNIS_ODER_VARIABLE, name);
