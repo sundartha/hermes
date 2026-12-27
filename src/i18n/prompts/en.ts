@@ -48,12 +48,6 @@ IF THE PERSON ON THE LINE IS NOT ${owner}: say this immediately, word for word, 
     guardrail: "This background is for you; only pass on what the task requires.",
   },
 
-  recorded: {
-    heading: "ALREADY RECORDED (in this call, goes to your principal automatically):",
-    summaryGuardrail:
-      "These entries are already recorded and reach your principal. Do NOT put them into actionItems again, not even reworded, condensed or expanded. Only a GENUINELY new matter that is not listed above belongs in actionItems; if there is none, leave the list empty.",
-  },
-
   summaryInput: {
     directionLabel: "Direction:",
     goalLabel: "Task:",

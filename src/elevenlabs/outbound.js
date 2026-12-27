@@ -94,10 +94,7 @@ const DATA_COLLECTION_ID = Object.freeze({
   AMOUNT: "amount",
   CURRENCY: "currency",
   CONFIRMED_TIMEZONE: "confirmed_timezone",
-  NEXT_STEPS: "next_steps",
 });
-
-const ACTION_ITEM_TYPE = Object.freeze({ TODO: "todo", APPOINTMENT: "appointment" });
 
 const CALLEE_TIMEZONE_ORIGIN_ELEVENLABS = "elevenlabs_data_collection";
 
@@ -118,7 +115,7 @@ export function collectedFieldsOf(conversation) {
   };
 }
 
-async function persistCollectedFields({ store, callId, conversation, politik }) {
+async function persistCollectedFields({ store, callId, conversation }) {
   const collected = collectedFieldsOf(conversation);
   await store.recordProviderCollectedFields(callId, collected);
   if (collected.confirmedTimezone) {
@@ -128,18 +125,6 @@ async function persistCollectedFields({ store, callId, conversation, politik }) 
       confirmedAt: jetztDatum().toISOString(),
     });
   }
-  const nextStep = politik.naechsteSchritteAlsAufgabe ? nextStepActionItemOf(conversation, collected) : null;
-  if (nextStep) await store.addActionItem(callId, nextStep.text, nextStep.type);
-}
-
-function nextStepActionItemOf(conversation, collected) {
-  const text = collectedValue(
-    conversation.analysis?.data_collection_results,
-    DATA_COLLECTION_ID.NEXT_STEPS,
-  );
-  if (!text) return null;
-  const istTermin = Boolean(collected.appointmentDate) || Boolean(collected.appointmentTime);
-  return { text, type: istTermin ? ACTION_ITEM_TYPE.APPOINTMENT : ACTION_ITEM_TYPE.TODO };
 }
 
 const EN_PROMPT = LOCALES.en.prompt;
@@ -385,9 +370,9 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
   return ergebnis;
 }
 
-async function sichereFelder({ store, callId, conversation, politik }) {
+async function sichereFelder({ store, callId, conversation }) {
   try {
-    await persistCollectedFields({ store, callId, conversation, politik });
+    await persistCollectedFields({ store, callId, conversation });
     return null;
   } catch (fehler) {
     return { fehler };
@@ -404,7 +389,7 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
   }
 }
 
-async function persistProviderResult({ store, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
+async function persistProviderResult({ store, callId, conversation, belegNachreifbar, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
@@ -415,7 +400,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
-  const speicherFehler = await sichereFelder({ store, callId, conversation, politik });
+  const speicherFehler = await sichereFelder({ store, callId, conversation });
   const call = await store.leseCall(callId);
   if (call) meldeAgentErsteRede({ call, conversation });
   const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
@@ -637,7 +622,7 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
   const call = await store.leseCall(callId);
   const politik = nachlaufPolitikFuer(call);
   try {
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
@@ -683,7 +668,7 @@ async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimm
   const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, stimmenAnzahlFuer });
     await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
@@ -822,7 +807,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, 
     ergebnisSchreiben,
     holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
     sichereGespraech: (call, conversation) =>
-      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, politik: nachlaufPolitikFuer(call), stimmenAnzahlFuer }),
+      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
     schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
     abstandMs: resultPollMs,
