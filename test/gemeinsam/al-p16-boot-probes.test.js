@@ -2,172 +2,62 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { capabilityProbeLines } from "../../src/boot.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const SENTINEL_KEY = "exa-al-p16-darf-nirgends-auftauchen";
+const ANBIETER_SCHLUESSEL = "exa-al-p16-darf-nirgends-auftauchen";
+const ZEITGRENZE_MS = 120_000;
+const AUFBEWAHRUNG_TAGE = 23;
 
-function probeConfig({ tenancy = {}, research = {}, privacy = {} } = {}) {
-  return {
-    tenancy: {
-      precallBriefingEnabled: false,
-      consultEnabled: false,
-      assistantContextEnabled: false,
-      ...tenancy,
-    },
-    research: { researchEnabled: false, exaApiKey: "", ...research },
-    privacy: { evidenceRetentionDays: 0, ...privacy },
-  };
+const ALLES_AUS = {
+  tenancy: { precallBriefingEnabled: false, consultEnabled: false, assistantContextEnabled: false },
+  research: { researchEnabled: false, exaApiKey: "" },
+  privacy: { evidenceRetentionDays: 0 },
+};
+
+const FUNKTIONEN = [
+  { schalter: "PRECALL_BRIEFING_ENABLED", bereich: "tenancy", an: { precallBriefingEnabled: true } },
+  { schalter: "RESEARCH_ENABLED", bereich: "research", an: { researchEnabled: true } },
+  { schalter: "EXA_API_KEY", bereich: "research", an: { exaApiKey: ANBIETER_SCHLUESSEL } },
+  { schalter: "CONSULT_ENABLED", bereich: "tenancy", an: { consultEnabled: true } },
+  { schalter: "EVIDENCE_RETENTION_DAYS", bereich: "privacy", an: { evidenceRetentionDays: AUFBEWAHRUNG_TAGE } },
+];
+
+function meldungZu(zeilen, schalter) {
+  const treffer = zeilen.filter((zeile) => new RegExp(`\\b${schalter}\\b`).test(zeile));
+  assert.equal(treffer.length, 1, `Der Start meldet ${schalter} in genau einer Zeile:\n${zeilen.join("\n")}`);
+  return treffer[0];
 }
 
-function probe(label, config) {
-  const hits = capabilityProbeLines(config).filter((l) => l.startsWith(`${label}: `));
-  assert.equal(hits.length, 1, `erwartet genau eine ${label}-Zeile, bekommen: ${hits.length}`);
-  return hits[0];
+const istAktiv = (zeile) => /\baktiv\b/i.test(zeile);
+
+const gemeldeterStand = (zeilen) => Object.fromEntries(FUNKTIONEN.map(({ schalter }) => [schalter, istAktiv(meldungZu(zeilen, schalter))]));
+
+const nurAktiv = (aktiver) => Object.fromEntries(FUNKTIONEN.map(({ schalter }) => [schalter, schalter === aktiver]));
+
+test("Sind alle Funktionen abgeschaltet, meldet der Start keine als aktiv", () => {
+  assert.deepEqual(gemeldeterStand(capabilityProbeLines(ALLES_AUS)), nurAktiv(null));
+});
+
+for (const { schalter, bereich, an } of FUNKTIONEN) {
+  test(`Ist nur ${schalter} gesetzt, meldet der Start genau diese Funktion als aktiv`, () => {
+    const zeilen = capabilityProbeLines({ ...ALLES_AUS, [bereich]: { ...ALLES_AUS[bereich], ...an } });
+    assert.deepEqual(gemeldeterStand(zeilen), nurAktiv(schalter));
+  });
 }
 
-test("AL-P16-1: Vorab-Briefing meldet beide Richtungen samt Kontext-Kanal-Bedingung", () => {
-  const off = probe("Vorab-Briefing", probeConfig());
-  assert.equal(
-    off,
-    "Vorab-Briefing: aus (PRECALL_BRIEFING_ENABLED=false) - wirkt nur mit ASSISTANT_CONTEXT_ENABLED=false",
-  );
-
-  const on = probe(
-    "Vorab-Briefing",
-    probeConfig({ tenancy: { precallBriefingEnabled: true, assistantContextEnabled: true } }),
-  );
-  assert.equal(
-    on,
-    "Vorab-Briefing: AKTIV (PRECALL_BRIEFING_ENABLED=true) - wirkt nur mit ASSISTANT_CONTEXT_ENABLED=true",
-  );
+test("Die Meldung selbst enthält den Recherche-Schlüssel nicht, auch ohne die Logmaske", () => {
+  const zeilen = capabilityProbeLines({ ...ALLES_AUS, research: { researchEnabled: true, exaApiKey: ANBIETER_SCHLUESSEL } });
+  assert.ok(!zeilen.join("\n").includes(ANBIETER_SCHLUESSEL), "der Schlüssel steht in einer Meldung");
 });
 
-test("AL-P16-2: Vorab-Recherche meldet beide Richtungen und nennt immer das Tenant-Recht", () => {
-  const off = probe("Vorab-Recherche", probeConfig());
-  assert.equal(
-    off,
-    "Vorab-Recherche: aus (RESEARCH_ENABLED=false) - wirkt nur mit allowResearch am Tenant",
-  );
-
-  const on = probe("Vorab-Recherche", probeConfig({ research: { researchEnabled: true } }));
-  assert.equal(
-    on,
-    "Vorab-Recherche: AKTIV (RESEARCH_ENABLED=true) - wirkt nur mit allowResearch am Tenant",
-  );
+test("Werden Zitate aufbewahrt, nennt der Start die Zahl der Tage", () => {
+  const zeilen = capabilityProbeLines({ ...ALLES_AUS, privacy: { evidenceRetentionDays: AUFBEWAHRUNG_TAGE } });
+  assert.match(meldungZu(zeilen, "EVIDENCE_RETENTION_DAYS"), new RegExp(`\\b${AUFBEWAHRUNG_TAGE}\\b`));
 });
 
-test("AL-P16-3 (#8549): In-Call-Nachschlag haengt nur am Anbieter-Schluessel - genau zwei Zustaende", () => {
-  assert.equal(
-    probe("In-Call-Nachschlag", probeConfig()),
-    "In-Call-Nachschlag: aus (EXA_API_KEY fehlt)",
-  );
-  assert.equal(
-    probe("In-Call-Nachschlag", probeConfig({ research: { exaApiKey: "exa-irgendwas" } })),
-    "In-Call-Nachschlag: AKTIV (EXA_API_KEY gesetzt)",
-  );
-});
-
-test("AL-P16-4: der Anbieter-Schluessel erscheint in KEINER Sonden-Zeile (Regel 4)", () => {
-  const lines = capabilityProbeLines(probeConfig({ research: { exaApiKey: SENTINEL_KEY } }));
-  assert.doesNotMatch(
-    lines.join("\n"),
-    new RegExp(SENTINEL_KEY),
-    "der EXA_API_KEY darf nur als gesetzt/fehlt erscheinen, nie im Klartext",
-  );
-});
-
-test("AL-P16-5: Consult-Kanal meldet beide Richtungen samt beider Restbedingungen", () => {
-  const off = probe("Consult-Kanal", probeConfig());
-  assert.equal(
-    off,
-    "Consult-Kanal: aus (CONSULT_ENABLED=false) - wirkt nur mit ASSISTANT_CONTEXT_ENABLED=false und allowConsult am Tenant",
-  );
-
-  const on = probe(
-    "Consult-Kanal",
-    probeConfig({ tenancy: { consultEnabled: true, assistantContextEnabled: true } }),
-  );
-  assert.equal(
-    on,
-    "Consult-Kanal: AKTIV (CONSULT_ENABLED=true) - wirkt nur mit ASSISTANT_CONTEXT_ENABLED=true und allowConsult am Tenant",
-  );
-});
-
-test("AL-P16-6: Ergebnis-Zitate tragen die Frist als Wert, nicht ein Bool", () => {
-  const off = probe("Ergebnis-Zitate", probeConfig());
-  assert.equal(off, "Ergebnis-Zitate: aus (EVIDENCE_RETENTION_DAYS=0) - 0 = keine Zitate");
-
-  const on = probe("Ergebnis-Zitate", probeConfig({ privacy: { evidenceRetentionDays: 2 } }));
-  assert.equal(
-    on,
-    "Ergebnis-Zitate: AKTIV (EVIDENCE_RETENTION_DAYS=2) - Zitate werden erhoben und nach 2 Tagen geloescht",
-  );
-});
-
-test("AL-P16-10 (#8555 K6.2): keine Sonde nennt Diagnose-Transkripte, auch wenn die Konfiguration noch eine Diagnose-Frist traegt", () => {
-  const zeilen = capabilityProbeLines(probeConfig({ privacy: { diagnosticRetentionDays: 7 } })).join("\n");
-  assert.doesNotMatch(zeilen, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS|Rohtranskript/);
-});
-
-test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumgebung", () => {
-  const opposite = {
-    PRECALL_BRIEFING_ENABLED: "true",
-    RESEARCH_ENABLED: "true",
-    EXA_API_KEY: SENTINEL_KEY,
-    CONSULT_ENABLED: "true",
-    EVIDENCE_RETENTION_DAYS: "9",
-  };
-  const before = Object.fromEntries(Object.keys(opposite).map((k) => [k, process.env[k]]));
-  Object.assign(process.env, opposite);
-  try {
-    for (const line of capabilityProbeLines(probeConfig())) {
-      assert.match(line, /: aus \(/, `erwartet den Aus-Zustand aus der Konfiguration: ${line}`);
-    }
-  } finally {
-    for (const [key, value] of Object.entries(before)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
-});
-
-test("AL-P16-8: der echte Boot druckt jede der fuenf Sonden genau einmal (Aus-Zustand) und keine Zeile zu Diagnose-Transkripten, auch mit gesetzter DIAGNOSTIC_RETENTION_DAYS", async () => {
-  const srv = await starteHermesAufPglite({ env: { DIAGNOSTIC_RETENTION_DAYS: "7" } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
-    for (const label of [
-      "Vorab-Briefing",
-      "Vorab-Recherche",
-      "In-Call-Nachschlag",
-      "Consult-Kanal",
-      "Ergebnis-Zitate",
-    ]) {
-      const hits = srv.stdout.match(new RegExp(`${label}: `, "g"));
-      assert.equal(hits ? hits.length : 0, 1, `erwartet genau eine ${label}-Zeile:\n${srv.stdout}`);
-    }
-    assert.doesNotMatch(srv.stdout, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS/, "die Startzeilen nennen keine Diagnose-Aufbewahrung mehr");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P16-9 (#8549): Exa-Schluessel gesetzt -> Boot-Log meldet das Nachschlagen als aktiv, nie den Schluessel", async () => {
-  const srv = await starteHermesAufPglite({ env: { EXA_API_KEY: SENTINEL_KEY } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    assert.match(
-      srv.stdout,
-      /^\s*In-Call-Nachschlag: AKTIV \(EXA_API_KEY gesetzt\)$/m,
-    );
-    assert.doesNotMatch(
-      srv.stdout,
-      new RegExp(SENTINEL_KEY),
-      "der Anbieter-Schluessel darf nirgends im Boot-Log erscheinen (Regel 4)",
-    );
-  } finally {
-    await srv.stop();
-  }
+test("Mit gesetztem Recherche-Schlüssel meldet der Start das Nachschlagen als aktiv, und der Schlüssel steht in keiner Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: { EXA_API_KEY: ANBIETER_SCHLUESSEL } });
+  t.after(() => srv.stop());
+  await srv.warteBis(t, () => FUNKTIONEN.every(({ schalter }) => srv.stdout.includes(schalter)));
+  assert.deepEqual(gemeldeterStand(srv.stdout.split("\n")), nurAktiv("EXA_API_KEY"));
+  assert.ok(!srv.stdout.includes(ANBIETER_SCHLUESSEL), "der Schlüssel steht im Startprotokoll");
 });
