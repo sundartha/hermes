@@ -59,7 +59,8 @@ test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über
     assert.equal(mitNummer.agent.owner, ERSATZ_KUNDENNAME, "Hermes übernimmt beim Login über WorkOS den festen Vor- und Nachnamen des Ersatz-Nutzers als Namen des Kunden");
 
     const mcp = { srv, token: await meldeMcpClientAn(ersatz, KUNDEN_MAIL) };
-    const { callId } = await rufeAnBisErgebnis(t, quellen, mcp);
+    const { callId, ergebnis } = await rufeAnBisErgebnis(t, quellen, mcp);
+    assert.equal(ergebnis.daten.reached, "person", "der Ersatz fuehrt ein Gespraech mit einer Person: daran erkennt der Lastlauf einen abweichenden Anruf");
 
     const anrufe = await werkzeug(mcp, "list_calls", { language: SPRACHE });
     const eigener = (anrufe.daten?.calls ?? []).find((anruf) => anruf.id === callId);

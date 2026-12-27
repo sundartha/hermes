@@ -19,6 +19,7 @@ const EINGEHEND_SUMME = "Rueckruf erbeten.";
 
 const MAILBOX = "call_7882_mailbox";
 const NICHT_ANGENOMMEN = "call_7882_keine_antwort";
+const BESETZT = "call_7882_besetzt";
 const EINGEHEND = "call_7882_eingehend";
 const EINGEHEND_VERPASST = "call_7882_eingehend_verpasst";
 
@@ -46,6 +47,10 @@ const ANRUFE = [
   {
     anruf: seedCall({ id: NICHT_ANGENOMMEN, goal: marke(NICHT_ANGENOMMEN), direction: "outbound", from: ANRUFER, to: ZIEL }),
     status: "no-answer",
+  },
+  {
+    anruf: seedCall({ id: BESETZT, goal: marke(BESETZT), direction: "outbound", from: ANRUFER, to: ZIEL }),
+    status: "busy",
   },
   {
     anruf: mitGespraech(seedLaufenderAnruf({
@@ -124,31 +129,32 @@ after(async () => {
 function pruefeGruende(meldungen, weg) {
   const mailbox = meldungZu(meldungen, MAILBOX);
   assert.equal(mailbox.body, `Anruf bei ${ZIEL}: ${MAILBOX_SUMME}`, `${weg}: die Benachrichtigung traegt keinen angehaengten Satz`);
-  assert.equal(mailbox.reason, "mailbox", `${weg}: die Benachrichtigung eines ausgehenden Anrufs mit Mailbox traegt das Kennwort mailbox`);
+  assert.equal(mailbox.reason, null, `${weg}: eine erreichte Mailbox ist kein Fehlergrund`);
   const nichtAngenommen = meldungZu(meldungen, NICHT_ANGENOMMEN);
   assert.ok(nichtAngenommen.body.startsWith(ZIEL), `${weg}: ${nichtAngenommen.body}`);
   assert.ok(!nichtAngenommen.body.includes("Nicht erledigt"), `${weg}: nur der Statustext: ${nichtAngenommen.body}`);
   assert.equal(nichtAngenommen.reason, "no-answer", `${weg}: die Benachrichtigung eines nicht angenommenen Anrufs traegt das Kennwort no-answer`);
+  assert.equal(meldungZu(meldungen, BESETZT).reason, "busy", `${weg}: war die Gegenseite besetzt, nennt die Benachrichtigung genau das`);
   const eingehend = meldungZu(meldungen, EINGEHEND);
   assert.equal(eingehend.body, `Anruf von ${ANRUFER}: ${EINGEHEND_SUMME}`);
   assert.equal(eingehend.reason, null, `${weg}: die Benachrichtigung eines eingehenden Anrufs traegt reason null`);
   const eingehendVerpasst = meldungZu(meldungen, EINGEHEND_VERPASST);
   assert.ok(eingehendVerpasst.body.startsWith(ANRUFER), `${weg}: ${eingehendVerpasst.body}`);
-  assert.equal(eingehendVerpasst.reason, null, `${weg}: Benachrichtigung eines nicht angenommenen eingehenden Anrufs traegt reason null`);
+  assert.equal(eingehendVerpasst.reason, "no-answer", `${weg}: auch ein nicht angenommener eingehender Anruf nennt seinen Fehlergrund`);
 }
 
-test("Kriterium 12: /api/state liefert je Benachrichtigung das Kennwort des Grundes", () => {
+test("Kriterium 12: /api/state liefert je Benachrichtigung den Fehlergrund des Anrufs", () => {
   pruefeGruende(gelesen.vorher.zustand, "/api/state");
 });
 
-test("Kriterium 12: die Benachrichtigungen im Zustand des Speichers tragen das Kennwort des Grundes", () => {
+test("Kriterium 12: die Benachrichtigungen im Zustand des Speichers tragen den Fehlergrund des Anrufs", () => {
   pruefeGruende(gelesen.vorher.speicher, "Speicher");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht das Kennwort des Grundes weiter in /api/state", () => {
+test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter in /api/state", () => {
   pruefeGruende(gelesen.nachher.zustand, "/api/state nach Neustart");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht das Kennwort des Grundes weiter im Zustand des Speichers", () => {
+test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter im Zustand des Speichers", () => {
   pruefeGruende(gelesen.nachher.speicher, "Speicher nach Neustart");
 });

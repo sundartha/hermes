@@ -46,10 +46,10 @@ const NEUSTART = { methode: "POST", pfad: `/services/${STAGING_DIENST}/restart`,
 
 const aendere = (kennung, felder) => (anrufe) => anrufe.map((anruf) => (anruf.kennung === kennung ? { ...anruf, ...felder } : anruf));
 const ohne = (weg) => (anrufe) => anrufe.filter((anruf) => !weg(anruf));
-const HAENGT = { ende: null, status: null, result_state: null, result_reason: null, objective_achieved: null, zusammenfassung: false };
+const HAENGT = { ende: null, status: null, reached: null, zusammenfassung: false };
 const ABGEBROCHEN = { status: "failed" };
-const ANDERES_ERGEBNIS = { result_state: "not_done", result_reason: "declined", objective_achieved: false };
-const ERGEBNIS_WIE_AUSGEHEND = { result_state: "done_confirmed", result_reason: null, objective_achieved: true };
+const ANDERES_ERGEBNIS = { reached: "nobody" };
+const ERGEBNIS_WIE_AUSGEHEND = { reached: "person" };
 
 const aenderungen = (welt) => welt.geaendert().map(({ methode, pfad, koerper }) => ({ methode, pfad, koerper }));
 
