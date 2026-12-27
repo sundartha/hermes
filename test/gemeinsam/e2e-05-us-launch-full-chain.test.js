@@ -3,22 +3,14 @@ import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { prodEnv } from "../prod-env.js";
-import { normalizePrivateNumber } from "../../src/store/state-ops.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +49-Gate scheitern (ex E2E-05)", async () => {
-  assert.doesNotThrow(
-    () => normalizePrivateNumber("+14155550123", "US"),
-    "SOLL: eine passende US-Privatnummer darf unter country=US nicht am +49-Default-Gate scheitern",
-  );
-  const e164 = normalizePrivateNumber("+14155550123", "US");
-  assert.equal(e164, "+14155550123");
-
+test("Schritt 1a: Hermes startet unter Produktionswerten mit einem Kunden in den USA, der seine US-Nummer verbunden hat (ex E2E-05)", async () => {
   const srv = await starteHermesAufPglite({
     env: prodEnv(),
     seed: seedState({
-      tenants: [{ id: "t_e2e05a", status: "active", country: "US", privateNumber: e164 }],
+      tenants: [{ id: "t_e2e05a", status: "active", country: "US", privateNumber: "+14155550123" }],
     }),
   });
   try {

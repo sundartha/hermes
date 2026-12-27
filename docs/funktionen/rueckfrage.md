@@ -12,6 +12,8 @@ Während eines laufenden Anrufs ruft ElevenLabs die beiden Webhooks mit dem Werk
 
 Nach dem Auflegen meldet `await_call_event` `evaluating`, solange das Ergebnis noch ausgewertet wird, und `done`, sobald es gespeichert ist oder feststeht, dass es keines gibt. Eine Abfrage wartet höchstens 22 Sekunden auf ein Ereignis.
 
+Mit `language` nennt der Agent die Sprache des Nutzers. Zusammenfassung, Zusage oder Absage und nächste Schritte kommen bei `done` in dieser Sprache, ohne Angabe auf Englisch. Gelingt die Übersetzung nicht, kommt das Ergebnis in der gespeicherten Sprache.
+
 ## Steuerung mit hermes-ctl
 
 `webhook elevenlabs-lookup` und `webhook elevenlabs-consult` senden mit gültigem Token. Weil der Rückfrage-Webhook bis zur Antwort offen bleibt, laufen `await_call_event` und der Webhook im Hintergrund; das Rezept wartet zuerst das Ereignis ab, beantwortet es und prüft dann die Antwort des Webhooks.

@@ -131,31 +131,24 @@ test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409", async (
   }
 });
 
-test("S1-9a: ungueltige privateNumber -> 400, kein persist_error-503", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_pn", privateNumber: "not-a-number" });
-    assert.equal(res.status, 400);
-    const json = await res.json();
-    assert.equal(json.error, "invalid_private_number", "Kennung statt Satz");
-  } finally {
-    await app.close();
-  }
-});
-
-test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant persistiert", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_pn2", privateNumber: "+4915112345678" });
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.status, "provisioning");
-    assert.equal(json.provisioning, "disabled");
-    assert.equal((await app.kunde("t_pn2")).privateNumber, "+4915112345678");
-  } finally {
-    await app.close();
-  }
-});
+for (const [eingabe, privateNumber] of [
+  ["eine gültige Nummer", "+4915112345678"],
+  ["keine Nummer, sondern Text", "not-a-number"],
+]) {
+  test(`Enthält die Anmeldung eines neuen Kunden als eigene Nummer ${eingabe}, wird er angelegt, und seine eigene Nummer bleibt leer`, async () => {
+    const app = await startOnboardApp();
+    try {
+      const res = await postJson(app, "/api/onboard", { tenantId: "t_eigene_nummer", firstName: "Ada", privateNumber });
+      const antwort = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(antwort));
+      assert.equal(antwort.status, "provisioning");
+      const { ownerName, privateNumber: gespeichert } = await app.kunde("t_eigene_nummer");
+      assert.deepEqual({ ownerName, gespeichert }, { ownerName: "Ada", gespeichert: null });
+    } finally {
+      await app.close();
+    }
+  });
+}
 
 test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true }) });

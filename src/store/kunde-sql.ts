@@ -36,9 +36,8 @@ const PROFIL_LOESCHEN_SQL = "DELETE FROM profile WHERE tenant_id = $1 RETURNING 
 
 const ONBOARDING_SQL = `UPDATE tenant SET
   owner_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $2 ELSE owner_name END,
-  first_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $3 ELSE first_name END,
-  private_number = COALESCE(private_number, $4)`;
-const ONBOARDING_ERSTER_STANDORT = 5;
+  first_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $3 ELSE first_name END`;
+const ONBOARDING_ERSTER_STANDORT = 4;
 
 type Zeile = Record<string, unknown>;
 export type Kunde = Record<string, unknown>;
@@ -201,7 +200,7 @@ export async function onboardingSchreiben(
   client: Client,
   { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
 ): Promise<void> {
-  const { firstName, lastName, privateNumber, ...standort } = werte;
+  const { firstName, lastName, ...standort } = werte;
   const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(neu, firstName, lastName);
   const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
@@ -209,7 +208,7 @@ export async function onboardingSchreiben(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
   const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
-  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, privateNumber, ...felder.map((feld) => standort[feld])];
+  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, ...felder.map((feld) => standort[feld])];
   await client.query(sql, parameter);
 }
 

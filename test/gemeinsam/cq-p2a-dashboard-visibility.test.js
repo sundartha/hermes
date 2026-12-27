@@ -82,7 +82,7 @@ async function seedFinishedCall(store, { tenantId, summary, notificationTitle })
     tenantId,
   });
   await store.persistCall(call.id);
-  await store.setzeZusammenfassung(call.id, summary);
+  await store.recordProviderCallResult(call.id, { summary });
   await store.endCallRecord(call.id, "completed");
   await store.addNotification(notificationTitle, `${summary}`, call.id);
   return call;

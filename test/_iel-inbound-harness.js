@@ -126,9 +126,9 @@ export function baueStore(state, beobachtung) {
     markAnswered: (id) => ops.markAnswered(state, id),
     recordElDetectorCounts: (id) => beobachtung.detektorZaehlungen.push(id),
     purgeTranscript: (id) => {
-      const ergebnis = ops.purgeTranscript(state, id);
+      const call = state.calls.find((eintrag) => eintrag.id === id);
+      if (call) call.transcript = [];
       melde();
-      return ergebnis;
     },
     markBilled: (id) => {
       const ergebnis = ops.markBilled(state, id);

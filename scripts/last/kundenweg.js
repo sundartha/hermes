@@ -266,7 +266,8 @@ function beantworteRueckfrage(kunde, anruf, ereignis) {
 }
 
 function frageEreignis(kunde, anruf, letztes) {
-  const argumente = letztes === undefined ? { call_id: anruf.id } : { call_id: anruf.id, after_event_id: letztes };
+  const abfrage = { call_id: anruf.id, language: SPRACHE };
+  const argumente = letztes === undefined ? abfrage : { ...abfrage, after_event_id: letztes };
   const ereignis = kunde.hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_ereignis", name: "await_call_event", argumente });
   if (!ereignis) sleep(STATUS_TAKT_S);
   return ereignis;

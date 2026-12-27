@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makeAnrufstartMarker } from "../../src/store/eingang.js";
+import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const MS_JE_SEKUNDE = 1000;
 const ANGELEGT_MS = Date.parse("2026-11-18T10:00:00.000Z");
 const WARTEFRIST_MS = 120 * MS_JE_SEKUNDE;
 const CALL_ID = "call_sg37";
 
-function wartenderAnruf() {
+async function wartenderAnruf() {
+  const { runner } = await makePgTestStore();
   const spur = [];
   const uhr = { ms: ANGELEGT_MS + WARTEFRIST_MS };
   const call = {
@@ -20,7 +22,7 @@ function wartenderAnruf() {
     startedAt: new Date(ANGELEGT_MS).toISOString(),
   };
   const auftrag = makeAnrufstartAuftrag({
-    store: { leseCall: async () => call, load: () => ({ calls: [call] }), anderesAnrufMitKonversation: async () => false, anrufstartMarker: makeAnrufstartMarker() },
+    store: { leseCall: async () => call, load: () => ({ calls: [call] }), anderesAnrufMitKonversation: async () => false, anrufstartMarker: makePostgresAnrufstartMarker(runner) },
     starte: async () => spur.push("starte"),
     anbieterGespraeche: { liste: async () => ({ conversations: [], has_more: false }), hole: async () => null },
     haltAnrufStartFest: () => spur.push("festgehalten"),
@@ -41,7 +43,7 @@ function wartenderAnruf() {
 }
 
 test("SG-37 Wartender Anruf ohne freie Leitung wird nach der Wartefrist nie gewaehlt", async () => {
-  const { spur, auftrag } = wartenderAnruf();
+  const { spur, auftrag } = await wartenderAnruf();
   assert.equal(await auftrag({ payload: { callId: CALL_ID } }), ANRUFSTART_AUSGANG.ABGELAUFEN);
   assert.deepEqual(spur, [`frist-ende:${CALL_ID}`]);
 });

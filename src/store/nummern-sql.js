@@ -98,8 +98,8 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
 }
 
 function neuerMandant({ tenantId, idpSubject, ergaenzung }) {
-  const { firstName, lastName, privateNumber, ...standort } = ergaenzung;
-  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, privateNumber, idpSubject, country: standort.country });
+  const { firstName, lastName, ...standort } = ergaenzung;
+  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, idpSubject });
   return Object.assign(mandant, standort);
 }
 
