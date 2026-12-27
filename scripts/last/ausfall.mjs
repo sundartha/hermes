@@ -4,11 +4,8 @@ import { bewerteLauf } from "./schwellen.mjs";
 const RUNDUNG_MS = 2000;
 const DAUER_RUNDUNG_MS = 1000;
 const ABSCHALT_GRENZE_MS = grenzwert(PFLICHT.Q10.schwelle);
-const AUSGANG_FELDER = Object.freeze(["result_state", "result_reason", "objective_achieved"]);
 
 const haengt = (anruf) => anruf.status === null;
-
-const ausgangVon = (anruf) => JSON.stringify(AUSGANG_FELDER.map((feld) => anruf[feld]));
 
 function haeufigster(werte) {
   const anzahl = new Map();
@@ -20,8 +17,8 @@ const betrifft = (anruf, fenster) => anruf.beginn <= fenster.endeMs && (anruf.en
 
 function vergleicheMitUngestoerten(anrufe, richtig, fensterListe) {
   const ungestoert = anrufe.filter((anruf) => richtig(anruf) && !fensterListe.some((fenster) => betrifft(anruf, fenster)));
-  const ueblich = (richtung) => haeufigster(ungestoert.filter((anruf) => anruf.richtung === richtung).map(ausgangVon));
-  return { richtig, ueblich, wieUngestoert: (anruf) => richtig(anruf) && ausgangVon(anruf) === ueblich(anruf.richtung) };
+  const ueblich = (richtung) => haeufigster(ungestoert.filter((anruf) => anruf.richtung === richtung).map((anruf) => anruf.reached));
+  return { richtig, ueblich, wieUngestoert: (anruf) => richtig(anruf) && anruf.reached === ueblich(anruf.richtung) };
 }
 
 const OHNE_ANRUFE = Object.freeze({ betroffen: 0, ueberstanden: 0, ausgang: Object.freeze({ richtig: 0, falsch: 0, haengt: 0 }) });
