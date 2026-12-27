@@ -7,11 +7,11 @@ import config from "../astro.config.mjs";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORK_PARENT = join(WEB_ROOT, "node_modules");
 
-export function buildSite(prefix, buildDir, { extraArgs = [], env } = {}) {
+export function buildSite(prefix, buildDir, { extraArgs = [], env, webRoot = WEB_ROOT } = {}) {
   const workDir = mkdtempSync(join(WORK_PARENT, prefix));
   const distDir = join(workDir, buildDir);
   try {
-    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe", env });
+    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: webRoot, stdio: "pipe", env });
   } catch (error) {
     const stderrMsg = error.stderr ? error.stderr.toString() : "";
     const stdoutMsg = error.stdout ? error.stdout.toString() : "";
@@ -40,4 +40,8 @@ export function removeBuild(workDir) {
     rmSync(viteCacheOf(join(workDir, name)), { recursive: true, force: true });
   }
   rmSync(workDir, { recursive: true, force: true });
+}
+
+export function withoutShadowContent(html) {
+  return html.replace(/<template shadowrootmode[^>]*>[\s\S]*?<\/template>/gu, "");
 }

@@ -1,3 +1,13 @@
+export const KARTE_DEUTSCH = {
+  "Hermes is calling {name}.": "Hermes ruft die {name} an.",
+  "Hermes is on the call.": "Hermes telefoniert.",
+  "The call to {name} is done.": "Der Anruf bei der {name} ist erledigt.",
+  "Assignment": "Auftrag",
+  "Result": "Ergebnis",
+  "Other party": "Gegenseite",
+  "Cancel call": "Anruf abbrechen",
+};
+
 export default {
   en: {
     "tag.titelAria": "A day in the life of Julius Caesar",
@@ -71,14 +81,6 @@ export default {
     "tag.assistentKurz": "Assistant",
     "tag.scrollen": "Scroll",
     "tag.ueberHermes": "via Hermes",
-    "tag.waehlt": "Hermes is calling The Laurel Tavern.",
-    "tag.imGespraech": "Hermes is on the call.",
-    "tag.anrufErledigt": "The call to The Laurel Tavern is done.",
-    "tag.zeileAuftrag": "Assignment",
-    "tag.zeileStatus": "Status",
-    "tag.zeileErgebnis": "Result",
-    "tag.bestaetigt": "Done, confirmed by the other side",
-    "tag.anrufAbbrechen": "Cancel call",
   },
   de: {
     "tag.titelAria": "Ein Tag im Leben von Julius Caesar",
@@ -152,13 +154,5 @@ export default {
     "tag.assistentKurz": "Assistent",
     "tag.scrollen": "Scrollen",
     "tag.ueberHermes": "über Hermes",
-    "tag.waehlt": "Hermes ruft die Taverne zum Lorbeer an.",
-    "tag.imGespraech": "Hermes telefoniert.",
-    "tag.anrufErledigt": "Der Anruf bei der Taverne zum Lorbeer ist erledigt.",
-    "tag.zeileAuftrag": "Auftrag",
-    "tag.zeileStatus": "Status",
-    "tag.zeileErgebnis": "Ergebnis",
-    "tag.bestaetigt": "Erledigt, von der Gegenseite bestätigt",
-    "tag.anrufAbbrechen": "Anruf abbrechen",
   },
 };

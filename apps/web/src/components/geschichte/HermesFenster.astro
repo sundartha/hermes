@@ -1,25 +1,13 @@
 ---
-// Das Hermes-Fenster im Assistenten, gezeichnet wie das helle Anruf-Widget, in drei Ständen: wählt, im Gespräch, erledigt.
-// Wo es steht, steht in styles/geschichte/{desktop,handy}.css, wann es zu sehen ist, in einblendungen.js.
-import Text from "./Text.astro";
+// Die echte Anrufkarte aus src/ui/widgets/call. Ihre Daten bekommt sie in scripts/geschichte/anrufkarte.js.
+// Wo sie steht, steht in styles/geschichte/{desktop,handy}.css, wann sie zu sehen ist, in einblendungen.js.
+import aussehen from "../../../../../src/ui/widgets/call/aussehen.css?raw";
+import geruest from "../../../../../src/ui/widgets/call/geruest.html?raw";
+import { schattenInhalt, WING_DARK_LIVE } from "../../../../../src/ui/karte-zusammensetzen.ts";
+
+const inhalt = schattenInhalt({ geruest, aussehen, fluegel: WING_DARK_LIVE });
 ---
 
-<div class="ff" data-teil="hermes-fenster">
-  <b class="ff-marke">Hermes</b>
-  <div class="ff-kopf">
-    <Text class="ff-waehlt" schluessel="tag.waehlt" />
-    <Text class="ff-gespraech" schluessel="tag.imGespraech" />
-    <Text class="ff-ergebnis" schluessel="tag.anrufErledigt" />
-  </div>
-  <div class="ff-verbindung">
-    <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" width="434" height="657" loading="lazy" />
-    <i class="ff-leitung"><i class="ff-laeufer"></i></i>
-    <span class="ff-dauer"><i class="ff-waehlt"></i><span class="ff-gespraech">0:06</span><span class="ff-ergebnis">0:38</span></span>
-  </div>
-  <div class="ff-blatt">
-    <div class="ff-zeile"><Text schluessel="tag.zeileAuftrag" /><Text schluessel="tag.auftrag" /></div>
-    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileStatus" /><Text class="ff-zustand" schluessel="tag.bestaetigt" /></div>
-    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileErgebnis" /><Text schluessel="tag.ergebnis" /></div>
-    <div class="ff-fuss"><span>+39 06 5550 1742</span><Text class="ff-knopf" schluessel="tag.anrufAbbrechen" /></div>
-  </div>
+<div class="ff" data-teil="hermes-fenster" inert>
+  <div data-teil="anrufkarte"><template shadowrootmode="open" set:html={inhalt} /></div>
 </div>
