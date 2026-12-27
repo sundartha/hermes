@@ -65,7 +65,7 @@ BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 BASE_ENV.PAYMENT_ENABLED = "false";
 const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 
 const MANDANT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const EREIGNISSE_SQL = `SELECT call_id, quantity::int AS menge

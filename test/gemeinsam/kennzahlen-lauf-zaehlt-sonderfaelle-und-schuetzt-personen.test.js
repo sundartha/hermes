@@ -28,7 +28,7 @@ async function neuerLauf() {
 }
 
 async function takt() {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   return store.kennzahlenMomentaufnahme();
 }

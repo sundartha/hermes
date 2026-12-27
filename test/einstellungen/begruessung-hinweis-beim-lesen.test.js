@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";

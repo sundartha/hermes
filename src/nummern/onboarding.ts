@@ -6,7 +6,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
-import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store.js";
+import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store/eingang.js";
 import { fehlerText, jetztDatum, zaehleNummernkaufAufgegeben } from "../utils/eingang.ts";
 
 export interface KaufNummer {

@@ -14,7 +14,7 @@ function zeile(nummer, eigeneVerbindung) {
 async function listeAusgeben() {
   const eigeneVerbindung = config.telephony.telnyxConnectionId;
   if (!eigeneVerbindung) throw new Error("TELNYX_CONNECTION_ID fehlt: eigene und andere Verbindung sind nicht zu unterscheiden");
-  const store = await import("../src/store.js");
+  const store = await import("../src/store/eingang.js");
   await store.oeffneSpeicher();
   const nummern = await nummernOhneKonto({
     bekannteNummern: store.speicherBereiche(store).nummernkauf.bekannteNummern,

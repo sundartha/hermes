@@ -1,6 +1,6 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
-import * as store from "../store.js";
+import * as store from "../store/eingang.js";
 import {
   resolveTimezone,
   normalizeCallResult,

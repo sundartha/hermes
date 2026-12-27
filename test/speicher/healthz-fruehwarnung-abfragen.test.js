@@ -37,7 +37,7 @@ poolAufPglite({
     return db.exec(sql);
   },
 });
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { registerPublicRoutes } = await import("../../src/app.js");
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
 

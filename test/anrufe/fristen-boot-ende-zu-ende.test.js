@@ -103,7 +103,7 @@ console.error = (...teile) => {
   fehlerzeilen.push(teile.map(String).join(" "));
   echtesError(...teile);
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 await mandantAnlegen();
 const server = await serverImportieren();

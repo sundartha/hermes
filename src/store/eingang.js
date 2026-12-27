@@ -1,21 +1,21 @@
-import { macheSpeicherSperre } from "./store/sperre.js";
-import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
-import { starteLauf } from "./store/kennzahlen.js";
-import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
-import { macheFristenSql } from "./store/fristen-sql.js";
-import { macheWacheRegister } from "./store/wache-register.ts";
-import { macheSchreibvorgaenge } from "./store/schreibvorgaenge.ts";
-import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
-import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
-import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./store/zusammenfassung-uebersetzt.ts";
-import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./store/anrufkosten-sql.ts";
-import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
-import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
-import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
-import { macheLeitungAuflegenSql } from "./store/leitung-auflegen-sql.ts";
-import { macheLeitungNachfrageSql } from "./store/leitung-nachfrage-sql.ts";
-export { makeAuditStore } from "./store/audit-store.js";
-export { makeDurableAudit } from "./store/durable-audit.js";
+import { macheSpeicherSperre } from "./sperre.js";
+import { rueckfrageLeser } from "./rueckfrage-sql.js";
+import { starteLauf } from "./kennzahlen.js";
+import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
+import { macheFristenSql } from "./fristen-sql.js";
+import { macheWacheRegister } from "./wache-register.ts";
+import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
+import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
+import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
+import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./zusammenfassung-uebersetzt.ts";
+import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
+import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
+import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
+import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
+import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
+import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
+export { makeAuditStore } from "./audit-store.js";
+export { makeDurableAudit } from "./durable-audit.js";
 
 async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
@@ -37,18 +37,18 @@ function fristenSchreiber({ runner, store }) {
 }
 
 async function createPgBackend() {
-  const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("./config.ts"), import("./store/eigene-kennung.ts")]);
-  const { createPgPoolRunner } = await import("./store/pg-runner.js");
+  const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("../config.ts"), import("./eigene-kennung.ts")]);
+  const { createPgPoolRunner } = await import("./pg-runner.js");
   const {
     makePgStore,
     macheRueckfrageSql,
-  } = await import("./store/pg.js");
-  const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./store/webhook-zustellung.js");
-  const startSperre = await import("./store/start-sperre.js");
-  const { rolleVorhanden: rolleImKatalog } = await import("./db/migrate.js");
-  const { makeStripeEreignisRegister } = await import("./store/stripe-ereignis-register.js");
-  const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
-  const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
+  } = await import("./pg.js");
+  const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
+  const startSperre = await import("./start-sperre.js");
+  const { rolleVorhanden: rolleImKatalog } = await import("../db/migrate.js");
+  const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
+  const { makePostgresTtsAblage } = await import("./tts-ablage.js");
+  const { makePostgresKonsultPlaetze } = await import("./konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -159,7 +159,7 @@ export const konsultPlaetze = {
   offenJeAnruf: (callId) => aktiveKonsultPlaetze().offenJeAnruf(callId),
 };
 
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
   offenesBackend = neu;
@@ -389,7 +389,7 @@ export function starteKennzahlenLauf() {
   return starteLauf(rolleVorhanden);
 }
 
-export { kennzahlenTakt, kennzahlenMomentaufnahme } from "./store/kennzahlen.js";
+export { kennzahlenTakt, kennzahlenMomentaufnahme } from "./kennzahlen.js";
 
 export function setzeAnrufpause(an) {
   return anrufpauseSetzen(an);
@@ -457,13 +457,13 @@ export {
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
   tenantInactive as tenantInactiveImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
-} from "./store/state-ops.js";
-export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
-export { makeKonsultPlaetze } from "./utils/eingang.ts";
-export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
-export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
-export { kaufBestaetigen } from "./store/mandant-sql.js";
-export { speicherBereiche } from "./store/bereiche.js";
+} from "./state-ops.js";
+export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
+export { makeKonsultPlaetze } from "../utils/eingang.ts";
+export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
+export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { kaufBestaetigen } from "./mandant-sql.js";
+export { speicherBereiche } from "./bereiche.js";
 export {
   ELEVENLABS_HOECHSTDAUER_S,
   assertKaufbareRufnummer,
@@ -472,10 +472,10 @@ export {
   TAUSCH_ERGEBNIS,
   NUMBER_STATUS,
   NUMBER_DISPLAY_STATUS,
-} from "./begriffe/eingang.ts";
-export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
-export { makePortalStore, makeLoginBremse } from "./store/portal.js";
-export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./store/leerzustaende.js";
+} from "../begriffe/eingang.ts";
+export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./views.ts";
+export { makePortalStore, makeLoginBremse } from "./portal.js";
+export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./leerzustaende.js";
 
 export const withStoreLock = macheSpeicherSperre();
-export { buchungVerloren } from "./store/nutzung-pg.js";
+export { buchungVerloren } from "./nutzung-pg.js";

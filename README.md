@@ -205,7 +205,7 @@ src/server.js      Gateway: Provider-Webhooks, REST-API, MCP ueber HTTP (/mcp), 
 src/elevenlabs/claude.js  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.js   MCP-Tool-Definitionen (gemeinsam fuer HTTP- und stdio-Transport)
 src/mcp-server.js  MCP stdio-Einstieg fuer Claude Desktop
-src/store.js       JSON-Persistenz: Calls, Transkripte, Action Items, Kalender, Budget
+src/store/eingang.js  Speicher-Eingang (Postgres): Calls, Transkripte, Action Items, Kalender, Budget
 src/config.ts      .env-Konfiguration + Validierung
 scripts/check-setup.js  Setup-Checker: npm run check
 ```

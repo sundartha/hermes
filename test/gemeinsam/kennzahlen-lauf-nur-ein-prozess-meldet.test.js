@@ -31,7 +31,7 @@ async function hermesAufPostgresStarten() {
     answered_at: zeitpunkt(0, "09:01:00"),
     ended_at: zeitpunkt(0, "09:05:00"),
   });
-  return { db, laufClients, store: await import("../../src/store.js") };
+  return { db, laufClients, store: await import("../../src/store/eingang.js") };
 }
 
 const hermes = POSTGRES_DA ? await hermesAufPostgresStarten() : null;

@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 const BAD_URL = "postgres://baduser:s3cretpass@127.0.0.1:1/nodb";
 
 const POOL_WIRFT = pathToFileURL(path.join(ROOT, "test", "gemeinsam", "pool-wirft.mjs")).href;
-const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s = await import("./src/store.js"); await s.oeffneSpeicher();`;
+const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher();`;
 const TELNYX_NUMMER = "+491701234567";
 const ZEITGRENZE_MS = 120_000;
 const NICHT_GEOEFFNET = /Speicher nicht geoeffnet/;
@@ -26,7 +26,7 @@ const SKRIPTE = [
 ];
 
 function lauf(code, env) {
-  return skriptLauf("Skript mit store.js", [process.execPath, "--input-type=module", "-e", code], {
+  return skriptLauf("Skript mit dem Speicher-Eingang", [process.execPath, "--input-type=module", "-e", code], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, DATA_DIR: tempDataDir(), ...env }),
   });
@@ -34,8 +34,8 @@ function lauf(code, env) {
 
 const PG = { DATABASE_URL: BAD_URL };
 
-test("Import von store.js mit pg und unerreichbarer Datenbank laeuft ohne Wirkung durch", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf('const s = await import("./src/store.js"); console.log("OK " + typeof s.oeffneSpeicher);', PG);
+test("Import des Speicher-Eingangs mit pg und unerreichbarer Datenbank laeuft ohne Wirkung durch", { timeout: ZEITGRENZE_MS }, async () => {
+  const r = await lauf('const s = await import("./src/store/eingang.js"); console.log("OK " + typeof s.oeffneSpeicher);', PG);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /OK function/);
   assert.ok(!r.stderr.includes("[store]"), r.stderr);
@@ -43,7 +43,7 @@ test("Import von store.js mit pg und unerreichbarer Datenbank laeuft ohne Wirkun
 
 test("pg: Zugriff vor oeffneSpeicher() ist ein harter Fehler", { timeout: ZEITGRENZE_MS }, async () => {
   const r = await lauf(
-    'const s = await import("./src/store.js"); try { s.poolZustand(); console.log("KEIN FEHLER"); } catch (e) { console.log("FEHLER " + e.message); }',
+    'const s = await import("./src/store/eingang.js"); try { s.poolZustand(); console.log("KEIN FEHLER"); } catch (e) { console.log("FEHLER " + e.message); }',
     PG,
   );
   assert.equal(r.status, 0, r.stderr);
@@ -51,7 +51,7 @@ test("pg: Zugriff vor oeffneSpeicher() ist ein harter Fehler", { timeout: ZEITGR
 });
 
 test("pg: oeffneSpeicher() bei unerreichbarer Datenbank bricht mit [store] FATAL und Exit 1, ohne Geheimnis", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf('const s = await import("./src/store.js"); await s.oeffneSpeicher(); console.log("WEITER");', PG);
+  const r = await lauf('const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher(); console.log("WEITER");', PG);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /\[store\] FATAL/);
   assert.ok(!r.stderr.includes("s3cretpass"));

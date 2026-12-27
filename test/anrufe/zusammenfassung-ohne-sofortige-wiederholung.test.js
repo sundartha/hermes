@@ -61,7 +61,7 @@ BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 BASE_ENV.METRICS_ENABLED = "true";
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 
 function protokollMitschreiben(t) {

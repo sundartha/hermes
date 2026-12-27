@@ -876,7 +876,7 @@ describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
       assert.ok(treffer.length > 0 && treffer.every((eintrag) => eintrag.methode === METHODE_GET), JSON.stringify(treffer));
     });
     const kontrolle = await sammleKind({
-      nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store.js")'],
+      nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store/eingang.js")'],
       env: pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
     });
     assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);

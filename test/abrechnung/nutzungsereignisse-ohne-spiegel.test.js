@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import * as fassade from "../../src/store.js";
+import * as fassade from "../../src/store/eingang.js";
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -217,8 +217,8 @@ test("Der Speicher bietet kein Nachladen der Nutzungsereignisse in eine Kopie me
   const { a } = await zweiInstanzen();
 
   assert.equal(a.store.nutzungsereignisseNachladen, undefined, "Instanz ohne nutzungsereignisseNachladen");
-  assert.equal(Object.hasOwn(fassade, "nutzungsereignisseNachladen"), false, "src/store.js ohne nutzungsereignisseNachladen");
-  assert.equal(Object.hasOwn(fassade, "voiceMinutesUsedSince"), false, "src/store.js ohne voiceMinutesUsedSince");
+  assert.equal(Object.hasOwn(fassade, "nutzungsereignisseNachladen"), false, "src/store/eingang.js ohne nutzungsereignisseNachladen");
+  assert.equal(Object.hasOwn(fassade, "voiceMinutesUsedSince"), false, "src/store/eingang.js ohne voiceMinutesUsedSince");
 });
 
 async function abfragenFuerBuchung(instanz, id) {

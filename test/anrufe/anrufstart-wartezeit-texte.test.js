@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makeAnrufstartMarker } from "../../src/store.js";
+import { makeAnrufstartMarker } from "../../src/store/eingang.js";
 
 const MS_JE_SEKUNDE = 1000;
 const ANGELEGT_MS = Date.parse("2026-11-18T10:00:00.000Z");

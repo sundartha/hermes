@@ -9,7 +9,7 @@ import {
   defaultSettings,
   defaultSettingsMap,
   demoCalendar,
-} from "../../src/store.js";
+} from "../../src/store/eingang.js";
 
 const TENANT_B = "maria";
 

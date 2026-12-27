@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs, findNumber } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, findNumber } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";

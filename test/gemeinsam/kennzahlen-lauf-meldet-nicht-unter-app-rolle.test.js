@@ -26,7 +26,7 @@ await anrufEinfuegen(laufendesHermes().db, {
 test("S20: verbindet die Adresse mit der App-Rolle, meldet der Lauf keinen Messwert und nennt nur einen Code", async () => {
   const zeilen = [];
   mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   mock.restoreAll();
   assert.equal(store.kennzahlenMomentaufnahme(), null);

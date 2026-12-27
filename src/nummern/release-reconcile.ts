@@ -1,4 +1,4 @@
-import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store.js";
+import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store/eingang.js";
 import { NUMBER_STATUS } from "../begriffe/eingang.ts";
 import { fehlerText } from "../utils/eingang.ts";
 

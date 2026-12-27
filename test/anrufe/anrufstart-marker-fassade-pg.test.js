@@ -23,7 +23,7 @@ test("Mit Postgres schreibt die Fassade den Anrufstart-Marker in die Datenbank",
   const [{ anrufstartMarker, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
-    () => import("../../src/store.js"),
+    () => import("../../src/store/eingang.js"),
   );
   await oeffneSpeicher();
   await verwaltung.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
