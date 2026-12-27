@@ -140,18 +140,24 @@ function sichtbarkeit(doc, host) {
   const karte = doc.defaultView;
   const rahmen = karte.frameElement;
   const echtesBild = () => new Promise((fertig) => host.requestAnimationFrame(fertig));
-  const imBild = async (soll) => {
+  const FLUEGELREIHE = ".verbindung";
+  const imBild = async (soll, teil = FLUEGELREIHE) => {
     let gesehen = null;
     const waechter = new karte.IntersectionObserver((eintraege) => { gesehen = eintraege.at(-1).isIntersecting; });
-    waechter.observe(doc.querySelector(".verbindung"));
+    waechter.observe(doc.querySelector(teil));
     for (let i = 0; i < HOECHSTENS_BILDER && gesehen !== soll; i += 1) await echtesBild();
     waechter.disconnect();
-    if (gesehen !== soll) throw new Error(`Testaufbau: Die Karte ist nicht ${soll ? "im" : "aus dem"} Bild`);
+    if (gesehen !== soll) throw new Error(`Testaufbau: ${teil} ist nicht ${soll ? "im" : "aus dem"} Bild`);
   };
   return {
     async ausDemBild() {
       rahmen.style.marginTop = "5000px";
       await imBild(false);
+    },
+    async nurUntererTeilImBild() {
+      rahmen.style.marginTop = `${-doc.querySelector(FLUEGELREIHE).getBoundingClientRect().bottom - 20}px`;
+      await imBild(false);
+      await imBild(true, "[data-duration-display]");
     },
     async insBild() {
       rahmen.style.marginTop = "0";

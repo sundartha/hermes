@@ -173,6 +173,20 @@ test("Kommt die Karte während des Gesprächs wieder ins Bild, stimmt die Dauer 
   assert.deepEqual([vorher.dauer, zurueckgekommen.dauer], ["0:06", "0:26"]);
 });
 
+test("Ist beim Scrollen nur noch der untere Teil der Karte zu sehen, zählt die Dauer im Gespräch trotzdem jede Sekunde richtig weiter", IM_BROWSER, async () => {
+  const sprichtUm = (serverZeit) => ({ ...SPRICHT, server_time: serverZeit });
+  const [gesehen] = await spieleAb({
+    ablauf: [
+      ["placeCall", GESTARTET], ["antwort", SPRICHT], ["warte", EIN_BILD_MS], ["nurUntererTeilImBild"], ["schau", "beimScrollen"],
+      ["warte", 1000], ["schau", "nach1s"], ["warte", 2000], ["schau", "nach3s"], ["warte", 2000], ["schau", "nach5s"],
+      ["antwort", sprichtUm("2026-12-24T10:00:11.000Z")], ["warte", NAECHSTE_ABFRAGE_IM_GESPRAECH_MS], ["schau", "nach10s"],
+      ["antwort", sprichtUm("2026-12-24T10:00:16.000Z")], ["warte", NAECHSTE_ABFRAGE_IM_GESPRAECH_MS], ["schau", "nach15s"],
+    ],
+  });
+  const dauer = Object.fromEntries(Object.entries(gesehen).map(([wann, { dauer: gezeigt }]) => [wann, gezeigt]));
+  assert.deepEqual(dauer, { beimScrollen: "0:06", nach1s: "0:07", nach3s: "0:09", nach5s: "0:11", nach10s: "0:16", nach15s: "0:21" });
+});
+
 test("Wird die Karte während des Wählens schmaler, bleibt der Flügel bei der Büste, und die Linie endet vor ihr", IM_BROWSER, async () => {
   const [{ breit, schmal }] = await spieleAb({
     ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["schau", "breit"], ["breite", 304], ["warte", HINFLUG_MS], ["schau", "schmal"]],
