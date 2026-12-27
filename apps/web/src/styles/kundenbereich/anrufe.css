@@ -1,9 +1,5 @@
-/* Anrufe: Zeilen wie in einem Auftragsbuch. Ab 1100 px wird ein geöffneter Anruf zum Zettel in der Liste,
-   darunter öffnet er als Blatt von unten (dialog.kb-zettel). Skripte füllen beides, darum ohne Astro-Scope. */
-.kb-anrufe {
-  --zug: 24px;
-}
-
+/* Anrufe: Zeilen wie in einem Auftragsbuch. Ein Anruf öffnet im Fenster (Fenster.astro).
+   Beides füllt anrufe.js, darum ohne Astro-Scope. */
 .kb-anrufe button {
   border: 0;
   background: none;
@@ -23,14 +19,13 @@
 }
 
 .kb-liste {
-  margin: 0 calc(-1 * var(--zug));
+  margin: 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
 }
 
 .kb-anruf {
-  padding: 0 var(--zug);
   border-top: 1px solid var(--linie);
 }
 
@@ -38,15 +33,9 @@
   border-top: 0;
 }
 
-.kb-anruf.ist-offen {
-  margin: 10px 0 22px;
-  background: var(--papier);
-  box-shadow: 0 5px 0 var(--ocker) inset, 12px 12px 0 rgba(60, 35, 10, 0.16), 0 0 0 1px rgba(30, 27, 23, 0.1);
-}
-
 .kb-anrufe .kb-zeile {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto 20px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 24px;
   width: 100%;
@@ -61,8 +50,7 @@
   border-radius: 2px;
 }
 
-.kb-richtung svg,
-.kb-winkel svg {
+.kb-richtung svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -104,11 +92,6 @@
   color: var(--text);
 }
 
-.ist-offen .kb-wer b,
-.ist-offen .kb-wer span {
-  white-space: normal;
-}
-
 .kb-wann {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -129,34 +112,23 @@
   color: var(--leise);
 }
 
-.kb-winkel {
-  color: var(--leise);
-}
-
-.ist-offen .kb-winkel {
-  transform: rotate(180deg);
-}
-
-.kb-bericht {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 31%);
-  gap: 0 44px;
-  margin-left: 64px;
-  padding: 14px 0 34px;
-  border-top: 1px solid var(--linie);
-}
-
 .kb-ergebnis {
   max-width: 22em;
-  margin: 12px 0 0;
-  font: 400 30px/1.14 var(--serif);
+  margin: 0 0 14px;
+  font: 400 clamp(25px, 7.2vw, 29px)/1.14 var(--serif);
 }
 
 .kb-summe {
   max-width: 34em;
-  margin: 14px 0 0;
+  margin: 0 0 14px;
   line-height: 1.58;
   color: var(--text);
+}
+
+.kb-umstand {
+  margin: 0;
+  font-size: 14px;
+  color: var(--leise);
 }
 
 .kb-punkte {
@@ -165,34 +137,21 @@
   line-height: 1.45;
 }
 
-.kb-punkte dt,
-.kb-eck dt {
+.kb-punkte dt {
   font: 600 11.5px/1.75 var(--sans);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--leise);
 }
 
-.kb-punkte dd,
-.kb-eck dd {
+.kb-punkte dd {
   margin: 3px 0 15px;
 }
 
-.kb-punkte dd span,
-.kb-eck dd span {
+.kb-punkte dd span {
   display: block;
 }
 
-.kb-eck {
-  align-self: start;
-  margin: 12px 0 0;
-  padding-left: 26px;
-  border-left: 1px solid var(--linie);
-  font-size: 14.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.kb-anrufe .kb-nachlesen,
 .kb-zettel .kb-nachlesen {
   min-height: 44px;
   margin-top: 8px;
@@ -232,69 +191,19 @@
 }
 
 .kb-anrufe .kb-mehr {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   width: 100%;
-  min-height: 52px;
+  min-height: 56px;
   padding: 0;
   border-top: 1px solid var(--linie);
   font-weight: 600;
   font-size: 15px;
-}
-
-.kb-mehr span {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-.kb-mehr i {
-  font: normal 400 13.5px/1.3 var(--sans);
-  color: var(--leise);
-}
-
-.kb-zettel-art {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0 0;
-  font: 500 14px/1.2 var(--sans);
-  color: var(--text);
-}
-
-.kb-zettel-art .kb-richtung {
-  width: 24px;
-  height: 24px;
-}
-
-.kb-zettel-art svg {
-  width: 14px;
-  height: 14px;
-}
-
-.kb-zettel-wann {
-  margin: 0;
-  font-size: 14px;
-  color: var(--leise);
-}
-
-.kb-zettel .kb-ergebnis {
-  font-size: clamp(25px, 7.2vw, 29px);
-}
-
-.kb-zettel .kb-eck {
-  padding: 18px 0 0;
-  border-top: 1px solid var(--linie);
-  border-left: 0;
-}
-
 @media (max-width: 1099px) {
-  .kb-anrufe {
-    --zug: var(--kante);
-  }
-
-  .kb-anruf {
-    padding: 0;
+  .kb-liste {
+    margin: 0 calc(-1 * var(--kante));
   }
 
   .kb-anrufe .kb-zeile {
@@ -302,7 +211,7 @@
     grid-template-areas: "r wer" "r wann";
     align-items: start;
     gap: 7px 14px;
-    padding: 16px var(--zug) 17px;
+    padding: 16px var(--kante) 17px;
   }
 
   .kb-zeile .kb-richtung {
@@ -342,9 +251,5 @@
 
   .kb-wann span:not(:empty)::before {
     content: "· ";
-  }
-
-  .kb-winkel {
-    display: none;
   }
 }

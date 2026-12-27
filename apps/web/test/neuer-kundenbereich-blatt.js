@@ -47,10 +47,14 @@ export async function pullDown(tab, distance = FAR_PULL) {
   await finger.letGo();
 }
 
-export const WAYS_TO_CLOSE_SHEET = [
+export const WAYS_TO_CLOSE_WINDOW = [
   ["Escape", (tab) => tab.press("Escape")],
   ["das Kreuz", tapClose],
   ["einen Tipp daneben", (tab) => tab.clickAt(HALFWAY * PHONE.width, NEAR_TOP)],
+];
+
+export const WAYS_TO_CLOSE_SHEET = [
+  ...WAYS_TO_CLOSE_WINDOW,
   ["Wegziehen nach unten", (tab) => pullDown(tab)],
 ];
 
