@@ -107,9 +107,9 @@ function macheAboSql({ runner, schreiber }) {
   const aboLesen = async (tenantId) =>
     aboLesungAus(tenantId, await runner.withClient((client) => sperreZeile(client, tenantId)));
 
-  async function mandantenSperren() {
+  async function mandantenSperren({ ids = null } = {}) {
     const { rows } = await runner.withClient((client) =>
-      client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant`),
+      client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant WHERE $1::text[] IS NULL OR id = ANY($1)`, [ids]),
     );
     return rows.map((zeile) => ({ id: zeile.id, ...aboAusZeile(zeile) }));
   }

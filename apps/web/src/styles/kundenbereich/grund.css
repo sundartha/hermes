@@ -1,4 +1,4 @@
-/* Kundenbereich (/app), nach vorlage/handy/dashboard.css: Seite, helles Blatt mit einer Spalte, Fuß.
+/* Kundenbereich (/app), nach vorlage/kundenbereich: Seite, helles Blatt mit Anrufen und Karte, Fuß.
    Die Handy-Fassung gilt bis 1099 px. */
 *,
 *::before,
@@ -18,7 +18,7 @@ body.kb {
   background: var(--aubergine);
   color: var(--tinte);
   font: 400 1rem/1.5 var(--sans);
-  --kante: max(clamp(40px, 5.2vw, 88px), calc((100% - clamp(960px, 56vw, 1180px)) / 2));
+  --kante: max(40px, calc((100% - 1160px) / 2));
 }
 
 .kb a {
@@ -34,8 +34,25 @@ body.kb {
 
 .kb-blatt {
   flex: 1 0 auto;
-  padding: 0 var(--kante) 44px;
+  padding: 34px var(--kante) 44px;
   background: var(--wandweiss);
+}
+
+/* Die Karte läuft rechts neben allen Teilen der linken Spalte. Ist sie höher, wächst nur die letzte Zeile. */
+.kb-zwei {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 384px;
+  grid-template-rows: auto auto 1fr;
+  column-gap: 64px;
+  align-items: start;
+}
+
+.kb-zwei > * {
+  grid-column: 1;
+}
+
+.kb-zwei > .kb-karte {
+  grid-area: 1 / 2 / -1 / 3;
 }
 
 .kb-fuss {
@@ -98,5 +115,13 @@ body.kb {
 @media (max-width: 1099px) {
   body.kb {
     --kante: max(20px, calc((100vw - 640px) / 2));
+  }
+
+  .kb-blatt {
+    padding-top: 14px;
+  }
+
+  .kb-zwei {
+    display: block;
   }
 }

@@ -14,6 +14,11 @@ export function quotaUsedPercent(quota) {
   return Math.min(PERCENT_MAX, Math.max(PERCENT_MIN, percent));
 }
 
+export function quotaLeftPercent(quota) {
+  const left = PERCENT_MAX - quotaUsedPercent(quota);
+  return quota.remainingMinutes > 0 ? Math.max(1, left) : PERCENT_MIN;
+}
+
 const MS_PER_SECOND = 1000;
 
 const dateLocale = () => (getLang() === "de" ? "de-DE" : "en-US");
@@ -72,14 +77,6 @@ export function callLongTime(timestamp) {
 export function talkMinutes({ answeredAt, endedAt }) {
   const milliseconds = Date.parse(endedAt) - Date.parse(answeredAt);
   return milliseconds > 0 ? Math.max(1, Math.round(milliseconds / MS_PER_MINUTE)) : 0;
-}
-
-export function showsSwitchToPro(subscription) {
-  return (
-    subscription?.zustand === "aktiv" &&
-    subscription.planSlug === "starter" &&
-    subscription.cancelAtPeriodEnd === false
-  );
 }
 
 export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";

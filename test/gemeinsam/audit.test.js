@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { externalIp, seedState, seedCall } from "../helpers.js";
-import { maskNumber } from "../../src/util.ts";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
