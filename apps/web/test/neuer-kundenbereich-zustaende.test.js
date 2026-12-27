@@ -47,6 +47,7 @@ const TEXT_IN_DOCUMENT_EVEN_HIDDEN = `(() => {
   page.querySelectorAll("script, style, noscript").forEach((element) => element.remove());
   return page.textContent;
 })()`;
+const PLAN_IN_DOCUMENT_EVEN_HIDDEN = `document.getElementById("kb-abo-wert").textContent`;
 const TEXTS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
   const footer = new Set(shownElements("footer, footer *").map(({ text }) => text));
   return shownTexts().filter((text) => !footer.has(text));
@@ -295,17 +296,19 @@ function sessionTests() {
 
   test("Ist die Anmeldung abgelaufen, bleiben Abo, Gesprächszeit und Anrufe auch nicht unsichtbar im Dokument stehen", async () => {
     await withTab({ beforeScripts: [TAB_AND_CLOCK], reply: having({ calls: [CALL] }) }, async (tab) => {
-      const customerData = ["Pro, 9,99 €", "61 %", "14. Januar", CALL.recipientName, EMAIL, NUMBER_SHOWN];
+      const customerData = ["61 %", "14. Januar", CALL.recipientName, EMAIL, NUMBER_SHOWN];
       const inDocument = async () => oneLine(await tab.evaluate(TEXT_IN_DOCUMENT_EVEN_HIDDEN));
       await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
       const before = await inDocument();
       assert.deepEqual(customerData.filter((text) => !before.includes(text)), [], "Diese Angaben fehlen schon vor dem Ablaufen");
+      assert.equal(await tab.evaluate(PLAN_IN_DOCUMENT_EVEN_HIDDEN), "Pro", "Der Tarif steht schon vor dem Ablaufen nicht richtig da");
 
       answerStateWith(signedOut);
       await comeBackAfterAMinute(tab);
       await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
       const left = await inDocument();
       assert.deepEqual(customerData.filter((text) => left.includes(text)), [], "Diese Angaben des Kunden stehen ohne Anmeldung noch im Dokument");
+      assert.equal(await tab.evaluate(PLAN_IN_DOCUMENT_EVEN_HIDDEN), "", "Der Tarif des Kunden steht ohne Anmeldung noch im Dokument");
     });
   });
 
