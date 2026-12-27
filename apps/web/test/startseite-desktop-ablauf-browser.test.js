@@ -6,7 +6,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf } from "./startbildschirm-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wingOnAnkle,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wingFloatsBesideHermes,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -131,7 +131,7 @@ function watchAgreement(headText) {
 
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, undrawnWords, wingOnAnkle, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, undrawnWords, wingFloatsBesideHermes, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern,
   phonePlaces, watchStory, assistantInChat, watchAgreement,
 ];
 
@@ -168,7 +168,7 @@ async function assertPicture(tab, { lang = "en", shown, where }) {
 
 async function assertPicturesInPlace(tab, { lang, where }) {
   await tab.until(`${where}: Caesar, Marcus und Hermes’ Flügel sind geladen`, condition(`["bueste-caesar", "bueste-marcus", "reel-fluegel"].every((file) => inScope('img[src*="' + file + '"]').some((picture) => picture.naturalWidth > 0))`));
-  assert.ok(await ask(tab, "wingOnAnkle()"), `${where}: Der Flügel sitzt nicht an Hermes’ Knöchel`);
+  assert.ok(await ask(tab, "wingFloatsBesideHermes()"), `${where}: Der Flügel schwebt nicht frei neben Hermes`);
   assert.ok(await ask(tab, `marcusInTavern(${JSON.stringify(DESKTOP_WORDS[lang].sign)})`), `${where}: Marcus steht nicht unter dem Schild der Taverne`);
 }
 

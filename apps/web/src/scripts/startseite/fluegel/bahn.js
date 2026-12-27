@@ -5,6 +5,7 @@ import { bogenBei, luftBei, mische, naehere, neuerAuftakt, neuerNamensplatz, neu
 
 const MASS = daten.bahn;
 const HALB = 0.5;
+const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 1/1)";
 
 function nebenDemNamen(name, anrufer) {
   const box = schriftVon(name);
@@ -14,9 +15,9 @@ function nebenDemNamen(name, anrufer) {
 }
 
 function platzNebenHermes(buehne) {
-  const { hermes: platz } = MASS;
+  const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? MASS.hermes.hoch : MASS.hermes.quer;
   const box = buehne.getBoundingClientRect();
-  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh, luft: 0 };
+  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh, luft: platz.luft };
 }
 
 const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot, luft: fuehrung.luft });

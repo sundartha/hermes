@@ -6,7 +6,7 @@ import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
-import { DESKTOP_VERSION, HALF, inPage, wingBesideHermes } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -67,7 +67,7 @@ async function wingsOnTheWay(places, framesPerStop) {
 }
 
 const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingBesideHermes, seatOf, noteWing, watchWing, wingsOnTheWay];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, seatOf, noteWing, watchWing, wingsOnTheWay];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -83,7 +83,7 @@ async function untilWingSitsOn(tab, seat, when) {
 
 async function untilFixedWingBesideHermes(tab, when) {
   await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-  await tab.until(`${when} steht der feste Flügel frei neben Hermes`, inPage("!flyingWing() && wingBesideHermes()", { scope: SHIELD, functions: FUNCTIONS }));
+  await tab.until(`${when} schwebt der feste Flügel frei neben Hermes`, inPage("!flyingWing() && wingFloatsBesideHermes()", { scope: SHIELD, functions: FUNCTIONS }));
 }
 
 function flightTests(inTab) {
@@ -147,7 +147,7 @@ function fixedWingTests(inTab) {
         await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
         await untilWingSitsOn(tab, NAME, `Auf ${size.width} px gezogen`);
         await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-        await tab.until(`Bei ${size.width} px steht genau ein Flügel frei neben Hermes`, inPage("wingBesideHermes() && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1", { scope: SHIELD, functions: FUNCTIONS }));
+        await tab.until(`Bei ${size.width} px schwebt genau ein Flügel frei neben Hermes`, inPage("wingFloatsBesideHermes() && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1", { scope: SHIELD, functions: FUNCTIONS }));
       }
     }));
 

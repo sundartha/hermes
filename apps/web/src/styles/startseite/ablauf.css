@@ -31,11 +31,10 @@
   transform: scaleX(-1);
 }
 
-/* Der Flügel an Hermes' Knöchel */
+/* Der Flügel schwebt frei hinter Hermes' Kopf */
 .ab-fluegel {
   height: auto;
-  transform-origin: 23.125% 88%;
-  transform: rotate(-22deg) scaleX(-1);
+  transform: rotate(-14deg) scaleX(-1);
 }
 
 /* Caesar steht rechts und blickt auf seinen Satz */
@@ -56,9 +55,9 @@
 }
 
 .ab-hoch .ab-fluegel {
-  left: 18.589%;
-  top: 88.18%;
-  width: 6.222%;
+  left: 18.47%;
+  top: 61%;
+  width: 7.5%;
 }
 
 .ab-c-kopf {
