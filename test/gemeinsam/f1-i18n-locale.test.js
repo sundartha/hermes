@@ -61,12 +61,12 @@ test("Bundle-Vertrag: STT-Locale ist volles BCP-47 + Voice-Profil je Sprache ges
   }
 });
 
-test("VOICE-01 (Mechanismus, gruen) - Bundle fuer Sprachcode 'en' bleibt auf en-GB gepinnt (sttLocale+dateLocale)", () => {
+test("Englisch bedeutet britisches Englisch für Spracherkennung und Datum", () => {
   assert.equal(LOCALES.en.sttLocale, "en-GB");
   assert.equal(LOCALES.en.dateLocale, "en-GB");
 });
 
-test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nicht abschaltbar", () => {
+test("Der englische Offenlegungssatz hat genau den festgelegten Wortlaut", () => {
   const a = LOCALES.en.disclosure(OWNER_NAME);
   assert.equal(
     a,
@@ -134,7 +134,7 @@ test("FR: offenlegungssatz(fr) liefert die kuratierte FR-Variante (mit ownerName
   assert.ok(!fr.includes("Guten Tag"), `FR darf keinen DE-Rest tragen: ${fr}`);
 });
 
-test("LAW-02 (Mechanismus, gruen) - EN: offenlegungssatz(en) liefert die kuratierte EN-Offenlegung", () => {
+test("Auf Englisch kommt der englische Offenlegungssatz mit dem Namen des Auftraggebers", () => {
   const en = offenlegungssatz(localeFor("en"), OWNER_NAME);
   assert.equal(en, LOCALES.en.disclosure(OWNER_NAME), "EN-Offenlegung muss aus dem Bundle kommen");
   assert.ok(en.includes(OWNER_NAME), "ownerName muss gebunden sein");
