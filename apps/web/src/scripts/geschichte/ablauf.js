@@ -250,6 +250,7 @@ class Geschichte {
     this.zuletzt = jetzt;
     const neu = this.stand < 0 ? this.ziel : this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
     const stand = Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
+    this.anrufkarte.haltStillBisRuhe();
     this.zeige(stand);
     this.laeuft = stand !== this.ziel;
     if (this.laeuft) this.naechstesBild();
