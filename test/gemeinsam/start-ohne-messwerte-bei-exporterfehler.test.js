@@ -49,6 +49,24 @@ test("Ein Exporter, der sich nicht aufbauen lässt, liefert keine Messwerte stat
   assert.equal(zeile.includes(port), false);
 });
 
+test("Wirft der Aufbau etwas anderes als einen Error, startet Hermes trotzdem ohne Messwerte", async (t) => {
+  const warnung = mock.method(console, "warn", () => {});
+  t.after(() => warnung.mock.restore());
+
+  const telemetrie = await starteTelemetrie({
+    url: "http://127.0.0.1:1/otlp",
+    benutzer: BENUTZER,
+    token: TOKEN,
+    instanzKennung: "i",
+    get intervallMs() {
+      throw undefined;
+    },
+  });
+
+  assert.equal(telemetrie, KEINE_TELEMETRIE);
+  assert.equal(warnung.mock.callCount(), 1, "der Ausfall der Messwerte steht im Log");
+});
+
 test("Ohne Adresse oder Token bleibt es still bei KEINE_TELEMETRIE", async (t) => {
   const warnung = mock.method(console, "warn", () => {});
   t.after(() => warnung.mock.restore());
