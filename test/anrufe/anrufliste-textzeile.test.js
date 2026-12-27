@@ -64,3 +64,15 @@ test("list_calls: ein als Zahl gespeichertes startedAt kommt als ISO-Zeit, in st
   assert.equal(eintrag.startedAt, iso, "startedAt als Zahl wird zur ISO-Zeit");
   assert.equal(antwort.content[0].text, `[c_zahl] -> +4917212345678 | completed | ${iso}`, "die Textzeile nennt dieselbe ISO-Zeit");
 });
+
+test("list_calls: die Textzeile nennt beschriftet, wer erreicht wurde und welche Schritte offen sind, und trennt die Angaben voneinander", async () => {
+  const nextSteps = [
+    { who: "assistant", what: "Praxis zurückrufen", until: null },
+    { who: null, what: "Unterlagen mitbringen", until: null },
+  ];
+  const antwort = await listeLesen([{ ...ANRUFE[0], result: { reached: "person", counterpartyAnswer: null, nextSteps } }]);
+  const zeile = antwort.content[0].text;
+  assert.match(zeile, /\breached\b[^\p{L}]+person\b/iu, `wer erreicht wurde, steht beschriftet und als eigenes Wort da: ${zeile}`);
+  assert.match(zeile, /\bnext steps\b[^\p{L}]+assistant\b[^\p{L}]+Praxis zurückrufen/iu, `der erste Schritt steht beschriftet und mit Zuständigem da: ${zeile}`);
+  assert.match(zeile, /Praxis zurückrufen[^\p{L}]+Unterlagen mitbringen/u, `der Schritt ohne Zuständigen folgt getrennt und ohne fremden Text: ${zeile}`);
+});
