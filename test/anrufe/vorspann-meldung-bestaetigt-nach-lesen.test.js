@@ -13,6 +13,7 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
 const MANDANTEN_ANZAHL = 20;
 const WAHL_PFAD = "/v2/calls";
+const TRANSKRIPT_SQL = "SELECT role, text FROM transcript_segment WHERE call_id = $1";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 
 const umgebung = {};
@@ -106,11 +107,11 @@ const tabelleFehlt = (tabelle) => () => ({
   an: [`ALTER TABLE ${tabelle} RENAME TO ${tabelle}_weg`],
   aus: [`ALTER TABLE ${tabelle}_weg RENAME TO ${tabelle}`],
 });
-const schreibenScheitert = ({ tabelle, spalte, schluessel }) => (callId) => ({
+const schreibenScheitert = ({ tabelle, spalte, schluessel, nurWenn = "true" }) => (callId) => ({
   an: [
     "CREATE FUNCTION schreiben_scheitert_9467() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: nicht speicherbar'; END $$",
     `CREATE TRIGGER schreiben_scheitert_9467 BEFORE INSERT OR UPDATE ${spalte ? `OF ${spalte} ` : ""}ON ${tabelle} FOR EACH ROW
-      WHEN (NEW.${schluessel} = '${callId}') EXECUTE FUNCTION schreiben_scheitert_9467()`,
+      WHEN (NEW.${schluessel} = '${callId}' AND ${nurWenn}) EXECUTE FUNCTION schreiben_scheitert_9467()`,
   ],
   aus: [`DROP TRIGGER IF EXISTS schreiben_scheitert_9467 ON ${tabelle}`, "DROP FUNCTION schreiben_scheitert_9467()"],
 });
@@ -145,14 +146,26 @@ for (const { was, stoerung } of [...NICHT_LESBAR, { was: "das Abheben nicht spei
     assert.deepEqual(wirkung(callId), verbunden(callId));
   });
 
+const VERBINDEN_NICHT_SPEICHERBAR = {
+  was: "das Verbinden nicht speicherbar",
+  stoerung: schreibenScheitert({ tabelle: "vorspann_zustand", spalte: "stand", schluessel: "call_id", nurWenn: "NEW.stand ? 'BRUECKE'" }),
+};
+
+async function pruefeOffenlegungEinmalImTranskript(callId) {
+  const { rows } = await umgebung.srv.sql(TRANSKRIPT_SQL, [callId]);
+  assert.equal(rows.length, 1, `die Ansage steht genau einmal im Transkript: ${JSON.stringify(rows)}`);
+  assert.equal(rows[0].role, "agent");
+  assert.match(rows[0].text, /\bAI assistant\b/);
+}
+
 const LETZTE_MELDUNG = [
   { fall: "Ist die Ansage zu Ende", davor: elevenLabsNimmtAb, letzte: ansageZuEnde, ereignis: "wiedergabe_ende" },
   { fall: "Nimmt ElevenLabs ab", davor: ansageEndet, letzte: elNimmtAb, ereignis: "abgehoben" },
 ];
 
 for (const { fall, davor, letzte, ereignis } of LETZTE_MELDUNG)
-  for (const { was, stoerung } of NICHT_LESBAR)
-    test(`9467: ${fall} und ist ${was}, bekommt Telnyx 503, und die erneute Zustellung verbindet beide Leitungen genau einmal`, GRENZE, async (t) => {
+  for (const { was, stoerung } of [...NICHT_LESBAR, VERBINDEN_NICHT_SPEICHERBAR])
+    test(`9467: ${fall} und ist ${was}, bekommt Telnyx 503, und die erneute Zustellung verbindet beide Leitungen genau einmal, auch wenn danach beide Meldungen noch einmal kommen`, GRENZE, async (t) => {
       const callId = await anrufMitLaufenderAnsage(t);
       await davor(t, callId);
       const zustellung = letzte(callId);
@@ -161,7 +174,13 @@ for (const { fall, davor, letzte, ereignis } of LETZTE_MELDUNG)
       assert.deepEqual(wirkung(callId), ANSAGE_LAEUFT);
 
       await verarbeite(t, callId, { zustellung, ereignis });
-      assert.deepEqual(wirkung(callId), verbunden(callId));
+      assert.deepEqual(wirkung(callId), verbunden(callId), "die erneute Zustellung muss den Angerufenen mit ElevenLabs verbinden");
+      await pruefeOffenlegungEinmalImTranskript(callId);
+
+      await davor(t, callId);
+      await verarbeite(t, callId, { zustellung, ereignis });
+      assert.deepEqual(wirkung(callId), verbunden(callId), "weitere Zustellungen duerfen nichts mehr ausloesen");
+      await pruefeOffenlegungEinmalImTranskript(callId);
     });
 
 test("9467: Nimmt ElevenLabs vor der Antwort auf die Wahl ab und laesst sich die Leitung nicht speichern, bekommt Telnyx 503, und die erneute Zustellung fuehrt zu genau einer Verbindung", GRENZE, async (t) => {
