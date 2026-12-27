@@ -38,6 +38,7 @@ import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
@@ -863,6 +864,7 @@ async function betreiberAnmeldungEintragen(client) {
 
 async function aufbauen(client, prepareSchema) {
   await prepareSchema(client, BOOTSTRAP_TENANT_ID);
+  await pruefeSystemLeserNichtGeerbt(client);
   await betreiberAnmeldungEintragen(client);
   await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
     BOOTSTRAP_TENANT_ID,

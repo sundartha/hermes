@@ -18,9 +18,10 @@
   Nie in Logs, Tickets, Chat oder Commits kopieren. Nur ueber das Render-Dashboard / die
   Env-Var setzen.
 - **Rolle pruefen (fail-closed).** Die App-Rolle hinter `DATABASE_URL` MUSS **non-superuser
-  und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht und der Start bricht ab (`[F5]`,
-  `src/kundenkonto/portal-pool.js`). Eine frisch wiederhergestellte Instanz kann eine andere
-  Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
+  und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht. **Hermes startet dann trotzdem**, nur
+  Web-Login und Portal fallen weg (`[F5]` im Log, `src/kundenkonto/portal-pool.js`). Ein laufender
+  Prozess beweist also keine sichere Rolle, das tut nur die SQL-Pruefung. Eine frisch
+  wiederhergestellte Instanz kann eine andere Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
 
 ---
 
@@ -92,7 +93,7 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
    -- erwartet: rolsuper = f, rolbypassrls = f
    ```
    Falls die App-Rolle fehlt oder zu maechtig ist: non-superuser/NOBYPASSRLS-Rolle neu
-   anlegen und `DATABASE_URL` auf deren Credentials setzen (sonst `[F5]`-Boot-Refusal).
+   anlegen und `DATABASE_URL` auf deren Credentials setzen (sonst greift FORCE-RLS nicht, siehe Abschnitt 0).
 5. **Lesende Rolle `hermes_system_leser` pruefen.** Rollen gelten fuer den ganzen Server und stehen in
    keinem `pg_dump`. Fehlt die Rolle, legt ein Neustart sie nicht wieder an, weil die Migration schon
    eingetragen ist.
@@ -118,8 +119,9 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
        FROM pg_policies p WHERE p.policyname = 'system_leser' ORDER BY 1;
      -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
      ```
-     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden und startet nicht
-     (`[F5]`). Nicht umhaengen, erst die Mitgliedschaft mit `INHERIT FALSE` neu vergeben.
+     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Der Start bricht
+     deshalb mit `exit 1` ab, die Meldung nennt die Rolle. Nicht umhaengen, erst die Mitgliedschaft mit
+     `INHERIT FALSE` neu vergeben.
 6. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
 
 ---
@@ -206,7 +208,8 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
 > Telefonnummer/Inbound wieder scharf geschaltet wird.
 
 1. **Gesundheit:** `GET /healthz` -> `200 {"ok":true}`. Der Prozess lebt = pg-Init hat
-   nicht mit `exit 1` abgebrochen (DB erreichbar, Rolle ok).
+   nicht mit `exit 1` abgebrochen (DB erreichbar, `hermes_system_leser` nicht
+   geerbt). Superuser und BYPASSRLS zeigt das nicht, dafuer gilt die SQL-Pruefung aus Abschnitt 4 Schritt 4.
 2. **Richtige Version:** Im Render-Log das `[boot] deployed commit=<sha>`-Banner gegen den
    erwarteten Commit pruefen (Render setzt `RENDER_GIT_COMMIT`). So ist eindeutig, welche
    Code-Version gegen die neue DB laeuft.
