@@ -490,6 +490,11 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
 - Einschlaegig: ja, Hermes rechnet ueber ein Abo ab.
 - Befund: `grep -rliE 'upgrade|pricing|checkout|subscribe' src/ui src/mcp/mcp-tools.js src/mcp/mcp-server-info.js`
   liefert 0 Dateien (Gegenprobe `grep -rliE 'call_id' src/ui src/mcp/mcp-tools.js` liefert 2).
+- Hinweis mit Kauflink: Wer verbunden ist, aber kein Hermes-Konto hat, bekommt von jedem Werkzeug den
+  Hinweis, dass ein Tarif fehlt, mit Link auf `/app/bezahlen` (`src/mcp/mcp-no-tenant.js#buildNoTenantResult`).
+  Preise und Tarifnamen nennt er nicht, gekauft wird auf der Website. So am 2026-12-27 entschieden (#9527).
+- Offene Spannung: Der Hinweis kann als "initiate new subscriptions" gelten und die Aufnahme ins
+  Plugin-Verzeichnis gefaehrden. Vor einer Einreichung entscheidet der Betreiber, ob er bleibt.
 - Nicht geprueft: der Wortlaut aller Ablehnungstexte bei erschoepftem Guthaben.
 - Status: `teilweise`.
 

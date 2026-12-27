@@ -1,10 +1,8 @@
-import { APP_PATH } from "../begriffe/eingang.ts";
+import { APP_PATH, BEZAHL_PFAD } from "../begriffe/eingang.ts";
 
 export { APP_PATH };
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
-
-const BEZAHL_PFAD = `${APP_PATH}/bezahlen`;
 
 export const CHECKOUT_RETURN = Object.freeze({
   SUB_OK: `${APP_PATH}?sub=ok`,

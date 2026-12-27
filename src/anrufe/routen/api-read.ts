@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, KUNDENPORTAL_PFAD, oeffentlicheAdresse } from "../../begriffe/eingang.ts";
 import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
@@ -159,7 +159,7 @@ async function zeigeZustand({
       agent: agentNummer,
       quota,
     }),
-    portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
+    portalUrl: oeffentlicheAdresse(config.server.publicUrl, KUNDENPORTAL_PFAD),
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
