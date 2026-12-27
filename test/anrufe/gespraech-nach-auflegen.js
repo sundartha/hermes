@@ -60,6 +60,7 @@ export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress"
 export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const NUR_AGENT = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId).filter(({ role }) => role === "agent"), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const NUR_EINE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [{ role: "user", message: letzteZeile(callId) }], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const VON_SCHUTZREGEL_BEENDET = (callId) => {
   const { status, rumpf } = FERTIG(callId);
   return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };
