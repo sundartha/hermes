@@ -10,7 +10,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { auflegewunschSpeichernScheitert } from "./datenbank-stoerung.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -309,17 +309,7 @@ test("9010 H2 K2: bricht cancel_call einen laufenden Anruf ab und scheitert das 
   assert.equal(await auflegeBefehleBis(t, ABBRUCH.elCallControlId, 2), 2, "die Leitung zu ElevenLabs wird nach dem Abbruch ein zweites Mal aufgelegt");
 });
 
-const KENNUNG_ABGELEHNT_SQL = [
-  `CREATE FUNCTION kennung_9010_abgelehnt() RETURNS trigger AS $$ BEGIN
-    RAISE EXCEPTION 'kennung abgelehnt'; END $$ LANGUAGE plpgsql`,
-  `CREATE TRIGGER kennung_9010_abgelehnt BEFORE UPDATE ON call FOR EACH ROW
-    WHEN (NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION kennung_9010_abgelehnt()`,
-];
-const KENNUNG_WIEDER_ERLAUBT_SQL = ["DROP TRIGGER kennung_9010_abgelehnt ON call", "DROP FUNCTION kennung_9010_abgelehnt()"];
-
-async function fuehreAus(anweisungen) {
-  for (const anweisung of anweisungen) await umgebung.srv.sql(anweisung);
-}
+const hermesSql = (...abfrage) => umgebung.srv.sql(...abfrage);
 
 async function anrufStarten(to) {
   await umgebung.srv.sql("DELETE FROM leitungsplatz");
@@ -335,13 +325,10 @@ async function anrufStarten(to) {
 
 test("9010 H2 K3: scheitert der Anrufstart, nachdem die Leitung schon gewaehlt war, und scheitert das Auflegen mit 500, wird die Leitung ohne Ereignis von aussen erneut aufgelegt", GRENZE, async (t) => {
   const vorher = telnyx.gewaehlt.length;
-  await fuehreAus(KENNUNG_ABGELEHNT_SQL);
+  const stoerung = await stoereDatenbank(t, hermesSql, { tabelle: "call", bei: "UPDATE", wenn: "NEW.call_control_id IS DISTINCT FROM OLD.call_control_id" });
   telnyx.gewaehlteScheiternZuerst = true;
-  try {
-    await anrufStarten("+4915112389020");
-  } finally {
-    await fuehreAus(KENNUNG_WIEDER_ERLAUBT_SQL);
-  }
+  await anrufStarten("+4915112389020");
+  await stoerung.beheben();
   const [leitung] = telnyx.gewaehlt.slice(vorher);
   assert.ok(leitung, "Vorbedingung: die Leitung zum Angerufenen wurde gewaehlt");
   assert.ok((await auflegeBefehleBis(t, leitung, 1)) >= 1, "Vorbedingung: Hermes legt die gewaehlte Leitung nach dem Startfehler auf");
@@ -522,12 +509,12 @@ for (const { fall, id, weg, anlegen, beenden } of ENDE_OHNE_AUFLEGEN) {
   test(`9012 (${fall}): ist das Ende gespeichert, das Auflegen danach aber weder gelungen noch vermerkt, legt Hermes nach einem Neustart jede Leitung des Anrufs auf`, GRENZE, async (t) => {
     const leitungen = weg.leitungen(id);
     leitungen.forEach(weg.scheitert);
-    const stoerungen = await Promise.all(leitungen.map((leitung) => auflegewunschSpeichernScheitert(umgebung.srv.sql, leitung, { nurBeimAuflegen: true })));
+    const stoerungen = await Promise.all(leitungen.map((leitung) => stoereDatenbank(t, hermesSql, { tabelle: "leitung_auflegen", bei: "INSERT", wenn: `NEW.leitung = '${leitung}' AND NEW.versuche = 1` })));
     await anlegen(id);
     await beenden(id);
     await umgebung.srv.warteBis(t, () => leitungen.every((leitung) => weg.befehle(leitung) >= 1), [umgebung.attrappe.ereignisse]);
     assert.notEqual((await anrufende(id)).status, "active", "Vorbedingung: das Ende des Anrufs ist gespeichert");
-    for (const { versuche } of stoerungen) assert.ok((await versuche()) >= 1, "Vorbedingung: der Schritt nach dem Ende konnte den Auflegewunsch nicht speichern");
+    for (const { treffer } of stoerungen) assert.ok((await treffer()) >= 1, "Vorbedingung: der Schritt nach dem Ende konnte den Auflegewunsch nicht speichern");
 
     umgebung.srv = await umgebung.srv.neustart();
     const vorher = new Map(leitungen.map((leitung) => [leitung, weg.befehle(leitung)]));
