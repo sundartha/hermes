@@ -66,12 +66,21 @@ export function callShortTime(timestamp) {
   return `${nearDayName(date) || date.toLocaleDateString(dateLocale(), SHORT_DAY)}, ${clockTime(date)}`;
 }
 
-export function callLongTime(timestamp) {
-  const date = validDate(timestamp);
-  if (!date) return "";
+function longDay(date) {
   const near = nearDayName(date);
   const day = date.toLocaleDateString(dateLocale(), LONG_DAY);
-  return fill(t("konto.wannUhr"), { tag: near ? `${near}, ${day}` : day, uhr: clockTime(date) });
+  return near ? `${near}, ${day}` : day;
+}
+
+export function callLongTime(timestamp) {
+  const date = validDate(timestamp);
+  return date ? fill(t("konto.wannUhr"), { tag: longDay(date), uhr: clockTime(date) }) : "";
+}
+
+export function dueTime(until) {
+  if (!until || until.includes("T")) return callLongTime(until);
+  const date = validDate(`${until}T00:00`);
+  return date ? longDay(date) : "";
 }
 
 export function talkMinutes({ answeredAt, endedAt }) {
