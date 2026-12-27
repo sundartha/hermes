@@ -99,7 +99,7 @@ const HARMLOS = [
   ["kurze Zahl", "neu=123456 rest=42"],
   ["IP-Adresse", "ip=192.168.100.200"],
   ["IPv6-Adresse", "ip=::ffff:127.0.0.1"],
-  ["datierte Modell-ID", "CLAUDE_MODEL=claude-haiku-4-5-20251001"],
+  ["datierte Modell-ID", "LLM_MODEL=claude-haiku-4-5-20251001"],
   ["Hex-Hash", "[boot] configHash=4f1c9e2a7712345678b0c3d9e8f71234567aa0b1c2d3e4f5a6b7c8d9e0f1a2b3"],
   ["UUID", "call=550e8400-e29b-41d4-a716-446655440000"],
   ["lange Kennung zwischen Buchstaben", "id=abc1234567890123456789xyz"],

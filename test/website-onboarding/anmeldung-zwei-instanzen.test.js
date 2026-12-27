@@ -18,13 +18,12 @@ const SUB = "sub-anmeldung";
 const KUNDE = tenantIdForSubject(SUB);
 const ANDERER_SUB = "sub-anmeldung-anderer";
 const ANDERER_KUNDE = tenantIdForSubject(ANDERER_SUB);
-const ANGABEN = { idpSubject: SUB, firstName: "Ada", lastName: "Lovelace", privateNumber: "+49 151 1234-5678", country: "DE" };
+const ANGABEN = { idpSubject: SUB, firstName: "Ada", lastName: "Lovelace", country: "DE" };
 const GESPEICHERTE_ANGABEN = {
   ownerName: "Ada Lovelace",
   firstName: "Ada",
   country: "DE",
   timezone: "Europe/Berlin",
-  privateNumber: "+4915112345678",
 };
 const NICHT_GESPEICHERT = { status: 503, error: "persistence_failed" };
 const NUMMER_EINFUEGEN = /^\s*INSERT\s+INTO\s+number\b/i;

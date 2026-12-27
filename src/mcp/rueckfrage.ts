@@ -1,6 +1,6 @@
 import { CONSULT_EVENT } from "../consult/delivery.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { MCP_TEXTS, RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
 import { jsonText, notAccepted } from "./ausgabe.ts";
 import { rejectRestrictedData } from "./eingabe.ts";
 import {
@@ -22,10 +22,16 @@ interface Rueckfrage {
   questions?: unknown;
 }
 
+interface WartenArgumente {
+  call_id: string;
+  after_event_id?: string | undefined;
+  language?: string | undefined;
+}
+
 interface WartenAbfrage {
   call: (method: string, path: string) => Promise<Anruf>;
   pollConsult: (path: string) => Promise<Rueckfrage>;
-  uiTool: (name: string, config: Record<string, unknown>, handler: (args: { call_id: string; after_event_id?: string | undefined }) => Promise<unknown>) => void;
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args: WartenArgumente) => Promise<unknown>) => void;
 }
 
 interface AntwortArgumente {
@@ -81,11 +87,11 @@ export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfr
       inputSchema: awaitCallEventInputSchema(),
       outputSchema: AWAIT_EVENT_OUTPUT,
     },
-    async ({ call_id, after_event_id }) => {
+    async ({ call_id, after_event_id, language = RUECKFALL_SPRACHE }) => {
       const query = after_event_id ? `?after=${encodeURIComponent(after_event_id)}` : "";
       const event = await pollConsult(`/api/calls/${call_id}/consult${query}`);
       const finished = ANRUF_BEENDET.includes(event.event)
-        ? await call("GET", `/api/calls/${call_id}`)
+        ? await call("GET", `/api/calls/${call_id}?language=${encodeURIComponent(language)}`)
         : null;
       const data = awaitEventView({ event, finished });
       return {

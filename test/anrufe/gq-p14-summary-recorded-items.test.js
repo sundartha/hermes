@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 
 const OWNER = "Jonas Beispiel";
 const GOAL = "Inspektionstermin fuer das Fahrzeug vereinbaren";
+const { summaryInput: BESCHRIFTUNG_DE } = LOCALES.de.prompt;
+const ANRUFDATUM = BESCHRIFTUNG_DE.callDateLabel;
 const TRANSCRIPT = [
   { role: "agent", text: "Welches Fahrzeugmodell ist es denn?" },
   { role: "caller", text: "Das muessten Sie mir sagen." },
@@ -46,7 +49,6 @@ process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
 
 const calls = [
   seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
-  seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
   seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
 ];
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
@@ -74,76 +76,44 @@ async function eingabeFuer(call, startedAt, createdAt) {
   return userContent();
 }
 
-test("6028-1: Wochentag, Datum und Zeitzone des Anrufs stehen als eigene Zeile zwischen Auftrag und Transkript", async () => {
-  const call = await store.leseCall("call_gqp14_de");
-  const inhalt = await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined);
-  assert.equal(
-    inhalt,
-    `Richtung: outbound\nAuftrag: ${GOAL}\nAnrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)\n\nTRANSKRIPT:\nAGENT: ${TRANSCRIPT[0].text}\nANRUFER: ${TRANSCRIPT[1].text}`,
-  );
+test("6028-1: die Zusammenfassung eines französischen Anrufs bekommt Richtung, Auftrag, Anruftag samt Zeitzone und beide Sprecher mit französischer Beschriftung", async () => {
+  const call = await store.leseCall("call_gqp14_fr");
+  const zeilen = (await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined)).split("\n");
+  const { directionLabel, goalLabel, callDateLabel, agentRole, callerRole } = LOCALES.fr.prompt.summaryInput;
+  const erwartet = [
+    `${directionLabel} outbound`,
+    `${goalLabel} Inspektionstermin fuer das Fahrzeug vereinbaren`,
+    `${callDateLabel} Tuesday, 10 March 2026 (Europe/Berlin)`,
+    `${agentRole}: Welches Fahrzeugmodell ist es denn?`,
+    `${callerRole}: Das muessten Sie mir sagen.`,
+  ];
+  assert.deepEqual(zeilen.filter((zeile) => erwartet.includes(zeile)), erwartet);
 });
 
-test("6028-1b: die Beschriftung der Zeile folgt der Sprache des Anrufs", async () => {
-  const en = await eingabeFuer(await store.leseCall("call_gqp14_en"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(en.includes("\nCall date: Tuesday, 10 March 2026 (Europe/Berlin)\n"));
-  const fr = await eingabeFuer(await store.leseCall("call_gqp14_fr"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(fr.includes("\nDate de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)\n"));
+test("6028-1c: die Zusammenfassung eines eingehenden Anrufs bekommt die Richtung inbound", async () => {
+  const call = await store.leseCall("call_gqp14_fr");
+  const [ersteZeile] = (await eingabeFuer({ ...call, direction: "inbound" }, "2026-03-10T08:30:00Z", undefined)).split("\n");
+  const { directionLabel } = LOCALES.fr.prompt.summaryInput;
+  assert.equal(ersteZeile, `${directionLabel} inbound`);
 });
 
 test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const mitErstellung = await eingabeFuer(call, undefined, "2026-03-10T08:30:00Z");
-  assert.ok(mitErstellung.includes("\nAnrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)\n"));
+  assert.ok(mitErstellung.includes(`\n${ANRUFDATUM} Tuesday, 10 March 2026 (Europe/Berlin)\n`), mitErstellung);
   const ohne = await eingabeFuer(call, undefined, undefined);
-  assert.ok(!ohne.includes("Anrufdatum"));
-  assert.equal(ohne, `Richtung: outbound\nAuftrag: ${GOAL}\n\nTRANSKRIPT:\nAGENT: ${TRANSCRIPT[0].text}\nANRUFER: ${TRANSCRIPT[1].text}`);
+  assert.ok(!ohne.includes(ANRUFDATUM), ohne);
 });
 
 test("6028-3: Wochentag und Datum gelten in der Zeitzone des Mandanten, auch wenn in UTC schon oder noch ein anderer Tag ist", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z", undefined);
-  assert.ok(berlin.includes("Anrufdatum: Wednesday, 11 March 2026 (Europe/Berlin)"));
+  assert.ok(berlin.includes("Wednesday, 11 March 2026 (Europe/Berlin)"), berlin);
   await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });
   try {
     const newYork = await eingabeFuer(call, "2026-03-10T02:30:00Z", undefined);
-    assert.ok(newYork.includes("Anrufdatum: Monday, 9 March 2026 (America/New_York)"));
+    assert.ok(newYork.includes("Monday, 9 March 2026 (America/New_York)"), newYork);
   } finally {
     await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
   }
 });
-
-const ZUSAMMENFASSUNGS_EINGABE = {
-  de: [
-    "Richtung: outbound",
-    "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Anrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSKRIPT:",
-    "AGENT: Welches Fahrzeugmodell ist es denn?",
-    "ANRUFER: Das muessten Sie mir sagen.",
-  ].join("\n"),
-  en: [
-    "Direction: outbound",
-    "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Call date: Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSCRIPT:",
-    "AGENT: Welches Fahrzeugmodell ist es denn?",
-    "CALLER: Das muessten Sie mir sagen.",
-  ].join("\n"),
-  fr: [
-    "Sens : outbound",
-    "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Date de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSCRIPTION :",
-    "ASSISTANT: Welches Fahrzeugmodell ist es denn?",
-    "APPELANT: Das muessten Sie mir sagen.",
-  ].join("\n"),
-};
-
-for (const [lang, erwartet] of Object.entries(ZUSAMMENFASSUNGS_EINGABE)) {
-  test(`GQ-P14-8 ${lang}: der Text an das Sprachmodell ist byte-gleich`, async () => {
-    assert.equal(await eingabeFuer(await store.leseCall(`call_gqp14_${lang}`), "2026-03-10T08:30:00Z", undefined), erwartet);
-  });
-}

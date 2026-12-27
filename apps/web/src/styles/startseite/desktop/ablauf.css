@@ -90,10 +90,11 @@
   height: 45%;
 }
 
+/* Am Computer füllt er groß die freie Fläche oben rechts, neben der Überschrift und über der Taverne. */
 [data-fassung="desktop"] .ab-quer .ab-fluegel {
-  left: 62.6%;
-  top: 14%;
-  width: 3.4%;
+  left: 87.6%;
+  top: -23.5%;
+  width: 10%;
 }
 
 [data-fassung="desktop"] .ab-quer .ab-logo {

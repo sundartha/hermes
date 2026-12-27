@@ -19,7 +19,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 | # | Entscheidung | Wert | Begruendung |
 |---|---|---|---|
-| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise bleiben 499/999 Cents -> 4,99 EUR / 9,99 EUR. |
+| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise: Starter 499 Cents (4,99 EUR), Pro 1999 Cents (19,99 EUR; seit 27.12.2026, vorher 9,99 EUR). |
 | E2 | **Setup-Gebuehr pro Nummer** | **500** (= 5,00 EUR) | Deckt die Provider-Nummernkosten (~1 USD/Monat) plus Puffer, niedrige Einstiegshuerde, Ganzzahl > 0. Jederzeit per Env aenderbar, kein Code. |
 
 > Voraussetzung fuer den Cutover: der EUR-Katalog-Commit ist gemergt und beide
@@ -33,9 +33,9 @@ Dashboard -> Produktkatalog -> Produkt anlegen (2x):
 | Produkt | Preis | Intervall | Waehrung |
 |---|---|---|---|
 | Hermes Starter | 4,99 EUR (= 499 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Business | 9,99 EUR (= 999 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Pro (intern `business`) | 19,99 EUR (= 1999 Cents) | monatlich (recurring) | EUR (E1) |
 
-- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 499/999) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
+- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 499/1999) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
 - Beide **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
 
 **Check:** Beide Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
@@ -226,8 +226,8 @@ Nummer frei, das Login bleibt.
 
 Der Abo-Checkout laesst Stripe die Umsatzsteuer berechnen
 (`src/billing/stripe.ts#createSubscriptionCheckoutSession`, `automatic_tax`).
-Die Tarifpreise (Quelle: `src/begriffe/plans.ts`) sind Nettopreise, die Steuer kommt
-obendrauf. Ein Merge erreicht nur Staging. **Vor dem ersten Produktions-Deploy,
+Die Tarifpreise (Quelle: `src/begriffe/plans.ts`) sind Endpreise, die Steuer ist
+darin enthalten. Ein Merge erreicht nur Staging. **Vor dem ersten Produktions-Deploy,
 der diesen Stand enthaelt**, auch wenn der Deploy einen anderen Anlass hat, ist
 alles abgehakt:
 
@@ -237,18 +237,16 @@ alles abgehakt:
   ist damit zu rechnen, dass Stripe die Sitzung ablehnt und keine neue Buchung
   durchkommt. Ohne Registrierung am Ort des Kunden berechnet Stripe null Steuer
   (https://docs.stripe.com/tax/set-up).
-- [ ] **Steuerverhalten "exklusiv"** fuer Starter, Pro und die
-  Einrichtungsposition, am Preis oder als Standard. "Automatisch" behandelt
-  Euro-Preise als inklusive, dann kommt die Steuer nicht obendrauf.
-- [ ] **AGB und Preisangaben umgestellt und die Website damit ausgeliefert**
-  (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
-  `apps/web/src/lib/i18n.js`, `apps/web/src/pages/index.astro`). Sie duerfen die
-  Betraege nicht mehr als Endpreise inklusive Umsatzsteuer nennen; gegenueber
-  Verbrauchern ist der Gesamtpreis mit Steuer zu nennen. Eigenes Issue.
+- [ ] **Steuerverhalten "inklusive"** fuer Starter, Pro und die
+  Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
+  Steuer obendrauf, und Pro kostete 23,79 EUR statt 19,99 EUR.
+- [ ] **AGB und Preisangaben auf der Website** nennen dieselben Betraege als
+  Endpreise (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
+  `apps/web/src/lib/plans.js`); gegenueber Verbrauchern ist der Gesamtpreis mit
+  Steuer zu nennen.
 - [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
-  fuer den Tarif 9,99 EUR + 1,90 EUR USt = 11,89 EUR. Die einmalige
-  Einrichtungsposition wird getrennt besteuert und erhoeht die erste
-  Gesamtsumme.
+  fuer den Tarif 19,99 EUR, die Steuer ist darin enthalten. Die einmalige
+  Einrichtungsposition erhoeht die erste Gesamtsumme um ihren Endpreis.
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
 dahin koennen Probebuchungen dort scheitern.

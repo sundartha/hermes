@@ -63,7 +63,7 @@ export function zeileZu({ content: [{ text }] }, callId) {
 
 export async function ergebnisUeberall(welt, callId) {
   const ergebnis = await antwortVon(welt, "get_call_result", { call_id: callId, language: "de" });
-  const ende = await antwortVon(welt, "await_call_event", { call_id: callId });
+  const ende = await antwortVon(welt, "await_call_event", { call_id: callId, language: "de" });
   assert.equal(ende.structuredContent.event, "done", "Vorbedingung: der Anruf ist beendet");
   const liste = await antwortVon(welt, "list_calls", { language: "de" });
   const erwartet = ergebnisFelder("get_call_result", ergebnis.structuredContent);

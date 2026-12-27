@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { geaenderteBereiche } from "../../tools/pruefen.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
-const AUSFUEHRBAR = 0o755;
 
 const ROUTE_POLICY = [
   "const ALIAS_REASON =",
@@ -174,35 +173,13 @@ test("eine Zeile, die Textstück und weiteren Code mischt, wird weiter mutiert",
   assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 }]);
 });
 
-const STRYKER_JE_ZEILE = [
-  'import { readFileSync, writeFileSync } from "node:fs";',
-  "if (process.argv[2] === 'stryker') {",
-  "  const konfiguration = JSON.parse(readFileSync(process.argv[4], 'utf8'));",
-  "  const files = {};",
-  "  for (const eintrag of konfiguration.mutate) {",
-  "    const [, datei, von, bis] = /^(.*):(\\d+)-(\\d+)$/.exec(eintrag);",
-  "    files[datei] ??= { mutants: [] };",
-  "    for (let zeile = Number(von); zeile <= Number(bis); zeile += 1) files[datei].mutants.push({ id: `${datei}-${zeile}`, mutatorName: 'StringLiteral', location: { start: { line: zeile, column: 1 }, end: { line: zeile, column: 2 } } });",
-  "  }",
-  "  writeFileSync(konfiguration.jsonReporter.fileName, JSON.stringify({ files }));",
-  "}",
-  "",
-].join("\n");
-
 test("eine Doku-Zeile und eine Verhaltenszeile derselben Datei: nur die Verhaltenszeile ist Bereich und mutanten zählt nur ihre Mutanten", () => {
   const nachher = ersetzt(ersetzt(ROUTE_POLICY, 7, '    path: "/gesund",'), 9, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
   assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 7, bis: 7 }], "Erwartet: nur die Zeile path: ist Bereich, nicht die Textzeile von reason:");
   const probe = probeRepo(DATEIEN);
   try {
     legeAn(probe.ordner, "src/kundenkonto/route-policy.js", nachher.join("\n"));
-    legeAn(probe.arbeit, "stryker.mjs", STRYKER_JE_ZEILE);
-    legeAn(probe.arbeit, "bin/npx", `#!/bin/sh\nnode "${join(probe.arbeit, "stryker.mjs")}" "$@"\n`);
-    chmodSync(join(probe.arbeit, "bin/npx"), AUSFUEHRBAR);
-    const umgebung = umgebungOhneGit({ PATH: `${join(probe.arbeit, "bin")}${delimiter}${process.env.PATH}` });
-    delete umgebung.__STRYKER_ACTIVE_MUTANT__;
-    delete umgebung.MUTATION_ABDECKUNG;
-    delete umgebung.GITHUB_OUTPUT;
-    const lauf = spawnSync(process.execPath, [PRUEFEN, "mutanten", "--basis", probe.basis], { cwd: probe.ordner, env: umgebung, encoding: "utf8" });
+    const lauf = spawnSync(process.execPath, [PRUEFEN, "mutanten", "--basis", probe.basis], { cwd: probe.ordner, env: umgebungOhneGit({}), encoding: "utf8" });
     const zeilen = lauf.stdout.split("\n");
     assert.ok(zeilen.includes("src/kundenkonto/route-policy.js:7 StringLiteral"), `Erwartet: mutanten listet den Mutanten der Zeile path:.\n${lauf.stdout}${lauf.stderr}`);
     assert.ok(!zeilen.includes("src/kundenkonto/route-policy.js:9 StringLiteral"), `Erwartet: mutanten listet keinen Mutanten der Textzeile von reason:.\n${lauf.stdout}`);

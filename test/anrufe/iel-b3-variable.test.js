@@ -4,7 +4,6 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -34,20 +33,10 @@ const BESTANDS_SCHLUESSEL = Object.freeze([
   "may_agree",
   "open_points",
 ]);
-const AUFGEHOBENE_UEBERSCHRIFT = "SITUATION AND TASK";
 const TEST_OWNER = "Quinn Beispielowner";
 const ZIFFER = /\d/;
 const OWNER_ZIEL = Object.freeze({ calleeIsOwner: true });
 const EN_PROMPT = LOCALES.en.prompt;
-
-const ueberschriftVon = (zeile) => {
-  const ohneZeichen = zeile.replace(/^#+\s*/, "").replace(/:$/, "");
-  return ohneZeichen.trim().toUpperCase();
-};
-
-function vorlagenPrompt(datei) {
-  return agentKonfig(datei).agent.prompt.prompt;
-}
 
 const gesendet = (call = pinCallMitZeile()) =>
   sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall, store: pinStore(), call });
@@ -92,12 +81,4 @@ test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle an der Anrufern
   assert.ok(ZIFFER.test(`Caller number: ${pinCall().from}`), "Positiv-Kontrolle: die Ziffern-Pruefung findet die Anrufernummer nicht");
   assert.ok(!ZIFFER.test(blockText()), "Inbound-Blocktext traegt eine Ziffer");
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
-});
-
-test("produktion.json: IEL-B3-9: die Sektion, die der Inbound-Block aufhebt, gibt es in der Vorlage", () => {
-  const ueberschriften = vorlagenPrompt("produktion.json").split("\n").map(ueberschriftVon);
-
-  assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
-  assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
-  assert.ok(ueberschriften.includes(AUFGEHOBENE_UEBERSCHRIFT), `keine Ueberschrift der Vorlage heisst "${AUFGEHOBENE_UEBERSCHRIFT}"`);
 });

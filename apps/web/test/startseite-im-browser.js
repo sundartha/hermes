@@ -120,6 +120,33 @@ export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   })()`;
 }
 
+function placeOfAmount(cards, amount) {
+  const holds = (node) => node.data.replace(/\s+/g, " ").trim() === amount;
+  for (const card of cards.filter(isShown)) {
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!holds(walker.currentNode) || !isShown(walker.currentNode.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+      const frame = card.getBoundingClientRect();
+      const inside = (box) => box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+      return { amount, lines: new Set(boxes.map((box) => box.top)).size, insideCard: boxes.every(inside) };
+    }
+  }
+  return { amount, lines: 0, insideCard: false };
+}
+
+export async function assertAmountsFit(tab, { cards, amounts, where }) {
+  const seen = await tab.evaluate(`(() => {
+    ${[isShown, placeOfAmount].map(String).join("\n")}
+    const cards = [...document.querySelectorAll(${JSON.stringify(cards)})];
+    return ${JSON.stringify(amounts)}.map((amount) => placeOfAmount(cards, amount));
+  })()`);
+  const expected = amounts.map((amount) => ({ amount, lines: 1, insideCard: true }));
+  assert.deepEqual(seen, expected, `${where}: Der Betrag steht nicht auf genau einer Zeile innerhalb seiner Tarifkarte (0 Zeilen heißt: keine sichtbare Karte nennt ihn)`);
+}
+
 export function assertReadable(seen, where) {
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `${where}: Seite läuft seitlich über (${seen.scrollWidth} px bei ${seen.viewportWidth} px)`);
   const having = (problem) => seen.texts.filter(problem).map((entry) => entry.text);
@@ -263,6 +290,28 @@ export function wingFloatsBesideHermes() {
     const isClose = wing.left - hermes.right < hermes.width / HALF && hermes.left - wing.right < hermes.width && hermes.top - wing.bottom < hermes.height / HALF;
     return isFree && isClose && wing.bottom < hermes.top + hermes.height * LOWEST_AT;
   });
+}
+
+export function wrongAboutWingInCorner() {
+  const RIGHT_FIFTH = 0.8;
+  const picture = inScope('img[src*="reel-fluegel"]').find((candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility());
+  if (!picture) return ["kein Flügel zu sehen"];
+  const wing = picture.getBoundingClientRect();
+  const section = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
+  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
+  const boxOfText = (element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect();
+  };
+  const touches = (box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
+  const wrong = {
+    "nicht im rechten Fünftel": (wing.left + wing.right) / HALF < section.left + section.width * RIGHT_FIFTH,
+    "nicht ganz über Hermes’ Kopfhöhe": wing.bottom > hermes.top,
+    "ragt aus dem Abschnitt": wing.top < section.top || wing.right > section.right,
+  };
+  const covered = inScope("h2, button, svg text").filter((element) => touches(boxOfText(element)));
+  return [...Object.keys(wrong).filter((fault) => wrong[fault]), ...covered.map((element) => `berührt „${element.textContent.trim()}“`)];
 }
 
 export async function chooseLanguage(tab, lang) {

@@ -62,7 +62,7 @@ async function aufbau() {
   const config = withConfigNamespaces({
     paymentEnabled: false,
     minutenJeTarif: KONTINGENT_JE_TARIF,
-    claudeModel: "claude-haiku-4-5",
+    llmModel: "claude-haiku-4-5",
     voiceEngine: "budget",
   });
   const app = express();

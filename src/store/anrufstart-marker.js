@@ -14,17 +14,3 @@ export function makePostgresAnrufstartMarker(runner) {
     },
   };
 }
-
-export function makeAnrufstartMarker() {
-  const zeitpunkte = new Map();
-  return {
-    async setze({ callId, jetztIso }) {
-      if (zeitpunkte.has(callId)) return false;
-      zeitpunkte.set(callId, jetztIso);
-      return true;
-    },
-    async lies(callId) {
-      return zeitpunkte.get(callId) ?? null;
-    },
-  };
-}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
@@ -83,25 +84,27 @@ test("Erneute Registrierung ueberschreibt vorhandene idpSubject nicht", async ()
   assert.equal(await anmeldungInDerKundenzeile("t_sub-neu"), "sub-alt");
 });
 
-test("Erneute Registrierung setzt fehlende Privatnummer am bestehenden Tenant", async () => {
+test("Eine erneute Registrierung mit einer eingetippten Nummer speichert sie nicht", async () => {
   await onboard({ tenantId: "t_nr1", country: "DE" });
-  assert.equal(await store.tenantPrivateNumber("t_nr1"), null);
-  await onboard({ tenantId: "t_nr1", privateNumber: NUMMER_A, country: "DE" });
-  assert.equal(await store.tenantPrivateNumber("t_nr1"), NUMMER_A);
-  assert.equal(await nummerInDerKundenzeile("t_nr1"), NUMMER_A, "dauerhaft in der Kundenzeile");
-  assert.equal((await (await zweiteInstanz()).kunde("t_nr1")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
+  const erneut = await onboard({ tenantId: "t_nr1", privateNumber: NUMMER_A, country: "DE" });
+  assert.equal(erneut.status, 200);
+  assert.equal(await nummerInDerKundenzeile("t_nr1"), null);
 });
 
-test("Erneute Registrierung ueberschreibt vorhandene Privatnummer nicht", async () => {
-  await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_A, country: "DE" });
-  await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_B, country: "DE" });
+test("Eine erneute Registrierung mit einer anderen Nummer laesst die per Anruf bestaetigte Nummer stehen", async () => {
+  await onboard({ tenantId: "t_nr2", country: "DE" });
+  await eigeneNummerVerbinden(store, "t_nr2", NUMMER_A);
+  const erneut = await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_B, country: "DE" });
+  assert.equal(erneut.status, 200);
   assert.equal(await nummerInDerKundenzeile("t_nr2"), NUMMER_A);
   assert.equal((await (await zweiteInstanz()).kunde("t_nr2")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
 });
 
-test("Erneute Registrierung ohne Nummer laesst vorhandene Privatnummer stehen", async () => {
-  await onboard({ tenantId: "t_nr3", privateNumber: NUMMER_A, country: "DE" });
-  await onboard({ tenantId: "t_nr3" });
+test("Eine erneute Registrierung ohne Nummer laesst die per Anruf bestaetigte Nummer stehen", async () => {
+  await onboard({ tenantId: "t_nr3", country: "DE" });
+  await eigeneNummerVerbinden(store, "t_nr3", NUMMER_A);
+  const erneut = await onboard({ tenantId: "t_nr3" });
+  assert.equal(erneut.status, 200);
   assert.equal(await nummerInDerKundenzeile("t_nr3"), NUMMER_A);
 });
 
@@ -155,8 +158,4 @@ test("Ein gesperrter Kunde bleibt nach erneuter Anmeldung gesperrt und bekommt 4
   const zeile = await kundenzeile("t_sub-gesperrt");
   assert.equal(zeile.status, "suspended");
   assert.equal(zeile.idp_subject, "sub-gesperrt");
-});
-
-test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", async () => {
-  await assert.rejects(async () => store.setPrivateNumber("t_unbekannt", NUMMER_A), /t_unbekannt/);
 });

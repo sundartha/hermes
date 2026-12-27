@@ -6,14 +6,12 @@ import {
 import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { defaultSettings } from "./leerzustaende.js";
-import { applyOwnerIdentity, normalizePrivateNumber, type Mandant } from "./zustand/mandant.ts";
+import { applyOwnerIdentity, type Mandant } from "./zustand/mandant.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
 const FRIST_ABGELAUFEN = "Frist abgelaufen";
 
-const LAND_SPERREN_SQL = "SELECT country FROM tenant WHERE id = $1 FOR UPDATE";
-const NUMMER_SETZEN_SQL = "UPDATE tenant SET private_number = $2 WHERE id = $1 RETURNING id";
 const NUMMER_LOESCHEN_SQL = `UPDATE tenant SET private_number = NULL, handy_fenster_bis = NULL, handy_anrufer = NULL
   WHERE id = $1 AND (private_number IS NOT NULL OR handy_fenster_bis IS NOT NULL OR handy_anrufer IS NOT NULL) RETURNING id`;
 const HANDY_FENSTER_OEFFNEN_SQL = `UPDATE tenant SET handy_fenster_bis = now() + interval '10 minutes', handy_anrufer = NULL
@@ -38,9 +36,8 @@ const PROFIL_LOESCHEN_SQL = "DELETE FROM profile WHERE tenant_id = $1 RETURNING 
 
 const ONBOARDING_SQL = `UPDATE tenant SET
   owner_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $2 ELSE owner_name END,
-  first_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $3 ELSE first_name END,
-  private_number = COALESCE(private_number, $4)`;
-const ONBOARDING_ERSTER_STANDORT = 5;
+  first_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $3 ELSE first_name END`;
+const ONBOARDING_ERSTER_STANDORT = 4;
 
 type Zeile = Record<string, unknown>;
 export type Kunde = Record<string, unknown>;
@@ -58,10 +55,6 @@ export interface KundenKontext {
   ownerName: string;
   firstName: string;
   settings: unknown;
-}
-
-export class PruefFehler extends Error {
-  readonly pruefung = true;
 }
 
 const text = (wert: unknown): string | null => (typeof wert === "string" ? wert : null);
@@ -139,14 +132,6 @@ export async function inTransaktion<T>(client: Client, tenantId: string, arbeit:
 const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
-function geprueft<T>(pruefung: () => T): T {
-  try {
-    return pruefung();
-  } catch (err) {
-    throw new PruefFehler(fehlertext(err));
-  }
-}
-
 type AboLesungAus = (tenantId: string, zeile: Zeile | undefined) => unknown;
 
 interface Optionen {
@@ -215,7 +200,7 @@ export async function onboardingSchreiben(
   client: Client,
   { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
 ): Promise<void> {
-  const { firstName, lastName, privateNumber, ...standort } = werte;
+  const { firstName, lastName, ...standort } = werte;
   const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(neu, firstName, lastName);
   const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
@@ -223,26 +208,15 @@ export async function onboardingSchreiben(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
   const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
-  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, privateNumber, ...felder.map((feld) => standort[feld])];
+  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, ...felder.map((feld) => standort[feld])];
   await client.query(sql, parameter);
 }
 
 function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
-  privateNummerSetzen: (tenantId: string, roh: unknown) => Promise<string | null>;
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
 } {
-  function privateNummerSetzen(tenantId: string, roh: unknown): Promise<string | null> {
-    return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(LAND_SPERREN_SQL, [tenantId]);
-      if (rows.length === 0) throw nichtGefunden("setPrivateNumber", tenantId);
-      const nummer = geprueft(() => normalizePrivateNumber(roh, text(rows[0]?.["country"])));
-      await client.query(NUMMER_SETZEN_SQL, [tenantId, nummer]);
-      return nummer;
-    });
-  }
-
   function stammdatenSetzen(tenantId: string, patch: Zeile): Promise<Zeile> {
     const felder = Object.keys(patch).filter((feld) => spalteJeFeld[feld] !== undefined && patch[feld] !== undefined);
     if (felder.length === 0) return Promise.resolve({});
@@ -276,7 +250,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   }
 
   return {
-    privateNummerSetzen,
     stammdatenSetzen,
     identitaetSetzenFallsLeer,
     privateNummerLoeschen,

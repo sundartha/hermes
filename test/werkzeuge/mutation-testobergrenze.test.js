@@ -8,18 +8,16 @@ import { mutantKandidaten, mutationUrteil } from "../../tools/pruefen.mjs";
 
 const dateien = (anzahl) => Array.from({ length: anzahl }, (_, nr) => `test/x/t${String(nr).padStart(4, "0")}.test.js`);
 
-test("301 Kandidaten werden auf 300 gekürzt und der Vermerk nennt beide Zahlen", () => {
-  const { auswahl, kandidaten } = mutantKandidaten({ tests: dateien(301), geaendert: [] }, "", 300);
+test("301 Kandidaten werden auf 300 gekürzt", () => {
+  const { auswahl } = mutantKandidaten({ tests: dateien(301), geaendert: [] }, "", 300);
   assert.equal(auswahl.length, 300);
-  assert.equal(kandidaten, 301);
   assert.deepEqual(auswahl, dateien(300));
 });
 
 test("300 und 299 Kandidaten bleiben ungekürzt", () => {
   assert.equal(mutantKandidaten({ tests: dateien(300), geaendert: [] }, "", 300).auswahl.length, 300);
-  const { auswahl, kandidaten } = mutantKandidaten({ tests: dateien(299), geaendert: [] }, "", 300);
+  const { auswahl } = mutantKandidaten({ tests: dateien(299), geaendert: [] }, "", 300);
   assert.equal(auswahl.length, 299);
-  assert.equal(kandidaten, 299);
 });
 
 test("geänderte Testdateien laufen immer mit, auch hinter Platz 300", () => {
@@ -36,12 +34,6 @@ test("mehr geänderte Testdateien als die Obergrenze laufen alle", () => {
   const { auswahl } = mutantKandidaten({ tests, geaendert: tests.slice(10) }, "", 3);
   assert.equal(auswahl.length, 10);
   assert.ok(tests.slice(10).every((datei) => auswahl.includes(datei)));
-});
-
-test("mutantKandidaten liefert den Kürzungsvermerk nur bei Kürzung", () => {
-  assert.deepEqual(mutantKandidaten({ tests: dateien(301), geaendert: [] }, "", 300).gekuerzt, { geprueft: 300, kandidaten: 301 });
-  assert.deepEqual(mutantKandidaten({ tests: dateien(500), geaendert: [dateien(500)[400]] }, "", 300).gekuerzt, { geprueft: 300, kandidaten: 500 });
-  assert.equal("gekuerzt" in mutantKandidaten({ tests: dateien(300), geaendert: [] }, "", 300), false);
 });
 
 function urteilBericht(mutant) {
@@ -61,15 +53,15 @@ function urteilBericht(mutant) {
   }
 }
 
-const GEKUERZT = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "überlebt", gekuerzt: { geprueft: 300, kandidaten: 1585 } };
+const GEKUERZT = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht zu Ende geprüft, 300 von 1585 Tests", unbemerkt: true };
 
-test("Ein gekürzter überlebter Mutant nennt „300 von 1585 Tests“ im Bericht und ist ohne Begründung rot", () => {
+test("Ein Mutant, den nur ein Teil der Tests unbemerkt ließ, nennt „300 von 1585 Tests“ im Bericht und ist ohne Begründung rot", () => {
   const { gruen, zeile } = urteilBericht(GEKUERZT);
   assert.equal(gruen, false);
-  assert.ok(zeile.endsWith("| überlebt (300 von 1585 Tests) |"), `Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung: ${zeile}`);
+  assert.ok(zeile.endsWith("| nicht zu Ende geprüft, 300 von 1585 Tests |"), `Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung: ${zeile}`);
 });
 
-test("Ein gekürzter überlebter Mutant bleibt auch mit Begründung im PR-Text rot", () => {
+test("Ein Mutant, den nur ein Teil der Tests unbemerkt ließ, bleibt auch mit Begründung im PR-Text rot", () => {
   const vorher = process.env.PR_TEXT;
   process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
   try {
@@ -83,6 +75,6 @@ test("Ein gekürzter überlebter Mutant bleibt auch mit Begründung im PR-Text r
 });
 
 test("Ein überlebter Mutant ohne Kürzung trägt keinen Vermerk", () => {
-  const { zeile } = urteilBericht({ ...GEKUERZT, gekuerzt: undefined });
+  const { zeile } = urteilBericht({ ...GEKUERZT, ergebnis: "überlebt" });
   assert.ok(zeile.endsWith("| überlebt |"), `Die Zeile endet mit dem Ergebnis, ohne Vermerk und ohne Spalte für eine Begründung: ${zeile}`);
 });

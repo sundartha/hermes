@@ -60,7 +60,7 @@ async function nummerSchreibenSperren(tenantId) {
 test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Datenbank", async () => {
   const tenantId = tenantIdForSubject("k1-neu");
 
-  const antwort = await onboard({ idpSubject: "k1-neu", firstName: "Erika", lastName: "Muster", privateNumber: PRIVATE_NUMMER });
+  const antwort = await onboard({ idpSubject: "k1-neu", firstName: "Erika", lastName: "Muster" });
   assert.equal(antwort.status, HTTP_OK);
   const { numberId } = await antwort.json();
   await speicher.schreibvorgaengeAbwarten();
@@ -70,7 +70,7 @@ test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Daten
       status: "active",
       owner_name: "Erika Muster",
       first_name: "Erika",
-      private_number: PRIVATE_NUMMER,
+      private_number: null,
       country: "DE",
       timezone: "Europe/Berlin",
       idp_subject: "k1-neu",

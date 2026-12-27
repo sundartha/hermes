@@ -111,7 +111,7 @@ const ohneWert = (stand, name) => ({ ...stand, werte: Object.fromEntries(Object.
 
 for (const [abweichung, { start, auftrag, ziel, aenderung }] of Object.entries({
   "MAX_CALLS_PER_HOUR steht falsch": { start: mitWerten(LAST, { MAX_CALLS_PER_HOUR: "6" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/MAX_CALLS_PER_HOUR` },
-  "CLAUDE_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "CLAUDE_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/CLAUDE_MODEL` },
+  "LLM_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "LLM_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/LLM_MODEL` },
   "DATABASE_URL nennt im Lastmodus noch die normale Datenbank": { start: mitWerten(LAST, { DATABASE_URL: NORMAL.werte.DATABASE_URL }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/DATABASE_URL` },
   "DATABASE_URL nennt im Normalmodus noch hermes_last": { start: mitWerten(NORMAL, { DATABASE_URL: LAST.werte.DATABASE_URL }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/DATABASE_URL` },
   "im Lastmodus steht noch die normale Aufbewahrung, mit der Hermes ältere Anrufe des Bestands löscht": { start: mitWerten(LAST, { RETENTION_DAYS: "30" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
@@ -289,7 +289,7 @@ function schrittMuster(aenderung) {
 }
 
 for (const [name, antwort, imText] of [
-  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.CLAUDE_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
+  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.LLM_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
   ["ohne Antwort", KEINE_ANTWORT, /keine Antwort/],
 ]) {
   test(`Modus herstellen: scheitert eine Änderung ${name}, folgt keine weitere, und die Meldung nennt den Schritt und keinen Wert`, async (t) => {

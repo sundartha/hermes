@@ -135,7 +135,7 @@ async function beendetVonAnderer(status) {
   call.answeredAt = "2026-11-22T18:51:00.000Z";
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  await b.setzeZusammenfassung(call.id, "Termin vereinbart");
+  await b.recordProviderCallResult(call.id, { summary: "Termin vereinbart" });
   await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");

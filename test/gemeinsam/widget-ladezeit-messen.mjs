@@ -30,10 +30,7 @@ function pushPayload(doc) {
   return payload;
 }
 function visible(el) { const box = el && el.getBoundingClientRect(); return Boolean(box && box.width > 0 && box.height > 0); }
-function statusShown(doc) {
-  const label = doc.querySelector("[data-status-pill] [data-status-label]");
-  return label ? label.textContent.trim() === "Live" : doc.body.innerText !== before;
-}
+function statusShown(doc) { return doc.body.innerText !== before; }
 function wingShown(doc) {
   const img = doc.querySelector(".wing img");
   const loaded = img && img.complete && img.naturalWidth > 0 && visible(img);
@@ -83,7 +80,7 @@ requestAnimationFrame(watch);
 `;
 
 function hostPage(html) {
-  const selector = /class="w[ "]/.test(html) ? ".w" : html.includes("data-status-pill") ? "[data-status-pill]" : ".card";
+  const selector = /class="w[ "]/.test(html) ? ".w" : ".card";
   const script = HOST_SCRIPT.replace("CARD_SELECTOR", JSON.stringify(selector));
   return `<!doctype html><html><body style="margin:0"><iframe id="f" style="border:0;width:600px;height:600px"></iframe><script>${script}</script></body></html>`;
 }

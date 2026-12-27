@@ -2,7 +2,7 @@ import { aboAbgleichen } from "../../src/billing/eingang.ts";
 
 export const PREIS_JE_TARIF = Object.freeze({ starter: "price_test_starter", business: "price_test_business" });
 
-export const BETRAG_JE_TARIF = Object.freeze({ starter: 499, business: 999 });
+export const BETRAG_JE_TARIF = Object.freeze({ starter: 499, business: 1999 });
 
 export const ABGLEICH_KONFIG = Object.freeze({
   billing: Object.freeze({

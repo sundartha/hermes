@@ -297,7 +297,6 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
       idpSubject: SUB_2,
       firstName: "Zweit",
       lastName: "Konto",
-      privateNumber: "+491701234567",
     });
     assert.equal(antwort.status, HTTP_CONFLICT);
     assert.deepEqual(antwort.body, { error: SUB_GEMERGT_KENNUNG }, "Kennung statt Satz");
@@ -327,12 +326,6 @@ const ONBOARD_FEHLERTABELLE = [
   ["tenantId als Zahl", { body: { tenantId: 42 } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
   ["idpSubject leer", { body: { tenantId: "t_tabelle", idpSubject: "" } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
   ["idpSubject als Zahl", { body: { tenantId: "t_tabelle", idpSubject: 42 } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
-  [
-    "privateNumber keine Nummer",
-    { body: { tenantId: "t_tabelle_pn", privateNumber: "not-a-number" } },
-    HTTP_BAD_REQUEST,
-    "invalid_private_number",
-  ],
   [
     "Mandantendecke erreicht",
     { body: { tenantId: "t_tabelle_decke" }, nummern: { maxNumbersPerTenant: 0 } },

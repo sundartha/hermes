@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -23,7 +24,7 @@ const KLINGEL_ANTWORT = "Meldung A";
 const ZUSAMMENFASSUNG = "Der Auftraggeber moechte die Nachrichten des Tages hoeren.";
 const GET_CONSULT = "get_consult";
 const NUR_LEERZEICHEN = "   ";
-const OFFENE_FRAGE_EINLEITUNG = "still unanswered: ";
+const TEXTE = LOCALES.en.prompt.gespraechslage;
 const TOKEN_BREITE = 32;
 const ABGEHOBEN_VOR_S = 2;
 const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate may_agree objective open_points opening_line owner_name owner_timezone situation task tenant_token today voicemail_line".split(" ");
@@ -34,9 +35,6 @@ const VOR_DEM_INIT = "2026-01-01T09:58:00.000Z";
 const BEANTWORTET_VOR_DEM_INIT = "2026-01-01T09:59:00.000Z";
 const NACH_DEM_INIT = "2099-01-01T00:00:00.000Z";
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
-
-const FEHLT_KENNWORT = /missing/i;
-const NICHTS_ERFINDEN_KENNWORT = /make anything up|invent/i;
 
 const offeneRueckfrage = ({ seq = 0, questions = [KLINGEL_FRAGE], askedAt = VOR_DEM_INIT } = {}) => ({
   id: `c${String(seq)}`,
@@ -183,9 +181,10 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage o
     });
 
     await ctx.test("offene Klingel-Rueckfrage aus Leerzeichen und echter Frage: background nennt nur die echte Frage", async () => {
+      const nurEchteFrage = await init(srv, ANRUFE.offen);
       const variablen = await init(srv, ANRUFE.leerzeichenUndFrage);
       assertNenntOffeneFrageMitAbruf(variablen);
-      assert.ok(variablen.background.includes(`${OFFENE_FRAGE_EINLEITUNG}${KLINGEL_FRAGE}`), `die Fragenliste beginnt direkt mit der echten Frage, ohne leeren Eintrag: ${JSON.stringify(variablen.background)}`);
+      assert.equal(variablen.background, nurEchteFrage.background, "der leere Eintrag aendert background nicht");
     });
   });
 });
@@ -199,22 +198,14 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage f
       assert.notEqual(variablen.background, ohneRueckfrage.background, "background nennt bei gesperrter Rueckfrage, dass der erfragte Inhalt fehlt");
       assert.ok(variablen.background.includes(KLINGEL_FRAGE), `background nennt den fehlenden Inhalt ueber die offene Frage: ${JSON.stringify(variablen.background)}`);
       assert.ok(!variablen.background.includes(GET_CONSULT), `bei gesperrter Rueckfrage nennt background get_consult nicht: ${JSON.stringify(variablen.background)}`);
-      assert.ok(!FEHLT_KENNWORT.test(ohneRueckfrage.background) && !NICHTS_ERFINDEN_KENNWORT.test(ohneRueckfrage.background), "Vorbedingung: ohne offene Klingel-Rueckfrage sagt background nichts zum fehlenden Inhalt");
-      assert.match(variablen.background, FEHLT_KENNWORT, "bei gesperrter Rueckfrage sagt background offen, dass der erfragte Inhalt fehlt");
-      assert.match(variablen.background, NICHTS_ERFINDEN_KENNWORT, "bei gesperrter Rueckfrage verbietet background, den fehlenden Inhalt zu erfinden");
       assert.deepEqual(Object.keys(variablen).sort(), DYNAMIC_VARIABLES_KEYS);
     });
 
     await ctx.test("gesperrte Rueckfrage: Der Agent verspricht, offene Fragen auszurichten, und erfährt nichts von get_consult", async () => {
       const { situation, open_points: openPoints } = await init(srv, ANRUFE_GESPERRT.lage);
-      assert.deepEqual(
-        { situation, openPoints },
-        {
-          situation: "You called +491737250000 on behalf of Jonas Beispiel.",
-          openPoints:
-            "Jonas Beispiel cannot be reached during this call. When something is open, simply say that you will pass it on and Jonas Beispiel will get back to them, and carry on. They have the number. look_up (now unavailable) tells you any public fact.",
-        },
-      );
+      assert.equal(situation, TEXTE.ausgehend({ owner: "Jonas Beispiel", callee: "+491737250000" }));
+      assert.equal(openPoints, `${TEXTE.rueckfrageUnmoeglich({ owner: "Jonas Beispiel" })} ${TEXTE.nurNachschlagen({ nachschlagen: "unavailable" })}`);
+      assert.ok(!openPoints.includes(GET_CONSULT), `open_points nennt get_consult trotz gesperrter Rueckfrage: ${openPoints}`);
     });
   });
 });

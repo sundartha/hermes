@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  allowedPrivateNumberCodes,
   assertKaufbaresLand,
   kauflandFuer,
 } from "../../src/begriffe/rufnummern.ts";
@@ -22,27 +21,9 @@ const KAUFLAND_TABELLE = [
   [["DE"], "US"],
 ];
 
-const PRIVATNUMMER_CODES_TABELLE = [
-  ["at", ["+43"]],
-  ["DE", ["+49"]],
-  ["us", ["+1"]],
-  ["xx", ["+49"]],
-  [null, ["+49"]],
-  [undefined, ["+49"]],
-  ["", ["+49"]],
-  [["AT"], ["+49"]],
-  [43, ["+49"]],
-];
-
 test("kauflandFuer: Land als Text, alles andere ergibt das kaufbare Land", () => {
   for (const [land, erwartet] of KAUFLAND_TABELLE) {
     assert.equal(kauflandFuer(land), erwartet, JSON.stringify(land));
-  }
-});
-
-test("allowedPrivateNumberCodes: nur ein Text ist ein Land, ein Array oder eine Zahl nicht", () => {
-  for (const [land, erwartet] of PRIVATNUMMER_CODES_TABELLE) {
-    assert.deepEqual(allowedPrivateNumberCodes(land), erwartet, JSON.stringify(land));
   }
 });
 

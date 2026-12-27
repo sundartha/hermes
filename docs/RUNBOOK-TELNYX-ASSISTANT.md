@@ -135,10 +135,10 @@ Die `external_llm`-Config folgt jetzt dem realen Telnyx-Schema:
 
 ```json
 {
-  "model": "<config.claudeModel>",
+  "model": "<config.llmModel>",
   "external_llm": {
     "base_url": "<PUBLIC_URL>/v1",
-    "model": "<config.claudeModel>",
+    "model": "<config.llmModel>",
     "llm_api_key_ref": "<TELNYX_SHIM_API_KEY_REF>",
     "forward_metadata": true
   }

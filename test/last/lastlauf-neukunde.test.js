@@ -491,6 +491,14 @@ test("Neukunde H1: eine Rueckfrage mit zwei Fragen beantwortet der Kunde sofort 
   assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
+test("Neukunde: jedes Warten auf ein Ereignis nennt die Sprache des Anrufs, damit der Lastlauf keine Uebersetzung ausloest", (t) => {
+  const { stand } = laufeKunde(t);
+  const aufrufe = mcpAufrufe(stand);
+  const anrufsprache = aufrufe.find(({ name }) => name === "place_call").arguments.language;
+  const sprachenBeimWarten = aufrufe.filter(({ name }) => name === "await_call_event").map(({ arguments: angaben }) => angaben.language ?? null);
+  assert.deepEqual([...new Set(sprachenBeimWarten)], [anrufsprache]);
+});
+
 test("Neukunde H1: klingelt ein Anruf 3 s, misst anruf_wartezeit diese 3 s ueber get_call_status und nicht das Warten auf ein Ereignis", (t) => {
   const { stand, trend } = laufeKunde(t, { welt: { ereignisDauerMs: LANGES_WARTEN_MS } });
   const [wartezeit, ...weitere] = trend("anruf_wartezeit");

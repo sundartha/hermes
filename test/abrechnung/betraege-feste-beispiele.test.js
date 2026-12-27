@@ -20,7 +20,7 @@ async function rechenfunktion(name) {
 }
 
 const STARTER_CENT = 499;
-const PRO_CENT = 999;
+const PRO_CENT = 1999;
 const STARTER_MINUTEN = 30;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
@@ -33,7 +33,7 @@ const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SE
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 999 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 1999 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,

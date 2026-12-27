@@ -238,13 +238,26 @@ export function callIdInputSchema(): z.ZodRawShape {
   return { call_id: z.string().describe("The call_id from place_call") };
 }
 
-function anzeigeSpracheField() {
+function sprachangabeField() {
   const eingabe = z.string().min(1);
-  return eingabe
-    .refine((angabe) => sprachangabeOf(angabe).ok)
+  return eingabe.refine((angabe) => sprachangabeOf(angabe).ok);
+}
+
+function anzeigeSpracheField() {
+  return sprachangabeField().describe(
+    "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+      "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+      "A malformed code is REJECTED with an error.",
+  );
+}
+
+function ergebnisSpracheField() {
+  return sprachangabeField()
+    .optional()
     .describe(
-      "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
-        "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+      "The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+        "ALWAYS pass it: it is the language of the result texts (summary, answer of the other party and next steps). " +
+        "Without it they come in English. It does not change the language of the call. " +
         "A malformed code is REJECTED with an error.",
     );
 }
@@ -266,6 +279,7 @@ export function awaitCallEventInputSchema(): z.ZodRawShape {
       .describe(
         "The event_id you last handled. Pass it so you do not receive the same question twice.",
       ),
+    language: ergebnisSpracheField(),
   };
 }
 

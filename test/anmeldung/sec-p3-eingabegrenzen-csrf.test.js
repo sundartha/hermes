@@ -8,6 +8,7 @@ import { mountSelfServiceRoutes } from "../../src/kundenkonto/routen/self-servic
 import { crossOriginRequest } from "../../src/utils/middleware.ts";
 import { TEXT_LIMITS } from "../../src/begriffe/anruf-pruefung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "sec-p3-web-secret-0123456789";
@@ -15,7 +16,7 @@ const SUB = "sub-p3";
 const TENANT = "t_sub-p3";
 const FREMDER_ORIGIN = "https://boese.example";
 const DEFAULT_AGENT_NAME = "Hermes";
-const GUELTIGE_NUMMER = "+491701234567";
+const EIGENE_NUMMER = "+491701234567";
 const SUBSCRIPTION_ID = "sub_p3";
 const PERIOD_END = 1893456000;
 const SESSION_TTL_SECONDS = 3600;
@@ -110,7 +111,7 @@ const postSettings = (ctx, body, opts = {}) =>
 
 const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
-  { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
+  { path: "/api/self-service/private-number/remove", body: {} },
   { path: "/api/self-service/konto-email", body: { email: "neu@kunde.de" } },
   { path: "/api/self-service/billing/checkout-session", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-bereit", body: { zustimmung: { fassung: "0000000000000000" } } },
@@ -256,13 +257,14 @@ test("(a4) die 400-Antwort echot den abgelehnten Wert NICHT zurueck", async () =
 test("(b1) fremder Origin -> 403 auf ALLEN drei Schreibrouten, kein Zustandswechsel", async () => {
   const ctx = await setup();
   try {
+    await eigeneNummerVerbinden(ctx.store, TENANT, EIGENE_NUMMER);
     for (const route of SCHREIBROUTEN) {
       const res = await postRoute(ctx, route, { origin: FREMDER_ORIGIN });
       assert.equal(res.status, HTTP_FORBIDDEN, `nicht gesperrt: ${route.path}`);
       assert.deepEqual(JSON.parse(res.body), { error: "cross_origin_blocked" });
     }
     assert.equal(await ctx.agentNameOf(), DEFAULT_AGENT_NAME, "settings unveraendert");
-    assert.equal(await ctx.privateNumberOf(), null, "keine Nummer geschrieben");
+    assert.equal(await ctx.privateNumberOf(), EIGENE_NUMMER, "die eigene Nummer ist nicht entfernt");
     assert.equal(ctx.billingCalls.length, 0, "kein Geld-Weg beruehrt");
   } finally {
     await ctx.close();
@@ -288,13 +290,13 @@ test("(b3) eigener Origin -> 200 UND tatsaechlicher Zustandswechsel (Positiv-Kon
     assert.equal(settingsRes.status, HTTP_OK);
     assert.equal(await ctx.agentNameOf(), "Merkur");
 
-    const numberRes = await request("POST", `${ctx.base}/api/self-service/private-number`, {
+    await eigeneNummerVerbinden(ctx.store, TENANT, EIGENE_NUMMER);
+    const numberRes = await request("POST", `${ctx.base}/api/self-service/private-number/remove`, {
       cookie: ctx.cookie,
-      body: { privateNumber: GUELTIGE_NUMMER },
       origin: ctx.eigenerOrigin,
     });
     assert.equal(numberRes.status, HTTP_OK);
-    assert.equal(await ctx.privateNumberOf(), GUELTIGE_NUMMER);
+    assert.equal(await ctx.privateNumberOf(), null);
   } finally {
     await ctx.close();
   }

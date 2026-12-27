@@ -37,7 +37,7 @@ after(() => modell.close());
 const UMGEBUNG = {
   ANTHROPIC_BASE_URL: modell.url,
   ANTHROPIC_API_KEY: "test-briefing-verloren-key",
-  CLAUDE_MODEL: MODELL,
+  LLM_MODEL: MODELL,
   LLM_BREAKER_THRESHOLD: "1000",
   ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
   ALLOWED_COUNTRY_CODES: "*",
