@@ -4,6 +4,9 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, isOver, logoWing, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import {
+  assertNothingBelowFooterAfterResizing, assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, placesFromShieldToEnd,
+} from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-browser.js";
@@ -25,6 +28,7 @@ const NAME = "Name des Assistenten";
 const SHIELD = `${DESKTOP_VERSION} .schutz`;
 const STORY = `${DESKTOP_VERSION} [data-geschichte]`;
 const STOPS_IN_STORY = 16;
+const STOPS_TO_END = 24;
 const FRAMES_PER_STOP = 10;
 const FRAMES_AFTER_JUMP = 30;
 
@@ -127,7 +131,39 @@ function storyTests(inTab) {
     }));
 }
 
+function wayToClosingTests(inTab) {
+  test("Vom Schutz bis zum Schluss und zurück sitzt der Flügel in jedem Abschnitt an seinem Platz und verdeckt keinen Text", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingFollowsDownAndUp(tab);
+    }));
+
+  test("Hält man irgendwo zwischen Schutz und Seitenende an, hinunter oder hinauf, ist genau ein Flügel zu sehen", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      const places = await placesFromShieldToEnd(tab, STOPS_TO_END);
+      const seen = await ask(tab, `wingsOnTheWay(${JSON.stringify([...places, ...places.toReversed()])}, ${FRAMES_AFTER_JUMP})`);
+      assert.deepEqual(seen.filter(({ rests, flying, fixed }) => fixed.length > 0 || (rests && !flying)), [], "An diesen Stellen fehlt der fliegende Flügel, oder ein fester ist daneben zu sehen");
+    }));
+
+  test("Schaltet man bei den Fragen die Sprache um, sitzt der Flügel danach neben der neuen Überschrift", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingFollowsNewHeading(tab);
+    }));
+
+  test("Ändert man bei den Fragen oder am Seitenende die Größe des Fensters, bleibt unter dem Fuß nichts frei", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertNothingBelowFooterAfterResizing(tab, [{ width: 1280, height: 650 }, { width: 1280, height: 1000 }, { width: 1600, height: 1000 }, { width: 1280, height: 650 }, LAPTOP]);
+    }));
+}
+
 function fixedWingTests(inTab) {
+  for (const [why, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false }, "Bei 1259 px Breite": WIDEST_WITHOUT_FLIGHT })) {
+    test(`${why} stehen die Flügel fest im Schutz, in Abschnitt 4 und im Schluss`, () => inTab(options, assertOnlyFixedWings));
+  }
+
   test("Zieht man das Fenster von 1280 auf 1259 px, stehen nur noch die festen Flügel an Logo und Knöchel; zurück auf 1280 px sitzt wieder genau einer am Knöchel", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Bei 1280 px");
@@ -168,11 +204,11 @@ describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, (
     removeBuild(site?.workDir);
   });
 
-  async function inTab({ path = HOME }, check) {
-    const tab = await browser.openTab({ ...LAPTOP, beforeScripts: [condition("watchWing()")] });
+  async function inTab({ path = HOME, scripts = true, ...options }, check) {
+    const tab = await browser.openTab({ ...LAPTOP, beforeScripts: [condition("watchWing()")], ...options });
     try {
-      assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+      if (scripts) assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
@@ -183,5 +219,6 @@ describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, (
 
   flightTests(inTab);
   storyTests(inTab);
+  wayToClosingTests(inTab);
   fixedWingTests(inTab);
 });
