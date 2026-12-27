@@ -76,17 +76,25 @@ async function eingabeFuer(call, startedAt, createdAt) {
   return userContent();
 }
 
-test("6028-1: die Zusammenfassung eines französischen Anrufs bekommt Auftrag, Anruftag samt Zeitzone und beide Sprecher mit französischer Beschriftung", async () => {
+test("6028-1: die Zusammenfassung eines französischen Anrufs bekommt Richtung, Auftrag, Anruftag samt Zeitzone und beide Sprecher mit französischer Beschriftung", async () => {
   const call = await store.leseCall("call_gqp14_fr");
   const zeilen = (await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined)).split("\n");
-  const { goalLabel, callDateLabel, agentRole, callerRole } = LOCALES.fr.prompt.summaryInput;
+  const { directionLabel, goalLabel, callDateLabel, agentRole, callerRole } = LOCALES.fr.prompt.summaryInput;
   const erwartet = [
+    `${directionLabel} outbound`,
     `${goalLabel} Inspektionstermin fuer das Fahrzeug vereinbaren`,
     `${callDateLabel} Tuesday, 10 March 2026 (Europe/Berlin)`,
     `${agentRole}: Welches Fahrzeugmodell ist es denn?`,
     `${callerRole}: Das muessten Sie mir sagen.`,
   ];
   assert.deepEqual(zeilen.filter((zeile) => erwartet.includes(zeile)), erwartet);
+});
+
+test("6028-1c: die Zusammenfassung eines eingehenden Anrufs bekommt die Richtung inbound", async () => {
+  const call = await store.leseCall("call_gqp14_fr");
+  const [ersteZeile] = (await eingabeFuer({ ...call, direction: "inbound" }, "2026-03-10T08:30:00Z", undefined)).split("\n");
+  const { directionLabel } = LOCALES.fr.prompt.summaryInput;
+  assert.equal(ersteZeile, `${directionLabel} inbound`);
 });
 
 test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {

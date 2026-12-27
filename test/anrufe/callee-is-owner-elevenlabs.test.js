@@ -72,6 +72,10 @@ function fremdZiel(sprache = "de") {
   return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache });
 }
 
+async function calleeTimezoneBei(nummer) {
+  return variablenVon(await koerperFuer({ call: { ...fremdZiel(), to: nummer } })).callee_timezone;
+}
+
 function ownerZiel(sprache = "de", calleeIsOwner = true) {
   return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner });
 }
@@ -134,6 +138,26 @@ describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () =
 
     assert.equal(situation, TEXTE.ausgehend({ owner: "Pin Testowner", callee: "+491737250000" }));
     assert.equal(openPoints, TEXTE.rueckfrageMoeglich({ owner: "Pin Testowner", nachschlagen: "unavailable" }));
+  });
+
+  it("Anruf an Dritte: Eine bekannte Zeitzone bekommt der Agent anders als eine nur aus der Vorwahl vermutete", async () => {
+    const bekannt = await calleeTimezoneBei("+491737250000");
+    const vermutet = await calleeTimezoneBei("+12125550147");
+
+    assert.match(bekannt, /Europe\/Berlin/);
+    assert.match(vermutet, /America\/New_York/);
+    assert.notEqual(
+      bekannt.replaceAll("Europe/Berlin", "ZONE"),
+      vermutet.replaceAll("America/New_York", "ZONE").replaceAll("Eastern time", "ZONE"),
+      "bis auf den Zonennamen gleich: Der Agent kann eine bekannte Zone nicht von einer Vermutung unterscheiden",
+    );
+  });
+
+  it("Anruf an Dritte: Ist die Zeitzone unbekannt, bekommt der Agent dazu einen Hinweis, der keine Zone nennt", async () => {
+    const unbekannt = await calleeTimezoneBei("+15555550147");
+
+    assert.notEqual(unbekannt.trim(), "", "callee_timezone ist leer: Der Agent erfährt nicht, dass die Zone offen ist");
+    assert.doesNotMatch(unbekannt, /[A-Z][A-Za-z]+\/[A-Z][A-Za-z]+/, "callee_timezone nennt eine Zone, obwohl keine bekannt ist");
   });
 
   it("OC-P2-A4: Fremd-Ziel - das Uebersteuerungs-Objekt fuehrt nur Sprache und Stimme", async () => {
