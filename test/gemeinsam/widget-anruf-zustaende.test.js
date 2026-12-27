@@ -118,11 +118,13 @@ test("widget-anruf K4: Zeilen je Zustand, bei Fehlschlag und Abbruch der Grund, 
   assert.equal(s.hole("[data-failure-display]").text, "Cancelled");
 });
 
-test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur die nächsten Schritte, bei Erfolg Zusammenfassung und nächste Schritte", () => {
+test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geholt, Zusammenfassung und nächste Schritte stehen auf der Karte", () => {
   const s = karte();
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
   s.schicke({ result_summary: "Nobody answered.", outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
+  assert.equal(s.zeile("summary"), "sichtbar");
+  assert.equal(s.hole('[data-mcp="result_summary"]').text, "Nobody answered.");
   assert.equal(s.zeile("next_steps"), "sichtbar");
   assert.equal(s.zeile("outcome"), "versteckt");
   assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later.");
@@ -135,6 +137,6 @@ test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur die
   assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar.");
   const u = karte();
   u.schicke({ status: "cancelled" });
-  assert.deepEqual(u.gesendet.map((p) => p.name), []);
+  assert.deepEqual(u.gesendet.map((p) => p.name), ["get_call_result"]);
 });
 

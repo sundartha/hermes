@@ -7,7 +7,7 @@ import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
 import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
-import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
+import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
@@ -19,7 +19,7 @@ const ZUGRIFF_FRIST_IM_TEST_MS = 120_000;
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
-const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT USAGE, CREATE ON SCHEMA public TO ${ROLLE};
     GRANT ALL ON ALL TABLES IN SCHEMA public TO ${ROLLE};
     GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${ROLLE};`;
@@ -217,6 +217,7 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
     return { gewartet: true };
   },
+  ...hintergrundAuftraege,
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { buildSite, removeBuild, withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import geschichte from "../src/lib/texte/geschichte.js";
 
@@ -29,9 +29,6 @@ const SKIP_KEY = "tag.skip";
 const zustand = (id, raum, schluessel) => Object.freeze({ id, in: raum, schluessel });
 const KOCH_KLINGELT = zustand("Telefon des Kochs klingelt (Decline/Accept)", "telefon-koch", ["tag.ablehnen", "tag.annehmen"]);
 const KOCH_VERBUNDEN = zustand("Telefon des Kochs verbunden", "telefon-koch", ["tag.verbunden"]);
-const FENSTER_WAEHLT = zustand("Hermes-Fenster wählt mit dem Auftrag", "hermes-fenster", ["tag.auftrag", "tag.waehlt"]);
-const FENSTER_GESPRAECH = zustand("Hermes-Fenster im Gespräch", "hermes-fenster", ["tag.imGespraech"]);
-const FENSTER_ERGEBNIS = zustand("Hermes-Fenster zeigt das Ergebnis", "hermes-fenster", ["tag.ergebnis"]);
 const KLEO_KLINGELT = zustand("Kleopatras Anruf klingelt an Caesars Telefon", "telefon-kleopatra", ["tag.kleopatra", "tag.ablehnen", "tag.annehmen"]);
 const KLEO_HERMES = zustand("Hermes nimmt Kleopatras Anruf an", "telefon-kleopatra", ["tag.sprichtFuerDich"]);
 const PLAN_MORGEN = zustand("Tagesplan am Desktop: Gruß und drei Karten", "tagesplan", ["tag.assistent", "tag.planMorgen", "tag.deinTag", "tag.planRede", "tag.planUhr14", "tag.planKleo", "tag.planHeuteAbend", "tag.planMahl40", "tag.wirdErledigt", "tag.hermesRuft"]);
@@ -39,7 +36,7 @@ const GASTMAHL_40 = zustand("Gastmahl-Karte 40 Gäste", "gastmahl", ["tag.um19mi
 const GASTMAHL_52 = zustand("Gastmahl-Karte 52 Gäste", "gastmahl", ["tag.um19mit52"]);
 const GASTMAHL_FERTIG = zustand("Gastmahl-Karte alles erledigt", "gastmahl", ["tag.allesErledigt"]);
 const ZUSTAENDE = Object.freeze([
-  KOCH_KLINGELT, KOCH_VERBUNDEN, FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS,
+  KOCH_KLINGELT, KOCH_VERBUNDEN,
   KLEO_KLINGELT, KLEO_HERMES, PLAN_MORGEN, GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG,
 ]);
 
@@ -81,7 +78,7 @@ before(() => {
 after(() => removeBuild(site?.workDir));
 
 test("Gebaute Startseite: die Geschichte nennt jeden ihrer Texte über data-i18n, und jeder Schlüssel der Seite hat einen englischen und deutschen Text", () => {
-  const html = readFileSync(join(site.distDir, "index.html"), "utf8");
+  const html = withoutShadowContent(readFileSync(join(site.distDir, "index.html"), "utf8"));
   const aufDerSeite = new Set(schluesselDerSeite(html));
   const geschichtsSchluessel = [...new Set([...VORLESEN.filter((eintrag) => eintrag.key).map((eintrag) => eintrag.key), SKIP_KEY])];
   const fehlen = geschichtsSchluessel.filter((schluessel) => !aufDerSeite.has(schluessel));
@@ -95,13 +92,13 @@ test("Gebaute Startseite: die Geschichte nennt jeden ihrer Texte über data-i18n
   }
 });
 
-test("Gebaute Startseite: Telefone, Hermes-Fenster, Tagesplan und Gastmahl-Karte nennen ihre Texte über data-i18n, damit „DE“ sie umstellt", () => {
-  const html = readFileSync(join(site.distDir, "index.html"), "utf8");
+test("Gebaute Startseite: Telefone, Tagesplan und Gastmahl-Karte nennen ihre Texte über data-i18n, damit „DE“ sie umstellt", () => {
+  const html = withoutShadowContent(readFileSync(join(site.distDir, "index.html"), "utf8"));
   const aufDerSeite = new Set(schluesselDerSeite(html));
   const schluessel = [...new Set(ZUSTAENDE.flatMap((eintrag) => eintrag.schluessel))];
   for (const sprache of ["en", "de"]) for (const name of schluessel) wert(name, sprache);
   const fehlen = schluessel.filter((name) => !aufDerSeite.has(name));
-  assert.deepEqual(fehlen, [], `Diese Texte von Telefonen, Hermes-Fenster und Tagesplan stehen nicht mit data-i18n in der Startseite: ${fehlen.join(", ")}`);
+  assert.deepEqual(fehlen, [], `Diese Texte von Telefonen und Tagesplan stehen nicht mit data-i18n in der Startseite: ${fehlen.join(", ")}`);
 });
 
 test("Gebaute Startseite: jede id steht nur einmal, damit keine Fassung auf Muster der anderen, versteckten Fassung zeigt", () => {

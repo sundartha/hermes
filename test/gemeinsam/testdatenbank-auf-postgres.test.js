@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { skriptLauf } from "./skript-lauf.js";
 import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { nameMitProzess } from "./testdatenbank-namen.js";
 
 const SCHALTER = "HERMES_TESTDATENBANK";
 const PROZESS = "HERMES_TESTDATENBANK_PROZESS";
@@ -118,10 +119,25 @@ mitPostgres("Schließt die Testdatenbank, ist ihre Leserolle samt Rechten vom Se
   await prozess.beenden();
 });
 
+mitPostgres("Legen vier Testprozesse immer wieder dieselbe geteilte Rolle an, scheitert keiner, und die Rolle darf danach Rollen anlegen", async (t, adresse) => {
+  const prozesse = await Promise.all([testprozess(t), testprozess(t), testprozess(t), testprozess(t)]);
+  const rolle = nameMitProzess("test");
+  await abfrage(adresse, `CREATE ROLE ${rolle} NOCREATEROLE`);
+  t.after(() => abfrage(adresse, `DROP ROLE ${rolle}`));
+  await Promise.all(prozesse.map((prozess) => prozess.frage("oeffnen")));
+  await Promise.all(
+    prozesse.map(async (prozess) => {
+      for (let mal = 0; mal < 50; mal += 1) await prozess.frage("ausfuehren", { text: `CREATE ROLE ${rolle} CREATEROLE` });
+    }),
+  );
+  assert.deepEqual(await abfrage(adresse, "SELECT rolcreaterole AS darf FROM pg_roles WHERE rolname = $1", [rolle]), [{ darf: true }]);
+  await Promise.all(prozesse.map((prozess) => prozess.beenden()));
+});
+
 test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
   const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.equal(code, 0, ausgabe);
-  assert.equal(uebersprungen, 3, ausgabe);
+  assert.equal(uebersprungen, 1, ausgabe);
   assert.match(ausgabe, /kein Postgres, übersprungen \(HERMES_TEST_POSTGRES_URL fehlt\)/);
 });
 

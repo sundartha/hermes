@@ -10,7 +10,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   kennzahlenAdresse: "postgres://app-rolle-attrappe.invalid/hermes",
   ohneStartanruf: true,

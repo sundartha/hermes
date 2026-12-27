@@ -144,6 +144,7 @@ const KUNDEN = {
   privatDeItu: { nummer: "+12025554002", angaben: { privateNumber: DE_TARGET_E164 } },
   privatDeE164: { nummer: "+12025554003", angaben: { privateNumber: DE_TARGET_E164 } },
   nurDeAbsender: { nummer: "+4915799990001" },
+  telnyxZiel: { nummer: "+4915799990002" },
   nurUsAbsenderNational: { nummer: "+12025554004" },
   nurUsAbsenderItu: { nummer: "+12025554005" },
   nurUsAbsenderUnplausibel: { nummer: "+12025554006" },
@@ -216,6 +217,12 @@ describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisi
 
   test("ohne private Nummer gilt das Land der Absendernummer (DE)", () =>
     pruefeGewaehlt("nurDeAbsender", { eingabe: DE_TARGET_NATIONAL, ziel: DE_TARGET_E164 }));
+
+  test("Telnyx wählt die Nummer mit Landesvorwahl, wenn der Kunde sie in nationaler Schreibweise angibt", async () => {
+    await waehle("telnyxZiel", "01713920012");
+    const eigene = abbrechend.waehlaufrufe.filter(({ from }) => from === "+4915799990002");
+    assert.deepEqual(eigene.map(({ to }) => to), ["+491713920012"], "genau ein Wählauftrag an Telnyx, mit Landesvorwahl");
+  });
 
   test("nur US-Absendernummer: eine fuehrende 0 wird abgelehnt statt geraten", () =>
     pruefeAbgelehnt("nurUsAbsenderNational", { eingabe: DE_TARGET_NATIONAL, ...UNGUELTIG }));

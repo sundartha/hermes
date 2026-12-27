@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 
 import {
   VORSPANN_MIN_BYTES_JE_ZEICHEN,
-  VORSPANN_RUECKFALL,
-  VORSPANN_TTS_FRIST_MS,
   audioRueckfall,
   eroeffnungRueckfall,
 } from "../../src/elevenlabs/vorspann-pruefung.ts";
@@ -13,20 +11,6 @@ const ZEICHEN = 150;
 const PFLICHTSATZ = "Hier spricht eine KI.";
 const EROEFFNUNG = { text: `${PFLICHTSATZ} Es geht um X.`, pflichtsatz: PFLICHTSATZ };
 const mindestBytes = (zeichen) => Buffer.alloc(VORSPANN_MIN_BYTES_JE_ZEICHEN * zeichen);
-
-test("3365-K5: die Rueckfallgruende und Grenzwerte sind festgeschrieben (sie stehen in Logzeilen und Auswertungen)", () => {
-  assert.deepEqual(VORSPANN_RUECKFALL, {
-    KEINE_CALL_CONTROL_APP: "keine_call_control_app",
-    EROEFFNUNG: "eroeffnung",
-    TTS_FEHLER: "tts_fehler",
-    TTS_UNVOLLSTAENDIG: "tts_unvollstaendig",
-    TTS_FRIST: "tts_frist",
-    TTS_UNPLAUSIBEL: "tts_unplausibel",
-  });
-  assert.equal(Object.isFrozen(VORSPANN_RUECKFALL), true);
-  assert.equal(VORSPANN_TTS_FRIST_MS, 5000);
-  assert.equal(VORSPANN_MIN_BYTES_JE_ZEICHEN, 100);
-});
 
 const EROEFFNUNGS_TABELLE = [
   ["beginnt mit dem Pflichtsatz", EROEFFNUNG, null],

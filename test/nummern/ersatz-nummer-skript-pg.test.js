@@ -32,7 +32,7 @@ async function instanz(db) {
 
 async function aufbau({ mitSpur }) {
   const db = await neuePglite();
-  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
+  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   await instanz(db);
   for (const [mandant, alt, neu] of [[BOOTSTRAP_TENANT_ID, ALT, NEU], [FREMD, FREMD_ALT, FREMD_NEU]]) {
     await db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);

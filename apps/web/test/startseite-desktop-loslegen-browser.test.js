@@ -25,8 +25,8 @@ const SIZES = [NARROWEST, { width: 390, height: 664 }, { width: 430, height: 932
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", MCP_ADDRESS];
 const WORDS = Object.freeze({
-  en: { setup: "Setup is one click in Claude or ChatGPT. Any other assistant gets this address:", copy: "Copy", copied: "Copied", marked: "Selected: copy now" },
-  de: { setup: "Einrichten ist ein Klick in Claude oder ChatGPT. Jeder andere Assistent bekommt diese Adresse:", copy: "Kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren" },
+  en: { setup: "Setup is one click in Claude and three steps in ChatGPT. Any other assistant gets this address:", copy: "Copy", copied: "Copied", marked: "Selected: copy now" },
+  de: { setup: "Einrichten ist ein Klick in Claude und drei Schritte in ChatGPT. Jeder andere Assistent bekommt diese Adresse:", copy: "Kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren" },
 });
 const PAGE_ORDER = [
   "is calling.",

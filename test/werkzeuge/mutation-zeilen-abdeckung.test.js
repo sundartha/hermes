@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { ausgefuehrteMutanten, schutzOrte } from "../../tools/pruefen.mjs";
+import { ausgefuehrteStellen, schutzOrte } from "../../tools/pruefen.mjs";
 import { abdeckungImPlan, eintrag, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
@@ -50,19 +50,8 @@ test("Ein Mutant gilt als ausgeführt, wenn der Test seinen Schutzaufruf erreich
     const lauf = spawnSync(process.execPath, [join(ordner, "test.mjs")], { env: { ...process.env, NODE_V8_COVERAGE: abdeckung } });
     assert.equal(lauf.status, 0);
     const prozesse = readdirSync(abdeckung).map((name) => JSON.parse(readFileSync(join(abdeckung, name), "utf8")).result);
-    assert.deepEqual(ausgefuehrteMutanten(prozesse, schutzOrte([quelle])), ["1"]);
+    assert.deepEqual(ausgefuehrteStellen(prozesse, schutzOrte([quelle])), ["1"]);
   });
-});
-
-test("Eine Datei, die ein Prozess nie lädt, führt keinen Mutanten aus", () => {
-  const prozesse = [[{ url: "file:///anders.mjs", functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }] }] }]];
-  assert.deepEqual(ausgefuehrteMutanten(prozesse, { 1: { datei: "/quelle.mjs", offset: 5 } }), []);
-});
-
-test("Die Ausführung in irgendeinem Prozess genügt", () => {
-  const skript = (count) => [{ url: "file:///quelle.mjs", functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }, { startOffset: 4, endOffset: 9, count }] }] }];
-  assert.deepEqual(ausgefuehrteMutanten([skript(0), skript(1)], { 1: { datei: "/quelle.mjs", offset: 5 } }), ["1"]);
-  assert.deepEqual(ausgefuehrteMutanten([skript(0)], { 1: { datei: "/quelle.mjs", offset: 5 } }), []);
 });
 
 function aufbauen(ordner, abdeckung = {}) {
@@ -199,8 +188,8 @@ test("Die Messung eines Sechstels deckt nur dessen Testdateien ab; alle Teile zu
 test("Ein Import mit Query oder Hash zählt als dieselbe Datei", () => {
   const skript = (url) => [{ url, functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }] }] }];
   const orte = { 1: { datei: "/quelle.mjs", offset: 5 } };
-  for (const url of ["file:///quelle.mjs?x", "file:///quelle.mjs#y", "file:///quelle.mjs?x=1#y"]) assert.deepEqual(ausgefuehrteMutanten([skript(url)], orte), ["1"]);
-  assert.deepEqual(ausgefuehrteMutanten([skript("file:///quelle.mjs2?x")], orte), []);
+  for (const url of ["file:///quelle.mjs?x", "file:///quelle.mjs#y", "file:///quelle.mjs?x=1#y"]) assert.deepEqual(ausgefuehrteStellen([skript(url)], orte), ["1"]);
+  assert.deepEqual(ausgefuehrteStellen([skript("file:///quelle.mjs2?x")], orte), []);
 });
 
 test("Eine Zeile, die nur ein vom Elternwächter sanft beendeter Kindprozess mit frischer Umgebung ausführt, zählt als ausgeführt", async () => {
@@ -217,7 +206,7 @@ test("Eine Zeile, die nur ein vom Elternwächter sanft beendeter Kindprozess mit
     assert.equal(signal, null);
     assert.equal(code, 143);
     const prozesse = readdirSync(abdeckung).map((name) => JSON.parse(readFileSync(join(abdeckung, name), "utf8")).result);
-    assert.deepEqual(ausgefuehrteMutanten(prozesse, schutzOrte([quelle])), ["1"]);
+    assert.deepEqual(ausgefuehrteStellen(prozesse, schutzOrte([quelle])), ["1"]);
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }

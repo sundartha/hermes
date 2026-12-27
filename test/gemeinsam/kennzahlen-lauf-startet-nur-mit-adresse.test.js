@@ -9,7 +9,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: ["kennzahlen_leser"],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   ohneStartanruf: true,
 });

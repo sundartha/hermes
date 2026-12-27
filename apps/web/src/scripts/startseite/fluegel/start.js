@@ -2,6 +2,7 @@ import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
 import { ASSISTENT_EVENT } from "../assistenten.js";
 
 const HALB = 0.5;
+const SEKUNDE_MS = 1000;
 const LUFT_JE_BOGEN = 2.4;
 
 export const mische = (von, nach, anteil) => von + (nach - von) * anteil;
@@ -13,12 +14,16 @@ export function neuerNamensplatz(fassung, { mass, zielBei }) {
   const anrufer = fassung.querySelector("[data-anrufer]");
   const name = anrufer.querySelector(".ki-name");
   let ort = null;
-  return (dt) => {
+  let zuletzt = 0;
+  return (jetzt) => {
+    const dt = Math.max(0, jetzt - zuletzt) / SEKUNDE_MS;
+    zuletzt = jetzt;
     const [links, oben] = zielBei(name, anrufer.dataset.anrufer);
     const ziel = [links, oben + scrollY];
     ort = (ort ?? ziel).map((wert, achse) => mische(wert, ziel[achse], naehere(dt, mass.nachfuehren)));
     const breite = parseFloat(getComputedStyle(name).fontSize) * mass.breiteJeSchrift;
-    return { links: ort[0], oben: ort[1] - scrollY, breite, dreh: mass.dreh };
+    const ueberDenBuchstaben = Math.min(Math.abs(links - ort[0]), mass.hoechstensAnheben * breite);
+    return { links: ort[0], oben: ort[1] - scrollY - ueberDenBuchstaben, breite, dreh: mass.dreh };
   };
 }
 

@@ -2,6 +2,7 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import desktop from "../../lib/geschichte/desktop.json";
 import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
+import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
@@ -189,6 +190,7 @@ class Geschichte {
     this.kamera = neueKamera(this.rahmen, this.teile.welt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
+    this.anrufkarte = neueAnrufkarte(this.teile);
     this.bote = neuerBote(this.teile.bote, this);
     this.szenen = neueSzenen(daten.szenen, this.teile.ton, { beimAnstellen: () => this.anfordern() });
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
@@ -213,6 +215,7 @@ class Geschichte {
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
+    this.anrufkarte.zeige(stand);
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile, this.lage.fenster, stand);
@@ -270,6 +273,7 @@ class Geschichte {
     this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
+    this.anrufkarte.messe();
   }
 
   lies() {

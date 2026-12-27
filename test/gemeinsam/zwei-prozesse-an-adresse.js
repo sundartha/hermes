@@ -7,7 +7,7 @@ import path from "node:path";
 import { BASE_ENV, ROOT, elFakeFuerStart } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
-import { uhrDesKindes } from "./kind-fragen.js";
+import { hintergrundDesKindes, uhrDesKindes } from "./kind-fragen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { ausgabeSammeln, startAbwarten } from "./serverstart.js";
@@ -55,6 +55,7 @@ async function starteProzess(adresse, env) {
     child,
     localUrl: `http://localhost:${port}`,
     uhr: uhrDesKindes(child),
+    hintergrund: hintergrundDesKindes(child),
     get stdout() {
       return gesammelt.ausgabe.text;
     },

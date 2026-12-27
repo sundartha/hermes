@@ -70,7 +70,7 @@ async function anrufAnlegen({ speicher, db }, angenommen) {
 
 async function abzugMitAnruf({ angenommen = isoVor(GESPRAECH_KNAPP_UEBER_4_MINUTEN_S) } = {}) {
   const db = await neuePglite();
-  await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE ON SCHEMA public TO migrations_rolle;
     SET ROLE migrations_rolle;`);
   const runner = { withClient: (arbeit) => arbeit({ query: (sql, werte) => db.query(sql, werte), exec: (sql) => db.exec(sql) }) };

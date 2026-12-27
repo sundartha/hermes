@@ -4,11 +4,10 @@ import path from "node:path";
 import { buildSync, type BuildOptions } from "esbuild";
 
 import { QUELLORDNER } from "../config.ts";
+import { codeEinsetzen, geruestFuellen, WING_DARK_STATIC, type WingVariant } from "./karte-zusammensetzen.ts";
 
 const ARBEITSORDNER = path.dirname(QUELLORDNER);
 const WIDGET_WURZEL = "src/ui/widgets/";
-const MARKE_AUSSEHEN = "/*__AUSSEHEN__*/";
-const MARKE_CODE = "<!--__CODE__-->";
 const NAME_FORM = /^[a-z][a-z0-9-]*$/;
 
 function namePruefen(widget: string): void {
@@ -51,12 +50,6 @@ function buendeln(arbeitsordner: string, { name, einstieg, zusatz }: Buendel): s
   return ausgabe.text.trimEnd();
 }
 
-function einsetzen(geruest: string, marke: string, text: string): string {
-  const erste = geruest.indexOf(marke);
-  if (erste === -1 || erste !== geruest.lastIndexOf(marke)) throw new Error(`Gerüst: Marke ${marke} muss genau einmal vorkommen`);
-  return geruest.replace(marke, () => text);
-}
-
 function widgetBuendel(arbeitsordner: string, widget: string, zusatz: Buendel["zusatz"] = {}): string {
   return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts`, zusatz });
 }
@@ -72,22 +65,21 @@ export function widgetSkript(widget: string): string {
   return `<script>\n${widgetBuendel(ARBEITSORDNER, widget)}\n</script>`;
 }
 
-export function seiteBauen({ arbeitsordner, widget }: { arbeitsordner: string; widget: string }): string {
+interface Seite {
+  arbeitsordner: string;
+  widget: string;
+  fluegel?: WingVariant;
+}
+
+export function seiteBauen({ arbeitsordner, widget, fluegel = WING_DARK_STATIC }: Seite): string {
   namePruefen(widget);
   const code = widgetBuendel(arbeitsordner, widget, { minifyWhitespace: true });
   const ordner = path.join(arbeitsordner, WIDGET_WURZEL, widget);
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");
-  const mitAussehen = einsetzen(geruest, MARKE_AUSSEHEN, aussehen);
-  return einsetzen(mitAussehen, MARKE_CODE, `<script>\n${code}\n</script>`);
+  return codeEinsetzen(geruestFuellen({ geruest, aussehen, fluegel }), `<script>\n${code}\n</script>`);
 }
 
-const gemerkt = new Map<string, string>();
-
-export function widgetSeite(widget: string): string {
-  const vorhanden = gemerkt.get(widget);
-  if (vorhanden !== undefined) return vorhanden;
-  const seite = seiteBauen({ arbeitsordner: ARBEITSORDNER, widget });
-  gemerkt.set(widget, seite);
-  return seite;
+export function widgetSeite(widget: string, fluegel: WingVariant = WING_DARK_STATIC): string {
+  return seiteBauen({ arbeitsordner: ARBEITSORDNER, widget, fluegel });
 }
