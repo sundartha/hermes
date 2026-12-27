@@ -15,8 +15,6 @@ const DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT = 3;
 const WEB_ADRESSE = "https://gateway.example";
 const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "einstellungen", "tests"];
 
-const LEERER_STRYKER_BERICHT = `[ "$1" = stryker ] && node -e 'const fs = require("node:fs"); fs.writeFileSync(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).jsonReporter.fileName, JSON.stringify({ files: {} }))' "$3"`;
-
 function gitUmgebung() {
   const umgebung = { ...process.env };
   for (const name of Object.keys(umgebung)) if (name.startsWith("GIT_")) delete umgebung[name];
@@ -69,8 +67,7 @@ function probe(arbeit, { basisDateien = {}, aenderungen = {}, loeschen = [] } = 
   mkdirSync(kern);
   symlinkSync(process.execPath, join(kern, "node"));
   symlinkSync(execFileSync("which", ["git"], { encoding: "utf8" }).trim(), join(kern, "git"));
-  for (const name of ["npm", "docker"]) attrappe(join(attrappen, name), protokolle[name]);
-  attrappe(join(attrappen, "npx"), protokolle.npx, LEERER_STRYKER_BERICHT);
+  for (const name of ["npm", "npx", "docker"]) attrappe(join(attrappen, name), protokolle[name]);
   mkdirSync(join(ordner, "node_modules/.bin"), { recursive: true });
   attrappe(join(ordner, "node_modules/.bin/depcruise"), protokolle.depcruise, `printf '%s' '${JSON.stringify({ modules: module, summary: { violations: [] } })}'`);
   return { ordner, basis, protokolle, attrappen, kern, direkte };
