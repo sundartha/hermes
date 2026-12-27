@@ -1,5 +1,5 @@
 /* Das Blatt des Kundenbereichs (scripts/kundenbereich/blatt.js): am Handy von unten, ab 700 px ein Fenster.
-   Darin öffnen ein Anruf und „Assistenten verbinden“. */
+   Der Rahmen steht in components/kundenbereich/Fenster.astro. */
 .kb-zettel button {
   border: 0;
   background: none;
@@ -77,8 +77,13 @@ html:has(.kb-zettel[open]) {
 }
 
 .kb-zettel-kopf h2 {
-  margin: 9px 0 0;
+  margin: 14px 0 0;
   font: 400 clamp(29px, 8.4vw, 35px) / 1.06 var(--serif);
+}
+
+/* Beim Öffnen steht der Fokus auf der Überschrift; sie ist kein Bedienelement. */
+.kb-zettel-kopf h2:focus {
+  outline: 0;
 }
 
 .kb-zettel .kb-zettel-zu {

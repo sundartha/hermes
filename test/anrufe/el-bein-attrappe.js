@@ -45,6 +45,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
   const rohkoerper = [];
   const ereignisse = new EventEmitter();
   const abgelehnteWiedergaben = new Set();
+  const zurueckgehalten = new Map();
   const vorWahl = (befehl, res) => {
     if (!befehl) return undefined;
     const callId = callIdAus(befehl);
@@ -60,6 +61,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       ereignisse.emit("aenderung");
       if (ohneWahlBeantwortet(req.url, res, abgelehnteWiedergaben)) return;
       await vorHangupAntwort(req.url);
+      await zurueckgehalten.get(req.url);
       const waehlaufruf = req.url === "/v2/calls" ? JSON.parse(roh) : null;
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
       const befehl = waehlaufruf ? waehlaufruf.command_id : "";
@@ -86,6 +88,11 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
     rohkoerper,
     ereignisse,
     lehneWiedergabeAb: (callId) => abgelehnteWiedergaben.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
+    halteAntwortZurueck: (pfad) => {
+      const { promise, resolve } = Promise.withResolvers();
+      zurueckgehalten.set(pfad, promise);
+      return resolve;
+    },
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();

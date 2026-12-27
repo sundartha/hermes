@@ -579,7 +579,7 @@ Reproduzierbar mit
 | OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnis-Karten, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
-`src/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
+`src/utils/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
 `src/kundenkonto/geo` gibt es keinen Netzaufruf (`grep -rnE "fetch\(|https?\.request|http\.get" src/kundenkonto/geo`
 liefert 0). Der Hosting-Dienstleister selbst ist kein Code-Befund und muss im Rechtstext
 ergaenzt werden.
@@ -870,7 +870,7 @@ src/config.ts#rawConfig.stripeApiBase | https://api.stripe.com
 src/config.ts#rawConfig.workosApiBase | https://api.workos.com
 src/config.ts#rawConfig.brevoApiBase | https://api.brevo.com
 src/betrieb/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
-src/render-api.ts | der Server spricht nie mit Render
+src/utils/render-api.ts | der Server spricht nie mit Render
 src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
 src/mcp/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
 src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw

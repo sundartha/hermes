@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { HSTS_HEADER_VALUE } from "../../src/middleware.ts";
+import { HSTS_HEADER_VALUE } from "../../src/utils/middleware.ts";
 import { ROOT } from "../helpers.js";
 
 const SCRIPT_TAG = /<script\b[^>]*>/gi;
@@ -66,7 +66,7 @@ test("SEC-P5: HSTS-Wert ist in Gateway und render.yaml derselbe", () => {
   assert.equal(
     staticServiceHeaderWert(blueprint, "Strict-Transport-Security"),
     HSTS_HEADER_VALUE,
-    "render.yaml und src/middleware.js muessen denselben HSTS-Wert tragen",
+    "render.yaml und src/utils/middleware.ts muessen denselben HSTS-Wert tragen",
   );
 });
 

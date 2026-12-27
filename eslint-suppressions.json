@@ -201,17 +201,6 @@
       "count": 1
     }
   },
-  "src/middleware.ts": {
-    "id-length": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 1
-    }
-  },
   "src/routes/_validation.ts": {
     "id-length": {
       "count": 1
@@ -280,9 +269,15 @@
       "count": 1
     }
   },
-  "src/util.ts": {
+  "src/utils/middleware.ts": {
     "id-length": {
-      "count": 4
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-magic-numbers": {
+      "count": 1
     }
   },
   "src/utils/text.ts": {
@@ -293,6 +288,11 @@
   "src/utils/timer.ts": {
     "no-magic-numbers": {
       "count": 1
+    }
+  },
+  "src/utils/util.ts": {
+    "id-length": {
+      "count": 4
     }
   },
   "src/wiring/web-login.js": {

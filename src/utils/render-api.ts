@@ -1,5 +1,5 @@
-import { HTTP_OK } from "./utils/http.ts";
-import { fristSignal } from "./utils/zeitquelle.ts";
+import { HTTP_OK } from "./http.ts";
+import { fristSignal } from "./zeitquelle.ts";
 export const RENDER_API_BASE = "https://api.render.com/v1";
 const RENDER_ABRUF_TIMEOUT_MS = 15000;
 const JSON_TYP = "application/json";

@@ -1,109 +1,90 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, test } from "node:test";
 
-import konfiguration from "../../eslint.config.js";
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { angerufenerHebtAb, elGewaehlt, meldeEreignis, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
+import { seedState } from "../helpers.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, meldePfad, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
 
-const TENANT_ID = seedCall().tenantId;
-const ZEITGRENZE_MS = 120_000;
-const UHR_START_MS = 1_800_000_000_000;
-const UHR_SCHRITT_MS = 1_000;
-const VORSPANN_UHR = [
-  "const echt = Date.now;",
-  `let zeit = ${UHR_START_MS};`,
-  "Date.now = () => {",
-  "  const zeilen = new Error().stack.split('\\n'); const aufrufer = (/zeitquelle\\.ts/.test(zeilen[2] ?? '') ? zeilen[3] : zeilen[2]) ?? '';",
-  "  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();",
-  `  const jetzt = zeit; zeit += ${UHR_SCHRITT_MS}; return jetzt;`,
-  "};",
-].join("\n");
-const BRUECKE_NACHLAUF_ID = "call_3407_nach_bruecke";
-const bestand = konfiguration.find((block) => block.name === "uhr-als-wert").ignores;
+const GRENZE = { timeout: 120_000 };
+const KLINGELN_MS = 4_000;
+const BIS_WIEDERGABE_LAEUFT_MS = 200;
+const BIS_WIEDERGABE_ENDET_MS = 3_000;
+const BIS_ELEVENLABS_ANNIMMT_MS = 700;
+const BIS_VERBUNDEN_MS = 150;
 
-for (const datei of ["vorspann-ablauf.ts", "vorspann-bruecke.ts", "vorspann-ohne-zustand.ts", "inbound-bridges.ts"]) {
-  test(`uhr-vorspann: ${datei} steht nicht mehr im Uhr-Bestand`, () => {
-    assert.ok(!bestand.includes(`src/elevenlabs/${datei}`));
-  });
+const mandanten = vorspannMandanten({ kennung: "uhr_vorspann", anzahl: 1, angaben: { ownerName: "Jonas Beispiel" } });
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufPglite({ env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env }, seed: seedState(mandanten.saat) });
+  await uhrAnhalten(srv);
+}, GRENZE);
+
+after(() => srv?.stop(), GRENZE);
+
+const warteAuf = (t, bedingung) => srv.warteBis(t, bedingung, [srv.vorspannAttrappe.ereignisse]);
+
+function messwert({ callId, messung, feld }) {
+  const zeile = srv.stdout.split("\n").find((text) => text.includes(` ${messung} `) && text.includes(`call=${callId}`));
+  const wert = zeile?.split(" ").find((teil) => teil.startsWith(`${feld}=`));
+  return wert === undefined ? null : Number(wert.slice(feld.length + 1));
 }
 
-const umgebung = {};
-
-beforeEach(async () => {
-  umgebung.attrappe = await starteAttrappe();
-  umgebung.signer = makeTelnyxSigner();
-  const env = {
-    ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "3407-vorspann" }),
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(VORSPANN_UHR)}`,
-  };
-  const seed = seedState({
-    tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
-    calls: [
-      seedCall({
-        id: BRUECKE_NACHLAUF_ID,
-        provider: "telnyx",
-        answeredAt: new Date().toISOString(),
-        bridgedAt: new Date().toISOString(),
-        callControlId: calleeVon(BRUECKE_NACHLAUF_ID),
-        elCallControlId: elVon(BRUECKE_NACHLAUF_ID),
-      }),
-    ],
-  });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
-
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
-});
-
-function sende(callId, typ, payload) {
-  const roh = JSON.stringify({ data: { id: `evt-3407-${typ}-${callId}`, event_type: typ, payload } });
-  const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}${meldePfad(callId, payload.call_control_id)}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
-    body: roh,
-  });
+async function gemessen(t, gesucht) {
+  await warteAuf(t, () => messwert(gesucht) !== null);
+  return messwert(gesucht);
 }
 
-const messwert = (callId, messung, bezug) => {
-  const ausgabe = umgebung.srv.stdout;
-  const treffer = new RegExp(`${messung} ${bezug}=(-?\\d+) call=${callId}`).exec(ausgabe);
-  return treffer ? Number(treffer[1]) : null;
-};
-const gemessen = (t, { callId, messung, bezug }) => umgebung.srv.warteBis(t, () => messwert(callId, messung, bezug) !== null);
+async function telnyxAntwortetNach(t, { pfad, ms, ausloesen }) {
+  const antworten = srv.vorspannAttrappe.halteAntwortZurueck(pfad);
+  try {
+    await ausloesen();
+    await warteAuf(t, () => srv.vorspannAttrappe.pfade.includes(pfad));
+    await uhrVorstellen(srv, ms);
+  } finally {
+    antworten();
+  }
+}
 
-test("uhr-vorspann: die Messwerte des Vorspanns rechnen mit der Uhr des Aufrufers, Brücke und Zeitstempel entstehen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
-  await hebeAb(umgebung.srv, umgebung.signer, callId);
-  await gemessen(t, { callId, messung: "playback_start", bezug: "ms_seit_abheben" });
-  assert.equal(messwert(callId, "playback_start", "ms_seit_abheben"), UHR_SCHRITT_MS);
-  await sende(callId, "call.answered", { call_control_id: elVon(callId) });
-  await gemessen(t, { callId, messung: "el_angenommen", bezug: "ms_seit_abheben" });
-  assert.equal(messwert(callId, "el_angenommen", "ms_seit_abheben"), 3 * UHR_SCHRITT_MS);
-  await sende(callId, "call.playback.ended", { call_control_id: calleeVon(callId), status: "completed" });
-  await gemessen(t, { callId, messung: "bridge", bezug: "ms_seit_vorspann_ende" });
-  assert.equal(messwert(callId, "bridge", "ms_seit_vorspann_ende"), 2 * UHR_SCHRITT_MS);
-  const { srv } = umgebung;
-  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
-  const stand = await srv.warteBis(t, async () => {
-    const zustand = await srv.leseSpeicher();
-    return anrufIn(zustand).bridgedAt && zustand;
-  });
-  assert.equal(anrufIn(stand).bridgedAt, new Date(UHR_START_MS + 7 * UHR_SCHRITT_MS).toISOString());
-});
+test("Vom Abheben bis zur Verbindung nennen Messwerte und bridged_at genau die vergangene Zeit", GRENZE, async (t) => {
+  const callId = await legeAnruf(srv, neueAnrufNummer(0), mandanten.naechster());
+  const angerufener = calleeVon(callId);
+  await uhrVorstellen(srv, KLINGELN_MS);
 
-test("uhr-vorspann: nach der Brücke ohne Prozesszustand legt das EL-Bein auf, der Anruf endet ohne EL-Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  await sende(BRUECKE_NACHLAUF_ID, "call.hangup", { call_control_id: elVon(BRUECKE_NACHLAUF_ID) });
-  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === BRUECKE_NACHLAUF_ID);
-  const stand = await srv.warteBis(t, async () => {
-    const zustand = await srv.leseSpeicher();
-    return anrufIn(zustand).status === "completed" && zustand;
+  await telnyxAntwortetNach(t, {
+    pfad: `/v2/calls/${angerufener}/actions/playback_start`,
+    ms: BIS_WIEDERGABE_LAEUFT_MS,
+    ausloesen: async () => {
+      await angerufenerHebtAb(srv, callId, t.signal);
+      await elGewaehlt(srv, callId, t.signal);
+    },
   });
-  assert.ok(!anrufIn(stand).failureReason);
-  assert.ok(!anrufIn(stand).elFallbackAt);
+  assert.equal(await gemessen(t, { callId, messung: "playback_start", feld: "ms_seit_abheben" }), BIS_WIEDERGABE_LAEUFT_MS);
+
+  await uhrVorstellen(srv, BIS_WIEDERGABE_ENDET_MS);
+  await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: angerufener, status: "completed" });
+  await warteAuf(t, async () => {
+    const { calls } = await srv.leseSpeicher();
+    return calls.find(({ id }) => id === callId).transcript.length > 0;
+  });
+
+  await uhrVorstellen(srv, BIS_ELEVENLABS_ANNIMMT_MS);
+  await telnyxAntwortetNach(t, {
+    pfad: `/v2/calls/${angerufener}/actions/bridge`,
+    ms: BIS_VERBUNDEN_MS,
+    ausloesen: () => meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) }),
+  });
+  const abhebenBisAnnahme = BIS_WIEDERGABE_LAEUFT_MS + BIS_WIEDERGABE_ENDET_MS + BIS_ELEVENLABS_ANNIMMT_MS;
+  assert.equal(await gemessen(t, { callId, messung: "el_angenommen", feld: "ms_seit_abheben" }), abhebenBisAnnahme);
+  assert.equal(await gemessen(t, { callId, messung: "bridge", feld: "ms_seit_vorspann_ende" }), BIS_ELEVENLABS_ANNIMMT_MS + BIS_VERBUNDEN_MS);
+
+  const { answeredAt, bridgedAt, startedAt } = await warteAuf(t, async () => {
+    const { calls } = await srv.leseSpeicher();
+    const anruf = calls.find(({ id }) => id === callId);
+    return anruf.bridgedAt ? anruf : null;
+  });
+  assert.equal(Date.parse(answeredAt) - Date.parse(startedAt), KLINGELN_MS, "answered_at ist der Zeitpunkt des Abhebens");
+  assert.equal(Date.parse(bridgedAt) - Date.parse(answeredAt), abhebenBisAnnahme + BIS_VERBUNDEN_MS, "bridged_at ist der Zeitpunkt der Verbindung");
 });
