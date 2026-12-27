@@ -33,7 +33,7 @@ function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 35
 function makeConfig() {
   return withConfigNamespaces({
     multiTenant: false,
-    claudeModel: "claude-haiku-4-5",
+    llmModel: "claude-haiku-4-5",
     voiceEngine: "budget",
     platformSpendCapCents: 779,
   });

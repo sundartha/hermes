@@ -48,7 +48,7 @@ async function zustandUm(t, jetztIso) {
   app.use(
     makeReadRoutes({
       store: speicher(abgefragt),
-      config: withConfigNamespaces({ claudeModel: "claude-haiku-4-5", voiceEngine: "budget" }),
+      config: withConfigNamespaces({ llmModel: "claude-haiku-4-5", voiceEngine: "budget" }),
       audit: () => {},
       tenant: {
         requestTenant: () => BOOTSTRAP_TENANT_ID,

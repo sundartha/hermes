@@ -1218,7 +1218,7 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmBaseUrl, "");
   assert.equal(ist.llm.llmApiKey, "");
   assert.deepEqual(ist.llm.llmExtraBody, {});
-  assert.equal(ist.llm.claudeModel, "claude-haiku-4-5");
+  assert.equal(ist.llm.llmModel, "claude-haiku-4-5");
   assert.equal(ist.llm.llmRequestTimeoutMs, 3500);
   assert.equal(ist.llm.llmMaxRetries, 2);
   assert.equal(ist.llm.llmBackoffMs, 250);
@@ -1257,7 +1257,7 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     LLM_BASE_URL: "http://127.0.0.1:8080/v1",
     LLM_API_KEY: "dk",
     LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
-    CLAUDE_MODEL: "modell-x",
+    LLM_MODEL: "modell-x",
     LLM_REQUEST_TIMEOUT_MS: "11",
     LLM_MAX_RETRIES: "3",
     LLM_BACKOFF_MS: "12",
@@ -1296,7 +1296,7 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
   assert.equal(ist.llm.llmBaseUrl, "http://127.0.0.1:8080/v1");
   assert.equal(ist.llm.llmApiKey, "dk");
   assert.deepEqual(ist.llm.llmExtraBody, { thinking: { type: "disabled" } });
-  assert.equal(ist.llm.claudeModel, "modell-x");
+  assert.equal(ist.llm.llmModel, "modell-x");
   assert.equal(ist.llm.llmRequestTimeoutMs, 11);
   assert.equal(ist.llm.llmMaxRetries, 3);
   assert.equal(ist.llm.llmBackoffMs, 12);
@@ -1921,9 +1921,9 @@ test("Rohwerte: leere Werte für BREVO_API_BASE, EXA_API_BASE, QUEUE_BACKEND und
   assert.equal(gross.telephony.telnyxApiBase, "https://api.telnyx.com");
 });
 
-test("Rohwerte: leere Werte für PROVISIONING_COUNTRY, CLAUDE_MODEL und PRECALL_BRIEFING_MODEL ergeben den Standardwert", () => {
-  const leer = ladeAuthLlmRohwerte({ CLAUDE_MODEL: "", PRECALL_BRIEFING_MODEL: "" });
-  assert.equal(leer.llm.claudeModel, "claude-haiku-4-5");
+test("Rohwerte: leere Werte für PROVISIONING_COUNTRY, LLM_MODEL und PRECALL_BRIEFING_MODEL ergeben den Standardwert", () => {
+  const leer = ladeAuthLlmRohwerte({ LLM_MODEL: "", PRECALL_BRIEFING_MODEL: "" });
+  assert.equal(leer.llm.llmModel, "claude-haiku-4-5");
   assert.equal(leer.llm.briefingModel, "claude-sonnet-5");
   assert.equal(ladeGrosseRohwerte({ PROVISIONING_COUNTRY: "" }).provisioning.provisioningCountry, "DE");
 });

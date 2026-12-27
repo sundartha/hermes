@@ -117,7 +117,7 @@ async function zusammenfassungAufSpanisch(srv) {
 before(async () => {
   modell = await starteModell();
   gespraeche = await starteFertigeGespraeche(GESPRAECHE.map(laufend));
-  hermes = await starteHermes(modell, { CLAUDE_MODEL: HAIKU_5_5 });
+  hermes = await starteHermes(modell, { LLM_MODEL: HAIKU_5_5 });
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
@@ -158,7 +158,7 @@ test("Eine Vorbereitung mit 910 Tokens gibt dem Anruf seinen Hintergrund", { tim
   assert.deepEqual(calls.find(({ to }) => to === ZIEL_MIT_VORBEREITUNG).context, HINTERGRUND);
 });
 
-const MODELLWERTE = ["LLM_PROVIDER", "CLAUDE_MODEL", "PRECALL_BRIEFING_MODEL"];
+const MODELLWERTE = ["LLM_PROVIDER", "LLM_MODEL", "PRECALL_BRIEFING_MODEL"];
 
 function modellwerteAus(datei, name) {
   const { services } = parse(readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8"));
