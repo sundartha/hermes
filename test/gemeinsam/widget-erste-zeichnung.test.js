@@ -25,7 +25,7 @@ function snapshot(doc) {
   const karte = doc.querySelector(".w");
   const zustand = karte && Array.from(karte.classList).find((name) => name.startsWith("ph-"));
   return {
-    pille: zustand || null, phase: text(slots.phase), dauer: text(slots.dauer),
+    zustand: zustand || null, phase: text(slots.phase), dauer: text(slots.dauer),
     canvas: Boolean(doc.querySelector("[data-wing-canvas] canvas")),
   };
 }
@@ -39,9 +39,9 @@ function pushWhenReady() {
 function watch() {
   frames += 1;
   const doc = frame.contentDocument;
-  const pilleSichtbar = Boolean(doc && doc.body && visible(doc.querySelector(".verbindung .pill")));
-  if (pilleSichtbar && canvasBeiErsterZeichnung === null) canvasBeiErsterZeichnung = snapshot(doc).canvas;
-  const ready = pilleSichtbar && doc.readyState !== "loading";
+  const karteSichtbar = Boolean(doc && doc.body && visible(doc.querySelector(".verbindung")));
+  if (karteSichtbar && canvasBeiErsterZeichnung === null) canvasBeiErsterZeichnung = snapshot(doc).canvas;
+  const ready = karteSichtbar && doc.readyState !== "loading";
   if (ready && stage === "erste") { stage = "gezeichnet"; report("erste_zeichnung", doc, { canvas: canvasBeiErsterZeichnung }); }
   else if (ready && stage === "gezeichnet" && (snapshot(doc).canvas || frames > ${MAX_FRAMES})) { stage = "gemountet"; report("ohne_ereignis", doc); pushWhenReady(); }
   else if (stage === "pushed" && (snapshot(doc).phase !== "Hermes is calling." || frames > ${MAX_FRAMES})) { stage = "fertig"; report("nach_push_de", doc); }
@@ -93,25 +93,25 @@ async function sammle(html) {
 
 const gemessen = SKIP ? null : sammle((await ausgelieferteWidgets()).call);
 
-test("Anrufkarte ist mit Status-Pille gezeichnet, bevor die Flügel-Engine gemountet ist", OPTIONS, async () => {
+test("Anrufkarte ist gezeichnet, bevor die Flügel-Engine gemountet ist", OPTIONS, async () => {
   const { erste_zeichnung: erste, ohne_ereignis: spaeter } = await gemessen;
-  assert.ok(erste.pille, "Pille steht bei der ersten Zeichnung");
+  assert.equal(erste.phase, "Hermes is calling.", "die Überschrift steht bei der ersten Zeichnung");
   assert.equal(erste.canvas, false, "kein canvas in [data-wing-canvas] bei der ersten Zeichnung");
   assert.equal(spaeter.canvas, true, "die Engine wird nach der ersten Zeichnung gemountet");
 });
 
-test("Anrufkarte zeigt ohne Host-Ereignis Connecting, Placing call, 0:00 und den laufenden Ring", OPTIONS, async () => {
+test("Anrufkarte zeigt ohne Host-Ereignis „Hermes is calling.“ und noch keine Dauer", OPTIONS, async () => {
   const { erste_zeichnung: erste, ohne_ereignis: spaeter } = await gemessen;
   for (const ansicht of [erste, spaeter]) {
-    assert.equal(ansicht.pille, "ph-dial");
+    assert.equal(ansicht.zustand, "ph-dial");
     assert.equal(ansicht.phase, "Hermes is calling.");
-    assert.equal(ansicht.dauer, "0:00");
+    assert.equal(ansicht.dauer, "");
   }
 });
 
-test("Anrufkarte zeigt mit Sprache de nach dem ersten Push Verbindung und Anruf wird platziert", OPTIONS, async () => {
+test("Anrufkarte zeigt mit Sprache de nach dem ersten Push „Hermes ruft an.“ und noch keine Dauer", OPTIONS, async () => {
   const { nach_push_de: nachPush } = await gemessen;
-  assert.equal(nachPush.pille, "ph-dial");
+  assert.equal(nachPush.zustand, "ph-dial");
   assert.equal(nachPush.phase, "Hermes ruft an.");
-  assert.equal(nachPush.dauer, "0:00");
+  assert.equal(nachPush.dauer, "");
 });
