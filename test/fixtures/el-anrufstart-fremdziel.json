@@ -21,7 +21,11 @@
       "voicemail_line": "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin vereinbaren. Ich versuche es später noch einmal. Auf Wiederhören.",
       "call_limit_s": "7200",
       "inbound_situation": "",
-      "tenant_token": "674c6b1907cbe08dbe04e8d62605a52fe848a472d39cd5f7d996a6c8e3d989be"
+      "tenant_token": "674c6b1907cbe08dbe04e8d62605a52fe848a472d39cd5f7d996a6c8e3d989be",
+      "situation": "You called +491737250000 on behalf of Pin Testowner.",
+      "task": "Termin vereinbaren",
+      "may_agree": "Ersatztermin frei waehlen sonst Nachricht hinterlassen",
+      "open_points": "You are never stuck. get_consult tells you within seconds anything about Pin Testowner that is not written here, look_up (now unavailable) any public fact. When something is open, say in a few words that you are checking and call the tool straight away. Then pass the answer on in your own words and carry on."
     },
     "conversation_config_override": {
       "agent": {
