@@ -9,6 +9,7 @@ interface Arbeitsgang {
 const kontext = new AsyncLocalStorage<Arbeitsgang>();
 const laufJeName = new Map<string, () => void>();
 const laufendeTaktlaeufe = new Set<Promise<unknown>>();
+const offeneArbeit = new Set<Promise<void>>();
 let takteAngehalten = false;
 
 const neuerArbeitsgang = (): Arbeitsgang => ({ folgearbeit: new Set(), ersterFehler: null });
@@ -17,27 +18,33 @@ async function folgearbeitAbwarten({ folgearbeit }: Arbeitsgang): Promise<void> 
   while (folgearbeit.size > 0) await Promise.all(folgearbeit);
 }
 
+function beginne(arbeit: () => unknown): Promise<unknown> {
+  const { promise: gescheitert, reject } = Promise.withResolvers<never>();
+  try {
+    return Promise.resolve(arbeit());
+  } catch (fehler) {
+    reject(fehler);
+    return gescheitert;
+  }
+}
+
 export function imHintergrund(arbeit: () => unknown, beiFehler: (fehler: unknown) => void): void {
   const ausloeser = kontext.getStore();
   const gang = neuerArbeitsgang();
-  const ergebnis = kontext.run(
-    gang,
-    () =>
-      new Promise((fertig) => {
-        fertig(arbeit());
-      }),
-  );
-  void ergebnis.catch(beiFehler);
+  const ergebnis = kontext.run(gang, beginne, arbeit);
+  kontext.run(gang, () => void ergebnis.catch(beiFehler));
   const ende = ergebnis
     .catch((fehler: unknown) => {
       gang.ersterFehler ??= { fehler };
     })
     .then(() => folgearbeitAbwarten(gang))
     .then(() => {
+      offeneArbeit.delete(ende);
       if (!ausloeser) return;
       ausloeser.ersterFehler ??= gang.ersterFehler;
       ausloeser.folgearbeit.delete(ende);
     });
+  offeneArbeit.add(ende);
   ausloeser?.folgearbeit.add(ende);
 }
 
@@ -66,4 +73,8 @@ export async function starteGeplantenLauf(name: string): Promise<void> {
 export async function halteLauftakteAn(): Promise<void> {
   takteAngehalten = true;
   await Promise.all(laufendeTaktlaeufe);
+}
+
+export async function offeneArbeitAbwarten(): Promise<void> {
+  await Promise.all(offeneArbeit);
 }
