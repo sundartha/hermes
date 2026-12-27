@@ -233,6 +233,7 @@ const pruefSicht = () => ({
   server: rawConfig,
   tenancy: rawConfig,
   llm: rawConfig,
+  research: rawConfig,
   billing: rawConfig,
   voice: rawConfig,
   provisioning: rawConfig,

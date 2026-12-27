@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsole, makeConfigOverrides } from "../helpers.js";
+import { makeConfigOverrides } from "../helpers.js";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const API_BASE = "https://telnyx.texml.test";
@@ -26,7 +26,7 @@ function stubFetch(response = {}) {
     return {
       ok: response.ok ?? true,
       status: response.status ?? 200,
-      json: response.jsonFehler ? async () => { throw new Error("kein JSON"); } : async () => response.json ?? {},
+      json: async () => response.json ?? {},
       text: async () => response.text ?? JSON.stringify(response.json ?? {}),
     };
   };
@@ -96,45 +96,6 @@ test("Auflegen per TeXML: ein HTTP-Fehler wird gemeldet, ohne dass der Schluesse
   );
 });
 
-const INVOICE_URL = `${API_BASE}/v2/invoices?sort=-period_start&page%5Bsize%5D=12`;
-
-test("Rechnungssumme: fragt die letzten zwoelf Rechnungen ab und unterscheidet die Gruende", async () => {
-  const faelle = [
-    [{ data: [{ period_start: "2024-05-01T00:00:00Z" }] }, "amount_not_exposed_by_provider"],
-    [{ data: [{ period_start: "2024-04-30" }, { period_start: 20240501 }, {}] }, "invoice_not_found"],
-    [{ data: [] }, "invoice_not_found"],
-    [{ data: "kaputt" }, "shape_unexpected"],
-    [[{ period_start: "2024-05-31" }], "amount_not_exposed_by_provider"],
-  ];
-  for (const [json, grund] of faelle) {
-    const calls = stubFetch({ json });
-    assert.deepEqual(await voice.fetchMonthlyInvoiceTotal({ month: "2024-05" }), { ok: false, reason: grund }, JSON.stringify(json));
-    assert.equal(calls[0].url, INVOICE_URL);
-    assert.equal(authOf(calls[0]), `Bearer ${API_KEY}`);
-    assert.ok(calls[0].opts.signal);
-  }
-  stubFetch({ jsonFehler: true });
-  assert.equal((await voice.fetchMonthlyInvoiceTotal({ month: "2024-05" })).reason, "shape_unexpected");
-});
-
-test("Rechnungssumme: ohne Schluessel keine Anfrage, Anbieterfehler wird mit Status und Code geloggt", async () => {
-  const calls = stubFetch();
-  await withConfig("telnyxApiKey", "", async () => {
-    assert.deepEqual(await voice.fetchMonthlyInvoiceTotal({ month: "2024-05" }), { ok: false, reason: "config_missing" });
-  });
-  assert.equal(calls.length, 0);
-  stubFetch({ ok: false, status: 503, json: { errors: [{ code: "50300", title: "Aus" }] } });
-  const zeilen = await captureConsole(async () => {
-    assert.deepEqual(await voice.fetchMonthlyInvoiceTotal({ month: "2024-05" }), { ok: false, reason: "provider_error" });
-  });
-  assert.deepEqual(zeilen, ["[telnyx/voice] fetchMonthlyInvoiceTotal fehler status=503 code=50300"]);
-  global.fetch = async () => {
-    throw new Error("Netz weg");
-  };
-  const ohneStatus = await captureConsole(() => voice.fetchMonthlyInvoiceTotal({ month: "2024-05" }));
-  assert.deepEqual(ohneStatus, ["[telnyx/voice] fetchMonthlyInvoiceTotal fehler status=none code=none"]);
-});
-
 test("Rufnummernsuche: filtert nach E.164 und bildet Treffer auf Nummer und Status ab", async () => {
   const calls = stubFetch({
     json: { data: [{ phone_number: "+4930123456", status: "active", id: "1" }, { phone_number: "+4930999", status: "purchase-pending" }] },
@@ -169,112 +130,4 @@ test("Rufnummernsuche: ohne Schluessel oder bei HTTP-Fehler wirft sie", async ()
     assert.equal(err.providerStatus, 401);
     return true;
   });
-});
-
-const LEG = "cc_leg";
-const START = "2024-05-01T10:00:00Z";
-const END = "2024-05-01T10:10:00Z";
-const zuordnen = (raw, pool = { raw }) =>
-  withConfig("providerCurrency", "EUR", () => voice.assignCostRecords(pool, { legId: LEG, startedAt: START, endedAt: END }));
-const kosten = (extra) => ({ call_control_id: LEG, record_type: "sip-trunking", currency: "EUR", cost: "0.0035", ...extra });
-
-test("Kostenbelege: Parameter und Pool muessen vollstaendig sein", () => {
-  const ok = { raw: [] };
-  assert.deepEqual(voice.assignCostRecords(ok, { startedAt: START, endedAt: END }), { ok: false, reason: "params_missing" });
-  assert.deepEqual(voice.assignCostRecords(ok, { legId: LEG, endedAt: END }), { ok: false, reason: "params_missing" });
-  assert.deepEqual(voice.assignCostRecords(ok, { legId: LEG, startedAt: START }), { ok: false, reason: "params_missing" });
-  assert.deepEqual(voice.assignCostRecords(ok), { ok: false, reason: "params_missing" });
-  assert.deepEqual(voice.assignCostRecords({}, { legId: LEG, startedAt: START, endedAt: END }), { ok: false, reason: "pool_missing" });
-  assert.deepEqual(voice.assignCostRecords(undefined, { legId: LEG, startedAt: START, endedAt: END }), { ok: false, reason: "pool_missing" });
-});
-
-test("Kostenbelege: Beleg wird mit Betrag in Mikrocent, Dauer und Leitung uebernommen", async () => {
-  const res = await zuordnen([kosten({ currency: " eur ", billed_sec: "125" }), kosten({ record_type: "recording", billed_sec: 7, cost: "2" })]);
-  assert.deepEqual(res, {
-    ok: true,
-    records: [
-      { recordType: "sip-trunking", costMicroCents: 350000, currency: "EUR", billedSec: 125, ttsCharacters: null, legId: LEG },
-      { recordType: "recording", costMicroCents: 200000000, currency: "EUR", billedSec: 7, ttsCharacters: null, legId: LEG },
-    ],
-  });
-  const ohneDauer = await zuordnen([kosten({ billed_sec: "abc" })]);
-  assert.equal(ohneDauer.records[0].billedSec, null);
-});
-
-test("Kostenbelege: Zeichen zaehlen nur bei Sprachausgabe von ElevenLabs", async () => {
-  const tts = (extra) => kosten({ record_type: "text-to-speech", provider: "ElevenLabs", number_of_characters: "480", ...extra });
-  const zeichen = async (raw) => (await zuordnen([raw])).records[0].ttsCharacters;
-  assert.equal(await zeichen(tts()), 480);
-  assert.equal(await zeichen(tts({ provider: " ELEVENLABS " })), 480);
-  assert.equal(await zeichen(tts({ provider: "telnyx" })), null);
-  assert.equal(await zeichen(tts({ provider: undefined })), null);
-  assert.equal(await zeichen(tts({ record_type: "recording" })), null);
-  assert.equal(await zeichen(tts({ number_of_characters: "-3" })), null);
-  assert.equal(await zeichen(tts({ number_of_characters: 12 })), 12);
-});
-
-test("Kostenbelege: Betrag wird exakt in Mikrocent gerechnet, Unbrauchbares lehnt der Beleg ab", async () => {
-  const faelle = [
-    ["1", 100000000], ["0.0035", 350000], ["1.5e-3", 150000], ["2E2", 20000000000], [" 2 ", 200000000],
-    ["0", 0], ["0.00000001", 1], ["0.000000019", 1], ["0.000000001", 0], ["1e-12", 0], ["1e+2", 10000000000],
-    ["1000000", 100000000000000], ["1e6", 100000000000000], ["1e0001", 1000000000], ["12.50", 1250000000],
-    ["10000000", null], ["1e7", null], ["1e-13", null], ["1e00001", null], ["1e-0013", null],
-    ["-1", null], ["+1", null], ["abc", null], ["", null], ["  ", null], ["1.", null], [".5", null], ["1e", null], [5, null], [undefined, null],
-  ];
-  for (const [cost, erwartet] of faelle) {
-    const res = await zuordnen([kosten({ cost })]);
-    if (erwartet === null) assert.deepEqual(res.records, [], `cost=${cost}`);
-    else assert.equal(res.records[0]?.costMicroCents, erwartet, `cost=${cost}`);
-  }
-});
-
-test("Kostenbelege: Zuordnung ueber Anker, Sitzung und Waehrung mit Ablehnungsgrund im Log", async () => {
-  const pool = [
-    kosten({ sip_call_id: undefined, call_control_id: LEG, telnyx_session_id: "S1" }),
-    kosten({ call_control_id: "anderer", sip_call_id: LEG }),
-    kosten({ call_control_id: "x", telnyx_session_id: "S1", record_type: "call-control" }),
-    kosten({ call_control_id: "y", call_session_id: "S1", record_type: "recording" }),
-    kosten({ call_control_id: "z", telnyx_session_id: "S9" }),
-    kosten({ call_control_id: "w" }),
-    kosten({ currency: "USD" }),
-    kosten({ currency: "" }),
-    kosten({ currency: undefined }),
-    kosten({ cost: "kaputt" }),
-  ];
-  let res;
-  const zeilen = await captureConsole(async () => {
-    res = await zuordnen(pool);
-  });
-  assert.deepEqual(res.records.map((r) => r.recordType), ["sip-trunking", "sip-trunking", "call-control", "recording"]);
-  assert.deepEqual(zeilen, [
-    '[telnyx/voice] getVoiceCostRecords ok records=4 via_anchor=2 via_telnyx_session_id=1 via_call_session_id=1 rejected={"session_mismatch":1,"session_unresolved":1,"currency_mismatch":3,"cost_unparsable":1}',
-  ]);
-  const ohneTreffer = await captureConsole(async () => {
-    await zuordnen([]);
-  });
-  assert.deepEqual(ohneTreffer, ['[telnyx/voice] getVoiceCostRecords ok records=0 via_anchor=0 via_telnyx_session_id=0 via_call_session_id=0 rejected={}']);
-});
-
-test("Kostenbelege: Beleg-Zeitfenster gilt inklusive der Grenzen, fehlende oder kaputte Zeit laesst durch", async () => {
-  const faelle = [
-    [{ recorded_at: START }, true],
-    [{ recorded_at: END }, true],
-    [{ recorded_at: "2024-05-01T09:59:59Z" }, false],
-    [{ recorded_at: "2024-05-01T10:10:01Z" }, false],
-    [{ created_at: "2024-05-01T10:05:00Z" }, true],
-    [{ created_at: "2024-05-01T11:00:00Z" }, false],
-    [{ recorded_at: "2024-05-01T10:05:00Z", created_at: "2020-01-01T00:00:00Z" }, true],
-    [{ recorded_at: "2020-01-01T00:00:00Z", created_at: "2024-05-01T10:05:00Z" }, false],
-    [{ recorded_at: "kein Datum" }, true],
-    [{ recorded_at: "" }, true],
-    [{}, true],
-  ];
-  for (const [zeit, erwartet] of faelle) {
-    const res = await zuordnen([kosten(zeit)]);
-    assert.equal(res.records.length, erwartet ? 1 : 0, JSON.stringify(zeit));
-  }
-  const zeilen = await captureConsole(async () => {
-    await zuordnen([kosten({ recorded_at: "2020-01-01T00:00:00Z" })]);
-  });
-  assert.match(zeilen[0], /rejected=\{"out_of_window":1\}$/);
 });

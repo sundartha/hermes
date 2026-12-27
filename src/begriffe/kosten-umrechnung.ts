@@ -10,8 +10,6 @@ const MICRO_CENTS_MAX_DIGITS = 15;
 
 const COST_PATTERN = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
 
-const NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/;
-
 function parseCostExponent(rawExponent: string | undefined): number | null {
   if (rawExponent === undefined) return 0;
   const digits = rawExponent.replace(/^[+-]/, "");
@@ -47,13 +45,4 @@ export function parseDecimalToMicroCents(raw: unknown): number | null {
   const exponent = parseCostExponent(rawExponent);
   if (exponent === null) return null;
   return shiftDecimalToMicroCents(intPart + fracPart, fracPart.length, exponent);
-}
-
-export function parseNonNegativeInteger(raw: unknown): number | null {
-  if (typeof raw === "number") return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!NON_NEGATIVE_INTEGER_PATTERN.test(trimmed)) return null;
-  const zahl = parseInt(trimmed, 10);
-  return Number.isSafeInteger(zahl) ? zahl : null;
 }

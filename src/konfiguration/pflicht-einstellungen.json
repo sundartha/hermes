@@ -1,8 +1,8 @@
 [
   {
     "name": "ANTHROPIC_API_KEY",
-    "pflicht": ["produktion", "staging", "lokal"],
-    "zweck": "Zugang zu Claude, dem Gesprächs-Gehirn; ohne ihn kann der Agent kein Gespräch führen."
+    "pflicht": [],
+    "zweck": "Schlüssel für Claude, das Zusammenfassung, Übersetzung und Anrufvorbereitung schreibt; Pflicht nur, wenn LLM_PROVIDER anthropic ist (Startwache in src/konfiguration/pruefungen-start.ts)."
   },
   {
     "name": "DATABASE_URL",
