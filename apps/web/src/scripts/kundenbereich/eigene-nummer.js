@@ -82,7 +82,8 @@ function phoneFrom({ agent, privateNumber, handyFenster }) {
 }
 
 function forget() {
-  for (const node of [shownInCard, sentence, bigNumber, hint]) node.textContent = "";
+  for (const node of [shownInCard, sentence, bigNumber, call, hint]) node.textContent = "";
+  call.removeAttribute("href");
   if (sheet.open) drawer.shut();
 }
 
