@@ -232,6 +232,30 @@ test("Die Startseite nennt jeden Tarif mit dem Preis aus dem Katalog", () => {
   }
 });
 
+const FORMER_PRO_PRICE = /(?<![\d.,])9[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*9[.,]99(?!\d)|"9\.99"/;
+
+for (const { text, former } of [
+  { text: "9,99 €", former: true },
+  { text: "€9.99", former: true },
+  { text: '"price":"9.99"', former: true },
+  { text: "19,99 €", former: false },
+  { text: "€19.99", former: false },
+  { text: '"price":"19.99"', former: false },
+]) {
+  test(`Die Suche nach dem alten Preis von Pro ${former ? "findet" : "übergeht"} ${text}`, () => assert.equal(FORMER_PRO_PRICE.test(text), former));
+}
+
+test("Keine Seite und keine Textdatei der Website nennt für Pro noch den alten Preis 9,99 €", () => {
+  const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => /\.(html|md|txt)$/.test(name));
+  for (const name of ["index.html", "index.md", "llms.txt", "agb/index.html"]) assert.ok(files.includes(name), `${name} fehlt im Build, die Prüfung sucht dort nichts`);
+  assert.deepEqual(files.filter((name) => FORMER_PRO_PRICE.test(readDist(name))), [], "Diese Dateien nennen noch den alten Preis");
+});
+
+test("llms.txt nennt KI-Assistenten Starter für €4.99 und Pro für €19.99 im Monat", () => {
+  const prices = [...readDist("llms.txt").matchAll(/\b(Starter|Pro)\b[^\n€]*(€\d+\.\d{2})/g)].map(([, plan, price]) => `${plan}: ${price}`);
+  assert.deepEqual([...new Set(prices)], ["Starter: €4.99", "Pro: €19.99"]);
+});
+
 function textKeysOf(html) {
   return [
     ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((match) => match[1]),
@@ -297,6 +321,28 @@ for (const page of ["impressum/index.html", "legal/imprint/index.html"]) {
       const text = title.nextElementSibling.textContent;
       assert.match(text, court);
       assert.match(text, /HRB 25796\b/);
+    });
+  }
+}
+
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, plan, plans } of [
+    {
+      heading: "Tarife und Vergütung",
+      plan: /(?:Starter|Pro) zu .+? Gesprächsminuten/g,
+      plans: ["Starter zu 4,99 € je Monat mit 30 Gesprächsminuten", "Pro zu 19,99 € je Monat mit 120 Gesprächsminuten"],
+    },
+    {
+      heading: "Plans and fees",
+      plan: /(?:Starter|Pro) at .+? call minutes/g,
+      plans: ["Starter at €4.99 per month with 30 call minutes", "Pro at €19.99 per month with 120 call minutes"],
+    },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" beide Tarife mit Preis und Minuten: ${plans.join(", ")}`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent;
+      assert.deepEqual(text.replace(/\s+/g, " ").match(plan), plans);
     });
   }
 }

@@ -76,7 +76,7 @@ test("Gutschein: auch wenn Stripe einen Rabatt am Abo meldet, sagt die Mail, das
 
 for (const { tarif, name, preis, minuten } of [
   { tarif: "starter", name: "Starter", preis: "€4.99", minuten: "30" },
-  { tarif: "business", name: "Pro", preis: "€9.99", minuten: "120" },
+  { tarif: "business", name: "Pro", preis: "€19.99", minuten: "120" },
 ]) {
   test(`Kauf ${name} auf Englisch: die Vertragsbestätigung kommt ganz auf Englisch, mit ${preis} im Monat, ${minuten} Minuten, €2.00 Einrichtung, englischen AGB und englischer Fußzeile`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { mails } = await kaufUndVersand(t, gekauftesAbo({ sprache: "en", tarif, abgeschlossen: ABGESCHLOSSEN_S }));
