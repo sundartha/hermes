@@ -75,30 +75,32 @@ test("Sind die Pixel des Bildes nicht lesbar, erscheint trotzdem der ganze Flüg
   assert.ok(gezeichnet.join() === ganzerFluegel.join(), "es fehlt kein Teil des Flügels");
 });
 
-function bilderNachHalt({ bilderVorher, haltMs }) {
+function bilderNachHalt({ bilderVorher, anhaltenJeMs }) {
   const browser = fluegelBrowser();
   const zuruecksetzen = alsGlobal(browser.fenster);
+  const mitHalt = anhaltenJeMs.length > 0;
   try {
-    const griff = mount(browser.host, { image: browser.bild, status: "working", still: bilderVorher === 0 && haltMs > 0 });
+    const griff = mount(browser.host, { image: browser.bild, status: "working", still: bilderVorher === 0 && mitHalt });
     browser.bilder(bilderVorher);
-    if (haltMs > 0) {
+    for (const ms of anhaltenJeMs) {
       griff.haltStill(true);
-      browser.zeitVergeht(haltMs);
-      griff.haltStill(false);
+      browser.zeitVergeht(ms);
     }
+    if (mitHalt) griff.haltStill(false);
     return browser.bilder(BILDER);
   } finally {
     zuruecksetzen();
   }
 }
 
-for (const { name, bilderVorher } of [
-  { name: "Wird der Flügel für 1,8 Sekunden angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER },
-  { name: "Steht der Flügel von Anfang an 1,8 Sekunden still, beginnt er danach an derselben Stelle wie ohne Halt", bilderVorher: 0 },
+for (const { name, bilderVorher, anhaltenJeMs } of [
+  { name: "Wird der Flügel für 1,8 Sekunden angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER, anhaltenJeMs: [1800] },
+  { name: "Wird der Flügel beim Scrollen 1,8 Sekunden lang immer wieder angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER, anhaltenJeMs: [600, 600, 600] },
+  { name: "Steht der Flügel von Anfang an 1,8 Sekunden still, beginnt er danach an derselben Stelle wie ohne Halt", bilderVorher: 0, anhaltenJeMs: [1800] },
 ]) {
   test(`${name}, statt zu springen`, () => {
-    const ohneHalt = bilderNachHalt({ bilderVorher, haltMs: 0 });
-    const nachHalt = bilderNachHalt({ bilderVorher, haltMs: 1800 });
+    const ohneHalt = bilderNachHalt({ bilderVorher, anhaltenJeMs: [] });
+    const nachHalt = bilderNachHalt({ bilderVorher, anhaltenJeMs });
     assert.equal(zeigtFluegel(nachHalt), true, "der Flügel ist nach dem Halt zu sehen");
     const versetzt = nachHalt.flatMap((bild, nummer) => (bild === ohneHalt[nummer] ? [] : [nummer + 1]));
     assert.deepEqual(versetzt, [], `Nummern der ${BILDER} Bilder nach dem Halt, in denen der Flügel woanders steht als ohne Halt`);
