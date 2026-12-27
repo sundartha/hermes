@@ -7,7 +7,7 @@ import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
   placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
 } from "./startseite-im-browser.js";
-import { undrawnWords, WORDS } from "./ablauf-im-browser.js";
+import { assertOnlyTheThreeSteps, everyLine, undrawnWords, WORDS } from "./ablauf-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -23,7 +23,7 @@ const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#loslegen";
-const NAMES_IN_DRAWING = ["Hermes", "place_call"];
+const NAMES_IN_DRAWING = ["Hermes"];
 
 function linesOf(lang) {
   const { task, promise, summary, captions } = WORDS[lang];
@@ -57,7 +57,7 @@ function watchStory(words) {
   look();
 }
 
-const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, foreignPoints, headingInWindow];
+const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, everyLine, undrawnWords, notDrawn, watchStory, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -146,6 +146,14 @@ async function assertAllSeenAtOnce(tab, lang, where) {
 }
 
 function lookTests(onPhone) {
+  test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, kein Werkzeugname, keine MCP-Adresse und kein Knopf, in beiden Sprachen", () =>
+    onPhone({ reducedMotion: true }, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        await assertOnlyTheThreeSteps(tab, ask, { lang, captions: WORDS[lang].captions });
+      }
+    }));
+
   for (const size of [...FULL_SCREEN_SIZES, NARROW_PHONE]) {
     const fills = size !== NARROW_PHONE;
     test(`${size.width}×${size.height}: Überschrift und alle Zeilen des Bildes sind zugleich zu sehen${fills ? ", der Abschnitt füllt das Fenster von Rand zu Rand" : ""}, in beiden Sprachen`, () =>
