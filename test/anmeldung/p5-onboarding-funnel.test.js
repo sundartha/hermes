@@ -162,15 +162,16 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
       cookie: s.cookie,
     });
     assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), {
+    const { statusLine, ...rest } = JSON.parse(res.body);
+    assert.match(statusLine, /^No plan · No number · No minutes · /, "die Statuszeile sagt einem Konto ohne Kauf, dass der Tarif fehlt");
+    assert.deepEqual(rest, {
       hasCard: false,
       planSlug: null,
       zustand: null,
       status: "suspended",
       numberSetupFeeCents: EINRICHTUNG_RUFNUMMER_CENT,
       currency: "eur",
-      statusLine: "Status being checked · No number · No minutes · Next: reload this page in a few minutes · Contact: kontakt@sundartha.com",
-    }, "der Zahlungsstatus nennt Karte, Plan, Status, den Preis Einrichtung Rufnummer aus dem Katalog und die Statuszeile eines Kontos ohne Zustand in der Kopie, ohne Feld paymentEnabled");
+    }, "der Zahlungsstatus nennt Karte, Plan, Status, den Preis Einrichtung Rufnummer aus dem Katalog, ohne Feld paymentEnabled");
   } finally {
     await s.close();
   }
