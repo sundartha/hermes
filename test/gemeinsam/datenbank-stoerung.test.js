@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { stoereDatenbank } from "./datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, stoereDatenbank } from "./datenbank-stoerung.js";
 import { adresseOderUeberspringen } from "./echtes-postgres.js";
 import { skriptLauf } from "./skript-lauf.js";
 
@@ -174,6 +174,80 @@ for (const [zuerst, danach] of [["x", "y"], ["y", "x"]]) {
     assert.deepEqual(await hatZeilenregeln(tabelle), KEINE_ZEILENREGELN);
   });
 }
+
+async function gescheiterteZeileX() {
+  tabellen += 1;
+  const tabelle = `vorgang_${tabellen}`;
+  await db.exec(`CREATE TABLE ${tabelle} (id text PRIMARY KEY, status text, stand int); INSERT INTO ${tabelle} VALUES ('x', 'failed', 1)`);
+  return { tabelle, zeile: async () => (await sql(`SELECT status, stand FROM ${tabelle} WHERE id = 'x'`)).rows[0] };
+}
+async function inTransaktion(arbeit) {
+  await db.exec("BEGIN");
+  try {
+    const ergebnis = await arbeit();
+    await db.exec("COMMIT");
+    return ergebnis;
+  } catch (fehler) {
+    await db.exec("ROLLBACK");
+    throw fehler;
+  }
+}
+const andereAktiviertX = (tabelle) => ({ tabelle, wenn: "gelesen.id = 'x'", schreibt: `UPDATE ${tabelle} SET status = 'active', stand = stand + 1 WHERE id = 'x'` });
+
+test("Schreibt eine andere Instanz zuerst, liefert das Lesen noch den alten Stand und jedes weitere den neuen; sie schreibt nur einmal", async (t) => {
+  const { tabelle, zeile } = await gescheiterteZeileX();
+  const andere = await andereInstanzSchreibtZuerst(t, sql, andereAktiviertX(tabelle));
+  assert.deepEqual([await zeile(), await zeile(), await zeile()], [
+    { status: "failed", stand: 1 },
+    { status: "active", stand: 2 },
+    { status: "active", stand: 2 },
+  ]);
+  assert.equal(await andere.treffer(), 1);
+});
+
+for (const { fall, bedingung, geaendert, danach } of [
+  { fall: "ein folgendes UPDATE mit Bedingung auf den gelesenen Stand ändert nichts", bedingung: " AND status = 'failed'", geaendert: 0, danach: "active" },
+  { fall: "ein folgendes UPDATE ohne diese Bedingung überschreibt ihren Stand", bedingung: "", geaendert: 1, danach: "provisioning" },
+]) {
+  test(`Schreibt eine andere Instanz zuerst: ${fall}`, async (t) => {
+    const { tabelle, zeile } = await gescheiterteZeileX();
+    await andereInstanzSchreibtZuerst(t, sql, andereAktiviertX(tabelle));
+    const { rows } = await inTransaktion(async () => {
+      await zeile();
+      return sql(`UPDATE ${tabelle} SET status = 'provisioning' WHERE id = 'x'${bedingung} RETURNING id`);
+    });
+    assert.equal(rows.length, geaendert);
+    assert.equal((await zeile()).status, danach);
+  });
+}
+
+test("Trifft das Schreiben der anderen Instanz keine Zeile, scheitert das Lesen mit dieser Meldung, und beheben() wirft", async (t) => {
+  const { tabelle } = await gescheiterteZeileX();
+  const schreibt = `UPDATE ${tabelle} SET status = 'active' WHERE id = 'gibt-es-nicht'`;
+  const andere = await andereInstanzSchreibtZuerst(t, sql, { tabelle, wenn: "gelesen.id = 'x'", schreibt });
+  assert.equal(await versuch(lesen(tabelle, "x")), `Testaufbau: Das Schreiben der anderen Instanz trifft keine Zeile: ${schreibt}, Lesen von ${tabelle} (gelesen.id = 'x')`);
+  await assert.rejects(andere.beheben(), /^Error: Die andere Instanz hat nie geschrieben: Lesen von/);
+});
+
+test("Wird die Zeile nie gelesen, wirft beheben(), weil die andere Instanz nie geschrieben hat", async (t) => {
+  const { tabelle } = await gescheiterteZeileX();
+  const andere = await andereInstanzSchreibtZuerst(t, sql, andereAktiviertX(tabelle));
+  await assert.rejects(andere.beheben(), /^Error: Die andere Instanz hat nie geschrieben: Lesen von/);
+});
+
+test("Mit haeltZeilenGesperrt schreibt die andere Instanz erst, wenn der Leser Zeilen der genannten Tabelle gesperrt hält", async (t) => {
+  const { tabelle, zeile } = await gescheiterteZeileX();
+  const gesperrt = await tabelleMitXundY();
+  const bestellung = andereAktiviertX(tabelle);
+  const andere = await andereInstanzSchreibtZuerst(t, sql, { ...bestellung, wenn: `${bestellung.wenn} AND ${haeltZeilenGesperrt(gesperrt)}` });
+  await zeile();
+  assert.equal(await andere.treffer(), 0, "ohne Sperre");
+  await inTransaktion(async () => {
+    await sql(`SELECT id FROM ${gesperrt} WHERE id = 'x' FOR UPDATE`);
+    await zeile();
+  });
+  assert.equal(await andere.treffer(), 1, "mit Sperre");
+});
 
 test("Auf echtem Postgres gelten dieselben Fälle", { ...GRENZE, skip: AUF_POSTGRES && "läuft hier schon auf Postgres" }, async (t) => {
   if (!adresseOderUeberspringen(t)) return;
