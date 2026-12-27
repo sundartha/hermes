@@ -4,7 +4,7 @@ import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { makePriceDriftWatch, priceDriftBucket } from "../../src/billing/eingang.ts";
 import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
-import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
+import { unpricedPlanSlugs } from "../../src/konfiguration/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { meldeBetreiberNotiz, meldeVollBefund } from "../../src/anrufe/eingang.ts";

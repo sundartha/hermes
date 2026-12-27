@@ -86,7 +86,7 @@ test("die Art route erzeugt die Router-Form wie in der Fixture, mit webAuthMw un
   assert.equal(text, readFileSync(join(WURZEL, "test/fixtures/neu-intern-anrufpause.ts.txt"), "utf8"));
   assert.match(text, /export function makeInternAnrufpauseRoutes\(\{ webAuthMw \}: \{ webAuthMw: RequestHandler \}\): Router \{/);
   assert.match(text, /router\.post\(INTERN_ANRUFPAUSE_PATH, webAuthMw,/);
-  assert.doesNotMatch(inhalt(wurzel, "src/route-policy.js"), /probe-abruf|api\/intern-anrufpause/);
+  assert.doesNotMatch(inhalt(wurzel, "src/kundenkonto/route-policy.js"), /probe-abruf|api\/intern-anrufpause/);
 });
 
 test("die Art fachdatei liegt im Ordner des Bausteins und holt anfrage(), Zeiteinheiten und Begriff über die Eingänge der Grundlagen", () => {
@@ -160,7 +160,7 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     [["test", "gibtsnicht", "x-y"], /Unbekannter Bereich gibtsnicht/],
     [["fachdatei", "abrechnung", "GrossName"], /muss klein geschrieben/],
     [["route", "betrieb", "intern-status"], /gibt es schon/],
-    [["fachdatei", "posteingang", "x-y"], /keinen Ordner/],
+    [["fachdatei", "start", "x-y"], /keinen Ordner/],
   ];
   for (const [argumente, meldung] of faelle) {
     const ergebnis = neu(root, ...argumente);

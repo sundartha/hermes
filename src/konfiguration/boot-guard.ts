@@ -6,8 +6,8 @@ import {
   STT_PROFILE,
   isSttProfile,
   inboundElAccessDefects,
-} from "./begriffe/eingang.ts";
-import { normalisierterOrigin, MS_PER_DAY, fehlerText } from "./utils/eingang.ts";
+} from "../begriffe/eingang.ts";
+import { normalisierterOrigin, MS_PER_DAY, fehlerText } from "../utils/eingang.ts";
 
 export interface Befund {
   code?: string;

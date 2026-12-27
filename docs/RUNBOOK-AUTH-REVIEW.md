@@ -6,7 +6,7 @@
 
 Seit PLAN-AUTH-GATE P1 prueft `test/anmeldung/route-auth-inventory.test.js` bei jedem
 `npm test` maschinell, dass **jede** registrierte Route entweder eine benannte
-Auth-Middleware traegt oder in `src/route-policy.js` bewusst eingeordnet ist. Das
+Auth-Middleware traegt oder in `src/kundenkonto/route-policy.js` bewusst eingeordnet ist. Das
 ersetzt die Sammelsicherung des alten Basic-Auth-Gates.
 
 Der Test hat **drei Klassen von blinden Flecken**, die er nicht sehen kann. Genau
@@ -41,7 +41,7 @@ Zusaetzlich bei jedem Durchgang:
   `webAuthMw + adminMw` faellt keinem Mechanismus auf. Die Routen mit
   plattformweiten Zahlen (`/api/billing/*`) und die Geld-Routen (`/api/onboard*`)
   einmal durchsehen.
-- **`src/route-policy.js` durchlesen.** Jeder Eintrag in `PUBLIC_ROUTES` nennt eine
+- **`src/kundenkonto/route-policy.js` durchlesen.** Jeder Eintrag in `PUBLIC_ROUTES` nennt eine
   Begruendung. Stimmt sie noch?
 
 ## Nach jedem Deploy: die Live-Probe fahren

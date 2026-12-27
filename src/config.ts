@@ -49,7 +49,7 @@ import {
   fuerAudienceVergleich,
   kanonischeAudience,
   stripeSchluesselModusFindings,
-} from "./boot-guard.ts";
+} from "./konfiguration/boot-guard.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, merkeLogGeheimnisse } from "./utils/eingang.ts";
 
 const __dirname = QUELLORDNER;
@@ -115,7 +115,7 @@ export {
   sttProfileFindings,
   unpricedModels,
   unpricedPlanSlugs,
-} from "./boot-guard.ts";
+} from "./konfiguration/boot-guard.ts";
 export { DEPLOYED_COMMIT_UNKNOWN } from "./konfiguration/rohwerte-server.ts";
 export { TELNYX_API_BASE_STANDARD } from "./konfiguration/rohwerte-telephony.ts";
 export { ELEVENLABS_API_BASE_STANDARD } from "./konfiguration/rohwerte-voice.ts";

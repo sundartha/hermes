@@ -65,7 +65,7 @@
     {
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
-      "quellen": ["src/config.ts", "src/konfiguration/", "src/boot-guard.ts"],
+      "quellen": ["src/config.ts", "src/konfiguration/"],
       "eingaenge": ["src/config.ts"],
       "nutzt": []
     },
@@ -117,11 +117,11 @@
     {
       "baustein": "sperrdaten",
       "zweck": "Erkennen und Maskieren eingeschränkter Daten, auch in jeder Logzeile (Log-Maske).",
-      "quellen": ["src/restricted-data.ts", "src/sperrdaten/"],
+      "quellen": ["src/sperrdaten/"],
       "eingaenge": ["src/sperrdaten/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/restricted-data\\.[jt]s$"
+        "^src/sperrdaten/restricted-data\\.[jt]s$"
       ]
     },
     {
@@ -160,11 +160,14 @@
       "baustein": "posteingang",
       "zweck": "Posteingang und Zusammenfassungen nach dem Anruf.",
       "quellen": [
-        "src/inbox-entry.ts",
+        "src/posteingang/",
         "src/routes/api-inbox.ts"
       ],
       "eingaenge": [],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/posteingang/inbox-entry\\.[jt]s$"
+      ]
     },
     {
       "baustein": "abrechnung",
@@ -198,7 +201,6 @@
       "zweck": "Login, Mandant zur Anfrage, Rechte, Website-Anmeldung, Portal und Geo.",
       "quellen": [
         "src/kundenkonto/",
-        "src/route-policy.js",
         "src/routes/_validation.ts"
       ],
       "eingaenge": [
@@ -302,7 +304,7 @@
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store\\.[jt]s$",
     "^src/config\\.[jt]s$",
-    "^src/boot-guard\\.[jt]s$",
+    "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
     "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
@@ -334,6 +336,7 @@
     "src/kundenkonto/portal-paths.js",
     "src/kundenkonto/portal-pool.js",
     "src/kundenkonto/request-tenant.js",
+    "src/kundenkonto/route-policy.js",
     "src/kundenkonto/routen/api-onboard.js",
     "src/kundenkonto/routen/self-service-routes.js",
     "src/kundenkonto/self-service.js",
@@ -348,7 +351,6 @@
     "src/mcp/routen/intern-probe-mcp.js",
     "src/mcp/routen/mcp.js",
     "src/process-guards.js",
-    "src/route-policy.js",
     "src/routes/api-deploy-info.js",
     "src/routes/bearer-schluessel.js",
     "src/routes/intern-anrufe-laufend.js",
