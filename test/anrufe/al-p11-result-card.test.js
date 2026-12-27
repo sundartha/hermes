@@ -158,7 +158,7 @@ test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den
 
 test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text bleibt unveraendert stehen", async () => {
   mockDecision = ABGESCHNITTEN;
-  await store.setzeZusammenfassung(ANBIETER_TEXT_ANRUF, "Anbieter-Text");
+  await store.recordProviderCallResult(ANBIETER_TEXT_ANRUF, { summary: "Anbieter-Text" });
   const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
   await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
   mockDecision = MODELL_ANTWORT;

@@ -107,7 +107,7 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(angelegt.id);
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  await store.setzeZusammenfassung(angelegt.id, "neu-gespeichert");
+  await store.recordProviderCallResult(angelegt.id, { summary: "neu-gespeichert" });
   await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
 
   const { rows } = await db.query("SELECT from_registration_source, from_source, summary FROM call WHERE id = $1", [angelegt.id]);
