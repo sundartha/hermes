@@ -137,11 +137,11 @@ test("R5: 0 Treffer -> sauberer Fehler (failed), KEIN Kauf, KEIN Crash", async (
 });
 
 const TENANT_ID_B = "t_user2";
-const E164_JE_LAND = Object.freeze({ US: "+12025550123" });
+const E164_JE_LAND = Object.freeze({ US: "+12025550123", CA: "+14165550123" });
 
-test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennte, number-id-gebundene Kundenreferenzen", async () => {
-  const frId = "num_geo_fr";
-  const { store, nummer } = await seedRequested("US", [{ id: frId, tenantId: TENANT_ID_B, status: NUMBER_STATUS.PROVISIONING, country: "FR" }]);
+test("Zwei Kunden in den USA und in Kanada bekommen im selben Lauf je eine eigene Nummer aus ihrem Land", async () => {
+  const caId = "num_geo_ca";
+  const { store, nummer } = await seedRequested("US", [{ id: caId, tenantId: TENANT_ID_B, status: NUMBER_STATUS.PROVISIONING, country: "CA" }]);
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner({
     async searchNumbers({ countryCode }) {
@@ -149,26 +149,22 @@ test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennt
     },
   });
   enqueueProvision(queue);
-  enqueueProvision(queue, { numberId: frId, tenantId: TENANT_ID_B });
+  enqueueProvision(queue, { numberId: caId, tenantId: TENANT_ID_B });
 
   await drainWithGeo(queue, store, { provisioner: prov });
 
-  const keys = prov.orderCalls.map((c) => c.customerReference);
-  assert.equal(new Set(keys).size, 2, "zwei Nummern -> zwei verschiedene Schluessel (keine Land-Kollision)");
-  for (const id of [NUMMER_ID, frId]) {
-    assert.ok(
-      keys.some((k) => k.includes(id)),
-      `Schluessel traegt die numberId ${id}`,
-    );
-    assert.equal((await nummer(id)).status, NUMBER_STATUS.ACTIVE);
-  }
   assert.deepEqual(
     prov.orderCalls.map((c) => c.e164),
-    [E164_JE_LAND.US, E164_JE_LAND.US],
-    "jede Nummer wurde in IHREM Land gekauft",
+    ["+12025550123", "+14165550123"],
+    "jede Nummer wurde in ihrem Land gekauft",
   );
-  assert.equal(await drainWithGeo(queue, store, { provisioner: prov }), 0, "zweiter Drain kauft nichts nach");
-  assert.equal(prov.orderCalls.length, 2, "genau EIN Kauf je Nummer");
+  const [usBestellung, caBestellung] = prov.orderCalls.map((c) => c.customerReference);
+  assert.ok(usBestellung.includes(NUMMER_ID), `die Bestellung für die USA trägt ${NUMMER_ID}: ${usBestellung}`);
+  assert.ok(caBestellung.includes(caId), `die Bestellung für Kanada trägt ${caId}: ${caBestellung}`);
+  assert.equal((await nummer(NUMMER_ID)).status, NUMBER_STATUS.ACTIVE, "die Nummer in den USA ist aktiv");
+  assert.equal((await nummer(caId)).status, NUMBER_STATUS.ACTIVE, "die Nummer in Kanada ist aktiv");
+  assert.equal(await drainWithGeo(queue, store, { provisioner: prov }), 0, "ein zweiter Lauf hat nichts zu tun");
+  assert.equal(prov.orderCalls.length, 2, "ein zweiter Lauf bestellt nichts nach");
 });
 
 function fakeSetupFeeBilling() {
