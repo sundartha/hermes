@@ -31,7 +31,7 @@
   transform: scaleX(-1);
 }
 
-/* Der Flügel schwebt frei hinter Hermes' Kopf */
+/* Der Flügel schwebt frei über Hermes’ Hut */
 .ab-fluegel {
   height: auto;
   transform: rotate(-14deg) scaleX(-1);
