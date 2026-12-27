@@ -47,6 +47,7 @@ function fensterFuer(wurzel) {
     addEventListener: () => {},
     requestAnimationFrame: (rueckruf) => requestAnimationFrame(rueckruf),
     cancelAnimationFrame: (kennung) => cancelAnimationFrame(kennung),
+    matchMedia: (abfrage) => matchMedia(abfrage),
   };
 }
 
@@ -58,7 +59,7 @@ function speiseKarte(karte, phase, gesagt) {
     return;
   }
   const zeilen = gesagt.map(({ role, schluessel }) => ({ role, "text": einfacherText(schluessel) }));
-  const verbunden = phase === "gespraech" ? { "status": "in_progress", "duration_s": DAUER_GESPRAECH_S } : { "status": "dialing" };
+  const verbunden = phase === "gespraech" ? { "status": "in_progress", "duration_s": DAUER_GESPRAECH_S } : { "status": phase === "waehlt" ? "dialing" : "queued" };
   karte.anrufStatus({ ...anruf, ...verbunden, "last_transcript_lines": zeilen });
 }
 
