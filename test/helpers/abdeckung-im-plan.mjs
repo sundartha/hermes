@@ -5,7 +5,7 @@ import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const TESTLAUF = resolve(WURZEL, "test/testbaenke-run.mjs");
-const FREMDE_UMGEBUNG = ["__STRYKER_ACTIVE_MUTANT__", "MUTATION_PLAN", "MUTANTEN_ZAEHLEN", "MUTATION_ABDECKUNG", "MUTANTEN_STELLEN", "TESTABDECKUNG_DATEI", "TESTDAUER_DATEI", "TEIL", "TEILE", "NODE_V8_COVERAGE", "NODE_TEST_CONTEXT", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_TEXT", "BASIS", "TESTFEHLER_DATEI", "TESTS_ZWEITER_LAUF", "TEST_TIEFE"];
+const FREMDE_UMGEBUNG = ["MUTATION_ABDECKUNG", "MUTANTEN_STELLEN", "TESTABDECKUNG_DATEI", "TESTDAUER_DATEI", "TEIL", "TEILE", "NODE_V8_COVERAGE", "NODE_TEST_CONTEXT", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_TEXT", "BASIS", "TESTFEHLER_DATEI", "TESTS_ZWEITER_LAUF", "TEST_TIEFE"];
 
 export function saubereUmgebung(zusatz = {}) {
   const umgebung = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && !FREMDE_UMGEBUNG.includes(name)));
