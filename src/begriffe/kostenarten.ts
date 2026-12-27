@@ -154,8 +154,7 @@ export const KOSTENARTEN = Object.freeze({
   },
   [KOSTENART.TELNYX_CALL_RECORDS]: {
     quelle:
-      "Telnyx, detail_records, Summe aller zuordenbaren record_type-Werte je Anruf " +
-      "(ASSIGNABLE_COST_RECORD_TYPES, telephony/adapters/telnyx/voice.js)",
+      "Telnyx, detail_records, Summe aller zuordenbaren record_type-Werte je Anruf",
     waehrung: "USD",
     pflicht: true,
     belegtypen: TELNYX_CALL_RECORDS_BELEGTYPEN,
@@ -268,8 +267,8 @@ export const KOSTENARTEN = Object.freeze({
     pflicht: false,
     preisquelle:
       "Anbieter-Ist waere abrufbar, aber STRUKTURELL nicht zuordenbar - der Typ " +
-      "traegt weder call_control_id noch ein Session-Feld, nur conversation_id " +
-      "(UNASSIGNABLE_COST_RECORD_TYPES, voice.js). Ob dieser Typ auf dem Konto " +
+      "traegt weder call_control_id noch ein Session-Feld, nur conversation_id. " +
+      "Ob dieser Typ auf dem Konto " +
       "ueberhaupt Betraege traegt, ist ungemessen (offener Punkt Abschnitt 9, zu " +
       "klaeren in KV2-5(d)).",
   },
