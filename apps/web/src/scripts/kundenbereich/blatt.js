@@ -6,6 +6,7 @@ export function wireSheet(id) {
   const handle = sheet.querySelector(".kb-zettel-kopf");
   let startY = null;
   let pulled = 0;
+  let pressStartedBeside = false;
 
   function shut() {
     sheet.classList.remove(CLOSING);
@@ -33,8 +34,11 @@ export function wireSheet(id) {
     sheet.style.transform = "";
   });
   sheet.querySelector(".kb-zettel-zu").addEventListener("click", close);
+  sheet.addEventListener("pointerdown", (event) => {
+    pressStartedBeside = event.target === sheet;
+  });
   sheet.addEventListener("click", (event) => {
-    if (event.target === sheet) close();
+    if (pressStartedBeside && event.target === sheet) close();
   });
   handle.addEventListener("touchstart", (event) => {
     if (sheet.classList.contains(CLOSING) || event.touches.length !== 1 || event.target.closest("button")) return;

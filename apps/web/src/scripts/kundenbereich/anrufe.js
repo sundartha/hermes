@@ -118,6 +118,7 @@ function report(call) {
   return [
     ...paragraphs.filter(([, text]) => text).map(([className, text]) => node("p", className, text)),
     definitions([
+      ["konto.anliegen", isOutbound(call) && call.goal],
       ["konto.zugesagt", ...(call.result?.counterpartyCommitments ?? [])],
       ["konto.naechster", call.result?.nextStep],
       ["konto.eckNummer", counterpartyNumber(call)],
