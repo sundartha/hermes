@@ -9,7 +9,7 @@ import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
 import { metrics } from "./metrics.ts";
 import { todayIn } from "./time-context.ts";
-import { GEGENSEITEN_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
+import { gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const SUMMARY_MAX_TOKENS = 2000;
 
@@ -49,12 +49,7 @@ function eingabeText(call, { loc, timezone }) {
 }
 
 function systemPrompt({ loc, owner, language }) {
-  return (
-    loc.summarySystem(owner) +
-    sprachKlausel(language) +
-    loc.summaryNextStepsClause +
-    GEGENSEITEN_KLAUSEL
-  );
+  return loc.summarySystem(owner) + sprachKlausel(language);
 }
 
 function modellAntwort(text) {

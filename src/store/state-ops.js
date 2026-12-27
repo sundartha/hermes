@@ -16,8 +16,7 @@ import {
   BRIDGE_STATE,
   bridgeStateOf,
   isTelnyxSipCallId,
-  gegenseitenAnsicht,
-  resultCardView,
+  ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
@@ -318,8 +317,7 @@ export function inboxEntryView(call, actionItemTexts) {
     started_at: call.startedAt ?? null,
     summary,
     summary_unavailable: summary === null,
-    ...gegenseitenAnsicht(call),
-    ...resultCardView(call.result),
+    ...ergebnisAnsicht(call),
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };

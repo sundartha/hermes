@@ -11,7 +11,7 @@ import {
 } from "./schemata.ts";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { callOutcomeView, pickTranscript, maskedResultCard } from "./anruf-ergebnis.ts";
+import { callOutcomeView, pickTranscript } from "./anruf-ergebnis.ts";
 
 type Anruf = Parameters<typeof pickTranscript>[1];
 type Ende = ReturnType<typeof pickTranscript>;
@@ -46,16 +46,16 @@ const KEIN_ENDE = Object.freeze({
   result_pending: null,
   reached: null,
   counterparty_answer: null,
+  next_steps: [],
 });
 
 function endeFelder(done: Ende | null) {
-  const { result_summary, result_pending, reached, counterparty_answer } = done ?? KEIN_ENDE;
-  return { result_summary, result_pending, reached, counterparty_answer };
+  const { result_summary, result_pending, reached, counterparty_answer, next_steps } = done ?? KEIN_ENDE;
+  return { result_summary, result_pending, reached, counterparty_answer, next_steps };
 }
 
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
   const done = finished ? pickTranscript(callId, finished) : null;
-  const result = finished?.result;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {
     event: event.event,
@@ -63,7 +63,6 @@ function awaitEventView({ callId, event, finished }: { callId: string; event: Ru
     questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : [],
     ...outcome,
     ...endeFelder(done),
-    ...maskedResultCard(result),
   };
 }
 

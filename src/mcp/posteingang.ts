@@ -1,3 +1,4 @@
+import type { ErgebnisAnsicht } from "../begriffe/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
@@ -5,11 +6,9 @@ import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { maskResultCardFields, maskierteGegenseite } from "./anruf-ergebnis.ts";
+import { maskiertesErgebnis } from "./anruf-ergebnis.ts";
 
-type Karte = Parameters<typeof maskResultCardFields>[0] & Parameters<typeof maskierteGegenseite>[0];
-
-interface PosteingangEintrag extends Karte {
+interface PosteingangEintrag extends ErgebnisAnsicht {
   call_id: string;
   caller: string;
   started_at?: string | number | null;
@@ -55,8 +54,7 @@ function inboxEntryForModel(entry: PosteingangEintrag, formatDate: Datumsformat)
   const { started_at: startedAt, ...rest } = entry;
   return {
     ...rest,
-    ...maskierteGegenseite(rest),
-    ...maskResultCardFields(rest),
+    ...maskiertesErgebnis(rest),
     at: startedAt ? formatDate(startedAt) : null,
     summary: maskRestrictedText(rest.summary),
     action_items: rest.action_items.map(maskRestrictedText),

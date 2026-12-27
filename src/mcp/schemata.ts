@@ -27,13 +27,9 @@ const NEXT_STEP_OUTPUT = z.object({
 
 const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
 
-const RESULT_CARD_OUTPUT = {
+const ERGEBNIS_OUTPUT = {
   reached: z.string().nullable(),
   counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
-  outcome: z.string().nullable(),
-  commitments: z.array(z.string()),
-  counterparty_commitments: z.array(z.string()),
-  open_points: z.array(z.string()),
   next_steps: z.array(NEXT_STEP_OUTPUT),
 };
 
@@ -43,7 +39,7 @@ export const CALL_RESULT_OUTPUT = {
   result_summary: z.string().nullable(),
   result_pending: z.boolean(),
   failure_reason: z.string().nullable(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
 };
 
 export const AWAIT_EVENT_OUTPUT = {
@@ -54,7 +50,7 @@ export const AWAIT_EVENT_OUTPUT = {
   failure_reason: z.string().nullable(),
   result_summary: z.string().nullable(),
   result_pending: z.boolean().nullable(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
 };
 
 export const ANSWER_CONSULT_OUTPUT = {
@@ -108,7 +104,7 @@ const INBOX_ENTRY = z.object({
   at: z.string().nullable(),
   summary: z.string().nullable(),
   summary_unavailable: z.boolean(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
   action_items: z.array(z.string()),
   action_required: z.boolean(),
 });

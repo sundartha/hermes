@@ -131,10 +131,6 @@ async function callResultReply(texte: Texterzeugung, { call_id: callId, language
     failure_reason: data.failure_reason,
     reached: data.reached,
     counterparty_answer: data.counterparty_answer,
-    outcome: data.outcome,
-    commitments: data.commitments,
-    counterparty_commitments: data.counterparty_commitments,
-    open_points: data.open_points,
     next_steps: data.next_steps,
   });
   return {
