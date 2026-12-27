@@ -146,12 +146,6 @@ const SCHREIBER = [
     erwartet: { callee_confirmed_timezone: "Europe/Vienna", callee_confirmed_timezone_origin: "elevenlabs_data_collection", callee_confirmed_timezone_at: BESTAETIGT_UM },
     eigenschaften: { calleeConfirmedTimezone: "Europe/Vienna", calleeConfirmedTimezoneOrigin: "elevenlabs_data_collection", calleeConfirmedTimezoneAt: BESTAETIGT_UM },
   },
-  {
-    name: "setzeZusammenfassung",
-    schreibe: (store, id) => store.setzeZusammenfassung(id, "[leise] Termin steht."),
-    erwartet: { summary: "[leise] Termin steht." },
-    eigenschaften: { summary: "[leise] Termin steht." },
-  },
 ];
 
 const SPERRE_SQL = `CREATE FUNCTION ergebnis_gesperrt() RETURNS trigger AS $$ BEGIN

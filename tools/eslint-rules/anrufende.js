@@ -38,7 +38,7 @@ export const anrufendeEintraege = (speicherDateien) => [
 export const ANRUF_FELDER = new Set(["status", "endedAt", "summary"]);
 
 export const ANRUF_FELDER_MELDUNG =
-  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store/eingang.js oder src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
+  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht beendeAnruf aus src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 export const ANRUF_FELDER_NUR_IN = {
   eingang: "src/store/anruf-ende.ts",

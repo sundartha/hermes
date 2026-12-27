@@ -182,7 +182,7 @@ test("H7C3-BEENDET-NEU: ein Anruf, der beendet wird, bevor sein Anlegen bestaeti
 test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Zeile noch in der Datenbank steht, wird gespeichert", async () => {
   const { store, id, zeilen } = await gespeicherterAnruf();
   await store.endCallRecord(id, "completed");
-  await store.setzeZusammenfassung(id, "Nachgetragen");
+  await store.recordProviderCallResult(id, { summary: "Nachgetragen" });
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
 });
 
@@ -200,7 +200,7 @@ test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein spaetere
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.endCallRecord(id, "completed");
   assert.equal(await store.addActionItem(id, "Rueckruf", "todo"), null);
-  await store.setzeZusammenfassung(anderer.id, "Bleibt");
+  await store.recordProviderCallResult(anderer.id, { summary: "Bleibt" });
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
   assert.equal(await store.leseCall(id), null);
