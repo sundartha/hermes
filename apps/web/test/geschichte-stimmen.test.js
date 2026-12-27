@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { neueSprechfolge } from "../src/scripts/geschichte/sprechfolge.js";
 
-const story = JSON.parse(readFileSync(new URL("../src/lib/geschichte/ablauf.json", import.meta.url), "utf8"));
-const RECORDINGS = new URL("../public/assets/geschichte-ton/", import.meta.url);
+const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const story = readJson("../src/lib/geschichte/ablauf.json");
+const recordings = readJson("../src/scripts/geschichte/aufnahmen.json");
 const EVERY_LINE = ["a1", "a2", "a3", "b1", "b2", "b3", "c1", "c2", "c3", "c4", "c5", "d1", "d2", "d3", "d4"];
 
 const SECOND_TEXT_AT = 0.35;
@@ -41,7 +42,7 @@ describe("Geschichte: Welche Sätze man beim Scrollen hört", () => {
 
   test("Jeder Satz der Geschichte hat eine Aufnahme auf Deutsch und auf Englisch", () => {
     assert.deepEqual(neueSprechfolge(story).alle, EVERY_LINE);
-    const missing = ["de", "en"].flatMap((lang) => EVERY_LINE.map((line) => `${lang}-${line}.mp3`)).filter((file) => !existsSync(new URL(file, RECORDINGS)));
-    assert.deepEqual(missing, []);
+    assert.deepEqual(Object.keys(recordings.de), EVERY_LINE);
+    assert.deepEqual(Object.keys(recordings.en), EVERY_LINE);
   });
 });

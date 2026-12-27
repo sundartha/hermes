@@ -1,15 +1,15 @@
 import { LANG_EVENT, getLang } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import { TON_EVENT, einKlangFuerDieGanzeSeite, entsperreInDerGesteDesBesuchers } from "../startseite/klang.js";
+import aufnahmen from "./aufnahmen.json";
 import { neueSprechfolge } from "./sprechfolge.js";
 
-const ORT = "/assets/geschichte-ton";
 const ATEMPAUSE_MS = 250;
 const BLEIBT_DER_BESUCHER_MS = 600;
 
 const { alle, geradeZuLesen, neuAufgegangen, passtNoch } = neueSprechfolge(daten);
 
-const datei = (clip) => `${ORT}/${getLang()}-${clip}.mp3`;
+const datei = (clip) => aufnahmen[getLang()][clip];
 
 export function neueStimmen(taste) {
   let an = false;
