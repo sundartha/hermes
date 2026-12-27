@@ -39,6 +39,7 @@ export function nenntTarifMitPreisuebersicht(text, fall) {
   const links = text.match(/https?:\/\/[^\s"\\]+/g) ?? [];
   assert.deepEqual(links, [PREISUEBERSICHT], `${fall}: der Hinweis verlinkt genau die Preisübersicht, ohne Satzzeichen an der Adresse: ${text}`);
   assert.match(text, /\bplan\b/i, `${fall}: der Hinweis sagt, dass ein Tarif fehlt: ${text}`);
+  assert.match(text, /\b(?:needs?|requires?|required)\b/i, `${fall}: der Hinweis sagt, dass es dafür einen Tarif braucht: ${text}`);
   assert.doesNotMatch(text, /verif/i, `${fall}: der Hinweis verlangt keine Verifizierung: ${text}`);
   assert.doesNotMatch(text, /[€$]|\bEUR\b|\b(?:Starter|Business|Pro)\b/, `${fall}: der Hinweis nennt keine Preise und keine Tarifnamen: ${text}`);
 }
