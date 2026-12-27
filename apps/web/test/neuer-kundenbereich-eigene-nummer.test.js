@@ -464,6 +464,27 @@ function timeIsUpTests() {
       });
     });
   }
+
+  test(`Hat der Kunde in einem anderen Tab verbunden und klickt hier „${REMOVE}“, ist die Nummer entfernt, und es steht nicht „${TIME_IS_UP}“ da`, async () => {
+    await withCustomer({ handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
+      await showsExactly(tab, WAITING_AT_COMPUTER);
+      await comeBackAfter(tab, server, { privateNumber: MASKED, handyFenster: null });
+      await showsExactly(tab, connectedView(MASKED));
+      await press(tab, REMOVE);
+      await showsExactly(tab, [...NOT_CONNECTED_VIEW, REMOVED]);
+    });
+  });
+
+  test(`Hat der Kunde hier schon einmal verbunden und beginnt in einem anderen Tab mit „${CHANGE}“, sagt die Seite auch hier, wenn die Zeit um ist`, async () => {
+    await withCustomer({ handyFenster: callerSeen(CALLER) }, async (tab, server) => {
+      await press(tab, YES);
+      await showsExactly(tab, connectedView(MASKED));
+      await comeBackAfter(tab, server, { handyFenster: WAITING_FOR_CALL });
+      await showsExactly(tab, WAITING_AT_COMPUTER);
+      await comeBackAfterTimeIsUp(tab, server);
+      await showsExactly(tab, EXPIRED_VIEW);
+    });
+  });
 }
 
 function sameNumberAgainTests() {
