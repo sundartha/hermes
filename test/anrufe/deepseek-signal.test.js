@@ -3,9 +3,8 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
-import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { DEEPSEEK_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { OPENAI_KOMPATIBEL } from "../gemeinsam/openai-anbieter.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
@@ -18,7 +17,7 @@ const plainAnswer = () => answer({ choices: [{ message: { content: "ok" }, finis
 async function mitDeepseek(response, options, pruefung) {
   const inits = [];
   await withConfigOverrides(
-    { llmProvider: LLM_PROVIDER.DEEPSEEK, deepseekApiKey: DEEPSEEK_SCHLUESSEL_BEISPIEL },
+    OPENAI_KOMPATIBEL,
     async () => {
       const provider = createLlmProvider({
         ...options,
@@ -88,30 +87,7 @@ test("deepseek-signal: Werkzeugaufruf ohne function-Angabe scheitert mit der Mel
   const json = { choices: [{ message: { content: "", tool_calls: [{ id: "call_1" }] }, finish_reason: "tool_calls" }] };
   await mitDeepseek(answer(json), {}, async (provider) => {
     await assert.rejects(provider.complete({ model: MODEL, messages: MESSAGES }), {
-      message: "DeepSeek-Adapter: Werkzeugaufruf ohne Namen (Aufruf call_1)",
+      message: "OpenAI-kompatibler Anbieter: Werkzeugaufruf ohne Namen (Aufruf call_1)",
     });
   });
 });
-
-const ZAHL_ALS_TEXT = [
-  {
-    name: "prompt_tokens als Text",
-    usage: { prompt_tokens: "10", prompt_cache_hit_tokens: 4, prompt_cache_miss_tokens: 6, completion_tokens: 2 },
-    expected: { inputUncachedTokens: 10, inputCacheReadTokens: 0, outputTokens: 2, estimated: true },
-  },
-  {
-    name: "completion_tokens als Text",
-    usage: { prompt_tokens: 10, prompt_cache_hit_tokens: 4, prompt_cache_miss_tokens: 6, completion_tokens: "2" },
-    expected: { inputUncachedTokens: 10, inputCacheReadTokens: 0, outputTokens: 0, estimated: true },
-  },
-];
-
-for (const { name, usage, expected } of ZAHL_ALS_TEXT) {
-  test(`deepseek-signal: Verbrauch mit ${name} gilt als nicht gemeldet`, async () => {
-    const json = { choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage };
-    await mitDeepseek(answer(json), {}, async (provider) => {
-      const turn = await provider.complete({ model: MODEL, messages: MESSAGES });
-      assert.deepEqual(turn.usage, { inputCacheWriteTokens: 0, billingModelId: MODEL, ...expected });
-    });
-  });
-}

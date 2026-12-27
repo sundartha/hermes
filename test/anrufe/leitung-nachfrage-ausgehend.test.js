@@ -421,11 +421,11 @@ test("9229 Nachfrage: antwortet Telnyx auf keine Abfrage, hat Hermes bei 60 fael
 test("9011 Nachfrage K11: kommt call.hangup erst nach dem Ende durch die Nachfrage, bekommt Telnyx 200, und Status, Ergebnis, Ende und Minuten bleiben gleich", GRENZE, async () => {
   const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: beendetUm(vor(40)) });
   const ende = await beendet(id);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const sicht = await imApi(id);
 
   for (const leitung of [calleeVon(id), elVon(id)]) assert.equal((await sende(id, "call.hangup", leitung)).status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   await eineSpaetereNachfrageHatEinenAnderenAnrufBeendet();
 
   assert.deepEqual(await anrufende(id), ende);
@@ -498,7 +498,7 @@ test("9428 Nachfrage: nennt Telnyx eine Endezeit nach der Hoechstdauer, endet un
   umgebung.attrappe.gibFrei(nachDerHoechstdauer);
 
   await beendet(id);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const { status, ende, buchungen, minuten } = await anrufende(id);
   assert.deepEqual({ status, ende, buchungen, minuten }, { status: "completed", ende: vor(30), buchungen: 1, minuten: 1 }, "die Zeit nach der Hoechstdauer zahlt der Kunde nicht");
 });

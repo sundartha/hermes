@@ -12,17 +12,21 @@ const chrome = findChrome();
 const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 
 test("widget-anruf Zustände: die Karte trägt je Status die Klasse ph-dial, ph-live, ph-done, ph-fail oder ph-cancel", () => {
-  const { melde, hole } = anrufkarteMitFluegel(SKRIPT);
-  const klasse = () => hole(".w").className;
-  assert.equal(klasse(), "w ph-dial");
+  const neueKarte = () => {
+    const { melde, hole } = anrufkarteMitFluegel(SKRIPT);
+    return { melde, klasse: () => hole(".w").className };
+  };
+  assert.equal(neueKarte().klasse(), "w ph-dial");
   const erwartet = { in_progress: "w ph-live", completed: "w ph-done", failed: "w ph-fail", cancelled: "w ph-cancel", dialing: "w ph-dial" };
   for (const [status, name] of Object.entries(erwartet)) {
-    melde(status);
-    assert.equal(klasse(), name, status);
+    const karte = neueKarte();
+    karte.melde(status);
+    assert.equal(karte.klasse(), name, status);
   }
-  melde("in_progress");
-  melde("unbekannt");
-  assert.equal(klasse(), "w ph-live");
+  const imGespraech = neueKarte();
+  imGespraech.melde("in_progress");
+  imGespraech.melde("unbekannt");
+  assert.equal(imGespraech.klasse(), "w ph-live");
 });
 
 const LAUFZEIT = `(doc) => {

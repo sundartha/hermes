@@ -1,4 +1,4 @@
-import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull } from "../utils/eingang.ts";
+import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/eingang.ts";
@@ -30,7 +30,7 @@ type Weiter = (fehler?: unknown) => unknown;
 type Wartende = Promise<Antwort | null>;
 type Anker = string[];
 type Geheimnis = () => string | undefined;
-type Freigeben = (grund: string) => unknown;
+type Freigeben = (grund: string) => void;
 
 interface Deferred {
   answer: Wartende;
@@ -343,15 +343,17 @@ async function wartenAufFremdeAntwort({ ablage, weg, angenommen, bindung, ankunf
 
 function freigabeFuer({ ablage, weg, angenommen, bindung }: Wartebedarf): Freigeben {
   if (!ablage || !angenommen?.eigen) return () => undefined;
-  return (grund: string) =>
-    ablage
-      .freigeben(angenommen.kennung, bindung)
-      .then(() => {
+  return (grund: string) => {
+    imHintergrund(
+      async () => {
+        await ablage.freigeben(angenommen.kennung, bindung);
         logFreigabe(weg, grund);
-      })
-      .catch((err: unknown) => {
+      },
+      (err) => {
         logOhneErkennung(weg, err);
-      });
+      },
+    );
+  };
 }
 
 function antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben }: AblageParameter): (answer: Antwort) => void {
@@ -359,12 +361,14 @@ function antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben
   if (!ablage || !angenommen?.eigen) return () => undefined;
   return (answer: Antwort) => {
     if (typeof answer.body !== "string" && !Buffer.isBuffer(answer.body)) return;
-    ablage
-      .beantworten(angenommen.kennung, bindung, geheimnisRaus(answer, geheimnis))
-      .catch((err: unknown) => {
+    const abzulegen = geheimnisRaus(answer, geheimnis);
+    imHintergrund(
+      () => ablage.beantworten(angenommen.kennung, bindung, abzulegen),
+      (err) => {
         logOhneErkennung(weg, err);
-        return freigeben(FREIGABE_GRUND.ABLEGEN_FEHLGESCHLAGEN);
-      });
+        freigeben(FREIGABE_GRUND.ABLEGEN_FEHLGESCHLAGEN);
+      },
+    );
   };
 }
 
@@ -377,9 +381,12 @@ function rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, 
       try {
         const answer = { status: res.statusCode, contentType: res.get("Content-Type"), body };
         deferred.settle(answer);
-        Promise.resolve(remember(req, anchors)).catch((err: unknown) => {
-          console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
-        });
+        imHintergrund(
+          () => remember(req, anchors),
+          (err) => {
+            console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
+          },
+        );
         ablegen(answer);
       } catch (err) {
         console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
@@ -456,7 +463,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
       return next();
     };
     return function webhookIdempotenzGuard(req, res, next): void {
-      pruefeZustellung(req, res, next).catch(next);
+      imHintergrund(() => pruefeZustellung(req, res, next), next);
     };
   }
 

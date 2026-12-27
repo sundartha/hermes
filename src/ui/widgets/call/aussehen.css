@@ -37,7 +37,10 @@
   .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
   .schritt{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0;padding:4px 0;font-size:14px;line-height:20px;color:var(--fg);overflow-wrap:anywhere}
   .schritt span{min-width:0}
-  .chat-titel{margin-bottom:8px;font-size:13px;color:var(--fg2)}
+  .schritt .was{flex:0 0 100%}
+  .schritt .wer,.schritt .wann{font-size:13px;color:var(--fg2)}
+  .schritt .wer+.wann::before{content:"·";margin-right:8px}
+  .chat-titel{margin:12px 0 4px;font-size:13px;color:var(--fg2)}
   .lines .turn .who{color:var(--fg2);margin-right:6px}
   .fuss [data-number-display]{white-space:nowrap}
   .fuss{display:flex;align-items:center;justify-content:space-between;gap:16px;height:44px;margin-top:auto;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}

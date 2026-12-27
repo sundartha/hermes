@@ -14,9 +14,10 @@ const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/we
 const { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } = await import("../../src/begriffe/anrufe.ts");
 const { makeElevenLabsInitWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs-init.ts");
 const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, H7C2B4B2_FEHLER_NACH_DEM_SENDEN, H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN, H7C2B4B2_BINDUNGS_TOKEN, H7C2B4B2_FREMDER_BINDUNGS_TOKEN, H7C2B4B2_ERFUNDENES_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
+const { stoereDatenbank } = await import("../gemeinsam/datenbank-stoerung.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgStoreMitSperre, makePgTestStore, oeffneFassadeAufPglite, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -61,6 +62,13 @@ async function zweiInstanzen() {
   await a.init();
   await legeMandantAn(b, FREMD);
   return { a, b, runner };
+}
+
+async function instanzOhneSuperuser() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const store = makePgStoreMitSperre({ withClient: (fn) => fn(db) });
+  await store.init();
+  return { store, sql: (text) => db.query(text) };
 }
 
 async function legeAnrufAn(store, { tenantId, konversation, ueber = {} }) {
@@ -439,40 +447,22 @@ test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon b
 test("H7c2b4b2-16: schlägt die Abfrage nach den laufenden Anrufen fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
-  const { a, runner } = await zweiInstanzen();
-  await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  const kaputt = {
-    withClient: (fn) =>
-      runner.withClient((client) =>
-        fn({
-          query: (sql, werte) =>
-            sql.includes("status = 'active'") ? Promise.reject(new Error("vorhanden-abfrage-kaputt")) : client.query(sql, werte),
-        }),
-      ),
-  };
-  const b = makePgStore(kaputt);
-  await b.init();
-  await assert.rejects(b.aktiveAnrufeAlle(), { message: "vorhanden-abfrage-kaputt" });
-  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "vorhanden-abfrage-kaputt"]]);
+  const { store, sql } = await instanzOhneSuperuser();
+  await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
+  const stoerung = await stoereDatenbank(t, sql, { tabelle: "call", bei: "lesen" });
+  await assert.rejects(store.aktiveAnrufeAlle(), { message: "Testaufbau: Lesen von call gestört" });
+  await stoerung.beheben();
+  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "Testaufbau: Lesen von call gestört"]]);
 });
 
 test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten mit laufendem Anruf fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
-  const { runner } = await zweiInstanzen();
-  const kaputt = {
-    withClient: (fn) =>
-      runner.withClient((client) =>
-        fn({
-          query: (sql, werte) =>
-            sql.includes("FROM anruf_frist WHERE art = 'beginn'") ? Promise.reject(new Error("mandanten-abfrage-kaputt")) : client.query(sql, werte),
-        }),
-      ),
-  };
-  const b = makePgStore(kaputt);
-  await b.init();
-  await assert.rejects(b.aktiveAnrufeAlle(), { message: "mandanten-abfrage-kaputt" });
-  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "mandanten-abfrage-kaputt"]]);
+  const { store, sql } = await instanzOhneSuperuser();
+  const stoerung = await stoereDatenbank(t, sql, { tabelle: "anruf_frist", bei: "lesen" });
+  await assert.rejects(store.aktiveAnrufeAlle(), { message: "Testaufbau: Lesen von anruf_frist gestört" });
+  await stoerung.beheben();
+  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "Testaufbau: Lesen von anruf_frist gestört"]]);
 });
 
 function initRouterMitMarke(store) {

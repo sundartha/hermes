@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { schalteNebenkanaeleAb } from "../helpers.js";
+import { LLM_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { MANDANT, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
 
 const HTTP_OK = 200;
@@ -11,8 +12,9 @@ const FRIST_MS = 50;
 
 let ablehnen = false;
 schalteNebenkanaeleAb();
-process.env.LLM_PROVIDER = "deepseek";
-process.env.DEEPSEEK_API_KEY = "test-7028-key";
+process.env.LLM_PROVIDER = "openai-kompatibel";
+process.env.LLM_BASE_URL = "https://anbieter.test/v1";
+process.env.LLM_API_KEY = LLM_SCHLUESSEL_BEISPIEL;
 process.env.PRECALL_BRIEFING_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(FRIST_MS);
@@ -48,12 +50,12 @@ async function briefingZeilen() {
   }
 }
 
-test("7028-A3: laeuft beim Anbieter deepseek die Frist ab, steht timeout in der Logzeile", async () => {
+test("7028-A3: laeuft beim OpenAI-kompatiblen Anbieter die Frist ab, steht timeout in der Logzeile", async () => {
   ablehnen = false;
   assert.deepEqual(await briefingZeilen(), ["[precall-briefing] uebersprungen: timeout"]);
 });
 
-test("7028-A3: lehnt deepseek ab, steht die Ablehnung und nicht timeout in der Logzeile", async () => {
+test("7028-A3: lehnt der OpenAI-kompatible Anbieter ab, steht die Ablehnung und nicht timeout in der Logzeile", async () => {
   ablehnen = true;
-  assert.deepEqual(await briefingZeilen(), ["[precall-briefing] uebersprungen: DeepSeek-Adapter: HTTP 400"]);
+  assert.deepEqual(await briefingZeilen(), ["[precall-briefing] uebersprungen: OpenAI-kompatibler Anbieter: HTTP 400"]);
 });

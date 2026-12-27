@@ -18,8 +18,7 @@ const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const LEERE_SPRACHANGABE = "";
 const ZUSAMMENFASSUNG = "Kurz.";
 
-const MAILBOX_SATZ_DEUTSCH = "Erreicht wurde nur eine Mailbox, keine Person.";
-const MAILBOX_SATZ_ENGLISCH = "Only a voicemail box was reached, no person.";
+const NUR_MAILBOX_DEUTSCH = "Nur eine Mailbox";
 
 const AUF_BAND = [
   { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: ANGENOMMEN_UM },
@@ -90,14 +89,14 @@ after(async () => {
 
 const WIDGETS = await ausgelieferteWidgets();
 
-test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung bleibt ohne angehaengten Satz, die Karte in de nennt den deutschen Mailbox-Satz", async () => {
+test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung bleibt ohne angehaengten Satz, die Karte in de sagt auf Deutsch, dass nur eine Mailbox erreicht wurde", async () => {
   assert.equal(anruf.language, LEERE_SPRACHANGABE, "der Anruf ist mit leerer Sprachangabe gespeichert");
   assert.equal(anruf.summary, ZUSAMMENFASSUNG, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anruf.summary}`);
   const ergebnis = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: ANRUF, language: "de" })));
   assert.equal(ergebnis.structuredContent.reached, "mailbox");
   const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-  assert.equal(karte.text, `${ZUSAMMENFASSUNG} ${MAILBOX_SATZ_DEUTSCH}`, `die Karte haengt den deutschen Mailbox-Satz an: ${karte.text}`);
-  assert.ok(!karte.text.includes(MAILBOX_SATZ_ENGLISCH), `die Karte zeigt den englischen Mailbox-Satz nicht: ${karte.text}`);
+  assert.equal(karte.text, ZUSAMMENFASSUNG);
+  assert.equal(karte.erreicht, NUR_MAILBOX_DEUTSCH);
 });
 
 test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {

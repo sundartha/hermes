@@ -74,7 +74,7 @@ test("NANP-Schreibweisen: normNum entfernt nur Trennzeichen (OUT-06/GAP-25)", ()
   assert.equal(E164.test("011491701234567"), false);
 });
 
-test("OUT-17 (Mechanismus, gruen) - normNum bereinigt US-Trennzeichen-Schreibweisen korrekt", () => {
+test("Klammern, Leerzeichen und Bindestriche werden aus US-Nummern entfernt", () => {
   assert.equal(normNum("+1 (202) 555-0123"), "+12025550123");
   assert.equal(normNum("+1-202-555-0123"), "+12025550123");
   assert.equal(normNum("+12025550123"), "+12025550123", "idempotent auf bereits kanonischer Form");

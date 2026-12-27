@@ -16,7 +16,6 @@ const FORMER_ANCHORS = Object.freeze({
   uses: "loslegen",
   setup: "loslegen",
   chatgpt: "loslegen",
-  fragen: "loslegen",
   pricing: "preise",
 });
 

@@ -10,7 +10,10 @@ const ANFRAGEN_PFAD = "/ersatz/anfragen";
 export const sendeBestellung = (ersatz, bestellung, kopf = ZUGANGS_KOPF) =>
   ersatz.hole(BESTELLUNGEN_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(bestellung) });
 
-export const frageMitschrift = (ersatz, weg = {}, kopf = ZUGANGS_KOPF) => ersatz.hole(`${ANFRAGEN_PFAD}?${new URLSearchParams(weg)}`, { headers: kopf });
+export const sendeRuecknahme = (ersatz, id, kopf = ZUGANGS_KOPF) => ersatz.hole(`${BESTELLUNGEN_PFAD}/${id}`, { method: "DELETE", headers: kopf });
+
+export const frageMitschrift = (ersatz, abfrage = {}, { kopf = ZUGANGS_KOPF, signal } = {}) =>
+  ersatz.hole(`${ANFRAGEN_PFAD}?${new URLSearchParams(abfrage)}`, { headers: kopf, signal });
 
 export async function bestelle(ersatz, bestellung) {
   const antwort = await sendeBestellung(ersatz, bestellung);
@@ -19,10 +22,15 @@ export async function bestelle(ersatz, bestellung) {
   return JSON.parse(text).id;
 }
 
-export async function leseAnfragen(ersatz, weg) {
-  const antwort = await frageMitschrift(ersatz, weg);
+export async function nimmZurueck(ersatz, id) {
+  const antwort = await sendeRuecknahme(ersatz, id);
+  assert.equal(antwort.status, HTTP_OK, `der Nachbau nimmt die Bestellung ${id} zurueck, bekam: ${await antwort.text()}`);
+}
+
+export async function leseAnfragen(ersatz, abfrage, signal) {
+  const antwort = await frageMitschrift(ersatz, abfrage, { signal });
   const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `der Nachbau zeigt die Anfragen zu ${JSON.stringify(weg ?? "allen Wegen")}, bekam: ${text}`);
+  assert.equal(antwort.status, HTTP_OK, `der Nachbau zeigt die Anfragen zu ${JSON.stringify(abfrage ?? "allen Wegen")}, bekam: ${text}`);
   return JSON.parse(text);
 }
 
@@ -45,6 +53,8 @@ export async function starteNachbau(t, umgebung = {}) {
     ...ersatz,
     umgebungFuerHermes: umgebungFuerHermes(ersatz.url),
     bestelle: (bestellung) => bestelle(ersatz, bestellung),
+    nimmZurueck: (id) => nimmZurueck(ersatz, id),
     anfragen: (weg) => leseAnfragen(ersatz, weg),
+    warteAufAnfragen: (t, weg, mindestens = 1) => leseAnfragen(ersatz, { ...weg, mindestens }, t.signal),
   };
 }

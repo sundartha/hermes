@@ -278,7 +278,7 @@ test("9011 H2 K4: kommt nach diesem Ende doch noch call.hangup fuer beide Leitun
   assert.notEqual(ende.status, "active", "Vorbedingung: der Anruf ist nach der Bestaetigung von Telnyx beendet");
 
   for (const leitung of szenario.leitungen) assert.equal((await sende(szenario.callId, "call.hangup", leitung)).status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   await verstrichen(STILLE_MS);
 
   assert.deepEqual(await anrufende(szenario.callId), ende, "ein spaetes call.hangup aendert am Ende nichts mehr");

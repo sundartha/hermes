@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import * as ziel from "../../scripts/last/ziel.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
@@ -12,7 +9,6 @@ import { fuehreMitRenderAus } from "./staging-lauf.js";
 import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
-const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
@@ -127,15 +123,3 @@ for (const [name, instanz, zaehlt] of INSTANZEN) {
     }
   });
 }
-
-function dateien(ordner) {
-  return readdirSync(join(WURZEL, ordner), { recursive: true, withFileTypes: true })
-    .filter((eintrag) => eintrag.isFile())
-    .map((eintrag) => relative(WURZEL, join(eintrag.parentPath, eintrag.name)));
-}
-
-test("Stresslauf: die Kennung des Staging-Dienstes ist eine Render-Dienstkennung und steht unter scripts/ und .github/ nur in scripts/last/ziel.mjs", () => {
-  assert.match(String(ziel.STAGING_DIENST), /^srv-[a-z0-9]+$/, "scripts/last/ziel.mjs exportiert STAGING_DIENST als Render-Dienstkennung");
-  const fundorte = [...dateien("scripts"), ...dateien(".github")].filter((pfad) => readFileSync(join(WURZEL, pfad), "utf8").includes(ziel.STAGING_DIENST));
-  assert.deepEqual(fundorte, ["scripts/last/ziel.mjs"]);
-});

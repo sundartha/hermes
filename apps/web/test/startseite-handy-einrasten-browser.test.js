@@ -49,6 +49,7 @@ function partAt(top) {
     Schutz: "#schutz",
     Tarife: "#preise",
     Ablauf: "#loslegen",
+    Fragen: "#fragen",
     "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
   const hit = document.elementFromPoint(innerWidth / HALF, top);
@@ -266,7 +267,7 @@ function slowNetworkTests(onPhone) {
 function sectionTests(onPhone) {
   test("Wischt man ein Stück und lässt los, füllt danach genau ein Abschnitt das Fenster, nach kurzem und langem Wischen, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
-      for (const id of ["schutz", "preise", "loslegen"]) {
+      for (const id of ["schutz", "preise", "loslegen", "fragen"]) {
         for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX, -SHORT_SWIPE_PX, -LONG_SWIPE_PX]) {
           const where = `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`;
           await scrollToSection(tab, id);
@@ -310,7 +311,7 @@ function freeScrollingTests(onPhone) {
 
   test("320×454: Wer ganz nach unten wischt, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen", () =>
     onPhone(TINY_PHONE, async (tab) => {
-      await scrollToSection(tab, "loslegen");
+      await scrollToSection(tab, "fragen");
       const place = await swipeTinyPhoneToEnd(tab);
       const end = await ask(tab, "endOfPage()");
       assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);

@@ -20,7 +20,7 @@ const ROUNDING_PX = 2;
 const FREE_TURN_PX = 40;
 const MOST_TABS = 60;
 const LAST_PART = "Schluss mit Fuß";
-const PARTS_AFTER_STORY = ["Schutz", "Tarife", "Ablauf", LAST_PART];
+const PARTS_AFTER_STORY = ["Schutz", "Tarife", "Ablauf", "Fragen", LAST_PART];
 
 function partAt(top) {
   const PARTS = {
@@ -29,6 +29,7 @@ function partAt(top) {
     Schutz: "#schutz",
     Tarife: "#preise",
     Ablauf: "#loslegen",
+    Fragen: "#fragen",
     "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
   const hit = document.elementFromPoint(innerWidth / HALF, top);
