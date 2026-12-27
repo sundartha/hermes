@@ -3,6 +3,7 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { alleSeiten, api, apiSenden, jobLog } from "./github.mjs";
+import { datenAusZeilen, OHNE_ERGEBNIS } from "./mutation-ergebnis.mjs";
 
 const EXIT_ROT = 1;
 
@@ -231,7 +232,6 @@ const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
 const NUR_NULLEN = /^0+$/;
 const LOG_FEHLT = /HTTP 404$/;
 const COMMITS_PRO_SEITE = 100;
-const NICHT_GETOETET = /^\| `(src\/[^`|\s]+):(\d+)\/(\d+)` \| `([^`|]*)` \| (überlebt|nicht geprüft \(Frist\)|ohne Ergebnis)/;
 
 async function pushCommits(github, { PUSH_VORHER: vorher, PUSH_NACHHER: nachher }) {
   if (NUR_NULLEN.test(vorher)) return [nachher];
@@ -274,31 +274,36 @@ function ohneErgebnis({ name, conclusion }) {
   return { ausfall: `- ${name}: kein Ergebnis (${conclusion})` };
 }
 
-function mutantenBefund(zeile) {
-  const treffer = NICHT_GETOETET.exec(zeile);
-  if (treffer === null) return [];
-  const [, datei, nummer, id, mutation, ergebnis] = treffer;
-  return [{ mutant: `| \`${datei}:${nummer}/${id}\` | \`${datei}\` | ${nummer} | \`${mutation}\` | ${ergebnis} |` }];
-}
-
 async function jobBefunde(github, job) {
   if (job.name === ZAEHL_JOB) return ZAEHLEN_OHNE_BEFUND.has(job.conclusion) ? [] : [ohneErgebnis(job)];
   const zeilen = (await logOderLeer(github, job.id)).split("\n").map(bereinigteZeile);
   const kopf = zeilen.findLastIndex((zeile) => zeile.startsWith(`### ${job.name} `));
-  if (kopf >= 0) return zeilen.slice(kopf).flatMap(mutantenBefund);
-  return job.conclusion === "success" ? [] : [ohneErgebnis(job)];
+  const nichtGetoetet = kopf < 0 ? [] : datenAusZeilen(zeilen.slice(kopf));
+  if (nichtGetoetet.length === 0) return job.conclusion === "success" ? [] : [ohneErgebnis(job)];
+  const fehler = nichtGetoetet.filter(({ ergebnis }) => ergebnis !== OHNE_ERGEBNIS);
+  const abgestuerzt = nichtGetoetet.length - fehler.length;
+  return [...fehler.map((eintrag) => ({ fehler: eintrag })), ...(abgestuerzt > 0 ? [{ ausfall: `- ${job.name}: ${abgestuerzt} Fehler ${OHNE_ERGEBNIS}` }] : [])];
 }
 
-function nachMergeText(pr, lauf, befunde) {
-  const mutanten = befunde.flatMap(({ mutant }) => mutant ?? []);
-  const ausfaelle = befunde.flatMap(({ ausfall }) => ausfall ?? []);
+function alsCode(text) {
+  const folgen = text.match(/`+/g);
+  if (folgen === null) return `\`${text}\``;
+  const einfassung = "`".repeat(Math.max(...folgen.map(({ length }) => length)) + 1);
+  return `${einfassung} ${text} ${einfassung}`;
+}
+
+function fehlerZeile({ stelle, original, ersatz, ergebnis }) {
+  return `- ${alsCode(stelle)}: ${alsCode(original)} → ${alsCode(ersatz)} (${ergebnis})`;
+}
+
+function nachMergeText(pr, lauf, { fehler, ausfaelle }) {
   return [
     `Kurz: Nach dem Merge von #${pr.number} ist offen, ob die Tests jede geänderte Zeile wirklich prüfen.`,
     "",
     `PR: ${pr.html_url}`,
     `Mutationslauf auf dem letzten Stand: ${lauf.html_url}`,
     "",
-    ...(mutanten.length > 0 ? ["| Schlüssel | Datei | Zeile | Mutation | Ergebnis |", "|---|---|---|---|---|", ...mutanten, ""] : []),
+    ...(fehler.length > 0 ? [...fehler.map(fehlerZeile), ""] : []),
     ...(ausfaelle.length > 0 ? [...ausfaelle, ""] : []),
     "Auftrag: Für jeden überlebenden Mutanten einen Test schreiben, der ihn tötet, oder feststellen, dass er harmlos ist. Danach dieses Issue schließen.",
   ].join("\n");
@@ -326,7 +331,11 @@ async function prNachMergeAuswerten(github, umgebung, pr) {
   const mutationsJobs = jobs.filter(({ name }) => name === ZAEHL_JOB || TEIL_JOB.test(name));
   if (!imPrLauf && mutationsJobs.some(({ status }) => status !== "completed")) return;
   const befunde = (await Promise.all(mutationsJobs.map((job) => jobBefunde(github, job)))).flat();
-  if (befunde.length > 0) await issueEinmalAnlegen(github, `${NACH_MERGE_TITEL}${pr.number}`, nachMergeText(pr, lauf, befunde));
+  const fehler = befunde.flatMap((befund) => befund.fehler ?? []);
+  const ausfaelle = befunde.flatMap(({ ausfall }) => ausfall ?? []);
+  const unbemerkt = fehler.some((eintrag) => eintrag.unbemerkt);
+  if (!unbemerkt && ausfaelle.length === 0) return;
+  await issueEinmalAnlegen(github, `${NACH_MERGE_TITEL}${pr.number}`, nachMergeText(pr, lauf, { fehler: unbemerkt ? fehler : [], ausfaelle }));
 }
 
 export async function mutationNachMerge(github, umgebung) {
