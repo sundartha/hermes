@@ -81,6 +81,12 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
   scroll-snap-stop: always;
 }
 
+/* Der letzte Abschnitt rastet zusammen mit dem Fuß darunter ein: Sind beide höher als das Fenster, scrollt man bis zum Seitenende
+   frei. Sonst zieht der Browser nach einem kurzen Wisch wieder vom Fuß weg. */
+[data-fassung="desktop"] > .schluss {
+  scroll-margin-bottom: 100lvh;
+}
+
 /* Safari auf dem iPhone zeigt die Seite auch hinter der Uhr und hinter seiner Leiste. Jeder Abschnitt ragt dort deshalb oben und
    unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild. */
 @media (max-aspect-ratio: 1/1) and (pointer: coarse) {
@@ -103,10 +109,6 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
   [data-fassung="desktop"] > .schluss {
     min-height: calc(var(--ob) + 100lvh - 19 * var(--e));
     border-bottom: 0;
-  }
-
-  /* Sind Schluss und Fuß zusammen höher als das Fenster, bleibt die Seite auch an ihrem Ende stehen. */
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    scroll-snap-align: end;
+    scroll-margin-bottom: 100lvh;
   }
 }

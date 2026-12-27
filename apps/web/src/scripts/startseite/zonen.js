@@ -30,3 +30,8 @@ export function haltMitElement([anfang, ende], { von, oben, unten, hoehe }) {
   const schonZuSehen = von >= anfang && von <= ende && oben >= von && unten <= von + hoehe;
   return schonZuSehen ? von : Math.min(ende, Math.max(anfang, (oben + unten - hoehe) / HALB));
 }
+
+export function rolleBis({ stelle, delta, rand, hoehe }) {
+  const rest = (rand - stelle - delta) * Math.sign(delta);
+  return rest <= EIN_HALT_GENUEGT * hoehe ? rand : stelle + delta;
+}

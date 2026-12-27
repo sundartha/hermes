@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { zielNachDemLoslassen } from "../src/scripts/startseite/finger.js";
 import { neueGeste } from "../src/scripts/startseite/geste.js";
-import { haltMitElement, naechsterHalt, zoneAus } from "../src/scripts/startseite/zonen.js";
+import { haltMitElement, naechsterHalt, rolleBis, zoneAus } from "../src/scripts/startseite/zonen.js";
 
 const deltasFrom = (text) => text.split(" ").map(Number);
 
@@ -98,6 +98,16 @@ describe("Startseite: Wo die Seite hält", () => {
 
   const SECTION_START = 1000;
   const SECTION_END = 1600;
+  const ROLLS = [
+    { name: "mitten im Abschnitt geht es so weit wie gedreht", from: { stelle: 1000, delta: 120, rand: SECTION_END }, stop: 1120 },
+    { name: "bliebe unten nur ein kleiner Rest, geht es gleich bis ans Ende", from: { stelle: 1475, delta: 120, rand: SECTION_END }, stop: 1600 },
+    { name: "bliebe oben nur ein kleiner Rest, geht es gleich bis an den Anfang", from: { stelle: 1125, delta: -120, rand: SECTION_START }, stop: 1000 },
+    { name: "über das Ende hinaus geht es nie", from: { stelle: 1500, delta: 400, rand: SECTION_END }, stop: 1600 },
+  ];
+  for (const { name, from, stop } of ROLLS) {
+    test(`Im hohen Abschnitt: ${name}`, () => assert.equal(rolleBis({ ...from, hoehe: WINDOW_PX }), stop));
+  }
+
   const FOCUS = [
     { name: "steht der Knopf schon im Bild, bewegt sich nichts", button: { von: 1100, oben: 1200, unten: 1240 }, stop: 1100 },
     { name: "liegt er unter dem Fenster, rückt er in die Mitte", button: { von: 1000, oben: 1900, unten: 1940 }, stop: 1520 },
