@@ -399,11 +399,6 @@
       "count": 3
     }
   },
-  "test/gemeinsam/config-shape.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
     "no-param-reassign": {
       "count": 1
