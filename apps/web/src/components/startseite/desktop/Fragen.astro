@@ -1,0 +1,17 @@
+---
+// Fragen: links die Überschrift und die Adresse für alles andere, rechts die Liste.
+import Text from "../../geschichte/Text.astro";
+import FragenListe from "../FragenListe.astro";
+import "../../../styles/startseite/desktop/fragen.css";
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="fragen" id="fragen" data-anker="fragen">
+  <div class="wrap">
+    <div>
+      <Text tag="h2" schluessel="fragen.titel" />
+      <Text tag="p" class="fragen-mehr" schluessel="fragen.mehr" />
+    </div>
+    <FragenListe name="desktop-frage" />
+  </div>
+</section>

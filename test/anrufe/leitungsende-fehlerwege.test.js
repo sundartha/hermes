@@ -424,7 +424,7 @@ test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Ver
   await vermerke({ leitung: sid, weg: "texml", callId: EINGEHEND_TEXML.id, faelligInMs: MS_JE_MINUTE });
 
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "in-progress")).status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   await verstrichen(STILLE_MS);
   assert.equal(await vermerkeFuer(sid), 1, "in-progress ist kein Ende der Leitung, der Wunsch aufzulegen bleibt bestehen");
 
@@ -582,7 +582,7 @@ test("9011 Aufgelegt: beendet Hermes einen abgehobenen, nie verbundenen Anruf na
   assert.equal((await nachDemEnde(callId)).meldungen, 1, "der Kunde erfaehrt vom gescheiterten Anruf");
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const danach = await nachDemEnde(callId);
   assert.deepEqual([danach.meldungen, danach.abgerechnet], [1, true], "die spaete Zustellung meldet nicht noch einmal");
 });
@@ -594,7 +594,7 @@ const FUER_DEN_KUNDEN_SQL = `SELECT c.status, c.summary,
   FROM call c WHERE c.id = $1`;
 
 async function fuerDenKunden(callId) {
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const {
     rows: [zeile],
   } = await umgebung.srv.sql(FUER_DEN_KUNDEN_SQL, [callId]);

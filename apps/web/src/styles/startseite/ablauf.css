@@ -31,11 +31,10 @@
   transform: scaleX(-1);
 }
 
-/* Der Flügel an Hermes' Knöchel */
+/* Der Flügel schwebt frei hinter Hermes' Kopf */
 .ab-fluegel {
   height: auto;
-  transform-origin: 23.125% 88%;
-  transform: rotate(-22deg) scaleX(-1);
+  transform: rotate(-14deg) scaleX(-1);
 }
 
 /* Caesar steht rechts und blickt auf seinen Satz */
@@ -56,33 +55,23 @@
 }
 
 .ab-hoch .ab-fluegel {
-  left: 18.589%;
-  top: 88.18%;
-  width: 6.222%;
+  left: 18.47%;
+  top: 61%;
+  width: 7.5%;
 }
 
 .ab-c-kopf {
-  font: 600 15px var(--sans);
+  font: 600 18px var(--sans);
   fill: #1e1b17;
 }
 
 .ab-c-du {
-  font: 400 15px var(--sans);
+  font: 400 18px var(--sans);
   fill: #efe7d8;
 }
 
-.ab-c-hermes {
-  font: 400 22px var(--serif);
-  fill: #1e1b17;
-}
-
-.ab-c-mono {
-  font: 500 15px ui-monospace, SFMono-Regular, Menlo, monospace;
-  fill: #76592f;
-}
-
 .ab-c-ki {
-  font: 400 15px var(--sans);
+  font: 400 18px var(--sans);
   fill: #1e1b17;
 }
 
@@ -108,10 +97,6 @@
   font-style: italic;
 }
 
-.ab-zeilen.ab-z2 text {
-  font-size: 21px;
-}
-
 .ab-zeilen.ab-z3 text {
   font-size: 22px;
 }
@@ -131,19 +116,9 @@
   stroke-width: 2.4;
 }
 
-/* Ruhezustand (ohne Skript, mit „weniger Bewegung“ und nach dem Ablauf): Das Chatfenster ist ganz gewachsen. */
-.ab-fm {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  transform: scaleY(1.68);
-}
-
-.ab-fk {
-  transform: translateY(220px);
-}
-
-.ab-wartekreis {
-  display: none;
+/* Drei Punkte, solange der Assistent auf die Antwort wartet. */
+.ab-tippt {
+  opacity: 0;
 }
 
 /* Der Zettel ist nur unterwegs zu sehen. */
@@ -154,113 +129,82 @@
 }
 
 .ab-hin {
-  offset-path: path("M71 250C62 300 46 340 34 380C10 440 2 540 32 607");
+  offset-path: path("M58 300C44 380 30 420 22 470C12 530 6 570 32 607");
 }
 
 .ab-her {
-  offset-path: path("M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C2 540 10 440 34 380C46 340 62 300 71 250");
+  offset-path: path("M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C6 570 12 530 22 470C30 420 44 380 58 300");
 }
 
 /* .wartet und .da setzt scripts/startseite/einmal-sichtbar.js. Ein einziger Auftritt: Auftrag, der Zettel wandert zu
    Hermes, Anruf, Zusage, der Zettel kommt abgehakt zurück, die Zusammenfassung steht im Chat. */
-.wartet :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc, .ab-klingel) {
+.wartet :is(.ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc, .ab-klingel) {
   opacity: 0;
 }
 
-.wartet .ab-fm {
-  transform: scaleY(0.4);
-}
-
-.wartet .ab-fk {
-  transform: translateY(92px);
-}
-
-.wartet .ab-z2 {
-  transform: translateY(-128px);
-}
-
-.wartet .ab-wartekreis {
-  display: block;
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-}
-
-.da :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc) {
+.da :is(.ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc) {
   opacity: 1;
   transition: opacity 0.5s ease;
 }
 
-.da .ab-s2 {
+.da .ab-c1 {
   transition-delay: 0.9s;
 }
 
-.da .ab-c1 {
-  transition-delay: 1.3s;
-}
-
 .da .ab-zb {
-  transition-delay: 2.6s;
+  transition-delay: 2s;
   transition-duration: 0.2s;
 }
 
 .da .ab-c2 {
-  transition-delay: 3s;
+  transition-delay: 1.6s;
 }
 
 .da .ab-klingel {
   opacity: 1;
-  animation: ab-klingeln 0.22s linear 3.5s 6 alternate;
+  animation: ab-klingeln 0.22s linear 2s 6 alternate;
 }
 
 .da .ab-s5 {
-  transition-delay: 4.5s;
+  transition-delay: 2.9s;
 }
 
 .da .ab-zc {
-  transition-delay: 5.1s;
+  transition-delay: 3.3s;
 }
 
 .da .ab-s6 {
-  transition-delay: 8s;
+  transition-delay: 5.2s;
 }
 
 .da .ab-hin {
   animation:
-    ab-wandern 1.2s cubic-bezier(0.45, 0, 0.55, 1) 1.5s both,
-    ab-zeigen 1.2s linear 1.5s,
-    ab-wippen 1.2s ease-in-out 1.5s;
+    ab-wandern 1.2s cubic-bezier(0.45, 0, 0.55, 1) 0.9s both,
+    ab-zeigen 1.2s linear 0.9s,
+    ab-wippen 1.2s ease-in-out 0.9s;
 }
 
 .da .ab-her {
   animation:
-    ab-wandern 2.3s cubic-bezier(0.45, 0, 0.55, 1) 5.4s both,
-    ab-zeigen 2.3s linear 5.4s,
-    ab-wippen 2.3s ease-in-out 5.4s;
+    ab-wandern 1.8s cubic-bezier(0.45, 0, 0.55, 1) 3.4s both,
+    ab-zeigen 1.8s linear 3.4s,
+    ab-wippen 1.8s ease-in-out 3.4s;
 }
 
-.da .ab-wartekreis {
-  animation:
-    ab-dreh 1.6s linear 5,
-    ab-weg 0s 7.7s forwards;
+.da .ab-tippt {
+  animation: ab-zeigen 4.6s linear 0.6s;
 }
 
-/* Das Chatfenster wächst in zwei Stufen mit seinem Inhalt: beim Aufruf von Hermes und mit der Zusammenfassung. */
-.da .ab-fm {
-  animation:
-    ab-fm-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-fm-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+.da .ab-tippt circle {
+  animation: ab-tippen 1.15s ease-in-out 0.6s 4;
 }
 
-.da .ab-fk {
-  animation:
-    ab-fk-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-fk-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+.da .ab-tippt circle:nth-child(2) {
+  animation-delay: 0.76s;
 }
 
-.da .ab-z2 {
-  animation:
-    ab-z2-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-z2-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+.da .ab-tippt circle:nth-child(3) {
+  animation-delay: 0.92s;
 }
 
 @keyframes ab-wandern {
@@ -309,74 +253,13 @@
   }
 }
 
-@keyframes ab-dreh {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes ab-weg {
-  to {
-    visibility: hidden;
-  }
-}
-
-@keyframes ab-fm-aufruf {
-  from {
-    transform: scaleY(0.4);
+@keyframes ab-tippen {
+  30% {
+    transform: translateY(-5px);
   }
 
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes ab-fm-fazit {
-  from {
-    transform: scaleY(1);
-  }
-
-  to {
-    transform: scaleY(1.68);
-  }
-}
-
-@keyframes ab-fk-aufruf {
-  from {
-    transform: translateY(92px);
-  }
-
-  to {
-    transform: translateY(152px);
-  }
-}
-
-@keyframes ab-fk-fazit {
-  from {
-    transform: translateY(152px);
-  }
-
-  to {
-    transform: translateY(220px);
-  }
-}
-
-@keyframes ab-z2-aufruf {
-  from {
-    transform: translateY(-128px);
-  }
-
-  to {
-    transform: translateY(-68px);
-  }
-}
-
-@keyframes ab-z2-fazit {
-  from {
-    transform: translateY(-68px);
-  }
-
-  to {
+  60%,
+  100% {
     transform: none;
   }
 }

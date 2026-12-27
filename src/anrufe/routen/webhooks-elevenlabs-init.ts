@@ -29,6 +29,7 @@ import { msSeitAnnahme } from "../inbound-rueckfall.ts";
 import {
   RATE_WINDOW_MS,
   respondTooManyRequests,
+  imHintergrund,
   safeEqual,
   pruefeKoerper,
   HTTP_FORBIDDEN,
@@ -340,6 +341,10 @@ async function bindungDauerhaft({ dauerhaft, fristMs }: { dauerhaft: unknown; fr
       abbrechen(new Error(`Frist von ${String(fristMs)} ms abgelaufen`));
     }, fristMs).unref();
   });
+  imHintergrund(
+    () => dauerhaft,
+    () => undefined,
+  );
   try {
     return (await Promise.race([dauerhaft, abgelaufen])) !== false;
   } catch {
@@ -451,7 +456,7 @@ export function makeElevenLabsInitWebhookRoutes({
   const deps = { store, config, bridges, now, speicherFristMs, outboundInitInhalt, vorspannText };
 
   router.post(ELEVENLABS_INIT_PATH, (req: Request, res: Response, next: NextFunction): void => {
-    antworteInitSicher({ req, res, deps }).catch(next);
+    imHintergrund(() => antworteInitSicher({ req, res, deps }), next);
   });
 
   return router;

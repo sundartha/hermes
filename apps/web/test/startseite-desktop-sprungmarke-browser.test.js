@@ -60,7 +60,8 @@ const headingSeen = (key) => `(() => {
 const PLANS_HEADING_SEEN = headingSeen("tarif.titel");
 const PLANS = Object.freeze({ name: "der Tarife", seen: PLANS_HEADING_SEEN });
 const GET_STARTED = Object.freeze({ name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") });
-const SECTIONS = Object.freeze({ "#preise": PLANS, "#loslegen": GET_STARTED });
+const QUESTIONS = Object.freeze({ name: "der Fragen", seen: headingSeen("fragen.titel") });
+const SECTIONS = Object.freeze({ "#preise": PLANS, "#loslegen": GET_STARTED, "#fragen": QUESTIONS });
 const SECTIONS_OF_FORMER_HOME = Object.freeze({
   "#pricing": PLANS,
   "#so-funktionierts": GET_STARTED,
@@ -207,7 +208,7 @@ function anchorOwnerTests(inTab) {
   }
 }
 
-describe("Ein Link auf die Tarife der Startseite landet am Desktop dort", { skip: SKIP }, () => {
+describe("Ein Link auf einen Abschnitt der Startseite landet am Desktop dort", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

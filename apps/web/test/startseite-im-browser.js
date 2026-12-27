@@ -253,29 +253,17 @@ export function watchTurning() {
 
 export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
 
-export function wingOnAnkle() {
-  const FOOT_STARTS_AT = 0.8;
+export function wingFloatsBesideHermes() {
+  const LOWEST_AT = 0.7;
   const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const fixedWings = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.naturalWidth > 0);
-  const wings = [...fixedWings.map((picture) => picture.getBoundingClientRect()), flyingWing()].filter(Boolean);
-  return wings.some((wing) => {
-    const middle = wing.left + wing.width / HALF;
-    const besideFoot = middle > hermes.left && middle < hermes.right;
-    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
-    return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
-  });
-}
-
-export function wingBesideHermes() {
-  const FOOT_STARTS_AT = 0.8;
-  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const fixedWings = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.naturalWidth > 0 && picture.checkVisibility({ visibilityProperty: true }));
-  const wings = [...fixedWings.map((picture) => picture.getBoundingClientRect()), flyingWing()].filter(Boolean);
-  return wings.some((wing) => {
-    const touchesNeitherHermesNorEdge = wing.left >= hermes.right && wing.right <= innerWidth;
-    const isClose = wing.left - hermes.right < hermes.width / HALF;
-    const standsOnGround = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
-    return touchesNeitherHermesNorEdge && isClose && standsOnGround;
+  const isShownPicture = (picture) => picture.naturalWidth > 0 && picture.checkVisibility({ visibilityProperty: true });
+  const fixedWings = inScope('img[src*="reel-fluegel"]').filter(isShownPicture).map((picture) => picture.getBoundingClientRect());
+  const touches = (wing, box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
+  const words = inScope("text").map((text) => text.getBoundingClientRect());
+  return [...fixedWings, flyingWing()].filter(Boolean).some((wing) => {
+    const isFree = wing.left >= 0 && wing.right <= innerWidth && ![hermes, ...words].some((box) => touches(wing, box));
+    const isClose = wing.left - hermes.right < hermes.width / HALF && hermes.left - wing.right < hermes.width && hermes.top - wing.bottom < hermes.height / HALF;
+    return isFree && isClose && wing.bottom < hermes.top + hermes.height * LOWEST_AT;
   });
 }
 

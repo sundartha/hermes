@@ -32,7 +32,7 @@ const BIG_WING = "reel-fluegel";
 
 const BRAND = Object.freeze({ en: "Hermes by Sundartha", de: "Hermes von Sundartha" });
 const CANCEL = Object.freeze({ en: CANCEL_BUTTON_LABEL_EN, de: CANCEL_BUTTON_LABEL });
-const FOOTER_LINKS = ["preise", "einrichten", "impressum", "datenschutz", "agb", "kontakt"];
+const FOOTER_LINKS = ["preise", "fragen", "impressum", "datenschutz", "agb", "kontakt"];
 
 function footerLinks(lang) {
   return FOOTER_LINKS.map((name) => STRINGS[lang][`fuss.${name}`]);
@@ -250,7 +250,7 @@ function untouchedTests(inTab) {
       assertAt(footer.brandLeft, SUBPAGE_EDGE_PX, "Der linke Rand der Marke im Fuß");
       assert.equal(footer.wings, 0, "Im Fuß steht ein Flügel");
       assert.deepEqual(footer.rows, [
-        ["Pricing", "Setup", "Contact", "Imprint", "Privacy", "Terms"],
+        ["Pricing", "Questions", "Contact", "Imprint", "Privacy", "Terms"],
         [CANCEL.en, WIDERRUF_LABEL.en],
         [BRAND.en, "Cookie settings", "DE", "EN"],
       ]);

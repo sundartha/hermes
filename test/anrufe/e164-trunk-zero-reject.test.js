@@ -40,19 +40,19 @@ test("hasTrunkZeroAfterCountryCode (Praedikat)", async (t) => {
   });
 });
 
-test("FMT-20 (Mechanismus, gruen) - E164 akzeptiert NANP-Nummern (+1 + 10 Ziffern)", () => {
+test("US-Nummern mit +1 und zehn Ziffern sind gültig", () => {
   for (const n of ["+12025550123", "+14155550123", "+18005550123"]) {
     assert.equal(E164.test(n), true, `${n} ist gueltiges E.164`);
   }
 });
 
-test("FMT-21 (Mechanismus, gruen) - TRUNK_ZERO_COUNTRY_CODES betrifft +1 nicht (kein False-Positive fuer US)", () => {
+test("Eine 0 nach +1 gilt nicht als überzählige Null, nach +49 schon", () => {
   assert.equal(hasTrunkZeroAfterCountryCode("+10202555123"), false, "0 nach +1 ist kein Trunk-Praefix");
   assert.equal(hasTrunkZeroAfterCountryCode("+12025550123"), false);
   assert.equal(hasTrunkZeroAfterCountryCode("+490202555123"), true, "Kontrast: dieselbe Form mit +49 ist ein Verstoss");
 });
 
-test("OUT-16 (Mechanismus, gruen) - der Pre-Check isTrunkZeroFormatError ist fuer NANP-Nummern nie einschlaegig", () => {
+test("Eine US-Nummer wird nie wegen einer überzähligen Null abgelehnt", () => {
   for (const n of ["+10202555123", "+12025550123", "+19005550123"]) {
     assert.equal(isTrunkZeroFormatError(n), false, `${n} darf den Pre-Check nie ausloesen`);
   }

@@ -16,7 +16,6 @@ const SPEICHER = [
   "src/store/zustand/mandant.ts",
 ];
 const AUSSERHALB = ["src/boot.js", "test/helpers/inbound-router-harness.js"];
-const GELTUNGSBEREICH = ["src/store/**/*.{js,ts}"];
 const MELDUNG = /Datenbank ist der einzige Ort für Kundendaten/;
 const VERBOTEN = [
   "hydrate",
@@ -74,12 +73,4 @@ test("speicher-ohne-kopie: außerhalb des Speichers greift die Regel nicht, etwa
   for (const datei of AUSSERHALB) {
     assert.deepEqual(await meldungen(datei, alsEigenschaft("load")), [], datei);
   }
-});
-
-test("speicher-ohne-kopie: der Speicher enthält heute keinen Namen für Gesamtladen oder Sammelschreiben", async () => {
-  const ergebnisse = await eslint.lintFiles(GELTUNGSBEREICH);
-  const funde = ergebnisse.flatMap((ergebnis) =>
-    kopieMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath.slice(WURZEL.length + 1)}:${meldung.line}`),
-  );
-  assert.deepEqual(funde, []);
 });

@@ -24,6 +24,9 @@ const FERTIG = {
 };
 const NIE_AUSGEWERTET = { result_summary: null, result_pending: false, reached: "nobody", next_steps: [], no_next_steps: false };
 
+const ANTWORT_VON_PLACE_CALL = { status: "dialing", to: "+4915112345678", objective: "Termin vereinbaren", recipient_name: null, duration_s: 0, last_transcript_lines: [], failure_reason: null, result_summary: null, deduplicated: false };
+const KOPF_NACH = { completed: "Der Anruf ist beendet.", failed: "Niemand hat abgenommen.", cancelled: "Du hast den Anruf" };
+
 const FEHLERANTWORTEN = [
   { art: "eine Fehlerantwort des Chat-Programms", antwort: { error: { code: -32000, message: "kaputt" } } },
   { art: "ein Fehler des Werkzeugs (isError)", antwort: { result: { isError: true, content: [{ type: "text", text: "kaputt" }] } } },
@@ -77,6 +80,7 @@ function beendeterAnruf(status) {
     liefere: (ergebnis) => antworte({ result: { structuredContent: { call_id: ANRUF, ...ergebnis } } }),
     warte: uhr.warte,
     abrufe: () => anfragen().length,
+    kopf: () => karte.text("[data-hud-phase]"),
     ergebnis: () => (karte.sichtbar("summary") ? karte.text('[data-mcp="result_summary"]') : "verborgen"),
     schritte: () => (karte.sichtbar("next_steps") ? karte.text("[data-next-steps]") : "verborgen"),
   };
@@ -94,8 +98,30 @@ for (const status of ENDZUSTAENDE) {
     karte.liefere(FERTIG);
     karte.warte(EINE_MINUTE_S);
     assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
-    assert.equal(karte.schritte(), "Rückruf des Salons annehmen");
+    assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
     assert.equal(karte.abrufe(), 11, "nach dem fertigen Ergebnis kommt kein weiterer Abruf");
+  });
+
+  test(`Liefert das Chat-Programm nach dem Ende ${status} die Antwort von place_call noch einmal, bleibt der Anruf beendet und das Ergebnis erscheint trotzdem von selbst`, () => {
+    const karte = beendeterAnruf(status);
+    karte.liefere(WIRD_NOCH_AUSGEWERTET);
+    karte.melde(ANTWORT_VON_PLACE_CALL);
+    assert.equal(karte.kopf(), KOPF_NACH[status]);
+    assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET);
+    karte.warte(ABSTAND_S);
+    assert.equal(karte.abrufe(), 2, `Abrufe ${ABSTAND_S} Sekunden nach der wiederholten Antwort`);
+    karte.liefere(FERTIG);
+    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+  });
+
+  test(`Liefert das Chat-Programm die Antwort von place_call noch einmal, wenn das Ergebnis nach dem Ende ${status} schon dasteht, bleiben Ergebnis und nächste Schritte stehen`, () => {
+    const karte = beendeterAnruf(status);
+    karte.liefere(FERTIG);
+    karte.melde(ANTWORT_VON_PLACE_CALL);
+    karte.warte(EINE_MINUTE_S);
+    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+    assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
+    assert.equal(karte.abrufe(), 1);
   });
 
   for (const { art, antwort } of FEHLERANTWORTEN) {

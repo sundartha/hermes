@@ -1,17 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { activeLlmErrors, createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
 import { providerTurnMessage, toolResultsMessage } from "../../src/elevenlabs/llm/messages.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "../../src/elevenlabs/llm/tool-choice.ts";
+import { makeConfigOverrides } from "../helpers.js";
+import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { OPENAI_KOMPATIBEL } from "./openai-anbieter.js";
 
 const MODEL = "deepseek-v4-pro";
 const ANSWERED_MODEL = "deepseek-v4-pro-0807";
-const API_KEY = "sk-b5-geheim-nie-in-einer-meldung";
+const API_KEY = LLM_SCHLUESSEL_BEISPIEL;
 
-config.llm.llmProvider = LLM_PROVIDER.DEEPSEEK;
-config.llm.deepseekApiKey = API_KEY;
+Object.assign(config.llm, OPENAI_KOMPATIBEL);
+const { withConfig } = makeConfigOverrides(config);
 
 const TAKE_MESSAGE_TOOL = {
   name: "take_message",
@@ -61,16 +63,9 @@ const rawToolCall = (id, name, args) => ({
   function: { name, arguments: args },
 });
 
-const usageOf = (hit, miss, completion, prompt = hit + miss) => ({
-  prompt_tokens: prompt,
-  prompt_cache_hit_tokens: hit,
-  prompt_cache_miss_tokens: miss,
-  completion_tokens: completion,
-});
-
 const completeWith = (response, request) => providerReturning(response).provider.complete(request);
 
-test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools uebersetzt, thinking:disabled ist da", async () => {
+test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools uebersetzt", async () => {
   const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
   await provider.complete({
     model: MODEL,
@@ -95,13 +90,46 @@ test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools ueberset
       },
     },
   ]);
-  assert.deepEqual(
-    body.thinking,
-    { type: "disabled" },
-    "ohne dieses Feld scheitert JEDE erzwungene Werkzeugwahl mit HTTP 400 (Spike 2/2)",
-  );
   assert.equal("maxTokens" in body, false);
 });
+
+const ANFRAGE_MIT_WERKZEUG = {
+  model: MODEL,
+  maxTokens: 128,
+  messages: [{ role: "user", content: "Hallo" }],
+  tools: [TAKE_MESSAGE_TOOL],
+  toolChoice: forcedTool("take_message"),
+};
+
+const KOERPER_OHNE_ZUSATZFELDER = {
+  model: MODEL,
+  max_tokens: 128,
+  messages: [{ role: "user", content: "Hallo" }],
+  tools: [{ type: "function", function: TAKE_MESSAGE_TOOL }],
+  tool_choice: { type: "function", function: { name: "take_message" } },
+};
+
+for (const [fall, zusatzfelder, erwartet] of [
+  ["Ohne LLM_EXTRA_BODY enthält die Anfrage nur Felder, die jeder Anbieter kennt", {}, KOERPER_OHNE_ZUSATZFELDER],
+  [
+    "Ein Feld aus LLM_EXTRA_BODY steht zusätzlich in der Anfrage",
+    { thinking: { type: "disabled" } },
+    { ...KOERPER_OHNE_ZUSATZFELDER, thinking: { type: "disabled" } },
+  ],
+  [
+    "LLM_EXTRA_BODY überschreibt kein Feld, das Hermes selbst setzt",
+    { model: "anderes", messages: [], top_p: 0.5 },
+    { ...KOERPER_OHNE_ZUSATZFELDER, top_p: 0.5 },
+  ],
+]) {
+  test(fall, async () => {
+    await withConfig("llmExtraBody", zusatzfelder, async () => {
+      const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
+      await provider.complete(ANFRAGE_MIT_WERKZEUG);
+      assert.deepEqual(sentBody(seen), erwartet);
+    });
+  });
+}
 
 test("B5-2: cachePrefix erreicht den Draht NICHT; unbekannte Schluessel gehen unveraendert durch", async () => {
   const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
@@ -133,7 +161,7 @@ test("B5-3: toolChoice dreiwertig - auto/required/benannt; unbekannter Wert wirf
   const { provider } = providerReturning(jsonResponse(chatResponse()));
   await assert.rejects(
     () => provider.complete({ model: MODEL, system: "S", messages: [], toolChoice: "irgendwas" }),
-    /DeepSeek-Adapter: unbekannte Werkzeugwahl/,
+    /OpenAI-kompatibler Anbieter: unbekannte Werkzeugwahl/,
   );
 });
 
@@ -172,7 +200,7 @@ test("B5-14: Werkzeug OHNE parameters (fremdes Serverwerkzeug) wird benannt abge
         tools: [TAKE_MESSAGE_TOOL, FOREIGN_SERVER_TOOL],
       }),
     (err) =>
-      /DeepSeek-Adapter: Werkzeug 'web_search' ohne parameters/.test(err.message) &&
+      /OpenAI-kompatibler Anbieter: Werkzeug 'web_search' ohne parameters/.test(err.message) &&
       !/take_message/.test(err.message),
   );
 });
@@ -198,6 +226,19 @@ test("B5-5: tool_calls - arguments-JSON-String wird Objekt, leerer String wird d
   assert.equal(turn.text, "Gerne.");
   assert.equal(turn.stopReason, "tool_calls");
 });
+
+for (const [form, argumente] of [
+  ["JSON-Text", '{"texte":{}}'],
+  ["Objekt", { texte: {} }],
+]) {
+  test(`Werkzeug-Argumente kommen an, wenn der Anbieter sie als ${form} schickt`, async () => {
+    const turn = await completeWith(
+      jsonResponse(chatResponse({ toolCalls: [rawToolCall("c1", "uebersetzung", argumente)], finishReason: "tool_calls" })),
+      { model: MODEL, system: "S", messages: [] },
+    );
+    assert.deepEqual(turn.toolCalls, [{ id: "c1", name: "uebersetzung", input: { texte: {} } }]);
+  });
+}
 
 test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldung nennt das Werkzeug, NIE die Argumente", async () => {
   const secretArguments = '{"msg":"Frau Berger, Kontonummer 12345"';
@@ -229,7 +270,7 @@ test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldun
 });
 
 test("B5-7: W2-Rand - arguments parsen zu einem Nicht-Objekt -> derselbe fail-closed-Pfad", async () => {
-  for (const raw of ['"5"', "[1]", "null", "5", "true"]) {
+  for (const raw of ['"5"', "[1]", "null", "5", "true", [1], 5]) {
     await assert.rejects(
       () =>
         completeWith(
@@ -239,57 +280,110 @@ test("B5-7: W2-Rand - arguments parsen zu einem Nicht-Objekt -> derselbe fail-cl
           { model: MODEL, system: "S", messages: [] },
         ),
       /sind kein JSON-Objekt/,
-      `arguments=${raw} darf keinen LlmToolCall erzeugen`,
+      `arguments=${JSON.stringify(raw)} darf keinen LlmToolCall erzeugen`,
     );
   }
 });
 
-test("B5-8: Verbrauch - miss/hit/completion auf die vier Sorten, Schreib-Sorte 0, billingModelId = ANGEFORDERTE ID", async () => {
-  const turn = await completeWith(
-    jsonResponse(chatResponse({ usage: usageOf(960, 40, 17) })),
-    { model: MODEL, system: "S", messages: [] },
-  );
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 40,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 960,
-    outputTokens: 17,
-    estimated: false,
-    billingModelId: MODEL,
+for (const { gemeldet, usage, vollerPreis, zwischenspeicher, ausgabe, geschaetzt } of [
+  {
+    gemeldet: "nur Eingabe 1000 und Ausgabe 17",
+    usage: { prompt_tokens: 1000, completion_tokens: 17 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Ausgabe 0",
+    usage: { prompt_tokens: 1000, completion_tokens: 0 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: false,
+  },
+  {
+    gemeldet: "960 von 1000 aus dem Zwischenspeicher",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 960 } },
+    vollerPreis: 40, zwischenspeicher: 960, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "die ganze Eingabe aus dem Zwischenspeicher",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 1000 } },
+    vollerPreis: 0, zwischenspeicher: 1000, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Zwischenspeicher 0",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 0 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Zwischenspeicher null",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: null } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Einzelheiten zur Eingabe null",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: null },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "mehr Zwischenspeicher als Eingabe",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 1200 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Zwischenspeicher -1",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: -1 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Zwischenspeicher als Text",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: "960" } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "keine Ausgabe",
+    usage: { prompt_tokens: 1000 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "Ausgabe -1",
+    usage: { prompt_tokens: 1000, completion_tokens: -1 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "Ausgabe als Text",
+    usage: { prompt_tokens: 1000, completion_tokens: "17" },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "keine Eingabe",
+    usage: { completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Eingabe -1",
+    usage: { prompt_tokens: -1, completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Eingabe als Text",
+    usage: { prompt_tokens: "1000", completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "gar keinen Verbrauch",
+    usage: undefined,
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+]) {
+  test(`Meldet der Anbieter ${gemeldet}, gilt der Verbrauch des angefragten Modells als ${geschaetzt ? "geschätzt" : "gemessen"}`, async () => {
+    const turn = await completeWith(jsonResponse(chatResponse({ usage })), { model: MODEL, system: "S", messages: [] });
+    assert.deepEqual(turn.usage, {
+      inputUncachedTokens: vollerPreis,
+      inputCacheWriteTokens: 0,
+      inputCacheReadTokens: zwischenspeicher,
+      outputTokens: ausgabe,
+      estimated: geschaetzt,
+      billingModelId: MODEL,
+    });
   });
-  assert.notEqual(turn.usage.billingModelId, ANSWERED_MODEL);
-});
-
-test("B5-9: verletzte Vollstaendigkeits-Invariante (prompt_tokens != hit+miss) -> estimated:true, alles auf der ungecachten Sorte", async () => {
-  const turn = await completeWith(
-    jsonResponse(chatResponse({ usage: usageOf(960, 40, 17, 1200) })),
-    { model: MODEL, system: "S", messages: [] },
-  );
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 1200,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 17,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-});
-
-test("B5-10: usage fehlt ganz -> Nullen plus estimated:true (0 heisst nie 'unbekannt')", async () => {
-  const turn = await completeWith(jsonResponse(chatResponse()), {
-    model: MODEL,
-    system: "S",
-    messages: [],
-  });
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 0,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 0,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-});
+}
 
 test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])
@@ -319,3 +413,15 @@ test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in
   );
   assert.equal(seen[0].init.headers.authorization, `Bearer ${API_KEY}`);
 });
+
+for (const [fall, meldung, erwartet] of [
+  ["am Ende der Meldung", `Incorrect API key provided: ${API_KEY}`, "Incorrect API key provided: ***"],
+  ["über der Kürzungsgrenze von 200 Zeichen", `${"x".repeat(190)}${API_KEY}`, `${"x".repeat(190)}***`],
+]) {
+  test(`Wiederholt der Anbieter den Schlüssel ${fall}, steht in unserer Fehlermeldung nur ***`, async () => {
+    const { provider } = providerReturning(jsonResponse({ error: { message: meldung } }, 401));
+    await assert.rejects(() => provider.complete({ model: MODEL, system: "S", messages: [] }), {
+      message: `OpenAI-kompatibler Anbieter: HTTP 401 - ${erwartet}`,
+    });
+  });
+}

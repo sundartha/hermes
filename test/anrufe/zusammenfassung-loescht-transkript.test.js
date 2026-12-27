@@ -99,7 +99,7 @@ async function beende(srv, name) {
     body: new URLSearchParams({ CallStatus: "completed" }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await srv.abschlussAbwarten();
+  await srv.hintergrund.abwarten();
 }
 
 const abschlussVon = async (srv, name) => (await srv.sql(ABSCHLUSS_SQL, [callId(name)])).rows[0];

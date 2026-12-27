@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { anfrage } from "../utils/eingang.ts";
+import { anfrage, imHintergrund } from "../utils/eingang.ts";
 import { vorfallKoerper } from "./vorfall-koerper.ts";
 import { BOOTSTRAP_TENANT_ID, PLATFORM_NUMBER_PURPOSE } from "../begriffe/eingang.ts";
 import { openPlatformBindingByPurpose } from "../store/eingang.js";
@@ -130,13 +130,11 @@ export function sendBootstrapAlertSms({
 }): void {
   const meldezeile = prefix + detail;
   const schluessel = einmalSchluessel(logTag, meldezeile, jetzt);
-  sendeVorfall({
-    adresse: alarmAdresse(config),
-    anlass: logTag,
-    schluessel,
-    status: "alert",
-    meldezeile,
-  }).catch((err: unknown) => {
-    logNichtZugestellt(logTag, schluessel, fehlerName(err));
-  });
+  const adresse = alarmAdresse(config);
+  imHintergrund(
+    () => sendeVorfall({ adresse, anlass: logTag, schluessel, status: "alert", meldezeile }),
+    (err) => {
+      logNichtZugestellt(logTag, schluessel, fehlerName(err));
+    },
+  );
 }

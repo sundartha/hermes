@@ -2,7 +2,6 @@ document.querySelector('[data-fassung="desktop"]')?.setAttribute("data-geladen",
 import { lassAbspielen } from "../geschichte/desktop.js";
 import { lassKlingeln } from "./klingeln.js";
 import { einmalSichtbar } from "./einmal-sichtbar.js";
-import { kopierknopf } from "./kopierknopf.js";
 import { lassAnhalten } from "./haltepunkte.js";
 import { lassAmDesktopFliegen } from "./fluegel/desktop.js";
 import { lassAbheben } from "./abheben.js";
@@ -13,7 +12,6 @@ import { gibTiefe } from "./tiefe.js";
 const fassung = document.querySelector('[data-fassung="desktop"]');
 const start = fassung.querySelector(".start");
 lassKlingeln(fassung);
-kopierknopf({ knopf: fassung.querySelector(".ein-kopie"), quelle: fassung.querySelector(".ein-adresse code") });
 fassung.querySelectorAll("[data-einmal]").forEach(einmalSichtbar);
 fassung.querySelectorAll("[data-auswahl]").forEach(lassAuswaehlen);
 lassAbheben(start);
