@@ -24,7 +24,15 @@ Diese Regeln schützen Angerufene, Kunden und Geld. Eine Änderung an ihnen ents
 
 ## Tests
 
-Ein Test wird rot, wenn sich für einen Kunden oder Angerufenen etwas falsch verhält, und bleibt grün, wenn nur Code umgebaut oder Text umformuliert wird. Deshalb testen wir über den echten Eingang (MCP-Werkzeug, HTTP-Route, Anbieter-Webhook) oder reine Fachlogik als Tabelle von Eingabe und Ergebnis. Erfundene Schlüssel kommen aus `test/gemeinsam/erfundene-geheimnisse.js`.
+1. **Gewolltes Verhalten.** Der Name sagt als Satz, was ein Kunde, ein Betreiber oder ein anderes System erlebt. Die erwarteten Werte kommen aus der Anforderung, nie aus der Ausgabe des Codes.
+2. **So klein wie möglich, und nur einmal.** Entscheidet der Code etwas (Betrag, Grenze, Text, Zustand), ist der Test eine Tabelle aus Eingabe und Ergebnis an der Funktion. Datenbank, Server oder Browser laufen nur mit, wenn das Verhalten erst dort entsteht, und dann einmal je Weg.
+3. **Ergebnis statt Weg.** Geprüft wird, was herauskommt, nicht wie: keine Abfragetexte, keine inneren Aufrufe, kein innerer Speicher, keine Protokollzeilen. Nach einem reinen Umbau bleibt der Test unverändert grün.
+4. **Eigenes echt, Fremdes nachgebaut.** Eigener Code und Datenbank laufen echt. Nur fremde Dienste wie Telnyx, ElevenLabs und Stripe werden ersetzt, durch einen gemeinsamen Nachbau, der echten Antworten entspricht.
+5. **Immer dasselbe Ergebnis.** Zeit vergeht nur über die Testuhr. Gewartet wird auf genau das Ereignis, das der Test prüft. Kein Test hängt von einem anderen ab.
+6. **Er wird rot, wenn es kaputt ist.** Das hat jemand gesehen, vor dem Bau oder mit einem absichtlich eingebauten Fehler. Auch die Fehlerwege haben Tests: Ausfall, Zeitüberschreitung, doppelte Zustellung.
+7. **Auf einen Blick verständlich.** Ein Verhalten je Test, Werte ausgeschrieben, keine Verzweigung. Die Meldung nennt erwarteten und tatsächlichen Wert, nicht nur eine abgelaufene Zeitgrenze.
+
+Erfundene Schlüssel kommen aus `test/gemeinsam/erfundene-geheimnisse.js`.
 
 ## Fallen
 
