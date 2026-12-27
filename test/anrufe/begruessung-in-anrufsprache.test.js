@@ -138,10 +138,11 @@ describe("Ausgehende Begruessung auf Portugiesisch (language: pt)", () => {
   it("an die eigene Nummer des Besitzers: portugiesischer Gruss an den Besitzer und Grund; nimmt jemand anderes ab, kennt der Agent den vollen Satz auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async () => {
     await mitServer({ env: BESITZER_ENV, seed: seedState({ tenants: [mandant({ privateNumber: EIGENE_NUMMER })] }) }, async ({ srv }) => {
       const inhalt = await anrufInhalt(srv, { to: EIGENE_NUMMER, language: "pt", grund: GRUND_PT });
-      const { eroeffnung_gesagt: gesagt, callee_relation: beziehung } = inhalt.dynamic_variables;
+      const { eroeffnung_gesagt: gesagt, callee_relation: beziehung, situation } = inhalt.dynamic_variables;
       assert.equal(gesagt, `${PORTUGIESISCH.besitzer} ${GRUND_PT}`);
       ohneEnglisch(gesagt, "eroeffnung_gesagt");
       assert.ok(beziehung.includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `callee_relation traegt den vollen Satz auf Portugiesisch: ${beziehung}`);
+      assert.ok(String(situation).includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `situation traegt den vollen Satz auf Portugiesisch: ${situation}`);
       vorspannGenutzt(inhalt);
     });
   });
