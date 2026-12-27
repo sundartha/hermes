@@ -653,10 +653,6 @@ export function countOutboundCallsSince(
   ).length;
 }
 
-export function activeCallsFor(state, tenantId) {
-  return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
-}
-
 const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;
 
 export function actionItemKey(text) {
