@@ -34,6 +34,18 @@ const TEILWEISE_ZEILE = "- `src/anrufe/frist.ts:16`: `true` → `false` (nicht z
 const FRIST_ZEILE = "- `src/anrufe/frist.ts:20`: `a > b` → `a >= b` (nicht zu Ende geprüft, 40 von 872 Tests, Frist abgelaufen)";
 const ZWEITER_UEBERLEBT_ZEILE = "- `src/billing/decke.ts:40`: `a + b` → `a - b` (überlebt)";
 
+const AUFTRAG_VERHALTEN = `Diese Fehler hat das Werkzeug absichtlich eingebaut, und kein gelaufener Test wurde rot. Das ist ein Hinweis auf eine mögliche Lücke. Gesucht ist das Verhalten, das ungeschützt ist, nicht ein Test je Zeile.
+
+Beantworte für jede Stelle der Reihe nach:
+
+1. Trage den Fehler von Hand ein und lass den Test laufen, der dieses Verhalten prüfen soll. Wird er rot, ist die Stelle abgedeckt.
+2. Bemerkt ein Kunde, ein Angerufener, der Betreiber oder ein anderes System den Unterschied, in einem Zustand, den es im Betrieb gibt? Wenn nein: Entferne überflüssigen Code, oder begründe am Code in einem Satz, warum der Fehler harmlos ist.
+3. Ist klar, welches Verhalten richtig ist? Wenn nein: Frag nach, statt den heutigen Stand festzuschreiben.
+4. Sonst schütze das gewollte Verhalten mit einem Test nach den Testregeln in CLAUDE.md. Schärfe lieber einen vorhandenen. Mit dem Fehler ist er rot, ohne ihn grün.
+
+Halte das Ergebnis je Stelle fest und schließe das Issue.`;
+const AUFTRAG_AUSFALL = "Auftrag: Finde im Lauf, warum hier kein Ergebnis vorliegt, beseitige die Ursache und schließe das Issue.";
+
 const LOG_OHNE_DATENZEILEN = [
   "### Mutation 1/2 auf den geänderten Zeilen unter src/",
   "",
@@ -217,6 +229,11 @@ function mutantenzeilen(body) {
   return body.split("\n").filter((zeile) => zeile.includes("`src/"));
 }
 
+function pruefeAuftrag(body, erwartet, andererAuftrag) {
+  assert.ok(body.includes(erwartet), `Im Issue fehlt der Auftrag:\n${erwartet}\n\nDas Issue lautet:\n${body}`);
+  assert.ok(!body.includes(andererAuftrag), `Dieser Auftrag passt nicht zu den Befunden:\n${andererAuftrag}`);
+}
+
 async function einzigesIssueNachPush(teile) {
   const w = welt();
   w.gemergterPr({ nummer: 101, kopf: "a1" });
@@ -266,9 +283,7 @@ test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und d
   assert.deepEqual(mutantenzeilen(issue.body), [UEBERLEBT_ZEILE, FRIST_ZEILE]);
   pruefeMutantenzeile(issue.body, "- Mutation 2/2: 1 Fehler ohne Ergebnis");
   assert.equal(zeileMit(issue.body, "kein Ergebnis"), undefined, "Teile mit Ergebnis gelten nicht als ausgefallen");
-  assert.match(issue.body, /Test/, "Auftrag: je Überlebendem einen Test schreiben, der ihn tötet");
-  assert.match(issue.body, /harmlos/, "Auftrag: oder feststellen, dass er harmlos ist");
-  assert.match(issue.body, /schließ/, "Auftrag: danach das Issue schließen");
+  pruefeAuftrag(issue.body, AUFTRAG_VERHALTEN, AUFTRAG_AUSFALL);
 });
 
 test("Weder Token noch fremder Text aus dem Log kommen ins Issue oder in einen Aufruf", async () => {
@@ -465,6 +480,63 @@ test("Bleiben Fehler ohne Ergebnis, weil der Prüflauf abstürzte, meldet das Is
   pruefeMutantenzeile(issue.body, "- Mutation 1/2: 2 Fehler ohne Ergebnis");
   assert.deepEqual(mutantenzeilen(issue.body), []);
 });
+
+test("Drei Fehler an derselben Stelle, auch aus verschiedenen Teilen des Laufs, stehen im Issue in einer Zeile mit je ursprünglichem Code, geändertem Code und Ergebnis", async () => {
+  const issue = await einzigesIssueNachPush([
+    { mutanten: [
+      { schluessel: "src/anrufe/frist.ts:12/3", mutation: "LogicalOperator: a && b", original: "a || b", ersatz: "a && b", ergebnis: "überlebt", unbemerkt: true },
+      { schluessel: "src/anrufe/frist.ts:12/4", mutation: "ConditionalExpression: true", original: "a || b", ersatz: "true", ergebnis: "überlebt", unbemerkt: true },
+    ] },
+    { mutanten: [{ schluessel: "src/anrufe/frist.ts:12/5", mutation: "ConditionalExpression: false", original: "b", ersatz: "false", ergebnis: "nicht zu Ende geprüft, 159 von 872 Tests", unbemerkt: true }] },
+  ]);
+  assert.deepEqual(mutantenzeilen(issue.body), [
+    "- `src/anrufe/frist.ts:12`: `a || b` → `a && b` (überlebt); `a || b` → `true` (überlebt); `b` → `false` (nicht zu Ende geprüft, 159 von 872 Tests)",
+  ]);
+});
+
+test("Das Issue ordnet die Stellen nach Datei und dann nach Zeilennummer, Zeile 9 steht vor Zeile 12", async () => {
+  const issue = await einzigesIssueNachPush([
+    { mutanten: [ZWEITER_UEBERLEBT, UEBERLEBT] },
+    { mutanten: [{ schluessel: "src/anrufe/frist.ts:9/1", mutation: "BooleanLiteral: true", original: "false", ersatz: "true", ergebnis: "überlebt", unbemerkt: true }] },
+  ]);
+  assert.deepEqual(mutantenzeilen(issue.body), [
+    "- `src/anrufe/frist.ts:9`: `false` → `true` (überlebt)",
+    "- `src/anrufe/frist.ts:12`: `a || b` → `a && b` (überlebt)",
+    "- `src/billing/decke.ts:40`: `a + b` → `a - b` (überlebt)",
+  ]);
+});
+
+const ZWEITER_FEHLER_IN_ZEILE_12 = { schluessel: "src/anrufe/frist.ts:12/4", mutation: "ConditionalExpression: true", original: "a || b", ersatz: "true", ergebnis: "überlebt", unbemerkt: true };
+const DREI_STELLEN = "Kurz: In den geänderten Zeilen von #101 blieben an 3 Stellen absichtlich eingebaute Fehler unbemerkt, kein gelaufener Test wurde rot.";
+const EINE_STELLE = "Kurz: In den geänderten Zeilen von #101 blieben an 1 Stelle absichtlich eingebaute Fehler unbemerkt, kein gelaufener Test wurde rot.";
+const AUSGEFALLEN = "Kurz: Die Mutationsprüfung von #101 ist ganz oder teilweise ausgefallen.";
+const ERSTE_SAETZE = [
+  ["zählt drei Stellen mit unbemerkten Fehlern", [{ mutanten: [UEBERLEBT, TEILWEISE] }, { mutanten: [ZWEITER_UEBERLEBT] }], DREI_STELLEN],
+  ["zählt zwei unbemerkte Fehler in derselben Zeile als eine Stelle", [{ mutanten: [UEBERLEBT] }, { mutanten: [ZWEITER_FEHLER_IN_ZEILE_12] }], EINE_STELLE],
+  ["zählt eine Stelle nicht mit, an der nur die Frist ablief", [{ mutanten: [UEBERLEBT, FRIST] }], EINE_STELLE],
+  ["zählt nur die Stellen, wenn daneben ein Teil ausfiel", [{ mutanten: [UEBERLEBT] }, { ohneTabelle: true, conclusion: "failure" }], EINE_STELLE],
+  ["nennt nur den Ausfall, wenn ein Teil ausfiel und sonst nur eine Frist ablief", [{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [FRIST] }], AUSGEFALLEN],
+  ["nennt nur den Ausfall, wenn Fehler nur ohne Ergebnis blieben", [{ mutanten: [OHNE_ERGEBNIS] }], AUSGEFALLEN],
+];
+
+for (const [name, teile, erwartet] of ERSTE_SAETZE) {
+  test(`Der erste Satz des Issues ${name}`, async () => {
+    const issue = await einzigesIssueNachPush(teile);
+    assert.equal(issue.body.split("\n")[0], erwartet);
+  });
+}
+
+const NUR_AUSFAELLE = [
+  ["ein Teil abstürzte", [{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [GETOETET] }]],
+  ["Fehler ohne Ergebnis blieben", [{ mutanten: [OHNE_ERGEBNIS] }]],
+];
+
+for (const [name, teile] of NUR_AUSFAELLE) {
+  test(`Meldet das Issue nur, dass ${name}, verlangt der Auftrag die Ursache des Ausfalls statt der Suche nach ungeschütztem Verhalten`, async () => {
+    const issue = await einzigesIssueNachPush(teile);
+    pruefeAuftrag(issue.body, AUFTRAG_AUSFALL, AUFTRAG_VERHALTEN);
+  });
+}
 
 const KEIN_ISSUE = [
   ["nur Fristen abgelaufen sind, obwohl die Mutationsjobs rot sind", [{ mutanten: [FRIST, GETOETET] }, { mutanten: [FRIST] }]],
