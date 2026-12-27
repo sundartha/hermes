@@ -74,3 +74,33 @@ test("Sind die Pixel des Bildes nicht lesbar, erscheint trotzdem der ganze Flüg
   assert.equal(zeigtFluegel(gezeichnet), true, "der Flügel ist zu sehen");
   assert.ok(gezeichnet.join() === ganzerFluegel.join(), "es fehlt kein Teil des Flügels");
 });
+
+function bilderNachHalt({ bilderVorher, haltMs }) {
+  const browser = fluegelBrowser();
+  const zuruecksetzen = alsGlobal(browser.fenster);
+  try {
+    const griff = mount(browser.host, { image: browser.bild, status: "working", still: bilderVorher === 0 && haltMs > 0 });
+    browser.bilder(bilderVorher);
+    if (haltMs > 0) {
+      griff.haltStill(true);
+      browser.zeitVergeht(haltMs);
+      griff.haltStill(false);
+    }
+    return browser.bilder(BILDER);
+  } finally {
+    zuruecksetzen();
+  }
+}
+
+for (const { name, bilderVorher } of [
+  { name: "Wird der Flügel für 1,8 Sekunden angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER },
+  { name: "Steht der Flügel von Anfang an 1,8 Sekunden still, beginnt er danach an derselben Stelle wie ohne Halt", bilderVorher: 0 },
+]) {
+  test(`${name}, statt zu springen`, () => {
+    const ohneHalt = bilderNachHalt({ bilderVorher, haltMs: 0 });
+    const nachHalt = bilderNachHalt({ bilderVorher, haltMs: 1800 });
+    assert.equal(zeigtFluegel(nachHalt), true, "der Flügel ist nach dem Halt zu sehen");
+    const versetzt = nachHalt.flatMap((bild, nummer) => (bild === ohneHalt[nummer] ? [] : [nummer + 1]));
+    assert.deepEqual(versetzt, [], `Nummern der ${BILDER} Bilder nach dem Halt, in denen der Flügel woanders steht als ohne Halt`);
+  });
+}
