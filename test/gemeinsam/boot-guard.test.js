@@ -14,7 +14,7 @@ import {
   mailerKonstruierbar,
   ALERT_CHANNEL_FINDING,
   BOOTSTRAP_HEAL,
-} from "../../src/boot-guard.ts";
+} from "../../src/konfiguration/boot-guard.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";

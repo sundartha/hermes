@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { BASE_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { maskRestrictedText } from "../../src/restricted-data.ts";
+import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 import { hashEmail, maskNumber, maskNumbersInText } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";

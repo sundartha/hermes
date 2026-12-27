@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { instanzZahlFindings } from "../../src/boot-guard.ts";
+import { instanzZahlFindings } from "../../src/konfiguration/boot-guard.ts";
 
 function befundeZaehlen(eingabe) {
   const befunde = instanzZahlFindings(eingabe);

@@ -10,7 +10,7 @@ import {
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
   ZUGANG_MANGEL,
 } from "../../src/begriffe/inbound-path-decision.ts";
-import { EL_INBOUND_ACCESS_FINDING } from "../../src/boot-guard.ts";
+import { EL_INBOUND_ACCESS_FINDING } from "../../src/konfiguration/boot-guard.ts";
 import { BASE_ENV, ROOT, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

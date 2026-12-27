@@ -241,7 +241,7 @@ test("Routen-Inventar: jede Route hat Auth, steht in der Oeffentlich-Liste oder 
   assert.deepEqual(
     unprotected,
     [],
-    "Diese Routen tragen keine Auth-Middleware und sind in src/route-policy.js nirgends " +
+    "Diese Routen tragen keine Auth-Middleware und sind in src/kundenkonto/route-policy.js nirgends " +
       "eingeordnet. Entweder eine Auth-Middleware davorsetzen oder den Eintrag mit " +
       "Begruendung ergaenzen (Absolute Regel 3).",
   );
@@ -254,7 +254,7 @@ test("Routen-Inventar: keine verwaisten Eintraege in Oeffentlich-Liste und Gate-
   assert.deepEqual(
     stale,
     [],
-    "Diese Eintraege in src/route-policy.js zeigen auf Routen, die es nicht mehr gibt. " +
+    "Diese Eintraege in src/kundenkonto/route-policy.js zeigen auf Routen, die es nicht mehr gibt. " +
       "Eine verwaiste Ausnahme ist eine Ausnahme, die beim naechsten gleichnamigen " +
       "Endpunkt still wieder greift - loeschen.",
   );
@@ -270,7 +270,7 @@ test("Routen-Inventar: jede Ausnahme in der Oeffentlich-Liste traegt eine Begrue
 test("Routen-Inventar: Kasse öffnen und Kaufknopf gelten als öffentlich, weil Besucher ohne Konto sie benutzen", () => {
   for (const path of ["/api/self-service/billing/checkout-session", "/api/self-service/billing/checkout-bereit"]) {
     const route = PROD_GRAPH.find((eine) => routeKey(eine.method, eine.path) === routeKey("POST", path));
-    assert.equal(classifyRoute(route), ROUTE_CLASS.PUBLIC, `${path} steht mit Grund in src/route-policy.js und gilt nicht als angemeldet`);
+    assert.equal(classifyRoute(route), ROUTE_CLASS.PUBLIC, `${path} steht mit Grund in src/kundenkonto/route-policy.js und gilt nicht als angemeldet`);
   }
 });
 
@@ -304,7 +304,7 @@ test("Routen-Inventar: der Routen-Fingerprint ist unveraendert", () => {
     [...PROD_KEYS].sort(),
     ROUTE_FINGERPRINT,
     "Der Routenbestand hat sich geaendert. Das ist erlaubt - aber nur bewusst: Liste hier " +
-      "nachziehen UND die neue/entfallene Route in src/route-policy.js einordnen.",
+      "nachziehen UND die neue/entfallene Route in src/kundenkonto/route-policy.js einordnen.",
   );
 });
 
