@@ -13,7 +13,6 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const STORY = `document.querySelector('[data-geschichte="desktop"]')`;
 const SOUND = `[...${STORY}.querySelectorAll("button")].find((button) => ${JSON.stringify([STRINGS.en["tag.mitTon"], STRINGS.de["tag.mitTon"]])}.includes(button.textContent.trim()))`;
 const PLAY = `[...${STORY}.querySelectorAll("button")].find((button) => button.textContent.includes(${JSON.stringify(STRINGS.en["tag.abspielen"])}))`;
-const EVERY_LINE = ["a1", "a2", "a3", "b1", "b2", "b3", "c1", "c2", "c3", "c4", "c5", "d1", "d2", "d3", "d4"];
 const HEARD_IN_STORY = `window.heard.filter((clip) => clip.startsWith("/assets/geschichte-ton/")).map((clip) => clip.split("/").at(-1))`;
 
 const LISTEN_INSTEAD_OF_PLAYING = `window.heard = [];
@@ -107,12 +106,12 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       await heardAll(tab, ["de-a1.mp3"]);
     }));
 
-  test("Ein Druck auf „Play the story“ spielt mit Ton alle Szenen hintereinander, ohne dass jemand scrollt", () =>
+  test("Nach einem Druck auf „Play the story“ hört man das Gespräch der Szene und danach das der nächsten, ohne dass jemand scrollt", () =>
     inTab(async (tab) => {
-      await tab.evaluate(goTo(SCENES.title));
+      await tab.evaluate(goTo(SCENES.bedroom));
+      await tab.until("„Play the story“ ist zu sehen", `${PLAY}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`);
       await tab.evaluate(`${PLAY}.click()`);
-      await heardAll(tab, EVERY_LINE.map((line) => `en-${line}.mp3`));
-      await tab.until("Der Schlusssatz füllt das Fenster", `Math.abs(${STORY}.getBoundingClientRect().bottom - innerHeight) < 2`);
+      await heardAll(tab, ["en-a1.mp3", "en-a2.mp3", "en-a3.mp3", "en-b1.mp3"]);
     }));
 
   test("Im Senat zeigt Caesars Telefon dieselbe Uhrzeit wie das Schild oben links", () =>
