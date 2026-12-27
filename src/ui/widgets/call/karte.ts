@@ -159,7 +159,7 @@ export class Karte implements Ziel {
   }
 
   private zeigeErgebniszeile(): void {
-    const sichtbar = this.aktuell === "completed" || (isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt);
+    const sichtbar = isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt;
     this.anzeige.setRowVisible("summary", sichtbar);
   }
 
