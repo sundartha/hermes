@@ -7,7 +7,7 @@ import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
 import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
-import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
+import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
@@ -217,6 +217,7 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
     return { gewartet: true };
   },
+  ...hintergrundAuftraege,
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
