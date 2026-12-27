@@ -208,11 +208,11 @@ export class Karte implements Ziel {
   }
 
   private beobachteSicht(): void {
-    const reihe = this.anzeige.element(".verbindung");
-    if (!reihe || typeof IntersectionObserver !== "function") return;
+    const karte = this.anzeige.element(".w");
+    if (!karte || typeof IntersectionObserver !== "function") return;
     let imBild = true;
     let reiterOffen = this.fenster.document.visibilityState !== "hidden";
-    beobachte(reihe, ({ onScreen = imBild, pageVisible = reiterOffen }) => {
+    beobachte(karte, ({ onScreen = imBild, pageVisible = reiterOffen }) => {
       imBild = onScreen;
       reiterOffen = pageVisible;
       this.setzeSichtbar(imBild && reiterOffen);
