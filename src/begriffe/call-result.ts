@@ -1,13 +1,21 @@
 import { z } from "zod";
 import { lastDayOfMonth } from "../utils/eingang.ts";
 import { ANRUF_AKTIV } from "./anruf-zustand.ts";
+import { AUSWERTUNG } from "./auswertung.ts";
 
 export const RESULT_LIST_MAX_ITEMS = 3;
 export const RESULT_TEXT_MAX_CHARS = 200;
-export const RESULT_EVIDENCE_MAX_ITEMS = 2;
-export const RESULT_EVIDENCE_MAX_CHARS = 160;
 const RESULT_NEXT_STEPS_MAX_ITEMS = 8;
 const SCHRITT_WER = ["assistant", "customer", "counterparty"] as const;
+const ERREICHT = ["person", "mailbox", "nobody"] as const;
+const ANTWORT_ART = ["agreed", "declined"] as const;
+
+export type Erreicht = (typeof ERREICHT)[number];
+
+export interface GegenseitenAntwort {
+  kind: (typeof ANTWORT_ART)[number];
+  text: string;
+}
 
 export interface NaechsterSchritt {
   who: (typeof SCHRITT_WER)[number] | null;
@@ -24,21 +32,18 @@ export interface TerminBeleg {
 }
 
 export interface GegenseitenUrteil {
-  confirmed: boolean;
-  declined: boolean;
-  mailbox?: boolean;
-  appointment?: TerminBeleg;
+  reached: Erreicht | null;
+  counterpartyAnswer: GegenseitenAntwort | null;
+  counterparty?: { appointment: TerminBeleg };
 }
 
-export interface ErgebnisKarte {
+export interface ErgebnisKarte extends GegenseitenUrteil {
   outcome: string | null;
   commitments: string[];
   counterpartyCommitments: string[];
   openPoints: string[];
   nextSteps: NaechsterSchritt[];
   facts: string[];
-  evidence?: string[];
-  counterparty?: GegenseitenUrteil;
 }
 
 interface GelesenesErgebnis {
@@ -48,7 +53,6 @@ interface GelesenesErgebnis {
   open_points?: unknown;
   next_steps?: unknown;
   facts?: unknown;
-  evidence?: unknown;
 }
 
 interface AnsichtKarte {
@@ -57,10 +61,6 @@ interface AnsichtKarte {
   counterparty_commitments: string[];
   open_points: string[];
   next_steps: NaechsterSchritt[];
-}
-
-export function evidenceRetentionEnabled(privacy: { evidenceRetentionDays: number }): boolean {
-  return privacy.evidenceRetentionDays > 0;
 }
 
 function clampedText(value: unknown, maxChars: number): string | null {
@@ -111,20 +111,27 @@ function schrittListe(value: unknown): NaechsterSchritt[] {
   return schritte;
 }
 
-function kartenHatInhalt(card: ErgebnisKarte) {
-  const listen = [
-    card.commitments,
-    card.counterpartyCommitments,
-    card.openPoints,
-    card.nextSteps,
-    card.facts,
-    card.evidence ?? [],
-  ];
-  return card.outcome !== null || card.counterparty !== undefined || listen.some((liste) => liste.length > 0);
+export function erreichtAus(value: unknown): Erreicht | null {
+  return ERREICHT.find((kandidat) => kandidat === value) ?? null;
 }
 
-function karteAus(parsed: GelesenesErgebnis | null | undefined): ErgebnisKarte {
+const AntwortSchema = z.object({ kind: z.enum(ANTWORT_ART), text: z.unknown() });
+
+export function gegenseitenAntwortAus(value: unknown, reached: Erreicht | null): GegenseitenAntwort | null {
+  if (reached === "mailbox" || reached === "nobody") return null;
+  const roh = AntwortSchema.safeParse(value);
+  const text = roh.success ? clampedText(roh.data.text, RESULT_TEXT_MAX_CHARS) : null;
+  return roh.success && text ? { kind: roh.data.kind, text } : null;
+}
+
+export function normalizeCallResult(
+  parsed: GelesenesErgebnis | null | undefined,
+  { reached = null, counterpartyAnswer = null, counterparty }: Partial<GegenseitenUrteil>,
+): ErgebnisKarte {
   return {
+    reached,
+    counterpartyAnswer,
+    ...(counterparty && { counterparty }),
     outcome: clampedText(parsed?.outcome, RESULT_TEXT_MAX_CHARS),
     commitments: clampedList(parsed?.commitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
     counterpartyCommitments: clampedList(
@@ -138,21 +145,6 @@ function karteAus(parsed: GelesenesErgebnis | null | undefined): ErgebnisKarte {
   };
 }
 
-export function normalizeCallResult(
-  parsed: GelesenesErgebnis | null | undefined,
-  { evidenceAllowed, counterparty }: { evidenceAllowed: boolean; counterparty?: GegenseitenUrteil },
-): ErgebnisKarte | null {
-  const card = karteAus(parsed);
-  if (counterparty && (counterparty.confirmed || counterparty.declined || counterparty.mailbox || counterparty.appointment)) {
-    card.counterparty = counterparty;
-  }
-  if (evidenceAllowed) {
-    card.evidence = clampedList(parsed?.evidence, RESULT_EVIDENCE_MAX_ITEMS, RESULT_EVIDENCE_MAX_CHARS);
-  }
-
-  return kartenHatInhalt(card) ? card : null;
-}
-
 const AlterSchrittSchema = z.object({ text: z.string(), at: z.unknown() });
 
 function schrittAusBestand(value: unknown): unknown {
@@ -160,11 +152,50 @@ function schrittAusBestand(value: unknown): unknown {
   return alt.success ? { what: alt.data.text, until: alt.data.at } : value;
 }
 
-export function ergebnisAusBestand(gespeichert: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
-  if (!gespeichert) return null;
-  const { nextStep, nextSteps, ...uebrige } = gespeichert;
+function schritteAusBestand({ nextSteps, nextStep }: Record<string, unknown>): NaechsterSchritt[] {
   const schritte = schrittListe(Array.isArray(nextSteps) ? nextSteps.map(schrittAusBestand) : []);
-  return { ...uebrige, nextSteps: schritte.length > 0 ? schritte : schrittListe([{ who: "customer", what: nextStep }]) };
+  return schritte.length > 0 ? schritte : schrittListe([{ who: "customer", what: nextStep }]);
+}
+
+const AltesUrteilSchema = z.object({
+  confirmed: z.boolean().optional(),
+  declined: z.boolean().optional(),
+  mailbox: z.boolean().optional(),
+  appointment: z.unknown(),
+});
+
+interface Bestandszeile {
+  result?: Record<string, unknown> | null;
+  summary?: string | null;
+  menu_only?: boolean | null;
+}
+
+function erreichtAusBestand(mailbox: boolean | undefined, menuOnly: boolean | null | undefined): Erreicht | null {
+  if (mailbox) return "mailbox";
+  if (typeof menuOnly !== "boolean") return null;
+  return menuOnly ? "nobody" : "person";
+}
+
+function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeile): Record<string, unknown> {
+  const { counterparty, counterpartyCommitments, outcome } = result ?? {};
+  const { confirmed, declined, mailbox, appointment } = AltesUrteilSchema.safeParse(counterparty).data ?? {};
+  const reached = erreichtAusBestand(mailbox, menuOnly);
+  const ergebnissatz = clampedText(outcome, RESULT_TEXT_MAX_CHARS) ?? summary;
+  const zusage = clampedList(counterpartyCommitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS).join(" ");
+  const antwort = declined ? { kind: "declined", text: ergebnissatz } : confirmed ? { kind: "agreed", text: zusage || ergebnissatz } : null;
+  return {
+    reached,
+    counterpartyAnswer: gegenseitenAntwortAus(antwort, reached),
+    ...(appointment ? { counterparty: { appointment } } : {}),
+  };
+}
+
+export function ergebnisAusBestand(zeile: Bestandszeile): Record<string, unknown> | null {
+  if (!zeile.result) return null;
+  const { nextStep, nextSteps, counterparty, ...uebrige } = zeile.result;
+  if (!("reached" in uebrige)) Object.assign(uebrige, urteilAusBestand(zeile));
+  else if (counterparty) Object.assign(uebrige, { counterparty });
+  return { ...uebrige, nextSteps: schritteAusBestand({ nextStep, nextSteps }) };
 }
 
 export function stripResultEvidence(call: { result?: Record<string, unknown> | null }): Record<string, unknown> | null {
@@ -204,4 +235,33 @@ export function gegenseitenTexte(transcript: readonly { role?: string; text?: st
 
 export function nurTelefonmenue(transcript: readonly { role?: string; text?: string }[]): boolean {
   return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
+}
+
+interface AnrufMitErgebnis {
+  status?: string;
+  direction?: string;
+  answeredAt?: unknown;
+  auswertung?: string | null;
+  menuOnly?: boolean | null;
+  result?: Partial<ErgebnisKarte> | null;
+}
+
+export const gespraechUnvollstaendig = ({ auswertung }: { auswertung?: string | null }): boolean =>
+  auswertung === AUSWERTUNG.OFFEN || auswertung === AUSWERTUNG.NICHT_MOEGLICH;
+
+function werErreicht(call: AnrufMitErgebnis): Erreicht | null {
+  if (call.result?.reached) return call.result.reached;
+  if (call.menuOnly === true && !gespraechUnvollstaendig(call)) return "nobody";
+  const nieAbgenommen = call.direction === "outbound" && call.status !== ANRUF_AKTIV && !call.answeredAt;
+  return nieAbgenommen ? "nobody" : null;
+}
+
+export interface GegenseitenAnsicht {
+  reached: Erreicht | null;
+  counterparty_answer: GegenseitenAntwort | null;
+}
+
+export function gegenseitenAnsicht(call: AnrufMitErgebnis): GegenseitenAnsicht {
+  const reached = werErreicht(call);
+  return { reached, counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached) };
 }

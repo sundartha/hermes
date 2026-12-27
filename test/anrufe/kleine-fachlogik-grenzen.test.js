@@ -4,13 +4,12 @@ import {
   normalizeCallResult,
   stripResultEvidence,
   resultCardView,
-  evidenceRetentionEnabled,
 } from "../../src/begriffe/call-result.ts";
 import { memoryLine, budgetedMemoryLines } from "../../src/begriffe/call-memory.ts";
 
-const ohne = { evidenceAllowed: false };
+const ohne = {};
 
-test("Ergebniskarte: jedes Feld allein reicht als Inhalt, leere Felder ergeben keine Karte", () => {
+test("Ergebniskarte: jedes Feld kommt allein an, leere und falsche Werte bleiben leer", () => {
   const felder = [
     [{ outcome: "Ok" }, "outcome", "Ok"],
     [{ commitments: ["a"] }, "commitments", ["a"]],
@@ -22,21 +21,10 @@ test("Ergebniskarte: jedes Feld allein reicht als Inhalt, leere Felder ergeben k
     const karte = normalizeCallResult(eingabe, ohne);
     assert.deepEqual(karte[schluessel], erwartet, schluessel);
   }
-  assert.equal(normalizeCallResult({ outcome: "  ", commitments: ["", "  "] }, ohne), null);
-  assert.equal(normalizeCallResult({ outcome: 5, commitments: [1, null] }, ohne), null);
-  assert.equal(normalizeCallResult(undefined, ohne), null);
-  assert.equal(normalizeCallResult(null, { evidenceAllowed: true }), null);
-});
-
-test("Ergebniskarte: nur Beleg reicht bei erlaubtem Beleg, leere Belegliste nicht", () => {
-  const mitBeleg = normalizeCallResult({ evidence: ["Zitat"] }, { evidenceAllowed: true });
-  assert.deepEqual(mitBeleg.evidence, ["Zitat"]);
-  assert.equal(normalizeCallResult({ evidence: ["Zitat"] }, ohne), null);
-  assert.equal(normalizeCallResult({ evidence: [] }, { evidenceAllowed: true }), null);
-  assert.deepEqual(
-    normalizeCallResult({ outcome: "x", evidence: [] }, { evidenceAllowed: true }).evidence,
-    [],
-  );
+  for (const eingabe of [{ outcome: "  ", commitments: ["", "  "] }, { outcome: 5, commitments: [1, null] }, undefined, null]) {
+    const { outcome, commitments, nextSteps } = normalizeCallResult(eingabe, ohne);
+    assert.deepEqual({ outcome, commitments, nextSteps }, { outcome: null, commitments: [], nextSteps: [] });
+  }
 });
 
 test("Ergebniskarte: Text wird getrimmt und bei 200 Zeichen gekappt, 200 bleibt ganz", () => {
@@ -64,18 +52,7 @@ test("Ergebniskarte: Listen nehmen höchstens 3 Einträge, leere zählen nicht m
   assert.deepEqual(normalizeCallResult({ facts: ["a", "b", "c"] }, ohne).facts, ["a", "b", "c"]);
 });
 
-test("Ergebniskarte: Belege höchstens 2 mit je 160 Zeichen", () => {
-  const karte = normalizeCallResult(
-    { evidence: ["e".repeat(160), "f".repeat(161), "g"] },
-    { evidenceAllowed: true },
-  );
-  assert.deepEqual(karte.evidence.map((e) => e.length), [160, 160]);
-});
-
-test("Ergebnisbeleg: Aufbewahrung nur bei mehr als 0 Tagen, Entfernen meldet echte Änderung", () => {
-  assert.equal(evidenceRetentionEnabled({ evidenceRetentionDays: 1 }), true);
-  assert.equal(evidenceRetentionEnabled({ evidenceRetentionDays: 0 }), false);
-  assert.equal(evidenceRetentionEnabled({ evidenceRetentionDays: -1 }), false);
+test("Ergebnisbeleg: Entfernen meldet echte Änderung", () => {
   const mit = { result: { outcome: "x", evidence: ["a"] } };
   assert.deepEqual(stripResultEvidence(mit), { outcome: "x" });
   assert.deepEqual(mit.result, { outcome: "x", evidence: ["a"] });

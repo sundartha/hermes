@@ -110,5 +110,18 @@ test("await_call_event: die Beschreibung nennt next_steps als Teil der done-Antw
   const { config } = await awaitDone(endedCall(karte()));
   assert.match(config.description, /next_steps \(a list of \{who, what, until\}/);
   assert.match(config.description, /Hermes enters nothing into any calendar/);
-  assert.match(config.description, /answer carries the complete result \(summary, whether the objective was achieved, the result card and next_steps \(a list of/);
+  assert.match(config.description, /answer carries the complete result \(summary, whether the objective was achieved, reached \(.+\), counterparty_answer \(.+\), the result card and next_steps \(a list of/);
+});
+
+test("await_call_event: outputSchema verlangt reached und counterparty_answer, beide duerfen null sein", async () => {
+  const { config, reply } = await awaitDone(endedCall(karte()));
+  const schema = z.object(config.outputSchema);
+  const base = reply.structuredContent;
+  const antwort = { kind: "agreed", text: "Der Termin steht." };
+  assert.ok(schema.safeParse({ ...base, reached: null, counterparty_answer: null }).success);
+  assert.ok(schema.safeParse({ ...base, reached: "mailbox", counterparty_answer: antwort }).success);
+  assert.ok(!schema.safeParse({ ...base, reached: undefined }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: undefined }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: { kind: "agreed" } }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: { text: "Der Termin steht." } }).success);
 });
