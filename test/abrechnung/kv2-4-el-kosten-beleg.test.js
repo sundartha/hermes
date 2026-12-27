@@ -14,7 +14,7 @@ import {
   CONVERSATION_DONE_MIT_KOSTEN,
   CONVERSATION_FAILED_INVALID_DESTINATION,
 } from "../fixtures/elevenlabs-conversations.js";
-import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, kostenbelegeVon, legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 
 const B2_ANRUF_1_MIKRO_CENTS = 10_420_301;
@@ -43,7 +43,7 @@ async function mitLautemWarn(fn) {
   return zeilen;
 }
 
-const belegeVon = (callId) => speicher.callCostEvidence(callId);
+const belegeVon = (callId) => kostenbelegeVon(speicher, callId);
 
 async function elZeile(callId) {
   return (await belegeVon(callId)).find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
@@ -363,11 +363,11 @@ test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig"
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
       return warteBis(t, { quellen: [pgliteAenderungen] }, async () =>
-        (await speicher.callCostEvidence(call.id)).some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
+        (await belegeVon(call.id)).some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
       );
     },
   );
-  const zeile = (await speicher.callCostEvidence(call.id)).find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
+  const zeile = (await belegeVon(call.id)).find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
   assert.ok(zeile, "die EL-Zeile muss entstanden sein");
   assert.equal(zeile.nachreifbar, true);
   assert.equal(zeile.reife, REIFE.VORLAEUFIG);
@@ -386,7 +386,7 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => outbound.endActiveCall(call.id),
   );
-  const zeile = (await speicher.callCostEvidence(call.id)).find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
+  const zeile = (await belegeVon(call.id)).find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
   assert.ok(zeile, "die EL-Zeile muss auch auf dem Abbruchweg entstehen");
   assert.equal(zeile.nachreifbar, false);
   assert.equal(
@@ -407,7 +407,7 @@ test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", { tim
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
       return warteBis(t, { quellen: [pgliteAenderungen] }, async () =>
-        (await speicher.callCostEvidence(call.id)).some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
+        (await belegeVon(call.id)).some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
       );
     },
   );

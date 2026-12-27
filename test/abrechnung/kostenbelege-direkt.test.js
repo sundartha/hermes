@@ -87,7 +87,6 @@ async function zweiInstanzen() {
 
 const belegt = (callId, traeger, betrag) => ({ callId, traeger, reife: REIFE.BELEGT, betragMikroCents: betrag, waehrung: "EUR", quelle: "test" });
 const vorlaeufig = (callId, traeger, betrag) => ({ callId, traeger, reife: REIFE.VORLAEUFIG, betragMikroCents: betrag, waehrung: "EUR", quelle: "test" });
-const kurz = (belege) => belege.map((beleg) => [beleg.callId, beleg.traeger, beleg.reife, beleg.betragMikroCents]);
 
 function vorDerFreigabe(t, arbeit, was) {
   return new Promise((resolve, reject) => {
@@ -100,8 +99,8 @@ function vorDerFreigabe(t, arbeit, was) {
   });
 }
 
-test("Zwei Instanzen schreiben gleichzeitig Kostenbelege zu verschiedenen Anrufen: jede liest ohne Neustart je Anruf genau den einen Beleg", GRENZE, async () => {
-  const { a, storeB } = await zweiInstanzen();
+test("Zwei Instanzen schreiben gleichzeitig Kostenbelege zu verschiedenen Anrufen: in der Datenbank steht je Anruf genau der eine Beleg", GRENZE, async () => {
+  const { a, storeB, zeilen } = await zweiInstanzen();
   const anrufA = await anrufAnlegen(a.store);
   const anrufB = await anrufAnlegen(storeB);
 
@@ -110,10 +109,8 @@ test("Zwei Instanzen schreiben gleichzeitig Kostenbelege zu verschiedenen Anrufe
     storeB.recordCallCostEvidence(belegt(anrufB, SIP, 222)),
   ]);
 
-  for (const [name, store] of [["A", a.store], ["B", storeB]]) {
-    assert.deepEqual(kurz(await store.callCostEvidence(anrufA)), [[anrufA, SIP, REIFE.BELEGT, 111]], `Instanz ${name} liest den Beleg zu Anruf A`);
-    assert.deepEqual(kurz(await store.callCostEvidence(anrufB)), [[anrufB, SIP, REIFE.BELEGT, 222]], `Instanz ${name} liest den Beleg zu Anruf B`);
-  }
+  assert.deepEqual(await zeilen(anrufA), [{ call_id: anrufA, traeger: SIP, reife: REIFE.BELEGT, betrag: 111 }]);
+  assert.deepEqual(await zeilen(anrufB), [{ call_id: anrufB, traeger: SIP, reife: REIFE.BELEGT, betrag: 222 }]);
 });
 
 test("Zwei Instanzen schreiben gleichzeitig denselben Traeger desselben Anrufs: es entsteht genau eine Zeile", GRENZE, async () => {
@@ -126,24 +123,6 @@ test("Zwei Instanzen schreiben gleichzeitig denselben Traeger desselben Anrufs: 
   ]);
 
   assert.deepEqual(await zeilen(anruf), [{ call_id: anruf, traeger: EL, reife: REIFE.VORLAEUFIG, betrag: 40 }]);
-});
-
-test("Die Belege eines Anrufs kommen auf jeder Instanz nach Traeger sortiert, egal in welcher Reihenfolge sie geschrieben wurden", GRENZE, async () => {
-  const { a, storeB } = await zweiInstanzen();
-  const anruf = await anrufAnlegen(a.store);
-  await a.store.recordCallCostEvidence({ callId: anruf, traeger: SIP, reife: REIFE.ERWARTET });
-  await storeB.recordCallCostEvidence(vorlaeufig(anruf, EL, 9));
-
-  for (const [name, store] of [["A", a.store], ["B", storeB]]) {
-    assert.deepEqual(
-      (await store.callCostEvidence(anruf)).map((beleg) => [beleg.traeger, beleg.reife]),
-      [
-        [EL, REIFE.VORLAEUFIG],
-        [SIP, REIFE.ERWARTET],
-      ],
-      `Instanz ${name}`,
-    );
-  }
 });
 
 test("Kommt das Ergebnis eines ElevenLabs-Gespraechs zweimal, auf zwei Instanzen, steht je Traeger genau eine Zeile in call_cost_evidence", GRENZE, async () => {
@@ -203,8 +182,8 @@ test("Ein Reife-Rueckschritt wird auch ueber zwei Instanzen abgelehnt: A vorlaeu
   assert.deepEqual(await zeilen(anruf), [{ call_id: anruf, traeger: EL, reife: REIFE.BELEGT, betrag: 70 }]);
 });
 
-test("Haengt das Speichern, werden Kostenbelege trotzdem geschrieben und auf beiden Instanzen gelesen", GRENZE, async (t) => {
-  const { a, storeB, zeilen } = await zweiInstanzen();
+test("Haengt das Speichern, werden Kostenbelege trotzdem geschrieben", GRENZE, async (t) => {
+  const { a, zeilen } = await zweiInstanzen();
   const anruf = await anrufAnlegen(a.store);
   const halt = a.halteNaechsteVerbindung();
   const gespeichert = a.store.setKycLevel(KUNDE, "card");
@@ -217,8 +196,6 @@ test("Haengt das Speichern, werden Kostenbelege trotzdem geschrieben und auf bei
   const beleg = await vorDerFreigabe(t, a.store.recordCallCostEvidence(belegt(anruf, SIP, 321)), "recordCallCostEvidence");
   assert.equal(beleg.betragMikroCents, 321);
   assert.deepEqual(await zeilen(anruf), [{ call_id: anruf, traeger: SIP, reife: REIFE.BELEGT, betrag: 321 }], "der Beleg steht in der Datenbank");
-  assert.deepEqual(kurz(await vorDerFreigabe(t, a.store.callCostEvidence(anruf), "callCostEvidence auf A")), [[anruf, SIP, REIFE.BELEGT, 321]]);
-  assert.deepEqual(kurz(await vorDerFreigabe(t, storeB.callCostEvidence(anruf), "callCostEvidence auf B")), [[anruf, SIP, REIFE.BELEGT, 321]]);
 });
 
 test("Scheitert das Schreiben eines Belegs in der Datenbank, bekommt der Aufrufer den Fehler und es steht kein Beleg da", GRENZE, async () => {
@@ -233,21 +210,6 @@ test("Scheitert das Schreiben eines Belegs in der Datenbank, bekommt der Aufrufe
     meldungen.mock.restore();
   }
   assert.deepEqual(await zeilen(anruf), []);
-  assert.deepEqual(await a.store.callCostEvidence(anruf), [], "auch die schreibende Instanz zeigt keinen Beleg, den es nicht gibt");
-});
-
-test("Scheitert das Lesen der Belege in der Datenbank, bekommt der Aufrufer den Fehler statt einer leeren Liste", GRENZE, async () => {
-  const { a, storeB } = await zweiInstanzen();
-  const anruf = await anrufAnlegen(a.store);
-  await storeB.recordCallCostEvidence(belegt(anruf, SIP, 12));
-  const meldungen = mock.method(console, "error", () => {});
-  a.stoere(BELEG_TABELLE);
-  try {
-    await assert.rejects(Promise.resolve().then(() => a.store.callCostEvidence(anruf)), /belegtabelle weg/);
-  } finally {
-    a.stoere(null);
-    meldungen.mock.restore();
-  }
 });
 
 test("Der Start und das Nachladen eines Kunden lesen keine Kostenbelege", GRENZE, async () => {

@@ -73,7 +73,6 @@ function kettenStore(overrides = {}) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
-    activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
@@ -224,7 +223,6 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   ...KOPIE_LESER,
   "billingHoldActive",
   "numberRecordByE164",
-  "activeCallsFor",
   "recordCostProfile",
   "recordCallControlId",
 ]);

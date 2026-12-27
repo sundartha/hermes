@@ -14,7 +14,6 @@ import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const MANDANT = "t_wache_rueckfall";
 const ZWEITER_MANDANT = "t_wache_loeschen";
-const ENTBINDEN_MANDANT = "t_wache_entbinden";
 const MANDANTEN_NUMMER = "+4915799990071";
 const ZIEL = "+4915799990072";
 const TELNYX_BASIS = "https://telnyx.wache-rueckfall.invalid";
@@ -96,7 +95,6 @@ async function mandantenAnlegen() {
   const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
   await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
   await legeMandantAn(db, ZWEITER_MANDANT, { kycLevel: "card", ownerName: "Wache Löschen" });
-  await legeMandantAn(db, ENTBINDEN_MANDANT, { kycLevel: "card", ownerName: "Wache Entbinden" });
   await db.query("SELECT set_config('app.current_tenant', '', false)");
   await db.transaction((tx) =>
     legeNummernAn(tx, {
@@ -420,16 +418,4 @@ test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht
   assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
   assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
   await store.endCallRecord(laufend.id);
-});
-
-test("Wache-Register (16): löscht eraseTenantData den Anruf eines Mandanten aus der Kopie, zählt ihn der Rückfall-Zähler aus dem zuletzt gelesenen Stand der Datenbank, solange das nächste Lesen läuft", async () => {
-  const call = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ENTBINDEN_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
-  await store.persistCall(call.id);
-  const zuletztGelesen = await store.activeCallsForSql(ENTBINDEN_MANDANT);
-  assert.equal(zuletztGelesen.some((anruf) => anruf.id === call.id), true);
-  await store.eraseTenantData(ENTBINDEN_MANDANT);
-  const naechstesLesen = store.activeCallsForSql(ENTBINDEN_MANDANT);
-  const gezaehlt = store.activeCallsFor(ENTBINDEN_MANDANT).map((anruf) => anruf.id);
-  await naechstesLesen;
-  assert.deepEqual(gezaehlt, [call.id], "ein aus der Kopie entfernter Anruf gilt nicht mehr als hier gebunden und zählt aus dem zuletzt gelesenen Stand, solange das nächste Lesen läuft");
 });
