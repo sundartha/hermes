@@ -112,16 +112,34 @@ function ersteStelleNach(punkte, vorS) {
   return von;
 }
 
+function jeZeitpunktEinmal(lies) {
+  const bekannt = new Map();
+  return (vorS) => {
+    if (!bekannt.has(vorS)) bekannt.set(vorS, lies(vorS));
+    return bekannt.get(vorS);
+  };
+}
+
 function auswahl(alleReihen, name, matcher) {
   const passend = alleReihen.filter((reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)));
+  const spannen = passend.filter(({ punkte: eigene }) => eigene.length > 0).map(({ labels, punkte: eigene }) => ({ labels, eigene, aeltesterS: eigene[0].vorS, juengsterS: eigene.at(-1).vorS }));
   const punkte = (reihe, vonS, dauerS) => reihe.punkte.slice(ersteStelleNach(reihe.punkte, vonS + dauerS), ersteStelleNach(reihe.punkte, vonS));
   return {
-    um: (vorS) => {
-      const lebend = passend.filter((reihe) => reihe.punkte.length > 0 && reihe.punkte[0].vorS >= vorS && reihe.punkte.at(-1).vorS < vorS + RUECKSCHAU_S);
-      const juengste = lebend.map(({ labels, punkte: eigene }) => ({ labels, punkt: eigene[ersteStelleNach(eigene, vorS) - 1] }));
+    um: jeZeitpunktEinmal((vorS) => {
+      const lebend = spannen.filter(({ aeltesterS, juengsterS }) => aeltesterS >= vorS && juengsterS < vorS + RUECKSCHAU_S);
+      const juengste = lebend.map(({ labels, eigene }) => ({ labels, punkt: eigene[ersteStelleNach(eigene, vorS) - 1] }));
       return juengste.filter(({ punkt }) => punkt.vorS < vorS + RUECKSCHAU_S).map(({ labels, punkt }) => ({ labels, wert: punkt.wert }));
-    },
+    }),
     bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: punkte(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
+  };
+}
+
+function jeAuswahlEinmal(alleReihen) {
+  const bekannt = new Map();
+  return (name, matcher) => {
+    const kennung = JSON.stringify([name, matcher]);
+    if (!bekannt.has(kennung)) bekannt.set(kennung, auswahl(alleReihen, name, matcher));
+    return bekannt.get(kennung);
   };
 }
 
@@ -141,6 +159,7 @@ function unterabfrage(ausdruck, dauerS, schrittS) {
 
 function lese(frage, alleReihen) {
   const teile = zerlege(frage);
+  const waehle = jeAuswahlEinmal(alleReihen);
   let stelle = 0;
   const kommt = (wert) => teile[stelle]?.wert === wert;
   const nimm = (erwartet) => {
@@ -209,9 +228,9 @@ function lese(frage, alleReihen) {
   function benannt(name) {
     if (FASSE_ZUSAMMEN[name] !== undefined) return zusammenfassung(name);
     if (kommt("(")) return funktion(name);
-    if (!kommt("{")) return auswahl(alleReihen, name, []);
+    if (!kommt("{")) return waehle(name, []);
     nimm("{");
-    return auswahl(alleReihen, name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
+    return waehle(name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
   }
 
   function einzeln() {
