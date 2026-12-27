@@ -20,6 +20,7 @@ import {
 } from "../../store/eingang.js";
 import {
   safeEqual,
+  imHintergrund,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NOT_FOUND,
@@ -547,13 +548,13 @@ export function makeElevenLabsWebhookRoutes({
   }
 
   router.post(ELEVENLABS_CONSULT_PATH, (req: Request, res: Response, next: NextFunction): void => {
-    antworteSicher({ tag: CONSULT_LOG_TAG, handler: handleConsult, req, res }).catch(next);
+    imHintergrund(() => antworteSicher({ tag: CONSULT_LOG_TAG, handler: handleConsult, req, res }), next);
   });
 
 
   router.post(ELEVENLABS_LOOKUP_PATH, (req: Request, res: Response, next: NextFunction): void => {
     const handler = (rq: Request, rs: Response): Promise<unknown> => handleLookup(rq, rs, { store, config });
-    antworteSicher({ tag: LOOKUP_LOG_TAG, handler, req, res }).catch(next);
+    imHintergrund(() => antworteSicher({ tag: LOOKUP_LOG_TAG, handler, req, res }), next);
   });
 
   return router;

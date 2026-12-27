@@ -26,7 +26,7 @@ const NUR_LEERZEICHEN = "   ";
 const OFFENE_FRAGE_EINLEITUNG = "still unanswered: ";
 const TOKEN_BREITE = 32;
 const ABGEHOBEN_VOR_S = 2;
-const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
+const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate may_agree objective open_points opening_line owner_name owner_timezone situation task tenant_token today voicemail_line".split(" ");
 const RUECKFRAGE_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 const RUECKFRAGE_GESPERRT_ENV = { CONSULT_ENABLED: "false", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 
@@ -92,6 +92,7 @@ const ANRUFE = {
 const ANRUFE_GESPERRT = {
   offen: ausgehenderAnruf(21, { consults: [offeneRueckfrage()] }),
   ohneRueckfrage: ausgehenderAnruf(22),
+  lage: ausgehenderAnruf(23),
 };
 
 const seedMit = (anrufe) => {
@@ -202,6 +203,18 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage f
       assert.match(variablen.background, FEHLT_KENNWORT, "bei gesperrter Rueckfrage sagt background offen, dass der erfragte Inhalt fehlt");
       assert.match(variablen.background, NICHTS_ERFINDEN_KENNWORT, "bei gesperrter Rueckfrage verbietet background, den fehlenden Inhalt zu erfinden");
       assert.deepEqual(Object.keys(variablen).sort(), DYNAMIC_VARIABLES_KEYS);
+    });
+
+    await ctx.test("gesperrte Rueckfrage: Der Agent verspricht, offene Fragen auszurichten, und erfährt nichts von get_consult", async () => {
+      const { situation, open_points: openPoints } = await init(srv, ANRUFE_GESPERRT.lage);
+      assert.deepEqual(
+        { situation, openPoints },
+        {
+          situation: "You called +491737250000 on behalf of Jonas Beispiel.",
+          openPoints:
+            "Jonas Beispiel cannot be reached during this call. When something is open, simply say that you will pass it on and Jonas Beispiel will get back to them, and carry on. They have the number. look_up (now unavailable) tells you any public fact.",
+        },
+      );
     });
   });
 });

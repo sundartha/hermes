@@ -10,7 +10,7 @@ const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const WIDGETS = await ausgelieferteWidgets();
 const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 const NACHLADE_ABSTAND_MS = 3000;
-const MAX_NACHLADEN = 5;
+const VIELE_NACHFRAGEN = 10;
 
 function element() {
   const attrs = {};
@@ -141,18 +141,18 @@ for (const [sprache, wartend] of WARTEND) {
   });
 }
 
-test("Ergebnis nachladen: nach fuenf Wiederholungen ohne Ergebnis kein sechster Abruf", () => {
+test("Ergebnis nachladen: auch nach zehn Wiederholungen ohne Ergebnis ist der naechste Abruf geplant", () => {
   const widget = widgetImBrowser("de");
   widget.beantworte(WARTEND_DE);
   assert.equal(widget.nachladeUhren().length, 1, "bei result_pending wird nachgeladen");
-  for (let i = 0; i < MAX_NACHLADEN; i += 1) {
+  for (let i = 0; i < VIELE_NACHFRAGEN; i += 1) {
     widget.laufeAb();
     widget.beantworte(WARTEND_DE);
   }
-  assert.equal(widget.abrufe().length, 1 + MAX_NACHLADEN);
-  assert.equal(widget.nachladeUhren().length, MAX_NACHLADEN);
+  assert.equal(widget.abrufe().length, 1 + VIELE_NACHFRAGEN);
+  assert.equal(widget.nachladeUhren().length, 1 + VIELE_NACHFRAGEN);
   assert.equal(widget.zusammenfassungSichtbar(), true);
-  assert.notEqual(widget.zusammenfassung(), "");
+  assert.equal(widget.zusammenfassung(), HINWEIS_OHNE_BESCHRIFTUNG);
 });
 
 test("Ergebnis nachladen: ohne Platzhalter bleibt es bei einem Abruf", () => {

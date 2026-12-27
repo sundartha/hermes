@@ -4,8 +4,9 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
+import { antworteMit, offeneAnfragenBis, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, zweiRunden } from "./ersatz-starten.js";
 
+const LAENGSTER_TEST_S = 900;
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
@@ -40,8 +41,6 @@ const INIT_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 
 const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, messages: [{ role: "user", content: "Hallo" }] });
-
-const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
 
 function frageClaude(ersatz, optionen = {}) {
   return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT, ...optionen });
@@ -94,6 +93,14 @@ async function gemesseneCpu(ersatz) {
   return zuletzt.cpu;
 }
 
+test("ERSATZ-VERBINDUNG-1: eine ruhende Verbindung bleibt laenger offen als der laengste Test, sonst trifft die naechste Anfrage auf eine getrennte Leitung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const antwort = await ersatz.hole("/status");
+  const angekuendigt = antwort.headers.get("keep-alive");
+  const sekunden = Number(/timeout=(\d+)/.exec(angekuendigt)?.[1]);
+  assert.ok(sekunden > LAENGSTER_TEST_S, `der Ersatz haelt ruhende Verbindungen laenger als ${LAENGSTER_TEST_S} s, kuendigt aber an: ${angekuendigt}`);
+});
+
 test("ERSATZ-CPU-1: mit RENDER_CPU_COUNT=0.5 nennt GET /status cpuAnzahl 0.5, also die CPU, die Render dem Dienst wirklich gibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.5" });
   const status = await ersatz.status();
@@ -114,15 +121,6 @@ for (const [fall, wert] of [["fehlt", undefined], ["leer ist", ""], ["0 ist", "0
     const cpu = await gemesseneCpu(ersatz);
     assert.ok(Number.isFinite(cpu) && cpu > 0 && cpu <= VOLL_AUSGELASTET_PROZENT, `cpu bleibt ein Anteil zwischen 0 und ${VOLL_AUSGELASTET_PROZENT} Prozent, bekam ${cpu}`);
   });
-}
-
-async function offeneAnfragenBis(ersatz, erwartet) {
-  let zuletzt = await ersatz.status();
-  while (zuletzt.offeneAnfragen !== erwartet) {
-    await zweiRunden();
-    zuletzt = await ersatz.status();
-  }
-  return zuletzt.offeneAnfragen;
 }
 
 for (const [anbieter, frage] of [["das Sprachmodell", frageClaude], ["die Sprachausgabe", sprich]]) {

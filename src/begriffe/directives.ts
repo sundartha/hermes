@@ -6,8 +6,8 @@ export const VOICE_PROFILE = Object.freeze({
 
 export const DIRECTIVE = Object.freeze({
   SAY: "say",
-  GATHER: "gather",
   HANGUP: "hangup",
+  REJECT: "reject",
   REDIRECT: "redirect",
   DIAL_SIP: "dial_sip",
 });
@@ -27,17 +27,12 @@ export interface SayDirective {
 
 export type SayMitStimme = SayDirective & VoiceIdFeld;
 
-export type GatherDirective = {
-  kind: "gather";
-  promptText: string;
-  action: string;
-  voiceProfile: VoiceProfile;
-  speechTimeoutSec: number | undefined;
-  promptAudioUrl: string | undefined;
-} & VoiceIdFeld;
-
 export interface HangupDirective {
   kind: "hangup";
+}
+
+export interface RejectDirective {
+  kind: "reject";
 }
 
 export interface RedirectDirective {
@@ -84,31 +79,9 @@ export const sayWithVoiceId = ({
   ...voiceIdField(voiceId),
 });
 
-export const gather = ({
-  promptText,
-  action,
-  voiceProfile = VOICE_PROFILE.DE_FEMALE_NEURAL,
-  speechTimeoutSec,
-  promptAudioUrl,
-  voiceId,
-}: {
-  promptText: string;
-  action: string;
-  voiceProfile?: VoiceProfile;
-  speechTimeoutSec?: number;
-  promptAudioUrl?: string;
-  voiceId?: string;
-}): GatherDirective => ({
-  kind: DIRECTIVE.GATHER,
-  promptText,
-  action,
-  voiceProfile,
-  speechTimeoutSec,
-  promptAudioUrl,
-  ...voiceIdField(voiceId),
-});
-
 export const hangup = (): HangupDirective => ({ kind: DIRECTIVE.HANGUP });
+
+export const reject = (): RejectDirective => ({ kind: DIRECTIVE.REJECT });
 
 export const redirect = (url: string): RedirectDirective => ({ kind: DIRECTIVE.REDIRECT, url });
 

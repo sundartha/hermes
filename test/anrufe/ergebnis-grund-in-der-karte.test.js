@@ -8,6 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -23,18 +24,13 @@ const LEERRAUM = /\s+/g;
 
 const ZUSAMMENFASSUNG = "Mailbox erreicht.";
 
-const MAILBOX_SATZ_EN = "Only a voicemail box was reached, no person.";
+const NUR_MAILBOX_EN = "Only a voicemail box";
+const ERREICHT = Object.freeze({
+  person: { en: "A person", de: "Eine Person", fr: "Une personne" },
+  mailbox: { en: NUR_MAILBOX_EN, de: "Nur eine Mailbox", fr: "Seulement une messagerie vocale" },
+  niemand: { en: "Nobody", de: "Niemand", fr: "Personne" },
+});
 const SAETZE = Object.freeze({
-  mailbox: {
-    en: MAILBOX_SATZ_EN,
-    de: "Erreicht wurde nur eine Mailbox, keine Person.",
-    fr: "Seule une messagerie vocale a été atteinte, aucune personne.",
-  },
-  keinePerson: {
-    en: "No person was reached.",
-    de: "Es wurde keine Person erreicht.",
-    fr: "Aucune personne n'a été atteinte.",
-  },
   inhaltspruefung: {
     en: "The call was ended by the voice service's content check.",
     de: "Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet.",
@@ -56,7 +52,8 @@ const AUF_BAND = [
 ];
 
 const BEENDETE = Object.freeze({
-  keinePerson: { reached: "nobody" },
+  person: { reached: "person" },
+  niemand: { reached: "nobody" },
   inhaltspruefung: { reached: "person", failureReason: "content-guardrail" },
   dienstfehler: { reached: "person", failureReason: "provider-error" },
 });
@@ -106,8 +103,8 @@ function antworteWieModell({ body, res }) {
   if (werkzeug) {
     const sprache = SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
     const schluessel = angefragteSchluessel(anfrage);
-    if (schluessel.includes(MAILBOX_SATZ_EN)) ergebnisAnfragen.push(sprache);
-    const texte = Object.fromEntries(schluessel.map((eintrag) => [eintrag, uebersetzung(eintrag, sprache)]));
+    if (schluessel.includes(NUR_MAILBOX_EN)) ergebnisAnfragen.push(sprache);
+    const texte = uebersetzungNachSchema(anfrage, schluessel, (eintrag) => uebersetzung(eintrag, sprache));
     return res.end(JSON.stringify(makeJsonMessage("msg_7882_h2_texte")([toolUse(werkzeug, { texte })])));
   }
   const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], reached: "mailbox" });
@@ -163,7 +160,7 @@ async function karteFuer(callId, sprache) {
   const ergebnis = await werkzeug("get_call_result", { call_id: callId, language: sprache });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-  return { ergebnis, zeile: einheitlich(karte.text) };
+  return { ergebnis, zeile: einheitlich(karte.text), erreicht: einheitlich(karte.erreicht) };
 }
 
 test("Kriterium 4: die gespeicherte Zusammenfassung eines Mailbox-Anrufs ist genau die des Modells, ohne angehaengten Satz", async () => {
@@ -178,12 +175,13 @@ test("Kriterium 12 (body): die Benachrichtigung eines Mailbox-Anrufs traegt kein
   assert.equal(meldung.body, `Anruf bei ${ZIEL}: ${ZUSAMMENFASSUNG}`, `nur Gegenstelle und Zusammenfassung: ${meldung.body}`);
 });
 
-test("Kriterium 4: get_call_result in es liefert die Zusammenfassung in es und reached mailbox, die Karte haengt den Satz dazu in es an", async () => {
-  const { ergebnis, zeile } = await karteFuer(MAILBOX_ANRUF, "es");
+test("Kriterium 4: get_call_result in es liefert die Zusammenfassung in es und reached mailbox, die Karte zeigt beides in es", async () => {
+  const { ergebnis, zeile, erreicht } = await karteFuer(MAILBOX_ANRUF, "es");
   const zusammenfassung = uebersetzung(ZUSAMMENFASSUNG, "es");
   assert.equal(ergebnis.structuredContent.result_summary, zusammenfassung, "result_summary ist die Uebersetzung der gespeicherten Zusammenfassung ohne Satz");
   assert.equal(ergebnis.structuredContent.reached, "mailbox");
-  assert.equal(zeile, `${zusammenfassung} ${uebersetzung(MAILBOX_SATZ_EN, "es")}`, `die Karte zeigt Zusammenfassung und Grundsatz aus hermes/labels in es: ${zeile}`);
+  assert.equal(zeile, zusammenfassung, "hinter der Zusammenfassung steht kein Satz dazu, wer erreicht wurde");
+  assert.equal(erreicht, uebersetzung(NUR_MAILBOX_EN, "es"), "wer erreicht wurde, steht mit dem Text aus hermes/labels in es da");
 });
 
 const zusammenfassungIn = (zusammenfassung, sprache) => (sprache === "de" ? zusammenfassung : uebersetzung(zusammenfassung, sprache));
@@ -195,6 +193,17 @@ for (const [name, saetze] of Object.entries(SAETZE)) {
     test(`die Karte in ${sprache} haengt an die Zusammenfassung den festen Satz „${satz}“ an, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
       const { zeile } = await karteFuer(anrufZu(name), sprache);
       assert.equal(zeile, `${zusammenfassungIn(ZUSAMMENFASSUNG, sprache)} ${satz}`);
+      assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
+    });
+  }
+}
+
+for (const [name, texte] of Object.entries(ERREICHT)) {
+  for (const [sprache, erwartet] of Object.entries(texte)) {
+    test(`die Karte in ${sprache} nennt als erreicht fest „${erwartet}“, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
+      const { zeile, erreicht } = await karteFuer(anrufZu(name), sprache);
+      assert.equal(erreicht, erwartet);
+      assert.equal(zeile, zusammenfassungIn(ZUSAMMENFASSUNG, sprache), "die Zusammenfassung steht allein da");
       assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
     });
   }

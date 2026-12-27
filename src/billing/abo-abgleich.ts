@@ -50,6 +50,7 @@ type Store = {
     anlass: string;
     aboKennung: string;
     planSlug: string | null;
+    daten: Record<string, unknown>;
     jetzt: Date;
   }) => Promise<unknown>;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
@@ -237,7 +238,10 @@ async function ruecknahmeVormerken(
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
     vertragsschlussAt: jetzt,
-    daten: { naechsteAbbuchung: currentPeriodEnd == null ? null : new Date(currentPeriodEnd * MS_PER_SECOND).toISOString() },
+    daten: {
+      naechsteAbbuchung: currentPeriodEnd == null ? null : new Date(currentPeriodEnd * MS_PER_SECOND).toISOString(),
+      preisCents: zustand.preisCents,
+    },
     freigeben: true,
     jetzt,
   });
@@ -279,7 +283,7 @@ async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zusta
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
     vertragsschlussAt: zustand.abgeschlossenAm == null ? jetzt : new Date(zustand.abgeschlossenAm * MS_PER_SECOND),
-    daten: {},
+    daten: { preisCents: zustand.preisCents },
     freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
     jetzt,
   });
@@ -291,6 +295,7 @@ async function vertragFreigeben({ deps }: AbgleichAbhaengigkeiten, zustand: Kund
     anlass: "vertrag",
     aboKennung: zustand.aboKennung,
     planSlug: zustand.planSlug,
+    daten: { preisCents: zustand.preisCents },
     jetzt: jetztDatum(),
   });
 }
@@ -321,7 +326,7 @@ async function tarifwechselVormerken(
     sprache: zustand.sprache,
     planSlug,
     vertragsschlussAt: jetzt,
-    daten: { alterTarif },
+    daten: { alterTarif, preisCents: zustand.preisCents },
     freigeben: true,
     jetzt,
   });

@@ -310,12 +310,14 @@ const KOSTEN_FENSTER_MS = 72 * STUNDE_MS;
 const iso = (ms) => new Date(ms).toISOString();
 const T = Date.parse("2026-06-01T12:00:00.000Z");
 
-const kostenLaufZu = (jetzt) => ({
+const kostenLaufZu = (jetzt, bepreisteZiele = []) => ({
   seitIso: iso(jetzt - KOSTEN_FENSTER_MS),
   bisIso: iso(jetzt - KOSTEN_WARTEZEIT_MS),
+  bepreisteZiele,
 });
 
-const offeneKostenLesen = (welt, jetzt) => imDienst(welt, () => speicher.anrufkosten.offeneAnrufe(kostenLaufZu(jetzt)));
+const offeneKostenLesen = (welt, jetzt, bepreisteZiele) =>
+  imDienst(welt, () => speicher.anrufkosten.offeneAnrufe(kostenLaufZu(jetzt, bepreisteZiele)));
 const offeneKiLesen = (welt) => imDienst(welt, () => speicher.anrufkosten.offeneKiAntworten());
 const imDienstOhneMessung = async (welt, schritt) => (await imDienst(welt, schritt)).ergebnis;
 
@@ -365,6 +367,51 @@ test("Anrufkosten und KI-Kosten: bei 10 und bei 200 Kunden mit je einem erledigt
     const offeneKosten = (welt) => offeneKostenLesen(welt, T);
     assert.deepEqual(await gleichVieleAbfragen(welten, offeneKosten, "offene Anrufkosten mit erledigtem Anruf"), [[], []]);
   });
+});
+
+async function welteMitBeendetenAnrufen(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  await bestandVomErstenKundenAufAlleKopieren(welt, (tenantId) => beendeterAnruf(welt, tenantId, iso(T - STUNDE_MS)));
+  return welt;
+}
+
+async function welteMitLaufenderAuswertung(anzahl) {
+  const welt = await welteMitBeendetenAnrufen(anzahl);
+  await alsBetreiber(welt.db, "UPDATE call SET auswertung = 'offen'");
+  return welt;
+}
+
+async function welteMitKiVermerken(anzahl) {
+  const welt = await welteMitBeendetenAnrufen(anzahl);
+  await alsBetreiber(
+    welt.db,
+    `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund)
+      SELECT 'ki_' || id, tenant_id, id, 'zusammenfassung', 'test-modell', 120, 0, 0, 30, 'preis' FROM call`,
+  );
+  return welt;
+}
+
+const alleKunden = (anzahl) => Array.from({ length: anzahl }, (_, nr) => kunde(nr));
+const kundenVon = (zeilen) => zeilen.map(({ tenantId }) => tenantId).sort();
+
+test("Anrufkosten: haben 10 oder 200 Kunden je einen fälligen Anruf, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitBeendetenAnrufen);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein fälliger Anruf");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
+});
+
+test("Anrufkosten: solange die Auswertung der Anrufe offen ist, liefert der Lauf keinen, bei 10 und bei 200 Kunden mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitLaufenderAuswertung);
+  const offene = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein Anruf mit offener Auswertung");
+  assert.deepEqual(offene, [[], []]);
+});
+
+test("KI-Kosten: haben 10 oder 200 Kunden je einen offenen Vermerk, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitKiVermerken);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, offeneKiLesen, "je Kunde ein offener KI-Vermerk");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Vermerk");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Vermerk");
 });
 
 test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und lässt den Kunden los, wenn alles abgelegt ist", async () => {
@@ -429,6 +476,55 @@ test("Anrufkosten: ein Anruf ohne Ende-Zeit oder außerhalb des Fensters hält d
   const danach = await offeneKostenLesen(welt, T);
   assert.deepEqual(danach.ergebnis, []);
   assert.equal(danach.abfragen, leer.abfragen, "die Kunden werden nach einem Besuch nicht mehr besucht");
+});
+
+const PREIS_NUR_AUSGEHEND_MOBIL = [{ richtung: "outbound", praefix: "+4915" }];
+const VERMERKTE_ANRUFE = [
+  { fall: "ohne Vermerk ist er fällig, auch wenn sein Ziel keinen Preis hat", grund: null, richtung: "outbound", nummer: "+14155550100", faellig: true },
+  { fall: "kein_minutenpreis: hat sein Ziel jetzt einen Preis, ist er wieder fällig", grund: "kein_minutenpreis", richtung: "outbound", nummer: "+4915112345678", faellig: true },
+  { fall: "kein_minutenpreis: hat sein Ziel weiter keinen Preis, bleibt er abgelegt", grund: "kein_minutenpreis", richtung: "outbound", nummer: "+14155550100", faellig: false },
+  { fall: "kein_minutenpreis: gilt der Preis nur für die andere Richtung, bleibt er abgelegt", grund: "kein_minutenpreis", richtung: "inbound", nummer: "+4915112345678", faellig: false },
+  { fall: "kein_minutenpreis: ohne Nummer bleibt er abgelegt", grund: "kein_minutenpreis", richtung: "outbound", nummer: null, faellig: false },
+  { fall: "annahme_unklar: ein Preis ändert nichts, er bleibt abgelegt", grund: "annahme_unklar", richtung: "outbound", nummer: "+4915112345678", faellig: false },
+  { fall: "zeiten_unbrauchbar: ein Preis ändert nichts, er bleibt abgelegt", grund: "zeiten_unbrauchbar", richtung: "outbound", nummer: "+4915112345678", faellig: false },
+];
+
+test("Anrufkosten: ein Anruf mit unbestimmbaren Kosten kommt nicht wieder, außer ihm fehlte nur der Preis und für sein Ziel gibt es jetzt einen", async (t) => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  for (const { fall, grund, richtung, nummer, faellig } of VERMERKTE_ANRUFE)
+    await t.test(fall, async () => {
+      const A = kunde(2);
+      const { id } = await beendeterAnruf(welt, A, iso(T - STUNDE_MS));
+      await imKunden(welt.db, A, ["UPDATE call SET direction = $1, to_e164 = $2 WHERE id = $3", [richtung, nummer, id]]);
+      if (grund !== null) await imDienstOhneMessung(welt, () => speicher.anrufkosten.unbestimmbarVermerken({ tenantId: A, callId: id, grund }));
+
+      const { ergebnis } = await offeneKostenLesen(welt, T, PREIS_NUR_AUSGEHEND_MOBIL);
+      assert.equal(ergebnis.some((zeile) => zeile.id === id), faellig);
+    });
+});
+
+test("Anrufkosten: ein nachgetragener Preis macht einen Anruf nur innerhalb von 72 Stunden nach Ende wieder fällig", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  const A = kunde(2);
+  const { id } = await beendeterAnruf(welt, A, iso(T));
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.unbestimmbarVermerken({ tenantId: A, callId: id, grund: "kein_minutenpreis" }));
+
+  const amEnde = await offeneKostenLesen(welt, T + KOSTEN_FENSTER_MS, PREIS_NUR_AUSGEHEND_MOBIL);
+  assert.deepEqual(offen(amEnde.ergebnis), [[A, id]], "72 Stunden nach Ende ist er noch fällig");
+  const danach = await offeneKostenLesen(welt, T + KOSTEN_FENSTER_MS + 1, PREIS_NUR_AUSGEHEND_MOBIL);
+  assert.deepEqual(danach.ergebnis, [], "danach nicht mehr");
+});
+
+test("Anrufkosten: hat ein nachberechneter Anruf seine Kostenzeile, kommt er nur wieder, solange sein Gespräch bei ElevenLabs zu löschen ist", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  const A = kunde(2);
+  const anruf = await beendeterAnruf(welt, A, iso(T - STUNDE_MS));
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.unbestimmbarVermerken({ tenantId: A, callId: anruf.id, grund: "kein_minutenpreis" }));
+  await kostenAblegen(welt, anruf, { loeschenOffen: true });
+  assert.deepEqual(offen((await offeneKostenLesen(welt, T, PREIS_NUR_AUSGEHEND_MOBIL)).ergebnis), [[A, anruf.id]], "das Gespräch ist noch zu löschen");
+
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.gespraechGeloescht({ tenantId: A, callId: anruf.id }));
+  assert.deepEqual((await offeneKostenLesen(welt, T, PREIS_NUR_AUSGEHEND_MOBIL)).ergebnis, [], "das Gespräch ist gelöscht, die Kosten stehen");
 });
 
 test("KI-Kosten: ein Vermerk kommt wie heute im Lauf, nach dem Ablegen nicht mehr, und der Kunde wird losgelassen", async () => {

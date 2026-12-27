@@ -288,6 +288,10 @@ const ANRUFFOLGEN = Object.freeze({
     { ...STATUS, status: "completed", last_transcript_lines: [] },
     { ...AUSWERTUNG, reached: "nobody" },
   ],
+  ohneSchritte: [
+    { ...STATUS, status: "completed", last_transcript_lines: [] },
+    { ...AUSWERTUNG, next_steps: [], no_next_steps: true },
+  ],
   abgebrochen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
     { ...STATUS, status: "cancelled", last_transcript_lines: [] },
@@ -307,8 +311,8 @@ for (const sprache of TESTSPRACHEN) {
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
       }
       if (["mailbox", "keinePerson"].includes(name)) {
-        const zeile = karte.wurzel.querySelector('[data-mcp="result_summary"]').textContent;
-        assert.ok(zeile.startsWith(`${AUSWERTUNG.result_summary} ${WORT_JE_SPRACHE[sprache]}`), `${sprache}: an die Zusammenfassung haengt die Karte den Satz zu dem, wer erreicht wurde, aus hermes/labels an: ${zeile}`);
+        const erreicht = karte.wurzel.querySelector("[data-reached-display]")?.textContent ?? "keine Zeile, wer erreicht wurde";
+        assert.ok(erreicht.startsWith(WORT_JE_SPRACHE[sprache]), `${sprache}: wer erreicht wurde, steht mit dem Text aus hermes/labels da: ${erreicht}`);
       }
     });
   }
@@ -336,7 +340,7 @@ for (const sprache of TESTSPRACHEN) {
     ergebnis(karte, anrufMeta(sprache), { ...STATUS, status: "completed", last_transcript_lines: [] });
     karte.melde({ jsonrpc: "2.0", method: HOST_KONTEXT_GEAENDERT, params: { locale: "en-US" } });
     const erwartet = beschriftungenFuer(sprache);
-    const kopf = erwartet["The call to {name} is done."].replace("{name}", STATUS.recipient_name);
+    const kopf = erwartet["The call to {name} has ended."].replace("{name}", STATUS.recipient_name);
     assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, kopf, "Kopf in der Anrufsprache");
     assert.deepEqual(englischeReste(karte), [], "keine Beschriftung faellt auf die Hostsprache oder Englisch");
     assert.equal(karte.wurzel.lang, sprache, "lang ist die Anrufsprache, nicht die des Hosts");
@@ -383,13 +387,13 @@ test("Kriterium 9: die Anrufliste mit language de zeigt startedAt jeder Zeile im
 test("Anrufkarte: ohne mitgelieferte Beschriftungen zeigt sie die englischen Schluessel, auch fuer de, es gibt kein eingechecktes Woerterbuch", () => {
   const karte = anrufkarte();
   ergebnis(karte, { [SPRACHE]: "de" }, { ...STATUS, recipient_name: null, status: "completed", last_transcript_lines: [] });
-  assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, "The call is done.");
+  assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, "The call has ended.");
   assert.equal(karte.fenster.HermesI18n.uebersetze("Duration"), "Duration");
 });
 
 test("Anrufkarte: aus hermes/labels gelten nur Texte zu bekannten Schluesseln, ein Nicht-Text zaehlt nicht, HTML bleibt Text", () => {
   const karte = anrufkarte();
-  const beschriftungen = { ...beschriftungenFuer("es"), "The call is done.": "<b>Hecho</b>", Duration: 7, "Erfundener Schluessel": "inventado" };
+  const beschriftungen = { ...beschriftungenFuer("es"), "The call has ended.": "<b>Hecho</b>", Duration: 7, "Erfundener Schluessel": "inventado" };
   ergebnis(karte, { [SPRACHE]: "es", [BESCHRIFTUNGEN]: beschriftungen }, { ...STATUS, recipient_name: null, status: "completed", last_transcript_lines: [] });
   const kopf = karte.wurzel.querySelector("[data-hud-phase]");
   assert.equal(kopf.textContent, "<b>Hecho</b>", "der Wert steht als Text im Kopf");

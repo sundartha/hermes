@@ -3,13 +3,16 @@ import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const TEXTE_FRIST_MS = 8000;
+const ERGEBNIS_FRIST_MS = 20_000;
 const TEXTE_SPERRFENSTER_MINUTEN = 10;
 
 export function rohwerteLlm(
   env: {
     ANTHROPIC_API_KEY?: string | undefined;
     LLM_PROVIDER?: string | undefined;
-    DEEPSEEK_API_KEY?: string | undefined;
+    LLM_BASE_URL?: string | undefined;
+    LLM_API_KEY?: string | undefined;
+    LLM_EXTRA_BODY?: string | undefined;
     CLAUDE_MODEL?: string | undefined;
     LLM_REQUEST_TIMEOUT_MS?: string | undefined;
     LLM_MAX_RETRIES?: string | undefined;
@@ -22,14 +25,22 @@ export function rohwerteLlm(
     CALL_SUMMARY_TIMEOUT_MS?: string | undefined;
   },
   {
+    adresseEnv,
     enumEnv,
+    jsonObjektEnv,
     numEnv,
+    schluesselEnv,
     textEnv,
-  }: Pick<ReturnType<typeof umgebungMit>, "enumEnv" | "numEnv" | "textEnv">,
+  }: Pick<
+    ReturnType<typeof umgebungMit>,
+    "adresseEnv" | "enumEnv" | "jsonObjektEnv" | "numEnv" | "schluesselEnv" | "textEnv"
+  >,
 ): {
   anthropicApiKey: string;
   llmProvider: string;
-  deepseekApiKey: string;
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmExtraBody: Record<string, unknown>;
   claudeModel: string;
   llmRequestTimeoutMs: number | undefined;
   llmMaxRetries: number | undefined;
@@ -41,6 +52,7 @@ export function rohwerteLlm(
   briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
   texteFristMs: number;
+  ergebnisFristMs: number;
   texteSperrfensterMs: number;
 } {
   return {
@@ -49,7 +61,11 @@ export function rohwerteLlm(
       allowed: LLM_PROVIDER_VALUES,
       fallback: DEFAULT_LLM_PROVIDER,
     }),
-    deepseekApiKey: env.DEEPSEEK_API_KEY ?? "",
+    llmBaseUrl: adresseEnv("LLM_BASE_URL", env.LLM_BASE_URL, {
+      beispiel: "https://api.mistral.ai/v1",
+    }),
+    llmApiKey: schluesselEnv("LLM_API_KEY", env.LLM_API_KEY),
+    llmExtraBody: jsonObjektEnv("LLM_EXTRA_BODY", env.LLM_EXTRA_BODY),
     claudeModel: textEnv(env.CLAUDE_MODEL, "claude-haiku-4-5"),
 
     llmRequestTimeoutMs: numEnv("LLM_REQUEST_TIMEOUT_MS", env.LLM_REQUEST_TIMEOUT_MS, {
@@ -83,6 +99,7 @@ export function rohwerteLlm(
     }),
 
     texteFristMs: TEXTE_FRIST_MS,
+    ergebnisFristMs: ERGEBNIS_FRIST_MS,
     texteSperrfensterMs: TEXTE_SPERRFENSTER_MINUTEN * MS_PER_MINUTE,
   };
 }

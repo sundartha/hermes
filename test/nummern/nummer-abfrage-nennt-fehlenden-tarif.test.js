@@ -56,6 +56,7 @@ test("get_agent_number ohne Nummer und ohne Tarif nennt den fehlenden Tarif mit 
         const { angaben, text } = await nummerAbfragen(srv, zeile);
         assert.deepEqual(angaben, { number: "", numberStatusText: "" }, `${zeile.fall}: die strukturierten Angaben bleiben, wie sie sind`);
         nenntTarifMitPreisuebersicht(text, zeile.fall);
+        assert.match(text, /\bno (?:phone )?number\b/i, `${zeile.fall}: der Hinweis sagt, dass keine Nummer da ist: ${text}`);
         assert.doesNotMatch(text, /\bno call\b/i, `${zeile.fall}: niemand wollte anrufen, also ist auch von keinem Anruf die Rede: ${text}`);
       });
   });

@@ -2,6 +2,7 @@ import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import {
   fehlerText,
   HTTP_TOO_MANY_REQUESTS,
+  imHintergrund,
   MS_PER_MINUTE,
   jetztDatum,
   jetztMs,
@@ -79,8 +80,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     await auflegen.legeAuf({ call, leitung, weg });
   }
 
-  function starteOhneZuWarten(callId: string, abschluss: Promise<void>): void {
-    abschluss.catch((fehler: unknown) => {
+  function starteOhneZuWarten(callId: string, abschluss: () => Promise<void>): void {
+    imHintergrund(abschluss, (fehler) => {
       console.error(`${LOG_TAG} Abschluss fehlgeschlagen call=${callId}: ${fehlerText(fehler)}`);
     });
   }
@@ -91,8 +92,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     const gefragtUm = jetztDatum().toISOString();
     const ergebnis = await frageStand(gefragt);
     if (ergebnis.stand === "lebt") await store.vermerkeLeitungLebt({ callId, lebteUm: gefragtUm });
-    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, beende(gefragt, ergebnis.endeUm, ergebnis.status));
-    else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, beendeUndLegeDanachAuf(gefragt, ergebnis.status));
+    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, () => beende(gefragt, ergebnis.endeUm, ergebnis.status));
+    else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, () => beendeUndLegeDanachAuf(gefragt, ergebnis.status));
   }
 
   async function frageGemeinsam(faellige: Nachfrage[]): Promise<unknown[]> {

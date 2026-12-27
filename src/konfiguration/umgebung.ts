@@ -1,5 +1,10 @@
+import { csvEnv } from "../utils/eingang.ts";
+import { preisAusEinstellung, type PreisAusEinstellung } from "./preise.ts";
+
 const NUM_ENV_INTEGER_PATTERN = /^[+-]?\d+$/;
 const NUM_ENV_DECIMAL_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
+const SICHTBARES_ASCII_PATTERN = /^[!-~]*$/;
 
 const ISO_INSTANT_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -124,6 +129,57 @@ function enumEnvMit(fehlerliste: string[]) {
   };
 }
 
+function parseAnbieterAdresse(trimmed: string): string | null {
+  if (/[?#]/.test(trimmed) || !URL.canParse(trimmed)) return null;
+  const { protocol, username, password, href } = new URL(trimmed);
+  const erlaubt = ["http:", "https:"].includes(protocol) && username === "" && password === "";
+  return erlaubt ? stripTrailingSlash(href) : null;
+}
+
+function adresseEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined, { beispiel }: { beispiel: string }): string => {
+    const trimmed = (raw ?? "").trim();
+    if (trimmed === "") return "";
+    const adresse = parseAnbieterAdresse(trimmed);
+    if (adresse !== null) return adresse;
+    fehlerliste.push(
+      `${name} ist keine gueltige Adresse (erwartet: http oder https, ohne Zugangsdaten, "?" und "#", z.B. ${beispiel}).`,
+    );
+    return "";
+  };
+}
+
+function parseJsonObjekt(text: string): Record<string, unknown> | null {
+  try {
+    const wert: unknown = JSON.parse(text);
+    return typeof wert === "object" && wert !== null && !Array.isArray(wert) ? { ...wert } : null;
+  } catch {
+    return null;
+  }
+}
+
+function jsonObjektEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): Record<string, unknown> => {
+    const trimmed = (raw ?? "").trim();
+    if (trimmed === "") return {};
+    const objekt = parseJsonObjekt(trimmed);
+    if (objekt !== null) return objekt;
+    fehlerliste.push(`${name} ist kein gueltiges JSON-Objekt (erwartet z.B. {"feld":"wert"}).`);
+    return {};
+  };
+}
+
+function schluesselEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): string => {
+    const schluessel = raw ?? "";
+    if (!SICHTBARES_ASCII_PATTERN.test(schluessel))
+      fehlerliste.push(
+        `${name} enthaelt Leerzeichen, Zeilenumbrueche oder Zeichen ausserhalb von ASCII.`,
+      );
+    return schluessel;
+  };
+}
+
 function isoInstantEnvMit(fehlerliste: string[]) {
   return (name: string, raw: string | undefined): string | null => {
     if (raw === undefined || raw === "") return null;
@@ -150,13 +206,6 @@ function textEnv(raw: string | undefined, standard: string): string {
   return raw;
 }
 
-function csvEnv(raw: string | undefined): string[] {
-  return (raw ?? "")
-    .split(",")
-    .map((eintrag) => eintrag.trim())
-    .filter(Boolean);
-}
-
 function routeCentsEnvMit(fehlerliste: string[]) {
   return (name: string, raw: string | undefined, gueltigeRouten: readonly string[]): Record<string, number> => {
     const karte: Record<string, number> = {};
@@ -177,13 +226,59 @@ function routeCentsEnvMit(fehlerliste: string[]) {
   };
 }
 
+interface ModellpreisEintrag {
+  modell: string;
+  eingabe: number;
+  ausgabe: number;
+}
+
+function parsePreis(text: string): number | null {
+  const preis = parseNumEnv(text.trim(), false);
+  return preis !== null && preis >= 0 ? preis : null;
+}
+
+function parseModellpreis(eintrag: string): ModellpreisEintrag | null {
+  const [name, preise, ...weitereZuweisungen] = eintrag.split("=");
+  const modell = name?.trim();
+  if (!modell || preise === undefined || weitereZuweisungen.length > 0) return null;
+  const [eingabe = null, ausgabe = null, ...weiterePreise] = preise.split("/").map(parsePreis);
+  if (eingabe === null || ausgabe === null || weiterePreise.length > 0) return null;
+  return { modell, eingabe, ausgabe };
+}
+
+function modellPreiseEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): Record<string, PreisAusEinstellung> => {
+    const preise = new Map<string, PreisAusEinstellung>();
+    for (const eintrag of csvEnv(raw)) {
+      const gelesen = parseModellpreis(eintrag);
+      if (gelesen === null) {
+        fehlerliste.push(
+          `${name}="${eintrag}" ist kein gueltiger Modellpreis (erwartet: Modell=Eingabe/Ausgabe ` +
+            "in US-Dollar je Million Token, mehrere mit Komma getrennt, z.B. modell-a=0.10/0.30,modell-b=0.05/0.20).",
+        );
+        continue;
+      }
+      if (preise.has(gelesen.modell)) {
+        fehlerliste.push(`${name} nennt das Modell "${gelesen.modell}" mehrfach (erwartet: ein Preis je Modell).`);
+        continue;
+      }
+      preise.set(gelesen.modell, preisAusEinstellung(name, gelesen.eingabe, gelesen.ausgabe));
+    }
+    return Object.fromEntries(preise);
+  };
+}
+
 interface UmgebungsHelfer {
   numEnv: ReturnType<typeof numEnvMit>;
   plaetzeEnv: ReturnType<typeof plaetzeEnvMit>;
   boolEnv: ReturnType<typeof boolEnvMit>;
   enumEnv: ReturnType<typeof enumEnvMit>;
+  adresseEnv: ReturnType<typeof adresseEnvMit>;
+  jsonObjektEnv: ReturnType<typeof jsonObjektEnvMit>;
+  schluesselEnv: ReturnType<typeof schluesselEnvMit>;
   isoInstantEnv: ReturnType<typeof isoInstantEnvMit>;
   routeCentsEnv: ReturnType<typeof routeCentsEnvMit>;
+  modellPreiseEnv: ReturnType<typeof modellPreiseEnvMit>;
   csvEnv: typeof csvEnv;
   textEnv: typeof textEnv;
   stripTrailingSlash: typeof stripTrailingSlash;
@@ -200,8 +295,12 @@ export function umgebungMit(
     plaetzeEnv: plaetzeEnvMit(fehlerliste, numEnv),
     boolEnv: boolEnvMit(fehlerliste),
     enumEnv: enumEnvMit(fehlerliste),
+    adresseEnv: adresseEnvMit(fehlerliste),
+    jsonObjektEnv: jsonObjektEnvMit(fehlerliste),
+    schluesselEnv: schluesselEnvMit(fehlerliste),
     isoInstantEnv: isoInstantEnvMit(fehlerliste),
     routeCentsEnv: routeCentsEnvMit(fehlerliste),
+    modellPreiseEnv: modellPreiseEnvMit(fehlerliste),
     csvEnv,
     textEnv,
     stripTrailingSlash,

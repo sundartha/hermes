@@ -49,7 +49,6 @@ interface PgBossQueue {
   drain: (handler: Handler, art?: string, optionen?: DrainOptionen) => Promise<number>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
-  jobStatus: (id: string) => Promise<"queued" | "done" | "failed" | null>;
   warteschlangeZustand: () => Promise<{ art: string; laenge: number; aeltesteSekunden: number }[]>;
   start: () => Promise<PgBoss>;
   stop: () => Promise<void>;
@@ -86,15 +85,6 @@ const INTERNER_PRAEFIX = "__pgboss__";
 const ZEITPLAN_ABRUF_SEKUNDEN = 30;
 const ZEITPLAN_HERZSCHLAG_SEKUNDEN = 30;
 const ZEITPLAN_FRIST_MAX_SEKUNDEN = STUNDEN_JE_TAG * MINUTEN_JE_STUNDE * MINUTEN_JE_STUNDE;
-
-const STATE_TO_STATUS: Readonly<Record<string, "queued" | "done" | "failed">> = Object.freeze({
-  created: "queued",
-  retry: "queued",
-  active: "queued",
-  completed: "done",
-  failed: "failed",
-  cancelled: "failed",
-});
 
 function publicId(kind: string, id: string): string {
   return `${kind}${ID_SEPARATOR}${id}`;
@@ -369,13 +359,6 @@ export function makePgBossQueue({
     geplant.set(name, { intervallMs, seitMs: jetzt() });
   }
 
-  async function jobStatus(id: string) {
-    const instance = await start();
-    const at = id.indexOf(ID_SEPARATOR);
-    const [job] = await instance.findJobs<JobDaten>(id.slice(0, at), { id: id.slice(at + 1) });
-    return job ? (STATE_TO_STATUS[job.state] ?? null) : null;
-  }
-
   async function warteschlangeZustand() {
     const instance = await start();
     const jetztMs = jetzt();
@@ -399,5 +382,5 @@ export function makePgBossQueue({
     if (instance) await instance.stop({ graceful: true, timeout: STOP_TIMEOUT_MS, close: true });
   }
 
-  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, start, jetzt }), jobStatus, warteschlangeZustand, start, stop };
+  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, start, jetzt }), warteschlangeZustand, start, stop };
 }

@@ -5,7 +5,7 @@ import { createRequire, stripTypeScriptTypes } from "node:module";
 import { dirname, extname, join, posix, relative, resolve } from "node:path";
 import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { abdeckungZuordnen, ausgefuehrteStellen } from "./abdeckung-zuordnung.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
@@ -687,13 +687,6 @@ export { ausgefuehrteStellen };
 export function schutzOrte(dateien) {
   const orte = dateien.flatMap((datei) => [...readFileSync(datei, "utf8").matchAll(SCHUTZ)].map(({ 1: id, index }) => [id, { datei: realpathSync(datei), offset: index }]));
   return Object.fromEntries(orte.reverse());
-}
-
-export function ausgefuehrteMutanten(prozesse, orte) {
-  const luecke = (offset) => ({ ranges }) => ranges.some(({ count, startOffset, endOffset }) => count === 0 && startOffset <= offset && offset < endOffset);
-  return Object.entries(orte)
-    .filter(([, { datei, offset }]) => prozesse.some((skripte) => skripte.some(({ url, functions }) => url.replace(/[?#].*$/, "") === pathToFileURL(datei).href && !functions.some(luecke(offset)))))
-    .map(([id]) => id);
 }
 
 const abdeckungDateien = (muster) => (existsSync(env[ABDECKUNG] ?? "") ? readdirSync(env[ABDECKUNG]).filter((name) => muster.test(name)).map((name) => JSON.parse(readFileSync(join(env[ABDECKUNG], name), "utf8"))) : []);

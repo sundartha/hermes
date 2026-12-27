@@ -27,6 +27,7 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   addEventListener(art: string, hoerer: () => void): void;
   setAttribute?(name: string, wert: string): void;
   removeAttribute?(name: string): void;
+  toggleAttribute?(name: string, an: boolean): unknown;
   animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 

@@ -47,7 +47,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       orderNumber: "nummer-kaufen",
       bestellungenZurReferenz: "bestellungen-nachfragen",
       releaseNumber: "nummer-freigeben",
-      findPhoneNumber: "nummer-nachschlagen",
     }),
     istDrosselung: (fehler: unknown) =>
       Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS ||
@@ -67,7 +66,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       expireCheckoutSession: "checkout-ungueltig-machen",
       retrieveCheckoutSession: "checkout-sitzung-lesen",
       setCheckoutSessionMetadata: "checkout-sitzung-festhalten",
-      retrieveSubscription: "abo-lesen",
       retrieveSubscriptionDetails: "abo-stand-lesen",
       listCustomerInvoices: "rechnungen-lesen",
       previewNextInvoice: "rechnung-vorschau",

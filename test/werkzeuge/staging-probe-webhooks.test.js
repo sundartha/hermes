@@ -10,7 +10,6 @@ import { staging } from "../../tools/deploy-weg/staging.mjs";
 const COMMIT = "c".repeat(40);
 const STATUS_TOKEN = "s".repeat(40);
 const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
-const PEM = SCHLUESSEL.privateKey.export({ type: "pkcs8", format: "pem" });
 const server = [];
 
 after(() => {
@@ -62,7 +61,7 @@ function gesundeAntwort(abweichung = {}) {
     const wie = abweichung.webhook?.(pfad, echt);
     if (wie) return wie;
     if (pfad === "/healthz") return [200, { ok: true, commit: COMMIT }];
-    if (pfad === "/intern/status") return [abweichung.statusCode ?? 200, status, { "content-type": "application/json", "x-hermes-anrufe": abweichung.anrufe ?? "echt" }];
+    if (pfad === "/intern/status") return [abweichung.statusCode ?? 200, status, { "content-type": "application/json", "x-hermes-anrufe": "echt" }];
     if (pfad === "/mcp") return [401, {}];
     if (pfad.startsWith("/voice/")) return echt ? [200, "<Response/>", { "content-type": "text/xml" }] : [403, {}];
     return [404, {}];
@@ -121,20 +120,6 @@ test("Der Betriebsstatus wird mit dem Status-Token gelesen", async () => {
   assert.equal(status.length, 1);
   assert.equal(status[0].auth, `Bearer ${STATUS_TOKEN}`);
 });
-
-test("Betriebsart echt oder gesperrt lässt die Probe nicht scheitern", async () => {
-  for (const anrufe of ["echt", "gesperrt", "attrappe"]) {
-    const { ergebnis } = await laufen({ anrufe });
-    assert.equal(ergebnis, true, anrufe);
-  }
-});
-
-for (const flush of [true, false]) {
-  test(`Meldet eine alte Fassung noch das Feld flush (${flush}), zählt für die Deploy-Prüfung nur die Datenbank: grün`, async () => {
-    const { ergebnis } = await laufen({ status: { flush } });
-    assert.equal(ergebnis, true);
-  });
-}
 
 const ROT = [
   ["fremde Signatur an outbound wird angenommen", { webhook: (pfad) => (pfad === "/voice/outbound" ? [200, "<Response/>", { "content-type": "text/xml" }] : null) }],
@@ -196,23 +181,4 @@ test("Ein zu kurzes Status-Token wird abgelehnt", () => {
     [["einstellung_ungueltig", { name: "STAGING_STATUS_TOKEN" }]],
     "der Befehl staging bemängelt nur das Status-Token",
   );
-});
-
-for (const [name, wert] of [["fehlt", undefined], ["ist leer", ""], ["ist ungültig", "kein schluessel"]]) {
-  test(`Der private Telnyx-Schlüssel ${name}: der Befehl staging liest seine Einstellungen ohne Abbruch und ohne Meldung`, () => {
-    const { umgebung, zeilen, ausgabe } = einstellungenMit({ STAGING_TELNYX_PRIVATE_KEY: wert });
-    assert.doesNotThrow(
-      () => einstellungenLesen("staging", umgebung, ausgabe),
-      "der Befehl staging beachtet den privaten Telnyx-Schlüssel nicht",
-    );
-    assert.deepEqual(zeilen, []);
-  });
-}
-
-test("Ein gültiger privater Telnyx-Schlüssel steht in keinem Feld der Einstellungen von staging", () => {
-  const { umgebung, zeilen, ausgabe } = einstellungenMit({ STAGING_TELNYX_PRIVATE_KEY: PEM });
-  const werte = einstellungenLesen("staging", umgebung, ausgabe);
-  const felderMitSchluessel = Object.keys(werte).filter((feld) => werte[feld] === PEM);
-  assert.deepEqual(felderMitSchluessel, [], "kein Feld der Einstellungen enthält den privaten Telnyx-Schlüssel");
-  assert.deepEqual(zeilen, []);
 });

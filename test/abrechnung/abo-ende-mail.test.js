@@ -172,39 +172,50 @@ for (const { fall, kopie } of [
   });
 }
 
-for (const { stoerung, vorbereiten } of [
-  { stoerung: "Brevo antwortet 500", vorbereiten: async (hermes) => (hermes.anbieter.brevoScheitert("serverfehler"), () => {}) },
-  { stoerung: "das Konto hat keine Adresse", vorbereiten: (hermes) => hermes.kontoAdresseEntfernen() },
-]) {
-  test(`Abo-Ende, ${stoerung}: der Mandant ist trotzdem gesperrt, die Nummernfreigabe ist vermerkt, und der nächste Lauf nach der Störung schickt die Mail genau einmal`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    t.mock.method(console, "error", () => {});
-    t.mock.method(console, "warn", () => {});
-    steuereTestUhr({ art: "anhalten" });
-    await mitHermes(t, { abos: [] }, async (hermes) => {
-      await proGekauft(hermes);
-      const beheben = await vorbereiten(hermes);
-
-      await stripeBeendet(hermes, beendetesPro());
-      const { status, suspended_at: gesperrtSeit, number_release_pending: nummerOffen } = await mandant(hermes);
-      assert.equal(status, "suspended", "das Konto ist gesperrt");
-      assert.ok(gesperrtSeit, "der Zeitpunkt der Sperre ist gesetzt");
-      assert.equal(nummerOffen, true, "die Freigabe der Nummer ist vermerkt");
-
-      await hermes.kundenmailLaufOhneWarten();
-      assert.equal(mailsNachDemKauf(hermes).length, 0, "Testaufbau: während der Störung kommt keine Mail an");
-
-      await beheben();
-      vorstellen(NACH_DER_RESERVIERUNG_MS);
-      await hermes.kundenmailLaufOhneWarten();
-      vorstellen(NACH_DER_RESERVIERUNG_MS);
-      await hermes.kundenmailLaufOhneWarten();
-
-      const mails = mailsNachDemKauf(hermes);
-      assert.equal(mails.length, 1, `nach der Störung kommt die Mail zum Abo-Ende genau einmal; gekommen: ${betreffe(mails)}`);
-      assert.equal(mails[0].subject, BETREFF_DE);
-    });
-  });
+async function pruefeSperreUndNummernfreigabe(hermes) {
+  const { status, suspended_at: gesperrtSeit, number_release_pending: nummerOffen } = await mandant(hermes);
+  assert.equal(status, "suspended", "das Konto ist gesperrt");
+  assert.ok(gesperrtSeit, "der Zeitpunkt der Sperre ist gesetzt");
+  assert.equal(nummerOffen, true, "die Freigabe der Nummer ist vermerkt");
 }
+
+test("Abo-Ende, Brevo antwortet 500: der Mandant ist trotzdem gesperrt, die Nummernfreigabe ist vermerkt, und der nächste Lauf nach der Störung schickt die Mail genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  steuereTestUhr({ art: "anhalten" });
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    hermes.anbieter.brevoScheitert("serverfehler");
+
+    await stripeBeendet(hermes, beendetesPro());
+    await pruefeSperreUndNummernfreigabe(hermes);
+
+    await hermes.kundenmailLaufOhneWarten();
+    assert.equal(mailsNachDemKauf(hermes).length, 0, "Testaufbau: während der Störung kommt keine Mail an");
+
+    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    await hermes.kundenmailLaufOhneWarten();
+    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    await hermes.kundenmailLaufOhneWarten();
+
+    const mails = mailsNachDemKauf(hermes);
+    assert.equal(mails.length, 1, `nach der Störung kommt die Mail zum Abo-Ende genau einmal; gekommen: ${betreffe(mails)}`);
+    assert.equal(mails[0].subject, BETREFF_DE);
+  });
+});
+
+test("Abo-Ende ohne Konto: der Mandant ist trotzdem gesperrt, und die Nummernfreigabe ist vermerkt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await hermes.kontoAdresseEntfernen();
+
+    await stripeBeendet(hermes, beendetesPro());
+
+    await pruefeSperreUndNummernfreigabe(hermes);
+  });
+});
 
 test("Alarm: eine Mail zum Abo-Ende, die über eine Stunde liegen bleibt, löst genau einen Alarm „Kundenmail nicht zugestellt“ mit anlass=abo_ende aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});

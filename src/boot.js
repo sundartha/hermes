@@ -55,7 +55,7 @@ import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
-export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
 const HEILUNG_WARTE_FRIST_MS = 30_000;
@@ -76,9 +76,9 @@ function assertPricedModels(config) {
   const unpriced = unpricedModels([config.llm.claudeModel, config.llm.briefingModel], config.llm.modelPricesUsd);
   if (!unpriced.length) return;
   console.error(
-    `[boot] Start abgebrochen: Modell(e) ohne Preis in modelPricesUsd: ${unpriced.join(",")} - ` +
-      "jedes konfigurierte Modell braucht eine Staffel in MODEL_PRICE_SCHEDULES (src/config.ts), " +
-      "BEVOR CLAUDE_MODEL/PRECALL_BRIEFING_MODEL darauf gestellt wird. Eine DATIERTE " +
+    `[boot] Start abgebrochen: Modell(e) ohne Preis: ${unpriced.join(",")} - ` +
+      "bitte in LLM_PRICES eintragen (Modell=Eingabe/Ausgabe in US-Dollar je Million Token, " +
+      "mehrere mit Komma getrennt, z.B. modell-a=0.10/0.30,modell-b=0.05/0.20). Eine DATIERTE " +
       "Snapshot-ID ist ein ANDERER Schluessel als der Alias.",
   );
   process.exit(1);
@@ -369,6 +369,7 @@ const NO_NEXT_SCHEDULE_LABEL = "keine";
 export function modelPriceScheduleBannerLine(llm) {
   const label = (modelId) => {
     const price = llm.modelPricesUsd[modelId];
+    if (price.validFrom === null) return `${modelId} aus ${price.source}`;
     return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom || NO_NEXT_SCHEDULE_LABEL})`;
   };
   return `Preisstaffeln: ${label(llm.claudeModel)} | ${label(llm.briefingModel)}`;

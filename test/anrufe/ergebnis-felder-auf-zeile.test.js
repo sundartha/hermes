@@ -288,7 +288,7 @@ test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status da
       method: "POST",
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
-    await srv.abschlussAbwarten();
+    await srv.hintergrund.abwarten();
 
     assert.equal(antwort.status, HTTP_OK);
     await srv.warteBis(t, () => srv.stdout.includes(FEHLERTEXT_DER_DATENBANK));

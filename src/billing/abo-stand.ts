@@ -15,7 +15,7 @@ const ZAHLUNGSMITTEL = z.object({ id: z.string(), type: z.string() }).passthroug
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
-const PREIS = z.object({ unit_amount: z.number().int(), currency: z.string() });
+const PREIS = z.object({ id: z.string(), unit_amount: z.number().int(), currency: z.string() });
 const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
@@ -43,7 +43,7 @@ const VORSCHAU = z.object({ amount_due: z.number().int(), currency: z.string() }
 
 type AboEinzeln = z.infer<typeof ABO_EINZELN>;
 export type Rechnung = z.infer<typeof RECHNUNG>;
-type Tarife = Readonly<Record<string, string>>;
+type Tarife = ReturnType<typeof tarifZuPreis>;
 type Config = Parameters<typeof tarifZuPreis>[0];
 
 export interface AboLeser {
@@ -138,7 +138,7 @@ export function vorgemerkterWechsel(
   for (const phase of abo.schedule?.phases ?? []) {
     if (phase.start_date <= jetzt) continue;
     const preis = phase.items[0]?.price;
-    const planSlug = Object.keys(tarife).find((tarif) => tarife[tarif] === preis);
+    const planSlug = preis && tarife.get(preis);
     if (!planSlug) return fehler(ABO_NICHT_EINDEUTIG);
     if (planSlug !== stand.planSlug) return ok({ planSlug, at: phase.start_date });
   }

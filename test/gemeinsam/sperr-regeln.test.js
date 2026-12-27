@@ -19,6 +19,8 @@ const OVERRIDE_SCHREIBEN = [
   "(conversation_config_override) => ({ conversation_config_override })",
 ].map((ausdruck) => ["den ersten Satz des Sprachagenten überschreiben", wortsperre("el-override-schreiben"), ausdruck]);
 
+const BELEGABRUF = [["Telnyx-Kostenbelege abrufen", wortsperre("telnyx-belegabruf"), '"/v2/detail_records"']];
+
 const HANDPRUEFUNG = [["Webhook-Nutzlast von Hand statt mit Schema prüfen", eingabeSperre, '(wert) => typeof wert === "string"']];
 
 const VERBOTEN = {
@@ -34,7 +36,9 @@ const VERBOTEN = {
     ["Sprachkosten am Kostenbuch vorbei buchen", wortsperre("sprachkosten-buchen"), "() => addVoiceUsageCostCents()"],
     ["Anruf am einen Eingang vorbei starten", wortsperre("anruf-starten"), "() => originateCall()"],
     ["stillgelegten Wahlweg nutzen", wortsperre("tote-wahlwege"), "() => originateViaCallControl()"],
+    ...BELEGABRUF,
   ],
+  "src/telephony/adapters/telnyx/voice.js": BELEGABRUF,
   "src/elevenlabs/convai.ts": OVERRIDE_SCHREIBEN,
   "src/store/probe-regeln.js": [
     ["Cent-Stand direkt setzen", centSperre, "(t) => { t.costCents = 1; }"],

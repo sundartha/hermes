@@ -126,7 +126,7 @@ test("Kriterium 1: ändert A im Portal eigene Nummer und Einstellungen, zeigt da
     const res = await zustandAbrufen(app);
     assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();
-    assert.equal(antwort.privateNumber, "+49…0002");
+    assert.equal(antwort.privateNumber, "+49 151 ••• 02");
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });
@@ -189,7 +189,7 @@ test("Kriterium 5b: ändert jemand die Kundenzeile und die Einstellungen direkt 
   assert.equal(await bereiche.konto.tenantPrivateNumber(tenant), NUMMER_NEU);
   await mitPortal(a, mandant, async (app) => {
     const antwort = await (await zustandAbrufen(app)).json();
-    assert.equal(antwort.privateNumber, "+49…0002");
+    assert.equal(antwort.privateNumber, "+49 151 ••• 02");
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });

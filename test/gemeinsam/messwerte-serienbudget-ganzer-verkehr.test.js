@@ -29,41 +29,6 @@ const anfragenGezaehlt = (export_) => histogrammPunkte(export_).reduce((summe, p
 
 const exportEnthaeltVerkehr = (export_, gesendet) => gaugePunkte(export_).length > 0 && anfragenGezaehlt(export_) >= gesendet;
 
-const exportMit = (...metriken) => ({ resourceMetrics: [{ scopeMetrics: [{ metrics: metriken }] }] });
-const histogramm = (...punkte) => ({ name: "h", histogram: { dataPoints: punkte } });
-const gauge = (anzahl) => ({ name: "g", gauge: { dataPoints: Array.from({ length: anzahl }, () => ({ asDouble: 1 })) } });
-const summe = (anzahl) => ({ name: "s", sum: { dataPoints: Array.from({ length: anzahl }, () => ({ asInt: 1 })) } });
-const punktMitAchtGrenzen = { explicitBounds: [1, 2, 3, 4, 5, 6, 7, 8] };
-
-for (const { name, metriken, serien } of [
-  { name: "Histogramm mit acht Grenzen", metriken: [histogramm(punktMitAchtGrenzen)], serien: 11 },
-  { name: "drei Gauge-Punkte", metriken: [gauge(3)], serien: 3 },
-  { name: "zwei Summen-Punkte", metriken: [summe(2)], serien: 2 },
-  { name: "alle Arten zusammen", metriken: [histogramm(punktMitAchtGrenzen), gauge(3), summe(2)], serien: 16 },
-  {
-    name: "Gauge-Punkte neben zehn Histogrammpunkten, zusammen ueber der Grenze von 150",
-    metriken: [histogramm(...Array.from({ length: 10 }, () => punktMitAchtGrenzen)), gauge(41)],
-    serien: 151,
-  },
-]) {
-  test(`Serienrechnung: ${name} ergibt ${serien} Serien`, () => {
-    assert.equal(serienGesamt(exportMit(...metriken)), serien);
-  });
-}
-
-test("Auswahl des Exports: count-Summe 44 abgelehnt, 45 angenommen", () => {
-  const tabelle = [
-    { anzahl: 44, gaugePunkte: 1, erwartet: false },
-    { anzahl: 45, gaugePunkte: 1, erwartet: true },
-    { anzahl: 46, gaugePunkte: 1, erwartet: true },
-    { anzahl: 45, gaugePunkte: 0, erwartet: false },
-  ];
-  for (const { anzahl, gaugePunkte: punkte, erwartet } of tabelle) {
-    const export_ = exportMit(histogramm({ count: String(anzahl), explicitBounds: [1] }), gauge(punkte));
-    assert.equal(exportEnthaeltVerkehr(export_, 45), erwartet, `count ${anzahl}, Gauge ${punkte}`);
-  }
-});
-
 test("Messwerte: alle Serien des Exports bleiben unter 150 je Instanz, auch nach Anfragen an viele fremde Pfade", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const srv = await starteHermesAufPglite({

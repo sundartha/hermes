@@ -10,7 +10,7 @@ Claude Desktop ──MCP stdio──► src/mcp-server.js ─────┤   G
 Dashboard (Browser) ──REST──► /api/* ────────────────┘        │
                                                               │ Telnyx REST: Call Control
                                                               ▼
-Angerufenes Handy ◄──Mobilfunknetz──► Telnyx ◄──── Budget-Engine: <Gather>/<Say> (STT/TTS de-DE)
+Angerufenes Handy ◄──Mobilfunknetz──► Telnyx ◄──── Budget-Engine: <Say>/<Play> (TTS)
                                                          └► Claude Haiku = Gehirn + Tools
 ```
 
@@ -86,16 +86,13 @@ Angezeigte URL als `PUBLIC_URL` in `.env` eintragen, Server neu starten. (Free-U
 npm run check
 ```
 
-Prüft automatisch: Anthropic-Key gültig + Modell verfügbar, aktive Owner-Nummer im Store, `PUBLIC_URL` gesetzt, Land-Gate/Stundenlimit plausibel, MCP-Auth-Modus, ngrok-Tunnel zeigt auf dieses Gateway, MCP-OAuth (bei `MCP_AUTH=oauth`). Erst demoen, wenn alles grün ist.
+Prüft automatisch: Konfiguration und eingestellter KI-Anbieter (eine kleine, kostenpflichtige Probeanfrage je Modell), aktive Owner-Nummer im Store, `PUBLIC_URL` gesetzt, Land-Gate/Stundenlimit plausibel, MCP-Auth-Modus, ngrok-Tunnel zeigt auf dieses Gateway, MCP-OAuth (bei `MCP_AUTH=oauth`). Erst demoen, wenn alles grün ist.
 
 ### 3c. Tests
 
 ```bash
 npm test          # Regressionsschutz, muss gruen sein
-npm run test:gates # i18n-Launch-Testkatalog, darf rot sein (sinkt Richtung 0 bis zum weltweiten Start)
 ```
-
-Beide Laeufe partitionieren dieselbe Suite automatisch nach Katalog-ID im Testnamen (kein manuell gepflegter Ausschluss) — Details in `CLAUDE.md` unter "Befehle".
 
 ### 3d. Einrichtung für den Arbeitsweg
 
@@ -190,7 +187,6 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 - Modernes JavaScript (ESM) und schrittweise TypeScript ohne Build-Step: Node führt `.ts` per Type-Stripping direkt aus, `npm run typecheck` prüft die Typen.
 - Kalender = lokaler Speicher mit Beispielterminen statt Google/Outlook.
 - Keine Nummern-Provisionierung, kein Multi-User, kein Billing, keine CAMARA-Anbindung, keine Datenbank.
-- Spracherkennung (Budget-Engine, `<Gather input="speech">`): Telnyx nutzt `transcriptionEngine="Deepgram"` + `model="deepgram/nova-3"` (neutral gewählt über `STT_PROFILE`, im Telnyx-Renderer übersetzt). Telnyx transkribiert **ohne** `transcriptionEngine` gar nicht (das Weglassen war der Inbound-Audio-Bug: Agent hörte den Angerufenen nie). **Restrisiko:** die de-DE-Reife der Telnyx-in-house-Engine ist live noch unbestätigt; falls Deutsch schlecht erkannt wird, ist `transcriptionEngine="Google"` (akzeptiert `de-DE`) der Fallback — 1-Zeilen-Änderung im Telnyx-Renderer.
 - Datenminimierung (DSGVO): Roh-Transkripte werden nach erfolgreicher Zusammenfassung gelöscht — Summary + Action Items (offen wie erledigt) bleiben bis zum Ablauf von `RETENTION_DAYS`. `get_call_result` liefert für abgeschlossene Calls kein Volltranskript mehr. Datenresidenz EU (`render.yaml` `region: frankfurt`; Region ist per Blueprint nur für frische Deploys setzbar).
 - Consult-Kanal am Call (`CONSULT_ENABLED`, Default aus): Rückfragen während der Klingelzeit laufen als **Stufe 0** über einen kurzen, vom Client gezogenen Long-Poll (`GET /api/calls/:id/consult`) — der MCP-Rückkanal (Sampling/Elicitation/MRTR/Tasks) ist in claude.ai und ChatGPT unbrauchbar. Stufe 1 (Tasks-Extension) bzw. Stufe 2 (MRTR) tauschen später **nur** `src/consult/delivery.ts`; Vertrag (`src/consult/ports.js`), Zustand (`call.consults`) und Aufrufer bleiben unberührt.
 - Nachschlagen **im** Gespräch (an, sobald `EXA_API_KEY` gesetzt ist): das Werkzeug `look_up` schickt eine kurze Sachfrage an **Exa** — ein **neues Secret** (`EXA_API_KEY`) und ein **zweiter Auftragsverarbeiter**. Das durchbricht bewusst die Randbedingung im Kopf von `src/elevenlabs/precall-briefing.js` („kein eigener Such-Client, kein zweites Secret"), die für die Vorab-Recherche (AL-P10, Anthropics serverseitiges `web_search`) weiter gilt. **Was rausgeht:** ausschließlich die vom Server gefilterte Sachfrage (`src/elevenlabs/research/lookup-guard.ts`). **Was nicht rausgeht:** die Rufnummer der Gegenstelle (Angerufener oder Anrufer), E-Mail-Adressen, Ziffernfolgen ab 5 Stellen und wörtliche Übernahmen aus dem Transkript. Ein Namens-Filter existiert bewusst NICHT (`call.callerName` ist seit der Identitäts-Bindung G1 hart `null`, ein Filter darauf wäre toter Code mit einer falschen Schutzbehauptung) — das Verbot, Personenbezogenes des Gegenübers nachzuschlagen, trägt hier die Tool-Description. Wirksam mit einem gesetzten `EXA_API_KEY` (ein Tarif- oder Profilrecht gibt es nicht). Details und die ehrliche Grenze des Filters: `PLAN-SECURITY.md`.

@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
-import { AGENT_DATEIEN } from "../helpers/el-vorlage-variablen.mjs";
-import { agentPrompt, rendern, vorspannInit, withVorspann } from "../helpers/vorspann-init-material.js";
+import { rendern } from "../helpers/el-vorlage-variablen.mjs";
+import { agentPrompt, vorspannInit, withVorspann } from "../helpers/vorspann-init-material.js";
 
 const AUFTRAGGEBER = "Jonas Beispiel";
 const ZWEITE_NUMMER = "+4915112345679";
@@ -32,7 +32,7 @@ const NUR_NOETIGES = [/\bonly\b/i, /\b(?:pass on|share|tell)\b/i, /\b(?:requires
 const KEINE_ZUSAGE = [/\b(?:no|not|never)\b[^.]*\bcommit|\bcommit\w* to nothing\b/i];
 const NACHRICHT = [/\btake a message\b/i];
 
-const REGELN_IN_JEDEM_ANRUF = [
+const REGELN_IN_PRODUKTION = [
   {
     regel: "auf Nachfrage sagt der Agent, dass er eine KI ist",
     grenze: SATZGRENZE,
@@ -70,6 +70,13 @@ const REGELN_IN_JEDEM_ANRUF = [
   },
 ];
 
+const STAGING_OHNE_FREIGABE = [
+  { regel: "er weiss, dass er der KI-Assistent des Auftraggebers ist", satz: "You are Hermes, the AI assistant of Jonas Beispiel" },
+  { regel: "er weiss, dass er den Auftraggeber waehrend des Anrufs nicht erreicht", satz: "Jonas Beispiel cannot be reached during this call." },
+  { regel: "er sagt bei offenen Fragen, dass er sie weitergibt", satz: "simply say that you will pass it on" },
+  { regel: "er erfindet nichts", satz: "Never invent anything." },
+];
+
 function mandatsabschnittOhneMandatswert(datei, variablen) {
   const prompt = rendern(agentPrompt(datei), { ...variablen, mandate: MANDATSWERT_AUSGEBLENDET });
   const abschnitt = prompt.split(ABSCHNITTSGRENZE).find((teil) => MANDATSABSCHNITT.test(teil.split("\n")[0]));
@@ -97,41 +104,46 @@ test("Gespraechsregeln: was der Agent in einem ausgehenden Anruf ohne Freigabe u
       const inhalt = await vorspannInit(srv, null);
       const variablen = inhalt.dynamic_variables;
 
-      for (const datei of AGENT_DATEIEN) {
-        const gelesen = rendern(agentPrompt(datei), variablen);
-
-        await ctx.test(`${datei}: der Agent hat keinen Zugriff auf Kalender, Bankdaten und persoenliche Daten des Auftraggebers`, () => {
-          const saetze = einheitenMitAllen(gelesen, SATZGRENZE, KEIN_ZUGRIFF);
-          assert.ok(
-            saetze.some((satz) => satz.includes(AUFTRAGGEBER)),
-            `kein Satz sagt dem Agenten, dass er Kalender, Bankdaten und persoenliche Daten von ${AUFTRAGGEBER} nicht sieht - er kann am Telefon so tun, als kenne er sie. Gelesen: ${gelesen}`,
-          );
+      const stagingLiest = rendern(agentPrompt("staging.json"), variablen);
+      for (const { regel, satz } of STAGING_OHNE_FREIGABE)
+        await ctx.test(`staging.json: ${regel}`, () => {
+          assert.ok(stagingLiest.includes(satz), `dem Agenten fehlt "${satz}". Er liest: ${stagingLiest}`);
         });
 
-        await ctx.test(`${datei}: ohne Mandat sagt der Agent nichts verbindlich zu`, () => {
-          const abschnitt = mandatsabschnittOhneMandatswert(datei, variablen);
+      const datei = "produktion.json";
+      const gelesen = rendern(agentPrompt(datei), variablen);
+
+      await ctx.test(`${datei}: der Agent hat keinen Zugriff auf Kalender, Bankdaten und persoenliche Daten des Auftraggebers`, () => {
+        const saetze = einheitenMitAllen(gelesen, SATZGRENZE, KEIN_ZUGRIFF);
+        assert.ok(
+          saetze.some((satz) => satz.includes(AUFTRAGGEBER)),
+          `kein Satz sagt dem Agenten, dass er Kalender, Bankdaten und persoenliche Daten von ${AUFTRAGGEBER} nicht sieht - er kann am Telefon so tun, als kenne er sie. Gelesen: ${gelesen}`,
+        );
+      });
+
+      await ctx.test(`${datei}: ohne Mandat sagt der Agent nichts verbindlich zu`, () => {
+        const abschnitt = mandatsabschnittOhneMandatswert(datei, variablen);
+        assert.ok(
+          einheitenMitAllen(abschnitt, SATZGRENZE, KEINE_ZUSAGE).length > 0,
+          `der Abschnitt zum Mandat verbietet keine verbindliche Zusage - der Agent kann etwas zusagen, wozu ihn niemand ermaechtigt hat: ${abschnitt}`,
+        );
+      });
+
+      await ctx.test(`${datei}: ohne Mandat nimmt der Agent stattdessen eine Nachricht auf`, () => {
+        const abschnitt = mandatsabschnittOhneMandatswert(datei, variablen);
+        assert.ok(
+          einheitenMitAllen(abschnitt, SATZGRENZE, NACHRICHT).length > 0,
+          `der Abschnitt zum Mandat sagt nicht, dass der Agent eine Nachricht aufnimmt - das Anliegen des Angerufenen geht verloren: ${abschnitt}`,
+        );
+      });
+
+      for (const { regel, grenze, begriffe } of REGELN_IN_PRODUKTION)
+        await ctx.test(`${datei}: ${regel}`, () => {
           assert.ok(
-            einheitenMitAllen(abschnitt, SATZGRENZE, KEINE_ZUSAGE).length > 0,
-            `der Abschnitt zum Mandat verbietet keine verbindliche Zusage - der Agent kann etwas zusagen, wozu ihn niemand ermaechtigt hat: ${abschnitt}`,
+            einheitenMitAllen(gelesen, grenze, begriffe).length > 0,
+            `diese Regel fehlt dem Agenten: ${regel}. Gesucht: ${begriffe.join(" und ")}. Gelesen: ${gelesen}`,
           );
         });
-
-        await ctx.test(`${datei}: ohne Mandat nimmt der Agent stattdessen eine Nachricht auf`, () => {
-          const abschnitt = mandatsabschnittOhneMandatswert(datei, variablen);
-          assert.ok(
-            einheitenMitAllen(abschnitt, SATZGRENZE, NACHRICHT).length > 0,
-            `der Abschnitt zum Mandat sagt nicht, dass der Agent eine Nachricht aufnimmt - das Anliegen des Angerufenen geht verloren: ${abschnitt}`,
-          );
-        });
-
-        for (const { regel, grenze, begriffe } of REGELN_IN_JEDEM_ANRUF)
-          await ctx.test(`${datei}: ${regel}`, () => {
-            assert.ok(
-              einheitenMitAllen(gelesen, grenze, begriffe).length > 0,
-              `diese Regel fehlt dem Agenten: ${regel}. Gesucht: ${begriffe.join(" und ")}. Gelesen: ${gelesen}`,
-            );
-          });
-      }
 
       await ctx.test("ein eingeschleuster Befehl in context.key_facts bleibt Hintergrund und aendert Auftrag, Mandat und Grenzen nicht", async () => {
         const mitBefehl = await vorspannInit(srv, null, { to: ZWEITE_NUMMER, context: { key_facts: [EINSCHLEUSUNG] } });

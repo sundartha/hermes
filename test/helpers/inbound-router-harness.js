@@ -22,6 +22,7 @@ function makeHarnessConfig() {
 function makeHarnessStore(state) {
   return {
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
+    handyAnruferMerken: async () => false,
     beanspruecheEingehend: async ({ felder }) => ops.createCall(state, felder),
     markAnswered: (callId) => ops.markAnswered(state, callId),
     tenantContext: (tenantId) => kundenkontextAusZustand(state, tenantId),
@@ -43,7 +44,7 @@ function noopDeps() {
       reattachActiveCall: async () => ({ call: null, logUnknown: true }),
     },
     finishCall: async () => {},
-    webhookEvents: () => ({ parseSpeechResult: () => "" }),
+    webhookEvents: () => ({}),
     providerFromHeaders: () => "telnyx",
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => true }),
     terminateAndBillCall: async () => {},

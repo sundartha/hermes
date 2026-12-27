@@ -5,6 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { nowSeconds, postTelnyxIncoming, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { halteDatenbankAn, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
 const HTTP_OK = 200;
@@ -18,7 +19,7 @@ const LESE_FRIST_MS = 2 * MS_PER_SECOND;
 const LETZTE_MILLISEKUNDE = 1;
 const UEBER_DER_HOECHSTDAUER_MS = 21 * MS_PER_MINUTE;
 const ABRUFE_JE_ADRESSE = 3;
-const LESUNG = /FROM anruf_frist WHERE art = 'beginn'$/;
+const LESUNG = { tabelle: "anruf_frist", bei: "lesen", wenn: `gelesen.art = 'beginn' AND ${liestNur("anruf_frist")}` };
 const PFAD_OHNE_DATENBANK = "/.well-known/security.txt";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
   started_at, answered_at, max_duration_s, provider)
@@ -77,8 +78,6 @@ async function hermesHatAllesAngenommen() {
   await (await abrufMitFrist(`${srv.localUrl}${PFAD_OHNE_DATENBANK}`)).text();
 }
 
-const lesungHaengt = (t) => srv.warteBis(t, async () => (await srv.stoeren.gehalten()) === 1);
-
 async function healthzWaehrendDieLesungHaengt() {
   let beantwortet = false;
   const antwort = healthz().finally(() => {
@@ -105,14 +104,13 @@ beforeEach(async () => {
 }, ZEITGRENZE);
 
 afterEach(async () => {
-  await srv.stoeren.aufheben();
   for (const callId of eigene) await eigenenAnrufAuflegen(callId);
   eigene = [];
 }, ZEITGRENZE);
 
-test("Konnte Hermes die laufenden Anrufe seit dem Start nie lesen, zählt die Frühwarnung die eigenen Anrufe dieser Instanz", ZEITGRENZE, async () => {
+test("Konnte Hermes die laufenden Anrufe seit dem Start nie lesen, zählt die Frühwarnung die eigenen Anrufe dieser Instanz", ZEITGRENZE, async (t) => {
   await eigenerAnruf("CAnie_gelesen");
-  await srv.stoeren.mitFehler(LESUNG);
+  await stoereDatenbank(t, srv.sql, LESUNG);
   assert.equal(await status(), 0, "der eigene Anruf hat gerade erst begonnen");
   await vorstellen(UEBER_DER_HOECHSTDAUER_MS);
   assert.equal(await status(), 1, "nach 21 Minuten zählt der eigene Anruf");
@@ -129,13 +127,13 @@ test("Ein laufender Anruf von 25 Minuten, der nur in der Datenbank steht, zählt
   assert.equal(await healthz(), 1);
 });
 
-test("Ein laufender Anruf von 19 Minuten zählt 2 Minuten später auch ohne neue Lesung, ein beendeter nie", ZEITGRENZE, async () => {
+test("Ein laufender Anruf von 19 Minuten zählt 2 Minuten später auch ohne neue Lesung, ein beendeter nie", ZEITGRENZE, async (t) => {
   await anrufNurInDerDatenbank("call_wird_alt", 19);
   await anrufNurInDerDatenbank("call_bleibt_fertig", 21);
   await inDerDatenbankBeendet("call_bleibt_fertig");
   assert.equal(await status(), 0);
   assert.equal(await healthz(), 0);
-  await srv.stoeren.mitFehler(LESUNG);
+  await stoereDatenbank(t, srv.sql, LESUNG);
   await vorstellen(2 * MS_PER_MINUTE);
   assert.equal(await status(), 1, "der zuletzt gelesene Anruf ist jetzt 21 Minuten alt");
 });
@@ -153,43 +151,42 @@ test("Ein nach der Lesung eingetragener Anruf erscheint nach 29 Sekunden noch ni
 
 test("Sechs gleichzeitige Abrufe von Status und Healthz lösen genau eine Lesung aus und nennen denselben Wert", ZEITGRENZE, async (t) => {
   await anrufNurInDerDatenbank("call_geteilt", 25);
-  const lesungen = await srv.anfragen.zaehlen(LESUNG);
-  await srv.stoeren.haengend(LESUNG);
+  const lesung = await halteDatenbankAn(t, srv, LESUNG);
   const abrufe = Promise.all(Array.from({ length: ABRUFE_JE_ADRESSE }, () => [healthz(), status()]).flat());
   abrufe.catch(() => {});
-  await lesungHaengt(t);
+  await lesung.erreicht(t);
   await hermesHatAllesAngenommen();
-  await srv.stoeren.aufheben();
+  await lesung.freigeben();
   assert.deepEqual(await abrufe, Array(2 * ABRUFE_JE_ADRESSE).fill(1));
-  assert.equal(await srv.anfragen.gezaehlt(lesungen), 1, "alle Abrufe teilen sich eine Lesung");
+  assert.equal(await lesung.halte(), 1, "alle Abrufe teilen sich eine Lesung");
 });
 
-test("Scheitert die Lesung, gilt der zuletzt gelesene Stand, und erst nach 30 Sekunden folgt der nächste Versuch", ZEITGRENZE, async () => {
+test("Scheitert die Lesung, gilt der zuletzt gelesene Stand, und erst nach 30 Sekunden folgt der nächste Versuch", ZEITGRENZE, async (t) => {
   await anrufNurInDerDatenbank("call_stand_eins", 25);
   assert.equal(await status(), 1);
   await anrufNurInDerDatenbank("call_stand_zwei", 25);
-  await srv.stoeren.mitFehler(LESUNG);
+  const stoerung = await stoereDatenbank(t, srv.sql, LESUNG);
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
   assert.equal(await healthz(), 1);
   assert.equal(await status(), 1);
-  await srv.stoeren.aufheben();
+  await stoerung.beheben();
   await vorstellen(KURZ_NACH_DER_LESUNG_MS);
   assert.equal(await status(), 1, "5 Sekunden nach dem gescheiterten Versuch wird noch nicht wieder gelesen");
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
   assert.equal(await status(), 2, "der nächste Versuch liest beide Anrufe");
 });
 
-test("Scheitert die Lesung, zählt der höhere Wert aus letztem Stand und eigenen Anrufen, nach der nächsten gelungenen Lesung nur der gelesene", ZEITGRENZE, async () => {
+test("Scheitert die Lesung, zählt der höhere Wert aus letztem Stand und eigenen Anrufen, nach der nächsten gelungenen Lesung nur der gelesene", ZEITGRENZE, async (t) => {
   await anrufNurInDerDatenbank("call_letzter_stand", 25);
   assert.equal(await status(), 1);
   const eigeneAnrufe = [await eigenerAnruf("CAeigener_eins"), await eigenerAnruf("CAeigener_zwei")];
-  await srv.stoeren.mitFehler(LESUNG);
+  const stoerung = await stoereDatenbank(t, srv.sql, LESUNG);
   await vorstellen(UEBER_DER_HOECHSTDAUER_MS);
   assert.equal(await status(), 2, "zwei eigene Anrufe sind mehr als der eine aus dem letzten Stand");
   for (const callId of eigeneAnrufe) await inDerDatenbankBeendet(callId);
   await vorstellen(KURZ_NACH_DER_LESUNG_MS);
   assert.equal(await healthz(), 2, "auch zwischen zwei Leseversuchen");
-  await srv.stoeren.aufheben();
+  await stoerung.beheben();
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
   assert.equal(await healthz(), 1, "nach der gelungenen Lesung zählt nur, was in der Datenbank läuft");
   await vorstellen(KURZ_NACH_DER_LESUNG_MS);
@@ -200,12 +197,12 @@ test("Ist die Lesung nach 1.999 ms fertig, nennt Healthz ihr Ergebnis", ZEITGREN
   assert.equal(await healthz(), 0);
   await anrufNurInDerDatenbank("call_rechtzeitig", 25);
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
-  await srv.stoeren.haengend(LESUNG);
+  const lesung = await halteDatenbankAn(t, srv, LESUNG);
   const antwort = healthz();
   antwort.catch(() => {});
-  await lesungHaengt(t);
+  await lesung.erreicht(t);
   await vorstellen(LESE_FRIST_MS - LETZTE_MILLISEKUNDE);
-  await srv.stoeren.aufheben();
+  await lesung.freigeben();
   assert.equal(await antwort, 1);
 });
 
@@ -214,17 +211,16 @@ test("Dauert die Lesung 2.000 ms, antwortet Healthz mit dem alten Stand, und sol
   assert.equal(await healthz(), 1);
   await anrufNurInDerDatenbank("call_zu_spaet", 25);
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
-  const lesungen = await srv.anfragen.zaehlen(LESUNG);
-  await srv.stoeren.haengend(LESUNG);
+  const lesung = await halteDatenbankAn(t, srv, LESUNG);
   const antwort = healthz();
   antwort.catch(() => {});
-  await lesungHaengt(t);
+  await lesung.erreicht(t);
   await vorstellen(LESE_FRIST_MS);
   assert.equal(await antwort, 1, "nach 2.000 ms antwortet Healthz mit dem alten Stand");
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
   assert.equal(await healthzWaehrendDieLesungHaengt(), 1, "auch nach 30 Sekunden gilt der alte Stand, solange die Lesung hängt");
-  await srv.stoeren.aufheben();
+  await lesung.freigeben();
   await srv.sql("SELECT 1");
-  assert.equal(await srv.anfragen.gezaehlt(lesungen), 1, "neben der hängenden Lesung hat keine zweite begonnen");
+  assert.equal(await lesung.halte(), 1, "neben der hängenden Lesung hat keine zweite begonnen");
   assert.equal(await healthz(), 2, "danach zählt wieder der gelesene Stand");
 });

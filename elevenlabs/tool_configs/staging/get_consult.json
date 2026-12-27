@@ -1,0 +1,38 @@
+{
+  "type": "webhook",
+  "name": "get_consult",
+  "description": "Gets you the answer to anything about the person you work for: wishes, preferences, health, appointments, whether a time, a price or an extra suits them, what to say to a question about them. It also answers public questions that need a comparison or several searches. The answer comes back within seconds while the other person stays on the line. Call it the moment such a question or offer comes up.",
+  "api_schema": {
+    "url": "https://{{system__env_hermes_host}}/webhooks/elevenlabs/consult",
+    "method": "POST",
+    "request_body_schema": {
+      "type": "object",
+      "required": [
+        "question"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "The short follow-up question to the principal, in English, one sentence."
+        },
+        "conversation_id": {
+          "type": "string",
+          "dynamic_variable": "system__conversation_id"
+        },
+        "tenant_token": {
+          "type": "string",
+          "dynamic_variable": "tenant_token"
+        }
+      }
+    },
+    "request_headers": {
+      "x-hermes-tool-token": {
+        "env_var_label": "hermes_tool_token"
+      }
+    }
+  },
+  "response_timeout_secs": 60,
+  "pre_tool_speech": "off",
+  "interruption_mode": "allow",
+  "tool_call_sound": null
+}

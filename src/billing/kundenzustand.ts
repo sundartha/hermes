@@ -27,7 +27,9 @@ const WAHRHEITSWERT = z.boolean().nullish().catch(null);
 const TEXT_ODER_LEER = z.string().nullish().catch(null);
 const TEXTFASSUNG = z.object({ sprache: TEXT_ODER_LEER, widerruf_beginn_text: TEXT_ODER_LEER }).passthrough();
 const METADATEN = TEXTFASSUNG.nullish().catch(null);
-const PREIS = z.object({ id: z.string() });
+const GANZE_ZAHL = z.number().int();
+const BETRAG = GANZE_ZAHL.nullish().catch(null);
+const PREIS = z.object({ id: z.string(), unit_amount: BETRAG });
 const PREIS_ODER_LEER = PREIS.nullish().catch(null);
 const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
@@ -62,6 +64,7 @@ export interface Kundenzustand {
   aboKennung: string | null;
   postenKennung: string | null;
   planSlug: string | null;
+  preisCents: number | null;
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
   endetAm: number | null;
@@ -79,7 +82,7 @@ export interface Kundenzustand {
 }
 
 interface Optionen {
-  tarifZuPreis: Readonly<Record<string, string | null | undefined>>;
+  tarifZuPreis: ReadonlyMap<string, string>;
   kennungInKopie: string | null | undefined;
 }
 
@@ -88,6 +91,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   aboKennung: null,
   postenKennung: null,
   planSlug: null,
+  preisCents: null,
   currentPeriodStart: null,
   currentPeriodEnd: null,
   endetAm: null,
@@ -110,11 +114,16 @@ export function laeuftEinAbo(abos: readonly unknown[]): boolean {
   return abos.map((abo) => STRIPE_ABO.parse(abo)).some(laeuft);
 }
 
-function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
+function preisVon(abo: StripeAbo): z.infer<typeof PREIS_ODER_LEER> {
   const posten = abo.items?.data[0];
-  const preis = posten?.price?.id;
-  if (!preis) return null;
-  return Object.keys(tarifZuPreis).find((tarif) => tarifZuPreis[tarif] === preis) ?? null;
+  return posten?.price;
+}
+
+const preisCentsVon = (abo: StripeAbo): number | null => preisVon(abo)?.unit_amount ?? null;
+
+function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
+  const preis = preisVon(abo)?.id;
+  return preis ? (tarifZuPreis.get(preis) ?? null) : null;
 }
 
 function endetAmVon(abo: StripeAbo, periodenende: number | null): number | null {
@@ -149,6 +158,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     aboKennung: abo.id,
     postenKennung: einzigerPosten(abo),
     planSlug,
+    preisCents: preisCentsVon(abo),
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),

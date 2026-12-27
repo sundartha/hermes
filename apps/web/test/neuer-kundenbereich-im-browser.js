@@ -13,6 +13,11 @@ export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
 const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
 const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
+const PHONE_ACTIONS = Object.freeze({
+  [`${PRIVATE_NUMBER_PATH}/connect`]: "connect",
+  [`${PRIVATE_NUMBER_PATH}/confirm`]: "confirm",
+  [PRIVATE_NUMBER_PATH]: "remove",
+});
 
 export const NUMBER = "+14155550123";
 export const NUMBER_SHOWN = "+1 415 555 0123";
@@ -100,6 +105,7 @@ const ACCOUNT = Object.freeze({
   numberStatus: "active",
   accountEmail: EMAIL,
   privateNumber: null,
+  handyFenster: null,
   planSlug: "business",
   includedMinutes: INCLUDED_MINUTES,
   remainingMinutes: REMAINING_MINUTES,
@@ -110,19 +116,25 @@ const ACCOUNT = Object.freeze({
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail, privateNumber, calls } = customer;
+  const { language, zustand, numberStatus, accountEmail, privateNumber, handyFenster, calls } = customer;
   const active = numberStatus === "active";
   const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
     privateNumber,
+    handyFenster,
     agent: { number: active ? NUMBER : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
     calls,
   });
 }
+
+const WINDOW_ENDS = "2099-01-01T12:00:00.000Z";
+export const WAITING_FOR_CALL = Object.freeze({ bis: WINDOW_ENDS, stand: "wartet", nummer: null });
+export const CALLER_HIDDEN = Object.freeze({ bis: WINDOW_ENDS, stand: "unterdrueckt", nummer: null });
+export const callerSeen = (nummer) => ({ bis: WINDOW_ENDS, stand: "gesehen", nummer });
 
 export const signedOut = () => json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
 export const notActivated = () => json(HTTP_FORBIDDEN, { error: "tenant_not_active" });
@@ -180,6 +192,11 @@ function cardText() {
   return card ? shownTexts(card).join(" ") : "";
 }
 
+function planLine() {
+  const line = document.getElementById("kb-abo-wert");
+  return line && isShown(line) ? oneLine(line.innerText) : "";
+}
+
 function isAccountAreaShown() {
   return Boolean(shownCard()) || /\bkopieren\b|\bcopy\b|nummer von hermes|hermes.s number/i.test(shownTexts().join(" "));
 }
@@ -208,6 +225,7 @@ function whatIsShown() {
     texts: shownTexts(),
     area: isAccountAreaShown(),
     card: cardText(),
+    planLine: planLine(),
     links: shownElements("a[href]"),
     cardLinks: shownElements("aside a[href]"),
     cardButtons: shownElements("aside button"),
@@ -218,7 +236,7 @@ function whatIsShown() {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
@@ -229,6 +247,14 @@ export const CARD_TEXT = `(() => { ${IN_PAGE}; return cardText(); })()`;
 
 export function cardSays(text) {
   return `${CARD_TEXT}.includes(${JSON.stringify(text)})`;
+}
+
+const PLAN_LINE = `(() => { ${IN_PAGE}; return planLine(); })()`;
+
+export async function planLineBecomes(tab, plan) {
+  await tab.until(`Die Tarifzeile heißt genau „${plan}“`, `${PLAN_LINE} === ${JSON.stringify(plan)}`).catch(async () => {
+    assert.equal(await tab.evaluate(PLAN_LINE), plan, "In der Tarifzeile der Karte steht etwas anderes");
+  });
 }
 
 export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
@@ -275,8 +301,8 @@ let browser;
 let answerState;
 let answerLogout;
 let logouts = 0;
-let answerPrivateNumber;
-let privateNumberBodies = [];
+let phoneAnswers = {};
+let sentPhoneRequests = [];
 let answerLogin;
 
 function respond({ method, path, query, body }) {
@@ -285,10 +311,11 @@ function respond({ method, path, query, body }) {
     logouts += 1;
     return answerLogout();
   }
-  if (path === PRIVATE_NUMBER_PATH && method === "POST") {
-    const sent = JSON.parse(body);
-    privateNumberBodies.push(sent);
-    return answerPrivateNumber(sent);
+  const phoneAction = method === "POST" ? PHONE_ACTIONS[path] : undefined;
+  if (phoneAction) {
+    const sent = body ? JSON.parse(body) : null;
+    sentPhoneRequests.push({ action: phoneAction, sent });
+    return phoneAnswers[phoneAction](sent);
   }
   if (PAGES[path]) return PAGES[path];
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
@@ -324,7 +351,7 @@ function answerAsWebsiteOrGateway({ url }) {
 
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
-export const sentPrivateNumbers = () => privateNumberBodies;
+export const phoneRequests = () => sentPhoneRequests;
 
 export function answerStateWith(reply) {
   answerState = reply;
@@ -342,8 +369,8 @@ export function backToAccountAfterLogin() {
   return { status: HTTP_FOUND, headers: { Location: `${server.origin}${PAGE}` } };
 }
 
-export function answerPrivateNumberWith(reply) {
-  answerPrivateNumber = reply;
+export function answerPhoneWith(replies) {
+  phoneAnswers = { ...phoneAnswers, ...replies };
 }
 
 export const BROWSER_IS_AT_LOGIN = `location.href === ${JSON.stringify(LOGIN_TARGET)} && document.readyState === "complete"`;
@@ -360,9 +387,9 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
-  answerPrivateNumberWith(notFound);
+  answerPhoneWith({ connect: notFound, confirm: notFound, remove: notFound });
   answerLoginWith(loginPage);
-  privateNumberBodies = [];
+  sentPhoneRequests = [];
   const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLogin });
   try {
     await check(tab);

@@ -24,14 +24,14 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
-| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen |
+| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
 
 ### Ersatz
 
 | Name | Herkunft |
 |---|---|
 | `PORT` | vom Dienst vorgegeben; `0` holt einen freien Port vom Betriebssystem, die Startzeile nennt ihn |
-| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes |
+| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes; für den Lasttest nötig. Ohne sie spielt der Ersatz keine ausgehenden Anrufe durch und sagt das beim Start |
 | `ERSATZ_ZUGANG` | Pflicht, sonst endet der Start mit Exit-Code 1 |
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
@@ -316,9 +316,46 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 ## `POST /ersatz/einstellungen`
 
-Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs` und `wartezeiten`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle vier wirksamen Werte. Jedes angenommene Setzen beginnt `gescheiterteAuflegebefehle` in `GET /status` wieder bei 0, auch wenn sich kein Wert ändert. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs`, `wartezeiten` und `mitschrift`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten, keine Mitschrift (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle wirksamen Werte. Jedes angenommene Setzen beginnt `gescheiterteAuflegebefehle` in `GET /status` wieder bei 0, auch wenn sich kein Wert ändert. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
 
 `wartezeiten` ist `aus` oder `echt`. Mit `echt` antwortet jeder Weg eines Anbieters so langsam wie in der Produktion, auch mit einem erfundenen Fehler. Median, p95 und Quelle je Anbieter und Weg stehen in `scripts/ersatz/wartezeiten.mjs`, gezogen wird daraus mit Streuung (logarithmische Normalverteilung, `verzoegerung.mjs`). Jeder Anbieter hat seine eigene, immer gleiche Folge; jedes Setzen von `wartezeiten` beginnt sie von vorn. Die Sprachausgabe schickt das erste Tonstück sofort und den Rest nach der Wartezeit, weil die Produktion die Zeit bis zum vollständigen Ton misst und Hermes ohne frühes erstes Stück abbricht. `/status` und Wege unter `/ersatz/` warten nie.
+
+`mitschrift` ist `aus` oder `an`. Mit `an` hebt der Ersatz jede Anfrage an einen Anbieter auf, `aus` leert die Mitschrift. Im Lasttest bleibt sie aus, sonst wüchse der Speicher mit der Last. Kein Lastlauf schaltet sie aus: Wer sie an einem gemeinsamen Ersatz von Hand einschaltet, schaltet sie danach wieder aus.
+
+## In gewöhnlichen Tests
+
+`starteNachbau(t)` aus `test/gemeinsam/nachbau.js` startet einen eigenen Ersatz mit eingeschalteter Mitschrift. `umgebungFuerHermes` enthält die Adressen aller Anbieter und die Schlüssel für Hermes. Bestellungen und Mitschrift gehören dieser einen Instanz, gleichzeitige Tests sehen voneinander nichts.
+
+**Wo er startet:** in einem einzelnen Test mit dessen `t`. Für die ganze Datei auf oberster Ebene, mit `await starteNachbau({ after })` und `after` aus `node:test`, vor `before` und den Tests. Nie innerhalb von `before`: Ein dort angemeldetes `after` läuft gleich nach dem `before`, und der Ersatz ist vor dem ersten Test beendet.
+
+**Anrufe:** `HERMES_ADRESSE` ist hier leer, der Test steuert den Anruf selbst. Der Ersatz nimmt Wahl und Auflegen an, meldet Hermes aber nichts und beendet keinen Anruf von sich aus. Abheben, Ende der Ansage und Auflegen meldet der Test an Hermes. Davon erfährt der Ersatz nichts: Soll Hermes eine Leitung als abgehoben sehen, bestellt der Test `GET /v2/calls/{call_control_id}` mit `is_alive: true`.
+
+**Verbindungen:** Eine ruhende Verbindung hält der Ersatz eine Stunde offen, auch im Lasttest. Mit dem Standard von Node (5 Sekunden) träfe die nächste Anfrage eines lange beschäftigten Testprozesses auf eine getrennte Verbindung (`ECONNRESET`).
+
+Alle drei Wege verlangen `Authorization: Bearer <ERSATZ_ZUGANG>`. `pfad` ist eine Vorlage aus `GET /ersatz/pfade` oder ein konkreter Pfad dazu, ohne Abfrage (`?…`). Ein konkreter Pfad steht so da, wie Hermes ihn sendet, also kodiert: `conv%3Aa` statt `conv:a`. Einen Weg, den kein Anbieter im Ersatz hat, lehnen Bestellen und Nachlesen mit `400` ab.
+
+### `POST /ersatz/bestellungen`
+
+Bestellt mit `{"methode", "pfad", "status", "inhalt", "anzahl"}` die nächste Antwort eines Weges oder mit `{"methode", "pfad", "ausbleibt": true, "anzahl"}`, dass sie ausbleibt. Antwortet mit `{"id"}`.
+
+| Angabe | Bedeutung |
+|---|---|
+| `status` | 200 bis 599; Pflicht, außer mit `ausbleibt` |
+| `inhalt` | Text, der unverändert als `application/json` hinausgeht; ohne Angabe leer |
+| `ausbleibt` | `true`: Der Ersatz nimmt die Anfrage an und schweigt, bis die Bestellung zurückgenommen wird oder der Anrufer abbricht; nur ohne `status` und `inhalt` |
+| `anzahl` | für wie viele Anfragen sie gilt: ab 1 oder `"alle"`; ohne Angabe 1 |
+
+Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der Ersatz wieder wie gewohnt. Eine Bestellung geht vor `fehlerquote` und `wartezeiten`. Eine Anfrage mit falschem Schlüssel bekommt weiter `401` und verbraucht keine Bestellung. Eine ungültige oder unbekannte Angabe ergibt `400`.
+
+### `DELETE /ersatz/bestellungen/{id}`
+
+Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
+
+### `GET /ersatz/anfragen`
+
+Liefert mit `?methode=…&pfad=…` die Anfragen an einen Weg in der Reihenfolge des Eingangs, ohne Abfrage alle. Jede hat `methode`, `pfad`, `abfrage`, `kopf` (Namen klein geschrieben) und `inhalt` (Text). `abfrage` ist der Text hinter dem `?`, so wie er ankam, ohne Abfrage leer; einzelne Werte liest ein Test mit `new URLSearchParams(abfrage).getAll("expand[]")`. `inhalt` ist `null`, wenn der Ersatz die Anfrage mit `401`, `413` oder `501` abgelehnt hat, ohne sie ganz zu lesen. Anfragen an `/status` und `/ersatz/…` stehen nie darin. Ist die Mitschrift aus: `409`.
+
+Mit `mindestens=<n>` (ganze Zahl ab 1, sonst `400`) kommt die Antwort erst, wenn so viele passende Anfragen da sind. Im Test wartet so `warteAufAnfragen(t, weg, mindestens)`. Eine eigene Frist gibt es nicht, das Warten endet mit dem Test (`t.signal`). Schaltet jemand die Mitschrift währenddessen aus, bekommt der Wartende `409`.
 
 ## `POST /ersatz/gespraechsdauer`
 
@@ -345,6 +382,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
+| `mitschrift` | `an`, wenn der Ersatz Anfragen für `GET /ersatz/anfragen` aufhebt, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |

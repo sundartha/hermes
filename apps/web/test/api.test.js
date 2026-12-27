@@ -13,11 +13,11 @@ import {
   fetchBillingStatus,
   fetchTenantState,
   isAgentTurn,
-  isNumberProvisioning,
   logout,
   loadAuthState,
   NUMBER_STATUS,
   numberPlaceholderText,
+  numberPollDelayMs,
   transcriptFrom,
 } from "../src/lib/api.js";
 import { withLang } from "./lang-helper.js";
@@ -249,15 +249,6 @@ test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)"
   );
 });
 
-test("isNumberProvisioning: true fuer provisioning, false fuer requested (entfallen), active/none/fehlend", () => {
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "provisioning" } }), true);
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "requested" } }), false, "den Anzeigewert requested gibt es nicht mehr");
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "active" } }), false);
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "none" } }), false);
-  assert.equal(isNumberProvisioning(undefined), false);
-  assert.equal(isNumberProvisioning({}), false);
-});
-
 test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigenen Text je numberStatus", () => {
   assert.equal(
     numberPlaceholderText({ agent: { numberStatus: "provisioning", numberStatusText: SATZ_WIRD_EINGERICHTET_EN } }),
@@ -291,6 +282,26 @@ test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigene
 test("NUMBER_STATUS spiegelt NUMBER_DISPLAY_STATUS (kein Drift)", () => {
   assert.deepEqual(NUMBER_STATUS, NUMBER_DISPLAY_STATUS);
 });
+
+const WAITING_FOR_CALL = { stand: "wartet", nummer: null };
+const ACTIVE_NUMBER = { number: "+14155550123", numberStatus: "active" };
+const NUMBER_COMING = { numberStatus: "provisioning" };
+const LAST_TRY_IN_TEN_MINUTES = 150;
+const FOUR_SECONDS = 4000;
+const HALF_A_MINUTE = 30_000;
+
+for (const [situation, zustand, agent, handyFenster, attempt, expected] of [
+  ["Hermes wartet auf den Anruf des Kunden", "aktiv", ACTIVE_NUMBER, WAITING_FOR_CALL, 1, FOUR_SECONDS],
+  ["Hermes wartet seit fast zehn Minuten auf den Anruf", "aktiv", ACTIVE_NUMBER, WAITING_FOR_CALL, LAST_TRY_IN_TEN_MINUTES, FOUR_SECONDS],
+  ["Das Abo ist beendet, das Fenster aber noch offen", "beendet", ACTIVE_NUMBER, WAITING_FOR_CALL, 1, FOUR_SECONDS],
+  ["Nichts steht aus", "aktiv", ACTIVE_NUMBER, null, 1, null],
+  ["Die Hermes-Nummer kommt noch", "aktiv", NUMBER_COMING, null, 1, FOUR_SECONDS],
+  ["Die Hermes-Nummer kommt schon lange nicht", "aktiv", NUMBER_COMING, null, LAST_TRY_IN_TEN_MINUTES, HALF_A_MINUTE],
+]) {
+  test(`Abstand bis zum nächsten Nachfragen: ${situation} → ${expected} ms`, () => {
+    assert.equal(numberPollDelayMs({ subscription: { zustand }, agent, handyFenster }, attempt), expected);
+  });
+}
 
 test("callsFrom: leere Liste bei fehlenden/null Feldern", () => {
   for (const input of [undefined, null, {}, { calls: null }, { calls: "x" }]) {

@@ -6,9 +6,9 @@ import {
   pruefeAblehnungsDrossel,
   sende429WennGesperrt,
   anfrage,
+  imHintergrund,
   MS_PER_MINUTE,
   stelleTakt,
-  loescheTakt,
 } from "../utils/eingang.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { config } from "../config.ts";
@@ -60,34 +60,25 @@ const JWKS_ERNEUERUNG_MINUTEN = 5;
 const JWKS_ERNEUERUNG_TAKT_MS = JWKS_ERNEUERUNG_MINUTEN * MS_PER_MINUTE;
 
 let jwks = null;
-let jwksTakt = null;
 let jwksFehlerGemeldet = false;
 
 async function erneuereJwks(satz) {
-  try {
-    await satz.reload();
-    jwksFehlerGemeldet = false;
-  } catch (err) {
-    if (jwksFehlerGemeldet) return;
-    jwksFehlerGemeldet = true;
-    audit("jwks_erneuerung_fehlgeschlagen", null, `grund=${auditGrund(err)}`);
-  }
+  await satz.reload();
+  jwksFehlerGemeldet = false;
+}
+
+function meldeJwksFehler(err) {
+  if (jwksFehlerGemeldet) return;
+  jwksFehlerGemeldet = true;
+  audit("jwks_erneuerung_fehlgeschlagen", null, `grund=${auditGrund(err)}`);
 }
 
 async function getJwks() {
   if (jwks) return jwks;
   const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
   jwks = satz;
-  jwksTakt = stelleTakt(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
-  jwksTakt.unref();
+  stelleTakt(() => imHintergrund(() => erneuereJwks(satz), meldeJwksFehler), JWKS_ERNEUERUNG_TAKT_MS).unref();
   return satz;
-}
-
-export function _resetJwksCache() {
-  loescheTakt(jwksTakt);
-  jwksTakt = null;
-  jwks = null;
-  jwksFehlerGemeldet = false;
 }
 
 function sendBearerChallenge(res, challenge, { body, status = HTTP_UNAUTHORIZED } = {}) {

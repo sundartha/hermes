@@ -67,7 +67,11 @@
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/"],
       "eingaenge": ["src/config.ts"],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/konfiguration/rohwerte-llm\\.[jt]s$",
+        "^src/konfiguration/umgebung\\.[jt]s$"
+      ]
     },
     {
       "baustein": "speicher",
@@ -110,7 +114,7 @@
       "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": ["src/mcp/", "src/ui/"],
       "eingaenge": ["src/mcp/eingang.ts"],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
+      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$", "^src/ui/karte-zusammensetzen\\.ts$"],
       "nutzt": []
     },
     {
@@ -181,7 +185,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -208,7 +212,7 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/kundenkonto/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
+        "^src/kundenkonto/(self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
         "^src/kundenkonto/geo/resolve\\.[jt]s$"
       ]
     },
@@ -240,7 +244,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/(answered-by|voice-locale)\\.[jt]s$"
+        "^src/telephony/voice-locale\\.[jt]s$"
       ]
     },
     {
@@ -271,7 +275,7 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$",
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
@@ -398,7 +402,6 @@
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/nutzung.js",
-    "src/telephony/adapters/telnyx/config-read.js",
     "src/telephony/adapters/telnyx/messaging.js",
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",

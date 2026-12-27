@@ -17,6 +17,7 @@ import {
 } from "../../utils/eingang.ts";
 import { config } from "../../config.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
+import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
@@ -70,14 +71,6 @@ function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache
     numberStatusText: nummerStatusText(sprache, numberStatus),
     numberCountry,
   };
-}
-
-const MASKE_VORNE = 3;
-const MASKE_HINTEN = 4;
-
-function maskPrivateNumber(e164) {
-  if (!e164) return null;
-  return `${e164.slice(0, MASKE_VORNE)}…${e164.slice(-MASKE_HINTEN)}`;
 }
 
 async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
@@ -153,6 +146,38 @@ async function setzePrivateNummer({ bereiche, audit }, req, res) {
   res.json({ ok: true, hasPrivateNumber: stored });
 }
 
+async function verbindeHandy({ bereiche, audit }, req, res) {
+  const tenant = req.tenant.tenantId;
+  try {
+    if (!(await bereiche.nummern.aktiveNummerVon(tenant))) {
+      audit("self_service_private_number", req, "outcome=connect_no_number");
+      return res.status(HTTP_CONFLICT).json({ error: "no_active_number" });
+    }
+    await bereiche.konto.handyFensterOeffnen(tenant);
+  } catch (fehler) {
+    console.error("[self-service] Handy verbinden nicht gestartet:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, "outcome=connect_opened");
+  res.json({ ok: true });
+}
+
+async function bestaetigeHandy({ bereiche, audit }, req, res) {
+  const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
+  let bestaetigt;
+  try {
+    bestaetigt = await bereiche.konto.handyBestaetigen(req.tenant.tenantId, privateNumber);
+  } catch (fehler) {
+    console.error("[self-service] Handy nicht bestätigt:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, `outcome=${bestaetigt ? "confirmed" : "confirm_rejected"}`);
+  if (!bestaetigt) return res.status(HTTP_CONFLICT).json({ error: "private_number_not_confirmed" });
+  res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
+}
+
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
   const email = KAEUFER_EMAIL.safeParse(pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER }, req.body).email);
   if (!email.success) return res.status(HTTP_BAD_REQUEST).json({ error: "email_invalid" });
@@ -220,7 +245,8 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
     formatLocale: localeFor(language).dateLocale,
     greetingTemplates: greetingTemplatesFor(language),
     personaStyleIds: PERSONA_STYLE_IDS,
-    privateNumber: maskPrivateNumber(kunde.privateNumber),
+    privateNumber: gekuerzteNummer(kunde.privateNumber),
+    handyFenster: kunde.handyFenster,
     accountEmail,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
@@ -562,6 +588,14 @@ export function makeSelfServiceRoutes({
 
   router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
     setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
+    verbindeHandy({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
+    bestaetigeHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {

@@ -120,7 +120,7 @@ const wartetAufEnde = (t, callId) =>
 async function erwarteNurDasAndereEnde(t, callId, endeUm) {
   await wartetAufEnde(t, callId);
   await weitererAnrufGemeldet(t, callId);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const { status, grund, ende } = await endeVon(welt, callId);
   assert.deepEqual({ status, grund, ende }, { ...ANDERES_ENDE, ende: endeUm }, "es gilt das Ende, das die andere Instanz gespeichert hat");
   assert.deepEqual(await meldungenZu(callId), [], "die Meldung schickt die Instanz, die das Ende gespeichert hat; eine zweite von hier wäre doppelt");
@@ -181,7 +181,7 @@ const MIT_ODER_OHNE_VORSPANN = [
 async function erwarteEinmalAbgeschlossen(t, callId) {
   await abgeschlossen(t, callId);
   await weitererAnrufGemeldet(t, callId);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const meldungen = await meldungenZu(callId);
   assert.equal(meldungen.length, 1, JSON.stringify(meldungen));
   assert.equal((await endeVon(welt, callId)).buchungen, 1);
@@ -212,7 +212,7 @@ test("bricht der Kunde ab, während Hermes bei ElevenLabs nachfragt, und meldet 
   }
   await abgeschlossen(t, id);
   await weitererAnrufGemeldet(t, id);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const meldungen = await meldungenZu(id);
   assert.equal(meldungen.length, 1, JSON.stringify(meldungen));
   const { status, grund } = await endeVon(welt, id);
@@ -227,7 +227,7 @@ test("kommt die zweite Meldung über das Auflegen erst nach einem Neustart, blei
   for (const id of [ausgehend, eingehender]) await abgeschlossen(t, id);
   const vorher = await Promise.all([ausgehend, eingehender].map((id) => endeVon(welt, id)));
 
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   welt.srv = await welt.srv.neustart();
   await welt.vergehen(0);
   await legtAuf(elVon)(ausgehend);

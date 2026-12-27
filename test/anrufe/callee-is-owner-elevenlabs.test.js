@@ -10,7 +10,7 @@ import {
 import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { begruessungszeile } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei, rendern } from "../helpers/el-vorlage-variablen.mjs";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -35,6 +35,12 @@ const ZIEL_JE_SPRACHE = Object.freeze({
 });
 
 const KI_WORT = Object.freeze({ de: /\bKI\b/, fr: /\bIA\b/, en: /\bAI\b/ });
+
+const OFFENLEGUNGSSATZ = Object.freeze({
+  de: "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst.",
+  fr: "Bonjour, ceci est un assistant IA mandaté par Pin Testowner. Cette conversation sera résumée pour mon mandant.",
+  en: "Hello, this is an AI assistant calling on behalf of Pin Testowner. This conversation will be summarised for the person I represent.",
+});
 
 const OFFENLEGUNGS_FRAGMENTE = Object.freeze({
   de: ["im Auftrag von", "zusammengefasst"],
@@ -157,6 +163,15 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
       assert.ok(
         variablen.callee_relation.includes(bundle().disclosure(OWNER_NAME)),
         "ohne den vollen Satz ist die Pflicht-Rueckfallzeile nicht gebaut (Spec 2.2 / Invariante 4c)",
+      );
+    });
+
+    it(`Anruf an die eigene Nummer (${sprache}): Nimmt jemand anderes ab, kennt der Agent aus situation den vollen Offenlegungssatz in der Anrufsprache`, async () => {
+      const { situation } = variablenVon(await koerperFuer({ call: ownerZiel(sprache) }));
+
+      assert.equal(
+        situation,
+        `You called Pin Testowner's own number, so you are speaking with Pin Testowner. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "${OFFENLEGUNGSSATZ[sprache]}" Then carry on as in a normal call on behalf of Pin Testowner.`,
       );
     });
   }
@@ -314,15 +329,23 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
     );
   });
 
-  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt`, () => {
-    const { agent } = ladeAgentDatei(datei).conversation_config;
+  }
+
+  it("OC-P2-F3 produktion.json: {{callee_relation}} steht im Prompt", () => {
+    const { agent } = ladeAgentDatei("produktion.json").conversation_config;
 
     assert.ok(
       agent.prompt.prompt.includes("{{callee_relation}}"),
       "der Platzhalter fehlt im Prompt der Vorlage",
     );
   });
-  }
+
+  it("staging.json: Nimmt an der eigenen Nummer des Auftraggebers jemand anderes ab, liest der Agent den vollen Offenlegungssatz", async () => {
+    const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
+    const gelesen = rendern(agentKonfig("staging.json").agent.prompt.prompt, variablen);
+
+    assert.ok(gelesen.includes(OFFENLEGUNGSSATZ.de), `"${OFFENLEGUNGSSATZ.de}" erreicht den Agenten nicht. Er liest: ${gelesen}`);
+  });
 });
 
 describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration", () => {

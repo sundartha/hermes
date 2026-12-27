@@ -14,6 +14,7 @@ import {
   erlaubeAnlegen,
   gibErweiterungNichtVor,
   gibErweiterungVor,
+  kundenFuerSystemLeser,
   NORMALE,
   ohnePostgresServer,
   pruefeAbbruch,
@@ -71,6 +72,11 @@ aufStaging("Danach hat hermes_last genau die Kunden und Anrufe, die das Abbild n
   pruefeUnveraendertBeiRender(await pruefeGelungen(staging));
   assert.deepEqual(await zaehleBestandskunden(staging), ZAHLEN.S1);
   assert.deepEqual(await zaehle(staging, NORMALE), vorher);
+});
+
+aufStaging("Nach dem Einspielen liest die Systemrolle in hermes_last die Anrufe aller Kunden des Abbilds", async () => {
+  await pruefeGelungen(staging);
+  assert.deepEqual(await kundenFuerSystemLeser(staging), ["bestand-0", "bestand-1", "betreiber"]);
 });
 
 aufStaging("Steht Staging noch im Lastmodus, geht es erst zurück in den Normalmodus, danach hat hermes_last wieder genau den Bestand des Abbilds", async () => {

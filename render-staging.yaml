@@ -235,10 +235,10 @@ services:
       # Gruppe staging-echt mit diesen Namen (Render nimmt sync: false in Gruppen nicht an):
       #   ANTHROPIC_API_KEY
       #   BETTERSTACK_ALERT_URL
-      #   DEEPSEEK_API_KEY
       #   ELEVENLABS_API_BASE
       #   ELEVENLABS_API_KEY
       #   EXA_API_KEY
+      #   LLM_API_KEY
       #   METRIKEN_OTLP_BENUTZER
       #   METRIKEN_OTLP_TOKEN
       #   METRIKEN_OTLP_URL
@@ -265,6 +265,12 @@ services:
     envVars:
       - key: PUBLIC_GATEWAY_URL
         value: "https://hermes-staging-erpv.onrender.com"
+    buildFilter:
+      paths:
+        - "apps/web/**"
+        - "src/ui/**"
+      ignoredPaths:
+        - "apps/web/test/**"
     headers:
       - path: /*
         name: X-Robots-Tag

@@ -97,9 +97,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "telnyx-belegabruf",
-    nurIn: ["src/telephony/adapters/telnyx/voice.js"],
+    nurIn: [],
     meldung:
-      "Den Telnyx-Belegabruf gibt es nur im Telnyx-Adapter (LCT P3); Geld- und Gate-Pfade rufen ihn nie auf. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
+      "Hermes ruft unter src/ keine Kostenbelege von Telnyx ab. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
   },
   {
     name: "kein-anrufzeit-gate",
@@ -135,9 +135,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "anthropic-vokabular",
-    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/deepseek.ts"],
+    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/openai-kompatibel.ts"],
     meldung:
-      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder deepseek.ts über den Adapter-Eingang auf.",
+      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder openai-kompatibel.ts über den Adapter-Eingang auf.",
   },
   {
     name: "keine-aufnahme",

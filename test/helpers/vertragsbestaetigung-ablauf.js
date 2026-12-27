@@ -39,7 +39,10 @@ const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_UNGUELTIGE_ANFRAGE = 400;
+const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_DA = 404;
+const HTTP_ZU_VIELE_ANFRAGEN = 429;
 const HTTP_SERVERFEHLER = 500;
 const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
@@ -97,9 +100,10 @@ export function gekauftesAbo({
   tarif = "starter",
   abgeschlossen,
   status = "active",
+  betrag,
   ...weiteres
 } = {}) {
-  const abo = stripeAbo({ id, tarif, status });
+  const abo = stripeAbo({ id, tarif, status, betrag });
   return {
     ...abo,
     customer: KAUF.stripeKunde,
@@ -129,6 +133,9 @@ function stripeListe(stand, ziel) {
 }
 
 const BREVO_STOERUNGEN = Object.freeze({
+  ungueltigeAnfrage: () => Response.json({ code: "invalid_parameter" }, { status: HTTP_UNGUELTIGE_ANFRAGE }),
+  nichtAngemeldet: () => Response.json({ code: "unauthorized" }, { status: HTTP_NICHT_ANGEMELDET }),
+  zuVieleAnfragen: () => Response.json({ code: "too_many_requests" }, { status: HTTP_ZU_VIELE_ANFRAGEN }),
   serverfehler: () => Response.json({ code: "internal_error" }, { status: HTTP_SERVERFEHLER }),
   zeitueberschreitung: () => {
     throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
@@ -152,7 +159,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
   }
-  const stoerung = stand.brevoStoerungen.shift();
+  const stoerung = stand.brevoAusgefallen ? "serverfehler" : stand.brevoStoerungen.shift();
   if (stoerung) return BREVO_STOERUNGEN[stoerung]();
   const angenommen = schluessel ? stand.brevoAngenommen.get(schluessel) : null;
   if (angenommen && jetztMs() - angenommen.zeitMs < BREVO_DOPPELSCHUTZ_MS) {
@@ -178,6 +185,7 @@ function anbieterAttrappe(abos, aenderungen) {
     ereignisse: [],
     brevoAnfragen: [],
     brevoStoerungen: [],
+    brevoAusgefallen: false,
     brevoAngenommen: new Map(),
     brevoAblehnen: [],
     abgelehnt: [],
@@ -187,6 +195,12 @@ function anbieterAttrappe(abos, aenderungen) {
     for (const art of arten)
       assert.ok(BREVO_STOERUNGEN[art], `Testaufbau: unbekannte Störung ${art}`);
     stand.brevoStoerungen.push(...arten);
+  };
+  stand.brevoFaelltAus = () => {
+    stand.brevoAusgefallen = true;
+    return () => {
+      stand.brevoAusgefallen = false;
+    };
   };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));

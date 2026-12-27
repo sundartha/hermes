@@ -38,6 +38,7 @@ import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
@@ -108,6 +109,7 @@ async function mitStartFrist(client, arbeit) {
 }
 
 export { macheRueckfrageSql };
+export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
   el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
@@ -573,14 +575,12 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
   const emit = aufZeile(rueckfragen, ops.emitConsult);
   const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
-  const angekommen = aufZeile(rueckfragen, ops.markConsultAnswerDelivered);
   const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
   const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
   const klingelWarten = aufZeile(rueckfragen, ops.claimOpeningWait);
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const weiter = aufZeile(rueckfragen, ops.advanceInCallConsult);
   const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
   const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
   const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
@@ -593,7 +593,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
       return (await emit(callId, questions)).call;
     },
     answerConsult: antwort,
-    markConsultAnswerDelivered: angekommen,
     markConsultAskDelivered: askGeliefert,
     takeLateOpeningAnswer: klingelAntwort,
     async claimOpeningWait(callId) {
@@ -607,9 +606,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     async pendingConsult(callId, afterEventId) {
       const anruf = await anrufZeileAendern({ callId, spalten: rueckfragen, anwenden: () => false });
       return anruf ? ops.pendingConsult({ calls: [anruf] }, callId, afterEventId) : null;
-    },
-    async advanceInCallConsult(callId, input) {
-      return (await weiter(callId, input)).wait;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
     async recordCallLookup(callId, query) {
@@ -760,6 +756,9 @@ function mandantEinstellungenMethoden(kontext) {
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
     setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),
+    handyFensterOeffnen: (tenantId) => kunde.handyFensterOeffnen(tenantId),
+    handyAnruferMerken: (tenantId, anrufer) => kunde.handyAnruferMerken(tenantId, anrufer),
+    handyBestaetigen: (tenantId, nummer) => kunde.handyBestaetigen(tenantId, nummer),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
     setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
@@ -862,6 +861,7 @@ async function betreiberAnmeldungEintragen(client) {
 
 async function aufbauen(client, prepareSchema) {
   await prepareSchema(client, BOOTSTRAP_TENANT_ID);
+  await pruefeSystemLeserNichtGeerbt(client);
   await betreiberAnmeldungEintragen(client);
   await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
     BOOTSTRAP_TENANT_ID,

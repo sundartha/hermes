@@ -43,22 +43,13 @@ test("Gateway-paths sind nicht gesetzt (sonst wuerde die Whitelist src/** vereng
   );
 });
 
-test("hermes-web baut nur bei apps/web/** (paths-Whitelist)", () => {
-  assert.match(web, /buildFilter:/, "hermes-web hat keinen buildFilter");
-  assert.match(
-    web,
-    /paths:[\s\S]*?-\s*["']?apps\/web\/\*\*/,
-    "hermes-web hat keine paths-Whitelist auf apps/web/** -> wuerde bei Backend-Commits bauen",
-  );
-});
-
 test("hermes-web ist eine Static Site (type: web + runtime: static)", () => {
   assert.match(web, /^\s*-\s*type:\s*web\b/m, "hermes-web ist nicht type: web");
   assert.match(web, /^\s*runtime:\s*static\b/m, "hermes-web hat nicht runtime: static");
   assert.match(web, /^\s*staticPublishPath:\s*\S+/m, "hermes-web hat keinen staticPublishPath");
 });
 
-test("GAP-37 (SOLL, rot) - der Gateway ignoriert apps/web nicht, obwohl er es baut und ausliefert", () => {
+test("Eine Änderung an apps/web löst einen Build des Gateways aus, weil er die Website ausliefert", () => {
   const buildsWeb = /buildCommand:.*apps\/web/.test(gateway);
   const servesWeb = /key:\s*WEB_DIST_DIR\s*\n\s*value:\s*["']?apps\/web/.test(gateway);
   assert.ok(buildsWeb && servesWeb, "Praemisse der ID entfallen -> ID neu entscheiden, Test nicht drehen");

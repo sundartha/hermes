@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { PREIS_JE_TARIF } from "../helpers/abo-abgleich-mit-liste.js";
+import { BETRAG_JE_TARIF, PREIS_JE_TARIF } from "../helpers/abo-abgleich-mit-liste.js";
 import { KAUF, aboAngelegt, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -17,13 +17,15 @@ const KUENDIGUNG_DE = "Bestätigung deiner Kündigung";
 const KUENDIGUNG_EN = "Confirmation of your cancellation";
 const KUENDIGUNGSZEILEN = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND anlass = 'kuendigung' ORDER BY id";
 
+const PRO_PREIS = Object.freeze({ id: PREIS_JE_TARIF.business, unit_amount: BETRAG_JE_TARIF.business, currency: "eur" });
+
 const proAbo = ({ periodenende = ENDE_S, ...weiteres } = {}) =>
   gekauftesAbo({
     tarif: "business",
     abgeschlossen: KAUF_S,
     latest_invoice: "in_bezahlt",
     items: {
-      data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S, current_period_end: periodenende }],
+      data: [{ id: "si_vertrag_kauf", price: PRO_PREIS, current_period_start: KAUF_S, current_period_end: periodenende }],
     },
     ...weiteres,
   });
@@ -303,7 +305,7 @@ for (const { sprache, betreff, zeilen } of [
       await hermes.kundenmailLauf();
       assert.equal(kuendigungen(hermes).length, 1, "Testaufbau: die Kündigung wurde bestätigt");
 
-      const ohneEnde = { data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S }] };
+      const ohneEnde = { data: [{ id: "si_vertrag_kauf", price: PRO_PREIS, current_period_start: KAUF_S }] };
       await stripeMeldet(hermes, zurueckgenommen({ sprache, items: ohneEnde }));
       await hermes.kundenmailLauf();
 

@@ -1,8 +1,8 @@
 [
   {
     "name": "ANTHROPIC_API_KEY",
-    "pflicht": ["produktion", "staging", "lokal"],
-    "zweck": "Zugang zu Claude, dem Gesprächs-Gehirn; ohne ihn kann der Agent kein Gespräch führen."
+    "pflicht": [],
+    "zweck": "Schlüssel für Claude, das Zusammenfassung, Übersetzung und Anrufvorbereitung schreibt; Pflicht nur, wenn LLM_PROVIDER anthropic ist (Startwache in src/konfiguration/pruefungen-start.ts)."
   },
   {
     "name": "DATABASE_URL",
@@ -75,11 +75,6 @@
     "zweck": "Passwort für das Betreiber-Dashboard; ohne es bleibt der Passwortzugang zu."
   },
   {
-    "name": "DEEPSEEK_API_KEY",
-    "pflicht": [],
-    "zweck": "DeepSeek-Zugang; Pflicht nur, wenn der Sprachmodell-Anbieter deepseek gewählt ist (Startwache in src/konfiguration/pruefungen-start.ts)."
-  },
-  {
     "name": "ELEVENLABS_INBOUND_SIP_PASSWORD",
     "pflicht": [],
     "zweck": "SIP-Passwort für eingehende Anrufe über ElevenLabs; Mindestlänge und Pflicht prüft die Startwache in src/konfiguration/boot-guard.ts."
@@ -138,6 +133,16 @@
     "name": "KENNZAHLEN_DATABASE_URL",
     "pflicht": [],
     "zweck": "Datenbank für Kennzahlen; ohne sie werden keine Kennzahlen dort abgelegt."
+  },
+  {
+    "name": "LLM_API_KEY",
+    "pflicht": [],
+    "zweck": "Schlüssel des Sprachmodell-Anbieters im OpenAI-Format; Pflicht nur, wenn LLM_PROVIDER openai-kompatibel ist (Startwache in src/konfiguration/pruefungen-start.ts)."
+  },
+  {
+    "name": "LLM_BASE_URL",
+    "pflicht": [],
+    "zweck": "Adresse des Sprachmodell-Anbieters im OpenAI-Format samt Versionspfad; Pflicht nur, wenn LLM_PROVIDER openai-kompatibel ist (Startwache in src/konfiguration/pruefungen-start.ts)."
   },
   {
     "name": "MAIL_FROM",
@@ -242,7 +247,7 @@
   {
     "name": "STRIPE_BUSINESS_PRICE_ID",
     "pflicht": [],
-    "zweck": "Stripe-Preis des Business-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+    "zweck": "Stripe-Preise des Business-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "MINUTEN_STARTER",
@@ -257,7 +262,7 @@
   {
     "name": "STRIPE_STARTER_PRICE_ID",
     "pflicht": [],
-    "zweck": "Stripe-Preis des Starter-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+    "zweck": "Stripe-Preise des Starter-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "STRIPE_NUMBER_SETUP_PRICE_ID",

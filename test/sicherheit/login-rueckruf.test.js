@@ -3,19 +3,20 @@ import { after, before, test } from "node:test";
 
 import express from "express";
 
-import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
+import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeOidc, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { OIDC_KAUF_ECHT_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 
 const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const SESSION_SECONDS = 3600;
 const AFTER_LOGIN = "/app";
-const IDP_AUTHORIZE = "https://idp.sg04.test/authorize";
-const ATTACKER = { code: "code-des-angreifers", state: "state-des-angreifers" };
-const VICTIM_CODE = "code-des-nutzers";
+const CODE_EXCHANGE = Object.freeze({ methode: "POST", pfad: "/user_management/authenticate" });
 const FOREIGN_TARGET = "https://boese.sg04.test/";
 
-const login = { exchangedCodes: [], sessions: [] };
+const login = { sessions: [] };
+const nachbau = await starteNachbau({ after });
 
 function loginRoutes() {
   return makeWebAuthRoutes({
@@ -23,13 +24,9 @@ function loginRoutes() {
     redirectUri: "https://agent.test/auth/callback",
     ttlSeconds: SESSION_SECONDS,
     postLoginPath: AFTER_LOGIN,
-    oidc: {
-      authorizeUrl: async ({ state }) => `${IDP_AUTHORIZE}?state=${encodeURIComponent(state)}`,
-      exchange: async ({ code }) => {
-        login.exchangedCodes.push(code);
-        return { claims: { sub: "sub-sg04", email: "sg04@kunde.test" } };
-      },
-    },
+    oidc: makeOidc({
+      auth: { workosApiBase: nachbau.umgebungFuerHermes.WORKOS_API_BASE, oidcClientId: "sg04-client", oidcClientSecret: OIDC_KAUF_ECHT_GEHEIMNIS },
+    }),
     accounts: {
       upsertOnFirstLogin: async () => ({ tenantId: "t_sg04", status: "active", role: "member" }),
     },
@@ -63,22 +60,30 @@ function visit(path, cookies = "") {
 const cookiePairs = (res) => res.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
 const callback = (params) => `/auth/callback?${new URLSearchParams(params)}`;
 
-test("SG-04 Login-Rückruf mit fremdem state wird abgelehnt", async () => {
+async function signIn(email) {
   const started = await visit(LOGIN_ROUTE);
-  const browserCookies = cookiePairs(started).join("; ");
   const authorize = new URL(started.headers.get("location"));
-  const ownState = authorize.searchParams.get("state");
+  authorize.searchParams.set("login_hint", email);
+  const signedIn = await abrufMitFrist(authorize, { redirect: "manual" });
+  const { code, state } = Object.fromEntries(new URL(signedIn.headers.get("location")).searchParams);
+  return { cookies: cookiePairs(started).join("; "), code, state };
+}
 
-  const smuggled = await visit(callback(ATTACKER), browserCookies);
+const exchangedCodes = async () => (await nachbau.anfragen(CODE_EXCHANGE)).map((request) => JSON.parse(request.inhalt).code);
+
+test("SG-04 Login-Rückruf mit fremdem state wird abgelehnt", async () => {
+  const attacker = await signIn("angreifer@boese.test");
+  const victim = await signIn("sg04@kunde.test");
+
+  const smuggled = await visit(callback({ code: attacker.code, state: attacker.state }), victim.cookies);
   assert.equal(smuggled.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(login.exchangedCodes, []);
+  assert.deepEqual(await exchangedCodes(), []);
   assert.deepEqual(login.sessions, []);
   assert.equal(cookiePairs(smuggled).some((pair) => pair.startsWith(SESSION_COOKIE_NAME)), false);
 
-  const params = { code: VICTIM_CODE, state: ownState, next: FOREIGN_TARGET };
-  const own = await visit(callback(params), browserCookies);
+  const own = await visit(callback({ code: victim.code, state: victim.state, next: FOREIGN_TARGET }), victim.cookies);
   assert.equal(own.status, HTTP_FOUND);
   assert.equal(own.headers.get("location"), AFTER_LOGIN);
-  assert.deepEqual(login.exchangedCodes, [VICTIM_CODE]);
+  assert.deepEqual(await exchangedCodes(), [victim.code]);
   assert.equal(cookiePairs(own).some((pair) => pair.startsWith(SESSION_COOKIE_NAME)), true);
 });

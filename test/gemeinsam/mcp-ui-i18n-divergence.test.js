@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
-import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungLaden, woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -48,55 +47,6 @@ async function withGateway(body, fn) {
     await mock.close();
   }
 }
-
-test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gleichzeitig in einer Karte", async () => {
-  const CALL_FIXTURE = {
-    status: "completed",
-    startedAt: "2026-06-26T09:59:50.000Z",
-    endedAt: "2026-06-26T10:02:00.000Z",
-    summary: "Rendez-vous confirmé pour samedi à onze heures.",
-    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
-    transcript: [
-      { role: "agent", text: "Bonjour, ici Hermes." },
-      { role: "callee", text: "Bonjour, de quoi s'agit-il ?" },
-    ],
-  };
-
-  await withGateway(CALL_FIXTURE, async () => {
-    const handlers = captureTools({ identity: null, scopedTenant: "tenant-fr" });
-    const statusResult = await handlers.get("get_call_status")({ call_id: "call_1", language: "fr" });
-    const transcriptResult = await handlers.get("get_call_result")({ call_id: "call_1", language: "fr" });
-
-    const summary = transcriptResult.structuredContent.result_summary;
-    assert.match(summary, /[éèàâîïôûç]/i, "Achse D traegt franzoesische Zeichen (Fixture-Beweis)");
-
-    const lines = statusResult.structuredContent.last_transcript_lines;
-    const calleeLine = lines.find((line) => line.includes("Bonjour, de quoi"));
-    assert.ok(calleeLine, "Gegenseiten-Zeile muss im Fixture-Transkript vorkommen");
-    const prefix = calleeLine.split(":")[0];
-
-    const dictUniverse = new Set([
-      ...Object.values(BESCHRIFTUNGEN.de),
-      ...Object.values(BESCHRIFTUNGEN.fr),
-    ]);
-    assert.ok(
-      !dictUniverse.has(prefix),
-      `Rollen-Praefix "${prefix}" muesste aus der Widget-Chrome-Uebersetzungswelt stammen, ` +
-        "tut es aber nicht - dritte, unkoordinierte Sprachquelle",
-    );
-
-    const handlersOther = captureTools({ identity: null, scopedTenant: "tenant-en-us" });
-    const statusResultOther = await handlersOther.get("get_call_status")({ call_id: "call_1", language: "fr" });
-    const calleeLineOther = statusResultOther.structuredContent.last_transcript_lines.find((line) =>
-      line.includes("Bonjour, de quoi"),
-    );
-    assert.equal(
-      calleeLineOther.split(":")[0],
-      prefix,
-      "Praefix bleibt invariant, egal welcher Tenant (unabhaengig von Achse D)",
-    );
-  });
-});
 
 const FERTIGER_ANRUF = { status: "completed", language: "fr", startedAt: "2026-06-26T09:59:50.000Z", endedAt: "2026-06-26T10:02:00.000Z", transcript: [] };
 const ANBIETER_ANRUF = { ...FERTIGER_ANRUF, language: "de", summary: "The AI agent greeted Antonio." };

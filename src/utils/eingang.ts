@@ -56,6 +56,7 @@ export { fehler, ok } from "./ergebnis.ts";
 export type { Ergebnis } from "./ergebnis.ts";
 export { fehlerText } from "./fehler-text.ts";
 export { makeHealthzRoutes } from "./healthz-route.js";
+export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
 export {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -96,6 +97,7 @@ export {
   VERBATIM_QUOTE_MIN_WORDS,
   clampAtWordBoundary,
   containsVerbatimQuote,
+  csvEnv,
   escapeXml,
   stripQuotedSpans,
 } from "./text.ts";

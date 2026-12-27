@@ -118,7 +118,7 @@ test("K3.1: eine Zeile, die nach dem Schliessen des Transkripts eintrifft, ist n
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(antwort.status, HTTP_OK);
-    await srv.abschlussAbwarten();
+    await srv.hintergrund.abwarten();
     await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, callId("spaet")));
     const geschlossenUm = (await standVon(srv, "spaet")).transcript_closed_at;
 

@@ -57,7 +57,7 @@ const GATEWAY_BODY = {
 };
 const CANCEL_BODY = { status: "cancelled" };
 const TOOL_ARGS = {
-  place_call: { to: TO, objective: "Termin", opening_sentence: "Here's what I'm calling about: Termin.", confirmation_code: "c" },
+  place_call: { to: TO, objective: "Termin", opening_sentence: "Here's what I'm calling about: Termin.", confirmation_code: "c", language: "en" },
   await_call_event: { call_id: CALL_ID },
   answer_consult: { call_id: CALL_ID, event_id: "evt_law21", status: "working" },
   get_call_status: { call_id: CALL_ID, language: "en" },
@@ -138,7 +138,7 @@ function stubFetch() {
   return { requests, restore: () => (global.fetch = original) };
 }
 
-test("LAW-21: kein Werkzeug-Schema ueber MCP traegt ein Audio-Feld", async () => {
+test("Kein Werkzeug über MCP bietet ein Audio-Feld an", async () => {
   await withMcpClient(async (client) => {
     const { tools } = await client.listTools();
     assert.equal(tools.length, TOOL_COUNT_WITH_CONSULT, "alle Werkzeuge registriert");
@@ -153,7 +153,7 @@ test("LAW-21: kein Werkzeug-Schema ueber MCP traegt ein Audio-Feld", async () =>
   });
 });
 
-test("LAW-21: keine Werkzeug-Antwort ueber MCP traegt Audio, auch wenn das Backend Audio-Felder liefert", async () => {
+test("Keine Werkzeug-Antwort über MCP enthält Audio, auch wenn das Backend Audio-Felder liefert", async () => {
   await withGateway(() =>
     withMcpClient(async (client) => {
       const { tools } = await client.listTools();
@@ -178,7 +178,7 @@ test("LAW-21: keine Werkzeug-Antwort ueber MCP traegt Audio, auch wenn das Backe
   );
 });
 
-test("LAW-21: Telnyx-Anrufsteuerung startet keine Aufnahme", async () => {
+test("Beim Umleiten und Beenden eines Anrufs startet Hermes bei Telnyx keine Aufnahme", async () => {
   const { requests, restore } = stubFetch();
   try {
     const voice = voiceControl();

@@ -31,7 +31,7 @@ const mitSchritten = (html, anzahl) => {
   return html.replace(ZEILEN_KOPF, () => schritte + ZEILEN_KOPF);
 };
 
-const ohneSchritte = (name) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_steps: [] } });
+const ohneSchritte = (name) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_steps: [], no_next_steps: true } });
 
 const livezeilen = () => Array.from({ length: LANGE_ZEILEN }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
 
@@ -40,16 +40,19 @@ const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   counterparty: `+49 30 5550${String(i).padStart(4, "0")}`,
   status: "completed",
   startedAt: `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00Z`,
-  summary: `Anruf ${i + 1}: ${SATZ}`,
+  result_summary: `Anruf ${i + 1}: ${SATZ}`,
+  result_pending: false,
+  next_steps: [{ who: "customer", what: SATZ, until: null }],
+  no_next_steps: false,
 }));
 
-test("Anrufkarte ohne Nächsten Schritt und mit einem bleibt unter der Obergrenze", OPTIONS, async () => {
+test("Anrufkarte ohne nächste Schritte und mit dreien bleibt unter der Obergrenze", OPTIONS, async () => {
   const { messeKarteEnde } = await laden();
   const { call } = await ausgelieferteWidgets();
-  const keiner = await messeKarteEnde(chrome, call, ohneSchritte("voll_de"));
-  const einer = await messeKarteEnde(chrome, call, "voll_de");
-  assert.ok(keiner.karte_px >= 492 && keiner.karte_px <= einer.karte_px, `0 Schritte ${keiner.karte_px} px, 1 Schritt ${einer.karte_px} px`);
-  assert.ok(einer.karte_px < KARTE_MAX_PX);
+  const ohne = await messeKarteEnde(chrome, call, ohneSchritte("voll_de"));
+  const mit = await messeKarteEnde(chrome, call, "voll_de");
+  assert.ok(ohne.karte_px >= 492 && ohne.karte_px <= mit.karte_px, `ohne Schritte ${ohne.karte_px} px, mit Schritten ${mit.karte_px} px`);
+  assert.ok(mit.karte_px < KARTE_MAX_PX);
 });
 
 test("Anrufkarte mit fünf langen Nächsten Schritten wird genau so hoch wie die Obergrenze und scrollt intern", OPTIONS, async () => {

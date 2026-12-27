@@ -14,12 +14,12 @@ const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.t
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.js"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
 const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
-const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/deepseek.ts"];
+const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/openai-kompatibel.ts"];
 const SPEICHERDATEI = "src/store/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
 const FREIE_PAARE = [
   ["src/elevenlabs/claude.js", "parsed"],
-  ["src/elevenlabs/llm/adapters/deepseek.ts", "Error"],
+  ["src/elevenlabs/llm/adapters/openai-kompatibel.ts", "Error"],
   [ANRUF_LESEN, "entry"],
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
@@ -109,12 +109,12 @@ test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot"
   await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/elevenlabs/claude.js"], `entry.summary = "x"`);
 });
 
-test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von deepseek.ts ist rot", async () => {
+test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von openai-kompatibel.ts ist rot", async () => {
   await istRot(["src/elevenlabs/llm/adapters/anthropic.ts", "src/anrufe/routen/api-read.ts"], `Object.assign(new Error("x"), { status: 1 })`);
 });
 
-test("anruf-felder: Object.assign auf einen anderen Konstruktor in deepseek.ts ist rot", async () => {
-  await istRot(["src/elevenlabs/llm/adapters/deepseek.ts"], `Object.assign(new Foo(), { status: 1 })`);
+test("anruf-felder: Object.assign auf einen anderen Konstruktor in openai-kompatibel.ts ist rot", async () => {
+  await istRot(["src/elevenlabs/llm/adapters/openai-kompatibel.ts"], `Object.assign(new Foo(), { status: 1 })`);
 });
 
 test("anruf-felder: Object.assign auf das Ergebnis eines Aufrufs ist in jeder Datei rot", async () => {
@@ -132,7 +132,7 @@ test("anruf-felder: Object.assign mit Typangabe am Objektliteral ist rot", async
 });
 
 test("anruf-felder: ein Konstruktor hinter einem Namensraum steht auf keinem Paar", async () => {
-  await istRot(["src/elevenlabs/llm/adapters/deepseek.ts"], `Object.assign(new alt.Error("x"), { status: 1 })`);
+  await istRot(["src/elevenlabs/llm/adapters/openai-kompatibel.ts"], `Object.assign(new alt.Error("x"), { status: 1 })`);
 });
 
 test("anruf-felder: call.status in src/mcp/anruf-lesen.js ist rot, das Paar gilt nur fuer entry", async () => {

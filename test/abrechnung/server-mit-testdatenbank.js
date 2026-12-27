@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
+import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -101,17 +102,16 @@ function sqlName(name) {
   return `"${name}"`;
 }
 
-const appRolleMit = ({ appRolleErstelltRollen }) =>
-  appRolleErstelltRollen ? { appRolle: "kv2_app_rollenrecht", rollenrecht: "CREATEROLE" } : { appRolle: "kv2_app", rollenrecht: "NOCREATEROLE" };
+const APP_ROLLE = "kv2_app";
 
-async function rechteVorbereiten(db, appRolle, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
+async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
   const anweisungen = zusatzRollen.map((rolle) => `CREATE ROLE ${sqlName(rolle)} NOLOGIN NOSUPERUSER NOBYPASSRLS;`);
   if (appRolleDatenbankAnlegen) {
     const { rows } = await db.query("SELECT current_database() AS name");
-    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO ${appRolle};`);
+    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO ${APP_ROLLE};`);
   }
   if (appRolleVerwaltetZusatzRollen) {
-    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO ${appRolle} WITH ADMIN OPTION;`));
+    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO ${APP_ROLLE} WITH ADMIN OPTION;`));
   }
   return anweisungen.join("\n");
 }
@@ -119,12 +119,11 @@ async function rechteVorbereiten(db, appRolle, { zusatzRollen, appRolleDatenbank
 export async function datenbankOhneSonderrechte(storeHolen, rechte) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  const { appRolle, rollenrecht } = appRolleMit(rechte);
-  await db.exec(`CREATE ROLE ${appRolle} NOSUPERUSER NOBYPASSRLS ${rollenrecht};
-    GRANT CREATE, USAGE ON SCHEMA public TO ${appRolle};`);
-  const zusaetzlich = await rechteVorbereiten(db, appRolle, rechte);
+  await db.exec(`CREATE ROLE ${APP_ROLLE} NOSUPERUSER NOBYPASSRLS CREATEROLE;
+    GRANT CREATE, USAGE ON SCHEMA public TO ${APP_ROLLE};`);
+  const zusaetzlich = await rechteVorbereiten(db, rechte);
   if (zusaetzlich) await db.exec(zusaetzlich);
-  await db.exec(`SET ROLE ${appRolle};`);
+  await db.exec(`SET ROLE ${APP_ROLLE};`);
   return db;
 }
 
@@ -175,9 +174,9 @@ function byteaAlsBuffer(ergebnis) {
 }
 
 function abfrageAn(db) {
-  return async (text, params) => {
-    if (params !== undefined) return byteaAlsBuffer(await db.query(text, params));
-    const ergebnisse = await db.exec(text);
+  return async (text, params, onNotice) => {
+    if (params !== undefined) return byteaAlsBuffer(await db.query(text, params, { onNotice }));
+    const ergebnisse = await db.exec(text, { onNotice });
     return byteaAlsBuffer(ergebnisse.at(-1) ?? { rows: [] });
   };
 }
@@ -265,19 +264,30 @@ function zwischenAusleihen(db, ausleihen) {
 const nimmtStartSperre = (text, params) => /pg_try_advisory_lock/.test(text) && params?.[0] === START_SPERRE_NAMENSRAUM;
 
 async function ausgelieheneVerbindung(abfrage, ausleihen) {
-  const zurueckgeben = await ausleihen();
+  let zurueckgeben = await ausleihen();
   let haeltStartSperre = false;
+  let losgelassen = false;
+  const senden = (...argumente) => (haeltStartSperre ? inAusleihe(ausleihen, () => abfrage(...argumente)) : abfrage(...argumente));
+  const { query } = mitAntwortHalt(senden, async (freigabe) => {
+    zurueckgeben();
+    await freigabe;
+    if (haeltStartSperre || losgelassen) return;
+    zurueckgeben = await ausleihen();
+    if (losgelassen) zurueckgeben();
+  });
   return {
     async query(text, params) {
-      if (haeltStartSperre) return inAusleihe(ausleihen, () => abfrage(text, params));
-      const ergebnis = await abfrage(text, params);
+      const ergebnis = await query(text, params);
       if (nimmtStartSperre(text, params)) {
         haeltStartSperre = true;
         zurueckgeben();
       }
       return ergebnis;
     },
-    release: zurueckgeben,
+    release() {
+      losgelassen = true;
+      zurueckgeben();
+    },
   };
 }
 
@@ -295,13 +305,22 @@ export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre(
     }
 
     async connect() {
-      if (!exklusiv) return { query: abfrage, release() {} };
+      if (!exklusiv) return { query: mitAntwortHalt(abfrage).query, release() {} };
       return ausgelieheneVerbindung(abfrage, ausleihen);
     }
 
     async end() {}
   };
   return angelegt;
+}
+
+export async function sqlWieHermes(text, werte) {
+  const verbindung = await new pg.Pool().connect();
+  try {
+    return await verbindung.query(text, werte);
+  } finally {
+    verbindung.release();
+  }
 }
 
 const EINGANG_ADRESSE = "https://eingang.kv2.betterstack.com/hook";
@@ -427,7 +446,6 @@ async function hermesAufbauen({
   zusatzRollen = [],
   appRolleDatenbankAnlegen = false,
   appRolleVerwaltetZusatzRollen = false,
-  appRolleErstelltRollen,
   clientBruecke = false,
   ...kennzahlenOptionen
 }) {
@@ -444,7 +462,7 @@ async function hermesAufbauen({
   if (eingang) process.env.BETTERSTACK_ALERT_URL = EINGANG_ADRESSE;
   if (anrufstartAbgelehnt) telnyxLehntAnrufstartAb();
   vorspannLehntWahlAb(vorspannWahlAbgelehnt);
-  const rechte = { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen, appRolleErstelltRollen };
+  const rechte = { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen };
   const sitzung = await datenbankOhneSonderrechte(() => store, rechte);
   const ausleihen = sitzungsSperre();
   poolAufPglite(sitzung, { ausleihen });
@@ -504,5 +522,5 @@ async function hermesAufbauen({
 
   const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, anfrage });
 
-  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, appRolle: APP_ROLLE, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }

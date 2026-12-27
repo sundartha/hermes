@@ -32,7 +32,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `leitungsplatz` | solange der Anruf läuft oder das Auflegen einer Leitung noch offen ist (Trigger auf `anruf_frist` und `leitung_auflegen`); ein wartender Anruf hat zusätzlich einen eigenen Ablauf | `src/db/migrations/20261226061635_leitungsplatz_bis_anrufende.sql`, `src/store/leitungsplaetze-pg.js` |
 | `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql`, `src/db/migrations/0054_anruf_schluessel_suche.sql` |
-| `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetzte Zusammenfassung je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql` |
+| `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetztes Ergebnis (Zusammenfassung, Antwort der Gegenseite, nächste Schritte) je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql`, `src/db/migrations/20261227183703_ergebnis_uebersetzt.sql` |
 | `anruf_kosten` | mit dem Anruf (`ON DELETE CASCADE`), nur Beträge, Minuten und Zeitpunkte | `src/db/migrations/0046_anruf_kosten.sql` |
 | `anruf_ki_kosten`, `anruf_ki_offen` | mit dem Kunden (`ON DELETE CASCADE`), nur Modell, Tokens, Beträge und Grund | `src/db/migrations/0047_anruf_ki_kosten.sql` |
 | `anruf_suche_kosten` | mit dem Kunden (`ON DELETE CASCADE`), nur Beträge und Zeitpunkte | `src/db/migrations/20261224024638_anruf_suche_kosten.sql` |

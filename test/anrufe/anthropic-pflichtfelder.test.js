@@ -1,39 +1,17 @@
 import assert from "node:assert/strict";
-import http from "node:http";
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { text, reply, makeJsonMessage } from "../anthropic-sse-fixtures.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 
 const MODEL = "claude-haiku-4-5";
 const PFLICHTFELD_FEHLT = /Anthropic-Adapter: Pflichtfeld fehlt/;
-const jsonMessage = makeJsonMessage("msg_pflichtfelder");
+const NACHRICHTEN = Object.freeze({ methode: "POST", pfad: "/v1/messages" });
 
-let server;
-let received = [];
-let createLlmProvider;
-
-before(async () => {
-  server = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => {
-      const body = JSON.parse(raw);
-      received.push(body);
-      const blocks = reply(text("Antwort")).blocks;
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(jsonMessage(blocks)));
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
-  ({ createLlmProvider } = await import("../../src/elevenlabs/llm/registry.ts"));
-});
-
-after(async () => {
-  await new Promise((r) => server.close(r));
-});
+const nachbau = await starteNachbau({ after });
+process.env.ANTHROPIC_BASE_URL = nachbau.url;
+process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
+const { createLlmProvider } = await import("../../src/elevenlabs/llm/registry.ts");
 
 const ganzeAnfrage = { model: MODEL, maxTokens: 16, messages: [] };
 const ohneFeld = [
@@ -44,21 +22,23 @@ const ohneFeld = [
 
 for (const [name, request] of ohneFeld) {
   test(`Pflichtfelder: ${name} scheitert lokal und erreicht den Anbieter nicht`, async () => {
-    received = [];
+    const vorher = await nachbau.anfragen(NACHRICHTEN);
     await assert.rejects(createLlmProvider().complete(request), PFLICHTFELD_FEHLT);
-    assert.equal(received.length, 0);
+    assert.equal((await nachbau.anfragen(NACHRICHTEN)).length, vorher.length, "beim Anbieter kommt keine weitere Anfrage an");
   });
 }
 
 test("Pflichtfelder: eine vollstaendige Anfrage erreicht den Anbieter", async () => {
-  received = [];
+  const vorher = await nachbau.anfragen(NACHRICHTEN);
   const provider = createLlmProvider();
   const turn = await provider.complete(ganzeAnfrage);
-  assert.equal(turn.text, "Antwort");
-  assert.equal(received.length, 1);
-  assert.equal(received[0].model, MODEL);
-  assert.equal(received[0].max_tokens, 16);
-  assert.deepEqual(received[0].messages, []);
+  assert.equal(turn.text, "Das ist eine Antwort des Ersatzes.");
+  const neue = (await nachbau.anfragen(NACHRICHTEN)).slice(vorher.length);
+  assert.equal(neue.length, 1);
+  const { model, max_tokens: maxTokens, messages } = JSON.parse(neue[0].inhalt);
+  assert.equal(model, MODEL);
+  assert.equal(maxTokens, 16);
+  assert.deepEqual(messages, []);
 });
 
 test("Wachen: ein vorhandener Schluessel tools ohne Wert nennt tools als Ursache", async () => {

@@ -139,7 +139,7 @@ async function spaetestens(bedingung) {
 async function beendet(callId) {
   await spaetestens(async () => (await anrufende(callId)).status !== "active");
   assert.notEqual((await anrufende(callId)).status, "active", `${callId}: Telnyx meldet die Leitung als weg, der Anruf darf nicht auf active stehen bleiben`);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   return anrufende(callId);
 }
 
@@ -324,7 +324,8 @@ test("9011 Nachfrage eingehend K4: kommt der Endstatus eines verbundenen Anrufs,
   const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: KEINE_ANTWORT, verbunden: true });
   await gefragt(id);
   assert.equal((await meldeStatus(id, "completed")).status, HTTP_OK);
-  const ende = await beendet(id);
+  await spaetestens(async () => (await anrufende(id)).buchungen > 0);
+  const ende = await anrufende(id);
   assert.deepEqual([ende.status, ende.ende, ende.minuten, ende.buchungen], ["completed", vor(0), 2, 1]);
 
   umgebung.attrappe.gibFrei(texmlBeendet("completed", vor(1)));

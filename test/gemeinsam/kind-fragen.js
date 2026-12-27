@@ -32,11 +32,18 @@ function antwortDesKindes(child, auftrag) {
 export const frageKind = (child, auftrag) =>
   warteAufErgebnis(() => `Antwort des Kindprozesses auf den Auftrag „${auftrag.art}“`, () => antwortDesKindes(child, auftrag));
 
-export const uhrDesKindes = (child) =>
+export const hintergrundDesKindes = (child) =>
+  Object.freeze({
+    anhalten: () => frageKind(child, { art: "lauftakteAnhalten" }),
+    starte: (name) => frageKind(child, { art: "laufStarten", name }),
+    abwarten: () => frageKind(child, { art: "offeneArbeitAbwarten" }),
+  });
+
+export const uhrDesKindes = (child, { auchMittenImZugriff = false } = {}) =>
   Object.freeze({
     anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
-    vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
+    vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms, auchMittenImZugriff }),
     messuhrAnhalten: () => frageKind(child, { art: "messuhrAnhalten" }),
     messuhrVorstellen: (ms) => frageKind(child, { art: "messuhrVorstellen", ms }),
-    stellen: (zeitpunkt) => frageKind(child, { art: "uhrStellen", zeitpunkt }),
+    stellen: (zeitpunkt) => frageKind(child, { art: "uhrStellen", zeitpunkt, auchMittenImZugriff }),
   });

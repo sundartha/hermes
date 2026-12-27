@@ -13,7 +13,7 @@ import {
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -21,11 +21,12 @@ async function transkriptMitFrist(callId, ergebnis) {
   const schreiben = Promise.resolve(ergebnis);
   let zeitgeber;
   let abgelaufen = false;
-  schreiben.catch((fehler) => {
-    if (abgelaufen) {
-      console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
-    }
-  });
+  imHintergrund(
+    () => schreiben,
+    (fehler) => {
+      if (abgelaufen) console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
+    },
+  );
   const ablauf = new Promise((aufgeloest) => {
     zeitgeber = stelleWecker(() => {
       abgelaufen = true;
@@ -255,8 +256,6 @@ export function speicherBereiche(speicher) {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
       answerConsult: async (callId, eingabe) => speicher.answerConsult(callId, eingabe),
       emitConsult: async (callId, fragen) => speicher.emitConsult(callId, fragen),
-      advanceInCallConsult: async (callId, eingabe) =>
-        speicher.advanceInCallConsult(callId, eingabe),
       noteConsultPoll: async (callId) => speicher.noteConsultPoll(callId),
       markConsultAskDelivered: async (callId, eventId) =>
         speicher.markConsultAskDelivered(callId, eventId),
@@ -304,6 +303,9 @@ export function speicherBereiche(speicher) {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
       setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
+      handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
+      handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
+      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },

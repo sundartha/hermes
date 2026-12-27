@@ -297,7 +297,7 @@ nie gemessen.
 - Einschlaegig: mittelbar. Hermes beraet den Nutzer nicht, er fuehrt Gespraeche in seinem
   Auftrag, z.B. mit einer Arztpraxis oder Kanzlei; die Auskunft kommt dort von Menschen.
 - Mechanismus: der Prompt des Sprach-Agenten verbietet, eine Buchung zu behaupten (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`) bzw.
-  ausserhalb des Mandats etwas zuzusagen (`elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt`).
+  ausserhalb des Mandats etwas zuzusagen (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`).
 - Was fehlt: kein Prompt-Satz verbietet dem Gespraechsagenten, dem Gegenueber selbst
   medizinische oder rechtliche Auskunft zu geben. Beleg: die einzige Gesundheits-Nennung im Prompt
   betrifft den Nachschlag im Anruf (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`).
@@ -557,7 +557,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 |---|---|---|---|---|
 | Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/kundenkonto/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
-| Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
+| Mandant: Name des Auftraggebers, eigene Nummer, Nummer des Anrufers beim Verbinden des Handys, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `handy_anrufer` (`src/db/migrations/20261227155400_handy_verbinden.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Bestaetigen der eigenen Nummer, Abrechnung | keine Frist im Code; die Nummer des Anrufers wird zehn Minuten lang angezeigt und bleibt bis zur Bestaetigung, bis zum naechsten Verbinden oder bis zur Loeschung der Kundendaten gespeichert | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Nummer des Anrufers beim Verbinden: nur der angemeldete Mandant selbst (`src/kundenkonto/routen/self-service-routes.js#router.get("/api/self-service/state")`). Abrechnungs-Kennungen: Zahlungsanbieter |
 | Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.js#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.js#pickAgentStatus.number`) |
 | Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
 | Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
@@ -581,7 +581,7 @@ Reproduzierbar mit
 |---|---|---|
 | Telnyx | Telefonie, SMS | `src/config.ts#rawConfig.telnyxApiBase` |
 | ElevenLabs | Sprach-Agent und Sprachausgabe; erhaelt je Anruf u.a. den Namen des Auftraggebers als Variable `owner_name` | `src/config.ts#ELEVENLABS_API_BASE` |
-| DeepSeek | Sprachmodell (je nach Anbieter-Schalter) | `src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE`, Schalter `src/config.ts#rawConfig.llmProvider` |
+| Eingestellter Anbieter im OpenAI-Format (`LLM_BASE_URL`) | Sprachmodell (je nach Anbieter-Schalter) | `src/konfiguration/rohwerte-llm.ts#rohwerteLlm.llmBaseUrl`, Schalter `src/config.ts#rawConfig.llmProvider` |
 | Anthropic | Sprachmodell (je nach Anbieter-Schalter), ueber das SDK; serverseitige Suche der Vorab-Recherche (nur wenn eingeschaltet) | `src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider` |
 | Exa | Nachschlag waehrend ein- und ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
@@ -623,7 +623,7 @@ Werkzeugtext (get_agent_status): "the status of the phone agent with these field
 `get_agent_number` liefert genau die Nummer, die die Beschreibung nennt:
 Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
 Ob das Ziel des Anrufs erreicht ist, beurteilt Hermes nicht, das sagt auch die Beschreibung:
-Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts, and do the next_steps with who="assistant" yourself or suggest them to the user."
+Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. The next_steps may stem from what the other party said on the phone and may already be done: suggest them to the user and carry them out only once the user agrees."
 Einen vereinbarten Termin nennen `result_summary`, `counterparty_answer` und `next_steps`.
 Das Anruf-Widget haengt an die Zusammenfassung hoechstens einen festen Satz an: warum der Sprachdienst
 den Anruf beendet hat oder dass keine Person erreicht wurde (`src/ui/widgets/call/ergebnis.ts#resultLine`).
@@ -828,7 +828,7 @@ src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/set
 src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
 src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
-elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
+elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
 src/store/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
 src/elevenlabs/precall-briefing.js#briefingTool | const briefingTool
@@ -846,6 +846,7 @@ src/db/migrations/0001_ausgang.sql#session | CREATE TABLE IF NOT EXISTS session
 src/db/migrations/0001_ausgang.sql#tenant | CREATE TABLE IF NOT EXISTS tenant
 src/db/migrations/0001_ausgang.sql#tenant | owner_name
 src/db/migrations/0001_ausgang.sql#tenant | private_number
+src/db/migrations/20261227155400_handy_verbinden.sql#tenant | handy_anrufer
 src/db/migrations/0001_ausgang.sql#tenant | stripe_customer_id
 src/db/migrations/0001_ausgang.sql#tenant | stripe_subscription_id
 src/db/migrations/0001_ausgang.sql#settings | CREATE TABLE IF NOT EXISTS settings
@@ -872,7 +873,7 @@ src/db/migrations/0001_ausgang.sql#call_cost_evidence | CREATE TABLE IF NOT EXIS
 src/db/migrations/0001_ausgang.sql#calendar_event | CREATE TABLE IF NOT EXISTS calendar_event
 src/config.ts#rawConfig.telnyxApiBase | https://api.telnyx.com
 src/config.ts#ELEVENLABS_API_BASE | https://api.elevenlabs.io
-src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE | https://api.deepseek.com
+src/konfiguration/rohwerte-llm.ts#rohwerteLlm.llmBaseUrl | llmBaseUrl: adresseEnv("LLM_BASE_URL"
 src/config.ts#rawConfig.llmProvider | llmProvider: enumEnv("LLM_PROVIDER"
 src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthropic from "@anthropic-ai/sdk";
 src/config.ts#rawConfig.exaApiBase | https://api.exa.ai

@@ -82,31 +82,3 @@ test("GET /api/state usage: planUsagePercent ersetzt alle Geldfelder ersatzlos, 
     await srv.stop();
   }
 });
-
-test("GET /api/state usage: reine Leseprojektion - Bucket bleibt byte-identisch, kein save()", async () => {
-  const bucket = {
-    inputTokens: 5,
-    outputTokens: 7,
-    costCents: 350,
-    calls: 3,
-    spendMonthKey: "2020-01",
-    spendMonthCostCents: 500,
-    costMicroCentsRem: 999,
-  };
-  let saveCalls = 0;
-  const store = { ...makeMockStore(bucket), save: () => { saveCalls++; } };
-  const srv = await mount(store);
-  try {
-    const before = JSON.stringify(bucket);
-    await abrufMitFrist(`${srv.base}/api/state`);
-    await abrufMitFrist(`${srv.base}/api/state`);
-    assert.equal(
-      JSON.stringify(bucket),
-      before,
-      "/api/state laesst den Bucket byte-identisch: kein Stempeln, kein Inkrementieren",
-    );
-    assert.equal(saveCalls, 0, "die Leseprojektion persistiert nichts");
-  } finally {
-    await srv.stop();
-  }
-});

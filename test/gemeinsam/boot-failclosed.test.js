@@ -25,7 +25,7 @@ const STARTABBRUECHE = [
         PRECALL_BRIEFING_ENABLED: "false",
       },
     },
-    nennt: ["modell-ohne-preis", "briefing-ohne-preis"],
+    nennt: ["modell-ohne-preis", "briefing-ohne-preis", "LLM_PRICES"],
   },
   {
     grund: "Anbieterkurs außerhalb der Spanne",

@@ -330,7 +330,7 @@ test("AM2: Callback ohne Cookie + markierter state -> terminale Seite (Loop-Guar
   }
 });
 
-test("WEB-13 (SOLL, rot) - die Session-abgelaufen-Seite ist nicht hart deutsch", async () => {
+test("Die Seite nach abgelaufener Anmeldung ist nicht auf Deutsch festgelegt", async () => {
   const { deps } = fakeDeps();
   const srv = await mountRouter(deps);
   try {

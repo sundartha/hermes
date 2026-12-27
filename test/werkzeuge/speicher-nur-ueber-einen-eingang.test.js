@@ -22,8 +22,11 @@ const QUELLEN = ["src/store/", "src/db/"];
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
+const ANRUFKOSTEN = "src/store/anrufkosten-sql.ts";
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 const ZEITGRENZE = { timeout: 120_000 };
+const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
+const KUNDENWEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts"];
 
 const roh = echteKarte();
 const karte = karteAus(roh);
@@ -39,14 +42,24 @@ function sperrBefunde(von, nach) {
   return bausteinPruefung(karte, { dateien: [von, nach], importe: [{ von, nach }] }).innereien;
 }
 
-async function importeAmEingangVorbei() {
+let modulListe;
+async function moduleInSrc() {
   const lauf = await skriptLauf(
     "depcruise",
     [join(WURZEL, "node_modules/.bin/depcruise"), "src", "--no-config", "--include-only", "^src", "--output-type", "json"],
     { cwd: WURZEL },
   );
   assert.equal(lauf.status, 0, `depcruise lief nicht durch:\n${lauf.stderr}`);
-  const { modules } = JSON.parse(lauf.stdout);
+  return JSON.parse(lauf.stdout).modules;
+}
+
+function module() {
+  modulListe ??= moduleInSrc();
+  return modulListe;
+}
+
+async function importeAmEingangVorbei() {
+  const modules = await module();
   const fremde = modules.filter(({ source }) => bausteinVon(source) !== SPEICHER);
   return fremde.flatMap(({ source, dependencies }) => {
     const vorbei = dependencies.filter(({ resolved }) => resolved !== EINGANG && bausteinVon(resolved) === SPEICHER);
@@ -84,6 +97,24 @@ for (const von of [NUTZER, START]) {
 
 test("Speicher-Eingang: keine Datei in src/ außerhalb des Speichers, auch nicht der Start, importiert eine Speicherdatei außer src/store/eingang.js", ZEITGRENZE, async () => {
   assert.deepEqual(await importeAmEingangVorbei(), [], `diese Importe müssen über ${EINGANG} laufen`);
+});
+
+for (const von of KUNDENWEGE) {
+  test(`Lesen über alle Kunden: importiert ${von} die Funktion direkt, ist die Architekturprüfung rot`, () => {
+    const zeilen = importBefunde(von, UEBER_ALLE_KUNDEN);
+    assert.equal(zeilen.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(zeilen)}`);
+    assert.match(zeilen[0], /ist kein Eingang von speicher/);
+  });
+}
+
+test("Lesen über alle Kunden: in src/ importieren nur src/store/anrufkosten-sql.ts und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+  const nutzer = (await module()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
+  assert.deepEqual(nutzer.map(({ source }) => source), [ANRUFKOSTEN, INNENTEIL]);
+});
+
+test("Lesen über alle Kunden: src/store/eingang.js gibt die Funktion nicht an die Bereiche weiter", async () => {
+  const fassade = await import("../../src/store/eingang.js");
+  assert.equal("liesUeberAlleKunden" in fassade, false);
 });
 
 test("Speicher-Eingang: src/store/eingang.js reicht makeAuditStore und makeDurableAudit als Funktionen weiter", async () => {

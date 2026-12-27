@@ -11,7 +11,7 @@ import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
-import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -195,14 +195,16 @@ export async function speicherMitNummern(bestand) {
 export async function pgliteAlsRolleOhneSuperuser() {
   const db = await neuePglite();
   await db.exec(
-    `CREATE ROLE ${ROLLE_OHNE_SUPERUSER} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    `CREATE ROLE ${ROLLE_OHNE_SUPERUSER} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
      GRANT CREATE ON SCHEMA public TO ${ROLLE_OHNE_SUPERUSER};
      SET ROLE ${ROLLE_OHNE_SUPERUSER};`,
   );
-  return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
+  return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
+
+export const liesUeberAlleKunden = (runner, abfrage, werte) => pgSpeicher.liesUeberAlleKunden(runner, abfrage, werte);
 
 export { BOOTSTRAP_TENANT_ID };
 export { makePgStore };
@@ -341,16 +343,18 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
-    abschlussAbwarten: async () => {
-      const { gewartet } = await frageKind(child, { art: "abschlussAbwarten" });
-      assert.equal(gewartet, true, "src/server.js stellt die Abrechnungsverfolgung des laufenden Dienstes als Export abrechnungsverfolgung bereit, und abschlussAbwarten wartet auf deren laufende Abrechnungen");
-    },
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: uhrDesKindes(child),
+    hintergrund: hintergrundDesKindes(child),
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
+    }),
+    ueberHermesVerbindung: (anweisungen) => frageKind(child, { art: "ueberHermesVerbindung", anweisungen }),
+    halt: Object.freeze({
+      anzahl: (name) => frageKind(child, { art: "haltAnzahl", name }),
+      freigeben: (name) => frageKind(child, { art: "haltFreigeben", name }),
     }),
     stoeren: Object.freeze({
       mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
