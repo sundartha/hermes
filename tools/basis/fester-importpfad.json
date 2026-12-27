@@ -1,6 +1,5 @@
 {
   "befunde": [
-    "test/anrufe/elevenlabs-agent-werkzeuge.test.js|823a83db15fae497",
     "test/anrufe/elevenlabs-sprachwahl.test.js|823a83db15fae497"
   ]
 }

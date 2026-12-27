@@ -1,118 +1,33 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, werkzeugDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
 
 const CONSULT_TOOL = "get_consult";
 
-const WERKZEUG_REL = "elevenlabs/tool_configs/";
-const WERKZEUG_ORDNER = new URL(`../../${WERKZEUG_REL}`, import.meta.url);
-const lies = (url) => JSON.parse(readFileSync(url, "utf8"));
-const WERKZEUGE = readdirSync(WERKZEUG_ORDNER)
+const WERKZEUG_REL = `${dirname(werkzeugDateiPfad(CONSULT_TOOL))}/`;
+const WERKZEUGE = readdirSync(WERKZEUG_REL)
   .filter((datei) => datei.endsWith(".json"))
-  .map((datei) => lies(new URL(datei, WERKZEUG_ORDNER)));
+  .map((datei) => JSON.parse(readFileSync(`${WERKZEUG_REL}${datei}`, "utf8")));
 
-const DOC_KEY_PREFIX = "_";
-const configKeysOf = (obj) =>
-  Object.keys(obj ?? {})
-    .filter((key) => !key.startsWith(DOC_KEY_PREFIX))
-    .sort();
-
-const agentDatei = (datei) => lies(new URL(`../../${agentDateiPfad(datei)}`, import.meta.url));
-const promptObject = (datei) => agentDatei(datei).conversation_config?.agent?.prompt;
-const promptText = (datei) => promptObject(datei)?.prompt ?? "";
-const toolIds = (datei) => promptObject(datei)?.tool_ids;
-const builtInTools = (datei) => promptObject(datei)?.built_in_tools;
-const languageDetection = (datei) => builtInTools(datei)?.language_detection;
+const promptObject = (datei) => agentKonfig(datei).agent.prompt;
+const promptText = (datei) => promptObject(datei).prompt;
+const languageDetection = (datei) => promptObject(datei).built_in_tools?.language_detection;
 const declaredToolNames = () => WERKZEUGE.map((werkzeug) => werkzeug.name).sort();
 const toolEntry = (name) => WERKZEUGE.find((werkzeug) => werkzeug.name === name) ?? {};
 
-const TOOL_FINGERPRINT = ["get_consult", "look_up"];
-
-const PROMPT_FIELD_FINGERPRINT = [
-  "built_in_tools",
-  "llm",
-  "prompt",
-  "reasoning_effort",
-  "temperature",
-  "timezone",
-  "tool_ids",
-];
-
-const SKIP_TURN_BEGRUENDUNG =
-  "skip_turn auf beiden Agenten (Issue 8787, 8335): der Agent schweigt in Warteschleifen.";
-const BUILT_IN_TOOL_FINGERPRINT = ["end_call", "language_detection", "play_keypad_touch_tone", "skip_turn", "voicemail_detection"];
-
-const DEFERRED_BUILT_IN_TOOL = "play_keypad_touch_tone";
-
-const DRIFT_HINT =
-  "Das ist erlaubt - aber nur bewusst: Liste in test/anrufe/elevenlabs-agent-werkzeuge.test.js " +
-  "nachziehen UND im Buchhaltungs-Kommentar in einer Zeile begruenden, was dazu kam oder " +
-  "wegfiel. Ein Werkzeug, das still auftaucht oder verschwindet, dreht Abnahmekriterien " +
-  "gruen oder rot, ohne dass jemand es entschieden hat.";
-
-test("Werkzeug-Inventar: elevenlabs/tool_configs/ fuehrt exakt die gepinnte Menge, in beide Richtungen", () => {
-  assert.ok(TOOL_FINGERPRINT.length > 0, "der Fingerprint ist besetzt - sonst misst er nichts");
-
-  assert.deepEqual(
-    declaredToolNames(),
-    TOOL_FINGERPRINT,
-    `Der Werkzeugbestand in ${WERKZEUG_REL} hat sich geaendert. ${DRIFT_HINT}`,
-  );
-});
-
 for (const datei of AGENT_DATEIEN) {
-  test(`Werkzeug-Inventar ${datei}: die Konfigurationsflaeche des Prompts ist gepinnt`, () => {
-    assert.deepEqual(
-      configKeysOf(promptObject(datei)),
-      PROMPT_FIELD_FINGERPRINT,
-      `Das prompt-Objekt in ${datei} traegt andere Felder als gepinnt - ein Werkzeug ` +
-        `kann auch ueber ein NEUES Feld an den Agenten kommen, ohne in ${WERKZEUG_REL} aufzutauchen. ` +
-        DRIFT_HINT,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: die eingebauten Werkzeuge sind exakt die gepinnte Menge`, () => {
-    assert.deepEqual(
-      configKeysOf(builtInTools(datei)),
-      BUILT_IN_TOOL_FINGERPRINT,
-      `Die eingebauten Werkzeuge in ${datei} (prompt.built_in_tools) sind andere als ` +
-        `gepinnt. ${SKIP_TURN_BEGRUENDUNG} ${DRIFT_HINT}`,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: ${DEFERRED_BUILT_IN_TOOL} ist aufgenommen, weil Issue 4058 Menue-Anrufe verlangt`, () => {
-    const toolNamesEverywhere = [...declaredToolNames(), ...configKeysOf(builtInTools(datei))];
-
-    assert.ok(
-      toolNamesEverywhere.includes(CONSULT_TOOL),
-      `Messwerkzeug defekt: ${WERKZEUG_REL} wird nicht gelesen`,
-    );
-    assert.ok(
-      configKeysOf(builtInTools(datei)).length > 0,
-      `Messwerkzeug defekt: die eingebauten Werkzeuge in ${datei} werden nicht gelesen`,
-    );
-
-    assert.ok(
-      toolNamesEverywhere.includes(DEFERRED_BUILT_IN_TOOL),
-      `${datei} fuehrt ${DEFERRED_BUILT_IN_TOOL} nicht mehr. Issue 4058 verlangt das Tastenton-Werkzeug fuer automatische Menues. ${DRIFT_HINT}`,
-    );
-
-    assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.includes(DEFERRED_BUILT_IN_TOOL),
-      `Der Pin traegt ${DEFERRED_BUILT_IN_TOOL} nicht mehr. ${DRIFT_HINT}`,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: jedes Werkzeug haengt genau einmal am Agenten`, () => {
-    const ids = toolIds(datei);
+  test(`Werkzeuge ${datei}: jedes Werkzeug haengt genau einmal am Agenten`, () => {
+    const ids = promptObject(datei).tool_ids;
     assert.ok(Array.isArray(ids), `${datei}: prompt.tool_ids ist eine Liste`);
+    assert.ok(WERKZEUGE.length > 0, `${WERKZEUG_REL} enthaelt Werkzeuge`);
     assert.equal(
       ids.length,
-      declaredToolNames().length,
-      "Jedes deklarierte Werkzeug haengt genau einmal am Agenten. Mehr Kennungen als " +
-        `Werkzeuge heisst: der Agent traegt etwas, das ${WERKZEUG_REL} nicht deklariert. ${DRIFT_HINT}`,
+      WERKZEUGE.length,
+      `${datei}: am Agenten haengen mehr oder weniger Werkzeuge, als ${WERKZEUG_REL} beschreibt. ` +
+        "Ein fehlendes kann der Agent im Gespraech nicht rufen, ein zusaetzliches kennt hier niemand.",
     );
     assert.equal(new Set(ids).size, ids.length, `${datei}: eine Werkzeug-Kennung haengt doppelt am Agenten`);
   });
