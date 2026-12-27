@@ -297,7 +297,7 @@ const KOPF_ROUTES = new Map([
 ]);
 const KOPF_TOOL_CALLS = [
   ["place_call", PLACE_CALL_ARGS, ["POST /api/calls"]],
-  ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}`]],
+  ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}?language=en`]],
   ["answer_consult", { call_id: KOPF_CALL_ID, event_id: "e_kopf", status: "working" }, [`POST /api/calls/${KOPF_CALL_ID}/consult/answer`]],
   ["get_call_status", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
   ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}?language=de`]],

@@ -48,7 +48,9 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   'event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
   "writes to the call record: it notes that you polled and marks a pending question as " +
-  "delivered. Pass after_event_id so you do not receive the same question twice.";
+  "delivered. Pass after_event_id so you do not receive the same question twice. " +
+  "ALWAYS pass language, the language the user writes in, so that the result arrives in it; " +
+  "without it the result is in English.";
 
 export const CALL_RESULT_DESCRIPTION =
   `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and ` +

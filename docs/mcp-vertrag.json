@@ -988,6 +988,10 @@
           },
           "after_event_id": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -2528,6 +2532,12 @@
       "art": "bruch",
       "begruendung": "#9210: check_inbox liefert dasselbe Ergebnis mit denselben sechs Feldern wie get_call_result, await_call_event und list_calls. result_summary ersetzt summary, summary_unavailable entfaellt, result_pending und no_next_steps kommen dazu. Noch nichts veroeffentlicht.",
       "stand_sha256": "0d656474eb22773da60271f1d2d6348bdb05509b39fefc71b91ac7fb7644ce0a"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "additiv",
+      "begruendung": "#9211: await_call_event nimmt das freiwillige Feld language. Es bestimmt die Sprache der Ergebnistexte, ohne Angabe kommen sie auf Englisch. Noch nichts veroeffentlicht.",
+      "stand_sha256": "c31766da5c13616b19b3722f33b904bd0638b13e6888cad01d2bf55aafa2457b"
     }
   ]
 }
