@@ -62,10 +62,11 @@ function setzeDeckkraft(element, wert) {
   element.style.setProperty("visibility", wert > SICHTBAR_AB ? "visible" : "hidden");
 }
 
-function zeigeUhr(teile, stand) {
+function zeigeUhr({ teile, telefonuhren }, stand) {
   const minuten = Math.round(spur(daten.uhr, stand) * FUENFERSCHRITTE_JE_STUNDE) * FUENF;
   const ziffern = (zahl) => String(zahl).padStart(ZIFFERN, "0");
-  teile.uhrzeit.replaceChildren(`${ziffern(Math.floor(minuten / MINUTEN_JE_STUNDE))}:${ziffern(minuten % MINUTEN_JE_STUNDE)}`);
+  const uhrzeit = `${ziffern(Math.floor(minuten / MINUTEN_JE_STUNDE))}:${ziffern(minuten % MINUTEN_JE_STUNDE)}`;
+  [teile.uhrzeit, ...telefonuhren].forEach((uhr) => uhr.textContent === uhrzeit || uhr.replaceChildren(uhrzeit));
   setzeDeckkraft(teile.uhr, strecke(stand, ...daten.uhrEin) * (1 - strecke(stand, ...daten.uhrAus)));
 }
 
@@ -185,13 +186,15 @@ class Geschichte {
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
     this.vorn = this.teile.vorn;
+    this.telefonuhren = [...section.querySelectorAll("[data-uhr]")];
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.rahmen = section.querySelector(".f-r");
     this.kamera = neueKamera(this.rahmen, this.teile.welt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
-    this.szenen = neueSzenen(daten.szenen, this.teile.ton, { beimAnstellen: () => this.anfordern() });
+    this.szenen = neueSzenen(daten.szenen, this.teile, { fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
+    this.fahreZu = () => {};
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
@@ -210,7 +213,7 @@ class Geschichte {
     this.veraltet = false;
     const bildFaehrt = strecke(Math.abs(stand - this.ziel), BILD_STEHT_BIS, BILD_FAEHRT_AB);
     this.blasen.zeige(stand, this.szenen.blasen() * (1 - bildFaehrt));
-    zeigeUhr(this.teile, stand);
+    zeigeUhr(this, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
@@ -224,6 +227,9 @@ class Geschichte {
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
     klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
+    const { spiel } = this.teile;
+    klappe(spiel, this.fest && stand < daten.skip[1]);
+    spiel.classList.toggle("beim-titel", stand < daten.skip[0]);
   }
 
   gleite(dt) {
@@ -279,6 +285,7 @@ class Geschichte {
     const gescrollt = -box.top - this.vorn.offsetTop;
     const anteil = gescrollt / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = gescrollt > -RUNDUNG_PX && anteil < 1;
+    if (!this.fest) this.szenen.verlasse();
     this.szenen.geheZu(klemme(anteil) * LETZTER_HALT, this.ruhig);
     this.ziel = this.szenen.stand();
     this.merkeRichtung();
@@ -341,6 +348,7 @@ class Geschichte {
       this.lies();
     });
     this.teile.skip.addEventListener("click", () => this.ueberspringen());
+    this.section.addEventListener("click", ({ target }) => target.closest("button") || this.szenen.tippe());
     this.messe();
     this.lies();
   }

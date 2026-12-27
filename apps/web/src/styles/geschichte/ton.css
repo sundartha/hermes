@@ -1,19 +1,8 @@
-/* Die Ton-Taste der Geschichte: derselbe Papieranhänger wie "Überspringen" (gemeinsam.css, desktop.css), unten links. */
-[data-fassung] .fa-skip.fa-ton {
-  right: auto;
-  left: 2.07em;
-}
-
+/* Die Ton-Taste der Geschichte: derselbe Papieranhänger wie "Überspringen" (gemeinsam.css, desktop.css). Ihren Platz bestimmt spiel.css. */
 [data-fassung] .fa-skip.fa-ton svg {
   width: 1.7em;
   height: 1.7em;
   stroke-width: 1.9;
-}
-
-@media (max-aspect-ratio: 1/1) {
-  [data-fassung] .fa-skip.fa-ton {
-    left: 1.2em;
-  }
 }
 
 .fa-ton .fa-ton-box {
