@@ -128,9 +128,11 @@ test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur die
   assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later.");
   const t = karte();
   t.schicke({ status: "completed" });
-  t.schicke({ result_summary: "Booked.", objective_achieved: true, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
+  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", objective_achieved: true, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
   assert.equal(t.zeile("summary"), "sichtbar");
+  assert.equal(t.hole('[data-mcp="result_summary"]').text, "Booked. The hairdresser expects you on Monday at 10.");
   assert.equal(t.zeile("next_steps"), "sichtbar");
+  assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar.");
   const u = karte();
   u.schicke({ status: "cancelled" });
   assert.deepEqual(u.gesendet.map((p) => p.name), []);
