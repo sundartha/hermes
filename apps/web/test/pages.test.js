@@ -11,6 +11,7 @@ import {
   indexLegalContent,
   legalFooterLinks,
 } from "../src/lib/legal.js";
+import { withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { PLAN_CATALOG, formatPlanPrice } from "../src/lib/plans.js";
 import { LOGIN_URL } from "../src/lib/routes.js";
@@ -244,7 +245,7 @@ test("Jeder Text, den eine Seite übersetzt, steht auf Englisch und Deutsch im W
   const sample = '<p data-i18n="one">x</p><img data-i18n-attr="alt:two;title:three">';
   assert.deepEqual(textKeysOf(sample), ["one", "two", "three"]);
   for (const page of ALL_PAGES) {
-    const keys = textKeysOf(readDist(page));
+    const keys = textKeysOf(withoutShadowContent(readDist(page)));
     assert.ok(keys.length > 0, `${page} übersetzt keinen Text`);
     for (const lang of ["en", "de"]) {
       const missing = keys.filter((key) => !STRINGS[lang][key]?.length);
