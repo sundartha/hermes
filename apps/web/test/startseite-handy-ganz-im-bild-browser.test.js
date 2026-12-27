@@ -16,6 +16,7 @@ const PHONES = [
 ];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
+const LARGEST_GAP_IN_WINDOWS = 0.08;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
 
 function planPlaces() {
@@ -26,11 +27,17 @@ function planPlaces() {
   });
 }
 
+function largestGapInPlans() {
+  const rows = [...document.querySelectorAll("#preise :is(h2, label, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
+  const gaps = rows.toSorted((one, other) => one.top - other.top).slice(1).map((row) => row.top - Math.max(...rows.filter(({ top }) => top < row.top).map(({ bottom }) => bottom)));
+  return Math.max(...gaps) / innerHeight;
+}
+
 function tallerThanWindow(sections, tolerance) {
   return Object.keys(sections).filter((name) => document.getElementById(sections[name]).getBoundingClientRect().height > innerHeight + tolerance);
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, tallerThanWindow].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite am Handy: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -70,6 +77,12 @@ describe("Startseite am Handy: nichts ist angeschnitten", { skip: SKIP }, () => 
           assert.deepEqual([starter.inWindow, pro.inWindow, button.inWindow], [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro, button })}`);
           assert.ok(starter.right < pro.left, "Pro steht nicht rechts neben Starter");
           assert.ok(Math.max(starter.bottom, pro.bottom) < button.top, "Der Knopf steht nicht unter den Karten");
+        }));
+
+      test(`${size.width}×${size.height}, ${browserLanguage}: Karten, Satz, Liste und Knopf der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const gap = await tab.evaluate(inPage("largestGapInPlans()"));
+          assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);
         }));
 
       test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>

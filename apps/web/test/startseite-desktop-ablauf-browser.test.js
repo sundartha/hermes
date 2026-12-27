@@ -6,8 +6,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf } from "./startbildschirm-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wingFloatsBesideHermes,
-  wrongAboutWingInCorner,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -146,7 +145,7 @@ function watchAgreement(headText) {
 
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingFloatsBesideHermes, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
   phonePlaces, watchStory, assistantInChat, watchAgreement,
 ];
 
@@ -181,13 +180,9 @@ async function assertPicture(tab, { lang = "en", shown, where }) {
   assert.equal(await ask(tab, `pictureShown(${JSON.stringify(WORDS[lang])})`), shown, `${where}: Das Bild steht falsch`);
 }
 
-async function assertPicturesInPlace(tab, { lang, shown, where }) {
+async function assertPicturesInPlace(tab, { lang, where }) {
   await tab.until(`${where}: Caesar, Marcus und Hermes’ Flügel sind geladen`, condition(`["bueste-caesar", "bueste-marcus", "reel-fluegel"].every((file) => inScope('img[src*="' + file + '"]').some((picture) => picture.naturalWidth > 0))`));
-  if (shown === WIDE) {
-    assert.deepEqual(await ask(tab, "wrongAboutWingInCorner()"), [], `${where}: Der Flügel sitzt nicht frei oben rechts`);
-  } else {
-    assert.ok(await ask(tab, "wingFloatsBesideHermes()"), `${where}: Der Flügel schwebt nicht frei neben Hermes`);
-  }
+  assert.deepEqual(await ask(tab, "wrongAboutWingInCorner()"), [], `${where}: Der Flügel sitzt nicht frei oben rechts`);
   assert.ok(await ask(tab, `marcusInTavern(${JSON.stringify(WORDS[lang].sign)})`), `${where}: Marcus steht nicht unter dem Schild der Taverne`);
 }
 
@@ -306,7 +301,7 @@ function lookTests(onDesktop) {
           await bringIntoView(tab);
           await waitForFinishedPicture(tab, lang);
           await assertPicture(tab, { lang, shown: pictureAt(size), where });
-          await assertPicturesInPlace(tab, { lang, shown: pictureAt(size), where });
+          await assertPicturesInPlace(tab, { lang, where });
           const seen = await ask(tab, "whatIsShown()");
           assertReadable(seen, where);
           assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);

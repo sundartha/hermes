@@ -293,24 +293,29 @@ export function wingFloatsBesideHermes() {
 }
 
 export function wrongAboutWingInCorner() {
-  const RIGHT_FIFTH = 0.8;
-  const picture = inScope('img[src*="reel-fluegel"]').find((candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility());
-  if (!picture) return ["kein Flügel zu sehen"];
-  const wing = picture.getBoundingClientRect();
+  const RIGHT_PART = 0.67;
+  const isShownPicture = (candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility({ visibilityProperty: true });
+  const wing = inScope('img[src*="reel-fluegel"]').find(isShownPicture)?.getBoundingClientRect() ?? flyingWing();
+  if (!wing) return ["kein Flügel zu sehen"];
   const section = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
   const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const boxOfText = (element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return range.getBoundingClientRect();
+  const linesOf = (element) => {
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const lines = [];
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      lines.push(...range.getClientRects());
+    }
+    return lines;
   };
   const touches = (box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
   const wrong = {
-    "nicht im rechten Fünftel": (wing.left + wing.right) / HALF < section.left + section.width * RIGHT_FIFTH,
+    "nicht im rechten Drittel": (wing.left + wing.right) / HALF < section.left + section.width * RIGHT_PART,
     "nicht ganz über Hermes’ Kopfhöhe": wing.bottom > hermes.top,
     "ragt aus dem Abschnitt": wing.top < section.top || wing.right > section.right,
   };
-  const covered = inScope("h2, button, svg text").filter((element) => touches(boxOfText(element)));
+  const covered = inScope("h2, p, button, svg text").filter((element) => linesOf(element).some(touches));
   return [...Object.keys(wrong).filter((fault) => wrong[fault]), ...covered.map((element) => `berührt „${element.textContent.trim()}“`)];
 }
 
