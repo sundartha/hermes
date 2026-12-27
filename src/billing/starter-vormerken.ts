@@ -45,9 +45,10 @@ function rabattFelder(phase: string, rabatte: Rabatte): Record<string, string> {
 
 function zeitplanFelder({ stand, abo }: LaufendesAbo, zeitplan: z.infer<typeof ZEITPLAN>, config: Config) {
   const laufende = zeitplan.phases.find(({ start_date }) => start_date === zeitplan.current_phase.start_date);
-  const [pro, starter] = [priceIdForPlan("business", config), priceIdForPlan("starter", config)];
+  const [{ price: laufenderPreis }] = abo.items.data;
+  const starter = priceIdForPlan("starter", config);
   const { currentPeriodEnd } = stand;
-  if (!laufende || !pro || !starter || currentPeriodEnd === null) {
+  if (!laufende || !starter || currentPeriodEnd === null) {
     throw new Error(`Zeitplan nicht schreibbar zeitplan=${zeitplan.id}`);
   }
   const karte = KARTE.parse(abo.default_payment_method);
@@ -58,7 +59,7 @@ function zeitplanFelder({ stand, abo }: LaufendesAbo, zeitplan: z.infer<typeof Z
     ...(karte && { "default_settings[default_payment_method]": karte.id }),
     "phases[0][start_date]": String(laufende.start_date),
     "phases[0][end_date]": String(currentPeriodEnd),
-    "phases[0][items][0][price]": pro,
+    "phases[0][items][0][price]": laufenderPreis.id,
     "phases[0][items][0][quantity]": "1",
     ...rabattFelder("phases[0]", laufende.discounts),
     "phases[1][duration][interval]": "month",

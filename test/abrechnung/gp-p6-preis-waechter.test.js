@@ -332,6 +332,17 @@ test("GP-P6: P6-8 der Waechter prueft JEDEN Katalog-Tarif, nicht nur den ersten"
   assert.equal(protokoll.abrufe.length, PLAN_CATALOG.length);
 });
 
+test("Pro hat einen neuen und einen alten Preis: der Wächter fragt nur den neuen ab, der abweichende alte löst keine Meldung aus", async () => {
+  const { watch, protokoll } = await baueWaechter({
+    config: fakeConfig({ stripeBusinessPriceId: `${BUSINESS_PRICE},price_business_alt` }),
+    preise: { ...GESUNDE_PREISE, price_business_alt: { unitAmountCents: 777, currency: "eur" } },
+  });
+  await watch.runPriceDriftSweep();
+  assert.deepEqual(protokoll.abrufe, [STARTER_PRICE, BUSINESS_PRICE]);
+  assert.deepEqual(preisAudit(protokoll), []);
+  assert.deepEqual(protokoll.vorfaelle, []);
+});
+
 const H7A_PLAN = { slug: "starter", amountCents: 499, currency: "eur" };
 const H7A_UNLESBAR = "slug=starter anbieter=unlesbar";
 

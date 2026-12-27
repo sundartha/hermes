@@ -8,6 +8,7 @@ const HTTP_OK = 200;
 const ABGEWIESEN_TEXML = '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>';
 
 export const KLICK_PFAD = "/api/self-service/private-number/connect";
+const BESTAETIGEN_PFAD = "/api/self-service/private-number/confirm";
 export const ABGEWIESEN = "abgewiesen";
 export const GESPRAECH = "gespraech";
 export const ANSAGE = "ansage";
@@ -37,6 +38,16 @@ export async function fensterOeffnen(srv, cookie) {
   const { status, text } = await klicke(srv, cookie);
   assert.equal(status, HTTP_OK, `der Klick auf „Mein Handy verbinden“ gelingt: ${text}`);
   assert.deepEqual(JSON.parse(text), { ok: true });
+}
+
+export async function bestaetige(srv, cookie, koerper) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${BESTAETIGEN_PFAD}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cookie && { cookie }) },
+    body: JSON.stringify(koerper),
+  });
+  const text = await antwort.text();
+  return { status: antwort.status, text };
 }
 
 export async function kundenbereich(srv, cookie) {
