@@ -46,7 +46,7 @@ function aktiveAnrufeStoerbar(db) {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE rueckfall_kostendecke_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE rueckfall_kostendecke_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO rueckfall_kostendecke_app;
     SET ROLE rueckfall_kostendecke_app;`);
   poolAufPglite(aktiveAnrufeStoerbar(db));

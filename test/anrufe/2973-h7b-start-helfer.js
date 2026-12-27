@@ -57,7 +57,7 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE start_h7b_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE start_h7b_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO start_h7b_app;
     SET ROLE start_h7b_app;`);
   poolAufPglite(beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }));

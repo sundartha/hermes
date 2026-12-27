@@ -30,7 +30,7 @@ function umgebungSetzen() {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE frist_boot_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE frist_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_app;
     SET ROLE frist_boot_app;`);
   poolAufPglite(db);

@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
+import { gibSystemLeser } from "../../test/gemeinsam/system-leser.js";
 import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { containerNamen, containerTeil, entferneContainer, pruefeDocker, schreibeAbbild, spieleAbbildEin, starteHermes, startePostgres, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
@@ -130,6 +131,7 @@ export async function leseZeile(datenbank, sql) {
 function legeDatenbankAn(postgres) {
   return mitVerbindung(postgres, async (verwaltung) => {
     await verwaltung.query(`CREATE ROLE ${DATENBANK} LOGIN NOSUPERUSER NOBYPASSRLS`);
+    await gibSystemLeser(verwaltung, DATENBANK);
     await verwaltung.query(`CREATE DATABASE ${DATENBANK} OWNER ${DATENBANK}`);
     await verwaltung.query(ERWEITERUNG_SQL);
   });
