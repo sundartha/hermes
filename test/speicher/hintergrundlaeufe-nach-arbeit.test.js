@@ -367,6 +367,51 @@ test("Anrufkosten und KI-Kosten: bei 10 und bei 200 Kunden mit je einem erledigt
   });
 });
 
+async function welteMitBeendetenAnrufen(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  await bestandVomErstenKundenAufAlleKopieren(welt, (tenantId) => beendeterAnruf(welt, tenantId, iso(T - STUNDE_MS)));
+  return welt;
+}
+
+async function welteMitLaufenderAuswertung(anzahl) {
+  const welt = await welteMitBeendetenAnrufen(anzahl);
+  await alsBetreiber(welt.db, "UPDATE call SET auswertung = 'offen'");
+  return welt;
+}
+
+async function welteMitKiVermerken(anzahl) {
+  const welt = await welteMitBeendetenAnrufen(anzahl);
+  await alsBetreiber(
+    welt.db,
+    `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund)
+      SELECT 'ki_' || id, tenant_id, id, 'zusammenfassung', 'test-modell', 120, 0, 0, 30, 'preis' FROM call`,
+  );
+  return welt;
+}
+
+const alleKunden = (anzahl) => Array.from({ length: anzahl }, (_, nr) => kunde(nr));
+const kundenVon = (zeilen) => zeilen.map(({ tenantId }) => tenantId).sort();
+
+test("Anrufkosten: haben 10 oder 200 Kunden je einen fälligen Anruf, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitBeendetenAnrufen);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein fälliger Anruf");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
+});
+
+test("Anrufkosten: solange die Auswertung der Anrufe offen ist, liefert der Lauf keinen, bei 10 und bei 200 Kunden mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitLaufenderAuswertung);
+  const offene = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein Anruf mit offener Auswertung");
+  assert.deepEqual(offene, [[], []]);
+});
+
+test("KI-Kosten: haben 10 oder 200 Kunden je einen offenen Vermerk, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitKiVermerken);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, offeneKiLesen, "je Kunde ein offener KI-Vermerk");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Vermerk");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Vermerk");
+});
+
 test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und lässt den Kunden los, wenn alles abgelegt ist", async () => {
   const welt = await datenbankWieNachStartAufBestand(WENIGE);
   await kostenLaeufeAufwaermen(welt, T);

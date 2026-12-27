@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
-import { EventEmitter, once } from "node:events";
-import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { GELOESCHT, gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const UEBERLAPPENDE_TAKTE = 5;
 const TESTBEGINN_MS = Date.parse("2026-03-02T10:00:00.000Z");
 const ZEUGE = "call_zeuge_";
+const ZWEITER_KUNDE = "t_zweiter_kunde";
 const MS_JE_MINUTE = 60_000;
 const MS_JE_SEKUNDE = 1000;
-const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const ECHTE_KOSTEN_MIKRO_CENT = 4321;
 
 const EINE_MINUTE_NACH_ENDE_S = 61;
@@ -51,10 +50,6 @@ const ZEILEN_LESEN = `SELECT call_id, tenant_id, elevenlabs_mikro_usd::float8 AS
     telnyx_minuten::float8 AS telnyx_minuten, telnyx_mikro_usd::float8 AS telnyx_mikro_usd
   FROM anruf_kosten ORDER BY call_id`;
 
-function gespraech(costFiat, dauerSekunden = GESPRAECH_61_S, status = "done") {
-  return { status: 200, koerper: { status, metadata: { cost_fiat: costFiat, call_duration_secs: dauerSekunden } } };
-}
-
 const gespraechMitMetadaten = (metadata) => ({ status: 200, koerper: { status: "done", metadata } });
 const mitLoeschfeld = (wert, { status = "done", betrag = ERSTER_BETRAG_USD } = {}) => ({
   status: 200,
@@ -62,74 +57,18 @@ const mitLoeschfeld = (wert, { status = "done", betrag = ERSTER_BETRAG_USD } = {
 });
 const gespraechVon = (callId) => callId.replace("call_", "conv_");
 const STOERUNG = Object.freeze({ status: 500, koerper: { detail: "intern" } });
-const GELOESCHT = Object.freeze({ status: 200, koerper: {} });
 const SCHON_WEG = Object.freeze({ status: 404, koerper: { detail: "not found" } });
 const VERBINDUNG_BRICHT_AB = Object.freeze({ abbruch: true });
-
-async function starteElAttrappe() {
-  const antworten = new Map();
-  const abrufe = new Map();
-  const gehalten = new Map();
-  const loeschAntworten = new Map();
-  const loeschungen = [];
-  const ereignisse = new EventEmitter();
-  const beantworteLoeschen = (id, antwort) => {
-    const vorgabe = loeschAntworten.get(id) ?? GELOESCHT;
-    loeschungen.push({ id, status: vorgabe.status ?? null });
-    if (vorgabe.abbruch) return antwort.destroy();
-    antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
-    return antwort.end(JSON.stringify(vorgabe.koerper));
-  };
-  const beantworte = (id, antwort, methode) => {
-    if (id && methode === "DELETE") return beantworteLoeschen(id, antwort);
-    const vorgabe = (id && antworten.get(id)) ?? { status: 404, koerper: {} };
-    const koerper = id ? { conversation_id: id, ...vorgabe.koerper } : vorgabe.koerper;
-    antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
-    return antwort.end(JSON.stringify(koerper));
-  };
-  const server = http.createServer((anfrage, antwort) => {
-    const pfad = new URL(anfrage.url, "http://el.test").pathname;
-    const id = pfad.startsWith(GESPRAECH_PFAD) ? decodeURIComponent(pfad.slice(GESPRAECH_PFAD.length)) : null;
-    if (anfrage.method === "GET" && id) abrufe.set(id, (abrufe.get(id) ?? 0) + 1);
-    if (id && gehalten.has(id)) gehalten.get(id).push(() => beantworte(id, antwort, anfrage.method));
-    else beantworte(id, antwort, anfrage.method);
-    ereignisse.emit("aenderung");
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  return {
-    url: `http://127.0.0.1:${server.address().port}`,
-    ereignisse,
-    antworte: (gespraechId, vorgabe) => antworten.set(gespraechId, vorgabe),
-    abrufe: (gespraechId) => abrufe.get(gespraechId) ?? 0,
-    antworteAufLoeschen: (gespraechId, vorgabe) => loeschAntworten.set(gespraechId, vorgabe),
-    loeschungen: (gespraechId) => loeschungen.filter(({ id }) => id === gespraechId).map(({ status }) => status),
-    wartende: (gespraechId) => gehalten.get(gespraechId)?.length ?? 0,
-    halte: (gespraechId) => {
-      gehalten.set(gespraechId, []);
-      return () => {
-        const wartende = gehalten.get(gespraechId) ?? [];
-        gehalten.delete(gespraechId);
-        for (const antworten of wartende) antworten();
-      };
-    },
-    close: () => {
-      for (const id of [...gehalten.keys()]) for (const antworten of gehalten.get(id)) antworten();
-      gehalten.clear();
-      return new Promise((fertig) => server.close(fertig));
-    },
-  };
-}
 
 async function legeBeendetenAnrufAn(
   srv,
   jetztMs,
-  { id, endeVorSekunden, gespraechSekunden = GESPRAECH_61_S, direction = "outbound", to = MOBILNUMMER, gespraechId = gespraechVon(id), unklar = null },
+  { id, tenantId = BOOTSTRAP_TENANT_ID, endeVorSekunden, gespraechSekunden = GESPRAECH_61_S, direction = "outbound", to = MOBILNUMMER, gespraechId = gespraechVon(id), unklar = null },
 ) {
   const endeMs = jetztMs - endeVorSekunden * MS_JE_SEKUNDE;
   const ende = new Date(endeMs).toISOString();
   const annahme = gespraechSekunden === null ? null : new Date(endeMs - gespraechSekunden * MS_JE_SEKUNDE).toISOString();
-  await srv.sql(ANRUF_ANLEGEN, [id, BOOTSTRAP_TENANT_ID, direction, to, annahme ?? ende, annahme, ende, gespraechId, unklar, ECHTE_KOSTEN_MIKRO_CENT]);
+  await srv.sql(ANRUF_ANLEGEN, [id, tenantId, direction, to, annahme ?? ende, annahme, ende, gespraechId, unklar, ECHTE_KOSTEN_MIKRO_CENT]);
 }
 
 async function starteDienst() {
@@ -331,6 +270,33 @@ test("anrufkosten: eingehend gilt der Eingangspreis, ohne Annahme und ohne Gespr
   await gemeinsam.einLauf(t);
   for (const id of ["call_ak_eingehend", "call_ak_nicht_angenommen", "call_ak_abgewiesen"])
     assert.deepEqual(kostenMeldungen(srv, id), [], `${id} hat seine Zeile, also meldet kein Lauf eine fehlende Quelle`);
+});
+
+test("anrufkosten: haben zwei Kunden je einen beendeten Anruf, bekommt jeder genau seine Kosten in der richtigen Höhe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, attrappe } = gemeinsam;
+  await srv.sql("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [ZWEITER_KUNDE]);
+  attrappe.antworte("conv_zk_erster", gespraech(ERSTER_BETRAG_USD));
+  attrappe.antworte("conv_zk_zweiter", gespraech(EINGEHEND_BETRAG_USD, GESPRAECH_30_S));
+  await gemeinsam.beendeterAnruf("call_zk_erster", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S });
+  await gemeinsam.beendeterAnruf("call_zk_zweiter", {
+    tenantId: ZWEITER_KUNDE,
+    endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S,
+    direction: "inbound",
+    to: EIGENE_NUMMER,
+    gespraechSekunden: GESPRAECH_30_S,
+  });
+
+  await gemeinsam.beginneLauf();
+  const bearbeitet = async (id) => (await zeilen(srv))[id] !== undefined || kostenMeldungen(srv, id).length > 0;
+  await srv.warteBis(t, async () => (await bearbeitet("call_zk_erster")) && (await bearbeitet("call_zk_zweiter")));
+
+  const stand = await zeilen(srv);
+  assert.deepEqual(stand.call_zk_erster, KOSTENZEILE_61_S, "erster Kunde: 61 Sekunden ausgehend zu einer Mobilnummer, 0,12 USD bei ElevenLabs");
+  assert.deepEqual(
+    stand.call_zk_zweiter,
+    zeile(ZWEITER_KUNDE, { el: EINGEHEND_BETRAG_MIKRO_USD, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
+    "zweiter Kunde: 30 Sekunden eingehend, 0,05 USD bei ElevenLabs",
+  );
 });
 
 async function mitSpeichersperre(srv, callId, ablauf) {

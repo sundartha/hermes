@@ -199,7 +199,7 @@ export async function pgliteAlsRolleOhneSuperuser() {
      GRANT CREATE ON SCHEMA public TO ${ROLLE_OHNE_SUPERUSER};
      SET ROLE ${ROLLE_OHNE_SUPERUSER};`,
   );
-  return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
+  return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);

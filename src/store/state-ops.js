@@ -559,11 +559,6 @@ export function isInCallConsult(call, consult) {
   return askedAtMs >= answeredAtMs;
 }
 
-export function inCallConsults(call) {
-  if (!Array.isArray(call?.consults)) return [];
-  return call.consults.filter((consult) => isInCallConsult(call, consult));
-}
-
 export function zustellbareKlingelAntwort(call) {
   const grenzeMs = Date.parse(call?.elBoundAt);
   return (call?.consults ?? []).filter(
@@ -611,31 +606,6 @@ export function claimOpeningWait(state, callId) {
   return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
 }
 
-function answerAwaitsDelivery(consult) {
-  return (
-    consult.status === CONSULT_STATUS.ANSWERED &&
-    !consult.deliveredAt &&
-    consult.answeredFacts > 0
-  );
-}
-
-export function consultAnswerAwaitingDelivery(call) {
-  return inCallConsults(call).some(answerAwaitsDelivery);
-}
-
-export function markConsultAnswerDelivered(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false, marked: 0 };
-  const deliveredAt = jetztDatum().toISOString();
-  let marked = 0;
-  for (const consult of inCallConsults(call))
-    if (answerAwaitsDelivery(consult)) {
-      consult.deliveredAt = deliveredAt;
-      marked += 1;
-    }
-  return { call, changed: marked > 0, marked };
-}
-
 export function markConsultAskDelivered(state, callId, eventId) {
   const call = getCall(state, callId);
   const consult = Array.isArray(call?.consults)
@@ -669,30 +639,6 @@ export function timeOutStagedConsult(state, callId, { consultId, reason, nowMs, 
 export function noteConsultPoll(state, callId, nowMs = jetztMs()) {
   const call = getCall(state, callId);
   if (call) call.consultPolledAtMs = nowMs;
-}
-
-export function advanceInCallConsult(state, callId, { nowMs, waitMs, openMs }) {
-  const call = getCall(state, callId);
-  const idle = { call: call || null, changed: false, wait: CONSULT_WAIT.NONE };
-  if (!call) return idle;
-  if (consultAnswerAwaitingDelivery(call))
-    return { call, changed: false, wait: CONSULT_WAIT.ANSWERED };
-  const consult = inCallConsults(call).find((consultEntry) => consultEntry.status === CONSULT_STATUS.OPEN);
-  if (!consult) return idle;
-  const ageMs = consultAgeMs(consult, nowMs);
-  if (!consultAlive(ageMs, openMs)) {
-    consult.status = CONSULT_STATUS.TIMED_OUT;
-    return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
-  }
-  if (!consult.held && ageMs < waitMs) {
-    consult.held = true;
-    return { call, changed: true, wait: CONSULT_WAIT.HOLD };
-  }
-  if (!consult.pendingNoted) {
-    consult.pendingNoted = true;
-    return { call, changed: true, wait: CONSULT_WAIT.PENDING };
-  }
-  return idle;
 }
 
 export function countNoSpeechTurn(state, callId) {

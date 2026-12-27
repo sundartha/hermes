@@ -12,10 +12,10 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HANDY = "+4915112345678";
-const HANDY_MASKIERT = "+49…5678";
+const HANDY_MASKIERT = "+49 151 ••• 78";
 const ANDERES_HANDY = "+4915187654321";
 const ALTE_NUMMER = "+4915100004567";
-const ALTE_NUMMER_MASKIERT = "+49…4567";
+const ALTE_NUMMER_MASKIERT = "+49 151 ••• 67";
 const UNTERDRUECKT = "anonymous";
 const HANDY_SPALTE = /handy_anrufer/;
 
@@ -52,9 +52,9 @@ async function kundeMitGemerktemAnrufer(von, angaben) {
   return kunde;
 }
 
-function istGespeichert({ status, text }) {
+function istGespeichert({ status, text }, gekuerzt = HANDY_MASKIERT) {
   assert.equal(status, HTTP_OK, text);
-  assert.deepEqual(JSON.parse(text), { ok: true, hasPrivateNumber: true });
+  assert.deepEqual(JSON.parse(text), { ok: true, privateNumber: gekuerzt });
 }
 
 function istAbgelehnt({ status, text }, lage) {
@@ -139,9 +139,9 @@ test("Beim Wechsel des Handys gilt die alte eigene Nummer bis zum OK, danach die
 test("Ein Kunde mit Konto in Deutschland kann ein österreichisches Handy verbinden", GRENZE, async () => {
   const kunde = await kundeMitGemerktemAnrufer("+436601234567");
 
-  istGespeichert(await kunde.bestaetigt({ privateNumber: "+436601234567" }));
+  istGespeichert(await kunde.bestaetigt({ privateNumber: "+436601234567" }), "+43 660 ••• 67");
 
-  assert.equal(await kunde.eigeneNummer(), "+43…4567");
+  assert.equal(await kunde.eigeneNummer(), "+43 660 ••• 67");
 });
 
 test("Ein Kunde kann die bei einem anderen Kunden gemerkte Nummer nicht bestätigen", GRENZE, async () => {

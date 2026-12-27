@@ -156,7 +156,6 @@ const aktiveKonsultPlaetze = () => geoeffnetesBackend().konsultPlaetze;
 export const konsultPlaetze = {
   belegen: (anfrage) => aktiveKonsultPlaetze().belegen(anfrage),
   freigeben: (platzId) => aktiveKonsultPlaetze().freigeben(platzId),
-  offenJeAnruf: (callId) => aktiveKonsultPlaetze().offenJeAnruf(callId),
 };
 
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./eigene-kennung.ts")).EIGENE_KENNUNG) });
@@ -293,7 +292,6 @@ export const {
   countCallerTurn,
   emitConsult,
   answerConsult,
-  markConsultAnswerDelivered,
   markConsultAskDelivered,
   takeLateOpeningAnswer,
   claimOpeningWait,
@@ -301,7 +299,6 @@ export const {
   timeOutStagedConsult,
   expireOpenConsults,
   pendingConsult,
-  advanceInCallConsult,
   noteConsultPoll,
   recordCallLookup,
   finishCallLookup,
@@ -432,7 +429,6 @@ export {
   SUBSCRIPTION_PATCH_FIELDS,
   aiCostCents,
   classifyQueuedProvisioningJobs,
-  consultAnswerAwaitingDelivery,
   convertProviderMicroToBucketCents,
   kaufAufgegebenFuer,
   findNumber,

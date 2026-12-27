@@ -243,29 +243,32 @@ async function uhrStellen({ verbindung, jetzt }) {
 
 const transaktionsstandAbwarten = (verbindung) => verbindung.query("").catch(() => undefined);
 
-async function absenden(verbindung, anfrage) {
+async function absenden(verbindung, anfrage, onNotice = () => undefined) {
+  verbindung.on("notice", onNotice);
   try {
     return await verbindung.query(anfrage);
   } catch (fehler) {
     await transaktionsstandAbwarten(verbindung);
     throw fehler;
+  } finally {
+    verbindung.off("notice", onNotice);
   }
 }
 
 function abfragenAn(sitzung, vorJeder) {
   const nacheinander = warteschlange();
-  const senden = (anfrage) =>
+  const senden = (anfrage, onNotice) =>
     nacheinander(async () => {
       vorJeder();
       const { verbindung } = sitzung;
       const uebersetzt = anfrageFuerServer(anfrage, verbindung);
       await uhrStellen(sitzung);
-      return wieVonPglite(await absenden(verbindung, uebersetzt));
+      return wieVonPglite(await absenden(verbindung, uebersetzt, onNotice));
     });
-  const query = async (text, werte = [], { rowMode } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }))[0];
+  const query = async (text, werte = [], { rowMode, onNotice } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }, onNotice))[0];
   return {
     query,
-    exec: (text, { rowMode } = {}) => senden({ text, rowMode }),
+    exec: (text, { rowMode, onNotice } = {}) => senden({ text, rowMode }, onNotice),
     sql: (teile, ...werte) => query(teile.reduce((text, teil, stelle) => `${text}$${stelle}${teil}`), werte),
   };
 }
