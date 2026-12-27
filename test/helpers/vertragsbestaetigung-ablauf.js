@@ -152,7 +152,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
   }
-  const stoerung = stand.brevoStoerungen.shift();
+  const stoerung = stand.brevoAusgefallen ? "serverfehler" : stand.brevoStoerungen.shift();
   if (stoerung) return BREVO_STOERUNGEN[stoerung]();
   const angenommen = schluessel ? stand.brevoAngenommen.get(schluessel) : null;
   if (angenommen && jetztMs() - angenommen.zeitMs < BREVO_DOPPELSCHUTZ_MS) {
@@ -178,6 +178,7 @@ function anbieterAttrappe(abos, aenderungen) {
     ereignisse: [],
     brevoAnfragen: [],
     brevoStoerungen: [],
+    brevoAusgefallen: false,
     brevoAngenommen: new Map(),
     brevoAblehnen: [],
     abgelehnt: [],
@@ -187,6 +188,12 @@ function anbieterAttrappe(abos, aenderungen) {
     for (const art of arten)
       assert.ok(BREVO_STOERUNGEN[art], `Testaufbau: unbekannte Störung ${art}`);
     stand.brevoStoerungen.push(...arten);
+  };
+  stand.brevoFaelltAus = () => {
+    stand.brevoAusgefallen = true;
+    return () => {
+      stand.brevoAusgefallen = false;
+    };
   };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
