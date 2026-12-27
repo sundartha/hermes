@@ -100,12 +100,17 @@ function clockSeconds() {
 function watchClock() {
   const seen = [];
   window.clockSeen = seen;
-  const look = () => {
+  const note = () => {
     if (window.clockSeen !== seen) return;
     const seconds = clockSeconds();
     if (seconds !== null && seconds !== seen.at(-1)?.seconds) seen.push({ seconds, at: performance.now() });
+  };
+  const look = () => {
+    if (window.clockSeen !== seen) return;
+    note();
     requestAnimationFrame(look);
   };
+  new MutationObserver(note).observe(phoneOnStart(), { characterData: true, childList: true, subtree: true });
   look();
 }
 
