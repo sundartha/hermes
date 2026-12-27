@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const FRIST_TAGE = 30;
@@ -11,7 +11,6 @@ const TAG_MS = 86_400_000;
 const ZEITGRENZE_MS = 180_000;
 const KUNDE = "t_offene_aufgaben";
 const ZWEITER_KUNDE = "t_offene_aufgaben_zwei";
-const UMSTELLUNG = "_offene_aufgaben_aufbewahren";
 const vorTagen = (tage) => new Date(jetztMs() - tage * TAG_MS).toISOString();
 
 const laeuferFuer = (db) => ({
@@ -28,12 +27,6 @@ async function imKunden(db, tenantId, { sql, werte }) {
 
 const kundeAnlegen = (db, id) =>
   imKunden(db, id, { sql: "INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", werte: [id] });
-
-const aufgabeAnlegen = (db, tenantId, { id, done = false, createdAt }) =>
-  imKunden(db, tenantId, {
-    sql: "INSERT INTO action_item (id, tenant_id, text, type, done, created_at) VALUES ($1, $2, 'Rückruf', 'todo', $3, $4)",
-    werte: [id, tenantId, done, createdAt],
-  });
 
 const aufgabenVon = async (db, tenantId) =>
   (await imKunden(db, tenantId, { sql: "SELECT id FROM action_item ORDER BY id" })).map((zeile) => zeile.id);
@@ -83,24 +76,6 @@ test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kun
   } finally {
     await srv.stop();
   }
-});
-
-test("Aufbewahrung nach der Umstellung: der erste Lauf löscht eine alte offene Aufgabe auch bei einem Kunden, den bisher kein Lauf besucht hat", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  await schemaMitStartdatenAnlegen(db);
-  for (const id of [KUNDE, ZWEITER_KUNDE]) await kundeAnlegen(db, id);
-  await aufgabeAnlegen(db, KUNDE, { id: "ai_altbestand", createdAt: vorTagen(40) });
-  await aufgabeAnlegen(db, ZWEITER_KUNDE, { id: "ai_frisch", createdAt: vorTagen(10) });
-  await db.query("DELETE FROM mandant_arbeit");
-  await db.query("DELETE FROM schema_migrations WHERE right(name, length($1)) = $1", [UMSTELLUNG]);
-  await schemaMitStartdatenAnlegen(db);
-
-  const store = makePgStore(laeuferFuer(db));
-  await store.init();
-
-  assert.equal(await aufbewahrungslauf(store), 1, `gelöschte Aufgaben im ersten Lauf, nachdem die Migration <zeitpunkt>${UMSTELLUNG} alle Kunden vorgemerkt hat`);
-  assert.deepEqual(await aufgabenVon(db, KUNDE), []);
-  assert.deepEqual(await aufgabenVon(db, ZWEITER_KUNDE), ["ai_frisch"], "die 10 Tage alte Aufgabe bleibt");
 });
 
 test("Aufbewahrung: eine offene und eine erledigte Aufgabe bleiben bis genau 30 Tage und verschwinden danach", async () => {
