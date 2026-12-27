@@ -19,7 +19,12 @@ function select({ state, data }) {
 
 function draw(view) {
   area.hidden = !view;
-  if (!view) return;
+  if (!view) {
+    for (const element of [share, until]) element.textContent = "";
+    gauge.removeAttribute("aria-label");
+    gauge.style.removeProperty("--anteil");
+    return;
+  }
   const { percent, periodEnd } = view;
   const day = periodEndDay(periodEnd);
   share.textContent = fill(t("konto.prozent"), { prozent: percent });

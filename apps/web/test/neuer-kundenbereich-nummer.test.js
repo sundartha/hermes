@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import {
-  ANSWERS, CARD_TEXT, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
-  TAB_AND_CLOCK, account, answerStateWith, assertTranslated, cardSays, clickLanguage,
+  ANSWERS, BROWSER_IS_AT_LOGIN, CARD_TEXT, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, PAGE,
+  PAYMENT_PATH, PHONE, SKIP, TAB_AND_CLOCK, account, answerLoginWith, answerStateWith, assertTranslated, backToAccountAfterLogin, cardSays, clickLanguage,
   comeBackAfterAMinute, countryIsShown, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
   signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -53,11 +53,6 @@ const CLICK_COPY = `(() => {
 })()`;
 
 const MARKED_HINT_SHOWN = `(() => { ${IN_PAGE}; return /markiert/i.test(shownTexts().join(" ")); })()`;
-
-const VIEWS = [
-  { name: "angemeldet mit Nummer", reply: account, ready: textIsShown(NUMBER_SHOWN) },
-  { name: "nicht angemeldet", reply: signedOut, ready: linkIsShown(LOGIN_TARGET) },
-];
 
 function linkNamed(links, label) {
   return links.find((link) => link.text.toLowerCase() === label.toLowerCase());
@@ -190,6 +185,18 @@ function copyTests() {
   });
 }
 
+async function openAfterAnotherPage(tab, reply) {
+  const state = Promise.withResolvers();
+  answerStateWith(() => state.promise);
+  try {
+    await tab.open(PAGE_BEFORE);
+    await openPage(tab);
+  } finally {
+    answerStateWith(reply);
+    state.resolve(reply());
+  }
+}
+
 function redirectTests() {
   for (const [name, reply] of [
     ["Konto nicht freigeschaltet (403)", notActivated],
@@ -198,14 +205,7 @@ function redirectTests() {
   ]) {
     test(`${name}: Der Kunde kommt zu /app/bezahlen, ohne einen leeren Bereich zu sehen, und „Zurück“ führt auf die Seite davor`, async () => {
       await withTab({ size: PHONE, beforeScripts: [WATCH_FOR_ACCOUNT_AREA] }, async (tab) => {
-        const state = Promise.withResolvers();
-        answerStateWith(() => state.promise);
-        try {
-          await tab.open(PAGE_BEFORE);
-          await openPage(tab);
-        } finally {
-          state.resolve(reply());
-        }
+        await openAfterAnotherPage(tab, reply);
         await tab.until(`Der Browser steht auf ${PAYMENT_PATH}`, `location.href === "${siteOrigin()}${PAYMENT_PATH}" && document.readyState === "complete"`);
         assert.equal(await tab.evaluate(`sessionStorage.getItem("${AREA_SEEN}")`), null, "Vor der Weiterleitung war ein leerer Kundenbereich zu sehen");
         const [, ...visited] = await tab.visited();
@@ -225,27 +225,47 @@ function accessTests() {
     });
   });
 
-  test("Wer nicht angemeldet ist, sieht „Melde dich an“ mit dem Weg zur Anmeldung und keinen Kundenbereich", async () => {
-    await withTab({ reply: signedOut }, async (tab) => {
-      await openPage(tab);
-      const seen = await lookWhen(tab, `Ein Verweis auf ${LOGIN_TARGET} ist zu sehen`, linkIsShown(LOGIN_TARGET));
-      assert.ok(seen.texts.join(" ").includes(SIGN_IN), `„${SIGN_IN}“ fehlt (gesehen: ${seen.texts.join(" | ")})`);
-      assert.equal(seen.area, false, "Ohne Anmeldung ist der Kundenbereich zu sehen");
+  test("Wer ohne Anmeldung /app öffnet, kommt direkt zur Anmeldung, ohne einen leeren Bereich zu sehen, und „Zurück“ führt auf die Seite davor", async () => {
+    await withTab({ size: PHONE, beforeScripts: [WATCH_FOR_ACCOUNT_AREA] }, async (tab) => {
+      await openAfterAnotherPage(tab, signedOut);
+      await tab.until(`Der Browser steht auf ${LOGIN_TARGET}`, BROWSER_IS_AT_LOGIN);
+      const [, ...visited] = await tab.visited();
+      assert.deepEqual(visited, [`${siteOrigin()}${PAGE_BEFORE}`, LOGIN_TARGET], "„Zurück“ führt nicht auf die Seite vor dem Kundenbereich");
+
+      await tab.back(PAGE_BEFORE);
+      assert.equal(await tab.evaluate(`sessionStorage.getItem("${AREA_SEEN}")`), null, "Vor der Anmeldung war ein leerer Kundenbereich zu sehen");
+    });
+  });
+
+  test("Kommt der Kunde nach der Anmeldung zurück auf /app, steht sein Kundenbereich da", async () => {
+    await withTab({}, async (tab) => {
+      answerLoginWith(() => {
+        answerStateWith(account);
+        return backToAccountAfterLogin();
+      });
+      await openAfterAnotherPage(tab, signedOut);
+      const seen = await lookWhen(tab, "Nach der Anmeldung steht die Nummer in der Karte", cardSays(NUMBER_SHOWN));
+      assert.equal(seen.path, PAGE);
+      assert.ok(seen.texts.includes(EMAIL), `Die E-Mail des Kontos fehlt (gesehen: ${seen.texts.join(" | ")})`);
     });
   });
 }
 
 function footerTests() {
-  for (const { name, reply, ready, cancelTarget } of [
-    { name: "nicht angemeldet", reply: signedOut, ready: linkIsShown(LOGIN_TARGET), cancelTarget: CANCEL_WITHOUT_LOGIN },
+  for (const { name, reply, expires, ready, cancelTarget } of [
+    { name: "Anmeldung abgelaufen", reply: account, expires: true, ready: linkIsShown(LOGIN_TARGET), cancelTarget: CANCEL_WITHOUT_LOGIN },
     { name: "Nummer ohne Abo", reply: () => account({ zustand: "ohne_abo" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_WITHOUT_LOGIN },
     { name: "laufendes Abo", reply: account, ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
     { name: "Zahlung offen", reply: () => account({ zustand: "zahlung_offen" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
   ]) {
     for (const [lang, size] of [["de", PHONE], ["en", DESKTOP]]) {
       test(`Fuß (${name}, ${lang}, ${size.width} px): alle Verweise stimmen, Kündigen führt auf ${cancelTarget} und steht wie Widerrufen für sich`, async () => {
-        await withTab({ lang, size, reply }, async (tab) => {
-          await openPage(tab);
+        await withTab({ lang, size, reply, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+          await openWithNumber(tab);
+          if (expires) {
+            answerStateWith(signedOut);
+            await comeBackAfterAMinute(tab);
+          }
           assertFooter(await lookWhen(tab, `Ansicht „${name}“ steht da`, ready), { origin: siteOrigin(), lang, cancelTarget });
         });
       });
@@ -254,39 +274,37 @@ function footerTests() {
 }
 
 function viewTests() {
-  for (const { name, reply, ready } of VIEWS) {
-    test(`DE/EN schaltet alle Texte um, und die Wahl gilt nach dem Neuladen (${name})`, async () => {
-      await withTab({ lang: "en", reply }, async (tab) => {
-        await openPage(tab);
-        const english = await lookWhen(tab, `Ansicht „${name}“ steht da`, ready);
-        assert.equal(english.lang, "en", "Ein englischer Browser bekommt die Seite nicht auf Englisch");
+  const ready = textIsShown(NUMBER_SHOWN);
 
-        assert.ok(await tab.evaluate(clickLanguage("DE")), "Im Fuß ist kein Knopf „DE“ zu sehen");
-        const german = await lookWhen(tab, "Nach dem Umschalten steht die Ansicht noch da", ready);
-        assert.equal(german.lang, "de");
-        assertTranslated(german, english);
+  test("DE/EN schaltet alle Texte um, und die Wahl gilt nach dem Neuladen", async () => {
+    await withTab({ lang: "en" }, async (tab) => {
+      const english = await openWithNumber(tab);
+      assert.equal(english.lang, "en", "Ein englischer Browser bekommt die Seite nicht auf Englisch");
 
-        await tab.reload();
-        const reloaded = await lookWhen(tab, "Nach dem Neuladen steht die Ansicht wieder da", ready);
-        assert.equal(reloaded.lang, "de", "Nach dem Neuladen gilt die gewählte Sprache nicht mehr");
-        assertTranslated(reloaded, english);
+      assert.ok(await tab.evaluate(clickLanguage("DE")), "Im Fuß ist kein Knopf „DE“ zu sehen");
+      const german = await lookWhen(tab, "Nach dem Umschalten steht die Nummer noch da", ready);
+      assert.equal(german.lang, "de");
+      assertTranslated(german, english);
 
-        assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
-        const back = await lookWhen(tab, "Nach dem Zurückschalten steht die Ansicht noch da", ready);
-        assertTranslated(back, german);
-      });
+      await tab.reload();
+      const reloaded = await lookWhen(tab, "Nach dem Neuladen steht die Nummer wieder da", ready);
+      assert.equal(reloaded.lang, "de", "Nach dem Neuladen gilt die gewählte Sprache nicht mehr");
+      assertTranslated(reloaded, english);
+
+      assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
+      const back = await lookWhen(tab, "Nach dem Zurückschalten steht die Nummer noch da", ready);
+      assertTranslated(back, german);
     });
+  });
 
-    test(`${name}: keine Suchmaschine, kein Verstoß gegen die Sicherheitsregeln des Gateways, keine fremde Anfrage`, async () => {
-      await withTab({ reply }, async (tab) => {
-        await openPage(tab);
-        const seen = await lookWhen(tab, `Ansicht „${name}“ steht da`, ready);
-        assert.equal(seen.robots, "noindex", "Die Seite trägt kein noindex");
-        assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
-        assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
-      });
+  test("Keine Suchmaschine, kein Verstoß gegen die Sicherheitsregeln des Gateways, keine fremde Anfrage", async () => {
+    await withTab({}, async (tab) => {
+      const seen = await openWithNumber(tab);
+      assert.equal(seen.robots, "noindex", "Die Seite trägt kein noindex");
+      assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
+      assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
     });
-  }
+  });
 }
 
 describe("Neuer Kundenbereich /app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
+  ANSWERS, BROWSER_IS_AT_LOGIN, CALL, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
   PAYMENT_PATH, PHONE, WEBSITE,
-  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
-  answerStateWith, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
-  noConnection, notActivated, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
+  RETURN_TO_TAB, SIGNED_OUT_PATH, SKIP, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
+  answerStateWith, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, loginRequests, logoutCount, lookWhen,
+  noConnection, notActivated, oneLine, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
@@ -53,6 +53,12 @@ const TEXTS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
   return shownTexts().filter((text) => !footer.has(text));
 })()`;
 
+const LAST_VIEW = "zuletztGesehen";
+const REMEMBER_LAST_VIEW = `if (location.pathname === "${PAGE}") {
+  ${IN_PAGE}
+  addEventListener("pagehide", () => sessionStorage.setItem("${LAST_VIEW}", JSON.stringify(whatIsShown())));
+}`;
+
 const copyButtons = (seen) => seen.buttons.filter(({ text }) => /kopieren|copy/i.test(text));
 const allTexts = (seen) => seen.texts.join(" ");
 
@@ -60,6 +66,10 @@ function assertNoCustomerData(seen) {
   assert.equal(seen.area, false, "Der Kundenbereich ist noch zu sehen");
   assert.ok(!allTexts(seen).includes(NUMBER_SHOWN), "Die Nummer des Kunden steht noch da");
   assert.ok(!allTexts(seen).includes(EMAIL), "Die E-Mail des Kunden steht noch da");
+}
+
+function assertNotSentToLogin(tab, why) {
+  assert.equal(loginRequests(tab), 0, `Der Browser wurde zur Anmeldung geschickt, obwohl ${why}`);
 }
 
 function assertFooterShown(seen) {
@@ -267,9 +277,27 @@ function sessionTests() {
         assert.equal(await tab.evaluate(buttonIsUsable(SIGN_OUT)), false, `„${SIGN_OUT}“ steht noch da, obwohl niemand angemeldet ist`);
         assertNoCustomerData(seen);
         assertFooterShown(seen);
+        await pause(SHORT_WAIT_MS);
+        assertNotSentToLogin(tab, "der Kunde die Seite offen hatte und selbst entscheiden soll");
       });
     });
   }
+
+  test("Ist die Anmeldung abgelaufen, bleiben Abo, Gesprächszeit und Anrufe auch nicht unsichtbar im Dokument stehen", async () => {
+    await withTab({ beforeScripts: [TAB_AND_CLOCK], reply: having({ calls: [CALL] }) }, async (tab) => {
+      const customerData = ["Pro, 9,99 €", "61 %", "14. Januar", CALL.recipientName, EMAIL, NUMBER_SHOWN];
+      const inDocument = async () => oneLine(await tab.evaluate(TEXT_IN_DOCUMENT_EVEN_HIDDEN));
+      await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
+      const before = await inDocument();
+      assert.deepEqual(customerData.filter((text) => !before.includes(text)), [], "Diese Angaben fehlen schon vor dem Ablaufen");
+
+      answerStateWith(signedOut);
+      await comeBackAfterAMinute(tab);
+      await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      const left = await inDocument();
+      assert.deepEqual(customerData.filter((text) => left.includes(text)), [], "Diese Angaben des Kunden stehen ohne Anmeldung noch im Dokument");
+    });
+  });
 
   test("Läuft die Anmeldung ab, während die Seite auf die Nummer wartet, sagt sie auch das", async () => {
     await withTab({ reply: provisioning }, async (tab) => {
@@ -310,9 +338,9 @@ function failureTests() {
         const seen = await openUntil(tab, `Ein Knopf „${TRY_AGAIN}“ ist da`, buttonIsUsable(TRY_AGAIN));
         const sentences = (await tab.evaluate(TEXTS_OUTSIDE_FOOTER)).filter((text) => text.length >= SHORTEST_SENTENCE && text !== TRY_AGAIN);
         assert.ok(sentences.length > 0, "Zum Knopf fehlt ein Satz, was los ist");
-        assert.ok(!allTexts(seen).includes(SIGN_IN), `Ein Fehler zeigt „${SIGN_IN}“, obwohl der Kunde angemeldet sein kann`);
         assertNoCustomerData(seen);
         assertFooterShown(seen);
+        assertNotSentToLogin(tab, "der Kunde angemeldet sein kann");
 
         await untilNextStateRequest(tab, () => tab.evaluate(clickButton(TRY_AGAIN)));
         await tab.until("Nach einem weiteren Fehler lässt sich der Knopf wieder drücken", buttonIsUsable(TRY_AGAIN));
@@ -324,6 +352,18 @@ function failureTests() {
       });
     });
   }
+
+  test(`Ergibt „${TRY_AGAIN}“ nach einem Serverfehler, dass niemand angemeldet ist, geht es direkt zur Anmeldung`, async () => {
+    await withTab({ reply: serverError }, async (tab) => {
+      await tab.open(SIGNED_OUT_PATH);
+      await openUntil(tab, `Ein Knopf „${TRY_AGAIN}“ ist da`, buttonIsUsable(TRY_AGAIN));
+      answerStateWith(signedOut);
+      await tab.evaluate(clickButton(TRY_AGAIN));
+      await tab.until(`Der Browser steht auf ${LOGIN_TARGET}`, BROWSER_IS_AT_LOGIN);
+      const [, ...visited] = await tab.visited();
+      assert.deepEqual(visited, [`${siteOrigin()}${SIGNED_OUT_PATH}`, LOGIN_TARGET], "„Zurück“ führt nicht auf die Seite vor dem Kundenbereich");
+    });
+  });
 }
 
 function signOutTests() {
@@ -334,27 +374,33 @@ function signOutTests() {
   test("Abmelden meldet beim Server ab und geht zur Abmeldung des Anbieters", async () => {
     await withTab({}, async (tab) => {
       const target = `${siteOrigin()}${SIGNED_OUT_PATH}`;
-      answerLogoutWith(() => loggedOutVia(target));
+      answerLogoutWith(() => {
+        answerStateWith(signedOut);
+        return loggedOutVia(target);
+      });
       await openSignedIn(tab);
       await tab.evaluate(clickButton(SIGN_OUT));
       await tab.until(`Der Browser steht auf ${target}`, `location.href === ${JSON.stringify(target)}`);
       assert.equal(logoutCount(), 1);
+      assertNotSentToLogin(tab, "der Anbieter ihn noch abmelden muss");
     });
   });
 
-  test(`Abmelden ohne Adresse des Anbieters: Es erscheint „${SIGN_IN}“, nicht „abgelaufen“, und keine Kundendaten`, async () => {
-    await withTab({ size: PHONE }, async (tab) => {
+  test("Abmelden ohne Adresse des Anbieters: Es geht zur Anmeldung, und bis sie da ist, stehen weder Kundendaten noch „abgelaufen“ da", async () => {
+    await withTab({ size: PHONE, beforeScripts: [REMEMBER_LAST_VIEW] }, async (tab) => {
       answerLogoutWith(() => {
         answerStateWith(signedOut);
         return loggedOut();
       });
       await openSignedIn(tab);
       await tab.evaluate(clickButton(SIGN_OUT));
-      const seen = await lookWhen(tab, `„${SIGN_IN}“ steht da`, textIsShown(SIGN_IN));
+      await tab.until(`Der Browser steht auf ${LOGIN_TARGET}`, BROWSER_IS_AT_LOGIN);
       assert.equal(logoutCount(), 1);
-      assert.ok(!allTexts(seen).includes(EXPIRED), `Nach dem Abmelden steht „${EXPIRED}“ da`);
-      assert.ok(seen.links.some(({ href }) => href === LOGIN_TARGET), `Kein Verweis auf ${LOGIN_TARGET}`);
-      assertNoCustomerData(seen);
+
+      await tab.open(SIGNED_OUT_PATH);
+      const lastView = JSON.parse(await tab.evaluate(`sessionStorage.getItem("${LAST_VIEW}")`));
+      assertNoCustomerData(lastView);
+      assert.ok(!allTexts(lastView).includes(EXPIRED), `Nach dem Abmelden steht „${EXPIRED}“ da`);
     });
   });
 
@@ -367,7 +413,7 @@ function signOutTests() {
         const saysSo = `(() => { ${IN_PAGE}; return shownTexts().some((text) => text !== "${SIGN_OUT}" && /abmeld|abgemeldet/i.test(text)); })()`;
         const seen = await lookWhen(tab, "Die Seite sagt, dass das Abmelden nicht geklappt hat", saysSo);
         assert.ok(allTexts(seen).includes(NUMBER_SHOWN), "Der Bereich ist weg, obwohl der Kunde noch angemeldet ist");
-        assert.ok(!allTexts(seen).includes(SIGN_IN), `Die Seite zeigt „${SIGN_IN}“, obwohl der Kunde noch angemeldet ist`);
+        assertNotSentToLogin(tab, "der Kunde noch angemeldet ist");
 
         answerLogoutWith(() => loggedOutVia(`${siteOrigin()}${SIGNED_OUT_PATH}`));
         await tab.until(`„${SIGN_OUT}“ lässt sich wieder drücken`, buttonIsUsable(SIGN_OUT));

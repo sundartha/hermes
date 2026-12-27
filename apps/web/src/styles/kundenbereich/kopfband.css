@@ -1,4 +1,4 @@
-/* Kopf des Kundenbereichs: Marke, Konto, Überschrift und Büste, sonst Anmeldung oder Fehler. */
+/* Kopf des Kundenbereichs: Marke, Konto, Überschrift und Büste, sonst abgelaufene Anmeldung oder Fehler. */
 .kb-band {
   position: relative;
   isolation: isolate;

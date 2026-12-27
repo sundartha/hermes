@@ -10,7 +10,7 @@ import {
   numberPollDelayMs,
 } from "../../lib/api.js";
 import { LANG_EVENT } from "../../lib/i18n.js";
-import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+import { LOGIN_URL, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 import { wireSprachwahl } from "../sprachwahl.js";
 import { ziehtUm } from "../umzug.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
@@ -65,8 +65,8 @@ function publish(result) {
 function receive(result) {
   if (result.state === AUTH_STATE.ERROR && lastResult && lastResult.state !== AUTH_STATE.ERROR) return;
   if (result.state !== AUTH_STATE.ANONYMOUS) return publish(result);
-  const expired = lastResult?.state === AUTH_STATE.AUTHENTICATED || Boolean(lastResult?.expired);
-  publish({ ...result, expired });
+  if (!lastResult || lastResult.state === AUTH_STATE.ERROR) return window.location.replace(LOGIN_URL);
+  if (lastResult.state === AUTH_STATE.AUTHENTICATED) publish({ ...result, expired: true });
 }
 
 function supersede() {
@@ -110,7 +110,7 @@ export async function signOut() {
   }
   supersede();
   publish({ state: AUTH_STATE.ANONYMOUS, data: null });
-  if (logoutUrl) window.location.href = logoutUrl;
+  window.location.replace(logoutUrl || LOGIN_URL);
   return true;
 }
 

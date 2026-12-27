@@ -93,12 +93,15 @@ const geoVon = async (store, tenantId) => {
   return { country, timezone };
 };
 
-test("setTenantGeo: selektiver Patch - country setzen laesst timezone stehen; spaeterer Patch setzt nur timezone", async () => {
+test("setTenantGeo: ein Kunde ohne Land liest null; wer nur sein Land aendert, behaelt seine Zeitzone, und umgekehrt", async () => {
   const store = await speicherMitKunde();
+  assert.deepEqual(await geoVon(store, A), { country: null, timezone: null }, "ohne Angabe kein geratenes Land");
   await store.setTenantGeo(A, { country: "FR" });
   assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: null });
   await store.setTenantGeo(A, { timezone: "Europe/Paris" });
   assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: "Europe/Paris" }, "country bleibt erhalten");
+  await store.setTenantGeo(A, { country: "AT" });
+  assert.deepEqual(await geoVon(store, A), { country: "AT", timezone: "Europe/Paris" }, "timezone bleibt erhalten");
 });
 
 test("setTenantGeo: fehlender Kunde wirft (fail-closed, kein stilles No-Op)", async () => {
