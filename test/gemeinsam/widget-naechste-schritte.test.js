@@ -216,6 +216,31 @@ test("Nach einem Anruf stehen Kopf, Erreicht, Ergebnis und Nächste Schritte in 
   assert.equal(karte.vonObenNachUnten, true);
 });
 
+const AUSSEHEN_DES_SCHRITTS = `(doc) => {
+  const block = doc.querySelector("[data-next-steps]");
+  const text = doc.createTreeWalker(block, 4).nextNode();
+  if (!text) return null;
+  const bereich = doc.createRange();
+  bereich.selectNodeContents(text);
+  return {
+    text: text.data,
+    linkerRand: bereich.getBoundingClientRect().left,
+    schriftgroesse: doc.defaultView.getComputedStyle(text.parentElement).fontSize,
+    zeilenhoehe: block.getBoundingClientRect().height,
+  };
+}`;
+
+test("„Keine nächsten Schritte“ sieht auf der Karte aus wie sonst ein Schritt: gleicher linker Rand, gleiche Schriftgröße, gleiche Zeilenhöhe", OPTIONS, async () => {
+  const gelieferterSchritt = { who: null, what: "Keine nächsten Schritte", until: null };
+  const [schritt, keine] = await zeigeKarten(
+    chrome,
+    [fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [gelieferterSchritt] }), fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [], no_next_steps: true })],
+    AUSSEHEN_DES_SCHRITTS,
+  );
+  assert.equal(keine?.text, "Keine nächsten Schritte");
+  assert.deepEqual(keine, schritt);
+});
+
 test("Bei 320 und 420 px Breite brechen lange Texte um, nichts ragt heraus, HTML bleibt Text und die Karte bleibt höchstens 760 px hoch", OPTIONS, async () => {
   const schritte = [
     ...["assistant", "customer", "counterparty", null].map((who) => ({ who, what: LANGER_TEXT, until: "2026-11-20T14:00" })),
