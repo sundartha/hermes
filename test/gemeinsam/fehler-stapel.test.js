@@ -24,18 +24,20 @@ const GELOGGT = [
 ];
 
 for (const [name, wurf, erwartet] of GELOGGT) {
-  test(`fehler-stapel: ${name}`, () => {
+  test(`fehler-stapel: ${name}, die Antwort verrät nichts davon`, () => {
     const status = [];
+    const antworten = [];
     const res = {
       headersSent: false,
       status(code) {
         status.push(code);
-        return { json: () => undefined };
+        return { json: (koerper) => antworten.push(koerper) };
       },
     };
     const zeilen = fehlerausgabeVon(() => errorHandler(wurf, {}, res, () => undefined));
     assert.deepEqual(zeilen, [erwartet]);
     assert.deepEqual(status, [500]);
+    assert.deepEqual(antworten, [{ error: "internal_error" }], "der Aufrufer bekommt nur die Kennung, keinen Text des Fehlers");
   });
 }
 

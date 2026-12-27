@@ -5,6 +5,7 @@ import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs"
 
 const NEUTRALER_LAUT = /^(?:Hm+|Mh+m*)(?:\.\.\.)?$/;
 const EINFACHE_WOERTER = /\b(?:the|there|right|still|almost|bit|more|that|Genau|noch|gleich|dabei|Voilà|encore|presque)\b/i;
+const KLAMMERVERBOT = /\b(?:never|no|not|without)\b[^.:]*\bbrackets?\b/i;
 
 const gesprocheneFesteTexte = (datei) => {
   const config = agentKonfig(datei);
@@ -26,18 +27,11 @@ for (const datei of AGENT_DATEIEN) {
     }
   });
 
-  test(`${datei}: die Anweisung fuer erzeugte Fuellsaetze verlangt ausdruecklich die Sprache des Gespraechs`, () => {
+  test(`${datei}: die Anweisung fuer erzeugte Fuellsaetze nennt jede Gespraechssprache und verbietet Klammern, denn Klammern wuerden vorgelesen`, () => {
     const text = agentKonfig(datei).turn.soft_timeout_config.llm_generated_message_prompt_override;
-    assert.ok(
-      text.startsWith(
-        "Generate a short, natural acknowledgement (max. 6-8 words) that you are working on the answer, " +
-          "spoken in the language of the conversation: German in a German conversation, English in an English one, " +
-          "French in a French one. ",
-      ),
-      text,
-    );
-    assert.ok(text.includes("Never write anything in square brackets"));
-    assert.ok(!/[[\]]/.test(text));
+    for (const sprache of ["German", "English", "French"]) assert.ok(text.includes(sprache), `${sprache} fehlt: ${text}`);
+    assert.match(text, KLAMMERVERBOT);
+    assert.ok(!/[[\]]/.test(text), text);
   });
 
   test(`${datei}: keine zusaetzlichen festen Fuellsaetze`, () => {
