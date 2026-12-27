@@ -3,6 +3,7 @@ import { LOCALES, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte, begruessungAus 
 import { anrufStart, type AnrufStart } from "../begriffe/eingang.ts";
 import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
+import { gespraechslage } from "./gespraechslage.ts";
 import {
   OVERRIDE_ALL_LEAF_PATHS,
   OVERRIDE_FIRST_MESSAGE_LEAF_PATHS,
@@ -134,13 +135,15 @@ export function callBindingTokenOf(body: Bindungskoerper | null | undefined): st
 function inboundDynamicVariables({
   owner,
   time,
-  situation,
+  variante,
+  fremdEroeffnung,
   lookupAllowed,
   tenantToken,
 }: {
   owner: string;
   time: ReturnType<typeof callTimeContext>;
-  situation: string;
+  variante: string;
+  fremdEroeffnung: string;
   lookupAllowed: boolean;
   tenantToken: string;
 }) {
@@ -156,7 +159,19 @@ function inboundDynamicVariables({
       tenantToken,
     }),
     voicemail_line: "",
-    inbound_situation: situation,
+    inbound_situation: inboundSituationFuer({ variante, owner, fremdEroeffnung }),
+    ...gespraechslage({
+      eingehend: true,
+      owner,
+      callee: OHNE_GEGENSTELLE,
+      ownerAmTelefon: variante === EROEFFNUNG_VARIANTE.OWNER,
+      pflichtsatz: fremdEroeffnung,
+      objective: "",
+      mandate: null,
+      time,
+      consultAllowed: false,
+      lookupAllowed,
+    }),
   };
 }
 
@@ -248,7 +263,8 @@ export function buildInitiationResponse({
     dynamic_variables: inboundDynamicVariables({
       owner,
       time,
-      situation: inboundSituationFuer({ variante, owner, fremdEroeffnung: fremd }),
+      variante,
+      fremdEroeffnung: fremd,
       lookupAllowed: lookupAvailableFor(call),
       tenantToken: tenantToolToken({ secret: config?.voice?.elevenLabsToolToken, tenantId: call.tenantId }),
     }),
