@@ -147,6 +147,12 @@ async function bringIntoView(tab) {
   await tab.evaluate(`document.querySelector('${SECTION}').scrollIntoView({ behavior: "instant", block: "start" })`);
 }
 
+async function loadPictureAndReturnToCaller(tab) {
+  await bringIntoView(tab);
+  await tab.settle();
+  await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+}
+
 function everySentence(lang) {
   return [...Object.values(sentencesOf(lang)), ...DESKTOP_WORDS[lang].captions];
 }
@@ -227,7 +233,7 @@ function turningTests(onDesktop) {
 function callerTests(onDesktop) {
   test("Im Chatfenster steht immer das Logo des Assistenten, der oben gerade anruft, im queren wie im hohen Bild", () =>
     onDesktop(LAPTOP, async (tab) => {
-      await bringIntoView(tab);
+      await loadPictureAndReturnToCaller(tab);
       await ask(tab, `watchAgreement(${JSON.stringify(DESKTOP_WORDS.en.chatHead)})`, DESKTOP_VERSION);
       for (let count = 1; count <= ALL_ASSISTANTS.length; count += 1) {
         await tab.until(`Überschrift und Chatfenster zeigen zum ${count}. Mal einen neuen, gemeinsamen Assistenten`, `window.agreed.length >= ${count}`);
@@ -235,7 +241,7 @@ function callerTests(onDesktop) {
       const seen = await tab.evaluate("window.agreed");
       assert.deepEqual(seen.slice(0, ALL_ASSISTANTS.length).sort(), ALL_ASSISTANTS, `Nicht jeder Assistent stand zugleich in der Überschrift und im Chat: ${seen.join(", ")}`);
       await tab.resize(TABLET);
-      await bringIntoView(tab);
+      await loadPictureAndReturnToCaller(tab);
       const before = await tab.evaluate("window.agreed.length");
       await tab.until("Auch im hohen Bild wechselt das Logo mit der Überschrift", `window.agreed.length > ${before} + 1`);
     }));
