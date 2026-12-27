@@ -3,7 +3,6 @@ import { LLM_TOOL_CHOICE } from "../tool-choice.ts";
 import { makeTransientClassifier } from "../transient-errors.ts";
 import { anfrage, fristSignal } from "../../../utils/eingang.ts";
 
-const DEEPSEEK_API_BASE = "https://api.deepseek.com";
 const CHAT_COMPLETIONS_PATH = "/chat/completions";
 const HTTP_POST = "POST";
 const JSON_CONTENT_TYPE = "application/json";
@@ -107,7 +106,6 @@ interface DeepseekBody {
   tools?: WireTool[];
   tool_choice?: WireToolChoice;
   messages?: WireMessage[];
-  thinking?: typeof THINKING_DISABLED;
 }
 
 interface DeepseekResponse {
@@ -132,13 +130,12 @@ interface PostInit {
 type Post = (url: string, init: PostInit) => Promise<ResponseLike>;
 
 interface ProviderOptions {
-  apiKey?: string | undefined;
-  baseUrl?: string | undefined;
+  apiKey: string;
+  baseUrl: string;
+  extraBody: Record<string, unknown>;
   requestTimeoutMs?: number | undefined;
   chatCompletionsFetch?: Post | undefined;
 }
-
-const THINKING_DISABLED = Object.freeze({ type: "disabled" });
 
 const SYSTEM_ROLE = "system";
 const ASSISTANT_ROLE = "assistant";
@@ -173,7 +170,7 @@ function safeJsonParse(text: string): ParsedJson | null {
 
 function toolArgumentsError(call: { id: string | undefined; name: string }): Error {
   return new Error(
-    `DeepSeek-Adapter: Werkzeug-Argumente von '${call.name}' (Aufruf ${String(call.id)}) sind kein JSON-Objekt`,
+    `OpenAI-kompatibler Anbieter: Werkzeug-Argumente von '${call.name}' (Aufruf ${String(call.id)}) sind kein JSON-Objekt`,
   );
 }
 
@@ -182,19 +179,17 @@ function parseToolArguments(
   call: { id: string | undefined; name: string },
 ): Record<string, unknown> {
   if (raw === undefined || raw === null) return {};
-  if (typeof raw !== "string") throw toolArgumentsError(call);
-  const trimmed = raw.trim();
-  if (trimmed === "") return {};
-  const parsed = safeJsonParse(trimmed);
+  if (typeof raw === "string" && raw.trim() === "") return {};
+  const parsed: unknown = typeof raw === "string" ? safeJsonParse(raw) : raw;
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     throw toolArgumentsError(call);
-  return parsed;
+  return { ...parsed };
 }
 
 function toolCallName(rawCall: RawToolCall): string {
   const name = rawCall.function?.name;
   if (typeof name !== "string" || name === "")
-    throw new Error(`DeepSeek-Adapter: Werkzeugaufruf ohne Namen (Aufruf ${String(rawCall.id)})`);
+    throw new Error(`OpenAI-kompatibler Anbieter: Werkzeugaufruf ohne Namen (Aufruf ${String(rawCall.id)})`);
   return name;
 }
 
@@ -285,7 +280,7 @@ function deepseekMessage(message: LlmMessage): WireMessage[] {
 function deepseekTool(tool: LlmTool): WireTool {
   if (!tool.parameters)
     throw new Error(
-      `DeepSeek-Adapter: Werkzeug '${tool.name}' ohne parameters ist ein fremdes Serverwerkzeug und wird nicht unterstuetzt`,
+      `OpenAI-kompatibler Anbieter: Werkzeug '${tool.name}' ohne parameters ist ein fremdes Serverwerkzeug und wird nicht unterstuetzt`,
     );
   return {
     type: FUNCTION_TOOL_TYPE,
@@ -298,7 +293,7 @@ function deepseekToolChoice(choice: LlmToolChoice | undefined): WireToolChoice {
   if (choice === LLM_TOOL_CHOICE.REQUIRED) return TOOL_CHOICE_REQUIRED;
   if (typeof choice?.tool === "string")
     return { type: FUNCTION_TOOL_TYPE, function: { name: choice.tool } };
-  throw new Error(`DeepSeek-Adapter: unbekannte Werkzeugwahl ${JSON.stringify(choice)}`);
+  throw new Error(`OpenAI-kompatibler Anbieter: unbekannte Werkzeugwahl ${JSON.stringify(choice)}`);
 }
 
 function required<T extends object>(value: T | undefined, fehlt: string): T {
@@ -314,13 +309,13 @@ function toDeepseekBody(request: LlmRequest): DeepseekBody {
         out.max_tokens = request.maxTokens;
         break;
       case "tools":
-        out.tools = required(request.tools, "DeepSeek-Adapter: tools fehlt").map(deepseekTool);
+        out.tools = required(request.tools, "OpenAI-kompatibler Anbieter: tools fehlt").map(deepseekTool);
         break;
       case "toolChoice":
         out.tool_choice = deepseekToolChoice(request.toolChoice);
         break;
       case "messages":
-        out.messages = required(request.messages, "DeepSeek-Adapter: messages fehlt").flatMap(
+        out.messages = required(request.messages, "OpenAI-kompatibler Anbieter: messages fehlt").flatMap(
           deepseekMessage,
         );
         break;
@@ -335,7 +330,6 @@ function toDeepseekBody(request: LlmRequest): DeepseekBody {
   const { system } = request;
   out.messages =
     system === undefined ? messages : [{ role: SYSTEM_ROLE, content: system }, ...messages];
-  out.thinking = THINKING_DISABLED;
   return out;
 }
 
@@ -348,14 +342,14 @@ function armedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | 
   return signals.length === 1 ? signals[0] : AbortSignal.any(signals);
 }
 
-async function providerError(res: ResponseLike): Promise<Error & { status: number }> {
+async function providerError(res: ResponseLike, apiKey: string): Promise<Error & { status: number }> {
   const raw = await res.text().catch(() => "");
   const reported = safeJsonParse(raw)?.error?.message;
   const detail =
     typeof reported === "string" && reported !== ""
-      ? ` - ${reported.slice(0, PROVIDER_ERROR_MESSAGE_MAX_CHARS)}`
+      ? ` - ${reported.replaceAll(apiKey, "***").slice(0, PROVIDER_ERROR_MESSAGE_MAX_CHARS)}`
       : "";
-  return Object.assign(new Error(`DeepSeek-Adapter: HTTP ${String(res.status)}${detail}`), {
+  return Object.assign(new Error(`OpenAI-kompatibler Anbieter: HTTP ${String(res.status)}${detail}`), {
     status: res.status,
   });
 }
@@ -369,21 +363,22 @@ type LlmTurn = ReturnType<typeof toLlmTurn>;
 
 export function createDeepseekProvider({
   apiKey,
-  baseUrl = DEEPSEEK_API_BASE,
+  baseUrl,
+  extraBody,
   requestTimeoutMs,
   chatCompletionsFetch,
-}: ProviderOptions = {}): DeepseekProvider {
+}: ProviderOptions): DeepseekProvider {
   const url = `${baseUrl}${CHAT_COMPLETIONS_PATH}`;
   const post: Post = chatCompletionsFetch ?? ((target, init) => anfrage(target, { ...init, fristMs: DEEPSEEK_ANFRAGE_FRIST_MS }));
 
   async function send(body: DeepseekBody, signal: AbortSignal | undefined) {
     const res = await post(url, {
       method: HTTP_POST,
-      headers: { authorization: `Bearer ${String(apiKey)}`, "content-type": JSON_CONTENT_TYPE },
-      body: JSON.stringify(body),
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": JSON_CONTENT_TYPE },
+      body: JSON.stringify({ ...extraBody, ...body }),
       signal,
     });
-    if (!res.ok) throw await providerError(res);
+    if (!res.ok) throw await providerError(res, apiKey);
     return res;
   }
 
