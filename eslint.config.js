@@ -97,9 +97,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "telnyx-belegabruf",
-    nurIn: ["src/telephony/adapters/telnyx/voice.js"],
+    nurIn: [],
     meldung:
-      "Den Telnyx-Belegabruf gibt es nur im Telnyx-Adapter (LCT P3); Geld- und Gate-Pfade rufen ihn nie auf. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
+      "Hermes ruft unter src/ keine Kostenbelege von Telnyx ab. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
   },
   {
     name: "kein-anrufzeit-gate",
