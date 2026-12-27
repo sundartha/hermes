@@ -37,3 +37,7 @@ export function starteLauf(argumente, { fristMs, ...optionen }, laeufe) {
 export function beendeRestlaeufe(laeufe) {
   for (const kind of laeufe) beendeLauf(kind);
 }
+
+export function beendeSofort(laeufe) {
+  for (const kind of laeufe) signalisiere(kind, "SIGKILL");
+}
