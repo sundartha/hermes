@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
-import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { legeEingehendenAnrufAn, meldeEndstatus } from "./gespraech-nach-auflegen.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { mitInstanzHinterRelais } from "./zwei-instanzen-postgres.js";
@@ -45,7 +45,7 @@ const FAELLE = {
     const { a, sql, aenderungen } = instanz;
     const callId = "call_eingehend_datenbank_lehnt_ab";
     const { melde, ende } = await verbundenerAnruf(instanz, callId);
-    const stoerung = await endeSchreibenScheitert(sql, callId);
+    const stoerung = await stoereDatenbank(t, sql, speichernDesEndes(callId));
     assert.equal(await melde(), HTTP_NICHT_ERREICHBAR);
     assert.equal((await ende()).status, "active");
     await warteBis(t, { quellen: [aenderungen, a.ereignisse] }, async () => {
