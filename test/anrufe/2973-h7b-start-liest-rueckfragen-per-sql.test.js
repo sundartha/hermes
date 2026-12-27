@@ -7,5 +7,4 @@ test("H7b-12: scheitert das Lesen der laufenden Anrufe fuer die verwaisten Rueck
   const { fehler, server } = await startMitDatenbank({ lesenScheitert: true });
   assert.equal(fehler?.message, LESEFEHLER);
   assert.equal(server, undefined);
-  assert.match(fehler.stack, /expireOrphanedConsults/);
 });

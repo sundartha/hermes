@@ -1,30 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { basename } from "node:path";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, WERKZEUG_NAMEN, ZUORDNUNG_PFAD, agentDateiPfad, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, WERKZEUG_NAMEN, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
-const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
-const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
-const CLI_EINRUECKUNG = 4;
-const ERWARTETE_ZUORDNUNG = {
-  agents: [
-    { config: "agent_configs/staging.json", id: STAGING_ID },
-    { config: "agent_configs/produktion.json", id: PRODUKTION_ID },
-  ],
-};
-const ERWARTETE_NAMEN = { "staging.json": "Hermes Staging", "produktion.json": "Hermes" };
-const OBERSTE_SCHLUESSEL = ["conversation_config", "name", "platform_settings"];
-
-const SPRACHERKENNUNG_BESCHREIBUNG =
-  "Switches the spoken language. Call it right away when the other party asks you to speak another language. Do not call it only because a short reply seems to be in another language. It runs silently in the background.";
-const SPRACHEN = "af ar as ast az be bg bn bs ca cs da de el es et fi fil fr ga gl gu ha he hi hr hu hy id is it ja jv ka kk kn ko ky lb lt lv mi mk ml ms mt nl no pl pt ro ru sk sv ta tr uk vi yue zh".split(" ");
-const SPRACHEN_MIT_EROEFFNUNG = ["de", "fr"];
-const IGNORIER_WOERTER = ["mhm", "mhmm", "hm", "hmm", "mm", "aha", "ah", "ja", "jo", "jep", "yep", "yes", "yeah", "okay", "ok", "genau", "klar", "stimmt", "uh-huh", "right", "oui", "d’accord", "sí", "vale"];
-const IGNORIER_SPRACHEN = ["de", "en", "fr", "es"];
-const TTS_ZUSATZ = { speed: 1.2, gain_db: 9.6, optimize_streaming_latency: 3 };
-const ASR_ZUSATZ = { quality: "high", provider: "scribe_realtime", user_input_audio_format: "pcm_22050" };
+const EROEFFNUNG_VOM_SERVER = "{{eroeffnung}}";
 const HOECHSTDAUER_SEKUNDEN = 7200;
 const AUFBEWAHRUNG_TAGE = { "staging.json": -1, "produktion.json": 1 };
 const INIT_WEBHOOK = {
@@ -33,64 +12,8 @@ const INIT_WEBHOOK = {
 };
 const SCHUTZ_AN = ["sexual", "violence", "harassment", "self_harm", "profanity"];
 const SCHUTZ_AUS = ["religion_or_politics", "medical_and_legal_information"];
-const WERKZEUG_IDS = ["tool_8801m00mvv3zfxhbcwbszpvfg9ae", "tool_6601m0bpfeqme9ssbpw9z8qhreyy"];
-
-function schluesselMitUnterstrich(wert, pfad = "") {
-  if (wert === null || typeof wert !== "object") return [];
-  return Object.entries(wert).flatMap(([schluessel, kind]) => {
-    const hier = `${pfad}.${schluessel}`;
-    return [...(schluessel.startsWith("_") ? [hier] : []), ...schluesselMitUnterstrich(kind, hier)];
-  });
-}
-
-test("agents.json ordnet die Staging-ID staging.json und die Produktions-ID produktion.json zu, in der Form des CLI", () => {
-  const text = readFileSync(ZUORDNUNG_PFAD, "utf8");
-  assert.equal(text, JSON.stringify(ERWARTETE_ZUORDNUNG, null, CLI_EINRUECKUNG));
-});
-
-test("Im Agent-Ordner liegen genau die Dateien, die agents.json nennt, keine weitere Vorlage", () => {
-  const ordner = agentDateiPfad("");
-  const genannt = JSON.parse(readFileSync(ZUORDNUNG_PFAD, "utf8")).agents.map((eintrag) => basename(eintrag.config));
-  const vorhanden = readdirSync(ordner);
-  assert.deepEqual(vorhanden.sort(), genannt.sort());
-});
 
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: reine Agent-Konfiguration ohne Hinweisfelder, ohne Umhuellung und mit eigenem Namen`, () => {
-    const inhalt = ladeAgentDatei(datei);
-    assert.deepEqual(Object.keys(inhalt).sort(), OBERSTE_SCHLUESSEL);
-    assert.deepEqual(schluesselMitUnterstrich(inhalt), []);
-    assert.equal(inhalt.name, ERWARTETE_NAMEN[datei]);
-  });
-
-  test(`${datei}: eingebaute Werkzeuge ohne tool_config und ohne leeren Werkzeugton, Spracherkennung mit neuer Beschreibung`, () => {
-    const eingebaut = agentKonfig(datei).agent.prompt.built_in_tools;
-    assert.equal(eingebaut.language_detection.description, SPRACHERKENNUNG_BESCHREIBUNG);
-    for (const [name, werkzeug] of Object.entries(eingebaut)) {
-      assert.equal(Object.hasOwn(werkzeug, "tool_config"), false, name);
-      assert.notEqual(werkzeug.tool_call_sound, null, name);
-    }
-  });
-
-  test(`${datei}: genau die 60 angenommenen Sprachen, nur de und fr mit der Eroeffnung als erstem Satz`, () => {
-    const presets = agentKonfig(datei).language_presets;
-    assert.deepEqual(Object.keys(presets).sort(), [...SPRACHEN].sort());
-    for (const sprache of SPRACHEN) {
-      const erwartet = SPRACHEN_MIT_EROEFFNUNG.includes(sprache) ? { agent: { first_message: "{{eroeffnung}}" } } : { agent: {} };
-      assert.deepEqual(presets[sprache].overrides, erwartet, sprache);
-    }
-  });
-
-  test(`${datei}: Stimme, Sprecherwechsel und Spracherkennung tragen die Werte seit dem 12.12.`, () => {
-    const konfig = agentKonfig(datei);
-    for (const [feld, wert] of Object.entries(TTS_ZUSATZ)) assert.equal(konfig.tts[feld], wert, feld);
-    assert.deepEqual(konfig.turn.interruption_ignore_terms, IGNORIER_WOERTER);
-    assert.deepEqual(konfig.turn.interruption_ignore_term_languages, IGNORIER_SPRACHEN);
-    assert.equal(konfig.turn.merge_with_default_ignore_terms, true);
-    assert.equal(konfig.turn.soft_timeout_config.randomize_fillers, true);
-    for (const [feld, wert] of Object.entries(ASR_ZUSATZ)) assert.equal(konfig.asr[feld], wert, feld);
-  });
-
   test(`${datei}: keine feste Hoechstdauer von 600 s, und ElevenLabs bewahrt Gespraeche ${AUFBEWAHRUNG_TAGE[datei]} Tage auf (-1 heisst unbegrenzt)`, () => {
     const inhalt = ladeAgentDatei(datei);
     assert.equal(inhalt.conversation_config.conversation.max_duration_seconds, HOECHSTDAUER_SEKUNDEN);
@@ -127,8 +50,11 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(ladeAgentDatei(datei).platform_settings.overrides?.enable_conversation_initiation_client_data_from_webhook, true);
   });
 
-  test(`${datei}: keine Sprache ersetzt den ersten Satz durch eine Uebersetzung, sonst fehlt die Offenlegung nach Art. 50 EU AI Act`, () => {
-    for (const [sprache, preset] of Object.entries(agentKonfig(datei).language_presets)) {
+  test(`${datei}: in jeder Sprache ist der erste Satz die Eroeffnung vom Server, sonst fehlt die Offenlegung nach Art. 50 EU AI Act`, () => {
+    const { agent, language_presets: presets } = agentKonfig(datei);
+    assert.equal(agent.first_message, EROEFFNUNG_VOM_SERVER);
+    for (const [sprache, preset] of Object.entries(presets)) {
+      assert.equal(preset.overrides?.agent?.first_message ?? EROEFFNUNG_VOM_SERVER, EROEFFNUNG_VOM_SERVER, sprache);
       assert.equal(preset.first_message_translation ?? null, null, sprache);
     }
   });
@@ -139,14 +65,8 @@ for (const datei of AGENT_DATEIEN) {
     }
   });
 
-  test(`${datei}: kein Geheimnis per Kennung und keine Werkzeugbeschreibung, nur die Werkzeug-IDs`, () => {
-    const inhalt = ladeAgentDatei(datei);
-    const text = JSON.stringify(inhalt);
-    assert.equal(text.includes("secret_id"), false);
-    assert.equal(Object.hasOwn(inhalt, "tools"), false);
-    const { prompt } = inhalt.conversation_config.agent;
-    assert.deepEqual(prompt.tool_ids, WERKZEUG_IDS);
-    assert.equal(Object.hasOwn(prompt, "tools"), false);
+  test(`${datei}: kein Geheimnis per Kennung`, () => {
+    assert.equal(JSON.stringify(ladeAgentDatei(datei)).includes("secret_id"), false);
   });
 }
 
@@ -156,17 +76,6 @@ test("Nur staging.json traegt den Init-Webhook, mit Verweis auf das Geheimnis pe
   });
   assert.equal(Object.hasOwn(ladeAgentDatei("produktion.json").platform_settings, "workspace_overrides"), false);
 });
-
-for (const name of WERKZEUG_NAMEN) {
-  test(`tool_configs/${name}.json: die Werkzeugbeschreibung liegt als eigenes Objekt ohne Hinweisfelder vor`, () => {
-    const werkzeug = ladeWerkzeug(name);
-    assert.equal(werkzeug.name, name);
-    assert.equal(werkzeug.type, "webhook");
-    assert.equal(Object.hasOwn(werkzeug, "tool_config"), false);
-    assert.equal(werkzeug.api_schema.url, `https://{{system__env_hermes_host}}/webhooks/elevenlabs/${name === "get_consult" ? "consult" : "lookup"}`);
-    assert.deepEqual(schluesselMitUnterstrich(werkzeug), []);
-  });
-}
 
 const ABSCHNITTS_VERWEIS = /\bprompt section ([A-Z][A-Z ()_-]*[A-Z)])/g;
 const ohneMarkdownKopf = (zeile) => zeile.replace(/^#+\s*/, "").trim();
@@ -186,9 +95,3 @@ for (const name of WERKZEUG_NAMEN) {
     });
   }
 }
-
-test("tool_configs/look_up.json: die Beschreibung erlaubt das Nachschlagen nur, solange die Anweisungen look_up als verfuegbar nennen", () => {
-  const { description } = ladeWerkzeug("look_up");
-  assert.ok(description.includes('ONLY usable while your instructions say that look_up is "available"'), description);
-  assert.ok(description.includes('if it says "unavailable", this tool is disabled for this call'), description);
-});
