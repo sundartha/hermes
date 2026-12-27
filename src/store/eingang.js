@@ -373,6 +373,8 @@ export const {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   setPrivateNumber,
+  handyFensterOeffnen,
+  handyAnruferMerken,
   tenantPrivateNumber,
   setTenantGeo,
   tenantTimezone,
