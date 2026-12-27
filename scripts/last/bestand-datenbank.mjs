@@ -107,13 +107,13 @@ function pruefeTls(adresse) {
   if (modi.length > 1 || modi.some((modus) => SCHWACHE_MODI.includes(modus))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
 }
 
-export async function oeffneBestandDatenbank(adresse) {
+export async function oeffneBestandDatenbank(adresse, { abfrageFristMs = ABFRAGE_FRIST_MS } = {}) {
   pruefeTls(adresse);
   const verbindung = new pg.Client({
     connectionString: adresse,
     ssl: { rejectUnauthorized: true },
     connectionTimeoutMillis: VERBINDUNG_FRIST_MS,
-    statement_timeout: ABFRAGE_FRIST_MS,
+    statement_timeout: abfrageFristMs,
   });
   verbindung.on("error", () => undefined);
   await verbindung.connect().catch(() => {

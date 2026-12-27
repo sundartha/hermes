@@ -3,6 +3,7 @@ export const STUFEN = Object.freeze({
   S2: Object.freeze({ kunden: 10000, anrufe: 50 }),
   S3: Object.freeze({ kunden: 100000, anrufe: 5 }),
 });
+export const STANDARD_BESTAND = "S1";
 
 const MS_JE_SEKUNDE = 1000;
 export const GESPRAECH_MS_HOECHSTENS = 2000;
