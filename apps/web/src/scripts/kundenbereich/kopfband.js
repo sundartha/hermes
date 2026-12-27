@@ -5,6 +5,7 @@ import { reload, section, signOut } from "./sitzung.js";
 
 const byId = (id) => document.getElementById(id);
 const expiredNotice = byId("kb-abgelaufen");
+const notActivated = byId("kb-nicht-frei");
 const failure = byId("kb-fehler");
 const retry = byId("kb-nochmal");
 const email = byId("kb-email");
@@ -22,6 +23,7 @@ function select({ state, data, expired }) {
   const signedIn = state === AUTH_STATE.AUTHENTICATED;
   return {
     expired: Boolean(expired),
+    notActivated: state === AUTH_STATE.PENDING,
     failed: state === AUTH_STATE.ERROR,
     signedIn,
     email: (signedIn && data.accountEmail) || "",
@@ -31,6 +33,7 @@ function select({ state, data, expired }) {
 
 function draw(view) {
   expiredNotice.hidden = !view.expired;
+  notActivated.hidden = !view.notActivated;
   failure.hidden = !view.failed;
   title.hidden = !view.title;
   if (view.title) fuelleText(title, view.title, {});

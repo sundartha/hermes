@@ -11,11 +11,15 @@ import {
 } from "../../lib/api.js";
 import { LANG_EVENT } from "../../lib/i18n.js";
 import { LOGIN_URL, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+import { rememberedWindow, windowFor } from "../../lib/window-intent.js";
+import { gemerkteEinrichtung, kommtVomZahlungsdienst } from "../bezahlen/einrichtung.js";
 import { wireSprachwahl } from "../sprachwahl.js";
 import { ziehtUm } from "../umzug.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 
 const RECHECK_MIN_MS = 30_000;
+
+const openedForWindow = Boolean(windowFor(location.hash) || rememberedWindow() || kommtVomZahlungsdienst() || gemerkteEinrichtung());
 
 const sections = [];
 let lastResult = null;
@@ -25,6 +29,7 @@ let pollAttempts = 0;
 let lastRecheckAt = 0;
 
 function needsPaymentPage({ state, data }) {
+  if (openedForWindow) return false;
   if (state === AUTH_STATE.PENDING) return true;
   return state === AUTH_STATE.AUTHENTICATED && !hasRunningSubscription(data) && !agentInfo(data).number;
 }
@@ -66,7 +71,7 @@ function receive(result) {
   if (result.state === AUTH_STATE.ERROR && lastResult && lastResult.state !== AUTH_STATE.ERROR) return;
   if (result.state !== AUTH_STATE.ANONYMOUS) return publish(result);
   if (!lastResult || lastResult.state === AUTH_STATE.ERROR) return window.location.replace(LOGIN_URL);
-  if (lastResult.state === AUTH_STATE.AUTHENTICATED) publish({ ...result, expired: true });
+  if (lastResult.state !== AUTH_STATE.ANONYMOUS) publish({ ...result, expired: true });
 }
 
 function supersede() {

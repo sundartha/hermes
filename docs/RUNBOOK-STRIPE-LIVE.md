@@ -134,7 +134,7 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 
 ## 11. „Dein Abo“ (Tarif, Karte, Rechnungen, Kündigung)
 
-Abo, Kündigung und Zahlungsmittel verwaltet der Kunde auf unserer Seite `/app/bezahlen`.
+Abo, Kündigung und Zahlungsmittel verwaltet der Kunde im Abo-Fenster auf `/app` (`#abo`, `#kuendigen`).
 Ins Stripe-Kundenportal führt aus Hermes kein Weg mehr. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen

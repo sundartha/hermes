@@ -1,5 +1,5 @@
 ---
-// Kopf des Kundenbereichs (vorlage/kundenbereich): Marke, Konto und Überschrift, sonst abgelaufene Anmeldung oder Fehler.
+// Kopf des Kundenbereichs (vorlage/kundenbereich): Marke, Konto und Überschrift, sonst abgelaufene Anmeldung, fehlende Freischaltung oder Fehler.
 // Alles mit Kundendaten füllt kopfband.js.
 import "../../styles/kundenbereich/kopfband.css";
 import { LOGIN_URL } from "../../lib/routes.js";
@@ -27,6 +27,11 @@ import { t } from "../../lib/i18n.js";
         <h1 data-i18n="konto.abgelaufenTitel">{t("konto.abgelaufenTitel", "en")}</h1>
         <p data-i18n="konto.abgelaufenText">{t("konto.abgelaufenText", "en")}</p>
         <a class="kb-knopf" href={LOGIN_URL} data-i18n="kopf.anmelden">{t("kopf.anmelden", "en")}</a>
+      </section>
+
+      <section class="kb-anmelden" id="kb-nicht-frei" hidden>
+        <h1 data-i18n="nummer.nichtFrei">{t("nummer.nichtFrei", "en")}</h1>
+        <a class="kb-knopf" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns">{t("konto.schreibUns", "en")}</a>
       </section>
 
       <section class="kb-anmelden" id="kb-fehler" hidden>

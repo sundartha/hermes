@@ -1,22 +1,17 @@
 import { AUTH_STATE } from "../../lib/api.js";
-import { LOGIN_URL } from "../../lib/routes.js";
-import "../bezahlen/kuendigen.js";
+import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_HASH, SUBSCRIPTION_HASH, forgetWindow, rememberWindow, rememberedWindow, windowFor } from "../../lib/window-intent.js";
+import { gemerkteEinrichtung, merkeEinrichtung, nimmEinrichtungAusDerAdresse, vergissEinrichtung } from "../bezahlen/einrichtung.js";
+import { oeffneKuendigung } from "../bezahlen/kuendigen.js";
 import { verbergeMeldung } from "../bezahlen/meldung.js";
 import { zeigeAnsicht } from "../bezahlen/seite.js";
 import { auftragLaeuft } from "../bezahlen/sperre.js";
-import { standDesAbos, verwalteAnAnderemOrt, zeigeStand } from "../bezahlen/stand.js";
+import { beiAuftragsende, standDesAbos, zeigeStand } from "../bezahlen/stand.js";
 import "../bezahlen/starter.js";
 import { leereVerwaltung } from "../bezahlen/verwaltung.js";
 import "../bezahlen/wechsel.js";
-import {
-  gemerkteEinrichtung,
-  gibUngespeichertesFeldAuf,
-  merkeEinrichtung,
-  nimmEinrichtungAusDerAdresse,
-  speichertGerade,
-  uebernimmZahlungsmittel,
-  vergissEinrichtung,
-} from "../bezahlen/zahlungsmittel.js";
+import { gibUngespeichertesFeldAuf, speichertGerade, uebernimmZahlungsmittel } from "../bezahlen/zahlungsmittel.js";
+import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { wireSheet } from "./blatt.js";
 import { reload, section } from "./sitzung.js";
 
@@ -27,6 +22,14 @@ const sheetBody = byId("kb-abo-fenster-rumpf");
 const drawer = wireSheet("kb-abo-fenster");
 
 let latestLoad = 0;
+let signedIn = false;
+
+function windowFromAddress() {
+  const wanted = windowFor(location.hash);
+  if (wanted) rememberWindow(wanted);
+  return wanted;
+}
+let wantedWindow = windowFromAddress() ?? rememberedWindow();
 
 function setupFromStripe() {
   const returned = nimmEinrichtungAusDerAdresse();
@@ -34,6 +37,20 @@ function setupFromStripe() {
   return returned ?? gemerkteEinrichtung();
 }
 let pendingSetup = setupFromStripe();
+
+function takeWindow() {
+  const wanted = wantedWindow;
+  wantedWindow = null;
+  forgetWindow();
+  return wanted;
+}
+
+function takeSetup() {
+  const setup = pendingSetup;
+  pendingSetup = null;
+  vergissEinrichtung();
+  return setup;
+}
 
 function supersede() {
   latestLoad += 1;
@@ -50,20 +67,25 @@ async function load() {
     zeigeAnsicht("standFehlt");
     return reload();
   }
-  if (found.ansicht === "frei") return zeigeAnsicht("keinAbo");
-  zeigeStand(found);
-  if (!found.stand || !pendingSetup) return;
-  const setup = pendingSetup;
-  pendingSetup = null;
-  vergissEinrichtung();
-  await uebernimmZahlungsmittel(setup);
+  if (found.ansicht !== "frei") zeigeStand(found);
+  const isUnknown = !found.stand && found.ansicht !== "frei";
+  if (isUnknown) return;
+  const cancels = takeWindow() === CANCEL_HASH;
+  const setup = takeSetup();
+  if (!found.stand) return cancels ? zeigeAnsicht("keinAbo") : location.replace(PAYMENT_PAGE_PATH);
+  if (cancels) return oeffneKuendigung(found.stand);
+  if (setup) await uebernimmZahlungsmittel(setup);
+}
+
+function refresh() {
+  const showsRunningOrder = auftragLaeuft() || speichertGerade();
+  if (!showsRunningOrder) load();
 }
 
 function open() {
   drawer.open();
   sheetBody.scrollTop = 0;
-  const showsRunningOrder = auftragLaeuft() || speichertGerade();
-  if (!showsRunningOrder) load();
+  refresh();
 }
 
 function forget() {
@@ -72,25 +94,43 @@ function forget() {
   if (sheet.open) drawer.shut();
 }
 
-verwalteAnAnderemOrt({
-  anmeldung: () => LOGIN_URL,
-  nachAuftrag(found) {
-    supersede();
-    drawer.open();
-    const signInHintStaysOpen = found?.angemeldet === false;
-    if (!signInHintStaysOpen) reload();
-  },
+function followAddress() {
+  const wanted = windowFromAddress();
+  if (!wanted) {
+    if (sheet.open) drawer.shut();
+    return;
+  }
+  wantedWindow = wanted;
+  if (signedIn) open();
+}
+
+function removeWindowFromAddress() {
+  if (windowFor(location.hash)) history.replaceState(history.state, "", location.pathname + location.search);
+}
+
+beiAuftragsende(() => {
+  supersede();
+  drawer.open();
+  reload();
 });
-opener.addEventListener("click", open);
+opener.addEventListener("click", () => location.replace(SUBSCRIPTION_HASH));
+window.addEventListener("hashchange", followAddress);
 for (const retry of sheet.querySelectorAll("[data-erneut]")) retry.addEventListener("click", load);
 sheet.addEventListener("close", () => {
   gibUngespeichertesFeldAuf();
-  opener.focus({ preventScroll: true });
+  removeWindowFromAddress();
+  if (signedIn) takeWindow();
+  const focusIsLost = document.activeElement === document.body;
+  if (focusIsLost) opener.focus({ preventScroll: true });
+});
+beiRueckkehrAusZwischenspeicher(() => {
+  if (sheet.open) refresh();
 });
 section({
-  select: ({ state }) => state === AUTH_STATE.AUTHENTICATED,
-  draw(signedIn) {
+  select: ({ state }) => state === AUTH_STATE.AUTHENTICATED || state === AUTH_STATE.PENDING,
+  draw(nowSignedIn) {
+    signedIn = nowSignedIn;
     if (!signedIn) return forget();
-    if (pendingSetup) open();
+    if (wantedWindow || pendingSetup) open();
   },
 });

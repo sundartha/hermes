@@ -1,9 +1,9 @@
 import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../lib/api.js";
-import { clearIntent, intentStorage, readFreshIntent, saveIntent } from "../../lib/intent-storage.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
+import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "./einrichtung.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
 import { gezeigterStand, meldeAuftragsende, standDesAbos, zeigeStandNachAuftrag } from "./stand.js";
@@ -13,9 +13,6 @@ const ZAHLUNG_GESCHEITERT = ["payment_failed", NICHT_FREIGEGEBEN];
 const ZAHLUNG_UNGEWISS = "zahlung_ungewiss";
 const GESPEICHERT = ["done", "processing", ZAHLUNG_UNGEWISS, ...ZAHLUNG_GESCHEITERT];
 const ABGEMELDET = "abgemeldet";
-const ANGEKUENDIGT = "angekuendigt";
-const GEMERKTE_EINRICHTUNG = "hermes.neuesZahlungsmittel";
-const ANGABEN_DER_RUECKKEHR = ["setup_intent", "setup_intent_client_secret", "redirect_status", ANGEKUENDIGT];
 
 const element = (id) => document.getElementById(id);
 
@@ -44,33 +41,6 @@ export function gibUngespeichertesFeldAuf() {
 }
 
 const faelligeCents = ({ invoices }) => invoices.reduce((summe, { dueCents }) => summe + (dueCents ?? 0), 0);
-
-function adresseOhneRueckkehr() {
-  const adresse = new URL(location.href);
-  for (const angabe of ANGABEN_DER_RUECKKEHR) adresse.searchParams.delete(angabe);
-  return adresse;
-}
-
-export function nimmEinrichtungAusDerAdresse() {
-  const angaben = new URLSearchParams(location.search);
-  const setupIntentId = angaben.get("setup_intent");
-  if (!setupIntentId) return null;
-  history.replaceState(history.state, "", adresseOhneRueckkehr());
-  return { setupIntentId, announcedCents: Number(angaben.get(ANGEKUENDIGT)) };
-}
-
-export function merkeEinrichtung({ setupIntentId, announcedCents }) {
-  saveIntent(intentStorage(), GEMERKTE_EINRICHTUNG, { now: Date.now(), setupIntentId, announcedCents });
-}
-
-export const gemerkteEinrichtung = () => readFreshIntent(intentStorage(), GEMERKTE_EINRICHTUNG, Date.now());
-export const vergissEinrichtung = () => clearIntent(intentStorage(), GEMERKTE_EINRICHTUNG);
-
-export function nimmGemerkteEinrichtung() {
-  const gemerkt = gemerkteEinrichtung();
-  vergissEinrichtung();
-  return gemerkt && { ...gemerkt, nachAnmeldung: true };
-}
 
 async function beauftrage(einrichtung, publishableKey) {
   let antwort;
