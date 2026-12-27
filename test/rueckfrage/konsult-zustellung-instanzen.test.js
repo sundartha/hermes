@@ -187,7 +187,7 @@ test(
 const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
 const NICHT_ZUGESTELLT = /consult_timeout[^\n]*not_delivered/;
 const UNLESBAR_SQL = `CREATE FUNCTION zustellzeit_unlesbar() RETURNS boolean LANGUAGE plpgsql AS $$
-  BEGIN IF current_query() LIKE 'SELECT status, consults FROM call%' THEN RAISE EXCEPTION 'Zustellzeit unlesbar'; END IF; RETURN true; END $$;
+  BEGIN IF current_query() LIKE 'SELECT status, consults%' THEN RAISE EXCEPTION 'Zustellzeit unlesbar'; END IF; RETURN true; END $$;
   CREATE POLICY zustellzeit_unlesbar ON call AS RESTRICTIVE FOR SELECT USING (zustellzeit_unlesbar())`;
 
 test(

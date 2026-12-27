@@ -16,7 +16,8 @@ const GRENZE = { timeout: 60_000 };
 const ABGEBROCHEN = Object.freeze({ status: "cancelled", grund: null });
 const NICHT_ABGESPIELT = "vorspann_nicht_abgespielt";
 const EINGESTELLTE_WARTEZEIT_MS = 60 * SEKUNDE_MS;
-const HOECHSTENS_WARTEN_MS = 15 * SEKUNDE_MS;
+const HOECHSTENS_WARTEN_MS = 22 * SEKUNDE_MS;
+const NOCH_KEINE_ANTWORT_NACH_MS = 15 * SEKUNDE_MS;
 const RUNDEN_BIS_ES_WARTET = 3;
 
 const FEHLERGRUND_SQL = "UPDATE call SET failure_reason = $2 WHERE id = $1";
@@ -163,6 +164,19 @@ async function wartetAufErgebnis(t, id) {
   return { abfrage, runden };
 }
 
+const kern = ({ event, status, result_pending: kommtNoch, result_summary: zusammenfassung }) => ({ event, status, kommtNoch, zusammenfassung });
+
+async function wartetBisZurHaltezeit(t, id) {
+  const { abfrage, runden } = await wartetAufErgebnis(t, id);
+  await welt.vergehen(NOCH_KEINE_ANTWORT_NACH_MS);
+  const bisher = await runden.gezaehlt();
+  const zuFrueh = abfrage.then((antwort) => assert.fail(`nach 15 Sekunden darf await_call_event ohne Ergebnis noch nicht antworten: ${JSON.stringify(kern(antwort))}`));
+  await Promise.race([zuFrueh, runden.abwarten(t, bisher + RUNDEN_BIS_ES_WARTET)]);
+  zuFrueh.catch(() => {});
+  await welt.vergehen(HOECHSTENS_WARTEN_MS - NOCH_KEINE_ANTWORT_NACH_MS);
+  return kern(await abfrage);
+}
+
 test("await_call_event wartet nach dem Auflegen auf das Ergebnis, auch wenn noch keine Zeile des Gesprächs gespeichert ist, und liefert es mit „done“", GRENZE, async (t) => {
   const id = await verbundenOhneZeilen(welt, "call_warten_ohne_zeilen");
   await legeAuf(welt, id);
@@ -174,13 +188,34 @@ test("await_call_event wartet nach dem Auflegen auf das Ergebnis, auch wenn noch
   assert.deepEqual({ event, kommtNoch, zusammenfassung }, { event: "done", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG });
 });
 
-test("await_call_event wartet auch nach einem Abbruch höchstens 15 Sekunden und sagt dann mit „done“, dass das Ergebnis noch kommt", GRENZE, async (t) => {
-  const id = await abgebrochen(welt, "call_warten_nach_abbruch");
+for (const { fall, id, beende, status } of [
+  { fall: "dem Auflegen", id: "call_warten_nach_auflegen", beende: aufgelegt, status: "completed" },
+  { fall: "einem Abbruch mitten im Gespräch", id: "call_warten_nach_abbruch", beende: abgebrochen, status: "cancelled" },
+])
+  test(`fehlt das Ergebnis nach ${fall} noch, antwortet await_call_event erst nach 22 Sekunden und sagt „evaluating“ statt „done“: beendet, wird noch ausgewertet`, GRENZE, async (t) => {
+    await beende(welt, id);
+    await gefragtOhneErgebnis(t, welt, id);
+    assert.deepEqual(await wartetBisZurHaltezeit(t, id), { event: "evaluating", status, kommtNoch: true, zusammenfassung: null });
+  });
+
+test("wird das Ergebnis erst fertig, nachdem await_call_event „evaluating“ gemeldet hat, liefert der nächste Aufruf es mit „done“", GRENZE, async (t) => {
+  const id = await aufgelegt(welt, "call_ergebnis_nach_evaluating");
+  await gefragtOhneErgebnis(t, welt, id);
+  assert.equal((await wartetBisZurHaltezeit(t, id)).event, "evaluating");
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await welt.vergehen(ABSTAND_MS);
+  await ergebnisDa(t, welt, id);
+  const antwort = kern(await werkzeug(welt.srv, "await_call_event", { call_id: id }));
+  assert.deepEqual(antwort, { event: "done", status: "completed", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG });
+});
+
+test("stellt sich während des Wartens heraus, dass keine Auswertung möglich ist, meldet await_call_event „done“ und verspricht kein Ergebnis mehr", GRENZE, async (t) => {
+  const id = await abgebrochen(welt, "call_warten_ohne_auswertung");
   await gefragtOhneErgebnis(t, welt, id);
   const { abfrage } = await wartetAufErgebnis(t, id);
-  await welt.vergehen(HOECHSTENS_WARTEN_MS);
-  const { event, status, result_pending: kommtNoch } = await abfrage;
-  assert.deepEqual({ event, status, kommtNoch }, { event: "done", status: "cancelled", kommtNoch: true });
+  welt.anbieter.gespraechIst(id, GESCHEITERT);
+  await welt.vergehen(ABSTAND_MS);
+  assert.deepEqual(kern(await abfrage), { event: "done", status: "cancelled", kommtNoch: false, zusammenfassung: null });
 });
 
 for (const { fall, id, beende, angaben } of [
