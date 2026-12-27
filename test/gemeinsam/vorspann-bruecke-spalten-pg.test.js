@@ -92,7 +92,7 @@ test("K5: die Kundensicht der Anrufabfrage enthaelt keines der beiden Felder", a
   app.use(
     makeReadRoutes({
       store,
-      config: withConfigNamespaces({ claudeModel: "claude-haiku-4-5", voiceEngine: "budget" }),
+      config: withConfigNamespaces({ llmModel: "claude-haiku-4-5", voiceEngine: "budget" }),
       audit: () => {},
       tenant: {
         requestTenant: () => BOOTSTRAP,

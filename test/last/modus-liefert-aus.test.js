@@ -86,8 +86,8 @@ for (const [name, sicht] of [
   });
 }
 
-test("Umstellen: war nur CLAUDE_MODEL falsch, das Staging nicht meldet, wartet der Befehl trotzdem auf seinen Deploy", async (t) => {
-  const start = { ...LAST, werte: { ...LAST.werte, CLAUDE_MODEL: "erfundenes-modell" } };
+test("Umstellen: war nur LLM_MODEL falsch, das Staging nicht meldet, wartet der Befehl trotzdem auf seinen Deploy", async (t) => {
+  const start = { ...LAST, werte: { ...LAST.werte, LLM_MODEL: "erfundenes-modell" } };
   const render = await starteRender(t, { start, zeiten: WIE_BEI_RENDER });
   const lauf = await stelleHer(render, ZU_LAST.auftrag);
   pruefeGruen(lauf);
@@ -214,7 +214,7 @@ for (const [name, einmal] of [
 
 for (const [name, sichtbarNachMs] of [["sofort", 0], ["erst nach einer Minute", MINUTE_MS]]) {
   test(`Umstellen: nennt Render beim Ausliefern keine Kennung (HTTP 202) und zeigt den Deploy ${name} in der Liste, wartet der Befehl auf ihn und nicht auf den alten mit demselben Commit`, async (t) => {
-    const start = { ...LAST, werte: { ...LAST.werte, CLAUDE_MODEL: "erfundenes-modell" } };
+    const start = { ...LAST, werte: { ...LAST.werte, LLM_MODEL: "erfundenes-modell" } };
     const render = await starteRender(t, { start, zeiten: WIE_BEI_RENDER, deploy: { ohneKennung: true, sichtbarNachMs } });
     const lauf = await stelleHer(render, ZU_LAST.auftrag);
     pruefeGruen(lauf);

@@ -81,7 +81,7 @@ before(async () => {
     env: {
       ...gespraeche.env,
       ...anbieter.env,
-      CLAUDE_MODEL: MODELL,
+      LLM_MODEL: MODELL,
       PRECALL_BRIEFING_MODEL: MODELL_VORBEREITUNG,
       LLM_PRICES: PREISE,
       RETENTION_DAYS: "3650",

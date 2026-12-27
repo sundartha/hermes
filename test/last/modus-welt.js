@@ -56,7 +56,7 @@ export const WERTE_LAST = Object.freeze({
   RATE_LIMIT_PER_MIN: "20000",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "25000",
   LLM_PROVIDER: "anthropic",
-  CLAUDE_MODEL: "claude-haiku-4-5",
+  LLM_MODEL: "claude-haiku-4-5",
   PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
   RETENTION_DAYS: "0",
   SERVER_INSTANCES: "1",
