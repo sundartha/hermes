@@ -79,7 +79,7 @@ export interface Kundenzustand {
 }
 
 interface Optionen {
-  tarifZuPreis: Readonly<Record<string, string | null | undefined>>;
+  tarifZuPreis: ReadonlyMap<string, string>;
   kennungInKopie: string | null | undefined;
 }
 
@@ -113,8 +113,7 @@ export function laeuftEinAbo(abos: readonly unknown[]): boolean {
 function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
   const posten = abo.items?.data[0];
   const preis = posten?.price?.id;
-  if (!preis) return null;
-  return Object.keys(tarifZuPreis).find((tarif) => tarifZuPreis[tarif] === preis) ?? null;
+  return preis ? (tarifZuPreis.get(preis) ?? null) : null;
 }
 
 function endetAmVon(abo: StripeAbo, periodenende: number | null): number | null {
