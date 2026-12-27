@@ -12,6 +12,8 @@ import {
   todayIsoDate,
 } from "../../src/config.ts";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
@@ -1225,7 +1227,7 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmBreakerThreshold, 5);
   assert.equal(ist.llm.llmBreakerWindowMs, 10000);
   assert.equal(ist.llm.llmBreakerCooldownMs, 30000);
-  assert.equal(ist.llm.briefingModel, "claude-sonnet-5");
+  assert.equal(ist.llm.briefingModel, "claude-haiku-4-5");
   assert.equal(ist.llm.briefingTimeoutMs, 3000);
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
 });
@@ -1381,6 +1383,42 @@ test("Rohwerte Anmeldung und Sprachmodell: unbekannter Anbieter und ungueltiger 
   assert.equal(ist.llm.llmProvider, "anthropic");
   assert.equal(ist.auth.devLoginEnabled, false);
 });
+
+function modelleAus(umgebung) {
+  const { llmModel, briefingModel } = rohwerteLlm(umgebung, umgebungMit([], {}));
+  return { llmModel, briefingModel };
+}
+
+for (const [fall, umgebung, erwartet] of [
+  ["Ohne jede Einstellung gilt claude-haiku-4-5 für alle Texte", {}, { llmModel: "claude-haiku-4-5", briefingModel: "claude-haiku-4-5" }],
+  ["Bei anthropic gilt LLM_MODEL auch für die Vorbereitung", { LLM_PROVIDER: "anthropic", LLM_MODEL: "modell-x" }, { llmModel: "modell-x", briefingModel: "modell-x" }],
+  ["Ein leeres PRECALL_BRIEFING_MODEL zählt wie nicht gesetzt", { LLM_PROVIDER: "anthropic", LLM_MODEL: "modell-x", PRECALL_BRIEFING_MODEL: "" }, { llmModel: "modell-x", briefingModel: "modell-x" }],
+  ["Ein eigenes PRECALL_BRIEFING_MODEL gilt nur für die Vorbereitung", { LLM_PROVIDER: "anthropic", LLM_MODEL: "modell-x", PRECALL_BRIEFING_MODEL: "modell-b" }, { llmModel: "modell-x", briefingModel: "modell-b" }],
+  ["PRECALL_BRIEFING_MODEL allein ändert bei anthropic das Modell der übrigen Texte nicht", { LLM_PROVIDER: "anthropic", PRECALL_BRIEFING_MODEL: "modell-b" }, { llmModel: "claude-haiku-4-5", briefingModel: "modell-b" }],
+  ["Bei openai-kompatibel gilt LLM_MODEL auch für die Vorbereitung", { LLM_PROVIDER: "openai-kompatibel", LLM_MODEL: "modell-x" }, { llmModel: "modell-x", briefingModel: "modell-x" }],
+  ["Bei openai-kompatibel ohne Modell wird kein Claude-Modell eingesetzt", { LLM_PROVIDER: "openai-kompatibel" }, { llmModel: "", briefingModel: "" }],
+  ["Bei openai-kompatibel ersetzt PRECALL_BRIEFING_MODEL das fehlende LLM_MODEL nicht", { LLM_PROVIDER: "openai-kompatibel", PRECALL_BRIEFING_MODEL: "modell-b" }, { llmModel: "", briefingModel: "modell-b" }],
+]) {
+  test(`KI-Modell: ${fall}`, () => {
+    assert.deepEqual(modelleAus(umgebung), erwartet);
+  });
+}
+
+function werteAusBlueprint(datei, name) {
+  const { services } = parse(readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8"));
+  const { envVars } = services.find((dienst) => dienst.name === name);
+  return Object.fromEntries(envVars.map(({ key, value }) => [key, value]));
+}
+
+for (const [datei, dienst] of [
+  ["render.yaml", "Hermes"],
+  ["render-staging.yaml", "hermes-staging"],
+]) {
+  test(`Wer in ${datei} nur LLM_MODEL umstellt, stellt damit das Modell für alle Texte um`, () => {
+    const umgestellt = { ...werteAusBlueprint(datei, dienst), LLM_MODEL: "modell-neu" };
+    assert.deepEqual(modelleAus(umgestellt), { llmModel: "modell-neu", briefingModel: "modell-neu" });
+  });
+}
 
 function startfehlerLlm(umgebung) {
   const fehler = [];
@@ -1924,7 +1962,7 @@ test("Rohwerte: leere Werte für BREVO_API_BASE, EXA_API_BASE, QUEUE_BACKEND und
 test("Rohwerte: leere Werte für PROVISIONING_COUNTRY, LLM_MODEL und PRECALL_BRIEFING_MODEL ergeben den Standardwert", () => {
   const leer = ladeAuthLlmRohwerte({ LLM_MODEL: "", PRECALL_BRIEFING_MODEL: "" });
   assert.equal(leer.llm.llmModel, "claude-haiku-4-5");
-  assert.equal(leer.llm.briefingModel, "claude-sonnet-5");
+  assert.equal(leer.llm.briefingModel, "claude-haiku-4-5");
   assert.equal(ladeGrosseRohwerte({ PROVISIONING_COUNTRY: "" }).provisioning.provisioningCountry, "DE");
 });
 
