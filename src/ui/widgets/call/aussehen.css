@@ -21,10 +21,10 @@
   .sheet .zeile.lines:empty{display:none}
   .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
   .lines .turn .who{color:var(--fg2);margin-right:6px}
-  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;margin-top:auto;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;margin-top:auto;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
   .w{container-type:inline-size}
   @container (width >= 332px){[data-number-display]:not(:empty)+[data-duration-display]:not(:empty)::before{content:" · "}}
-  button.quiet{height:44px;padding:0 20px;margin-left:auto;border:0;border-radius:999px;color:var(--fg);font:500 14px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
+  button.quiet{height:44px;flex-shrink:0;white-space:nowrap;padding:0 20px;margin-left:auto;border:0;border-radius:999px;color:var(--fg);font:500 14px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
   @container (width < 332px){
     button.quiet{padding:0 14px}
     [data-number-display]:has(+[data-duration-display]:not(:empty)){display:none}
