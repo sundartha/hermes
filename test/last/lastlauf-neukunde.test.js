@@ -79,7 +79,7 @@ function cookieWerte(kopf) {
 const formular = (koerper) => (typeof koerper === "string" ? Object.fromEntries(new URLSearchParams(koerper)) : { ...koerper });
 const rpc = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 
-function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen = false, zustand = "achieved" } = {}) {
+function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen = false, reached = "person" } = {}) {
   return {
     call_id: ANRUF,
     result_summary: zusammenfassung,
@@ -87,8 +87,8 @@ function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen =
     failure_reason: null,
     appointment: null,
     objective_achieved: !offen,
-    result_state: zustand,
-    result_reason: null,
+    reached,
+    counterparty_answer: null,
     outcome: null,
     commitments: [],
     counterparty_commitments: [],
@@ -573,7 +573,7 @@ test("Neukunde H1: meldet get_call_status schon einen Endstatus, entfaellt das W
 
 test("Neukunde H1: ohne done wartet der Kunde hoechstens 90 s seit place_call auf Ereignisse und holt dann das Ergebnis", (t) => {
   const ereignisse = [{ event: "none", event_id: null, questions: [] }];
-  const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, zustand: "pending" });
+  const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, reached: null });
   const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse, ereignisDauerMs: LANGES_WARTEN_MS, ergebnis } });
   const warten = werkzeugNamen(stand).filter((name) => name === "await_call_event").length;
   assert.ok(warten >= 1 && warten <= Math.ceil(ANRUF_FRIST_MS / LANGES_WARTEN_MS), `das Warten endet nach 90 s, await_call_event lief ${warten} Mal`);

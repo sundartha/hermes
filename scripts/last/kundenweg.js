@@ -346,9 +346,7 @@ function schliesseAb(kunde, anruf, status) {
   meldeBeleg(kunde, {
     status,
     ...serverZeiten(stand),
-    result_state: ergebnis?.result_state,
-    result_reason: ergebnis?.result_reason,
-    objective_achieved: ergebnis?.objective_achieved,
+    reached: ergebnis?.reached,
     zusammenfassung: Boolean(ergebnis?.result_summary) && !ergebnis.result_pending,
   });
 }

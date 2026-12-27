@@ -14,7 +14,6 @@ import {
 } from "../begriffe/eingang.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/eingang.ts";
-import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
@@ -42,11 +41,9 @@ interface Anruf {
   endedAt: string;
   tenantId: string;
   summary?: string | null;
-  objectiveAchieved?: boolean | null;
   auswertung?: string | null;
   billedAt: unknown;
   language?: string | undefined;
-  result?: NonNullable<Parameters<typeof ergebnisZustand>[0]["result"]> | null;
   transcript: { role?: string; text?: string }[];
 }
 
@@ -174,15 +171,6 @@ async function leseAnruf(store: Speicher, callId: string): Promise<Anruf | null 
   return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
 }
 
-async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
-  try {
-    return (await leseAnruf(store, call.id)) ?? call;
-  } catch (err) {
-    console.error(`[summary] Anruf neu lesen fehlgeschlagen call=${call.id}: ${fehlerText(err)}`);
-    return call;
-  }
-}
-
 async function versucheErschoepft(store: Speicher, callId: string): Promise<boolean> {
   if (!(await store.zusammenfassungVerbraucht?.(callId))) return false;
   console.log(`[summary] Versuche erschoepft, dieser Anruf bekommt keine Zusammenfassung call=${callId}`);
@@ -206,16 +194,14 @@ function fehlerEinzelheiten(err: Fehlerangaben): string[] {
   return zeilen.length ? [zeilen.join(" ")] : [];
 }
 
-async function notifySafely(store: Speicher, eintrag: { title: string; body: string; callId: string; reason?: string | null }): Promise<void> {
+async function notifySafely(store: Speicher, eintrag: { title: string; body: string; callId: string; reason: string | null }): Promise<void> {
   try {
-    await store.addNotification(eintrag.title, eintrag.body, { callId: eintrag.callId, reason: eintrag.reason ?? null });
+    await store.addNotification(eintrag.title, eintrag.body, { callId: eintrag.callId, reason: eintrag.reason });
   } catch (err) {
     if (err instanceof Error) console.error("[notification]", err.message, ...fehlerEinzelheiten(err));
     else console.error("[notification]", String(err));
   }
 }
-
-const grundZu = (call: Anruf): string | null => (call.direction === "outbound" ? ergebnisZustand(call).result_reason : null);
 
 async function abbruchErgebnisSichern({ store, call }: { store: Speicher; call: Anruf }): Promise<void> {
   if (!anbieterAbbruchAus(call.failureReason)) return;
@@ -227,13 +213,12 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
   if (!call.auswertung) await store.purgeTranscript(call.id);
-  const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
     body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
-    reason: grundZu(aktuell),
+    reason: failureReasonBase(call.failureReason),
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
@@ -258,8 +243,7 @@ type Bewertungswege = Required<Pick<CallFinishDeps, "store" | "summarizeCall" | 
 async function meldeErgebnis(store: Speicher, call: Anruf, summary: string): Promise<void> {
   const texts = kundentext(call.language, (paket) => paket.postCall);
   const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
-  const reason = grundZu(await neuGelesen(store, call));
-  await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${summary}`, callId: call.id, reason });
+  await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${summary}`, callId: call.id, reason: failureReasonBase(call.failureReason) });
 }
 
 type Versuchsausgang = "gemeldet" | "transkript_geschlossen" | "gescheitert";
