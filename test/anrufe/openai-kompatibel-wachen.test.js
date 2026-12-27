@@ -17,7 +17,7 @@ const ANTWORT = {
   text: async () => "",
 };
 
-async function mitDeepseek(pruefung) {
+async function mitOpenaiKompatibel(pruefung) {
   const seen = [];
   await withConfigOverrides(
     OPENAI_KOMPATIBEL,
@@ -33,8 +33,8 @@ async function mitDeepseek(pruefung) {
   );
 }
 
-test("deepseek-wachen: cachePrefix und system stehen nicht als eigene Felder im Koerper, system wird erste Nachricht", async () => {
-  await mitDeepseek(async (provider, seen) => {
+test("openai-kompatibel-wachen: cachePrefix und system stehen nicht als eigene Felder im Koerper, system wird erste Nachricht", async () => {
+  await mitOpenaiKompatibel(async (provider, seen) => {
     await provider.complete({
       model: MODEL,
       cachePrefix: true,
@@ -46,8 +46,8 @@ test("deepseek-wachen: cachePrefix und system stehen nicht als eigene Felder im 
   });
 });
 
-test("deepseek-wachen: tools ohne Wert scheitert lokal, ohne dass eine Anfrage rausgeht", async () => {
-  await mitDeepseek(async (provider, seen) => {
+test("openai-kompatibel-wachen: tools ohne Wert scheitert lokal, ohne dass eine Anfrage rausgeht", async () => {
+  await mitOpenaiKompatibel(async (provider, seen) => {
     await assert.rejects(provider.complete({ model: MODEL, tools: undefined, messages: [] }), {
       name: "TypeError",
       message: "OpenAI-kompatibler Anbieter: tools fehlt",
@@ -56,8 +56,8 @@ test("deepseek-wachen: tools ohne Wert scheitert lokal, ohne dass eine Anfrage r
   });
 });
 
-test("deepseek-wachen: messages ohne Wert scheitert lokal, ohne dass eine Anfrage rausgeht", async () => {
-  await mitDeepseek(async (provider, seen) => {
+test("openai-kompatibel-wachen: messages ohne Wert scheitert lokal, ohne dass eine Anfrage rausgeht", async () => {
+  await mitOpenaiKompatibel(async (provider, seen) => {
     await assert.rejects(provider.complete({ model: MODEL, messages: undefined }), {
       name: "TypeError",
       message: "OpenAI-kompatibler Anbieter: messages fehlt",
