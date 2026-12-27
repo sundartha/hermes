@@ -221,7 +221,8 @@ class Fluegel implements FluegelGriff {
   private readonly reduce: boolean;
   private readonly buehne: Buehne;
   private readonly zustand = restState();
-  private readonly uhrBeginn: number;
+  private uhrBeginn: number;
+  private stillSeit: number;
   private ablauf: Ablauf | null = null;
   private dctx: Kontext | null = null;
   private raf = 0;
@@ -247,6 +248,7 @@ class Fluegel implements FluegelGriff {
     this.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.buehne = baueBuehne(host, opts.size ?? DEFAULT_SIZE_PX);
     this.uhrBeginn = performance.now();
+    this.stillSeit = this.uhrBeginn;
   }
 
   starte(): void {
@@ -268,6 +270,10 @@ class Fluegel implements FluegelGriff {
   }
 
   haltStill(still: boolean): void {
+    if (still === this.still) return;
+    const jetzt = performance.now();
+    if (still) this.stillSeit = jetzt;
+    else this.uhrBeginn += jetzt - this.stillSeit;
     this.still = still;
     this.syncRun();
   }
@@ -291,7 +297,8 @@ class Fluegel implements FluegelGriff {
   private zeigeBild(): void {
     const { dctx, buehne, zustand } = this;
     if (!dctx) return;
-    const sekunden = this.reduce ? null : (performance.now() - this.uhrBeginn) / MS_JE_SEKUNDE;
+    const jetzt = this.still ? this.stillSeit : performance.now();
+    const sekunden = this.reduce ? null : (jetzt - this.uhrBeginn) / MS_JE_SEKUNDE;
     berechneBildschirm(buehne, dctx, { zustand, sekunden });
     zeichne(buehne, dctx, this.opts.gold ? zustand : null);
   }
