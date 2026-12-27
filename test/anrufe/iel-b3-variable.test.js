@@ -29,6 +29,10 @@ const BESTANDS_SCHLUESSEL = Object.freeze([
   "voicemail_line",
   "call_limit_s",
   "tenant_token",
+  "situation",
+  "task",
+  "may_agree",
+  "open_points",
 ]);
 const AUFGEHOBENE_UEBERSCHRIFT = "SITUATION AND TASK";
 const TEST_OWNER = "Quinn Beispielowner";
@@ -56,8 +60,8 @@ test("IEL-B3-1: Outbound-Koerper = Bestand + genau inbound_situation, direkt vor
   const schluessel = Object.keys(await gesendet());
 
   assert.deepEqual(
-    schluessel.filter((name) => name !== VARIABLE),
-    BESTANDS_SCHLUESSEL,
+    schluessel.filter((name) => name !== VARIABLE).sort(),
+    [...BESTANDS_SCHLUESSEL].sort(),
   );
   assert.equal(schluessel.indexOf(VARIABLE), schluessel.indexOf(LETZTER_SCHLUESSEL) - 1);
 });

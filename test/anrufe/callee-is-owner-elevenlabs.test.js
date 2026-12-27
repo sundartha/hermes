@@ -36,6 +36,12 @@ const ZIEL_JE_SPRACHE = Object.freeze({
 
 const KI_WORT = Object.freeze({ de: /\bKI\b/, fr: /\bIA\b/, en: /\bAI\b/ });
 
+const OFFENLEGUNGSSATZ = Object.freeze({
+  de: "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst.",
+  fr: "Bonjour, ceci est un assistant IA mandaté par Pin Testowner. Cette conversation sera résumée pour mon mandant.",
+  en: "Hello, this is an AI assistant calling on behalf of Pin Testowner. This conversation will be summarised for the person I represent.",
+});
+
 const OFFENLEGUNGS_FRAGMENTE = Object.freeze({
   de: ["im Auftrag von", "zusammengefasst"],
   fr: ["mandaté par", "résumée"],
@@ -157,6 +163,15 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
       assert.ok(
         variablen.callee_relation.includes(bundle().disclosure(OWNER_NAME)),
         "ohne den vollen Satz ist die Pflicht-Rueckfallzeile nicht gebaut (Spec 2.2 / Invariante 4c)",
+      );
+    });
+
+    it(`Anruf an die eigene Nummer (${sprache}): Nimmt jemand anderes ab, kennt der Agent aus situation den vollen Offenlegungssatz in der Anrufsprache`, async () => {
+      const { situation } = variablenVon(await koerperFuer({ call: ownerZiel(sprache) }));
+
+      assert.equal(
+        situation,
+        `You called Pin Testowner's own number, so you are speaking with Pin Testowner. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "${OFFENLEGUNGSSATZ[sprache]}" Then carry on as in a normal call on behalf of Pin Testowner.`,
       );
     });
   }

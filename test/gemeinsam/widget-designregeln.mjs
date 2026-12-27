@@ -33,7 +33,10 @@ function vieleAnrufe() {
     counterparty: i === 0 ? LANGE_GEGENSTELLE : i === 1 ? LANGE_NUMMER : `+49 30 5550${String(i).padStart(4, "0")}`,
     status: i % 7 === 3 ? "failed" : "completed",
     startedAt: `2026-11-${String((i % 28) + 1).padStart(2, "0")}T10:00:00Z`,
-    summary: i === 2 ? LANGE_ZUSAMMENFASSUNG : `Anruf ${i + 1}: ${SATZ}`,
+    result_summary: i === 2 ? LANGE_ZUSAMMENFASSUNG : `Anruf ${i + 1}: ${SATZ}`,
+    result_pending: false,
+    next_steps: i % 2 ? [{ who: "assistant", what: i === 1 ? LANGE_ZUSAMMENFASSUNG : SATZ, until: "2026-12-11" }] : [],
+    no_next_steps: i % 2 === 0,
   }));
 }
 

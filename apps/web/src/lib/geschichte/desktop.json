@@ -64,7 +64,7 @@
       "a2": { "seite": "r", "spitze": "l", "ab": 8, "tief": 27 },
       "a3": { "seite": "l", "spitze": "l", "tief": 27 },
       "b1": { "seite": "l", "spitze": "l", "tief": 28 },
-      "b2": { "seite": "r", "spitze": "l", "tief": 28 },
+      "b2": { "seite": "r", "spitze": "l", "tief": 28, "weg": 0.468 },
       "c1": { "seite": "l", "spitze": "r", "tief": 17 },
       "c4": { "seite": "l", "spitze": "l", "ab": 14, "tief": 35 },
       "c5": { "seite": "l", "spitze": "l", "ab": 14, "tief": 35 },
@@ -73,11 +73,17 @@
       "d3": { "seite": "l", "spitze": "r", "ab": 10.5, "tief": 40 },
       "d4": { "seite": "r", "spitze": "l", "ab": 9, "tief": 40 }
     },
-    "fenster": { "zeigt": [[0.344, 0.366, 0.399, 0.412], [0.505, 0.512, 0.532, 0.544]] },
+    "fenster": { "zeigt": [[0.344, 0.366, 0.399, 0.412], [0.473, 0.482, 0.526, 0.536]] },
     "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]], "senkt": [0.952, 0.966, 6.6] },
     "fluegelAmTitel": { "bis": 0.02, "sitz": [0.26, 0.62, 10, 0.062] },
+    "fluegelAufDerKarte": { "staende": [0.482, 0.496], "sitz": [-3.9, 4.9, 8, 0.33] },
     "fluegelAmZettel": { "staende": [0.868, 0.949], "sitz": [-2.4, 6.1, 10, 0.6] },
     "fluegelAmSatz": { "ab": 0.956, "sitz": [0.52, 0.94, 10, 0.074] },
+    "bote": [
+      {"von": 0.105, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
+      {"von": 0.364, "bis": 0.468, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
+      {"von": 0.594, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
+    ],
     "flug": {
       "vor": [[0.05, [1, 10], 44.6, 10, 0.85]],
       "nach": [

@@ -30,6 +30,15 @@ function sitzeAmZettel({ lage, kamera, zettel }) {
   return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
 }
 
+function sitzeAufDerKarte({ lage, kamera, karte }) {
+  if (!lage.fluegelAufDerKarte) return [];
+  const { em } = kamera.mass;
+  const { staende, sitz: [quer, tief, dreh, groesse] } = lage.fluegelAufDerKarte;
+  const kartenEm = parseFloat(getComputedStyle(karte).fontSize) / em;
+  const rechts = (karte.offsetLeft + karte.offsetWidth) / em;
+  return staende.map((stand) => [stand, rechts + quer * kartenEm, karte.offsetTop / em + tief * kartenEm, dreh, groesse * kartenEm]);
+}
+
 function sitzAnDerSchrift({ kamera, rahmen }, schrift, [quer, tief, dreh, groesse]) {
   const { em } = kamera.mass;
   const schriftEm = parseFloat(getComputedStyle(schrift).fontSize) / em;
@@ -69,12 +78,13 @@ function bahnDer(welt) {
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
     ...imBild(nach[nummer]),
   ]);
-  return [...sitzeAmTitel(welt), ...imBild(vor), ...sitze, ...vomZettelZumSatz(welt)];
+  const unterwegs = [...sitze, ...sitzeAufDerKarte(welt)].sort(([frueher], [spaeter]) => frueher - spaeter);
+  return [...sitzeAmTitel(welt), ...imBild(vor), ...unterwegs, ...vomZettelZumSatz(welt)];
 }
 
-function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
+function ruhezeiten({ bote, fluegelAufDerKarte, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
   const { staende } = fluegelAmZettel;
-  return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
+  return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), ...(fluegelAufDerKarte ? [fluegelAufDerKarte.staende] : []), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
 }
 
 function frachtBei(stand) {
@@ -83,7 +93,7 @@ function frachtBei(stand) {
 }
 
 export function neuerBote(element, { orte, kamera, teile, rahmen }) {
-  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelende": teile.titel.querySelector("h2 > :last-child") };
+  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "karte": teile["hermes-fenster"], "schlusspunkt": teile.schlusspunkt, "titelende": teile.titel.querySelector("h2 > :last-child") };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
