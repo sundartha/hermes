@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { anrufkarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { testuhr } from "../helpers/widget-testuhr.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
@@ -31,33 +32,6 @@ const FEHLERANTWORTEN = [
   { art: "eine Fehlerantwort des Chat-Programms", antwort: { error: { code: -32000, message: "kaputt" } } },
   { art: "ein Fehler des Werkzeugs (isError)", antwort: { result: { isError: true, content: [{ type: "text", text: "kaputt" }] } } },
 ];
-
-function testuhr() {
-  let jetztMs = 0;
-  let nummer = 0;
-  const gestellt = new Map();
-  const stelle = (wiederholt) => (rueckruf, ms) => {
-    nummer += 1;
-    gestellt.set(nummer, { rueckruf, faelligMs: jetztMs + ms, abstandMs: wiederholt ? ms : null });
-    return nummer;
-  };
-  const loesche = (kennung) => gestellt.delete(kennung);
-  const eineSekunde = () => {
-    jetztMs += 1000;
-    for (const [kennung, { rueckruf, faelligMs, abstandMs }] of [...gestellt]) {
-      if (faelligMs > jetztMs || !gestellt.has(kennung)) continue;
-      if (abstandMs === null) gestellt.delete(kennung);
-      else gestellt.set(kennung, { rueckruf, faelligMs: jetztMs + abstandMs, abstandMs });
-      rueckruf();
-    }
-  };
-  return {
-    browser: { setTimeout: stelle(false), clearTimeout: loesche, setInterval: stelle(true), clearInterval: loesche },
-    warte: (sekunden) => {
-      for (let i = 0; i < sekunden; i += 1) eineSekunde();
-    },
-  };
-}
 
 function karteMitAnruf(status) {
   const uhr = testuhr();
@@ -222,8 +196,9 @@ test("Liefert das Chat-Programm das fertige Ergebnis, während die Karte noch fr
 
 test("Scheitert während des Gesprächs eine Abfrage des Anrufstands, fragt die Karte deshalb nicht nach dem Ergebnis", () => {
   const karte = karteMitAnruf("in_progress");
+  karte.antworte("get_call_status", { result: { structuredContent: { call_id: ANRUF, status: "in_progress" } } });
   karte.warte(5);
-  assert.equal(karte.abrufe("get_call_status"), 1, "nach 5 Sekunden fragt die Karte den Anrufstand ab");
+  assert.equal(karte.abrufe("get_call_status"), 2, "die Karte fragt den Anrufstand sofort und nach 5 Sekunden wieder ab");
   karte.antworte("get_call_status", FEHLERANTWORTEN[0].antwort);
   karte.warte(4);
   assert.equal(karte.abrufe("get_call_result"), 0, "Abrufe des Ergebnisses während des Gesprächs");
