@@ -6,9 +6,10 @@ import { sprachangabeField } from "../i18n/eingang.ts";
 
 export const INBOX_MAX_ENTRIES = 20;
 
-const POLL_KOERPER = z
-  .object({ include_seen: z.unknown(), offset: z.unknown(), language: sprachangabeField().optional() })
-  .default({});
+const POLL_KOERPER = z.preprocess(
+  (koerper) => (Array.isArray(koerper) ? {} : koerper),
+  z.object({ include_seen: z.unknown(), offset: z.unknown(), language: sprachangabeField().optional() }).default({}),
+);
 
 type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
 
