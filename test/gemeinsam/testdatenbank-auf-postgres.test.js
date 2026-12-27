@@ -134,6 +134,11 @@ mitPostgres("Legen vier Testprozesse immer wieder dieselbe geteilte Rolle an, sc
   await Promise.all(prozesse.map((prozess) => prozess.beenden()));
 });
 
+mitPostgres("Eine Testdatenbank aus der Schema-Vorlage gleicht auch auf Postgres einer frisch angelegten, samt Leserecht der Systemrolle", async () => {
+  const { code, ausgabe } = await testdateiLaufenLassen(PGLITE_TESTS, NUR_POSTGRES);
+  assert.equal(code, 0, ausgabe);
+});
+
 test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
   const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.equal(code, 0, ausgabe);

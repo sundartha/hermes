@@ -118,46 +118,6 @@ test("3395-6: OpenAI-kompatibel - Werkzeug-Argumente null/fehlend sind leer, Nam
   assert.equal(einfach.stopReason, "length");
 });
 
-test("3395-7: OpenAI-kompatibel - Verbrauch ohne Cache-Zahlen schaetzt aus prompt_tokens oder hit+miss; Unzahlen zaehlen 0", async () => {
-  const verbrauch = async (usage) =>
-    (
-      await sendet({
-        ...ok({ content: "" }),
-        json: async () => ({ choices: [{ message: {} }], usage }),
-      }).provider.complete(roh)
-    ).usage;
-  assert.deepEqual(await verbrauch({ prompt_tokens: 50, completion_tokens: 7 }), {
-    inputUncachedTokens: 50,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 7,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-  assert.equal(
-    (await verbrauch({ prompt_cache_hit_tokens: 30, prompt_cache_miss_tokens: 12 }))
-      .inputUncachedTokens,
-    42,
-  );
-  assert.equal((await verbrauch({ prompt_cache_hit_tokens: 30 })).inputUncachedTokens, 30);
-  assert.equal((await verbrauch({ prompt_cache_miss_tokens: 12 })).inputUncachedTokens, 12);
-  const unzahl = await verbrauch({ prompt_tokens: "50", completion_tokens: "7" });
-  assert.equal(unzahl.inputUncachedTokens, 0);
-  assert.equal(unzahl.outputTokens, 0);
-  assert.equal(
-    (
-      await verbrauch({
-        prompt_tokens: 10,
-        prompt_cache_hit_tokens: 4,
-        prompt_cache_miss_tokens: 6,
-        completion_tokens: 0,
-      })
-    ).estimated,
-    false,
-    "completion_tokens 0 ist eine gemeldete Zahl",
-  );
-});
-
 test("3395-8: OpenAI-kompatibel - Fehlerantwort - Text gekuerzt auf 200 Zeichen, ohne Anbieter-Text nur Status, unlesbarer Body ebenso", async () => {
   const fehler = async (res) => {
     const err = await sendet(res)

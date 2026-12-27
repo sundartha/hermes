@@ -129,6 +129,26 @@ const leserMitProduktionsnamen = (verbindung) => ({
   },
 });
 
+const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; mitglied regrole;
+BEGIN
+  SELECT DISTINCT polroles[1] INTO STRICT vorher FROM pg_policy WHERE polname = 'system_leser';
+  CREATE ROLE ${SYSTEM_LESER} NOLOGIN;
+  GRANT USAGE ON SCHEMA public TO ${SYSTEM_LESER};
+  FOR tabelle IN SELECT polrelid FROM pg_policy WHERE polname = 'system_leser' LOOP
+    EXECUTE format('GRANT SELECT ON %s TO ${SYSTEM_LESER}', tabelle);
+    EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
+  END LOOP;
+  FOR mitglied IN SELECT DISTINCT member FROM pg_auth_members WHERE roleid = vorher LOOP
+    EXECUTE format('GRANT ${SYSTEM_LESER} TO %s WITH INHERIT FALSE, SET TRUE', mitglied);
+  END LOOP;
+  EXECUTE format('DROP OWNED BY %s', vorher::regrole);
+END $$`;
+
+async function leserechtUebernehmen(kopie) {
+  const { rows } = await kopie.query("SELECT 1 FROM pg_policy WHERE polname = 'system_leser' LIMIT 1");
+  if (rows.length > 0) await kopie.exec(LESERECHT_UEBERNEHMEN_SQL);
+}
+
 const ROLLENBEFEHLE = {
   DROP: () => NICHTS_TUN,
   CREATE: (befehl, rolle) => rolleAnlegen(befehl, rolle),
@@ -400,7 +420,13 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
 
   async function kopieVon(quelle) {
     const { datenbank } = await anlegen(alsKopieVon(quelle), loeschen);
-    return datenbank;
+    try {
+      await leserechtUebernehmen(datenbank);
+      return datenbank;
+    } catch (fehler) {
+      await datenbank.close();
+      throw fehler;
+    }
   }
 
   async function eingerichtet(einrichten) {
