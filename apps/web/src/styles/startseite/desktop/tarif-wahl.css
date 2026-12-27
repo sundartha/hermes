@@ -98,6 +98,7 @@
 
 .tk-setup {
   display: block;
+  padding-right: calc(9 * var(--u));
   margin-top: calc(8 * var(--u));
   font: 600 max(0.6875rem, calc(12.5 * var(--u))) / 1.22 var(--sans);
 }
