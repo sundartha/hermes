@@ -65,7 +65,6 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
     expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
     getCall: (callId) => ops.getCall(state, callId),
     emitConsult: (callId, questions) => ops.emitConsult(state, callId, questions).call,
-    advanceInCallConsult: (callId, input) => ops.advanceInCallConsult(state, callId, input).wait,
     timeOutStagedConsult: (callId, input) => {
       aufrufe.push({ consultId: input.consultId, reason: input.reason, stageMs: input.stageMs });
       return ops.timeOutStagedConsult(state, callId, input);

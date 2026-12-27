@@ -28,6 +28,8 @@ const STATE = "/api/self-service/state";
 const BILLING_STATUS = "/api/self-service/billing/status";
 const CHANGE_EMAIL = "/api/self-service/konto-email";
 const PRIVATE_NUMBER = "/api/self-service/private-number";
+const CONNECT_PHONE = `${PRIVATE_NUMBER}/connect`;
+const CONFIRM_PHONE = `${PRIVATE_NUMBER}/confirm`;
 export const PUBLISHABLE_KEY = "pk_test_attrappe";
 export const KASSE = "cs_test_attrappe";
 export const CLIENT_SECRET = `${KASSE}_secret_attrappe`;
@@ -181,6 +183,12 @@ const answerFrom = (given, body) => (typeof given === "function" ? given(body) :
 
 const recordIn = (list, { method, body }) => list.push({ method, body });
 
+const phoneRoutes = (answers) => ({
+  [CONNECT_PHONE]: () => answerFrom(answers.connectPhone),
+  [CONFIRM_PHONE]: ({ body }) => answerFrom(answers.confirmPhone, body),
+  [PRIVATE_NUMBER]: () => answerFrom(answers.removePhone),
+});
+
 function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
   if (new URL(url).pathname === SIGN_IN) return signIn;
   if (url === RETURN_URL) return returnPage;
@@ -269,7 +277,7 @@ export function paymentPage(buildName) {
         recordIn(emailRequests, sent);
         return answerFrom(answers.changeEmail, sent.body);
       },
-      [PRIVATE_NUMBER]: ({ body }) => answerFrom(answers.savePhone, body),
+      ...phoneRoutes(answers),
     };
     const answer = (request) => {
       const address = new URL(request.url);

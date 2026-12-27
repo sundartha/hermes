@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import pg from "pg";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -17,12 +17,9 @@ const KOSTENPROFIL_EINGANG = "telnyx_inbound_el_convai";
 const JETZT = "2026-11-30T09:00:00.000Z";
 const TECHNISCHE_ANSAGE = LOCALES.en.turnErrorSpeech.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TECHNISCHES_ENDE = new RegExp(`<Say [^>]*>${TECHNISCHE_ANSAGE}</Say><Hangup/></Response>$`);
-const ABGELEHNT = /anlegen gesperrt/;
+const PFAD_OHNE_DATENBANK = "/.well-known/security.txt";
 
-const SPERRE_SQL = `CREATE OR REPLACE FUNCTION anlegen_gesperrt() RETURNS trigger AS $$ BEGIN
-  RAISE EXCEPTION 'anlegen gesperrt'; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER anlegen_gesperrt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_gesperrt()`;
-const SPERRE_WEG_SQL = "DROP TRIGGER anlegen_gesperrt ON call";
+const ANLEGEN = Object.freeze({ tabelle: "call", bei: "INSERT" });
 
 const PROBE_SQL = `CREATE TABLE anlegen_probe (anweisung text, sperre text, mandant text);
   CREATE FUNCTION anlegen_beobachten() RETURNS trigger AS $$ BEGIN
@@ -51,16 +48,6 @@ async function zeilenMitSid(sid) {
   return treffer;
 }
 
-async function vorhandeneAnrufe() {
-  const { db } = laufendesHermes();
-  const kennungen = new Set();
-  for (const { id } of (await db.query("SELECT id FROM tenant")).rows) {
-    await alsKunde(db, id);
-    for (const zeile of (await db.query("SELECT id FROM call")).rows) kennungen.add(zeile.id);
-  }
-  return kennungen;
-}
-
 async function telnyxMeldet(pfad, felder) {
   const antwort = await laufendesHermes().anfrage(pfad, {
     method: "POST",
@@ -76,45 +63,21 @@ async function anrufEndet(sid) {
   assert.equal((await telnyxMeldet("/voice/status", { CallSid: sid, CallStatus: "completed" })).status, HTTP_OK);
 }
 
-function halteAbfragen(t, passt) {
-  const { db } = laufendesHermes();
-  const schranke = Promise.withResolvers();
-  const gehalten = [];
-  const halteliste = new EventEmitter();
-  t.mock.method(pg.Pool.prototype, "connect", async () => ({
-    query: async (text, werte) => {
-      if (passt(String(text), werte)) {
-        gehalten.push(werte);
-        halteliste.emit("aenderung");
-        await schranke.promise;
-      }
-      return werte === undefined ? ((await db.exec(text)).at(-1) ?? { rows: [] }) : db.query(text, werte);
-    },
-    release() {},
-  }));
-  t.after(() => schranke.resolve());
-  return { gehalten, halteliste, oeffnen: () => schranke.resolve() };
-}
+const serverSql = (text, werte) => laufendesHermes().db.query(text, werte);
+const halteServerAn = (t, bestellung) => halteDatenbankAn(t, hermesImSelbenProzess(serverSql), bestellung);
 
-async function spaetereAnfragen(anzahl) {
-  for (let nummer = 0; nummer < anzahl; nummer += 1) await (await laufendesHermes().anfrage("/healthz")).arrayBuffer();
-}
-
-function stummeFehler(t) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  return zeilen;
+async function spaetereAnfragenOhneDatenbank(anzahl) {
+  for (let nummer = 0; nummer < anzahl; nummer += 1) await (await laufendesHermes().anfrage(PFAD_OHNE_DATENBANK)).arrayBuffer();
 }
 
 test("6759 K4: lehnt die Datenbank das Anlegen ab, endet der Eingang mit der technischen Ansage, ohne Anrufzeile und ohne Leitungsplatz", async (t) => {
   const { db } = laufendesHermes();
-  await db.exec(SPERRE_SQL);
-  t.after(() => db.exec(SPERRE_WEG_SQL));
-  const zeilen = stummeFehler(t);
+  const gesperrt = await stoereDatenbank(t, serverSql, ANLEGEN);
+  const { zeilen } = fehlerzeilen(t);
   const antwort = await eingang("v3:6759-h2-abgelehnt");
   assert.equal(antwort.status, HTTP_OK);
   assert.match(antwort.xml, TECHNISCHES_ENDE);
-  assert.ok(zeilen.includes("[incoming] anlegen gesperrt"), zeilen.join("\n"));
+  assert.ok(zeilen.includes(`[incoming] ${gesperrt.meldung}`), zeilen.join("\n"));
   assert.ok(zeilen.some((zeile) => zeile.startsWith("[pg] Schreiben zu einem Anruf fehlgeschlagen")), `Nach dieser Zeile sucht die Bereitschaft beim Alarm datenbank-speichern-fehlt:\n${zeilen.join("\n")}`);
   assert.deepEqual(await zeilenMitSid("v3:6759-h2-abgelehnt"), []);
   assert.deepEqual((await db.query("SELECT call_id FROM leitungsplatz")).rows, []);
@@ -122,15 +85,15 @@ test("6759 K4: lehnt die Datenbank das Anlegen ab, endet der Eingang mit der tec
 
 test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine neu gestartete Instanz findet den laufenden Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-wartet";
-  const halt = halteAbfragen(t, (text) => text.includes("INSERT INTO call"));
+  const halt = await halteServerAn(t, ANLEGEN);
   let beantwortet = false;
   const antwort = eingang(sid).finally(() => {
     beantwortet = true;
   });
-  await warteBis(t, { quellen: [halt.halteliste] }, () => halt.gehalten.length > 0);
-  await spaetereAnfragen(GEGENPROBEN);
+  await halt.erreicht(t);
+  await spaetereAnfragenOhneDatenbank(GEGENPROBEN);
   assert.equal(beantwortet, false);
-  halt.oeffnen();
+  await halt.freigeben();
   const { status, xml } = await antwort;
   assert.equal(status, HTTP_OK);
   assert.doesNotMatch(xml, TECHNISCHES_ENDE);
@@ -143,27 +106,27 @@ test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine n
 
 test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", async (t) => {
   const sid = "v3:6759-h2-lesefrist";
-  const halt = halteAbfragen(t, (text, werte) => text.includes("anruf_schluessel") && werte?.[0] === sid);
-  const zeilen = stummeFehler(t);
+  const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
+  const { zeilen } = fehlerzeilen(t);
   assert.deepEqual(await eingang(sid), { status: HTTP_SERVER_ERROR, xml: "" });
-  assert.equal(halt.gehalten.length, 1);
+  assert.equal(await halt.halte(), 1);
   assert.ok(zeilen.includes("[incoming] Anruf lesen fehlgeschlagen (callId=-): Anruf nicht binnen der Frist gelesen"), zeilen.join("\n"));
   assert.deepEqual(await zeilenMitSid(sid), []);
-  halt.oeffnen();
+  await halt.freigeben();
   const zweite = await eingang(sid);
   assert.equal(zweite.status, HTTP_OK);
   assert.doesNotMatch(zweite.xml, TECHNISCHES_ENDE);
   assert.equal((await zeilenMitSid(sid)).length, 1);
 });
 
-test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn spaetere Schreiben noch offen sind", async (t) => {
+test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn das spaetere Schreiben der Annahmezeit scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-profil";
-  const vorher = await vorhandeneAnrufe();
-  const halt = halteAbfragen(t, (text, werte) => text.includes("UPDATE call SET answered_at") && !vorher.has(werte?.[1]));
+  const { quelle } = fehlerzeilen(t);
+  const gestoert = await stoereDatenbank(t, serverSql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.twilio_sid = '${sid}' AND NEW.answered_at IS DISTINCT FROM OLD.answered_at` });
   assert.equal((await eingang(sid)).status, HTTP_OK);
   const [zeile] = await zeilenMitSid(sid);
   assert.equal(zeile?.cost_profile, KOSTENPROFIL_EINGANG);
-  halt.oeffnen();
+  await warteBis(t, { quellen: [quelle] }, async () => (await gestoert.treffer()) > 0);
 });
 
 async function mitKunde() {
@@ -217,13 +180,13 @@ test("6759: das Anlegen wird unter dem Mandanten des Anrufs und mit Fristen fuer
   assert.deepEqual(rows, [{ anweisung: "5s", sperre: "5s", mandant: KUNDE }]);
 });
 
-test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter bestaetigt wird, und der Anruf ist nicht mehr bewacht", async () => {
+test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter bestaetigt wird, und der Anruf ist nicht mehr bewacht", async (t) => {
   const { db, a } = await mitKunde();
-  await db.exec(SPERRE_SQL);
+  const gesperrt = await stoereDatenbank(t, db.query, ANLEGEN);
   const call = neuerAnruf(a);
   await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
-  await db.exec(SPERRE_WEG_SQL);
-  await assert.rejects(a.persistCall(call.id), ABGELEHNT, "das abgelehnte Anlegen meldet persistCall, auch wenn erst nach dem Wegfall der Sperre bestaetigt wird");
+  await gesperrt.beheben();
+  await assert.rejects(a.persistCall(call.id), { message: gesperrt.meldung }, "das abgelehnte Anlegen meldet persistCall, auch wenn erst nach dem Wegfall der Sperre bestaetigt wird");
   assert.equal(await a.leseCall(call.id), null);
   assert.equal(a.anrufHierBewacht(call.id), false);
   assert.deepEqual(await transkriptVon(db, call.id), []);
