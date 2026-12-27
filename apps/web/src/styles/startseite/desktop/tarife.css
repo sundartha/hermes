@@ -8,7 +8,7 @@
   position: relative;
   isolation: isolate;
   overflow-x: clip;
-  padding: calc(2 * var(--e)) 0;
+  padding: calc(2.375 * var(--e)) 0 calc(1.625 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
 }
@@ -210,10 +210,11 @@
   text-wrap: balance;
 }
 
-/* In niedrigen Fenstern quer (kleiner Laptop) wird die Schrift nicht mehr kleiner, dafür rücken die Zeilen zusammen. */
+/* In niedrigen Fenstern quer (kleiner Laptop) rücken die Zeilen zusammen. Unter 680 px Höhe wird auch die Schrift etwas kleiner. */
 @media (min-aspect-ratio: 1/1) and (max-height: 790px) {
   [data-fassung="desktop"] .preise {
-    padding-block: var(--e);
+    --e: clamp(0.75rem, 2.06vh, 0.875rem);
+    padding-block: calc(1.75 * var(--e)) calc(0.5 * var(--e));
   }
 
   [data-fassung="desktop"] .preise .sub {
