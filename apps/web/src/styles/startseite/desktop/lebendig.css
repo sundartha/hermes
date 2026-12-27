@@ -85,15 +85,6 @@
   [data-fassung="desktop"] .nickt .start-bueste {
     animation: caesar-nickt 0.9s cubic-bezier(0.3, 0, 0.3, 1);
   }
-
-  /* Der Schlussflügel schlägt, wenn man ihn antippt. */
-  [data-fassung="desktop"] .schluss-fluegel.gestupst {
-    animation: fluegel-schlaegt 0.9s ease-in-out;
-  }
-
-  .fa-stage .f-fig.gestupst img {
-    animation: figur-wackelt 0.7s ease-in-out;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -118,31 +109,5 @@
   }
   72% {
     rotate: -1.2deg;
-  }
-}
-
-@keyframes fluegel-schlaegt {
-  20%,
-  60% {
-    rotate: -9deg;
-    scale: 1 0.9;
-  }
-  40%,
-  80% {
-    rotate: 4deg;
-    scale: 1 1.03;
-  }
-}
-
-@keyframes figur-wackelt {
-  20% {
-    rotate: -5deg;
-    translate: 0 -2%;
-  }
-  50% {
-    rotate: 4deg;
-  }
-  75% {
-    rotate: -2deg;
   }
 }

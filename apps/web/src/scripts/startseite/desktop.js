@@ -8,7 +8,6 @@ import { lassAmDesktopFliegen } from "./fluegel/desktop.js";
 import { lassAbheben } from "./abheben.js";
 import { lassAuswaehlen } from "./auswahl.js";
 import { lassCaesarAntworten } from "./caesar.js";
-import { lassStupsen } from "./stups.js";
 import { gibTiefe } from "./tiefe.js";
 
 const fassung = document.querySelector('[data-fassung="desktop"]');
@@ -20,6 +19,5 @@ fassung.querySelectorAll("[data-auswahl]").forEach(lassAuswaehlen);
 lassAbheben(start);
 lassCaesarAntworten(start);
 gibTiefe(start);
-lassStupsen(fassung);
 lassAmDesktopFliegen(fassung);
 lassAnhalten(fassung);
