@@ -22,26 +22,43 @@ async function sichtbarerMandant(prozess, sub) {
 
 const ausgabe = (prozess, nummer) => `--- stdout Instanz ${nummer} ---\n${prozess.stdout}`;
 
-async function mitDiagnose({ a, b, stripe }, schritt) {
+async function mitDiagnose({ a, b, anbieter }, schritt) {
   try {
     return await schritt();
   } catch (fehler) {
-    throw new Error(
-      `${fehler.message}\n${ausgabe(a, 1)}\n${ausgabe(b, 2)}\nAnfragen des Stripe-Attrappenservers:\n${JSON.stringify(stripe.anfragen)}`,
-      { cause: fehler },
-    );
+    const anfragen = await anbieter.anfragen().catch((lesefehler) => `nicht lesbar: ${lesefehler.message}`);
+    throw new Error(`${fehler.message}\n${ausgabe(a, 1)}\n${ausgabe(b, 2)}\n${anbieter.name}:\n${JSON.stringify(anfragen)}`, { cause: fehler });
   }
 }
 
-export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, seede, telnyxBestellungen = [] }) {
+function anbieterAmNachbau(nachbau) {
+  const { STRIPE_API_BASE, STRIPE_SECRET_KEY, TELNYX_API_BASE, TELNYX_API_KEY } = nachbau.umgebungFuerHermes;
+  return {
+    name: "Anfragen an den Nachbau",
+    umgebung: { STRIPE_API_BASE, STRIPE_SECRET_KEY, TELNYX_API_BASE, TELNYX_API_KEY },
+    anfragen: () => nachbau.anfragen(),
+    schliesse: async () => {},
+  };
+}
+
+async function anbieterAlsAttrappen({ stripeAntwort, telnyxBestellungen }) {
+  const telnyx = await startTelnyxProvisioningMock({ bestellungen: telnyxBestellungen });
+  const stripe = await starteAnbieterServer(stripeAntwort);
+  return {
+    name: "Anfragen des Stripe-Attrappenservers",
+    telnyx,
+    umgebung: { TELNYX_API_BASE: telnyx.url, STRIPE_API_BASE: stripe.url },
+    anfragen: async () => stripe.anfragen,
+    schliesse: () => Promise.all([telnyx.close(), stripe.close()]),
+  };
+}
+
+export async function kaufAufbau(t, { umgebung, nachbau, stripeAntwort, mandant, sub, seede, telnyxBestellungen = [] }) {
   const db = await echteDatenbankMitRolle(t);
-  const [telnyx, stripe] = [
-    await startTelnyxProvisioningMock({ bestellungen: telnyxBestellungen }),
-    await starteAnbieterServer(stripeAntwort),
-  ];
+  const anbieter = nachbau ? anbieterAmNachbau(nachbau) : await anbieterAlsAttrappen({ stripeAntwort, telnyxBestellungen });
   const gestartet = [];
-  t.after(() => Promise.all([...gestartet.map((prozess) => prozess.stop()), telnyx.close(), stripe.close()]));
-  const env = gemeinsameUmgebung(db.adresse, { ...umgebung, TELNYX_API_BASE: telnyx.url, STRIPE_API_BASE: stripe.url });
+  t.after(() => Promise.all([...gestartet.map((prozess) => prozess.stop()), anbieter.schliesse()]));
+  const env = gemeinsameUmgebung(db.adresse, { ...umgebung, ...anbieter.umgebung });
   const starten = async () => {
     const prozess = await starteHermesAufEchtemPostgres(db.adresse, env);
     gestartet.push(prozess);
@@ -53,7 +70,7 @@ export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, see
   const sql = (text, parameter) =>
     mitVerbindung(verwaltungsAdresse(db.adresse), async (verbindung) => (await verbindung.query(text, parameter)).rows);
   await seede(sql);
-  const instanzen = { a: await starten(), b: await starten(), stripe };
+  const instanzen = { a: await starten(), b: await starten(), anbieter };
   const diagnose = (schritt) => mitDiagnose(instanzen, schritt);
   await diagnose(() =>
     Promise.all(
@@ -66,5 +83,5 @@ export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, see
       ),
     ),
   );
-  return { telnyx, sql, diagnose, aenderungen, a: instanzen.a, b: instanzen.b };
+  return { telnyx: anbieter.telnyx, sql, diagnose, aenderungen, a: instanzen.a, b: instanzen.b };
 }

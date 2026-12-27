@@ -69,3 +69,25 @@ for (const { reached, kopf } of [
 test("Anrufkarte: ist keine Auswertung möglich, steht kein Wartetext da", () => {
   assert.equal(zeileBei({ result_summary: null, reached: null }), "");
 });
+
+for (const { fall, grund, satz } of [
+  { fall: "hat der Sprachdienst den Anruf wegen eines Fehlers beendet", grund: "provider-error", satz: DIENSTFEHLER },
+  { fall: "hat die Inhaltsprüfung des Sprachdienstes den Anruf beendet", grund: "content-guardrail", satz: INHALTSPRUEFUNG },
+])
+  test(`Anrufkarte: ${fall}, steht dieser Grund auch ohne Zusammenfassung in der Zeile Ergebnis`, () => {
+    const zeile = ergebniszeileDerKarte(KARTE, {
+      status: "failed",
+      ergebnis: { result_summary: null, result_pending: false, reached: null, failure_reason: grund },
+    });
+    assert.equal(zeile.text, satz);
+    assert.equal(zeile.sichtbar, true, `die Zeile „Ergebnis“ mit dem Text „${satz}“ ist sichtbar`);
+  });
+
+test("Anrufkarte: ging nur ein Telefonmenü dran und hat der Kunde Zusammenfassungen ausgeschaltet, steht „Nobody“ in der Zeile „Erreicht“ und keine leere Zeile „Ergebnis“ da", () => {
+  const { erreicht, sichtbar } = ergebniszeileDerKarte(KARTE, {
+    status: "completed",
+    ergebnis: { result_summary: null, result_pending: false, reached: "nobody", failure_reason: null },
+  });
+  assert.equal(erreicht, "Nobody");
+  assert.equal(sichtbar, false, "die Zeile „Ergebnis“ ohne Text ist verborgen");
+});

@@ -22,6 +22,7 @@ const EIGENE_WEGE = [STATUS_PFAD, PFADE_PFAD].map((vorlage) => ({ dienst: "ersat
 const istSteuerweg = (pfad) => pfad === STATUS_PFAD || pfad.startsWith(HILFSVORSATZ);
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
+const RUHENDE_VERBINDUNG_MS = 3_600_000;
 
 const pruefsumme = (wert) => createHash("sha256").update(wert).digest();
 
@@ -214,7 +215,7 @@ if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port < 0) bricheAb("PORT");
-const server = http.createServer();
+const server = http.createServer({ keepAliveTimeout: RUHENDE_VERBINDUNG_MS });
 server.listen(port, () => {
   const belegt = server.address().port;
   server.on("request", erzeugeBehandlung({ ...einstellungen, PORT: String(belegt) }));

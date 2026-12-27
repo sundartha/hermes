@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, stoereDatenbank } from "./datenbank-stoerung.js";
+import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
 import { adresseOderUeberspringen } from "./echtes-postgres.js";
 import { skriptLauf } from "./skript-lauf.js";
 
@@ -247,6 +247,148 @@ test("Mit haeltZeilenGesperrt schreibt die andere Instanz erst, wenn der Leser Z
     await zeile();
   });
   assert.equal(await andere.treffer(), 1, "mit Sperre");
+});
+
+test("Mit liestNur ist nur das reine Lesen gestört, UPDATE und SELECT FOR UPDATE derselben Zeile gelingen", async (t) => {
+  const tabelle = await tabelleMitXundY();
+  await stoereDatenbank(t, sql, { tabelle, bei: "lesen", wenn: `gelesen.id = 'x' AND ${liestNur(tabelle)}` });
+  assert.equal(await versuch(`UPDATE ${tabelle} SET wert = 2 WHERE id = 'x'`), GELINGT);
+  assert.equal(await versuch(`${lesen(tabelle, "x")} FOR UPDATE`), GELINGT);
+  assert.match(await versuch(lesen(tabelle, "x")), /^Testaufbau: Lesen von/);
+});
+
+const MANDANT = "t_halter";
+const ANDERER_MANDANT = "t_zweite_anfrage";
+const alsMandant = (mandant) => `SELECT set_config('app.current_tenant', '${mandant}', true)`;
+const MANDANT_LESEN = "SELECT current_setting('app.current_tenant', true) AS mandant";
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufPglite();
+}, GRENZE);
+after(() => srv?.stop());
+
+async function hermesTabelleMitXundY() {
+  tabellen += 1;
+  const tabelle = `probe_${tabellen}`;
+  await srv.ueberHermesVerbindung([`CREATE TABLE ${tabelle} (id text PRIMARY KEY, wert int)`, `INSERT INTO ${tabelle} VALUES ('x', 1), ('y', 1)`]);
+  return tabelle;
+}
+
+const idsIn = async (tabelle) => (await srv.sql(`SELECT id FROM ${tabelle} ORDER BY id`)).rows.map(({ id }) => id);
+
+function anfrageAnHermes(anweisungen) {
+  const anfrage = { beantwortet: false };
+  anfrage.antwort = srv.ueberHermesVerbindung(anweisungen).finally(() => {
+    anfrage.beantwortet = true;
+  });
+  anfrage.antwort.catch(() => undefined);
+  return anfrage;
+}
+
+for (const { was, bestellung, anweisung, ergebnis } of [
+  { was: "Lesen", bestellung: { bei: "lesen", wenn: "gelesen.id = 'x'" }, anweisung: (tabelle) => `SELECT wert FROM ${tabelle} WHERE id = 'x'`, ergebnis: [{ wert: 1 }] },
+  { was: "Schreiben", bestellung: { bei: "UPDATE", wenn: "OLD.id = 'x'" }, anweisung: (tabelle) => `UPDATE ${tabelle} SET wert = 2 WHERE id = 'x' RETURNING wert`, ergebnis: [{ wert: 2 }] },
+]) {
+  for (const { wo, einbetten, antworten } of [
+    { wo: "ohne Transaktion", einbetten: (text) => [text], antworten: (zeilen) => [zeilen] },
+    { wo: "in einer Transaktion", einbetten: (text) => ["BEGIN", text, "COMMIT"], antworten: (zeilen) => [[], zeilen, []] },
+  ]) {
+    test(`Ein angehaltenes ${was} ${wo} antwortet erst nach der Freigabe, dann mit seinem richtigen Ergebnis`, GRENZE, async (t) => {
+      const tabelle = await hermesTabelleMitXundY();
+      const halt = await halteDatenbankAn(t, srv, { tabelle, ...bestellung });
+      const anfrage = anfrageAnHermes(einbetten(anweisung(tabelle)));
+      await halt.erreicht(t);
+      assert.deepEqual(await idsIn(tabelle), ["x", "y"], "der Test kann während des Halts lesen");
+      assert.equal(anfrage.beantwortet, false, "vor der Freigabe antwortet die Datenbank nicht");
+      await halt.freigeben();
+      assert.deepEqual(await anfrage.antwort, antworten(ergebnis));
+    });
+  }
+}
+
+test("erreicht() erfüllt sich erst am Haltepunkt und endet sonst mit der Zeitgrenze des Tests", GRENZE, async (t) => {
+  const tabelle = await hermesTabelleMitXundY();
+  const halt = await halteDatenbankAn(t, srv, { tabelle, bei: "lesen", wenn: "gelesen.id = 'x'" });
+  const zeitgrenze = new AbortController();
+  const vorher = halt.erreicht({ signal: zeitgrenze.signal });
+  vorher.catch(() => undefined);
+  assert.deepEqual(await srv.ueberHermesVerbindung([lesen(tabelle, "y")]), [[{ id: "y" }]], "y ist nicht angehalten");
+  zeitgrenze.abort();
+  await assert.rejects(vorher, /Bedingung bis zur Zeitgrenze des Tests nicht erfuellt/);
+  const anfrage = anfrageAnHermes([lesen(tabelle, "x")]);
+  await halt.erreicht(t);
+  await halt.freigeben();
+  assert.deepEqual(await anfrage.antwort, [[{ id: "x" }]]);
+});
+
+for (const { ende, folge, danach } of [
+  { ende: "COMMIT", folge: "stehen nach der Freigabe beide Schreibungen", danach: ["halter", "x", "y", "zweite"] },
+  { ende: "ROLLBACK", folge: "fehlt nach ihrem Abbruch nur ihre eigene Schreibung", danach: ["x", "y", "zweite"] },
+]) {
+  test(`Ist eine speichernde Transaktion angehalten, liest der Test, und eine zweite Anfrage speichert und antwortet; danach ${folge}`, GRENZE, async (t) => {
+    const tabelle = await hermesTabelleMitXundY();
+    const halt = await halteDatenbankAn(t, srv, { tabelle, bei: "INSERT", wenn: "NEW.id = 'halter'" });
+    const anfrage = anfrageAnHermes(["BEGIN", alsMandant(MANDANT), `INSERT INTO ${tabelle} VALUES ('halter', 1)`, ende]);
+    await halt.erreicht(t);
+    assert.deepEqual((await srv.sqlAlsHermes(ANDERER_MANDANT, lesen(tabelle, "y"))).rows, [{ id: "y" }]);
+    const zweite = await srv.ueberHermesVerbindung(["BEGIN", alsMandant(ANDERER_MANDANT), `INSERT INTO ${tabelle} VALUES ('zweite', 1) RETURNING id`, MANDANT_LESEN, "COMMIT"]);
+    assert.deepEqual(zweite.slice(2), [[{ id: "zweite" }], [{ mandant: ANDERER_MANDANT }], []]);
+    assert.equal(anfrage.beantwortet, false, "die erste Anfrage wartet noch auf ihr Transaktionsende");
+    await halt.freigeben();
+    assert.deepEqual((await anfrage.antwort).slice(2), [[], []], "die erste Anfrage endet ohne Fehler");
+    assert.deepEqual(await idsIn(tabelle), danach);
+  });
+}
+
+test("Rollt die Transaktion nach dem Haltepunkt auf einen Savepoint zurück und schreibt weiter, hält sie erst an ihrem Ende an und behält ihren Mandanten", GRENZE, async (t) => {
+  const tabelle = await hermesTabelleMitXundY();
+  const halt = await halteDatenbankAn(t, srv, { tabelle, bei: "INSERT", wenn: "NEW.id = 'verworfen'" });
+  const anfrage = anfrageAnHermes([
+    "BEGIN",
+    alsMandant(MANDANT),
+    "SAVEPOINT versuch",
+    `INSERT INTO ${tabelle} VALUES ('verworfen', 1)`,
+    `INSERT INTO ${tabelle} VALUES ('x', 1)`,
+    "ROLLBACK TO SAVEPOINT versuch",
+    `INSERT INTO ${tabelle} VALUES ('spaeter', 1)`,
+    MANDANT_LESEN,
+    "COMMIT",
+  ]);
+  await halt.erreicht(t);
+  assert.deepEqual(await idsIn(tabelle), ["spaeter", "x", "y"], "am Halt ist die ganze Transaktion schon gespeichert, auch für andere sichtbar");
+  assert.equal(anfrage.beantwortet, false);
+  await halt.freigeben();
+  assert.deepEqual((await anfrage.antwort).slice(5), [[], [], [{ mandant: MANDANT }], []]);
+});
+
+test("Meldet eine Transaktion ihren Haltepunkt mehrmals, ist es ein Halt", GRENZE, async (t) => {
+  const tabelle = await hermesTabelleMitXundY();
+  const halt = await halteDatenbankAn(t, srv, { tabelle, bei: "lesen", wenn: "gelesen.wert = 1" });
+  const beideZeilen = `SELECT id FROM ${tabelle} ORDER BY id`;
+  const anfrage = anfrageAnHermes(["BEGIN", beideZeilen, beideZeilen, "COMMIT"]);
+  await halt.erreicht(t);
+  await halt.freigeben();
+  await anfrage.antwort;
+  assert.equal(await halt.halte(), 1);
+});
+
+test("Wird ein Haltepunkt nie erreicht, ist der Test am Ende rot", GRENZE, async () => {
+  const tabelle = await hermesTabelleMitXundY();
+  const amTestende = [];
+  await halteDatenbankAn({ after: (arbeit) => amTestende.push(arbeit) }, srv, { tabelle, bei: "UPDATE", wenn: "OLD.id = 'x'" });
+  await assert.rejects(amTestende[0](), { message: `Der bestellte Haltepunkt wurde nie erreicht: UPDATE auf ${tabelle} (OLD.id = 'x')` });
+});
+
+test("Gibt der Test nicht frei, geschieht es an seinem Ende", GRENZE, async (t) => {
+  const tabelle = await hermesTabelleMitXundY();
+  const amTestende = [];
+  const halt = await halteDatenbankAn({ after: (arbeit) => amTestende.push(arbeit) }, srv, { tabelle, bei: "lesen", wenn: "gelesen.id = 'x'" });
+  const anfrage = anfrageAnHermes([lesen(tabelle, "x")]);
+  await halt.erreicht(t);
+  assert.equal(anfrage.beantwortet, false);
+  await amTestende[0]();
+  assert.deepEqual(await anfrage.antwort, [[{ id: "x" }]]);
 });
 
 test("Auf echtem Postgres gelten dieselben Fälle", { ...GRENZE, skip: AUF_POSTGRES && "läuft hier schon auf Postgres" }, async (t) => {

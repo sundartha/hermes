@@ -1,11 +1,12 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleTakt } from "./utils/eingang.ts";
+import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 const RETENTION_SWEEP_NAME = "aufbewahrung";
+const FRISTEN_LAUF_NAME = "fristen";
 const RETENTION_SWEEP_INTERVAL_MS = RETENTION_SWEEP_INTERVAL_HOURS * MINUTES_PER_HOUR * MS_PER_MINUTE;
 
 export async function starteAufbewahrung(aufraeumen, zeitplan) {
@@ -64,6 +65,6 @@ export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergab
     limitJeMandant: fristen.fristenLimitJeMandant,
     leaseMs: fristen.fristenTaktMs,
     taktMs: fristen.fristenTaktMs,
-    uhr: { setzeTakt: stelleTakt, loescheTakt },
+    uhr: { setzeTakt: (aufgabe, ms) => stelleLauftakt(FRISTEN_LAUF_NAME, aufgabe, ms), loescheTakt },
   });
 }
