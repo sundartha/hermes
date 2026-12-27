@@ -158,9 +158,11 @@ test("Zwei Kunden in den USA und in Kanada bekommen im selben Lauf je eine eigen
     ["+12025550123", "+14165550123"],
     "jede Nummer wurde in ihrem Land gekauft",
   );
-  const [usBestellung, caBestellung] = prov.orderCalls.map((c) => c.customerReference);
-  assert.ok(usBestellung.includes(NUMMER_ID), `die Bestellung für die USA trägt ${NUMMER_ID}: ${usBestellung}`);
-  assert.ok(caBestellung.includes(caId), `die Bestellung für Kanada trägt ${caId}: ${caBestellung}`);
+  assert.deepEqual(
+    prov.orderCalls.map((c) => c.customerReference),
+    ["hermes-num_geo", "hermes-num_geo_ca"],
+    "jede Bestellung trägt die Kennung ihrer eigenen Nummer",
+  );
   assert.equal((await nummer(NUMMER_ID)).status, NUMBER_STATUS.ACTIVE, "die Nummer in den USA ist aktiv");
   assert.equal((await nummer(caId)).status, NUMBER_STATUS.ACTIVE, "die Nummer in Kanada ist aktiv");
   assert.equal(await drainWithGeo(queue, store, { provisioner: prov }), 0, "ein zweiter Lauf hat nichts zu tun");
