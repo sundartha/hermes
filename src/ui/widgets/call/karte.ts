@@ -28,8 +28,8 @@ export class Karte implements Ziel {
   private aktuell = "dialing";
   private gezeigt: string | null = null;
   private name = "";
-  private ergebnisOffen = false;
   private ergebnisFertig = false;
+  private ergebniszeileGefuellt = false;
 
   constructor(fenster: KartenFenster) {
     this.fenster = fenster;
@@ -64,13 +64,13 @@ export class Karte implements Ziel {
     return this.aktuell;
   }
 
-  ergebnisNachladbar(): boolean {
-    return this.ergebnisOffen || (this.aktuell === "completed" && !this.ergebnisFertig);
+  ergebnisSteht(): boolean {
+    return this.ergebnisFertig;
   }
 
   aktualisierungGestoppt(): void {
-    const ergebnisFehlt = this.aktuell === "completed" && (this.ergebnisOffen || !this.ergebnisFertig);
-    if (isTerminalStatus(this.aktuell) && !ergebnisFehlt) return;
+    if (this.ergebnisFertig) return;
+    this.ergebniszeileGefuellt = isTerminalStatus(this.aktuell);
     this.anzeige.feldVon(this.anzeige.slot("result_summary")).schreibe("No longer updating");
     this.anzeige.setRowVisible("summary", true);
   }
@@ -93,13 +93,14 @@ export class Karte implements Ziel {
   anrufErgebnis(daten: unknown): void {
     const objekt = alsObjekt(daten);
     if (!objekt) return;
+    const wartet = isAwaitPlaceholder(objekt);
+    if (wartet && this.ergebnisFertig) return;
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
-    const wartet = isAwaitPlaceholder(objekt);
-    this.ergebnisOffen = wartet;
-    this.ergebnisFertig = !wartet;
+    this.ergebnisFertig = !wartet && isTerminalStatus(this.aktuell);
     this.zeigeZusammenfassung(objekt, wartet);
-    if (wartet) this.abfrage.ladeErgebnisNach();
+    if (wartet) this.abfrage.planeNachfrage();
+    else this.abfrage.beendeNachfrage();
     applyNextSteps(this.anzeige, objekt);
   }
 
@@ -137,7 +138,13 @@ export class Karte implements Ziel {
     const zeile = this.anzeige.feldVon(this.anzeige.slot("result_summary"));
     if (wartet) zeile.schreibe("Result being evaluated");
     else if ("result_summary" in daten) zeile.schreibe(null, resultLine(daten, this.texte()));
-    this.anzeige.setRowVisible("summary", this.aktuell === "completed");
+    this.ergebniszeileGefuellt = wartet || Boolean(feld(daten, "result_summary"));
+    this.zeigeErgebniszeile();
+  }
+
+  private zeigeErgebniszeile(): void {
+    const sichtbar = this.aktuell === "completed" || (isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt);
+    this.anzeige.setRowVisible("summary", sichtbar);
   }
 
   private zeigeStatus(status: string): void {
@@ -150,11 +157,12 @@ export class Karte implements Ziel {
     }
     this.anzeige.setRowVisible("lines", !endzustand);
     this.anzeige.setRowVisible("failure", status === "failed" || status === "cancelled");
-    this.anzeige.setRowVisible("summary", status === "completed");
+    this.zeigeErgebniszeile();
     this.anzeige.setCancelDisabled(endzustand);
-    if (endzustand) this.abfrage.stoppe();
-    else this.abfrage.passeTaktAn();
-    if (status === "completed" || status === "failed") this.abfrage.holeErgebnisEinmal();
+    if (endzustand) {
+      this.abfrage.stoppe();
+      this.abfrage.holeErgebnisEinmal();
+    } else this.abfrage.passeTaktAn();
   }
 
   private sobaldBereit(start: () => void): void {
