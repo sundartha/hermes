@@ -20,17 +20,16 @@ export function zeigeFenster({ "hermes-fenster": element, topfleiste }, { zeigt,
   blende(topfleiste, raeumt ? zu : 1);
 }
 
-export function senkungBei({ senkt }, stand) {
-  if (!senkt) return 0;
-  const [von, bis, weite] = senkt;
-  return weite * glatt(strecke(stand, von, bis));
-}
+const schlussBei = ({ senkt: [von, bis] }, stand) => glatt(strecke(stand, von, bis));
+
+export const senkungBei = (zettel, stand) => (zettel.senkt ? zettel.senkt.at(-1) * schlussBei(zettel, stand) : 0);
 
 export function zeigeZettel({ gastmahl, sonne }, zettel, stand) {
   const { hoch, kipp, blendet, zeigt } = zettel;
   const offen = offenBei(zeigt, stand);
   const zu = 1 - offen;
   setzeSichtbar(gastmahl, offen);
+  if (zettel.senkt) gastmahl.style.setProperty("--schluss", schlussBei(zettel, stand).toFixed(DECKKRAFT_STELLEN));
   gastmahl.style.setProperty("transform", `translateY(${(senkungBei(zettel, stand) - zu * hoch).toFixed(ZIFFERN)}em) rotate(${(daten.zettel.dreh + zu * kipp).toFixed(ZIFFERN)}deg)`);
   blende(gastmahl, blendet ? offen : 1);
   blende(sonne, blendet ? zu : 1);
