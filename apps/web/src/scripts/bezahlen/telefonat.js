@@ -1,5 +1,5 @@
 import { applyStaticTranslations } from "../../lib/i18n.js";
-import { amRechner, lege, schau, starteBewegungNeu } from "./ausstellung.js";
+import { lege, schau, starteBewegungNeu } from "./ausstellung.js";
 import { folgeBenutzung } from "./benutzung.js";
 
 const TAKT_MS = 3400;
@@ -19,6 +19,7 @@ const SAETZE_AM_ZIEL = {
   kaufen: ["andereAdresse"],
 };
 
+const amRechner = matchMedia("(min-width: 1001px)");
 const anruf = schau.querySelector(".anruf");
 const satz = anruf.querySelector("p");
 const gesagt = new Set();
