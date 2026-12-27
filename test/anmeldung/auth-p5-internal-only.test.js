@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { SESSION_COOKIE_NAME, webAuth, adminOnly, signValue } from "../../src/kundenkonto/web-auth.js";
@@ -45,23 +45,45 @@ async function mountProbe(middlewares, requestFelder = {}) {
 }
 
 const ROUTEN = [
-  { methode: "POST", pfad: "/api/calls", body: { to: "+4915112345678", objective: "Test" } },
+  {
+    methode: "POST",
+    pfad: "/api/calls",
+    body: { to: "+4915112345678", objective: "Test", opening_sentence: "Es geht um Folgendes: Test." },
+  },
   { methode: "POST", pfad: "/api/calls/call_p5/cancel" },
   { methode: "GET", pfad: "/api/calls/call_p5/consult" },
   { methode: "POST", pfad: "/api/calls/call_p5/consult/answer", body: { event_id: "evt_1", answers: ["x"] } },
   { methode: "GET", pfad: "/api/state" },
   { methode: "GET", pfad: "/api/calls/call_p5" },
   { methode: "GET", pfad: "/api/tenant-data/export" },
+  { methode: "POST", pfad: "/api/inbox/poll", body: {} },
 ];
 
-test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab (403), auditieren genau einmal und loesen keinen Seiteneffekt aus", { timeout: ZEITGRENZE_MS }, async (testContext) => {
-  const srv = await starteHermesAufPglite({
-    env: { MULTI_TENANT: "true" },
-    seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
-  });
-  try {
+const MANDANTEN_EINSTELLUNGEN = ["true", "false"];
+const starts = new Map();
+const hermesMit = (multiTenant) => starts.get(multiTenant);
+
+before(async () => {
+  for (const multiTenant of MANDANTEN_EINSTELLUNGEN) {
+    starts.set(
+      multiTenant,
+      starteHermesAufPglite({
+        env: { MULTI_TENANT: multiTenant },
+        seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
+      }),
+    );
+  }
+  await Promise.all(starts.values());
+});
+
+after(() => Promise.all([...starts.values()].map((start) => start.then((srv) => srv.stop(), () => undefined))));
+
+for (const multiTenant of MANDANTEN_EINSTELLUNGEN) {
+  test(`AUTH-P5-1: mit MULTI_TENANT=${multiTenant} weisen die internen Routen den externen Aufrufer ab (403), auditieren genau einmal und loesen keinen Seiteneffekt aus`, { timeout: ZEITGRENZE_MS }, async (testContext) => {
+    const srv = await hermesMit(multiTenant);
     for (const { methode, pfad, body } of ROUTEN) {
       await testContext.test(`${methode} ${pfad}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+        const logBeginn = srv.stdout.length;
         const res = await abrufMitFrist(`${srv.localUrl}${pfad}`, {
           method: methode,
           headers: {
@@ -73,70 +95,57 @@ test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab 
 
         assert.equal(res.status, HTTP_FORBIDDEN);
         assertGateAbsent(res);
-        const json = await res.json();
-        assert.ok(json.error, "403-Body traegt eine Fehlermeldung");
+        assert.deepEqual(await res.json(), { error: "forbidden" }, "die Absage traegt nur ihre Kennung, keine Daten");
 
         const auditRegex = `\\[audit\\] auth_failed ip=\\S+ path=${escapeForRegex(pfad)} grund=not_local`;
-        await srv.warteBis(t, () => new RegExp(auditRegex).test(srv.stdout));
-        assert.equal(countMatches(srv.stdout, auditRegex), 1, `Audit-Zeile fuer ${pfad} fehlt oder kommt mehrfach vor`);
+        const neuesLog = () => srv.stdout.slice(logBeginn);
+        await srv.warteBis(t, () => new RegExp(auditRegex).test(neuesLog()));
+        assert.equal(countMatches(neuesLog(), auditRegex), 1, `Audit-Zeile fuer ${pfad} fehlt oder kommt mehrfach vor`);
 
         const store = await srv.leseSpeicher();
         assert.equal(store.calls.length, 1, "kein neuer Call entstand");
         assert.equal(store.calls[0].status, "active", "der geseedete Call wurde nicht abgebrochen");
       });
     }
-  } finally {
-    await srv.stop();
-  }
-});
+  });
+}
 
 test("AUTH-P5-2: der In-Process-MCP-Pfad ueber Loopback (ohne XFF) bleibt unveraendert offen", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { MULTI_TENANT: "true" },
-    seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
-  });
-  try {
-    const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
-    assert.equal(stateRes.status, HTTP_OK);
-    const state = await stateRes.json();
-    assert.equal(state.agent.owner, "Jonas Beispiel");
-    assert.equal(state.calls.length, 1);
+  const srv = await hermesMit("true");
+  const logBeginn = srv.stdout.length;
+  const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
+  assert.equal(stateRes.status, HTTP_OK);
+  const state = await stateRes.json();
+  assert.equal(state.agent.owner, "Jonas Beispiel");
+  assert.equal(state.calls.length, 1);
 
-    const callRes = await abrufMitFrist(`${srv.localUrl}/api/calls/call_p5`);
-    assert.equal(callRes.status, HTTP_OK);
+  const callRes = await abrufMitFrist(`${srv.localUrl}/api/calls/call_p5`);
+  assert.equal(callRes.status, HTTP_OK);
 
-    const exportRes = await abrufMitFrist(`${srv.localUrl}/api/tenant-data/export`);
-    assert.equal(exportRes.status, HTTP_OK);
-    const exported = await exportRes.json();
-    assert.equal(exported.tenantId, BOOTSTRAP_TENANT_ID);
+  const exportRes = await abrufMitFrist(`${srv.localUrl}/api/tenant-data/export`);
+  assert.equal(exportRes.status, HTTP_OK);
+  const exported = await exportRes.json();
+  assert.equal(exported.tenantId, BOOTSTRAP_TENANT_ID);
 
-    const mcpRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls", { language: "en" }));
-    const result = await readToolResult(mcpRes);
-    assert.notEqual(result?.isError, true, `MCP-Tool lieferte einen Fehler: ${JSON.stringify(result)}`);
+  const mcpRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls", { language: "en" }));
+  const result = await readToolResult(mcpRes);
+  assert.notEqual(result?.isError, true, `MCP-Tool lieferte einen Fehler: ${JSON.stringify(result)}`);
 
-    assert.ok(!srv.stdout.includes("grund=not_local"), "Loopback ohne XFF darf internalOnly nie ausloesen");
-  } finally {
-    await srv.stop();
-  }
+  assert.ok(!srv.stdout.slice(logBeginn).includes("grund=not_local"), "Loopback ohne XFF darf internalOnly nie ausloesen");
 });
 
 test("AUTH-P5-3 (W9): der Audit-Eintrag von internalOnly traegt NIE den Query-String", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
-    env: { MULTI_TENANT: "true" },
-    seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
+  const srv = await hermesMit("true");
+  const logBeginn = srv.stdout.length;
+  const neuesLog = () => srv.stdout.slice(logBeginn);
+  const res = await abrufMitFrist(`${srv.localUrl}/api/state?session_id=XYZ&code=ABC`, {
+    headers: { "X-Forwarded-For": "203.0.113.9" },
   });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/state?session_id=XYZ&code=ABC`, {
-      headers: { "X-Forwarded-For": "203.0.113.9" },
-    });
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(srv.stdout));
-    assert.ok(!srv.stdout.includes("XYZ"), "OAuth-code darf nie im Log landen");
-    assert.ok(!srv.stdout.includes("ABC"), "Stripe-session_id darf nie im Log landen");
-    assert.ok(!srv.stdout.includes("session_id"), "auch der Query-Feldname selbst darf nicht im Log stehen");
-  } finally {
-    await srv.stop();
-  }
+  assert.equal(res.status, HTTP_FORBIDDEN);
+  await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(neuesLog()));
+  assert.ok(!neuesLog().includes("XYZ"), "Stripe-session_id darf nie im Log landen");
+  assert.ok(!neuesLog().includes("ABC"), "OAuth-code darf nie im Log landen");
+  assert.ok(!neuesLog().includes("session_id"), "auch der Query-Feldname selbst darf nicht im Log stehen");
 });
 
 test("AUTH-P5-4 (W9): webAuth ohne Sitzungs-Cookie -> 401 grund=no_session, kein Query im Log", async () => {

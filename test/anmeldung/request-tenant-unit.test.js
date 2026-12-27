@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeRequestTenant, TENANT_REJECT } from "../../src/kundenkonto/eingang.ts";
-import { anmeldungsSpeicher, mitAufloesung } from "../helpers/mandant-aufloesen.js";
+import { anmeldungsSpeicher, durchlaufen, mitAufloesung } from "../helpers/mandant-aufloesen.js";
 
-const makeStore = (map = {}) => anmeldungsSpeicher(map);
+const makeStore = (map = {}, optionen) => anmeldungsSpeicher(map, optionen);
 
 function reqWith({ remoteAddress = "203.0.113.7", headers = {}, auth, tenant } = {}) {
   const req = { socket: { remoteAddress }, headers };
@@ -269,6 +269,31 @@ test("P3 fail-closed: VORHANDENE-aber-unbekannte Identitaet -> NIE realer Tenant
     assert.notEqual(out, "REAL", "darf NIE auf einen realen Tenant fallen");
   }
 });
+
+const ANFRAGEN_MIT_ANMELDUNG = [
+  { weg: "sub im Token", anfrage: { auth: { sub: "user-1" } } },
+  { weg: "x-internal-identity", anfrage: { remoteAddress: "127.0.0.1", headers: { "x-internal-identity": "user-1" } } },
+];
+
+for (const { weg, anfrage } of ANFRAGEN_MIT_ANMELDUNG) {
+  test(`Mandant nicht lesbar (${weg}): 503, die Anfrage geht nicht weiter und bekommt nie einen Kunden`, async () => {
+    const store = makeStore({ "user-1": "tenant-a" }, { lesefehler: new Error("Datenbank weg") });
+    const { mandantAufloesen, requestTenant } = makeRequestTenant(store);
+    const req = reqWith(anfrage);
+    const { weiter, res } = await durchlaufen(mandantAufloesen, req);
+    assert.equal(weiter, false, "die Anfrage erreicht keine Route");
+    assert.equal(res.statusCode, 503);
+    assert.deepEqual(res.body, { error: "tenant_lookup_failed" });
+    assert.equal(requestTenant(req), TENANT_REJECT, "nie ein Kunde, nie der Betreiber");
+  });
+
+  test(`Mandant ohne vorherige Aufloesung erfragt (${weg}): abgelehnt, nie der Betreiber`, () => {
+    const store = makeStore({ "user-1": "tenant-a" });
+    const { requestTenant } = makeRequestTenant(store);
+    assert.equal(requestTenant(reqWith(anfrage)), TENANT_REJECT);
+    assert.deepEqual(store.calls, [], "requestTenant selbst liest nichts");
+  });
+}
 
 test("Vertrags-Invariante: TENANT_REJECT ist nie gleich BOOTSTRAP_TENANT_ID", () => {
   assert.notEqual(TENANT_REJECT, BOOTSTRAP_TENANT_ID);
