@@ -3,7 +3,7 @@ import express from "express";
 
 import { makeStripeWebhookRoute } from "../../src/billing/eingang.ts";
 import { installGlobalMiddleware } from "../../src/app.js";
-import { createRateLimiter } from "../../src/middleware.ts";
+import { createRateLimiter } from "../../src/utils/middleware.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { ABGLEICH_KONFIG, stripeAbo } from "./abo-abgleich-mit-liste.js";

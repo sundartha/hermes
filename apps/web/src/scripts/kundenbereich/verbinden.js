@@ -11,13 +11,13 @@ const DIRECT_HASH = "#verbinden";
 const byId = (id) => document.getElementById(id);
 const opener = byId("kb-verbinden");
 const sheet = byId("kb-vb");
-const body = byId("kb-vb-weg");
+const body = byId("kb-vb-rumpf");
 const address = byId("kb-vb-adresse");
 const pasteNote = byId("kb-vb-einsetzen");
 const link = byId("kb-vb-link");
 const options = [...sheet.querySelectorAll(".kb-vb-wahl")];
 
-const drawer = wireSheet({ sheet, handle: byId("kb-vb-kopf"), closeButton: byId("kb-vb-zu") });
+const drawer = wireSheet("kb-vb");
 const promptCopy = copyButton({
   button: byId("kb-vb-auftrag-kopieren"),
   hint: byId("kb-vb-auftrag-hinweis"),

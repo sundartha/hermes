@@ -23,8 +23,6 @@ export async function mitZweiSchreibern(t, lauf) {
   });
 }
 
-const holeVon = (instanz, pfad) => abrufMitFrist(`${instanz.localUrl}${pfad}`);
-
 export async function beendeAufAnderer(instanz, callId) {
   const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls/${callId}/cancel`, {
     method: "POST",
@@ -33,9 +31,4 @@ export async function beendeAufAnderer(instanz, callId) {
   });
   assert.equal(antwort.status, HTTP_OK);
   assert.equal((await antwort.json()).status, ENDSTAND);
-}
-
-export async function anrufVon(instanz, callId) {
-  const antwort = await holeVon(instanz, `/api/calls/${callId}`);
-  return { status: antwort.status, anruf: await antwort.json() };
 }

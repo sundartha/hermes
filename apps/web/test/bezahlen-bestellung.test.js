@@ -255,7 +255,7 @@ describe("/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, 
     await visit({ search: "?tarif=starter" }, async ({ tab }) => {
       await shownOrder(tab);
       assert.ok(tab.requests.includes(STRIPE_JS), `Stripe.js kommt nicht von ${STRIPE_JS}`);
-      assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus src/middleware.ts");
+      assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus src/utils/middleware.ts");
       assert.deepEqual(tab.foreign, [], "Die Seite fragt außer Stripe einen fremden Ursprung an");
     });
   });

@@ -41,16 +41,7 @@
     {
       "baustein": "basis",
       "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, gemerkte Geheimnisse fürs Log. Andere Bausteine importieren nur aus dem Eingang `src/utils/eingang.ts`; die Dateien unten sagen, wo etwas definiert ist. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
-      "quellen": [
-        "src/utils/",
-        "src/util.ts",
-        "src/chain-mutex.ts",
-        "src/single-flight.ts",
-        "src/middleware.ts",
-        "src/config-fingerprint.js",
-        "src/brand-icon-data.js",
-        "src/render-api.ts"
-      ],
+      "quellen": ["src/utils/"],
       "eingaenge": ["src/utils/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
@@ -303,7 +294,7 @@
     "^src/kundenkonto/routen/[^_/][^/]*\\.[jt]s$",
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
-    "^src/middleware\\.[jt]s$",
+    "^src/utils/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
     "^src/mcp/eingang\\.ts$",
     "^src/mcp/mcp-tools\\.[jt]s$",
@@ -330,8 +321,6 @@
     "src/billing/llm-usage.js",
     "src/billing/meter.js",
     "src/boot.js",
-    "src/brand-icon-data.js",
-    "src/config-fingerprint.js",
     "src/db/migrate.js",
     "src/elevenlabs/claude.js",
     "src/elevenlabs/llm/client.js",
@@ -413,6 +402,8 @@
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
+    "src/utils/brand-icon-data.js",
+    "src/utils/config-fingerprint.js",
     "src/utils/healthz-route.js",
     "src/wiring/web-login.js",
     "src/zeitsteuerung.js"
