@@ -32,6 +32,7 @@ type Direktive =
   | GatherDirektive
   | { kind: typeof DIRECTIVE.REDIRECT; url: string }
   | { kind: typeof DIRECTIVE.HANGUP }
+  | { kind: typeof DIRECTIVE.REJECT }
   | DialSipDirektive
   | { kind: "unbekannt" };
 
@@ -159,6 +160,8 @@ function renderDirective(directive: Direktive, opts: RenderOptionen) {
       return `<Redirect method="POST">${escapeXml(directive.url)}</Redirect>`;
     case DIRECTIVE.HANGUP:
       return "<Hangup/>";
+    case DIRECTIVE.REJECT:
+      return '<Reject reason="busy"/>';
     case DIRECTIVE.DIAL_SIP:
       return renderDialSip(directive);
     default:
