@@ -12,7 +12,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
 const OTHER_SCREENS = [{ width: 1920, height: 1080 }, { width: 1440, height: 1100 }];
-const LOW_LAPTOP = Object.freeze({ width: 1366, height: 600 });
+const VERY_LOW_WINDOW = Object.freeze({ width: 1366, height: 500 });
 const NARROW_WINDOW = Object.freeze({ width: 500, height: 900 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 900 });
 const WHEEL_TURN_PX = 100;
@@ -201,7 +201,7 @@ function keyTests(onComputer) {
 
 function freeTests(onComputer) {
   test("Ist ein Abschnitt höher als das Fenster, scrollt man in ihm frei und erreicht sein unteres Ende", () =>
-    onComputer(LOW_LAPTOP, async (tab) => {
+    onComputer(VERY_LOW_WINDOW, async (tab) => {
       await scrollToSection(tab, "preise");
       const start = await ask(tab, "whatIsInWindow()");
       const near = await turnAndLook(tab, FREE_TURN_PX);
