@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, TOUCH_DEVICE_EVEN_WHILE_LEAVING, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { inPage, sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
@@ -164,7 +164,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
     const html = readFileSync(join(site.distDir, HOME, "index.html"), "utf8");
     const respond = ({ path, query }) => (path === HOME && query.has(IN_TWO_PARTS) ? { status: HTTP_OK, type: "text/html; charset=utf-8", parts: startScreenFirst(html) } : null);
     server = await serveSite(site.distDir, { respond });
-    browser = await startBrowser(CHROME, server.origin);
+    browser = await startBrowser(CHROME, server.origin, TOUCH_DEVICE_EVEN_WHILE_LEAVING);
   });
 
   after(async () => {
