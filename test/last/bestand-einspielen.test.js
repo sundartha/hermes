@@ -106,7 +106,7 @@ for (const [lage, datenbank] of [
 }
 
 for (const [lage, abbilder, erwartet] of [
-  ["Es gibt kein Abbild der Stufe", () => [abbildVon(staging, "S2")], /kein Abbild.*S1/],
+  ["Es gibt kein Abbild der Stufe", () => [abbildVon(staging, "S2")], /(?=.*kein Abbild)(?=.*„Bestand“)(?=.*S1)/],
   ["Das Abbild nennt die Größe seiner Datenbank nicht", () => [abbildVon(staging, "S1", { ohne: ["datenbankBytes"] })], /(?=.*„Bestand“)(?=.*S1)/],
   ["Der Bestand passt neben der normalen Datenbank nicht mehr in den Speicher", () => [abbildVon(staging, "S1", { datenbankBytes: KNAPP_UNTER_DER_GRENZE })], /Speicher|Grenze|groß|Größe/],
 ]) {
@@ -114,6 +114,7 @@ for (const [lage, abbilder, erwartet] of [
     await stelleAlteLastdatenbankHin(staging);
     const { grund } = await pruefeAbbruch(staging, { abbilder: abbilder() });
     assert.match(grund, erwartet);
+    assert.doesNotMatch(grund, /\bort\b/i, "der Ablauf „Bestand“ kennt keine Wahl des Ortes");
     assert.equal(await alteLastdatenbankSteht(staging), true);
   });
 }

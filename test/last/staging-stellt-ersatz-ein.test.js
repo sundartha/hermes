@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fuehreBestandAus } from "../../scripts/last/bestand.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { baueErsatz, ersatzWerteDerArt, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
-import { ARTEN as ALLE_ARTEN, baueStaging, echterErsatzNachLetztemLauf, K6_GESTARTET, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
-import { UMGEBUNG } from "./staging-zugaenge.js";
+import { ARTEN as ALLE_ARTEN, echterErsatzNachLetztemLauf, K6_GESTARTET, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 
 const HTTP_UNGUELTIG = 400;
 const HTTP_SERVERFEHLER = 500;
@@ -33,23 +31,6 @@ for (const art of ARTEN) {
     assert.deepEqual(beimStart, ersatzWerteDerArt(art), "diese Werte gelten am Ersatz-Server, wenn k6 startet");
   });
 }
-
-test("Bestand Teil: stellt den echten Ersatz-Server selbst auf kurze Gespraeche ohne Wartezeiten, egal was vom letzten Lauf uebrig ist", async (t) => {
-  const ersatz = await echterErsatzNachLetztemLauf(t, { wartezeiten: "echt" });
-  let beimStart;
-  const lauf = fuehreBestandAus("teil", {
-    umgebung: { ...UMGEBUNG, BESTAND: "S1", TEIL: "0", KUNDEN_VORHER: "0", NUMMER_AB: "0", STAGING_DATENBANK_URL: "postgres://datenbank.example.invalid/hermes" },
-    abfrage: baueStaging({ ersatz: ersatz.abfrage }),
-    oeffneDatenbank: async () => ({ groesse: async () => 0, schliessen: async () => {} }),
-    haengeAn: () => {},
-    ausgabe: () => {},
-    fuehreAus: async () => {
-      beimStart = await ersatz.werte();
-    },
-  });
-  await lauf.catch((fehler) => assert.fail(`der Teil erreicht k6, brach aber ab: ${fehler.message}`));
-  assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 2000, wartezeiten: "aus" }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
-});
 
 const NICHT_BESTAETIGT = [
   ["eine andere Fehlerquote", "fehlerquote", 2],

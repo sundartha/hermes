@@ -16,7 +16,6 @@ import { stelleErsatzEin } from "./staging.mjs";
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const AUFBEWAHRUNG_TAGE = 90;
 const ZWISCHENSTAND_TAGE = 3;
-const NUR_AUSGEHEND = Object.freeze({ eingehendProzent: 0 });
 const NACHARBEIT_FRIST = "nacharbeit-frist-s";
 const NACHARBEIT_FRIST_S = 720;
 const NACHARBEIT_TAKT_MS = 5000;
@@ -34,7 +33,7 @@ const OFFENE_ARBEIT_SQL = `SELECT
 
 async function legeKundenAn({ hermes, ersatz, ersatzZugang, teile }, { stufe, abschnitt, k6Befehl, signal }) {
   const { teil, kundenAb, kunden } = abschnitt;
-  const bestand = { stufe, teil, kundenAb, kunden, anrufe: STUFEN[stufe].anrufe, ...NUR_AUSGEHEND };
+  const bestand = { stufe, teil, kundenAb, kunden, anrufe: STUFEN[stufe].anrufe };
   await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_BESTAND });
   try {
     const { ablaufFehler = 0, verpassteStarts = 0 } = await laufeMitDateien(k6Befehl, { bestand, ziele: [hermes], ersatz, ersatzZugang }, { signal });

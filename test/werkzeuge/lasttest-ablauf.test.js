@@ -12,7 +12,6 @@ const PROGRAMM = "scripts/last/vergleich.mjs";
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
 const NUTZT_TOKEN = /\bgithub\.token\b/;
 const NACHT_ENDET_UTC = 5;
-const BELEGEN_STAGING = ["staging.yml", "bestand.yml"];
 
 const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`);
 const ladeAblauf = () => workflow("lasttest.yml");
@@ -154,17 +153,17 @@ const VERGLEICHE = [
 
 for (const [start, lage, weiterer] of VERGLEICHE) {
   test(`Lasttest: der Vergleich ${start} startet sofort, auch während ein anderer Ablauf oder eine Reihe Staging belegt oder ein zweiter Vergleich läuft`, () => {
-    const belegt = [...BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), lage)), ...gruppen(ladeAblauf(), reihenlage.VON_HAND("voll")), ...gruppen(ladeAblauf(), weiterer)];
+    const belegt = [...gruppen(workflow("staging.yml"), lage), ...gruppen(ladeAblauf(), reihenlage.VON_HAND("voll")), ...gruppen(ladeAblauf(), weiterer)];
     assert.ok(belegt.includes("staging-belegt"), "die Abläufe für Staging belegen eine Gruppe");
     const eigene = gruppen(ladeAblauf(), lage);
     assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
   });
 }
 
-test("Lasttest: nachts belegt die Reihe Staging wie Deploy und Bestand, der Vergleich startet trotzdem ohne zu warten", async () => {
+test("Lasttest: nachts belegt die Reihe Staging wie der Deploy, der Vergleich startet trotzdem ohne zu warten", async () => {
   const ablauf = ladeAblauf();
   const reihe = await reihenlage.reiheNachts();
-  const belegt = BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), reihe.lage));
+  const belegt = gruppen(workflow("staging.yml"), reihe.lage);
   const [eigene] = gruppen(ablauf, reihe.lage);
   assert.equal(eigene, "staging-belegt", "sonst laufen Deploy und Last nachts zugleich auf Staging");
   assert.ok(belegt.includes(eigene), belegt.join(", "));

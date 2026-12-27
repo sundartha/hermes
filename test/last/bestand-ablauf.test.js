@@ -3,7 +3,6 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ANTEILE } from "../../scripts/last/arten.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { jsonAntwort, KASSE_BEZAHLEN, KASSE_OEFFNEN, kassenWege } from "./kasse-attrappe.mjs";
 
@@ -13,9 +12,7 @@ const START_MS = 1_800_000_000_000;
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
 const SEKUNDEN_JE_STUNDE = 3600;
-const PROZENT = 100;
 const ANRUFLISTE_TAKT_S = 4;
-const EINGEHEND_GESPRAECH_MS = 12_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ERLAUBT = 401;
@@ -72,9 +69,8 @@ const ABLAUF_S1 = await ladeAblauf("S1", 0, () => import("../../scripts/last/abl
 const ABLAUF_S2_ZWEITER = await ladeAblauf("S2", ZWEITER_TEIL, () => import("../../scripts/last/ablaeufe.js?bestand=S2-zweiter"));
 const LETZTER_TEIL_S3 = typeof stufenModul.teileVon === "function" ? teileVon("S3").length - 1 : 0;
 const ABLAUF_S3_LETZTER = await ladeAblauf("S3", LETZTER_TEIL_S3, () => import("../../scripts/last/ablaeufe.js?bestand=S3-letzter"));
-const ERSTER_TEIL_NACH_S1 = Object.freeze({ teil: 0, kundenAb: SOLL.S1.kunden, kunden: 40 });
-const ABLAUF_S2_NACH_S1 = await ladeEintrag("S2", ERSTER_TEIL_NACH_S1, () => import("../../scripts/last/ablaeufe.js?bestand=S2-nach-S1"));
-const ABLAUF_S1_NUR_AUSGEHEND = await ladeEintrag("S1", { teil: 0, kundenAb: 0, kunden: SOLL.S1.kunden, eingehendProzent: 0 }, () => import("../../scripts/last/ablaeufe.js?bestand=S1-nur-ausgehend"));
+const KLEINER_TEIL = Object.freeze({ teil: 0, kundenAb: 0, kunden: 40 });
+const ABLAUF_KLEINER_TEIL = await ladeEintrag("S2", KLEINER_TEIL, () => import("../../scripts/last/ablaeufe.js?bestand=S2-kleiner-teil"));
 const kundenwegModul = await import("../../scripts/last/kundenweg.js");
 
 function bestandEmail(nummer) {
@@ -100,18 +96,18 @@ const rpc = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { struc
 const istAngemeldet = (kopf) => String(kopf.cookie ?? "").includes(`${SITZUNGS_COOKIE}=${SITZUNG}`);
 const mitSitzung = (kopf, arbeit) => (istAngemeldet(kopf) ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
 
-function anrufListe(welt, stand, jetztMs) {
+function anrufListe(stand) {
   const eingehend = stand.eingehend.map((anruf, stelle) => ({
     id: `call_eingehend_${stelle}`,
     direction: "inbound",
     counterparty: anruf.von,
-    status: jetztMs - anruf.abMs >= welt.eingehendFertigNachMs(stelle) ? "completed" : "in_progress",
+    status: "completed",
   }));
   const ausgehend = stand.ausgehend.map((ziel, stelle) => ({ id: `call_ausgehend_${stelle}`, direction: "outbound", counterparty: ziel, status: "completed" }));
   return [...eingehend, ...ausgehend];
 }
 
-function mcpWerkzeuge(welt, stand, jetzt) {
+function mcpWerkzeuge(stand) {
   return {
     place_call: (argumente) => {
       stand.ausgehend.push(argumente.to);
@@ -119,7 +115,7 @@ function mcpWerkzeuge(welt, stand, jetzt) {
     },
     get_call_status: (argumente) => rpc({ call_id: argumente.call_id, status: "completed" }),
     get_call_result: (argumente) => rpc({ call_id: argumente.call_id, result_summary: "erledigt", result_pending: false, objective_achieved: true }),
-    list_calls: () => rpc({ calls: anrufListe(welt, stand, jetzt()) }),
+    list_calls: () => rpc({ calls: anrufListe(stand) }),
   };
 }
 
@@ -132,11 +128,11 @@ function mcpWeg(werkzeuge) {
   };
 }
 
-function eingehendWeg(stand, jetzt) {
+function eingehendWeg(stand) {
   return ({ kopf, koerper }) => {
     if (kopf.authorization !== `Bearer ${ERSATZ_ZUGANG_TESTWERT}`) return antwortK6(HTTP_NICHT_ERLAUBT);
-    const { from, to } = JSON.parse(koerper);
-    stand.eingehend.push({ von: from, an: to, abMs: jetzt() });
+    const { from } = JSON.parse(koerper);
+    stand.eingehend.push({ von: from });
     return json({ data: { call_sid: `sid-eingehend-${stand.eingehend.length}` } });
   };
 }
@@ -162,12 +158,10 @@ function anmeldeWege() {
 }
 
 function baueWelt(t, welt, stand) {
-  const uhr = { vergangenMs: 0 };
-  const jetzt = () => START_MS + uhr.vergangenMs;
   const wege = {
     ...anmeldeWege(),
-    [`POST ${STAGING}/mcp`]: mcpWeg(mcpWerkzeuge(welt, stand, jetzt)),
-    [`POST ${ERSATZ}/ersatz/eingehend`]: eingehendWeg(stand, jetzt),
+    [`POST ${STAGING}/mcp`]: mcpWeg(mcpWerkzeuge(stand)),
+    [`POST ${ERSATZ}/ersatz/eingehend`]: eingehendWeg(stand),
     ...welt.andereWege,
   };
   k6.antwort = (...argumente) => {
@@ -179,16 +173,13 @@ function baueWelt(t, welt, stand) {
     return weg ? weg(anfrage) : antwortK6(HTTP_UNBEKANNT);
   };
   k6.schlafe = (sekunden) => {
-    uhr.vergangenMs += sekunden * MS_JE_SEKUNDE;
     t.mock.timers.tick(sekunden * MS_JE_SEKUNDE);
   };
 }
 
 const szenarienVon = (ablauf) => ablauf.modul.options.scenarios;
 
-const STANDARD_WELT = Object.freeze({ eingehendFertigNachMs: () => EINGEHEND_GESPRAECH_MS });
-
-function laufeBestandskunde(t, { ablauf, iteration, welt = STANDARD_WELT }) {
+function laufeBestandskunde(t, { ablauf, iteration, welt = {} }) {
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["Date"], now: START_MS });
   const zeilen = [];
@@ -212,7 +203,6 @@ function laufeBestandskunde(t, { ablauf, iteration, welt = STANDARD_WELT }) {
 
 const loginHinweise = (stand) => stand.anfragen.map(({ url }) => url.searchParams.get("login_hint")).filter((wert) => wert !== null);
 const zielnummern = (stand) => [...stand.ausgehend, ...stand.eingehend.map((anruf) => anruf.von)];
-const eingehendSoll = (anrufe) => (anrufe * ANTEILE.eingehendProzent) / PROZENT;
 
 for (const [stufe, soll] of Object.entries(SOLL)) {
   test(`Bestand H1: Stufe ${stufe} hat ${soll.kunden} Kunden mit je ${soll.anrufe} Anrufen`, () => {
@@ -290,44 +280,29 @@ test("Bestand H1: ein Bestandskunde meldet sich mit k6-bestand-<kundenAb + Itera
 
 test("Bestand: hat ein Kunde sein Abo schon, weil der Teil neu gestartet wurde, zahlt er nicht noch einmal und ruft ohne Fehlerzeile weiter an", (t) => {
   const aboVorhanden = { [`POST ${STAGING}${KASSE_OEFFNEN}`]: () => jsonAntwort({ error: "subscription_exists", zustand: "aktiv" }, HTTP_KONFLIKT) };
-  const { stand, zeilen, zaehler } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_ZWEITER, iteration: 0, welt: { ...STANDARD_WELT, andereWege: aboVorhanden } });
+  const { stand, zeilen, zaehler } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_ZWEITER, iteration: 0, welt: { andereWege: aboVorhanden } });
   assert.deepEqual(zeilen, []);
   assert.ok(!stand.anfragen.some(({ url }) => url.pathname === KASSE_BEZAHLEN), "kein zweiter Kauf");
   assert.equal(zielnummern(stand).length, SOLL.S2.anrufe, "der Kunde macht alle seine Anrufe");
   assert.equal(zaehler("ablauf_fehler"), 0);
 });
 
-test("Bestand Stufen: setzt S2 auf den 1000 Kunden von S1 auf, meldet sich als erster k6-bestand-1000 an und kein vorhandener Kunde noch einmal", (t) => {
-  for (let iteration = 0; iteration < ERSTER_TEIL_NACH_S1.kunden; iteration += 1) {
-    const { stand } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_NACH_S1, iteration });
-    assert.deepEqual([...new Set(loginHinweise(stand))], [`k6-bestand-${SOLL.S1.kunden + iteration}@last.invalid`]);
-  }
-});
-
 test("Bestand Stufen: k6 legt genau so viele Kunden an, wie der Teil nennt, und nicht mehr gleichzeitig, als es Kunden sind", () => {
-  const [szenario] = Object.values(szenarienVon(ABLAUF_S2_NACH_S1));
-  assert.equal(szenario.iterations, ERSTER_TEIL_NACH_S1.kunden);
-  assert.equal(szenario.vus, ERSTER_TEIL_NACH_S1.kunden);
+  const [szenario] = Object.values(szenarienVon(ABLAUF_KLEINER_TEIL));
+  assert.equal(szenario.iterations, KLEINER_TEIL.kunden);
+  assert.equal(szenario.vus, KLEINER_TEIL.kunden);
 });
 
 for (const ablauf of [ABLAUF_S1, ABLAUF_S3_LETZTER]) {
   const { stufe, anrufe } = ablauf;
-  test(`Bestand H1: ein Kunde von ${stufe} macht genau ${anrufe} Anrufversuche, davon ${eingehendSoll(anrufe)} eingehend nach der Regel aus C`, (t) => {
+  test(`Bestand: ein Kunde von ${stufe} ruft genau ${anrufe}-mal selbst an und wird nie angerufen`, (t) => {
     const { stand, zeilen, zaehler } = laufeBestandskunde(t, { ablauf, iteration: 0 });
     assert.deepEqual(zeilen, [], "der Gutfall schreibt keine Fehlerzeile");
-    assert.equal(stand.ausgehend.length + stand.eingehend.length, anrufe, `${anrufe} Anrufversuche je Kunde`);
-    assert.equal(stand.eingehend.length, eingehendSoll(anrufe), `${ANTEILE.eingehendProzent} Prozent der Anrufe kommen ueber den Ersatz herein`);
-    assert.ok(stand.eingehend.every((anruf) => anruf.an === EIGENE_NUMMER), "der Ersatz ruft die eigene Nummer des Kunden an");
+    assert.deepEqual({ ausgehend: stand.ausgehend.length, eingehend: stand.eingehend.length }, { ausgehend: anrufe, eingehend: 0 });
     assert.equal(zaehler("anrufe_gestartet"), anrufe, "jeder Anrufversuch zaehlt als gestartet");
     assert.equal(zaehler("anrufe_beendet"), anrufe, "jeder abgeschlossene Anruf zaehlt als beendet");
   });
 }
-
-test("Bestand im Nachbau: mit einem Anteil von 0 Prozent eingehend ruft ein Kunde von S1 genau 50-mal selbst an und wird nie angerufen", (t) => {
-  const { stand, zeilen } = laufeBestandskunde(t, { ablauf: ABLAUF_S1_NUR_AUSGEHEND, iteration: 0 });
-  assert.deepEqual(zeilen, [], "der Gutfall schreibt keine Fehlerzeile");
-  assert.deepEqual({ ausgehend: stand.ausgehend.length, eingehend: stand.eingehend.length }, { ausgehend: SOLL.S1.anrufe, eingehend: 0 });
-});
 
 test("Bestand H1: jeder Anruf geht an eine eigene Zielnummer, ueber alle Anrufe eines Kunden und ueber Kunden und Teile hinweg", (t) => {
   const laeufe = [
@@ -345,13 +320,4 @@ test("Bestand H1: jeder Anruf geht an eine eigene Zielnummer, ueber alle Anrufe 
     alleNummern.push(...nummern);
   }
   assert.equal(new Set(alleNummern).size, alleNummern.length, "keine Zielnummer kommt bei zwei Kunden vor");
-});
-
-test("Bestand H1: ein weiterer eingehender Anruf zaehlt erst als beendet, wenn er selbst endet, nicht weil ein frueherer schon fertig ist", (t) => {
-  const nurDerErsteEndet = { eingehendFertigNachMs: (stelle) => (stelle === 0 ? EINGEHEND_GESPRAECH_MS : Number.POSITIVE_INFINITY) };
-  const { anrufe } = ABLAUF_S1;
-  const { stand, zaehler } = laufeBestandskunde(t, { ablauf: ABLAUF_S1, iteration: 0, welt: nurDerErsteEndet });
-  assert.ok(stand.eingehend.length > 1, "der Kunde wird mehr als einmal angerufen");
-  const ausgehend = anrufe - stand.eingehend.length;
-  assert.equal(zaehler("anrufe_beendet"), ausgehend + 1, `beendet sind die ${ausgehend} ausgehenden und nur der erste eingehende Anruf`);
 });
