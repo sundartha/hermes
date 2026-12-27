@@ -66,6 +66,16 @@ for (const { reached, kopf } of [
     assert.equal(karte.text("[data-hud-phase]"), kopf);
   });
 
-test("Anrufkarte: ist keine Auswertung möglich, steht kein Wartetext da", () => {
-  assert.equal(zeileBei({ result_summary: null, reached: null }), "");
-});
+for (const reached of ["nobody", "mailbox", null])
+  test(`Anrufkarte: ist keine Auswertung möglich und Hermes meldet als erreicht „${reached}“, fehlt die Zeile „Ergebnis“, statt leer dazustehen`, () => {
+    assert.equal(karteBei({ result_summary: null, reached }).sichtbar, false);
+  });
+
+for (const status of ["completed", "failed"])
+  test(`Anrufkarte: hat der Sprachdienst den Anruf beendet (${status}) und es gibt keine Zusammenfassung, steht dieser Grund in der Zeile „Ergebnis“`, () => {
+    const { sichtbar, text } = ergebniszeileDerKarte(KARTE, {
+      status,
+      ergebnis: { result_summary: null, result_pending: false, failure_reason: "provider-error", reached: null, counterparty_answer: null, next_steps: [], no_next_steps: false },
+    });
+    assert.deepEqual({ sichtbar, text }, { sichtbar: true, text: DIENSTFEHLER });
+  });
