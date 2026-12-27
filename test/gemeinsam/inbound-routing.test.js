@@ -79,7 +79,7 @@ test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record
   }
 });
 
-test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer ist englisch", async () => {
+test("Ein Anruf auf eine unbekannte Nummer hört eine englische Absage und wird nicht gespeichert", async () => {
   const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {

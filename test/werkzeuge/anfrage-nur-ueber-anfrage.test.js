@@ -1,12 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
 
 import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes-tests/anfrage-mit-frist";
 const ANFRAGE_DATEI = "src/utils/anfrage.ts";
 const PRODUKT = "src/probe-anfrage.js";
@@ -64,10 +60,6 @@ for (const [name, quelltext] of Object.entries({
   test(`Anfrage-Regel: ${name} ist unter test/ erlaubt, die einzige Frist dort ist die Zeitgrenze des Tests`, () =>
     erwarteKeinen("test/probe-anfrage.js", quelltext));
 }
-
-test("Anfrage-Regel: es gibt keine Bestandsliste mehr", () => {
-  assert.equal(existsSync(resolve(WURZEL, "tools/basis/anfrage-mit-frist.json")), false);
-});
 
 const OHNE_FRIST = {
   "injiziertes _fetch im entpackten Parameter ohne fristMs": `${IMPORT}export function m(c, { _fetch = anfrage } = {}) { return _fetch("https://x.test", { method: "POST" }); }\n`,

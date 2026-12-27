@@ -256,7 +256,7 @@ const REGULATORY_422_BODY = JSON.stringify({
   errors: [{ code: "10009", title: "Regulatory requirements not met" }],
 });
 
-test("DID-08 (Charakterisierung, gruen) - eine 422-Regulatory-Ablehnung traegt keinen providerStatus", async () => {
+test("Lehnt Telnyx einen Kauf mit 422 ab, trägt der Fehler den Telnyx-Code, aber keinen Status", async () => {
   stubFetch({ ok: false, status: 422, text: REGULATORY_422_BODY });
   await assert.rejects(
     () => prov.orderNumber({ e164: "+12025550123", connectionId: "conn_1", customerReference: "hermes-num_x" }),
@@ -269,7 +269,7 @@ test("DID-08 (Charakterisierung, gruen) - eine 422-Regulatory-Ablehnung traegt k
   );
 });
 
-test("DID-09 (Mechanismus, gruen) - searchNumbers setzt filter[phone_number_type] genau dann, wenn ein type kommt", async () => {
+test("Die Nummernsuche filtert nur nach der Nummernart, wenn eine angegeben ist", async () => {
   const mitTyp = stubFetch({ json: { data: [] } });
   await prov.searchNumbers({ countryCode: "US", type: "local" });
   assert.match(decodeURIComponent(mitTyp[0].url), /filter\[phone_number_type\]=local/);

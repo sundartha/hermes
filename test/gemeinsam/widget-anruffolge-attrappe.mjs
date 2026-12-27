@@ -127,12 +127,6 @@ export function statusZu(szenario, simMs, uhrNachAbgehoben) {
   };
 }
 
-export function sprachHinweis(szenario) {
-  const { locale, inhaltssprache, erwartet } = szenario;
-  const hinweis = inhaltssprache === locale ? `Karte in ${erwartet}` : `Inhalt ${inhaltssprache} ändert die Anrufsprache ${locale} nicht: Karte in ${erwartet}`;
-  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis };
-}
-
 const HOST_SCRIPT = `
 const KONFIG = __KONFIG__;
 const frame = document.getElementById("f");
@@ -233,9 +227,9 @@ function szenarioVon(wahl) {
   return szenario;
 }
 
-export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter", antwortVerzugMs = REPLY_DELAY_MS, lies }) {
+export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter", lies }) {
   const szenario = szenarioVon(wahl);
-  const server = serve(html, { szenario, tempo, uhrNachAbgehoben, antwortVerzugMs, callId: CALL_ID });
+  const server = serve(html, { szenario, tempo, uhrNachAbgehoben, callId: CALL_ID });
   const port = await server.listening;
   const browser = launch(chrome);
   let client;
@@ -255,15 +249,6 @@ export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, u
     if (client) client.close();
     server.close();
   }
-}
-
-export function spieleAnruffolge(chrome, html, optionen) {
-  const { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter" } = optionen;
-  return mitAnruffolge(chrome, html, { ...optionen, lies: (meldung, { szenario }) => {
-    const gemessen = JSON.parse(meldung);
-    const sprache = { ...sprachHinweis(szenario), gemessen: gemessen.karte.lang };
-    return { szenario: typeof wahl === "string" ? wahl : "eigenes", tempo, uhrNachAbgehoben, sprache, ...gemessen };
-  } });
 }
 
 export { serve as bedieneAnruffolge, szenarioVon, CALL_ID, DONE_BINDING };

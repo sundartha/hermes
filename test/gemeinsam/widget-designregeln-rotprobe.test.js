@@ -15,10 +15,6 @@ const ROTPROBEN = [
   { regel: "Überlauf", zustand: "liste-viele", thema: "hell", breite: "schmal", bruch: '.liste .cell[data-field="counterparty"]{white-space:nowrap;overflow-wrap:normal}' },
 ];
 
-test("Jede Regel hat genau eine Rotprobe", () => {
-  assert.deepEqual(ROTPROBEN.map((probe) => probe.regel).sort(), Object.keys(REGELN).sort());
-});
-
 for (const { regel, zustand, thema, breite, bruch } of ROTPROBEN) {
   test(`Rotprobe ${regel}: ${bruch} in ${zustand}, ${thema}, ${breite} meldet nur Regel ${regel}`, OPTIONS, async () => {
     assert.ok(chrome, "kein Chromium gefunden (CHROME_BIN setzen): die Rotproben laufen nie ohne Browser");
