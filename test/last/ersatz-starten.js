@@ -134,6 +134,17 @@ export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) 
   };
 }
 
+export const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
+
+export async function offeneAnfragenBis(ersatz, erwartet) {
+  let zuletzt = await ersatz.status();
+  while (zuletzt.offeneAnfragen !== erwartet) {
+    await zweiRunden();
+    zuletzt = await ersatz.status();
+  }
+  return zuletzt.offeneAnfragen;
+}
+
 const GLEICHZEITIGE_ANFRAGEN = 50;
 
 export async function legeVieleAn(anzahl, legeAn, gleichzeitig = GLEICHZEITIGE_ANFRAGEN) {
