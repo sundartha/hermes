@@ -40,7 +40,7 @@ export function neuerAuftakt(logo, { mass, beimAbheben }) {
     return {
       links: mische(ort.links, lage.links, quer),
       oben: mische(ort.oben - scrollY, lage.oben, tief) - schwung,
-      breite: mische(ort.breite, lage.breite, tief),
+      breite: mische(ort.breite, lage.breite, tief) * (1 - mass.kleiner * bogenBei(anteil)),
       dreh: mische(mass.logoDreh, lage.dreh, quer),
       luft: Math.max(lage.luft, luftBei(anteil)),
     };

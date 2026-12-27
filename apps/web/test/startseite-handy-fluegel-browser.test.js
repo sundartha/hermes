@@ -31,7 +31,7 @@ const STORY = '[data-fassung="desktop"] [data-geschichte]';
 const STOPS_ON_THE_WAY = 24;
 const FRAMES_TO_CATCH_UP = 40;
 const FRAMES_WATCHED = 90;
-const SHORT_WAY_BACK_PX = 60;
+const SHORT_WAY_BACK_PX = 24;
 const HOVER_PX = 25;
 
 function letteringOfSignIn() {
