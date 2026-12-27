@@ -10,7 +10,9 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
-const MODELL = "deepseek-v4-pro";
+const MODELL = "modell-neu";
+const MODELL_VORBEREITUNG = "modell-vorbereitung";
+const PREISE = "modell-neu=0.50/2.00,modell-vorbereitung=0.05/0.20";
 const ZIEL = "+4915112345678";
 const GESPRAECH_VOM = "2020-01-01T00:00:00.000Z";
 const GESAGT = "Donnerstag um zehn Uhr passt gut.";
@@ -74,7 +76,14 @@ before(async () => {
       ...seedState({ ...seedWithTelnyxNumber(), calls: [laufend, abgerechnet, fertig] }),
       settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
     },
-    env: { ...gespraeche.env, ...anbieter.env, CLAUDE_MODEL: MODELL, PRECALL_BRIEFING_MODEL: MODELL, RETENTION_DAYS: "3650" },
+    env: {
+      ...gespraeche.env,
+      ...anbieter.env,
+      CLAUDE_MODEL: MODELL,
+      PRECALL_BRIEFING_MODEL: MODELL_VORBEREITUNG,
+      LLM_PRICES: PREISE,
+      RETENTION_DAYS: "3650",
+    },
   });
 }, { timeout: ZEITGRENZE_MS });
 
@@ -106,14 +115,14 @@ test("Endet ein Anruf, steht die Zusammenfassung des eingestellten OpenAI-kompat
   assert.deepEqual({ weg, authorization }, { weg: "POST /v1/chat/completions", authorization: `Bearer ${LLM_SCHLUESSEL_BEISPIEL}` });
 });
 
-test("Endet ein Anruf, ist die Zusammenfassung mit dem gemeldeten Verbrauch gebucht, der Teil aus dem Zwischenspeicher zu dessen Preis", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Endet ein Anruf, ist die Zusammenfassung zum Preis aus LLM_PRICES gebucht, der Teil aus dem Zwischenspeicher zum vollen Eingabepreis", { timeout: ZEITGRENZE_MS }, async (t) => {
   await beendeAnruf(abgerechnet);
   const buchungen = await hermes.warteBis(t, async () => {
     const { rows } = await hermes.sql(KI_BUCHUNGEN, [abgerechnet.id]);
     return rows.length ? rows : null;
   });
   assert.deepEqual(buchungen, [
-    { stand: "gebucht", zweck: "zusammenfassung", modell: MODELL, eingabe: 40, cache_schreib: 0, cache_lese: 960, ausgabe: 100, mikro_usd: 108 },
+    { stand: "gebucht", zweck: "zusammenfassung", modell: MODELL, eingabe: 40, cache_schreib: 0, cache_lese: 960, ausgabe: 100, mikro_usd: 700 },
   ]);
 });
 

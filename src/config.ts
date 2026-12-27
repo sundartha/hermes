@@ -65,6 +65,7 @@ const env: {
   ELEVENLABS_INBOUND_SIP_PASSWORD?: string | undefined;
   ELEVENLABS_INIT_WEBHOOK_TOKEN?: string | undefined;
   PROVIDER_TO_BUCKET_RATE_MICRO?: string | undefined;
+  LLM_PRICES?: string | undefined;
 } = process.env;
 if (env.NODE_ENV !== "test") {
   dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -85,7 +86,7 @@ export const {
   csvEnv,
   stripTrailingSlash,
 } = umgebung;
-const { detectProduction, textEnv } = umgebung;
+const { detectProduction, modellPreiseEnv, textEnv } = umgebung;
 
 export const fristenEinstellungen = Object.freeze(rohwerteFristen(process.env, umgebung));
 export const ergebnisWartezeitMs = numEnv("ERGEBNIS_WARTEZEIT_MS", process.env["ERGEBNIS_WARTEZEIT_MS"], {
@@ -188,7 +189,10 @@ const rawConfig = {
   voiceEngine: VOICE_ENGINE.BUDGET,
 
 
-  modelPricesUsd: resolveModelPrices(MODEL_PRICE_SCHEDULES, todayIsoDate()),
+  modelPricesUsd: {
+    ...resolveModelPrices(MODEL_PRICE_SCHEDULES, todayIsoDate()),
+    ...modellPreiseEnv("LLM_PRICES", env.LLM_PRICES),
+  },
   usdToEur:
     numEnv("PROVIDER_TO_BUCKET_RATE_MICRO", env.PROVIDER_TO_BUCKET_RATE_MICRO, {
       fallback: Math.round(EXCHANGE_RATE_DEFAULTS.usdToEur * FX_MICRO_PER_UNIT),
