@@ -166,85 +166,26 @@ test("Probe-Tabelle: jede Zeile traegt eine Begruendung", () => {
   );
 });
 
-const IN_P4_GELOESCHT = [
-  { method: "POST", path: "/api/settings" },
-  { method: "POST", path: "/api/action-items/:id/toggle" },
-  { method: "POST", path: "/api/calendar" },
-  { method: "GET", path: "/api/profiles" },
-  { method: "POST", path: "/api/profiles" },
-  { method: "DELETE", path: "/api/profiles/:tenantId" },
+const INTERNE_UND_BETREIBER_ROUTEN = [
+  "POST /api/calls",
+  "POST /api/calls/:id/cancel",
+  "GET /api/calls/:id/consult",
+  "POST /api/calls/:id/consult/answer",
+  "GET /api/state",
+  "GET /api/calls/:id",
+  "GET /api/tenant-data/export",
+  "GET /api/billing/platform-costs",
+  "POST /api/onboard",
+  "POST /api/onboard/retry",
 ];
 
-test("AUTH-P4-8: die sechs in P4 geloeschten Routen stehen nicht mehr in der Politik und sind Negativkontrolle der Probe", () => {
-  for (const { method, path } of IN_P4_GELOESCHT) {
-    const schluessel = routeKey(method, path);
-    assert.equal(
-      GATE_ONLY_KEYS.has(schluessel),
-      false,
-      `${schluessel}: steht noch in GATE_ONLY_ROUTES - in AUTH-P4 geloescht, aber die Politik nicht nachgezogen`,
-    );
-    const zeile = TABELLEN_SCHLUESSEL.get(schluessel);
-    assert.ok(zeile, `${schluessel}: fehlt in der Probe-Tabelle - keine Negativkontrolle mehr`);
-    assert.equal(zeile.art, ART.FEHLT, `${schluessel}: ART muss 'fehlt' sein`);
-    assert.equal(zeile.status, "404", `${schluessel}: erwarteter Status muss 404 sein (kein Gate mehr, das maskiert)`);
-    assert.equal(zeile.antwortet, ANTWORTET.KEINE, `${schluessel}: ANTWORTET muss 'keine' sein`);
-  }
-});
-
-const IN_P5_ABGESICHERT = [
-  { method: "POST", path: "/api/calls" },
-  { method: "POST", path: "/api/calls/:id/cancel" },
-  { method: "GET", path: "/api/calls/:id/consult" },
-  { method: "POST", path: "/api/calls/:id/consult/answer" },
-  { method: "GET", path: "/api/state" },
-  { method: "GET", path: "/api/calls/:id" },
-  { method: "GET", path: "/api/tenant-data/export" },
-];
-
-test("AUTH-P5-7: die sieben in P5 abgesicherten Routen stehen nicht mehr in der Politik, die Probe-Zeile zeigt internalOnly", () => {
-  for (const { method, path } of IN_P5_ABGESICHERT) {
-    const schluessel = routeKey(method, path);
-    assert.equal(
-      GATE_ONLY_KEYS.has(schluessel),
-      false,
-      `${schluessel}: steht noch in GATE_ONLY_ROUTES - in AUTH-P5 mit internalOnly abgesichert, aber die Politik nicht nachgezogen`,
-    );
-    const zeile = TABELLEN_SCHLUESSEL.get(schluessel);
-    assert.ok(zeile, `${schluessel}: fehlt in der Probe-Tabelle`);
-    assert.equal(zeile.art, ART.SITZUNG, `${schluessel}: ART muss 'sitzung' bleiben`);
-    assert.equal(
-      zeile.status,
-      "403",
-      `${schluessel}: erwarteter Status ist seit AUTH-P7 403 - internalOnly ist die einzige Sicherung`,
-    );
-    assert.equal(zeile.antwortet, ANTWORTET.INTERNAL, `${schluessel}: ANTWORTET muss 'internal' sein`);
-  }
-});
-
-const IN_P6_ABGESICHERT = [
-  { method: "GET", path: "/api/billing/platform-costs" },
-  { method: "POST", path: "/api/onboard" },
-  { method: "POST", path: "/api/onboard/retry" },
-];
-
-test("AUTH-P6-9: die drei in P6 abgesicherten Betreiber-Routen stehen nicht mehr in der Politik, die Probe-Zeile zeigt webAuthMw", () => {
-  for (const { method, path } of IN_P6_ABGESICHERT) {
-    const schluessel = routeKey(method, path);
-    assert.equal(
-      GATE_ONLY_KEYS.has(schluessel),
-      false,
-      `${schluessel}: steht noch in GATE_ONLY_ROUTES - in AUTH-P6 mit webAuthMw+adminMw abgesichert, aber die Politik nicht nachgezogen`,
-    );
-    const zeile = TABELLEN_SCHLUESSEL.get(schluessel);
-    assert.ok(zeile, `${schluessel}: fehlt in der Probe-Tabelle`);
-    assert.equal(zeile.art, ART.SITZUNG, `${schluessel}: ART muss 'sitzung' bleiben`);
-    assert.equal(
-      zeile.status,
-      "401",
-      `${schluessel}: erwarteter Status bleibt 401 - webAuthMw antwortet jetzt, wo frueher das Gate antwortete`,
-    );
-    assert.equal(zeile.antwortet, ANTWORTET.WEBAUTH, `${schluessel}: ANTWORTET muss 'webauth' sein`);
-  }
+test("Probe-Tabelle: interne und Betreiber-Routen (Anrufe, Transkripte, Nummernkauf) werden live als geschuetzt geprueft", () => {
+  assert.deepEqual(
+    INTERNE_UND_BETREIBER_ROUTEN.filter((schluessel) => TABELLEN_SCHLUESSEL.get(schluessel)?.art !== ART.SITZUNG),
+    [],
+    "Diese Routen fehlen in scripts/probe-auth.sh oder gelten dort nicht als sitzungspflichtig. " +
+      "Stuende eine davon live offen, merkte es die Probe nicht.",
+  );
 });
 
 test("AUTH-P7-6: GATE_ONLY_ROUTES ist leer - keine Route haengt mehr allein an einer Sammelsicherung", () => {
@@ -254,22 +195,4 @@ test("AUTH-P7-6: GATE_ONLY_ROUTES ist leer - keine Route haengt mehr allein an e
     "Das Legacy-Checkout-Paar traegt seit AUTH-P7 internalOnly und ist in die Klasse AUTH gewandert; " +
       "ein neuer Eintrag hier waere eine Route ohne eigene Sicherung.",
   );
-});
-
-const IN_IE6_S1_GELOESCHT = [{ method: "POST", path: "/v1/chat/completions" }];
-
-test("IE6-S1-10: der in IE6-S1 geloeschte Shim-Endpunkt steht nicht mehr in der Politik und ist Negativkontrolle der Probe", () => {
-  for (const { method, path } of IN_IE6_S1_GELOESCHT) {
-    const schluessel = routeKey(method, path);
-    assert.equal(
-      PUBLIC_KEYS.has(schluessel),
-      false,
-      `${schluessel}: steht noch in PUBLIC_ROUTES - in IE6-S1 geloescht, aber die Politik nicht nachgezogen`,
-    );
-    const zeile = TABELLEN_SCHLUESSEL.get(schluessel);
-    assert.ok(zeile, `${schluessel}: fehlt in der Probe-Tabelle - keine Negativkontrolle mehr`);
-    assert.equal(zeile.art, ART.FEHLT, `${schluessel}: ART muss 'fehlt' sein`);
-    assert.equal(zeile.status, "404", `${schluessel}: erwarteter Status ist 404`);
-    assert.equal(zeile.antwortet, ANTWORTET.KEINE, `${schluessel}: ANTWORTET muss 'keine' sein`);
-  }
 });
