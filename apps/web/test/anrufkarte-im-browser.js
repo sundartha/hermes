@@ -63,6 +63,67 @@ export async function assertCardShows(tab, { shows, hides = [] }, situation) {
   assert.deepEqual(difference, { "fehlt": [], "zu viel": [] }, `${situation}: Auf der Karte steht ${JSON.stringify(texts)}, erwartet ist ${JSON.stringify(shows)} ohne ${JSON.stringify(hides)}`);
 }
 
+export function whenCardRests() {
+  const RESTING_FRAMES = 10;
+  const place = () => JSON.stringify(shownCard()?.getBoundingClientRect());
+  return new Promise((done) => {
+    let [last, frames] = [place(), 0];
+    const look = () => {
+      const now = place();
+      frames = now === last ? frames + 1 : 0;
+      last = now;
+      if (frames >= RESTING_FRAMES) done();
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+function isPainted(element) {
+  if (element.matches("img, canvas, svg *")) return true;
+  if ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())) return true;
+  const { backgroundColor, backgroundImage } = getComputedStyle(element);
+  return backgroundImage !== "none" || !/^(?:transparent|rgba\(.*, 0\))$/u.test(backgroundColor);
+}
+
+function letClicksHitEverything(host) {
+  const rules = new CSSStyleSheet();
+  rules.replaceSync("* { pointer-events: auto !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, rules];
+  host.closest("[inert]")?.toggleAttribute("inert", false);
+}
+
+function pointsOnText(wanted) {
+  const STEP_PX = 4;
+  const nodes = document.createTreeWalker(shownCard(), NodeFilter.SHOW_TEXT);
+  const isWanted = ({ data }) => data.replace(/\s+/gu, " ").trim() === wanted;
+  while (nodes.nextNode()) if (isWanted(nodes.currentNode)) break;
+  const range = document.createRange();
+  range.selectNodeContents(nodes.currentNode);
+  const points = [];
+  for (const line of range.getClientRects()) {
+    for (let left = line.left + 1; left < line.right; left += STEP_PX) {
+      for (let top = line.top + 1; top < line.bottom; top += STEP_PX) points.push([left, top]);
+    }
+  }
+  return points;
+}
+
+async function whatCovers(texts) {
+  await whenCardRests();
+  const { host } = shownCard().getRootNode();
+  letClicksHitEverything(host);
+  const found = texts.flatMap(pointsOnText).flatMap(([left, top]) => {
+    const layers = document.elementsFromPoint(left, top);
+    if (!layers.includes(host)) return ["der Rand des Bildes"];
+    const inFront = layers.slice(0, layers.indexOf(host)).filter((layer) => isShown(layer) && isPainted(layer));
+    return inFront.map((layer) => layer.cloneNode().outerHTML);
+  });
+  return [...new Set(found)];
+}
+
+export const whatCoversOnCard = (tab, texts) => askCard(tab, `whatCovers(${JSON.stringify(texts)})`, [whenCardRests, isPainted, letClicksHitEverything, pointsOnText, whatCovers]);
+
 const FRAME_MS = 16;
 
 export const EVERY_FRAME_TAKES_16_MS = `(() => {
