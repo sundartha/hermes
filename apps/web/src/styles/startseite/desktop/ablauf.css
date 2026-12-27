@@ -92,8 +92,8 @@
 
 /* Am Computer füllt er groß die freie Fläche oben rechts, neben der Überschrift und über der Taverne. */
 [data-fassung="desktop"] .ab-quer .ab-fluegel {
-  left: 87.6%;
-  top: -23.5%;
+  left: 88.2%;
+  top: -28%;
   width: 10%;
 }
 
@@ -132,6 +132,26 @@
 @media (max-width: 999.98px) {
   [data-fassung="desktop"] .ablauf {
     padding: calc(2.5 * var(--e)) 0 calc(0.5 * var(--e));
+  }
+}
+
+/* Im halb breiten Fenster reicht die englische Überschrift fast bis an den Rand, der Flügel bleibt unter ihr. */
+@media (min-width: 700px) and (max-width: 859.98px) {
+  [data-fassung="desktop"] .ab-hoch .ab-fluegel {
+    bottom: 101.2%;
+    width: calc(3.875 * var(--e));
+  }
+}
+
+/* In schmalen Fenstern reichen die Aufträge bis an den Rand, da sitzt der Flügel eine Reihe höher neben der Überschrift. */
+@media (min-width: 560px) and (max-width: 699.98px) {
+  [data-fassung="desktop"] .ablauf h2 em {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .ab-hoch .ab-fluegel {
+    bottom: calc(102% + 4.25 * var(--e));
+    width: calc(4.75 * var(--e));
   }
 }
 
@@ -208,5 +228,10 @@
 
   [data-fassung="desktop"] .ab-hoch {
     --kopfhoehe: calc(10.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ab-hoch .ab-fluegel {
+    bottom: calc(102% + 3 * var(--e));
+    width: calc(3.5 * var(--e));
   }
 }

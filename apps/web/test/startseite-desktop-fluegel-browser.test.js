@@ -7,7 +7,7 @@ import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName
 import { assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
-import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -69,7 +69,7 @@ async function wingsOnTheWay(places, framesPerStop) {
 }
 
 const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, seatOf, noteWing, watchWing, wingsOnTheWay];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, seatOf, noteWing, watchWing, wingsOnTheWay];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -83,9 +83,9 @@ async function untilWingSitsOn(tab, seat, when) {
   await tab.until(`${when} sitzt der fliegende Flügel hier: ${seat}`, condition(`Boolean(flyingWing()) && window.flight.route.at(-1) === ${JSON.stringify(seat)}`));
 }
 
-async function untilFixedWingBesideHermes(tab, when) {
+async function untilFixedWingInCorner(tab, when) {
   await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-  await tab.until(`${when} schwebt der feste Flügel frei neben Hermes`, inPage("!flyingWing() && wingFloatsBesideHermes()", { scope: SHIELD, functions: FUNCTIONS }));
+  await tab.until(`${when} sitzt der feste Flügel beim Schutz frei oben rechts`, inPage("!flyingWing() && wrongAboutWingInCorner().length === 0", { scope: SHIELD, functions: FUNCTIONS }));
 }
 
 function flightTests(inTab) {
@@ -142,7 +142,7 @@ function storyTests(inTab) {
 
 function wayTests(inTab) {
   for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, auf der Karte Pro, neben den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, neben den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
@@ -158,19 +158,19 @@ function wayTests(inTab) {
 }
 
 function fixedWingTests(inTab) {
-  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz steht genau einer frei neben Hermes", () =>
+  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz sitzt genau einer oben rechts, am Handy neben Hermes", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Bei 1280 px");
-      for (const size of [PHONE, LAPTOP]) {
+      for (const [size, isInPlace] of [[PHONE, "wingFloatsBesideHermes()"], [LAPTOP, "wrongAboutWingInCorner().length === 0"]]) {
         await tab.resize(size);
         await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
         await untilWingSitsOn(tab, NAME, `Auf ${size.width} px gezogen`);
         await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-        await tab.until(`Bei ${size.width} px schwebt genau ein Flügel frei neben Hermes`, inPage("wingFloatsBesideHermes() && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1", { scope: SHIELD, functions: FUNCTIONS }));
+        await tab.until(`Bei ${size.width} px ist beim Schutz genau ein Flügel an seinem Platz`, inPage(`${isInPlace} && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1`, { scope: SHIELD, functions: FUNCTIONS }));
       }
     }));
 
-  test("Mit „weniger Bewegung“ fliegt kein Flügel: im Logo, bei Hermes und im Schluss bleiben die festen", () =>
+  test("Mit „weniger Bewegung“ fliegt kein Flügel: im Logo, im Ablauf, beim Schutz und im Schluss bleiben die festen", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Ohne die Einstellung");
       await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -178,7 +178,7 @@ function fixedWingTests(inTab) {
       await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
       assert.deepEqual((await tab.evaluate("window.flight")).route, [], "Trotz „weniger Bewegung“ fliegt der Flügel");
       assert.ok(await ask(tab, "isShown(logoWing())"), "Dem Logo fehlt sein Flügel");
-      await untilFixedWingBesideHermes(tab, "Mit „weniger Bewegung“");
+      await untilFixedWingInCorner(tab, "Mit „weniger Bewegung“");
       await assertOnlyFixedWings(tab);
     }));
 }

@@ -8,9 +8,9 @@ const FLYING = "der fliegende";
 const FIXED = "ein fester";
 
 const SEATS = Object.freeze({
-  loslegen: "im Ablauf am Computer oben rechts, sonst über Hermes",
-  schutz: "neben Hermes im Schutz",
-  preise: "auf der Karte Pro",
+  loslegen: "im Ablauf oben rechts, am Handy über Hermes",
+  schutz: "im Schutz oben rechts, am Handy neben Hermes",
+  preise: "frei über der Karte Pro, am Handy auf ihr",
   fragen: "neben der Überschrift der Fragen",
   schluss: "groß im Schluss",
 });
@@ -27,22 +27,21 @@ function isAtMiddleOfWindow(stop) {
   return top <= innerHeight / HALF && bottom >= innerHeight / HALF;
 }
 
-function floatsIn(stop) {
+function sitsBesideHeadingOrHermes(stop) {
+  const NARROWEST_WITH_ROOM_BESIDE_HEADING = { loslegen: 560, schutz: 700 };
   window.scopeUnderTest = `[data-fassung="desktop"] [data-anker="${stop}"]`;
-  return isAtMiddleOfWindow(stop) && wingFloatsBesideHermes();
+  if (!isAtMiddleOfWindow(stop)) return false;
+  return innerWidth < NARROWEST_WITH_ROOM_BESIDE_HEADING[stop] ? wingFloatsBesideHermes() : wrongAboutWingInCorner().length === 0;
 }
 
-function hasPlaceInCallPicture() {
-  const NARROWEST_WITH_WIDE_PICTURE = 1000;
-  if (innerWidth < NARROWEST_WITH_WIDE_PICTURE) return floatsIn("loslegen");
-  window.scopeUnderTest = '[data-fassung="desktop"] [data-anker="loslegen"]';
-  return isAtMiddleOfWindow("loslegen") && wrongAboutWingInCorner().length === 0;
-}
-
-function onProCard(wing) {
-  const card = [...sectionOf("preise").querySelectorAll(".tarif-pro, .tk-pro")].find((element) => element.checkVisibility()).getBoundingClientRect();
-  const { left } = middleOf(wing);
-  return left > card.left && left < card.right && wing.bottom > card.top - wing.height / HALF && wing.bottom < card.bottom;
+function atProCard(wing) {
+  const SHADOW_PER_WIDTH = 0.12;
+  const [large, small] = [".tarif-pro", ".tk-pro"].map((card) => sectionOf("preise").querySelector(card));
+  const { left, right, top, bottom } = (large.checkVisibility() ? large : small).getBoundingClientRect();
+  const middle = middleOf(wing).left;
+  const isAbove = wing.bottom + SHADOW_PER_WIDTH * wing.width < top && wing.bottom > top - wing.height / HALF;
+  const isOnCard = wing.top > top && wing.bottom < bottom;
+  return middle > left && middle < right && (large.checkVisibility() ? isAbove : isOnCard);
 }
 
 function besideQuestionsHeading(wing) {
@@ -64,9 +63,9 @@ function largeInClosing(wing) {
 function seatNameOf(wing) {
   if (!wing) return "kein Flügel zu sehen";
   const sits = {
-    loslegen: hasPlaceInCallPicture,
-    schutz: () => floatsIn("schutz"),
-    preise: () => onProCard(wing),
+    loslegen: () => sitsBesideHeadingOrHermes("loslegen"),
+    schutz: () => sitsBesideHeadingOrHermes("schutz"),
+    preise: () => atProCard(wing),
     fragen: () => besideQuestionsHeading(wing),
     schluss: () => largeInClosing(wing),
   };
@@ -139,7 +138,7 @@ function wingsInWindow(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, floatsIn, hasPlaceInCallPicture, onProCard, besideQuestionsHeading, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, besideQuestionsHeading, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow,
 ];
 

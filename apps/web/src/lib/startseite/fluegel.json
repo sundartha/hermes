@@ -48,6 +48,7 @@
     },
     "stationen": [
       [
+        { "an": ".schutz-fluegel", "wieBild": true, "dreh": 10 },
         {
           "an": ".sw-buehne",
           "quer": { "quer": 0.97, "hoch": 0.67, "breite": 0.115, "dreh": 6, "luft": 0.35 },
@@ -62,8 +63,8 @@
         },
         {
           "an": ".tarif-pro",
-          "quer": { "quer": 0.88, "hoch": 0.004, "breite": 0.15, "dreh": 10, "luft": 0 },
-          "hoch": { "quer": 0.86, "hoch": 0.004, "breite": 0.17, "dreh": 10, "luft": 0 }
+          "quer": { "quer": 0.88, "hoch": 0, "ueber": 0.36, "breite": 0.15, "dreh": 10, "luft": 0 },
+          "hoch": { "quer": 0.92, "hoch": 0, "ueber": 0.3, "breite": 0.17, "dreh": 10, "luft": 0 }
         }
       ],
       [
