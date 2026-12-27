@@ -1,0 +1,21 @@
+---
+// Steht im Kopfband, solange nach dem Bezahlen (/app?sub=pending) noch kein aktives Abo da ist. Welcher Satz gilt, sagt nach-kauf.js.
+import { t } from "../../lib/i18n.js";
+import { LOGIN_URL } from "../../lib/routes.js";
+
+const CONTACT = "kontakt@sundartha.com";
+---
+
+<section class="kb-anmelden kb-nach-kauf" id="kb-nach-kauf" role="status" hidden>
+  <h1 id="kb-nach-kauf-titel"></h1>
+  <div id="kb-nach-kauf-abgemeldet" hidden>
+    <p id="kb-noch-nicht" data-i18n="nummer.nochNicht" hidden>{t("nummer.nochNicht", "en")}</p>
+    <button class="kb-knopf" id="kb-pruefen" type="button" data-i18n="nummer.pruefen">{t("nummer.pruefen", "en")}</button>
+    <p><a href={LOGIN_URL} data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
+  </div>
+  <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+</section>
+
+<script>
+  import "../../scripts/kundenbereich/nach-kauf.js";
+</script>

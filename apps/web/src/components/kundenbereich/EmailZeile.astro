@@ -1,0 +1,10 @@
+---
+// Zeile der Karte: die E-Mail für die Anmeldung. Sie steht nur da, solange der Server das Berichtigen erlaubt.
+import { t } from "../../lib/i18n.js";
+---
+
+<section class="kb-posten" id="kb-email-zeile" aria-labelledby="kb-email-zeile-titel" hidden>
+  <h2 id="kb-email-zeile-titel" data-i18n="nummer.anmeldenMit">{t("nummer.anmeldenMit", "en")}</h2>
+  <p class="kb-wert kb-lang" id="kb-email-wert"></p>
+  <button class="kb-tun" id="kb-email-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-email-zeile-titel" data-i18n="nummer.aendern">{t("nummer.aendern", "en")}</button>
+</section>
