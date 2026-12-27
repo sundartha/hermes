@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { isInSight, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { isShown } from "./neue-seite-im-browser.js";
-import { chooseLanguage, HALF, inPage, wingFloatsBesideHermes } from "./startseite-im-browser.js";
+import { chooseLanguage, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
 const FLYING = "der fliegende";
 const FIXED = "ein fester";
 
 const SEATS = Object.freeze({
-  loslegen: "über Hermes im Ablauf",
+  loslegen: "im Ablauf am Computer oben rechts, sonst über Hermes",
   schutz: "neben Hermes im Schutz",
   preise: "auf der Karte Pro",
   fragen: "neben der Überschrift der Fragen",
@@ -22,11 +22,21 @@ function sectionOf(stop) {
   return stop === "schluss" ? version.querySelector(":scope > :last-child") : version.querySelector(`[data-anker="${stop}"]`);
 }
 
-function floatsIn(stop) {
+function isAtMiddleOfWindow(stop) {
   const { top, bottom } = sectionOf(stop).getBoundingClientRect();
-  if (top > innerHeight / HALF || bottom < innerHeight / HALF) return false;
+  return top <= innerHeight / HALF && bottom >= innerHeight / HALF;
+}
+
+function floatsIn(stop) {
   window.scopeUnderTest = `[data-fassung="desktop"] [data-anker="${stop}"]`;
-  return wingFloatsBesideHermes();
+  return isAtMiddleOfWindow(stop) && wingFloatsBesideHermes();
+}
+
+function hasPlaceInCallPicture() {
+  const NARROWEST_WITH_WIDE_PICTURE = 1000;
+  if (innerWidth < NARROWEST_WITH_WIDE_PICTURE) return floatsIn("loslegen");
+  window.scopeUnderTest = '[data-fassung="desktop"] [data-anker="loslegen"]';
+  return isAtMiddleOfWindow("loslegen") && wrongAboutWingInCorner().length === 0;
 }
 
 function onProCard(wing) {
@@ -54,7 +64,7 @@ function largeInClosing(wing) {
 function seatNameOf(wing) {
   if (!wing) return "kein Flügel zu sehen";
   const sits = {
-    loslegen: () => floatsIn("loslegen"),
+    loslegen: hasPlaceInCallPicture,
     schutz: () => floatsIn("schutz"),
     preise: () => onProCard(wing),
     fragen: () => besideQuestionsHeading(wing),
@@ -129,7 +139,7 @@ function wingsInWindow(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, sectionOf, floatsIn, onProCard, besideQuestionsHeading, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, floatsIn, hasPlaceInCallPicture, onProCard, besideQuestionsHeading, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow,
 ];
 
