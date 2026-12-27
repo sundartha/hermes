@@ -1,9 +1,10 @@
 ---
-// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy und Abo.
+// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy, Abo und, solange sie sich berichtigen lässt, die E-Mail.
 // Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js, den Assistenten verbinden.js, das Handy eigene-nummer.js.
 import "../../styles/kundenbereich/karte.css";
 import Abo from "./Abo.astro";
 import AssistentWahl from "./AssistentWahl.astro";
+import EmailZeile from "./EmailZeile.astro";
 import Verbrauch from "./Verbrauch.astro";
 import { t } from "../../lib/i18n.js";
 ---
@@ -30,6 +31,7 @@ import { t } from "../../lib/i18n.js";
     <button class="kb-tun" id="kb-handy-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-handy-zeile"></button>
   </section>
   <Abo />
+  <EmailZeile />
 </aside>
 
 <script>

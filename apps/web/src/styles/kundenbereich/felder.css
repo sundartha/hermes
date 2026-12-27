@@ -5,7 +5,8 @@
   border-top: 1px solid var(--linie);
 }
 
-.kb-feld h3 {
+.kb-feld h3,
+.kb-feld label {
   margin: 0;
   font: 600 16px/1.35 var(--sans);
 }
