@@ -7,6 +7,7 @@ import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
 import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
+import { haeltGeradeAntworten, haltAnzahl, haltFreigeben, halteEreignisse, poolMitAntwortHalt } from "./antwort-halt.js";
 import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { keineLesefristDurchUhrsprungAusloesen, naechsteRunde, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
@@ -98,7 +99,12 @@ async function startzugriffeAbwarten() {
   while (start.offen > 0) await once(start, "geaendert");
 }
 
-const testHaeltAnfragenFest = () => stoerung.gehalten > 0;
+const testHaeltAnfragenFest = () => stoerung.gehalten > 0 || haeltGeradeAntworten();
+
+halteEreignisse.on("erreicht", () => {
+  offeneZugriffeNeuPruefen();
+  gezaehlteAnfrageMelden();
+});
 
 function anfragenBeobachten(vorDemAusleihen) {
   const Unbeobachtet = pg.Pool;
@@ -222,6 +228,23 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 });
     return true;
   },
+  haltAnzahl: async (_datenbank, { name }) => haltAnzahl(name),
+  async haltFreigeben(_datenbank, { name }) {
+    haltFreigeben(name);
+    return true;
+  },
+  async ueberHermesVerbindung(_datenbank, { anweisungen }) {
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    const verbindung = await pool.connect();
+    const antworten = [];
+    try {
+      for (const text of anweisungen) antworten.push(await verbindung.query(text).then(({ rows }) => rows, (fehler) => fehler.message));
+    } finally {
+      verbindung.release();
+      await pool.end();
+    }
+    return antworten;
+  },
   async speichernAnhalten() {
     const { setKycLevel } = await import("../../src/store/eingang.js");
     const erreicht = new Promise((erfuellen) => {
@@ -275,6 +298,7 @@ const AUF_POSTGRES_WEG = Object.freeze({
   async verbinden(db) {
     await db.exec(ROLLE_ANLEGEN);
     await hermesAufDieTestdatenbankLenken(db);
+    poolMitAntwortHalt();
     anfragenBeobachten(hermesVerbindungUhrStellen);
     return { db };
   },
