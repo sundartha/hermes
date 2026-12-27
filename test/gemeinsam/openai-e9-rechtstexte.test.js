@@ -40,14 +40,14 @@ test("Datenschutzerklaerung nennt Microsoft/Azure als Unterauftragsverarbeiter a
   assert.ok(text.includes("Microsoft"), "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe");
 });
 
-test("[abgenommen E9-1] Impressum und AGB tragen keine [OFFEN]-Marke mehr", () => {
+test("Impressum und AGB tragen keine [OFFEN]-Marke mehr", () => {
   assert.deepEqual(
     { imprint: offenMarkerCount(IMPRINT_FILE), terms: offenMarkerCount(TERMS_FILE) },
     { imprint: 0, terms: 0 },
   );
 });
 
-test("[abgenommen E9-2] Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr", () => {
+test("Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr", () => {
   assert.equal(offenMarkerCount(PRIVACY_FILE), 0);
 });
 

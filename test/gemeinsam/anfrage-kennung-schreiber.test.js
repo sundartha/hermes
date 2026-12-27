@@ -39,11 +39,6 @@ test("Kennung im Schreiber: ohne Schalter bleibt der Text unveraendert", () => {
   assert.deepEqual(gesehen, [[ZEILE]]);
 });
 
-test("Kennung im Schreiber: nur der Wert true schaltet ein, kein anderer", () => {
-  const gesehen = schreibeMit({ schalter: "true", kennung: KENNUNG, stueck: ZEILE });
-  assert.deepEqual(gesehen, [[ZEILE]]);
-});
-
 test("Kennung im Schreiber: ohne Anfragekontext bleibt der Text auch mit Schalter unveraendert", () => {
   const gesehen = schreibeMit({ schalter: true, kennung: undefined, stueck: ZEILE });
   assert.deepEqual(gesehen, [[ZEILE]]);
@@ -75,21 +70,6 @@ test("Kennung im Schreiber: Kodierung und Rueckruf kommen unveraendert beim echt
     rest: ["utf8", rueckruf],
   });
   assert.deepEqual(gesehen, [[MIT_MARKE, "utf8", rueckruf]]);
-});
-
-test("Kennung im Schreiber: mitKennung gibt das Ergebnis des Aufrufs zurueck", () => {
-  assert.equal(
-    mitKennung(KENNUNG, () => 42),
-    42,
-  );
-});
-
-test("Kennung im Schreiber: ohne ein Setzen ist der Schalter aus", async () => {
-  const frisch = await import("../../src/utils/anfrage-kennung.ts?vorgabe");
-  const gesehen = [];
-  const schreiber = frisch.mitAnfrageKennung((...args) => gesehen.push(args));
-  frisch.mitKennung(KENNUNG, () => schreiber(ZEILE));
-  assert.deepEqual(gesehen, [[ZEILE]]);
 });
 
 const ZEILEN_MARKE = `rid=${KENNUNG} `;

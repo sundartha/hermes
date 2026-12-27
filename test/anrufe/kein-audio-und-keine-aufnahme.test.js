@@ -138,7 +138,7 @@ function stubFetch() {
   return { requests, restore: () => (global.fetch = original) };
 }
 
-test("LAW-21: kein Werkzeug-Schema ueber MCP traegt ein Audio-Feld", async () => {
+test("Kein Werkzeug über MCP bietet ein Audio-Feld an", async () => {
   await withMcpClient(async (client) => {
     const { tools } = await client.listTools();
     assert.equal(tools.length, TOOL_COUNT_WITH_CONSULT, "alle Werkzeuge registriert");
@@ -178,7 +178,7 @@ test("Keine Werkzeug-Antwort über MCP enthält Audio, auch wenn das Backend Aud
   );
 });
 
-test("LAW-21: Telnyx-Anrufsteuerung startet keine Aufnahme", async () => {
+test("Beim Umleiten und Beenden eines Anrufs startet Hermes bei Telnyx keine Aufnahme", async () => {
   const { requests, restore } = stubFetch();
   try {
     const voice = voiceControl();

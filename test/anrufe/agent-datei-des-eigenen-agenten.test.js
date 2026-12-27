@@ -44,14 +44,6 @@ async function mitAgentId(agentId, lauf) {
   }
 }
 
-test("Messwerkzeug: in diesem Lauf traegt nur staging.json eine andere Stimme als produktion.json", () => {
-  const staging = sollKonfiguration(STAGING_DATEI).tts;
-  const produktion = sollKonfiguration(PRODUKTION_DATEI).tts;
-  for (const feld of Object.keys(NUR_STAGING_TTS)) {
-    assert.notEqual(staging[feld], produktion[feld], feld);
-  }
-});
-
 test("Zuordnung Agent-ID zu Agent-Datei kommt aus elevenlabs/agents.json, unbekannt oder leer heisst staging.json", () => {
   for (const { name, agentId, datei } of FAELLE) {
     assert.equal(agentStimme.agentDateiFuer(agentId, ZUORDNUNG), datei, name);

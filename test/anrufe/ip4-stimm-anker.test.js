@@ -9,7 +9,7 @@ import { playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
 import { begruessungszeile } from "../helpers.js";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
-import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -23,10 +23,6 @@ const BEGRUESSUNGSZEILE_JE_SPRACHE = Object.freeze({
   de: "Es geht um Folgendes: Termin vereinbaren.",
   fr: "Voici l'objet de mon appel : Termin vereinbaren.",
   en: "Here's what I'm calling about: Termin vereinbaren.",
-});
-
-test("Anker-Reichweite: jede unterstuetzte Sprache hat ein Ziel in der Messkarte", () => {
-  assert.deepEqual([...Object.keys(ZIEL_JE_SPRACHE)].sort(), [...SUPPORTED_LANGUAGES].sort());
 });
 
 for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {

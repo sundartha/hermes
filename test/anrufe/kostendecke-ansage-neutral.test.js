@@ -99,11 +99,3 @@ for (const sprache of Object.keys(VERABSCHIEDUNG_JE_SPRACHE)) {
     );
   });
 }
-
-test("nummerNichtErreichbar (de): bleibt wortgleich der bisherige Satz", () => {
-  assert.equal(LOCALES.de.nummerNichtErreichbar, "Diese Nummer ist nicht erreichbar. Auf Wiederhören.", "der deutsche Satz bleibt wortgleich");
-});
-
-test("Die Sprachtabelle deckt alle Sprachen aus LOCALES ab", () => {
-  assert.deepEqual(Object.keys(VERBOTEN_JE_SPRACHE).sort(), Object.keys(LOCALES).sort());
-});

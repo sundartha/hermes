@@ -206,6 +206,7 @@ services:
     buildFilter:
       paths:
         - "apps/web/**"
+        - "src/ui/**"
       ignoredPaths:
         - "apps/web/test/**"
     routes:

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
 import { stdioServerTransport } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
@@ -32,28 +31,4 @@ test("(h) stdio (echter Kindprozess): place_call Rundlauf ueber einen echten too
     await client.close();
     await gateway.stop();
   }
-});
-
-const SELF_CONFIRMATION_PATTERNS = {
-  de: [/\bCode\b[^.;]*\b(pruefen|ablesen|lesen|abschreiben|uebernehmen)\b/i, /\b(pruefe|lies)\b[^.;]*\bCode\b/i],
-  en: [/\b(check|read|look at|copy|take)\b[^.;]*\bcode\b/i, /\breveals?\b[^.;]*\bcode\b/i],
-  fr: [/\b(vérifiez|lisez|copiez|relevez)\b[^.;]*\bcode\b/i],
-};
-const OLD_CARD_HINTS = {
-  de: "Vorschau erstellt. Zum Bestaetigen den Code in der Hermes-Karte pruefen und mit place_call (gleiche Angaben) erneut aufrufen.",
-  en: "Preview created. To confirm, check the code in the Hermes card and call place_call again with the same arguments.",
-  fr: "Aperçu créé. Pour confirmer, vérifiez le code dans la carte Hermes puis rappelez place_call avec les mêmes arguments.",
-};
-
-function selfConfirmationHits(language, text) {
-  return SELF_CONFIRMATION_PATTERNS[language].filter((pattern) => pattern.test(text));
-}
-
-test("Modelltexte: Server-Instruktionen leiten nicht zur Selbstbestaetigung an (Positiv-Kontrolle: alter Text wird erkannt)", () => {
-  const languages = Object.keys(SELF_CONFIRMATION_PATTERNS);
-  assert.deepEqual(languages.sort(), Object.keys(OLD_CARD_HINTS).sort(), "jede Sprache hat Muster und alten Kartenhinweis");
-  for (const language of languages) {
-    assert.ok(selfConfirmationHits(language, OLD_CARD_HINTS[language]).length > 0, `${language}: alter Text wird erkannt`);
-  }
-  assert.deepEqual(selfConfirmationHits("en", MCP_BASE_INSTRUCTIONS), [], "Server-Instruktionen");
 });

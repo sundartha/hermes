@@ -11,6 +11,7 @@ const BEGINN = "beginn";
 const MAX_VERSUCHE = 3;
 const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
+const ABFRAGE_MINDEST_LEASE_MS = 15_000;
 
 interface Anruf {
   id: string;
@@ -196,7 +197,7 @@ export function makeFristenLauf({
 
   async function lies(art: string): Promise<Treffer[] | null> {
     try {
-      return await store.faelligeFristen({ art, limitJeMandant, leaseMs });
+      return await store.faelligeFristen({ art, limitJeMandant, leaseMs: art === ABFRAGE ? Math.max(leaseMs, ABFRAGE_MINDEST_LEASE_MS) : leaseMs });
     } catch (fehler) {
       console.error(`[fristen] Takt: faellige Fristen lesen fehlgeschlagen: ${String(Reflect.get(Object(fehler), "message"))}`);
       return null;

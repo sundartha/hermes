@@ -222,7 +222,7 @@ test("EN/R9: Gather-STT-Locale ist en-GB (volles BCP-47, nicht 'en'); Nova-3 meh
 });
 
 const CJK_SPEECH = "田中様、お電話ありがとうございます";
-test("FMT-24 (Mechanismus, gruen) - CJK-Text passiert escapeXml und den Say-Renderpfad unveraendert", () => {
+test("Japanischer Text kommt unverändert in der Ansage an", () => {
   const out = renderDirectives([say(CJK_SPEECH, VOICE_PROFILE.DE_FEMALE_NEURAL), hangup()]);
   assert.ok(out.includes(`>${CJK_SPEECH}</Say>`), "CJK byte-identisch im Say-Element");
   assert.doesNotMatch(out, /&#\d+;|&x[0-9a-f]+;/i, "keine numerische Escape-Sequenz");
