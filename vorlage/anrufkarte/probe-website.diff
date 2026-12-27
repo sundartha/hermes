@@ -1,0 +1,93 @@
+diff --git a/apps/web/src/components/geschichte/HermesFenster.astro b/apps/web/src/components/geschichte/HermesFenster.astro
+index eb90cd6..53fcc6b 100644
+--- a/apps/web/src/components/geschichte/HermesFenster.astro
++++ b/apps/web/src/components/geschichte/HermesFenster.astro
+@@ -1,25 +1,10 @@
+ ---
+-// Das Hermes-Fenster im Assistenten, gezeichnet wie das helle Anruf-Widget, in drei Ständen: wählt, im Gespräch, erledigt.
+-// Wo es steht, steht in styles/geschichte/{desktop,handy}.css, wann es zu sehen ist, in einblendungen.js.
+-import Text from "./Text.astro";
++import geruest from "../../../../../src/ui/widgets/call/geruest.html?raw";
++import aussehen from "../../../../../src/ui/widgets/call/aussehen.css?raw";
++import { HUD_CARD_CSS } from "../../../../../src/ui/hud-card-css.ts";
++import { WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE } from "../../../../../src/ui/wing-markup.ts";
++const koerper = geruest.split("<body>")[1].split("<!--__CODE__-->")[0].replace("<!--__WING_MARKUP__-->", () => WING_MARKUP_DARK_LIVE);
++const css = (HUD_CARD_CSS + WING_CSS_DARK_LIVE + aussehen).replaceAll(":root", ":host");
++const inhalt = `<template shadowrootmode="open"><style>:host{--farbschema:light}${css}</style>${koerper}</template>`;
+ ---
+-
+-<div class="ff" data-teil="hermes-fenster">
+-  <b class="ff-marke">Hermes</b>
+-  <div class="ff-kopf">
+-    <Text class="ff-waehlt" schluessel="tag.waehlt" />
+-    <Text class="ff-gespraech" schluessel="tag.imGespraech" />
+-    <Text class="ff-ergebnis" schluessel="tag.anrufErledigt" />
+-  </div>
+-  <div class="ff-verbindung">
+-    <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" width="434" height="657" loading="lazy" />
+-    <i class="ff-leitung"><i class="ff-laeufer"></i></i>
+-    <span class="ff-dauer"><i class="ff-waehlt"></i><span class="ff-gespraech">0:06</span><span class="ff-ergebnis">0:38</span></span>
+-  </div>
+-  <div class="ff-blatt">
+-    <div class="ff-zeile"><Text schluessel="tag.zeileAuftrag" /><Text schluessel="tag.auftrag" /></div>
+-    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileStatus" /><Text class="ff-zustand" schluessel="tag.bestaetigt" /></div>
+-    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileErgebnis" /><Text schluessel="tag.ergebnis" /></div>
+-    <div class="ff-fuss"><span>+39 06 5550 1742</span><Text class="ff-knopf" schluessel="tag.anrufAbbrechen" /></div>
+-  </div>
+-</div>
++<div class="ff" data-teil="hermes-fenster"><div class="ff-echt" set:html={inhalt}></div></div>
+diff --git a/apps/web/src/scripts/geschichte/desktop.js b/apps/web/src/scripts/geschichte/desktop.js
+index f5c397b..6504e4c 100644
+--- a/apps/web/src/scripts/geschichte/desktop.js
++++ b/apps/web/src/scripts/geschichte/desktop.js
+@@ -4,3 +4,5 @@ const geschichte = starte("desktop");
+ 
+ export const fuehrung = () => geschichte?.fuehrung() ?? null;
+ export const zeigeErneut = () => geschichte?.zeige(geschichte.stand);
++
++import "./widget.js";
+diff --git a/apps/web/src/scripts/geschichte/handy.js b/apps/web/src/scripts/geschichte/handy.js
+index 7e5ac42..8490cb8 100644
+--- a/apps/web/src/scripts/geschichte/handy.js
++++ b/apps/web/src/scripts/geschichte/handy.js
+@@ -3,3 +3,5 @@ import { starte } from "./ablauf.js";
+ const geschichte = starte("handy");
+ 
+ export const fuehrung = () => geschichte.fuehrung();
++
++import "./widget.js";
+diff --git a/apps/web/src/scripts/geschichte/widget.js b/apps/web/src/scripts/geschichte/widget.js
+new file mode 100644
+index 0000000..f15a9ad
+--- /dev/null
++++ b/apps/web/src/scripts/geschichte/widget.js
+@@ -0,0 +1,18 @@
++import { Karte } from "../../../../../src/ui/widgets/call/karte.ts";
++import { t } from "../../lib/i18n.js";
++const DE={"Assignment":"Auftrag","Result":"Ergebnis","Other party":"Gegenstelle","Cancel call":"Anruf abbrechen","Hermes is calling {name}.":"Hermes ruft {name} an.","Hermes is on the call.":"Hermes telefoniert.","The call to {name} is done.":"Der Anruf bei {name} ist erledigt."};
++document.querySelectorAll('[data-teil="hermes-fenster"]').forEach((halter)=>{
++  const wurzel=halter.querySelector(".ff-echt").shadowRoot;
++  const doc={readyState:"complete",documentElement:document.documentElement,querySelector:(s)=>wurzel.querySelector(s),querySelectorAll:(s)=>wurzel.querySelectorAll(s),createElement:(n)=>document.createElement(n),addEventListener:()=>{}};
++  const de=document.documentElement.lang==="de";
++  const karte=new Karte({document:doc,addEventListener:()=>{},requestAnimationFrame:(f)=>requestAnimationFrame(f),cancelAnimationFrame:(k)=>cancelAnimationFrame(k),matchMedia:(q)=>matchMedia(q),HermesI18n:{uebersetze:(k)=>(de&&DE[k])||k}});
++  karte.init();
++  const fest={objective:t("tag.auftrag"),to:"+390655501742",recipient_name:de?"Taverne zum Lorbeer":"The Laurel Tavern"};
++  const zeige=()=>{
++    const stand=halter.dataset.stand;
++    if(stand==="gespraech"){const j=new Date();karte.anrufStatus({...fest,status:"in_progress",answered_at:new Date(j-6000).toISOString(),server_time:j.toISOString(),last_transcript_lines:[{role:"counterparty",text:t("tag.b2")}]});}
++    else if(stand==="ergebnis"){karte.anrufStatus({...fest,status:"completed",duration_s:38});karte.anrufErgebnis({...fest,result_summary:t("tag.ergebnis"),next_steps:[]});}
++    else karte.anrufStatus({...fest,status:"dialing",last_transcript_lines:[]});
++  };
++  zeige(); new MutationObserver(zeige).observe(halter,{attributes:true,attributeFilter:["data-stand"]});
++});
+diff --git a/apps/web/src/styles/geschichte/figuren.css b/apps/web/src/styles/geschichte/figuren.css
+index 59d00dd..82c20cf 100644
+--- a/apps/web/src/styles/geschichte/figuren.css
++++ b/apps/web/src/styles/geschichte/figuren.css
+@@ -1014,3 +1014,6 @@
+     animation: none !important;
+   }
+ }
++
++.ff{display:block;min-height:0;padding:0;background:none;box-shadow:none}
++.ff-echt{width:440px;zoom:calc(1em / 10px);}
