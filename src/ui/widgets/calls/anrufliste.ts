@@ -2,23 +2,12 @@ import { feld } from "../gemeinsam/ist-objekt.ts";
 import { METHOD_TOOL_RESULT } from "../gemeinsam/nachrichten.ts";
 import { rufnummerGliedern } from "../gemeinsam/rufnummer.ts";
 import { primaryLanguage } from "../gemeinsam/uebersetzung.ts";
+import type { Knoten } from "./knoten.ts";
+import { schritteSetzen } from "./schritte.ts";
 
 const STEP_MS = 90;
 const VERPASST = ["Failed", "Cancelled"];
 const ZEIT_FORMAT = { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" } as const;
-
-interface Knoten {
-  textContent: string | null;
-  className: string;
-  style: { animationDelay?: string };
-  classList: { add(name: string): void };
-  children: Iterable<Knoten>;
-  firstChild: Knoten | null;
-  getAttribute(name: string): string | null;
-  setAttribute(name: string, wert: string): void;
-  insertBefore(kind: Knoten, vor: Knoten | null): unknown;
-  querySelector(auswahl: string): Knoten | null;
-}
 
 interface Beobachter {
   observe(ziel: unknown, optionen: { childList?: boolean; attributes?: boolean; attributeFilter?: string[] }): void;
@@ -35,6 +24,17 @@ export interface ListenFenster {
   HermesI18n?: { uebersetze?: (schluessel: string) => string };
 }
 
+function zeitSetzen(knoten: Knoten | null, sprache: string | undefined): void {
+  if (!knoten) return;
+  const gemerkt = knoten.getAttribute("data-iso");
+  const iso = gemerkt ?? knoten.textContent ?? "";
+  if (gemerkt === null) knoten.setAttribute("data-iso", iso);
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return;
+  const ziel = knoten;
+  ziel.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
+}
+
 export function anruflisteStarten(fenster: ListenFenster): void {
   const dokument = fenster.document;
   const liste = dokument.querySelector('[data-mcp="calls"]');
@@ -42,7 +42,7 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   const vor = dokument.querySelector('[data-kopf="vor"]');
   const zahl = dokument.querySelector('[data-kopf="zahl"]');
   const nach = dokument.querySelector('[data-kopf="nach"]');
-  let anzahl: number | null = null;
+  let anrufe: unknown[] | null = null;
 
   function uebersetzt(schluessel: string): string {
     const i18n = fenster.HermesI18n;
@@ -60,7 +60,8 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     return wort === schluessel ? String(menge) : wort;
   }
   function kopf(): void {
-    if (anzahl === null || !zahl) return;
+    if (!anrufe || !zahl) return;
+    const anzahl = anrufe.length;
     if (anzahl === 0) {
       setze(vor, "Hermes has handled");
       zahl.textContent = uebersetzt("no calls");
@@ -74,19 +75,14 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   function zelle(zeile: Knoten, name: string): Knoten | null {
     return zeile.querySelector(`[data-field="${name}"]`);
   }
-  function zeitSetzen(knoten: Knoten | null): void {
-    if (!knoten) return;
-    const gemerkt = knoten.getAttribute("data-iso");
-    const iso = gemerkt ?? knoten.textContent ?? "";
-    if (gemerkt === null) knoten.setAttribute("data-iso", iso);
-    const moment = new Date(iso);
-    if (Number.isNaN(moment.getTime())) return;
-    const sprache = primaryLanguage(dokument.documentElement.lang) || undefined;
-    const ziel = knoten;
-    ziel.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
+  function inhaltSetzen(zeile: Knoten, anruf: unknown): void {
+    zeitSetzen(zelle(zeile, "startedAt"), primaryLanguage(dokument.documentElement.lang) || undefined);
+    if (feld(anruf, "result_pending") === true) setze(zelle(zeile, "result_summary"), "Result being evaluated");
+    schritteSetzen({ doc: dokument, beschrifte: setze }, zeile, anruf);
   }
-  function zeiten(): void {
-    for (const zeile of liste?.children ?? []) zeitSetzen(zelle(zeile, "startedAt"));
+  function inhalte(): void {
+    let index = 0;
+    for (const zeile of liste?.children ?? []) inhaltSetzen(zeile, anrufe?.[index++]);
   }
   function kreisBauen(richtung: Knoten, status: Knoten): Knoten {
     const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
@@ -103,7 +99,6 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     rufnummerGliedern(name);
   }
   function markiere(zeile: Knoten, index: number): void {
-    zeitSetzen(zelle(zeile, "startedAt"));
     if (zeile.querySelector(".kreis")) return;
     const richtung = zelle(zeile, "direction");
     const status = zelle(zeile, "status");
@@ -116,21 +111,22 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     reihe.style.animationDelay = `${String(index * STEP_MS)}ms`;
   }
   function zeilen(): void {
+    inhalte();
     let index = 0;
     for (const zeile of liste?.children ?? []) markiere(zeile, index++);
   }
   new fenster.MutationObserver(zeilen).observe(liste, { childList: true });
   new fenster.MutationObserver(() => {
     kopf();
-    zeiten();
+    inhalte();
   }).observe(dokument.documentElement, { attributes: true, attributeFilter: ["lang"] });
   fenster.addEventListener("message", (ereignis) => {
     const nachricht = ereignis?.data;
     if (feld(nachricht, "method") !== METHOD_TOOL_RESULT) return;
     const ergebnis: unknown = feld(feld(nachricht, "params"), "structuredContent");
-    const liste = feld(ergebnis, "calls");
-    if (!Array.isArray(liste)) return;
-    anzahl = liste.length;
+    const calls = feld(ergebnis, "calls");
+    if (!Array.isArray(calls)) return;
+    anrufe = calls;
     kopf();
   });
 }

@@ -152,15 +152,15 @@ export class Karte implements Ziel {
 
   private zeigeZusammenfassung(daten: object, wartet: boolean): void {
     const zeile = this.anzeige.feldVon(this.anzeige.slot("result_summary"));
+    const text = resultLine(daten, this.texte());
     if (wartet) zeile.schreibe("Result being evaluated");
-    else if ("result_summary" in daten) zeile.schreibe(null, resultLine(daten, this.texte()));
-    this.ergebniszeileGefuellt = wartet || Boolean(feld(daten, "result_summary"));
+    else zeile.schreibe(null, text);
+    this.ergebniszeileGefuellt = wartet || text !== "";
     this.zeigeErgebniszeile();
   }
 
   private zeigeErgebniszeile(): void {
-    const sichtbar = this.aktuell === "completed" || (isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt);
-    this.anzeige.setRowVisible("summary", sichtbar);
+    this.anzeige.setRowVisible("summary", isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt);
   }
 
   private zeigeStatus(status: string): void {
