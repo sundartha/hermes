@@ -20,6 +20,7 @@ const NOT_REACHED = "Nicht zustande gekommen";
 const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
+const DECLINED = "Abgelehnt";
 const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
@@ -64,8 +65,8 @@ const OUTBOUND = Object.freeze({
   endedAt: "2027-01-10T14:36:10+01:00",
   transcript: [],
   result: {
-    outcome: "Der Tisch ist reserviert.",
-    counterpartyCommitments: ["Hält den Tisch bis halb neun", "Schickt eine Bestätigung"],
+    reached: "person",
+    counterpartyAnswer: { kind: "agreed", text: "Hält den Tisch bis halb neun" },
     nextSteps: [
       { who: "customer", what: "Am Donnerstag kurz bestätigen", until: "2027-01-14" },
       { who: "counterparty", what: "Die Speisekarte schicken", until: null },
@@ -86,7 +87,7 @@ const INBOUND = Object.freeze({
   startedAt: "2027-01-09T09:15:00+01:00",
   answeredAt: "2027-01-09T09:15:02+01:00",
   endedAt: "2027-01-09T09:17:02+01:00",
-  result: { outcome: "Brutus bittet um Rückruf.", counterpartyCommitments: [], nextSteps: [] },
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 });
 
 const LIVE = Object.freeze({
@@ -231,7 +232,7 @@ function rowTests() {
         for (const part of [OUTBOUND.goal, "Heute", "14:32"]) assert.ok(today.includes(part), `„${part}“ fehlt in der Zeile: ${today}`);
         assert.match(today, /(?<!\d)4 Min/);
         const yesterday = await tab.evaluate(rowText(INBOUND.callerName));
-        for (const part of [INBOUND.result.outcome, "Gestern"]) assert.ok(yesterday.includes(part), `„${part}“ fehlt in der Zeile: ${yesterday}`);
+        for (const part of [INBOUND.summary, "Gestern"]) assert.ok(yesterday.includes(part), `„${part}“ fehlt in der Zeile: ${yesterday}`);
         assert.match(yesterday, /0?9:15/);
         assert.match(yesterday, /(?<!\d)2 Min/);
         const twoDaysAgo = await tab.evaluate(rowText("Cicero"));
@@ -259,7 +260,7 @@ function rowTests() {
   ]) {
     test(title, async () => {
       await withCalls({ calls: [call] }, async (tab) => {
-        const said = call.goal ?? call.result.outcome;
+        const said = call.goal ?? call.summary;
         await seeRow(tab, said);
         const text = await tab.evaluate(rowText(said));
         assert.ok(withoutSpaces(text).includes(withoutSpaces(expected)), `„${expected}“ fehlt in der Zeile: ${text}`);
@@ -272,8 +273,8 @@ function rowTests() {
     for (const from of ["anonymous", "unbekannt", "Restricted"]) {
       test(`${size.width} px: Meldet der Anbieter statt einer Nummer „${from}“, steht „${UNKNOWN_NUMBER}“ da und geöffnet keine Nummer`, async () => {
         await withCalls({ size, calls: [{ ...INBOUND, ...nameless, from }] }, async (tab) => {
-          await seeRow(tab, INBOUND.result.outcome);
-          const text = await tab.evaluate(rowText(INBOUND.result.outcome));
+          await seeRow(tab, INBOUND.summary);
+          const text = await tab.evaluate(rowText(INBOUND.summary));
           assert.ok(text.includes(UNKNOWN_NUMBER), `„${UNKNOWN_NUMBER}“ fehlt in der Zeile: ${text}`);
           await openCall(tab, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
           assertNoNumber(await shownDetails(tab), from);
@@ -292,7 +293,7 @@ function rowTests() {
   test("Auf Englisch heißt ein Anrufer ohne Nummer „Unknown number“", async () => {
     await withTab({ lang: "en", reply: having({ calls: [{ ...INBOUND, ...nameless, from: "unbekannt" }] }) }, async (tab) => {
       await openPage(tab);
-      const seen = await seeRow(tab, INBOUND.result.outcome);
+      const seen = await seeRow(tab, INBOUND.summary);
       assertSays(seen.texts, "Unknown number");
       assertSilentAbout(seen.texts, "unbekannt");
     });
@@ -301,7 +302,7 @@ function rowTests() {
   test("Eine Nummer mit Leerzeichen und Bindestrich gilt weiter als Nummer", async () => {
     const from = "+49 171 392-0012";
     await withCalls({ calls: [{ ...INBOUND, ...nameless, from }] }, async (tab) => {
-      await openCall(tab, { name: INBOUND.result.outcome, says: INBOUND.summary });
+      await openCall(tab, { name: INBOUND.summary, says: INBOUND.summary });
       const details = await shownDetails(tab);
       assertSilentAbout(details, UNKNOWN_NUMBER);
       assert.ok(details.includes(NUMBER_HEADING), "Die Überschrift „Nummer“ fehlt");
@@ -309,9 +310,9 @@ function rowTests() {
     });
   });
 
-  for (const [title, result] of [["ohne Auswertung", null], ["ohne Ergebnis in der Auswertung", { outcome: null, counterpartyCommitments: [], nextSteps: [] }]]) {
+  for (const [title, result] of [["ohne Auswertung", null], ["ohne Zusammenfassung in der Auswertung", INBOUND.result]]) {
     test(`Ein eingehender Anruf ${title} sagt „${ANSWERED_FOR_YOU}“`, async () => {
-      await withCalls({ calls: [{ ...INBOUND, result }] }, async (tab) => {
+      await withCalls({ calls: [{ ...INBOUND, summary: null, result }] }, async (tab) => {
         await seeRow(tab, INBOUND.callerName);
         assert.ok((await tab.evaluate(rowText(INBOUND.callerName))).includes(ANSWERED_FOR_YOU));
       });
@@ -375,10 +376,10 @@ function statusTests() {
     }
   }
 
-  test("Hat ein gescheiterter eingehender Anruf ein Ergebnis, steht es neben dem Zustand", async () => {
+  test("Hat ein gescheiterter eingehender Anruf eine Zusammenfassung, steht sie neben dem Zustand", async () => {
     await withCalls({ calls: [{ ...INBOUND, status: "failed" }] }, async (tab) => {
       await seeRow(tab, INBOUND.callerName);
-      assertSays([await tab.evaluate(rowText(INBOUND.callerName))], INBOUND.result.outcome, NOT_REACHED);
+      assertSays([await tab.evaluate(rowText(INBOUND.callerName))], INBOUND.summary, NOT_REACHED);
     });
   });
 
@@ -402,7 +403,7 @@ function statusTests() {
 const stepTexts = (result) => (result?.nextSteps ?? []).map(({ what }) => what);
 
 const EVERYTHING = [
-  OUTBOUND.result.outcome, OUTBOUND.summary, PROMISED, ...OUTBOUND.result.counterpartyCommitments, NEXT_STEPS, ...stepTexts(OUTBOUND.result),
+  OUTBOUND.summary, PROMISED, OUTBOUND.result.counterpartyAnswer.text, NEXT_STEPS, ...stepTexts(OUTBOUND.result),
   NUMBER_HEADING, "14:32", "4 Minuten",
 ];
 
@@ -433,7 +434,7 @@ function detailTests() {
       await withCalls({ size, calls: [bare] }, async (tab) => {
         await openCall(tab, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
         const details = await shownDetails(tab);
-        assertSilentAbout(details, PROMISED, NEXT_STEPS, READ_ALONG, "null", "undefined", "NaN");
+        assertSilentAbout(details, PROMISED, DECLINED, NEXT_STEPS, READ_ALONG, "null", "undefined", "NaN");
         for (const heading of [NUMBER_HEADING, "Dauer", "Ergebnis"]) assert.ok(!details.includes(heading), `Die Überschrift „${heading}“ steht ohne Inhalt da`);
       });
     });
@@ -474,10 +475,55 @@ function detailTests() {
     });
   });
 
-  test("Fehlt nur die Zusammenfassung, steht das Ergebnis trotzdem da", async () => {
+  test("Fehlt nur die Zusammenfassung, steht die Zusage trotzdem da", async () => {
     await withCalls({ calls: [{ ...OUTBOUND, summary: null }] }, async (tab) => {
-      await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.result.outcome });
+      await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.result.counterpartyAnswer.text });
       assertSilentAbout(await shownDetails(tab), "Zusammenfassung", "null");
+    });
+  });
+}
+
+function answerTests() {
+  for (const size of [PHONE, DESKTOP]) {
+    for (const [title, answer, heading, otherHeading] of [
+      ["Was die Gegenseite zugesagt hat", { kind: "agreed", text: "Der Tisch am Fenster ist bis halb neun frei gehalten." }, PROMISED, DECLINED],
+      ["Was die Gegenseite abgelehnt hat", { kind: "declined", text: "Am Freitag nehmen sie keine Gäste mehr an." }, DECLINED, PROMISED],
+    ]) {
+      test(`${size.width} px: ${title}, steht im geöffneten Anruf unter „${heading}“`, async () => {
+        await withCalls({ size, calls: [{ ...OUTBOUND, result: { ...OUTBOUND.result, counterpartyAnswer: answer } }] }, async (tab) => {
+          await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+          const details = await shownDetails(tab);
+          assertSays(details, heading, answer.text);
+          assert.equal(details[details.indexOf(heading) + 1], answer.text, `Unter „${heading}“ steht nicht die Antwort der Gegenseite (gesehen: ${details.join(" | ")})`);
+          assertSilentAbout(details, otherHeading);
+        });
+      });
+    }
+  }
+
+  test("Hat die Gegenseite weder zugesagt noch abgelehnt, fehlen beide Überschriften, und der Rest des Berichts steht da", async () => {
+    await withCalls({ calls: [{ ...OUTBOUND, result: { ...OUTBOUND.result, counterpartyAnswer: null } }] }, async (tab) => {
+      await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      const details = await shownDetails(tab);
+      assertSilentAbout(details, PROMISED, DECLINED, "null", "undefined");
+      assertSays(details, ...stepTexts(OUTBOUND.result), NUMBER_HEADING);
+    });
+  });
+
+  test("Schickt der Server noch einen eigenen Ergebnissatz mit, zeigen ihn weder Liste noch Fenster. Die Zusammenfassung steht im Fenster genau einmal", async () => {
+    const outcome = "Ein eigener Ergebnissatz neben der Zusammenfassung.";
+    const calls = [OUTBOUND, INBOUND].map((call) => ({ ...call, result: { ...call.result, outcome } }));
+    await withCalls({ calls }, async (tab) => {
+      for (const { recipientName, callerName, summary } of calls) {
+        const name = recipientName ?? callerName;
+        await openCall(tab, { name, says: summary });
+        const details = await shownDetails(tab);
+        assert.equal(details.filter((text) => text === summary).length, 1, `Die Zusammenfassung steht nicht genau einmal da (gesehen: ${details.join(" | ")})`);
+        assertSilentAbout(details, outcome);
+        assertSilentAbout([await tab.evaluate(rowText(name))], outcome);
+        await tab.press("Escape");
+        await tab.until("Das Fenster ist zu", NO_SHEET);
+      }
     });
   });
 }
@@ -531,7 +577,7 @@ function foreignTextTests() {
     goal: attack("Ziel"),
     summary: attack("Bericht"),
     transcript: [{ role: "caller", text: attack("Wortlaut"), at: null }],
-    result: { outcome: attack("Ergebnis"), counterpartyCommitments: [attack("Zusage")], nextSteps: [{ who: null, what: attack("Schritt"), until: null }] },
+    result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: attack("Zusage") }, nextSteps: [{ who: null, what: attack("Schritt"), until: null }] },
   };
 
   for (const size of [PHONE, DESKTOP]) {
@@ -540,8 +586,7 @@ function foreignTextTests() {
         await openCall(tab, { name: hostile.recipientName, says: hostile.summary });
         await tab.evaluate(clickButton(READ_ALONG));
         await lookWhen(tab, "Der Wortlaut steht als Text da", sheetSays(hostile.transcript[0].text));
-        const { outcome, counterpartyCommitments } = hostile.result;
-        assertSays(await shownDetails(tab), hostile.goal, outcome, ...counterpartyCommitments, ...stepTexts(hostile.result));
+        assertSays(await shownDetails(tab), hostile.goal, hostile.result.counterpartyAnswer.text, ...stepTexts(hostile.result));
         assertSays([await tab.evaluate(rowText(hostile.recipientName))], hostile.goal);
         assert.equal(await tab.evaluate(`document.querySelectorAll('img[src="x"]').length`), 0, "Fremdes HTML ist Teil der Seite geworden");
         assert.equal(await tab.evaluate("window.__ausgefuehrt ?? null"), null, "Fremdes HTML wurde ausgeführt");
@@ -731,7 +776,7 @@ function refreshTests() {
 }
 
 const customerTexts = (calls) => calls.flatMap(({ recipientName, callerName, goal, summary, result, transcript }) => [
-  recipientName, callerName, goal, summary, result?.outcome, ...stepTexts(result), ...(result?.counterpartyCommitments ?? []), ...transcript.map(({ text }) => text),
+  recipientName, callerName, goal, summary, result?.counterpartyAnswer?.text, ...stepTexts(result), ...transcript.map(({ text }) => text),
 ]).filter(Boolean);
 
 const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitänswitwenrente".repeat(TWICE);
@@ -741,18 +786,19 @@ const LONG_CALL = Object.freeze({
   recipientName: LONG_WORD,
   goal: LONG_WORD,
   summary: LONG_TEXT,
-  result: { outcome: LONG_WORD, counterpartyCommitments: [LONG_WORD], nextSteps: [{ who: "customer", what: LONG_WORD, until: null }] },
+  result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: LONG_WORD }, nextSteps: [{ who: "customer", what: LONG_WORD, until: null }] },
   transcript: [{ role: "agent", text: `${LONG_WORD} und auf Wiederhören`, at: null }],
 });
 
 function viewTests() {
   for (const { name, calls, open } of [
     { name: "Liste mit offenem Anruf", calls: SIX, open: OUTBOUND },
+    { name: "Anruf mit Absage", calls: [{ ...OUTBOUND, result: { ...OUTBOUND.result, counterpartyAnswer: { kind: "declined", text: "Am Freitag ist geschlossen." } } }], open: OUTBOUND },
     { name: "Laufendes Gespräch", calls: [LIVE], open: LIVE },
     { name: "Gescheiterter Anruf", calls: [{ ...OUTBOUND, ...NOT_ANSWERED, status: "failed" }], open: OUTBOUND },
     { name: "Abgebrochener Anruf", calls: [{ ...OUTBOUND, ...NOT_ANSWERED, status: "cancelled" }], open: OUTBOUND },
-    { name: "Unbekannter Anrufer ohne Auswertung", calls: [{ ...INBOUND, callerName: null, from: null, result: null }], open: { recipientName: "Hermes answered for you" } },
-    { name: "Anrufer mit unterdrückter Nummer", calls: [{ ...INBOUND, callerName: null, from: "unbekannt" }], open: { recipientName: INBOUND.result.outcome } },
+    { name: "Unbekannter Anrufer ohne Auswertung", calls: [{ ...INBOUND, callerName: null, from: null, summary: null, result: null }], open: { recipientName: "Hermes answered for you" } },
+    { name: "Anrufer mit unterdrückter Nummer", calls: [{ ...INBOUND, callerName: null, from: "unbekannt" }], open: { recipientName: INBOUND.summary } },
     { name: "Gescheiterter eingehender Anruf", calls: [{ ...INBOUND, ...NOT_ANSWERED, status: "failed" }], open: { recipientName: INBOUND.callerName } },
     { name: "Noch kein Anruf", calls: [], open: null },
   ]) {
@@ -779,6 +825,7 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
   rowTests();
   statusTests();
   detailTests();
+  answerTests();
   conversationTests();
   foreignTextTests();
   sheetTests();
