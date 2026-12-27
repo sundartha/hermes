@@ -1,9 +1,8 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
-import * as store from "../store.js";
+import * as store from "../store/eingang.js";
 import {
   resolveTimezone,
-  evidenceRetentionEnabled,
   normalizeCallResult,
   anbieterAbbruchAus,
 } from "../begriffe/eingang.ts";
@@ -11,7 +10,7 @@ import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
 import { metrics } from "./metrics.ts";
 import { todayIn } from "./time-context.ts";
-import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
+import { GEGENSEITEN_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const SUMMARY_MAX_TOKENS = 2000;
 
@@ -50,13 +49,12 @@ function eingabeText(call, { loc, timezone }) {
   );
 }
 
-function systemPrompt({ loc, owner, language, evidenceAllowed }) {
+function systemPrompt({ loc, owner, language }) {
   return (
     loc.summarySystem(owner) +
     sprachKlausel(language) +
     loc.summaryNextStepsClause +
-    BESTAETIGUNGS_KLAUSEL +
-    (evidenceAllowed ? loc.summaryEvidenceClause : "")
+    GEGENSEITEN_KLAUSEL
   );
 }
 
@@ -74,7 +72,7 @@ const EIGENE_SEITE = ["assistant", "customer"];
 
 const aufgabenText = ({ what, until }) => (until ? `${what} (${until.replace("T", " ")})` : what);
 
-const aufgabenAus = (ergebnis) => (ergebnis?.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
+const aufgabenAus = (ergebnis) => ergebnis.nextSteps.filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
 
 export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
   const ctx = kunde ?? (await store.tenantContext(call.tenantId));
@@ -87,11 +85,10 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   const summaryInputText = eingabeText(call, { loc, timezone: ctx.timezone });
 
   const model = config.llm.claudeModel;
-  const evidenceAllowed = evidenceRetentionEnabled(config.privacy);
   const turn = await summaryLlm.complete({
     model,
     maxTokens: SUMMARY_MAX_TOKENS,
-    system: systemPrompt({ loc, owner, language: call.language, evidenceAllowed }),
+    system: systemPrompt({ loc, owner, language: call.language }),
     messages: [
       {
         role: "user",
@@ -107,10 +104,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   if (typeof parsed.summary !== "string" || !parsed.summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
   const objectiveAchieved = zielUrteil(call, parsed);
-  const result = normalizeCallResult(parsed, {
-    evidenceAllowed,
-    counterparty: gegenseitenUrteil(parsed, call.transcript),
-  });
+  const result = normalizeCallResult(parsed, gegenseitenUrteil(parsed, call.transcript));
   let gespeichert;
   try {
     gespeichert = await store.zusammenfassungAbschliessen(call.id, {

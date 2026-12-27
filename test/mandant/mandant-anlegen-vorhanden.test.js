@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den Mandanten der Nummer nicht liefert, und sonst die Nummer", async () => {

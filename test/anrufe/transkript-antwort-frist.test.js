@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;

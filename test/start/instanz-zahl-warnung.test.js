@@ -34,7 +34,7 @@ for (const stufe of ["log", "warn", "error"]) {
     original(...teile);
   };
 }
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await db.transaction(async (transaktion) => {

@@ -46,7 +46,7 @@ poolAufPglite({
 });
 const { config } = await import("../../src/config.ts");
 Object.assign(config.store, pgSpeicherKonfiguration("postgres://hintergrundlaeufe.invalid/hermes"));
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 async function alsBetreiber(db, sql, werte) {
   const { rows } = await db.query("SELECT current_user AS rolle");

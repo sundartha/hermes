@@ -9,7 +9,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, legeNummernAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
-import { TAUSCH_ERGEBNIS } from "../../src/store.js";
+import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";

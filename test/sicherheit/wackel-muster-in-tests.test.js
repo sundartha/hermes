@@ -24,16 +24,26 @@ async function wackel(datei, quelltext) {
 }
 
 const FESTER_PORT = [
-  ["listen mit fester Zahl", "const server = {};\nserver.listen(4321);\n"],
-  ["listen mit fester Zahl und Rückruf", "const server = {};\nserver.listen(4321, () => {});\n"],
-  ["listen mit Optionsobjekt", "const server = {};\nserver.listen({ port: 4321 });\n"],
+  ["listen mit fester Zahl", 2, "const server = {};\nserver.listen(4321);\n"],
+  ["listen mit fester Zahl und Rückruf", 2, "const server = {};\nserver.listen(4321, () => {});\n"],
+  ["listen mit Optionsobjekt", 2, "const server = {};\nserver.listen({ port: 4321 });\n"],
+  ["listen mit Zifferntext", 2, 'const server = {};\nserver.listen("4321");\n'],
+  ["listen mit Zifferntext im Optionsobjekt", 2, 'const server = {};\nserver.listen({ port: "4321" });\n'],
+  ["listen mit Konstante", 3, "const server = {};\nconst PORT = 4321;\nserver.listen(PORT);\n"],
+  ["listen mit Konstante aus Zifferntext", 3, 'const server = {};\nconst PORT = "4321";\nserver.listen(PORT);\n'],
+  ["listen mit Konstante im Optionsobjekt", 3, "const server = {};\nconst PORT = 4321;\nserver.listen({ port: PORT });\n"],
+  ["listen mit Optionsobjekt als Konstante", 3, "const server = {};\nconst optionen = { port: 4321 };\nserver.listen(optionen);\n"],
+  ["connect mit fester Zahl", 2, "const net = {};\nnet.connect(4321);\n"],
+  ["connect mit Zahl und Host", 2, 'const net = {};\nnet.connect(4321, "127.0.0.1");\n'],
+  ["connect mit Optionsobjekt", 2, 'const net = {};\nnet.connect({ port: 4321, host: "127.0.0.1" });\n'],
+  ["createConnection mit fester Zahl", 2, "const net = {};\nnet.createConnection(4321);\n"],
 ];
 
-for (const [name, quelltext] of FESTER_PORT) {
+for (const [name, zeile, quelltext] of FESTER_PORT) {
   test(`fester Port in neuer Testdatei: ${name} meldet Datei, Zeile, Muster und den Weg`, async () => {
     const gefunden = await wackel(NEUE_DATEI, quelltext);
     assert.equal(gefunden.length, 1);
-    assert.equal(gefunden[0].line, 2);
+    assert.equal(gefunden[0].line, zeile);
     assert.match(gefunden[0].message, /fester Port/);
     assert.match(gefunden[0].message, /listen\(0\) und den Port aus address\(\)\.port lesen, nach dem Test schließen/);
   });
@@ -43,8 +53,19 @@ const FREIER_PORT = [
   ["listen(0)", "const server = {};\nserver.listen(0);\n"],
   ["listen(0, Rückruf)", "const server = {};\nserver.listen(0, () => {});\n"],
   ["listen mit Optionsobjekt und Port 0", "const server = {};\nserver.listen({ port: 0 });\n"],
+  ["listen mit Konstante 0", "const server = {};\nconst PORT = 0;\nserver.listen(PORT);\n"],
+  ["listen mit Zifferntext 0", 'const server = {};\nserver.listen("0");\n'],
+  ["listen mit Socket-Pfad", 'const server = {};\nserver.listen("/tmp/x.sock");\n'],
+  ["listen mit Socket-Pfad mit Ziffern am Ende", 'const server = {};\nserver.listen("/tmp/x4321");\n'],
+  ["listen mit Socket-Name mit Ziffern am Anfang", 'const server = {};\nserver.listen("4321.sock");\n'],
   ["listen mit Variable", "const server = {};\nconst port = Number(process.env.X);\nserver.listen(port);\n"],
+  ["listen mit let-Variable", "const server = {};\nlet port = 4321;\nserver.listen(port);\n"],
+  ["listen mit Parameter", "const server = {};\nexport const start = (port) => server.listen(port);\n"],
   ["listen ohne Argument", "const server = {};\nserver.listen();\n"],
+  ["connect mit Variable", "const net = {};\nconst port = Number(process.env.X);\nnet.connect(port);\n"],
+  ["connect mit Port 0 im Optionsobjekt", "const net = {};\nnet.connect({ port: 0 });\n"],
+  ["connect mit Pfad", 'const net = {};\nnet.connect("/tmp/x.sock");\n'],
+  ["connect ohne Argument", "const net = {};\nnet.connect();\n"],
 ];
 
 for (const [name, quelltext] of FREIER_PORT) {

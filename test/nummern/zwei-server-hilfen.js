@@ -4,7 +4,7 @@ import { makeMetering, runStuendlicherAbgleich } from "../../src/billing/eingang
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
-import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";

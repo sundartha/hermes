@@ -39,7 +39,7 @@ src/server.js      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), 
 src/elevenlabs/claude.js  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.js   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
 src/mcp-server.js  MCP stdio-Variante für Claude Desktop
-src/store.js       JSON-Persistenz (auf Render ephemer - reset bei jedem Deploy)
+src/store/eingang.js  Speicher-Eingang (Postgres): Calls, Transkripte, Action Items, Kalender, Budget
 src/config.ts      Konfiguration aus Env-Vars
 public/tenant.html Dashboard (Navy-Design, Polling auf /api/state)
 scripts/           check-setup.js (npm run check), set-public-url.js
@@ -47,7 +47,6 @@ scripts/           check-setup.js (npm run check), set-public-url.js
 
 ## Sinnvolle nächste Aufgaben
 
-- Persistenz: `store.js` auf eine echte DB heben (z. B. Render Postgres free / Supabase free)
 - Google/Outlook-Kalender statt lokalem Demo-Kalender
 - OAuth 2.1 für /mcp: Code steht (`MCP_AUTH=oauth`, Resource Server). Offen ist
   nur noch der Betreiber-Teil — IdP-Account (WorkOS) + scharf schalten. Einstellungen:

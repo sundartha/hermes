@@ -1,6 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { MICRO_CENTS_PER_CENT, providerMicroCentsToBucketCents } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store/eingang.js";
 import { operatorRoutes, HTTP_SERVER_ERROR, antworteFehler } from "../utils/eingang.ts";
 
 interface Abrechnung {

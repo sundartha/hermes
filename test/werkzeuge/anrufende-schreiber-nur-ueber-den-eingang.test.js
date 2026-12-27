@@ -9,7 +9,7 @@ const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycl
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
-const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
+const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
 const SCHREIBER = ["endCallRecord", "setCallEndedAt", "recordProviderCallResult"];
 
 async function istRot(dateien, quelltextZu, anzahl = 1) {
@@ -63,7 +63,7 @@ test("anrufende-schreiber: ein Zugriff in Klammerschreibweise ist rot", async ()
 });
 
 test("anrufende-schreiber: ein Import unter anderem Namen ist rot", async () => {
-  await istRot(AUSSERHALB, (name) => `import { ${name} as schreibe } from "../store.js";\nexport const a = schreibe;\n`);
+  await istRot(AUSSERHALB, (name) => `import { ${name} as schreibe } from "../store/eingang.js";\nexport const a = schreibe;\n`);
 });
 
 test("anrufende-schreiber: ein Typfeld mit dem Namen ist rot", async () => {

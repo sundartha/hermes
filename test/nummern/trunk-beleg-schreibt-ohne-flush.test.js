@@ -15,7 +15,7 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 
 let zaehler = 0;
 

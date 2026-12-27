@@ -45,7 +45,7 @@ test("7656 K8: die Erkennung gibt nie den Anbieter-Text zurueck, nur ein festes 
 const BESTAETIGTER_ANRUF = {
   answeredAt: "2026-12-10T10:00:00.000Z",
   objectiveAchieved: true,
-  result: { counterparty: { confirmed: true, declined: false } },
+  result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Dienstag passt." } },
   transcript: [
     { role: "agent", text: "Guten Tag." },
     { role: "caller", text: "Ja, Dienstag passt." },

@@ -89,7 +89,7 @@ const MANDANTEN = {
 let store = null;
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(mandant);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");

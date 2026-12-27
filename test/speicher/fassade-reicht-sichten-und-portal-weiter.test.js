@@ -12,7 +12,7 @@ import {
   numberStatusFor,
   publicCall,
   upcomingCalendar,
-} from "../../src/store.js";
+} from "../../src/store/eingang.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const MANDANT = "tenant_a";

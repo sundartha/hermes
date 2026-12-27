@@ -16,7 +16,7 @@ process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
 process.env.FRISTEN_TAKT_MS = "40";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN

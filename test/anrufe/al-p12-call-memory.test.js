@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { defaultSettings } from "../../src/store.js";
+import { defaultSettings } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
 import {

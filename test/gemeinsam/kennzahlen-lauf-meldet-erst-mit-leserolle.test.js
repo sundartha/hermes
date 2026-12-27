@@ -23,7 +23,7 @@ test("B3: ohne Leserolle startet Hermes, die Sicht fehlt, und der Lauf meldet ni
   assert.ok(logzeilen.includes("[migrate] kennzahlen übersprungen: Rolle fehlt"));
   const sicht = await hermes.db.query("SELECT to_regclass('kennzahlen.messwerte') AS sicht");
   assert.equal(sicht.rows[0].sicht, null);
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   assert.equal(store.kennzahlenMomentaufnahme(), null);
   assert.equal(laufClients.length, 0, "ohne Rolle öffnet der Lauf keine Verbindung");
 });

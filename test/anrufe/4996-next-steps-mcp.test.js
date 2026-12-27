@@ -121,3 +121,16 @@ test("Werkzeugvertrag: die Beschreibung von get_call_result nennt next_steps und
   assert.match(config.description, /optional date or date-time/);
   assert.match(config.description, /Hermes enters nothing into any calendar/);
 });
+
+test("get_call_result: outputSchema verlangt reached und counterparty_answer, beide duerfen null sein", async () => {
+  const { config, reply } = await getCallResult(endedCall(karte()));
+  const schema = z.object(config.outputSchema);
+  const base = reply.structuredContent;
+  const antwort = { kind: "agreed", text: "Der Termin steht." };
+  assert.ok(schema.safeParse({ ...base, reached: null, counterparty_answer: null }).success);
+  assert.ok(schema.safeParse({ ...base, reached: "mailbox", counterparty_answer: antwort }).success);
+  assert.ok(!schema.safeParse({ ...base, reached: undefined }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: undefined }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: { kind: "agreed" } }).success);
+  assert.ok(!schema.safeParse({ ...base, counterparty_answer: { text: "Der Termin steht." } }).success);
+});

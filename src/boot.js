@@ -24,7 +24,7 @@ import {
   instanzZahlFindings,
 } from "./config.ts";
 import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
-import { arbeitGehoertLebenderFremder } from "./store.js";
+import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import {
@@ -40,12 +40,11 @@ import {
   START_ROUTINE,
   CATALOG_SLUGS,
   turnBudgetOverrun,
-  evidenceRetentionEnabled,
 } from "./begriffe/eingang.ts";
 import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
-} from "./store.js";
+} from "./store/eingang.js";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
@@ -344,23 +343,12 @@ function consultProbeLine(tenancy) {
   );
 }
 
-function evidenceProbeLine(privacy) {
-  const days = privacy.evidenceRetentionDays;
-  const collecting = evidenceRetentionEnabled(privacy);
-  return probeLine(
-    "Ergebnis-Zitate",
-    envState("EVIDENCE_RETENTION_DAYS", days, collecting),
-    collecting ? `Zitate werden erhoben und nach ${days} Tagen geloescht` : "0 = keine Zitate",
-  );
-}
-
-export function capabilityProbeLines({ tenancy, research, privacy }) {
+export function capabilityProbeLines({ tenancy, research }) {
   return [
     precallBriefingProbeLine(tenancy),
     researchProbeLine(research),
     lookupProbeLine(research),
     consultProbeLine(tenancy),
-    evidenceProbeLine(privacy),
   ];
 }
 

@@ -12,7 +12,7 @@ import {
 } from "../../utils/eingang.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
-import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
+import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];

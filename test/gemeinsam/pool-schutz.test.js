@@ -63,13 +63,13 @@ async function speicherMitKindprozess(name, adresse, skript) {
 
 const START_FRIST_PROTOKOLL = `
 import pg from "pg";
-await (await import("./src/store.js")).oeffneSpeicher();
+await (await import("./src/store/eingang.js")).oeffneSpeicher();
 const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await probe.connect();
 await probe.query("CREATE TABLE frist_protokoll (frist text)");
 await probe.query("CREATE FUNCTION frist_merken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO frist_protokoll VALUES (current_setting('statement_timeout')); RETURN NEW; END $$");
 await probe.query("CREATE TRIGGER frist_merken BEFORE INSERT OR UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION frist_merken()");
-await (await import("./src/store.js?zweiter-start")).oeffneSpeicher();
+await (await import("./src/store/eingang.js?zweiter-start")).oeffneSpeicher();
 const { rows } = await probe.query("SELECT frist FROM frist_protokoll");
 process.stdout.write(JSON.stringify(rows.map((zeile) => zeile.frist)));
 process.exit(0);
@@ -84,7 +84,7 @@ const gemeldet = new Promise((fertig) => {
     fertig(String(teile[0]));
   };
 });
-await (await import("./src/store.js")).oeffneSpeicher();
+await (await import("./src/store/eingang.js")).oeffneSpeicher();
 const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await probe.connect();
 await probe.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
@@ -230,7 +230,7 @@ async function hauptPoolUeberSpeicher() {
     () => poolAufPglite(db),
     async () => {
       Object.assign(process.env, pgSpeicherUmgebung(UNERREICHBAR));
-      speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+      speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
     },
   );
   return { speicher, angelegt };
@@ -340,10 +340,10 @@ async function speicherStartenAuf(db, starten) {
 
 async function fristenBeimStartOhnePostgres() {
   const db = await neuePglite();
-  await speicherStartenAuf(db, () => import("../../src/store.js?startfrist-schema").then(oeffneSpeicherAn));
+  await speicherStartenAuf(db, () => import("../../src/store/eingang.js?startfrist-schema").then(oeffneSpeicherAn));
   for (const anweisung of FRIST_MERKEN) await db.query(anweisung);
   await db.query("SET statement_timeout = 0");
-  await speicherStartenAuf(db, () => import("../../src/store.js?startfrist-protokoll").then(oeffneSpeicherAn));
+  await speicherStartenAuf(db, () => import("../../src/store/eingang.js?startfrist-protokoll").then(oeffneSpeicherAn));
   const gemerkt = await db.query("SELECT frist FROM frist_protokoll");
   const sitzung = await db.query("SHOW statement_timeout");
   return {

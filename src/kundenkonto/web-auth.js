@@ -21,7 +21,7 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_UNAUTHORIZED,
 } from "../utils/eingang.ts";
-import { kaufBestaetigen } from "../store.js";
+import { kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 

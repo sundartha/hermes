@@ -127,7 +127,7 @@ interface Sweep {
 }
 
 async function bereicheVon(store: Speicher): Promise<Bereiche> {
-  const { speicherBereiche } = await import("../store.js");
+  const { speicherBereiche } = await import("../store/eingang.js");
   return speicherBereiche(store);
 }
 

@@ -33,9 +33,9 @@ const AUF_BAND = [AGENT, ansage("Sie sind mit der Mailbox verbunden.")];
 const ABSAGE = [AGENT, ansage("Nein, das vergeben wir nicht.")];
 const ZUSAGE = [AGENT, ansage("Ja, Dienstag passt.")];
 
-const MAILBOX_MODELL = { mailbox_only: true };
-const ABLEHNUNG_MODELL = { declined: true };
-const ZUSAGE_MODELL = { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "Dienstag passt" };
+const MAILBOX_MODELL = { reached: "mailbox" };
+const ABLEHNUNG_MODELL = { counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "das vergeben wir nicht" } };
+const ZUSAGE_MODELL = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag passt" } };
 
 const SUMME = "Kurz.";
 const KOPF = { de: `Anruf bei ${ZIEL}`, fr: `Appel vers ${ZIEL}`, en: `Call to ${ZIEL}` };
@@ -99,7 +99,7 @@ const FAELLE = {
     satz: null,
     zustand: ["done_confirmed", null],
   },
-  mailboxAlsText: { transcript: AUF_BAND, modell: { mailbox_only: "true" }, satz: null, zustand: ["unconfirmed", null] },
+  mailboxUnbekannt: { transcript: AUF_BAND, modell: { reached: "voicemail" }, satz: null, zustand: ["unconfirmed", null] },
   eingehend: { direction: "inbound", transcript: NUR_AGENT, kopf: `Anruf von ${ANRUFER}`, satz: null, zustand: NUR_MENUE },
 };
 
@@ -216,7 +216,7 @@ test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der B
   assert.equal(hinweisVon(ABBRUCH).body, `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande)`);
 });
 
-test("Anrufmeldung 4059: der Auswertungsauftrag fragt, ob nur eine Mailbox erreicht wurde", () => {
+test("Anrufmeldung 4059: der Auswertungsauftrag fragt, wer erreicht wurde, auch nach einer Mailbox", () => {
   assert.ok(modell.anfragen.length > 0);
-  for (const auftrag of modell.anfragen) assert.ok(auftrag.includes('"mailbox_only" (true nur, wenn'), auftrag);
+  for (const auftrag of modell.anfragen) assert.ok(auftrag.includes('"reached"') && auftrag.includes('"mailbox"'), auftrag);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 import { BOOTSTRAP_TENANT_ID, legeAnrufeAn, makePgTestStore } from "../pg-helpers.js";
 

@@ -42,7 +42,7 @@ function systemTextDer(anfrage) {
 before(async (t) => {
   modell = await starteAnbieterServer(({ body, res }) => {
     modellAnfragen.push(body);
-    const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], mailbox_only: true });
+    const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], reached: "mailbox" });
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(makeJsonMessage("msg_7892")([text(antwort)])));
   });

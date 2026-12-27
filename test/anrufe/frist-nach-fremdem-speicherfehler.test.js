@@ -21,7 +21,7 @@ process.env.ELEVENLABS_TOOL_TOKEN = GEHEIMNIS;
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const ANRUF_SQL = "SELECT id, tenant_id, status, call_control_id FROM call WHERE to_e164 = $1";

@@ -2,6 +2,8 @@ import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts"
 import {
   AUSWERTUNG,
   anrufAusgewertet,
+  gegenseitenAnsicht,
+  type GegenseitenAnsicht,
   mapStatus,
   resultCardView,
   failureReasonBase,
@@ -56,7 +58,7 @@ export function terminAlsDaten(call: AnrufAnsicht): TerminDaten | null {
   return { confirmed: lage.bestaetigt, at: lage.at, confirmed_by: maskedOrNull(lage.confirmedBy) };
 }
 
-export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
+export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & GegenseitenAnsicht & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
   return {
     call_id: callId,
     result_summary: ergebnisSteht(call) && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
@@ -64,6 +66,7 @@ export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<t
     objective_achieved: call.objectiveAchieved ?? "unclear",
     appointment: terminAlsDaten(call),
     ...ergebnisZustand(call),
+    ...maskierteGegenseite(gegenseitenAnsicht(call)),
     ...maskedResultCard(call.result),
   };
 }
@@ -73,6 +76,10 @@ export function maskedTranscript(lines: { role?: string; text: string }[]): { ro
     role: line.role === "agent" ? "agent" : "counterparty",
     text: maskRestrictedText(line.text),
   }));
+}
+
+export function maskierteGegenseite({ reached, counterparty_answer: antwort }: GegenseitenAnsicht): GegenseitenAnsicht {
+  return { reached, counterparty_answer: antwort && { kind: antwort.kind, text: maskRestrictedText(antwort.text) } };
 }
 
 export function maskResultCardFields(card: ErgebnisKarteAnsicht): MaskierteKarte {

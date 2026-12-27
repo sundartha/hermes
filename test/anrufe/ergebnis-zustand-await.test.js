@@ -8,7 +8,8 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const CALL_ID = "call_4059_await";
 const HTTP_OK = 200;
-const ZITAT_KARTE = { confirmed: true, declined: false };
+const ZUGESAGT = { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Der Termin steht." } };
+const ABGELEHNT = { reached: "person", counterpartyAnswer: { kind: "declined", text: "Es gibt keinen Termin." } };
 
 function captureTools(ctx) {
   const tools = new Map();
@@ -76,10 +77,10 @@ const KARTE = {
 
 const TABELLE = [
   ["ohne Bestaetigung", anruf({}), "unconfirmed", null],
-  ["bestaetigt", anruf({ result: { ...KARTE, counterparty: ZITAT_KARTE } }), "done_confirmed", null],
+  ["bestaetigt", anruf({ result: { ...KARTE, ...ZUGESAGT } }), "done_confirmed", null],
   [
     "abgelehnt",
-    anruf({ result: { ...KARTE, counterparty: { confirmed: false, declined: true } } }),
+    anruf({ result: { ...KARTE, ...ABGELEHNT } }),
     "not_done",
     "declined",
   ],
@@ -97,8 +98,10 @@ for (const [name, call, zustand, grund] of TABELLE) {
   });
 }
 
-test("await_call_event 4059: ohne Ende des Anrufs sind Zustand und Grund null", async () => {
+test("await_call_event 4059: ohne Ende des Anrufs sind Zustand, Grund, Erreichter und Antwort null", async () => {
   const { reply } = await awaitEvent(anruf({}), "none");
+  assert.equal(reply.structuredContent.reached, null);
+  assert.equal(reply.structuredContent.counterparty_answer, null);
   assert.equal(reply.structuredContent.result_state, null);
   assert.equal(reply.structuredContent.result_reason, null);
 });

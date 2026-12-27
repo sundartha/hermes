@@ -116,7 +116,7 @@ umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 const freigaben = aussenweltAbfangen();
 const protokoll = protokollMitschreiben();
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 await mandantMitDeutscherNummer();
 const server = await serverImportieren();

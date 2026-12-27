@@ -4,16 +4,16 @@ import { normalizeCallResult } from "../../src/begriffe/call-result.ts";
 
 const HOECHSTENS_SCHRITTE = 8;
 const HOECHSTENS_ZEICHEN = 200;
-const norm = (parsed) => normalizeCallResult(parsed, { evidenceAllowed: false });
+const norm = (parsed) => normalizeCallResult(parsed, {});
 
 test("4996: gueltiger Schritt mit wer, was und bis wann kommt unveraendert an", () => {
   const schritt = { who: "customer", what: "Termin mit Dr. X, bitte in den Kalender eintragen", until: "2026-11-20T10:00" };
   assert.deepEqual(norm({ next_steps: [schritt] }).nextSteps, [schritt]);
 });
 
-test("4996: Schritt allein macht die Karte nicht leer", () => {
+test("4996: ein Schritt ohne weitere Angaben bleibt in der Karte", () => {
   const card = norm({ next_steps: [{ who: "customer", what: "Unterlagen schicken", until: null }] });
-  assert.notEqual(card, null);
+  assert.equal(card.nextSteps.length, 1);
   assert.equal(card.outcome, null);
 });
 

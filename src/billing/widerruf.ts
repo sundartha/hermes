@@ -1,5 +1,5 @@
 import type { Express, RequestHandler } from "express";
-import { speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store/eingang.js";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
 import { makeWiderrufRoutes, type KundenAngaben } from "./widerruf-route.ts";
 import { widerrufLauf, type ZustellDienste } from "./widerruf-zustellung.ts";

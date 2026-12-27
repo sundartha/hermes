@@ -49,7 +49,7 @@ afterEach(() => {
 
 async function speicher() {
   laufClients.at(-1)?.emit("error", new Error("neu beginnen"));
-  return import("../../src/store.js");
+  return import("../../src/store/eingang.js");
 }
 
 async function gesund() {

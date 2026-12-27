@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { ESLint } from "eslint";
 
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const eslint = new ESLint({ cwd: WURZEL });
