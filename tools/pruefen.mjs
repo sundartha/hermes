@@ -12,7 +12,7 @@ import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { fehlerEinsetzen, fehlerliste, kopieAnlegen, merkmalsText, offsetIn, originalAn } from "./mutation-fehler.mjs";
 import { codePaar, datenzeile, mutantErgebnis } from "./mutation-ergebnis.mjs";
-import { beendeRestlaeufe, beendeSofort, starteLauf } from "./mutation-laeufe.mjs";
+import { beendeRestlaeufe, brichLaeufeAb, neueLaeufe, starteLauf } from "./mutation-laeufe.mjs";
 import { pruefeTiefe, schwerErlaubt, tiefe } from "./schwerlauf/sperre.mjs";
 
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
@@ -866,16 +866,13 @@ const fehlerIn = (bereiche) => fehlerliste(bereiche, [textIgnorierer()]);
 
 function kopienAnlegen(laeufe) {
   const ablage = mkdtempSync(join(realpathSync(tmpdir()), "mutation-"));
-  process.on("exit", () => {
-    beendeSofort(laeufe);
-    rmSync(ablage, { recursive: true, force: true, maxRetries: LOESCHVERSUCHE });
-  });
-  beiSignalEnden();
+  process.on("exit", () => rmSync(ablage, { recursive: true, force: true, maxRetries: LOESCHVERSUCHE }));
+  beiSignalEnden(() => brichLaeufeAb(laeufe));
   return { ablage, mitFehler: kopieAnlegen(join(ablage, "mit-fehler")), kontrolle: kopieAnlegen(join(ablage, "kontrolle")) };
 }
 
 function mutationVorbereiten(basis, bereiche) {
-  const laeufe = new Set();
+  const laeufe = neueLaeufe();
   const plan = { frist: Date.now() + MUTATION_FRIST_MS, ...mutationTests(basis), ...abdeckungLaden(), dauer: dauerLaden(), basisRot: new Set(), laeufe, kopien: kopienAnlegen(laeufe) };
   console.log(`${bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`).join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
   return plan;
@@ -899,10 +896,14 @@ async function mutationTeil(argv) {
   const start = Date.now();
   const plan = mutationVorbereiten(basis, bereiche);
   const mutanten = [];
-  for (const eintrag of eigene) {
-    const mutant = { ...fehlerBeschreiben(eintrag), ...(await fehlerPruefen(plan, eintrag)) };
-    console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""} (${mutant.dauer} s, ${mutant.laeufe} Läufe)`, ...basisRotZeilen(mutant)].join("\n"));
-    mutanten.push(mutant);
+  try {
+    for (const eintrag of eigene) {
+      const mutant = { ...fehlerBeschreiben(eintrag), ...(await fehlerPruefen(plan, eintrag)) };
+      console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""} (${mutant.dauer} s, ${mutant.laeufe} Läufe)`, ...basisRotZeilen(mutant)].join("\n"));
+      mutanten.push(mutant);
+    }
+  } finally {
+    await brichLaeufeAb(plan.laeufe);
   }
   return mutationUrteil(mutanten, (Date.now() - start) / MINUTE_MS);
 }
@@ -994,8 +995,13 @@ async function sperreAbwarten({ datei, warteMs, taktMs }) {
   }
 }
 
-function beiSignalEnden() {
-  for (const [signal, nummer] of Object.entries(SIGNALE)) process.on(signal, () => process.exit(EXIT_SIGNAL + nummer));
+function beiSignalEnden(vorher = () => {}) {
+  for (const [signal, nummer] of Object.entries(SIGNALE)) {
+    process.on(signal, async () => {
+      await vorher();
+      process.exit(EXIT_SIGNAL + nummer);
+    });
+  }
 }
 
 export async function nimmPruefsperre({ datei = SPERRDATEI, warteMs = SPERRE_WARTEN_MIN * MINUTE_MS, taktMs = SPERRE_TAKT_MS } = {}) {
