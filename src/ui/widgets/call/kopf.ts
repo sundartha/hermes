@@ -1,7 +1,8 @@
+import { eintrag } from "../gemeinsam/ist-objekt.ts";
 import { RING_PRESET_DEFAULT, STATUS_VIEW, WING_STATUS_IDLE, type Ansicht } from "./ansichten.ts";
 import type { Anzeige } from "./anzeige.ts";
 import type { KartenFenster } from "./fenster.ts";
-import { eintrag, I18N_ATTR } from "./konstanten.ts";
+import { I18N_ATTR } from "./konstanten.ts";
 
 const RING_FADE_MS = 500;
 const RING_FADE_EASE = "cubic-bezier(0.22,1,0.36,1)";

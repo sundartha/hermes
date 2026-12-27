@@ -7,6 +7,7 @@ import type { KartenFenster } from "./fenster.ts";
 import {
   EMDASH,
   FALLBACK_TIMEOUT_MS,
+  isTerminalStatus,
   MAX_CONSECUTIVE_RPC_ERRORS,
   METHOD_TOOLS_CALL,
   POLL_CONNECTING_MS,
@@ -112,8 +113,8 @@ export class Abfrage {
     if (feld(nachricht, "method") === METHOD_TOOL_RESULT && geschoben) {
       this.umlaufMs = 0;
       this.beantwortet = true;
-      if ("result_summary" in geschoben) this.ziel.anrufErgebnis(geschoben);
-      else this.ziel.anrufStatus(geschoben);
+      if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
+      else this.meldeStatus(geschoben);
       return;
     }
     this.empfangeAntwort(nachricht);
@@ -136,7 +137,13 @@ export class Abfrage {
     this.beantwortet = true;
     const daten = feld(ergebnis, "structuredContent");
     if (istErgebnis) this.ziel.anrufErgebnis(daten);
-    else this.ziel.anrufStatus(daten);
+    else this.meldeStatus(daten);
+  }
+
+  private meldeStatus(daten: unknown): void {
+    const status = feld(daten, "status");
+    if (status && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status)) return;
+    this.ziel.anrufStatus(daten);
   }
 
   private verbucheFehler(werkzeug: string): void {
