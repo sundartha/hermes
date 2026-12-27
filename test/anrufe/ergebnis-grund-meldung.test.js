@@ -41,18 +41,18 @@ const KOPF = { de: `Anruf bei ${ZIEL}`, fr: `Appel vers ${ZIEL}`, en: `Call to $
 
 const SATZ = {
   de: {
-    menue: "Nicht erledigt: Erreicht wurde nur eine Menü-Ansage, keine Person.",
-    mailbox: "Nicht erledigt: Erreicht wurde nur eine Mailbox, keine Person.",
+    menue: "Es wurde keine Person erreicht.",
+    mailbox: "Erreicht wurde nur eine Mailbox, keine Person.",
     ablehnung: "Nicht erledigt: Die Gegenseite hat abgelehnt.",
   },
   fr: {
-    menue: "Non effectué : seul un menu vocal a été atteint, aucune personne.",
-    mailbox: "Non effectué : seule une messagerie vocale a été atteinte, aucune personne.",
+    menue: "Aucune personne n'a été atteinte.",
+    mailbox: "Seule une messagerie vocale a été atteinte, aucune personne.",
     ablehnung: "Non effectué : votre interlocuteur a refusé.",
   },
   en: {
-    menue: "Not done: only an automated menu was reached, no person.",
-    mailbox: "Not done: only a voicemail box was reached, no person.",
+    menue: "No person was reached.",
+    mailbox: "Only a voicemail box was reached, no person.",
     ablehnung: "Not done: the other side declined.",
   },
 };

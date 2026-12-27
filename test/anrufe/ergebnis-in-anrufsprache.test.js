@@ -20,81 +20,44 @@ const TENANT = seedCall().tenantId;
 const KURZ = "Kurz.";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
-const TERMIN_AM = "2026-12-08T10:00";
-const TERMIN_UHRZEIT = "10:00";
-const BESTAETIGER = "Weber";
 const VORLAEUFIGE_ZUSAMMENFASSUNG = "Provider draft summary: the caller asked about a table.";
 const ERGEBNIS_NOCH_OFFEN = "Result being evaluated";
 const PLATZHALTER = /\{[^}]+\}/g;
-const EIN_PLATZHALTER = /\{[^}]+\}/;
 const MARKE_DER_UEBERSETZUNG = /«([a-z-]+):([0-9a-f]{8})»/g;
 const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 const BELIEBIGE_ANRUFSPRACHE = /(^|[^\p{L}-])es([^\p{L}-]|$)/u;
 
 const ENGLISCH_ODER_DEUTSCH = Object.freeze([
-  "Not done",
-  "Confirmed by",
-  "Appointment date",
-  "Nothing was confirmed",
-  "Next step",
-  "not stated",
-  "the other side",
+  "No person was reached",
+  "Only a voicemail",
   "The call did not go through",
   "reason:",
   "the line was busy",
-  "Nicht erledigt",
-  "Bestätigt von",
-  "Zum Termin",
+  "keine Person",
   "nicht zustande gekommen",
   "Grund:",
   "besetzt",
 ]);
 
-const TERMIN_TAG = new Date(Date.UTC(2026, 11, 8, 10, 0));
-const DATUMSFORMEN_DER_ANRUFSPRACHE = new Set(
-  [
-    {},
-    { dateStyle: "short" },
-    { dateStyle: "medium" },
-    { dateStyle: "long" },
-    { dateStyle: "full" },
-    { day: "2-digit", month: "2-digit", year: "numeric" },
-    { day: "numeric", month: "long", year: "numeric" },
-  ].map((form) => new Intl.DateTimeFormat(ANRUFSPRACHE, { ...form, timeZone: "UTC" }).format(TERMIN_TAG)),
-);
-
 const AGENT = { role: "agent", text: "Hola, llamo por una cita." };
-const ZUSAGE = [AGENT, { role: "caller", text: "Weber al habla, el martes va bien." }];
 const NUR_AGENT = [AGENT];
 const AUF_BAND = [AGENT, { role: "caller", text: "Ha llegado al buzón de voz." }];
 const ABSAGE = [AGENT, { role: "caller", text: "No, eso no lo hacemos." }];
-const TERMIN = { appointment_task: true, appointment_at: TERMIN_AM, confirmed_by: BESTAETIGER };
-const BESTAETIGT = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "La cita queda fijada.", quote: "el martes va bien" } };
 
 const FAELLE = Object.freeze({
-  terminBestaetigt: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN } },
-  terminOffen: { transcript: ZUSAGE, modell: { objective_achieved: true, ...TERMIN } },
-  nurMenue: { transcript: NUR_AGENT, modell: TERMIN },
+  nurMenue: { transcript: NUR_AGENT, modell: { reached: "person" } },
   nurMailbox: { transcript: AUF_BAND, modell: { reached: "mailbox" } },
-  abgelehnt: { transcript: ABSAGE, modell: { counterparty_answer: { kind: "declined", text: "No hacen eso.", quote: "eso no lo hacemos" } } },
+  abgelehnt: { transcript: ABSAGE, modell: { reached: "person", counterparty_answer: { kind: "declined", text: "No hacen eso.", quote: "eso no lo hacemos" } } },
 });
 
-const NICHT_GENANNT = "not stated";
-const TERMIN_BESTAETIGT_VORLAGE = "Confirmed by {who}. Appointment date: {date}. Time: {time}.";
+const FAELLE_MIT_SATZ = Object.freeze(["nurMenue", "nurMailbox"]);
 const FEHLSCHLAG_ANFANG = "The call did not go through.";
 const ABFRAGESPRACHE = "de";
-const MAILBOX_SATZ_ENGLISCH = "Not done: only a voicemail box was reached, no person.";
-const TERMIN_NUR_DATUM = "2026-12-08";
-const TERMIN_IM_JAHR_NULL = "0000-12-08";
-const NICHT_FORMATIERBARE_ANRUFSPRACHE = "es-12";
+const MAILBOX_SATZ_ENGLISCH = "Only a voicemail box was reached, no person.";
 const ANRUFSPRACHE_MIT_REGION = "en-US";
 const UNBEKANNTER_GRUND = "grund-7784-unbekannt";
 
 const MUTANTEN_FAELLE = Object.freeze({
-  terminOhneZeitpunkt7784: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN, appointment_at: null } },
-  terminNurDatum7784: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN, appointment_at: TERMIN_NUR_DATUM } },
-  terminJahrNull7784: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN, appointment_at: `${TERMIN_IM_JAHR_NULL}T${TERMIN_UHRZEIT}` } },
-  terminSpracheOhneDatumsform7784: { language: NICHT_FORMATIERBARE_ANRUFSPRACHE, transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN } },
   mailboxEnglischMitRegion7784: { language: ANRUFSPRACHE_MIT_REGION, transcript: AUF_BAND, modell: { reached: "mailbox" } },
 });
 
@@ -292,7 +255,7 @@ test("Kriterium 12: die Zusammenfassung eines Anrufs in es wird beim Zusammenfas
   }
 });
 
-for (const name of Object.keys(FAELLE)) {
+for (const name of FAELLE_MIT_SATZ) {
   test(`Kriterium 13: ${name} in es haengt an die Zusammenfassung nur Saetze in der Anrufsprache an`, async () => {
     assert.equal(zusammenfassungVon(name), KURZ, `${name}: die gespeicherte Zusammenfassung traegt keinen angehaengten Satz`);
     const { ergebnis } = await karteVon(name);
@@ -301,57 +264,15 @@ for (const name of Object.keys(FAELLE)) {
   });
 }
 
-test("Kriterium 13: Grund- und Terminsaetze in es sind je Grund verschieden, und der offene Termin steht nach dem Grundsatz", async () => {
-  const offen = markenIn(await angehaengtInDerKarte("terminOffen"));
-  const grundMailbox = markenIn(await angehaengtInDerKarte("nurMailbox")).join(" ");
-  const abgelehnt = markenIn(await angehaengtInDerKarte("abgelehnt"));
-  assert.ok(offen.length > 0, "der offene Termin hat einen eigenen Satz");
-  assert.ok(grundMailbox !== "", "nur Mailbox nennt einen eigenen Grundsatz");
-  const grundAbgelehnt = abgelehnt.join(" ");
-  assert.equal(new Set([grundMailbox, grundAbgelehnt, offen.join(" ")]).size, 3, "mailbox, declined und offener Termin haben je einen eigenen Satz");
+test("Kriterium 13: Mailbox und keine Person haben in es je einen eigenen Satz", async () => {
+  const [keinePerson, mailbox] = await Promise.all(FAELLE_MIT_SATZ.map(async (name) => markenIn(await angehaengtInDerKarte(name)).join(" ")));
+  assert.notEqual(keinePerson, mailbox);
 });
 
-test("Kriterium 13: der bestaetigte Termin in es nennt Bestaetiger, Uhrzeit und das Datum im Format der Anrufsprache", async () => {
-  const satz = await angehaengtInDerKarte("terminBestaetigt");
-  assert.ok(satz.includes(`who=‹${BESTAETIGER}›`), `der Bestaetiger steht im Satz: ${satz}`);
-  assert.ok(satz.includes(`time=‹${TERMIN_UHRZEIT}›`), `die Uhrzeit steht im Satz: ${satz}`);
-  const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
-  assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format von ${ANRUFSPRACHE} (${[...DATUMSFORMEN_DER_ANRUFSPRACHE].join(" | ")})`);
-});
-
-const ersetze = (text, platzhalter, wert) => text.split(platzhalter).join(wert);
-
-const terminSatzIn = (sprache, { datum, uhrzeit }) =>
-  ersetze(ersetze(ersetze(uebersetzung(TERMIN_BESTAETIGT_VORLAGE, sprache), "{who}", BESTAETIGER), "{date}", datum), "{time}", uhrzeit);
-
-async function pruefeTerminSatz(name, erwartet) {
-  const satz = await angehaengtInDerKarte(name);
-  assert.equal(satz, terminSatzIn(ANRUFSPRACHE, erwartet), `${name}: die Karte haengt den bestaetigten Terminsatz in ${ANRUFSPRACHE} an`);
-  assert.ok(!EIN_PLATZHALTER.test(satz), `${name}: kein Platzhalter bleibt stehen: ${satz}`);
-  assert.ok(!satz.includes("undefined"), `${name}: kein undefined im Satz: ${satz}`);
-}
-
-test("Kriterium 1: ein bestaetigter Termin in es ohne genannten Zeitpunkt nennt Datum und Uhrzeit als nicht genannt in der Anrufsprache", async () => {
-  const nichtGenannt = uebersetzung(NICHT_GENANNT, ANRUFSPRACHE);
-  await pruefeTerminSatz("terminOhneZeitpunkt7784", { datum: nichtGenannt, uhrzeit: nichtGenannt });
-});
-
-test("Kriterium 2: ein bestaetigter Termin in es nur mit Datum nennt das Datum im Format der Anrufsprache und die Uhrzeit als nicht genannt", async () => {
-  const satz = await angehaengtInDerKarte("terminNurDatum7784");
-  const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
-  assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format von ${ANRUFSPRACHE}: ${satz}`);
-  await pruefeTerminSatz("terminNurDatum7784", { datum, uhrzeit: uebersetzung(NICHT_GENANNT, ANRUFSPRACHE) });
-});
-
-test("Kriterium 3: ein Termin im Jahr 0000 steht im Terminsatz so, wie er geliefert wurde", async () => {
-  await pruefeTerminSatz("terminJahrNull7784", { datum: TERMIN_IM_JAHR_NULL, uhrzeit: TERMIN_UHRZEIT });
-});
-
-test("Kriterium 3: ein Anruf in der Anrufsprache es-12 zeigt den Terminsatz in der Karte in der Sprache der Abfrage", async () => {
-  const satz = await angehaengtInDerKarte("terminSpracheOhneDatumsform7784");
-  const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
-  assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format der Abfragesprache ${ANRUFSPRACHE}: ${satz}`);
-  await pruefeTerminSatz("terminSpracheOhneDatumsform7784", { datum, uhrzeit: TERMIN_UHRZEIT });
+test("eine Absage der Gegenseite bekommt in der Karte keinen eigenen Satz, sie steht in der Zusammenfassung und in counterparty_answer", async () => {
+  const { ergebnis, zeile } = await karteVon("abgelehnt");
+  assert.deepEqual(ergebnis.counterparty_answer, { kind: "declined", text: "No hacen eso." });
+  assert.equal(zeile, KURZ);
 });
 
 test("Kriterium 3 (#7882): ein gescheiterter Anruf in es mit no-answer liefert bei Abfrage in de nur das Kennwort und fragt keinen Fehlschlagsatz an", async () => {

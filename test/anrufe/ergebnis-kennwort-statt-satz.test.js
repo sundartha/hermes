@@ -67,7 +67,6 @@ test("Kriterium 2: ein ausgewertetes unklares Ergebnis liefert seine Zusammenfas
     (werkzeuge) => werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "de" }),
   );
   assert.equal(ergebnis.structuredContent.result_pending, false, "mit ausgewertetem Ergebnis wartet die Karte nicht");
-  assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");
   assert.equal(ergebnis.structuredContent.result_summary, FRUEHERER_WARTETEXT_EN);
 });
 

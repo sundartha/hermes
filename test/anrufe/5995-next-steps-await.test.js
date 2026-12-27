@@ -110,7 +110,7 @@ test("await_call_event: die Beschreibung nennt next_steps als Teil der done-Antw
   const { config } = await awaitDone(endedCall(karte()));
   assert.match(config.description, /next_steps \(a list of \{who, what, until\}/);
   assert.match(config.description, /Hermes enters nothing into any calendar/);
-  assert.match(config.description, /answer carries the complete result \(summary, whether the objective was achieved, reached \(.+\), counterparty_answer \(.+\), the result card and next_steps \(a list of/);
+  assert.match(config.description, /answer carries the complete result \(summary, reached \(.+\), counterparty_answer \(.+\), the result card and next_steps \(a list of/);
 });
 
 test("await_call_event: outputSchema verlangt reached und counterparty_answer, beide duerfen null sein", async () => {

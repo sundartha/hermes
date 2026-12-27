@@ -10,7 +10,6 @@ export { reattachActiveCall } from "./reattach.ts";
 export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
-export { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
 export { isSubstantialCallerText } from "./anrufertext.ts";
 export {
   makeOutageWatch,

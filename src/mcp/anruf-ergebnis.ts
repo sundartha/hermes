@@ -9,21 +9,25 @@ import {
   failureReasonBase,
 } from "../begriffe/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { ergebnisZustand, terminLage } from "../anrufe/eingang.ts";
 
 export { mapStatus };
 
 type ErgebnisKarteAnsicht = ReturnType<typeof resultCardView>;
 type Ergebnis = Parameters<typeof resultCardView>[0];
 
-type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
+interface AnrufAnsicht {
   status: string;
   queued?: boolean;
+  answeredAt?: string | null;
+  auswertung?: string | null;
+  failureReason?: string | null;
+  menuOnly?: boolean | null;
+  objectiveAchieved?: unknown;
   summary?: unknown;
   direction?: string;
   stimmenAnzahl?: unknown;
-  result?: Ergebnis;
-};
+  result?: Exclude<Ergebnis, undefined>;
+}
 
 interface MaskierteKarte {
   outcome: string | null;
@@ -50,22 +54,11 @@ const ergebnisSteht = (call: AnrufAnsicht): boolean =>
 
 const ergebnisKommtNoch = (call: AnrufAnsicht): boolean => call.auswertung === AUSWERTUNG.OFFEN;
 
-interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
-
-export function terminAlsDaten(call: AnrufAnsicht): TerminDaten | null {
-  const lage = call.direction === "outbound" ? terminLage(call) : null;
-  if (!lage) return null;
-  return { confirmed: lage.bestaetigt, at: lage.at, confirmed_by: maskedOrNull(lage.confirmedBy) };
-}
-
-export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & GegenseitenAnsicht & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
+export function pickTranscript(callId: string, call: AnrufAnsicht): GegenseitenAnsicht & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean } {
   return {
     call_id: callId,
     result_summary: ergebnisSteht(call) && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
     result_pending: ergebnisKommtNoch(call),
-    objective_achieved: call.objectiveAchieved ?? "unclear",
-    appointment: terminAlsDaten(call),
-    ...ergebnisZustand(call),
     ...maskierteGegenseite(gegenseitenAnsicht(call)),
     ...maskedResultCard(call.result),
   };

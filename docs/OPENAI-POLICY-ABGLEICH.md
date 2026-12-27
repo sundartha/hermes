@@ -594,11 +594,11 @@ im Abschnitt "Minimale Antworten" behandelt.
 
 | Werkzeug | Felder der Antwort | Kategorie |
 |---|---|---|
-| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `objective_achieved`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
+| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
 | `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.js#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
-| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `objective_achieved`, `result_state`, `result_reason`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
+| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
 | `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
-| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `objective_achieved`, `result_state`, `result_reason`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
+| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
 | `cancel_call` | `status`, bei einem Anruf ueber den Sprach-Agenten zusaetzlich technische Angaben zum Auflegen (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) | Anruf-Datensatz (nur Status) |
 | `get_agent_number` | `number` (`src/mcp/mcp-tools.js#pickMyNumber`) | Rufnummer des Assistenten |
 | `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `summary` (`src/mcp/mcp-tools.js#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung |
@@ -611,12 +611,11 @@ des Auftraggebers (Feld `owner`):
 Werkzeugtext (get_agent_status): "the status of the phone agent with these fields: number"
 `get_agent_number` liefert genau die Nummer, die die Beschreibung nennt:
 Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
-Bei einem ausgehenden Terminauftrag liefert `get_call_result` den Termin als Daten (`appointment`
-mit Datum, Uhrzeit und der bestaetigenden Person, `src/anrufe/ergebnis-zustand.ts#terminLage`);
-das Anruf-Widget setzt daraus den Satz in der Sprache der Anfrage zusammen
-(`src/ui/widgets/call/ergebnis.ts#appointmentSentence`), und ohne Bestaetigung nennt es den naechsten Schritt. Den Namen der Person uebernimmt der Server nur,
-wenn er in einer Zeile der Gegenseite steht. Das Anruf-Widget zeigt `result_state` und
-`result_reason` als eigene Zeile (`src/ui/widgets/call/ergebnis.ts#stateLabelKey`).
+Ob das Ziel des Anrufs erreicht ist, beurteilt Hermes nicht, das sagt auch die Beschreibung:
+Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts."
+Einen vereinbarten Termin nennen `result_summary`, `counterparty_answer` und `next_steps`.
+Das Anruf-Widget haengt an die Zusammenfassung hoechstens einen festen Satz an: warum der Sprachdienst
+den Anruf beendet hat oder dass keine Person erreicht wurde (`src/ui/widgets/call/ergebnis.ts#resultLine`).
 
 ### Beruehrung besonderer Kategorien (Art. 9 DSGVO)
 

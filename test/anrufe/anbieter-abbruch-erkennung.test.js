@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as fehlergrund from "../../src/begriffe/failure-reason.ts";
-import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const ANGENOMMEN_S = 23;
@@ -41,34 +40,6 @@ test("7656 K8: die Erkennung gibt nie den Anbieter-Text zurueck, nur ein festes 
   const grund = anbieterAbbruchGrund({ status: "done", metadata: { call_duration_secs: ANGENOMMEN_S, termination_reason: SCHUTZREGEL_TEXT } });
   assert.ok(!String(grund).includes("Religion"), `kein Anbieter-Freitext im Grund: ${grund}`);
 });
-
-const BESTAETIGTER_ANRUF = {
-  answeredAt: "2026-12-10T10:00:00.000Z",
-  objectiveAchieved: true,
-  result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Dienstag passt." } },
-  transcript: [
-    { role: "agent", text: "Guten Tag." },
-    { role: "caller", text: "Ja, Dienstag passt." },
-  ],
-};
-
-for (const grund of ["content-guardrail", "provider-error"]) {
-  test(`7656 K1/K4: Fehlergrund ${grund} geht vor jedem Urteil -> nicht erledigt mit diesem Grund`, () => {
-    assert.deepEqual(
-      ergebnisZustand({ ...BESTAETIGTER_ANRUF, failureReason: grund }),
-      { result_state: "not_done", result_reason: grund },
-      `ein vom Anbieter abgebrochener Anruf ist nicht erledigt mit Grund ${grund}, auch wenn das Urteil bestaetigt`,
-    );
-  });
-
-  test(`7656 K1/K4: Fehlergrund ${grund} geht auch ohne Annahme-Anker vor no-answer`, () => {
-    assert.deepEqual(
-      ergebnisZustand({ ...BESTAETIGTER_ANRUF, answeredAt: null, failureReason: grund }),
-      { result_state: "not_done", result_reason: grund },
-      `der Grund ${grund} wird nicht von einem fehlenden Anker verdraengt`,
-    );
-  });
-}
 
 const ZIELNUMMER = "+4915112345678";
 

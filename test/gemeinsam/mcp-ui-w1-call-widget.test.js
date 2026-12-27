@@ -294,7 +294,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
   env.emit({
     jsonrpc: "2.0",
     id: transcriptReq.id,
-    result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht.", objective_achieved: true } },
+    result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } },
   });
   assert.equal(doc.slot("result_summary").textContent, "Termin gebucht.");
   assert.equal(doc.row("summary").style.display, "", "Ergebnis-Zeile sichtbar nach completed");

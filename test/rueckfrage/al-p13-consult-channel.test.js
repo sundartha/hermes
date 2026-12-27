@@ -899,7 +899,6 @@ test("AL-P13-40: bei done kommt der Payoff aus pickTranscript - OHNE Roh-Transkr
       const r = await handler({ call_id: CALL_ID });
       assert.equal(r.structuredContent.event, "done");
       assert.equal(r.structuredContent.result_summary, "Termin steht");
-      assert.equal(r.structuredContent.objective_achieved, true);
       assert.deepEqual(r.structuredContent.commitments, ["Freitag 10 Uhr"]);
       assert.ok(!JSON.stringify(r).includes("GEHEIMES TRANSKRIPT"), "Regel 5");
     },
@@ -1095,10 +1094,10 @@ test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none
     const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
     const ergebnis = await handler({ call_id: CALL_ID, after_event_id: "c0" });
     assert.ok(!ergebnis.isError, "der Fristablauf ist kein Werkzeugfehler");
-    const { event, event_id, questions, status, result_summary, objective_achieved } = ergebnis.structuredContent;
+    const { event, event_id, questions, status, result_summary, reached, counterparty_answer } = ergebnis.structuredContent;
     assert.deepEqual(
-      { event, event_id, questions, status, result_summary, objective_achieved },
-      { event: "none", event_id: null, questions: [], status: null, result_summary: null, objective_achieved: null },
+      { event, event_id, questions, status, result_summary, reached, counterparty_answer },
+      { event: "none", event_id: null, questions: [], status: null, result_summary: null, reached: null, counterparty_answer: null },
     );
     assert.deepEqual(
       abrufe.map((abruf) => abruf.method),

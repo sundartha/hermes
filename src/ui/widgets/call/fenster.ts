@@ -3,13 +3,7 @@ import type { UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 
 export type Uebersetzen = (schluessel: string) => string;
 
-export interface ErgebnisSaetze {
-  grund: Readonly<Record<string, string>>;
-  terminOffen?: string;
-  terminBestaetigt?: string;
-  gegenseite?: string;
-  nichtGenannt?: string;
-}
+export type ErgebnisSaetze = Readonly<Record<string, string>>;
 
 interface Uebersetzung {
   locale?: string;

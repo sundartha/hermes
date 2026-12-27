@@ -73,14 +73,6 @@ export const BESCHRIFTUNGEN_DE = Object.freeze({
   "Budget used up": "Budget aufgebraucht",
   "Result being evaluated": "Wird ausgewertet",
   "No longer updating": "Nicht mehr aktualisiert",
-  "Status": "Status",
-  "Done, confirmed by the other side": "Erledigt, von der Gegenseite bestätigt",
-  "Unconfirmed: nothing was confirmed": "Unbestätigt: Nichts wurde bestätigt",
-  "Not done": "Nicht erledigt",
-  "Not done: only an automated menu was reached": "Nicht erledigt: nur eine Menü-Ansage erreicht",
-  "Not done: only a voicemail box was reached": "Nicht erledigt: nur eine Mailbox erreicht",
-  "Not done: nobody answered": "Nicht erledigt: niemand hat abgenommen",
-  "Not done: the other side declined": "Nicht erledigt: die Gegenseite hat abgelehnt",
 });
 
 export const BESCHRIFTUNGEN_FR = Object.freeze({
@@ -155,14 +147,6 @@ export const BESCHRIFTUNGEN_FR = Object.freeze({
   "Budget used up": "Budget épuisé",
   "Result being evaluated": "Évaluation en cours",
   "No longer updating": "Plus de mise à jour",
-  "Status": "Statut",
-  "Done, confirmed by the other side": "Effectué, confirmé par votre interlocuteur",
-  "Unconfirmed: nothing was confirmed": "Non confirmé : rien n'a été confirmé",
-  "Not done": "Non effectué",
-  "Not done: only an automated menu was reached": "Non effectué : seul un menu vocal a été atteint",
-  "Not done: only a voicemail box was reached": "Non effectué : seule une messagerie vocale a été atteinte",
-  "Not done: nobody answered": "Non effectué : personne n'a répondu",
-  "Not done: the other side declined": "Non effectué : votre interlocuteur a refusé",
 });
 
 export const BESCHRIFTUNGEN = Object.freeze({ de: BESCHRIFTUNGEN_DE, fr: BESCHRIFTUNGEN_FR });

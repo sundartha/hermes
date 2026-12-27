@@ -122,13 +122,13 @@ test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur die
   const s = karte();
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
-  s.schicke({ result_summary: "Nobody answered.", objective_achieved: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
+  s.schicke({ result_summary: "Nobody answered.", outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
   assert.equal(s.zeile("next_steps"), "sichtbar");
   assert.equal(s.zeile("outcome"), "versteckt");
   assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later.");
   const t = karte();
   t.schicke({ status: "completed" });
-  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", objective_achieved: true, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
+  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
   assert.equal(t.zeile("summary"), "sichtbar");
   assert.equal(t.hole('[data-mcp="result_summary"]').text, "Booked. The hairdresser expects you on Monday at 10.");
   assert.equal(t.zeile("next_steps"), "sichtbar");

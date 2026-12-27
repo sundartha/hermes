@@ -37,17 +37,15 @@ after(() => welt?.stop());
 const modellSagt = (antwort) => ({ reached: "person", counterparty_answer: antwort });
 
 const BELEGT = [
-  { fall: "eine Zusage mit wörtlichem Zitat der Gegenseite", id: "call_zusage_belegt", zeilen: ZUSAGE, antwort: zusage(ZITAT_ZUSAGE), erwartet: ZUGESAGT, zustand: "done_confirmed" },
-  { fall: "eine Zusage, deren Zitat nur in Großschreibung und Leerraum abweicht", id: "call_zusage_schreibweise", zeilen: ZUSAGE, antwort: zusage("  DIENSTAG   um 10 Uhr\npasst "), erwartet: ZUGESAGT, zustand: "done_confirmed" },
-  { fall: "eine Absage mit wörtlichem Zitat der Gegenseite", id: "call_absage_belegt", zeilen: ABSAGE, antwort: absage(ZITAT_ABSAGE), erwartet: ABGELEHNT, zustand: "not_done" },
+  { fall: "eine Zusage mit wörtlichem Zitat der Gegenseite", id: "call_zusage_belegt", zeilen: ZUSAGE, antwort: zusage(ZITAT_ZUSAGE), erwartet: ZUGESAGT },
+  { fall: "eine Zusage, deren Zitat nur in Großschreibung und Leerraum abweicht", id: "call_zusage_schreibweise", zeilen: ZUSAGE, antwort: zusage("  DIENSTAG   um 10 Uhr\npasst "), erwartet: ZUGESAGT },
+  { fall: "eine Absage mit wörtlichem Zitat der Gegenseite", id: "call_absage_belegt", zeilen: ABSAGE, antwort: absage(ZITAT_ABSAGE), erwartet: ABGELEHNT },
 ];
 
-for (const { fall, id, zeilen, antwort, erwartet, zustand } of BELEGT)
+for (const { fall, id, zeilen, antwort, erwartet } of BELEGT)
   test(`${fall} steht im Ergebnis`, GRENZE, async (t) => {
     await ausgehendAusgewertet(t, welt, { id, zeilen, modell: modellSagt(antwort) });
-    const ergebnis = await ergebnisTeile(welt, id);
-    assert.deepEqual(ergebnis.counterparty_answer, erwartet);
-    assert.equal(ergebnis.zustand, zustand);
+    assert.deepEqual((await ergebnisTeile(welt, id)).counterparty_answer, erwartet);
   });
 
 const UNBELEGT = [
@@ -69,17 +67,16 @@ const UNBELEGT = [
 for (const { fall, id, zeilen, antwort } of UNBELEGT)
   test(`${fall} gilt weder als Zusage noch als Absage, die Zusammenfassung bleibt`, GRENZE, async (t) => {
     await ausgehendAusgewertet(t, welt, { id, zeilen, modell: modellSagt(antwort) });
-    assert.deepEqual(await ergebnisTeile(welt, id), { reached: "person", counterparty_answer: null, summary: "Kurz.", zustand: "unconfirmed" });
+    assert.deepEqual(await ergebnisTeile(welt, id), { reached: "person", counterparty_answer: null, summary: "Kurz." });
   });
 
 for (const { ziel, id, wert } of [
   { ziel: "nicht erreichtes", id: "call_zusage_ziel_nein", wert: false },
   { ziel: "unklares", id: "call_zusage_ziel_unklar", wert: "unclear" },
 ])
-  test(`eine belegte Zusage bei ${ziel} Ziel bleibt eine Zusage, gilt aber nicht als erledigt`, GRENZE, async (t) => {
+  test(`eine belegte Zusage bei ${ziel} Ziel bleibt eine Zusage`, GRENZE, async (t) => {
     await ausgehendAusgewertet(t, welt, { id, zeilen: ZUSAGE, modell: { ...modellSagt(zusage(ZITAT_ZUSAGE)), objective_achieved: wert } });
-    const { counterparty_answer: antwort, zustand } = await ergebnisTeile(welt, id);
-    assert.deepEqual([antwort, zustand], [ZUGESAGT, "unconfirmed"]);
+    assert.deepEqual((await ergebnisTeile(welt, id)).counterparty_answer, ZUGESAGT);
   });
 
 test("auch der Posteingang nennt die belegte Zusage des Anrufers", GRENZE, async (t) => {
