@@ -170,6 +170,21 @@ async function verbindeHandy({ bereiche, audit }, req, res) {
   res.json({ ok: true });
 }
 
+async function bestaetigeHandy({ bereiche, audit }, req, res) {
+  const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
+  let bestaetigt;
+  try {
+    bestaetigt = await bereiche.konto.handyBestaetigen(req.tenant.tenantId, privateNumber);
+  } catch (fehler) {
+    console.error("[self-service] Handy nicht bestätigt:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, `outcome=${bestaetigt ? "confirmed" : "confirm_rejected"}`);
+  if (!bestaetigt) return res.status(HTTP_CONFLICT).json({ error: "private_number_not_confirmed" });
+  res.json({ ok: true, hasPrivateNumber: true });
+}
+
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
   const email = KAEUFER_EMAIL.safeParse(pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER }, req.body).email);
   if (!email.success) return res.status(HTTP_BAD_REQUEST).json({ error: "email_invalid" });
@@ -584,6 +599,10 @@ export function makeSelfServiceRoutes({
 
   router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
     verbindeHandy({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
+    bestaetigeHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {
