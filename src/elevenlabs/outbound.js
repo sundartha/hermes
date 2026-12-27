@@ -53,6 +53,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
+import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
 import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
@@ -137,8 +138,6 @@ const BRIEFING_LABEL = `${EN_PROMPT.briefingLabel} `;
 
 const LIST_DASH = /^-\s+/;
 
-const alsText = (wert) => (typeof wert === "string" ? wert.trim() : "");
-
 export function auftraggeberAusdruck(ownerName, ersatz) {
   return alsText(ownerName) || ersatz;
 }
@@ -212,9 +211,8 @@ const bookingBoundary = (spielraumGegeben) =>
   ).replace(LIST_DASH, "");
 
 function mandateText(mandate) {
-  const spielraum = alsText(mandate?.decide_freely);
-  const rahmen = [spielraum, alsText(mandate?.fallback_order)].filter(Boolean).join(" ");
-  const grenze = bookingBoundary(Boolean(spielraum));
+  const rahmen = mandatsRahmen(mandate);
+  const grenze = bookingBoundary(Boolean(alsText(mandate?.decide_freely)));
   return rahmen ? `${rahmen}\n${grenze}` : grenze;
 }
 
@@ -289,9 +287,6 @@ function keyFactsText(keyFacts) {
   return keyFacts.map(alsText).filter(Boolean).join(KEY_FACT_SEPARATOR);
 }
 
-const GATE_AVAILABLE = "available";
-const GATE_UNAVAILABLE = "unavailable";
-
 const ohneRueckfrageTor = () => false;
 
 const ohneRechercheTor = () => false;
@@ -311,8 +306,8 @@ export function dynamicVariables({
 }) {
   return {
     eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
-    consult_available: consultAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
-    lookup_available: lookupAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
+    consult_available: werkzeugTor(consultAllowed),
+    lookup_available: werkzeugTor(lookupAllowed),
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
     owner_name: owner,
     callee: alsText(call.to),
@@ -481,6 +476,21 @@ function nurSprechtext(inhalt) {
   return inhalt;
 }
 
+function ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }) {
+  return gespraechslage({
+    eingehend: false,
+    owner,
+    callee: alsText(call.to),
+    ownerAmTelefon: call.calleeIsOwner === true,
+    pflichtsatz: offenlegungssatz(sprachwahlAus(begruessung), owner),
+    objective: alsText(call.goal),
+    mandate: call.mandate,
+    time,
+    consultAllowed,
+    lookupAllowed,
+  });
+}
+
 export function initiationContent({
   call,
   ownerName,
@@ -503,19 +513,22 @@ export function initiationContent({
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
   });
   return nurSprechtext({
-    dynamic_variables: dynamicVariables({
-      call,
-      owner,
-      begruessung,
-      openingLine,
-      eroeffnung: start.eroeffnung,
-      time,
-      consultAllowed,
-      lookupAllowed,
-      tenantToken,
-      eroeffnungGesagt,
-      callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
-    }),
+    dynamic_variables: {
+      ...dynamicVariables({
+        call,
+        owner,
+        begruessung,
+        openingLine,
+        eroeffnung: start.eroeffnung,
+        time,
+        consultAllowed,
+        lookupAllowed,
+        tenantToken,
+        eroeffnungGesagt,
+        callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+      }),
+      ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
+    },
     conversation_config_override: start.override,
     ...(environment === "production" ? {} : { environment }),
   });
