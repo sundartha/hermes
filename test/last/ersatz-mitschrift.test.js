@@ -36,8 +36,22 @@ test("Mitschrift des Ersatz-Servers: eine Anfrage steht mit Methode, Pfad, Abfra
   const [{ methode, pfad, abfrage, kopf, inhalt }] = await nachbau.anfragen(SUCHE);
   assert.deepEqual(
     { methode, pfad, abfrage, schluessel: kopf["x-api-key"], inhalt },
-    { methode: "POST", pfad: "/search", abfrage: { seite: "2" }, schluessel: "erfunden", inhalt: '{"query":"Zahnarzt"}' },
+    { methode: "POST", pfad: "/search", abfrage: "seite=2", schluessel: "erfunden", inhalt: '{"query":"Zahnarzt"}' },
   );
+});
+
+test("Mitschrift des Ersatz-Servers: die Abfrage steht unveraendert da, auch wenn derselbe Name mehrmals gesendet wurde", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  await sende(nachbau, "GET /v1/subscriptions?customer=cus%201&expand[]=data.default_payment_method&expand[]=data.customer");
+  const [{ abfrage }] = await nachbau.anfragen({ methode: "GET", pfad: "/v1/subscriptions" });
+  assert.equal(abfrage, "customer=cus%201&expand[]=data.default_payment_method&expand[]=data.customer");
+});
+
+test("Mitschrift des Ersatz-Servers: eine Anfrage ohne Fragezeichen im Pfad hat als Abfrage einen leeren Text", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  await sucheNach(nachbau, "Anfahrt");
+  const [{ abfrage }] = await nachbau.anfragen(SUCHE);
+  assert.equal(abfrage, "");
 });
 
 test("Mitschrift des Ersatz-Servers: ein bestimmtes Gespraech laesst sich einzeln nachlesen, mit der Vorlage alle", ZEITGRENZE, async (t) => {
