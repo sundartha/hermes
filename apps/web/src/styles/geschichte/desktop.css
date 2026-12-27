@@ -412,6 +412,22 @@
   }
 }
 
+/* Hochkant, aber breiter als ein Handy (halbes Browserfenster, Tablet): Satz und Zettel wachsen mit, die Lichterkette hängt unter dem Zettel über den Gästen. */
+@media (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"] .fa-schluss {
+    font-size: min(8.4vw, calc(var(--voll) * 0.062));
+  }
+
+  [data-fassung="desktop"] .zt {
+    top: 6.6em;
+    font-size: min(2.564vw, calc(var(--voll) * 0.0195));
+  }
+
+  [data-fassung="desktop"] .f-kette {
+    transform: translateY(24px);
+  }
+}
+
 /* Hochkant bei Touch ist die Bühne nicht sticky: Safari auf dem iPhone legt sonst oben und unten einfarbige Streifen hinter Uhrzeit
    und Adressleiste. Eine Animation am Scrollstand schiebt sie genau so weit nach unten, wie die Seite nach oben läuft. ablauf.js
    liefert --pa (ab welchem Scrollstand) und --pl (wie lange). Oben und unten hat sie einen Rand (--bl, --bu), in dem das Bild

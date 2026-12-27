@@ -1,8 +1,9 @@
 ---
-// Ablauf: ab 1000 px das quere Bild, darunter das hohe. Beide
+// Ablauf: ab 1000 px das quere Bild, darunter das hohe, unter 560 px das fürs Handy. Alle
 // liegen in einer Figur, damit der Auftritt beim Ziehen des Fensters nicht von vorn beginnt.
 import Text from "../../geschichte/Text.astro";
 import Auswahl from "../Auswahl.astro";
+import BildHandy from "../ablauf/BildHandy.astro";
 import BildHoch from "../ablauf/BildHoch.astro";
 import BildQuer from "../ablauf/BildQuer.astro";
 import AnruferLogo from "./AnruferLogo.astro";
@@ -17,6 +18,7 @@ import "../../../styles/startseite/desktop/ablauf.css";
     <figure class="ablauf-bild" data-einmal="0.35">
       <BildQuer vorsilbe="desktop-quer-"><AnruferLogo /></BildQuer>
       <BildHoch vorsilbe="desktop-hoch-"><AnruferLogo /></BildHoch>
+      <BildHandy vorsilbe="desktop-handy-" />
     </figure>
   </div>
 </section>
