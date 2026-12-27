@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { legacyLocalBypassAllowed, makeMcpAuth } from "../../src/kundenkonto/auth.js";
-import { _resetJwksCache } from "../../src/kundenkonto/auth.js";
 import { makeConfigOverrides } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
@@ -67,10 +66,10 @@ test("AM1: mcpAuth - Produktions-Gate kippt localhost-Legacy-Bypass auf 401", as
   });
 });
 
-async function runMcpAuth(req) {
+async function runMcpAuth(req, auth = mcpAuth) {
   let nexted = false;
   const res = fakeRes();
-  await mcpAuth(req, res, () => {
+  await auth(req, res, () => {
     nexted = true;
   });
   return { nexted, statusCode: res.statusCode };
@@ -116,19 +115,16 @@ test("PA-17: mcpAuth Modus-Matrix (off/oauth/token/legacy) - Verzweigung unverae
 const OAUTH_METADATEN_FRIST_MS = 5_000;
 
 test("WorkOS-Fristen: antwortet der Aussteller auf die OAuth-Metadaten nicht, bricht jeder der zwei Pfade nach 5 Sekunden ab", async () => {
-  _resetJwksCache();
-  try {
-    await withFetch(antwortetNie, () =>
-      withMcpConfig({ mcpAuth: "oauth", oauthIssuerUrl: "https://aussteller.test" }, async () => {
-        const fristen = await mitKurzerFrist(async () => {
-          const ergebnis = await runMcpAuth(reqWith({ auth: "Bearer ein.token.hier" }));
-          assert.deepEqual(ergebnis, { nexted: false, statusCode: 401 });
-        });
+  const frisch = await import("../../src/kundenkonto/auth.js?workos-fristen");
+  const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
+  await withFetch(antwortetNie, () =>
+    withMcpConfig({ mcpAuth: "oauth", oauthIssuerUrl: "https://aussteller.test" }, async () => {
+      const fristen = await mitKurzerFrist(async () => {
+        const ergebnis = await runMcpAuth(reqWith({ auth: "Bearer ein.token.hier" }), frischAuth);
+        assert.deepEqual(ergebnis, { nexted: false, statusCode: 401 });
+      });
 
-        assert.deepEqual(fristen, [OAUTH_METADATEN_FRIST_MS, OAUTH_METADATEN_FRIST_MS]);
-      }),
-    );
-  } finally {
-    _resetJwksCache();
-  }
+      assert.deepEqual(fristen, [OAUTH_METADATEN_FRIST_MS, OAUTH_METADATEN_FRIST_MS]);
+    }),
+  );
 });
