@@ -185,13 +185,19 @@ test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nic
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  const eigen = await a.leseCall(call.id);
-  eigen.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
-  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
-  const { body } = await abfrage(a, call.id);
-  assert.equal(body.status, "completed");
-  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
+  Object.assign(call, { summary: "Eigene Zusammenfassung", failureReason: "eigener_grund", answeredAt: "2026-11-22T18:51:00.000Z", endedAt: "2026-11-22T19:00:00.000Z" });
+  await genauEineZeileAendern(
+    db,
+    call.id,
+    "status = 'failed', summary = 'Fremde Zusammenfassung', failure_reason = 'fremder_grund', answered_at = '2026-11-22T18:52:00.000Z', ended_at = '2026-11-22T19:30:00.000Z'",
+  );
+  const { status, summary, failureReason, answeredAt, endedAt } = (await abfrage(a, call.id)).body;
+  assert.deepEqual(
+    { status, summary, failureReason, answeredAt, endedAt },
+    { status: "failed", summary: "Fremde Zusammenfassung", failureReason: "fremder_grund", answeredAt: "2026-11-22T18:52:00.000Z", endedAt: "2026-11-22T19:30:00.000Z" },
+    "die Zeile gilt, nicht die Kopie",
+  );
 });
 
 test("Anzeige: Zeile fehlt -> 404 ohne Fehlerzeile, nie der Spiegelstand", async () => {

@@ -7,7 +7,7 @@ import { ENV as MIT_RUECKFRAGEN, rundenDerAbfrage } from "../rueckfrage/zusammen
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, VON_SCHUTZREGEL_BEENDET, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import {
   ABSTAND_MS, SEKUNDE_MS,
-  aufgelegt, eingehend, endstatus, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, warte,
+  aufgelegt, eingehend, endstatus, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, verbundenOhneZeilen, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -22,7 +22,6 @@ const RUNDEN_BIS_ES_WARTET = 3;
 const FEHLERGRUND_SQL = "UPDATE call SET failure_reason = $2 WHERE id = $1";
 const RUECKFALL_SQL = "UPDATE call SET el_fallback_at = answered_at::timestamptz WHERE id = $1";
 const KLINGELT_NOCH_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL, elevenlabs_conversation_id = NULL WHERE id = $1";
-const ZEILEN_LOESCHEN_SQL = "DELETE FROM transcript_segment WHERE call_id = $1";
 
 const isoZeit = (ms) => new Date(ms).toISOString();
 
@@ -69,6 +68,17 @@ test("bricht der Kunde ein laufendes Gespräch ab, gilt es sofort als abgebroche
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
   assert.equal((await werkzeug(welt.srv, "get_call_status", { call_id: id })).status, "cancelled");
   assert.deepEqual((await folgenVon(welt.srv.sql, id)).gruende, [null, null]);
+});
+
+test("bricht der Kunde ein Gespräch ab und meldet ElevenLabs es danach als gescheitert, bleibt der Anruf abgebrochen, das Transkript wird gelöscht, und es bleibt bei der einen Meldung über den Abbruch", GRENZE, async (t) => {
+  const id = await abgebrochen(welt, "call_abgebrochen_dann_gescheitert");
+  await gemeldet(t, welt, id);
+  await gefragtOhneErgebnis(t, welt, id);
+  await erwarteNochOffen(welt, id, { ende: ABGEBROCHEN, meldungen: 1 });
+  assert.equal((await folgenVon(welt.srv.sql, id)).zeilen, 1, "bis ElevenLabs das Gespräch abgeschlossen hat, bleibt das Transkript für die Auswertung");
+  welt.anbieter.gespraechIst(id, GESCHEITERT);
+  await welt.vergehen(ABSTAND_MS);
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, ende: ABGEBROCHEN, meldungen: 1 });
 });
 
 test("endet ein geführtes Gespräch als gescheitert, kommen Meldung und Fehlergrund sofort und das Ergebnis genau einmal, sobald ElevenLabs das Gespräch fertig hat", GRENZE, async (t) => {
@@ -156,8 +166,7 @@ async function wartetAufErgebnis(t, id) {
 }
 
 test("await_call_event wartet nach dem Auflegen auf das Ergebnis, auch wenn noch keine Zeile des Gesprächs gespeichert ist, und liefert es mit „done“", GRENZE, async (t) => {
-  const id = await verbunden(welt, "call_warten_ohne_zeilen");
-  await welt.srv.sql(ZEILEN_LOESCHEN_SQL, [id]);
+  const id = await verbundenOhneZeilen(welt, "call_warten_ohne_zeilen");
   await legeAuf(welt, id);
   await gefragtOhneErgebnis(t, welt, id);
   const { abfrage } = await wartetAufErgebnis(t, id);

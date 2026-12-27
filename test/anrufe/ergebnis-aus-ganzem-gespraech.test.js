@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { nowSeconds } from "../helpers.js";
-import { FERTIG, GESCHEITERT, NICHT_MEHR_DA, NUR_AGENT, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
+import { FERTIG, GESCHEITERT, NICHT_MEHR_DA, NUR_AGENT, NUR_EINE_ZEILE, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, STUNDE_MS, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 import {
   ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, minutenlauf, starteWelt, warte,
+  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, legeAuf, minutenlauf, starteWelt, verbundenOhneZeilen, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -53,6 +53,13 @@ for (const { fall, id, nachMs } of [
     await welt.vergehen(nachMs);
     await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
   });
+
+test("besteht das fertige Gespräch nur aus einem Satz des Angerufenen, entsteht auch daraus genau ein Ergebnis, und das Transkript wird gelöscht", GRENZE, async (t) => {
+  const id = await verbundenOhneZeilen(welt, "call_nur_eine_zeile");
+  welt.anbieter.gespraechIst(id, NUR_EINE_ZEILE);
+  await legeAuf(welt, id);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
+});
 
 test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute Transkripte aufräumt, das Gespräch nicht vorher", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_fertig_nach_3_min");
@@ -204,7 +211,7 @@ test("war Hermes nach dem Auflegen länger aus, als es auf ElevenLabs wartet, fr
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
 });
 
-test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet, das Transkript gelöscht, und der Text von ElevenLabs erscheint nicht als Ergebnis", START, async (t) => {
+test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet und nichts gemeldet, das Transkript gelöscht, und der Text von ElevenLabs erscheint nicht als Ergebnis", START, async (t) => {
   const eigene = await starteWelt({ allowSummaries: false });
   t.after(() => eigene.stop());
   const id = await aufgelegt(eigene, "call_ohne_zusammenfassung");
@@ -215,7 +222,8 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet, das Tr
   const ergebnis = await ergebnisDa(t, eigene, id);
   assert.equal(ergebnis.result_summary, null);
   assert.equal(eigene.modell.aufrufe(id).length, 0);
-  assert.equal((await folgenVon(eigene.srv.sql, id)).zeilen, 0);
+  const { meldungen, zeilen } = await folgenVon(eigene.srv.sql, id);
+  assert.deepEqual({ meldungen, zeilen }, { meldungen: [], zeilen: 0 });
   assert.ok(!JSON.stringify(await werkzeug(eigene.srv, "list_calls")).includes(TEXT_VON_ELEVENLABS));
 });
 
