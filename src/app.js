@@ -298,6 +298,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   app.use(
     makeInboxRoutes({
       store,
+      ergebnisseIn: texte.ergebnisseIn,
       audit,
       tenant: { requireTenant },
     }),

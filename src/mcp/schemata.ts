@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/eingang.ts";
-import { sprachangabeOf } from "../i18n/eingang.ts";
+import { sprachangabeField } from "../i18n/eingang.ts";
 
 const CALL_SUBJECT_OUTPUT = {
   to: z.string().nullable().optional(),
@@ -108,7 +108,7 @@ const INBOX_ENTRY = z.object({
 });
 export const INBOX_OUTPUT = { entries: z.array(INBOX_ENTRY), remaining: z.number() };
 
-export const INCLUDE_SEEN_FIELD = z
+const INCLUDE_SEEN_FIELD = z
   .boolean()
   .optional()
   .describe("Re-read entries that were already marked as seen. Changes NO marker.");
@@ -238,11 +238,6 @@ export function callIdInputSchema(): z.ZodRawShape {
   return { call_id: z.string().describe("The call_id from place_call") };
 }
 
-function sprachangabeField() {
-  const eingabe = z.string().min(1);
-  return eingabe.refine((angabe) => sprachangabeOf(angabe).ok);
-}
-
 function anzeigeSpracheField() {
   return sprachangabeField().describe(
     "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
@@ -269,6 +264,10 @@ export function anzeigeInputSchema(): z.ZodRawShape {
 
 export function anrufAnzeigeInputSchema(): z.ZodRawShape {
   return { ...callIdInputSchema(), ...anzeigeInputSchema() };
+}
+
+export function checkInboxInputSchema(): z.ZodRawShape {
+  return { include_seen: INCLUDE_SEEN_FIELD, language: ergebnisSpracheField() };
 }
 
 export function awaitCallEventInputSchema(): z.ZodRawShape {
