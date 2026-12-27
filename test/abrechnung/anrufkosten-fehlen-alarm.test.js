@@ -6,6 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -71,7 +72,7 @@ function angefragteTexte(anfrage) {
 const modell = await starteAnbieterServer(({ body, res }) => {
   const anfrage = JSON.parse(body);
   const texte = angefragteTexte(anfrage);
-  const inhalt = [toolUse(anfrage.tool_choice.name, { texte: Object.fromEntries(texte.map((t) => [t, uebersetzt(t)])) })];
+  const inhalt = [toolUse(anfrage.tool_choice.name, { texte: uebersetzungNachSchema(anfrage, texte, uebersetzt) })];
   const nachricht = { ...makeJsonMessage("msg_af")(inhalt), model: anfrage.model, usage: { input_tokens: 1000, output_tokens: 500 } };
   if (texte.includes(OHNE_NUTZUNG)) delete nachricht.usage;
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
