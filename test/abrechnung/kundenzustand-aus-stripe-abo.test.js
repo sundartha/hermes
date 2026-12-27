@@ -100,6 +100,25 @@ test("ein lesbares Abo active neben einem unlesbaren Abo ergibt weiß nicht, in 
   }
 });
 
+const PREIS_DES_ABOS = [
+  { fall: "fester Betrag", preis: { unit_amount: 777 }, preisCents: 777 },
+  { fall: "Betrag ist null", preis: { unit_amount: null }, preisCents: null },
+  { fall: "Betrag fehlt", preis: {}, preisCents: null },
+];
+
+for (const { fall, preis, preisCents } of PREIS_DES_ABOS) {
+  test(`Preis des Abos, ${fall}: das Abo bleibt aktives Pro, der Preis ist ${preisCents ?? "unbekannt"}`, async () => {
+    const pro = abo("sub_1", "active", BUSINESS_PREIS);
+    const [posten] = pro.items.data;
+    Object.assign(posten.price, preis);
+    const zustand = await kundenzustandAus([pro], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual(
+      { ergebnis: zustand.ergebnis, planSlug: zustand.planSlug, preisCents: zustand.preisCents },
+      { ergebnis: "aktiv", planSlug: "business", preisCents },
+    );
+  });
+}
+
 const VERTRAGSSCHLUSS = [
   { fall: "start_date und created", felder: { start_date: 1_798_150_000, created: 1_798_160_000 }, abgeschlossenAm: 1_798_150_000 },
   { fall: "nur created", felder: { created: 1_798_160_000 }, abgeschlossenAm: 1_798_160_000 },
