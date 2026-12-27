@@ -4,7 +4,6 @@ import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/re
 import { verifyInboundSignature as telnyxVerify, TS_HEADER } from "./adapters/telnyx/signature.ts";
 import { telnyxSchluesselGueltig } from "./adapters/telnyx/schluessel.ts";
 import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.js";
-import { telnyxConfigRead } from "./adapters/telnyx/config-read.js";
 import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.js";
 import { SPEAK_OUTCOME } from "./adapters/telnyx/speak-events.ts";
 import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/eingang.ts";
@@ -30,14 +29,13 @@ const PORT = Object.freeze({
   MESSAGING: "messaging",
   WEBHOOK_EVENTS: "webhookEvents",
   NUMBER_PROVISIONING: "numberProvisioning",
-  PROVIDER_CONFIG_READ: "providerConfigRead",
   VOICE_RENDERER: "voiceRenderer",
 });
 
 const gemessen = <T extends object>(objekt: T): T => umhuelleAnbieter(PROVIDER.TELNYX, objekt);
 
 interface RenderAdapter {
-  renderDirectives: (direktiven: Parameters<typeof telnyxRenderDirectives>[0]) => ReturnType<typeof telnyxRenderDirectives>;
+  renderDirectives: typeof telnyxRenderDirectives;
 }
 
 interface AdapterTabellen {
@@ -45,7 +43,6 @@ interface AdapterTabellen {
   readonly [PORT.MESSAGING]?: Readonly<Record<string, typeof telnyxMessaging>>;
   readonly [PORT.WEBHOOK_EVENTS]?: Readonly<Record<string, typeof telnyxWebhookEvents>>;
   readonly [PORT.NUMBER_PROVISIONING]?: Readonly<Record<string, typeof telnyxNumberProvisioning>>;
-  readonly [PORT.PROVIDER_CONFIG_READ]?: Readonly<Record<string, typeof telnyxConfigRead>>;
   readonly [PORT.VOICE_RENDERER]?: Readonly<Record<string, RenderAdapter>>;
 }
 
@@ -54,19 +51,13 @@ const ADAPTERS: AdapterTabellen = Object.freeze({
   [PORT.MESSAGING]: { [PROVIDER.TELNYX]: gemessen(telnyxMessaging) },
   [PORT.WEBHOOK_EVENTS]: { [PROVIDER.TELNYX]: telnyxWebhookEvents },
   [PORT.NUMBER_PROVISIONING]: { [PROVIDER.TELNYX]: gemessen(telnyxNumberProvisioning) },
-  [PORT.PROVIDER_CONFIG_READ]: { [PROVIDER.TELNYX]: gemessen(telnyxConfigRead) },
-  [PORT.VOICE_RENDERER]: {
-    [PROVIDER.TELNYX]: {
-      renderDirectives: (direktiven: Parameters<typeof telnyxRenderDirectives>[0]) => telnyxRenderDirectives(direktiven, { sttProfile: config.voice.sttProfile }),
-    },
-  },
+  [PORT.VOICE_RENDERER]: { [PROVIDER.TELNYX]: { renderDirectives: telnyxRenderDirectives } },
 });
 
 function pick(port: typeof PORT.VOICE_CONTROL, provider: string): typeof telnyxVoice;
 function pick(port: typeof PORT.MESSAGING, provider: string): typeof telnyxMessaging;
 function pick(port: typeof PORT.WEBHOOK_EVENTS, provider: string): typeof telnyxWebhookEvents;
 function pick(port: typeof PORT.NUMBER_PROVISIONING, provider: string): typeof telnyxNumberProvisioning;
-function pick(port: typeof PORT.PROVIDER_CONFIG_READ, provider: string): typeof telnyxConfigRead;
 function pick(port: typeof PORT.VOICE_RENDERER, provider: string): RenderAdapter;
 function pick(port: keyof AdapterTabellen, provider: string): unknown {
   const impl = ADAPTERS[port]?.[provider];
@@ -86,9 +77,6 @@ export const webhookEvents = (provider: string = DEFAULT_PROVIDER): typeof telny
 
 export const numberProvisioning = (provider: string = PROVIDER.TELNYX): typeof telnyxNumberProvisioning =>
   pick(PORT.NUMBER_PROVISIONING, provider);
-
-export const providerConfigRead = (provider: string = PROVIDER.TELNYX): typeof telnyxConfigRead =>
-  pick(PORT.PROVIDER_CONFIG_READ, provider);
 
 export const voiceRenderer = (provider: string = DEFAULT_PROVIDER): RenderAdapter => pick(PORT.VOICE_RENDERER, provider);
 

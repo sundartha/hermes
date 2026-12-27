@@ -1,23 +1,10 @@
-import assert from "node:assert/strict";
 import http from "node:http";
 import { starteAttrappe } from "./anrufe/attrappen-server.js";
 
 export const DISCLOSURE_JONAS =
   "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.";
 export const KI_HINWEIS_JONAS = "ich bin der KI-Assistent von Jonas Beispiel";
-export const GATHER_OPEN = "<Gather";
 export const HANGUP_TAG = "<Hangup";
-
-export function assertDisclosureInGather(body, disclosure = DISCLOSURE_JONAS) {
-  const gatherIdx = body.indexOf(GATHER_OPEN);
-  const discIdx = body.indexOf(disclosure);
-  assert.ok(gatherIdx !== -1, `Gather fehlt im Body: ${body}`);
-  assert.ok(discIdx !== -1, `Offenlegung fehlt im Body: ${body}`);
-  assert.ok(
-    gatherIdx < discIdx,
-    `Offenlegung muss IM Gather stehen (Gather oeffnet zuerst): ${body}`,
-  );
-}
 
 export const AGENT_SPEECH = "Ich rufe im Auftrag von Jonas an und haette eine kurze Frage.";
 

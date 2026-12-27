@@ -21,10 +21,3 @@ export function telnyxAuthHeaders(extra: Record<string, string> = {}): Record<st
 }
 
 export const telnyxUrl = (path: string): string => telnyxKonfig().telnyxApiBase + path;
-
-const LANGE_ID = /("(?:id|connection_id|phone_number_id)"\s*:\s*)(\d{16,})/g;
-
-export async function telnyxJson(res: { text: () => Promise<string> }): Promise<unknown> {
-  const roh = await res.text();
-  return roh ? JSON.parse(roh.replace(LANGE_ID, '$1"$2"')) : {};
-}
