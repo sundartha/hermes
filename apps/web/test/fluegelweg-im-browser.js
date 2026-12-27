@@ -6,6 +6,8 @@ import { chooseLanguage, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInC
 
 const FLYING = "der fliegende";
 const FIXED = "ein fester";
+const STORY = "geschichte";
+const NOT_SEEN = "Flügel nicht zu sehen";
 
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts, am Handy über Hermes",
@@ -18,6 +20,7 @@ const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
 
 function sectionOf(stop) {
   const version = [...document.querySelectorAll("[data-fassung]")].find((element) => element.checkVisibility());
+  if (stop === STORY) return version.querySelector("[data-geschichte]");
   return stop === "schluss" ? version.querySelector(":scope > :last-child") : version.querySelector(`[data-anker="${stop}"]`);
 }
 
@@ -142,7 +145,7 @@ function watchWay() {
   const frameDone = new MessageChannel();
   const look = () => {
     const wing = flyingWingInWindow();
-    const seen = wing ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : ["Flügel nicht zu sehen"];
+    const seen = wing ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
     for (const known of [...row.keys()]) if (!seen.includes(known)) row.delete(known);
     for (const what of seen) row.set(what, (row.get(what) ?? 0) + 1);
     way.lasting.push(...seen.filter((what) => row.get(what) === FRAMES_IN_A_ROW));
@@ -163,16 +166,22 @@ function watchWay() {
   afterPageHasMovedWing();
 }
 
+async function goToEndOfStory() {
+  const story = sectionOf(STORY).getBoundingClientRect();
+  scrollTo({ top: scrollY + story.bottom - innerHeight, behavior: "instant" });
+  await wingComesToRest();
+}
+
 function isAtStop(stop) {
   const { top, bottom } = sectionOf(stop).getBoundingClientRect();
   return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
 }
 
-const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)};
+const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, besideQuestionsHeading, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -190,16 +199,25 @@ export async function assertWingFollowsDownAndUp(tab, { fixedAt = null } = {}) {
   await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", fixedAt });
 }
 
+async function pressSpaceTo(tab, stop) {
+  await tab.press("Space");
+  await tab.until(`Die Leertaste führt zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
+  await ask(tab, "wingComesToRest()");
+}
+
 export async function assertWingTravelsInSight(tab) {
-  const [start, ...stops] = Object.keys(SEATS);
-  await assertWingSitsAt(tab, [start], { when: "Vor dem Losfliegen" });
+  await ask(tab, "goToEndOfStory()");
   await ask(tab, "watchWay()");
-  for (const stop of stops) {
-    await tab.press("Space");
-    await tab.until(`Die Leertaste führt zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
-    await ask(tab, "wingComesToRest()");
-  }
-  assert.deepEqual(await tab.evaluate("window.way.stop = true, window.way.lasting"), [], "Unterwegs von Abschnitt zu Abschnitt");
+  for (const stop of Object.keys(SEATS)) await pressSpaceTo(tab, stop);
+  assert.deepEqual(await tab.evaluate("window.way.stop = true, window.way.lasting"), [], "Unterwegs vom Ende der Geschichte bis zum Schluss");
+}
+
+export async function assertWingEntersStoryInSight(tab) {
+  await ask(tab, "wingComesToRest()");
+  await ask(tab, "watchWay()");
+  await pressSpaceTo(tab, STORY);
+  const lasting = await tab.evaluate("window.way.stop = true, window.way.lasting");
+  assert.deepEqual(lasting.filter((what) => what === NOT_SEEN), [], "Unterwegs vom Startbildschirm in die Geschichte");
 }
 
 export async function assertWingFollowsNewHeading(tab) {
