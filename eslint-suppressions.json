@@ -362,11 +362,6 @@
       "count": 2
     }
   },
-  "test/gemeinsam/b5-deepseek-adapter.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/b5-llm-registry.test.js": {
     "no-restricted-syntax": {
       "count": 3
