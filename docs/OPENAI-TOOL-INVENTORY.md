@@ -238,6 +238,9 @@ to an external party on at least one path is `true`, even if some invocations se
     (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen that are no longer being evaluated. An identical
     second call therefore returns and marks the next entries (those reported as `remaining`)
     or calls that ended in between - each repeat can change state further.
+  - `language` (optional) - the language the user writes in. The result texts and the action items
+    taken from them come in that language, without it in English
+    (`src/mcp/posteingang.ts#registerCheckInbox`).
 - **list_action_items** (registered `src/mcp/mcp-tools.js#uiTool("list_action_items")`, REST `GET /api/state`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the open action items and writes
     nothing.
