@@ -83,7 +83,7 @@ async function schreibeZeilen(db, bestand) {
   }
 }
 
-async function schreibeKalender(db, bestand) {
+export async function schreibeKalender(db, bestand) {
   for (const [tenantId, termine] of Object.entries(bestand.calendar ?? {})) {
     for (const [index, termin] of termine.entries()) {
       await fuegeZeileEin(db, KALENDERTABELLE, { werte: { tenantId, ...termin }, pfad: `calendar.${tenantId}.${index}` });

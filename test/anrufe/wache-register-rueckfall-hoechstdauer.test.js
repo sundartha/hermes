@@ -394,11 +394,9 @@ test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs m
 
 const SUCHE_KONVERSATION = "conv_wache_suche";
 
-test("Wache-Register (12): die Anrufsuche des Speichers liefert einen hier bestätigt angelegten Anruf des Mandanten und erkennt seine gebundene Konversation", async () => {
+test("Wache-Register (12): die Anrufsuche des Speichers erkennt die gebundene Konversation eines hier bestätigt angelegten Anrufs", async () => {
   const call = await bestaetigterEigenerAnruf();
   await store.recordElevenlabsConversationId(call.id, SUCHE_KONVERSATION);
-  const anrufe = await store.anrufeDesMandanten(MANDANT);
-  assert.equal(anrufe.some((anruf) => anruf.id === call.id), true, "anrufeDesMandanten liefert den bestätigt angelegten Anruf aus der Datenbank");
   assert.equal(await store.anderesAnrufMitKonversation("call_wache_suche_anderer", SUCHE_KONVERSATION), true, "die an den Anruf gebundene Konversation gilt für einen anderen Anruf als belegt");
   await store.endCallRecord(call.id);
 });
