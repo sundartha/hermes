@@ -7,7 +7,7 @@ const CHAT_COMPLETIONS_PATH = "/chat/completions";
 const HTTP_POST = "POST";
 const JSON_CONTENT_TYPE = "application/json";
 
-interface DeepseekUsage {
+interface OpenaiKompatibelUsage {
   prompt_tokens?: unknown;
   completion_tokens?: unknown;
   prompt_tokens_details?: { cached_tokens?: unknown } | null;
@@ -30,7 +30,7 @@ interface RawMessage {
   tool_calls?: RawToolCall[] | null | undefined;
 }
 
-interface DeepseekChoice {
+interface OpenaiKompatibelChoice {
   finish_reason?: string | null;
   message?: RawMessage | null;
 }
@@ -99,7 +99,7 @@ type WireToolChoice =
   | typeof TOOL_CHOICE_REQUIRED
   | { type: typeof FUNCTION_TOOL_TYPE; function: { name: string } };
 
-interface DeepseekBody {
+interface OpenaiKompatibelBody {
   [key: string]: unknown;
   max_tokens?: number | undefined;
   tools?: WireTool[];
@@ -107,15 +107,15 @@ interface DeepseekBody {
   messages?: WireMessage[];
 }
 
-interface DeepseekResponse {
-  choices?: DeepseekChoice[] | null;
-  usage?: DeepseekUsage | null;
+interface OpenaiKompatibelResponse {
+  choices?: OpenaiKompatibelChoice[] | null;
+  usage?: OpenaiKompatibelUsage | null;
 }
 
 interface ResponseLike {
   ok: boolean;
   status: number;
-  json(): Promise<DeepseekResponse | null | undefined>;
+  json(): Promise<OpenaiKompatibelResponse | null | undefined>;
   text(): Promise<string>;
 }
 
@@ -144,13 +144,13 @@ const TOOL_CHOICE_AUTO = "auto";
 const TOOL_CHOICE_REQUIRED = "required";
 
 const PROVIDER_ERROR_MESSAGE_MAX_CHARS = 200;
-const DEEPSEEK_ANFRAGE_FRIST_MS = 120_000;
+const OPENAI_KOMPATIBEL_ANFRAGE_FRIST_MS = 120_000;
 
 const isTransient = makeTransientClassifier();
 
 const isTimeout = (err: unknown): boolean => Reflect.get(Object(err), "name") === "TimeoutError";
 
-export const deepseekErrors = { isTransient, isTimeout };
+export const openaiKompatibelErrors = { isTransient, isTimeout };
 
 const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -202,12 +202,12 @@ function toolCallsOf(rawToolCalls: RawToolCall[]) {
   });
 }
 
-function cacheReadTokens(usage: DeepseekUsage | null | undefined, input: number): number | undefined {
+function cacheReadTokens(usage: OpenaiKompatibelUsage | null | undefined, input: number): number | undefined {
   const cached = tokenCount(usage?.prompt_tokens_details?.cached_tokens ?? 0);
   return cached !== undefined && cached <= input ? cached : undefined;
 }
 
-function toTokenUsage(usage: DeepseekUsage | null | undefined, billingModelId: string) {
+function toTokenUsage(usage: OpenaiKompatibelUsage | null | undefined, billingModelId: string) {
   const prompt = tokenCount(usage?.prompt_tokens);
   const completion = tokenCount(usage?.completion_tokens);
   const input = prompt ?? 0;
@@ -235,7 +235,7 @@ function toLlmTurn({
   billingModelId,
 }: {
   message: RawMessage | null | undefined;
-  usage: DeepseekUsage | null | undefined;
+  usage: OpenaiKompatibelUsage | null | undefined;
   finishReason: string | null | undefined;
   billingModelId: string;
 }) {
@@ -251,7 +251,7 @@ function toLlmTurn({
   };
 }
 
-function deepseekMessage(message: LlmMessage): WireMessage[] {
+function openaiKompatibelMessage(message: LlmMessage): WireMessage[] {
   if (message.providerTurn) return [message.providerTurn];
   if (message.role === TOOL_RESULTS_ROLE)
     return message.results.map((result) => ({
@@ -262,7 +262,7 @@ function deepseekMessage(message: LlmMessage): WireMessage[] {
   return [message];
 }
 
-function deepseekTool(tool: LlmTool): WireTool {
+function openaiKompatibelTool(tool: LlmTool): WireTool {
   if (!tool.parameters)
     throw new Error(
       `OpenAI-kompatibler Anbieter: Werkzeug '${tool.name}' ohne parameters ist ein fremdes Serverwerkzeug und wird nicht unterstuetzt`,
@@ -273,7 +273,7 @@ function deepseekTool(tool: LlmTool): WireTool {
   };
 }
 
-function deepseekToolChoice(choice: LlmToolChoice | undefined): WireToolChoice {
+function openaiKompatibelToolChoice(choice: LlmToolChoice | undefined): WireToolChoice {
   if (choice === LLM_TOOL_CHOICE.AUTO) return TOOL_CHOICE_AUTO;
   if (choice === LLM_TOOL_CHOICE.REQUIRED) return TOOL_CHOICE_REQUIRED;
   if (typeof choice?.tool === "string")
@@ -286,22 +286,22 @@ function required<T extends object>(value: T | undefined, fehlt: string): T {
   return value;
 }
 
-function toDeepseekBody(request: LlmRequest): DeepseekBody {
-  const out: DeepseekBody = {};
+function toOpenaiKompatibelBody(request: LlmRequest): OpenaiKompatibelBody {
+  const out: OpenaiKompatibelBody = {};
   for (const [key, value] of Object.entries(request)) {
     switch (key) {
       case "maxTokens":
         out.max_tokens = request.maxTokens;
         break;
       case "tools":
-        out.tools = required(request.tools, "OpenAI-kompatibler Anbieter: tools fehlt").map(deepseekTool);
+        out.tools = required(request.tools, "OpenAI-kompatibler Anbieter: tools fehlt").map(openaiKompatibelTool);
         break;
       case "toolChoice":
-        out.tool_choice = deepseekToolChoice(request.toolChoice);
+        out.tool_choice = openaiKompatibelToolChoice(request.toolChoice);
         break;
       case "messages":
         out.messages = required(request.messages, "OpenAI-kompatibler Anbieter: messages fehlt").flatMap(
-          deepseekMessage,
+          openaiKompatibelMessage,
         );
         break;
       case "cachePrefix":
@@ -339,24 +339,24 @@ async function providerError(res: ResponseLike, apiKey: string): Promise<Error &
   });
 }
 
-interface DeepseekProvider {
+interface OpenaiKompatibelProvider {
   complete(request: LlmRequest & { signal?: AbortSignal | undefined }): Promise<LlmTurn>;
-  errors: typeof deepseekErrors;
+  errors: typeof openaiKompatibelErrors;
 }
 
 type LlmTurn = ReturnType<typeof toLlmTurn>;
 
-export function createDeepseekProvider({
+export function createOpenaiKompatibelProvider({
   apiKey,
   baseUrl,
   extraBody,
   requestTimeoutMs,
   chatCompletionsFetch,
-}: ProviderOptions): DeepseekProvider {
+}: ProviderOptions): OpenaiKompatibelProvider {
   const url = `${baseUrl}${CHAT_COMPLETIONS_PATH}`;
-  const post: Post = chatCompletionsFetch ?? ((target, init) => anfrage(target, { ...init, fristMs: DEEPSEEK_ANFRAGE_FRIST_MS }));
+  const post: Post = chatCompletionsFetch ?? ((target, init) => anfrage(target, { ...init, fristMs: OPENAI_KOMPATIBEL_ANFRAGE_FRIST_MS }));
 
-  async function send(body: DeepseekBody, signal: AbortSignal | undefined) {
+  async function send(body: OpenaiKompatibelBody, signal: AbortSignal | undefined) {
     const res = await post(url, {
       method: HTTP_POST,
       headers: { authorization: `Bearer ${apiKey}`, "content-type": JSON_CONTENT_TYPE },
@@ -368,7 +368,7 @@ export function createDeepseekProvider({
   }
 
   async function complete({ signal, ...request }: LlmRequest & { signal?: AbortSignal | undefined }) {
-    const res = await send(toDeepseekBody(request), armedSignal(signal, requestTimeoutMs));
+    const res = await send(toOpenaiKompatibelBody(request), armedSignal(signal, requestTimeoutMs));
     const json = await res.json();
     const choice = json?.choices?.[0];
     return toLlmTurn({
@@ -379,5 +379,5 @@ export function createDeepseekProvider({
     });
   }
 
-  return { complete, errors: deepseekErrors };
+  return { complete, errors: openaiKompatibelErrors };
 }
