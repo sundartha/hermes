@@ -13,7 +13,6 @@ import {
   fetchBillingStatus,
   fetchTenantState,
   isAgentTurn,
-  isNumberProvisioning,
   logout,
   loadAuthState,
   NUMBER_STATUS,
@@ -247,15 +246,6 @@ test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)"
       numberCountry: "",
     },
   );
-});
-
-test("isNumberProvisioning: true fuer provisioning, false fuer requested (entfallen), active/none/fehlend", () => {
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "provisioning" } }), true);
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "requested" } }), false, "den Anzeigewert requested gibt es nicht mehr");
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "active" } }), false);
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "none" } }), false);
-  assert.equal(isNumberProvisioning(undefined), false);
-  assert.equal(isNumberProvisioning({}), false);
 });
 
 test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigenen Text je numberStatus", () => {
