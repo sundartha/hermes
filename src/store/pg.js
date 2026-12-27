@@ -575,14 +575,12 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
   const emit = aufZeile(rueckfragen, ops.emitConsult);
   const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
-  const angekommen = aufZeile(rueckfragen, ops.markConsultAnswerDelivered);
   const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
   const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
   const klingelWarten = aufZeile(rueckfragen, ops.claimOpeningWait);
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const weiter = aufZeile(rueckfragen, ops.advanceInCallConsult);
   const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
   const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
   const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
@@ -595,7 +593,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
       return (await emit(callId, questions)).call;
     },
     answerConsult: antwort,
-    markConsultAnswerDelivered: angekommen,
     markConsultAskDelivered: askGeliefert,
     takeLateOpeningAnswer: klingelAntwort,
     async claimOpeningWait(callId) {
@@ -609,9 +606,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     async pendingConsult(callId, afterEventId) {
       const anruf = await anrufZeileAendern({ callId, spalten: rueckfragen, anwenden: () => false });
       return anruf ? ops.pendingConsult({ calls: [anruf] }, callId, afterEventId) : null;
-    },
-    async advanceInCallConsult(callId, input) {
-      return (await weiter(callId, input)).wait;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
     async recordCallLookup(callId, query) {

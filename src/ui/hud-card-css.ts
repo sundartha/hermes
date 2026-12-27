@@ -90,5 +90,11 @@ export const HUD_CARD_CSS = `
   .zeile{display:grid;grid-template-columns:var(--spalte,112px) minmax(0,1fr);column-gap:16px;padding:12px 0}
   .zeile>:first-child{margin:0;font-size:13px;line-height:21px;color:var(--fg2)}
   .zeile>:last-child{margin:0;font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
+  .schritt{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0;padding:4px 0;font-size:14px;line-height:20px;color:var(--fg);overflow-wrap:anywhere}
+  .schritt span{min-width:0}
+  .schritt .was{flex:0 0 100%}
+  .schritt .wer,.schritt .wann{font-size:13px;color:var(--fg2)}
+  .schritt .wer+.wann::before{content:"·";margin-right:8px}
+  .chat-titel{margin:12px 0 4px;font-size:13px;color:var(--fg2)}
   @media (prefers-reduced-motion:reduce){.rise,.glow{animation:none !important}.glow{transition:none}}
 `;

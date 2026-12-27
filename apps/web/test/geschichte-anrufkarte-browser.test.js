@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   askCard, askMotion, assertCardShows, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
-  fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads,
+  fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -13,6 +13,8 @@ import { chooseLanguage, HALF } from "./startseite-im-browser.js";
 const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+const SMALL_PHONE = Object.freeze({ ...PHONE, width: 320, height: 568 });
+const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const TABLET = Object.freeze({ width: 820, height: 1180 });
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
 const ROUNDING_PX = 1;
@@ -63,22 +65,6 @@ const CLOCK_THAT_CAN_JUMP = `(() => {
 })();`;
 const TWO_FRAMES_LATER = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => null)";
 
-function whenCardRests() {
-  const RESTING_FRAMES = 10;
-  const place = () => JSON.stringify(shownCard()?.getBoundingClientRect());
-  return new Promise((done) => {
-    let [last, frames] = [place(), 0];
-    const look = () => {
-      const now = place();
-      frames = now === last ? frames + 1 : 0;
-      last = now;
-      if (frames >= RESTING_FRAMES) done();
-      else requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-}
-
 async function placeOnScreen() {
   await whenCardRests();
   const { left, top, right, bottom, width } = shownCard().getBoundingClientRect();
@@ -127,8 +113,8 @@ let site;
 let served;
 let browser;
 
-async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STORY_CLOCK, beforeScripts = [] } = {}) {
-  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [clock, ...beforeScripts] });
+async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STORY_CLOCK, beforeScripts = [], reducedMotion = false } = {}) {
+  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [clock, ...beforeScripts], reducedMotion });
   context.after(() => tab.close());
   await tab.open("/");
   await goToScene(tab, TAVERN);
@@ -163,13 +149,29 @@ function storyInOrder() {
       await assertCardShows(tab, talkingWith(card, ["first"]), "beim ersten Satz nach der Rückkehr");
     });
 
-    test(`Wer am Handy in der Taverne ankommt, sieht auf der Karte Wählen und Gespräch, nach der Rückkehr aus dem Senat wieder das Wählen (${lang})`, async (context) => {
+    test(`Wer am Handy in der Taverne ankommt, sieht auf der Karte Wählen, Gespräch und Ergebnis, nach der Rückkehr aus dem Senat wieder das Wählen (${lang})`, async (context) => {
       const tab = await openTavern(context, { screen: PHONE, lang });
       await assertCardShows(tab, card.dialing, "nach der Ankunft");
       await assertCardShows(tab, talkingWith(card, []), "sobald jemand abnimmt");
+      await assertCardShows(tab, card.done, "nach dem Gespräch");
       await visitSenateAndReturn(tab);
       await assertCardShows(tab, card.dialing, "nach der Rückkehr");
     });
+  }
+}
+
+function resultOnPhone() {
+  for (const lang of ["en", "de"]) {
+    const { done } = CARD[lang];
+
+    for (const [situation, screen, reducedMotion] of [["Am Handy", PHONE, false], ["Am kleinen Handy", SMALL_PHONE, false], ["Am Handy mit „weniger Bewegung“", PHONE, true], ["Im halb breiten Fenster", HALF_WINDOW, false]]) {
+      test(`${situation} ist nach dem Gespräch das Ergebnis des Anrufs ganz zu lesen, weder Flügel noch Sprechblase oder Zettel „Gastmahl“ liegen davor (${lang})`, async (context) => {
+        const tab = await openTavern(context, { screen, lang, reducedMotion });
+        await assertCardShows(tab, done, "nach dem Gespräch");
+        await letStoryRun(tab);
+        assert.deepEqual(await whatCoversOnCard(tab, await readCard(tab)), [], "Das liegt vor den Texten der Karte");
+      });
+    }
   }
 }
 
@@ -356,6 +358,7 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   });
 
   storyInOrder();
+  resultOnPhone();
   waitingAndLanguage();
   placeAndPolicy();
   ornament();

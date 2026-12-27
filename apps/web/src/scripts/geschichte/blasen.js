@@ -54,7 +54,8 @@ export function neueBlasen(section, kamera) {
   let hoehen = [];
 
   function zeigeBlase({ id, element, da, weg, ab, texte }, hoehe, { stand, anteil }) {
-    const deckkraft = anteil * strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, weg, weg + daten.rampe));
+    const ende = lagen[id].weg ?? weg;
+    const deckkraft = anteil * strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, ende, ende + daten.rampe));
     const [quer, tief] = verschiebung(lagen[id], kamera, stand);
     element.toggleAttribute("hidden", deckkraft <= SICHTBAR_AB);
     element.style.setProperty("opacity", deckkraft.toFixed(DECKKRAFT_STELLEN));

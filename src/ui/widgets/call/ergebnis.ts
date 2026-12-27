@@ -3,6 +3,7 @@ import type { ErgebnisSaetze, Uebersetzen } from "./fenster.ts";
 import { FAILURE_REASON_LABELS } from "./konstanten.ts";
 import { alsText } from "./textfeld.ts";
 
+export { isAwaitPlaceholder } from "../gemeinsam/nachfrage.ts";
 export { nextStepTime } from "../gemeinsam/naechste-schritte.ts";
 
 export interface Texte {
@@ -14,10 +15,6 @@ export function failureReasonKey(roh: unknown): string | null {
   if (roh === null || roh === undefined) return null;
   const [wort] = alsText(roh).split(":");
   return eintrag(FAILURE_REASON_LABELS, wort) ?? "Failed";
-}
-
-export function isAwaitPlaceholder(daten: unknown): boolean {
-  return feld(daten, "result_pending") === true;
 }
 
 function satzZumGrund(daten: unknown, saetze: ErgebnisSaetze): string | undefined {

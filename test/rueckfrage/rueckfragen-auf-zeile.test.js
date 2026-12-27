@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CONSULT_ANSWER, CONSULT_WAIT } from "../../src/begriffe/rueckfrage.ts";
+import { CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -16,8 +16,6 @@ const ZWEI_ZUEGE_VON_A = 2;
 const DRITTER_ZUG = 3;
 const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
 const ANGENOMMEN_UM = "2026-12-08T09:45:00.000Z";
-const WARTEN_MS = 1_200_000;
-const LANGE_OFFEN_MS = 3_600_000;
 const JEDES_SCHREIBEN_GESPERRT_SQL = `CREATE FUNCTION zeile_gesperrt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'zeile geschrieben 6759'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER zeile_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION zeile_gesperrt()`;
@@ -80,9 +78,6 @@ async function imGespraechGefragtAufZeile(db, callId) {
   await setzeKontext(db, KUNDE);
   await db.query(`UPDATE call SET answered_at = $2, consults = jsonb_set(consults, '{0,askedAt}', to_jsonb($3::text)) WHERE id = $1`, [callId, ANGENOMMEN_UM, GEFRAGT_UM]);
 }
-
-const wartenImGespraech = (store, callId) =>
-  store.advanceInCallConsult(callId, { nowMs: JETZT_MS, waitMs: WARTEN_MS, openMs: LANGE_OFFEN_MS });
 
 const beantworte = (store, callId, eventId) =>
   store.answerConsult(callId, { eventId, facts: [ANTWORT_VON_B], nowMs: JETZT_MS, openMs: OFFEN_MS });
@@ -183,22 +178,6 @@ test("6759 K1: B hat den Anruf vorher gelesen, A zaehlt danach zwei Gespraechszu
 
   assert.equal(gezaehlt, DRITTER_ZUG, "B zaehlt den dritten Zug auf den zwei Zuegen von A, nicht auf seiner alten Kopie");
   assert.equal((await zeileVon(db, callId)).caller_turns, DRITTER_ZUG, "der dritte Zug steht danach auf der Zeile");
-});
-
-test("6759 K1: B ohne Kopie fragt die wartende Rueckfrage von A wiederholt ab; nur ein geaenderter Stand wird geschrieben, ein Abruf ohne Aenderung schreibt die Zeile nicht", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await imGespraechGefragtAufZeile(db, callId);
-  const b = await neueInstanz(db);
-
-  assert.equal(await wartenImGespraech(b, callId), CONSULT_WAIT.HOLD, "B haelt die Rueckfrage von A an, die auf der Zeile offen steht");
-  assert.equal(await wartenImGespraech(b, callId), CONSULT_WAIT.PENDING);
-  const zeile = await zeileVon(db, callId);
-  assert.equal(zeile.consults[0].held, true, "das Anhalten durch B steht auf der Zeile");
-  assert.equal(zeile.consults[0].pendingNoted, true, "der Wartehinweis von B steht auf der Zeile");
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
-
-  assert.equal(await wartenImGespraech(b, callId), CONSULT_WAIT.NONE, "ein Abruf ohne Aenderung schreibt die Zeile nicht");
 });
 
 test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech gestellte Rueckfrage von A setzt sie auf der Zeile auf verfallen", async () => {
@@ -304,7 +283,6 @@ test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das
   assert.equal(await a.emitConsult(unbekannt, ["Passt Donnerstag?"]), null);
   assert.equal((await beantworte(a, unbekannt, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED);
   assert.equal(await a.countCallerTurn(unbekannt), 0);
-  assert.equal(await wartenImGespraech(a, unbekannt), CONSULT_WAIT.NONE);
   assert.equal(await a.expireOpenConsults(unbekannt), null);
 });
 
@@ -344,7 +322,6 @@ test("6759 K19: die Rueckfrage-Schreiber liefern ohne Kennung des Anrufs dasselb
   assert.equal(await a.countCallerTurn(ohneKennung), 0, "ohne Kennung zaehlt der Gespraechszaehler keinen Zug und wirft nicht");
   assert.equal(await a.emitConsult(ohneKennung, ["Passt Donnerstag?"]), null, "ohne Kennung entsteht keine Rueckfrage und nichts wirft");
   assert.equal((await beantworte(a, ohneKennung, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED, "ohne Kennung gilt die Antwort wie fuer einen unbekannten Anruf");
-  assert.equal(await wartenImGespraech(a, ohneKennung), CONSULT_WAIT.NONE, "ohne Kennung wartet keine Rueckfrage");
   assert.equal(await a.expireOpenConsults(ohneKennung), null, "ohne Kennung laesst expireOpenConsults nichts verfallen");
 });
 

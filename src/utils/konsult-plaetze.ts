@@ -18,7 +18,6 @@ interface Belegung extends Grenzen {
 interface KonsultPlaetze {
   belegen(belegung: Belegung): Promise<number | null>;
   freigeben(platzId: number): Promise<void>;
-  offenJeAnruf(callId: string): number;
 }
 
 export const konsultPlatzFrei = (
@@ -50,9 +49,7 @@ export function makeKonsultPlaetze({ jetztMs = zeitquelleJetztMs }: { jetztMs?: 
     return Promise.resolve();
   }
 
-  const offenJeAnruf = (callId: string) => aktuelle().filter((platz) => platz.callId === callId).length;
-
-  return { belegen, freigeben, offenJeAnruf };
+  return { belegen, freigeben };
 }
 
 export const konsultPlaetze = makeKonsultPlaetze();

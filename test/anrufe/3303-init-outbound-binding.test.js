@@ -29,7 +29,9 @@ const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const FR_ZIEL = "+33612345678";
 const OWNER_OPENING_DE = "Hey, hier ist Hermes, dein KI-Assistent.";
 const TOKEN_BREITE = 32;
-const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
+const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate may_agree objective open_points opening_line owner_name owner_timezone situation task tenant_token today voicemail_line".split(" ");
+const RUECKFRAGE_MOEGLICH =
+  "You are never stuck. get_consult tells you within seconds anything about Jonas Beispiel that is not written here, look_up (now unavailable) any public fact. When something is open, say in a few words that you are checking and call the tool straight away. Then pass the answer on in your own words and carry on.";
 const CONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true", EL_CONSULT_ANSWER_MS: "1500" };
 
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
@@ -91,7 +93,48 @@ const CALLS = {
   formatiert: ausgehenderAnruf(8),
   konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   consult: ausgehenderAnruf(10),
+  lageDritter: ausgehenderAnruf(11),
+  lageAndereZone: ausgehenderAnruf(12, { to: FR_ZIEL }),
+  lageEigeneNummer: ausgehenderAnruf(13, { calleeIsOwner: true }),
 };
+
+async function pruefeGespraechslage(ctx, srv) {
+  await ctx.test("Anruf bei einem Dritten: Der Agent erfährt, wen er für wen anruft, seinen Auftrag und dass er nachfragen kann", async () => {
+    const antwort = await init(srv, CALLS.lageDritter);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    const { situation, task, may_agree: mayAgree, open_points: openPoints } = antwort.json.dynamic_variables;
+    assert.deepEqual(
+      { situation, task, mayAgree, openPoints },
+      {
+        situation: "You called +491737250000 on behalf of Jonas Beispiel.",
+        task: "Termin vereinbaren",
+        mayAgree: "nothing.",
+        openPoints: RUECKFRAGE_MOEGLICH,
+      },
+    );
+  });
+  await ctx.test("Anruf bei einem Dritten in Frankreich: Der Agent erfährt beide Zeitzonen", async () => {
+    const antwort = await init(srv, CALLS.lageAndereZone);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    assert.equal(
+      antwort.json.dynamic_variables.situation,
+      "You called +33612345678 on behalf of Jonas Beispiel. They are in the Europe/Paris time zone, Jonas Beispiel is in Europe/Berlin. Say which one you mean when you agree on a time.",
+    );
+  });
+  await ctx.test("Anruf an die eigene Nummer: Der Agent spricht den Auftraggeber direkt an und kennt den Offenlegungssatz für jeden anderen, der abnimmt", async () => {
+    const antwort = await init(srv, CALLS.lageEigeneNummer);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    const { situation, open_points: openPoints } = antwort.json.dynamic_variables;
+    assert.deepEqual(
+      { situation, openPoints },
+      {
+        situation:
+          'You called Jonas Beispiel\'s own number, so you are speaking with Jonas Beispiel. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst." Then carry on as in a normal call on behalf of Jonas Beispiel.',
+        openPoints: RUECKFRAGE_MOEGLICH,
+      },
+    );
+  });
+}
 
 test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
   const srv = await starteHermesAufPglite({
@@ -160,6 +203,7 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.ok(angenommen.ok, `2xx erwartet, war ${angenommen.status}`);
       assert.equal((await consult("falsches-tenant-token")).status, HTTP_NOT_FOUND);
     });
+    await pruefeGespraechslage(ctx, srv);
   } finally {
     await srv.stop();
   }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findPlan } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
-import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 const ENDE_DATEN = z.object({ beendetAm: z.coerce.date() });
@@ -66,7 +66,6 @@ const TARIF_WORTE = {
     einleitung: "dein Tarif ist gewechselt.",
     bisher: "Bisher",
     jetzt: "Jetzt",
-    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
     enthalten: (minuten: number) => ["Enthalten", `${String(minuten)} Gesprächsminuten im Monat`] as const,
     schluss: "Alles andere in deinem Vertrag bleibt gleich. Die Rechnung kommt getrennt.",
     knopf: "Zum Kundenbereich",
@@ -80,7 +79,6 @@ const TARIF_WORTE = {
     einleitung: "your plan has changed.",
     bisher: "Previous",
     jetzt: "Now",
-    preis: (preis: string) => ["Price", `${preis} per month`] as const,
     enthalten: (minuten: number) => ["Included", `${String(minuten)} call minutes per month`] as const,
     schluss: "Everything else in your contract stays the same. The invoice comes separately.",
     knopf: "Go to your account",
@@ -110,7 +108,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
         zeilen: [
           [worte.bisher, alt ? `Hermes ${alt.name}` : "Hermes"],
           [worte.jetzt, `Hermes ${neu.name}`],
-          worte.preis(betrag(neu.amountCents, sprache)),
+          ...preiszeile(daten, sprache),
           worte.enthalten(neu.includedMinutes),
         ],
       },
@@ -233,7 +231,6 @@ const RUECKNAHME_WORTE = {
     anrede: "Hallo,",
     einleitung: "deine Kündigung ist zurückgenommen. Dein Abo läuft weiter wie bisher.",
     tarif: "Tarif",
-    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
     abbuchung: "Nächste Abbuchung",
   },
   en: {
@@ -244,7 +241,6 @@ const RUECKNAHME_WORTE = {
     anrede: "Hello,",
     einleitung: "your cancellation has been withdrawn. Your subscription continues as before.",
     tarif: "Plan",
-    preis: (preis: string) => ["Price", `${preis} per month`] as const,
     abbuchung: "Next payment",
   },
 } as const;
@@ -267,7 +263,7 @@ export function ruecknahme({ sprache, planSlug, daten }: OffeneKundenmail): Mail
         art: "daten",
         zeilen: [
           [worte.tarif, plan ? `Hermes ${plan.name}` : "Hermes"],
-          ...(plan ? [worte.preis(betrag(plan.amountCents, sprache))] : []),
+          ...preiszeile(daten, sprache),
           ...(naechsteAbbuchung ? [[worte.abbuchung, datumFormat(sprache, false).format(naechsteAbbuchung)] as const] : []),
         ],
       },

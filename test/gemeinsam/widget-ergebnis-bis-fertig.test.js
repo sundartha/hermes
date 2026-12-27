@@ -135,6 +135,15 @@ for (const status of ENDZUSTAENDE) {
     assert.equal(karte.abrufe(), 1);
   });
 
+  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, verschwindet „Wird ausgewertet“ wieder`, () => {
+    const karte = beendeterAnruf(status);
+    karte.liefere(WIRD_NOCH_AUSGEWERTET);
+    assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET);
+    karte.warte(ABSTAND_S);
+    karte.liefere(NIE_AUSGEWERTET);
+    assert.equal(karte.ergebnis(), "verborgen");
+  });
+
   for (const { art, antwort } of FEHLERANTWORTEN) {
     test(`Kommt nach einem Anruf mit Ende ${status} dreimal in Folge ${art}, steht „Nicht mehr aktualisiert“ da und die Karte fragt nicht weiter`, () => {
       const karte = beendeterAnruf(status);
@@ -168,15 +177,6 @@ for (const status of OHNE_GESPRAECH) {
     karte.melde({ status, failure_reason: null, duration_s: 5, last_transcript_lines: [] });
     assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
     assert.equal(karte.abrufe(), 1);
-  });
-
-  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, verschwindet „Wird ausgewertet“ wieder`, () => {
-    const karte = beendeterAnruf(status);
-    karte.liefere(WIRD_NOCH_AUSGEWERTET);
-    assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET);
-    karte.warte(ABSTAND_S);
-    karte.liefere(NIE_AUSGEWERTET);
-    assert.equal(karte.ergebnis(), "verborgen");
   });
 }
 

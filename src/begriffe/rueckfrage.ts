@@ -7,10 +7,7 @@ export const CONSULT_STATUS = Object.freeze({
 
 export const CONSULT_WAIT = Object.freeze({
   NONE: "none",
-  HOLD: "hold",
-  PENDING: "pending",
   TIMED_OUT: "timed_out",
-  ANSWERED: "answered",
 });
 
 export const CONSULT_ANSWER = Object.freeze({

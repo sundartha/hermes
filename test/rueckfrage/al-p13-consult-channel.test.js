@@ -529,16 +529,27 @@ function zustellungMitGestellterZeit(t, fristen) {
   return { store, zeit, d: delivery.makeConsultDelivery({ store, ...fristen }) };
 }
 
+async function allePlaetzeFrei({ store, d }) {
+  const { box } = store;
+  box.consult = consultOf("c9", QUESTIONS);
+  const events = await Promise.all(startPolls(d, delivery.MAX_OPEN_POLLS_PER_CALL));
+  assert.deepEqual(
+    events.map((e) => e.event),
+    ["consult", "consult"],
+    "alle Plaetze des Anrufs sind wieder frei, sonst bekommt ein Abruf none statt der wartenden Rueckfrage",
+  );
+}
+
 test("AL-P13-20: der Poll haelt genau bis holdMs und liefert dann event=none", async (t) => {
   const holdMs = 300;
-  const { zeit, d } = zustellungMitGestellterZeit(t, { holdMs, tickMs: 1 });
+  const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs, tickMs: 1 });
   const [poll] = startPolls(d, 1);
   await zeit.vergehen(holdMs - 1);
   assert.equal(await zeit.stand(poll), OFFEN, "eine Millisekunde vor holdMs haelt der Poll noch");
   await zeit.vergehen(1);
   assert.equal(await zeit.stand(poll), BEENDET, "an holdMs endet der Poll");
   assert.equal((await poll).event, "none");
-  assert.equal(d.openPollCount(CALL_ID), 0, "Freigabe im finally");
+  await allePlaetzeFrei({ store, d });
 });
 
 test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen einem Tick auf", async (t) => {
@@ -589,16 +600,19 @@ const startPolls = (d, n, callId = CALL_ID, tenantId = TENANT) =>
 
 test("AL-P13-24: der ueberzaehlige Poll je Call faellt sofort auf none", async (t) => {
   const holdMs = 200;
-  const { zeit, d } = zustellungMitGestellterZeit(t, { holdMs, tickMs: 10 });
+  const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs, tickMs: 10 });
   const polls = startPolls(d, delivery.MAX_OPEN_POLLS_PER_CALL + 1);
-  assert.equal(d.openPollCount(CALL_ID), delivery.MAX_OPEN_POLLS_PER_CALL);
-  assert.equal(await zeit.stand(polls.at(-1)), BEENDET, "der ueberzaehlige Poll endet, ohne dass Zeit vergeht");
+  assert.deepEqual(
+    await Promise.all(polls.map(zeit.stand)),
+    [OFFEN, OFFEN, BEENDET],
+    "zwei Polls warten, der ueberzaehlige endet, ohne dass Zeit vergeht",
+  );
   await zeit.vergehen(holdMs);
   const alle = Promise.all(polls);
   assert.equal(await zeit.stand(alle), BEENDET, "an holdMs enden auch die uebrigen Polls");
   const events = await alle;
   assert.ok(events.every((e) => e.event === "none"));
-  assert.equal(d.openPollCount(CALL_ID), 0, "alle Slots wieder frei");
+  await allePlaetzeFrei({ store, d });
 });
 
 test("AL-P13-25: die Tenant-Obergrenze greift ueber mehrere Calls hinweg", async (t) => {
@@ -608,39 +622,39 @@ test("AL-P13-25: die Tenant-Obergrenze greift ueber mehrere Calls hinweg", async
   const calls = Math.ceil((delivery.MAX_OPEN_POLLS_PER_TENANT + 1) / perCall);
   const polls = [];
   for (let i = 0; i < calls; i++) polls.push(...startPolls(d, perCall, `call_${i}`));
-  const belegt = Array.from({ length: calls }, (_, i) => d.openPollCount(`call_${i}`)).reduce(
-    (a, b) => a + b,
-    0,
+  assert.deepEqual(
+    await Promise.all(polls.map(zeit.stand)),
+    [OFFEN, OFFEN, OFFEN, OFFEN, BEENDET, BEENDET],
+    "vier Polls des Tenants warten, der Tenant-Deckel weist den fuenften und sechsten sofort ab",
   );
-  assert.equal(belegt, delivery.MAX_OPEN_POLLS_PER_TENANT, "der Tenant-Deckel kappt");
   await zeit.vergehen(holdMs);
   assert.equal(await zeit.stand(Promise.all(polls)), BEENDET, "an holdMs enden alle Polls");
 });
 
 test("AL-P13-26: 20 'abgebrochene' Warter hinterlassen keinen belegten Slot", async (t) => {
-  const { zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 5000, tickMs: 5 });
+  const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 5000, tickMs: 5 });
   const ac = new AbortController();
   ac.abort();
   const polls = Array.from({ length: 20 }, () =>
     d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: ac.signal }),
   );
   assert.equal(await zeit.stand(Promise.all(polls)), BEENDET, "abgebrochene Warter enden, ohne dass Zeit vergeht");
-  assert.equal(d.openPollCount(CALL_ID), 0, "Freigabe im finally, nicht am Socket-Ereignis");
+  await allePlaetzeFrei({ store, d });
 });
 
 test("AL-P13-27: releaseOpenPolls loest alle offenen Warter binnen einem Tick auf", async (t) => {
   const tickMs = 10;
-  const { zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 60000, tickMs });
+  const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 60000, tickMs });
   const polls = startPolls(d, delivery.MAX_OPEN_POLLS_PER_CALL);
   await zeit.vergehen(tickMs + 1);
-  assert.equal(d.openPollCount(CALL_ID), polls.length, "vor der Freigabe warten alle");
+  assert.deepEqual(await Promise.all(polls.map(zeit.stand)), [OFFEN, OFFEN], "vor der Freigabe warten alle");
   d.releaseOpenPolls();
   await zeit.vergehen(tickMs);
   const alle = Promise.all(polls);
   assert.equal(await zeit.stand(alle), BEENDET, "spaetestens einen Tick nach der Freigabe enden alle Warter");
   const events = await alle;
   assert.ok(events.every((e) => e.event === "none"));
-  assert.equal(d.openPollCount(CALL_ID), 0);
+  await allePlaetzeFrei({ store, d });
 });
 
 test("AL-P13-28: makeGracefulShutdown ruft releaseLongPolls VOR httpServer.close", async () => {

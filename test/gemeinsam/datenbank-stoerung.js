@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { haltMelden } from "./antwort-halt.js";
+import { haltAnzahl, halteEreignisse, haltFreigeben, haltMelden } from "./antwort-halt.js";
 
 const LESEN = "lesen";
 const LESEREGEL = "stoerung_lesen_";
@@ -11,11 +11,13 @@ const alsText = (wert) => `'${wert.replaceAll("'", "''")}'`;
 
 const beschreibung = ({ tabelle, bei, wenn }) => `${ART[bei]} ${tabelle}${wenn ? ` (${wenn})` : ""}`;
 
+const stoerungsmeldung = (bestellung) => `Testaufbau: ${beschreibung(bestellung)} gestört`;
+
 function inSequenzZaehlenUndWerfen(name, { abMal, hoechstens, ...bestellung }) {
   const bis = hoechstens === undefined ? "" : ` AND zugriff < ${abMal + hoechstens}`;
   return `zugriff := nextval('${name}_zaehler');
     IF zugriff >= ${abMal}${bis} THEN
-      RAISE EXCEPTION USING MESSAGE = ${alsText(`Testaufbau: ${beschreibung(bestellung)} gestört`)};
+      RAISE EXCEPTION USING MESSAGE = ${alsText(stoerungsmeldung(bestellung))};
     END IF;`;
 }
 
@@ -156,7 +158,8 @@ export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, h
   const bestellung = { was: "Die bestellte Störung griff nie", tabelle, bei, wenn, abMal, hoechstens };
   bestellungPruefen(bestellung);
   const name = neuerName(bei);
-  return bestellen(t, sql, { name, bestellung, eingriff: inSequenzZaehlenUndWerfen(name, bestellung), zaehlwerk: mitZaehler(sql, name, bestellung) });
+  const stoerung = await bestellen(t, sql, { name, bestellung, eingriff: inSequenzZaehlenUndWerfen(name, bestellung), zaehlwerk: mitZaehler(sql, name, bestellung) });
+  return { ...stoerung, meldung: stoerungsmeldung(bestellung) };
 }
 
 export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, wenn, schreibt }) {
@@ -165,6 +168,15 @@ export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, wenn, schre
   const name = neuerName(LESEN);
   return bestellen(t, sql, { name, bestellung, eingriff: einmalSchreiben(name, bestellung), zaehlwerk: mitZaehler(sql, name, bestellung) });
 }
+
+export const hermesImSelbenProzess = (sql) => ({
+  sql,
+  halt: { anzahl: async (name) => haltAnzahl(name), freigeben: async (name) => haltFreigeben(name) },
+  async warteBis(t, bedingung) {
+    const { warteBis } = await import("../pg-helpers.js");
+    return warteBis(t, { quellen: [halteEreignisse] }, bedingung);
+  },
+});
 
 export async function halteDatenbankAn(t, { sql, halt, warteBis }, { tabelle, bei, wenn }) {
   const bestellung = { was: "Der bestellte Haltepunkt wurde nie erreicht", tabelle, bei, wenn };
