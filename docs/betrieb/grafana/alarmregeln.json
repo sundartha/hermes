@@ -69,7 +69,7 @@
     "title": "Kosten eines Anrufs fehlen",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (quelle) (increase(hermes_cost_collect_failed_total[15m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (quelle) (increase(hermes_cost_collect_failed_total{quelle!=\"telnyx\"}[15m]) or increase(hermes_cost_collect_failed_total{quelle=\"telnyx\"}[30m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
