@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
+import {
+  seedState,
+  seedWithTelnyxNumber,
+  postTelnyxIncoming,
+  TELNYX_TEST_SIGNATURE_HEADERS,
+  TELNYX_TEST_TENANT_NUMBER,
+} from "../helpers.js";
+import { gesprocheneSaetze } from "../helpers/gesprochene-saetze.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -11,10 +18,11 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 const HTTP_OK = 200;
 const EIGENE_NUMMER = "+33123456789";
 const ANRUFER = "+4915112345678";
+const INHABER = "Jonas Beispiel";
 
 const seedNummerFr = () =>
   seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: INHABER }],
     numbers: [
       {
         ...vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: EIGENE_NUMMER, id: "num_owner" }),
@@ -23,7 +31,7 @@ const seedNummerFr = () =>
     ],
   });
 
-test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en", async () => {
+test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en, auch die Ansage bei einem Ausfall von ElevenLabs ist englisch", async () => {
   const srv = await starteHermesAufPglite({ env: { ALLOWED_NUMBERS: ANRUFER }, seed: seedNummerFr() });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -33,6 +41,13 @@ test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en", a
     assert.equal(antwort.status, HTTP_OK);
     const eingehend = (await srv.leseSpeicher()).calls.find((call) => call.direction === "inbound");
     assert.equal(eingehend.language, "en", "eingehender Anruf startet auf Englisch");
+
+    const rueckfall = await abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${eingehend.id}&quelle=dial_ende`, {
+      method: "POST",
+      headers: TELNYX_TEST_SIGNATURE_HEADERS,
+      body: new URLSearchParams({ CallSid: `rueckfall-${eingehend.id}` }),
+    });
+    assert.deepEqual(gesprocheneSaetze(await rueckfall.text()), [LOCALES.en.inboundFehlersatz(INHABER)]);
   } finally {
     await srv.stop();
   }
