@@ -165,6 +165,15 @@ export async function legeNummernAn(speicherOderDb, { numbers = [], provisioning
   }
 }
 
+export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end }) {
+  const { schreibeKalender } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  const termin = { id: `ev_${title}`, title, start, end };
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  await schreibeKalender(db, { calendar: { [tenantId]: [termin] } });
+  return termin;
+}
+
 const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 
