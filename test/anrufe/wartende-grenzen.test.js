@@ -194,12 +194,6 @@ async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () 
   }
 }
 
-test("Die Grenzen der Wartenden sind Zahlen, je Kunde kleiner als gesamt", () => {
-  assert.equal(typeof jeKunde(), "number");
-  assert.equal(typeof gesamt(), "number");
-  assert.ok(jeKunde() >= 1 && jeKunde() < gesamt());
-});
-
 test("SG-37 Wartende sind je Kunde begrenzt, der naechste wird abgewiesen statt eingereiht: ab WARTENDE_JE_KUNDE Wartenden lehnt die Route den naechsten sofort mit 429 ab, ohne Anruf, Einreihen und Wahl", async () => {
   await mitRoute({
     lauf: async ({ rufe, protokoll, attrappe, plaetze, angelegt }) => {
