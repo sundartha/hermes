@@ -89,10 +89,6 @@ function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen =
     objective_achieved: !offen,
     reached,
     counterparty_answer: null,
-    outcome: null,
-    commitments: [],
-    counterparty_commitments: [],
-    open_points: [],
     next_step: null,
     next_steps: [],
   };

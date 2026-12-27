@@ -576,7 +576,7 @@ Reproduzierbar mit
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
 | Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/config.ts#rawConfig.brevoApiBase`, `src/betrieb/smtp-mail.js#buildTransporter` |
-| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnis-Karten, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
+| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnisse, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
 `src/utils/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
@@ -596,13 +596,13 @@ im Abschnitt "Minimale Antworten" behandelt.
 |---|---|---|
 | `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
 | `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.js#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
-| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
+| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps` (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
 | `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
-| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
+| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, `next_steps` (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
 | `cancel_call` | `status`, bei einem Anruf ueber den Sprach-Agenten zusaetzlich technische Angaben zum Auflegen (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) | Anruf-Datensatz (nur Status) |
 | `get_agent_number` | `number` (`src/mcp/mcp-tools.js#pickMyNumber`) | Rufnummer des Assistenten |
 | `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `summary` (`src/mcp/mcp-tools.js#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung |
-| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `summary`, `summary_unavailable`, `reached`, `counterparty_answer`, fuenf Felder der Ergebnis-Karte, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
+| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `summary`, `summary_unavailable`, `reached`, `counterparty_answer`, `next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
 | `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.js#actionItemsText`) | Aufgaben |
 | `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
 

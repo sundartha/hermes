@@ -1,28 +1,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import {
-  RESULT_LIST_MAX_ITEMS,
-  RESULT_TEXT_MAX_CHARS,
-  normalizeCallResult,
-} from "../../src/begriffe/call-result.ts";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-test("AL-P11-2: Kappung auf 3 Listeneintraege / 200 Zeichen / [] bei Nicht-Array", () => {
-  const longOutcome = "x".repeat(400);
-  const parsed = {
-    outcome: longOutcome,
-    commitments: ["a", "b", "c", "d", "e"],
-    open_points: "kein Array",
-  };
-  const card = normalizeCallResult(parsed, {});
-  assert.equal(card.outcome.length, RESULT_TEXT_MAX_CHARS);
-  assert.equal(card.commitments.length, RESULT_LIST_MAX_ITEMS);
-  assert.deepEqual(card.commitments, ["a", "b", "c"]);
-  assert.deepEqual(card.openPoints, []);
-});
 
 const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
@@ -36,17 +17,11 @@ const TRANSCRIPT = [
   { role: "agent", text: "Koennen wir einen Beratungstermin vereinbaren?" },
   { role: "caller", text: "Ja, Dienstag 14 Uhr passt." },
 ];
-const MOCK_DECISION_WITH_CARD = {
+const MODELL_ANTWORT = {
   summary: "Termin vereinbart.",
-  actionItems: [],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr vereinbart.",
-  commitments: ["Termin bestaetigt"],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
-  evidence: ["Dienstag 14 Uhr passt."],
+  reached: "person",
+  counterparty_answer: null,
+  next_steps: [],
 };
 
 function anthropicMessage(decision) {
@@ -64,7 +39,7 @@ function anthropicMessage(decision) {
 
 let server;
 let anfragenAnDenAnbieter = 0;
-let mockDecision = MOCK_DECISION_WITH_CARD;
+let mockDecision = MODELL_ANTWORT;
 let summarizeCall, store;
 
 server = http.createServer((req, res) => {
@@ -103,35 +78,18 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary unveraendert", async () => {
-  mockDecision = MOCK_DECISION_WITH_CARD;
-  await summarizeCall(await store.leseCall(CALL_ID));
-  const call = await store.leseCall(CALL_ID);
-  assert.equal(call.summary, "Termin vereinbart.");
-  assert.ok(call.result, "call.result muss gesetzt sein");
-  assert.equal(call.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
-  assert.deepEqual(call.result.commitments, ["Termin bestaetigt"]);
-});
-
 test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
   const migrated = await store.leseCall("call_json_migration");
   assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
 });
 
 test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
-  const result = {
-    outcome: "Termin fest.",
-    commitments: [],
-    counterpartyCommitments: [],
-    openPoints: [],
-    nextStep: null,
-    facts: [],
-  };
+  const result = { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin fest." }, nextSteps: [] };
   await store.zusammenfassungAbschliessen("call_json_migration", { summary: "Termin vereinbart.", result, actionItems: [] });
 
   const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
-  assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
+  assert.deepEqual(onDiskCall.result, result, "result ist auf Platte persistiert");
 });
 
 test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten Schreibvorgang der neuen Instanz", async () => {
@@ -139,95 +97,25 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await pgStore.persistCall(call.id);
-  const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
+  const result = { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin fest." }, nextSteps: [] };
   await pgStore.zusammenfassungAbschliessen(call.id, { summary: "Termin vereinbart.", result, actionItems: [] });
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const { makePgStore } = await import("../../src/store/pg.js");
   const reopened1 = makePgStore(runner1);
   await reopened1.init();
-  assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt den ersten Neustart");
+  assert.deepEqual((await reopened1.leseCall(call.id)).result, result, "result ueberlebt den ersten Neustart");
 
   await reopened1.recordCallControlId(call.id, "cc_spaeter");
 
   const runner2 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const reopened2 = makePgStore(runner2);
   await reopened2.init();
-  assert.equal(
-    (await reopened2.leseCall(call.id)).result.outcome,
-    "Termin fest.",
+  assert.deepEqual(
+    (await reopened2.leseCall(call.id)).result,
+    result,
     "result ueberlebt auch den naechsten Schreibvorgang und einen zweiten Neustart",
   );
-});
-
-test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NICHT facts/evidence", async () => {
-  const { registerTools } = await import("../../src/mcp/mcp-tools.js");
-  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
-  const RICH_TRANSCRIPT = {
-    status: "completed",
-    transcript: [{ role: "agent", text: "x" }],
-    summary: "Termin vereinbart.",
-    objectiveAchieved: true,
-    result: {
-      outcome: "Termin am Dienstag um 14 Uhr vereinbart.",
-      commitments: ["Termin bestaetigt"],
-      counterpartyCommitments: ["Ruft zurueck"],
-      openPoints: ["Preis unklar"],
-      nextSteps: [{ who: "customer", what: "Kalender eintragen", until: null }],
-      facts: ["Werkstatt oeffnet um 8 Uhr"],
-      reached: "person",
-      counterpartyAnswer: { kind: "agreed", text: "Dienstag passt." },
-      evidence: ["woertliches Zitat der Gegenstelle"],
-    },
-  };
-  const gwServer = http.createServer((req, res) => {
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(RICH_TRANSCRIPT));
-  });
-  await new Promise((r) => gwServer.listen(0, "127.0.0.1", r));
-  const prevGatewayUrl = process.env.GATEWAY_URL;
-  process.env.GATEWAY_URL = `http://127.0.0.1:${gwServer.address().port}`;
-  try {
-    const tools = new Map();
-    const fakeServer = {
-      tool(name, desc, _schema, handler) {
-        tools.set(name, { handler });
-      },
-      registerTool(name, config, handler) {
-        tools.set(name, { config, handler });
-      },
-      registerResource() {},
-    };
-    registerTools(fakeServer, mitTexterzeugung(undefined));
-    const { handler } = tools.get("get_call_result");
-    const result = await handler({ call_id: "call_1", language: "en" });
-
-    assert.deepEqual(Object.keys(result.structuredContent).sort(), [
-      "call_id",
-      "commitments",
-      "counterparty_answer",
-      "counterparty_commitments",
-      "failure_reason",
-      "next_steps",
-      "objective",
-      "open_points",
-      "outcome",
-      "reached",
-      "result_pending",
-      "result_summary",
-      "to",
-    ]);
-    assert.equal(result.structuredContent.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
-    assert.deepEqual(result.structuredContent.next_steps, [{ who: "customer", what: "Kalender eintragen", until: null }]);
-
-    const serialized = JSON.stringify(result);
-    assert.ok(!serialized.includes("woertliches Zitat der Gegenstelle"), "kein evidence-Leak");
-    assert.ok(!serialized.includes("Werkstatt oeffnet um 8 Uhr"), "kein facts-Leak");
-  } finally {
-    if (prevGatewayUrl === undefined) delete process.env.GATEWAY_URL;
-    else process.env.GATEWAY_URL = prevGatewayUrl;
-    await new Promise((r) => gwServer.close(r));
-  }
 });
 
 const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
@@ -237,7 +125,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, call.summary bleib
   const call = await store.leseCall(UNLESBAR_ANRUF);
   call.summary = null;
   await assert.rejects(summarizeCall(call), "eine unlesbare Antwort ist eine gescheiterte Zusammenfassung, damit der Minutenlauf sie nachholt");
-  mockDecision = MOCK_DECISION_WITH_CARD;
+  mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
 });
 
@@ -245,7 +133,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht 
   mockDecision = ABGESCHNITTEN;
   const anfragenVorher = anfragenAnDenAnbieter;
   await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID)));
-  mockDecision = MOCK_DECISION_WITH_CARD;
+  mockDecision = MODELL_ANTWORT;
   assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
   assert.deepEqual(await aufgabenAmAnruf(store, UNLESBAR_ID), []);
 });
@@ -256,7 +144,7 @@ test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufga
   const call = await store.leseCall(UMHUELLT_ID);
   call.summary = null;
   await summarizeCall(call);
-  mockDecision = MOCK_DECISION_WITH_CARD;
+  mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(UMHUELLT_ID)).summary, "Umhuellt.");
   assert.deepEqual((await aufgabenAmAnruf(store, UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
 });
@@ -273,6 +161,6 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text 
   await store.setzeZusammenfassung(ANBIETER_TEXT_ANRUF, "Anbieter-Text");
   const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
   await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
-  mockDecision = MOCK_DECISION_WITH_CARD;
+  mockDecision = MODELL_ANTWORT;
   assert.equal((await store.leseCall(ANBIETER_TEXT_ANRUF)).summary, "Anbieter-Text");
 });

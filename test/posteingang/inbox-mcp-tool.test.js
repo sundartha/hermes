@@ -82,12 +82,7 @@ function qualifiedCall(overrides = {}) {
     startedAt: "2026-08-21T09:05:00.000Z",
     summary: "Testanliegen",
     result: {
-      outcome: "Rueckruf zugesagt",
-      commitments: ["Unterlagen senden"],
-      counterpartyCommitments: ["Rueckruf bis Montag"],
-      openPoints: ["Adresse bestaetigen"],
       nextSteps: [{ who: "customer", what: "Termin eintragen", until: null }],
-      facts: ["GEHEIM-FACT"],
       reached: "person",
       counterpartyAnswer: { kind: "agreed", text: "Meldet sich bis Montag" },
     },
@@ -163,19 +158,9 @@ test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext 
   });
 });
 
-test("INBOX-P3 (d): die Antwort traegt kein Transkript, kein facts, kein evidence, kein Audio", async () => {
+test("INBOX-P3 (d): die Antwort traegt kein Transkript und kein Audio", async () => {
   const restBody = restBodyFor([
-    qualifiedCall({
-      result: {
-        outcome: "Rueckruf zugesagt",
-        commitments: [],
-        counterpartyCommitments: [],
-        openPoints: [],
-        nextSteps: [],
-        facts: ["GEHEIM-FACT"],
-        evidence: ["woertliches Zitat"],
-      },
-    }),
+    qualifiedCall({ transcript: [{ role: "caller", text: "Bitte rufen Sie zurueck." }] }),
   ]);
   await withGateway({ body: restBody }, async () => {
     const handlers = captureTools({ language: "de" });
@@ -183,9 +168,6 @@ test("INBOX-P3 (d): die Antwort traegt kein Transkript, kein facts, kein evidenc
     const serialized = JSON.stringify(result);
     for (const forbidden of [
       "transcript",
-      "facts",
-      "GEHEIM-FACT",
-      "evidence",
       "audioUrl",
       "recordingUrl",
       "streamToken",
@@ -208,7 +190,6 @@ test("INBOX-P3 (e): action_required haengt ALLEIN an offenen Nachrichten", async
     const entry = result.structuredContent.entries[0];
     assert.equal(entry.action_required, false);
     assert.deepEqual(entry.next_steps, [{ who: "customer", what: "Termin eintragen", until: null }], "next_steps bleiben trotzdem ausgeliefert");
-    assert.ok(entry.open_points.length > 0, "open_points bleiben trotzdem ausgeliefert");
     assert.deepEqual(entry.action_items, []);
   });
 

@@ -361,11 +361,6 @@
       "count": 1
     }
   },
-  "test/anrufe/al-p11-result-card.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/anrufe/cq-p8-briefing-breaker.test.js": {
     "no-param-reassign": {
       "count": 1

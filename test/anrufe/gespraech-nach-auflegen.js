@@ -23,12 +23,8 @@ export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeti
 export const URTEIL = {
   summary: ZUSAMMENFASSUNG,
   next_steps: [{ who: "customer", what: AUFGABE, until: null }],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  facts: [],
+  reached: "person",
+  counterparty_answer: null,
 };
 
 export const begruessung = (callId) => `Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel, Vorgang ${callId}.`;

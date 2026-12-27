@@ -3,8 +3,7 @@ import { lastDayOfMonth } from "../utils/eingang.ts";
 import { ANRUF_AKTIV } from "./anruf-zustand.ts";
 import { AUSWERTUNG } from "./auswertung.ts";
 
-export const RESULT_LIST_MAX_ITEMS = 3;
-export const RESULT_TEXT_MAX_CHARS = 200;
+const RESULT_TEXT_MAX_CHARS = 200;
 const RESULT_NEXT_STEPS_MAX_ITEMS = 8;
 const SCHRITT_WER = ["assistant", "customer", "counterparty"] as const;
 const ERREICHT = ["person", "mailbox", "nobody"] as const;
@@ -31,30 +30,8 @@ export interface GegenseitenUrteil {
   counterpartyAnswer: GegenseitenAntwort | null;
 }
 
-export interface ErgebnisKarte extends GegenseitenUrteil {
-  outcome: string | null;
-  commitments: string[];
-  counterpartyCommitments: string[];
-  openPoints: string[];
+export interface AnrufErgebnis extends GegenseitenUrteil {
   nextSteps: NaechsterSchritt[];
-  facts: string[];
-}
-
-interface GelesenesErgebnis {
-  outcome?: unknown;
-  commitments?: unknown;
-  counterparty_commitments?: unknown;
-  open_points?: unknown;
-  next_steps?: unknown;
-  facts?: unknown;
-}
-
-interface AnsichtKarte {
-  outcome: string | null;
-  commitments: string[];
-  counterparty_commitments: string[];
-  open_points: string[];
-  next_steps: NaechsterSchritt[];
 }
 
 function clampedText(value: unknown, maxChars: number): string | null {
@@ -62,17 +39,6 @@ function clampedText(value: unknown, maxChars: number): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, maxChars);
-}
-
-function clampedList(value: unknown, maxItems: number, maxChars: number): string[] {
-  if (!Array.isArray(value)) return [];
-  const cleaned: string[] = [];
-  for (const entry of value) {
-    const text = clampedText(entry, maxChars);
-    if (text) cleaned.push(text);
-    if (cleaned.length >= maxItems) break;
-  }
-  return cleaned;
 }
 
 function gueltigerZeitpunkt(value: unknown): string | null {
@@ -119,23 +85,10 @@ export function gegenseitenAntwortAus(value: unknown, reached: Erreicht | null):
 }
 
 export function normalizeCallResult(
-  parsed: GelesenesErgebnis | null | undefined,
+  parsed: { next_steps?: unknown } | null | undefined,
   { reached = null, counterpartyAnswer = null }: Partial<GegenseitenUrteil>,
-): ErgebnisKarte {
-  return {
-    reached,
-    counterpartyAnswer,
-    outcome: clampedText(parsed?.outcome, RESULT_TEXT_MAX_CHARS),
-    commitments: clampedList(parsed?.commitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
-    counterpartyCommitments: clampedList(
-      parsed?.counterparty_commitments,
-      RESULT_LIST_MAX_ITEMS,
-      RESULT_TEXT_MAX_CHARS,
-    ),
-    openPoints: clampedList(parsed?.open_points, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
-    nextSteps: schrittListe(parsed?.next_steps),
-    facts: clampedList(parsed?.facts, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
-  };
+): AnrufErgebnis {
+  return { reached, counterpartyAnswer, nextSteps: schrittListe(parsed?.next_steps) };
 }
 
 const AlterSchrittSchema = z.object({ text: z.string(), at: z.unknown() });
@@ -169,43 +122,32 @@ function erreichtAusBestand(mailbox: boolean | undefined, menuOnly: boolean | nu
   return menuOnly ? "nobody" : "person";
 }
 
-function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeile): Record<string, unknown> {
+function zusagenAusBestand(value: unknown): string {
+  return Array.isArray(value) ? value.filter((zusage) => typeof zusage === "string").join(" ").trim() : "";
+}
+
+function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeile): GegenseitenUrteil {
   const { counterparty, counterpartyCommitments, outcome } = result ?? {};
   const { confirmed, declined, mailbox } = AltesUrteilSchema.safeParse(counterparty).data ?? {};
   const reached = erreichtAusBestand(mailbox, menuOnly);
   const ergebnissatz = clampedText(outcome, RESULT_TEXT_MAX_CHARS) ?? summary;
-  const zusage = clampedList(counterpartyCommitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS).join(" ");
+  const zusage = zusagenAusBestand(counterpartyCommitments);
   const antwort = declined ? { kind: "declined", text: ergebnissatz } : confirmed ? { kind: "agreed", text: zusage || ergebnissatz } : null;
-  return {
-    reached,
-    counterpartyAnswer: gegenseitenAntwortAus(antwort, reached),
-  };
+  return { reached, counterpartyAnswer: gegenseitenAntwortAus(antwort, reached) };
+}
+
+function gespeichertesUrteil({ reached: wert, counterpartyAnswer }: Record<string, unknown>): GegenseitenUrteil {
+  const reached = erreichtAus(wert);
+  return { reached, counterpartyAnswer: gegenseitenAntwortAus(counterpartyAnswer, reached) };
 }
 
 const nurZielBewertet = ({ objective_achieved: ziel }: Bestandszeile): boolean => ziel === "true" || ziel === "false";
 
-export function ergebnisAusBestand(zeile: Bestandszeile): Record<string, unknown> | null {
-  if (!zeile.result) return nurZielBewertet(zeile) ? { reached: null, counterpartyAnswer: null, nextSteps: [] } : null;
-  const { nextStep, nextSteps, ...uebrige } = zeile.result;
-  if (!("reached" in uebrige)) Object.assign(uebrige, urteilAusBestand(zeile));
-  delete uebrige["counterparty"];
-  return { ...uebrige, nextSteps: schritteAusBestand({ nextStep, nextSteps }) };
-}
-
-export function stripResultEvidence(call: { result?: Record<string, unknown> | null }): Record<string, unknown> | null {
-  if (!call.result || !("evidence" in call.result)) return null;
-  return Object.fromEntries(Object.entries(call.result).filter(([schluessel]) => schluessel !== "evidence"));
-}
-
-export function resultCardView(result: Partial<ErgebnisKarte> | null | undefined): AnsichtKarte {
-  const card: Partial<ErgebnisKarte> = result ?? {};
-  return {
-    outcome: card.outcome ?? null,
-    commitments: card.commitments ?? [],
-    counterparty_commitments: card.counterpartyCommitments ?? [],
-    open_points: card.openPoints ?? [],
-    next_steps: card.nextSteps ?? [],
-  };
+export function ergebnisAusBestand(zeile: Bestandszeile): AnrufErgebnis | null {
+  const { result } = zeile;
+  if (!result) return nurZielBewertet(zeile) ? { reached: null, counterpartyAnswer: null, nextSteps: [] } : null;
+  const urteil = "reached" in result ? gespeichertesUrteil(result) : urteilAusBestand(zeile);
+  return { ...urteil, nextSteps: schritteAusBestand(result) };
 }
 
 export function mapStatus(call: { status: string; answeredAt?: string | null; queued?: boolean }): string {
@@ -233,7 +175,7 @@ interface AnrufMitErgebnis {
   answeredAt?: unknown;
   auswertung?: string | null;
   menuOnly?: boolean | null;
-  result?: Partial<ErgebnisKarte> | null;
+  result?: Partial<AnrufErgebnis> | null;
 }
 
 const gespraechUnvollstaendig = ({ auswertung }: { auswertung?: string | null }): boolean =>
@@ -254,4 +196,12 @@ export interface GegenseitenAnsicht {
 export function gegenseitenAnsicht(call: AnrufMitErgebnis): GegenseitenAnsicht {
   const reached = werErreicht(call);
   return { reached, counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached) };
+}
+
+export interface ErgebnisAnsicht extends GegenseitenAnsicht {
+  next_steps: NaechsterSchritt[];
+}
+
+export function ergebnisAnsicht(call: AnrufMitErgebnis): ErgebnisAnsicht {
+  return { ...gegenseitenAnsicht(call), next_steps: call.result?.nextSteps ?? [] };
 }

@@ -39,7 +39,7 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
   "either a question from the agent, the final result, or nothing. Call this REPEATEDLY " +
   'right after place_call and keep going until it returns event="done" - that final ' +
-  `answer carries the complete result (summary, ${COUNTERPARTY_TEXT}, the result card and ` +
+  `answer carries the complete result (summary, ${COUNTERPARTY_TEXT} and ` +
   `${NEXT_STEPS_TEXT}), ` +
   'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
   'being evaluated, so call get_call_result until result_pending=false. ' +
@@ -50,8 +50,8 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   "delivered. Pass after_event_id so you do not receive the same question twice.";
 
 export const CALL_RESULT_DESCRIPTION =
-  `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and the ` +
-  `result card: outcome, commitments, counterparty_commitments, open_points, and ${NEXT_STEPS_TEXT}. ` +
+  `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
   JUDGE_YOURSELF_TEXT +
   "This tool NEVER returns the raw transcript - Hermes deletes it as soon as the summary is stored, " +
   "at the latest 24 hours after the call ends, and shows no conversation history for an ended call " +

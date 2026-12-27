@@ -995,15 +995,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "commitments",
           "counterparty_answer",
-          "counterparty_commitments",
           "event",
           "event_id",
           "failure_reason",
           "next_steps",
-          "open_points",
-          "outcome",
           "questions",
           "reached",
           "result_pending",
@@ -1078,30 +1074,6 @@
                 "type": "null"
               }
             ]
-          },
-          "outcome": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "counterparty_commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "open_points": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "next_steps": {
             "type": "array",
@@ -1197,12 +1169,8 @@
                 "at",
                 "call_id",
                 "caller",
-                "commitments",
                 "counterparty_answer",
-                "counterparty_commitments",
                 "next_steps",
-                "open_points",
-                "outcome",
                 "reached",
                 "summary",
                 "summary_unavailable"
@@ -1260,30 +1228,6 @@
                       "type": "null"
                     }
                   ]
-                },
-                "outcome": {
-                  "type": [
-                    "null",
-                    "string"
-                  ]
-                },
-                "commitments": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "counterparty_commitments": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "open_points": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
                 },
                 "next_steps": {
                   "type": "array",
@@ -1484,13 +1428,9 @@
         "additionalProperties": false,
         "required": [
           "call_id",
-          "commitments",
           "counterparty_answer",
-          "counterparty_commitments",
           "failure_reason",
           "next_steps",
-          "open_points",
-          "outcome",
           "reached",
           "result_pending",
           "result_summary"
@@ -1554,30 +1494,6 @@
                 "type": "null"
               }
             ]
-          },
-          "outcome": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "counterparty_commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "open_points": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "next_steps": {
             "type": "array",
@@ -2509,6 +2425,12 @@
       "art": "bruch",
       "begruendung": "#9209: Hermes beurteilt nicht mehr, ob das Ziel erreicht ist. result_state, result_reason, appointment und objective_achieved entfallen in get_call_result und await_call_event, objective_achieved auch in place_call. Noch nichts veroeffentlicht.",
       "stand_sha256": "dc1f2eabff445741a55cf9c53010abfd86cb2b8be09c8b0796321e463dae7b41"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9209: Das Ergebnis besteht nur noch aus Zusammenfassung, reached, counterparty_answer und next_steps. outcome, commitments, counterparty_commitments und open_points entfallen in get_call_result, await_call_event und check_inbox. Noch nichts veroeffentlicht.",
+      "stand_sha256": "39c00bcd4f33c16853a03c721ae54579bfb8eae2d914c1f33f1542321c98abf1"
     }
   ]
 }

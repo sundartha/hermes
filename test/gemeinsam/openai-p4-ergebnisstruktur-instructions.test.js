@@ -177,10 +177,8 @@ const ANRUFE = [
     transcript: [{ role: "agent", text: "Termin vereinbart." }],
     summary: "Termin vereinbart.",
     result: {
-      outcome: "Termin am Dienstag vereinbart.",
-      commitments: ["Termin bestaetigt"],
-      counterpartyCommitments: ["Ruft zurueck"],
-      openPoints: [],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: "Termin am Dienstag vereinbart." },
       nextSteps: [{ who: "customer", what: "Kalender eintragen", until: null }],
     },
   }),

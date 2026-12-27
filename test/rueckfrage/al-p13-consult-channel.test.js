@@ -887,7 +887,7 @@ test("AL-P13-40: bei done kommt der Payoff aus pickTranscript - OHNE Roh-Transkr
     summary: "Termin steht",
     objectiveAchieved: true,
     transcript: [{ role: "agent", text: "GEHEIMES TRANSKRIPT", at: "x" }],
-    result: { outcome: "erfolg", commitments: ["Freitag 10 Uhr"] },
+    result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Freitag 10 Uhr" }, nextSteps: [] },
   };
   await withGateway(
     [
@@ -899,7 +899,7 @@ test("AL-P13-40: bei done kommt der Payoff aus pickTranscript - OHNE Roh-Transkr
       const r = await handler({ call_id: CALL_ID });
       assert.equal(r.structuredContent.event, "done");
       assert.equal(r.structuredContent.result_summary, "Termin steht");
-      assert.deepEqual(r.structuredContent.commitments, ["Freitag 10 Uhr"]);
+      assert.deepEqual(r.structuredContent.counterparty_answer, { kind: "agreed", text: "Freitag 10 Uhr" });
       assert.ok(!JSON.stringify(r).includes("GEHEIMES TRANSKRIPT"), "Regel 5");
     },
   );
