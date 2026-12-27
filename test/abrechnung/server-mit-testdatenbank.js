@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
+import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -173,9 +174,9 @@ function byteaAlsBuffer(ergebnis) {
 }
 
 function abfrageAn(db) {
-  return async (text, params) => {
-    if (params !== undefined) return byteaAlsBuffer(await db.query(text, params));
-    const ergebnisse = await db.exec(text);
+  return async (text, params, onNotice) => {
+    if (params !== undefined) return byteaAlsBuffer(await db.query(text, params, { onNotice }));
+    const ergebnisse = await db.exec(text, { onNotice });
     return byteaAlsBuffer(ergebnisse.at(-1) ?? { rows: [] });
   };
 }
@@ -263,19 +264,30 @@ function zwischenAusleihen(db, ausleihen) {
 const nimmtStartSperre = (text, params) => /pg_try_advisory_lock/.test(text) && params?.[0] === START_SPERRE_NAMENSRAUM;
 
 async function ausgelieheneVerbindung(abfrage, ausleihen) {
-  const zurueckgeben = await ausleihen();
+  let zurueckgeben = await ausleihen();
   let haeltStartSperre = false;
+  let losgelassen = false;
+  const senden = (...argumente) => (haeltStartSperre ? inAusleihe(ausleihen, () => abfrage(...argumente)) : abfrage(...argumente));
+  const { query } = mitAntwortHalt(senden, async (freigabe) => {
+    zurueckgeben();
+    await freigabe;
+    if (haeltStartSperre || losgelassen) return;
+    zurueckgeben = await ausleihen();
+    if (losgelassen) zurueckgeben();
+  });
   return {
     async query(text, params) {
-      if (haeltStartSperre) return inAusleihe(ausleihen, () => abfrage(text, params));
-      const ergebnis = await abfrage(text, params);
+      const ergebnis = await query(text, params);
       if (nimmtStartSperre(text, params)) {
         haeltStartSperre = true;
         zurueckgeben();
       }
       return ergebnis;
     },
-    release: zurueckgeben,
+    release() {
+      losgelassen = true;
+      zurueckgeben();
+    },
   };
 }
 
@@ -293,7 +305,7 @@ export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre(
     }
 
     async connect() {
-      if (!exklusiv) return { query: abfrage, release() {} };
+      if (!exklusiv) return { query: mitAntwortHalt(abfrage).query, release() {} };
       return ausgelieheneVerbindung(abfrage, ausleihen);
     }
 
