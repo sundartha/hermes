@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { legeMandantAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const FREMDER_KONTEXT = "t_fremd";
@@ -45,7 +46,7 @@ const WEGE = [
   },
   {
     name: "Speichern der eigenen Nummer",
-    weg: (tenantId) => speicher.setPrivateNumber(tenantId, NUMMER),
+    weg: (tenantId) => eigeneNummerVerbinden(speicher, tenantId, NUMMER),
     wirkung: spalte("private_number"),
     erwartet: NUMMER,
   },

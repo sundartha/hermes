@@ -31,6 +31,7 @@ const CHANGE_EMAIL = "/api/self-service/konto-email";
 const PRIVATE_NUMBER = "/api/self-service/private-number";
 const CONNECT_PHONE = `${PRIVATE_NUMBER}/connect`;
 const CONFIRM_PHONE = `${PRIVATE_NUMBER}/confirm`;
+const REMOVE_PHONE = `${PRIVATE_NUMBER}/remove`;
 export const PUBLISHABLE_KEY = "pk_test_attrappe";
 export const KASSE = "cs_test_attrappe";
 export const CLIENT_SECRET = `${KASSE}_secret_attrappe`;
@@ -187,7 +188,7 @@ const recordIn = (list, { method, body }) => list.push({ method, body });
 const phoneRoutes = (answers) => ({
   [CONNECT_PHONE]: () => answerFrom(answers.connectPhone),
   [CONFIRM_PHONE]: ({ body }) => answerFrom(answers.confirmPhone, body),
-  [PRIVATE_NUMBER]: () => answerFrom(answers.removePhone),
+  [REMOVE_PHONE]: () => answerFrom(answers.removePhone),
 });
 
 function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {

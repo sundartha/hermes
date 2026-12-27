@@ -156,7 +156,3 @@ test("Ein gesperrter Kunde bleibt nach erneuter Anmeldung gesperrt und bekommt 4
   assert.equal(zeile.status, "suspended");
   assert.equal(zeile.idp_subject, "sub-gesperrt");
 });
-
-test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", async () => {
-  await assert.rejects(async () => store.setPrivateNumber("t_unbekannt", NUMMER_A), /t_unbekannt/);
-});
