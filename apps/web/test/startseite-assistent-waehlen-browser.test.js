@@ -261,7 +261,7 @@ describe("Startseite: Claude oder ChatGPT in der Karte „Assistenten verbinden�
       const tab = await browser.openTab({ ...device.size, ...options, beforeScripts: [RECORD_TABS_INSTEAD_OF_OPENING, ...beforeScripts] });
       try {
         assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await chooseLanguage(tab, lang);
         await check(tab);
         assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");

@@ -22,18 +22,18 @@ const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const NARROWEST = Object.freeze({ width: 320, height: 568 });
 const SIZES = [NARROWEST, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 
-const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
+const SECTION = `${DESKTOP_VERSION} :is([data-anker="loslegen"], [data-anker="fragen"])`;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", MCP_ADDRESS];
 const WORDS = Object.freeze({
   en: { setup: "Setup is one click in Claude and three steps in ChatGPT. Any other assistant gets this address:", copy: "Copy", copied: "Copied", marked: "Selected: copy now" },
   de: { setup: "Einrichten ist ein Klick in Claude und drei Schritte in ChatGPT. Jeder andere Assistent bekommt diese Adresse:", copy: "Kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren" },
 });
 const PAGE_ORDER = [
-  "is calling.",
+  "makes your calls.",
   "Julius Caesar",
+  "How your assistant picks up the phone.",
   "Hermes can’t give away what it doesn’t know.",
   "Two plans. Cancel any month.",
-  "How your assistant picks up the phone.",
   "Will the other person know an AI is calling?",
   "Your assistant is waiting for its number.",
 ];
@@ -129,7 +129,7 @@ function copyTests(onDesktop) {
 
 function questionTests(onDesktop) {
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Ein Klick auf eine der fünf Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
+    test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
       onDesktop(options, tapThroughQuestions));
   }
 
@@ -164,7 +164,7 @@ function pageTests(onDesktop) {
   }
 
   for (const size of [LAPTOP, NARROWEST]) {
-    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Schutz, Tarife, Ablauf, Fragen und Schluss`, () =>
+    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Ablauf, Schutz, Tarife, Fragen und Schluss`, () =>
       onDesktop({ ...size, reducedMotion: true }, async (tab) => {
         const places = await tab.evaluate(`(() => {
           const shown = [...document.querySelectorAll('${DESKTOP_VERSION} :is(h1, h2, summary)')].filter((element) => element.checkVisibility());
@@ -201,7 +201,7 @@ describe("Startseite: Einrichten und Fragen", { skip: SKIP }, () => {
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       await check(tab);

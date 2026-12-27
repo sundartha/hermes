@@ -6,7 +6,7 @@ export const WORDS = Object.freeze({
     summary: ["Booked: Friday, 8 pm,", "table for four.", "The tavern can’t wait."],
     captions: ["You say", "what you need.", "hands over the task.", "Hermes makes the call.", "The tavern picks up."],
     described: ["Table for four, Friday, 8 pm", "Hermes", "tavern", "summary"],
-    neighbours: ["Two plans. Cancel any month.", "Five questions, five answers."],
+    next: "Hermes can’t give away what it doesn’t know.",
   },
   de: {
     heading: "Wie dein Assistent zum Hörer greift.",
@@ -15,7 +15,7 @@ export const WORDS = Object.freeze({
     summary: ["Reserviert: Freitag, 20 Uhr,", "Tisch für vier.", "Die Taverne freut sich."],
     captions: ["Du sagst,", "was ansteht.", "gibt den Auftrag.", "Hermes ruft an.", "Die Taverne hebt ab."],
     described: ["Tisch für vier, Freitag, 20 Uhr", "Hermes", "Taverne", "Zusammenfassung"],
-    neighbours: ["Zwei Tarife. Jeden Monat kündbar.", "Fünf Fragen, fünf Antworten."],
+    next: "Was Hermes nicht weiß, kann ihm keiner entlocken.",
   },
 });
 

@@ -204,6 +204,12 @@
   font-size: calc(4.5 * var(--e));
 }
 
+[data-fassung="desktop"] .tarif-aufgebraucht {
+  margin-top: calc(1.75 * var(--e));
+  color: var(--leise);
+  text-wrap: balance;
+}
+
 /* Hochkant auf Tablets richtet sich die Karte nach ihrer Breite. */
 @media (min-width: 700.02px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .tarife {
@@ -268,7 +274,11 @@
 
   [data-fassung="desktop"] .tarif-menge {
     margin-top: calc(0.75 * var(--e));
-    font-size: calc(0.9375 * var(--e));
+    font-size: calc(0.875 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-menge i {
+    width: calc(0.75 * var(--e));
   }
 
   [data-fassung="desktop"] .tarif ul {
@@ -285,5 +295,11 @@
 
   [data-fassung="desktop"] .tarif .k {
     min-height: max(2.75rem, 2.875 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-aufgebraucht {
+    margin-top: calc(1.375 * var(--e));
+    font-size: calc(0.8125 * var(--e));
+    line-height: 1.35;
   }
 }

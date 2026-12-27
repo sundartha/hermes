@@ -1,0 +1,14 @@
+---
+// Häufige Fragen, zwischen Tarifen und Schluss.
+import Text from "../../geschichte/Text.astro";
+import FragenListe from "../FragenListe.astro";
+import "../../../styles/startseite/desktop/fragen.css";
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="fragen" id="fragen" data-anker="fragen">
+  <div class="wrap">
+    <Text tag="h2" schluessel="fragen.titel" />
+    <FragenListe name="desktop-frage" />
+  </div>
+</section>

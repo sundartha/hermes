@@ -130,6 +130,23 @@
   background: var(--aubergine-tief);
 }
 
+/* Die Cookie-Frage des ersten Besuchs steht im selben Streifen, bis sie beantwortet ist. */
+[data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+  --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
+  position: relative;
+  z-index: 5;
+  display: grid;
+  flex: none;
+  align-items: center;
+  min-height: max(17 * var(--u), 4.75rem);
+  border-top: calc(0.34 * var(--u)) solid var(--ocker);
+  background: var(--aubergine-tief);
+}
+
+[data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) + .stimmen {
+  display: none;
+}
+
 [data-fassung="desktop"] .stimmen-reihe {
   display: flex;
   justify-content: space-between;
@@ -184,6 +201,11 @@
     --seite: max(1.5 * var(--s), 4.5vw, env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
     height: max(100svh, 29rem);
     padding-top: calc(4.5 * var(--s));
+  }
+
+  /* Die Cookie-Frage ist höher als die Stimmen; Telefon und Caesar behalten trotzdem ihren Platz. */
+  [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) {
+    height: max(100svh, 32rem);
   }
 
   [data-fassung="desktop"] .start-innen.wrap {
@@ -270,11 +292,25 @@
     padding: calc(0.75 * var(--schrift)) var(--schrift) calc(0.83 * var(--schrift));
   }
 
+  /* Die Cookie-Frage macht die Bühne auf kleinen Handys so niedrig, dass das Schild auf dem Telefon läge: Dann fehlt es, bis sie
+     beantwortet ist. */
+  @container buehne (max-height: 15rem) {
+    [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) .start-schild {
+      display: none;
+    }
+  }
+
   /* Die drei Stimmen stehen nebeneinander und lassen sich zur Seite wischen; die nächste schaut schon herein. */
   [data-fassung="desktop"] .stimmen {
     --e: max(0.9 * var(--s), 0.75rem);
     height: calc(5.5 * var(--e));
     border-top-width: calc(0.1875 * var(--e));
+  }
+
+  [data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+    --rand: var(--seite);
+    min-height: calc(4.95 * var(--s));
+    border-top-width: calc(0.17 * var(--s));
   }
 
   [data-fassung="desktop"] .stimmen-reihe.wrap {
@@ -311,6 +347,14 @@
   [data-fassung="desktop"] .start {
     height: calc(max(100svh, 29rem) + var(--un));
     scroll-margin-bottom: calc(-1 * var(--un));
+  }
+
+  [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) {
+    height: calc(max(100svh, 32rem) + var(--un));
+  }
+
+  [data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+    padding-bottom: var(--un);
   }
 
   [data-fassung="desktop"] .stimmen {

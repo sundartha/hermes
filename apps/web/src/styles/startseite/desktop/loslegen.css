@@ -1,9 +1,5 @@
-/* Einrichten und Fragen, nach vorlage/desktop (ablauf.css, ab-unten). Die Liste selbst:
-   styles/startseite/fragen.css. */
+/* Einrichten, nach vorlage/desktop (ablauf.css, ab-unten). */
 [data-fassung="desktop"] .loslegen {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(2.125 * var(--e));
   margin-top: calc(2.25 * var(--e));
 }
 
@@ -59,30 +55,15 @@
   color: var(--wandweiss);
 }
 
-[data-fassung="desktop"] .loslegen :is(.ein-kopie, summary):focus-visible {
+[data-fassung="desktop"] .ein-kopie:focus-visible {
   outline: 0.125rem solid var(--aubergine);
   outline-offset: 0.125rem;
-}
-
-[data-fassung="desktop"] .loslegen summary {
-  padding: calc(0.9375 * var(--e)) calc(2.75 * var(--e)) var(--e) 0;
-  font: 400 calc(1.3125 * var(--e)) / 1.18 var(--serif);
-}
-
-[data-fassung="desktop"] .loslegen details p {
-  max-width: 58ch;
-  padding: 0 calc(2.75 * var(--e)) calc(1.125 * var(--e)) 0;
-  font-size: var(--e);
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-fassung="desktop"] .ein-kopie:hover {
     background: var(--aubergine);
     color: var(--wandweiss);
-  }
-
-  [data-fassung="desktop"] .loslegen summary:hover {
-    color: var(--aubergine);
   }
 }
 
@@ -93,17 +74,18 @@
   }
 }
 
+/* Unter dem queren Bild stehen Satz und Adresse nebeneinander. */
 @media (min-width: 1000px) {
   [data-fassung="desktop"] .loslegen {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    align-items: start;
-    gap: clamp(2.25 * var(--e), 5vw, 4.5 * var(--e));
-    margin-top: calc(1.5 * var(--e));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(3 * var(--e));
+    margin-top: calc(1.75 * var(--e));
   }
 
-  [data-fassung="desktop"] .loslegen summary {
-    padding-top: calc(0.4375 * var(--e));
-    padding-bottom: calc(0.5 * var(--e));
-    font-size: calc(1.25 * var(--e));
+  [data-fassung="desktop"] .ein-zeile {
+    flex: none;
+    margin-top: 0;
   }
 }

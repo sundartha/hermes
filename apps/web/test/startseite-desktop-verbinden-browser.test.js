@@ -38,6 +38,7 @@ const SIZES = [
 
 const HEADER = "header";
 const CARD = "dialog[open]";
+const CLOSING = `${DESKTOP_VERSION} .schluss`;
 const OPENERS = Object.freeze({
   "im Kopf": HEADER,
   "beim Einrichten": `${DESKTOP_VERSION} [data-anker="loslegen"]`,
@@ -102,7 +103,7 @@ function ask(tab, call, scope = DESKTOP_VERSION) {
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
-  assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+  assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
   await tab.settle();
 }
 
@@ -259,9 +260,9 @@ function placeTests(inTab) {
         const texts = textsOf(await lookAt(tab, DESKTOP_VERSION));
         assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Auf der Startseite (${lang}) steht nirgends „${WORDS[lang].price}“`);
       }
-      const pictures = await ask(tab, "shownPictures()");
+      const pictures = await ask(tab, "shownPictures()", CLOSING);
       assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");
-      await tab.until("Alle sichtbaren Bilder sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`));
+      await tab.until("Alle Bilder im Schluss sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`, CLOSING));
     }));
 
   test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf der Seite für unbekannte Adressen gar nicht", () =>

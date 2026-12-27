@@ -341,7 +341,7 @@ function withdrawalPageTests(visit) {
     }
 
     async function openWithoutCookieCard(tab) {
-      await clickButton(tab, '[role="dialog"]', necessaryOnly);
+      await clickButton(tab, "[data-consent-root]", necessaryOnly);
       await tab.reload();
       const unfocused = await inPage(tab, controlsInContent);
       await tabToFirstControl(tab);
@@ -588,7 +588,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
       const { skip, necessaryOnly } = WORDS[lang];
       test(`${path}, Browser spricht „${lang}“: Die erste Tabulatortaste zeigt „${skip}“, Enter führt zum Inhalt`, () =>
         visit(path, { ...PHONE, browserLanguage }, async (tab) => {
-          await clickButton(tab, '[role="dialog"]', necessaryOnly);
+          await clickButton(tab, "[data-consent-root]", necessaryOnly);
           await tab.reload();
           await tab.press("Tab");
           const first = await inPage(tab, whatHasFocus);

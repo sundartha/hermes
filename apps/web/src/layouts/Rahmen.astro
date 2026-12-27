@@ -21,6 +21,7 @@ import Marke from "../components/site/Marke.astro";
 // noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
 // grosserFluegel: siehe components/site/Marke.astro.
+// eigenerCookiePlatz: Die Seite sagt selbst, wo die Cookie-Frage steht ([data-consent-platz]), sonst unter dem Kopf.
 const {
   title,
   titleKey,
@@ -30,6 +31,7 @@ const {
   schmal = false,
   randlos = false,
   grosserFluegel = false,
+  eigenerCookiePlatz = false,
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -74,6 +76,7 @@ const legal = [
         <slot name="kopf" />
       </header>
     )}
+    {!schmal && !eigenerCookiePlatz && <div data-consent-platz></div>}
 
     <main id="main" class={randlos ? "randlos" : "seite"} tabindex="-1">
       <slot />

@@ -50,7 +50,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 
 /* Jeder Abschnitt füllt das Fenster, damit beim Anhalten (scripts/startseite/haltepunkte.js) kein Nachbar mit im Bild steht.
    Den Schluss füllt der Fuß mit Borte auf, zusammen 12.75 --e hoch (rahmen.css). */
-[data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
+[data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .schluss) {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -87,14 +87,14 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
     --un: 5rem;
   }
 
-  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .schluss) {
     min-height: calc(var(--ob) + 100lvh + var(--un));
     border: solid transparent;
     border-width: var(--ob) 0 var(--un);
     scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
   }
 
-  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss)::before {
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .schluss)::before {
     inset: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
   }
 

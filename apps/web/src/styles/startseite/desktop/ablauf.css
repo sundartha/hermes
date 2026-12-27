@@ -179,7 +179,7 @@
   transition-delay: 2.1s;
 }
 
-/* Mittlere Breite: Das hohe Bild steht links, Einrichten und Fragen rechts daneben. */
+/* Mittlere Breite: Das hohe Bild steht links, das Einrichten rechts daneben. */
 @media (min-width: 700px) and (max-width: 999.98px) {
   [data-fassung="desktop"] .ablauf > .wrap {
     display: grid;

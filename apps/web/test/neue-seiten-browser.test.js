@@ -141,7 +141,7 @@ function whatIsShown() {
     header: describeHeader(document.querySelector("header")),
     main: describeMain(document.querySelector("main")),
     footer: describeFooter(document.querySelector("footer")),
-    card: describeCard(document.querySelector('[role="dialog"]')),
+    card: describeCard(document.querySelector("[data-consent-root] section")),
   };
 }
 
@@ -263,7 +263,7 @@ async function click(tab, { scope, label }) {
 }
 
 function decideNecessaryOnly(tab, lang) {
-  return click(tab, { scope: '[role="dialog"] button', label: TEXT[lang].necessaryOnly });
+  return click(tab, { scope: "[data-consent-root] button", label: TEXT[lang].necessaryOnly });
 }
 
 function homePageTests(context) {

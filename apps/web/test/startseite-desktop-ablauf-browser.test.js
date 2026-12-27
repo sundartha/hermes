@@ -39,7 +39,6 @@ const DESKTOP_WORDS = Object.freeze({
     chatHead: "Your assistant",
     sign: "Tavern",
     direction: { [TALL]: "From top to bottom", [WIDE]: "From left to right" },
-    closing: "Your assistant is waiting for its number.",
   },
   de: {
     lede: "Hermes ist ein Werkzeug, das dein Assistent selbst bedient: Er gibt den Auftrag, Hermes telefoniert über eine echte Nummer, und danach steht im Chat, was herauskam.",
@@ -47,7 +46,6 @@ const DESKTOP_WORDS = Object.freeze({
     chatHead: "Dein Assistent",
     sign: "Taverne",
     direction: { [TALL]: "Von oben nach unten", [WIDE]: "Von links nach rechts" },
-    closing: "Dein Assistent wartet auf seine Nummer.",
   },
 });
 
@@ -279,7 +277,7 @@ function lookTests(onDesktop) {
       }));
   }
 
-  test("Ein Vorleseprogramm liest zwischen Tarifen und Schluss Überschrift, Satz und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
+  test("Ein Vorleseprogramm liest vor dem Schutz Überschrift, Satz und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const size of [LAPTOP, TABLET]) {
         await tab.resize(size);
@@ -292,12 +290,12 @@ function lookTests(onDesktop) {
 }
 
 async function assertReadOnce(tab, { lang, shown, where }) {
-  const { heading, described, neighbours: [plans] } = WORDS[lang];
-  const { lede, direction, closing } = DESKTOP_WORDS[lang];
-  const order = [plans, heading, closing];
+  const { heading, described, next } = WORDS[lang];
+  const { lede, direction } = DESKTOP_WORDS[lang];
+  const order = [heading, next];
   const page = await tab.readAloud("document.body");
   const headings = page.filter(({ role, name }) => role === "heading" && order.includes(name)).map(({ name }) => name);
-  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal zwischen Tarifen und Schluss vorgelesen`);
+  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal vor dem Schutz vorgelesen`);
   const section = await tab.readAloud(`document.querySelector(${JSON.stringify(SECTION)})`);
   const lines = section.filter(({ role }) => role === "StaticText").map(({ name }) => name);
   assert.equal(lines.filter((line) => line === lede).length, 1, `${where}: „${lede}“ wird nicht genau einmal vorgelesen`);
@@ -331,7 +329,7 @@ describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () 
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);

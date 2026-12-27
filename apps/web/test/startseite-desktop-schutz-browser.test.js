@@ -245,7 +245,7 @@ describe("Startseite: Schutz", { skip: SKIP }, () => {
       assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       await tab.evaluate(LET_TEST_LOOK);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       await assertSectionExists(tab);

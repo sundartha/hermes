@@ -7,8 +7,11 @@
 //
 // Verhalten: scripts/consent.js. Kein Inline-Style, kein Inline-Script — die
 // Produktions-CSP (default-src 'self') laesst beides nicht zu. Startet mit
-// `hidden`; consent.js zeigt die Karte ungefragt, solange noch keine Entscheidung
-// gespeichert ist (erster Besuch), danach nur ueber [data-consent-open].
+// `hidden`. Solange noch keine Entscheidung gespeichert ist (erster Besuch), fragt
+// consent.js ungefragt als Streifen in der Seite, am Platz [data-consent-platz]: So
+// verdeckt die Frage nichts. Als Karte ueber der Seite steht sie nur, wenn jemand die
+// Einstellungen selbst oeffnet ([data-consent-open] oder "Einstellungen" im Streifen).
+// Ablehnen und Zustimmen sehen gleich aus.
 //
 // data-consent-log: Ziel des Einwilligungs-Protokolls (lib/routes.js). Absolut auf
 // den Gateway — die CSP der Static Site muss diesen Origin in connect-src fuehren
@@ -19,7 +22,7 @@ import { COOKIE_CONSENT_URL } from "../../lib/routes.js";
 import Text from "../geschichte/Text.astro";
 ---
 
-<div class="consent" data-consent-root data-prefs="0" data-consent-log={COOKIE_CONSENT_URL} hidden>
+<div class="consent" data-consent-root data-prefs="0" data-form="karte" data-consent-log={COOKIE_CONSENT_URL} hidden>
   <section class="consent__card" role="dialog" aria-labelledby="consent-title" aria-describedby="consent-text" tabindex="-1">
     <h2 class="consent__title" id="consent-title" data-i18n="ckTitle">{t("ckTitle", "en")}</h2>
     <Text tag="p" class="consent__text" id="consent-text" schluessel="ckText" />
@@ -60,9 +63,9 @@ import Text from "../geschichte/Text.astro";
     </div>
 
     <div class="consent__actions">
-      <button class="consent__btn consent__btn--solid" type="button" data-consent-action="all" data-i18n="ckAcceptAll">{t("ckAcceptAll", "en")}</button>
-      <button class="consent__btn consent__btn--ghost" type="button" data-consent-action="necessary" data-i18n="ckNecessaryOnly">{t("ckNecessaryOnly", "en")}</button>
-      <button class="consent__btn consent__btn--ghost consent__btn--save" type="button" data-consent-action="save" data-i18n="ckSave">{t("ckSave", "en")}</button>
+      <button class="consent__btn" type="button" data-consent-action="necessary" data-i18n="ckNecessaryOnly">{t("ckNecessaryOnly", "en")}</button>
+      <button class="consent__btn" type="button" data-consent-action="all" data-i18n="ckAcceptAll">{t("ckAcceptAll", "en")}</button>
+      <button class="consent__btn consent__btn--save" type="button" data-consent-action="save" data-i18n="ckSave">{t("ckSave", "en")}</button>
     </div>
   </section>
 </div>

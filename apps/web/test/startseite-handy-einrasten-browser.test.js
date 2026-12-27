@@ -46,9 +46,10 @@ function partAt(top) {
   const PARTS = {
     Startbildschirm: 'header, [data-fassung="desktop"] [data-anker="top"]',
     Geschichte: '[data-geschichte="desktop"]',
+    Ablauf: "#loslegen",
     Schutz: "#schutz",
     Tarife: "#preise",
-    Ablauf: "#loslegen",
+    Fragen: "#fragen",
     "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
   const hit = document.elementFromPoint(innerWidth / HALF, top);
@@ -223,9 +224,9 @@ function skipTests(onPhone) {
       await goTo(tab, Math.round((first + last) / HALF));
       await tab.reload();
       await skipStory(tab);
-      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Schutz");
+      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Ablauf");
       const place = await tab.evaluate("scrollY");
-      await scrollToSection(tab, "schutz");
+      await scrollToSection(tab, "loslegen");
       const right = await ask(tab, "whenScrollingRests()");
       assert.ok(Math.abs(place - right) <= ROUNDING_PX, `„Überspringen“ endet ${Math.round(right - place)} px über dem Anfang des nächsten Abschnitts`);
     }));
@@ -266,7 +267,7 @@ function slowNetworkTests(onPhone) {
 function sectionTests(onPhone) {
   test("Wischt man ein Stück und lässt los, füllt danach genau ein Abschnitt das Fenster, nach kurzem und langem Wischen, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
-      for (const id of ["schutz", "preise", "loslegen"]) {
+      for (const id of ["loslegen", "schutz", "preise", "fragen"]) {
         for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX, -SHORT_SWIPE_PX, -LONG_SWIPE_PX]) {
           const where = `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`;
           await scrollToSection(tab, id);
@@ -286,9 +287,9 @@ function sectionTests(onPhone) {
       assert.equal(await assertOnePartFillsWindow(tab, "Lang gewischt"), "Geschichte");
     }));
 
-  test("Wer vom Schutz zurückwischt, landet am Ende der Geschichte und nicht an ihrem Anfang", () =>
+  test("Wer vom Ablauf zurückwischt, landet am Ende der Geschichte und nicht an ihrem Anfang", () =>
     onPhone(PHONE, async (tab) => {
-      await scrollToSection(tab, "schutz");
+      await scrollToSection(tab, "loslegen");
       const place = await swipeAndLetGo(tab, -LONG_SWIPE_PX);
       assert.equal(await assertOnePartFillsWindow(tab, "Zurückgewischt"), "Geschichte");
       const { last } = await ask(tab, "storyRange()");
@@ -346,7 +347,7 @@ describe("Startseite auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, (
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       assert.equal(await tab.evaluate(TOUCH_SCREEN), Boolean(options.touch), "Der Browser stellt das falsche Gerät nach (true = Touchscreen, false = Computer), der Test misst nichts");
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await tab.settle();
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");

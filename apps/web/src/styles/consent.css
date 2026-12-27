@@ -196,20 +196,6 @@
 .consent__btn:active {
   transform: scale(0.98);
 }
-.consent__btn--solid {
-  border: 0;
-  background: #fff;
-  box-shadow: 0 10px 26px -12px rgba(3, 10, 26, 0.7);
-}
-.consent__btn--ghost {
-  border: 1px solid rgba(207, 228, 250, 0.55);
-  color: #fff;
-  background: rgba(255, 255, 255, 0.06);
-}
-.consent__btn--ghost:hover {
-  border-color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
 .consent__btn:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
@@ -351,29 +337,105 @@
   background: rgba(138, 106, 59, 0.6);
 }
 
-.consent__btn--solid {
+/* Ablehnen und Zustimmen sehen gleich aus: Keine der beiden Antworten wird nahegelegt. */
+.consent__btn {
+  border: 0;
   color: #1E1B17;
   background: #F2ECE3;
-  box-shadow: none;
 }
 
-.consent__btn--solid:hover {
+.consent__btn:hover {
   background: #fff;
-}
-
-.consent__btn--ghost {
-  border-color: rgba(242, 236, 227, 0.5);
-  color: #F2ECE3;
-  background: transparent;
-}
-
-.consent__btn--ghost:hover {
-  border-color: #F2ECE3;
-  background: transparent;
 }
 
 .consent :focus-visible,
 .consent__btn:focus-visible,
 .consent__switch input:focus-visible + .consent__knob {
   outline-color: #C8A673;
+}
+
+/* Streifen: die ungefragte Frage beim ersten Besuch. Sie steht in der Seite und verdeckt nichts. */
+.consent[data-form="streifen"] {
+  position: static;
+  display: block;
+  padding: 0;
+  pointer-events: auto;
+}
+
+[data-form="streifen"] .consent__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0.875rem max(var(--rand, 1.5rem), env(safe-area-inset-right)) 0.875rem max(var(--rand, 1.5rem), env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  background: var(--aubergine-tief);
+  box-shadow: none;
+  animation: none;
+}
+
+[data-form="streifen"] .consent__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[data-form="streifen"] .consent__text {
+  max-width: 84ch;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+[data-form="streifen"] .consent__link {
+  position: relative;
+  inset: auto;
+}
+
+[data-form="streifen"] .consent__actions {
+  margin: 0;
+}
+
+[data-form="streifen"] .consent__btn {
+  min-height: 2.75rem;
+  border-radius: 0.125rem;
+}
+
+/* Schmal: Die Sätze mit ihren beiden Verweisen laufen durch, darunter stehen beide Antworten gleich breit. */
+@media (max-width: 860px) {
+  [data-form="streifen"] .consent__card {
+    display: block;
+    padding-block: 0.625rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  [data-form="streifen"] :is(.consent__text, .consent__link) {
+    display: inline;
+    padding: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  [data-form="streifen"] .consent__text a {
+    margin-right: 0.5em;
+  }
+
+  [data-form="streifen"] :is(.consent__text a, .consent__link) {
+    white-space: nowrap;
+  }
+
+  [data-form="streifen"] .consent__link::after {
+    inset: -0.75rem -0.25rem;
+  }
+
+  [data-form="streifen"] .consent__actions {
+    margin-top: 0.5rem;
+  }
 }

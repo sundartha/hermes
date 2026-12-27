@@ -15,6 +15,12 @@ das notwendige Sitzungs-Cookie.
 - Der Banner erscheint **ungefragt, solange noch keine Entscheidung vorliegt** - beim
   ersten Besuch also immer, auch wenn heute nur Notwendiges laeuft (Owner-Entscheidung
   2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband).
+- **Ungefragt liegt er nicht ueber der Seite, sondern als Streifen in ihr**, am Platz
+  `[data-consent-platz]`: auf der Startseite unten im Startbildschirm, sonst unter dem Kopf.
+  So verdeckt er nichts. Schwebend (`data-form="karte"`) erscheint er nur, wenn jemand
+  "Einstellungen" oder "Cookie-Einstellungen" drueckt. Wer ueber einen Link wie `/#preise`
+  kommt, sieht den Streifen erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
+- "Nur notwendige" und "Alle akzeptieren" sehen gleich aus: Ablehnen ist so leicht wie Zustimmen.
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`

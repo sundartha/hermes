@@ -1,0 +1,68 @@
+/* Häufige Fragen: quer steht die Überschrift neben der Liste, hochkant darüber. Die Liste selbst: styles/startseite/fragen.css. */
+[data-fassung="desktop"] .fragen {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .fragen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+[data-fassung="desktop"] .fragen h2 em {
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .fragen .fr-liste {
+  margin-top: calc(1.75 * var(--e));
+}
+
+[data-fassung="desktop"] .fragen summary {
+  padding: calc(0.9375 * var(--e)) calc(2.75 * var(--e)) var(--e) 0;
+  font: 400 calc(1.3125 * var(--e)) / 1.18 var(--serif);
+}
+
+[data-fassung="desktop"] .fragen summary:focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: 0.125rem;
+}
+
+[data-fassung="desktop"] .fragen details p {
+  max-width: 58ch;
+  padding: 0 calc(2.75 * var(--e)) calc(1.125 * var(--e)) 0;
+  font-size: var(--e);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-fassung="desktop"] .fragen summary:hover {
+    color: var(--aubergine);
+  }
+}
+
+@media (min-width: 1000px) {
+  [data-fassung="desktop"] .fragen > .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+    align-items: start;
+    gap: calc(4 * var(--e));
+  }
+
+  [data-fassung="desktop"] .fragen .fr-liste {
+    margin-top: 0;
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    font-size: calc(1.5 * var(--e));
+  }
+}
