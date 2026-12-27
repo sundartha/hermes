@@ -1,6 +1,8 @@
 const NUM_ENV_INTEGER_PATTERN = /^[+-]?\d+$/;
 const NUM_ENV_DECIMAL_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
 
+const SICHTBARES_ASCII_PATTERN = /^[!-~]*$/;
+
 const ISO_INSTANT_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -124,6 +126,57 @@ function enumEnvMit(fehlerliste: string[]) {
   };
 }
 
+function parseAnbieterAdresse(trimmed: string): string | null {
+  if (/[?#]/.test(trimmed) || !URL.canParse(trimmed)) return null;
+  const { protocol, username, password, href } = new URL(trimmed);
+  const erlaubt = ["http:", "https:"].includes(protocol) && username === "" && password === "";
+  return erlaubt ? stripTrailingSlash(href) : null;
+}
+
+function adresseEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined, { beispiel }: { beispiel: string }): string => {
+    const trimmed = (raw ?? "").trim();
+    if (trimmed === "") return "";
+    const adresse = parseAnbieterAdresse(trimmed);
+    if (adresse !== null) return adresse;
+    fehlerliste.push(
+      `${name} ist keine gueltige Adresse (erwartet: http oder https, ohne Zugangsdaten, "?" und "#", z.B. ${beispiel}).`,
+    );
+    return "";
+  };
+}
+
+function parseJsonObjekt(text: string): Record<string, unknown> | null {
+  try {
+    const wert: unknown = JSON.parse(text);
+    return typeof wert === "object" && wert !== null && !Array.isArray(wert) ? { ...wert } : null;
+  } catch {
+    return null;
+  }
+}
+
+function jsonObjektEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): Record<string, unknown> => {
+    const trimmed = (raw ?? "").trim();
+    if (trimmed === "") return {};
+    const objekt = parseJsonObjekt(trimmed);
+    if (objekt !== null) return objekt;
+    fehlerliste.push(`${name} ist kein gueltiges JSON-Objekt (erwartet z.B. {"feld":"wert"}).`);
+    return {};
+  };
+}
+
+function schluesselEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): string => {
+    const schluessel = raw ?? "";
+    if (!SICHTBARES_ASCII_PATTERN.test(schluessel))
+      fehlerliste.push(
+        `${name} enthaelt Leerzeichen, Zeilenumbrueche oder Zeichen ausserhalb von ASCII.`,
+      );
+    return schluessel;
+  };
+}
+
 function isoInstantEnvMit(fehlerliste: string[]) {
   return (name: string, raw: string | undefined): string | null => {
     if (raw === undefined || raw === "") return null;
@@ -182,6 +235,9 @@ interface UmgebungsHelfer {
   plaetzeEnv: ReturnType<typeof plaetzeEnvMit>;
   boolEnv: ReturnType<typeof boolEnvMit>;
   enumEnv: ReturnType<typeof enumEnvMit>;
+  adresseEnv: ReturnType<typeof adresseEnvMit>;
+  jsonObjektEnv: ReturnType<typeof jsonObjektEnvMit>;
+  schluesselEnv: ReturnType<typeof schluesselEnvMit>;
   isoInstantEnv: ReturnType<typeof isoInstantEnvMit>;
   routeCentsEnv: ReturnType<typeof routeCentsEnvMit>;
   csvEnv: typeof csvEnv;
@@ -200,6 +256,9 @@ export function umgebungMit(
     plaetzeEnv: plaetzeEnvMit(fehlerliste, numEnv),
     boolEnv: boolEnvMit(fehlerliste),
     enumEnv: enumEnvMit(fehlerliste),
+    adresseEnv: adresseEnvMit(fehlerliste),
+    jsonObjektEnv: jsonObjektEnvMit(fehlerliste),
+    schluesselEnv: schluesselEnvMit(fehlerliste),
     isoInstantEnv: isoInstantEnvMit(fehlerliste),
     routeCentsEnv: routeCentsEnvMit(fehlerliste),
     csvEnv,

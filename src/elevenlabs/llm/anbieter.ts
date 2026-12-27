@@ -5,19 +5,27 @@ import { createDeepseekProvider, deepseekErrors } from "./adapters/deepseek.ts";
 
 type AnthropicProvider = ReturnType<typeof createAnthropicProvider>;
 type DeepseekProvider = ReturnType<typeof createDeepseekProvider>;
-type AdapterOptionen = NonNullable<Parameters<typeof createAnthropicProvider>[0]> &
-  NonNullable<Parameters<typeof createDeepseekProvider>[0]>;
+type AdapterOptionen = Omit<
+  NonNullable<Parameters<typeof createAnthropicProvider>[0]> &
+    Parameters<typeof createDeepseekProvider>[0],
+  "apiKey" | "baseUrl" | "extraBody"
+>;
 
 const ADAPTERS = Object.freeze({
   [LLM_PROVIDER.ANTHROPIC]: Object.freeze({
-    create: createAnthropicProvider,
+    create: (options: AdapterOptionen) =>
+      createAnthropicProvider({ ...options, apiKey: config.llm.anthropicApiKey }),
     errors: anthropicErrors,
-    apiKey: () => config.llm.anthropicApiKey,
   }),
-  [LLM_PROVIDER.DEEPSEEK]: Object.freeze({
-    create: createDeepseekProvider,
+  [LLM_PROVIDER.OPENAI_KOMPATIBEL]: Object.freeze({
+    create: (options: AdapterOptionen) =>
+      createDeepseekProvider({
+        ...options,
+        apiKey: config.llm.llmApiKey,
+        baseUrl: config.llm.llmBaseUrl,
+        extraBody: config.llm.llmExtraBody,
+      }),
     errors: deepseekErrors,
-    apiKey: () => config.llm.deepseekApiKey,
   }),
 });
 
@@ -31,8 +39,7 @@ function adapterEntry(provider: string) {
 }
 
 export function createLlmProvider(options: AdapterOptionen = {}): AnthropicProvider | DeepseekProvider {
-  const entry = adapterEntry(config.llm.llmProvider);
-  return entry.create({ ...options, apiKey: entry.apiKey() });
+  return adapterEntry(config.llm.llmProvider).create(options);
 }
 
 export function activeLlmErrors(): typeof anthropicErrors | typeof deepseekErrors {
