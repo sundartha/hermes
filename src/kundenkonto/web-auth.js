@@ -444,6 +444,14 @@ async function emailBerichtigenSchreiben(client, { sub, email }, beimAnbieter) {
   return { hindernis };
 }
 
+async function kontenDesMandanten(client, tenantId) {
+  const { rows } = await client.query(
+    `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
+    [tenantId],
+  );
+  return rows;
+}
+
 export function newestAccountIfUnanimousEmail(rows) {
   if (rows.length === 0) return null;
   const [newest] = rows;
@@ -493,13 +501,11 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
     },
 
     async accountByTenant(tenantId) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
-          [tenantId],
-        );
-        return newestAccountIfUnanimousEmail(rows);
-      });
+      return newestAccountIfUnanimousEmail(await runner.withClient((client) => kontenDesMandanten(client, tenantId)));
+    },
+
+    async hatKonto(tenantId) {
+      return (await runner.withClient((client) => kontenDesMandanten(client, tenantId))).length > 0;
     },
 
     async accountsForOrphanReconcile() {
