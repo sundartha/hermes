@@ -1,4 +1,4 @@
-import type { ErgebnisAnsicht } from "../begriffe/eingang.ts";
+import type { ErgebnisTeile } from "../begriffe/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
@@ -6,9 +6,9 @@ import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { maskiertesErgebnis } from "./anruf-ergebnis.ts";
+import { maskierteTeile } from "./anruf-ergebnis.ts";
 
-interface PosteingangEintrag extends ErgebnisAnsicht {
+interface PosteingangEintrag extends ErgebnisTeile {
   call_id: string;
   caller: string;
   started_at?: string | number | null;
@@ -54,7 +54,7 @@ function inboxEntryForModel(entry: PosteingangEintrag, formatDate: Datumsformat)
   const { started_at: startedAt, ...rest } = entry;
   return {
     ...rest,
-    ...maskiertesErgebnis(rest),
+    ...maskierteTeile(rest),
     at: startedAt ? formatDate(startedAt) : null,
     summary: maskRestrictedText(rest.summary),
     action_items: rest.action_items.map(maskRestrictedText),

@@ -1,7 +1,7 @@
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type ErgebnisAnsicht } from "../begriffe/eingang.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -18,7 +18,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND, jetztDatum } from "../utils/eingang.ts";
-import { mapStatus, callOutcomeView, pickTranscript, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
+import { mapStatus, callOutcomeView, ergebnisZeile, maskedTranscript, maskiertesErgebnis, pickTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
@@ -38,13 +38,12 @@ type Anruf = Parameters<typeof callOutcomeView>[0] & {
   transcript: { role?: string; text: string }[];
 };
 
-interface ListeneintragAnsicht {
+interface ListeneintragAnsicht extends ErgebnisAnsicht {
   id: string;
   direction: string;
   counterparty: string | null;
   status: ReturnType<typeof mapStatus>;
   startedAt: string;
-  summary?: string;
 }
 
 type Abrufer = (method: string, path: string) => Promise<Anruf>;
@@ -103,38 +102,27 @@ function isoStart(startedAt: string | number): string {
 }
 
 function pickCall(call: Anruf): ListeneintragAnsicht {
-  const entry: ListeneintragAnsicht = {
+  return {
     id: call.id,
     direction: call.direction,
     counterparty: (call.direction === "outbound" ? call.to : call.from) ?? null,
     status: mapStatus(call),
     startedAt: isoStart(call.startedAt),
+    ...maskiertesErgebnis(call),
   };
-  if (call.summary) entry.summary = maskRestrictedText(call.summary);
-  return entry;
 }
 
 function callTextLine(entry: ListeneintragAnsicht): string {
   const arrow = entry.direction === "outbound" ? "->" : "<-";
-  return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
+  const ergebnis = ergebnisZeile(entry);
+  return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${ergebnis ? ` | ${ergebnis}` : ""}`;
 }
 
 async function callResultReply(texte: Texterzeugung, { call_id: callId, language }: AnrufAbfrage, callRecord: Anruf) {
-  const data = {
-    ...pickTranscript(callId, callRecord),
-    failure_reason: callOutcomeView(callRecord).failure_reason,
-    ...callSubjectView(callRecord),
-  };
-  const text = JSON.stringify({
-    result_summary: data.result_summary,
-    result_pending: data.result_pending,
-    failure_reason: data.failure_reason,
-    reached: data.reached,
-    counterparty_answer: data.counterparty_answer,
-    next_steps: data.next_steps,
-  });
+  const { failure_reason } = callOutcomeView(callRecord);
+  const data = { ...pickTranscript(callId, callRecord), failure_reason, ...callSubjectView(callRecord) };
   return {
-    content: [{ type: "text", text }],
+    content: [{ type: "text", text: JSON.stringify({ ...maskiertesErgebnis(callRecord), failure_reason }) }],
     structuredContent: data,
     _meta: {
       ...(await anzeigeSpracheMeta(texte, language)),

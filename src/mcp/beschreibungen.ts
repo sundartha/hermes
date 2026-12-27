@@ -26,14 +26,17 @@ export const CANCEL_CALL_DESCRIPTION =
 const NEXT_STEPS_TEXT =
   "next_steps (a list of {who, what, until} for everything that remains to be done after the call, including requests such as a callback; " +
   'who is "assistant" (you), "customer" (your user), "counterparty" (the other party on the phone) or null if unknown; ' +
-  "until is a deadline or agreed time as an optional date or date-time; the list is empty if nothing remains; Hermes enters nothing into any calendar)";
+  "until is a deadline or agreed time as an optional date or date-time; Hermes enters nothing into any calendar) " +
+  "with no_next_steps (true only if the call was evaluated and nothing remains to be done; " +
+  "an empty list with no_next_steps=false means that this is not known)";
 
 const COUNTERPARTY_TEXT =
   'reached (who answered: "person", "mailbox", "nobody" or null if unknown), ' +
   'counterparty_answer ({kind, text} with kind "agreed" or "declined", only when words of the other party in the call prove it, otherwise null)';
 
 const JUDGE_YOURSELF_TEXT =
-  "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. ";
+  "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts, " +
+  'and do the next_steps with who="assistant" yourself or suggest them to the user. ';
 
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
@@ -96,6 +99,10 @@ export const GET_CALL_STATUS_DESCRIPTION =
 export const GET_AGENT_NUMBER_DESCRIPTION = "Returns the phone number of the phone agent.";
 
 export const LIST_CALLS_DESCRIPTION =
-  "Lists the agent's most recent calls (inbound and outbound) with status and summary.";
+  "Lists the agent's most recent calls (inbound and outbound) with status and result: " +
+  `result_summary, result_pending (true while the result is still being evaluated), ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
+  "This tool NEVER returns the raw transcript.";
 
 export const LIST_ACTION_ITEMS_DESCRIPTION = "Lists open action items from all calls.";

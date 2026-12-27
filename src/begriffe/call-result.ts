@@ -175,6 +175,7 @@ interface AnrufMitErgebnis {
   answeredAt?: unknown;
   auswertung?: string | null;
   menuOnly?: boolean | null;
+  summary?: unknown;
   result?: Partial<AnrufErgebnis> | null;
 }
 
@@ -188,20 +189,33 @@ function werErreicht(call: AnrufMitErgebnis): Erreicht | null {
   return nieAbgenommen ? "nobody" : null;
 }
 
-export interface GegenseitenAnsicht {
+export interface ErgebnisTeile {
   reached: Erreicht | null;
   counterparty_answer: GegenseitenAntwort | null;
-}
-
-export function gegenseitenAnsicht(call: AnrufMitErgebnis): GegenseitenAnsicht {
-  const reached = werErreicht(call);
-  return { reached, counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached) };
-}
-
-export interface ErgebnisAnsicht extends GegenseitenAnsicht {
   next_steps: NaechsterSchritt[];
 }
 
+export interface ErgebnisAnsicht extends ErgebnisTeile {
+  result_summary: string | null;
+  result_pending: boolean;
+  no_next_steps: boolean;
+}
+
+function fertigeZusammenfassung({ auswertung, result, summary }: AnrufMitErgebnis): string | null {
+  const steht = auswertung ? auswertung !== AUSWERTUNG.OFFEN : Boolean(result);
+  return steht && typeof summary === "string" && summary !== "" ? summary : null;
+}
+
 export function ergebnisAnsicht(call: AnrufMitErgebnis): ErgebnisAnsicht {
-  return { ...gegenseitenAnsicht(call), next_steps: call.result?.nextSteps ?? [] };
+  const reached = werErreicht(call);
+  const pending = call.auswertung === AUSWERTUNG.OFFEN;
+  const schritte = call.result?.nextSteps ?? [];
+  return {
+    result_summary: fertigeZusammenfassung(call),
+    result_pending: pending,
+    reached,
+    counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached),
+    next_steps: schritte,
+    no_next_steps: !pending && Boolean(call.result) && schritte.length === 0,
+  };
 }

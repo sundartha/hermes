@@ -91,10 +91,10 @@ Rely on your own `tools/list` — some tools only appear when the account suppor
 | `await_call_event` | Waits briefly (up to ~20 s) for the next event of a running call: a question from the phone agent, the final result, the notice that the result is still being evaluated, or nothing. |
 | `answer_consult` | Answers a question the phone agent asks you during a running call. |
 | `get_call_status` | Live state of a call (dialing, in_progress, completed, failed, cancelled), duration, last transcript lines. |
-| `get_call_result` | After the call: the result summary, who was reached, whether the other party agreed or declined, and the next steps (never the raw transcript). Hermes does not judge whether the objective was achieved — you do. |
+| `get_call_result` | After the call: the result summary, who was reached, whether the other party agreed or declined, and the next steps, or `no_next_steps=true` if nothing remains to be done (never the raw transcript). Hermes does not judge whether the objective was achieved — you do. Do the steps with `who="assistant"` yourself or suggest them to the user. |
 | `cancel_call` | Cancels the call record and stops billing. Whether the line itself drops is not guaranteed on every call path — the response says so. |
 | `check_inbox` | Incoming calls that finished since the last check: who called, what they wanted, what was promised, what to do now. **Consuming** — returned entries will not appear again. |
-| `list_calls` | Recent calls (incoming and outgoing) with status and summary. Use this to re-read history. |
+| `list_calls` | Recent calls (incoming and outgoing) with status and the same result as `get_call_result`. Use this to re-read history. |
 | `list_action_items` | Open action items from all calls. |
 
 ## Placing a call

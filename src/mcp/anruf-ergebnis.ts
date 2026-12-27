@@ -1,12 +1,14 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  AUSWERTUNG,
   type AnrufErgebnis,
   ergebnisAnsicht,
   type ErgebnisAnsicht,
+  type ErgebnisTeile,
+  type NaechsterSchritt,
   mapStatus,
   failureReasonBase,
 } from "../begriffe/eingang.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 
 export { mapStatus };
@@ -32,18 +34,46 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-const ergebnisSteht = (call: AnrufAnsicht): boolean =>
-  call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : Boolean(call.result);
-
-const ergebnisKommtNoch = (call: AnrufAnsicht): boolean => call.auswertung === AUSWERTUNG.OFFEN;
-
-export function pickTranscript(callId: string, call: AnrufAnsicht): ErgebnisAnsicht & { call_id: string; result_summary: string | null; result_pending: boolean } {
+export function maskierteTeile({ reached, counterparty_answer: antwort, next_steps: schritte }: ErgebnisTeile): ErgebnisTeile {
   return {
-    call_id: callId,
-    result_summary: ergebnisSteht(call) && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
-    result_pending: ergebnisKommtNoch(call),
-    ...maskiertesErgebnis(ergebnisAnsicht(call)),
+    reached,
+    counterparty_answer: antwort && { kind: antwort.kind, text: maskRestrictedText(antwort.text) },
+    next_steps: schritte.map(({ who, what, until }) => ({ who, what: maskRestrictedText(what), until })),
   };
+}
+
+export function maskiertesErgebnis(call: AnrufAnsicht): ErgebnisAnsicht {
+  const ergebnis = ergebnisAnsicht(call);
+  return {
+    ...ergebnis,
+    ...maskierteTeile(ergebnis),
+    result_summary: ergebnis.result_summary && maskRestrictedText(ergebnis.result_summary),
+  };
+}
+
+export function pickTranscript(callId: string, call: AnrufAnsicht): ErgebnisAnsicht & { call_id: string } {
+  return { call_id: callId, ...maskiertesErgebnis(call) };
+}
+
+function schrittText({ who, what, until }: NaechsterSchritt): string {
+  return `${who ? `${who}: ` : ""}${what}${until ? ` (until ${until})` : ""}`;
+}
+
+function schritteText({ next_steps: schritte, no_next_steps: keine }: ErgebnisAnsicht): string | null {
+  if (keine) return MCP_TEXTS.en.noNextSteps;
+  return schritte.length > 0 ? `${MCP_TEXTS.en.nextSteps}: ${schritte.map(schrittText).join("; ")}` : null;
+}
+
+export function ergebnisZeile(ergebnis: ErgebnisAnsicht): string {
+  const { result_pending: pending, reached, result_summary: zusammenfassung, counterparty_answer: antwort } = ergebnis;
+  const teile = [
+    pending ? MCP_TEXTS.en.resultPending : null,
+    reached && `${MCP_TEXTS.en.reached}: ${reached}`,
+    zusammenfassung,
+    antwort && `${antwort.kind}: ${antwort.text}`,
+    schritteText(ergebnis),
+  ];
+  return teile.filter(Boolean).join(" | ").replace(/\s+/g, " ");
 }
 
 export function maskedTranscript(lines: { role?: string; text: string }[]): { role: string; text: string }[] {
@@ -51,12 +81,4 @@ export function maskedTranscript(lines: { role?: string; text: string }[]): { ro
     role: line.role === "agent" ? "agent" : "counterparty",
     text: maskRestrictedText(line.text),
   }));
-}
-
-export function maskiertesErgebnis({ reached, counterparty_answer: antwort, next_steps: schritte }: ErgebnisAnsicht): ErgebnisAnsicht {
-  return {
-    reached,
-    counterparty_answer: antwort && { kind: antwort.kind, text: maskRestrictedText(antwort.text) },
-    next_steps: schritte.map(({ who, what, until }) => ({ who, what: maskRestrictedText(what), until })),
-  };
 }

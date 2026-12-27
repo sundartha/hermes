@@ -27,17 +27,22 @@ const NEXT_STEP_OUTPUT = z.object({
 
 const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
 
-const ERGEBNIS_OUTPUT = {
+const ERGEBNIS_TEILE_OUTPUT = {
   reached: z.string().nullable(),
   counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
   next_steps: z.array(NEXT_STEP_OUTPUT),
 };
 
+const ERGEBNIS_OUTPUT = {
+  result_summary: z.string().nullable(),
+  result_pending: z.boolean(),
+  ...ERGEBNIS_TEILE_OUTPUT,
+  no_next_steps: z.boolean(),
+};
+
 export const CALL_RESULT_OUTPUT = {
   call_id: z.string(),
   ...CALL_SUBJECT_OUTPUT,
-  result_summary: z.string().nullable(),
-  result_pending: z.boolean(),
   failure_reason: z.string().nullable(),
   ...ERGEBNIS_OUTPUT,
 };
@@ -48,9 +53,8 @@ export const AWAIT_EVENT_OUTPUT = {
   questions: z.array(z.string()),
   status: z.string().nullable(),
   failure_reason: z.string().nullable(),
-  result_summary: z.string().nullable(),
-  result_pending: z.boolean().nullable(),
   ...ERGEBNIS_OUTPUT,
+  result_pending: z.boolean().nullable(),
 };
 
 export const ANSWER_CONSULT_OUTPUT = {
@@ -94,7 +98,7 @@ const CALL_LIST_ENTRY = z.object({
   counterparty: z.string().nullable(),
   status: z.string(),
   startedAt: z.string(),
-  summary: z.string().optional(),
+  ...ERGEBNIS_OUTPUT,
 });
 export const CALLS_OUTPUT = { calls: z.array(CALL_LIST_ENTRY) };
 
@@ -104,7 +108,7 @@ const INBOX_ENTRY = z.object({
   at: z.string().nullable(),
   summary: z.string().nullable(),
   summary_unavailable: z.boolean(),
-  ...ERGEBNIS_OUTPUT,
+  ...ERGEBNIS_TEILE_OUTPUT,
   action_items: z.array(z.string()),
   action_required: z.boolean(),
 });
