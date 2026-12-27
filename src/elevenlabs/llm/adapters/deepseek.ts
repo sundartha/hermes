@@ -9,9 +9,8 @@ const JSON_CONTENT_TYPE = "application/json";
 
 interface DeepseekUsage {
   prompt_tokens?: unknown;
-  prompt_cache_hit_tokens?: unknown;
-  prompt_cache_miss_tokens?: unknown;
   completion_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown } | null;
 }
 
 interface RawToolCall {
@@ -156,7 +155,10 @@ export const deepseekErrors = { isTransient, isTimeout };
 const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
-const finiteOrZero = (value: unknown): number => finiteNumber(value) ?? 0;
+const tokenCount = (value: unknown): number | undefined => {
+  const count = finiteNumber(value);
+  return count !== undefined && count >= 0 ? count : undefined;
+};
 
 const parseJson: (text: string) => ParsedJson = JSON.parse;
 
@@ -200,39 +202,22 @@ function toolCallsOf(rawToolCalls: RawToolCall[]) {
   });
 }
 
-function estimatedInputUsage(usage: DeepseekUsage | null | undefined, billingModelId: string) {
-  const reportedInput =
-    finiteNumber(usage?.prompt_tokens) ??
-    finiteOrZero(usage?.prompt_cache_hit_tokens) + finiteOrZero(usage?.prompt_cache_miss_tokens);
-  return {
-    inputUncachedTokens: reportedInput,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: finiteOrZero(usage?.completion_tokens),
-    estimated: true,
-    billingModelId,
-  };
+function cacheReadTokens(usage: DeepseekUsage | null | undefined, input: number): number | undefined {
+  const cached = tokenCount(usage?.prompt_tokens_details?.cached_tokens ?? 0);
+  return cached !== undefined && cached <= input ? cached : undefined;
 }
 
 function toTokenUsage(usage: DeepseekUsage | null | undefined, billingModelId: string) {
-  const hit = finiteNumber(usage?.prompt_cache_hit_tokens);
-  const miss = finiteNumber(usage?.prompt_cache_miss_tokens);
-  const prompt = finiteNumber(usage?.prompt_tokens);
-  const complete = finiteNumber(usage?.completion_tokens);
-  if (
-    hit === undefined ||
-    miss === undefined ||
-    prompt === undefined ||
-    complete === undefined ||
-    hit + miss !== prompt
-  )
-    return estimatedInputUsage(usage, billingModelId);
+  const prompt = tokenCount(usage?.prompt_tokens);
+  const completion = tokenCount(usage?.completion_tokens);
+  const input = prompt ?? 0;
+  const cacheRead = cacheReadTokens(usage, input);
   return {
-    inputUncachedTokens: miss,
+    inputUncachedTokens: input - (cacheRead ?? 0),
     inputCacheWriteTokens: 0,
-    inputCacheReadTokens: hit,
-    outputTokens: complete,
-    estimated: false,
+    inputCacheReadTokens: cacheRead ?? 0,
+    outputTokens: completion ?? 0,
+    estimated: prompt === undefined || completion === undefined || cacheRead === undefined,
     billingModelId,
   };
 }

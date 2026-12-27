@@ -377,9 +377,6 @@
     }
   },
   "test/gemeinsam/b5-deepseek-adapter.test.js": {
-    "max-params": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }
