@@ -16,7 +16,6 @@ const BEGINN = "2026-03-03T09:55:00.000Z";
 const TENANT = seedCall().tenantId;
 const TRANSCRIPT = [{ role: "caller", text: "Guten Tag, Dienstag passt.", at: BEGINN }];
 const KENNUNGEN = {
-  setzen: "call_felder_setzen",
   ende: "call_felder_ende",
   abschluss: "call_felder_abschluss",
   anbieter: "call_felder_anbieter",
@@ -86,36 +85,7 @@ after(async () => {
   await gespraeche?.close();
 });
 
-async function gesaeteAnrufe() {
-  const anrufe = [];
-  for (const callId of Object.values(KENNUNGEN)) anrufe.push(structuredClone(await store.leseCall(callId)));
-  return anrufe;
-}
-
 const zusammenfassungVon = (callId) => nachDemAbschluss.calls.find((call) => call.id === callId).summary;
-
-test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", async () => {
-  assert.equal(typeof store.setzeZusammenfassung, "function");
-  const call = await store.leseCall(KENNUNGEN.setzen);
-  await store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
-  const gesetzt = await store.leseCall(KENNUNGEN.setzen);
-  assert.deepEqual([gesetzt.id, gesetzt.status], [call.id, call.status]);
-  assert.equal(gesetzt.summary, "[leise] Termin steht.");
-  await store.setzeZusammenfassung(KENNUNGEN.setzen, null);
-  assert.equal((await store.leseCall(KENNUNGEN.setzen)).summary, null);
-});
-
-test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", async () => {
-  const vorher = await gesaeteAnrufe();
-  assert.deepEqual(
-    vorher.map((call) => call?.id),
-    Object.values(KENNUNGEN),
-    "die vier gesaeten Anrufe stehen vor dem Vergleich im Speicher",
-  );
-  await store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
-  assert.equal(await store.leseCall("call_felder_unbekannt"), null);
-  assert.deepEqual(await gesaeteAnrufe(), vorher);
-});
 
 test("anruf-felder: ein Ende setzt Status und Zeitpunkt genau einmal", async () => {
   await store.setCallEndedAt(KENNUNGEN.ende, "failed", ENDE);

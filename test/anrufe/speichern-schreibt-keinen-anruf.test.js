@@ -105,7 +105,7 @@ test("Speichern H5-3: B hat den Anruf von A gelesen und aendert ihre Kopie; nach
   const b = await instanzAuf(runner);
   const kopieVonB = await b.leseCall(callId);
   assert.equal(kopieVonB?.id, callId, "B hat den Anruf von A gelesen");
-  await a.setzeZusammenfassung(callId, "Termin am Freitag bestaetigt");
+  await a.recordProviderCallResult(callId, { summary: "Termin am Freitag bestaetigt" });
   await a.endCallRecord(callId, "completed");
   const nachEnde = await zeileLesen(db, callId);
   assert.equal(nachEnde.status, "completed");
@@ -122,7 +122,7 @@ test("Speichern H5-4: fehlt die Zeile eines eigenen Anrufs beim bestaetigten Sch
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   await db.query("DELETE FROM call WHERE id = $1", [callId]);
 
-  assert.equal(await a.setzeZusammenfassung(callId, "zu spaet"), null);
+  assert.equal(await a.recordProviderCallResult(callId, { summary: "zu spaet" }), null);
 
   assert.equal(a.anrufHierBewacht(callId), false, "ein Schreiben, das die Zeile eines bestaetigt angelegten Anrufs fehlend findet, loest die Bewachung sofort");
   await speichern(a, callId);
@@ -160,7 +160,7 @@ test("Speichern H5-5: ein Schreiben auf eine unbekannte Kennung laesst einen and
   const { a, db, callId } = await mitEigenemAnruf();
   const vorher = await zeileLesen(db, callId);
 
-  assert.equal(await a.setzeZusammenfassung(UNBEKANNTE_KENNUNG, "niemand"), null);
+  assert.equal(await a.recordProviderCallResult(UNBEKANNTE_KENNUNG, { summary: "niemand" }), null);
 
   assert.equal(a.anrufHierBewacht(callId), true, "der eigene Anruf bleibt bewacht");
   assert.deepEqual(await zeileLesen(db, callId), vorher);

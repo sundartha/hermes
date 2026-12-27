@@ -6,6 +6,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import * as registry from "../../src/ui/registry.ts";
+import { STRYKER_KOPF } from "../helpers/stryker-kopf.js";
 
 const MARKE_AUSSEHEN = "/*__AUSSEHEN__*/";
 const MARKE_CODE = "<!--__CODE__-->";
@@ -13,20 +14,6 @@ const GERUEST = `<!doctype html><html><head><style>${MARKE_AUSSEHEN}</style></he
 const AUSSEHEN = "main { color: rebeccapurple; }\n";
 const GEHEIMER_WERT = "geheimwert-darf-nie-in-die-seite-7f3a";
 const AKTIVER_MUTANT = "7";
-const STRYKER_KOPF = [
-  "function stryNS_9fa48() {",
-  "  var g = typeof globalThis === 'object' && globalThis && globalThis.Math === Math && globalThis || new Function(\"return this\")();",
-  "  var ns = g.__stryker__ || (g.__stryker__ = {});",
-  "  if (ns.activeMutant === undefined && g.process && g.process.env && g.process.env.__STRYKER_ACTIVE_MUTANT__) {",
-  "    ns.activeMutant = g.process.env.__STRYKER_ACTIVE_MUTANT__;",
-  "  }",
-  "  function retrieveNS() { return ns; }",
-  "  stryNS_9fa48 = retrieveNS;",
-  "  return retrieveNS();",
-  "}",
-  "stryNS_9fa48();",
-  "function stryMutAct_9fa48(id) { return stryNS_9fa48().activeMutant === id; }",
-].join("\n");
 
 const PROBE_START = [
   'import { verdopple } from "../gemeinsam/verdopple.ts";',
