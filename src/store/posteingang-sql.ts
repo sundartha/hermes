@@ -100,7 +100,6 @@ interface AktionspunkteSql {
   anlegen: (callId: string, eingabe: { text: string; type: string }) => Promise<Angelegt | null>;
   aufgabenLesen: (tenantId: string) => Promise<Zeile[]>;
   meldungenLesen: (tenantId: string) => Promise<Zeile[]>;
-  lesen: (callId: string) => Promise<Zeile[]>;
 }
 
 export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhaengigkeiten): AktionspunkteSql {
@@ -130,9 +129,5 @@ export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhae
           }))),
     aufgabenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_PUNKTE_SQL),
     meldungenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_MELDUNGEN_SQL),
-    lesen: (callId: string) =>
-      runner.withClient(async (client) =>
-        (await amAnruf(client, callId, (anruf) =>
-          inTransaktion(client, anruf.tenantId, async () => (await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId])).rows))) ?? []),
   };
 }

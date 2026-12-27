@@ -233,7 +233,7 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "src/telephony/adapters/telnyx/errors.ts": {
