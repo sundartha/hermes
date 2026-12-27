@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
@@ -13,6 +14,7 @@ const LANGE_NUMMER = { call_id: "c1", to: "+491512345678939" };
 
 const WAEHLT = { status: "dialing", answered_at: null, duration_s: 0 };
 const IM_GESPRAECH = { status: "in_progress", duration_s: 6 };
+const LANGE_IM_GESPRAECH = { status: "in_progress", duration_s: 754 };
 const BEENDET = { status: "completed", answered_at: "2026-12-24T10:00:00.000Z", duration_s: 754 };
 const NICHT_ANGENOMMEN = { status: "failed", answered_at: null, duration_s: 0, failure_reason: "no-answer" };
 
@@ -50,8 +52,8 @@ const WAS_MAN_SIEHT = `(doc) => {
   };
 }`;
 
-function karte(breite, anruf, kennung = KENNUNG) {
-  const gewaehlt = { structuredContent: { ...kennung, ...WAEHLT } };
+function karte(breite, anruf, { kennung = KENNUNG, sprache = "en" } = {}) {
+  const gewaehlt = { structuredContent: { ...kennung, ...WAEHLT }, _meta: anrufMeta(sprache) };
   if (anruf === WAEHLT) return { html: KARTE, breite, werkzeugergebnis: gewaehlt };
   return { html: KARTE, breite, werkzeugergebnis: gewaehlt, antworten: { get_call_status: { structuredContent: { ...kennung, ...anruf } } } };
 }
@@ -65,7 +67,7 @@ for (const { fall, gezeigt, unten } of [
   { fall: "Auf der schmalen Karte (379 px) steht im Gespräch nur die Dauer", gezeigt: karte(379, IM_GESPRAECH), unten: "0:06" },
   { fall: "Auf der schmalen Karte (379 px) steht nach dem Gespräch nur die Dauer", gezeigt: karte(379, BEENDET), unten: "12:34" },
   { fall: "Hat niemand abgenommen, steht auf der schmalen Karte (379 px) die Nummer", gezeigt: karte(379, NICHT_ANGENOMMEN), unten: "+49 211 555 01 42" },
-  { fall: "Ab 380 px passt auch eine lange Nummer mit Dauer neben „Cancel call“", gezeigt: karte(380, IM_GESPRAECH, LANGE_NUMMER), unten: "+49 151 234 567 89 39 · 0:06" },
+  { fall: "Ab 380 px passt auch eine lange Nummer mit Dauer neben „Cancel call“", gezeigt: karte(380, IM_GESPRAECH, { kennung: LANGE_NUMMER }), unten: "+49 151 234 567 89 39 · 0:06" },
 ]) {
   test(`Anrufkarte: ${fall}, in einer Zeile und ganz zu sehen`, IM_BROWSER, async () => {
     const [{ unten: gesehen, verdeckt, zeilen, linksVomKnopf }] = await zeigeKarten(chrome, [gezeigt], WAS_MAN_SIEHT);
@@ -78,4 +80,58 @@ for (const [wann, anruf] of [["Beim Wählen", WAEHLT], ["Im Gespräch", IM_GESPR
     const [{ nebenDerLinie, linieBisRand }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
     assert.deepEqual({ nebenDerLinie, pixelBisZumRand: linieBisRand }, { nebenDerLinie: "", pixelBisZumRand: 0 });
   });
+}
+
+const ABBRECHEN_KNOPF = `(doc) => {
+  for (const lauf of doc.getAnimations()) if (Number.isFinite(lauf.effect.getComputedTiming().endTime)) lauf.finish();
+  const fuss = doc.querySelector(".fuss").getBoundingClientRect();
+  const knopf = doc.querySelector("[data-cancel]");
+  const rand = knopf.getBoundingClientRect();
+  const teile = [...doc.querySelectorAll("[data-number-display], [data-duration-display], [data-cancel]")];
+  const nichtLesbar = [];
+  for (const el of teile) {
+    const text = doc.createRange();
+    text.selectNodeContents(el);
+    for (const k of text.getClientRects()) {
+      if (k.width === 0) continue;
+      const imFuss = k.left >= fuss.left - 0.5 && k.right <= fuss.right + 0.5 && k.top >= fuss.top - 0.5 && k.bottom <= fuss.bottom + 0.5;
+      const mitte = (k.top + k.bottom) / 2;
+      const frei = [k.left + 1, (k.left + k.right) / 2, k.right - 1].every((x) => doc.elementFromPoint(x, mitte) === el);
+      if (!imFuss || !frei) nichtLesbar.push(el.textContent);
+    }
+  }
+  return {
+    knopf: knopf.textContent,
+    nummer: doc.querySelector("[data-number-display]").textContent,
+    dauer: doc.querySelector("[data-duration-display]").textContent,
+    pixelUeberDenFussHinaus: Math.max(0, Math.round(rand.right - fuss.right)),
+    nichtLesbar: [...new Set(nichtLesbar)],
+    fussHoehe: Math.round(fuss.height),
+  };
+}`;
+
+const FUSS_HOEHE_PX = 44;
+const NUMMERN = [
+  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
+  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
+];
+
+for (const { sprache, knopf } of [
+  { sprache: "en", knopf: "Cancel call" },
+  { sprache: "de", knopf: "Anruf abbrechen" },
+  { sprache: "fr", knopf: "Annuler l'appel" },
+]) {
+  for (const { wann, anruf, dauer, breiten } of [
+    { wann: "Beim Wählen", anruf: WAEHLT, dauer: "", breiten: [304, 320] },
+    { wann: "Im Gespräch", anruf: LANGE_IM_GESPRAECH, dauer: "12:34", breiten: [380, 400] },
+  ]) {
+    test(`Anrufkarte: ${wann} bleibt der Knopf „${knopf}“ bei ${breiten.join(" und ")} px im Fuß, und alles darin ist ganz zu lesen`, IM_BROWSER, async () => {
+      const faelle = breiten.flatMap((breite) => NUMMERN.map((n) => ({ breite, ...n })));
+      const gesehen = await zeigeKarten(chrome, faelle.map(({ breite, kennung }) => karte(breite, anruf, { kennung, sprache })), ABBRECHEN_KNOPF);
+      assert.deepEqual(
+        gesehen.map((g, i) => ({ breite: faelle[i].breite, ...g })),
+        faelle.map(({ breite, nummer }) => ({ breite, knopf, nummer, dauer, pixelUeberDenFussHinaus: 0, nichtLesbar: [], fussHoehe: FUSS_HOEHE_PX })),
+      );
+    });
+  }
 }
