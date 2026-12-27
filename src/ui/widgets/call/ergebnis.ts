@@ -32,9 +32,17 @@ export function nextStepTime(at: string, sprache: string | undefined): string {
   return datum.toLocaleString(sprache, DATUM_UND_UHRZEIT);
 }
 
+function satzZumGrund(daten: unknown, saetze: ErgebnisSaetze): string | undefined {
+  return eintrag(saetze, feld(daten, "failure_reason"));
+}
+
+export function nenntErgebnisOderGrund(daten: unknown, saetze: ErgebnisSaetze): boolean {
+  return Boolean(feld(daten, "result_summary")) || satzZumGrund(daten, saetze) !== undefined;
+}
+
 export function resultLine(daten: unknown, { uebersetze, saetze }: Texte): string {
   const roh = feld(daten, "result_summary");
   const zusammenfassung = typeof roh === "string" ? roh : "";
-  const satz = eintrag(saetze, feld(daten, "failure_reason")) ?? eintrag(saetze, feld(daten, "reached"));
+  const satz = satzZumGrund(daten, saetze) ?? eintrag(saetze, feld(daten, "reached"));
   return [zusammenfassung, satz && uebersetze(satz)].filter(Boolean).join(" ");
 }
