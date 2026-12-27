@@ -52,6 +52,7 @@ import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWarte
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -614,11 +615,6 @@ const MODELL_ZUSAMMENFASSUNG = JSON.stringify({ summary: "B8 ok", actionItems: [
 const HINWEIS_TEILSTRING = "Sie sprechen mit einer KI";
 const EINGANGSSPRACHE = "en";
 
-function systemTextDer(anfrage) {
-  const { system } = JSON.parse(anfrage);
-  return typeof system === "string" ? system : system.map((block) => block.text).join("");
-}
-
 test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassung ueber die Anbieter-Zeilen auf Englisch, ohne serverseitige Hinweis-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG, conversation: CONVERSATION_DONE_WITH_ANALYSIS }, async ({ env, modell }) => {
     await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
@@ -636,15 +632,14 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassun
       assert.ok(zusammenfassungsAnfrage, "die Zusammenfassung sieht die erste Anbieter-Zeile");
       for (const zeile of anbieterZeilen) assert.ok(zusammenfassungsAnfrage.includes(zeile.message), zeile.message);
       assert.ok(!zusammenfassungsAnfrage.includes(HINWEIS_TEILSTRING), "keine serverseitige Hinweis-Zeile");
-      const systemText = systemTextDer(zusammenfassungsAnfrage);
+      const { system } = JSON.parse(zusammenfassungsAnfrage);
+      const systemText = textDerAnweisung(system);
+      const englischeVorgabe = LOCALES[EINGANGSSPRACHE].summarySystem(OWNER_NAME);
       assert.ok(
-        systemText.startsWith(LOCALES[EINGANGSSPRACHE].summarySystem(OWNER_NAME)),
+        systemText.startsWith(englischeVorgabe),
         `die Zusammenfassung eines eingehenden Anrufs wird mit der englischen Vorgabe angefordert: ${systemText}`,
       );
-      assert.ok(
-        systemText.includes(`the BCP-47 code "${EINGANGSSPRACHE}"`),
-        `die Zusammenfassung eines eingehenden Anrufs wird in ${EINGANGSSPRACHE} angefordert: ${systemText}`,
-      );
+      assert.equal(sprachcodeNachVorgabe(system, englischeVorgabe), EINGANGSSPRACHE, "in dieser Sprache wird die Zusammenfassung eines eingehenden Anrufs angefordert");
       assert.equal(call.summary, "B8 ok");
       assert.ok(call.inboxEntryAt);
 
