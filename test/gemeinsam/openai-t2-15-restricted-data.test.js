@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/restricted-data.ts";
+import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/sperrdaten/restricted-data.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { toolErrorText } from "../../src/mcp/mcp-tools.js";
 import {

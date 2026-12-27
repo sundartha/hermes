@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { unpricedModels } from "../../src/boot-guard.ts";
+import { unpricedModels } from "../../src/konfiguration/boot-guard.ts";
 import { config } from "../../src/config.ts";
 import { PRICES } from "../_prices.js";
 
