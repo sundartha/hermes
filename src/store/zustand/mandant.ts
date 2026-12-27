@@ -226,28 +226,3 @@ export function tenantMayRequestNumber(state: MandantZustand, tenantId: string):
   if (tenant.suspendedAt) return false;
   return tenant.stripeAboZustand === KUNDENZUSTAND.AKTIV;
 }
-
-export function registerTenant(
-  state: MandantZustand,
-  id: string,
-  {
-    firstName,
-    lastName,
-    idpSubject,
-  }: {
-    firstName?: unknown;
-    lastName?: unknown;
-    idpSubject?: string | null;
-  } = {},
-): Mandant {
-  const existing = findTenant(state, id);
-  if (existing) {
-    if (idpSubject && !existing.idpSubject) existing.idpSubject = idpSubject;
-    return existing;
-  }
-  const tenant: Mandant = { id, status: TENANT_STATUS.ACTIVE };
-  applyOwnerIdentity(tenant, firstName, lastName);
-  if (idpSubject) tenant.idpSubject = idpSubject;
-  state.tenants.push(tenant);
-  return tenant;
-}
