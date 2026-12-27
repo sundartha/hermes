@@ -25,7 +25,7 @@ Für mindestens einen beendeten Anruf steht keine Zeile in `anruf_kosten` oder k
 - `elevenlabs`, Grund `loeschen_gescheitert`: Status von ElevenLabs prüfen; jeder Lauf wiederholt das Löschen bis 72 Stunden nach Anrufende. Danach das Gespräch, falls es dort noch liegt, im ElevenLabs-Dashboard von Hand löschen.
 - `speicher`: Datenbank und Verbindung prüfen.
 - `suche`: nichts nachzuholen; bei Häufung den Status von Exa prüfen.
-- `ki`, Grund `preis`: Modellpreis in `src/konfiguration/preise.ts` ergänzen.
+- `ki`, Grund `preis`: Modellpreis in `LLM_PRICES` eintragen (Form in `.env.example`) oder in `src/konfiguration/preise.ts` ergänzen.
 - `ki`, Grund `nutzung`: Der Anbieter meldete keine Nutzung; der Anruf bleibt ohne Gesamtkosten, nichts zu beheben.
 - `ki`, Prozess vor dem Nachholen beendet: die Zeile aus der Log-Zeile `[ki-kosten]` von Hand nachtragen.
 

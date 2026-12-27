@@ -126,16 +126,19 @@ export function unpricedPlanSlugs(slugs: string[], priceIdOf: (slug: string) => 
 export const MODEL_PRICE_MAX_AGE_DAYS = 90;
 
 export function stalePriceFindings(
-  modelPricesUsd: Record<string, { asOf: string; source: string }>,
+  modelPricesUsd: Record<string, { asOf: string | null; source: string }>,
   todayIso: string,
 ): Befund[] {
-  return Object.entries(modelPricesUsd)
-    .filter(([, price]) => (Date.parse(todayIso) - Date.parse(price.asOf)) / MS_PER_DAY > MODEL_PRICE_MAX_AGE_DAYS)
-    .map(([modelId, price]) => ({
+  const listenpreise = Object.entries(modelPricesUsd).flatMap(([modelId, { asOf, source }]) =>
+    asOf === null ? [] : [{ modelId, asOf, source }],
+  );
+  return listenpreise
+    .filter(({ asOf }) => (Date.parse(todayIso) - Date.parse(asOf)) / MS_PER_DAY > MODEL_PRICE_MAX_AGE_DAYS)
+    .map(({ modelId, asOf, source }) => ({
       fatal: false,
       message:
-        `Preisstaffel '${modelId}' wurde am ${price.asOf} abgerufen (aelter als ` +
-        `${String(MODEL_PRICE_MAX_AGE_DAYS)} Tage) - Raten gegen ${price.source} pruefen.`,
+        `Preisstaffel '${modelId}' wurde am ${asOf} abgerufen (aelter als ` +
+        `${String(MODEL_PRICE_MAX_AGE_DAYS)} Tage) - Raten gegen ${source} pruefen.`,
     }));
 }
 
