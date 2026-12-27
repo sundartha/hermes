@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { IN_PAGE, PHONE, SMALLEST_TOUCH_HEIGHT } from "./neuer-kundenbereich-im-browser.js";
+import { IN_PAGE, PHONE } from "./neuer-kundenbereich-im-browser.js";
 
 const CLOSE = "Schließen";
 const NEAR_TOP = 5;
@@ -9,14 +9,14 @@ const PULL_STEPS = 6;
 const MOST_TAB_STOPS = 40;
 const WHEEL_DOWN = 300;
 const HALFWAY = 0.5;
-export const ROUNDING = 1;
+const ROUNDING = 1;
 
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
 const pointAt = (left, top) => ({ "x": left, "y": top });
 
 export const SHEET = inPage("openSheet()");
 export const NO_SHEET = `!document.querySelector("dialog[open]")`;
-export const CLOSE_BUTTON = inPage(`boxOf(shownButton(${JSON.stringify(CLOSE)}, { scope: document.querySelector("dialog[open]") }))`);
+const CLOSE_BUTTON = inPage(`boxOf(shownButton(${JSON.stringify(CLOSE)}, { scope: document.querySelector("dialog[open]") }))`);
 
 export async function tapInto(tab, { left, right, top, bottom }) {
   await tab.clickAt(HALFWAY * (left + right), HALFWAY * (top + bottom));
@@ -76,17 +76,4 @@ export async function assertPageScrolls(tab) {
 export async function assertAtBottom(tab, message) {
   const { bottom } = await tab.evaluate(SHEET);
   assert.ok(Math.abs(bottom - PHONE.height) <= ROUNDING, `${message} (Unterkante bei ${bottom} px)`);
-}
-
-export function assertTouchable(controls, size) {
-  const tooSmall = controls.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
-  assert.deepEqual(tooSmall, [], `${size.width} px: Das ist niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
-}
-
-export async function assertSheetUsable(tab, size) {
-  const sheet = await tab.evaluate(SHEET);
-  assertTouchable(sheet.buttons, size);
-  assert.ok(sheet.top > 0 && sheet.bottom <= size.height + ROUNDING, `Das Blatt ragt aus dem Bildschirm (${sheet.top} bis ${sheet.bottom} px)`);
-  const close = await tab.evaluate(CLOSE_BUTTON);
-  assert.ok(close.top >= 0 && close.bottom <= size.height, "Das Kreuz zum Schließen ist bei langem Inhalt nicht zu sehen");
 }
