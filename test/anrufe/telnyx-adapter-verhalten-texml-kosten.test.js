@@ -77,6 +77,25 @@ test("endCall und redirectCall: HTTP-Fehler wirft mit Operation und Status", asy
   await assert.rejects(() => voice.redirectCall("CA_1", "https://a.test"), { message: /^Telnyx redirectCall fehlgeschlagen: HTTP 404/ });
 });
 
+test("Auflegen per TeXML: nimmt Telnyx an, gilt der Anruf als angenommen, kennt Telnyx ihn nicht (404), als unbekannt", async () => {
+  stubFetch();
+  assert.equal(await voice.endCall("CA_1"), "angenommen");
+  stubFetch({ ok: false, status: 404, json: { errors: [{ code: "20404", title: "Unbekannt" }] } });
+  assert.equal(await voice.endCall("CA_1"), "unbekannt");
+});
+
+test("Auflegen per TeXML: ein HTTP-Fehler wird gemeldet, ohne dass der Schluessel in der Meldung steht", async () => {
+  stubFetch({ ok: false, status: 500 });
+  await assert.rejects(
+    () => voice.endCall("CA_1"),
+    (err) => {
+      assert.match(err.message, /HTTP 500/);
+      assert.ok(!err.message.includes(API_KEY));
+      return true;
+    },
+  );
+});
+
 const INVOICE_URL = `${API_BASE}/v2/invoices?sort=-period_start&page%5Bsize%5D=12`;
 
 test("Rechnungssumme: fragt die letzten zwoelf Rechnungen ab und unterscheidet die Gruende", async () => {
