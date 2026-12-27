@@ -232,6 +232,17 @@ const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
 const NUR_NULLEN = /^0+$/;
 const LOG_FEHLT = /HTTP 404$/;
 const COMMITS_PRO_SEITE = 100;
+const AUFTRAG_AUSFALL = "Auftrag: Finde im Lauf, warum hier kein Ergebnis vorliegt, beseitige die Ursache und schließe das Issue.";
+const AUFTRAG_VERHALTEN = `Diese Fehler hat das Werkzeug absichtlich eingebaut, und kein gelaufener Test wurde rot. Das ist ein Hinweis auf eine mögliche Lücke. Gesucht ist das Verhalten, das ungeschützt ist, nicht ein Test je Zeile.
+
+Beantworte für jede Stelle der Reihe nach:
+
+1. Trage den Fehler von Hand ein und lass den Test laufen, der dieses Verhalten prüfen soll. Wird er rot, ist die Stelle abgedeckt.
+2. Bemerkt ein Kunde, ein Angerufener, der Betreiber oder ein anderes System den Unterschied, in einem Zustand, den es im Betrieb gibt? Wenn nein: Entferne überflüssigen Code, oder begründe am Code in einem Satz, warum der Fehler harmlos ist.
+3. Ist klar, welches Verhalten richtig ist? Wenn nein: Frag nach, statt den heutigen Stand festzuschreiben.
+4. Sonst schütze das gewollte Verhalten mit einem Test nach den Testregeln in CLAUDE.md. Schärfe lieber einen vorhandenen. Mit dem Fehler ist er rot, ohne ihn grün.
+
+Halte das Ergebnis je Stelle fest und schließe das Issue.`;
 
 async function pushCommits(github, { PUSH_VORHER: vorher, PUSH_NACHHER: nachher }) {
   if (NUR_NULLEN.test(vorher)) return [nachher];
@@ -292,20 +303,31 @@ function alsCode(text) {
   return `${einfassung} ${text} ${einfassung}`;
 }
 
-function fehlerZeile({ stelle, original, ersatz, ergebnis }) {
-  return `- ${alsCode(stelle)}: ${alsCode(original)} → ${alsCode(ersatz)} (${ergebnis})`;
+function aenderungText({ original, ersatz, ergebnis }) {
+  return `${alsCode(original)} → ${alsCode(ersatz)} (${ergebnis})`;
+}
+
+function jeStelle(fehler) {
+  return [...Map.groupBy(fehler, ({ stelle }) => stelle)].toSorted(([erste], [zweite]) => erste.localeCompare(zweite, "de", { numeric: true }));
+}
+
+function ersterSatz(pr, stellen) {
+  if (stellen.length === 0) return `Kurz: Die Mutationsprüfung von #${pr.number} ist ganz oder teilweise ausgefallen.`;
+  const anzahl = stellen.filter(([, aenderungen]) => aenderungen.some(({ unbemerkt }) => unbemerkt)).length;
+  return `Kurz: In den geänderten Zeilen von #${pr.number} blieben an ${anzahl} ${anzahl === 1 ? "Stelle" : "Stellen"} absichtlich eingebaute Fehler unbemerkt, kein gelaufener Test wurde rot.`;
 }
 
 function nachMergeText(pr, lauf, { fehler, ausfaelle }) {
+  const stellen = jeStelle(fehler);
   return [
-    `Kurz: Nach dem Merge von #${pr.number} ist offen, ob die Tests jede geänderte Zeile wirklich prüfen.`,
+    ersterSatz(pr, stellen),
     "",
     `PR: ${pr.html_url}`,
     `Mutationslauf auf dem letzten Stand: ${lauf.html_url}`,
     "",
-    ...(fehler.length > 0 ? [...fehler.map(fehlerZeile), ""] : []),
+    ...(stellen.length > 0 ? [...stellen.map(([stelle, aenderungen]) => `- ${alsCode(stelle)}: ${aenderungen.map(aenderungText).join("; ")}`), ""] : []),
     ...(ausfaelle.length > 0 ? [...ausfaelle, ""] : []),
-    "Auftrag: Für jeden überlebenden Mutanten einen Test schreiben, der ihn tötet, oder feststellen, dass er harmlos ist. Danach dieses Issue schließen.",
+    stellen.length > 0 ? AUFTRAG_VERHALTEN : AUFTRAG_AUSFALL,
   ].join("\n");
 }
 
