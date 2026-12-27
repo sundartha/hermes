@@ -7,7 +7,7 @@ import { echteDatenbank, hauptversionLautSquawk, POSTGRES_VARIABLE } from "./ech
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 
-const SPEICHERSTART = 'await (await import("./src/store.js")).oeffneSpeicher(); process.exit(0);';
+const SPEICHERSTART = 'await (await import("./src/store/eingang.js")).oeffneSpeicher(); process.exit(0);';
 const MIGRATIONSKOPF = "SET LOCAL lock_timeout = '2s';\nSET LOCAL statement_timeout = '30s';\n";
 const SPERRE_ABGELAUFEN = "55P03";
 const ABFRAGE_ABGEBROCHEN = "57014";

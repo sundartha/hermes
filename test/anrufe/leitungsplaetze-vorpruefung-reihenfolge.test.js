@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import express from "express";
-import { makeLeitungsplaetze } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";

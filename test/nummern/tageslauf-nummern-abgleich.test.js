@@ -14,7 +14,7 @@ import {
   tenantHasLiveNumber,
   kaufAufgegebenFuer,
   kauflandFuer,
-} from "../../src/store.js";
+} from "../../src/store/eingang.js";
 import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";

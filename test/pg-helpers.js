@@ -100,7 +100,7 @@ async function einfuegenFuer(db, tabelle, werte) {
 export async function legeMandantAn(speicherOderDb, tenantId, { settings = {}, ...felder } = {}) {
   const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   const kundeEinfuegen = await einfuegenFuer(db, "tenant", { status: "active", ...felder });
-  const { defaultSettings } = await import("../src/store.js");
+  const { defaultSettings } = await import("../src/store/eingang.js");
   const einstellungenEinfuegen = await einfuegenFuer(db, "settings", { ...defaultSettings(), ...settings });
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
   await kundeEinfuegen(tenantId);
@@ -232,7 +232,7 @@ export async function oeffneFassadeAufPglite() {
   const { poolAufPglite } = await import("./abrechnung/server-mit-testdatenbank.js");
   poolAufPglite(db);
   const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
-  const speicher = await oeffneSpeicherAn(await import("../src/store.js"));
+  const speicher = await oeffneSpeicherAn(await import("../src/store/eingang.js"));
   return { speicher, db };
 }
 
@@ -421,6 +421,6 @@ export async function oeffneSpeicherAufGesetzterUmgebung() {
   const { config } = await import("../src/config.ts");
   if (!config.store.databaseUrl) throw new Error("Speicher ist nicht pg: keine Datenbankadresse gesetzt");
   const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
-  const speicher = await import("../src/store.js");
+  const speicher = await import("../src/store/eingang.js");
   return oeffneSpeicherAn(speicher);
 }

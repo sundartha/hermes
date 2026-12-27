@@ -26,7 +26,7 @@ const laufendesHermes = await starteHermesMitPglite({
   ohneStartanruf: true,
 });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn } = await import("../pg-helpers.js");
 Object.assign(config.billing, {
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,

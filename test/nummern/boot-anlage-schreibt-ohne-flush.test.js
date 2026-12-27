@@ -4,7 +4,7 @@ import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js
 
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 
 let zaehler = 0;
 

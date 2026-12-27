@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const FREMD = "t_h7c2b4b3_fremd";

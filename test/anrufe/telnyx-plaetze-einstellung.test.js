@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { makeLeitungsplaetze } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { makeConfigOverrides } from "../helpers.js";
 
 const FREI = "frei";

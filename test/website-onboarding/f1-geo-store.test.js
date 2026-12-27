@@ -26,7 +26,7 @@ before(async () => {
   [{ makePgStore }, { makePgTestStore, legeNummernAn }, { defaultSettings }] = await Promise.all([
     import("../../src/store/pg.js"),
     import("../pg-helpers.js"),
-    import("../../src/store.js"),
+    import("../../src/store/eingang.js"),
   ]);
 });
 

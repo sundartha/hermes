@@ -13,7 +13,7 @@ const { withFetch } = await import("../helpers.js");
 const { CONVERSATION_IN_PROGRESS, ERROR_ENVELOPES } = await import("../fixtures/elevenlabs-conversations.js");
 const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
 

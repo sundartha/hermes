@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
-import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
+import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store/eingang.js";
 import { mitVerbindung } from ".././gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const HELFER = new URL("../pg-helpers.js", import.meta.url).href;
-const QUELLE = new URL("../../src/store.js", import.meta.url).href;
+const QUELLE = new URL("../../src/store/eingang.js", import.meta.url).href;
 const ZEITGRENZE_MS = 120_000;
 const KIND = `import { pgliteAlsRolleOhneSuperuser, makePgStoreMitSperre } from ${JSON.stringify(HELFER)};
 import { speicherBereiche } from ${JSON.stringify(QUELLE)};

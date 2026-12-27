@@ -1,4 +1,4 @@
-import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
+import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";

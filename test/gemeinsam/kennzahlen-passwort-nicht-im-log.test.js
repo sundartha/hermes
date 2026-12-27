@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { maskiereLogText } from "../../src/sperrdaten/eingang.ts";
-import { kennzahlenTakt } from "../../src/store.js";
+import { kennzahlenTakt } from "../../src/store/eingang.js";
 import { KENNZAHLEN_PASSWORT, KENNZAHLEN_PASSWORT_NICHT_DEKODIERBAR } from "./erfundene-geheimnisse.js";
 
 const adresseMit = (zugang) => `postgres://${zugang}@127.0.0.1:1/hermes`;

@@ -121,7 +121,7 @@ umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 const bestellungen = aussenweltAbfangen();
 const protokoll = protokollMitschreiben();
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantMitAktiverNummer(store, db);

@@ -77,7 +77,7 @@ await saeeBestand(
 );
 for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id);
 await import("../../src/config.ts");
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ LlmUnavailableError } = await import("../../src/elevenlabs/llm/registry.ts"));
 

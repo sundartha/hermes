@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { elevenlabsConvai, elevenlabsNummernKonto } from "../../src/elevenlabs/registry.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { fristSignal, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abweichendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
