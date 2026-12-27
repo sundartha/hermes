@@ -8,11 +8,11 @@ interface Arbeitsgang {
 
 const kontext = new AsyncLocalStorage<Arbeitsgang>();
 const laufJeName = new Map<string, () => void>();
-const laufendeTaktlaeufe = new Set<Promise<unknown>>();
 const offeneArbeit = new Set<Promise<void>>();
 let takteAngehalten = false;
 
 const neuerArbeitsgang = (): Arbeitsgang => ({ folgearbeit: new Set(), ersterFehler: null });
+const taktlaeufe = neuerArbeitsgang();
 
 async function folgearbeitAbwarten({ folgearbeit }: Arbeitsgang): Promise<void> {
   while (folgearbeit.size > 0) await Promise.all(folgearbeit);
@@ -57,9 +57,7 @@ function laufeBisZumEnde(rueckruf: () => void): Promise<Arbeitsgang> {
 export function stelleLauftakt(name: string, rueckruf: () => void, ms: number): NodeJS.Timeout {
   laufJeName.set(name, rueckruf);
   return stelleTakt(() => {
-    if (takteAngehalten) return;
-    const ende = laufeBisZumEnde(rueckruf).finally(() => laufendeTaktlaeufe.delete(ende));
-    laufendeTaktlaeufe.add(ende);
+    if (!takteAngehalten) kontext.run(taktlaeufe, rueckruf);
   }, ms);
 }
 
@@ -72,7 +70,7 @@ export async function starteGeplantenLauf(name: string): Promise<void> {
 
 export async function halteLauftakteAn(): Promise<void> {
   takteAngehalten = true;
-  await Promise.all(laufendeTaktlaeufe);
+  await folgearbeitAbwarten(taktlaeufe);
 }
 
 export async function offeneArbeitAbwarten(): Promise<void> {

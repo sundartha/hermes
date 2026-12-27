@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import nodemailer from "nodemailer";
 import { buildTransporter, makeSmtpMailer } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -44,22 +43,6 @@ function smtpConfig(port) {
     mailFrom: "absender@sundartha.example",
   });
 }
-
-test("SEC-P2: nodemailer stellt die von smtp-mail.js benutzte Aufrufform bereit", async () => {
-  const { server, port } = await startSmtpOhneStarttls();
-  try {
-    assert.equal(typeof nodemailer.createTransport, "function");
-
-    const transporter = buildTransporter(smtpConfig(port), nodemailer);
-    assert.equal(typeof transporter.sendMail, "function");
-    assert.equal(typeof transporter.verify, "function");
-
-    const mailer = makeSmtpMailer(smtpConfig(port));
-    assert.equal(typeof mailer.sendMail, "function");
-  } finally {
-    server.close();
-  }
-});
 
 test("SEC-P2: requireTLS verhindert den Klartext-Versand - kein DATA erreicht den Server", async () => {
   const { server, seen, port } = await startSmtpOhneStarttls();

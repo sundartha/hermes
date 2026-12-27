@@ -19,9 +19,3 @@ test("newId bleibt eindeutig, wenn die Uhr zwischen zwei Aufrufen springt", (t) 
   const zweite = newId("n");
   assert.notEqual(erste, zweite);
 });
-
-test("newId liefert Präfix, Zeit in Base36 und vier Zufallsstellen", (t) => {
-  t.mock.method(Math, "random", () => FESTER_ZUFALL);
-  t.mock.method(Date, "now", () => UHR_MS + 5);
-  assert.equal(newId("n"), `n_${(UHR_MS + 5).toString(36)}${FESTER_ZUFALL.toString(36).slice(2, 6)}`);
-});

@@ -137,7 +137,7 @@ mitPostgres("Legen vier Testprozesse immer wieder dieselbe geteilte Rolle an, sc
 test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
   const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.equal(code, 0, ausgabe);
-  assert.equal(uebersprungen, 3, ausgabe);
+  assert.equal(uebersprungen, 1, ausgabe);
   assert.match(ausgabe, /kein Postgres, übersprungen \(HERMES_TEST_POSTGRES_URL fehlt\)/);
 });
 

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
+import { antworteMit, offeneAnfragenBis, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, zweiRunden } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
@@ -40,8 +40,6 @@ const INIT_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 
 const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, messages: [{ role: "user", content: "Hallo" }] });
-
-const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
 
 function frageClaude(ersatz, optionen = {}) {
   return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT, ...optionen });
@@ -114,15 +112,6 @@ for (const [fall, wert] of [["fehlt", undefined], ["leer ist", ""], ["0 ist", "0
     const cpu = await gemesseneCpu(ersatz);
     assert.ok(Number.isFinite(cpu) && cpu > 0 && cpu <= VOLL_AUSGELASTET_PROZENT, `cpu bleibt ein Anteil zwischen 0 und ${VOLL_AUSGELASTET_PROZENT} Prozent, bekam ${cpu}`);
   });
-}
-
-async function offeneAnfragenBis(ersatz, erwartet) {
-  let zuletzt = await ersatz.status();
-  while (zuletzt.offeneAnfragen !== erwartet) {
-    await zweiRunden();
-    zuletzt = await ersatz.status();
-  }
-  return zuletzt.offeneAnfragen;
 }
 
 for (const [anbieter, frage] of [["das Sprachmodell", frageClaude], ["die Sprachausgabe", sprich]]) {

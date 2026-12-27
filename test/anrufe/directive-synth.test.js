@@ -137,7 +137,7 @@ test("Telnyx + Flag AN -> Voice-ID der Vorabsynthese ist fuer DE/FR/EN die eine 
   );
 });
 
-test("VOICE-12 - TTS-Stimme ist fuer alle Sprachen dieselbe eine ID (Messpunkt: Play-TTS-Vorabsynthese)", async () => {
+test("Vorab erzeugte Ansagen sprechen auf Deutsch, Französisch und Englisch mit derselben Stimme", async () => {
   const profiles = [
     VOICE_PROFILE.DE_FEMALE_NEURAL,
     VOICE_PROFILE.FR_FEMALE_NEURAL,

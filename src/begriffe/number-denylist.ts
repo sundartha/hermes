@@ -59,7 +59,7 @@ const HIGH_COST_COUNTRY_PREFIXES = [
   "+690",
 ];
 
-export const DENIED_PREFIXES = [...PREMIUM_PREFIXES, ...HIGH_COST_COUNTRY_PREFIXES];
+const DENIED_PREFIXES = [...PREMIUM_PREFIXES, ...HIGH_COST_COUNTRY_PREFIXES];
 
 export function deniedPrefix(to: string): string | null {
   if (EMERGENCY_SHORT_CODES.includes(to)) return to;

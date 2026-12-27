@@ -6,8 +6,8 @@ import { parse } from "yaml";
 
 import { RENDER_AUSGENOMMENE_PFADE } from "../../tools/deploy-weg/einstellungen.mjs";
 
-const dienste = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8")).services;
-const dienst = (name) => dienste.find((eintrag) => eintrag.name === name);
+const diensteAus = (datei) => parse(readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8")).services;
+const dienst = (name, datei = "render.yaml") => diensteAus(datei).find((eintrag) => eintrag.name === name);
 
 test("Die Ausnahmeliste nennt genau die Pfade, die Start und Bau nicht lesen", () => {
   assert.deepEqual([...RENDER_AUSGENOMMENE_PFADE].sort(), [
@@ -25,9 +25,10 @@ test("Hermes ignoriert in render.yaml genau die Ausnahmeliste", () => {
   assert.deepEqual([...dienst("Hermes").buildFilter.ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());
 });
 
-test("hermes-web behält den Pfadfilter auf apps/web und nimmt dort die Tests aus", () => {
-  const filter = dienst("hermes-web").buildFilter;
-  assert.deepEqual(filter.paths, ["apps/web/**"]);
-  assert.deepEqual(filter.ignoredPaths, ["apps/web/test/**"]);
-  for (const pfad of filter.ignoredPaths) assert.ok(RENDER_AUSGENOMMENE_PFADE.includes(pfad), pfad);
-});
+for (const [datei, name] of [["render.yaml", "hermes-web"], ["render-staging.yaml", "hermes-web-staging"]]) {
+  test(`${name} baut, wenn sich die Website oder die Widgets aus src/ui ändern, aber nicht bei Tests der Website`, () => {
+    const filter = dienst(name, datei).buildFilter;
+    assert.deepEqual([...(filter?.paths ?? [])].sort(), ["apps/web/**", "src/ui/**"], `${datei}: Pfade, die einen Bau auslösen`);
+    assert.deepEqual(filter?.ignoredPaths, ["apps/web/test/**"], `${datei}: Pfade, die keinen Bau auslösen`);
+  });
+}
