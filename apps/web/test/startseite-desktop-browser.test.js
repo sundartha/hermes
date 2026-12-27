@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
-import { assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import { assertAmountsFit, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -31,7 +31,7 @@ const PLANS = {
     {
       button: "Choose Pro",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€9.99", "a month", "that’s 33 cents a day", "+ €2 one-time setup fee", "4× the talk time"],
+      says: ["Pro", "€19.99", "a month", "that’s 67 cents a day", "+ €2 one-time setup fee", "4× the talk time"],
     },
   ],
   de: [
@@ -39,10 +39,12 @@ const PLANS = {
     {
       button: "Pro wählen",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "9,99 €", "im Monat", "das sind 33 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "4× so viel Gesprächszeit"],
+      says: ["Pro", "19,99 €", "im Monat", "das sind 67 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "4× so viel Gesprächszeit"],
     },
   ],
 };
+const PLAN_CARDS = '[data-fassung="desktop"] article';
+const AMOUNTS = { en: ["€4.99", "€19.99"], de: ["4,99 €", "19,99 €"] };
 const PAGE_HEAD = {
   en: { title: "Hermes: Your AI assistant is calling", price: "€4.99" },
   de: { title: "Hermes: Dein KI-Assistent ruft an", price: "4,99 €" },
@@ -153,6 +155,19 @@ function edgeClickTests(inTab) {
           }
         }
         assert.deepEqual(opened, expected, "Klicks am Rand der Tarifknöpfe gehen verloren");
+      }));
+  }
+}
+
+function amountTests(inTab) {
+  for (const size of [...SIZES, PHONE_SIDEWAYS]) {
+    test(`${size.width}×${size.height}: der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte, auf Englisch und Deutsch`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          await lookIn(tab, lang);
+          await assertAmountsFit(tab, { cards: PLAN_CARDS, amounts: AMOUNTS[lang], where: `${size.width}×${size.height}, ${lang}` });
+        }
       }));
   }
 }
@@ -282,6 +297,7 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       assert.deepEqual(seen.texts.map((entry) => entry.text), [], "Bei 390 px sind noch Texte der Desktop-Fassung zu sehen");
     }));
 
+  amountTests(inTab);
   edgeClickTests(inTab);
   frameTests(inTab);
 });

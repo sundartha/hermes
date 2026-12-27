@@ -182,7 +182,7 @@ test("POST /api/calls: Der naechste Schreibvorgang der startenden Instanz loesch
     });
     const zuerst = await Promise.race([gehalten.begonnen.then(() => "wahl"), antwortOffen.then((antwort) => `antwort ${antwort.status} vor der Wahl`)]);
     assert.equal(zuerst, "wahl");
-    const [{ id: callId }] = await instanzA.anrufeDesMandanten(TENANT);
+    const [{ id: callId }] = (await instanzA.exportTenantDataGelesen(TENANT)).calls;
     const gelesenB = await instanzB.leseCall(callId);
     assert.ok(gelesenB);
     await db.query("SELECT set_config('app.current_tenant', $1, false)", [gelesenB.tenantId]);

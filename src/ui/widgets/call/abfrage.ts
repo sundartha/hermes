@@ -39,6 +39,7 @@ export class Abfrage {
   private taktMs = 0;
   private notfrist: ReturnType<typeof stelleWecker> | null = null;
   private beantwortet = false;
+  private standGefragt = false;
   private ergebnisGeholt = false;
 
   constructor(fenster: KartenFenster, anzeige: Anzeige, ziel: Ziel) {
@@ -49,18 +50,13 @@ export class Abfrage {
 
   starte(): void {
     this.tick();
-    this.taktMs = pollPeriodFor(this.ziel.status());
-    this.takt = stelleTakt(this.tick, this.taktMs);
+    this.starteTakt();
     this.notfrist = stelleWecker(this.ohneAntwort, FALLBACK_TIMEOUT_MS);
   }
 
   passeTaktAn(): void {
     if (this.takt === null) return;
-    const abstand = pollPeriodFor(this.ziel.status());
-    if (abstand === this.taktMs) return;
-    loescheTakt(this.takt);
-    this.takt = stelleTakt(this.tick, abstand);
-    this.taktMs = abstand;
+    if (pollPeriodFor(this.ziel.status()) !== this.taktMs) this.starteTakt();
   }
 
   stoppe(): void {
@@ -100,7 +96,10 @@ export class Abfrage {
       this.umlaufMs = 0;
       this.beantwortet = true;
       if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
-      else this.meldeStatus(geschoben);
+      else {
+        this.meldeStatus(geschoben);
+        this.frageEchtenStand();
+      }
       return;
     }
     this.werkzeuge.empfange(nachricht);
@@ -148,8 +147,25 @@ export class Abfrage {
   }
 
   private readonly tick = (): void => {
-    this.frage(TOOL_GET_STATUS);
+    this.frageStand();
   };
+
+  private frageStand(): boolean {
+    const gesendet = this.frage(TOOL_GET_STATUS);
+    this.standGefragt ||= gesendet;
+    return gesendet;
+  }
+
+  private frageEchtenStand(): void {
+    if (this.standGefragt || isTerminalStatus(this.ziel.status())) return;
+    if (this.frageStand()) this.starteTakt();
+  }
+
+  private starteTakt(): void {
+    this.beendeTakt();
+    this.taktMs = pollPeriodFor(this.ziel.status());
+    this.takt = stelleTakt(this.tick, this.taktMs);
+  }
 
   private beendeTakt(): void {
     if (this.takt === null) return;

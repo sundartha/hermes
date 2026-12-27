@@ -6,7 +6,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
-import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const ZIEL = "+4915112348322";
 const WENIGE = 10;
@@ -216,6 +216,8 @@ async function eineStundeVergeht(db) {
     SET ROLE ${rows[0].rolle};`);
 }
 
+const vormerkungenLeeren = (welt) => alsBetreiber(welt.db, "DELETE FROM mandant_arbeit");
+
 const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
   imKunden(welt.db, tenantId, [
     `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ($1, $2, $3, $4, now() + $5::interval)`,
@@ -301,6 +303,16 @@ test("Startprüfung: hat ein Kunde eine Nummer, auch eine freigegebene, ist die 
     const antworten = await gleichVieleAbfragen(welten, nummernPruefen, `Nummer mit Status ${status}`);
     assert.deepEqual(antworten, [true, true], `Nummer mit Status ${status}`);
   }
+});
+
+test("Startprüfung: hat einer von drei Kunden eine Nummer, ist die Antwort true, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async (t) => {
+  for (const status of ["active", "released"])
+    await t.test(`Nummer mit Status ${status}`, async () => {
+      const welt = await datenbankWieNachStartAufBestand(3);
+      await nummerAnlegen(welt, { tenantId: kunde(1), e164: "+4930555800777", status });
+      await vormerkungenLeeren(welt);
+      assert.equal((await nummernPruefen(welt)).ergebnis, true, `Kunde 1 hat eine Nummer mit Status ${status}`);
+    });
 });
 
 const MINUTE_MS = 60_000;
@@ -651,6 +663,12 @@ async function gesprochenerAnruf(welt, { tenantId, endeIso, ereignis = true }) {
   return call;
 }
 
+async function welteMitOffenenSprachminuten(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  await bestandVomErstenKundenAufAlleKopieren(welt, (tenantId) => gesprochenerAnruf(welt, { tenantId, endeIso: iso(T - STUNDE_MS) }));
+  return welt;
+}
+
 async function welteMitAbgerechnetenAnrufen(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
   await bestandVomErstenKundenAufAlleKopieren(welt, async (tenantId) => {
@@ -667,12 +685,31 @@ test("Sprachminuten: bei 10 und bei 200 Kunden mit je einem abgerechneten Anruf 
   assert.deepEqual(offene, [[], []]);
 });
 
-test("Sprachminuten: der Lauf liefert offene Anrufe wie heute, nach markBilled nicht mehr, und lässt die Kunden los", async () => {
-  const welt = await datenbankWieNachStartAufBestand(WENIGE);
-  await offeneSprachminutenLesen(welt, T);
-  const leer = await offeneSprachminutenLesen(welt, T);
-  assert.deepEqual(leer.ergebnis, []);
+test("Sprachminuten: haben 10 oder 200 Kunden je einen offenen Anruf, findet der Nachbuchlauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitOffenenSprachminuten);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => offeneSprachminutenLesen(welt, T), "je Kunde ein offener Anruf");
+  const anrufe = (offene) => offene.map(({ call }) => call);
+  assert.deepEqual(kundenVon(anrufe(wenige)), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
+  assert.deepEqual(kundenVon(anrufe(viele)), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
+});
 
+test("Sprachminuten: der Nachbuchlauf findet genau die offenen Anrufe von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+  const welt = await datenbankWieNachStartAufBestand(3);
+  const endeIso = iso(T - STUNDE_MS);
+  const ersterAnruf = await gesprochenerAnruf(welt, { tenantId: kunde(0), endeIso });
+  const abgerechnet = await gesprochenerAnruf(welt, { tenantId: kunde(1), endeIso });
+  await welt.store.markBilled(abgerechnet.id);
+  const dritterAnruf = await gesprochenerAnruf(welt, { tenantId: kunde(2), endeIso, ereignis: false });
+  await vormerkungenLeeren(welt);
+
+  assert.deepEqual(sprachOffen((await offeneSprachminutenLesen(welt, T)).ergebnis), [
+    [kunde(0), ersterAnruf.id, true],
+    [kunde(2), dritterAnruf.id, false],
+  ]);
+});
+
+test("Sprachminuten: der Lauf liefert offene Anrufe, bis sie abgerechnet sind, und keinen von vor mehr als 72 Stunden", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
   const A = kunde(2);
   const B = kunde(5);
   const anrufA = await gesprochenerAnruf(welt, {
@@ -707,13 +744,6 @@ test("Sprachminuten: der Lauf liefert offene Anrufe wie heute, nach markBilled n
     (await offeneSprachminutenLesen(welt, T)).ergebnis,
     [],
     "nach markBilled ist nichts mehr offen",
-  );
-  const danach = await offeneSprachminutenLesen(welt, T);
-  assert.deepEqual(danach.ergebnis, []);
-  assert.equal(
-    danach.abfragen,
-    leer.abfragen,
-    "A, B und der Kunde mit dem Anruf außerhalb des Fensters werden nicht mehr besucht",
   );
 });
 
@@ -773,38 +803,25 @@ test("Ausfall-Wächter: ohne Anruf braucht das Lesen des Fensters bei 10 und bei
   assert.deepEqual(gelesen, [[], []]);
 });
 
-test("Ausfall-Wächter: er liest die Anrufe im Fenster von allen Kunden, und nach der Aufbewahrung wird ein Kunde ohne Anruf nicht mehr besucht", async () => {
+test("Ausfall-Wächter: haben 10 oder 200 Kunden je einen Anruf im Fenster, liest er alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitBeendetenAnrufen);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => fensterLesen(welt, T - 30 * MINUTE_MS), "je Kunde ein Anruf im Fenster");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
+});
+
+test("Ausfall-Wächter: er liest genau die Anrufe im Fenster von allen Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
   const welt = await datenbankWieNachStartAufBestand(MIT_ANRUFEN);
-  const jetzt = jetztMs();
   const imFenster = [
-    [kunde(3), iso(jetzt - 3 * MINUTE_MS)],
-    [kunde(3), iso(jetzt - 2 * MINUTE_MS)],
-    [kunde(5), iso(jetzt - MINUTE_MS)],
+    [kunde(3), iso(T - 3 * MINUTE_MS)],
+    [kunde(3), iso(T - 2 * MINUTE_MS)],
+    [kunde(5), iso(T - MINUTE_MS)],
   ];
   for (const [tenantId, ende] of imFenster) await beendeterAnruf(welt, tenantId, ende);
-  await fensterLesen(welt, jetzt);
-  const vorher = await fensterLesen(welt, jetzt);
-  assert.deepEqual(kundeUndEnde(vorher.ergebnis), imFenster);
+  await beendeterAnruf(welt, kunde(9), "2020-01-01T10:00:00.000Z");
+  await vormerkungenLeeren(welt);
 
-  for (const ende of ["2020-01-01T10:00:00.000Z", "2020-01-02T10:00:00.000Z"]) await beendeterAnruf(welt, kunde(9), ende);
-  const mitKunde9 = await fensterLesen(welt, jetzt);
-  assert.deepEqual(kundeUndEnde(mitKunde9.ergebnis), imFenster, "die alten Anrufe von Kunde 9 liegen nicht im Fenster");
-  assert.ok(mitKunde9.abfragen > vorher.abfragen, "Kunde 9 hat Anrufe und wird besucht");
-
-  const removed = await imDienstOhneMessung(welt, () => speicher.pruneOldData(30, 30));
-  assert.equal(
-    removed.calls,
-    2,
-    "die Aufbewahrung löscht genau die beiden alten Anrufe von Kunde 9",
-  );
-  assert.deepEqual(kundeUndEnde((await fensterLesen(welt, jetzt)).ergebnis), imFenster);
-  const danach = await fensterLesen(welt, jetzt);
-  assert.deepEqual(kundeUndEnde(danach.ergebnis), imFenster);
-  assert.equal(
-    danach.abfragen,
-    vorher.abfragen,
-    "Kunde 9 hat keinen Anruf mehr und wird nicht mehr besucht",
-  );
+  assert.deepEqual(kundeUndEnde((await fensterLesen(welt)).ergebnis), imFenster, "der Anruf von Kunde 9 aus 2020 liegt nicht im Fenster");
 });
 
 test("Ausfall-Wächter: entsteht der erste Anruf eines Kunden, während der Wächter liest, sieht ihn spätestens der nächste Durchgang", async () => {

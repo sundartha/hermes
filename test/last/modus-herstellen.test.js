@@ -111,12 +111,13 @@ const ohneWert = (stand, name) => ({ ...stand, werte: Object.fromEntries(Object.
 
 for (const [abweichung, { start, auftrag, ziel, aenderung }] of Object.entries({
   "MAX_CALLS_PER_HOUR steht falsch": { start: mitWerten(LAST, { MAX_CALLS_PER_HOUR: "6" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/MAX_CALLS_PER_HOUR` },
-  "CLAUDE_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "CLAUDE_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/CLAUDE_MODEL` },
+  "LLM_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "LLM_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/LLM_MODEL` },
   "DATABASE_URL nennt im Lastmodus noch die normale Datenbank": { start: mitWerten(LAST, { DATABASE_URL: NORMAL.werte.DATABASE_URL }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/DATABASE_URL` },
   "DATABASE_URL nennt im Normalmodus noch hermes_last": { start: mitWerten(NORMAL, { DATABASE_URL: LAST.werte.DATABASE_URL }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/DATABASE_URL` },
   "im Lastmodus steht noch die normale Aufbewahrung, mit der Hermes ältere Anrufe des Bestands löscht": { start: mitWerten(LAST, { RETENTION_DAYS: "30" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
   "im Normalmodus ist das Löschen alter Anrufe noch abgeschaltet": { start: mitWerten(NORMAL, { RETENTION_DAYS: "0" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
   "SERVER_INSTANCES steht im Normalmodus noch am Dienst": { start: mitWerten(NORMAL, { SERVER_INSTANCES: "1" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE ${WERT}/SERVER_INSTANCES` },
+  "PRECALL_BRIEFING_MODEL steht im Normalmodus noch am Dienst": { start: mitWerten(NORMAL, { PRECALL_BRIEFING_MODEL: "claude-sonnet-5" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE ${WERT}/PRECALL_BRIEFING_MODEL` },
   "die zweite Instanz läuft noch": { start: { ...NORMAL, instanzen: 2 }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /services/${STAGING_DIENST}/scale` },
   "keine Gruppe ist verknüpft": { start: { ...NORMAL, gruppen: [] }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /env-groups/evg-echt3/services/${STAGING_DIENST}` },
   "beide Gruppen sind verknüpft, verlangt ist der Normalmodus": { start: { ...NORMAL, gruppen: [GRUPPE_LAST, GRUPPE_ECHT] }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE /env-groups/evg-last2/services/${STAGING_DIENST}` },
@@ -289,7 +290,7 @@ function schrittMuster(aenderung) {
 }
 
 for (const [name, antwort, imText] of [
-  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.CLAUDE_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
+  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.LLM_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
   ["ohne Antwort", KEINE_ANTWORT, /keine Antwort/],
 ]) {
   test(`Modus herstellen: scheitert eine Änderung ${name}, folgt keine weitere, und die Meldung nennt den Schritt und keinen Wert`, async (t) => {

@@ -184,13 +184,14 @@ for (const [fall, alteWerte] of ALTE_ERSATZANBIETER_WERTE) {
   });
 }
 
-test("B5-R6: openai-kompatibel ohne Adresse und Schluessel verweigert den Boot und nennt beide Einstellungen", async () => {
+test("B5-R6: openai-kompatibel ohne Adresse, Schluessel und Modell verweigert den Boot und nennt alle drei Einstellungen", async () => {
   const { code, output } = await starteHermesAufPgliteBisAbbruch({
-    env: { LLM_PROVIDER: "openai-kompatibel", LLM_BASE_URL: "", LLM_API_KEY: "" },
+    env: { LLM_PROVIDER: "openai-kompatibel", LLM_BASE_URL: "", LLM_API_KEY: "", LLM_MODEL: "" },
   });
   assert.equal(code, 1);
   assert.match(output, /LLM_BASE_URL \(weil LLM_PROVIDER=openai-kompatibel\)/);
   assert.match(output, /LLM_API_KEY \(weil LLM_PROVIDER=openai-kompatibel\)/);
+  assert.match(output, /LLM_MODEL \(weil LLM_PROVIDER=openai-kompatibel\)/);
 });
 
 test("B5-R8: ohne LLM_PROVIDER gilt anthropic, und ein leerer ANTHROPIC_API_KEY verweigert den Boot", async () => {
@@ -209,7 +210,7 @@ test("B5-R7: der Anbieterwechsel ist eine reine Env-Operation - der Dienst start
       LLM_BASE_URL: "https://anbieter.test/v1",
       LLM_API_KEY: LLM_SCHLUESSEL_BEISPIEL,
       LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
-      CLAUDE_MODEL: DEEPSEEK_MODEL,
+      LLM_MODEL: DEEPSEEK_MODEL,
       PRECALL_BRIEFING_MODEL: DEEPSEEK_MODEL,
     },
   });

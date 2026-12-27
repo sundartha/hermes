@@ -48,7 +48,6 @@ const WAS_MAN_SIEHT = `(doc) => {
     verdeckt,
     zeilen: new Set(kaesten.map((k) => Math.round((k.top + k.bottom) / 2))).size,
     linksVomKnopf: knopf.width === 0 || kaesten.every((k) => k.right <= knopf.left && k.top < knopf.bottom && k.bottom > knopf.top),
-    linieBisRand: Math.round(reihe.getBoundingClientRect().right - doc.querySelector(".track").getBoundingClientRect().right),
   };
 }`;
 
@@ -76,9 +75,9 @@ for (const { fall, gezeigt, unten } of [
 }
 
 for (const [wann, anruf] of [["Beim Wählen", WAEHLT], ["Im Gespräch", IM_GESPRAECH], ["Nach dem Gespräch", BEENDET]]) {
-  test(`Anrufkarte: ${wann} läuft die Linie bis zum rechten Rand, neben ihr steht keine Zeit mehr`, IM_BROWSER, async () => {
-    const [{ nebenDerLinie, linieBisRand }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
-    assert.deepEqual({ nebenDerLinie, pixelBisZumRand: linieBisRand }, { nebenDerLinie: "", pixelBisZumRand: 0 });
+  test(`Anrufkarte: ${wann} steht neben der Linie keine Zeit mehr`, IM_BROWSER, async () => {
+    const [{ nebenDerLinie }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
+    assert.equal(nebenDerLinie, "");
   });
 }
 

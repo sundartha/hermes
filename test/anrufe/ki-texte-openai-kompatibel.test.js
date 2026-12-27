@@ -81,7 +81,7 @@ before(async () => {
     env: {
       ...gespraeche.env,
       ...anbieter.env,
-      CLAUDE_MODEL: MODELL,
+      LLM_MODEL: MODELL,
       PRECALL_BRIEFING_MODEL: MODELL_VORBEREITUNG,
       LLM_PRICES: PREISE,
       RETENTION_DAYS: "3650",
@@ -128,11 +128,12 @@ test("Endet ein Anruf, ist die Zusammenfassung zum Preis aus LLM_PRICES gebucht,
   ]);
 });
 
-test("Fragt ein Kunde einen fertigen Anruf auf Spanisch ab, übersetzt der eingestellte Anbieter die Zusammenfassung über das erzwungene Werkzeug", { timeout: ZEITGRENZE_MS }, async () => {
+test("Fragt ein Kunde einen fertigen Anruf auf Spanisch ab, übersetzt das Modell aus LLM_MODEL beim eingestellten Anbieter die Zusammenfassung über das erzwungene Werkzeug", { timeout: ZEITGRENZE_MS }, async () => {
   const antwort = await abrufMitFrist(`${hermes.localUrl}/api/calls/${fertig.id}?language=es`);
   assert.equal(antwort.status, HTTP_OK);
   assert.equal((await antwort.json()).summary, AUF_SPANISCH);
   const { weg, authorization, anfrage } = anfrageMit(AUF_DEUTSCH);
   assert.deepEqual({ weg, authorization }, { weg: "POST /v1/chat/completions", authorization: `Bearer ${LLM_SCHLUESSEL_BEISPIEL}` });
+  assert.equal(anfrage.model, MODELL);
   assert.deepEqual(anfrage.tool_choice, { type: "function", function: { name: "uebersetzung" } });
 });

@@ -295,26 +295,30 @@ async function lageVon(zustand) {
   return { situation, task, mayAgree, openPoints };
 }
 
+const TEXTE = LOCALES.en.prompt.gespraechslage;
+const EROEFFNUNG_MIT_KI_HINWEIS =
+  "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
+
 test("Ein Fremder ruft an: Der Agent erfährt, für wen er abnimmt, darf nichts zusagen und verspricht nur, es auszurichten", async () => {
   assert.deepEqual(await lageVon(baueZustand()), {
-    situation: "Someone is calling Jonas Beispiel and you answered.",
-    task: "Help the caller with what they want, or take a message.",
-    mayAgree: "nothing.",
-    openPoints:
-      "Jonas Beispiel cannot be reached during this call. When something is open, simply say that you will pass it on and Jonas Beispiel will get back to them, and carry on. They have the number. look_up (now unavailable) tells you any public fact.",
+    situation: TEXTE.eingehend({ owner: "Jonas Beispiel" }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: `${TEXTE.rueckfrageUnmoeglich({ owner: "Jonas Beispiel" })} ${TEXTE.nurNachschlagen({ nachschlagen: "unavailable" })}`,
   });
 });
 
 test("Der Auftraggeber ruft von seiner eigenen Nummer an: Der Agent spricht ihn direkt an und kennt den KI-Hinweis für jeden anderen am Apparat", async () => {
   const zustand = baueZustand();
   zustand.call.callerIsOwner = true;
-  assert.deepEqual(await lageVon(zustand), {
-    situation:
-      'Jonas Beispiel is calling you from their own number. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?" Then carry on as in a normal incoming call.',
-    task: "Help the caller with what they want, or take a message.",
-    mayAgree: "nothing.",
-    openPoints: "look_up (now unavailable) tells you any public fact.",
+  const lage = await lageVon(zustand);
+  assert.deepEqual(lage, {
+    situation: TEXTE.eingehendVomAuftraggeber({ owner: "Jonas Beispiel", pflichtsatz: EROEFFNUNG_MIT_KI_HINWEIS }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: TEXTE.nurNachschlagen({ nachschlagen: "unavailable" }),
   });
+  assert.ok(lage.situation.includes(EROEFFNUNG_MIT_KI_HINWEIS), `"${EROEFFNUNG_MIT_KI_HINWEIS}" fehlt in situation: ${lage.situation}`);
 });
 
 test("IEL-B6-6b: Treffer -> first_message = inboundEroeffnung(ownerName) der aufgeloesten Sprache, Sprache und Stimme aus inboundElLocaleOf", async () => {

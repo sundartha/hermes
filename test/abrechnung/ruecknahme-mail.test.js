@@ -73,7 +73,7 @@ for (const { sprache, betreff, titel, zeilen, saetze, schild, datum } of [
     sprache: "de",
     betreff: BETREFF_DE,
     titel: "Schön, dass du bleibst.",
-    zeilen: ["Tarif: Hermes Pro", "Preis: 9,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+    zeilen: ["Tarif: Hermes Pro", "Preis: 19,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
     saetze: ["Hallo,", "deine Kündigung ist zurückgenommen. Dein Abo läuft weiter wie bisher."],
     schild: "Glaubt an zweite Chancen.",
     datum: "24.01.2027",
@@ -82,7 +82,7 @@ for (const { sprache, betreff, titel, zeilen, saetze, schild, datum } of [
     sprache: "en",
     betreff: BETREFF_EN,
     titel: "Glad you're staying.",
-    zeilen: ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 24 Jan 2027"],
+    zeilen: ["Plan: Hermes Pro", "Price: €19.99 per month", "Next payment: 24 Jan 2027"],
     saetze: ["Hello,", "your cancellation has been withdrawn. Your subscription continues as before."],
     schild: "Believes in second chances.",
     datum: "24 Jan 2027",
@@ -293,8 +293,8 @@ test("Bestandskunde, dessen Abo-Kopie die Kündigung, aber keinen Tarif kennt, n
 });
 
 for (const { sprache, betreff, zeilen } of [
-  { sprache: "de", betreff: BETREFF_DE, zeilen: ["Tarif: Hermes Pro", "Preis: 9,99 € im Monat"] },
-  { sprache: "en", betreff: BETREFF_EN, zeilen: ["Plan: Hermes Pro", "Price: €9.99 per month"] },
+  { sprache: "de", betreff: BETREFF_DE, zeilen: ["Tarif: Hermes Pro", "Preis: 19,99 € im Monat"] },
+  { sprache: "en", betreff: BETREFF_EN, zeilen: ["Plan: Hermes Pro", "Price: €19.99 per month"] },
 ]) {
   test(`Rücknahme (${sprache}), zu der Stripe kein Periodenende nennt: die Datentabelle der Mail hat genau Tarif und Preis, keine nächste Abbuchung und keine weitere Zeile`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});

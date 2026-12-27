@@ -1,6 +1,6 @@
 import { START_SPERRE_NAMENSRAUM, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const SPERRE_NEHMEN_SQL = `SELECT pg_try_advisory_lock($1, $2) AS erhalten`;
 const SPERRE_GEBEN_SQL = `SELECT pg_advisory_unlock($1, $2)`;
@@ -19,17 +19,9 @@ export function mitStartSperre(runner, routine, arbeit) {
 }
 
 const NUMMER_SQL = `SELECT 1 FROM number LIMIT 1`;
-const NUMMER_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM number) THEN '-infinity'::timestamptz END AS ab`;
 
 export async function nummernVorhanden(runner) {
-  const ergebnisse = await jeMandantMitArbeit(runner, {
-    art: "nummer",
-    bis: "infinity",
-    arbeit: async (client) => (await client.query(NUMMER_SQL)).rows.length > 0,
-    naechstesSql: NUMMER_NAECHSTES_SQL,
-    genug: (hatNummer) => hatNummer,
-  });
-  return ergebnisse.some(Boolean);
+  return (await liesUeberAlleKunden(runner, NUMMER_SQL)).length > 0;
 }
 
 const START_BESTAND_SQL = `SELECT

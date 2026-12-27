@@ -2,13 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   makeDefaultState,
-  registerTenant,
   requestNumber,
   canTransitionNumber,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
-import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 
 const bildOhneBindungen = () => ({ ...makeDefaultState(), numbers: [], provisioningJobs: [], platformNumberUse: [] });
 const fremdeBindung = (e164, purpose) => ({
@@ -17,7 +16,7 @@ const fremdeBindung = (e164, purpose) => ({
 });
 const CAPS = { maxNumbersPerTenant: 1 };
 const IN_EINRICHTUNG = "die angeforderte Nummer ist sofort im Zustand provisioning";
-const seedTenant = (s, id = "t_user1") => registerTenant(s, id);
+const seedTenant = (s, id = "t_user1", status = TENANT_STATUS.ACTIVE) => s.tenants.push({ id, status });
 const setzeStatus = (s, numberId, felder) => Object.assign(findNumber(s, numberId), felder);
 const aktivieren = (s, numberId, { e164, providerNumberId }) =>
   setzeStatus(s, numberId, { status: NUMBER_STATUS.ACTIVE, e164, providerNumberId });
@@ -32,26 +31,6 @@ test("canTransitionNumber: legale Kette erlaubt, Spruenge verboten", () => {
     for (const ziel of Object.values(NUMBER_STATUS))
       assert.equal(canTransitionNumber(entfallen, ziel), false, `aus dem entfallenen Zustand ${entfallen} fuehrt kein Weg nach ${ziel}`);
   }
-});
-
-test("registerTenant: idempotent, Owner existiert immer", () => {
-  const s = bildOhneBindungen();
-  assert.equal(s.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID).status, TENANT_STATUS.ACTIVE);
-  const a = registerTenant(s, "t_x");
-  const b = registerTenant(s, "t_x");
-  assert.equal(a, b);
-  assert.equal(s.tenants.filter((t) => t.id === "t_x").length, 1);
-});
-
-test("registerTenant: Identitaet set-on-create (G1: firstName/lastName komponieren ownerName, leer weg, Re-Register unveraendert)", () => {
-  const s = bildOhneBindungen();
-  const named = registerTenant(s, "t_named", { firstName: "Maria", lastName: "Mueller" });
-  assert.equal(named.firstName, "Maria");
-  assert.equal(named.ownerName, "Maria Mueller");
-  assert.ok(!("ownerName" in registerTenant(s, "t_plain")));
-  assert.ok(!("firstName" in registerTenant(s, "t_plain")));
-  assert.ok(!("ownerName" in registerTenant(s, "t_ws", { firstName: "   ", lastName: "  " })));
-  assert.equal(registerTenant(s, "t_named", { firstName: "Bob" }).ownerName, "Maria Mueller");
 });
 
 test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => {
@@ -75,8 +54,7 @@ test("requestNumber: per-Tenant-Cap blockt", () => {
 test("requestNumber: unbekannter/inaktiver Tenant blockt (fail-closed)", () => {
   const s = bildOhneBindungen();
   assert.equal(requestNumber(s, { tenantId: "nope", ...CAPS }).fehler, "tenant_inactive");
-  const t = registerTenant(s, "susp");
-  t.status = TENANT_STATUS.SUSPENDED;
+  seedTenant(s, "susp", TENANT_STATUS.SUSPENDED);
   assert.equal(requestNumber(s, { tenantId: "susp", ...CAPS }).fehler, "tenant_inactive");
 });
 
@@ -163,7 +141,7 @@ const BEZUGSZEIT_ISO = "2026-01-01T00:00:00.000Z";
 const BEZUGSZEIT_MS = Date.parse(BEZUGSZEIT_ISO);
 
 const aktiveNummer = (zustand, tenantId, e164) => {
-  registerTenant(zustand, tenantId);
+  seedTenant(zustand, tenantId);
   const { number } = requestNumber(zustand, { tenantId, ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   aktivieren(zustand, number.id, { e164, providerNumberId: `tnx_${tenantId}` });
@@ -187,7 +165,7 @@ test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard fal
   );
   const keineFlags = { numberReleasePending: false };
   assert.deepEqual(contractEndCleanupPending(zustand, "t_unbekannt"), keineFlags, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
-  registerTenant(zustand, "t_cleanup");
+  seedTenant(zustand, "t_cleanup");
   assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), keineFlags);
   assert.equal(setContractEndCleanupPending(zustand, "t_cleanup").id, "t_cleanup");
   setContractEndCleanupPending(zustand, "t_cleanup", { numberReleasePending: true });
@@ -198,9 +176,9 @@ test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard fal
 
 test("tenantsPendingContractEndCleanup: genau die Mandanten mit offener Nummern-Freigabe, ein alter Vermerk zur Login-Löschung zählt nicht", () => {
   const zustand = bildOhneBindungen();
-  registerTenant(zustand, "t_nummer");
-  registerTenant(zustand, "t_workos");
-  registerTenant(zustand, "t_nichts");
+  seedTenant(zustand, "t_nummer");
+  seedTenant(zustand, "t_workos");
+  seedTenant(zustand, "t_nichts");
   setContractEndCleanupPending(zustand, "t_nummer", { numberReleasePending: true });
   setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
   assert.deepEqual(

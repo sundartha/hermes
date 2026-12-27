@@ -97,7 +97,7 @@ for (const { modell, regel, faelle } of MODELLE) {
         ...gespraeche.env,
         ANTHROPIC_BASE_URL: anbieter.url,
         ANTHROPIC_API_KEY: "test-lange-anfragen-key",
-        CLAUDE_MODEL: modell,
+        LLM_MODEL: modell,
         PROVIDER_TO_BUCKET_RATE_MICRO: KURS_USD_EUR_0_92,
         RETENTION_DAYS: AUFBEWAHRUNG_TAGE,
         ALLOWED_COUNTRY_CODES: "+49",

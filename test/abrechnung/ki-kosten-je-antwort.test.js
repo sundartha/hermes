@@ -116,7 +116,7 @@ const KUNDENSTAND = [
   ["SELECT id || ':' || coalesce(estimated_cost_cents::text, '-') || ':' || coalesce(actual_cost_micro_cents::text, '-') AS z FROM call WHERE tenant_id = $1 ORDER BY id", "call"],
 ];
 
-const ART = Object.freeze({ GUELTIG: "gueltig", LEER: "leer", OHNE_NUTZUNG: "ohneNutzung" });
+const ART = Object.freeze({ GUELTIG: "gueltig", LEER: "leer", OHNE_WERKZEUG: "ohneWerkzeug", OHNE_NUTZUNG: "ohneNutzung" });
 const verhalten = new Map();
 const uebersetzt = (ausgangstext) => `«es» ${ausgangstext}`;
 
@@ -139,6 +139,7 @@ function zweckDer(anfrage) {
 function inhaltFuer(anfrage, zweck, art) {
   if (zweck === "briefing") return [toolUse("hintergrund", { summary: BRIEFING_TEXT })];
   if (zweck === "zusammenfassung") return [text(JSON.stringify({ summary: ZUSAMMENFASSUNG, objective_achieved: true, actionItems: [] }))];
+  if (art === ART.OHNE_WERKZEUG) return [text("Das kann ich nicht übersetzen.")];
   const texte = angefragteTexte(anfrage);
   return [toolUse(anfrage.tool_choice.name, { texte: uebersetzungNachSchema(anfrage, texte, (t) => (art === ART.LEER ? "" : uebersetzt(t))) })];
 }
@@ -164,7 +165,7 @@ after(async () => {
 const LLM_ENV = {
   ANTHROPIC_BASE_URL: modell.url,
   ANTHROPIC_API_KEY: "test-ki-kosten-key",
-  CLAUDE_MODEL: MODELL,
+  LLM_MODEL: MODELL,
   LLM_BREAKER_THRESHOLD: "1000",
   RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
 };
@@ -317,6 +318,7 @@ test("ki-kosten: die Zusammenfassung steht als Antwort am Anruf, die Sicht summi
 const ANRUFE = Object.freeze({
   call_kk_uebersetzt: { summary: "Uebersetzt: Termin am Freitag bestaetigt.", kostenzeile: true },
   call_kk_unbrauchbar: { summary: "Unbrauchbar: Rueckruf am Montag.", kostenzeile: true, art: ART.LEER },
+  call_kk_ohne_werkzeug: { summary: "Ohne Werkzeug: Schluessel liegt bereit.", kostenzeile: true, art: ART.OHNE_WERKZEUG },
   call_kk_ohne_ki: { summary: "Ohne KI: Paket kommt morgen.", kostenzeile: true },
   call_kk_ohne_zeile: { summary: "Ohne Kostenzeile: Angebot folgt.", kostenzeile: false },
   call_kk_nutzung: { summary: "Ohne Nutzung: Lieferung verschoben.", kostenzeile: true, art: ART.OHNE_NUTZUNG },
@@ -366,9 +368,10 @@ test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf
     assert.equal(await zusammenfassungEs(srv, "call_kk_uebersetzt"), uebersetzt(ANRUFE.call_kk_uebersetzt.summary));
     assert.equal(anfragenFuer("uebersetzung", ANRUFE.call_kk_uebersetzt.summary).length, 1, "Voraussetzung: die vorhandene Übersetzung fragt das Modell nicht erneut");
     assert.equal(await zusammenfassungEs(srv, "call_kk_unbrauchbar"), ANRUFE.call_kk_unbrauchbar.summary, "unbrauchbare Antwort: die Zusammenfassung kommt in der Auftragssprache");
+    assert.equal(await zusammenfassungEs(srv, "call_kk_ohne_werkzeug"), ANRUFE.call_kk_ohne_werkzeug.summary, "Antwort ohne Werkzeugaufruf: die Zusammenfassung kommt in der gespeicherten Sprache");
     assert.equal(await zusammenfassungEs(srv, "call_kk_nutzung"), uebersetzt(ANRUFE.call_kk_nutzung.summary), "ohne gemeldete Nutzung kommt die Übersetzung unverändert");
 
-    for (const id of ["call_kk_uebersetzt", "call_kk_unbrauchbar", "call_kk_ohne_zeile"])
+    for (const id of ["call_kk_uebersetzt", "call_kk_unbrauchbar", "call_kk_ohne_werkzeug", "call_kk_ohne_zeile"])
       assert.deepEqual(await kiZeilen(srv, id), [kiZeile(id, "uebersetzung", UEBERSETZUNG_GERUNDET_MIKRO_USD)], `${id}: genau eine Zeile uebersetzung, auf ganze Mikro-USD gerundet`);
     assert.deepEqual(await kiZeilen(srv, "call_kk_nutzung"), [], "meldet der Anbieter keine Nutzung, steht keine Zeile in anruf_ki_kosten");
     const [nutzungVermerk] = await vermerke(srv, "call_kk_nutzung");

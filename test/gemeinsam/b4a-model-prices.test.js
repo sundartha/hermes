@@ -148,18 +148,18 @@ test("B4A-TAB-2: die AUFGELOESTE Tabelle ist NICHT eingefroren (guardedConfig-Pr
     false,
     "Object.freeze am Blatt liesse guardedConfig bei JEDEM Zugriff TypeError werfen",
   );
-  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.claudeModel].inPerMTok);
+  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.llmModel].inPerMTok);
 });
 
-test("B4A-BAN-1: die Banner-Zeile nennt je konfiguriertem Modell die gewaehlte und die naechste validFrom", () => {
+test("Die Startzeile nennt zu LLM_MODEL und PRECALL_BRIEFING_MODEL das Modell, seit wann sein Preis gilt und wann der nächste kommt", () => {
   const line = modelPriceScheduleBannerLine({
-    claudeModel: HAIKU,
-    briefingModel: SONNET,
+    llmModel: "claude-haiku-4-5",
+    briefingModel: "claude-sonnet-5",
     modelPricesUsd: resolveModelPrices(SCHEDULES, ANCHOR_DAY),
   });
   assert.equal(
     line,
-    `Preisstaffeln: ${HAIKU} ab ${ANCHOR_DAY} (naechste: keine) | ${SONNET} ab ${ANCHOR_DAY} (naechste: ${SWITCH_DAY})`,
+    "Preisstaffeln: LLM_MODEL=claude-haiku-4-5 ab 2026-08-08 (naechste: keine) | PRECALL_BRIEFING_MODEL=claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
   );
 });
 
@@ -167,13 +167,13 @@ const preiseAusEinstellung = (wert) => umgebungMit([], {}).modellPreiseEnv("LLM_
 
 test("Die Startzeile zeigt beim Preis aus der Einstellung LLM_PRICES und beim Listenpreis dessen Datum", () => {
   const line = modelPriceScheduleBannerLine({
-    claudeModel: "modell-neu",
+    llmModel: "modell-neu",
     briefingModel: SONNET,
     modelPricesUsd: { ...resolveModelPrices(SCHEDULES, ANCHOR_DAY), ...preiseAusEinstellung("modell-neu=0.50/2.00") },
   });
   assert.equal(
     line,
-    "Preisstaffeln: modell-neu aus LLM_PRICES | claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
+    "Preisstaffeln: LLM_MODEL=modell-neu aus LLM_PRICES | PRECALL_BRIEFING_MODEL=claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
   );
 });
 

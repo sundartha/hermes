@@ -1,12 +1,9 @@
-import { imMandanten } from "./fristen-sql.js";
 import { SCHLUESSEL_ARTEN, schluesselHash } from "./anruf-schluessel.ts";
 
 const KONVERSATIONEN_SQL = `SELECT wert_hash FROM anruf_schluessel WHERE art = '${SCHLUESSEL_ARTEN.konversation}' AND wert_hash = ANY($1) AND call_id <> $2`;
-const MANDANT_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq ASC`;
-const MANDANT_SEIT_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND ended_at >= $2 COLLATE "C" ORDER BY seq ASC`;
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
 
-export function macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben }) {
+export function macheAnrufSucheSql({ runner, geschrieben }) {
   const lesen = (arbeit) =>
     runner.withClient(arbeit).catch((err) => {
       console.error(FEHLER, err.message);
@@ -38,10 +35,5 @@ export function macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben }) {
     });
   return {
     anderesMitKonversation: (callId, konversationId) => einreihenInStapel(callId, konversationId),
-    anrufeDesMandanten: (tenantId, seit) =>
-      lesen(async (client) => {
-        const abfrage = seit === undefined ? [MANDANT_SQL, [tenantId]] : [MANDANT_SEIT_SQL, [tenantId, seit]];
-        return zeilenZuAnrufen(await imMandanten(client, tenantId, abfrage), [], []);
-      }),
   };
 }

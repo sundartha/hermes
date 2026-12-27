@@ -252,6 +252,7 @@ test("EL-START T7: die Zeitzone des Auftraggebers, die des Angerufenen und das h
 const HYPOTHESE_NUMMER = "+12125550147";
 const HYPOTHESE_ZONE = "America/New_York";
 const OHNE_ZONE_NUMMER = "+15555550147";
+const GENANNTE_ZONE = /[A-Z][A-Za-z]+\/[A-Z][A-Za-z]+|(?:Eastern|Central|Mountain|Arizona|Pacific|Hawaii) time/;
 
 async function usLauf(nummer) {
   return withVorspann(
@@ -259,13 +260,13 @@ async function usLauf(nummer) {
     async ({ srv }) => {
       const inhalt = await vorspannInit(srv, null, { to: nummer });
       assert.equal((await ownCalls(srv))[0].to, nummer, "Vorbedingung: gewaehlt wurde die US-Nummer");
-      return agentMaterial(inhalt);
+      return { material: agentMaterial(inhalt), calleeTimezone: inhalt.dynamic_variables.callee_timezone };
     },
   );
 }
 
 test("EL-START T8: die aus der Vorwahl abgeleitete Zone des Angerufenen erreicht den Agenten", async (ctx) => {
-  const material = await usLauf(HYPOTHESE_NUMMER);
+  const { material, calleeTimezone } = await usLauf(HYPOTHESE_NUMMER);
 
   await ctx.test("Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material", () => {
     assert.ok(
@@ -294,14 +295,18 @@ test("EL-START T8: die aus der Vorwahl abgeleitete Zone des Angerufenen erreicht
 
   await ctx.test("die Hypothese erreicht den Agenten", () => {
     assert.ok(
-      enthaelt(material, HYPOTHESE_ZONE),
-      `die aus der Vorwahl 212 abgeleitete Zone (${HYPOTHESE_ZONE}) erreicht den Agenten NICHT - er verhandelt mit einem Anrufer in New York, ohne dessen Zone auch nur zu vermuten, und der Auftraggeber erfaehrt die Verwechslung erst, wenn er vor verschlossener Tuer steht. Material: ${material}`,
+      calleeTimezone.includes(HYPOTHESE_ZONE),
+      `die aus der Vorwahl 212 abgeleitete Zone (${HYPOTHESE_ZONE}) erreicht den Agenten NICHT - er verhandelt mit einem Anrufer in New York, ohne dessen Zone auch nur zu vermuten, und der Auftraggeber erfaehrt die Verwechslung erst, wenn er vor verschlossener Tuer steht. callee_timezone: ${calleeTimezone}`,
     );
+  });
+
+  await ctx.test("der Agent bekommt den gesprochenen Zonennamen, um die Vermutung bestaetigen zu lassen", () => {
+    assert.ok(calleeTimezone.includes("Eastern time"), `"Eastern time" fehlt in callee_timezone: ${calleeTimezone}`);
   });
 });
 
 test("EL-START T8 (Fallback): verraet die Vorwahl keine Zone, wird dem Agenten auch keine genannt", async (ctx) => {
-  const material = await usLauf(OHNE_ZONE_NUMMER);
+  const { material, calleeTimezone } = await usLauf(OHNE_ZONE_NUMMER);
 
   await ctx.test("Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material", () => {
     assert.ok(
@@ -323,6 +328,7 @@ test("EL-START T8 (Fallback): verraet die Vorwahl keine Zone, wird dem Agenten a
         false,
         `fuer eine Nummer ohne feststellbare Zone steht ${HYPOTHESE_ZONE} im Material - es wurde eine Zone erfunden. Material: ${material}`,
       );
+      assert.doesNotMatch(calleeTimezone, GENANNTE_ZONE, "callee_timezone nennt eine Zone, obwohl keine bekannt ist");
     },
   );
 });

@@ -7,10 +7,12 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const HTTP_OK = 200;
 const VON_AUSSEN = Object.freeze({ "X-Forwarded-For": "203.0.113.9" });
 const STARTER_PREIS_CENT = 499;
-const BUSINESS_PREIS_CENT = 999;
+const BUSINESS_PREIS_CENT = 1999;
+const STARTER_MINUTEN = 30;
+const BUSINESS_MINUTEN = 120;
 const KATALOG = [
-  { slug: "starter", amountCents: STARTER_PREIS_CENT, currency: "eur" },
-  { slug: "business", amountCents: BUSINESS_PREIS_CENT, currency: "eur" },
+  { slug: "starter", amountCents: STARTER_PREIS_CENT, currency: "eur", includedMinutes: STARTER_MINUTEN },
+  { slug: "business", amountCents: BUSINESS_PREIS_CENT, currency: "eur", includedMinutes: BUSINESS_MINUTEN },
 ];
 
 test("S3: findPlan(bekannt) -> Katalog-Objekt", () => {
@@ -37,7 +39,7 @@ describe("Katalog über HTTP", () => {
     const plans = await res.json();
     assert.ok(Array.isArray(plans), "Antwort ist kein Array");
     assert.deepEqual(
-      plans.map(({ slug, amountCents, currency }) => ({ slug, amountCents, currency })),
+      plans.map(({ slug, amountCents, currency, includedMinutes }) => ({ slug, amountCents, currency, includedMinutes })),
       KATALOG,
     );
   }

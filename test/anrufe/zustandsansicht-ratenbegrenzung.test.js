@@ -52,7 +52,7 @@ async function mitApp(store, lauf) {
   app.use(
     makeReadRoutes({
       store,
-      config: withConfigNamespaces({ claudeModel: "claude-haiku-4-5", voiceEngine: "budget" }),
+      config: withConfigNamespaces({ llmModel: "claude-haiku-4-5", voiceEngine: "budget" }),
       audit: (...args) => audits.push(args),
       tenant: {
         requestTenant: () => BOOTSTRAP_TENANT_ID,
@@ -260,7 +260,7 @@ async function mitLeseApp(store, lauf, { eigenerMandant = BOOTSTRAP_TENANT_ID, b
   app.use(
     makeReadRoutes({
       store,
-      config: withConfigNamespaces({ claudeModel: "claude-haiku-4-5", voiceEngine: "budget" }),
+      config: withConfigNamespaces({ llmModel: "claude-haiku-4-5", voiceEngine: "budget" }),
       audit: (...args) => audits.push(args),
       tenant: {
         requestTenant: () => eigenerMandant,

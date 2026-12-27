@@ -13,8 +13,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const ANTWORT_NACH_EINER_MINUTE = fileURLToPath(new URL("antwort-nach-einer-minute.mjs", import.meta.url));
 const MODELL = "deepseek-v4-pro";
 const ZWEITES_MODELL = "claude-sonnet-5";
-const EIN_MODELL = { CLAUDE_MODEL: MODELL, PRECALL_BRIEFING_MODEL: MODELL };
-const ZWEI_MODELLE = { CLAUDE_MODEL: MODELL, PRECALL_BRIEFING_MODEL: ZWEITES_MODELL };
+const EIN_MODELL = { LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: MODELL };
+const ZWEI_MODELLE = { LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: ZWEITES_MODELL };
 const NICHT_ERREICHBAR = "http://127.0.0.1:9";
 
 const INHABER_MIT_NUMMER = seedState({
@@ -105,6 +105,14 @@ test("npm run check fragt ein doppelt eingestelltes Modell nur einmal und Anthro
   assert.equal(anthropicAttrappe.anfragen() - vorher, 0);
 });
 
+test("npm run check fragt nur das Modell aus LLM_MODEL, wenn PRECALL_BRIEFING_MODEL leer ist", async (t) => {
+  const anbieter = await openaiAnbieter(t);
+  const { code, ausgabe, fehler } = await checkMit({ ...anbieter.env, LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: "" });
+  assert.deepEqual(gefragteModelle(anbieter), [MODELL]);
+  assert.deepEqual(fehler, []);
+  assert.equal(code, 0, ausgabe);
+});
+
 test("npm run check meldet einen abgelehnten Schlüssel mit HTTP 401, ohne ihn zu zeigen", async (t) => {
   const anbieter = await openaiAnbieter(t);
   const ergebnis = await checkMit({ ...anbieter.env, ...EIN_MODELL, LLM_API_KEY: LLM_SCHLUESSEL_ABGELEHNT });
@@ -160,7 +168,7 @@ test("npm run check fragt mit LLM_PROVIDER=anthropic beide Modelle unter ANTHROP
     LLM_PROVIDER: "anthropic",
     ANTHROPIC_BASE_URL: anthropic.url,
     ANTHROPIC_API_KEY: ANTHROPIC_SCHLUESSEL_BEISPIEL,
-    CLAUDE_MODEL: "claude-haiku-4-5",
+    LLM_MODEL: "claude-haiku-4-5",
     PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
   });
   const nachModell = anthropic.anfragen.toSorted((links, rechts) => links.model.localeCompare(rechts.model));
@@ -176,6 +184,7 @@ test("npm run check fragt mit LLM_PROVIDER=anthropic beide Modelle unter ANTHROP
 for (const [fehlt, anbieterwahl] of [
   ["LLM_API_KEY", "openai-kompatibel"],
   ["LLM_BASE_URL", "openai-kompatibel"],
+  ["LLM_MODEL", "openai-kompatibel"],
   ["ANTHROPIC_API_KEY", "anthropic"],
 ]) {
   test(`npm run check nennt bei ${anbieterwahl} nur das fehlende ${fehlt} und schickt keine Anfrage`, async (t) => {

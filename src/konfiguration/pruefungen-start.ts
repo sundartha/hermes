@@ -14,6 +14,7 @@ export type StartKonfiguration = PruefungenKonfiguration & {
     llmProvider: string;
     llmBaseUrl: string;
     llmApiKey: string;
+    llmModel: string;
   };
   research: { researchEnabled: boolean };
   server: { webDistDir: string; publicDir: string };
@@ -101,6 +102,11 @@ const LLM_PFLICHT = (
     fehlt: () =>
       config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmApiKey,
     name: "LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
+  },
+  {
+    fehlt: () =>
+      config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmModel,
+    name: "LLM_MODEL (weil LLM_PROVIDER=openai-kompatibel)",
   },
 ];
 

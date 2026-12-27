@@ -73,7 +73,7 @@ async function runRetention(store, config) {
 }
 
 function assertPricedModels(config) {
-  const unpriced = unpricedModels([config.llm.claudeModel, config.llm.briefingModel], config.llm.modelPricesUsd);
+  const unpriced = unpricedModels([config.llm.llmModel, config.llm.briefingModel], config.llm.modelPricesUsd);
   if (!unpriced.length) return;
   console.error(
     `[boot] Start abgebrochen: Modell(e) ohne Preis: ${unpriced.join(",")} - ` +
@@ -352,18 +352,6 @@ export function capabilityProbeLines({ tenancy, research }) {
   ];
 }
 
-function modelConfigBannerLine(llm, voice) {
-  return (
-    `Modelle: CLAUDE_MODEL=${llm.claudeModel} | ` +
-    `PRECALL_BRIEFING_MODEL=${llm.briefingModel} | ` +
-    `${envFlagState("ELEVENLABS_PLAY_TTS_ENABLED", voice.elevenLabsPlayTts.enabled)}`
-  );
-}
-
-export function costConfigBannerLines({ llm, voice }) {
-  return [modelConfigBannerLine(llm, voice)];
-}
-
 const NO_NEXT_SCHEDULE_LABEL = "keine";
 
 export function modelPriceScheduleBannerLine(llm) {
@@ -372,7 +360,7 @@ export function modelPriceScheduleBannerLine(llm) {
     if (price.validFrom === null) return `${modelId} aus ${price.source}`;
     return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom || NO_NEXT_SCHEDULE_LABEL})`;
   };
-  return `Preisstaffeln: ${label(llm.claudeModel)} | ${label(llm.briefingModel)}`;
+  return `Preisstaffeln: LLM_MODEL=${label(llm.llmModel)} | PRECALL_BRIEFING_MODEL=${label(llm.briefingModel)}`;
 }
 
 function publicUrlOrHint(server) {
@@ -404,7 +392,6 @@ function logBootBanner(config, port) {
   console.log(
     `  Nummern-Gates:  Land ${config.safety.allowedCountryCodes.join(",")} | max ${config.safety.maxCallsPerHour} Calls/h pro Tenant | Notruf-/Premium-Denylist aktiv`,
   );
-  for (const line of costConfigBannerLines(config)) console.log(`  ${line}`);
   console.log(`  ${modelPriceScheduleBannerLine(config.llm)}`);
 }
 
