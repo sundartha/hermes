@@ -1,17 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { activeLlmErrors, createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
 import { providerTurnMessage, toolResultsMessage } from "../../src/elevenlabs/llm/messages.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "../../src/elevenlabs/llm/tool-choice.ts";
+import { makeConfigOverrides } from "../helpers.js";
+import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { OPENAI_KOMPATIBEL } from "./openai-anbieter.js";
 
 const MODEL = "deepseek-v4-pro";
 const ANSWERED_MODEL = "deepseek-v4-pro-0807";
-const API_KEY = "sk-b5-geheim-nie-in-einer-meldung";
+const API_KEY = LLM_SCHLUESSEL_BEISPIEL;
 
-config.llm.llmProvider = LLM_PROVIDER.DEEPSEEK;
-config.llm.deepseekApiKey = API_KEY;
+Object.assign(config.llm, OPENAI_KOMPATIBEL);
+const { withConfig } = makeConfigOverrides(config);
 
 const TAKE_MESSAGE_TOOL = {
   name: "take_message",
@@ -70,7 +72,7 @@ const usageOf = (hit, miss, completion, prompt = hit + miss) => ({
 
 const completeWith = (response, request) => providerReturning(response).provider.complete(request);
 
-test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools uebersetzt, thinking:disabled ist da", async () => {
+test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools uebersetzt", async () => {
   const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
   await provider.complete({
     model: MODEL,
@@ -95,13 +97,46 @@ test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools ueberset
       },
     },
   ]);
-  assert.deepEqual(
-    body.thinking,
-    { type: "disabled" },
-    "ohne dieses Feld scheitert JEDE erzwungene Werkzeugwahl mit HTTP 400 (Spike 2/2)",
-  );
   assert.equal("maxTokens" in body, false);
 });
+
+const ANFRAGE_MIT_WERKZEUG = {
+  model: MODEL,
+  maxTokens: 128,
+  messages: [{ role: "user", content: "Hallo" }],
+  tools: [TAKE_MESSAGE_TOOL],
+  toolChoice: forcedTool("take_message"),
+};
+
+const KOERPER_OHNE_ZUSATZFELDER = {
+  model: MODEL,
+  max_tokens: 128,
+  messages: [{ role: "user", content: "Hallo" }],
+  tools: [{ type: "function", function: TAKE_MESSAGE_TOOL }],
+  tool_choice: { type: "function", function: { name: "take_message" } },
+};
+
+for (const [fall, zusatzfelder, erwartet] of [
+  ["Ohne LLM_EXTRA_BODY enthält die Anfrage nur Felder, die jeder Anbieter kennt", {}, KOERPER_OHNE_ZUSATZFELDER],
+  [
+    "Ein Feld aus LLM_EXTRA_BODY steht zusätzlich in der Anfrage",
+    { thinking: { type: "disabled" } },
+    { ...KOERPER_OHNE_ZUSATZFELDER, thinking: { type: "disabled" } },
+  ],
+  [
+    "LLM_EXTRA_BODY überschreibt kein Feld, das Hermes selbst setzt",
+    { model: "anderes", messages: [], top_p: 0.5 },
+    { ...KOERPER_OHNE_ZUSATZFELDER, top_p: 0.5 },
+  ],
+]) {
+  test(fall, async () => {
+    await withConfig("llmExtraBody", zusatzfelder, async () => {
+      const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
+      await provider.complete(ANFRAGE_MIT_WERKZEUG);
+      assert.deepEqual(sentBody(seen), erwartet);
+    });
+  });
+}
 
 test("B5-2: cachePrefix erreicht den Draht NICHT; unbekannte Schluessel gehen unveraendert durch", async () => {
   const { provider, seen } = providerReturning(jsonResponse(chatResponse()));
@@ -133,7 +168,7 @@ test("B5-3: toolChoice dreiwertig - auto/required/benannt; unbekannter Wert wirf
   const { provider } = providerReturning(jsonResponse(chatResponse()));
   await assert.rejects(
     () => provider.complete({ model: MODEL, system: "S", messages: [], toolChoice: "irgendwas" }),
-    /DeepSeek-Adapter: unbekannte Werkzeugwahl/,
+    /OpenAI-kompatibler Anbieter: unbekannte Werkzeugwahl/,
   );
 });
 
@@ -172,7 +207,7 @@ test("B5-14: Werkzeug OHNE parameters (fremdes Serverwerkzeug) wird benannt abge
         tools: [TAKE_MESSAGE_TOOL, FOREIGN_SERVER_TOOL],
       }),
     (err) =>
-      /DeepSeek-Adapter: Werkzeug 'web_search' ohne parameters/.test(err.message) &&
+      /OpenAI-kompatibler Anbieter: Werkzeug 'web_search' ohne parameters/.test(err.message) &&
       !/take_message/.test(err.message),
   );
 });
@@ -198,6 +233,19 @@ test("B5-5: tool_calls - arguments-JSON-String wird Objekt, leerer String wird d
   assert.equal(turn.text, "Gerne.");
   assert.equal(turn.stopReason, "tool_calls");
 });
+
+for (const [form, argumente] of [
+  ["JSON-Text", '{"texte":{}}'],
+  ["Objekt", { texte: {} }],
+]) {
+  test(`Werkzeug-Argumente kommen an, wenn der Anbieter sie als ${form} schickt`, async () => {
+    const turn = await completeWith(
+      jsonResponse(chatResponse({ toolCalls: [rawToolCall("c1", "uebersetzung", argumente)], finishReason: "tool_calls" })),
+      { model: MODEL, system: "S", messages: [] },
+    );
+    assert.deepEqual(turn.toolCalls, [{ id: "c1", name: "uebersetzung", input: { texte: {} } }]);
+  });
+}
 
 test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldung nennt das Werkzeug, NIE die Argumente", async () => {
   const secretArguments = '{"msg":"Frau Berger, Kontonummer 12345"';
@@ -229,7 +277,7 @@ test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldun
 });
 
 test("B5-7: W2-Rand - arguments parsen zu einem Nicht-Objekt -> derselbe fail-closed-Pfad", async () => {
-  for (const raw of ['"5"', "[1]", "null", "5", "true"]) {
+  for (const raw of ['"5"', "[1]", "null", "5", "true", [1], 5]) {
     await assert.rejects(
       () =>
         completeWith(
@@ -239,7 +287,7 @@ test("B5-7: W2-Rand - arguments parsen zu einem Nicht-Objekt -> derselbe fail-cl
           { model: MODEL, system: "S", messages: [] },
         ),
       /sind kein JSON-Objekt/,
-      `arguments=${raw} darf keinen LlmToolCall erzeugen`,
+      `arguments=${JSON.stringify(raw)} darf keinen LlmToolCall erzeugen`,
     );
   }
 });
@@ -319,3 +367,15 @@ test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in
   );
   assert.equal(seen[0].init.headers.authorization, `Bearer ${API_KEY}`);
 });
+
+for (const [fall, meldung, erwartet] of [
+  ["am Ende der Meldung", `Incorrect API key provided: ${API_KEY}`, "Incorrect API key provided: ***"],
+  ["über der Kürzungsgrenze von 200 Zeichen", `${"x".repeat(190)}${API_KEY}`, `${"x".repeat(190)}***`],
+]) {
+  test(`Wiederholt der Anbieter den Schlüssel ${fall}, steht in unserer Fehlermeldung nur ***`, async () => {
+    const { provider } = providerReturning(jsonResponse({ error: { message: meldung } }, 401));
+    await assert.rejects(() => provider.complete({ model: MODEL, system: "S", messages: [] }), {
+      message: `OpenAI-kompatibler Anbieter: HTTP 401 - ${erwartet}`,
+    });
+  });
+}

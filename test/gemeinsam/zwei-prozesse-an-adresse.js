@@ -54,7 +54,7 @@ async function starteProzess(adresse, env) {
     port,
     child,
     localUrl: `http://localhost:${port}`,
-    uhr: uhrDesKindes(child),
+    uhr: uhrDesKindes(child, { auchMittenImZugriff: true }),
     hintergrund: hintergrundDesKindes(child),
     get stdout() {
       return gesammelt.ausgabe.text;

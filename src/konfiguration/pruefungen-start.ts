@@ -12,7 +12,8 @@ export type StartKonfiguration = PruefungenKonfiguration & {
   llm: {
     anthropicApiKey: string | undefined;
     llmProvider: string;
-    deepseekApiKey: string | undefined;
+    llmBaseUrl: string;
+    llmApiKey: string;
   };
   server: { webDistDir: string; publicDir: string };
   auth: {
@@ -71,7 +72,7 @@ export interface StartAbhaengigkeiten {
     isProduction: boolean;
     istStaging: boolean;
   }) => Befund[];
-  llmProvider: { DEEPSEEK: string };
+  llmProvider: { OPENAI_KOMPATIBEL: string };
   begruessungslautPfad: string;
   umgebung: {
     PROFILES_JSON?: string | undefined;
@@ -87,8 +88,13 @@ const REQUIRED_CONFIG = (
 ): Voraussetzung[] => [
   {
     fehlt: () =>
-      config.llm.llmProvider === llmProvider.DEEPSEEK && !config.llm.deepseekApiKey,
-    name: "DEEPSEEK_API_KEY (weil LLM_PROVIDER=deepseek)",
+      config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmBaseUrl,
+    name: "LLM_BASE_URL (weil LLM_PROVIDER=openai-kompatibel)",
+  },
+  {
+    fehlt: () =>
+      config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmApiKey,
+    name: "LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
   },
   {
     fehlt: () => !config.server.publicUrl || config.server.publicUrl.includes("CHANGE-ME"),

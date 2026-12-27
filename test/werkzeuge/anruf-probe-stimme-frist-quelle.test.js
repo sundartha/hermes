@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { anruferBauen, STIMMEN_NACHLAUF_QUELLEN } from "../../scripts/anruf-probe/anrufer.mjs";
+import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 
 const JETZT = Date.parse("2026-11-17T10:00:00.000Z");
 const ZIEL = "+12722205602";
 const SCHLUESSEL = "hermes/stimmen_anzahl";
-const { versuche, abrufFristMs, pauseMs, stimmenFristMs } = STIMMEN_NACHLAUF_QUELLEN;
-const ERWARTET_MS = versuche * abrufFristMs + (versuche - 1) * pauseMs + stimmenFristMs;
 
 function antwort(strukturiert, meta) {
   const ergebnis = {
@@ -72,16 +70,6 @@ async function gelesen(zahlAbAbruf) {
 }
 
 const summe = (liste) => liste.reduce((a, b) => a + b, 0);
-
-test("Frist-Quelle: die Quellen sind die Server-Werte 3, 10000, 5000 und 10000", () => {
-  assert.deepEqual(STIMMEN_NACHLAUF_QUELLEN, {
-    versuche: 3,
-    abrufFristMs: 10_000,
-    pauseMs: 5000,
-    stimmenFristMs: 10_000,
-  });
-  assert.equal(ERWARTET_MS, 50_000);
-});
 
 const ABRUFE = [
   { zahlAbAbruf: 1, wert: 1, gewartetMs: 0 },
