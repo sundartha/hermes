@@ -8,6 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -19,7 +20,6 @@ const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 const PLATZHALTER = /\{[^}]+\}/g;
-const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 const LEERRAUM = /\s+/g;
 
 const ZUSAMMENFASSUNG = "Mailbox erreicht.";
@@ -92,8 +92,6 @@ function angefragteSchluessel(anfrage) {
   }
 }
 
-const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
-
 const ergebnisAnfragen = [];
 
 function antworteWieModell({ body, res }) {
@@ -101,7 +99,7 @@ function antworteWieModell({ body, res }) {
   res.setHeader("content-type", "application/json");
   const werkzeug = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   if (werkzeug) {
-    const sprache = SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
+    const sprache = sprachcodeDerAnweisung(anfrage.system);
     const schluessel = angefragteSchluessel(anfrage);
     if (schluessel.includes(NUR_MAILBOX_EN)) ergebnisAnfragen.push(sprache);
     const texte = uebersetzungNachSchema(anfrage, schluessel, (eintrag) => uebersetzung(eintrag, sprache));

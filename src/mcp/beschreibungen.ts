@@ -33,6 +33,10 @@ const JUDGE_YOURSELF_TEXT =
   "The next_steps may stem from what the other party said on the phone and may already be done: " +
   "suggest them to the user and carry them out only once the user agrees. ";
 
+const ERGEBNIS_SPRACHE_TEXT =
+  "ALWAYS pass language, the language the user writes in, so that the result arrives in it; " +
+  "without it the result is in English.";
+
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
   "either a question from the agent, the final result, the notice that the result is still being evaluated, or nothing. " +
@@ -49,8 +53,7 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
   "writes to the call record: it notes that you polled and marks a pending question as " +
   "delivered. Pass after_event_id so you do not receive the same question twice. " +
-  "ALWAYS pass language, the language the user writes in, so that the result arrives in it; " +
-  "without it the result is in English.";
+  ERGEBNIS_SPRACHE_TEXT;
 
 export const CALL_RESULT_DESCRIPTION =
   `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and ` +
@@ -113,6 +116,7 @@ export const CHECK_INBOX_DESCRIPTION =
   "and they come back in later checks until the result is there. " +
   "Check again later for them, not right away in a loop. " +
   "result_pending=false with result_summary=null means that no evaluation was possible and none will follow. " +
-  "Do NOT use this to browse or re-read call history - use list_calls for that.";
+  "Do NOT use this to browse or re-read call history - use list_calls for that. " +
+  ERGEBNIS_SPRACHE_TEXT;
 
 export const LIST_ACTION_ITEMS_DESCRIPTION = "Lists open action items from all calls.";

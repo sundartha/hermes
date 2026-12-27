@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { Instrumenter } from "@stryker-mutator/instrumenter";
 
-import { strykerPlugins } from "../../tools/pruefen.mjs";
+import { textIgnorierer } from "../../tools/pruefen.mjs";
 
 const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
 
@@ -11,7 +11,7 @@ const stumm = () => {};
 const PROTOKOLL = { debug: stumm, info: stumm, warn: stumm, error: stumm, trace: stumm, fatal: stumm, isDebugEnabled: () => false, isTraceEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
 
 async function mutanten(name, content) {
-  const ergebnis = await new Instrumenter(PROTOKOLL).instrument([{ name, content, mutate: true }], { plugins: null, excludedMutations: [], ignorers: strykerPlugins.map(({ value }) => value) });
+  const ergebnis = await new Instrumenter(PROTOKOLL).instrument([{ name, content, mutate: true }], { plugins: null, excludedMutations: [], ignorers: [textIgnorierer()] });
   return ergebnis.mutants;
 }
 

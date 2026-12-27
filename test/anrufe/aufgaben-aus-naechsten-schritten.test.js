@@ -40,7 +40,7 @@ async function offeneAufgabenMit(welche, kennwort) {
 }
 
 async function eintragImPosteingang(callId) {
-  const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true });
+  const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true, language: "de" });
   return structuredContent.entries.find((eintrag) => eintrag.call_id === callId);
 }
 

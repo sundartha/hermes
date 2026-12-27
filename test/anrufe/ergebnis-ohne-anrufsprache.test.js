@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -25,18 +27,15 @@ const AUF_BAND = [
   { role: "caller", text: "Sie sind mit der Mailbox verbunden.", at: ANGENOMMEN_UM },
 ];
 
+const AUFTRAGGEBER = "Jonas Beispiel";
 const RUECKFALL_SPRACHE = "en";
+const ENGLISCHE_VORGABE = LOCALES.en.summarySystem(AUFTRAGGEBER);
 
 let modell;
 let gespraeche;
 let srv;
 let anruf;
 const modellAnfragen = [];
-
-function systemTextDer(anfrage) {
-  const { system } = JSON.parse(anfrage);
-  return typeof system === "string" ? system : system.map((block) => block.text).join("");
-}
 
 before(async (t) => {
   modell = await starteAnbieterServer(({ body, res }) => {
@@ -64,7 +63,7 @@ before(async (t) => {
       ANTHROPIC_API_KEY: "test-7892-key",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
+      tenants: [{ id: TENANT, status: "active", ownerName: AUFTRAGGEBER }],
       settings: { allowSummaries: true },
       calls: [laufend],
     }),
@@ -100,11 +99,7 @@ test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung b
 });
 
 test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {
-  const systemTexte = modellAnfragen.map(systemTextDer).filter((systemText) => systemText.includes("Write the summary in the language"));
-  assert.equal(systemTexte.length, 1, `genau eine Anfrage fuer die Zusammenfassung: ${modellAnfragen.length} Anfragen`);
-  const [systemText] = systemTexte;
-  assert.ok(
-    systemText.includes(`the BCP-47 code "${RUECKFALL_SPRACHE}"`),
-    `die Zusammenfassung eines Anrufs ohne Sprache wird in ${RUECKFALL_SPRACHE} angefordert: ${systemText}`,
-  );
+  const anweisungen = modellAnfragen.map((anfrage) => JSON.parse(anfrage).system).filter((system) => textDerAnweisung(system).startsWith(ENGLISCHE_VORGABE));
+  assert.equal(anweisungen.length, 1, `genau eine Anfrage mit der englischen Vorgabe fuer die Zusammenfassung, insgesamt ${modellAnfragen.length} Anfragen`);
+  assert.equal(sprachcodeNachVorgabe(anweisungen[0], ENGLISCHE_VORGABE), RUECKFALL_SPRACHE, "in dieser Sprache wird die Zusammenfassung eines Anrufs ohne Sprache angefordert");
 });

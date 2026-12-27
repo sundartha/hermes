@@ -18,6 +18,7 @@ import {
   ohneBeschriftungen,
   pruefeBeschriftungen,
 } from "../helpers/beschriftungen-server.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 
@@ -25,7 +26,7 @@ const SPRACHE = "hermes/locale";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 180_000;
 const LESE_WERKZEUGE = ["get_call_status", "get_call_result", "list_calls", "get_agent_status", "get_agent_number"];
-const OHNE_SPRACHFELD = ["cancel_call", "answer_consult", "check_inbox", "list_action_items"];
+const OHNE_SPRACHFELD = ["cancel_call", "answer_consult", "list_action_items"];
 const SPRACHFELD_BESCHREIBUNG =
   "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
   "There is no default. It is the language of the labels shown to the user and of the result texts of a call (summary, answer of the other party and next steps); " +
@@ -59,7 +60,7 @@ const argumenteFuer = (name, language) => {
 };
 
 const gefragteSprachen = (modell) =>
-  Array.from({ length: modell.anfragen() }, (_, index) => modell.systemanweisung(index + 1).match(/BCP-47 code "([^"]+)"/)?.[1]);
+  Array.from({ length: modell.anfragen() }, (_, index) => sprachcodeDerAnweisung(modell.systemanweisung(index + 1)));
 
 async function ohneUebersetzung(modell, lauf) {
   const vorher = modell.anfragen();

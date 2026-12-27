@@ -113,7 +113,7 @@ export async function endeVon({ srv }, callId) {
 }
 
 export async function posteingang({ srv }, callId) {
-  const { entries } = await werkzeug(srv, "check_inbox", { include_seen: true });
+  const { entries } = await werkzeug(srv, "check_inbox", { include_seen: true, language: "de" });
   return entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);
 }
 

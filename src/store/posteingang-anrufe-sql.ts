@@ -1,7 +1,7 @@
 import * as ops from "./state-ops.js";
 import { inMandantTransaktion as mandantTransaktion } from "./nutzung-pg.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { AUSWERTUNG } from "../begriffe/eingang.ts";
+import { type AnrufMitErgebnis, aufgabenWieSchritte, AUSWERTUNG } from "../begriffe/eingang.ts";
 
 interface Zeile {
   id: string;
@@ -16,10 +16,12 @@ interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: PosteingangZeile[] }>;
 }
 
-interface Anruf {
+interface Anruf extends AnrufMitErgebnis {
   id: string;
-  auswertung?: string | null;
+  language?: unknown;
 }
+
+type AnrufeUebersetzen = (anrufe: Anruf[]) => Promise<Anruf[]>;
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
@@ -30,7 +32,8 @@ interface Abhaengigkeiten {
 interface AbrufOptionen {
   limit: number;
   includeSeen: boolean;
-  offeneTexte: (callId: string) => unknown;
+  offeneTexte: (callId: string) => string[];
+  uebersetzen?: AnrufeUebersetzen;
   uhr: () => Date;
 }
 
@@ -57,7 +60,10 @@ const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
 const inAuswertung = (anruf: Anruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
 
-const eintragAnsicht = (anruf: Anruf, offeneTexte: unknown): unknown => ops.inboxEntryView(anruf, offeneTexte);
+const unveraendert: AnrufeUebersetzen = (anrufe) => Promise.resolve(anrufe);
+
+const eintragAnsicht = (gespeichert: Anruf, uebersetzt: Anruf, offeneTexte: string[]): unknown =>
+  ops.inboxEntryView(uebersetzt, aufgabenWieSchritte(offeneTexte, gespeichert, uebersetzt));
 
 export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {
   const gemeldet = <T>(verbindung: Abhaengigkeiten["runner"], arbeit: (client: Client) => Promise<T>): Promise<T> =>
@@ -76,14 +82,15 @@ export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }
       inMandantTransaktion(client, tenantId, async () =>
         (await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows.map((zeile) => zeile.id)));
   return {
-    async abrufen(tenantId, { limit, includeSeen, offeneTexte, uhr }) {
+    async abrufen(tenantId, { limit, includeSeen, offeneTexte, uebersetzen = unveraendert, uhr }) {
       const gelesen = await lesen(tenantId, { includeSeen, limit });
       const anrufe = zeilenZuAnrufen(gelesen.rows, [], []);
+      const uebersetzt = new Map((await uebersetzen(anrufe)).map((call) => [call.id, call]));
       const zuMarkieren = includeSeen ? [] : anrufe.filter((call) => !inAuswertung(call)).map((call) => call.id);
       const markiert = new Set(zuMarkieren.length > 0 ? await markieren(tenantId, zuMarkieren, uhr().toISOString()) : []);
       const entries = anrufe
         .filter((call) => includeSeen || inAuswertung(call) || markiert.has(call.id))
-        .map((call) => eintragAnsicht(call, offeneTexte(call.id)));
+        .map((call) => eintragAnsicht(call, uebersetzt.get(call.id) ?? call, offeneTexte(call.id)));
       return { entries, remaining: gelesen.anzahl - anrufe.length, marked: markiert.size };
     },
   };

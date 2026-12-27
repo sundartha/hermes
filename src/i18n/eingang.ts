@@ -28,7 +28,7 @@ export { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
 export { MCP_EINGABE_TEXTE } from "./mcp-eingabe-texte.ts";
 export { MCP_ERROR_CODE, MCP_TEXTS } from "./mcp-texts.ts";
 export { nummerStatusText } from "./nummer-status-text.ts";
-export { RUECKFALL_SPRACHE, sprachangabeOf, spracheVon } from "./sprache.ts";
+export { RUECKFALL_SPRACHE, sprachangabeField, sprachangabeOf, spracheVon } from "./sprache.ts";
 export { STATUSZEILE_TEXTE } from "./statuszeile-texte.ts";
 export type { StatuszeilenTexte } from "./statuszeile-texte.ts";
 export { widerrufZustimmung, widerrufZustimmungText } from "./widerruf-zustimmung-text.ts";

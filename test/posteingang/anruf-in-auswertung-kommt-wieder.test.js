@@ -35,7 +35,7 @@ before(async () => {
 
 after(() => welt?.stop());
 
-const abruf = () => antwortVon(welt, "check_inbox", {});
+const abruf = () => antwortVon(welt, "check_inbox", { language: "de" });
 
 const eintraegeZu = ({ structuredContent }, id) => structuredContent.entries.filter((eintrag) => eintrag.call_id === id);
 
@@ -51,7 +51,7 @@ async function ersterVersuchGescheitert(t, id) {
   await eingehendAufgelegt(welt, id);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   await warte(t, welt, { worauf: `${id} steht im Posteingang`, bis: async () => {
-    const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true });
+    const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true, language: "de" });
     return eintraegeZu({ structuredContent }, id).length === 1;
   } });
 }
