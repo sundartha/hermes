@@ -12,7 +12,8 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 844 });
-const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, PHONE, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, PHONE, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 844, height: 390 }];
+const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
 const LANGUAGES = Object.freeze({ "en-US": "Get a number, from €4.99", "de-DE": "Nummer holen, ab 4,99 €" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
@@ -45,7 +46,18 @@ function looksOf(labels) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, questionAndRest, looksOf].map(String).join("\n")} return ${call}; })()`;
+function signCoversPhone() {
+  const sign = [...document.querySelectorAll("main b")].find((element) => shownText(element) === "GAIUS JULIUS CAESAR" && isShown(element));
+  return sign !== undefined && placeOf(sign).left < placeOf(document.querySelector(".telefon")).right;
+}
+
+function settingsPlace() {
+  const { top, bottom } = placeOf([...document.querySelectorAll("[data-consent-root] button")].find((button) => shownText(button) === "Einstellungen"));
+  const neighbour = placeOf(document.querySelector("[data-consent-root] p a"));
+  return { besideLink: neighbour.top < bottom && neighbour.bottom > top };
+}
+
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, questionAndRest, looksOf, signCoversPhone, settingsPlace].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -88,6 +100,20 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
           assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
         }));
     }
+  }
+
+  for (const size of SMALL_PHONES) {
+    test(`${size.width}×${size.height}: Solange die Frage da steht, liegt Caesars Schild nicht auf dem Telefon`, () =>
+      inTab(size, async (tab) => {
+        assert.equal(await tab.evaluate(inPage("signCoversPhone()")), false);
+      }));
+  }
+
+  for (const size of [{ width: 360, height: 640 }, { width: 375, height: 553 }, { width: 720, height: 789 }]) {
+    test(`${size.width}×${size.height}: „Einstellungen“ steht neben „Datenschutz“ und nicht allein in einer Zeile`, () =>
+      inTab({ ...size, browserLanguage: "de-DE" }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage("settingsPlace()")), { besideLink: true });
+      }));
   }
 
   for (const size of [PHONE, { width: 1440, height: 900 }]) {

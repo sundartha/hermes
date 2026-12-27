@@ -147,6 +147,30 @@
   display: none;
 }
 
+/* Am Handy quer lägen die Stimmen unter dem Bildrand (--u in grund.css). Die Cookie-Frage steht dort deshalb gleich unter dem Kopf. */
+@media (min-aspect-ratio: 1/1) and (max-height: 524px) {
+  [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) {
+    height: auto;
+  }
+
+  [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) .start-innen {
+    flex: none;
+    height: calc(75 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) .start-text {
+    justify-content: flex-start;
+    padding-top: calc(7 * var(--u));
+  }
+
+  [data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+    order: -1;
+    min-height: 0;
+    margin-top: 1.125rem; /* der Kopf ragt etwas über seinen Platz hinaus */
+    border-block: max(1px, 0.0625rem) solid var(--ocker);
+  }
+}
+
 [data-fassung="desktop"] .stimmen-reihe {
   display: flex;
   justify-content: space-between;
@@ -204,7 +228,7 @@
   }
 
   /* Die Cookie-Frage ist höher als die Stimmen; Telefon und Caesar behalten trotzdem ihren Platz. */
-  [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) {
+  [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) {
     height: max(100svh, 32rem);
   }
 
@@ -295,7 +319,7 @@
   /* Die Cookie-Frage macht die Bühne auf kleinen Handys so niedrig, dass das Schild auf dem Telefon läge: Dann fehlt es, bis sie
      beantwortet ist. */
   @container buehne (max-height: 15rem) {
-    [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) .start-schild {
+    [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) .start-schild {
       display: none;
     }
   }
@@ -349,7 +373,7 @@
     scroll-margin-bottom: calc(-1 * var(--un));
   }
 
-  [data-fassung="desktop"] .start:has([data-consent-platz]:has(> :not([hidden]))) {
+  [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) {
     height: calc(max(100svh, 32rem) + var(--un));
   }
 
