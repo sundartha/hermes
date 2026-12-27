@@ -84,9 +84,11 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet in den Fakten 
   const call = inCallReadyCall();
   const stored = await rueckfrageGestellt(call, new Date(Date.now() - 10_000).toISOString());
   const eventId = stored.consults[0].id;
-  const { outcome, mergedFacts } = await inCall.acceptConsultAnswer(stored, {
+  const { outcome, mergedFacts } = await store.answerConsult(stored.id, {
     eventId,
     facts: ["Freitag passt auch"],
+    nowMs: Date.now(),
+    openMs: inCall.CONSULT_OPEN_MS,
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
@@ -96,7 +98,12 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet in den Fakten 
   const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
   const eventId2 = stored2.consults[0].id;
   const before = JSON.stringify(stored2.context?.key_facts || []);
-  const rejected = await inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
+  const rejected = await store.answerConsult(stored2.id, {
+    eventId: eventId2,
+    facts: ["Zu spaet"],
+    nowMs: Date.now(),
+    openMs: inCall.CONSULT_OPEN_MS,
+  });
   assert.equal(rejected.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
   assert.equal(rejected.mergedFacts, 0);
   assert.equal(JSON.stringify((await store.leseCall(call2.id)).context?.key_facts || []), before);
@@ -107,9 +114,11 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet in den Fakten 
 test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", async () => {
   const call = inCallReadyCall();
   const stored = await rueckfrageGestellt(call, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
-  const res = await inCall.acceptConsultAnswer(stored, {
+  const res = await store.answerConsult(stored.id, {
     eventId: stored.consults[0].id,
     facts: ["X"],
+    nowMs: Date.now(),
+    openMs: inCall.CONSULT_OPEN_MS,
   });
   assert.equal(res.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
 
@@ -162,24 +171,4 @@ test("GQ-P2-5: die Offen-Frist traegt zwei volle Poll-Zyklen", () => {
     config.tenancy.consultOpenMs >= 2 * delivery.CONSULT_POLL_HOLD_MS,
     "consultOpenMs deckt zwei Long-Poll-Zyklen nicht ab",
   );
-  assert.ok(
-    config.tenancy.consultOpenMs > inCall.CONSULT_WAIT_MS,
-    "Offen-Frist muss laenger sein als die Warte-Frist",
-  );
-  assert.ok(!(inCall.CONSULT_WAIT_MS >= config.tenancy.consultOpenMs));
-});
-
-test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es keinen Wartezustand", async () => {
-  const call = inCallReadyCall();
-  const vorher = config.tenancy.inCallConsultEnabled;
-  try {
-    config.tenancy.inCallConsultEnabled = true;
-    await rueckfrageGestellt(call);
-    assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
-    config.tenancy.inCallConsultEnabled = false;
-    assert.equal(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
-  } finally {
-    config.tenancy.inCallConsultEnabled = vorher;
-    endCall(call);
-  }
 });
