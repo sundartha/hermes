@@ -604,8 +604,8 @@ function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) 
         }
         Object.assign(req, { tenant: tenantContextOf(ctx) });
         next();
-      } catch {
-        res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
+      } catch (err) {
+        next(err);
       }
     }
     if (!besucherErlaubt) return webAuthGateMiddleware;

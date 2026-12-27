@@ -71,7 +71,7 @@ export async function startHermesMitAnmeldung(context) {
     rmSync(dataDir, { recursive: true, force: true });
   });
   const url = `http://127.0.0.1:${server.address().port}`;
-  return { url, store, tenantId: tenantIdForSubject(KUNDE.sub), accounts: makeAccounts(runner) };
+  return { url, store, runner, tenantId: tenantIdForSubject(KUNDE.sub), accounts: makeAccounts(runner) };
 }
 
 export async function anmelden(hermes) {
