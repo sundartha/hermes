@@ -1,5 +1,7 @@
 /* Tarife unter 560 px: zwei Eintrittskarten nebeneinander. Antippen wählt, die gewählte Karte hebt sich ab; darunter ein
-   einziger Knopf (vorlage/handy/seite.css, Teil 4). Maße in --u, das setzt tarife.css am Abschnitt. */
+   einziger Knopf (vorlage/handy/seite.css, Teil 4). Maße in --u, das setzt tarife.css am Abschnitt. Auf hohen
+   Bildschirmen wachsen Karten und Abstände mit --luft, und was dann noch frei ist, teilt sich über Karten, Satz und Liste auf
+   (margin-top: auto). So bleibt über dem Knopf keine Lücke. */
 .tarif-wahl {
   display: none;
 }
@@ -16,7 +18,8 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: calc(14 * var(--u));
-  margin-top: calc(22 * var(--u));
+  margin-top: auto;
+  padding-top: calc(22 * var(--u) + 0.12 * var(--luft));
 }
 
 .tk {
@@ -38,7 +41,7 @@
 /* Oben Name und Preis, an der Risslinie zwei Kerben, unten die Gesprächszeit. Auf kleinen Bildschirmen
    rückt die Risslinie so weit hinunter, dass die Setup-Gebühr darüber bleibt. */
 .tk-blatt {
-  --riss: max(calc(166 * var(--u)), calc(118 * var(--u) + 2.625rem));
+  --riss: calc(max(166 * var(--u), 118 * var(--u) + 2.625rem) + 0.16 * var(--luft));
   --kerbe: calc(8 * var(--u));
   display: flex;
   flex-direction: column;
@@ -58,7 +61,7 @@
 
 .tk-oben {
   height: var(--riss);
-  padding: calc(16 * var(--u)) calc(6 * var(--u)) 0 calc(15 * var(--u));
+  padding: calc(16 * var(--u) + 0.04 * var(--luft)) calc(6 * var(--u)) 0 calc(15 * var(--u));
 }
 
 .tk-name {
@@ -80,7 +83,7 @@
 
 .tk-preis {
   display: block;
-  margin-top: calc(12 * var(--u));
+  margin-top: calc(12 * var(--u) + 0.05 * var(--luft));
   font: 400 max(0.75rem, calc(13 * var(--u))) / 1.25 var(--sans);
 }
 
@@ -99,7 +102,7 @@
 .tk-setup {
   display: block;
   padding-right: calc(9 * var(--u));
-  margin-top: calc(8 * var(--u));
+  margin-top: calc(8 * var(--u) + 0.03 * var(--luft));
   font: 600 max(0.6875rem, calc(12.5 * var(--u))) / 1.22 var(--sans);
 }
 
@@ -110,7 +113,7 @@
 .tk-unten {
   position: relative;
   flex: 1;
-  padding: calc(14 * var(--u)) calc(6 * var(--u)) calc(15 * var(--u)) calc(15 * var(--u));
+  padding: calc(14 * var(--u) + 0.05 * var(--luft)) calc(6 * var(--u)) calc(15 * var(--u) + 0.05 * var(--luft)) calc(15 * var(--u));
   font: 600 max(0.6875rem, calc(12.5 * var(--u))) / 1.3 var(--sans);
   text-wrap: balance;
 }
@@ -187,15 +190,17 @@
 
 /* Der Satz zur gewählten Karte, darunter was beide können */
 .tk-satz {
-  margin-top: calc(18 * var(--u));
-  min-height: 2.28em;
+  margin-top: auto;
+  padding-top: calc(18 * var(--u) + 0.08 * var(--luft));
+  min-height: calc(2.28em + 18 * var(--u) + 0.08 * var(--luft));
   font: italic 400 calc(22 * var(--u)) / 1.14 var(--serif);
   color: var(--aubergine);
   text-wrap: balance;
 }
 
 .tk-beide {
-  margin-top: calc(16 * var(--u));
+  margin-top: auto;
+  padding-top: calc(16 * var(--u) + 0.06 * var(--luft));
 }
 
 .tk-beide h3 {
@@ -208,8 +213,8 @@
 .tk-beide ul {
   list-style: none;
   display: grid;
-  gap: calc(7 * var(--u));
-  margin: calc(11 * var(--u)) 0 0;
+  gap: calc(7 * var(--u) + 0.05 * var(--luft));
+  margin: calc(11 * var(--u) + 0.04 * var(--luft)) 0 0;
   padding: 0;
   font-size: max(0.8125rem, calc(15 * var(--u)));
   line-height: 1.3;
@@ -232,8 +237,7 @@
 }
 
 .tk-fuss {
-  margin-top: auto;
-  padding-top: calc(16 * var(--u));
+  padding-top: calc(16 * var(--u) + 0.12 * var(--luft));
 }
 
 .tk-fuss .k {

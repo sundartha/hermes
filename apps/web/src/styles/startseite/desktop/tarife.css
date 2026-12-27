@@ -389,11 +389,12 @@
 }
 
 /* Unter 560 px wählt man zwischen zwei Eintrittskarten (tarif-wahl.css). --u: 1 auf einem Bildschirm von 402 × 770, auf
-   kleineren im selben Verhältnis kleiner. */
+   kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm darüber hinaus an Platz hat. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
     --e: 1rem;
     --u: min(calc(1vw / 4.02), calc(1svh / 7.7));
+    --luft: calc(100svh - 770 * var(--u));
     justify-content: flex-start;
     padding: 0;
   }
