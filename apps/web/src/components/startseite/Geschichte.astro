@@ -20,7 +20,7 @@ const { fassung } = Astro.props;
   data-geschichte={fassung}
   aria-label="A day in the life of Julius Caesar"
   data-i18n-attr="aria-label:tag.titelAria"
-  style={`--lang:${lage.lang}`}
+  style={`--lang:${ablauf.szenen.length - 1}`}
 >
   <ol class="lies">
     <li><Text schluessel="tag.titelOben" /> Julius Caesar</li>

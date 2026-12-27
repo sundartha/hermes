@@ -23,19 +23,22 @@ HTMLMediaElement.prototype.play = function play() {
 };
 HTMLMediaElement.prototype.pause = () => {};`;
 
-const scrollUntilOpen = (line) => `new Promise((resolve, reject) => {
+const TEN_TIMES_FASTER = `(() => {
+  const realNow = performance.now.bind(performance);
+  const realFrame = requestAnimationFrame.bind(window);
+  performance.now = () => realNow() * 10;
+  window.requestAnimationFrame = (draw) => realFrame((time) => draw(time * 10));
+})();`;
+
+const SCENES = { bedroom: 1, tavern: 2 };
+const LAST_STOP = 5;
+
+const goTo = (scene) => `(() => {
   const story = ${STORY};
-  const bubble = story.querySelector('[data-blase="${line}"]');
-  const end = story.getBoundingClientRect().bottom + scrollY;
-  const step = () => {
-    if (!bubble.hidden) return resolve(true);
-    if (scrollY + innerHeight >= end) return reject(new Error("Die Sprechblase ${line} geht nicht auf"));
-    scrollBy({ top: innerHeight / 10, behavior: "instant" });
-    setTimeout(step, 30);
-  };
-  scrollTo({ top: Math.max(scrollY, story.getBoundingClientRect().top + scrollY), behavior: "instant" });
-  step();
-})`;
+  const top = story.getBoundingClientRect().top + scrollY;
+  scrollTo({ top: top + (story.offsetHeight - innerHeight) * ${scene / LAST_STOP}, behavior: "instant" });
+})()`;
+const openBubbles = `[...${STORY}.querySelectorAll("[data-blase]")].filter((bubble) => !bubble.hidden).map((bubble) => bubble.dataset.blase)`;
 
 describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () => {
   let site;
@@ -56,7 +59,7 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
   });
 
   async function inTab(visit) {
-    const tab = await browser.openTab({ width: 1280, height: 800, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING] });
+    const tab = await browser.openTab({ width: 1280, height: 800, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING, TEN_TIMES_FASTER] });
     try {
       await phone.openRingingPhone(tab);
       await visit(tab);
@@ -68,18 +71,28 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
 
   const heardAll = (tab, clips) => tab.until(`Man hört ${clips.join(", ")}`, `JSON.stringify(${HEARD_IN_STORY}) === ${JSON.stringify(JSON.stringify(clips))}`);
 
-  test("Ohne Zutun bleibt die Geschichte stumm. Nach „With sound“ hört man die Sätze der Szene nacheinander, nach dem Abstellen keinen mehr", () =>
+  const standsStill = (tab, bubbles) => tab.until(`Zu lesen sind ${bubbles.join(" und ")}`, `JSON.stringify(${openBubbles}) === ${JSON.stringify(JSON.stringify(bubbles))}`);
+
+  test("Das Gespräch einer Szene läuft ohne Zutun bis zum Ende durch, stumm, solange niemand den Ton anstellt", () =>
     inTab(async (tab) => {
-      await tab.evaluate(scrollUntilOpen("a1"));
+      await tab.evaluate(goTo(SCENES.bedroom));
+      await tab.until("Der erste Satz ist zu lesen", `${openBubbles}.includes("a1")`);
       assert.equal(await tab.evaluate(`${SOUND}.getAttribute("aria-pressed")`), "false", "Der Ton ist schon an");
+      await standsStill(tab, ["a2", "a3"]);
       assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), [], "Die Geschichte spricht ungefragt");
+    }));
+
+  test("Mit „With sound“ beginnt das Gespräch von vorn, beim Weitergehen bricht es ab und das nächste beginnt, nach dem Abstellen spricht niemand mehr", () =>
+    inTab(async (tab) => {
+      await tab.evaluate(goTo(SCENES.bedroom));
+      await tab.until("Der zweite Satz ist zu lesen", `${openBubbles}.includes("a2")`);
       await tab.evaluate(`${SOUND}.click()`);
-      await tab.evaluate(scrollUntilOpen("a3"));
-      await heardAll(tab, ["en-a1.mp3", "en-a2.mp3", "en-a3.mp3"]);
+      await heardAll(tab, ["en-a1.mp3", "en-a2.mp3"]);
+      await tab.evaluate(goTo(SCENES.tavern));
+      await heardAll(tab, ["en-a1.mp3", "en-a2.mp3", "en-b1.mp3"]);
       await tab.evaluate(`${SOUND}.click()`);
-      await tab.evaluate(scrollUntilOpen("b2"));
-      await tab.settle();
-      assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), ["en-a1.mp3", "en-a2.mp3", "en-a3.mp3"], "Nach dem Abstellen spricht noch jemand");
+      await tab.until("Der Koch antwortet", `${openBubbles}.includes("b2")`);
+      assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), ["en-a1.mp3", "en-a2.mp3", "en-b1.mp3"], "Nach dem Abstellen spricht noch jemand");
     }));
 
   test("Wer den Beispielanruf mit Ton gehört hat, hört auch die Geschichte, in der Sprache der Seite", () =>
@@ -88,7 +101,7 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       await phone.waitUntilRinging(tab, "de");
       await phone.answerAtOnce(tab, "de");
       await tab.until("Am Telefon spricht jemand", "window.heard.length > 0");
-      await tab.evaluate(scrollUntilOpen("a1"));
+      await tab.evaluate(goTo(SCENES.bedroom));
       await heardAll(tab, ["de-a1.mp3"]);
     }));
 });

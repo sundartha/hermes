@@ -53,8 +53,8 @@ export function neueBlasen(section, kamera) {
   let lagen = {};
   let hoehen = [];
 
-  function zeigeBlase({ id, element, da, weg, ab, texte }, hoehe, stand) {
-    const deckkraft = strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, weg, weg + daten.rampe));
+  function zeigeBlase({ id, element, da, weg, ab, texte }, hoehe, { stand, anteil }) {
+    const deckkraft = anteil * strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, weg, weg + daten.rampe));
     const [quer, tief] = verschiebung(lagen[id], kamera, stand);
     element.toggleAttribute("hidden", deckkraft <= SICHTBAR_AB);
     element.style.setProperty("opacity", deckkraft.toFixed(DECKKRAFT_STELLEN));
@@ -70,6 +70,6 @@ export function neueBlasen(section, kamera) {
       blasen.forEach(({ id, element }) => setzeLage(element, lagen[id]));
       hoehen = hoehenMitAbstand(blasen.map(({ element }) => element));
     },
-    zeige: (stand) => blasen.forEach((blase, nummer) => zeigeBlase(blase, hoehen[nummer], stand)),
+    zeige: (stand, anteil) => blasen.forEach((blase, nummer) => zeigeBlase(blase, hoehen[nummer], { stand, anteil })),
   };
 }
