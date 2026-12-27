@@ -293,24 +293,29 @@ mehrere Kennungen, durch Komma getrennt: Die erste wird verkauft, alle werden al
 Tarif erkannt. Bestehende Abos behalten ihren Preis.
 
 1. Bei Stripe am selben Produkt einen neuen Preis anlegen: monatlich, EUR,
-   Steuerverhalten „exklusiv“ (Abschnitt 12). Die Kennung notieren.
+   Steuerverhalten „inklusive“. Der Betrag ist der Endpreis, so steht es in den AGB; bei
+   „exklusiv“ käme die Steuer obendrauf. Die Kennung notieren.
 2. Im Render-Dashboard beim Dienst `Hermes` die neue Kennung vor die alte setzen
    (`price_neu,price_alt`). Nur speichern, nicht ausliefern: Der laufende Stand nennt
    Käufern noch den alten Betrag.
-3. Direkt danach den Stand mit dem neuen Betrag (`src/begriffe/plans.ts` und
-   `apps/web/src/lib/plans.js`) ausliefern, `Hermes` und die Website `hermes-web`
-   (`docs/RUNBOOK-LAB-LIVE.md`).
+3. Direkt danach den Stand mit dem neuen Betrag ausliefern, `Hermes` und die Website
+   `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`). Der Betrag steht in `src/begriffe/plans.ts`,
+   `apps/web/src/lib/plans.js` und in den AGB (`apps/web/src/data/legal/terms.de.json` und
+   `terms.en.json`), die auch in der Vertragsmail stehen.
 
 Staging baut nach dem Merge von selbst. Dort Schritt 1 und 2 im Testmodus und beim Dienst
 `hermes-staging` schon vor dem Merge des neuen Betrags erledigen.
 
-**Check:** `/app/bezahlen` zeigt den neuen Betrag, der Preis-Wächter meldet keine
-Abweichung, und „Dein Abo“ zeigt bei einem bestehenden Abo weiter den alten Betrag.
+**Check:** `/app/bezahlen` und die AGB auf Deutsch und Englisch nennen den neuen Betrag,
+Stripe zeigt beim Kauf für den Tarif genau diesen Betrag ohne Steuer obendrauf, der
+Preis-Wächter meldet keine Abweichung (AGB und Steuer prüft er nicht), und „Dein Abo“
+zeigt bei einem bestehenden Abo weiter den alten Betrag.
 
 Danach gilt:
 
-- **Die alte Kennung bleibt in der Liste**, solange ein Abo darauf läuft. Sonst erkennt
-  Hermes dessen Tarif nicht mehr, und „Dein Abo“ antwortet mit `subscription_unclear`.
+- **Die alte Kennung bleibt in der Liste**, solange ein Abo darauf läuft oder ein
+  vorgemerkter Wechsel sie im Zeitplan eines Abos nennt. Sonst erkennt Hermes den Tarif
+  nicht mehr, und „Dein Abo“ antwortet mit `subscription_unclear`.
 - **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel zu Starter schreibt ihn in den
   Zeitplan des Abos. Ob Stripe dort einen archivierten Preis annimmt, ist nicht geprüft.
 - **Rollback auf einen Stand mit dem alten Betrag:** vorher die alte Kennung wieder nach
