@@ -17,7 +17,7 @@ import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
-const KAUFSEITE = "https://agent.test/app/bezahlen";
+const PREISUEBERSICHT = "https://sundartha.com/#preise";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -145,18 +145,27 @@ async function callAsUrl(srv, token, { name, args = {} }) {
 function assertHinweisAufFehlendenTarif(result) {
   assert.deepEqual(result.content.map((teil) => teil.type), ["text"], "genau ein Text");
   const [{ text }] = result.content;
-  const links = (text.match(/https?:\/\/[^\s<>()[\]]+/g) ?? []).map((link) => link.replace(/[.,;:!?]+$/, ""));
-  assert.deepEqual(links, [KAUFSEITE], `der Hinweis verlinkt genau die Kaufseite: ${text}`);
+  const links = text.match(/https?:\/\/[^\s<>()[\]]+/g) ?? [];
+  assert.deepEqual(links, [PREISUEBERSICHT], `der Hinweis verlinkt genau die Preisuebersicht, ohne Satzzeichen an der Adresse: ${text}`);
   assert.match(text, /\bplan\b/i, "der Hinweis sagt, dass ein Tarif fehlt");
-  assert.match(text, /\bemail\b/i, "der Hinweis sagt, mit welcher E-Mail die Verbindung nach dem Kauf gilt");
+  assert.doesNotMatch(text, /[€$]|\bEUR\b|\b(?:Starter|Business|Pro)\b/, `der Hinweis nennt keine Preise und keine Tarifnamen: ${text}`);
 
-  const [vorDemLink] = text.split(KAUFSEITE);
-  assert.match(vorDemLink, /\bcustomer\b/i, `vor dem Kauflink werden bestehende Kunden angesprochen: ${text}`);
-  assert.match(vorDemLink, /\b(?:don['’]t|do not)\s+(?:buy|purchase)\b/i, `vor dem Kauflink steht, dass sie nicht noch einmal kaufen: ${text}`);
-  assert.match(vorDemLink, /\bsign in\b/i, `vor dem Kauflink steht, dass sie sich mit ihrem Hermes-Konto anmelden: ${text}`);
+  const [vorDemLink, nachDemLink] = text.split(PREISUEBERSICHT);
+  assert.match(vorDemLink, /\bcustomer\b/i, `vor dem Link werden bestehende Kunden angesprochen: ${text}`);
+  assert.match(vorDemLink, /\b(?:don['’]t|do not)\s+(?:buy|purchase)\b/i, `vor dem Link steht, dass sie nicht noch einmal kaufen: ${text}`);
+  assert.match(vorDemLink, /\bsign in\b/i, `vor dem Link steht, dass sie sich mit ihrem Hermes-Konto anmelden: ${text}`);
+
+  assert.match(nachDemLink, /\bsign in\b/i, `nach dem Link steht, dass neue Kunden sich anmelden: ${text}`);
+  assert.match(nachDemLink, /\bwebsite\b/i, `nach dem Link steht, dass das auf der Website geschieht: ${text}`);
+  assert.match(nachDemLink, /\bsame email\b/i, `nach dem Link steht, dass sie dieselbe E-Mail nehmen: ${text}`);
+  assert.match(
+    nachDemLink,
+    /\bbefore\s+(?:you\s+)?(?:pay|buy|purchas)/i,
+    `nach dem Link steht, dass sie sich vor dem Bezahlen anmelden, sonst lehnt die Kasse ihre E-Mail ab: ${text}`,
+  );
 }
 
-test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge und Hinweis auf den fehlenden Tarif mit Kaufseite, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge und Hinweis auf den fehlenden Tarif mit Preisuebersicht, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = oauthHermes;
   const spyVorher = spy.count;
   const logVorher = srv.stdout.length;

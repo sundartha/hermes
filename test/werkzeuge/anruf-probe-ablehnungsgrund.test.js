@@ -48,6 +48,7 @@ const FEHLERKENNUNGEN = Object.freeze([
   "upstream_unreachable",
   "call_start_unconfirmed",
   "hop_timeout",
+  "no_tenant_linked",
   "denial_unknown",
   "not_found",
   "not_permitted",
