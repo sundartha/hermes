@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import pg from "pg";
 
-const HALT_MELDUNG = "Testaufbau: Haltepunkt erreicht";
+export const HALT_MELDUNG = "Testaufbau: Haltepunkt erreicht";
 const OFFEN = "in progress";
 const STAND_SQL = "SELECT pg_xact_status($1::xid8) AS stand";
 
@@ -34,7 +34,7 @@ export const haeltGeradeAntworten = () => [...haltepunkte.values()].some(({ anza
 function erreichen(name) {
   const punkt = haltepunkt(name);
   punkt.anzahl += 1;
-  halteEreignisse.emit("erreicht");
+  halteEreignisse.emit("aenderung", "halt");
   return punkt;
 }
 

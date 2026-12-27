@@ -211,7 +211,7 @@ test("Ein erneuter Klick vergisst den gemerkten Anrufer, die schon gespeicherte 
   await kunde.klickt();
 
   assert.deepEqual(await kunde.gemerkt(), { stand: "wartet", nummer: null });
-  assert.equal((await kunde.bereich()).privateNumber, "+49…4567");
+  assert.equal((await kunde.bereich()).privateNumber, "+49 151 ••• 67");
 });
 
 test("Kann Hermes den Anrufer nicht merken, läuft der Anruf als normales Gespräch, und seine Nummer steht nicht im Protokoll", GRENZE, async () => {

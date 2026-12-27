@@ -169,6 +169,7 @@ export function pollDelayMs(attempt) {
 }
 
 export function numberPollDelayMs(data, attempt) {
+  if (data?.handyFenster) return NUMBER_POLL_INTERVAL_MS;
   if (!hasRunningSubscription(data) || agentInfo(data).numberStatus === NUMBER_STATUS.ACTIVE) return null;
   return pollDelayMs(attempt);
 }
@@ -236,13 +237,18 @@ export function callSummary(call) {
   return typeof summary === "string" ? summary : "";
 }
 
-export const ERROR_INVALID_PRIVATE_NUMBER = "invalid_private_number";
+const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 
-export function savePrivateNumber(privateNumber) {
-  return apiRequest("/api/self-service/private-number", {
-    method: "POST",
-    body: { privateNumber: String(privateNumber ?? "") },
-  });
+export function connectPhone() {
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/connect`, { method: "POST" });
+}
+
+export function confirmPhone(privateNumber) {
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/confirm`, { method: "POST", body: { privateNumber } });
+}
+
+export function removePhone() {
+  return apiRequest(PRIVATE_NUMBER_PATH, { method: "POST", body: { privateNumber: "" } });
 }
 
 export async function loadAuthState() {
