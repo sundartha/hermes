@@ -14,6 +14,7 @@ const LAPTOP = Object.freeze({ width: 1440, height: 900 });
 const OTHER_SCREENS = [{ width: 1920, height: 1080 }, { width: 1440, height: 1100 }];
 const LOW_LAPTOP = Object.freeze({ width: 1366, height: 600 });
 const NARROW_WINDOW = Object.freeze({ width: 500, height: 900 });
+const HALF_WINDOW = Object.freeze({ width: 740, height: 900 });
 const WHEEL_TURN_PX = 100;
 const MOST_TURNS = 60;
 const ROUNDING_PX = 2;
@@ -115,6 +116,18 @@ function stopTests(onComputer) {
       assertWholeParts(stops);
       const parts = stops.map(({ upper }) => upper);
       assert.deepEqual(parts.filter((part, index) => part !== parts[index - 1] && part !== "Geschichte"), PARTS_AFTER_STORY);
+    }));
+}
+
+function resizeTests(onComputer) {
+  test("Wer am Seitenende das Fenster halbiert, bleibt am Seitenende", () =>
+    onComputer(LAPTOP, async (tab) => {
+      await scrollToSection(tab, "fragen");
+      await turnThroughPage(tab, WHEEL_TURN_PX);
+      await tab.resize(HALF_WINDOW);
+      await ask(tab, "whenScrollingRests()");
+      const { place, end } = await ask(tab, "whatIsInWindow()");
+      assert.equal(Math.round(place), end);
     }));
 }
 
@@ -235,6 +248,7 @@ describe("Startseite am Desktop: Haltepunkte beim Scrollen", { skip: SKIP }, () 
   }
 
   stopTests(onComputer);
+  resizeTests(onComputer);
   keyTests(onComputer);
   freeTests(onComputer);
 });

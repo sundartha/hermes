@@ -15,12 +15,13 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
+const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 const TOUCH_SCREEN = `matchMedia("(pointer: coarse)").matches`;
 
 const SHORT_SWIPE_PX = 150;
 const LONG_SWIPE_PX = 500;
-const TINY_PHONE_SWIPE_PX = 420;
+const GENTLE_SWIPE_PX = 90;
 const SWIPE_TOLERANCE_PX = 40;
 const ROUNDING_PX = 1;
 const MOST_SWIPES_TO_END = 60;
@@ -123,10 +124,10 @@ async function assertMovesFreely(tab, distance, where) {
   assert.ok(Math.abs(moved - distance) <= SWIPE_TOLERANCE_PX, `${where} ${distance} px gewischt, die Seite steht danach aber ${Math.round(moved)} px weiter`);
 }
 
-async function swipeTinyPhoneToEnd(tab) {
+async function swipeToEnd(tab, distanceDown) {
   let place = await ask(tab, "whenScrollingRests()");
   for (let swipes = 0; swipes < MOST_SWIPES_TO_END; swipes += 1) {
-    const next = await swipeAndLetGo(tab, TINY_PHONE_SWIPE_PX);
+    const next = await swipeAndLetGo(tab, distanceDown);
     if (next <= place) return next;
     place = next;
   }
@@ -354,14 +355,16 @@ function freeScrollingTests(onPhone) {
       }
     }));
 
-  test("320×454: Wer ganz nach unten wischt, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen", () =>
-    onPhone(TINY_PHONE, async (tab) => {
-      await scrollToSection(tab, "fragen");
-      const place = await swipeTinyPhoneToEnd(tab);
-      const end = await ask(tab, "endOfPage()");
-      assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);
-      assert.deepEqual(await ask(tab, `notFullySeenInFooter(${JSON.stringify(LEGAL_AND_LANGUAGE)})`), [], "Am Seitenende nicht ganz zu sehen");
-    }));
+  for (const size of [TINY_PHONE, SMALL_PHONE, TURNED_PHONE]) {
+    test(`${size.width}×${size.height}: Wer mit kurzen Wischen ganz nach unten geht, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen`, () =>
+      onPhone(size, async (tab) => {
+        await scrollToSection(tab, "fragen");
+        const place = await swipeToEnd(tab, GENTLE_SWIPE_PX);
+        const end = await ask(tab, "endOfPage()");
+        assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);
+        assert.deepEqual(await ask(tab, `notFullySeenInFooter(${JSON.stringify(LEGAL_AND_LANGUAGE)})`), [], "Am Seitenende nicht ganz zu sehen");
+      }));
+  }
 
   test("In einem breiten Fenster (quer gehaltenes Handy) scrollt man überall frei", () =>
     onPhone(TURNED_PHONE, async (tab) => {

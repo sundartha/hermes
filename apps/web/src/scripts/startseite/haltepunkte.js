@@ -3,7 +3,7 @@ import { ausklang, klemme } from "../geschichte/rechnen.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
 import { rolltSelbst } from "./rollt-selbst.js";
-import { freierRand, halbVerlassenerHalt, haltMitElement, naechsterHalt, zoneAus } from "./zonen.js";
+import { freierRand, halbVerlassenerHalt, haltMitElement, naechsterHalt, rolleBis, zoneAus } from "./zonen.js";
 
 const RUHIG = "(prefers-reduced-motion: reduce)";
 const TASTENRICHTUNG = { "ArrowDown": 1, "PageDown": 1, " ": 1, "ArrowUp": -1, "PageUp": -1 };
@@ -113,7 +113,9 @@ class Anhalten {
 
   kommeAn() {
     this.fahrt = null;
-    const nummer = this.halte().findIndex((halt) => Math.abs(halt - scrollY) <= RUNDUNG_PX);
+    const halte = this.halte();
+    const amEnde = seitenende() - scrollY <= RUNDUNG_PX;
+    const nummer = amEnde ? halte.length - 1 : halte.findIndex((halt) => Math.abs(halt - scrollY) <= RUNDUNG_PX);
     this.steht = nummer < 0 ? null : { nummer, stelle: scrollY, hoehe: seite.scrollHeight };
   }
 
@@ -127,9 +129,10 @@ class Anhalten {
   }
 
   rolleImAbschnitt(rand, delta) {
-    const ziel = delta > 0 ? Math.min(rand, this.stelle() + delta) : Math.max(rand, this.stelle() + delta);
+    const hier = this.stelle();
+    const ziel = rolleBis({ stelle: hier, delta, rand, hoehe: innerHeight });
     if (ziel === rand) this.geste.verbrauche();
-    if (this.geste.gerastet()) return this.gleite(ziel, ROLLEN_MS);
+    if (this.geste.gerastet() || Math.abs(ziel - hier) > Math.abs(delta)) return this.gleite(ziel, ROLLEN_MS);
     this.zieheZu(ziel);
   }
 
@@ -226,8 +229,7 @@ class Anhalten {
   }
 
   blaettere(rand, fenster) {
-    const ziel = this.stelle() + fenster * innerHeight;
-    this.gleite(fenster > 0 ? Math.min(rand, ziel) : Math.max(rand, ziel));
+    this.gleite(rolleBis({ stelle: this.stelle(), delta: fenster * innerHeight, rand, hoehe: innerHeight }));
   }
 
   bleibeAmHalt() {
