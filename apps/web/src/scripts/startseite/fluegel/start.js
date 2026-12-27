@@ -1,4 +1,4 @@
-import { glatt, klemme } from "../../geschichte/rechnen.js";
+import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
 import { ASSISTENT_EVENT } from "../assistenten.js";
 
 const HALB = 0.5;
@@ -8,15 +8,6 @@ export const mische = (von, nach, anteil) => von + (nach - von) * anteil;
 export const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 export const luftBei = (anteil) => Math.min(1, LUFT_JE_BOGEN * bogenBei(anteil));
 export const naehere = (dt, tempo) => 1 - Math.exp(-dt * tempo);
-
-export function mischeLage(von, nach, anteil) {
-  return {
-    links: mische(von.links, nach.links, anteil),
-    oben: mische(von.oben, nach.oben, anteil),
-    breite: mische(von.breite, nach.breite, anteil),
-    dreh: mische(von.dreh, nach.dreh, anteil),
-  };
-}
 
 export function neuerNamensplatz(fassung, { mass, zielBei }) {
   const anrufer = fassung.querySelector("[data-anrufer]");
@@ -44,9 +35,15 @@ export function neuerAuftakt(logo, { mass, beimAbheben }) {
     if (anteil === 0 && (scrollY > mass.scrollPx || jetzt - start > mass.warteMs)) beimAbheben();
     else if (anteil === 0) return { ...ort, oben: ort.oben - scrollY, luft: 0 };
     anteil = Math.min(1, anteil + dt / mass.dauer);
-    const vomLogo = mischeLage({ ...ort, oben: ort.oben - scrollY }, lage, glatt(anteil));
-    const ganzImBild = Math.min(vomLogo.oben, vomLogo.breite * mass.hoeheJeBreite);
-    return { ...vomLogo, oben: Math.max(ganzImBild, vomLogo.oben - bogenBei(anteil) * mass.bogen), luft: Math.max(lage.luft, luftBei(anteil)) };
+    const [quer, tief] = [glatt(strecke(anteil, mass.querVon, mass.querBis)), glatt(strecke(anteil, 0, mass.tiefBis))];
+    const schwung = bogenBei(strecke(anteil, mass.querVon, 1)) * mass.bogen * lage.breite;
+    return {
+      links: mische(ort.links, lage.links, quer),
+      oben: mische(ort.oben - scrollY, lage.oben, tief) - schwung,
+      breite: mische(ort.breite, lage.breite, tief),
+      dreh: mische(mass.logoDreh, lage.dreh, quer),
+      luft: Math.max(lage.luft, luftBei(anteil)),
+    };
   };
   return { fliege, istVorbei: () => anteil === 1 };
 }
