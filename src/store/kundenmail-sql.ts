@@ -23,6 +23,7 @@ export interface KundenmailFreigabe {
   anlass: string;
   aboKennung: string;
   planSlug: string | null;
+  daten: Record<string, unknown>;
   jetzt: Date;
 }
 
@@ -87,7 +88,7 @@ const VORMERKEN_SQL = `INSERT INTO kundenmail
   )
   ON CONFLICT (anlass, abo_kennung) DO NOTHING`;
 const FREIGEBEN_SQL = `UPDATE kundenmail
-  SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug)
+  SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug), daten = $5::jsonb
   WHERE anlass = $1 AND abo_kennung = $2 AND freigegeben_at IS NULL`;
 const VERWERFEN_SQL = `UPDATE kundenmail SET entfallen_at = $3
   WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL
@@ -172,8 +173,8 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       ];
       await runner.withClient((client) => client.query(VORMERKEN_SQL, werte));
     },
-    async freigeben({ anlass, aboKennung, planSlug, jetzt }) {
-      await runner.withClient((client) => client.query(FREIGEBEN_SQL, [anlass, aboKennung, jetzt, planSlug]));
+    async freigeben({ anlass, aboKennung, planSlug, daten, jetzt }) {
+      await runner.withClient((client) => client.query(FREIGEBEN_SQL, [anlass, aboKennung, jetzt, planSlug, JSON.stringify(daten)]));
     },
     async verwerfen({ thema, aboKennung, jetzt }) {
       await runner.withClient((client) => client.query(VERWERFEN_SQL, [thema, aboKennung, jetzt]));
