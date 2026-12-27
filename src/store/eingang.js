@@ -7,7 +7,7 @@ import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
-import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./zusammenfassung-uebersetzt.ts";
+import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
@@ -83,7 +83,7 @@ async function createPgBackend() {
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand(schreiber),
@@ -123,7 +123,7 @@ export const anrufstartMarker = {
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-export const zusammenfassungUebersetzt = macheZusammenfassungFassade(() => offenesBackend?.zusammenfassungUebersetzt);
+export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
 
 export { makeAnrufstartMarker, makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
