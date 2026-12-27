@@ -29,10 +29,9 @@
 }
 
 .sl-fluegel {
-  width: calc(74 * var(--u));
+  width: calc(112 * var(--u));
   height: auto;
   margin: 0 0 calc(12 * var(--u)) calc(-5 * var(--u));
-  transform: rotate(-6deg);
   filter: drop-shadow(calc(8 * var(--u)) calc(8 * var(--u)) 0 rgba(0, 0, 0, 0.22));
 }
 
@@ -67,8 +66,7 @@
   color: #cdb6a8;
 }
 
-/* Der Fuß kommt aus dem Rahmen; hier bekommt er auf dem Handy der Startseite die Maße der Vorlage.
-   :where hält das Gewicht klein, damit .fu .nur-desktop weiter gewinnt. */
+/* Der Fuß kommt aus dem Rahmen; hier bekommt er auf dem Handy der Startseite die Maße der Vorlage. */
 @media (max-width: 559.98px) {
   body.neu:has([data-fassung="handy"]) {
     background: var(--wand);
