@@ -27,25 +27,25 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee"] },
+    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee", "30 minutes of calls a month"] },
     {
       button: "Choose Pro",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€9.99", "a month", "that’s 33 cents a day", "+ €2 one-time setup fee", "4× the talk time"],
+      says: ["Pro", "€9.99", "a month", "that’s 33 cents a day", "+ €2 one-time setup fee", "120 minutes of calls a month"],
     },
   ],
   de: [
-    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "4,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr"] },
+    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "4,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr", "30 Gesprächsminuten im Monat"] },
     {
       button: "Pro wählen",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "9,99 €", "im Monat", "das sind 33 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "4× so viel Gesprächszeit"],
+      says: ["Pro", "9,99 €", "im Monat", "das sind 33 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "120 Gesprächsminuten im Monat"],
     },
   ],
 };
 const PAGE_HEAD = {
-  en: { title: "Hermes: Your AI assistant is calling", price: "€4.99" },
-  de: { title: "Hermes: Dein KI-Assistent ruft an", price: "4,99 €" },
+  en: { title: "Hermes: Your AI assistant makes your calls", price: "€4.99" },
+  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "4,99 €" },
 };
 
 function planCards() {
@@ -104,7 +104,7 @@ async function openPage(tab, path) {
 
 async function openHome(tab) {
   await openPage(tab, HOME);
-  await click(tab, { scope: '[role="dialog"] button', label: "Necessary only" });
+  await click(tab, { scope: "[data-consent-root] button", label: "Necessary only" });
 }
 
 async function lookIn(tab, lang) {
@@ -250,7 +250,7 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
       }
     }));
 
-  test("nennt in keiner Sprache Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
+  test("nennt in keiner Sprache eine Bewertungsnote oder Sterne", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       for (const lang of ["en", "de"]) {

@@ -10,6 +10,8 @@ import {
   MINUTEN_LESEN_FRIST_MS,
   say as sayD,
   hangup as hangupD,
+  reject as rejectD,
+  gemerkterAnrufer,
   type VoiceProfile,
   callFailureReason,
   INBOUND_PATH,
@@ -142,6 +144,7 @@ interface Bereiche {
     numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   };
   mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: unknown }> };
+  konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
   einstellungen: { recordCostProfile: (callId: string, profil: string) => Promise<unknown> };
 }
 
@@ -380,6 +383,19 @@ async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promi
   } catch (fehler) {
     console.error(`${INBOUND_LOG_PREFIX} restminuten nicht lesbar tenant=${tenantId}: ${fehlerText(fehler)}`);
     return 0;
+  }
+}
+
+async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
+  const nichtGemerkt = (grund: string): boolean => {
+    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${grund}`);
+    return false;
+  };
+  try {
+    const gemerkt = await ergebnisOderNull(bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from)), MINUTEN_LESEN_FRIST_MS);
+    return gemerkt ?? nichtGemerkt("Frist abgelaufen");
+  } catch (fehler) {
+    return nichtGemerkt(fehlerText(fehler));
   }
 }
 
@@ -771,6 +787,10 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       return;
     }
     const tenantId = numberRecord.tenantId;
+    if (await istBestaetigungsanruf({ tenantId, from: body.From }, deps)) {
+      res.type("text/xml").send(render([rejectD()], provider));
+      return;
+    }
     const language = RUECKFALL_SPRACHE;
     const locale = kundentext(language, (paket) => paket);
 

@@ -12,7 +12,7 @@ export const WORDS = Object.freeze({
     chatHead: "Your assistant",
     sign: "Tavern",
     described: ["Table for four, Friday, 8 pm", "Hermes", "tavern", "answer"],
-    neighbours: ["Two plans. Cancel any month.", "Five questions, five answers."],
+    next: "Hermes can’t give away what it doesn’t know.",
   },
   de: {
     heading: "Wie dein Assistent zum Hörer greift.",
@@ -24,7 +24,7 @@ export const WORDS = Object.freeze({
     chatHead: "Dein Assistent",
     sign: "Taverne",
     described: ["Tisch für vier, Freitag, 20 Uhr", "Hermes", "Taverne", "Antwort"],
-    neighbours: ["Zwei Tarife. Jeden Monat kündbar.", "Fünf Fragen, fünf Antworten."],
+    next: "Was Hermes nicht weiß, kann ihm keiner entlocken.",
   },
 });
 

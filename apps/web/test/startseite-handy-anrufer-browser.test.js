@@ -24,8 +24,8 @@ const TOLERANCE_PX = 1;
 const START = '[data-fassung="desktop"] [data-anker="top"]';
 const IN_ORDER = Object.values(ASSISTANT_OF_LOGO);
 const HEADLINE = Object.freeze({
-  en: (assistant) => `Your ${assistant} is calling.`,
-  de: (assistant) => `Dein ${assistant} ruft an.`,
+  en: (assistant) => `Your ${assistant} makes your calls.`,
+  de: (assistant) => `Dein ${assistant} ruft für dich an.`,
 });
 
 function visibleHeadlines() {
@@ -158,7 +158,7 @@ describe("Startseite auf dem Handy: Das Handy klingelt, die Assistenten wechseln
     const tab = await browser.openTab({ touch: true, ...options });
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     } finally {

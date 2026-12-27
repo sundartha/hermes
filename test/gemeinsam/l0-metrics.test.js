@@ -7,11 +7,6 @@ function collector() {
   return { log: (kind, payload) => entries.push({ kind, payload }), entries };
 }
 
-function fakeNow(values) {
-  let i = 0;
-  return () => values[i++];
-}
-
 test("T-L0-1: llmCall ist PII-frei (nur die vier Whitelist-Felder)", () => {
   const { log, entries } = collector();
   const m = createMetrics({ enabled: true, log });
@@ -136,97 +131,15 @@ test("FIX1-5: kein Leck - Transkript/Prompt/Modelltext erreichen die llm-Metrik 
   }
 });
 
-test("T-L0-2: Master-Schalter aus -> keine der fuenf Funktionen loggt (byte-identisch)", () => {
+test("T-L0-2: Master-Schalter aus -> keine der drei Funktionen loggt (byte-identisch)", () => {
   const { log, entries } = collector();
   const m = createMetrics({ enabled: false, log });
 
   m.llmCall({ outcome: "success", attempts: 1, latencyMs: 5, breakerState: "closed" });
-  m.logTurn({ callId: "c1", direction: "inbound", roundtrips: 1, tools: [] });
-  m.recordTurnRendered("c1");
-  m.logTurnGap("c1");
-  m.logSpeechResult({ callId: "c1", chars: 17 });
+  m.logCallDenied({ grund: "sperrliste", country: "DE", language: "de" });
+  m.logCallCapacity({ detail: "voll" });
 
   assert.equal(entries.length, 0);
-});
-
-test("T-L0-3: logTurn ist PII-frei (Tool-NAMEN, kein Transkript)", () => {
-  const { log, entries } = collector();
-  const m = createMetrics({ enabled: true, log });
-
-  m.logTurn({ callId: "c1", direction: "outbound", roundtrips: 2, tools: ["list_calls", "end_call"] });
-
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].kind, "turn");
-  assert.deepEqual(Object.keys(entries[0].payload).sort(), [
-    "callId",
-    "direction",
-    "roundtrips",
-    "tools",
-  ]);
-  assert.deepEqual(entries[0].payload.tools, ["list_calls", "end_call"]);
-  assert.ok(entries[0].payload.tools.every((t) => typeof t === "string"));
-});
-
-test("T-L0-4: STT-Gap = JETZT - voriger Render; Erst-Turn ohne Vorgaenger loggt nicht", () => {
-  const { log, entries } = collector();
-  const m = createMetrics({ enabled: true, log, now: fakeNow([1000, 1700]) });
-
-  m.logTurnGap("c1");
-  assert.equal(entries.length, 0);
-
-  m.recordTurnRendered("c1");
-  m.logTurnGap("c1");
-
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].kind, "stt_gap");
-  assert.deepEqual(entries[0].payload, { callId: "c1", gapMs: 700 });
-});
-
-
-test("T-L0-7 (P2a): logSpeechResult ist PII-frei (nur callId + chars, NIE Text)", () => {
-  const { log, entries } = collector();
-  const m = createMetrics({ enabled: true, log });
-
-  m.logSpeechResult({ callId: "c1", chars: 42, text: "ich haette gern einen Termin" });
-
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].kind, "speech_result");
-  assert.deepEqual(Object.keys(entries[0].payload).sort(), ["callId", "chars"]);
-  assert.equal(entries[0].payload.chars, 42);
-  assert.ok(!("text" in entries[0].payload));
-  assert.equal(JSON.stringify(entries[0].payload).includes("Termin"), false, "Gehoertes NIE im Log");
-});
-
-test("T-L0-7b (P2a): chars=0 wird geloggt (No-Speech ist ein Signal, kein Nicht-Ereignis)", () => {
-  const { log, entries } = collector();
-  const m = createMetrics({ enabled: true, log });
-
-  m.logSpeechResult({ callId: "c1", chars: 0 });
-
-  assert.equal(entries.length, 1);
-  assert.deepEqual(entries[0].payload, { callId: "c1", chars: 0 });
-});
-
-test("T-L0-5: beschraenkte Map verdraengt den aeltesten Eintrag (Leak-Schutz)", () => {
-  const { log, entries } = collector();
-  const m = createMetrics({
-    enabled: true,
-    log,
-    now: fakeNow([10, 20, 30, 40]),
-    maxTrackedCalls: 2,
-  });
-
-  m.recordTurnRendered("A");
-  m.recordTurnRendered("B");
-  m.recordTurnRendered("C");
-
-  m.logTurnGap("A");
-  assert.equal(entries.length, 0);
-
-  m.logTurnGap("C");
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].kind, "stt_gap");
-  assert.deepEqual(entries[0].payload, { callId: "C", gapMs: 10 });
 });
 
 test("LOG_PREFIX ist die [metrics]-Marke der Messzeilen", () => {

@@ -35,21 +35,21 @@ const IMAGES_AND_FONTS = /\.(png|webp|svg|avif|jpg|woff2)$/;
 const SCRIPTS = /\.m?js$/;
 
 const HEADLINE = Object.freeze({
-  en: (assistant) => `Your ${assistant} is calling.`,
-  de: (assistant) => `Dein ${assistant} ruft an.`,
+  en: (assistant) => `Your ${assistant} makes your calls.`,
+  de: (assistant) => `Dein ${assistant} ruft für dich an.`,
 });
 const WORDS = Object.freeze({
   en: {
-    lede: "Hermes gives your AI assistant a phone number of its own. It books tables, makes inquiries and picks up while you’re in the Senate.",
-    button: "Connect your assistant",
+    lede: "Hermes gives your AI assistant a phone number of its own. It makes appointments, books tables and picks up when you can’t.",
+    button: "Get a number, from €4.99",
     phone: PHONE_LABEL.en,
     bust: "Bust of Julius Caesar. Tap him and he answers.",
     sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
     voices: ["“My assistant books the table. I make the entrance.”", "“I set out to conquer the world. Not customer service.”", "“I came, I saw, I had someone call.”"],
   },
   de: {
-    lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er reserviert, fragt nach und geht ran, wenn du gerade im Senat bist.",
-    button: "Assistenten verbinden",
+    lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er macht Termine, reserviert Tische und geht ran, wenn du nicht kannst.",
+    button: "Nummer holen, ab 4,99 €",
     phone: PHONE_LABEL.de,
     bust: "Büste von Julius Caesar. Tipp ihn an, dann antwortet er.",
     sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",
@@ -71,7 +71,7 @@ function partsOf(words) {
     Kopf: document.querySelector("header"),
     Überschrift: inScope("h1")[0],
     Satz: saying(words.lede),
-    Knopf: inScope("button").find((element) => shownText(element) === words.button),
+    Knopf: inScope("a").find((element) => shownText(element) === words.button),
     Telefon: described("[aria-label]", "aria-label", words.phone),
     Büste: described("button", "aria-label", words.bust),
     Schild: saying(words.sign),
@@ -176,7 +176,7 @@ function partsIn(tab, lang) {
 
 async function openHome(tab) {
   assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-  assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+  assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
   await tab.settle();
 }
 
@@ -270,7 +270,7 @@ function layoutTests(inTab) {
         await tab.resize(size);
         const headlines = await ask(tab, "visibleHeadlines()");
         assert.equal(headlines.length, 1, `Bei ${size.width} px sichtbare h1: ${headlines.join(" | ") || "keine"}`);
-        assert.match(headlines[0], /^Your (Claude|ChatGPT|Gemini|Muse) is calling\.$/);
+        assert.match(headlines[0], /^Your (Claude|ChatGPT|Gemini|Muse) makes your calls\.$/);
       }
     }));
 }

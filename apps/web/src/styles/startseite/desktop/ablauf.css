@@ -55,7 +55,7 @@
 
 [data-fassung="desktop"] .ab-hoch {
   isolation: isolate;
-  width: min(100%, max(18rem, min(27.5 * var(--e), (100vh - 16.5 * var(--e)) * 360 / 622)));
+  width: min(100%, max(17rem, min(27.5 * var(--e), (100svh - 16.5 * var(--e)) * 360 / 622)));
   margin: 0 auto;
 }
 
@@ -144,5 +144,34 @@
 
   [data-fassung="desktop"] .ab-hoch {
     display: none;
+  }
+}
+
+/* Ist das Handy niedrig, etwa mit offener Leiste des Browsers, wird der Kopf knapper: So bleibt das ganze Bild im Fenster. */
+@media (max-width: 700px) and (max-height: 760px) {
+  [data-fassung="desktop"] .ablauf {
+    padding: calc(1.25 * var(--e)) 0 calc(0.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ablauf h2 {
+    font-size: min(calc(1.875 * var(--e)), 6.4vw);
+  }
+
+  [data-fassung="desktop"] .ablauf .auswahl {
+    gap: calc(0.375 * var(--e));
+    margin-top: calc(0.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ablauf .auswahl button {
+    padding-inline: min(calc(0.5625 * var(--e)), 2vw);
+    font-size: min(calc(0.8125 * var(--e)), 3.3vw);
+  }
+
+  [data-fassung="desktop"] .ablauf-bild {
+    margin-top: calc(0.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ab-hoch {
+    width: min(100%, max(17rem, (100svh - 10.5 * var(--e)) * 360 / 622));
   }
 }

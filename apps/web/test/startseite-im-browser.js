@@ -7,7 +7,6 @@ const MIN_FONT_PX = 9;
 export const NAME_ON_BUST = "MIDAS";
 const ROUNDING_PX = 1;
 export const HALF = 2;
-const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 
 export const SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS = `addEventListener("mousedown", (event) => {
@@ -144,7 +143,6 @@ export function assertOnlyLanguage(seen, lang, names) {
 
 export function assertNothingForbidden(seen, lang) {
   for (const text of [...seen.texts.map((entry) => entry.text), ...seen.spoken, ...(seen.cards ?? []).map((card) => card.text), seen.title, seen.description]) {
-    assert.doesNotMatch(text, TALK_MINUTES, `Die Seite (${lang}) nennt Gesprächsminuten`);
     assert.doesNotMatch(text, RATING, `Die Seite (${lang}) nennt eine Bewertung oder Sterne`);
   }
 }

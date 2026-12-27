@@ -78,6 +78,9 @@ function announce(consent) {
 const root = document.querySelector("[data-consent-root]");
 const prefs = root ? root.querySelector("[data-consent-prefs]") : null;
 const toggles = root ? [...root.querySelectorAll("[data-consent-cat]")] : [];
+const card = root ? root.querySelector(".consent__card") : null;
+const home = root ? root.parentElement : null;
+const slot = document.querySelector("[data-consent-platz]");
 let lastFocus = null;
 
 function isOpen() {
@@ -98,20 +101,34 @@ function syncToggles(consent) {
   }
 }
 
-function open(withPrefs) {
+function place(parent, form, role) {
+  if (root.parentElement !== parent) parent.append(root);
+  root.dataset.form = form;
+  card.setAttribute("role", role);
+}
+
+function ask() {
+  place(slot ?? home, "streifen", "region");
+  showPrefs(false);
+  root.hidden = false;
+}
+
+function openSettings() {
   if (!root) return;
   lastFocus = document.activeElement;
   syncToggles(readConsent());
-  showPrefs(Boolean(withPrefs));
+  place(home, "karte", "dialog");
+  showPrefs(true);
   root.hidden = false;
-  const card = root.querySelector(".consent__card");
-  if (card) card.focus({ preventScroll: true });
+  card.focus({ preventScroll: true });
 }
 
 function close() {
   if (!root) return;
-  root.hidden = true;
-  showPrefs(false);
+  if (readConsent()) {
+    root.hidden = true;
+    showPrefs(false);
+  } else ask();
   if (lastFocus && typeof lastFocus.focus === "function") {
     lastFocus.focus({ preventScroll: true });
   }
@@ -151,18 +168,19 @@ function wire() {
     } else if (action === "save") {
       decide(choiceFromToggles());
     } else if (action === "prefs") {
-      showPrefs(prefs ? prefs.hidden : false);
+      if (root.dataset.form === "streifen") openSettings();
+      else close();
     }
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isOpen() && readConsent()) close();
+    if (event.key === "Escape" && isOpen() && root.dataset.form === "karte") close();
   });
 
   for (const el of document.querySelectorAll("[data-consent-open]")) {
     el.addEventListener("click", (event) => {
       event.preventDefault();
-      open(true);
+      openSettings();
     });
   }
 }
@@ -174,13 +192,13 @@ function init() {
   if (consent) {
     announce(consent);
   } else if (shouldPrompt({ consent })) {
-    open(false);
+    ask();
   }
 }
 
 window.hermesConsent = {
   get: readConsent,
-  open: () => open(true),
+  open: openSettings,
 };
 
 init();

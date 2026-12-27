@@ -96,7 +96,7 @@ describe("Startseite zum Anfassen: Caesar und Auswahl", { skip: SKIP }, () => {
         const tab = await browser.openTab(size);
         try {
           assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-          assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+          assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
           await tab.settle();
           await check(tab);
           assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");

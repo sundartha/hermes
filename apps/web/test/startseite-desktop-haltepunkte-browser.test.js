@@ -20,15 +20,15 @@ const ROUNDING_PX = 2;
 const FREE_TURN_PX = 40;
 const MOST_TABS = 60;
 const LAST_PART = "Schluss mit Fuß";
-const PARTS_AFTER_STORY = ["Schutz", "Tarife", "Ablauf", "Fragen", LAST_PART];
+const PARTS_AFTER_STORY = ["Ablauf", "Schutz", "Tarife", "Fragen", LAST_PART];
 
 function partAt(top) {
   const PARTS = {
     Startbildschirm: 'header, [data-fassung="desktop"] [data-anker="top"]',
     Geschichte: '[data-geschichte="desktop"]',
+    Ablauf: "#loslegen",
     Schutz: "#schutz",
     Tarife: "#preise",
-    Ablauf: "#loslegen",
     Fragen: "#fragen",
     "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
@@ -105,7 +105,7 @@ function stopTests(onComputer) {
   for (const size of OTHER_SCREENS) {
     test(`${size.width}×${size.height}: Auch nach der Geschichte füllt an jedem Halt genau ein Abschnitt das Fenster`, () =>
       onComputer(size, async (tab) => {
-        await scrollToSection(tab, "schutz");
+        await scrollToSection(tab, "loslegen");
         await turnAndLook(tab, -WHEEL_TURN_PX);
         const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
         assertWholeParts(stops);
@@ -115,7 +115,7 @@ function stopTests(onComputer) {
 
   test("500×900: Auch im schmalen Fenster steht an jedem Halt nur ein Abschnitt im Bild, und alle kommen der Reihe nach", () =>
     onComputer(NARROW_WINDOW, async (tab) => {
-      await scrollToSection(tab, "schutz");
+      await scrollToSection(tab, "loslegen");
       await turnAndLook(tab, -WHEEL_TURN_PX);
       const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
       assertWholeParts(stops);
@@ -231,7 +231,7 @@ describe("Startseite am Desktop: Haltepunkte beim Scrollen", { skip: SKIP }, () 
     const tab = await browser.openTab(options);
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await tab.settle();
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");

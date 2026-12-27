@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { say, gather, hangup, redirect, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
+import { say, gather, hangup, redirect, reject, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 
 const XML = '<?xml version="1.0" encoding="UTF-8"?>';
 
@@ -73,6 +73,10 @@ test("Say + Hangup -> TeXML byte-identisch (Budget/EndCall)", () => {
 
 test("Bare Hangup -> TeXML byte-identisch (inaktiver/fehlender Call)", () => {
   assert.equal(renderDirectives([hangup()]), XML + "<Response><Hangup/></Response>");
+});
+
+test("Ein abgewiesener Anruf bekommt nur das Besetztzeichen", () => {
+  assert.equal(renderDirectives([reject()]), XML + '<Response><Reject reason="busy"/></Response>');
 });
 
 test("Unbekanntes voiceProfile -> wirft (fail-closed, kein stiller Default-Voice)", () => {

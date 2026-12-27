@@ -8,6 +8,7 @@ export const DIRECTIVE = Object.freeze({
   SAY: "say",
   GATHER: "gather",
   HANGUP: "hangup",
+  REJECT: "reject",
   REDIRECT: "redirect",
   DIAL_SIP: "dial_sip",
 });
@@ -38,6 +39,10 @@ export type GatherDirective = {
 
 export interface HangupDirective {
   kind: "hangup";
+}
+
+export interface RejectDirective {
+  kind: "reject";
 }
 
 export interface RedirectDirective {
@@ -109,6 +114,8 @@ export const gather = ({
 });
 
 export const hangup = (): HangupDirective => ({ kind: DIRECTIVE.HANGUP });
+
+export const reject = (): RejectDirective => ({ kind: DIRECTIVE.REJECT });
 
 export const redirect = (url: string): RedirectDirective => ({ kind: DIRECTIVE.REDIRECT, url });
 

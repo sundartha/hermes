@@ -279,7 +279,7 @@ function lookTests(onDesktop) {
       }));
   }
 
-  test("Ein Vorleseprogramm liest zwischen Tarifen und Fragen die Überschrift, die Auswahl und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
+  test("Ein Vorleseprogramm liest vor dem Schutz die Überschrift, die Auswahl und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const size of [LAPTOP, TABLET]) {
         await tab.resize(size);
@@ -292,12 +292,12 @@ function lookTests(onDesktop) {
 }
 
 async function assertReadOnce(tab, { lang, shown, where }) {
-  const { heading, choice, described, neighbours: [plans, questions] } = WORDS[lang];
+  const { heading, choice, described, next } = WORDS[lang];
   const { direction } = DESKTOP_WORDS[lang];
-  const order = [plans, heading, questions];
+  const order = [heading, next];
   const page = await tab.readAloud("document.body");
   const headings = page.filter(({ role, name }) => role === "heading" && order.includes(name)).map(({ name }) => name);
-  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal zwischen Tarifen und Fragen vorgelesen`);
+  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal vor dem Schutz vorgelesen`);
   const section = await tab.readAloud(`document.querySelector(${JSON.stringify(SECTION)})`);
   const pictures = section.filter(({ role, name }) => /^(image|img|graphics)/i.test(role) || (role === "figure" && name)).map(({ name }) => name);
   assert.equal(pictures.length, 1, `${where}: Vorgelesen wird nicht genau ein Bild: ${pictures.join(" | ")}`);
@@ -328,7 +328,7 @@ describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () 
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
