@@ -34,17 +34,24 @@
     "wippen": { "dauer": 1100, "abklingen": 200, "schwingung": 64, "schlag": 0.34, "biegung": 0.12, "spitzen": -0.2 }
   },
   "bahn": {
-    "name": { "quer": 0.985, "hoch": { "claude": 0.37, "openai": 0.2, "gemini": 0.2, "muse": 0.37 }, "breiteJeSchrift": 0.5333, "dreh": 12, "nachfuehren": 6 },
-    "knoechel": { "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
-    "abflug": 34,
-    "ankunft": { "anteil": 0.74, "unten": 70 },
+    "name": {
+      "sitz": {
+        "claude": { "quer": 0.29, "hoch": 0.49 },
+        "openai": { "quer": 0.32, "hoch": 0.35 },
+        "gemini": { "quer": 0.24, "hoch": 0.36 },
+        "muse": { "quer": 0.29, "hoch": 0.49 }
+      },
+      "breiteJeSchrift": 0.5,
+      "dreh": 12,
+      "nachfuehren": 14
+    },
+    "hermes": { "quer": 0.925, "hoch": 0.905, "breite": 0.09, "dreh": 8 },
     "gleiten": 5.5,
     "gleich": 0.0006,
-    "fenster": { "oben": 14, "unten": 24, "luft": 3 },
-    "bogen": { "min": 18, "max": 110, "anteil": 0.16 },
-    "wechsel": { "dauer": 1050, "nurBis": 0.04, "hoehe": 0.42, "luft": 0.75 },
+    "rand": { "ab": 0.05, "dahinter": 1.1, "bogen": 0.5 },
+    "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
-    "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "bogen": 70, "hoeheJeBreite": 1.5 }
+    "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "querVon": 0.24, "querBis": 0.82, "tiefBis": 0.42, "bogen": 0.9, "kleiner": 0.25 }
   },
   "flug": {
     "maxDt": 0.05,

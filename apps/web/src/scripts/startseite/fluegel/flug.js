@@ -64,6 +64,7 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
   let zuletzt = performance.now();
   let nummer = 0;
   let naechstes = null;
+  const nachAllenAnderen = new MessageChannel();
 
   const setze = ({ links, oben, dreh }, massstab) => {
     flaeche.style.transform = `translate(${links - fuss[0]}px, ${oben - fuss[1]}px) rotate(${dreh}deg) scale(${massstab})`;
@@ -71,7 +72,7 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
   const istImFenster = ({ oben, gezeigt }) => oben > -gezeigt && oben - (1 + hoeheJeBreite) * gezeigt < innerHeight;
 
   const zeige = (jetzt) => {
-    naechstes = requestAnimationFrame(zeige);
+    nachAllenAnderen.port2.postMessage(null);
     const dt = Math.max(0, Math.min(MASS.maxDt, (jetzt - zuletzt) / SEKUNDE_MS));
     zuletzt = jetzt;
     const lage = bahn(jetzt, dt);
@@ -87,6 +88,9 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
     zeichne(stellung, { ...schatten, deckkraft: deckkraft.toFixed(ZIFFERN) });
   };
 
+  nachAllenAnderen.port1.onmessage = () => {
+    naechstes = requestAnimationFrame(zeige);
+  };
   flaeche.className = "flug";
   flaeche.setAttribute("aria-hidden", "true");
   flaeche.style.transformOrigin = `${fuss[0]}px ${fuss[1]}px`;
@@ -95,6 +99,7 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
   classList.add("flug-an");
 
   return () => {
+    nachAllenAnderen.port1.close();
     cancelAnimationFrame(naechstes);
     abbruch.abort();
     flaeche.remove();

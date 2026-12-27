@@ -6,15 +6,15 @@
   overflow: visible;
 }
 
-/* Der feste Flügel an Hermes' Knöchel */
+/* Der feste Flügel steht neben Hermes, wo auch der fliegende landet (fluegel.json, „hermes“). */
 .sw-fluegel {
   position: absolute;
-  left: 66.95%;
-  top: 75.765%;
-  width: 10%;
+  left: 88%;
+  top: 79.8%;
+  width: 9%;
   height: auto;
-  transform-origin: 23% 88%;
-  transform: rotate(22deg);
+  transform-origin: 50% 96%;
+  transform: rotate(8deg);
 }
 
 .sw-quer {

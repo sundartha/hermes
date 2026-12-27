@@ -4,9 +4,9 @@ import { mische } from "./start.js";
 
 const { decke: MASS } = daten.bahn;
 
-function schriftVon(verweis) {
+export function schriftVon(element) {
   const zeile = document.createRange();
-  zeile.selectNodeContents(verweis);
+  zeile.selectNodeContents(element);
   return zeile.getBoundingClientRect();
 }
 

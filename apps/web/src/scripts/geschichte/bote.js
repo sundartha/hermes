@@ -29,17 +29,28 @@ function sitzeAmZettel({ lage, kamera, zettel }) {
   return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
 }
 
-function sitzAmSatz({ lage, kamera, rahmen, schlusspunkt }) {
+function sitzAnDerSchrift({ kamera, rahmen }, schrift, [quer, tief, dreh, groesse]) {
   const { em } = kamera.mass;
-  const { ab, sitz: [quer, tief, dreh, groesse] } = lage.fluegelAmSatz;
-  const satzEm = parseFloat(getComputedStyle(schlusspunkt).fontSize) / em;
+  const schriftEm = parseFloat(getComputedStyle(schrift).fontSize) / em;
   const bild = rahmen.getBoundingClientRect();
-  const punkt = schlusspunkt.getBoundingClientRect();
-  return [ab, (punkt.right - bild.left) / em + quer * satzEm, (punkt.top - bild.top) / em + tief * satzEm, dreh, groesse * satzEm];
+  const zeile = document.createRange();
+  zeile.selectNodeContents(schrift);
+  const box = zeile.getBoundingClientRect();
+  return [(box.right - bild.left) / em + quer * schriftEm, (box.top - bild.top) / em + tief * schriftEm, dreh, groesse * schriftEm];
+}
+
+function sitzeAmTitel(welt) {
+  const { bis, sitz } = welt.lage.fluegelAmTitel;
+  const platz = sitzAnDerSchrift(welt, welt.titelende, sitz);
+  return [[0, ...platz], [bis, ...platz]];
+}
+
+function sitzAmSatz(welt) {
+  const { ab, sitz } = welt.lage.fluegelAmSatz;
+  return [ab, ...sitzAnDerSchrift(welt, welt.schlusspunkt, sitz)];
 }
 
 function vomZettelZumSatz(welt) {
-  if (!welt.lage.fluegelAmSatz) return [];
   const amZettel = sitzeAmZettel(welt);
   const [, zettelX, zettelY] = amZettel.at(-1);
   const amSatz = sitzAmSatz(welt);
@@ -57,7 +68,12 @@ function bahnDer(welt) {
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
     ...imBild(nach[nummer]),
   ]);
-  return [...imBild(vor), ...sitze, ...vomZettelZumSatz(welt)];
+  return [...sitzeAmTitel(welt), ...imBild(vor), ...sitze, ...vomZettelZumSatz(welt)];
+}
+
+function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
+  const { staende } = fluegelAmZettel;
+  return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
 }
 
 function frachtBei(stand) {
@@ -66,7 +82,7 @@ function frachtBei(stand) {
 }
 
 export function neuerBote(element, { orte, kamera, teile, rahmen }) {
-  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt };
+  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelende": teile.titel.querySelector("h2 > :last-child") };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
@@ -89,8 +105,7 @@ export function neuerBote(element, { orte, kamera, teile, rahmen }) {
     element.classList.toggle("leer", stand > daten.bote.leerAb);
   };
   const luftBei = (stand) => {
-    const fenster = [...daten.bote.ruhe, ...welt.lage.bote.map(({ von, bis }) => [von, bis])];
-    const abstand = Math.min(1, ...fenster.map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
+    const abstand = Math.min(1, ...ruhezeiten(welt.lage).map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(abstand / daten.bote.teiler);
   };
   return { frachtBei, lageBei, luftBei, messe, setze, zeige };

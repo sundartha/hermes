@@ -266,6 +266,19 @@ export function wingOnAnkle() {
   });
 }
 
+export function wingBesideHermes() {
+  const FOOT_STARTS_AT = 0.8;
+  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
+  const fixedWings = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.naturalWidth > 0 && picture.checkVisibility({ visibilityProperty: true }));
+  const wings = [...fixedWings.map((picture) => picture.getBoundingClientRect()), flyingWing()].filter(Boolean);
+  return wings.some((wing) => {
+    const touchesNeitherHermesNorEdge = wing.left >= hermes.right && wing.right <= innerWidth;
+    const isClose = wing.left - hermes.right < hermes.width / HALF;
+    const standsOnGround = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
+    return touchesNeitherHermesNorEdge && isClose && standsOnGround;
+  });
+}
+
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();

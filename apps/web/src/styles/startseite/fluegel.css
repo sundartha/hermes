@@ -18,7 +18,11 @@
   transition: width 0.7s cubic-bezier(0.3, 0.7, 0.2, 1), margin 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
-/* Der Name rückt an die Stelle des Flügels. */
+/* Der Name rückt an die Stelle des Flügels, sobald dieser aus dem Weg ist. */
+.flug-los .kopf .marke :is(picture, img) {
+  transition-delay: 0.45s;
+}
+
 .flug-los .kopf .marke img {
   width: 0;
 }

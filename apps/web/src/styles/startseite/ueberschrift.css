@@ -34,13 +34,14 @@ h1 .z {
   color: #7db8ff;
 }
 
-/* Beim Wechsel geht erst der alte Name, dann kommt der neue (scripts/startseite/assistenten.js). */
+/* Beim Wechsel geht erst der alte Name, dann kommt der neue (scripts/startseite/assistenten.js). In der Pause
+   dazwischen fliegt der Flügel ans neue Ende, ohne über Buchstaben zu ziehen. */
 .ki.geht {
   animation: ki-geht 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards;
 }
 
 .ki.kommt {
-  animation: ki-kommt 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ki-kommt 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.18s backwards;
 }
 
 @keyframes ki-geht {
