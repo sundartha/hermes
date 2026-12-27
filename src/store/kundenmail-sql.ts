@@ -1,7 +1,7 @@
 import { MS_PER_MINUTE } from "../utils/eingang.ts";
 
-const RESERVIERUNG_MINUTEN = 5;
-const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;
+const KLEINSTER_ABSTAND = "5 minutes";
+const GROESSTER_ABSTAND = "1 hour";
 const ALARM_NACH_MINUTEN = 60;
 const ALARM_NACH_MS = ALARM_NACH_MINUTEN * MS_PER_MINUTE;
 
@@ -93,7 +93,11 @@ const VERWERFEN_SQL = `UPDATE kundenmail SET entfallen_at = $3
   WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL
     AND split_part(anlass, ':', 1) <> 'ruecknahme'`;
 const ENTFALLEN_SQL = "SELECT 1 FROM kundenmail WHERE id = $1 AND entfallen_at IS NOT NULL";
-const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
+const RESERVIEREN_SQL = `UPDATE kundenmail
+  SET zustellung_ab = $1::timestamptz + LEAST(
+    GREATEST($1::timestamptz - freigegeben_at, interval '${KLEINSTER_ABSTAND}'),
+    interval '${GROESSTER_ABSTAND}'
+  )
   WHERE id = (
     SELECT id FROM kundenmail
     WHERE versendet_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL AND zustellung_ab <= $1
@@ -183,8 +187,7 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       return rows.length > 0;
     },
     async naechsteOffene(jetzt) {
-      const bis = new Date(jetzt.getTime() + RESERVIERUNG_MS);
-      const { rows } = await runner.withClient((client) => client.query(RESERVIEREN_SQL, [jetzt, bis]));
+      const { rows } = await runner.withClient((client) => client.query(RESERVIEREN_SQL, [jetzt]));
       return rows[0] ? alsOffene(rows[0]) : null;
     },
     async festschreiben(id, { empfaenger, betreff, text, html }) {
