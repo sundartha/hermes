@@ -91,7 +91,6 @@ export const MCP_TEXTS = Object.freeze({
     reached: "Reached",
     nextSteps: "Next steps",
     noNextSteps: "No next steps",
-    inboxSummaryUnavailable: "Summary unavailable (technical error).",
     callStillRunning: "Call is still running. Please poll get_call_status and try again later.",
     consultNotReleasedHint: (tore: string[]) =>
       `Note: the consult question to the principal is NOT released for this call (closed: ${tore.map((tor: string) => `[${tor}]`).join(", ")}). Hermes cannot ask the principal if a problem comes up during the call.`,

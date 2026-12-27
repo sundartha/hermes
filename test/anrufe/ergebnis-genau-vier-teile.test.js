@@ -122,7 +122,7 @@ for (const { fall, id, gespeichert, schritt } of [
     for (const [ort, ansicht] of Object.entries(await werkzeugAnsichten(id))) {
       const { reached, counterparty_answer: antwort, next_steps: schritte } = ansicht;
       assert.deepEqual({ reached, antwort, schritte }, { reached: "person", antwort: ZUGESAGT, schritte: [schritt] }, ort);
-      assert.equal(ansicht.result_summary ?? ansicht.summary, "Kurz.", ort);
+      assert.equal(ansicht.result_summary, "Kurz.", ort);
       assert.deepEqual(ENTFALLENE_FELDER.filter((feld) => feld in ansicht), [], `${ort} nennt weiter Felder neben den vier Teilen`);
       assert.ok(!JSON.stringify(ansicht).includes(FRUEHERE_ANGABE), `${ort} zeigt eine Angabe aus einem entfallenen Feld`);
     }

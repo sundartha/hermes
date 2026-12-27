@@ -125,9 +125,19 @@ test("Posteingang: die Antwort traegt das Ergebnis, aber kein Transkript und kei
     assert.ok(!text.includes(verboten), `Antwort verraet "${verboten}"`);
   }
   const [eintrag] = antwort.entries;
-  for (const feld of ["next_steps", "reached", "counterparty_answer", "summary_unavailable", "action_required"]) {
-    assert.ok(feld in eintrag, `Feld ${feld} fehlt`);
-  }
+  assert.deepEqual(eintrag, {
+    call_id: KUNDEN.felder.eintrag,
+    caller: KUNDEN.felder.anrufer,
+    started_at: BEGONNEN,
+    result_summary: KUNDEN.felder.anliegen,
+    result_pending: false,
+    reached: "person",
+    counterparty_answer: { kind: "agreed", text: "Rueckruf zugesagt" },
+    next_steps: [],
+    no_next_steps: true,
+    action_items: [],
+    action_required: false,
+  });
 });
 
 test("Posteingang: das Log nennt beim Abruf nur Zaehler, keine Rufnummer, keinen Inhalt und keine Anruf-Kennung", ZEITGRENZE, async (t) => {

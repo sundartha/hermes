@@ -55,9 +55,9 @@ export function eintragInListe({ structuredContent }, callId) {
   return eintrag;
 }
 
-export function zeileInListe({ content: [{ text }] }, callId) {
+export function zeileZu({ content: [{ text }] }, callId) {
   const zeilen = text.split("\n").filter((zeile) => zeile.startsWith(`[${callId}]`));
-  assert.equal(zeilen.length, 1, `der Text von list_calls nennt den Anruf ${callId} in genau einer Zeile`);
+  assert.equal(zeilen.length, 1, `der Text nennt den Anruf ${callId} in genau einer Zeile: ${text}`);
   return zeilen[0];
 }
 
@@ -85,9 +85,14 @@ export async function ergebnisTeile(welt, callId) {
   return { ...teile(ergebnis), summary: ergebnis.result_summary };
 }
 
+export async function erwarteGleichImPosteingang(welt, callId) {
+  const { structuredContent } = await antwortVon(welt, "get_call_result", { call_id: callId, language: "de" });
+  const eintrag = await eintragImPosteingang(welt, callId);
+  assert.deepEqual(ergebnisFelder("check_inbox", eintrag), ergebnisFelder("get_call_result", structuredContent), "check_inbox sagt dasselbe wie get_call_result");
+}
+
 export async function ergebnisTeileMitPosteingang(welt, callId) {
   const ergebnis = await ergebnisTeile(welt, callId);
-  const eintrag = await eintragImPosteingang(welt, callId);
-  assert.deepEqual(teile(eintrag), teile(ergebnis), "check_inbox sagt dasselbe wie get_call_result");
+  await erwarteGleichImPosteingang(welt, callId);
   return ergebnis;
 }

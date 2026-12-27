@@ -211,11 +211,6 @@ export function purgeTranscript(state, callId) {
   return true;
 }
 
-export function tenantCallScope(state, tenantId) {
-  const calls = state.calls.filter((call) => call.tenantId === tenantId);
-  return { calls, callIds: new Set(calls.map((call) => call.id)) };
-}
-
 function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   let changed = false;
   if (call && !call[fieldName]) {
@@ -310,37 +305,14 @@ export function markInboxEntry(state, callId, qualifies) {
 }
 
 export function inboxEntryView(call, actionItemTexts) {
-  const summary = call.summary ?? null;
-  const { reached, counterparty_answer, next_steps } = ergebnisAnsicht(call);
   return {
     call_id: call.id,
     caller: call.from ?? null,
     started_at: call.startedAt ?? null,
-    summary,
-    summary_unavailable: summary === null,
-    reached,
-    counterparty_answer,
-    next_steps,
+    ...ergebnisAnsicht(call),
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };
-}
-
-export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTexte }) {
-  const { calls } = tenantCallScope(state, tenantId);
-  const candidates = calls
-    .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
-    .sort((left, right) =>
-      left.startedAt < right.startedAt ? -1 : left.startedAt > right.startedAt ? 1 : 0,
-    );
-  const delivered = candidates.slice(0, limit);
-  let marked = 0;
-  const entries = delivered.map((call) => {
-    const entry = inboxEntryView(call, offeneTexte(call.id));
-    if (!includeSeen && setOnceTimestamp(call, "inboxSeenAt").changed) marked += 1;
-    return entry;
-  });
-  return { entries, remaining: candidates.length - delivered.length, marked };
 }
 
 export function recordFailureReason(state, callId, reason) {
