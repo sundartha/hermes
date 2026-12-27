@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   MIT_RUECKFRAGEN, ausgehendAusgewertet, eingehendAusgewertet, ergebnisTeile, ergebnisTeileMitPosteingang,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { GESCHEITERT } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, endstatus, ergebnisDa, starteWelt, verbunden } from "./welt-nach-auflegen.js";
+import { aufgelegt, endstatus, ergebnisDa, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -59,14 +60,14 @@ for (const { wer, id } of [{ wer: "mailbox", id: "call_zusage_auf_mailbox" }, { 
   });
 
 test("nimmt bei einem ausgehenden Anruf niemand ab, wurde niemand erreicht", GRENZE, async () => {
-  const id = await verbunden(welt, "call_erreicht_nicht_abgenommen");
+  const id = await verbundenOhneZeilen(welt, "call_erreicht_nicht_abgenommen");
   await welt.srv.sql("UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1", [id]);
   assert.equal(await endstatus(welt, id, { status: "no-answer" }), HTTP_OK);
   assert.equal(await erreicht(id), "nobody");
 });
 
 test("ist zu einem nicht abgenommenen Anruf kein Fehlergrund gespeichert, sagt das Ergebnis trotzdem, dass niemand erreicht wurde", GRENZE, async () => {
-  const id = await verbunden(welt, "call_erreicht_ohne_fehlergrund");
+  const id = await verbundenOhneZeilen(welt, "call_erreicht_ohne_fehlergrund");
   await welt.srv.sql("UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1", [id]);
   assert.equal(await endstatus(welt, id, { status: "no-answer" }), HTTP_OK);
   await welt.srv.sql("UPDATE call SET failure_reason = NULL WHERE id = $1", [id]);
@@ -98,6 +99,10 @@ test("ein eingehender Anruf mit Zusammenfassung, aber ohne Ergebnis und ohne Abh
 const ALT = { outcome: "Termin am Dienstag.", commitments: [], counterpartyCommitments: [], openPoints: [], nextSteps: [], facts: [] };
 const BESTAETIGT = { confirmed: true, declined: false };
 const ABGELEHNT = { confirmed: false, declined: true };
+
+const speichereAltesErgebnis = (id, { ergebnis, menuOnly }) =>
+  welt.srv.sql("UPDATE call SET result = $2::jsonb, menu_only = $3 WHERE id = $1", [id, JSON.stringify({ ...ALT, ...ergebnis }), menuOnly]);
+
 const KARTENNUMMER = "4111 1111 1111 1111";
 
 for (const { fall, id, menuOnly = false, ergebnis, reached = "person", antwort = null } of [
@@ -108,6 +113,7 @@ for (const { fall, id, menuOnly = false, ergebnis, reached = "person", antwort =
   { fall: "ein Gespräch ohne Urteil", id: "call_alt_gespraech", ergebnis: {} },
   { fall: "unbekannt, wer sprach", id: "call_alt_unbekannt", menuOnly: null, ergebnis: {}, reached: null },
   { fall: "Bestätigung mit Zusage der Gegenseite", id: "call_alt_zugesagt", ergebnis: { counterparty: BESTAETIGT, counterpartyCommitments: ["Hält den Tisch frei."] }, antwort: { kind: "agreed", text: "Hält den Tisch frei." } },
+  { fall: "Bestätigung mit zwei Zusagen der Gegenseite", id: "call_alt_zwei_zusagen", ergebnis: { counterparty: BESTAETIGT, counterpartyCommitments: ["Hält den Tisch frei.", "Ruft zurück."] }, antwort: { kind: "agreed", text: "Hält den Tisch frei. Ruft zurück." } },
   { fall: "Bestätigung ohne Zusagenliste", id: "call_alt_nur_bestaetigt", ergebnis: { counterparty: BESTAETIGT }, antwort: { kind: "agreed", text: "Termin am Dienstag." } },
   { fall: "Bestätigung ohne Zusagenliste und ohne Ergebnissatz", id: "call_alt_nur_summary", ergebnis: { counterparty: BESTAETIGT, outcome: null }, antwort: { kind: "agreed", text: "Kurz." } },
   { fall: "Absage", id: "call_alt_abgelehnt", ergebnis: { counterparty: ABGELEHNT, counterpartyCommitments: ["Ruft zurück."] }, antwort: { kind: "declined", text: "Termin am Dienstag." } },
@@ -116,7 +122,28 @@ for (const { fall, id, menuOnly = false, ergebnis, reached = "person", antwort =
 ])
   test(`ein vor der Umstellung gespeichertes Ergebnis erscheint in allen drei Werkzeugen in der neuen Form: ${fall}`, GRENZE, async (t) => {
     await eingehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: {} });
-    await welt.srv.sql("UPDATE call SET result = $2::jsonb, menu_only = $3 WHERE id = $1", [id, JSON.stringify({ ...ALT, ...ergebnis }), menuOnly]);
+    await speichereAltesErgebnis(id, { ergebnis, menuOnly });
     const gelesen = await ergebnisTeileMitPosteingang(welt, id);
     assert.deepEqual([gelesen.reached, gelesen.counterparty_answer], [reached, antwort]);
   });
+
+async function erreichtImDatenexport(callId) {
+  const antwort = await abrufMitFrist(`${welt.srv.localUrl}/api/tenant-data/export`);
+  assert.equal(antwort.status, HTTP_OK);
+  const { calls } = await antwort.json();
+  const { result } = calls.find((anruf) => anruf.id === callId);
+  return result.reached;
+}
+
+test("der Datenexport sagt, dass niemand erreicht wurde, wenn nur der Agent gesprochen hat, auch wenn das Modell person sagt", GRENZE, async (t) => {
+  const id = "call_export_nur_agent";
+  await ausgehendAusgewertet(t, welt, { id, zeilen: NUR_AGENT, modell: { reached: "person" } });
+  assert.equal(await erreichtImDatenexport(id), "nobody");
+});
+
+test("der Datenexport sagt auch bei einem vor der Umstellung gespeicherten Ergebnis, dass nur ein Telefonmenü und damit niemand erreicht wurde", GRENZE, async (t) => {
+  const id = "call_export_alt_menue";
+  await ausgehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: { reached: "person" } });
+  await speichereAltesErgebnis(id, { ergebnis: {}, menuOnly: true });
+  assert.equal(await erreichtImDatenexport(id), "nobody");
+});
