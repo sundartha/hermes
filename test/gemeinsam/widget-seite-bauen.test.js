@@ -162,6 +162,8 @@ for (const fremd of ["node:fs", "zod"]) {
 for (const [fall, geruest] of [
   ["ohne Marke des Codes", GERUEST.replace(MARKE_CODE, "")],
   ["ohne Marke des Aussehens", GERUEST.replace(MARKE_AUSSEHEN, "")],
+  ["mit doppelter Marke des Codes", GERUEST.replace(MARKE_CODE, MARKE_CODE + MARKE_CODE)],
+  ["mit doppelter Marke des Aussehens", GERUEST.replace(MARKE_AUSSEHEN, MARKE_AUSSEHEN + MARKE_AUSSEHEN)],
 ]) {
   test(`Ein Gerüst ${fall} bricht den Bau ab`, () => {
     mitArbeitsordner((arbeitsordner) => {
