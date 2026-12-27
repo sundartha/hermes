@@ -1,0 +1,16 @@
+---
+// Claude oder ChatGPT, links ohne Anrufe und in der Karte. Die Wege stehen in lib/agent-docs.js, Fenster öffnet verbinden.js.
+import AssistentLogo from "../startseite/AssistentLogo.astro";
+import { CLAUDE_CONNECT_URL } from "../../lib/agent-docs.js";
+
+const { class: className } = Astro.props;
+---
+
+<div class:list={["kb-kis", className]}>
+  <a class="kb-knopf kb-knopf-dunkel" href={CLAUDE_CONNECT_URL} target="_blank" rel="noopener noreferrer">
+    <AssistentLogo name="claude" />Claude
+  </a>
+  <button class="kb-knopf kb-knopf-dunkel" type="button" aria-haspopup="dialog" data-fenster="kb-chatgpt">
+    <AssistentLogo name="openai" />ChatGPT
+  </button>
+</div>

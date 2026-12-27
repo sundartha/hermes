@@ -1,5 +1,5 @@
 ---
-// Anrufe auf dem hellen Blatt (vorlage/kundenbereich). Liste und Fenster füllt anrufe.js.
+// Anrufe auf dem hellen Blatt (vorlage/kundenbereich). Liste und Fenster füllt anrufe.js. Ohne Anrufe steht hier OhneAnrufe.astro.
 import "../../styles/kundenbereich/anrufe.css";
 import Fenster from "./Fenster.astro";
 import { t } from "../../lib/i18n.js";
@@ -8,7 +8,6 @@ import { t } from "../../lib/i18n.js";
 <section class="kb-anrufe" id="kb-anrufe" aria-labelledby="kb-anrufe-titel" hidden>
   <h2 class="kb-nur-vorlesen" id="kb-anrufe-titel" data-i18n="konto.letzteAnrufe">{t("konto.letzteAnrufe", "en")}</h2>
   <ol class="kb-liste" id="kb-anrufliste"></ol>
-  <p class="kb-leer" id="kb-kein-anruf" data-i18n="konto.keinAnruf" hidden>{t("konto.keinAnruf", "en")}</p>
   <button class="kb-mehr" id="kb-mehr" type="button" aria-controls="kb-anrufliste" data-i18n="konto.mehr" hidden>{t("konto.mehr", "en")}</button>
 </section>
 

@@ -4,13 +4,11 @@ import {
   NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
 } from "./neuer-kundenbereich-blatt.js";
 import {
-  DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, TAB_AND_CLOCK, account,
+  CONNECT_TITLE, CONNECT_TITLE_EN, DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, TAB_AND_CLOCK, account,
   answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, lookWhen, openPage, serverError, signedOut, startAccountSite,
   stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
-const NO_CALLS = "Noch kein Anruf. Sag deinem Assistenten, wen Hermes anrufen soll.";
-const NO_CALLS_START = "Noch kein Anruf";
 const MORE = "Ältere Anrufe";
 const READ_ALONG = "Gespräch nachlesen";
 const ANSWERED_FOR_YOU = "Hermes hat für dich abgenommen";
@@ -202,7 +200,7 @@ function listTests() {
 
   test("Ohne Anrufe sagt die Seite, wie es losgeht", async () => {
     await withCalls({ calls: [] }, async (tab) => {
-      const seen = await lookWhen(tab, `„${NO_CALLS}“ steht da`, textIsShown(NO_CALLS));
+      const seen = await lookWhen(tab, `„${CONNECT_TITLE}“ steht da`, textIsShown(CONNECT_TITLE));
       assertSilentAbout(seen.texts, MORE);
     });
   });
@@ -211,7 +209,7 @@ function listTests() {
     await withTab({ reply: serverError }, async (tab) => {
       await openPage(tab);
       const seen = await lookWhen(tab, `„${TRY_AGAIN}“ steht da`, textIsShown(TRY_AGAIN));
-      assertSilentAbout(seen.texts, NO_CALLS_START);
+      assertSilentAbout(seen.texts, CONNECT_TITLE);
       answerStateWith(having({ calls: SIX }));
       await tab.evaluate(clickButton(TRY_AGAIN));
       await seeRow(tab, OUTBOUND.recipientName);
@@ -726,7 +724,7 @@ function refreshTests() {
         const left = await tab.evaluate(WHOLE_DOCUMENT);
         const leaked = SIX.flatMap(({ recipientName, callerName, summary }) => [recipientName ?? callerName, summary]).filter((text) => left.includes(text));
         assert.deepEqual(leaked, [], "Diese Angaben des Kunden stehen noch im Dokument");
-        assertSilentAbout(seen.texts, NO_CALLS_START, MORE);
+        assertSilentAbout(seen.texts, CONNECT_TITLE, MORE);
       });
     });
   }
@@ -761,12 +759,12 @@ function viewTests() {
     test(`${name}: DE schaltet jeden Text um, auch Zeitpunkt und Dauer`, async () => {
       await withTab({ lang: "en", reply: having({ calls }), beforeScripts: [FIXED_CLOCK] }, async (tab) => {
         await openPage(tab);
-        const english = open ? open.recipientName : "No calls yet";
+        const english = open ? open.recipientName : CONNECT_TITLE_EN;
         await lookWhen(tab, `„${english}“ steht da`, textIsShown(english));
         if (open) await tab.evaluate(clickRow(english));
         const before = await lookWhen(tab, "Die englische Fassung steht", open ? inPage(`Boolean(openSheet()) && document.documentElement.lang === "en"`) : textIsShown(english));
         assert.ok(await tab.evaluate(clickLanguage("DE")), "Im Fuß ist kein Knopf „DE“ zu sehen");
-        const seen = await lookWhen(tab, "Die deutsche Fassung steht", open ? inPage(`Boolean(openSheet()) && document.documentElement.lang === "de"`) : textIsShown(NO_CALLS));
+        const seen = await lookWhen(tab, "Die deutsche Fassung steht", open ? inPage(`Boolean(openSheet()) && document.documentElement.lang === "de"`) : textIsShown(CONNECT_TITLE));
         assertTranslated(seen, before, customerTexts(calls));
       });
     });
