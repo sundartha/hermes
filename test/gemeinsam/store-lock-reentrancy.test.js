@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { ohneZuWarten } from "./speicher-mit-haltestellen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -65,4 +65,20 @@ test("T4: Reentrancy wird auch ueber eine await-Schicht hinweg erkannt", ZEITGRE
     /reentrant/i,
     "auch nach einem await im Body muss der verschachtelte Aufruf reentrant-abgelehnt werden",
   );
+});
+
+test("T5: ein haengender Abschnitt im einen Speicher blockiert einen zweiten Speicher nicht", ZEITGRENZE, async () => {
+  const { store: zweiter } = await makePgTestStore();
+  const { promise: angehalten, resolve: freigeben } = Promise.withResolvers();
+  const haengt = store.withStoreLock(() => angehalten);
+  try {
+    const ergebnis = await ohneZuWarten(
+      zweiter.withStoreLock(() => "zweiter frei"),
+      "der zweite Speicher wartet auf den haengenden Abschnitt des ersten",
+    );
+    assert.equal(ergebnis, "zweiter frei");
+  } finally {
+    freigeben("erster fertig");
+  }
+  assert.equal(await haengt, "erster fertig");
 });
