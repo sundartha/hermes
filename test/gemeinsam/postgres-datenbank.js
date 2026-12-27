@@ -97,8 +97,16 @@ const nackterName = (name) => (name.startsWith('"') ? name.slice(1, -1) : name.t
 
 const DARF_ROLLEN_ANLEGEN = /\sCREATEROLE\b/i;
 
+const rechtNachreichenWennEsFehlt = (rolle) => {
+  const fehlt = `EXISTS (SELECT FROM pg_roles WHERE rolname = '${nackterName(rolle)}' AND NOT rolcreaterole)`;
+  return `IF ${fehlt} THEN
+    LOCK TABLE pg_authid IN SHARE ROW EXCLUSIVE MODE;
+    IF ${fehlt} THEN ALTER ROLE ${rolle} CREATEROLE; END IF;
+  END IF`;
+};
+
 const rolleAnlegen = (befehl, rolle) => {
-  const rechtNachreichen = DARF_ROLLEN_ANLEGEN.test(befehl) ? `ALTER ROLE ${rolle} CREATEROLE` : "NULL";
+  const rechtNachreichen = DARF_ROLLEN_ANLEGEN.test(befehl) ? rechtNachreichenWennEsFehlt(rolle) : "NULL";
   return `DO $hermes$ BEGIN ${befehl}
 ; EXCEPTION WHEN duplicate_object OR unique_violation THEN ${rechtNachreichen}; END $hermes$`;
 };

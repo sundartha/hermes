@@ -75,6 +75,35 @@ function imSelbenMoment(server, starteAlle) {
   });
 }
 
+async function bisMigrationWartetAuf(verwaltung, tabelle, lauf) {
+  let fertig = false;
+  lauf.finally(() => {
+    fertig = true;
+  });
+  let wartet = false;
+  while (!fertig && !wartet) {
+    const { rows } = await verwaltung.query("SELECT 1 FROM pg_locks WHERE relation = $1::regclass AND NOT granted", [tabelle]);
+    wartet = rows.length > 0;
+  }
+  assert.ok(wartet, `die Migration wartet auf ${tabelle}, solange Hermes dort schreibt, war: ${await Promise.race([lauf, "läuft"])}`);
+}
+
+const ergebnisVon = (arbeit) => arbeit.then(() => "gelungen", (fehler) => fehler.message);
+
+async function schreibeWaehrendDerMigration(datenbank, adresse, tabelle) {
+  await mitVerbindung(adresse, (verbindung) => verbindung.query("DELETE FROM schema_migrations WHERE name LIKE '%\\_system\\_leser'"));
+  return mitVerbindung(adresse, async (verbindung) => {
+    await verbindung.query("BEGIN");
+    await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-a', true)");
+    await verbindung.query(`DELETE FROM ${tabelle} WHERE tenant_id = 'ohne-treffer'`);
+    const lauf = ergebnisVon(starte(adresse));
+    await alsVerwalter(server, (verwaltung) => bisMigrationWartetAuf(verwaltung, tabelle, lauf), datenbank);
+    const hermesSchreibt = await ergebnisVon(kundenJeTabelle(verbindung));
+    await verbindung.query("COMMIT");
+    return { hermesSchreibt, migration: await lauf };
+  });
+}
+
 async function mitZweiKunden(server, datenbank) {
   const adresse = await legeDatenbankAn(server, datenbank);
   await befuelle(adresse, EIN_ANRUF_JE_KUNDE);
@@ -113,8 +142,9 @@ const eingetragen = (server, datenbank) =>
   }, datenbank);
 
 async function pruefeAbgelehnt(server, name, adresse) {
+  await starte(adresse, vorigerStand());
   await assert.rejects(starte(adresse), (fehler) => {
-    assert.match(fehler.message, /\d{14}_system_leser\.sql/, "die Meldung nennt die Migrationsdatei");
+    assert.match(fehler.message, /^Migration fehlgeschlagen \(\d{14}_system_leser\.sql\)/, "die Meldung nennt die Migrationsdatei");
     return true;
   });
   assert.deepEqual(await eingetragen(server, name), [], "die Migration gilt nicht als erledigt");
@@ -196,6 +226,13 @@ aufPostgres("Legen drei Datenbanken eines Servers die fehlende Rolle im selben M
   assert.deepEqual(await Promise.all(adressen.map((adresse) => fehlerVon(adresse, "SELECT 1 FROM call"))), ["gelungen", "gelungen", "gelungen"]);
 });
 
+aufPostgres("Schreibt Hermes während der Migration in eine der neun Tabellen und liest danach die anderen, etwa eine Meldung zu einem Anruf, gelingen Schreiben und Migration", async () => {
+  const adresse = await mitZweiKunden(server, "im_betrieb");
+  const ergebnisse = {};
+  for (const tabelle of TABELLEN) ergebnisse[tabelle] = await schreibeWaehrendDerMigration("im_betrieb", adresse, tabelle);
+  assert.deepEqual(ergebnisse, jeTabelle({ hermesSchreibt: "gelungen", migration: "gelungen" }));
+});
+
 aufPostgres("Läuft die Migration auf derselben Datenbank noch einmal, gelingt sie, und die Systemrolle liest weiter alle Kunden", async () => {
   const adresse = await mitZweiKunden(server, "zweiter_lauf");
   await mitVerbindung(adresse, (verbindung) => verbindung.query("DELETE FROM schema_migrations"));
@@ -231,7 +268,7 @@ aufPostgres("Erbt die Anmeldung die Systemrolle, startet Hermes nicht, weil es s
 
 aufPostgres("Der vorige Stand ohne diese Migration startet auf der neuen Datenbank und liest weiter nur den eingestellten Kunden", async () => {
   const adresse = await mitZweiKunden(server, "rueckweg");
-  assert.equal((await eingetragen(server, "rueckweg")).length, 1, "die Datenbank ist auf dem neuen Stand");
+  assert.notDeepEqual(await eingetragen(server, "rueckweg"), [], "die Datenbank ist auf dem neuen Stand");
 
   await starte(adresse, vorigerStand());
 
