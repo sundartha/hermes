@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
 import {
   activeLlmErrors,
@@ -94,6 +95,28 @@ test("T-CP2-5: ein voruebergehender Modellfehler wird wiederholt, der Aufrufer b
   assert.equal(turn.text, "ok");
   assert.equal(calls, 2);
   assert.equal(sleep.calls.length, 1);
+});
+
+test("Bricht die Verbindung zum Modell mitten in der Antwort ab, wiederholt Hermes die Anfrage und bekommt die Antwort", async () => {
+  let angekommen = 0;
+  const modell = http.createServer((req, res) => {
+    req.resume().on("end", () => {
+      angekommen += 1;
+      res.writeHead(200, { "content-type": "application/json" });
+      if (angekommen > 1) return res.end(JSON.stringify(okResponse()));
+      return res.write('{"content":', () => res.destroy());
+    });
+  });
+  await new Promise((bereit) => modell.listen(0, "127.0.0.1", bereit));
+  try {
+    const sdk = new Anthropic({ apiKey: "x", baseURL: `http://127.0.0.1:${modell.address().port}`, maxRetries: 0 });
+    const { client } = clientWith({ create: (params) => sdk.messages.create(params) });
+    const turn = await client.complete({ model: "m", max_tokens: 10, messages: [{ role: "user", content: "hi" }] });
+    assert.equal(turn.text, "ok");
+    assert.equal(angekommen, 2);
+  } finally {
+    await new Promise((zu) => modell.close(zu));
+  }
 });
 
 test("T-CP2-6: ein Fehler 400 des Modells wird sofort gemeldet, ohne Pause und ohne Wiederholung", async () => {

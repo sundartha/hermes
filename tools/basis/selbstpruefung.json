@@ -56,7 +56,6 @@
     "test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js",
     "test/anrufe/a8-abschluss-zusammenfassung.test.js",
     "test/anrufe/al-p11-result-card.test.js",
-    "test/anrufe/al-p14-in-call-consult.test.js",
     "test/anrufe/alert-sms.test.js",
     "test/anrufe/annahmezeit-ohne-messung.test.js",
     "test/anrufe/anruf-ende-null-sekunden-mit-text-zaehlt-nicht-angenommen.test.js",

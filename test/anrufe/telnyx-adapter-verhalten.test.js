@@ -16,7 +16,7 @@ process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 const { config } = await import("../../src/config.ts");
 const registry = await import("../../src/telephony/registry.ts");
 
-const { withConfig } = makeConfigOverrides(config);
+const { withConfig, withBlankedConfig } = makeConfigOverrides(config);
 const voice = registry.voiceControl("telnyx");
 
 function stubFetch(response = {}) {
@@ -139,6 +139,34 @@ test("Call-Steuerung: Erfolg loggt Operation und Status, Fehler wirft mit Status
       return true;
     },
   );
+});
+
+test("Auflegen per Call Control: genau eine Anfrage an die Hangup-Aktion der Leitung", async () => {
+  const calls = stubFetch();
+  await voice.endCallViaCallControl("cc_1");
+  assert.deepEqual(
+    calls.map((c) => [c.url, c.opts.method, c.opts.headers["Content-Type"]]),
+    [[`${API_BASE}/v2/calls/cc_1/actions/hangup`, "POST", "application/json"]],
+  );
+});
+
+test("Auflegen per Call Control: ein HTTP-Fehler wird gemeldet, ohne dass der Schluessel in der Meldung steht", async () => {
+  stubFetch({ ok: false, status: 404 });
+  await assert.rejects(
+    () => voice.endCallViaCallControl("cc_1"),
+    (err) => {
+      assert.match(err.message, /HTTP 404/);
+      assert.ok(!err.message.includes(API_KEY));
+      return true;
+    },
+  );
+});
+
+test("Auflegen per Call Control: ohne Schluessel oder ohne Leitungs-ID geht nichts hinaus", async () => {
+  const calls = stubFetch();
+  await withBlankedConfig("telnyxApiKey", () => assert.rejects(() => voice.endCallViaCallControl("cc_1")));
+  await assert.rejects(() => voice.endCallViaCallControl(""));
+  assert.deepEqual(calls, []);
 });
 
 test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert die Leitungs-ID", async () => {

@@ -1,74 +1,7 @@
-import { test, before, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import { seedState, seedCall } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const OWNER = "Jonas Beispiel";
-
-function message(content, stopReason) {
-  return {
-    id: "msg_alp14",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-4-5",
-    content,
-    stop_reason: stopReason,
-    stop_sequence: null,
-    usage: { input_tokens: 10, output_tokens: 5 },
-  };
-}
-
-const textOnly = (text) => message([{ type: "text", text }], "end_turn");
-const UNWANTED_EXTRA_ROUNDTRIP_MARKER = "UNGEWOLLTER-ZUSATZ-ROUNDTRIP";
-
-let server;
-let queue = [];
-let bodies = [];
-
-let ops, question;
-
-function answeredOutbound(id, overrides = {}) {
-  const answeredAt = new Date().toISOString();
-  return seedCall({ id, direction: "outbound", language: "de", answeredAt, ...overrides });
-}
-
-before(async () => {
-  server = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => {
-      bodies.push(JSON.parse(raw));
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(queue.shift() || textOnly(UNWANTED_EXTRA_ROUNDTRIP_MARKER)));
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-alp14-key";
-  process.env.IN_CALL_CONSULT_ENABLED = "true";
-  process.env.CONSULT_ENABLED = "true";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 22; i++) calls.push(answeredOutbound(`call_alp14_${i}`));
-  calls.push(answeredOutbound("call_alp14_inbound", { direction: "inbound" }));
-  const { db } = await oeffneFassadeAufPglite();
-  await saeeBestand(
-    db,
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls,
-    }),
-  );
-  ops = await import("../../src/store/state-ops.js");
-  question = await import("../../src/consult/question.ts");
-});
-
-after(async () => {
-  await new Promise((r) => server.close(r));
-});
+import * as question from "../../src/consult/question.ts";
+import * as ops from "../../src/store/state-ops.js";
 
 test("AL-P14-13: Anfuehrungszeichen und die zitierte Spanne werden entfernt", () => {
   const cleaned = question.sanitizeConsultQuestion(
