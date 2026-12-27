@@ -48,6 +48,7 @@ export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";
 export {
   hasActiveSubscription,
+  hatLaufendesAbo,
   PLAN_SLUGS,
   priceIdForPlan,
   seitenSprache,

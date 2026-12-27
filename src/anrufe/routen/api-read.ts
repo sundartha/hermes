@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
-import { statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
+import { ANRUF_AKTIV, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
+import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
   antworteFehler,
@@ -130,6 +130,9 @@ async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe:
   }
 }
 
+const kundenportalUrl = (config: Konfiguration): string =>
+  `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`;
+
 async function zeigeZustand({
   store,
   bereiche,
@@ -158,11 +161,11 @@ async function zeigeZustand({
   res.json({
     statusLine: statuszeileAusKopie({
       sprache: language,
-      abo,
+      aboLesung,
       agent: agentNummer,
       quota,
     }),
-    portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
+    portalUrl: hatLaufendesAbo(abo) ? kundenportalUrl(config) : PREISUEBERSICHT_URL,
     tarifFehlt: tarifFehlt(aboLesung),
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),

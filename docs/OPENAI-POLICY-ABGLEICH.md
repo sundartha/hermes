@@ -495,11 +495,12 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
   Preisuebersicht der Website (`src/begriffe/website.ts#PREISUEBERSICHT_URL`), nicht auf die Kasse. Preise und
   Tarifnamen nennt der Hinweis nicht.
 - Hinweis mit Hermes-Konto, aber ohne laufendes Abo: Lehnt Hermes `place_call` deshalb ab, sagt die Antwort,
-  dass der Tarif fehlt, mit demselben Link (`src/i18n/mcp-texts.ts#NO_PLAN`).
+  dass der Tarif fehlt, mit demselben Link (`src/i18n/mcp-texts.ts#NO_PLAN`). Ebenso
+  `get_agent_number`, wenn deshalb keine Nummer da ist (`src/i18n/mcp-texts.ts#noNumberWithoutPlan`).
+- Link von `get_agent_status`: Ohne laufendes Abo fuehrt er auf dieselbe Preisuebersicht, sonst in den
+  Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`).
 - Offen: Der Ablehnungstext bei verbrauchten Minuten sagt "upgrade your plan"
   (`src/i18n/mcp-denial-texts.ts#minutes`) und kann als "promote upgrades" gelten.
-- Offen: `get_agent_status` verlinkt den Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`), der ohne
-  laufendes Abo zur Kasse weiterleitet (#9527).
 - Nicht geprueft: der Wortlaut aller Ablehnungstexte bei erschoepftem Guthaben.
 - Status: `teilweise`.
 
