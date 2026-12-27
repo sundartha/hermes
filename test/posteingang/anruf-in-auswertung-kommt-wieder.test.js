@@ -114,6 +114,14 @@ for (const { fall, id, schritte, angaben } of [
     assert.equal(text.split("\n").length, posteingang.structuredContent.entries.length, "je Anruf eine Zeile, die Schritte stehen nicht zusätzlich als Aufgaben darunter");
   });
 
+test("liefert check_inbox zwei Anrufe auf einmal, steht im Text jeder Anruf mit seiner Zusammenfassung in einer eigenen Zeile", GRENZE, async (t) => {
+  await eingehendAusgewertet(t, welt, { id: "call_zeile_erster", zeilen: GESPRAECH, modell: { summary: "Bittet um Rückruf.", reached: "person" } });
+  await eingehendAusgewertet(t, welt, { id: "call_zeile_zweiter", zeilen: GESPRAECH, modell: { summary: "Sagt den Termin ab.", reached: "person" } });
+  const antwort = await abruf();
+  assert.match(zeileZu(antwort, "call_zeile_erster"), /Bittet um Rückruf\./);
+  assert.match(zeileZu(antwort, "call_zeile_zweiter"), /Sagt den Termin ab\./);
+});
+
 const VERDECKT = { id: "t_wieder_verdeckt", sub: "sub-wieder-verdeckt" };
 const offenId = (stelle) => `call_offen_${String(stelle).padStart(2, "0")}`;
 const alleOffenen = Array.from({ length: SEITENGROESSE }, (_, stelle) => offenId(stelle));
