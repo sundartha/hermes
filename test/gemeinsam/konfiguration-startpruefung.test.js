@@ -8,6 +8,7 @@ import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { LLM_SCHLUESSEL_BEISPIEL, STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { OPENAI_KOMPATIBEL } from "./openai-anbieter.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { startpruefungMit } from "./startpruefung-mit.js";
 
@@ -348,7 +349,11 @@ function lauf(ueberschreibung) {
 }
 
 const PFLICHT_FAELLE = [
-  ["anthropicApiKey", { anthropicApiKey: "" }, "fehlt/ungueltig: ANTHROPIC_API_KEY"],
+  [
+    "anthropic mit einem Schluessel nur aus Leerzeichen",
+    { anthropicApiKey: "  " },
+    "fehlt/ungueltig: ANTHROPIC_API_KEY (weil LLM_PROVIDER=anthropic)",
+  ],
   [
     "openai-kompatibel ohne Adresse",
     { llmProvider: "openai-kompatibel", llmApiKey: LLM_SCHLUESSEL_BEISPIEL },
@@ -387,6 +392,21 @@ for (const [name, ueberschreibung, erwartet] of PFLICHT_FAELLE) {
     assert.match(text, /\(\.env pruefen; \.env\.example kopieren: cp \.env\.example \.env\)/);
   });
 }
+
+test("assertConfig: Vorab-Recherche mit openai-kompatibel verweigert den Boot und sagt, dass sie nur mit anthropic geht", () => {
+  const { ergebnis, text } = lauf({ ...OPENAI_KOMPATIBEL, researchEnabled: true });
+  assert.equal(ergebnis, false, "RESEARCH_ENABLED=true mit openai-kompatibel darf nicht starten");
+  const meldungen = text.split("\n").filter((zeile) => zeile.startsWith("  - "));
+  assert.equal(meldungen.length, 1, text);
+  assert.match(meldungen[0], /RESEARCH_ENABLED/);
+  assert.match(meldungen[0], /LLM_PROVIDER/);
+  assert.match(meldungen[0], /nur mit (LLM_PROVIDER=)?anthropic/);
+});
+
+test("assertConfig: Vorab-Recherche mit anthropic startet", () => {
+  const { ergebnis, text } = lauf({ llmProvider: "anthropic", researchEnabled: true });
+  assert.equal(ergebnis, true, text);
+});
 
 test("assertConfig: vollstaendige Pflichtangaben liefern true ohne Fatal-Meldung", () => {
   const { ergebnis, text } = lauf({});
