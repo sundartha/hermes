@@ -7,9 +7,9 @@ import {
 import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
 const HOST_VARIABLE = "{{system__env_hermes_host}}";
-const UMGEBUNGEN = Object.freeze({
-  production: "app.sundartha.com",
-  staging: "hermes-staging.example",
+const HOST_JE_DATEI = Object.freeze({
+  "produktion.json": "app.sundartha.com",
+  "staging.json": "hermes-staging.example",
 });
 const BEDIENTE_PFADE = Object.freeze({
   get_consult: ELEVENLABS_CONSULT_PATH,
@@ -17,35 +17,35 @@ const BEDIENTE_PFADE = Object.freeze({
 });
 const TOKEN_HEADER = "x-hermes-tool-token";
 
-function apiSchemas() {
-  return WERKZEUG_NAMEN.map((name) => [name, ladeWerkzeug(name)])
+function apiSchemas(datei) {
+  return WERKZEUG_NAMEN.map((name) => [name, ladeWerkzeug(name, datei)])
     .filter(([, werkzeug]) => werkzeug.type === "webhook")
     .map(([name, werkzeug]) => [name, werkzeug.api_schema]);
 }
 
-test("EL-WERKZEUG-ADRESSEN a: jede Werkzeug-Adresse zeigt je Umgebung auf deren Host und den bedienten Pfad", () => {
-  const schemas = apiSchemas();
-  assert.deepEqual(schemas.map(([name]) => name).sort(), Object.keys(BEDIENTE_PFADE).sort());
+for (const [datei, host] of Object.entries(HOST_JE_DATEI)) {
+  test(`EL-WERKZEUG-ADRESSEN a: jede Werkzeug-Adresse des Agenten aus ${datei} zeigt auf den Host seiner Umgebung und den bedienten Pfad`, () => {
+    const schemas = apiSchemas(datei);
+    assert.deepEqual(schemas.map(([name]) => name).sort(), Object.keys(BEDIENTE_PFADE).sort());
 
-  for (const [umgebung, host] of Object.entries(UMGEBUNGEN)) {
     for (const [name, schema] of schemas) {
       const adresse = new URL(schema.url.replace(HOST_VARIABLE, host));
-      assert.equal(adresse.protocol, "https:", `${umgebung}/${name}`);
-      assert.equal(adresse.host, host, `${umgebung}/${name}: ${schema.url}`);
-      assert.equal(adresse.pathname, BEDIENTE_PFADE[name], `${umgebung}/${name}`);
+      assert.equal(adresse.protocol, "https:", name);
+      assert.equal(adresse.host, host, `${name}: ${schema.url}`);
+      assert.equal(adresse.pathname, BEDIENTE_PFADE[name], name);
     }
-  }
-});
+  });
 
-test("EL-WERKZEUG-ADRESSEN b: der Token-Header jedes Werkzeugs kommt aus der Umgebungsvariablen hermes_tool_token", () => {
-  const schemas = apiSchemas();
-  assert.ok(schemas.length > 0, "keine Webhook-Werkzeuge unter elevenlabs/tool_configs/");
+  test(`EL-WERKZEUG-ADRESSEN b: der Token-Header jedes Werkzeugs aus ${datei} kommt aus der Umgebungsvariablen hermes_tool_token`, () => {
+    const schemas = apiSchemas(datei);
+    assert.ok(schemas.length > 0, `keine Webhook-Werkzeuge fuer ${datei} unter elevenlabs/tool_configs/`);
 
-  for (const [name, schema] of schemas) {
-    assert.deepEqual(
-      schema.request_headers[TOKEN_HEADER],
-      { env_var_label: "hermes_tool_token" },
-      name,
-    );
-  }
-});
+    for (const [name, schema] of schemas) {
+      assert.deepEqual(
+        schema.request_headers[TOKEN_HEADER],
+        { env_var_label: "hermes_tool_token" },
+        name,
+      );
+    }
+  });
+}

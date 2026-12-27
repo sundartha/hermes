@@ -4,6 +4,7 @@ import { config, resolveModelPrices } from "../../src/config.ts";
 import { modelPriceScheduleBannerLine } from "../../src/boot.js";
 import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/konfiguration/boot-guard.ts";
 import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 
 const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
@@ -160,6 +161,26 @@ test("B4A-BAN-1: die Banner-Zeile nennt je konfiguriertem Modell die gewaehlte u
     line,
     `Preisstaffeln: ${HAIKU} ab ${ANCHOR_DAY} (naechste: keine) | ${SONNET} ab ${ANCHOR_DAY} (naechste: ${SWITCH_DAY})`,
   );
+});
+
+const preiseAusEinstellung = (wert) => umgebungMit([], {}).modellPreiseEnv("LLM_PRICES", wert);
+
+test("Die Startzeile zeigt beim Preis aus der Einstellung LLM_PRICES und beim Listenpreis dessen Datum", () => {
+  const line = modelPriceScheduleBannerLine({
+    claudeModel: "modell-neu",
+    briefingModel: SONNET,
+    modelPricesUsd: { ...resolveModelPrices(SCHEDULES, ANCHOR_DAY), ...preiseAusEinstellung("modell-neu=0.50/2.00") },
+  });
+  assert.equal(
+    line,
+    "Preisstaffeln: modell-neu aus LLM_PRICES | claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
+  );
+});
+
+test("Ein Preis aus LLM_PRICES gilt nie als veraltet, weil er kein Abrufdatum hat", () => {
+  const preise = preiseAusEinstellung("modell-neu=0.50/2.00");
+  assert.deepEqual(Object.keys(preise), ["modell-neu"]);
+  assert.deepEqual(stalePriceFindings(preise, "2099-01-01"), []);
 });
 
 const STALE_PRICES = { [HAIKU]: { asOf: ANCHOR_DAY, source: SOURCE } };
