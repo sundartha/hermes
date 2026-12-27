@@ -218,9 +218,9 @@ test("Speichern H5-10: die Suche ueber die Datenbank findet den angelegten Anruf
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   await db.query(KONVERSATION_SETZEN_SQL, [callId, KONVERSATION_VON_A]);
 
-  const anrufe = await a.anrufeDesMandanten(MANDANT);
+  const { calls: anrufe } = await a.exportTenantDataGelesen(MANDANT);
 
-  assert.deepEqual(anrufe.map((anruf) => anruf.id), [callId], "anrufeDesMandanten liefert genau den angelegten Anruf aus der Datenbank");
+  assert.deepEqual(anrufe.map((anruf) => anruf.id), [callId], "die Datenbank liefert genau den angelegten Anruf des Mandanten");
   const zweite = await legeAnrufAn(a);
   assert.equal(await a.anderesAnrufMitKonversation(zweite, KONVERSATION_VON_A), true, "die Konversation des ersten Anrufs ist fuer einen anderen Anruf belegt");
   assert.equal(await a.anderesAnrufMitKonversation(zweite, FREMDE_KONVERSATION), false, "eine Konversation, die kein Anruf traegt, ist frei");

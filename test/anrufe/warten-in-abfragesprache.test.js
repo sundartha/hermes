@@ -5,9 +5,9 @@ import { mcpPost, readToolResult, seedLaufenderAnruf, toolCall } from "../helper
 import { HALTEZEIT_MS, rundenDerAbfrage } from "../rueckfrage/zusammenfassung-bei-done-anruf.js";
 import { MIT_RUECKFRAGEN, ergebnisFelder } from "./ergebnis-ueber-werkzeuge.js";
 import {
-  DEUTSCH,
   ERGEBNIS_DEUTSCH,
   ERGEBNIS_ENGLISCH,
+  deutschGespeichert,
   eingehenderAnruf,
   ergebnisVon,
   starteHermes,
@@ -17,20 +17,6 @@ import {
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
-
-const deutschGespeichert = (id) => {
-  const anruf = eingehenderAnruf(id, { language: "de" });
-  const { counterpartyAnswer: antwort, nextSteps: schritte } = anruf.result;
-  return {
-    ...anruf,
-    summary: DEUTSCH[anruf.summary],
-    result: {
-      ...anruf.result,
-      counterpartyAnswer: { ...antwort, text: DEUTSCH[antwort.text] },
-      nextSteps: schritte.map((schritt) => ({ ...schritt, what: DEUTSCH[schritt.what] })),
-    },
-  };
-};
 
 const OFFENE_RUECKFRAGE = Object.freeze({
   id: "c0",

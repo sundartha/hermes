@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { testuhr } from "../helpers/widget-testuhr.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const CALL_ID = "anruf-takt-1";
@@ -25,7 +26,7 @@ function fakeElement() {
   };
 }
 
-function buildWidget() {
+function buildWidget(uhr = {}) {
   const elements = new Map();
   const aktiv = new Map();
   const gestartet = [];
@@ -51,6 +52,7 @@ function buildWidget() {
       return laufnummer;
     },
     clearInterval: (id) => { aktiv.delete(id); },
+    ...uhr,
   };
   const listeners = {};
   const posted = [];
@@ -81,7 +83,9 @@ function buildWidget() {
   const ready = () => { sandbox.__hermesUiReady = true; sandbox.dispatchEvent(new sandbox.CustomEvent("hermes:ui-ready")); };
   const brichAnrufAb = () => sandbox.document.querySelector("[data-cancel]").click();
   const ergebnisAbrufe = () => posted.filter((m) => m.params?.name === "get_call_result").length;
-  return { push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, brichAnrufAb, fristen };
+  const ueberschrift = () => sandbox.document.querySelector("[data-hud-phase]").textContent;
+  const standAbfragen = () => posted.filter((m) => m.params?.name === "get_call_status");
+  return { ueberschrift, standAbfragen, push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, brichAnrufAb, fristen };
 }
 
 function startedWidget(status) {
@@ -198,5 +202,52 @@ for (const { name, mitAntwort, danach } of [
     assert.equal(frist.length, 1, "genau eine Frist von 15 s");
     frist[0].fn();
     assert.deepEqual(widget.takt(), danach);
+  });
+}
+
+function sekundenDerStandAbfragen(ereignisse, dauerS) {
+  const uhr = testuhr();
+  const widget = buildWidget(uhr.browser);
+  const sekunden = [];
+  const beantworteNeue = (sekunde) => {
+    for (const anfrage of widget.standAbfragen().slice(sekunden.length)) {
+      sekunden.push(sekunde);
+      widget.antworte(anfrage, { status: "dialing" });
+    }
+  };
+  for (let sekunde = 0; sekunde <= dauerS; sekunde += 1) {
+    if (sekunde > 0) uhr.warte(1);
+    beantworteNeue(sekunde);
+    for (const ereignis of ereignisse[sekunde] ?? []) ereignis(widget);
+    beantworteNeue(sekunde);
+  }
+  return sekunden;
+}
+
+const BEREIT = (widget) => widget.ready();
+const ANRUF_GESTARTET = (widget) => widget.push({ status: "dialing" });
+
+for (const { fall, ereignisse, erwartet } of [
+  { fall: "Meldet das Chat-Programm den gestarteten Anruf 2 s nach der Bereitschaft, fragt die Karte sofort einmal nach dem echten Stand und dann alle 3 s", ereignisse: { 0: [BEREIT], 2: [ANRUF_GESTARTET] }, erwartet: [2, 5, 8] },
+  { fall: "War der gestartete Anruf schon vor der Bereitschaft gemeldet, fragt die Karte bei der Bereitschaft genau einmal und dann alle 3 s", ereignisse: { 0: [ANRUF_GESTARTET], 2: [BEREIT] }, erwartet: [2, 5, 8] },
+  { fall: "Meldet das Chat-Programm denselben Anruf ein zweites Mal, kommt keine zusätzliche Abfrage dazu", ereignisse: { 0: [BEREIT], 2: [ANRUF_GESTARTET], 4: [ANRUF_GESTARTET] }, erwartet: [2, 5, 8] },
+]) {
+  test(`Abfragetakt: ${fall}`, () => {
+    assert.deepEqual(sekundenDerStandAbfragen(ereignisse, 9), erwartet, "Sekunden, in denen die Karte get_call_status fragt");
+  });
+}
+
+for (const { stand, satz } of [
+  { stand: "queued", satz: "Hermes is waiting for a free line." },
+  { stand: "in_progress", satz: "Hermes is on the call." },
+  { stand: "completed", satz: "The call has ended." },
+  { stand: "failed", satz: "Nobody picked up." },
+]) {
+  test(`Ist der Anruf in Wahrheit schon ${stand}, steht „${satz}“ sofort da und nicht erst nach 3 s`, () => {
+    const widget = buildWidget();
+    widget.ready();
+    widget.push({ status: "dialing" });
+    for (const anfrage of widget.standAbfragen()) widget.antworte(anfrage, { status: stand });
+    assert.equal(widget.ueberschrift(), satz);
   });
 }

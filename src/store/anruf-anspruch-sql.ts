@@ -29,14 +29,8 @@ interface Verbindung {
   query: (text: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 }
 
-interface Lesen {
-  gelungen: (gelesen: unknown[]) => void;
-  gescheitert: () => void;
-}
-
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T> };
-  wache: { lesenBeginnt: (tenantId: string) => Lesen };
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => Anruf;
   schreibeAnrufZeile: (client: Verbindung, tenantId: string, call: Anruf) => Promise<unknown>;
@@ -51,16 +45,12 @@ interface Schritt {
   bestaetige: () => Promise<void>;
 }
 
-function macheLeser({ client, tenantId, wache, zeilenZuAnrufen }: { client: Verbindung; tenantId: string } & Pick<Abhaengigkeiten, "wache" | "zeilenZuAnrufen">): Leser {
+function macheLeser({ client, tenantId, zeilenZuAnrufen }: { client: Verbindung; tenantId: string } & Pick<Abhaengigkeiten, "zeilenZuAnrufen">): Leser {
   return {
     async aktiveAnrufe() {
-      const lesen = wache.lesenBeginnt(tenantId);
       try {
-        const gelesen = zeilenZuAnrufen((await client.query(AKTIVE_SQL, [tenantId])).rows, [], []);
-        lesen.gelungen(gelesen);
-        return gelesen;
+        return zeilenZuAnrufen((await client.query(AKTIVE_SQL, [tenantId])).rows, [], []);
       } catch (fehler) {
-        lesen.gescheitert();
         console.error(AKTIVE_FEHLER, fehlerText(fehler));
         throw fehler;
       }
@@ -116,7 +106,7 @@ interface AnrufAnspruch {
 }
 
 export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
-  const { wache, zeilenZuAnrufen, schreibeAnrufZeile } = abh;
+  const { zeilenZuAnrufen, schreibeAnrufZeile } = abh;
 
   async function inTransaktion<E>({ call, tenantId }: { call: Anruf; tenantId: string }, arbeit: (schritt: Schritt) => Promise<E>): Promise<E> {
     const commit = { begonnen: false };
@@ -152,7 +142,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
     const call = abh.baueAnruf(felder);
     return inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<AnspruchErgebnis> => {
       await client.query(SPERRE_SQL, [ANRUF_SPERRE_NAMENSRAUM, tenantId]);
-      const vorab = await pruefe(macheLeser({ client, tenantId, wache, zeilenZuAnrufen }));
+      const vorab = await pruefe(macheLeser({ client, tenantId, zeilenZuAnrufen }));
       if (vorab) return { vorab };
       messung.stoppeSperre();
       await messung.teil("ms_speichern", () => schreibeAnrufZeile(client, tenantId, call));

@@ -176,29 +176,6 @@ test("trackUsage Kostenformel", async () => {
   assert.equal(usage.costMicroCentsRem, 0);
 });
 
-test("getCalendar sortiert + addCalendarEvent + findConflict (tenantId-Signatur, I2)", async () => {
-  const { store, db } = await makePgTestStore();
-  await store.addCalendarEvent({
-    tenantId: BOOTSTRAP_TENANT_ID,
-    title: "Termin",
-    startIso: "2030-01-01T10:00:00.000Z",
-    endIso: "2030-01-01T11:00:00.000Z",
-  });
-  const cal = await store.getCalendar(BOOTSTRAP_TENANT_ID);
-  for (let i = 1; i < cal.length; i++) assert.ok(cal[i - 1].start <= cal[i].start);
-  assert.ok(
-    await store.findConflict(BOOTSTRAP_TENANT_ID, "2030-01-01T10:30:00.000Z", "2030-01-01T10:45:00.000Z"),
-  );
-  assert.equal(
-    await store.findConflict(BOOTSTRAP_TENANT_ID, "2030-01-01T12:00:00.000Z", "2030-01-01T13:00:00.000Z"),
-    null,
-  );
-  const reopened = await reopen(db);
-  assert.ok(
-    await reopened.findConflict(BOOTSTRAP_TENANT_ID, "2030-01-01T10:30:00.000Z", "2030-01-01T10:45:00.000Z"),
-  );
-});
-
 test("addNotification kappt auf 50 (neueste zuerst)", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });

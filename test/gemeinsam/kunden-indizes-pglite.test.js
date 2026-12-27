@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
+import { REIFE } from "../../src/begriffe/abrechnung.ts";
+import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { markeSaeen } from "./ausfall-speicher.js";
@@ -190,7 +192,7 @@ const BESTAND_JE_KUNDE_SAEEN = [
   `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
      SELECT 'nutzung-' || id, tenant_id, id, 'call_minutes', 2, 10, started_at FROM call WHERE id LIKE 'k%'`,
   `INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife)
-     SELECT 'beleg-' || id, tenant_id, id, 'telnyx', 'geschaetzt' FROM call WHERE id LIKE 'k%'`,
+     SELECT 'beleg-' || id, tenant_id, id, '${KOSTENART.TELNYX_SIP}', '${REIFE.ERWARTET}' FROM call WHERE id LIKE 'k%'`,
   `INSERT INTO number (id, tenant_id, e164, provider, status, country)
      SELECT 'nummer-' || k.id || '-' || n, k.id, '+4930' || lpad((row_number() OVER ())::text, 8, '0'), 'telnyx', 'active', 'DE'
      FROM tenant k, generate_series(1, ${NUMMERN_JE_KUNDE}) AS n WHERE k.id LIKE 'k-%'`,
@@ -214,16 +216,12 @@ test(
     assert.equal(nummern.ergebnis.numbers.length, NUMMERN_JE_KUNDE, "das Nummernbild nennt jede Nummer des Kunden");
     liestUeber(await zugriffeDerAbfragen(db, nummern.abfragen, "number"), "number_tenant_idx", "Nummern eines Kunden");
 
-    const belege = await gesendeteAbfragen(() => store.callCostEvidence(LESER_ANRUF));
-    assert.deepEqual(
-      belege.ergebnis.map(({ callId, traeger }) => ({ callId, traeger })),
-      [{ callId: LESER_ANRUF, traeger: "telnyx" }],
-      "die Kostenbelege des Anrufs",
-    );
+    const belege = await gesendeteAbfragen(() => store.recordCallCostEvidence({ callId: LESER_ANRUF, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.ERWARTET }));
+    assert.equal(belege.ergebnis.id, `beleg-${LESER_ANRUF}`, "der vorhandene Kostenbeleg des Anrufs wird wiedererkannt");
     liestUeber(
       await zugriffeDerAbfragen(db, belege.abfragen, "call_cost_evidence"),
       "call_cost_evidence_call_traeger_idx",
-      "Kostenbelege eines Anrufs",
+      "Kostenbeleg eines Anrufs",
     );
 
     const ausfuhr = await gesendeteAbfragen(() => store.exportTenantDataGelesen(LESER));
@@ -249,12 +247,12 @@ test(
     const vorEinerStunde = new Date(Date.parse(JETZT) - STUNDE_MS).toISOString();
     const offene = await gesendeteAbfragen(() => store.offeneSprachminuten(vorEinerStunde));
     assert.equal(offene.ergebnis.length, (NEBEN_KUNDEN + 1) * OFFENE_MINUTEN, "die offenen Sprachminuten aller Kunden");
-    const offeneDesLesers = offene.abfragen.filter(({ text, werte }) => !/FROM usage_event/.test(text) || werte?.[0] === LESER);
-    liestUeber(await zugriffeDerAbfragen(db, offeneDesLesers, "usage_event"), "usage_event_call_idx", "Nutzungsereignis je offenem Anruf");
+    liestUeber(await zugriffeDerAbfragen(db, offene.abfragen, "usage_event"), "usage_event_call_idx", "Nutzungsereignis je offenem Anruf");
   },
 );
 
 const ANRUFENDE_INDEX = "call_tenant_ended_at_idx";
+const FENSTER_INDEX = "call_ended_at_idx";
 const ANRUFENDE_MIGRATION_ENDUNG = "_anruf_ende_index_ohne_transaktion";
 const ANRUFENDE_INDEX_SQL = `SELECT c.oid::text AS oid, x.indisvalid AS gueltig, pg_get_indexdef(c.oid) AS definition
   FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
@@ -281,7 +279,8 @@ const VIELE_ALTE_ANRUFE_SAEEN = [
   `INSERT INTO call (id, tenant_id, stream_token, direction, status, failure_reason, started_at, ended_at)
      SELECT 'kw-' || k || '-' || n, 'k-waechter-' || k, 'kw-strom-' || k || '-' || n, 'outbound', 'failed', '${NEUER_GRUND}', zeit.punkt, zeit.punkt
      FROM generate_series(1, ${WAECHTER_KUNDEN}) AS k, generate_series(0, ${ALTE_ANRUFE_JE_KUNDE}) AS n,
-       LATERAL (SELECT to_char(($1::timestamptz - make_interval(hours => 2 * n)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS punkt) AS zeit`,
+       LATERAL (SELECT to_char(($1::timestamptz - make_interval(hours => 2 * n)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS punkt) AS zeit
+     ORDER BY n DESC, k`,
   "ANALYZE",
 ];
 
@@ -289,12 +288,12 @@ async function indexbedingungen(db, { text, werte }) {
   const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${text}`, werte);
   const [{ Plan: plan }] = rows[0]["QUERY PLAN"];
   return knoten(plan)
-    .filter((eintrag) => eintrag["Index Name"] === ANRUFENDE_INDEX)
+    .filter((eintrag) => eintrag["Index Name"] === FENSTER_INDEX)
     .map((eintrag) => eintrag["Index Cond"] ?? "");
 }
 
 test(
-  "Ausfall-Wächter bei vielen alten Anrufen: am Anrufende und im stündlichen Lauf findet die Datenbank die Anrufe des Zeitfensters über den Index auf Kunde und Anrufende",
+  "Ausfall-Wächter bei vielen alten Anrufen: am Anrufende und im stündlichen Lauf findet die Datenbank die Anrufe des Zeitfensters aller Kunden mit einer Abfrage über den Index auf das Anrufende",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     t.mock.method(console, "warn", () => {});
@@ -316,8 +315,8 @@ test(
     ]) {
       const { abfragen } = await gesendeteAbfragen(lesen);
       const lesungen = abfragen.filter(({ text }) => /^\s*SELECT\b[\s\S]*\bFROM\s+call\b/i.test(text));
-      assert.equal(lesungen.length, WAECHTER_KUNDEN, `${leseweg}: eine Abfrage auf die Anrufe je Kunde`);
-      liestUeber(await zugriffeDerAbfragen(db, lesungen, "call"), ANRUFENDE_INDEX, leseweg);
+      assert.equal(lesungen.length, 1, `${leseweg}: eine Abfrage auf die Anrufe aller ${WAECHTER_KUNDEN} Kunden`);
+      liestUeber(await zugriffeDerAbfragen(db, lesungen, "call"), FENSTER_INDEX, leseweg);
       for (const lesung of lesungen) {
         const bedingungen = await indexbedingungen(db, lesung);
         assert.ok(

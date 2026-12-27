@@ -32,7 +32,7 @@ export function macheUebersetzer({ fristMs, beschreibung, form }: { fristMs: num
   };
   return async ({ system, texte }) => {
     const turn = await llm.complete({
-      model: config.llm.briefingModel,
+      model: config.llm.llmModel,
       maxTokens: UEBERSETZUNG_MAX_TOKENS,
       system,
       messages: [{ role: "user", content: JSON.stringify(texte) }],

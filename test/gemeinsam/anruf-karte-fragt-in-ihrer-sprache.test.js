@@ -37,13 +37,12 @@ function karteImBrowser() {
   };
   const hoerer = [];
   const gesendet = [];
-  const takte = [];
   const zeitgeber = [];
   const documentElement = { lang: "" };
   const sandbox = {
     __hermesUiReady: true,
     parent: { postMessage: (nachricht) => gesendet.push(nachricht) },
-    setInterval: (fn) => takte.push(fn),
+    setInterval: () => 1,
     clearInterval() {},
     setTimeout: (fn) => zeitgeber.push(fn),
     clearTimeout() {},
@@ -75,11 +74,14 @@ function karteImBrowser() {
     placeCallErgebnis: (meta) =>
       sende({ method: METHOD_TOOL_RESULT, params: { _meta: meta, structuredContent: { call_id: CALL_ID, status: "dialing" } } }),
     hostMeldet: (locale) => sende({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale } } }),
-    takt: () => takte.at(-1)(),
     zeitgeberLaeuftAb: () => zeitgeber.at(-1)(),
     anfragen,
     argumente: (werkzeug) => anfragen(werkzeug).map((n) => ({ ...n.params.arguments })),
-    antworte: (werkzeug, result) => sende({ jsonrpc: "2.0", id: anfragen(werkzeug).at(-1).id, result }),
+    antworte: (werkzeug, result) => {
+      const anfrage = anfragen(werkzeug).at(-1);
+      assert.ok(anfrage, `die Karte fragt von selbst ${werkzeug}`);
+      sende({ jsonrpc: "2.0", id: anfrage.id, result });
+    },
   };
 }
 
@@ -87,7 +89,6 @@ const STATUS_ENDE = Object.freeze({ call_id: CALL_ID, status: "failed", duration
 const ERGEBNIS_OFFEN = Object.freeze({ call_id: CALL_ID, result_summary: null, result_pending: true, outcome: null, next_step: null });
 
 function ablaufBisZurWiederholung(karte, antwortMeta) {
-  karte.takt();
   karte.antworte("get_call_status", { _meta: antwortMeta, structuredContent: STATUS_ENDE });
   karte.antworte("get_call_result", { _meta: antwortMeta, structuredContent: ERGEBNIS_OFFEN });
   karte.zeitgeberLaeuftAb();

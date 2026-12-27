@@ -11,7 +11,7 @@ const ZEILENBEREICHE = Object.freeze({
   calls: { tabelle: "call", spalten: { from: "from_e164", to: "to_e164" } },
   actionItems: { tabelle: "action_item", jeAnruf: true },
   notifications: { tabelle: "notification", jeAnruf: true },
-  callCostEvidence: { tabelle: "call_cost_evidence" },
+  kostenbelege: { tabelle: "call_cost_evidence" },
   provisioningJobs: { tabelle: "provisioning_job" },
 });
 
@@ -83,7 +83,7 @@ async function schreibeZeilen(db, bestand) {
   }
 }
 
-async function schreibeKalender(db, bestand) {
+export async function schreibeKalender(db, bestand) {
   for (const [tenantId, termine] of Object.entries(bestand.calendar ?? {})) {
     for (const [index, termin] of termine.entries()) {
       await fuegeZeileEin(db, KALENDERTABELLE, { werte: { tenantId, ...termin }, pfad: `calendar.${tenantId}.${index}` });
@@ -210,7 +210,7 @@ const KOSTENBELEGE_SQL = `SELECT id, tenant_id AS "tenantId", call_id AS "callId
   gemessen_at AS "gemessenAt", abstand_zum_gespraechsende_s AS "abstandZumGespraechsendeS", detail, nachreifbar
   FROM call_cost_evidence ORDER BY call_id, traeger`;
 
-async function leseKostenbelege(abzug) {
+export async function leseKostenbelege(abzug) {
   const { rows } = await abzug.query(KOSTENBELEGE_SQL);
   return rows;
 }
@@ -253,8 +253,8 @@ async function bestandAus(abzug) {
   const provisioningJobs = bilder.flatMap((bild) => bild.provisioningJobs);
   const calendar = await leseKalender(speicher, kunden);
   const usage = await leseVerbrauch(speicher, kunden);
-  const callCostEvidence = await leseKostenbelege(abzug);
-  const bestand = { tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts, calendar, usage, callCostEvidence };
+  const kostenbelege = await leseKostenbelege(abzug);
+  const bestand = { tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts, calendar, usage, kostenbelege };
   return JSON.parse(JSON.stringify(bestand));
 }
 

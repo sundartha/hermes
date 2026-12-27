@@ -23,13 +23,12 @@ interface Auftrag<Ergebnis, Reihe extends Zeile> {
   arbeit: (client: Verbindung<Reihe>, tenantId: string) => Promise<Ergebnis>;
   naechstesSql: string;
   werte?: unknown[];
-  genug?: (ergebnis: Ergebnis) => boolean;
   beiFehler?: (client: Verbindung<Reihe>, tenantId: string, fehler: unknown) => Promise<Ergebnis>;
 }
 
 export async function jeMandantMitArbeit<Ergebnis, Reihe extends Zeile = Zeile>(
   runner: Laeufer<Reihe>,
-  { art, bis = null, arbeit, naechstesSql, werte = [], genug = () => false, beiFehler }: Auftrag<Ergebnis, Reihe>,
+  { art, bis = null, arbeit, naechstesSql, werte = [], beiFehler }: Auftrag<Ergebnis, Reihe>,
 ): Promise<Ergebnis[]> {
   return runner.withClient(async (client) => {
     const { rows } = await client.query(FINDEN_SQL, [art, bis]);
@@ -47,7 +46,6 @@ export async function jeMandantMitArbeit<Ergebnis, Reihe extends Zeile = Zeile>(
         return beiFehler(client, tenantId, fehler);
       });
       ergebnisse.push(ergebnis);
-      if (genug(ergebnis)) break;
     }
     return ergebnisse;
   });

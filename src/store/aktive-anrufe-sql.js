@@ -8,7 +8,7 @@ const MANDANTEN_SQL = `SELECT DISTINCT tenant_id AS id FROM anruf_frist WHERE ar
 const BEGINN_SQL = `SELECT call_id, tenant_id, faellig_um FROM anruf_frist WHERE art = 'beginn'`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
-export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }) {
+export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }) {
   const meldeFehler = (err) => {
     console.error(FEHLER, err.message);
     throw err;
@@ -34,16 +34,7 @@ export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }) {
       }
     },
     async fuer(tenantId) {
-      const lesen = wache.lesenBeginnt(tenantId);
-      let gelesen;
-      try {
-        gelesen = zeilenZuAnrufen(await ausDatenbank(tenantId), [], []);
-      } catch (err) {
-        lesen.gescheitert();
-        throw err;
-      }
-      lesen.gelungen(gelesen);
-      return gelesen;
+      return zeilenZuAnrufen(await ausDatenbank(tenantId), [], []);
     },
     async alle() {
       const zeilen = await runner

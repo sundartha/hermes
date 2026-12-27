@@ -7,12 +7,6 @@ import {
   KOSTENARTEN,
 } from "../begriffe/eingang.ts";
 
-export {
-  isBelegRef,
-  summierbareBelegzeilen,
-  costEvidenceSumMicroCents,
-} from "../begriffe/eingang.ts";
-
 interface Wertfelder {
   betragMikroCents?: number | null;
   waehrung?: string | null;
