@@ -8,6 +8,7 @@ import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
+import { neueStimmen } from "./stimmen.js";
 
 const LAGEN = { handy, desktop };
 const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
@@ -210,6 +211,7 @@ class Geschichte {
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
+    this.stimmen = this.teile.ton && neueStimmen(this.teile.ton);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
@@ -226,6 +228,7 @@ class Geschichte {
   zeige(stand) {
     this.stand = stand;
     this.blasen.zeige(stand);
+    this.stimmen?.zeige(stand);
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
@@ -240,6 +243,7 @@ class Geschichte {
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
+    if (this.teile.ton) klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
   }
 
   schritt(jetzt) {
