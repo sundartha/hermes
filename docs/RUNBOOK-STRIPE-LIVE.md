@@ -307,9 +307,11 @@ Staging baut nach dem Merge von selbst. Dort Schritt 1 und 2 im Testmodus und be
 `hermes-staging` schon vor dem Merge des neuen Betrags erledigen.
 
 **Check:** `/app/bezahlen` und die AGB auf Deutsch und Englisch nennen den neuen Betrag,
-Stripe zeigt beim Kauf für den Tarif genau diesen Betrag ohne Steuer obendrauf, der
-Preis-Wächter meldet keine Abweichung (AGB und Steuer prüft er nicht), und „Dein Abo“
-zeigt bei einem bestehenden Abo weiter den alten Betrag.
+Stripe zeigt beim Kauf für den Tarif genau diesen Betrag ohne Steuer obendrauf, und
+„Dein Abo“ zeigt bei einem bestehenden Abo weiter den alten Betrag. Der Preis-Wächter
+läuft höchstens einmal am Tag: Sein Ergebnis zählt erst, wenn nach dem Ausliefern die
+Logzeile `[price-drift] … abweichungen=0 unbekannt=0` erscheint. AGB und Steuer prüft er
+nicht.
 
 Danach gilt:
 
@@ -318,7 +320,17 @@ Danach gilt:
   nicht mehr, und „Dein Abo“ antwortet mit `subscription_unclear`.
 - **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel zu Starter schreibt ihn in den
   Zeitplan des Abos. Ob Stripe dort einen archivierten Preis annimmt, ist nicht geprüft.
-- **Rollback auf einen Stand mit dem alten Betrag:** vorher die alte Kennung wieder nach
-  vorn setzen (`price_alt,price_neu`), sonst zahlen Käufer mehr als angezeigt.
-- **Rollback auf einen Stand vor #9730:** Der kennt keine Liste. Dort muss je Tarif wieder
-  genau eine Kennung stehen; Abos auf dem anderen Preis gelten dann als unklar.
+- **Zurück zum alten Betrag:** Bei `Hermes` die alte Kennung wieder nach vorn setzen
+  (`price_alt,price_neu`) und nur speichern. Direkt danach über „Manual Deploy“ den
+  früheren Commit ausliefern, bei `Hermes` und bei `hermes-web`
+  (`docs/RUNBOOK-LAB-LIVE.md`). So zahlen Käufer den angezeigten Betrag, und Abos auf dem
+  neuen Preis werden weiter erkannt.
+- **Schneller Rollback im Notfall:** Der Workflow `notfall` und der Knopf „Rollback“ bei
+  Render nehmen die Umgebungswerte des Ziel-Deploys, eine vorher gespeicherte Liste wirkt
+  dort nicht. Nach einem Rollback auf einen Deploy vor der Preisänderung kennt Hermes die
+  neue Kennung nicht: Abos auf dem neuen Preis gelten als unklar, bis der Weg darüber
+  gegangen ist.
+- **Stand vor #9730:** Der kennt keine Liste. Beim schnellen Rollback gilt der damalige
+  Wert, es ist nichts zu setzen. Vor einem „Manual Deploy“ muss je Tarif genau eine
+  Kennung gespeichert sein, die mit dem Betrag dieses Standes. Abos auf dem anderen Preis
+  gelten auf beiden Wegen als unklar.
