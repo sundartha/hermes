@@ -26,6 +26,10 @@ export function telnyxMinuten(answeredAt: string | null, endedAt: string | null)
   return Math.max(1, Math.ceil(dauerMs / MS_PER_MINUTE));
 }
 
+export function bepreisteZiele(): Pick<Minutenpreis, "richtung" | "praefix">[] {
+  return MINUTENPREISE.map(({ richtung, praefix }) => ({ richtung, praefix }));
+}
+
 export function minutenpreis(richtung: string, nummer: string | null): number | null {
   let treffer: Minutenpreis | null = null;
   for (const eintrag of MINUTENPREISE) {

@@ -15,6 +15,11 @@ const ANRUF_61_S_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direc
 const KOSTEN_LESEN = `SELECT tenant_id, elevenlabs_mikro_usd::float8 AS elevenlabs, telnyx_minuten::float8 AS minuten,
     telnyx_mikro_usd::float8 AS telnyx FROM anruf_kosten WHERE call_id = $1`;
 
+function meldungenZu(instanz, callId) {
+  const meldungen = instanz.stdout.split("\n").filter((zeile) => zeile.includes("[anrufkosten] quelle=") && zeile.endsWith(` call=${callId}`));
+  return meldungen.map((zeile) => zeile.slice(zeile.indexOf("[anrufkosten]")));
+}
+
 test("anrufkosten: bearbeiten zwei Instanzen denselben Anruf gleichzeitig, steht er danach einmal und mit einfachem Betrag in den Kosten", ZEITGRENZE, async (t) => {
   const attrappe = await starteElAttrappe();
   t.after(() => attrappe.close());
@@ -45,5 +50,35 @@ test("anrufkosten: bearbeiten zwei Instanzen denselben Anruf gleichzeitig, steht
     for (const instanz of instanzen)
       assert.doesNotMatch(instanz.stdout, /\[anrufkosten\] quelle=/, "keine Instanz meldet fehlende Kosten");
     danachFreigeben();
+  });
+});
+
+test("anrufkosten: bearbeiten zwei Instanzen denselben Anruf ohne Minutenpreis gleichzeitig, wird er zusammen einmal gemeldet", ZEITGRENZE, async (t) => {
+  const attrappe = await starteElAttrappe();
+  t.after(() => attrappe.close());
+  attrappe.antworte("conv_davor", gespraech(0.12, 61));
+  attrappe.antworte("conv_danach", { status: 500, koerper: {} });
+  const davorFreigeben = attrappe.halte("conv_davor");
+  const env = { ELEVENLABS_API_BASE: attrappe.url, ...MINUTENTAKT_AUF_SIGNAL };
+
+  await mitInstanzenAufEchtemPostgres(t, { env }, async ({ instanzen, sql }) => {
+    await sql(ANRUF_61_S_ANLEGEN, ["call_davor", BOOTSTRAP_TENANT_ID, "2026-03-02T09:53:00.000Z", "2026-03-02T09:54:01.000Z", "conv_davor"]);
+    await sql(ANRUF_61_S_ANLEGEN, ["call_ohne_preis", BOOTSTRAP_TENANT_ID, "2026-03-02T09:54:00.000Z", "2026-03-02T09:55:01.000Z", null]);
+    await sql("UPDATE call SET to_e164 = '+14155550100' WHERE id = 'call_ohne_preis'");
+    await sql(ANRUF_61_S_ANLEGEN, ["call_danach", BOOTSTRAP_TENANT_ID, "2026-03-02T09:55:00.000Z", "2026-03-02T09:56:01.000Z", "conv_danach"]);
+    for (const instanz of instanzen) await instanz.uhr.stellen(TESTBEGINN);
+
+    for (const instanz of instanzen) starteMinutenlauf(instanz);
+    await warteBis(t, { quellen: [attrappe.ereignisse] }, () => attrappe.wartende("conv_davor") === 2);
+    davorFreigeben();
+    await warteBis(t, { quellen: instanzen.map(({ ereignisse }) => ereignisse) }, () =>
+      instanzen.every((instanz) => meldungenZu(instanz, "call_danach").length === 1),
+    );
+
+    assert.deepEqual(
+      instanzen.flatMap((instanz) => meldungenZu(instanz, "call_ohne_preis")),
+      ["[anrufkosten] quelle=telnyx grund=kein_minutenpreis call=call_ohne_preis"],
+      "beide Instanzen hatten den Anruf gelesen und sind mit ihm fertig",
+    );
   });
 });

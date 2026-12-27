@@ -14,7 +14,7 @@ const ZIEL = "+4915112348323";
 const LANGE_HER = "2000-01-01T00:00:00.000Z";
 const WEIT_VORAUS = "2999-01-01T00:00:00.000Z";
 const EINE_MINUTE_MS = 60_000;
-const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS };
+const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS, bepreisteZiele: [] };
 const KEIN_KONTEXT = "ohne Kontext darf nach dem Weg keine Anrufzeile sichtbar sein";
 
 async function kundeAnlegen(db, id) {
@@ -76,6 +76,14 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
     assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
     const offen = await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN);
     assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der abgelegte Anruf von A mit gelöschtem Gespräch ist nicht mehr offen");
+  });
+
+  await t.test("nach dem Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind, hängt kein Kundenkontext an der Verbindung", async () => {
+    const vermerkt = await danach(w, () =>
+      w.anrufkosten.unbestimmbarVermerken({ tenantId: KUNDE_B, callId: w.anrufB.id, grund: "kein_minutenpreis" }),
+    );
+    assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
+    assert.deepEqual(await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN), [], "der Anruf von B ist nicht mehr offen");
   });
 
   await t.test("nach Vormerken, Lesen und Ablegen einer KI-Antwort hängt kein Kundenkontext an der Verbindung", async () => {
