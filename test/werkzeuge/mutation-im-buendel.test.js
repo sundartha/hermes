@@ -86,14 +86,14 @@ async function mutationslauf(probetest) {
 
 const GETOETET = { ergebnis: "getötet", toeter: PROBETEST, ausgeschlossen: [] };
 const UEBERLEBT = { ergebnis: "überlebt", toeter: null, ausgeschlossen: [] };
-const UEBERLEBT_OHNE_DIESEN_TEST = { ergebnis: "überlebt", toeter: null, ausgeschlossen: [PROBETEST] };
+const AUSGESCHLOSSEN = { ergebnis: "nicht zu Ende geprüft, 0 von 1 Tests, 1 ausgeschlossen, weil schon ohne Fehler rot", toeter: null, ausgeschlossen: [PROBETEST] };
 
 for (const [verhalten, probetest, erwartet] of [
   ["Ein Test, der das mutierte Ergebnis in einem gebündelten Widget ohne process prüft, tötet den Mutanten", PRUEFT_PREIS, GETOETET],
   ["Ein Test, der das Widget in einem Kindprozess mit anderem Arbeitsordner bündelt, tötet den Mutanten", BAUT_IM_KINDPROZESS, GETOETET],
   ["Ein Test, der die mutierte Quelldatei direkt importiert, tötet den Mutanten", IMPORTIERT_DIREKT, GETOETET],
   ["Prüft ein Test im gebündelten Widget nur etwas, das der Mutant nicht ändert, überlebt der Mutant", PRUEFT_WAEHRUNG, UEBERLEBT],
-  ["Ein Test, der nur an der zusätzlichen Zeile zum Einschalten des Mutanten scheitert, zählt nicht als Töter und wird ausgeschlossen", PRUEFT_ANFANG_DES_BUENDELS, UEBERLEBT_OHNE_DIESEN_TEST],
+  ["Ein Test, der nur an der zusätzlichen Zeile zum Einschalten des Mutanten scheitert, zählt nicht als Töter und wird ausgeschlossen", PRUEFT_ANFANG_DES_BUENDELS, AUSGESCHLOSSEN],
   ["Baut ein Test ein eigenes Widget in einem anderen Ordner, bleibt der Mutant dort aus und überlebt", BAUT_IN_ANDEREM_ORDNER, UEBERLEBT],
   ["Der Mutationslauf reicht die NODE_OPTIONS seines Aufrufers an die Tests weiter", BRAUCHT_NODE_OPTIONS_DES_AUFRUFERS, UEBERLEBT],
 ]) {
