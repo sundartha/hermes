@@ -247,9 +247,10 @@ class Anhalten {
   }
 
   ruht() {
-    if (this.fahrt || this.ruhig.matches || rastetDerBrowserEin()) return;
-    const ziel = halbVerlassenerHalt(haltepunkte(), scrollY);
-    if (ziel !== null) this.gleite(ziel);
+    if (this.fahrt || rastetDerBrowserEin()) return;
+    const ziel = this.ruhig.matches ? null : halbVerlassenerHalt(haltepunkte(), scrollY);
+    if (ziel === null) this.kommeAn();
+    else this.gleite(ziel);
   }
 
   setzeRastpunkte() {
