@@ -7,15 +7,19 @@ import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
+import { neueSzenen } from "./szenen.js";
 
 const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
+const LETZTER_HALT = daten.szenen.length - 1;
 const SEKUNDE_MS = 1000;
 const RICHTUNG_PX = 4;
 const GLEICH = 0.0001;
 const SICHTBAR_AB = 0.002;
-const RUHIG_SPIELRAUM = 0.004;
+const LAENGSTES_BILD_MS = 250;
+const BILD_STEHT_BIS = 0.01;
+const BILD_FAEHRT_AB = 0.03;
 const MINUTEN_JE_STUNDE = 60;
 const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
@@ -30,35 +34,6 @@ const IM_BILD = 0.999;
 const FUEHRUNG = { fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
 const klappe = (element, an) => element.classList.toggle("da", an);
-
-function wegTabelle(stuecke) {
-  const summe = stuecke.reduce((rest, [, gewicht]) => rest + gewicht, 0);
-  let lauf = 0;
-  return [[0, 0], ...stuecke.map(([stand, gewicht]) => {
-    lauf += gewicht;
-    return [stand, lauf / summe];
-  })];
-}
-
-function standBei(weg, anteil) {
-  let nummer = 1;
-  while (nummer < weg.length - 1 && weg[nummer][1] < anteil) nummer += 1;
-  const [von, bis] = [weg[nummer - 1], weg[nummer]];
-  return von[0] + (bis[0] - von[0]) * strecke(anteil, von[1], bis[1]);
-}
-
-function anteilBei(weg, stand) {
-  let nummer = 1;
-  while (nummer < weg.length - 1 && weg[nummer][0] < stand) nummer += 1;
-  const [von, bis] = [weg[nummer - 1], weg[nummer]];
-  return von[1] + (bis[1] - von[1]) * strecke(stand, von[0], bis[0]);
-}
-
-function rastein(liste, roh) {
-  let nummer = liste.length - 1;
-  while (nummer > 0 && liste[nummer] > roh + RUHIG_SPIELRAUM) nummer -= 1;
-  return liste[nummer];
-}
 
 function farbe(liste, stand) {
   let nummer = 1;
@@ -215,8 +190,8 @@ class Geschichte {
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
+    this.szenen = neueSzenen(daten.szenen, this.teile.ton, { beimAnstellen: () => this.anfordern() });
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
-    this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
     this.stand = -1;
@@ -226,11 +201,14 @@ class Geschichte {
     this.rauf = false;
     this.fest = false;
     this.laeuft = false;
+    this.veraltet = true;
   }
 
   zeige(stand) {
     this.stand = stand;
-    this.blasen.zeige(stand);
+    this.veraltet = false;
+    const bildFaehrt = strecke(Math.abs(stand - this.ziel), BILD_STEHT_BIS, BILD_FAEHRT_AB);
+    this.blasen.zeige(stand, this.szenen.blasen() * (1 - bildFaehrt));
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
@@ -244,15 +222,23 @@ class Geschichte {
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
+    klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
+  }
+
+  gleite(dt) {
+    if (this.ruhig || this.stand < 0) return this.ziel;
+    const neu = this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
+    return Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
   }
 
   schritt(jetzt) {
-    const dt = Math.max(0, Math.min(daten.maxDt, (jetzt - this.zuletzt) / SEKUNDE_MS));
+    const ms = Math.max(0, Math.min(LAENGSTES_BILD_MS, jetzt - this.zuletzt));
     this.zuletzt = jetzt;
-    const neu = this.stand < 0 ? this.ziel : this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
-    const stand = Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
-    this.zeige(stand);
-    this.laeuft = stand !== this.ziel;
+    this.szenen.weiter(ms);
+    this.ziel = this.szenen.stand();
+    const stand = this.gleite(Math.min(daten.maxDt, ms / SEKUNDE_MS));
+    if (this.veraltet || stand !== this.stand) this.zeige(stand);
+    this.laeuft = stand !== this.ziel || this.szenen.laeuft();
     if (this.laeuft) this.naechstesBild();
   }
 
@@ -291,21 +277,22 @@ class Geschichte {
     if (box.height === 0) return;
     const anteil = (-box.top - this.vorn.offsetTop) / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = anteil >= 0 && anteil < 1;
-    const roh = standBei(this.weg, klemme(anteil));
-    this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
+    this.szenen.geheZu(klemme(anteil) * LETZTER_HALT, this.ruhig);
+    this.ziel = this.szenen.stand();
     this.merkeRichtung();
     setzeKlassen(box);
     const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
+    this.veraltet = true;
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
-    else this.anfordern();
+    this.anfordern();
   }
 
   haltepunkte() {
-    const { section, vorn, teile, weg, lage } = this;
+    const { section, vorn, teile } = this;
     const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
     const laenge = section.offsetHeight - teile.buehne.offsetHeight;
-    return lage.haltepunkte.map((stand) => anfang + anteilBei(weg, stand) * laenge);
+    return [...daten.szenen.keys()].map((nummer) => anfang + (nummer / LETZTER_HALT) * laenge);
   }
 
   fuehrung() {
@@ -342,9 +329,11 @@ class Geschichte {
     addEventListener("resize", neuMessen);
     document.fonts?.ready.then(neuMessen);
     document.addEventListener(LANG_EVENT, () => {
+      this.szenen.wiederholeSatz();
       this.messe();
       this.zeige(this.stand);
     });
+    document.addEventListener("visibilitychange", () => document.hidden && this.szenen.wiederholeSatz());
     this.medium.addEventListener("change", () => {
       this.ruhig = this.medium.matches;
       this.lies();

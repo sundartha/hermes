@@ -1,15 +1,20 @@
 import { getLang } from "../../lib/i18n.js";
 import aufnahmen from "./beispielanruf-ton.json";
+import { einKlangFuerDieGanzeSeite, entsperreInDerGesteDesBesuchers, sageObTonAnIst } from "./klang.js";
 
 const aufnahme = (nummer, sprache) => aufnahmen[sprache]?.[nummer - 1];
 const clip = (nummer, sprache) => aufnahme(nummer, sprache).datei;
 
 export function tonDesBeispielanrufs(taste) {
-  const klang = new Audio();
+  const klang = einKlangFuerDieGanzeSeite();
   let an = true;
+  let bereitgelegt = false;
   let entsperrt = false;
   let lauf = 0;
-  const zeigeStand = () => taste.setAttribute("aria-pressed", String(an));
+  const zeigeStand = () => {
+    taste.setAttribute("aria-pressed", String(an));
+    sageObTonAnIst(an);
+  };
   const stummWennDerBrowserDenTonVerweigert = (fehler) => {
     if (fehler.name !== "NotAllowedError") return;
     an = false;
@@ -30,10 +35,9 @@ export function tonDesBeispielanrufs(taste) {
       if (entsperrt) return;
       const sprache = getLang();
       const dieser = (lauf += 1);
-      if (!klang.src) legeBereit(sprache);
-      klang.src = clip(1, sprache);
-      klang.muted = true;
-      klang.play().then(
+      if (!bereitgelegt) legeBereit(sprache);
+      bereitgelegt = true;
+      entsperreInDerGesteDesBesuchers(clip(1, sprache)).then(
         () => {
           entsperrt = true;
           if (dieser === lauf) klang.pause();
@@ -45,6 +49,7 @@ export function tonDesBeispielanrufs(taste) {
       lauf += 1;
       klang.src = clip(nummer, getLang());
       klang.muted = !an;
+      sageObTonAnIst(an);
       klang.play().catch(stummWennDerBrowserDenTonVerweigert);
     },
     schweig() {

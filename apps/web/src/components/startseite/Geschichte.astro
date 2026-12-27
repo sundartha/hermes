@@ -3,6 +3,7 @@
 // ihre Zahlen in lib/geschichte/ablauf.json.
 import Blase from "../geschichte/Blase.astro";
 import Text from "../geschichte/Text.astro";
+import TonTaste from "../geschichte/TonTaste.astro";
 import Welt from "../geschichte/Welt.astro";
 import ablauf from "../../lib/geschichte/ablauf.json";
 import lage from "../../lib/geschichte/desktop.json";
@@ -19,7 +20,7 @@ const { fassung } = Astro.props;
   data-geschichte={fassung}
   aria-label="A day in the life of Julius Caesar"
   data-i18n-attr="aria-label:tag.titelAria"
-  style={`--lang:${lage.lang}`}
+  style={`--lang:${ablauf.szenen.length - 1}`}
 >
   <ol class="lies">
     <li><Text schluessel="tag.titelOben" /> Julius Caesar</li>
@@ -34,6 +35,7 @@ const { fassung } = Astro.props;
     <li><Text schluessel="tag.schluss1" /> <Text schluessel="tag.schluss2" /> <Text schluessel="tag.schluss3" /> <Text schluessel="tag.schluss4" /></li>
   </ol>
   <div class="fa-skip-halter">
+    <TonTaste />
     <button class="fa-skip" type="button" data-teil="skip" data-i18n-attr="aria-label:tag.skipAria" aria-label="Skip this section"><Text schluessel="tag.skip" /><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6,1.5V10M2.4,6.6L6,10.2L9.6,6.6" /></svg></button>
   </div>
   <div class="fa-stage" data-teil="buehne" aria-hidden="true">
