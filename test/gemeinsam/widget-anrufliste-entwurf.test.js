@@ -194,6 +194,25 @@ test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenf
   }));
 });
 
+test("Der Titel „Nächste Schritte“ sieht in der Anrufliste genauso aus wie auf der Anrufkarte", OPTIONS, async () => {
+  const titelDerSchritte = `(doc) => {
+    const mitText = (text) => [...doc.querySelectorAll("*")].find((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() === text);
+    const titel = mitText("Nächste Schritte");
+    const ersterSchritt = mitText("Salon Weber zurückrufen");
+    if (!titel || !ersterSchritt) return null;
+    const { fontSize, color } = doc.defaultView.getComputedStyle(titel);
+    return { schriftgroesse: fontSize, farbe: color, abstandZumErstenSchritt: ersterSchritt.getBoundingClientRect().top - titel.getBoundingClientRect().bottom };
+  }`;
+  const anrufkarte = {
+    ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
+    html: ANRUFKARTE,
+    antworten: { get_call_result: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", failure_reason: null, ...EINGEHEND_MIT_RUECKRUF } } },
+  };
+  const [inDerListe, aufDerKarte] = await zeigeKarten(chrome, [karte(ergebnis([anruf(EINGEHEND_MIT_RUECKRUF)], "de")), anrufkarte], titelDerSchritte);
+  assert.ok(aufDerKarte, "die Anrufkarte zeigt „Nächste Schritte“ und den ersten Schritt");
+  assert.deepEqual(inDerListe, aufDerKarte);
+});
+
 for (const { fall, felder, erwartet } of [
   { fall: "bleibt nach der Auswertung nichts zu tun, steht das ausdrücklich da", felder: NICHTS_ZU_TUN, erwartet: ["Termin abgesagt.", "Nächste Schritte", "Keine nächsten Schritte"] },
   { fall: "solange ein Anruf ausgewertet wird, steht nur dieser Hinweis da", felder: WIRD_AUSGEWERTET, erwartet: ["Wird ausgewertet"] },
