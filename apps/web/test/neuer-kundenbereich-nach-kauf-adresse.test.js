@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ACCOUNT_PAGE, NOT_ACTIVATED, RUNNING_SUBSCRIPTION, SKIP } from "./bezahlseite.js";
+import { ACCOUNT_PAGE, NOT_ACTIVATED, RUNNING_SUBSCRIPTION, SKIP, atSignIn } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
 import { LEAVE_TAB, NUMBER_SHOWN, RETURN_TO_TAB, assertTranslated, cardSays, clickLanguage } from "./neuer-kundenbereich-im-browser.js";
@@ -145,6 +145,16 @@ describe("Kundenbereich nach dem Bezahlen: Das Abo ist aktiv, das Konto aber noc
       const { text } = await shownAccount(tab);
       assert.doesNotMatch(text, NOT_ACTIVATED_YET);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  test("Muss sich der Kunde nach dem Bezahlen erst anmelden, sagt es /app danach genauso", async () => {
+    await visit({ ...PAID_BUT_NOT_ACTIVATED, ...SIGNED_OUT }, async (opened) => {
+      const { tab, answerWith } = opened;
+      await atSignIn(tab);
+      answerWith(PAID_BUT_NOT_ACTIVATED);
+      await tab.open(ACCOUNT_PAGE);
+      await assertNoticeWithoutDetour(opened);
     });
   });
 });
