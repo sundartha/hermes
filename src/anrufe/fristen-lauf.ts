@@ -1,6 +1,6 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
 import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
-import { jetztMs, messeFristenRunde } from "../utils/eingang.ts";
+import { imHintergrund, jetztMs, messeFristenRunde } from "../utils/eingang.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
@@ -247,7 +247,7 @@ interface FristenTaktAbhaengigkeiten<Takt extends { unref: () => unknown }> exte
 }
 
 const losgeloest = (name: string, takt: () => Promise<unknown>) => (): Promise<void> => {
-  takt().catch((fehler: unknown) => {
+  imHintergrund(takt, (fehler) => {
     console.error(`[fristen] ${name}-Runde abgebrochen: ${String(fehler)}`);
   });
   return Promise.resolve();
@@ -290,13 +290,15 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
-      .catch((fehler: unknown) => {
+    imHintergrund(
+      () =>
+        messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() })).finally(() => {
+          laeuft = false;
+        }),
+      (fehler) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
-      })
-      .finally(() => {
-        laeuft = false;
-      });
+      },
+    );
   }, taktMs);
   takt.unref();
   return {
