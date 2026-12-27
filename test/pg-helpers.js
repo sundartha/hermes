@@ -195,7 +195,7 @@ export async function speicherMitNummern(bestand) {
 export async function pgliteAlsRolleOhneSuperuser() {
   const db = await neuePglite();
   await db.exec(
-    `CREATE ROLE ${ROLLE_OHNE_SUPERUSER} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    `CREATE ROLE ${ROLLE_OHNE_SUPERUSER} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
      GRANT CREATE ON SCHEMA public TO ${ROLLE_OHNE_SUPERUSER};
      SET ROLE ${ROLLE_OHNE_SUPERUSER};`,
   );

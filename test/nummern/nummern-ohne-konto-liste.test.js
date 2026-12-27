@@ -30,7 +30,7 @@ const mitBekannterNummer = (db) => nummerAnlegen(db, { id: "num_bekannt", e164: 
 
 async function datenbank(aufbau) {
   const db = await neuePglite();
-  await db.exec("CREATE ROLE liste_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS; GRANT CREATE ON SCHEMA public TO liste_rolle; SET ROLE liste_rolle;");
+  await db.exec("CREATE ROLE liste_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO liste_rolle; SET ROLE liste_rolle;");
   const store = makePgStoreMitSperre({ withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) });
   await store.init();
   await aufbau(db);

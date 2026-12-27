@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { gibSystemLeser, SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artJobs, ladeLasttest, spieltEin, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
@@ -72,7 +73,7 @@ function legeZertifikatAn(ordner) {
   return { schluessel, zertifikat };
 }
 
-async function starteServer() {
+export async function starteServer() {
   const ordner = neuerTempOrdner();
   const bin = postgresProgramme();
   const [daten, protokoll] = [join(ordner, "daten"), join(ordner, "server.log")];
@@ -135,6 +136,9 @@ export async function starteStaging() {
   try {
     await verwalte(server, `CREATE ROLE "${ROLLE}" LOGIN CREATEDB PASSWORD '${KENNWORT}'`);
     await verwalte(server, `CREATE ROLE ${QUELLE} LOGIN PASSWORD '${KENNWORT}'`);
+    await mitVerbindung(server.verwaltung(), async (verwaltung) => {
+      for (const rolle of [ROLLE, QUELLE]) await gibSystemLeser(verwaltung, rolle);
+    });
     const abbilder = await legeAbbilderAn(server);
     await legeDatenbankAn(server, { datenbank: NORMALE, rolle: ROLLE, bestand: TESTKONTEN });
     await legeDatenbankAn(server, { datenbank: ROLLE, rolle: ROLLE });
@@ -170,6 +174,15 @@ export async function zaehle(staging, datenbank, nur = "%") {
 }
 
 export const zaehleBestandskunden = (staging) => zaehle(staging, "hermes_last", "k6-bestand-%");
+
+export function kundenFuerSystemLeser(staging) {
+  return mitVerbindung(adresseMitTls(staging, "hermes_last"), async (verbindung) => {
+    await verbindung.query("BEGIN");
+    await verbindung.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
+    const { rows } = await verbindung.query("SELECT DISTINCT tenant_id FROM call ORDER BY tenant_id");
+    return rows.map((zeile) => zeile.tenant_id);
+  });
+}
 
 export async function stelleAlteLastdatenbankHin(staging) {
   await verwalte(staging, "DROP DATABASE IF EXISTS hermes_last WITH (FORCE)");
