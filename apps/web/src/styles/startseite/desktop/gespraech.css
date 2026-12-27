@@ -18,7 +18,7 @@
 }
 
 [data-fassung="desktop"] .hg-zeit {
-  top: calc(9.4375 * var(--e));
+  top: calc(9.3125 * var(--e));
   font:
     500 calc(0.9375 * var(--e))/1 Inter,
     var(--sans);
@@ -26,10 +26,10 @@
 
 [data-fassung="desktop"] .hg-pegel {
   position: absolute;
-  top: calc(12.1875 * var(--e));
+  top: calc(12.375 * var(--e));
   left: 0;
   right: 0;
-  height: calc(1.5 * var(--e));
+  height: calc(1.25 * var(--e));
   display: flex;
   justify-content: center;
   align-items: center;
@@ -45,18 +45,25 @@
   transform: scaleY(0.12);
 }
 
+[data-fassung="desktop"] .hy-gespraech[data-spricht="hermes"] .hg-pegel i {
+  background: var(--wandweiss);
+}
+
+[data-fassung="desktop"] .hy-gespraech[data-spricht="taverne"] .hg-pegel i {
+  opacity: 0.5;
+}
+
 [data-fassung="desktop"] .hg-stand {
-  top: calc(10.9375 * var(--e));
+  top: calc(10.625 * var(--e));
   font:
     600 max(0.5938 * var(--e), 9.1px / var(--z)) / 1 Inter,
     var(--sans);
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.66);
+  letter-spacing: 0.1em;
 }
 
 [data-fassung="desktop"] .hg-text {
-  top: calc(13.75 * var(--e));
-  bottom: calc(8.125 * var(--e));
+  top: calc(14.125 * var(--e));
+  bottom: calc(7.875 * var(--e));
   left: calc(0.875 * var(--e));
   right: calc(0.875 * var(--e));
   font:
@@ -64,8 +71,8 @@
     var(--sans);
 }
 
-[data-fassung="desktop"] .hg-wer {
-  font-size: max(0.625 * var(--e), 9.1px / var(--z));
+[data-fassung="desktop"] :is(.hg-wer, .hg-von) {
+  font-size: max(0.6562 * var(--e), 9.1px / var(--z));
 }
 
 [data-fassung="desktop"] .hg-taste {

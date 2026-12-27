@@ -1,4 +1,4 @@
-import { fuelleText } from "../../lib/i18n.js";
+import { LANG_EVENT, fuelleText } from "../../lib/i18n.js";
 import { starteBeispielanruf } from "./beispielanruf.js";
 
 const ANNEHMEN_AB = 0.8;
@@ -10,6 +10,10 @@ const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
 const HAELFTE = 0.5;
 const SEKUNDEN_STELLEN = 2;
+const GEHT = [{ opacity: 1 }, { opacity: 0, transform: "translateY(-35%) scale(0.96)" }];
+const GEHT_MS = 240;
+const RUECKT_MS = 460;
+const RUECKT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function alsUhrzeit(ms) {
   const sekunden = Math.floor(ms / MS_JE_SEKUNDE);
@@ -22,20 +26,54 @@ function zeige(teil, schluessel) {
   fuelleText(teil, schluessel, {});
 }
 
+function haltePlatz(text, ruhig) {
+  const teile = () => [...text.children].filter((teil) => !teil.hidden && !teil.classList.contains("hg-geist"));
+  const raeume = () => text.querySelectorAll(".hg-geist").forEach((geist) => geist.remove());
+
+  const verabschiede = (teil) => {
+    if (!ruhig.matches) {
+      const geist = teil.cloneNode(true);
+      geist.classList.add("hg-geist");
+      geist.setAttribute("aria-hidden", "true");
+      for (const seite of ["Top", "Left", "Width"]) geist.style.setProperty(seite.toLowerCase(), `${teil[`offset${seite}`]}px`);
+      text.append(geist);
+      geist.animate(GEHT, { duration: GEHT_MS, easing: "ease-in" }).finished.then(() => geist.remove(), () => geist.remove());
+    }
+    teil.setAttribute("hidden", "");
+  };
+
+  const ordne = (aendere = () => {}) => {
+    const vorher = new Map(teile().map((teil) => [teil, teil.offsetTop]));
+    aendere();
+    const bleiben = teile();
+    const ragtHeraus = () => bleiben.at(-1).offsetTop + bleiben.at(-1).offsetHeight > text.clientHeight;
+    while (bleiben.length > 1 && ragtHeraus()) verabschiede(bleiben.shift());
+    if (ruhig.matches) return;
+    for (const teil of bleiben) {
+      const weg = (vorher.get(teil) ?? teil.offsetTop) - teil.offsetTop;
+      if (weg !== 0) teil.animate([{ transform: `translateY(${weg}px)` }, { transform: "none" }], { duration: RUECKT_MS, easing: RUECKT });
+    }
+  };
+
+  new ResizeObserver(() => ordne()).observe(text);
+  document.addEventListener(LANG_EVENT, () => requestAnimationFrame(() => ordne()));
+  return { ordne, raeume };
+}
+
 function gespraechsBild(ebene) {
   const [uhr, text, ergebnis] = [".hg-zeit", ".hg-text", ".hg-ergebnis"].map((teil) => ebene.querySelector(teil));
   const saetze = [...ebene.querySelectorAll(".hg-satz")];
+  const platz = haltePlatz(text, window.matchMedia("(prefers-reduced-motion: reduce)"));
   let takt;
-  const zeigeUnten = (teil) => {
-    teil.removeAttribute("hidden");
-    text.scrollTop = text.scrollHeight;
-  };
+  const zeigeUnten = (teil) => platz.ordne(() => teil.removeAttribute("hidden"));
   const schweig = () => ebene.removeAttribute("data-spricht");
 
   return {
     saetze,
     schweig,
     beginne() {
+      platz.raeume();
+      ebene.classList.remove("beendet");
       for (const teil of [...saetze, ergebnis]) teil.setAttribute("hidden", "");
       const beginn = Date.now();
       uhr.removeAttribute("data-i18n");
@@ -49,6 +87,7 @@ function gespraechsBild(ebene) {
     beende() {
       clearInterval(takt);
       schweig();
+      ebene.classList.add("beendet");
       zeige(uhr, "ruf.beendet");
     },
     zeigeErgebnis: () => zeigeUnten(ergebnis),

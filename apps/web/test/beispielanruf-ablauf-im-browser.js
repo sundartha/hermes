@@ -55,7 +55,7 @@ function contentTests({ inTab, tools }) {
   const { ask, waitForCall, waitForText, answerAtOnce, playUntil, waitUntilRinging } = tools;
 
   for (const lang of ["en", "de"]) {
-    test(`„${lang}“: Nach dem Annehmen steht da, dass es ein Beispielanruf ist. Hermes sagt zuerst, dass er eine KI ist, dann reden Hermes und die Taverne abwechselnd, und am Ende steht das Ergebnis da`, () =>
+    test(`„${lang}“: Nach dem Annehmen steht da, dass es ein Beispielanruf ist. Hermes sagt zuerst, dass er eine KI ist, dann reden Hermes und die Taverne abwechselnd, und am Ende meldet der Assistent das Ergebnis`, () =>
       inTab({}, async (tab) => {
         const { sentences, result, ended } = WORDS[lang];
         await chooseLanguage(tab, lang);
@@ -63,12 +63,17 @@ function contentTests({ inTab, tools }) {
         await ask(tab, `watchSentences("${lang}")`);
         await answerAtOnce(tab, lang);
         await waitForCall(tab, lang);
+        const speakers = [];
+        for (const sentence of sentences) {
+          await playUntil(tab, sentence);
+          const spoken = (await tab.readAloud(PHONE_NODE)).filter(({ role }) => role === "StaticText").map(({ name }) => name.replace(/\s+/g, " ").trim());
+          speakers.push(spoken[spoken.indexOf(sentence) - 1]);
+        }
+        assert.deepEqual(speakers, sentences.map((sentence, index) => SPEAKERS[lang][index % HALF]), "Ein Vorleseprogramm erfährt nicht, wer den Satz sagt");
         await playUntil(tab, result);
         await waitForText(tab, ended);
         assert.deepEqual(await tab.evaluate("window.sentencesSeen"), [...sentences, result], "Die Sätze erscheinen nicht in dieser Reihenfolge");
-        const spoken = (await tab.readAloud(PHONE_NODE)).filter(({ role }) => role === "StaticText").map(({ name }) => name.trim());
-        const speakers = sentences.map((sentence) => spoken[spoken.indexOf(sentence) - 1]);
-        assert.deepEqual(speakers, sentences.map((sentence, index) => SPEAKERS[lang][index % HALF]), "Ein Vorleseprogramm erfährt nicht, wer den Satz sagt");
+        assert.equal(await ask(tab, "assistantOnPhone()"), "Claude", "Das Ergebnis meldet nicht der Assistent, der anruft");
       }));
   }
 
@@ -84,15 +89,14 @@ function contentTests({ inTab, tools }) {
       await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
     }));
 
-  test("Wechselt man mitten im Anruf die Sprache, stehen die bisherigen Sätze sofort in der neuen da, und der Anruf läuft weiter", () =>
+  test("Wechselt man mitten im Anruf die Sprache, stehen die Sätze am Telefon sofort in der neuen da, und der Anruf läuft weiter", () =>
     inTab({}, async (tab) => {
       await answerAtOnce(tab);
       await playUntil(tab, WORDS.en.sentences[1]);
       await chooseLanguage(tab, "de");
       await waitForCall(tab, "de");
-      const german = await ask(tab, `sentencesOnPhone("de")`);
-      assert.deepEqual(german.slice(0, SPEAKERS.de.length), WORDS.de.sentences.slice(0, SPEAKERS.de.length));
-      assert.deepEqual(await ask(tab, `sentencesOnPhone("en").filter((sentence) => !WORDS.de.sentences.includes(sentence))`), []);
+      await waitForText(tab, WORDS.de.sentences[1]);
+      assert.deepEqual(await ask(tab, `sentencesOnPhone("en").filter((sentence) => !WORDS.de.sentences.includes(sentence))`), [], "Am Telefon stehen noch englische Sätze");
       await playUntil(tab, WORDS.de.result);
     }));
 }
@@ -156,7 +160,7 @@ function readableTests({ inTab, tools, layout }) {
   const { ask, waitForCall, answerAtOnce, hangUpAtOnce, playUntil, waitUntilRinging } = tools;
 
   for (const size of layout.sizes) {
-    test(`${size.width}×${size.height}: Jeder neue Satz, das Ergebnis, „Example call“ und „Hang up“ sind auf Englisch und Deutsch vollständig zu sehen und groß genug`, () =>
+    test(`${size.width}×${size.height}: Alle Sätze, die gerade am Telefon stehen, das Ergebnis, „Example call“ und „Hang up“ sind auf Englisch und Deutsch vollständig zu sehen und groß genug`, () =>
       inTab({ ...size, reducedMotion: true }, async (tab) => {
         for (const lang of ["en", "de"]) {
           const { sentences, result, example, ended } = WORDS[lang];
@@ -166,9 +170,9 @@ function readableTests({ inTab, tools, layout }) {
           await waitForCall(tab, lang);
           for (const sentence of [...sentences, result]) {
             await playUntil(tab, sentence);
-            const newest = (await ask(tab, `sentencesOnPhone("${lang}")`)).at(-1);
-            const shown = sentence === result ? [example, ended, result] : [example, newest];
-            assert.deepEqual(await ask(tab, `problemsOnPhone(${JSON.stringify(shown)}, "${lang}")`), [], `${size.width}×${size.height}, ${lang}, „${newest}“`);
+            const shown = [example, ...(await ask(tab, `sentencesOnPhone("${lang}")`)), ...(sentence === result ? [ended, result] : [])];
+            assert.ok(shown.includes(sentence), `${size.width}×${size.height}, ${lang}: „${sentence}“ steht nicht da`);
+            assert.deepEqual(await ask(tab, `problemsOnPhone(${JSON.stringify(shown)}, "${lang}")`), [], `${size.width}×${size.height}, ${lang}, bei „${sentence}“`);
           }
           await hangUpAtOnce(tab, lang);
         }

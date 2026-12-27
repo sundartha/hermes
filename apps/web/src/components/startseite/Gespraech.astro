@@ -1,11 +1,15 @@
 ---
 // Das Bild während des Anrufs, für beide Fassungen: ein Beispielanruf ohne Ton und Mikrofon. Alle Sätze stehen schon
-// hier und erscheinen nacheinander, bedient von scripts/startseite/annehmen.js.
+// hier und erscheinen nacheinander, bedient von scripts/startseite/annehmen.js. Am Ende meldet der Assistent, der
+// gerade anruft, das Ergebnis.
+import AssistentLogo from "./AssistentLogo.astro";
 import Hoerer from "./Hoerer.astro";
 import Text from "../geschichte/Text.astro";
+import { assistenten } from "../../scripts/startseite/assistenten.json";
 import "../../styles/startseite/gespraech.css";
 
 const SPRECHER = ["hermes", "taverne", "hermes", "taverne", "hermes", "taverne", "hermes"];
+const zuerst = (id) => (id === "claude" ? "an" : undefined);
 ---
 
 <div class="hy-gespraech">
@@ -20,7 +24,11 @@ const SPRECHER = ["hermes", "taverne", "hermes", "taverne", "hermes", "taverne",
       </p>
     ))}
     <p class="hg-ergebnis" hidden>
-      <Text class="hg-wer" schluessel="ruf.danach" />
+      <span class="hg-von">
+        {assistenten.map(({ id }) => <AssistentLogo name={id} class={zuerst(id)} data-ki={id} />)}
+        {assistenten.map(({ id, name }) => <b class={zuerst(id)} data-ki={id}>{name}</b>)}
+        <Text class="hg-wann" schluessel="ruf.danach" />
+      </span>
       <Text class="hg-worte" schluessel="ruf.ergebnis" />
     </p>
   </div>

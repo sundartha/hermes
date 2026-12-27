@@ -92,97 +92,199 @@
   text-transform: uppercase;
 }
 
-/* Die Sätze kommen von allein nacheinander. Das Feld rollt mit, fängt aber nie das Scrollen der Seite ab. */
+/* „Beispielanruf“ steht als Marke unter der Uhr, in der Messingfarbe der Seite. */
+.hg-stand {
+  left: 50%;
+  right: auto;
+  translate: -50%;
+  padding: calc(0.25 * var(--e)) calc(0.625 * var(--e));
+  border: max(1px, 0.0625 * var(--e)) solid rgba(200, 166, 115, 0.6);
+  border-radius: calc(1 * var(--e));
+  color: var(--messing);
+  white-space: nowrap;
+}
+
+/* Die Sätze kommen von allein nacheinander. Passt ein neuer nicht mehr, geht der älteste als Ganzes
+   (scripts/startseite/annehmen.js): Angeschnitten ist nie einer. */
 .hg-text {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: calc(0.5 * var(--e));
-  padding-top: calc(0.75 * var(--e));
+  gap: calc(0.5625 * var(--e));
   overflow: hidden;
-  mask-image: linear-gradient(transparent, #000 calc(0.75 * var(--e)));
 }
 
 .hg-text p {
   flex: none;
-  max-width: 86%;
+  display: grid;
+  gap: calc(0.25 * var(--e));
   margin: 0;
-  padding: calc(0.5 * var(--e)) calc(0.75 * var(--e)) calc(0.5625 * var(--e));
-  border-radius: calc(1.0625 * var(--e));
 }
 
 .hg-text p[hidden] {
   display: none;
 }
 
-.hg-text span {
-  display: block;
+.hg-text .hg-geist {
+  position: absolute;
+  pointer-events: none;
 }
 
-.hg-text .hg-worte {
-  text-wrap: balance;
-}
-
-.hg-text .hg-wer {
-  margin-bottom: calc(0.1875 * var(--e));
+.hg-satz .hg-wer {
+  display: flex;
+  align-items: center;
+  gap: calc(0.3125 * var(--e));
+  padding-inline: calc(0.25 * var(--e));
   font-weight: 600;
   line-height: 1.2;
-  opacity: 0.72;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
 }
 
-.hg-text [data-wer="hermes"] {
-  align-self: flex-start;
-  border-bottom-left-radius: calc(0.3125 * var(--e));
-  background: #ecdfd2;
-  color: #1a1816;
+/* Wer gerade spricht, trägt neben dem Namen einen kleinen Pegel. Er steht nur am neuesten Satz. */
+.hg-satz .hg-wer::after {
+  content: "";
+  width: calc(0.625 * var(--e));
+  height: calc(0.5625 * var(--e));
+  margin-left: calc(0.0625 * var(--e));
+  opacity: 0;
+  background:
+    linear-gradient(var(--messing) 0 0) 0 50%,
+    linear-gradient(var(--messing) 0 0) 50% 50%,
+    linear-gradient(var(--messing) 0 0) 100% 50%;
+  background-repeat: no-repeat;
+  background-size:
+    22% 45%,
+    22% 100%,
+    22% 65%;
+  transition: opacity 0.2s;
 }
 
-.hg-text [data-wer="taverne"] {
-  align-self: flex-end;
-  border-bottom-right-radius: calc(0.3125 * var(--e));
-  background: #3b3732;
-  color: #fff;
-}
-
-.hg-text .hg-ergebnis {
-  align-self: stretch;
-  max-width: none;
-  margin-top: calc(0.25 * var(--e));
-  padding-left: calc(2.75 * var(--e));
-  position: relative;
-  background: #1f7a3d;
-  color: #fff;
-}
-
-.hg-text .hg-ergebnis .hg-wer {
+.hy-gespraech[data-spricht] .hg-satz:not([hidden], .hg-geist):not(:has(~ .hg-satz:not([hidden], .hg-geist))) .hg-wer::after {
   opacity: 1;
 }
 
-.hg-ergebnis::before {
+.hg-satz .hg-worte {
+  max-width: 88%;
+  padding: calc(0.5 * var(--e)) calc(0.75 * var(--e)) calc(0.5625 * var(--e));
+  border-radius: calc(1.0625 * var(--e));
+  text-wrap: pretty;
+}
+
+.hg-satz[data-wer="hermes"] {
+  justify-items: start;
+}
+
+.hg-satz[data-wer="hermes"] .hg-wer::before {
   content: "";
-  position: absolute;
-  left: calc(1.125 * var(--e));
-  top: 50%;
-  width: calc(0.5 * var(--e));
-  height: calc(1 * var(--e));
-  border: solid #fff;
-  border-width: 0 calc(0.1875 * var(--e)) calc(0.1875 * var(--e)) 0;
-  transform: translateY(-62%) rotate(45deg);
+  width: calc(0.6875 * var(--e));
+  height: calc(0.8125 * var(--e));
+  margin-top: calc(-0.125 * var(--e));
+  background: url("/assets/gestaltung/geschichte/reel-fluegel.png") center / contain no-repeat;
+}
+
+.hg-satz[data-wer="hermes"] .hg-worte {
+  border-top-left-radius: calc(0.3125 * var(--e));
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+.hg-satz[data-wer="taverne"] {
+  justify-items: end;
+}
+
+.hg-satz[data-wer="taverne"] .hg-worte {
+  border-top-right-radius: calc(0.3125 * var(--e));
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+/* Das Ergebnis meldet der Assistent, der gerade anruft, wie eine Mitteilung auf dem Sperrbildschirm. */
+.hg-text .hg-ergebnis {
+  margin-top: calc(0.25 * var(--e));
+  padding: calc(0.6875 * var(--e)) calc(0.8125 * var(--e)) calc(0.75 * var(--e));
+  border: max(1px, 0.0625 * var(--e)) solid var(--ocker);
+  border-radius: calc(1.0625 * var(--e));
+  background: linear-gradient(rgba(201, 153, 63, 0.26), rgba(201, 153, 63, 0.12)), #1b1814;
+  box-shadow: 0 0 calc(1.75 * var(--e)) rgba(201, 153, 63, 0.2);
+  color: #fff;
+}
+
+.hg-von {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.1875 * var(--e)) calc(0.4375 * var(--e));
+  line-height: 1.2;
+}
+
+.hg-von :is(.lk, b):not(.an) {
+  display: none;
+}
+
+.hg-von .lk {
+  width: calc(1.375 * var(--e));
+  height: calc(1.375 * var(--e));
+  border-radius: calc(0.375 * var(--e));
+}
+
+.hg-von b {
+  font-weight: 600;
+}
+
+.hg-von .hg-wann {
+  color: var(--messing);
+}
+
+.hg-ergebnis .hg-worte {
+  text-wrap: balance;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hg-text {
-    scroll-behavior: smooth;
+  .hg-text p {
+    animation: hg-kommt 0.46s var(--weich);
   }
 
-  .hg-text p {
-    animation: hg-kommt 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  .hg-satz[data-wer="hermes"] {
+    transform-origin: 0 100%;
+  }
+
+  .hg-satz[data-wer="taverne"] {
+    transform-origin: 100% 100%;
+  }
+
+  .hg-text .hg-ergebnis {
+    animation: hg-meldet 0.62s cubic-bezier(0.3, 1.35, 0.5, 1);
+  }
+
+  .hg-text .hg-geist {
+    animation: none;
+  }
+
+  .hy-gespraech[data-spricht] .hg-satz .hg-wer::after {
+    animation: hg-spricht 0.42s ease-in-out infinite alternate;
+  }
+
+  @keyframes hg-spricht {
+    to {
+      background-size:
+        22% 100%,
+        22% 40%,
+        22% 90%;
+    }
   }
 
   @keyframes hg-kommt {
     from {
       opacity: 0;
-      transform: translateY(calc(0.75 * var(--e)));
+      transform: translateY(calc(0.625 * var(--e))) scale(0.94);
+    }
+  }
+
+  @keyframes hg-meldet {
+    from {
+      opacity: 0;
+      transform: translateY(calc(1 * var(--e))) scale(0.9);
     }
   }
 }
