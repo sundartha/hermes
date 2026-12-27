@@ -433,7 +433,6 @@ export {
   klingelRueckfrageWartbar,
   numberBusyReason,
   numbersDueForMonthMeter,
-  registerTenant,
   requestNumber,
   kaufNummer,
   tenantMayRequestNumber,

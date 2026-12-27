@@ -1,5 +1,6 @@
 import {
   NUMBER_STATUS,
+  TENANT_STATUS,
   PROVISIONING_JOB_STATUS,
   NUMBER_SWAP_JOB,
   PROVISION_NUMBER_JOB,
@@ -15,7 +16,7 @@ import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
+import { tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
@@ -95,12 +96,6 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   await nummerEinfuegen(client, tenantId, number);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
-}
-
-function neuerMandant({ tenantId, idpSubject, ergaenzung }) {
-  const { firstName, lastName, ...standort } = ergaenzung;
-  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, idpSubject });
-  return Object.assign(mandant, standort);
 }
 
 async function anmelden(client, optionen, { zeile, eingabe }) {
@@ -329,7 +324,7 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
       unterSperre(
         eingabe.tenantId,
         (client, zeile) => anmelden(client, { kennung, stammdatenSpalten }, { zeile, eingabe }),
-        (client) => anleger.anlegen(client, neuerMandant(eingabe)),
+        (client) => anleger.anlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
