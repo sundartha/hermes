@@ -27,6 +27,7 @@ const REQUEST_HEADING = "Anliegen";
 const TRY_AGAIN = "Noch einmal versuchen";
 
 const TIME_ZONE = "Europe/Berlin";
+const WEST_OF_UTC = "America/Los_Angeles";
 const NOW = "2027-01-10T15:00:00+01:00";
 const TEN_HOURS_MS = 36_000_000;
 const NOTHING_LIKE_A_DURATION = /\d\s*(min|sek)|kein Gespräch|NaN/i;
@@ -138,9 +139,9 @@ const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").include
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsHaveHeading = (heading) => inPage(`Boolean(openSheet()?.texts.includes(${JSON.stringify(heading)}))`);
 
-async function withCalls({ size = DESKTOP, calls, ...options }, check) {
-  await withTab({ size, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
-    await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: TIME_ZONE });
+async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, calls, ...options }, check) {
+  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
+    await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: timeZone });
     await openPage(tab);
     await check(tab);
   });
@@ -528,6 +529,50 @@ function answerTests() {
   });
 }
 
+const STEPS = Object.freeze({
+  customer: { who: "customer", what: "Den Tisch kurz bestätigen", until: "2027-01-14" },
+  counterparty: { who: "counterparty", what: "Die Speisekarte schicken", until: null },
+  assistant: { who: "assistant", what: "Noch einmal anrufen", until: "2027-01-11T10:30" },
+  nobody: { who: null, what: "Einen Parkplatz suchen", until: null },
+  onlyDate: { who: null, what: "Die Anzahlung leisten", until: "2027-01-12" },
+});
+
+async function assertSteps(tab, { call, headings: [from, to], expected }) {
+  await openCall(tab, { name: call.recipientName ?? call.callerName, says: call.summary });
+  const details = await shownDetails(tab);
+  assertSays(details, from, to);
+  const shown = details.slice(details.indexOf(from) + 1, details.indexOf(to)).join(" ");
+  assert.equal(shown, expected.join(" "), "Bei den nächsten Schritten steht falsch da, wer dran ist und bis wann");
+}
+
+function stepTests() {
+  const { customer, counterparty, assistant, nobody, onlyDate } = STEPS;
+  const german = [NEXT_STEPS, NUMBER_HEADING];
+  const all = [customer, counterparty, assistant, nobody, onlyDate];
+  const outbound = { call: OUTBOUND, nextSteps: all, headings: german, expected: [
+    `${customer.what} Du · 14. Januar`,
+    `${counterparty.what} ${OUTBOUND.recipientName}`,
+    `${assistant.what} Dein Assistent · 11. Januar, 10:30 Uhr`,
+    nobody.what,
+    `${onlyDate.what} 12. Januar`,
+  ] };
+  const inbound = { call: INBOUND, nextSteps: [counterparty], headings: german, expected: [`${counterparty.what} ${INBOUND.callerName}`] };
+  const english = { call: OUTBOUND, nextSteps: [customer, assistant], headings: ["Next steps", "Number"], expected: [`${customer.what} You · January 14`, `${assistant.what} Your assistant · January 11, 10:30 AM`] };
+
+  for (const [title, options, steps] of [
+    ["390 px: Jeder nächste Schritt sagt, wer dran ist und bis wann, soweit es bekannt ist", { size: PHONE }, outbound],
+    ["1280 px: Jeder nächste Schritt sagt, wer dran ist und bis wann, soweit es bekannt ist", { size: DESKTOP }, outbound],
+    ["Westlich von UTC steht bei einem nächsten Schritt derselbe Tag und dieselbe Uhrzeit", { timeZone: WEST_OF_UTC }, outbound],
+    ["Muss nach einem eingehenden Anruf der Anrufer etwas tun, steht sein Name beim Schritt", {}, inbound],
+    ["Auf Englisch heißt es bei den nächsten Schritten „You“ und „Your assistant“", { lang: "en" }, english],
+  ]) {
+    test(title, async () => {
+      const { call, nextSteps } = steps;
+      await withCalls({ ...options, calls: [{ ...call, result: { ...call.result, nextSteps } }] }, (tab) => assertSteps(tab, steps));
+    });
+  }
+}
+
 function conversationTests() {
   const [first, second] = LIVE.transcript;
 
@@ -577,7 +622,7 @@ function foreignTextTests() {
     goal: attack("Ziel"),
     summary: attack("Bericht"),
     transcript: [{ role: "caller", text: attack("Wortlaut"), at: null }],
-    result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: attack("Zusage") }, nextSteps: [{ who: null, what: attack("Schritt"), until: null }] },
+    result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: attack("Zusage") }, nextSteps: [{ who: "counterparty", what: attack("Schritt"), until: null }] },
   };
 
   for (const size of [PHONE, DESKTOP]) {
@@ -826,6 +871,7 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
   statusTests();
   detailTests();
   answerTests();
+  stepTests();
   conversationTests();
   foreignTextTests();
   sheetTests();
