@@ -27,9 +27,9 @@ const KARTE = karteAus({
   altlast: [],
 });
 
-function pruefe(von, nach) {
+function pruefe(von, nach, karte = KARTE) {
   const module = [{ source: von, dependencies: [{ resolved: nach }] }];
-  return bausteinPruefung(KARTE, { dateien: [], importe: srcImporte(module), innereienImporte: innereienImporte(module) });
+  return bausteinPruefung(karte, { dateien: [], importe: srcImporte(module), innereienImporte: innereienImporte(module) });
 }
 
 const GESPERRT = [
@@ -70,4 +70,37 @@ for (const [von, nach] of ERLAUBT) {
   test(`Karten-Prüfung: ${von} → ${nach} ist erlaubt und ergibt keinen Befund`, () => {
     assert.deepEqual(Object.values(pruefe(von, nach)).flat(), []);
   });
+}
+
+const EINGANG_WEG = "Nimm den Eingang src/depot/eingang.js.";
+
+const KARTE_MIT_EINGANG_IM_ORDNER = karteAus({
+  schichten: [["depot"], ["wege"], ["start"]],
+  bausteine: [
+    { baustein: "start", quellen: ["src/server.js"], eingaenge: [], importiertJedeDatei: true },
+    { baustein: "wege", quellen: ["src/wege/"], eingaenge: [] },
+    {
+      baustein: "depot",
+      quellen: ["src/depot/"],
+      eingaenge: ["src/depot/eingang.js"],
+      innereien: [{ pfad: "src/depot/", nurAus: ["src/depot/"], weg: EINGANG_WEG }],
+    },
+  ],
+  altlast: [],
+});
+
+for (const von of ["src/wege/neu.ts", "src/server.js"]) {
+  for (const nach of ["src/depot/eingang.js", "src/depot/eingang.ts"]) {
+    test(`Eingang im gesperrten Ordner: ${von} → ${nach} ist erlaubt und ergibt keinen Befund`, () => {
+      assert.deepEqual(Object.values(pruefe(von, nach, KARTE_MIT_EINGANG_IM_ORDNER)).flat(), []);
+    });
+  }
+
+  for (const nach of ["src/depot/intern.js", "src/depot/tief/eingang.js"]) {
+    test(`Eingang im gesperrten Ordner: ${von} → ${nach} bleibt gesperrt, genau ein Befund nennt den Eingang`, () => {
+      const { innereien } = pruefe(von, nach, KARTE_MIT_EINGANG_IM_ORDNER);
+      assert.equal(innereien.length, 1, innereien.join("\n"));
+      assert.ok(innereien[0].startsWith(`${von} → ${nach}: `) && innereien[0].endsWith(EINGANG_WEG), innereien[0]);
+    });
+  }
 }

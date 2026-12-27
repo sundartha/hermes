@@ -20,8 +20,26 @@ export const EMAIL = "kunde@example.com";
 export const LONG_EMAIL = "katharina.mustermann-schulze@beispielunternehmen.example";
 export const ANSWERS = "Hermes geht ran, wenn hier jemand anruft.";
 export const SIGN_IN = "Melde dich an";
+export const CONNECT_TITLE = "Verbinde Hermes mit deinem Assistenten.";
+export const CONNECT_TITLE_EN = "Connect Hermes to your assistant.";
 
-export const SMALL_PHONE = Object.freeze({ width: 320, height: 640 });
+export const CALL = Object.freeze({
+  id: "call_lucullus",
+  direction: "outbound",
+  status: "completed",
+  from: NUMBER,
+  to: "+493023125117",
+  recipientName: "Trattoria Lucullus",
+  callerName: null,
+  goal: "Tisch für vier am Freitag",
+  summary: "Am Freitag ist um acht ein Tisch am Fenster frei.",
+  startedAt: "2027-01-10T14:32:05+01:00",
+  answeredAt: "2027-01-10T14:32:10+01:00",
+  endedAt: "2027-01-10T14:36:10+01:00",
+  transcript: [],
+  result: { outcome: "Der Tisch ist reserviert.", counterpartyCommitments: [], nextSteps: [] },
+});
+
 export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 export const SMALLEST_TOUCH_HEIGHT = 44;
@@ -235,7 +253,7 @@ export function clickLanguage(label) {
   })()`;
 }
 
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro"];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "Claude", "ChatGPT"];
 
 export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
