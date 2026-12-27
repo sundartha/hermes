@@ -37,6 +37,25 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   margin: 0 auto;
 }
 
+/* Jeder Abschnitt füllt das Fenster, damit beim Anhalten (scripts/startseite/haltepunkte.js) kein Nachbar mit im Bild steht.
+   Den Schluss füllt der Fuß mit Borte auf, zusammen 12.75 --e hoch (rahmen.css). */
+@media (min-width: 1001px) {
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100vh;
+  }
+
+  [data-fassung="desktop"] > .schutz {
+    justify-content: space-between;
+  }
+
+  [data-fassung="desktop"] > .schluss {
+    min-height: calc(100vh - 12.75 * var(--e));
+  }
+}
+
 @media (min-width: 1260px) {
   [data-fassung="desktop"],
   body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {

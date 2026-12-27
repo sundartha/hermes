@@ -49,6 +49,13 @@ function standBei(weg, anteil) {
   return von[0] + (bis[0] - von[0]) * strecke(anteil, von[1], bis[1]);
 }
 
+function anteilBei(weg, stand) {
+  let nummer = 1;
+  while (nummer < weg.length - 1 && weg[nummer][0] < stand) nummer += 1;
+  const [von, bis] = [weg[nummer - 1], weg[nummer]];
+  return von[1] + (bis[1] - von[1]) * strecke(stand, von[0], bis[0]);
+}
+
 function rastein(liste, roh) {
   let nummer = liste.length - 1;
   while (nummer > 0 && liste[nummer] > roh + RUHIG_SPIELRAUM) nummer -= 1;
@@ -295,6 +302,13 @@ class Geschichte {
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
+  }
+
+  haltepunkte() {
+    const { section, vorn, teile, weg, lage } = this;
+    const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
+    const laenge = section.offsetHeight - teile.buehne.offsetHeight;
+    return lage.haltepunkte.map((stand) => anfang + anteilBei(weg, stand) * laenge);
   }
 
   fuehrung() {
