@@ -225,22 +225,16 @@ test("Nachgestellter Anruf, Auswahl: scheitert betroffeneTests, ist die Auswahl 
   await mitProbe(async ({ auswahl }) => erwarteRot(await auswahl(aendere(ANDERER_TEST)), "depcruise scheitert"), { depcruiseKaputt: true });
 });
 
-test("Die Szenario-Dateien stehen nicht in der Testliste der Mutation, andere geänderte Testdateien schon", ZEITGRENZE, async () => {
-  await mitProbe(async ({ arbeit, ordner, attrappen, basis, committe }) => {
-    const planKopie = join(arbeit, "plan.json");
-    attrappe(join(attrappen, "npx"), `cp "$MUTATION_PLAN" "${planKopie}"`);
+test("Unter einem eingebauten Fehler laufen die Szenario-Dateien nicht, auch keine im PR geänderte, andere Testdateien schon", ZEITGRENZE, async () => {
+  await mitProbe(async ({ arbeit, ordner, basis, committe, pfad }) => {
+    const gelaufen = join(arbeit, "gelaufen.txt");
     committe((probe) => {
-      schreibe(probe, { "src/billing/kostenarten.ts": "export const kosten = 2;\n" });
-      for (const pfad of [SZENARIO_DATEIEN[0], ANDERER_TEST]) aendere(pfad)(probe);
+      schreibe(probe, { "src/billing/kostenarten.ts": "export const kosten = true;\n", "test/testbaenke-run.mjs": 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.GELAUFEN, `${process.argv[3]}\\n`);\n' });
+      for (const testdatei of [SZENARIO_DATEIEN[0], ANDERER_TEST]) aendere(testdatei)(probe);
     });
-    const lauf = await skriptLauf("pruefen.mjs mutation --zaehlen", [process.execPath, PRUEFEN, "mutation", "--zaehlen", "--basis", basis], { cwd: ordner, env: gitUmgebung({ PATH: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` }) });
-    assert.ok(existsSync(planKopie), `Die Mutation legt einen Plan an, Ausgabe:\n${lauf.stdout}${lauf.stderr}`);
-    const plan = JSON.parse(readFileSync(planKopie, "utf8"));
-    assert.ok(plan.tests.includes(ANDERER_TEST), `${ANDERER_TEST} steht in der Testliste der Mutation`);
-    for (const pfad of SZENARIO_DATEIEN) {
-      assert.ok(!plan.tests.includes(pfad), `${pfad} steht nicht in der Testliste der Mutation`);
-      assert.ok(!plan.geaendert.includes(pfad), `${pfad} steht nicht unter den geänderten Testdateien der Mutation`);
-    }
+    const lauf = await skriptLauf("pruefen.mjs mutation", [process.execPath, PRUEFEN, "mutation", "--basis", basis], { cwd: ordner, env: gitUmgebung({ PATH: pfad, GELAUFEN: gelaufen, TEIL: undefined, TEILE: undefined, MUTATION_ABDECKUNG: undefined, MUTANTEN_STELLEN: undefined }) });
+    assert.ok(existsSync(gelaufen), `Unter dem Fehler läuft eine Testdatei, Ausgabe:\n${lauf.ausgabe}`);
+    assert.equal(readFileSync(gelaufen, "utf8"), `${ANDERER_TEST}\n`);
   });
 });
 

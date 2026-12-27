@@ -1,41 +1,34 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { mutationUrteil } from "../../tools/pruefen.mjs";
-import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
+import { TESTGRUPPE } from "../gemeinsam/testgruppe.mjs";
+import { gemerkt, IM_TESTLAUF, MIT_GESTELLTER_UHR, mitProbe, mutationMitGestellterUhr, probeUmgebung, PRUEFEN, quelldateien, TESTLAUF, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
-const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
-const GESTELLTE_UHR = resolve(import.meta.dirname, "gestellte-uhr.mjs");
-const ZEITGRENZE_MS = 120_000;
-const TESTDATEI_FRIST_MS = 300;
-const GESAMTFRIST_MS = 60_000;
-const TESTLAUF = [
-  'import { writeFileSync } from "node:fs";',
-  'import { connect } from "node:net";',
-  "const datei = process.argv[3];",
-  'if (datei === "test/haengt.test.js" && process.env.__STRYKER_ACTIVE_MUTANT__ === "1") {',
-  '  writeFileSync("haengender-prozess.txt", String(process.pid));',
-  "  setInterval(() => {}, 1000);",
-  `  connect("uhr").on("error", () => {}).write("${TESTDATEI_FRIST_MS}");`,
-  "} else {",
-  "  process.exitCode = 0;",
-  "}",
-  "",
-].join("\n");
+const FRIST_JE_TESTDATEI_MS = 180_000;
+const FRIST_JE_FEHLER_MS = 1_500_000;
+const HAENGT = "test/haengt.test.js";
+const VORHER = { "src/quelle.mjs": "export {};\n", [HAENGT]: "" };
+const NACHHER = { "src/quelle.mjs": "export const wert = true;\n" };
 
-async function mitOrdner(ablauf) {
-  const ordner = mkdtempSync(join(tmpdir(), "mutation-haengt-"));
-  try {
-    return await ablauf(ordner);
-  } finally {
-    const pid = existsSync(join(ordner, "haengender-prozess.txt")) ? Number(readFileSync(join(ordner, "haengender-prozess.txt"), "utf8")) : 0;
-    if (pid > 0 && lebt(pid)) process.kill(pid, "SIGKILL");
-    rmSync(ordner, { recursive: true, force: true });
-  }
+const haengtWenn = (bedingung, uhrVorMs) => `import { connect } from "node:net";
+import { gemerkteLaeufe, merke, merkeLauf, mitFehler } from ${JSON.stringify(IM_TESTLAUF)};
+merkeLauf();
+const ersterLauf = gemerkteLaeufe().length === 1;
+if (${bedingung}) {
+  merke("haengende-prozesse.txt", process.pid);
+  setInterval(() => {}, 1000);
+  connect(process.env.PROBE_UHR).on("error", () => {}).write(String(${uhrVorMs}));
 }
+`;
 
 function lebt(pid) {
   try {
@@ -46,127 +39,120 @@ function lebt(pid) {
   }
 }
 
-async function haengenderLauf(ordner) {
-  mkdirSync(join(ordner, "test"));
-  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), TESTLAUF);
-  const plan = { frist: GESAMTFRIST_MS, testdateiFrist: TESTDATEI_FRIST_MS, tests: ["test/haengt.test.js"], dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
-  writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
-  const { ausgabe } = await skriptLauf("pruefen.mjs mutant", [process.execPath, "--import", GESTELLTE_UHR, PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: join(ordner, "plan.json") } });
-  const protokoll = join(ordner, "protokoll.jsonl");
-  assert.equal(existsSync(protokoll), true, `der Aufruf endet nicht von selbst an der eigenen Testdatei-Frist: ${ausgabe}`);
-  return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
+const haengende = (probe) => gemerkt(probe, "haengende-prozesse.txt").map(Number);
+
+async function haengenderLauf(testlauf, pruefe) {
+  await mitProbe({ vorher: { ...VORHER, [TESTLAUF]: testlauf }, nachher: NACHHER }, async (probe) => {
+    try {
+      const { ergebnisse, stdout } = await mutationMitGestellterUhr(probe);
+      const [{ ergebnis, test: toeter }] = ergebnisse;
+      pruefe({ urteil: { ergebnis, test: toeter }, stdout, prozesse: haengende(probe) });
+    } finally {
+      for (const pid of haengende(probe)) if (lebt(pid)) process.kill(pid, "SIGTERM");
+    }
+  });
 }
 
-test("Hängt unter dem Mutanten eine Testdatei, aber läuft sie ohne Mutant grün, gilt der Mutant als von genau dieser Datei getötet, nicht als „nicht zu Ende geprüft“", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitOrdner(async (ordner) => {
-    const zeilen = await haengenderLauf(ordner);
-    assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].id, "1");
-    assert.equal(zeilen[0].ergebnis, "getötet");
-    assert.equal(zeilen[0].test, "test/haengt.test.js");
-    assert.equal(Object.hasOwn(zeilen[0], "liefNoch"), false);
+test("Hängt unter dem Mutanten eine Testdatei, aber läuft sie ohne Mutant grün, gilt der Mutant als von genau dieser Datei getötet, und der hängende Testlauf ist beendet", ZEITGRENZE, async () => {
+  await haengenderLauf(haengtWenn("mitFehler()", FRIST_JE_TESTDATEI_MS), ({ urteil, prozesse }) => {
+    assert.deepEqual(urteil, { ergebnis: "getötet", test: HAENGT });
+    assert.equal(prozesse.length, 2, "der erste Lauf und die Bestätigung hängen");
+    assert.deepEqual(prozesse.filter(lebt), []);
   });
 });
 
-test("Nach dem Aufruf läuft der hängende Testlauf nicht mehr", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitOrdner(async (ordner) => {
-    await haengenderLauf(ordner);
-    const pid = Number(readFileSync(join(ordner, "haengender-prozess.txt"), "utf8"));
-    assert.equal(lebt(pid), false);
+test("Hängt eine Testdatei auch ohne Mutant (Basis), bleibt das sichtbar „nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen“, nennt die Datei mit ihrer Laufzeit und gilt nicht als getötet", ZEITGRENZE, async () => {
+  await haengenderLauf(haengtWenn("true", `ersterLauf ? ${FRIST_JE_TESTDATEI_MS} : ${FRIST_JE_FEHLER_MS - FRIST_JE_TESTDATEI_MS}`), ({ urteil, stdout }) => {
+    assert.deepEqual(urteil, { ergebnis: "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen", test: "" });
+    assert.match(stdout, /Frist abgelaufen, lief noch: test\/haengt\.test\.js 1320 s \|$/m);
+    assert.doesNotMatch(stdout, /"unbemerkt":true/, "Nach abgelaufener Frist ist offen, ob der Fehler unbemerkt bliebe");
   });
 });
 
-const BASIS_HAENGT_TESTLAUF = [
-  'import { writeFileSync } from "node:fs";',
-  'import { connect } from "node:net";',
-  "const datei = process.argv[3];",
-  'if (datei === "test/haengt-auch-ohne-mutant.test.js") {',
-  '  writeFileSync("haengender-prozess.txt", String(process.pid));',
-  "  setInterval(() => {}, 1000);",
-  `  const frist = process.env.__STRYKER_ACTIVE_MUTANT__ === "1" ? ${TESTDATEI_FRIST_MS} : ${GESAMTFRIST_MS};`,
-  '  connect("uhr").on("error", () => {}).write(String(frist));',
-  "} else {",
-  "  process.exitCode = 0;",
-  "}",
-  "",
-].join("\n");
+test("Hängt eine Testdatei beim ersten Mutant-Lauf nur wegen Last, läuft derselbe Lauf bei der Bestätigung grün, gilt der Mutant nicht als von dieser Datei getötet, sondern als überlebt", ZEITGRENZE, async () => {
+  await haengenderLauf(haengtWenn("ersterLauf", FRIST_JE_TESTDATEI_MS), ({ urteil }) => {
+    assert.deepEqual(urteil, { ergebnis: "überlebt", test: "" });
+  });
+});
 
-async function basisHaengtLauf(ordner) {
-  mkdirSync(join(ordner, "test"));
-  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), BASIS_HAENGT_TESTLAUF);
-  const plan = { frist: GESAMTFRIST_MS, testdateiFrist: TESTDATEI_FRIST_MS, tests: ["test/haengt-auch-ohne-mutant.test.js"], dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
-  writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
-  const { ausgabe } = await skriptLauf("pruefen.mjs mutant", [process.execPath, "--import", GESTELLTE_UHR, PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: join(ordner, "plan.json") } });
-  const protokoll = join(ordner, "protokoll.jsonl");
-  assert.equal(existsSync(protokoll), true, `der Aufruf endet nicht von selbst an der Gesamtfrist: ${ausgabe}`);
-  return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
+const LANGE_KONTROLLE_MS = 1_200_000;
+const REST_BIS_ZUR_FRIST_JE_FEHLER_MS = FRIST_JE_FEHLER_MS - FRIST_JE_TESTDATEI_MS - LANGE_KONTROLLE_MS;
+const LANGE_GRUENE_KONTROLLE = `${haengtWenn("mitFehler()", `ersterLauf ? ${FRIST_JE_TESTDATEI_MS} : ${REST_BIS_ZUR_FRIST_JE_FEHLER_MS}`)}
+if (!mitFehler()) connect(process.env.PROBE_UHR).end("${LANGE_KONTROLLE_MS}");
+`;
+
+test("Läuft die Gesamtfrist bei der Bestätigung mit Mutant ab, zählt der grüne Kontrolllauf ohne Mutant nicht als geprüfter Test", ZEITGRENZE, async () => {
+  await haengenderLauf(LANGE_GRUENE_KONTROLLE, ({ urteil }) => {
+    assert.deepEqual(urteil, { ergebnis: "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen", test: "" });
+  });
+});
+
+const MELDET_SICH_UND_HAENGT = `import { connect } from "node:net";
+connect(process.env.PROBE_LEITUNG).on("connect", function melden() { this.write(String(process.pid)); }).on("close", () => process.exit()).resume();
+setInterval(() => {}, 1000);
+`;
+
+const HAENGT_IN_EIGENER_PROZESSGRUPPE_WIE_DER_ECHTE_TESTLAUF = `import { gruppenlauf } from ${JSON.stringify(pathToFileURL(TESTGRUPPE).href)};
+gruppenlauf(["--input-type=module", "--eval", ${JSON.stringify(MELDET_SICH_UND_HAENGT)}], { stdio: "ignore" });
+`;
+
+const NACHFRIST_NACH_ABBRUCH_MS = 10_000;
+const UEBERGEHT_SIGTERM = `${MELDET_SICH_UND_HAENGT}
+process.on("SIGTERM", () => connect(process.env.PROBE_UHR).on("error", () => {}).write("${NACHFRIST_NACH_ABBRUCH_MS}"));
+`;
+
+async function mitLaufendemTestlauf(testlauf, ablauf) {
+  const ordner = mkdtempSync("/tmp/leitung-");
+  const leitung = join(ordner, "leitung");
+  const server = createServer();
+  await once(server.listen(leitung), "listening");
+  try {
+    await mitProbe({ vorher: { ...VORHER, [TESTLAUF]: testlauf }, nachher: { ...NACHHER, "src/neu.mjs": "export const neu = true;\n" } }, async (probe) => {
+      const vorDemLauf = quelldateien(probe);
+      const werkzeug = spawn(process.execPath, [...MIT_GESTELLTER_UHR, PRUEFEN, "mutation", "--basis", probe.basis], { cwd: probe.repo, env: probeUmgebung(probe, { PROBE_LEITUNG: leitung, PROBE_UHR: join(ordner, "uhr") }), stdio: "ignore", detached: true });
+      const beendet = once(werkzeug, "exit");
+      const zuFrueh = beendet.then(([code]) => assert.fail(`Das Werkzeug endete mit ${code}, bevor ein Testlauf mit Fehler begann`));
+      const [verbindung] = await warteAufErgebnis(() => "Start des Testlaufs mit Fehler", () => Promise.race([once(server, "connection"), zuFrueh]));
+      const [pid] = await once(verbindung, "data");
+      const testlaufBeendet = once(verbindung, "close");
+      try {
+        await ablauf({ probe, vorDemLauf, werkzeug, beendet, testprozess: Number(pid) });
+      } finally {
+        if (lebt(-werkzeug.pid)) process.kill(-werkzeug.pid, "SIGTERM");
+        verbindung.end();
+        await testlaufBeendet;
+      }
+    });
+  } finally {
+    server.close();
+    rmSync(ordner, { recursive: true, force: true });
+  }
 }
 
-test("Hängt eine Testdatei auch ohne Mutant (Basis), bleibt das sichtbar „nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen“, nennt die Datei mit ihrer Laufzeit als liefNoch und gilt nicht als getötet", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitOrdner(async (ordner) => {
-    const zeilen = await basisHaengtLauf(ordner);
-    assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen");
-    assert.equal(Object.hasOwn(zeilen[0], "unbemerkt"), false, "Nach abgelaufener Frist ist offen, ob der Fehler unbemerkt bliebe");
-    assert.notEqual(zeilen[0].ergebnis, "getötet");
-    assert.equal(Object.hasOwn(zeilen[0], "test"), false);
-    const { liefNoch } = zeilen[0];
-    assert.equal(liefNoch.length, 1);
-    const [{ datei, sekunden }] = liefNoch;
-    assert.equal(datei, "test/haengt-auch-ohne-mutant.test.js");
-    assert.equal(sekunden, GESAMTFRIST_MS / 1000);
+test("Wird der Lauf mit SIGKILL beendet, während ein Test mit Fehler läuft, steht unter src/ kein eingebauter Fehler, und nicht eingecheckte Änderungen sind noch da", ZEITGRENZE, async () => {
+  await mitLaufendemTestlauf(MELDET_SICH_UND_HAENGT, async ({ probe, vorDemLauf, werkzeug, beendet }) => {
+    werkzeug.kill("SIGKILL");
+    await beendet;
+    assert.deepEqual(quelldateien(probe), vorDemLauf);
   });
 });
 
-const LAST_TIMEOUT_TESTLAUF = [
-  'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
-  'import { connect } from "node:net";',
-  "const datei = process.argv[3];",
-  'const zaehlerDatei = "aufrufe.json";',
-  'const aufrufe = existsSync(zaehlerDatei) ? JSON.parse(readFileSync(zaehlerDatei, "utf8")) : {};',
-  "aufrufe[datei] = (aufrufe[datei] ?? 0) + 1;",
-  "writeFileSync(zaehlerDatei, JSON.stringify(aufrufe));",
-  'if (datei === "test/haengt.test.js" && process.env.__STRYKER_ACTIVE_MUTANT__ === "1" && aufrufe[datei] === 1) {',
-  '  writeFileSync("haengender-prozess.txt", String(process.pid));',
-  "  setInterval(() => {}, 1000);",
-  `  connect("uhr").on("error", () => {}).write("${TESTDATEI_FRIST_MS}");`,
-  "} else {",
-  "  process.exitCode = 0;",
-  "}",
-  "",
-].join("\n");
-
-const FRIST_WAEHREND_BESTAETIGUNG_MS = 500;
-const FRIST_BEI_BESTAETIGUNG_TESTLAUF = LAST_TIMEOUT_TESTLAUF
-  .replace(" && aufrufe[datei] === 1) {", ") {")
-  .replace(`.write("${TESTDATEI_FRIST_MS}")`, `.write(aufrufe[datei] === 1 ? "${TESTDATEI_FRIST_MS}" : "${FRIST_WAEHREND_BESTAETIGUNG_MS - TESTDATEI_FRIST_MS}")`);
-
-async function lastTimeoutLauf(ordner, { testlauf = LAST_TIMEOUT_TESTLAUF, frist = GESAMTFRIST_MS } = {}) {
-  mkdirSync(join(ordner, "test"));
-  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), testlauf);
-  const plan = { frist, testdateiFrist: TESTDATEI_FRIST_MS, tests: ["test/haengt.test.js"], dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
-  writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
-  const { ausgabe } = await skriptLauf("pruefen.mjs mutant", [process.execPath, "--import", GESTELLTE_UHR, PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: join(ordner, "plan.json") } });
-  const protokoll = join(ordner, "protokoll.jsonl");
-  assert.equal(existsSync(protokoll), true, `der Aufruf endet nicht von selbst an der Gesamtfrist: ${ausgabe}`);
-  return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
+for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]]) {
+  test(`Wird der Lauf mit ${signal} abgebrochen, endet er mit ${code}, der Testprozess in seiner eigenen Prozessgruppe ist beendet, src/ unverändert, und im Temp-Ordner bleibt nichts liegen`, ZEITGRENZE, async () => {
+    await mitLaufendemTestlauf(HAENGT_IN_EIGENER_PROZESSGRUPPE_WIE_DER_ECHTE_TESTLAUF, async ({ probe, vorDemLauf, werkzeug, beendet, testprozess }) => {
+      werkzeug.kill(signal);
+      assert.deepEqual(await beendet, [code, null]);
+      assert.deepEqual({ testprozessLebt: lebt(testprozess), imTempOrdner: readdirSync(probe.temp) }, { testprozessLebt: false, imTempOrdner: [] });
+      assert.deepEqual(quelldateien(probe), vorDemLauf);
+    });
+  });
 }
 
-test("Hängt eine Testdatei beim ersten Mutant-Lauf nur wegen Last, läuft derselbe Lauf bei der Bestätigung grün, gilt der Mutant nicht als von dieser Datei getötet, sondern als überlebt", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitOrdner(async (ordner) => {
-    const zeilen = await lastTimeoutLauf(ordner);
-    assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "überlebt");
-    assert.equal(zeilen[0].unbemerkt, true);
-    assert.equal(Object.hasOwn(zeilen[0], "test"), false);
-  });
-});
-
-test("Läuft die Gesamtfrist bei der Bestätigung mit Mutant ab, zählt der grüne Kontrolllauf ohne Mutant nicht als geprüfter Test", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitOrdner(async (ordner) => {
-    const zeilen = await lastTimeoutLauf(ordner, { testlauf: FRIST_BEI_BESTAETIGUNG_TESTLAUF, frist: FRIST_WAEHREND_BESTAETIGUNG_MS });
-    assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen");
+test("Übergeht ein Testlauf nach dem Abbruch das SIGTERM, beendet ihn das Werkzeug nach 10 Sekunden hart, endet mit 143 und lässt im Temp-Ordner nichts liegen", ZEITGRENZE, async () => {
+  await mitLaufendemTestlauf(UEBERGEHT_SIGTERM, async ({ probe, werkzeug, beendet, testprozess }) => {
+    werkzeug.kill("SIGTERM");
+    assert.deepEqual(await warteAufErgebnis(() => "Ende des Werkzeugs nach dem Abbruch", () => beendet), [143, null]);
+    assert.deepEqual({ testprozessLebt: lebt(testprozess), imTempOrdner: readdirSync(probe.temp) }, { testprozessLebt: false, imTempOrdner: [] });
   });
 });
 
