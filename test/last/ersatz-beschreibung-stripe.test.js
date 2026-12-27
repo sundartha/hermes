@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -103,6 +105,29 @@ async function legeAboAn(ersatz) {
   };
 }
 
+const VORGEGEBEN = kennungenVon("vorgegeben");
+const ABO_MIT_ALLEM =
+  "expand[]=schedule&expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method";
+
+const vorgegebenerBestand = () =>
+  starterBestand("vorgegeben", {
+    kunden: [
+      { id: VORGEGEBEN.kunde, invoice_settings: { default_payment_method: VORGEGEBEN.karte } },
+    ],
+    abos: [aboVon("vorgegeben", { schedule: VORGEGEBEN.zeitplan })],
+    zeitplaene: [
+      {
+        id: VORGEGEBEN.zeitplan,
+        customer: VORGEGEBEN.kunde,
+        subscription: VORGEGEBEN.abo,
+        phases: [
+          { start_date: PERIODE.beginn, end_date: PERIODE.ende, items: [{ price: STARTER.id, quantity: 1 }] },
+          { start_date: FOLGEPERIODE.beginn, end_date: FOLGEPERIODE.ende, items: [{ price: PRO.id, quantity: 1 }] },
+        ],
+      },
+    ],
+  });
+
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/customers/{customer}": (ersatz, { kunde }) =>
@@ -136,6 +161,14 @@ const AUFRUFE = Object.freeze({
   "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
   "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
     stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
+  "GET /v1/invoices": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/invoices?customer=${VORGEGEBEN.kunde}&limit=100` }),
+  "POST /v1/invoices/create_preview": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: "/v1/invoices/create_preview",
+      felder: { subscription: VORGEGEBEN.abo },
+    }),
   "GET /v1/events": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),
   "GET /v1/payment_methods/{payment_method}": (ersatz, { zahlungsmittel }) =>
@@ -161,6 +194,7 @@ test(
     const ersatz = await starteErsatz(t);
     const fassung = ladeFassung(DIENST);
     const kontext = await legeAboAn(ersatz);
+    await legeStripeBestandAn(ersatz, vorgegebenerBestand());
     const wege = await stripeWege(ersatz);
     const beantwortet = new Set(wege.map(schluesselVon));
     const befunde = Object.keys(AUFRUFE)
@@ -253,6 +287,32 @@ test(
         )),
       }),
     );
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Ein vorgegebenes Abo mit Zeitplan, Zahlungsmittel und Kunde sieht aus wie von Stripe, einzeln und in der Liste, mit und ohne expand",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(ersatz, vorgegebenerBestand());
+    const fassung = ladeFassung(DIENST);
+    const einzeln = "/v1/subscriptions/{subscription_exposed_id}";
+    const befunde = [];
+    for (const [vorlage, pfad] of [
+      [einzeln, `/v1/subscriptions/${VORGEGEBEN.abo}`],
+      [einzeln, `/v1/subscriptions/${VORGEGEBEN.abo}?${ABO_MIT_ALLEM}`],
+      ["/v1/subscriptions", `${aboAbfrage(VORGEGEBEN.kunde)}&expand[]=data.customer`],
+    ]) {
+      const antwort = await antwortVon(await stripe(ersatz, { pfad }));
+      assert.equal(antwort.status, HTTP_OK, `GET ${pfad} antwortet 200, bekam: ${antwort.text}`);
+      befunde.push(...pruefeAntwort({ fassung, methode: "GET", vorlage, ...antwort }));
+    }
     assert.deepEqual(
       befunde,
       [],
