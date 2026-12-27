@@ -5,6 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { LLM_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { starteOpenaiAnbieter, textAntwort, werkzeugAntwort } from "../gemeinsam/openai-anbieter.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedLaufenderAnruf, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -59,8 +60,9 @@ const fertig = seedCall({
   result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 });
 
-function antworteWieModell({ tool_choice: wahl }) {
-  if (wahl) return werkzeugAntwort(wahl.function.name, { texte: { [AUF_DEUTSCH]: AUF_SPANISCH } });
+function antworteWieModell(anfrage) {
+  const { tool_choice: wahl } = anfrage;
+  if (wahl) return werkzeugAntwort(wahl.function.name, { texte: uebersetzungNachSchema(anfrage, [AUF_DEUTSCH], () => AUF_SPANISCH) });
   return textAntwort(JSON.stringify({ summary: ZUSAMMENFASSUNG, objective_achieved: true, actionItems: [] }));
 }
 

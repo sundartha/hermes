@@ -5,6 +5,7 @@ import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { classifyQueuedProvisioningJobs, findNumber } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
 import { legeNummernAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -71,7 +72,8 @@ async function aufbau(t) {
   const telnyx = anbieter();
   const belege = [];
 
-  async function server(queue) {
+  async function server(warteschlange) {
+    const { queue, ausgang } = mitAusgang(warteschlange);
     const stoerung = { bei: null };
     const query = async (text, werte) => {
       if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
@@ -92,7 +94,7 @@ async function aufbau(t) {
       classifyQueuedProvisioningJobs,
       findNumber,
     });
-    return { store, stoerung, orchestrator, queue };
+    return { store, stoerung, orchestrator, queue, ausgang };
   }
 
   const imMandanten = (arbeit) =>
@@ -116,11 +118,11 @@ async function aufbau(t) {
 const nummerInEinrichtung = { numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }] };
 const mitAuftrag = { ...nummerInEinrichtung, provisioningJobs: [{ id: AUFTRAG_ID, tenantId: MANDANT, numberId: NUMMER_ID }] };
 
-async function verarbeite({ orchestrator, queue, store }, payload = PAYLOAD) {
+async function verarbeite({ orchestrator, queue, ausgang, store }, payload = PAYLOAD) {
   const id = queue.enqueue({ kind: "provision_number", payload, idempotencyKey: SCHLUESSEL });
   await orchestrator.runProvisioningDrainExclusive();
   await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
-  return queue.jobStatus(id);
+  return ausgang(id);
 }
 
 async function sperren(umgebung, tabelle, status) {

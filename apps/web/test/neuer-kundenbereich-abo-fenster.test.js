@@ -5,7 +5,7 @@ import {
   accountMatching, json, paymentPage, runningSubscription, upgradePreview,
 } from "./bezahlseite.js";
 import { NO_SHEET, WAYS_TO_CLOSE_WINDOW } from "./neuer-kundenbereich-blatt.js";
-import { CARD_TEXT, DESKTOP, IN_PAGE, PHONE, TAB_AND_CLOCK, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, lookWhen } from "./neuer-kundenbereich-im-browser.js";
+import { CARD_TEXT, DESKTOP, IN_PAGE, PHONE, TAB_AND_CLOCK, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, lookWhen, planLineBecomes } from "./neuer-kundenbereich-im-browser.js";
 import { STRIPE_JS, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const PAGE = "/app";
@@ -29,8 +29,6 @@ const CHANGE_METHOD = /^(?:Zahlungsmittel )?ändern$/i;
 const SAVE_METHOD = /^(?:Zahlungsmittel )?speichern$/i;
 const RETRY = /^Erneut versuchen$/;
 
-const STARTER_LINE = "Starter, 4,99 €";
-const PRO_LINE = "Pro, 9,99 €";
 const PAYMENT_DUE = "Zahlung offen";
 const ENDS = "Endet am 15. Januar";
 const EXPIRED = "Deine Anmeldung ist abgelaufen";
@@ -234,8 +232,9 @@ function cancelTests() {
       await press(tab, OPEN_CANCEL);
       await press(tab, CANCEL_NOW);
       await look(tab, "Die Meldung steht im Fenster", messageMatches(CANCELLATION_NOT_SAVED));
+      await planLineBecomes(tab, "Starter");
       const card = await tab.evaluate(CARD_TEXT);
-      assert.ok(card.includes(STARTER_LINE) && !card.includes("Endet"), `Die Karte passt nicht zum laufenden Abo (gesehen: ${card})`);
+      assert.ok(!card.includes("Endet"), `Die Karte passt nicht zum laufenden Abo (gesehen: ${card})`);
     }, { cancel: UNAVAILABLE });
   });
 
@@ -260,10 +259,10 @@ function cancelTests() {
 
 function changeTests() {
   for (const { name, before, after, answer, pressed, requests, body, message, card } of [
-    { name: "Kündigung zurücknehmen", before: CANCELLED, after: {}, answer: "resume", pressed: RESUME, requests: "resumeRequests", message: /Kündigung ist zurückgenommen/i, card: STARTER_LINE },
-    { name: "Zu Pro wechseln", before: {}, after: PRO, answer: "upgrade", pressed: TO_PRO, requests: "upgradeRequests", body: { prorationDate: PRORATION_DATE, liftsCancellation: false }, message: /Pro gilt jetzt/i, card: PRO_LINE },
-    { name: "Zu Starter wechseln", before: PRO, after: PRO_THEN_STARTER, answer: "downgrade", pressed: TO_STARTER, requests: "downgradeRequests", message: /Wechsel zu Starter ist gespeichert/i, card: PRO_LINE },
-    { name: "Bei Pro bleiben", before: PRO_THEN_STARTER, after: PRO, answer: "keepPro", pressed: STAY_ON_PRO, requests: "keepProRequests", message: /Wechsel zu Starter ist aufgehoben/i, card: PRO_LINE },
+    { name: "Kündigung zurücknehmen", before: CANCELLED, after: {}, answer: "resume", pressed: RESUME, requests: "resumeRequests", message: /Kündigung ist zurückgenommen/i, card: "Starter" },
+    { name: "Zu Pro wechseln", before: {}, after: PRO, answer: "upgrade", pressed: TO_PRO, requests: "upgradeRequests", body: { prorationDate: PRORATION_DATE, liftsCancellation: false }, message: /Pro gilt jetzt/i, card: "Pro" },
+    { name: "Zu Starter wechseln", before: PRO, after: PRO_THEN_STARTER, answer: "downgrade", pressed: TO_STARTER, requests: "downgradeRequests", message: /Wechsel zu Starter ist gespeichert/i, card: "Pro" },
+    { name: "Bei Pro bleiben", before: PRO_THEN_STARTER, after: PRO, answer: "keepPro", pressed: STAY_ON_PRO, requests: "keepProRequests", message: /Wechsel zu Starter ist aufgehoben/i, card: "Pro" },
   ]) {
     test(`${name}: genau ein Auftrag, die Meldung steht im Fenster, und die Karte zeigt „${card}“ ohne Neuladen`, async () => {
       await withSubscription(before, async (visit) => {
@@ -273,7 +272,7 @@ function changeTests() {
         const loads = tab.loads();
         await press(tab, pressed);
         await look(tab, "Die Meldung steht im Fenster", messageMatches(message));
-        await cardShows(tab, card);
+        await planLineBecomes(tab, card);
         assert.equal(visit[requests].length, 1);
         if (body) assert.deepEqual(visit[requests][0].body, body);
         assert.equal(tab.loads(), loads, "Die Seite wurde neu geladen");
@@ -286,7 +285,7 @@ function changeTests() {
       await openSubscription(tab);
       await press(tab, TO_PRO);
       await look(tab, "Die Meldung steht im Fenster", messageMatches(/Zahlung hat nicht geklappt.*Starter bleibt/i));
-      assert.ok((await tab.evaluate(CARD_TEXT)).includes(STARTER_LINE));
+      await planLineBecomes(tab, "Starter");
     }, { upgrade: json(HTTP.paymentRequired, { error: "payment_failed" }) });
   });
 
@@ -297,7 +296,7 @@ function changeTests() {
       await look(tab, "Das Fenster sagt, dass die Zahlung noch läuft", messageMatches(/Zahlung läuft noch/i));
       serverSays(runningSubscription(PRO));
       await look(tab, "Das Fenster sagt, dass Pro gilt", messageMatches(/Pro gilt jetzt/i));
-      await cardShows(tab, PRO_LINE);
+      await planLineBecomes(tab, "Pro");
     }, { upgrade: json(HTTP.ok, { status: "processing" }) });
   });
 }
@@ -326,7 +325,7 @@ function paymentMethodTests() {
       assert.match((await tab.evaluate(WINDOW)).text, /sofort/i, "Vor dem Speichern steht nicht da, dass sofort abgebucht wird");
       await press(tab, SAVE_METHOD);
       await look(tab, "Die neue Karte steht im Fenster", windowSays(NEW_CARD));
-      await cardShows(tab, STARTER_LINE);
+      await planLineBecomes(tab, "Starter");
       const card = await tab.evaluate(CARD_TEXT);
       assert.ok(card.includes("Verwalten") && !card.includes(PAYMENT_DUE), `Die Karte zeigt noch die offene Zahlung (gesehen: ${card})`);
       assert.deepEqual(methodRequests.map(({ body }) => body), [{ setupIntentId: SETUP_ID, announcedCents: DUE_CENTS }]);
@@ -344,7 +343,7 @@ function paymentMethodTests() {
       assert.equal(await tab.evaluate("location.pathname.replace(/\\/$/, '') + location.search"), PAGE);
       assert.equal(methodRequests.length, 1);
       await tab.reload();
-      await cardShows(tab, STARTER_LINE);
+      await planLineBecomes(tab, "Starter");
       await tab.settle();
       assert.equal(methodRequests.length, 1, "Neu laden übernimmt das Zahlungsmittel ein zweites Mal");
     });
@@ -369,7 +368,7 @@ function expiredSessionTests() {
         const seen = await look(tab, "Das Fenster zeigt die neue Karte", windowSays(NEW_CARD));
         assert.match(seen.messages.join(" "), METHOD_SAVED);
         await tab.reload();
-        await cardShows(tab, STARTER_LINE);
+        await planLineBecomes(tab, "Starter");
         await tab.settle();
         assert.deepEqual(methodRequests.map(({ body }) => body), [{ setupIntentId: SETUP_ID, announcedCents: announced }]);
       }, { search: backFromStripe(announced), subscription: ANONYMOUS, state: ANONYMOUS });

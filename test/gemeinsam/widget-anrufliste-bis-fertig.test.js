@@ -36,7 +36,7 @@ const liste = (...calls) => ({ _meta: anrufMeta("de"), structuredContent: { call
 
 const warte = (sekunden) => ({ art: "warte", sekunden });
 const antworte = (id, antwort) => ({ art: "antworte", id, antwort });
-const liefere = (id, felder) => antworte(id, { result: { _meta: anrufMeta("de"), structuredContent: { call_id: id, failure_reason: null, to: null, objective: null, ...felder } } });
+const liefere = (id, felder, sprache = "de") => antworte(id, { result: { _meta: anrufMeta(sprache), structuredContent: { call_id: id, failure_reason: null, to: null, objective: null, ...felder } } });
 const melde = (params) => ({ art: "melde", params });
 
 const TESTUHR = `<script>(() => {
@@ -194,6 +194,15 @@ test("Bringt eine neue Anrufliste das fertige Ergebnis mit, bleibt es trotz eine
     { gefragt: [], zeilen: [RUECKRUF_TEXTE] },
     { gefragt: [], zeilen: [RUECKRUF_TEXTE] },
     { gefragt: [], zeilen: [RUECKRUF_TEXTE] },
+  ]);
+});
+
+test("Wechselt die Sprache, während ein Anruf ausgewertet wird, fragt die Anrufliste weiter nach und zeigt das Ergebnis in der neuen Sprache", OPTIONS, async () => {
+  const verlauf = await ablauf(liste(anruf("a", WIRD_AUSGEWERTET)), [melde({ _meta: anrufMeta("fr") }), warte(ABSTAND_S), liefere("a", RUECKRUF, "fr")]);
+  assert.deepEqual(verlauf, [
+    { gefragt: [], zeilen: [["Évaluation en cours"]] },
+    { gefragt: ["a"], zeilen: [["Évaluation en cours"]] },
+    { gefragt: [], zeilen: [["Der Salon bittet um Rückruf.", "Prochaines étapes", "Salon Weber zurückrufen", "Votre assistant"]] },
   ]);
 });
 

@@ -21,6 +21,9 @@ export function attemptReachedProvider(err) {
   return err instanceof LlmUnavailableError && err.reason !== LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 }
 
+export const istSchutzschaltungOffen = (err) =>
+  err instanceof LlmUnavailableError && err.reason === LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
+
 export const isFristAblauf = (err) => activeLlmErrors().isTimeout(err.ursache ?? err);
 
 function backoffDelay({ baseMs, attempt, random }) {

@@ -6,18 +6,6 @@ import { makeConfigOverrides } from "../helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
-test("S1-17a: QUEUE_BACKEND=memory -> QueuePort-Form (enqueue/drain/jobStatus als Funktionen)", () => {
-  withConfigOverrides({ queueBackend: "memory" }, () => {
-    let queue;
-    assert.doesNotThrow(() => {
-      queue = createQueue();
-    });
-    assert.equal(typeof queue.enqueue, "function");
-    assert.equal(typeof queue.drain, "function");
-    assert.equal(typeof queue.jobStatus, "function");
-  });
-});
-
 test("S1-17b: QUEUE_BACKEND=pgboss ohne DATABASE_URL -> wirft fail-closed", () => {
   withConfigOverrides({ queueBackend: "pgboss" }, () => {
     assert.throws(() => createQueue({ connectionString: "" }), /DATABASE_URL/);

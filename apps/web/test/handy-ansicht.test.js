@@ -26,3 +26,17 @@ for (const [situation, hermesNummer, privateNumber, handyFenster, expected] of [
     assert.equal(handyAnsicht({ hermesNummer, privateNumber, handyFenster }), expected);
   });
 }
+
+for (const [situation, hermesNummer, privateNumber, handyFenster, expected] of [
+  ["Noch nichts verbunden", HERMES, null, null, "abgelaufen"],
+  ["Beim Ändern", HERMES, STORED, null, "abgelaufen"],
+  ["Hermes wartet schon wieder auf einen Anruf", HERMES, null, WAITING, "wartet"],
+  ["Im neuen Fenster war der Anrufer unterdrückt", HERMES, null, HIDDEN, "unterdrueckt"],
+  ["Im neuen Fenster hat Hermes eine Nummer gesehen", HERMES, STORED, SEEN, "gesehen"],
+  ["Ohne Hermes-Nummer und ohne Handy", "", null, null, "nicht_verbunden"],
+  ["Ohne Hermes-Nummer, Handy verbunden", "", STORED, null, "verbunden"],
+]) {
+  test(`Fenster „Dein Handy“, nachdem die zehn Minuten um sind: ${situation} → ${expected}`, () => {
+    assert.equal(handyAnsicht({ hermesNummer, privateNumber, handyFenster, abgelaufen: true }), expected);
+  });
+}
