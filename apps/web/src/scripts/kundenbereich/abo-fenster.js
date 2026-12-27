@@ -22,7 +22,7 @@ const sheetBody = byId("kb-abo-fenster-rumpf");
 const drawer = wireSheet("kb-abo-fenster");
 
 let latestLoad = 0;
-let signedIn = false;
+let mayBeSignedIn = false;
 
 function windowFromAddress() {
   const wanted = windowFor(location.hash);
@@ -57,6 +57,11 @@ function supersede() {
   return latestLoad;
 }
 
+function withoutSubscription(cancels) {
+  if (cancels) zeigeAnsicht("keinAbo");
+  else if (sheet.open) location.replace(PAYMENT_PAGE_PATH);
+}
+
 async function load() {
   const current = supersede();
   verbergeMeldung();
@@ -72,7 +77,7 @@ async function load() {
   if (isUnknown) return;
   const cancels = takeWindow() === CANCEL_HASH;
   const setup = takeSetup();
-  if (!found.stand) return cancels ? zeigeAnsicht("keinAbo") : location.replace(PAYMENT_PAGE_PATH);
+  if (!found.stand) return withoutSubscription(cancels);
   if (cancels) return oeffneKuendigung(found.stand);
   if (setup) await uebernimmZahlungsmittel(setup);
 }
@@ -101,7 +106,7 @@ function followAddress() {
     return;
   }
   wantedWindow = wanted;
-  if (signedIn) open();
+  if (mayBeSignedIn) open();
 }
 
 function removeWindowFromAddress() {
@@ -119,7 +124,7 @@ for (const retry of sheet.querySelectorAll("[data-erneut]")) retry.addEventListe
 sheet.addEventListener("close", () => {
   gibUngespeichertesFeldAuf();
   removeWindowFromAddress();
-  if (signedIn) takeWindow();
+  if (mayBeSignedIn) takeWindow();
   const focusIsLost = document.activeElement === document.body;
   if (focusIsLost) opener.focus({ preventScroll: true });
 });
@@ -127,10 +132,10 @@ beiRueckkehrAusZwischenspeicher(() => {
   if (sheet.open) refresh();
 });
 section({
-  select: ({ state }) => state === AUTH_STATE.AUTHENTICATED || state === AUTH_STATE.PENDING,
-  draw(nowSignedIn) {
-    signedIn = nowSignedIn;
-    if (!signedIn) return forget();
+  select: ({ state }) => state !== AUTH_STATE.ANONYMOUS,
+  draw(notSignedOut) {
+    mayBeSignedIn = notSignedOut;
+    if (!mayBeSignedIn) return forget();
     if (wantedWindow || pendingSetup) open();
   },
 });
