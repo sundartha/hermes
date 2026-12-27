@@ -48,7 +48,7 @@ function element() {
   return knoten;
 }
 
-export function anrufkarte(html) {
+export function anrufkarte(html, browser = {}) {
   const elemente = new Map();
   const hole = (selektor) => {
     if (!elemente.has(selektor)) elemente.set(selektor, element());
@@ -56,7 +56,7 @@ export function anrufkarte(html) {
   };
   const hoerer = [];
   const nichts = () => 1;
-  const fenster = { __hermesUiReady: true, parent: { postMessage() {} }, setInterval: nichts, clearInterval: nichts, setTimeout: nichts, clearTimeout: nichts };
+  const fenster = { __hermesUiReady: true, parent: { postMessage() {} }, setInterval: nichts, clearInterval: nichts, setTimeout: nichts, clearTimeout: nichts, ...browser };
   fenster.window = fenster;
   fenster.addEventListener = (art, fn) => art === "message" && hoerer.push(fn);
   fenster.dispatchEvent = nichts;
@@ -79,6 +79,8 @@ export function anrufkarte(html) {
   };
   return {
     melde,
+    empfange: (nachricht) => hoerer.forEach((fn) => fn({ data: nachricht })),
+    text: (selektor) => hole(selektor).textContent,
     ergebniszeile: () => hole(ERGEBNISZEILE).textContent,
     sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
   };
