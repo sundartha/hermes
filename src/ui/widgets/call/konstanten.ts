@@ -1,14 +1,9 @@
 export const POLL_CONNECTING_MS = 3000;
 export const POLL_INTERVAL_MS = 5000;
 export const FALLBACK_TIMEOUT_MS = 15000;
-export const RESULT_RETRY_MS = 3000;
-export const MAX_CONSECUTIVE_RPC_ERRORS = 3;
 
 export const TOOL_GET_STATUS = "get_call_status";
-export const TOOL_GET_CALL_RESULT = "get_call_result";
 export const TOOL_CANCEL = "cancel_call";
-
-export const METHOD_TOOLS_CALL = "tools/call";
 
 export const EMDASH = "—";
 export const I18N_ATTR = "data-i18n";

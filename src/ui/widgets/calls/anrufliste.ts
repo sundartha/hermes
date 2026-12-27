@@ -1,7 +1,10 @@
-import { feld } from "../gemeinsam/ist-objekt.ts";
+import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
 import { METHOD_TOOL_RESULT } from "../gemeinsam/nachrichten.ts";
+import { isAwaitPlaceholder } from "../gemeinsam/nachfrage.ts";
 import { rufnummerGliedern } from "../gemeinsam/rufnummer.ts";
 import { primaryLanguage } from "../gemeinsam/uebersetzung.ts";
+import type { WerkzeugFenster } from "../gemeinsam/werkzeuge.ts";
+import { Auswertungen } from "./auswertungen.ts";
 import type { Knoten } from "./knoten.ts";
 import { schritteSetzen } from "./schritte.ts";
 
@@ -13,7 +16,7 @@ interface Beobachter {
   observe(ziel: unknown, optionen: { childList?: boolean; attributes?: boolean; attributeFilter?: string[] }): void;
 }
 
-export interface ListenFenster {
+export interface ListenFenster extends WerkzeugFenster {
   document: {
     documentElement: { lang: string };
     querySelector(auswahl: string): Knoten | null;
@@ -21,7 +24,7 @@ export interface ListenFenster {
   };
   MutationObserver: new (rueckruf: () => void) => Beobachter;
   addEventListener(art: string, hoerer: (ereignis: { data?: unknown } | null) => void): void;
-  HermesI18n?: { uebersetze?: (schluessel: string) => string };
+  HermesI18n?: WerkzeugFenster["HermesI18n"] & { uebersetze?: (schluessel: string) => string };
 }
 
 function zeitSetzen(knoten: Knoten | null, sprache: string | undefined): void {
@@ -35,6 +38,28 @@ function zeitSetzen(knoten: Knoten | null, sprache: string | undefined): void {
   ziel.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
 }
 
+function zelle(zeile: Knoten, name: string): Knoten | null {
+  return zeile.querySelector(`[data-field="${name}"]`);
+}
+
+function fertigeZusammenfassungSetzen(knoten: Knoten | null, anruf: unknown): void {
+  if (!knoten?.getAttribute("data-i18n")) return;
+  const text = feld(anruf, "result_summary");
+  const ziel = knoten;
+  ziel.removeAttribute("data-i18n");
+  ziel.textContent = typeof text === "string" ? text : "";
+}
+
+function kreisBauen(dokument: ListenFenster["document"], richtung: Knoten, status: Knoten): Knoten {
+  const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
+  const verpasst = VERPASST.includes(status.getAttribute("data-i18n") ?? "") ? " verpasst" : "";
+  const kreis = dokument.createElement("span");
+  kreis.className = `kreis ${art}${verpasst}`;
+  kreis.setAttribute("role", "img");
+  kreis.setAttribute("aria-label", `${richtung.textContent ?? ""}, ${status.textContent ?? ""}`);
+  return kreis;
+}
+
 export function anruflisteStarten(fenster: ListenFenster): void {
   const dokument = fenster.document;
   const liste = dokument.querySelector('[data-mcp="calls"]');
@@ -43,6 +68,7 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   const zahl = dokument.querySelector('[data-kopf="zahl"]');
   const nach = dokument.querySelector('[data-kopf="nach"]');
   let anrufe: unknown[] | null = null;
+  const gestoppt = new Set<unknown>();
 
   function uebersetzt(schluessel: string): string {
     const i18n = fenster.HermesI18n;
@@ -72,26 +98,16 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     zahl.textContent = uebersetzt(anzahl === 1 ? "{n} call" : "{n} calls").replace("{n}", zahlwort(anzahl));
     setze(nach, "recently.");
   }
-  function zelle(zeile: Knoten, name: string): Knoten | null {
-    return zeile.querySelector(`[data-field="${name}"]`);
-  }
   function inhaltSetzen(zeile: Knoten, anruf: unknown): void {
     zeitSetzen(zelle(zeile, "startedAt"), primaryLanguage(dokument.documentElement.lang) || undefined);
-    if (feld(anruf, "result_pending") === true) setze(zelle(zeile, "result_summary"), "Result being evaluated");
+    const zusammenfassung = zelle(zeile, "result_summary");
+    if (isAwaitPlaceholder(anruf)) setze(zusammenfassung, gestoppt.has(feld(anruf, "id")) ? "No longer updating" : "Result being evaluated");
+    else fertigeZusammenfassungSetzen(zusammenfassung, anruf);
     schritteSetzen({ doc: dokument, beschrifte: setze }, zeile, anruf);
   }
   function inhalte(): void {
     let index = 0;
     for (const zeile of liste?.children ?? []) inhaltSetzen(zeile, anrufe?.[index++]);
-  }
-  function kreisBauen(richtung: Knoten, status: Knoten): Knoten {
-    const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
-    const verpasst = VERPASST.includes(status.getAttribute("data-i18n") ?? "") ? " verpasst" : "";
-    const kreis = dokument.createElement("span");
-    kreis.className = `kreis ${art}${verpasst}`;
-    kreis.setAttribute("role", "img");
-    kreis.setAttribute("aria-label", `${richtung.textContent ?? ""}, ${status.textContent ?? ""}`);
-    return kreis;
   }
   function nameSetzen(gegenueber: Knoten): void {
     const name = gegenueber;
@@ -104,7 +120,7 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     const status = zelle(zeile, "status");
     const gegenueber = zelle(zeile, "counterparty");
     if (!richtung || !status || !gegenueber) return;
-    zeile.insertBefore(kreisBauen(richtung, status), zeile.firstChild);
+    zeile.insertBefore(kreisBauen(dokument, richtung, status), zeile.firstChild);
     nameSetzen(gegenueber);
     const reihe = zeile;
     reihe.classList.add("rise");
@@ -115,6 +131,16 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     let index = 0;
     for (const zeile of liste?.children ?? []) markiere(zeile, index++);
   }
+  const auswertungen = new Auswertungen(fenster, {
+    ergebnis(id, daten) {
+      anrufe = (anrufe ?? []).map((anruf) => (feld(anruf, "id") === id ? { ...alsObjekt(anruf), ...alsObjekt(daten) } : anruf));
+      inhalte();
+    },
+    gestoppt(id) {
+      gestoppt.add(id);
+      inhalte();
+    },
+  });
   new fenster.MutationObserver(zeilen).observe(liste, { childList: true });
   new fenster.MutationObserver(() => {
     kopf();
@@ -122,11 +148,14 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   }).observe(dokument.documentElement, { attributes: true, attributeFilter: ["lang"] });
   fenster.addEventListener("message", (ereignis) => {
     const nachricht = ereignis?.data;
+    auswertungen.empfange(nachricht);
     if (feld(nachricht, "method") !== METHOD_TOOL_RESULT) return;
     const ergebnis: unknown = feld(feld(nachricht, "params"), "structuredContent");
     const calls = feld(ergebnis, "calls");
     if (!Array.isArray(calls)) return;
     anrufe = calls;
+    gestoppt.clear();
+    auswertungen.verfolge(calls);
     kopf();
   });
 }
