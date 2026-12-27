@@ -55,7 +55,7 @@ import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
-export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
 const HEILUNG_WARTE_FRIST_MS = 30_000;
