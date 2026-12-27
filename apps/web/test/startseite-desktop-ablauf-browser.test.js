@@ -22,7 +22,8 @@ const TABLET = Object.freeze({ width: 768, height: 1024 });
 const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 999, height: 800 });
 const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1000, height: 800 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 560, height: 800 }, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
+const SIZES = [{ width: 560, height: 800 }, HALF_WINDOW, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 const TALL = "hoch: Die Taverne antwortet unter dem Auftrag";
 const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
 const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width <= height ? TALL : WIDE);
@@ -81,6 +82,27 @@ function phonePlaces() {
   return [...document.querySelector(window.scopeUnderTest).querySelectorAll(".ab-klingel")].map((bell) => bell.getBoundingClientRect().top - bell.ownerSVGElement.getBoundingClientRect().top);
 }
 
+function taskReachesHermes() {
+  const REACH_PX = 24;
+  const [string] = inScope("svg .ab-c1");
+  const [chat] = inScope("svg .ab-s1").map((task) => task.parentElement);
+  const card = chat.getBoundingClientRect();
+  const note = inScope("svg .ab-zb")[0].getBoundingClientRect();
+  const placeAt = (length) => string.getPointAtLength(length).matrixTransform(string.getScreenCTM());
+  const [start, end] = [placeAt(0), placeAt(string.getTotalLength())];
+  const isNear = ({ x: left, y: top }, box) => left > box.left - REACH_PX && left < box.right + REACH_PX && top > box.top - REACH_PX && top < box.bottom + REACH_PX;
+  return isNear(start, card) && isNear(end, note);
+}
+
+function unusedWidthPercent() {
+  const HUNDRED = 100;
+  const figure = document.querySelector(`${SECTION} figure`).parentElement;
+  const style = getComputedStyle(figure);
+  const usable = figure.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const drawn = inScope("svg").find((drawing) => drawing.closest("[role=img]")).getBoundingClientRect().width;
+  return Math.round(HUNDRED * (1 - drawn / usable));
+}
+
 function watchStory(sentences) {
   const RINGING_MOVES_PX = 1;
   const atRest = phonePlaces();
@@ -123,7 +145,7 @@ function watchAgreement(headText) {
 
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingFloatsBesideHermes, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingFloatsBesideHermes, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
   phonePlaces, watchStory, assistantInChat, watchAgreement,
 ];
 
@@ -240,6 +262,16 @@ function callerTests(onDesktop) {
 }
 
 function lookTests(onDesktop) {
+  test("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zum Zettel in Hermes’ Hand", () =>
+    onDesktop({ ...HALF_WINDOW, reducedMotion: true }, async (tab) => {
+      const MOST_UNUSED_PERCENT = 10;
+      await bringIntoView(tab);
+      await waitForFinishedPicture(tab);
+      const unused = await ask(tab, "unusedWidthPercent()");
+      assert.ok(unused <= MOST_UNUSED_PERCENT, `Neben dem Bild bleiben ${unused} % der Breite leer`);
+      assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit dem Zettel in Hermes’ Hand");
+    }));
+
   test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, dazu die drei Aufträge zum Aussuchen, kein Werkzeugname und keine MCP-Adresse, in beiden Sprachen", () =>
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const lang of ["en", "de"]) {
