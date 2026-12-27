@@ -73,7 +73,7 @@ test("searchParamsForCountry: CA sucht in CA, jedes Land ausserhalb der Laenderl
   assert.deepEqual(nichtUs, [], "Laender ohne Zeile in der Laenderliste bekommen eine US-Nummer");
 });
 
-test("DID-09 (SOLL, rot) - jedes bespielte Kauf-Land waehlt seinen phone_number_type explizit", () => {
+test("In den USA und in Kanada sucht Hermes ausdrücklich nach Ortsnummern", () => {
   const ohneTyp = ACTIVE_PURCHASE_COUNTRIES.filter((c) => searchParamsForCountry(c).type !== "local");
   assert.deepEqual(
     ohneTyp,
@@ -198,7 +198,7 @@ function numberMonthBelege(number) {
   return usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
 }
 
-test("GAP-11: der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, und ohne gelernten Preis entsteht KEIN Beleg (fail-closed)", async () => {
+test("Ohne bekannten Preis bucht der Nummernkauf weder Miete noch Einrichtungsgebühr", async () => {
   const country = "DE";
   const { store, nummer } = await seedRequested(country);
   await store.setTenantStripe(TENANT_ID, {
@@ -283,7 +283,7 @@ test("monthlyCostCents wird am aktivierten Nummern-Datensatz persistiert (Ueberg
   );
 });
 
-test("GAP-11: mit gelerntem Preis traegt der number_month-Beleg genau diesen Preis, ohne Reservierung der Einrichtungsgebuehr", async () => {
+test("Mit bekanntem Preis bucht der Nummernkauf genau die Monatsmiete und keine Einrichtungsgebühr", async () => {
   const { billing, number } = await provisionWithProviderPrice(providerPrice());
 
   assert.deepEqual(billing.holdAmounts, [], "es wird keine Einrichtungsgebuehr reserviert");

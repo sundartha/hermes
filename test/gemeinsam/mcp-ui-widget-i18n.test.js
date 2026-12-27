@@ -161,7 +161,7 @@ test("tenant.country=FR aendert die servergerenderten Widget-Resources NICHT meh
   }
 });
 
-test("UI-03 (Mechanismus, gruen) - kein Browser-/Betrachter-Sprachsignal im ausgelieferten Widget", () => {
+test("Das Widget wertet die Browsersprache nicht aus", () => {
   const forbiddenSignal = /navigator|Accept-Language|window\.openai/;
   for (const id of ALL_WIDGET_IDS) {
     assert.doesNotMatch(servedHtml(id), forbiddenSignal, `${id}: Betrachter-Sprachsignal im ausgelieferten HTML gefunden`);
@@ -188,7 +188,7 @@ function sendLocaleMessage(listeners, localeValue) {
   sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: localeValue });
 }
 
-test("UI-04 (Mechanismus, gruen) - das I18N-Script startet englisch und schaltet per tool-result um (T2-02)", async () => {
+test("Das Widget startet englisch und wechselt mit dem Werkzeugergebnis die Sprache", async () => {
   for (const locale of ["de", "fr"]) {
     const { documentElement, listeners, sandbox } = await runI18nScriptInSandbox();
     assert.equal(documentElement.lang, DEFAULT_LOCALE, "Start-Locale ist immer en");
@@ -203,7 +203,7 @@ test("UI-04 (Mechanismus, gruen) - das I18N-Script startet englisch und schaltet
   }
 });
 
-test("UI-04b (Mechanismus, gruen) - eine Sprache ohne mitgelieferte Beschriftungen setzt lang auf ihren Code und zeigt die Schluessel, ein Nicht-String aendert eine gesetzte Locale nicht zurueck (T2-02)", async () => {
+test("Ohne Beschriftungen zeigt das Widget die englischen Schlüssel, ein ungültiger Sprachwert ändert die Sprache nicht", async () => {
   const { documentElement, listeners, sandbox } = await runI18nScriptInSandbox();
 
   sendLocaleMessage(listeners, "xx");
@@ -217,7 +217,7 @@ test("UI-04b (Mechanismus, gruen) - eine Sprache ohne mitgelieferte Beschriftung
   assert.equal(sandbox.window.HermesI18n.locale, "de", "Objekt-Wert darf eine bereits gesetzte Locale nicht zuruecksetzen");
 });
 
-test("UI-07 (OCP) - eine neue Widget-Sprache braucht keinen Eintrag im Widget, die Beschriftungen kommen mit dem Werkzeugergebnis", async () => {
+test("Eine neue Sprache beschriftet das Widget allein aus dem Werkzeugergebnis", async () => {
   const { listeners, sandbox } = await runI18nScriptInSandbox();
   const platzhalter = "PLATZHALTER-ES";
   sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: "es-ES", [BESCHRIFTUNGEN_META_KEY]: { Duration: platzhalter } });
@@ -225,14 +225,14 @@ test("UI-07 (OCP) - eine neue Widget-Sprache braucht keinen Eintrag im Widget, d
   assert.equal(sandbox.window.HermesI18n.uebersetze("Call ended"), "Call ended", "ohne Wert der Schluessel");
 });
 
-test("UI-13 (Sicherungs-Invariante, gruen) - kein Markup-Schreibpfad im ausgelieferten Widget", () => {
+test("Das ausgelieferte Widget schreibt nirgends rohes HTML", () => {
   const forbiddenWrite = /\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/;
   for (const id of ALL_WIDGET_IDS) {
     assert.doesNotMatch(servedHtml(id), forbiddenWrite, `${id}: Markup-Schreibpfad im ausgelieferten HTML gefunden`);
   }
 });
 
-test("UI-15 (Mechanismus, gruen) - der Widget-Fallback ist EN-verankert, unabhaengig vom Weltdefault", async () => {
+test("Für eine unbekannte Sprache zeigt das Widget englische Beschriftungen", async () => {
   const { listeners, sandbox } = await runI18nScriptInSandbox();
   sendLocaleMessage(listeners, "xx");
   assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
