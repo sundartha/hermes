@@ -158,6 +158,20 @@ test("Antwortet das Modell für einen Anruf nicht innerhalb von 20 Sekunden, kom
   assert.equal(modell.ergebnisAnfragenAuf("da").length, 2, "Anfragen an das Modell, eine je Anruf");
 });
 
+test("Fragt der Assistent nach der Anrufliste, während get_call_result denselben Anruf noch übersetzt, bekommen beide die Übersetzung, und sie wird nur einmal bezahlt", GRENZE, async (t) => {
+  await srv.uhr.anhalten();
+  halteAntwortenFest(t, modell, (texte) => texte.includes(VIER_TEXTE[0]));
+  const einzeln = abruf(srv, ENGLISCH, "fi");
+  assert.equal(await bisAngefragt(t, { hermes: srv, uebersetzer: modell, liste: einzeln, anzahl: 1 }), 1, "festgehaltene Anfragen");
+  const liste = listeAuf("fi");
+  await srv.warteBis(t, async () => (await abgelegt(srv, "fi")) === 1, [modell.ereignisse]);
+
+  modell.freigeben();
+  assert.deepEqual(ergebnisFelder("get_call_result", (await einzeln).structuredContent), vomModell("fi", ERGEBNIS_ENGLISCH), "get_call_result");
+  assert.deepEqual(ergebnisIn(await liste, ENGLISCH), vomModell("fi", ERGEBNIS_ENGLISCH), "list_calls");
+  assert.deepEqual(modell.ergebnisAnfragenAuf("fi").map(({ texte }) => texte), [VIER_TEXTE, VIER_TEXTE_DEUTSCH], "Anfragen an das Modell, eine je Anruf");
+});
+
 test("Fragen zwei Assistenten zugleich in zwei Sprachen nach 30 Anrufen, laufen nie mehr als 10 Übersetzungen gleichzeitig, und beide bekommen alle 30 übersetzt", GRENZE, async (t) => {
   await srvMitVielen.uhr.anhalten();
   halteAntwortenFest(t, modellFuerViele);
