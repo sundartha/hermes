@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading } from "./fluegelweg-im-browser.js";
+import { assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
@@ -146,7 +146,16 @@ function wayTests(inTab) {
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingFollowsDownAndUp(tab);
+        await assertWingFollowsDownAndUp(tab, { fixedAt: size === PHONE ? "loslegen" : null });
+      }));
+  }
+
+  for (const size of [LAPTOP, HALF_WINDOW]) {
+    test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ablauf bis zum Schluss, fliegt der Flügel sichtbar mit und liegt unterwegs auf keinem Text`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingTravelsInSight(tab);
       }));
   }
 

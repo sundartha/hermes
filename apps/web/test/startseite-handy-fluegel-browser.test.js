@@ -228,7 +228,7 @@ function flyingAlongTests(onPhone) {
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
       await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
       assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");
-      await assertWingSitsAt(tab, ["preise"], "Nach dem Sprung");
+      await assertWingSitsAt(tab, ["preise"], { when: "Nach dem Sprung" });
       await scrollToSection(tab, "schutz");
       await untilWingStandsBesideHermes(tab, "Von den Tarifen zurückgescrollt,");
     }));

@@ -14,7 +14,6 @@ const SEATS = Object.freeze({
   fragen: "neben der Überschrift der Fragen",
   schluss: "groß im Schluss",
 });
-const WING_AT = Object.freeze({ loslegen: FIXED, schutz: FLYING, preise: FLYING, fragen: FLYING, schluss: FLYING });
 const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
 
 function sectionOf(stop) {
@@ -135,33 +134,79 @@ function wingsInWindow(stop) {
   return describeWing({ stop, seat: seatNameOf(flying ?? fixed[0]?.getBoundingClientRect()), wings, covered });
 }
 
+function watchWay() {
+  const FRAMES_IN_A_ROW = 2;
+  const MESSAGES_UNTIL_WING_IS_MOVED = 2;
+  const way = { frames: 0, stop: false, lasting: [] };
+  const row = new Map();
+  const frameDone = new MessageChannel();
+  const look = () => {
+    const wing = flyingWingInWindow();
+    const seen = wing ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : ["Flügel nicht zu sehen"];
+    for (const known of [...row.keys()]) if (!seen.includes(known)) row.delete(known);
+    for (const what of seen) row.set(what, (row.get(what) ?? 0) + 1);
+    way.lasting.push(...seen.filter((what) => row.get(what) === FRAMES_IN_A_ROW));
+    way.frames += 1;
+    if (!way.stop) requestAnimationFrame(afterPageHasMovedWing);
+  };
+  let rounds = 0;
+  const afterPageHasMovedWing = () => {
+    rounds = 0;
+    frameDone.port2.postMessage(null);
+  };
+  frameDone.port1.onmessage = () => {
+    rounds += 1;
+    if (rounds < MESSAGES_UNTIL_WING_IS_MOVED) frameDone.port2.postMessage(null);
+    else look();
+  };
+  window.way = way;
+  afterPageHasMovedWing();
+}
+
+function isAtStop(stop) {
+  const { top, bottom } = sectionOf(stop).getBoundingClientRect();
+  return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
+}
+
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, besideQuestionsHeading, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
 
-export async function assertWingSitsAt(tab, stops, when) {
+export async function assertWingSitsAt(tab, stops, { when, fixedAt = null }) {
   const seen = [];
   for (const stop of stops) seen.push(await ask(tab, `wingAt(${JSON.stringify(stop)})`));
-  assert.deepEqual(seen, stops.map((stop) => describeWing({ stop, seat: SEATS[stop], wings: [WING_AT[stop]] })), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
+  assert.deepEqual(seen, stops.map((stop) => describeWing({ stop, seat: SEATS[stop], wings: [stop === fixedAt ? FIXED : FLYING] })), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
 }
 
-export async function assertWingFollowsDownAndUp(tab) {
+export async function assertWingFollowsDownAndUp(tab, { fixedAt = null } = {}) {
   const down = Object.keys(SEATS);
-  await assertWingSitsAt(tab, down, "Hinunter, auf Englisch");
+  await assertWingSitsAt(tab, down, { when: "Hinunter, auf Englisch", fixedAt });
   await chooseLanguage(tab, "de");
-  await assertWingSitsAt(tab, down.toReversed(), "Hinauf, auf Deutsch");
+  await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", fixedAt });
+}
+
+export async function assertWingTravelsInSight(tab) {
+  const [start, ...stops] = Object.keys(SEATS);
+  await assertWingSitsAt(tab, [start], { when: "Vor dem Losfliegen" });
+  await ask(tab, "watchWay()");
+  for (const stop of stops) {
+    await tab.press("Space");
+    await tab.until(`Die Leertaste führt zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
+    await ask(tab, "wingComesToRest()");
+  }
+  assert.deepEqual(await tab.evaluate("window.way.stop = true, window.way.lasting"), [], "Unterwegs von Abschnitt zu Abschnitt");
 }
 
 export async function assertWingFollowsNewHeading(tab) {
-  await assertWingSitsAt(tab, ["fragen"], "Vor dem Umschalten");
+  await assertWingSitsAt(tab, ["fragen"], { when: "Vor dem Umschalten" });
   for (const lang of ["de", "en"]) {
     await chooseLanguage(tab, lang);
-    await assertWingSitsAt(tab, ["fragen"], `Nach „${lang.toUpperCase()}“`);
+    await assertWingSitsAt(tab, ["fragen"], { when: `Nach „${lang.toUpperCase()}“` });
   }
 }
 
