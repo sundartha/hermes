@@ -1,8 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -22,10 +20,9 @@ async function nachBootstrap(tenantId, { laeufe = 1 } = {}) {
 }
 
 test("bootstrapTenant: legt den Bootstrap-Tenant (active) an + aktive Nummer", async () => {
-  const { store, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
+  const { mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(mandanten.map(({ status }) => status), ["active"]);
   assert.deepEqual(nummern, [{ tenant_id: BOOTSTRAP_TENANT_ID, status: "active", provider: PROVIDER.TELNYX }]);
-  assert.ok(hasActiveNumber(await store.nummernbildVon(BOOTSTRAP_TENANT_ID)), "aktive Nummer vorhanden");
 });
 
 test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/Nummer", async () => {
@@ -51,20 +48,6 @@ test("bootstrapTenant(fremd): Nicht-Owner-tenantId bleibt UNGESEEDET (KYC-Gate s
   assert.deepEqual(mandanten, [{ status: "active", kyc_level: null }]);
   assert.equal(nummern[0].tenant_id, "user_fremd", "aktive Nummer eingetragen");
   assert.equal(await store.kycReached("user_fremd", KYC_LEVEL.CARD), false, "kyc_level NICHT geseedet -> fail-closed");
-});
-
-test("hasActiveNumber: leerer Store -> false", () => {
-  assert.equal(hasActiveNumber({ numbers: [] }), false);
-});
-
-test("hasActiveNumber: aktive Nummer eines NICHT-Bootstrap-Tenants -> true (agnostisch)", () => {
-  const s = { numbers: [{ e164: E164, tenantId: "t_x", status: NUMBER_STATUS.ACTIVE }] };
-  assert.equal(hasActiveNumber(s), true);
-});
-
-test("hasActiveNumber: nur 'provisioning' Nummern -> false (kein aktiver Eintrag)", () => {
-  const s = { numbers: [{ e164: null, tenantId: "t_x", status: NUMBER_STATUS.PROVISIONING }] };
-  assert.equal(hasActiveNumber(s), false);
 });
 
 test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boot gruen", async () => {

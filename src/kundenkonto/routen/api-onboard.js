@@ -27,7 +27,7 @@ import {
   kauflandFuer,
 } from "../../begriffe/eingang.ts";
 import { provisionReason } from "../../billing/eingang.ts";
-import { kaufNummer, normalizePrivateNumber } from "../../store/eingang.js";
+import { kaufNummer } from "../../store/eingang.js";
 
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,
@@ -65,7 +65,6 @@ const ONBOARD_KOERPER = z
     country: z.unknown(),
     firstName: z.unknown(),
     lastName: z.unknown(),
-    privateNumber: z.unknown(),
   })
   .catch({});
 const RETRY_KOERPER = z.object({ tenantId: z.unknown() }).catch({});
@@ -154,7 +153,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const identitaet = onboardIdentitaet(koerper, res);
     if (!identitaet) return;
     const { sub, tenantId } = identitaet;
-    const { firstName, lastName, privateNumber } = koerper;
+    const { firstName, lastName } = koerper;
 
     let onboardGuardHit;
     try {
@@ -174,14 +173,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
 
     const { country, geo, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
 
-    let eigeneNummer;
-    try {
-      eigeneNummer = normalizePrivateNumber(privateNumber, country);
-    } catch {
-      return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_private_number");
-    }
-
-    const ergaenzung = { firstName, lastName, privateNumber: eigeneNummer, ...geo };
+    const ergaenzung = { firstName, lastName, ...geo };
     const anmeldung = { idpSubject: sub, numberCountry, ergaenzung };
     const gebucht = await meldeKundenAn({ store, config }, tenantId, anmeldung).catch(persistFehler);
     if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");

@@ -60,8 +60,8 @@ test("Nachlauf-Politik: Abruf wirkt nur bei aktivem Anruf ohne Rueckfall", () =>
 });
 
 const VORWAHLEN = {
-  "America/New_York": "212 518 201 973 215 814 203 860 617 413 401 603 802 207 302 202 301 667 703 276 304 681 704 252 803 864 404 478 216 740 313 989 305 904 416 683 514 468",
-  "America/Chicago": "312 618 414 920 612 507 515 712 314 417 501 870 504 985 601 662 205 334 214 405 580 402 531 913 316 204 584",
+  "America/New_York": "212 518 201 973 215 814 203 860 617 413 401 603 802 207 302 202 301 667 703 276 304 681 704 252 803 864 404 478 216 740 313 989 305 904 416 647 437 942 905 289 365 742 613 343 753 519 226 548 382 705 249 683 514 438 263 450 579 354 819 873 468",
+  "America/Chicago": "312 618 414 920 612 507 515 712 314 417 501 870 504 985 601 662 205 334 214 405 580 402 531 913 316 204 431 584",
   "America/Denver": "303 719 801 435 505 575 307 406 780",
   "America/Phoenix": "602 520",
   "America/Los_Angeles": "213 530 206 509 503 971 702 725 604",
@@ -73,6 +73,14 @@ test("Zonenvermutung: Vorwahlen der Staaten und Provinzen landen in ihrer Zone",
     for (const vorwahl of liste.split(" ")) {
       assert.equal(timezoneHypothesisForNumber(`+1${vorwahl}5550143`), zone, vorwahl);
     }
+});
+
+const KANADISCHE_VORWAHLEN_OHNE_VERMUTUNG =
+  "807 418 581 367 250 778 236 672 257 403 587 825 368 867 306 474 639 902 782 506 428 709 879";
+
+test("Zonenvermutung: für diese kanadischen Vorwahlen vermutet Hermes keine Zone", () => {
+  for (const vorwahl of KANADISCHE_VORWAHLEN_OHNE_VERMUTUNG.split(" "))
+    assert.equal(timezoneHypothesisForNumber(`+1${vorwahl}5550147`), "", vorwahl);
 });
 
 test("Zonenvermutung: ohne Plus-Eins-Nummer oder bekannte Vorwahl bleibt sie leer", () => {

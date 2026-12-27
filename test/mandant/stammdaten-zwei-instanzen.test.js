@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
@@ -52,7 +53,7 @@ test("Kriterium 1: Name von A und eigene Nummer von B stehen beide in der Zeile 
   const { a, b, tenant } = await zweiInstanzen();
 
   await nameSetzen(a, tenant);
-  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(b, tenant, EIGENE_NUMMER);
 
   const stand = await zeile(tenant);
   assert.equal(stand.owner_name, "Ada Lovelace");
@@ -70,7 +71,7 @@ test("Kriterium 2: Name, Land, Zeitzone und Nummer, die A geschrieben hat, stehe
 
   await nameSetzen(a, tenant);
   await a.setTenantGeo(tenant, { country: "DE", timezone: "Europe/Vienna" });
-  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(a, tenant, EIGENE_NUMMER);
 
   assert.deepEqual(await zeile(tenant), {
     owner_name: "Ada Lovelace",
@@ -90,10 +91,10 @@ test("Kriterium 2: Name, Land, Zeitzone und Nummer, die A geschrieben hat, stehe
 
 test("Kriterium 2: das Löschen der eigenen Nummer durch A steht in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(a, tenant, EIGENE_NUMMER);
   assert.equal((await b.kunde(tenant)).privateNumber, EIGENE_NUMMER);
 
-  await a.setPrivateNumber(tenant, null);
+  await a.privateNummerLoeschen(tenant);
 
   assert.equal((await zeile(tenant)).private_number, null);
   assert.equal((await b.kunde(tenant)).privateNumber, null);
@@ -112,9 +113,9 @@ test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten
 
 test("Kriterium 2: eine zweite Nummer von A ersetzt die Nummer von B in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(b, tenant, EIGENE_NUMMER);
 
-  await a.setPrivateNumber(tenant, ZWEITE_NUMMER);
+  await eigeneNummerVerbinden(a, tenant, ZWEITE_NUMMER);
 
   assert.equal((await zeile(tenant)).private_number, ZWEITE_NUMMER);
   assert.equal((await b.kunde(tenant)).privateNumber, ZWEITE_NUMMER);
@@ -123,7 +124,7 @@ test("Kriterium 2: eine zweite Nummer von A ersetzt die Nummer von B in der Zeil
 const SCHREIBWEGE = [
   ["Name", /^\s*UPDATE\s+tenant\b[\s\S]*\bowner_name\b/i, (speicher, tenant) => nameSetzen(speicher, tenant)],
   ["Geodaten", /^\s*UPDATE\s+tenant\b[\s\S]*\bcountry\b/i, (speicher, tenant) => speicher.setTenantGeo(tenant, { country: "AT" })],
-  ["eigene Nummer", /^\s*UPDATE\s+tenant\b[\s\S]*\bprivate_number\b/i, (speicher, tenant) => speicher.setPrivateNumber(tenant, EIGENE_NUMMER)],
+  ["eigene Nummer", /^\s*UPDATE\s+tenant\b[\s\S]*\bprivate_number\b/i, (speicher, tenant) => eigeneNummerVerbinden(speicher, tenant, EIGENE_NUMMER)],
 ];
 
 for (const [name, muster, setzen] of SCHREIBWEGE) {
@@ -168,7 +169,7 @@ test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung m
 
 test("Kriterium 2: das Löschen der Mandantendaten entfernt die eigene Nummer auch aus der Zeile", async () => {
   const { a, tenant } = await zweiInstanzen();
-  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(a, tenant, EIGENE_NUMMER);
 
   const entfernt = await a.eraseTenantData(tenant);
 
@@ -192,7 +193,7 @@ test("Kriterium 2: ein Patch mit nur der Zeitzone lässt das Land stehen, das ei
 
 test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nummer entfernt die Nummer einer anderen Instanz und zählt sie", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await eigeneNummerVerbinden(b, tenant, EIGENE_NUMMER);
 
   const entfernt = await a.eraseTenantData(tenant);
 

@@ -68,8 +68,8 @@ function baueRepo(arbeit, basisDateien, geaenderteDateien) {
   return { ordner, basis };
 }
 
-function pruefen({ ordner, basis }, ...args) {
-  const lauf = spawnSync(process.execPath, [PRUEFEN, "mutation", ...args, "--basis", basis], { cwd: ordner, env: umgebungOhneGit({}), encoding: "utf8" });
+function pruefen({ ordner, basis }, ...aufruf) {
+  const lauf = spawnSync(process.execPath, [PRUEFEN, ...aufruf, "--basis", basis], { cwd: ordner, env: umgebungOhneGit({}), encoding: "utf8" });
   return { status: lauf.status, text: lauf.stdout + lauf.stderr };
 }
 
@@ -77,16 +77,17 @@ const quelle = (kopf, faelle) => [...kopf, ...faelle.map(({ zeile }) => zeile), 
 const zeilennummer = (kopf, index) => kopf.length + index + 1;
 
 let arbeit;
+let repo;
 let zaehlung;
 
 before(() => {
   arbeit = mkdtempSync(join(tmpdir(), "mutation-texte-"));
-  const repo = baueRepo(
+  repo = baueRepo(
     arbeit,
     { "src/a.js": quelle(KOPF_A, []), "src/i18n/b.js": quelle(KOPF_I18N, []), "src/fehler.js": FEHLER_DATEI },
     { "src/a.js": quelle(KOPF_A, FAELLE_A), "src/i18n/b.js": quelle(KOPF_I18N, FAELLE_I18N) },
   );
-  zaehlung = pruefen(repo, "--zaehlen");
+  zaehlung = pruefen(repo, "mutation", "--zaehlen");
 });
 
 after(() => {
@@ -110,12 +111,24 @@ for (const [datei, kopf, faelle] of [["src/a.js", KOPF_A, FAELLE_A], ["src/i18n/
   }
 }
 
+const genannteMutanten = (text) => (text.match(/^src\/[^\s:]+:\d+ \S+$/gm) ?? []).sort();
+const zaehlzeile = (text) => text.match(/^\d+ Mutanten, \d+ Teile$/m)?.[0];
+
+test("mutanten nennt vor dem Push dieselben Fehler und dieselbe Zählzeile wie mutation --zaehlen in der CI, ausgenommene Texte fehlen in beiden", () => {
+  const vorschau = pruefen(repo, "mutanten");
+  assert.equal(zaehlung.status, 0, zaehlung.text);
+  assert.equal(vorschau.status, 0, vorschau.text);
+  assert.notEqual(zaehlzeile(zaehlung.text), undefined, zaehlung.text);
+  assert.deepEqual(genannteMutanten(vorschau.text), genannteMutanten(zaehlung.text));
+  assert.equal(zaehlzeile(vorschau.text), zaehlzeile(zaehlung.text));
+});
+
 test("Ein Lauf mutation auf einer Änderung nur am Text in throw new Error meldet den leeren Lauf und ist grün", () => {
   const eigeneArbeit = mkdtempSync(join(tmpdir(), "mutation-texte-leer-"));
   try {
     const kopf = ["export function f() {"];
-    const repo = baueRepo(eigeneArbeit, { "src/a.js": [...kopf, '  throw new Error("alt");', "}", ""].join("\n") }, { "src/a.js": [...kopf, '  throw new Error("y");', "}", ""].join("\n") });
-    const lauf = pruefen(repo);
+    const eigenesRepo = baueRepo(eigeneArbeit, { "src/a.js": [...kopf, '  throw new Error("alt");', "}", ""].join("\n") }, { "src/a.js": [...kopf, '  throw new Error("y");', "}", ""].join("\n") });
+    const lauf = pruefen(eigenesRepo, "mutation");
     assert.match(lauf.text, /Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src\/, nichts geprüft\./, `Nur ein ausgenommener Text geändert: der Lauf ist leer. Ausgabe: ${lauf.text}`);
     assert.doesNotMatch(lauf.text, /ohne Ergebnis/);
     assert.equal(lauf.status, 0, lauf.text);

@@ -84,7 +84,7 @@ function makeMockStore({ listSize = 1 } = {}) {
 
 function makeConfig(overrides = {}) {
   return withConfigNamespaces({
-    claudeModel: "claude-haiku-4-5",
+    llmModel: "claude-haiku-4-5",
     voiceEngine: "budget",
     platformSpendCapCents: 800,
     ...overrides,

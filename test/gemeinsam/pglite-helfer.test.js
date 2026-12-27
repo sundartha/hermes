@@ -10,7 +10,7 @@ import { skriptLauf } from "./skript-lauf.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KIND = fileURLToPath(new URL("../pglite-helfer-kind.js", import.meta.url));
-const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
+const FRISCH_VARIABLE = "TESTVORLAGEN_FRISCH";
 
 const TABELLE_ZAEHLEN =
   "SELECT count(*)::int AS anzahl FROM pg_tables WHERE tablename = 'isolationsprobe'";
@@ -45,11 +45,11 @@ test("Isolation D: neue direkte Datenbank sieht die Tabelle nicht", async () => 
   assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 0);
 });
 
-async function mitStrykerVariable(wert, lauf) {
-  const alt = process.env[STRYKER_VARIABLE];
+async function mitFrischVariable(wert, lauf) {
+  const alt = process.env[FRISCH_VARIABLE];
   const setzen = (neu) => {
-    if (neu === undefined) delete process.env[STRYKER_VARIABLE];
-    else process.env[STRYKER_VARIABLE] = neu;
+    if (neu === undefined) delete process.env[FRISCH_VARIABLE];
+    else process.env[FRISCH_VARIABLE] = neu;
   };
   setzen(wert);
   try {
@@ -69,10 +69,10 @@ function vorlagenLoeschen(name) {
 }
 
 const leerEinrichten = async () => {};
-test("Vorlagen: unter aktivem Mutanten entsteht keine Datei", async () => {
-  const name = `probe-mutant-${process.pid}`;
+test("Vorlagen: mit TESTVORLAGEN_FRISCH entsteht keine Datei im gemeinsamen Vorrat", async () => {
+  const name = `probe-frisch-${process.pid}`;
   try {
-    await mitStrykerVariable("1", () => vorlage(name, leerEinrichten, ["eins"]));
+    await mitFrischVariable("1", () => vorlage(name, leerEinrichten, ["eins"]));
     assert.deepEqual(vorlagenDateien(name), []);
   } finally {
     vorlagenLoeschen(name);
@@ -89,13 +89,26 @@ async function tabellen(abbild) {
   return rows.map(({ tablename }) => tablename);
 }
 
-test("Vorlagen: unter aktivem Mutanten baut die Vorlage neu, statt sie aus dem Cache zu laden", async () => {
+test("Vorlagen: mit TESTVORLAGEN_FRISCH baut die Vorlage neu, statt sie aus dem gemeinsamen Vorrat zu laden", async () => {
   const name = `probe-kette-${process.pid}`;
   try {
-    await mitStrykerVariable(undefined, () => vorlage(name, tabelleAnlegen("aus_dem_cache"), ["eins"]));
-    await mitStrykerVariable("1", async () => {
-      const abbild = await vorlage(name, tabelleAnlegen("unter_mutant"), ["eins"]);
-      assert.deepEqual(await tabellen(abbild), ["unter_mutant"]);
+    await mitFrischVariable(undefined, () => vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]));
+    await mitFrischVariable("1", async () => {
+      const abbild = await vorlage(name, tabelleAnlegen("frisch_gebaut"), ["eins"]);
+      assert.deepEqual(await tabellen(abbild), ["frisch_gebaut"]);
+    });
+  } finally {
+    vorlagenLoeschen(name);
+  }
+});
+
+test("Vorlagen: ohne TESTVORLAGEN_FRISCH kommt die Vorlage beim zweiten Mal aus dem gemeinsamen Vorrat", async () => {
+  const name = `probe-vorrat-${process.pid}`;
+  try {
+    await mitFrischVariable(undefined, async () => {
+      await vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]);
+      const abbild = await vorlage(name, tabelleAnlegen("neu_gebaut"), ["eins"]);
+      assert.deepEqual(await tabellen(abbild), ["aus_dem_vorrat"]);
     });
   } finally {
     vorlagenLoeschen(name);

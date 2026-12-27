@@ -12,9 +12,7 @@ const TRY_AGAIN = /^Noch einmal versuchen$/;
 const PAYMENT_DUE = "Zahlung offen";
 const SHORTLY_AFTER_MS = 500;
 
-const site = accountPage("neuer-kundenbereich-nach-kauf-adresse-");
-const visit = (given, check) => site.visit({ testuhr: true, ...given }, check);
-const comesBackFromPayment = (given, check) => site.comesBackFromPayment({ testuhr: true, ...given }, check);
+const { visit, comesBackFromPayment } = accountPage("neuer-kundenbereich-nach-kauf-adresse-");
 
 const VIEWS_AFTER_PAYMENT = [
   { what: "Bezahlt, noch nicht angemeldet", given: SIGNED_OUT, says: PAYMENT_ARRIVED },

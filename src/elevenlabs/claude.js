@@ -76,7 +76,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   const loc = kundentext(call.language, (paket) => paket);
   const summaryInputText = eingabeText(call, { loc, timezone: ctx.timezone });
 
-  const model = config.llm.claudeModel;
+  const model = config.llm.llmModel;
   const turn = await summaryLlm.complete({
     model,
     maxTokens: SUMMARY_MAX_TOKENS,

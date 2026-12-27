@@ -127,25 +127,6 @@ const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
-async function setzePrivateNummer({ bereiche, audit }, req, res) {
-  const tenant = req.tenant.tenantId;
-  const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
-  let stored;
-  try {
-    stored = (await bereiche.konto.setPrivateNumber(tenant, privateNumber)) != null;
-  } catch (err) {
-    if (err?.pruefung !== true) {
-      console.error("[self-service] eigene Nummer nicht gespeichert:", err?.message);
-      audit("self_service_private_number", req, "outcome=not_saved");
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
-    }
-    audit("self_service_private_number", req, "outcome=rejected");
-    return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_private_number" });
-  }
-  audit("self_service_private_number", req, `outcome=${stored ? "set" : "cleared"}`);
-  res.json({ ok: true, hasPrivateNumber: stored });
-}
-
 async function verbindeHandy({ bereiche, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   try {
@@ -176,6 +157,18 @@ async function bestaetigeHandy({ bereiche, audit }, req, res) {
   audit("self_service_private_number", req, `outcome=${bestaetigt ? "confirmed" : "confirm_rejected"}`);
   if (!bestaetigt) return res.status(HTTP_CONFLICT).json({ error: "private_number_not_confirmed" });
   res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
+}
+
+async function entferneHandy({ bereiche, audit }, req, res) {
+  try {
+    await bereiche.konto.privateNummerLoeschen(req.tenant.tenantId);
+  } catch (fehler) {
+    console.error("[self-service] eigene Nummer nicht entfernt:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, "outcome=cleared");
+  res.json({ ok: true });
 }
 
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
@@ -586,16 +579,16 @@ export function makeSelfServiceRoutes({
     speichereEinstellungen({ bereiche, audit }, req, res),
   );
 
-  router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
-    setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
-  });
-
   router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
     verbindeHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
     bestaetigeHandy({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/remove", webAuthMw, (req, res, next) => {
+    entferneHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {

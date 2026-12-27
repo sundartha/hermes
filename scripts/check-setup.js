@@ -104,7 +104,7 @@ async function pruefeModell(model) {
   }
 }
 if (konfigurationsFehler.length === 0) {
-  await Promise.all([...new Set([config.llm.claudeModel, config.llm.briefingModel])].map(pruefeModell));
+  await Promise.all([...new Set([config.llm.llmModel, config.llm.briefingModel])].map(pruefeModell));
 } else {
   wrn("Keine Probeanfrage", "Erst die Konfigurationsfehler oben beheben");
 }

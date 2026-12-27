@@ -65,7 +65,7 @@ interface Bereiche {
 
 interface Konfiguration {
   billing: { minutenJeTarif: MinutenJeTarif };
-  llm: { claudeModel: string };
+  llm: { llmModel: string };
   voice: { voiceEngine: string };
   server: { publicUrl?: string };
 }
@@ -173,7 +173,7 @@ async function zeigeZustand({
       numberStatus,
       numberStatusText: nummerStatusText(language, numberStatus),
       owner: ctx.ownerName,
-      model: config.llm.claudeModel,
+      model: config.llm.llmModel,
       voiceEngine: config.voice.voiceEngine,
     },
   });

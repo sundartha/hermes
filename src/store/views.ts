@@ -75,14 +75,6 @@ export function findActiveNumber(
   );
 }
 
-export function hasActiveNumber(state: Zustand): boolean {
-  return state.numbers.some((number) => number.status === NUMBER_STATUS.ACTIVE);
-}
-
-export function countActiveNumbers(state: Zustand): number {
-  return state.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE).length;
-}
-
 export function activeNumberFor(state: Zustand, tenantId: string): string | null {
   const hit = findActiveNumber(state, tenantId);
   return hit ? hit.e164 : "";

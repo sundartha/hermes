@@ -16,7 +16,7 @@ const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 const PHONE_ACTIONS = Object.freeze({
   [`${PRIVATE_NUMBER_PATH}/connect`]: "connect",
   [`${PRIVATE_NUMBER_PATH}/confirm`]: "confirm",
-  [PRIVATE_NUMBER_PATH]: "remove",
+  [`${PRIVATE_NUMBER_PATH}/remove`]: "remove",
 });
 
 export const NUMBER = "+14155550123";
@@ -60,21 +60,24 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 export const ONE_MINUTE_MS = 60_000;
-export const TAB_AND_CLOCK = `(() => {
-  let ahead = 0;
+export const HIDEABLE_TAB = `(() => {
   let hidden = false;
-  for (const clock of [Date, performance]) {
-    const now = clock.now.bind(clock);
-    clock.now = () => now() + ahead;
-  }
   Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
   Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  window.__spaeter = (ms) => { ahead += ms; };
   window.__verbergen = (value) => {
     hidden = value;
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   };
 })();`;
+const CLOCK = `(() => {
+  let ahead = 0;
+  for (const clock of [Date, performance]) {
+    const now = clock.now.bind(clock);
+    clock.now = () => now() + ahead;
+  }
+  window.__spaeter = (ms) => { ahead += ms; };
+})();`;
+export const TAB_AND_CLOCK = `${HIDEABLE_TAB}\n${CLOCK}`;
 export const LEAVE_TAB = "__verbergen(true)";
 export const RETURN_TO_TAB = "__verbergen(false)";
 

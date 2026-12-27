@@ -13,7 +13,7 @@ const PGLITE_NAME = "@electric-sql/pglite";
 const PGLITE_PAKET = paketDateiFinden(PGLITE_NAME);
 const PAKETE_ORDNER = path.resolve(path.dirname(PGLITE_PAKET), ...PGLITE_NAME.split("/").map(() => ".."));
 export const VORLAGEN_ORDNER = path.join(PAKETE_ORDNER, ".cache", "hermes-pglite-vorlagen");
-const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
+const FRISCH_VARIABLE = "TESTVORLAGEN_FRISCH";
 const DATENBANK_VARIABLE = "HERMES_TESTDATENBANK";
 const AUF_POSTGRES = "postgres";
 const ABFRAGESTATISTIK = "pg_stat_statements";
@@ -67,9 +67,9 @@ async function abbildBauen(einrichten) {
 }
 
 export async function vorlage(name, einrichten, schluesselTeile) {
-  const unterMutant = process.env[STRYKER_VARIABLE] !== undefined;
-  if (postgres) return unterMutant ? postgres.vorlageFuerDiesenProzess(einrichten) : postgres.vorlage(name, einrichten, schluesselTeile);
-  if (unterMutant) return abbildBauen(einrichten);
+  const frisch = process.env[FRISCH_VARIABLE] !== undefined;
+  if (postgres) return frisch ? postgres.vorlageFuerDiesenProzess(einrichten) : postgres.vorlage(name, einrichten, schluesselTeile);
+  if (frisch) return abbildBauen(einrichten);
   return ausDemCache(name, einrichten, schluesselTeile);
 }
 

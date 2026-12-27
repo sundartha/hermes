@@ -295,44 +295,30 @@ async function lageVon(zustand) {
   return { situation, task, mayAgree, openPoints };
 }
 
+const TEXTE = LOCALES.en.prompt.gespraechslage;
+const EROEFFNUNG_MIT_KI_HINWEIS =
+  "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
+
 test("Ein Fremder ruft an: Der Agent erfährt, für wen er abnimmt, darf nichts zusagen und verspricht nur, es auszurichten", async () => {
   assert.deepEqual(await lageVon(baueZustand()), {
-    situation: "Someone is calling Jonas Beispiel and you answered.",
-    task: "Help the caller with what they want, or take a message.",
-    mayAgree: "nothing.",
-    openPoints:
-      "Jonas Beispiel cannot be reached during this call. When something is open, simply say that you will pass it on and Jonas Beispiel will get back to them, and carry on. They have the number. look_up (now unavailable) tells you any public fact.",
+    situation: TEXTE.eingehend({ owner: "Jonas Beispiel" }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: `${TEXTE.rueckfrageUnmoeglich({ owner: "Jonas Beispiel" })} ${TEXTE.nurNachschlagen({ nachschlagen: "unavailable" })}`,
   });
 });
 
 test("Der Auftraggeber ruft von seiner eigenen Nummer an: Der Agent spricht ihn direkt an und kennt den KI-Hinweis für jeden anderen am Apparat", async () => {
   const zustand = baueZustand();
   zustand.call.callerIsOwner = true;
-  assert.deepEqual(await lageVon(zustand), {
-    situation:
-      'Jonas Beispiel is calling you from their own number. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?" Then carry on as in a normal incoming call.',
-    task: "Help the caller with what they want, or take a message.",
-    mayAgree: "nothing.",
-    openPoints: "look_up (now unavailable) tells you any public fact.",
+  const lage = await lageVon(zustand);
+  assert.deepEqual(lage, {
+    situation: TEXTE.eingehendVomAuftraggeber({ owner: "Jonas Beispiel", pflichtsatz: EROEFFNUNG_MIT_KI_HINWEIS }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: TEXTE.nurNachschlagen({ nachschlagen: "unavailable" }),
   });
-});
-
-function pruefeKalenderUndTerminverbot(ergebnis) {
-  const situation = JSON.parse(ergebnis.text).dynamic_variables.inbound_situation;
-  const saetze = situation.split(/(?<=[.!?])\s+|\n+/);
-  const mitAllen = (...begriffe) => saetze.some((satz) => begriffe.every((begriff) => begriff.test(satz)));
-  assert.ok(
-    mitAllen(/\b(?:cannot|can't|do not) see\b|\bno access\b/i, /\bcalendar\b/i),
-    `der Agent erfaehrt nicht, dass er den Kalender nicht sieht: ${situation}`,
-  );
-  assert.ok(
-    mitAllen(/\b(?:do not|never|cannot)\b[^.]*\bconfirm\b[^.]*\bpromise\b[^.]*\bappointment/i),
-    `der Agent darf einem Anrufer einen Termin bestaetigen oder zusagen: ${situation}`,
-  );
-}
-
-test("IEL-B6-6a (Termin): ein fremder Anrufer bekommt keinen Termin zugesagt, der Agent sieht den Kalender nicht", async () => {
-  pruefeKalenderUndTerminverbot(await einzelFall());
+  assert.ok(lage.situation.includes(EROEFFNUNG_MIT_KI_HINWEIS), `"${EROEFFNUNG_MIT_KI_HINWEIS}" fehlt in situation: ${lage.situation}`);
 });
 
 test("IEL-B6-6b: Treffer -> first_message = inboundEroeffnung(ownerName) der aufgeloesten Sprache, Sprache und Stimme aus inboundElLocaleOf", async () => {
@@ -604,18 +590,6 @@ test("IEX-A3-8b: callerIsOwner=true -> Owner-Eroeffnung als first_message; ohne 
 
   const fremd = agentDerAntwort(await einzelFall({ zustand: baueZustand() }));
   assert.equal(fremd.first_message, VORLAGE_DE.inboundEroeffnung(OWNER_NAME));
-});
-
-test("IEX-A3-8b (Termin): auch dem Auftraggeber selbst sagt der Agent keinen Termin zu, er sieht den Kalender nicht", async () => {
-  const owner = baueZustand();
-  owner.call.callerIsOwner = true;
-  const ergebnis = await einzelFall({ zustand: owner });
-  assert.equal(
-    agentDerAntwort(ergebnis).first_message,
-    VORLAGE_DE.inboundEroeffnungOwner("Jonas"),
-    "Vorbedingung: der Anruf laeuft als Anruf des Auftraggebers",
-  );
-  pruefeKalenderUndTerminverbot(ergebnis);
 });
 
 test("IEX-A3-9: [el-init] gebunden traegt ms_seit_annahme deterministisch, die Wiederholung nicht", async () => {

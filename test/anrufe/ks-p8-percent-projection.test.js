@@ -53,7 +53,7 @@ function makeMockStore({ state, subscription = {} } = {}) {
 function makeConfig({ minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
   return withConfigNamespaces({
     multiTenant: false,
-    claudeModel: "claude-haiku-4-5",
+    llmModel: "claude-haiku-4-5",
     voiceEngine: "budget",
     minutenJeTarif,
   });

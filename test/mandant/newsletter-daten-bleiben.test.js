@@ -5,6 +5,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { aufbau } from "../nummern/zwei-server-hilfen.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -95,7 +96,8 @@ async function kundeAendertNummerUndEinstellungen(db, store) {
     assert.equal(antwort.status, HTTP_OK, await antwort.text());
   };
   try {
-    await senden("/api/self-service/private-number", { privateNumber: NUMMER_NEU });
+    await anruferImFenster(store, TENANT, NUMMER_NEU);
+    await senden("/api/self-service/private-number/confirm", { privateNumber: NUMMER_NEU });
     await senden("/api/self-service/settings", { agentName: "Iris" });
   } finally {
     await app.close();
@@ -123,7 +125,7 @@ test("Meldet sich ein neuer Kunde an, entsteht seine Zeile ohne Newsletter-Zusti
   const umgebung = await aufbau(t);
   const server = await umgebung.server();
 
-  const antwort = await server.anmelden({ tenantId: NEUER_KUNDE, firstName: "Ada", lastName: "Lovelace", privateNumber: NUMMER_ALT, country: "DE" });
+  const antwort = await server.anmelden({ tenantId: NEUER_KUNDE, firstName: "Ada", lastName: "Lovelace", country: "DE" });
 
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort));
   const zeilen = await umgebung.lesen(
@@ -135,7 +137,7 @@ test("Meldet sich ein neuer Kunde an, entsteht seine Zeile ohne Newsletter-Zusti
       status: "active",
       owner_name: "Ada Lovelace",
       country: "DE",
-      private_number: NUMMER_ALT,
+      private_number: null,
       newsletter_consent: null,
       newsletter_consent_at: null,
       newsletter_recipients: null,
