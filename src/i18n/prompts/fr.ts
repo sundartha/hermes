@@ -1,10 +1,4 @@
 export const PROMPT_FR = Object.freeze({
-  recorded: {
-    heading: "DÉJÀ CONSIGNÉ (dans cet appel, transmis automatiquement à ton donneur d'ordre) :",
-    summaryGuardrail:
-      "Ces entrées sont déjà consignées et parviennent à ton donneur d'ordre. Ne les reprends PAS dans actionItems, même reformulées, résumées ou complétées. Seule une demande VRAIMENT nouvelle qui ne figure pas ci-dessus a sa place dans actionItems ; s'il n'y en a aucune, laisse la liste vide.",
-  },
-
   summaryInput: {
     directionLabel: "Sens :",
     goalLabel: "Mission :",

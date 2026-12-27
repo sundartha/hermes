@@ -1,7 +1,6 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
 import * as store from "../store.js";
-import { speicherBereiche } from "../store.js";
 import {
   resolveTimezone,
   evidenceRetentionEnabled,
@@ -14,8 +13,6 @@ import { metrics } from "./metrics.ts";
 import { todayIn } from "./time-context.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
-const bereiche = speicherBereiche(store);
-
 const SUMMARY_MAX_TOKENS = 2000;
 
 const SUMMARY_MAX_RETRIES = 0;
@@ -26,11 +23,6 @@ const summaryLlm = createSecondaryLlmClient({
   maxRetries: SUMMARY_MAX_RETRIES,
   metrics,
 });
-
-function recordedItemsBlock({ items, heading, guardrail }) {
-  if (!items.length) return "";
-  return `${heading}\n${items.map((item) => `- ${item.text}`).join("\n")}\n${guardrail}`;
-}
 
 function sprachKlausel(language) {
   return ` Write the summary in the language with the BCP-47 code "${spracheVon(language)}".`;
@@ -44,23 +36,17 @@ function anrufDatumZeile(call, { timezone, label }) {
   return `\n${label} ${callDate} (${timeZone})`;
 }
 
-async function eingabeText(call, { loc, timezone }) {
+function eingabeText(call, { loc, timezone }) {
   const si = loc.prompt.summaryInput;
   const convo = call.transcript
     .map((turn) => `${turn.role === "agent" ? si.agentRole : si.callerRole}: ${turn.text}`)
     .join("\n");
 
-  const alreadyRecorded = recordedItemsBlock({
-    items: await bereiche.posteingang.callActionItems(call.id),
-    heading: loc.prompt.recorded.heading,
-    guardrail: loc.prompt.recorded.summaryGuardrail,
-  });
   return (
     `${si.directionLabel} ${call.direction}` +
     (call.goal ? `\n${si.goalLabel} ${call.goal}` : "") +
     anrufDatumZeile(call, { timezone, label: si.callDateLabel }) +
-    `\n\n${si.transcriptLabel}\n${convo}` +
-    (alreadyRecorded ? `\n\n${alreadyRecorded}` : "")
+    `\n\n${si.transcriptLabel}\n${convo}`
   );
 }
 
@@ -84,7 +70,9 @@ function modellAntwort(text) {
 
 const zielUrteil = (call, parsed) => (anbieterAbbruchAus(call.failureReason) ? false : (parsed.objective_achieved ?? "unclear"));
 
-const aufgabenAus = ({ actionItems }) => (Array.isArray(actionItems) ? actionItems.filter((text) => typeof text === "string" && text.trim()) : []);
+const EIGENE_SEITE = ["assistant", "customer"];
+
+const aufgabenAus = (ergebnis) => (ergebnis?.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(({ what }) => what);
 
 export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
   const ctx = kunde ?? (await store.tenantContext(call.tenantId));
@@ -94,7 +82,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   if (!call.transcript.length) return null;
 
   const loc = kundentext(call.language, (paket) => paket);
-  const summaryInputText = await eingabeText(call, { loc, timezone: ctx.timezone });
+  const summaryInputText = eingabeText(call, { loc, timezone: ctx.timezone });
 
   const model = config.llm.claudeModel;
   const evidenceAllowed = evidenceRetentionEnabled(config.privacy);
@@ -127,7 +115,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
       summary: parsed.summary,
       objectiveAchieved,
       result,
-      actionItems: aufgabenAus(parsed),
+      actionItems: aufgabenAus(result),
       imPosteingang,
     });
   } catch (fehler) {
