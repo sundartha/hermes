@@ -157,8 +157,9 @@ export function makeVorspannBruecke({
   }
 
   async function beiElAngenommen({ call, zustand, meldeErledigt }: EreignisAuftrag): Promise<void> {
-    if (!(await beanspruche({ call, zustand, marke: STAND.EL_BEIN }))) return;
-    messeSeit({ callId: call.id, messung: "el_angenommen", bezug: "ms_seit_abheben", stand: zustand.stand, seit: STAND.ABGEHOBEN, jetzt: now() });
+    if (await beanspruche({ call, zustand, marke: STAND.EL_BEIN })) {
+      messeSeit({ callId: call.id, messung: "el_angenommen", bezug: "ms_seit_abheben", stand: zustand.stand, seit: STAND.ABGEHOBEN, jetzt: now() });
+    }
     await bruecke({ call, zustand, meldeErledigt });
   }
 
@@ -172,15 +173,16 @@ export function makeVorspannBruecke({
       vermerkeNichtAbgespielt(call);
       return legeBeideBeineAuf({ call, zustand });
     }
-    if (!(await beanspruche({ call, zustand, marke: STAND.WIEDERGABE }))) return;
-    try {
-      await store.addTranscript(call.id, "agent", zustand.text);
-    } catch (fehler) {
-      meldeErledigt?.(true);
-      logFehler("transkript", call.id, fehler);
-      return legeBeideBeineAuf({ call, zustand });
+    if (await beanspruche({ call, zustand, marke: STAND.WIEDERGABE })) {
+      try {
+        await store.addTranscript(call.id, "agent", zustand.text);
+      } catch (fehler) {
+        meldeErledigt?.(true);
+        logFehler("transkript", call.id, fehler);
+        return legeBeideBeineAuf({ call, zustand });
+      }
+      meldeVorspannAbgespielt(call.id);
     }
-    meldeVorspannAbgespielt(call.id);
     await bruecke({ call, zustand, meldeErledigt });
   }
 
