@@ -19,7 +19,7 @@ const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
 const { USAGE_EVENT_KIND } = await import("../../src/begriffe/abrechnung.ts");
 const { makePgStore } = await import("../pg-helpers.js");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 
 const PERIODENBEGINN = "2026-11-01T00:00:00.000Z";
 const VOR_DER_PERIODE = "2026-10-15T12:00:00.000Z";

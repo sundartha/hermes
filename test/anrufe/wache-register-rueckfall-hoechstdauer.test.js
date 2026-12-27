@@ -164,7 +164,7 @@ console.error = (...teile) => {
   aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantenAnlegen();

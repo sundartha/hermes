@@ -33,7 +33,6 @@ const ERLAUBT_IN_DER_WURZEL = [
   "src/mcp-server.js",
   "src/process-guards.js",
   "src/server.js",
-  "src/store.js",
   "src/zeitsteuerung.js",
 ];
 
@@ -87,7 +86,7 @@ test("Grundlagen-Eingang: alle Kleinhelfer liegen in src/utils/, keiner lose in 
   assert.deepEqual(roh.bausteine.find(({ baustein }) => baustein === "basis").quellen, ["src/utils/"]);
 });
 
-test("Wurzel von src/: dort liegen nur Einstieg, Konfiguration und die Speicher-Fassade, jede andere Datei gehört in den Ordner ihres Bereichs", () => {
+test("Wurzel von src/: dort liegen nur Einstieg und Konfiguration, jede andere Datei gehört in den Ordner ihres Bereichs", () => {
   const quellen = roh.bausteine.flatMap((eintrag) => eintrag.quellen);
   const lose = quellen.filter((quelle) => LOSE_DATEI.test(quelle)).sort();
   assert.deepEqual(lose, ERLAUBT_IN_DER_WURZEL, `jede Datei in src/ steht in ${KARTE} bei ihrem Baustein, diese Liste zeigt also alle losen Dateien`);

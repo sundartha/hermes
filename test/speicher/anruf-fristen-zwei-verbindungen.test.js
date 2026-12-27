@@ -35,7 +35,7 @@ const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const ANLEGEN_ANHALTEN_SQL = "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE";
 const RUNDEN_FUER_VORSCHNELLE_SETZER = 50;
 
-const KIND_SKRIPT = `const speicher = await import("./src/store.js");
+const KIND_SKRIPT = `const speicher = await import("./src/store/eingang.js");
 await speicher.oeffneSpeicher();
 const treffer = await speicher.faelligeFristen({ art: "hoechstdauer", limitJeMandant: ${LIMIT}, leaseMs: Number(process.env.FRIST_LEASE_MS) });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer));
@@ -79,7 +79,7 @@ async function aufbau(t) {
   const [speicher, uhr] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
-    () => import("../../src/store.js"),
+    () => import("../../src/store/eingang.js"),
     () => import("../../src/utils/zeitquelle.ts"),
   );
   await speicher.oeffneSpeicher();

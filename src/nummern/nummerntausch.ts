@@ -4,7 +4,7 @@ import { kaufeUnterAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
-import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store.js";
+import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store/eingang.js";
 import type { Ergebnis } from "../utils/eingang.ts";
 
 type Nummer = Awaited<ReturnType<typeof provisionNumber>>["number"];

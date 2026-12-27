@@ -59,7 +59,7 @@ import {
   publicCall,
   speicherBereiche,
   upcomingCalendar,
-} from "../../store.js";
+} from "../../store/eingang.js";
 import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.js";
 
 function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {

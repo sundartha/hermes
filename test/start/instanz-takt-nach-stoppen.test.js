@@ -13,7 +13,7 @@ test("Lebenszeichen: ein Takt nach stoppen() schreibt die Zeile nach dem Abmelde
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const speicher = await import("../../src/store.js");
+  const speicher = await import("../../src/store/eingang.js");
   await speicher.oeffneSpeicher();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;

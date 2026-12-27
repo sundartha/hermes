@@ -8,7 +8,7 @@ import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service
 import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { defaultSettings } from "../../src/store.js";
+import { defaultSettings } from "../../src/store/eingang.js";
 import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 

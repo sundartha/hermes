@@ -48,11 +48,11 @@ test("Test importiert src/billing/activation.ts, Baustein-Eingang ohne Test-Zuga
   assert.deepEqual(verstoesse(TESTREGEL, TEST, "src/billing/activation.ts"), [`${TESTREGEL}: ${TEST} → src/billing/activation.ts`]);
 });
 
-test("Fachlogik src/telephony/anruf-fristen.ts aus der Bausteinkarte importiert src/store.js: ein Verstoß", () => {
+test("Fachlogik src/telephony/anruf-fristen.ts aus der Bausteinkarte importiert src/store/eingang.js: ein Verstoß", () => {
   const von = "src/telephony/anruf-fristen.ts";
-  assert.deepEqual(verstoesse(FACHLOGIKREGEL, von, "src/store.js"), [`${FACHLOGIKREGEL}: ${von} → src/store.js`], "anruf-fristen ist Fachlogik von anrufe laut tools/bausteine.json");
+  assert.deepEqual(verstoesse(FACHLOGIKREGEL, von, "src/store/eingang.js"), [`${FACHLOGIKREGEL}: ${von} → src/store/eingang.js`], "anruf-fristen ist Fachlogik von anrufe laut tools/bausteine.json");
 });
 
-test("src/telephony/call-finish.ts ist keine Fachlogik und darf src/store.js importieren", () => {
-  assert.deepEqual(verstoesse(FACHLOGIKREGEL, "src/telephony/call-finish.ts", "src/store.js"), [], "nur die Fachlogik des Bausteins anrufe fällt unter die Regel");
+test("src/telephony/call-finish.ts ist keine Fachlogik und darf src/store/eingang.js importieren", () => {
+  assert.deepEqual(verstoesse(FACHLOGIKREGEL, "src/telephony/call-finish.ts", "src/store/eingang.js"), [], "nur die Fachlogik des Bausteins anrufe fällt unter die Regel");
 });

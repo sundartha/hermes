@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
-import { defaultSettings } from "../../src/store.js";
+import { defaultSettings } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 test("Default true (Bestandsverhalten) in defaultSettings()", () => {

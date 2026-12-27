@@ -1,6 +1,6 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { newId } from "../../src/store.js";
+import { newId } from "../../src/store/eingang.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const FESTER_ZUFALL = 0.123456789;

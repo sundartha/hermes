@@ -26,7 +26,7 @@ const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { steuereTestUhr, jetztMs } = await import("../../src/utils/zeitquelle.ts");
 
 for (const id of [A, B, VIEL, WENIG]) {

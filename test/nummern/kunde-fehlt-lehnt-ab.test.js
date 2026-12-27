@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs, findNumber, speicherBereiche } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, findNumber, speicherBereiche } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling } from "../helpers.js";
 import { ABGLEICH_KONFIG } from "../helpers/abo-abgleich-mit-liste.js";

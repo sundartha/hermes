@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { beendeAnrufOhneLeitung } from "./laufender-anruf.js";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 
 const { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG } = speicher;
 const HTTP_OK = 200;

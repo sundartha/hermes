@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
-import { makePostgresLeitungsplaetze } from "../../src/store.js";
+import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 

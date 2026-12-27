@@ -110,7 +110,7 @@ globalThis.fetch = async (url) => {
       : { status: "in-progress", transcript: [], metadata: {} };
   return new Response(JSON.stringify(antwort), { status: 200 });
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Abfrage Boot", ...kontingentSaat() });

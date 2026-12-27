@@ -24,7 +24,7 @@ import {
   instanzZahlFindings,
 } from "./config.ts";
 import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
-import { arbeitGehoertLebenderFremder } from "./store.js";
+import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import {
@@ -44,7 +44,7 @@ import {
 import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
-} from "./store.js";
+} from "./store/eingang.js";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";

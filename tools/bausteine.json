@@ -71,20 +71,19 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich als `src/<bereich>/<thema>-sql.ts` mit dem Läufer aus `src/store.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich als `src/<bereich>/<thema>-sql.ts` mit dem Läufer aus `src/store/eingang.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
-        "src/store.js",
         "src/db/"
       ],
       "eingaenge": [
-        "src/store.js"
+        "src/store/eingang.js"
       ],
       "innereien": [
         {
           "pfad": "src/store/",
-          "nurAus": ["src/store/", "src/store.js"],
-          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store.js."
+          "nurAus": ["src/store/"],
+          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store/eingang.js."
         }
       ],
       "nutzt": [],
@@ -302,7 +301,7 @@
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
-    "^src/store\\.[jt]s$",
+    "^src/store/eingang\\.[jt]s$",
     "^src/config\\.[jt]s$",
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
@@ -357,7 +356,6 @@
     "src/routes/intern-anrufpause.js",
     "src/routes/intern-status.js",
     "src/server.js",
-    "src/store.js",
     "src/store/aktive-anrufe-sql.js",
     "src/store/anruf-nummern-sql.js",
     "src/store/anruf-suche-sql.js",
@@ -367,6 +365,7 @@
     "src/store/audit-store.js",
     "src/store/bereiche.js",
     "src/store/durable-audit.js",
+    "src/store/eingang.js",
     "src/store/einstellungen-sql.js",
     "src/store/fristen-sql.js",
     "src/store/instanz-besitz.js",

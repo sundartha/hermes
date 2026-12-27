@@ -13,7 +13,7 @@ const { withFetch } = await import("../helpers.js");
 const { mitAgentDatei } = await import("../helpers/mit-agent-datei.mjs");
 const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
-await import("../../src/store.js").then(oeffneSpeicherAn);
+await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
 

@@ -18,7 +18,7 @@ const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestSto
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),
   () => import("../../src/nummern/eingang.ts"),
-  () => import("../../src/store.js"),
+  () => import("../../src/store/eingang.js"),
   () => import("../../src/telephony/registry.ts"),
 );
 const { nummernFreigabe, runNummernAbgleich } = nummernEingang;

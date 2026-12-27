@@ -6,7 +6,7 @@ import { seedState, withFetch } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
-import { makeLeitungsplaetze } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteAttrappe } from "./attrappen-server.js";
 

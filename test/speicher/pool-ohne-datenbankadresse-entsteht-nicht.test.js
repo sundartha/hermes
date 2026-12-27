@@ -23,7 +23,7 @@ pg.Pool = class ZaehlenderPool extends EventEmitter {
   async connect() { throw new Error("die Attrappe verbindet nicht"); }
   async end() {}
 };
-const speicher = await import("./src/store.js");
+const speicher = await import("./src/store/eingang.js");
 await speicher.oeffneSpeicher();`;
 
 const { withConfig } = makeConfigOverrides(config);

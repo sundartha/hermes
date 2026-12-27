@@ -8,7 +8,7 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const SPEICHER = [
-  "src/store.js",
+  "src/store/eingang.js",
   "src/store/pg.js",
   "src/store/anrufe.js",
   "src/store/nutzung-pg.js",
@@ -16,7 +16,7 @@ const SPEICHER = [
   "src/store/zustand/mandant.ts",
 ];
 const AUSSERHALB = ["src/boot.js", "test/helpers/inbound-router-harness.js"];
-const GELTUNGSBEREICH = ["src/store.js", "src/store/**/*.{js,ts}"];
+const GELTUNGSBEREICH = ["src/store/**/*.{js,ts}"];
 const MELDUNG = /Datenbank ist der einzige Ort für Kundendaten/;
 const VERBOTEN = [
   "hydrate",

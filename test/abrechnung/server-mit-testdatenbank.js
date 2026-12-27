@@ -371,10 +371,10 @@ export async function starteHermesMitPglite(optionen) {
 }
 
 const ERNEUTE_STORE_STARTS = [
-  () => import("../../src/store.js?schema-erneut-1").then(oeffneSpeicherAn),
-  () => import("../../src/store.js?schema-erneut-2").then(oeffneSpeicherAn),
-  () => import("../../src/store.js?schema-erneut-3").then(oeffneSpeicherAn),
-  () => import("../../src/store.js?schema-erneut-4").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.js?schema-erneut-1").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.js?schema-erneut-2").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.js?schema-erneut-3").then(oeffneSpeicherAn),
+  () => import("../../src/store/eingang.js?schema-erneut-4").then(oeffneSpeicherAn),
 ];
 
 async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, anfrage }) {
@@ -452,7 +452,7 @@ async function hermesAufbauen({
   kennzahlenAufbauen(sitzung, { clientBruecke, ...kennzahlenOptionen });
   const db = zwischenAusleihen(sitzung, ausleihen);
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
-  store = await import("../../src/store.js").then(oeffneSpeicherAn);
+  store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store, db);
   server = await serverImportieren();
   const basis = `http://127.0.0.1:${server.address().port}`;

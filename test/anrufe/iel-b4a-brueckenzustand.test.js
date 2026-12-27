@@ -315,7 +315,7 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die Bruecken-Spalten bekommt si
   assert.equal((await reopened.leseCall(call.id)).elBoundAt, T0_ISO);
 });
 
-test("IEL-B4a-23: store.js (Fassade) reicht die Operationen durch", async () => {
+test("IEL-B4a-23: der Speicher-Eingang reicht die Operationen durch", async () => {
   const { speicher: facade } = await oeffneFassadeAufPglite();
   assert.equal(typeof facade.bindInboundElConversation, "function");
   assert.equal(typeof facade.markInboundElFallback, "function");
