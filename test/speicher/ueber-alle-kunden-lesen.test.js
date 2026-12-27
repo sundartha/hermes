@@ -72,6 +72,13 @@ mitEinerVerbindung("Hermes liest mit einer Abfrage die passenden Zeilen aller Ku
   ]);
 });
 
+mitEinerVerbindung("Auch eine Abfrage ohne Werte liest die Zeilen aller Kunden", async ({ runner }) => {
+  assert.deepEqual(await liesUeberAlleKunden(runner, "SELECT tenant_id, count(*)::int AS anrufe FROM call GROUP BY tenant_id ORDER BY tenant_id"), [
+    { tenant_id: "kunde-a", anrufe: 1 },
+    { tenant_id: "kunde-b", anrufe: 2 },
+  ]);
+});
+
 mitEinerVerbindung("Nach dem Lesen über alle Kunden sieht dieselbe Verbindung ohne Kunde wieder keine Zeile", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
   assert.equal((await liesUeberAlleKunden(runner, ANRUFE_SQL, ["completed"])).length, 3);
