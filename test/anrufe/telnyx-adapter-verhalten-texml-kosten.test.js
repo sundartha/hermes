@@ -138,9 +138,11 @@ test("Rufnummernsuche: filtert nach E.164 und bildet Treffer auf Nummer und Stat
 
 test("Rufnummernsuche: ohne Schluessel oder bei HTTP-Fehler wirft sie", async () => {
   const calls = stubFetch();
-  await withConfig("telnyxApiKey", "", () =>
-    assert.rejects(() => configRead.findPhoneNumber("+4930123456"), { message: "Telnyx: TELNYX_API_KEY fehlt" }),
-  );
+  for (const key of ["", undefined, null]) {
+    await withConfig("telnyxApiKey", key, () =>
+      assert.rejects(() => configRead.findPhoneNumber("+4930123456"), { message: "Telnyx: TELNYX_API_KEY fehlt" }, String(key)),
+    );
+  }
   assert.equal(calls.length, 0);
   stubFetch({ ok: false, status: 401 });
   await assert.rejects(() => configRead.findPhoneNumber("+4930123456"), (err) => {

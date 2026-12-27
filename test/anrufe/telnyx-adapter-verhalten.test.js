@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsole, makeConfigOverrides, makeTelnyxSigner } from "../helpers.js";
+import { captureConsole, makeConfigOverrides, makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { dialSip, say, gather, redirect } from "../../src/begriffe/directives.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -105,6 +105,46 @@ test("Signatur: ein Body, der kein Buffer ist, wirft nicht, sondern lehnt ab", a
     });
     assert.equal(ergebnis, false);
   });
+});
+
+test("Signatur: mit einem gueltigen PEM-Schluessel gilt eine echte Signatur", async () => {
+  const signer = makeTelnyxSigner();
+  await withConfig("telnyxPublicKey", signer.publicKeyPem, () => {
+    assert.equal(verify(signer, { ts: String(nowSeconds()), body: "{}" }), true);
+  });
+});
+
+test("Signatur: veraenderter Inhalt, fehlender Inhalt sowie fehlende oder leere Signatur werden abgelehnt", async () => {
+  const signer = makeTelnyxSigner();
+  const ts = String(nowSeconds());
+  const rawBody = Buffer.from("original");
+  const signatur = signer.sign(ts, rawBody);
+  const faelle = [
+    ["unveraendert", { signatur, rawBody }, true],
+    ["veraenderter Inhalt", { signatur, rawBody: Buffer.from("manipuliert") }, false],
+    ["fehlender Inhalt", { signatur, rawBody: undefined }, false],
+    ["fehlende Signatur", { signatur: undefined, rawBody }, false],
+    ["leere Signatur", { signatur: "", rawBody }, false],
+  ];
+  await withConfig("telnyxPublicKey", signer.publicKeyBase64, () => {
+    const pruefer = registry.inboundSignatureVerifier();
+    for (const [name, fall, erwartet] of faelle) {
+      const headers = { "telnyx-timestamp": ts };
+      if (fall.signatur !== undefined) headers["telnyx-signature-ed25519"] = fall.signatur;
+      assert.equal(pruefer.verifyInboundSignature({ headers, rawBody: fall.rawBody }), erwartet, name);
+    }
+    assert.equal(pruefer.verifyInboundSignature({ headers: {}, rawBody }), false, "ganz ohne Kopfzeilen");
+  });
+});
+
+test("Signatur: ohne hinterlegten Schluessel wird jede Signatur abgelehnt", async () => {
+  const signer = makeTelnyxSigner();
+  const ts = String(nowSeconds());
+  for (const key of ["", undefined, null, 5, {}]) {
+    await withConfig("telnyxPublicKey", key, () => {
+      assert.equal(verify(signer, { ts, body: "{}" }), false, JSON.stringify(key));
+    });
+  }
 });
 
 test("Call-Steuerung: playbackStart und bridge senden Bearer, JSON und den genauen Aktionskoerper", async () => {
