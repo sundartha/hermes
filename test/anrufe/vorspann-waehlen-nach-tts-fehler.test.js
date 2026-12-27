@@ -72,15 +72,19 @@ const texmlAufrufe = async () => (await nachbau.anfragen()).map(({ pfad }) => pf
 async function startenUndWarten(t, to, waehrend) {
   const vorher = await nachbau.anfragen(SPRACHAUSGABE);
   const ausbleibende = await nachbau.bestelle({ ...SPRACHAUSGABE, ausbleibt: true });
-  await nachbau.bestelle({ ...SPRACHAUSGABE, status: HTTP_SERVER_FEHLER, inhalt: "{}" });
-  const start = anrufStarten(to);
-  await nachbau.warteAufAnfragen(t, SPRACHAUSGABE, vorher.length + 1);
+  const fehler = await nachbau.bestelle({ ...SPRACHAUSGABE, status: HTTP_SERVER_FEHLER, inhalt: "{}" });
   try {
-    await waehrend(await anrufIdZu(t, to));
+    const start = anrufStarten(to);
+    await nachbau.warteAufAnfragen(t, SPRACHAUSGABE, vorher.length + 1);
+    try {
+      await waehrend(await anrufIdZu(t, to));
+    } finally {
+      await nachbau.nimmZurueck(ausbleibende);
+    }
+    return await start;
   } finally {
-    await nachbau.nimmZurueck(ausbleibende);
+    await nachbau.nimmZurueck(fehler);
   }
-  return start;
 }
 
 const setzeAnrufpause = async (an) => {

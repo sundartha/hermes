@@ -68,7 +68,6 @@ export {
   requestNumber,
   kaufNummer,
   platformNumberBindings,
-  openPlatformBindingByPurpose,
   numberBusyReason,
   activeCallOnNumber,
   kaufAufgegebenFuer,
