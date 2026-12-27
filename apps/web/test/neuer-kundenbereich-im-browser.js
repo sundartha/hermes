@@ -211,6 +211,7 @@ function whatIsShown() {
     card: cardText(),
     links: shownElements("a[href]"),
     cardLinks: shownElements("aside a[href]"),
+    cardButtons: shownElements("aside button"),
     footerLinks: shownElements("footer a[href]"),
     buttons: shownElements("button"),
     scrollWidth: document.documentElement.scrollWidth,

@@ -64,6 +64,12 @@ function assertLeadsToPayment(seen, label) {
   assert.equal(new URL(link.href).pathname, PAYMENT_PATH, `„${label}“ führt auf ${link.href}`);
 }
 
+function assertOpensHere(seen, label) {
+  const inCard = seen.cardButtons.map(({ text }) => text);
+  assert.ok(inCard.includes(label), `In der Karte ist kein Knopf „${label}“ (dort: ${inCard.join(" | ")})`);
+  assert.equal(labelled(seen.cardLinks, label), undefined, `„${label}“ führt noch auf eine andere Seite`);
+}
+
 async function withCustomer({ size = DESKTOP, ...options }, sentence, check) {
   await withTab({ size, reply: having(options) }, async (tab) => {
     await openWithNumber(tab);
@@ -145,11 +151,11 @@ function endingTests() {
   });
 
   for (const [name, options] of [["", DUE], [", auch nach einer Kündigung", { ...DUE, ...CANCELS }]]) {
-    test(`Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und führt zum Klären${name}`, async () => {
+    test(`Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und bietet „Klären“ an${name}`, async () => {
       await withCustomer(options, PAYMENT_DUE, (seen) => {
         assertCardSays(seen, NOBODY_ANSWERS);
-        assertLeadsToPayment(seen, RESOLVE_PAYMENT);
-        assert.equal(labelled(seen.cardLinks, MANAGE), undefined, `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
+        assertOpensHere(seen, RESOLVE_PAYMENT);
+        assert.ok(!seen.card.includes(MANAGE), `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
         assertSilentAbout(seen, "von vorn", "telefoniert noch");
       });
     });
@@ -176,9 +182,9 @@ function endingTests() {
 
 function planTests() {
   for (const [name, options, line] of [["Pro", {}, PRO_LINE], ["Starter", STARTER, STARTER_LINE], ["gekündigt", CANCELS, ENDS]]) {
-    test(`Laufendes Abo (${name}): „${MANAGE}“ in der Karte ist der eine Weg zu Tarif, Zahlungsmittel und Rechnungen`, async () => {
+    test(`Laufendes Abo (${name}): „${MANAGE}“ in der Karte ist ein Knopf und führt nicht mehr auf eine andere Seite`, async () => {
       await withCustomer(options, line, (seen) => {
-        assertLeadsToPayment(seen, MANAGE);
+        assertOpensHere(seen, MANAGE);
         assertSilentAbout(seen, SWITCH_TO_PRO, RESOLVE_PAYMENT);
       });
     });
