@@ -12,8 +12,6 @@ import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const SPALTEN = `id, tenant_id, call_id, traeger, reife, betrag_mikro_cents, waehrung, quelle,
   beleg_ref, versuche, gemessen_at, abstand_zum_gespraechsende_s, detail, nachreifbar`;
-const LESEN_SQL = `SELECT ${SPALTEN} FROM call_cost_evidence
-  WHERE tenant_id = $1 AND ($2::text IS NULL OR call_id = $2) ORDER BY traeger ASC`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
 const VORHANDEN_SQL = `SELECT ${SPALTEN} FROM call_cost_evidence WHERE call_id = $1 AND traeger = $2`;
 const SCHREIBEN_SQL = `INSERT INTO call_cost_evidence (${SPALTEN})
@@ -56,7 +54,6 @@ interface Abhaengigkeiten {
 
 export interface KostenbelegeSql {
   schreiben: (eingabe: CostEvidenceAnruf, ziel: { tenantId: string }) => Promise<CostEvidenceZeile>;
-  lesen: (tenantId: string, callId: string) => Promise<CostEvidenceZeile[]>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -81,11 +78,6 @@ export function zeileZuBeleg(zeile: Zeile): CostEvidenceZeile {
     detail: zeile.detail ?? null,
     nachreifbar: zeile.nachreifbar,
   };
-}
-
-export async function kostenbelegeLesen(client: Client, tenantId: string, callId: string | null = null): Promise<CostEvidenceZeile[]> {
-  const { rows } = await client.query(LESEN_SQL, [tenantId, callId]);
-  return rows.map(zeileZuBeleg);
 }
 
 function werte(zeile: CostEvidenceZeile): unknown[] {
@@ -132,7 +124,5 @@ export function macheKostenbelegeSql({ runner }: Abhaengigkeiten): KostenbelegeS
   return {
     schreiben: (eingabe, { tenantId }) =>
       runner.withClient((client) => inTransaktion(client, tenantId, (offen) => schreibenInTransaktion(offen, tenantId, eingabe))),
-    lesen: (tenantId, callId) =>
-      runner.withClient((client) => inTransaktion(client, tenantId, (offen) => kostenbelegeLesen(offen, tenantId, callId))),
   };
 }

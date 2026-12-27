@@ -1,5 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
+import { kostenbelegeVon } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 let makePgStore, BOOTSTRAP;
@@ -17,7 +18,7 @@ async function makePgTestStore() {
   };
   const store = makePgStore(runner);
   await store.init();
-  return { store, runner };
+  return { store, runner, db };
 }
 
 const newCall = (over = {}) => ({
@@ -95,15 +96,13 @@ const EVIDENCE_FIXTURE = Object.freeze({
 });
 
 async function pgCostEvidenceRoundtrip() {
-  const { store, runner } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.recordCallCostEvidence({ callId: created.id, ...EVIDENCE_FIXTURE });
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  return reopened.callCostEvidence(created.id);
+  return kostenbelegeVon(db, created.id);
 }
 
-test("callCostEvidence: pg-Roundtrip erhaelt die Zeile", async () => {
+test("Kostenbeleg: jede gebuchte Angabe steht unveraendert in der Datenbank", async () => {
   const [zeile] = await pgCostEvidenceRoundtrip();
   assert.ok(zeile, "Zeile vorhanden");
   for (const [feld, wert] of Object.entries(EVIDENCE_FIXTURE)) {
@@ -115,11 +114,11 @@ test("callCostEvidence: pg-Roundtrip erhaelt die Zeile", async () => {
   }
 });
 
-test("callCostEvidence: NULL-Felder hydrieren auf null, nie auf undefined", async () => {
-  const { store } = await makePgTestStore();
+test("Kostenbeleg: nicht genannte Angaben stehen als NULL in der Datenbank, und der Beleg ist nachreifbar", async () => {
+  const { store, db } = await makePgTestStore();
   const pgCreated = store.createCall(newCall());
   await store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
-  const [pgZeile] = await store.callCostEvidence(pgCreated.id);
+  const [pgZeile] = await kostenbelegeVon(db, pgCreated.id);
   for (const feld of [
     "betragMikroCents",
     "waehrung",
