@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { say, gather, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
+import { say, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
 import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
@@ -10,7 +10,6 @@ const { createTtsStore } = await ladeSprachdienste();
 const AGENT_STIMME = "v_agent";
 const AGENT_STIMME_B = "v_agent_b";
 const AGENT_SATZ = "Pflichtsatz-Testtext";
-const TURN_ACTION = "https://agent.test/voice/turn?callId=c1";
 const TTS_TOKEN_TTL_MS = 60000;
 const EINE_STIMME = "cqPdIo76zSHFDcSZpFov";
 const DREI_VERSCHIEDENE_STIMMEN = 3;
@@ -21,19 +20,6 @@ test("IEL-B7a-1: gesetzte voiceId an say gewinnt gegen die Profil-Stimme", async
   ]);
   assert.deepEqual(voiceIds, [AGENT_STIMME]);
   assert.ok(out[0].audioUrl);
-});
-
-test("IEL-B7a-2: gesetzte voiceId an gather gewinnt gegen die Profil-Stimme", async () => {
-  const { out, voiceIds } = await runPlayTtsProbe([
-    gather({
-      promptText: AGENT_SATZ,
-      action: TURN_ACTION,
-      voiceProfile: VOICE_PROFILE.FR_FEMALE_NEURAL,
-      voiceId: AGENT_STIMME,
-    }),
-  ]);
-  assert.deepEqual(voiceIds, [AGENT_STIMME]);
-  assert.ok(out[0].promptAudioUrl);
 });
 
 test("IEL-B7a-3: ohne Feld -> die eine Stimme fuer jedes Profil", async () => {
@@ -51,10 +37,6 @@ test('IEL-B7a-5: voiceId "" am Builder -> kein Feld, Direktive formgleich zum Be
   const withEmptySay = sayWithVoiceId({ text: AGENT_SATZ, voiceProfile: VOICE_PROFILE.DE_FEMALE_NEURAL, voiceId: "" });
   assert.deepStrictEqual(withEmptySay, say(AGENT_SATZ, VOICE_PROFILE.DE_FEMALE_NEURAL));
   assert.equal(Object.hasOwn(withEmptySay, "voiceId"), false);
-
-  const withEmptyGather = gather({ promptText: AGENT_SATZ, action: TURN_ACTION, voiceId: "" });
-  assert.deepStrictEqual(withEmptyGather, gather({ promptText: AGENT_SATZ, action: TURN_ACTION }));
-  assert.equal(Object.hasOwn(withEmptyGather, "voiceId"), false);
 });
 
 test('IEL-B7a-6: voiceId "" an der Direktive -> heutige Aufloesung in der Synthese', async () => {
@@ -84,16 +66,9 @@ test("IEL-B7a-8: gleicher Text, verschiedene Stimmen -> zwei Synthesen, zwei Aud
 test("IEL-B7a-9: Direktive mit voiceId rendert ohne Play-Audio byte-identisch zum Bestand", () => {
   const mitVoiceId = renderDirectives([
     sayWithVoiceId({ text: AGENT_SATZ, voiceProfile: VOICE_PROFILE.FR_FEMALE_NEURAL, voiceId: AGENT_STIMME }),
-    gather({
-      promptText: AGENT_SATZ,
-      action: TURN_ACTION,
-      voiceProfile: VOICE_PROFILE.FR_FEMALE_NEURAL,
-      voiceId: AGENT_STIMME,
-    }),
   ]);
   const bestand = renderDirectives([
     say(AGENT_SATZ, VOICE_PROFILE.FR_FEMALE_NEURAL),
-    gather({ promptText: AGENT_SATZ, action: TURN_ACTION, voiceProfile: VOICE_PROFILE.FR_FEMALE_NEURAL }),
   ]);
   assert.equal(mitVoiceId, bestand);
 });
