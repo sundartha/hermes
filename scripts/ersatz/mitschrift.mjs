@@ -3,6 +3,8 @@ import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, passtAufWege, unbekannterWeg, we
 const ANFRAGEN_PFAD = "/ersatz/anfragen";
 const HTTP_KONFLIKT = 409;
 
+const roheAbfrage = (adresse) => adresse.split("?").slice(1).join("?");
+
 export function erzeugeMitschrift(werte, kenntWeg) {
   const anfragen = [];
   const istAn = () => werte.mitschrift === "an";
@@ -19,8 +21,8 @@ export function erzeugeMitschrift(werte, kenntWeg) {
       const passt = passtAufWege([weg(methode, pfad)]);
       return antworteJson(antwort, HTTP_OK, anfragen.filter((eintrag) => passt(eintrag.methode, eintrag.pfad)));
     },
-    schreibeAuf({ methode, pfad, abfrage, kopf, inhalt }) {
-      if (istAn()) anfragen.push({ methode, pfad, abfrage: Object.fromEntries(abfrage), kopf, inhalt });
+    schreibeAuf({ anfrage, pfad, inhalt }) {
+      if (istAn()) anfragen.push({ methode: anfrage.method, pfad, abfrage: roheAbfrage(anfrage.url), kopf: anfrage.headers, inhalt });
     },
     leere: () => anfragen.splice(0),
   };

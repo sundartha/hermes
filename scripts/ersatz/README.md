@@ -344,7 +344,7 @@ Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der 
 
 ### `GET /ersatz/anfragen`
 
-Liefert mit `?methode=…&pfad=…` die Anfragen an einen Weg in der Reihenfolge des Eingangs, ohne Abfrage alle. Jede hat `methode`, `pfad`, `abfrage`, `kopf` (Namen klein geschrieben) und `inhalt` (Text). `inhalt` ist `null`, wenn der Ersatz die Anfrage mit `401`, `413` oder `501` abgelehnt hat, ohne sie ganz zu lesen. Anfragen an `/status` und `/ersatz/…` stehen nie darin. Ist die Mitschrift aus: `409`.
+Liefert mit `?methode=…&pfad=…` die Anfragen an einen Weg in der Reihenfolge des Eingangs, ohne Abfrage alle. Jede hat `methode`, `pfad`, `abfrage`, `kopf` (Namen klein geschrieben) und `inhalt` (Text). `abfrage` ist der Text hinter dem `?`, so wie er ankam, ohne Abfrage leer; einzelne Werte liest ein Test mit `new URLSearchParams(abfrage).getAll("expand[]")`. `inhalt` ist `null`, wenn der Ersatz die Anfrage mit `401`, `413` oder `501` abgelehnt hat, ohne sie ganz zu lesen. Anfragen an `/status` und `/ersatz/…` stehen nie darin. Ist die Mitschrift aus: `409`.
 
 ## `POST /ersatz/gespraechsdauer`
 

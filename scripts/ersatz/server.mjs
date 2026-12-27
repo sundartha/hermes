@@ -147,7 +147,7 @@ function erzeugeBehandlung(umgebung) {
   const verarbeite = (anfrage, antwort) => {
     const { pathname: pfad, searchParams: abfrage } = new URL(anfrage.url, "http://ersatz");
     const schreibeAuf = (inhalt) => {
-      if (!istSteuerweg(pfad)) mitschrift.schreibeAuf({ methode: anfrage.method, pfad, abfrage, kopf: anfrage.headers, inhalt });
+      if (!istSteuerweg(pfad)) mitschrift.schreibeAuf({ anfrage, pfad, inhalt });
     };
     if (pfad === STATUS_PFAD && anfrage.method === "GET") return zeigeStatus(antwort);
     if (pfad === PFADE_PFAD && anfrage.method === "GET") return zeigePfade(antwort);
