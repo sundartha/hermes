@@ -25,7 +25,8 @@ const CANCEL_LINK = `[...document.querySelectorAll("footer a")].find((link) => l
 
 const ACCOUNT_KNOWS_NONE = (language) => accountMatching(WITHOUT_SUBSCRIPTION, language);
 const ACCOUNT_IS_ACTIVE = (language) => accountMatching(RUNNING_SUBSCRIPTION, language);
-const ACCOUNT_DISAGREES = [["kennt das Konto kein Abo und keine Nummer", ACCOUNT_KNOWS_NONE], ["ist das Konto noch nicht freigeschaltet (403)", NOT_ACTIVATED]];
+const STATE_BROKEN = json(HTTP.serverError, { error: "internal" });
+const ACCOUNT_DISAGREES = [["kennt das Konto kein Abo und keine Nummer", ACCOUNT_KNOWS_NONE], ["ist das Konto noch nicht freigeschaltet (403)", NOT_ACTIVATED], ["lässt sich der Kontostand nicht laden (500)", STATE_BROKEN]];
 const SIGNED_OUT = Object.freeze({ subscription: ANONYMOUS, state: ANONYMOUS });
 const SIGNED_IN = Object.freeze({ subscription: RUNNING_SUBSCRIPTION, state: undefined });
 const ALREADY_SUBSCRIBED = json(HTTP.conflict, { error: "subscription_exists", zustand: "aktiv" });
@@ -55,6 +56,24 @@ async function shownWithoutCancelArea(tab) {
 async function closeWindow(tab) {
   await tab.press("Escape");
   await tab.until("Das Fenster ist zu", NO_SHEET);
+}
+
+function heldBack(reply) {
+  const { promise: released, resolve: release } = Promise.withResolvers();
+  const { promise: asked, resolve: noteAsked } = Promise.withResolvers();
+  const subscription = async () => {
+    noteAsked();
+    await released;
+    return reply();
+  };
+  return { subscription, asked, release };
+}
+
+async function closeWhileLoading(tab, { asked, release }) {
+  await asked;
+  await tab.until("Das Fenster ist offen und lädt noch", `!(${NO_SHEET})`);
+  await closeWindow(tab);
+  release();
 }
 
 async function staysClosed(tab) {
@@ -88,6 +107,34 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
       });
     });
   }
+
+  for (const address of CANCEL_ADDRESSES) {
+    test(`${address}, der Kontostand lässt sich nicht laden (500), das Abo schon: Der Kunde kann trotzdem kündigen`, async () => {
+      let subscription = RUNNING_SUBSCRIPTION;
+      const cancel = () => {
+        subscription = runningSubscription(CANCELLED);
+        return DONE;
+      };
+      await comesTo(address, { subscription: () => subscription, state: STATE_BROKEN, cancel }, async ({ tab, orders, cancelRequests }) => {
+        await shownCancelArea(tab);
+        assert.deepEqual(cancelRequests, []);
+        await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
+        await tab.until("Das Ende steht da", `/Endet am 15\\. Januar/.test(${SHOWN}.text)`);
+        assert.equal(cancelRequests.length, 1);
+        assert.deepEqual(orders, []);
+      });
+    });
+  }
+
+  test(`${CANCEL_ADDRESSES[0]} ohne laufendes Abo, der Kunde schließt das Fenster, während es noch lädt: Er bleibt auf /app und landet nicht beim Kauf`, async () => {
+    const answer = heldBack(() => WITHOUT_SUBSCRIPTION);
+    await comesTo(CANCEL_ADDRESSES[0], { subscription: answer.subscription, state: ACCOUNT_KNOWS_NONE }, async ({ tab, orders }) => {
+      await closeWhileLoading(tab, answer);
+      await comesToRestOn(tab, ACCOUNT_PAGE, { mostLoads: { [PAYMENT_PAGE]: 0, [ACCOUNT_PAGE]: 1 } });
+      assert.equal(await tab.evaluate(NO_SHEET), true, "Das Fenster geht wieder auf, obwohl der Kunde es geschlossen hat");
+      assert.deepEqual(orders, []);
+    });
+  });
 
   for (const address of PORTAL_ADDRESSES) {
     test(`${address} mit laufendem Abo: Auf /app ist das Abo-Fenster offen, der Kündigungsbereich zu, und „Zurück“ führt auf die Seite davor`, async () => {
@@ -226,6 +273,16 @@ describe("Kundenbereich: Die Rückkehr vom Zahlungsdienst geht nicht verloren", 
       });
     });
   }
+
+  test("Schließt der Kunde das Fenster, während es nach der Rückkehr noch lädt, geht das neue Zahlungsmittel nicht verloren: Beim nächsten Öffnen steht es da, mit genau einem Auftrag", async () => {
+    const { subscription, confirmMethod } = takesNewCard();
+    const answer = heldBack(subscription);
+    await comesTo(`${ACCOUNT_PAGE}?${BACK_FROM_STRIPE}`, { subscription: answer.subscription, confirmMethod, state: ACCOUNT_IS_ACTIVE }, async ({ tab, methodRequests }) => {
+      await closeWhileLoading(tab, answer);
+      await openedManagement(tab);
+      await assertTakenOnce(tab, methodRequests);
+    });
+  });
 
   const OLD_RETURN = `${PAYMENT_PAGE}?tarif=starter&${BACK_FROM_STRIPE}`;
 
