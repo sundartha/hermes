@@ -3,7 +3,7 @@ import { z } from "zod";
 import { anfrage } from "../utils/eingang.ts";
 import { vorfallKoerper } from "./vorfall-koerper.ts";
 import { BOOTSTRAP_TENANT_ID, PLATFORM_NUMBER_PURPOSE } from "../begriffe/eingang.ts";
-import { openPlatformBindingByPurpose } from "../store.js";
+import { openPlatformBindingByPurpose } from "../store/eingang.js";
 
 interface StoreMitBindungen {
   plattformBindungenLesen: () => Promise<Parameters<typeof openPlatformBindingByPurpose>[0]["platformNumberUse"]>;

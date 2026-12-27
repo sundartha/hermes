@@ -266,7 +266,7 @@ async function laufeStoreModus(modus) {
   let nummern;
   let state;
   try {
-    const store = await import("../src/store.js");
+    const store = await import("../src/store/eingang.js");
     await store.oeffneSpeicher();
     nummern = store.speicherBereiche(store).nummern;
     state = { numbers: await store.nummernSql().alleNummern() };

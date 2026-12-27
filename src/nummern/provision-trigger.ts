@@ -3,7 +3,7 @@ import {
   requestNumber,
   kaufAufgegebenFuer,
   tenantMayRequestNumber,
-} from "../store.js";
+} from "../store/eingang.js";
 import {
   PROVIDER,
   PROVISION_NUMBER_JOB,

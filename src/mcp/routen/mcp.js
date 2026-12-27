@@ -20,7 +20,7 @@ import {
   HTTP_METHOD_NOT_ALLOWED,
   HTTP_SERVER_ERROR,
 } from "../../utils/eingang.ts";
-import { speicherBereiche } from "../../store.js";
+import { speicherBereiche } from "../../store/eingang.js";
 import { isChatGptEgressIp } from "../../ui/chatgpt-egress.ts";
 
 const WERKZEUGNAME = z.string().min(1);

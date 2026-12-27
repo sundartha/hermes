@@ -1,5 +1,5 @@
 import { PLAN_CATALOG } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store/eingang.js";
 import { priceIdForPlan } from "./subscribe.ts";
 import { jetztMs } from "../utils/eingang.ts";
 

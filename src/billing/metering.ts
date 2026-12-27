@@ -1,5 +1,5 @@
 import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
-import { numbersDueForMonthMeter } from "../store.js";
+import { numbersDueForMonthMeter } from "../store/eingang.js";
 import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
 
 interface Minutenanruf {

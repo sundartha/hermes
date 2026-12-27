@@ -3,7 +3,7 @@ import { jetztMs, schlafe, fehlerText, type TranscriptLine } from "../utils/eing
 import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store/eingang.js";
 
 interface Rueckfrage {
   id: string;
