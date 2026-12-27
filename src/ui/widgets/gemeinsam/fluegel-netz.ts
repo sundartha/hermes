@@ -325,8 +325,9 @@ export function buildTriangles(layout: Netzaufbau, original: Float32Array): Drei
 }
 
 export function buildDeformContext<Bild extends Bildquelle>(
-  img: Bild, grid: Gitter, doc: Tintendokument<Bild>,
+  img: Bild, grid: Gitter & { readonly wurzel?: typeof DEFAULT_ROOT }, doc: Tintendokument<Bild>,
 ): Verformungskontext<Bild> {
+  const { wurzel = DEFAULT_ROOT } = grid;
   const imgW = img.naturalWidth;
   const imgH = img.naturalHeight;
   const cols = grid.spalten + 1;
@@ -338,8 +339,8 @@ export function buildDeformContext<Bild extends Bildquelle>(
       original.set([(gx / grid.spalten) * imgW, (gy / grid.zeilen) * imgH], (gy * cols + gx) * PAIR);
     }
   }
-  const rootX = DEFAULT_ROOT.anteilX * imgW;
-  const rootY = DEFAULT_ROOT.anteilY * imgH;
+  const rootX = wurzel.anteilX * imgW;
+  const rootY = wurzel.anteilY * imgH;
   const { weights, weightsTip } = buildWeights(original, rootX, rootY);
   return {
     img, toWing: imgW ? WING_IMAGE_BASE_PX / imgW : 1, cols, rows,

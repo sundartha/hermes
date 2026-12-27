@@ -19,7 +19,7 @@ export async function antwortVon({ srv }, name, argumente) {
 }
 
 export async function eintragImPosteingang(welt, callId) {
-  const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true });
+  const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true, language: "de" });
   return structuredContent.entries.find((eintrag) => eintrag.call_id === callId);
 }
 

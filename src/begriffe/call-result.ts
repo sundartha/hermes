@@ -226,6 +226,17 @@ export function ergebnisTexte(call: AnrufMitErgebnis): string[] {
   return [...new Set(texte.filter((text) => text !== ""))];
 }
 
+export const aufgabenText = ({ what, until }: Pick<NaechsterSchritt, "what" | "until">): string =>
+  until ? `${what} (${until.replace("T", " ")})` : what;
+
+export function aufgabenWieSchritte(aufgaben: readonly string[], gespeichert: AnrufMitErgebnis, uebersetzt: AnrufMitErgebnis): string[] {
+  const neueSchritte = uebersetzt.result?.nextSteps ?? [];
+  const neuerText = new Map(
+    (gespeichert.result?.nextSteps ?? []).map((schritt, stelle) => [aufgabenText(schritt), aufgabenText(neueSchritte[stelle] ?? schritt)]),
+  );
+  return aufgaben.map((aufgabe) => neuerText.get(aufgabe) ?? aufgabe);
+}
+
 export function ergebnisMitTexten<T extends AnrufMitErgebnis>(call: T, uebersetzung: ReadonlyMap<string, string>): T {
   const { summary, result } = call;
   const uebersetzt = (text: string): string => uebersetzung.get(text) ?? text;

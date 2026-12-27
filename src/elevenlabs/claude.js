@@ -2,6 +2,7 @@ import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
 import * as store from "../store/eingang.js";
 import {
+  aufgabenText,
   resolveTimezone,
   normalizeCallResult,
 } from "../begriffe/eingang.ts";
@@ -61,8 +62,6 @@ function modellAntwort(text) {
 }
 
 const EIGENE_SEITE = ["assistant", "customer"];
-
-const aufgabenText = ({ what, until }) => (until ? `${what} (${until.replace("T", " ")})` : what);
 
 const aufgabenAus = (ergebnis) => (ergebnis.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
 

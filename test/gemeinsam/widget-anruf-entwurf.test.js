@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { anrufkarteMitFluegel } from "../helpers/anrufkarte-fluegel.js";
+import { anrufkarteOhneBrowser } from "../helpers/anrufkarte-ohne-browser.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
@@ -13,7 +13,7 @@ const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 
 test("widget-anruf Zustände: die Karte trägt je Status die Klasse ph-dial, ph-live, ph-done, ph-fail oder ph-cancel", () => {
   const neueKarte = () => {
-    const { melde, hole } = anrufkarteMitFluegel(SKRIPT);
+    const { melde, hole } = anrufkarteOhneBrowser(SKRIPT);
     return { melde, klasse: () => hole(".w").className };
   };
   assert.equal(neueKarte().klasse(), "w ph-dial");

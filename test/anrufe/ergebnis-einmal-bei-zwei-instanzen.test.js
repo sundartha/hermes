@@ -125,7 +125,7 @@ test("meldet Telnyx das Ende eingehender Anrufe an zwei Instanzen zugleich, ende
     await eingehendAufgelegtAnBeidenInstanzen(welt, [spaeter]);
     await bisGemeldet(welt, [spaeter]);
 
-    const { entries } = await werkzeug(instanzen[1], "check_inbox", { include_seen: true });
+    const { entries } = await werkzeug(instanzen[1], "check_inbox", { include_seen: true, language: "de" });
     for (const callId of EINGEHENDE) {
       const { meldungen, aufgaben, zeilen } = await folgenVon(sql, callId);
       const imPosteingang = entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);

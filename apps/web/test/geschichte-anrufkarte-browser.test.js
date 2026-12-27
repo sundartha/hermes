@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  askCard, askMotion, assertCardShows, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
+  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
   fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
@@ -343,6 +343,40 @@ function stillWhileScrolling() {
   });
 }
 
+function wingFollowsTheCall() {
+  test("Wählt Hermes, während der Besucher noch scrollt, wartet der Flügel links und fliegt erst zur Büste, wenn das Scrollen ruht; nach der Rückkehr aus dem Senat beginnt das von vorn", async (context) => {
+    const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
+    for (const visit of ["Beim ersten Mal", "Nach der Rückkehr"]) {
+      await startScrolling(tab, FAST);
+      await untilCardReads(tab, `${visit}: Hermes wählt beim Scrollen`, HERMES_DIALS);
+      await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+      assert.equal(await askMotion(tab, "wingPlace(shownCard())"), "links", `${visit}, solange gescrollt wird: Ort des Flügels`);
+      await stopScrolling(tab);
+      await assertWingRests(tab, "bei der Büste", `${visit}, nach dem Scrollen`);
+      await visitSenateAndReturn(tab);
+    }
+  });
+
+  test("Beim Wählen und im Gespräch ist der Flügel bei der Büste, nach dem Gespräch wieder links", async (context) => {
+    const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
+    await untilCardReads(tab, "Hermes wählt", HERMES_DIALS);
+    await assertWingRests(tab, "bei der Büste", "Beim Wählen");
+    await fastForwardUntilCardReads(tab, "Der erste Satz des Gesprächs", CARD.en.first);
+    await assertWingRests(tab, "bei der Büste", "Im Gespräch");
+    await fastForwardUntilCardReads(tab, "Das Gespräch ist beendet", CALL_HAS_ENDED);
+    await assertWingRests(tab, "links", "Nach dem Gespräch");
+  });
+
+  test("Mit „weniger Bewegung“ steht der Flügel nach dem Gespräch links und bewegt sich nicht", async (context) => {
+    const tab = await openTavern(context, { screen: PHONE, reducedMotion: true });
+    await assertCardShows(tab, CARD.en.done, "nach dem Gespräch");
+    await letStoryRun(tab);
+    await untilCard(tab, "Der Flügel ist gezeichnet", "Boolean(shownCard().querySelector('canvas')) && wingIsVisible()");
+    const { "Flügel": pictures } = await askMotion(tab, `differentPictures(${OBSERVED_FRAMES})`);
+    assert.deepEqual({ ort: await askMotion(tab, "wingPlace(shownCard())"), ansichten: pictures }, { ort: "links", ansichten: 1 });
+  });
+}
+
 describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   before(async () => {
     const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC };
@@ -363,4 +397,5 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   placeAndPolicy();
   ornament();
   stillWhileScrolling();
+  wingFollowsTheCall();
 });

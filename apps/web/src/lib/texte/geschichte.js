@@ -1,4 +1,5 @@
 export const KARTE_DEUTSCH = {
+  "Hermes is waiting for a free line.": "Hermes wartet auf eine freie Leitung.",
   "Hermes is calling {name}.": "Hermes ruft die {name} an.",
   "Hermes is on the call.": "Hermes telefoniert.",
   "The call to {name} has ended.": "Der Anruf bei der {name} ist beendet.",
