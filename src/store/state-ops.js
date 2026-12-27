@@ -31,7 +31,7 @@ export {
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
+export { SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   canTransitionNumber,
   findNumber,

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   makeDefaultState,
-  registerTenant,
   platformNumberBindings,
   numberBusyReason,
   tenantNumbersForErase,
@@ -10,7 +9,7 @@ import {
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
@@ -57,7 +56,7 @@ function seedTenantWithNumber({
   bindingTenantId = null,
 } = {}) {
   const state = { ...makeDefaultState(), numbers: [], provisioningJobs: [] };
-  registerTenant(state, tenantId);
+  state.tenants.push({ id: tenantId, status: TENANT_STATUS.ACTIVE });
   state.numbers.push({
     id: numberId,
     tenantId,

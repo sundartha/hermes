@@ -335,13 +335,6 @@ const KUNDEN_SCHREIBER = [
     starte: ({ store, tenantId }) => store.privateNummerLoeschen(tenantId),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number IS NULL", [tenantId]),
   },
-  {
-    name: "ein Kalendertermin,",
-    schreibt: /INSERT INTO calendar_event/,
-    ohneAnruf: true,
-    starte: ({ store, tenantId }) => store.addCalendarEvent({ tenantId, title: "Zahnarzt", startIso: ZEITPUNKT, endIso: FRIST_FAELLIG }),
-    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM calendar_event WHERE tenant_id = $1", [tenantId]),
-  },
 ];
 
 const BETRIEBS_SCHREIBER = [

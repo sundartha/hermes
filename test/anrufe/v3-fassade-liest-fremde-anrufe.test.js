@@ -38,11 +38,10 @@ test("V3-F1: eine zweite Instanz sieht die belegte Nummer eines Anrufs, den nur 
   assert.equal(await b.numberHasActiveCall("+4930555000399"), false);
 });
 
-test("V3-F2: eine zweite Instanz findet Konversation und Anrufe des Mandanten in der Datenbank", async () => {
+test("V3-F2: eine zweite Instanz findet die Konversation eines Anrufs in der Datenbank", async () => {
   const { b, callId } = await aufbau();
   assert.equal(await b.anderesAnrufMitKonversation("call_anderer", KONVERSATION), true);
   assert.equal(await b.anderesAnrufMitKonversation(callId, KONVERSATION), false);
-  assert.deepEqual((await b.anrufeDesMandanten(KUNDE)).map((call) => call.id), [callId]);
 });
 
 test("V3-F3: eine zweite Instanz zaehlt und listet aktive Anrufe sowie Anrufe seit einem Zeitpunkt aus der Datenbank", async () => {

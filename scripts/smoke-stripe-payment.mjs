@@ -5,10 +5,10 @@ import { provisionNumber } from "../src/nummern/eingang.ts";
 import { stripeBilling } from "../src/billing/eingang.ts";
 import {
   makeDefaultState,
-  registerTenant,
   requestNumber,
   setTenantStripe,
 } from "../src/store/state-ops.js";
+import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../src/begriffe/nummern.ts";
 import { kauflandFuer } from "../src/begriffe/rufnummern.ts";
 import { fakeProvisioner } from "../test/helpers.js";
@@ -74,7 +74,7 @@ async function main() {
   }
 
   const state = makeDefaultState();
-  registerTenant(state, SMOKE_TENANT);
+  state.tenants.push({ id: SMOKE_TENANT, status: TENANT_STATUS.ACTIVE });
 
   const { customerId } = await stripeBilling.createCustomer({ tenantRef: SMOKE_TENANT });
   const paymentMethodId = await attachTestCard(customerId);

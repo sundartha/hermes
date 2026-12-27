@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   ACCOUNT_PAGE, ANONYMOUS, CANCELLED, DONE, HTTP, NOT_ACTIVATED, OWN_SUBSCRIPTION, PAYMENT_OPEN, RUNNING_SUBSCRIPTION, SHOWN, SKIP, STORAGE_LOCKED, WITHOUT_SUBSCRIPTION,
-  accountMatching, assertMessageWithContact, assertNoOrder, atSignIn, json, minutesPass, openedManagement, paymentPage, runningSubscription, shownManagement, shownOrder, visibleControl,
+  accountMatching, assertMessageWithContact, assertNoOrder, atSignIn, json, openedManagement, paymentPage, runningSubscription, shownManagement, shownOrder, visibleControl,
 } from "./bezahlseite.js";
 import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
-import { cardSays } from "./neuer-kundenbereich-im-browser.js";
+import { ONE_MINUTE_MS, cardSays } from "./neuer-kundenbereich-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 
 const PAYMENT_PAGE = "/app/bezahlen";
 const PAGE_BEFORE = "/impressum";
@@ -22,7 +24,6 @@ const SETUP_ID = "seti_attrappe";
 const NEW_CARD = "5555";
 const BACK_FROM_STRIPE = `setup_intent=${SETUP_ID}&setup_intent_client_secret=${SETUP_ID}_secret_attrappe&redirect_status=succeeded&angekuendigt=0`;
 const LOW_PHONE = Object.freeze({ width: 390, height: 600 });
-const PAGE_FINISHES_LATE_MS = 1500;
 const LOADS_SLOW_IMAGE = `document.addEventListener("DOMContentLoaded", () => { new Image().src = "/api/self-service/billing/status"; });`;
 const CANCEL_LINK = `[...document.querySelectorAll("footer a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Verträge hier kündigen")`;
 
@@ -36,13 +37,14 @@ const ALREADY_SUBSCRIBED = json(HTTP.conflict, { error: "subscription_exists", z
 
 const visitSite = paymentPage("neuer-kundenbereich-adressen-");
 
+const startsOnPageBefore = (given, check) => visitSite({ page: PAGE_BEFORE, subscription: RUNNING_SUBSCRIPTION, testuhr: true, ...given }, check);
+
 const comesTo = (address, given, check) =>
-  visitSite({ page: PAGE_BEFORE, subscription: RUNNING_SUBSCRIPTION, ...given }, async (visit) => {
+  startsOnPageBefore(given, async (visit) => {
     await visit.tab.open(address);
     await check(visit);
   });
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const cancelAreaIsOpen = `Boolean(${visibleControl(CANCEL_NOW)})`;
 const timesLoaded = (tab, page) => tab.requests.filter((url) => new URL(url).pathname.replace(/\/$/, "") === page).length;
 
@@ -64,12 +66,12 @@ async function closeWindow(tab) {
 function heldBack(reply) {
   const { promise: released, resolve: release } = Promise.withResolvers();
   const { promise: asked, resolve: noteAsked } = Promise.withResolvers();
-  const subscription = async () => {
+  const answer = async () => {
     noteAsked();
     await released;
     return reply();
   };
-  return { subscription, asked, release };
+  return { answer, asked, release };
 }
 
 async function closeWhileLoading(tab, { asked, release }) {
@@ -81,13 +83,13 @@ async function closeWhileLoading(tab, { asked, release }) {
 
 async function staysClosed(tab) {
   await tab.until("Die Karte zeigt das Abo", cardSays("Verwalten"));
-  await pause(LONG_ENOUGH_FOR_A_LOOP_MS);
+  await uhrVorstellen(tab, LONG_ENOUGH_FOR_A_LOOP_MS);
   assert.equal(await tab.evaluate(`location.pathname.replace(/\\/$/, "")`), ACCOUNT_PAGE);
   assert.equal(await tab.evaluate(NO_SHEET), true, "Das Fenster öffnet ein zweites Mal, obwohl der Kunde nur /app aufruft");
 }
 
 async function comesToRestOn(tab, page, { mostLoads }) {
-  await pause(LONG_ENOUGH_FOR_A_LOOP_MS);
+  await uhrVorstellen(tab, LONG_ENOUGH_FOR_A_LOOP_MS);
   assert.equal(await tab.evaluate(`location.pathname.replace(/\\/$/, "")`), page, "Der Browser kommt nicht zur Ruhe");
   for (const [address, most] of Object.entries(mostLoads)) {
     const loaded = timesLoaded(tab, address);
@@ -101,7 +103,7 @@ function assertLinkToCancelPage(seen) {
 
 describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { skip: SKIP }, () => {
   for (const address of [...CANCEL_ADDRESSES, `${PAYMENT_PAGE}?tarif=starter#kuendigen`]) {
-    test(`${address} mit laufendem Abo: Auf /app ist der Kündigungsbereich offen, gekündigt ist noch nichts, und „Zurück“ führt auf die Seite davor`, async () => {
+    test(`${address} mit laufendem Abo: Auf /app ist der Kündigungsbereich offen, gekündigt ist noch nichts, und „Zurück“ führt auf die Seite davor`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, {}, async ({ tab, orders, cancelRequests }) => {
         await shownCancelArea(tab);
         assert.deepEqual(cancelRequests, []);
@@ -112,7 +114,7 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
   }
 
   for (const address of CANCEL_ADDRESSES) {
-    test(`${address}, der Kontostand lässt sich nicht laden (500), das Abo schon: Der Kunde kann trotzdem kündigen`, async () => {
+    test(`${address}, der Kontostand lässt sich nicht laden (500), das Abo schon: Der Kunde kann trotzdem kündigen`, { timeout: ZEITGRENZE_MS }, async () => {
       let subscription = RUNNING_SUBSCRIPTION;
       const cancel = () => {
         subscription = runningSubscription(CANCELLED);
@@ -129,10 +131,10 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
     });
   }
 
-  test(`${CANCEL_ADDRESSES[0]} ohne laufendes Abo, der Kunde schließt das Fenster, während es noch lädt: Er bleibt auf /app und landet nicht beim Kauf`, async () => {
-    const answer = heldBack(() => WITHOUT_SUBSCRIPTION);
-    await comesTo(CANCEL_ADDRESSES[0], { subscription: answer.subscription, state: ACCOUNT_KNOWS_NONE }, async ({ tab, orders }) => {
-      await closeWhileLoading(tab, answer);
+  test(`${CANCEL_ADDRESSES[0]} ohne laufendes Abo, der Kunde schließt das Fenster, während es noch lädt: Er bleibt auf /app und landet nicht beim Kauf`, { timeout: ZEITGRENZE_MS }, async () => {
+    const loading = heldBack(() => WITHOUT_SUBSCRIPTION);
+    await comesTo(CANCEL_ADDRESSES[0], { subscription: loading.answer, state: ACCOUNT_KNOWS_NONE }, async ({ tab, orders }) => {
+      await closeWhileLoading(tab, loading);
       await comesToRestOn(tab, ACCOUNT_PAGE, { mostLoads: { [PAYMENT_PAGE]: 0, [ACCOUNT_PAGE]: 1 } });
       assert.equal(await tab.evaluate(NO_SHEET), true, "Das Fenster geht wieder auf, obwohl der Kunde es geschlossen hat");
       assert.deepEqual(orders, []);
@@ -140,7 +142,7 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
   });
 
   for (const address of PORTAL_ADDRESSES) {
-    test(`${address} mit laufendem Abo: Auf /app ist das Abo-Fenster offen, der Kündigungsbereich zu, und „Zurück“ führt auf die Seite davor`, async () => {
+    test(`${address} mit laufendem Abo: Auf /app ist das Abo-Fenster offen, der Kündigungsbereich zu, und „Zurück“ führt auf die Seite davor`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, {}, async ({ tab, orders }) => {
         await shownWithoutCancelArea(tab);
         assert.deepEqual(orders, []);
@@ -149,16 +151,18 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
     });
   }
 
-  test(`${ACCOUNT_PAGE}#abo auf einem niedrigen Handy, die Seite lädt langsam zu Ende: Das Fenster bleibt oben, wo Tarif und Preis stehen`, async () => {
-    const slowImage = async () => {
-      await pause(PAGE_FINISHES_LATE_MS);
-      return DONE;
-    };
-    const given = { size: LOW_PHONE, subscription: runningSubscription(PAYMENT_OPEN), billingStatus: slowImage, beforeScripts: [LOADS_SLOW_IMAGE] };
-    await comesTo(`${ACCOUNT_PAGE}#abo`, given, async ({ tab }) => {
+  test(`${ACCOUNT_PAGE}#abo auf einem niedrigen Handy, die Seite lädt langsam zu Ende: Das Fenster bleibt oben, wo Tarif und Preis stehen`, { timeout: ZEITGRENZE_MS }, async () => {
+    const given = { size: LOW_PHONE, subscription: runningSubscription(PAYMENT_OPEN), billingStatus: DONE, beforeScripts: [LOADS_SLOW_IMAGE] };
+    await startsOnPageBefore(given, async ({ tab, answerWith }) => {
+      const slowImage = heldBack(() => DONE);
+      answerWith({ billingStatus: slowImage.answer });
+      const finishLoadingOnceShown = async () => {
+        await slowImage.asked;
+        await tab.until("Das Abo steht im Fenster, während die Seite noch lädt", `document.readyState !== "complete" && ${SHOWN}.inWindow && ${SHOWN}.text.includes("€")`);
+        slowImage.release();
+      };
+      await Promise.all([tab.open(`${ACCOUNT_PAGE}#abo`), finishLoadingOnceShown()]);
       await shownManagement(tab);
-      await tab.until("Die Seite ist zu Ende geladen", `document.readyState === "complete"`);
-      await tab.settle();
       const scrolled = await tab.evaluate(`[...document.querySelectorAll("dialog[open], dialog[open] *")].map((element) => element.scrollTop).filter(Boolean)`);
       assert.deepEqual(scrolled, [], "Das Fenster ist von selbst nach unten gerutscht (px)");
     });
@@ -167,10 +171,10 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
   for (const lang of ["de", "en"]) {
     for (const address of CANCEL_ADDRESSES) {
       for (const [what, state] of ACCOUNT_DISAGREES) {
-        test(`${address} ohne laufendes Abo (${lang}), dabei ${what}: Die Seite sagt es, führt zu /kuendigen und verkauft nichts`, async () => {
+        test(`${address} ohne laufendes Abo (${lang}), dabei ${what}: Die Seite sagt es, führt zu /kuendigen und verkauft nichts`, { timeout: ZEITGRENZE_MS }, async () => {
           await comesTo(address, { subscription: WITHOUT_SUBSCRIPTION, state, browserLanguage: BROWSER_LANGUAGE[lang] }, async ({ tab, orders }) => {
             await tab.until("Die Seite sagt, dass es kein laufendes Abo gibt", `${NO_SUBSCRIPTION[lang]}.test(${SHOWN}.text)`);
-            await pause(LONG_ENOUGH_FOR_A_LOOP_MS);
+            await uhrVorstellen(tab, LONG_ENOUGH_FOR_A_LOOP_MS);
             const seen = await tab.evaluate(SHOWN);
             assert.match(seen.text, NO_SUBSCRIPTION[lang], "Die Auskunft verschwindet wieder");
             assertLinkToCancelPage(seen);
@@ -183,7 +187,7 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
   }
 
   for (const address of PORTAL_ADDRESSES) {
-    test(`${address} ohne laufendes Abo: Die Bestellung auf ${PAYMENT_PAGE} steht da`, async () => {
+    test(`${address} ohne laufendes Abo: Die Bestellung auf ${PAYMENT_PAGE} steht da`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, { subscription: WITHOUT_SUBSCRIPTION }, async ({ tab, orders }) => {
         assert.equal((await shownOrder(tab)).path, PAYMENT_PAGE);
         assert.equal(orders.length, 1);
@@ -194,7 +198,7 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
 
 describe("Kundenbereich: Die Bezahlseite leitet Kunden mit Abo nach /app", { skip: SKIP }, () => {
   for (const address of [PAYMENT_PAGE, `${PAYMENT_PAGE}?tarif=starter`, `${PAYMENT_PAGE}?tarif=business`]) {
-    test(`${address}: Auf /app ist das Abo-Fenster offen, nichts wird bestellt, und „Zurück“ führt auf die Seite davor`, async () => {
+    test(`${address}: Auf /app ist das Abo-Fenster offen, nichts wird bestellt, und „Zurück“ führt auf die Seite davor`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, {}, async ({ tab, orders }) => {
         await shownWithoutCancelArea(tab);
         assert.deepEqual(orders, []);
@@ -204,7 +208,7 @@ describe("Kundenbereich: Die Bezahlseite leitet Kunden mit Abo nach /app", { ski
   }
 
   for (const [what, state] of ACCOUNT_DISAGREES) {
-    test(`Stripe kennt das Abo, dabei ${what}: Der Browser bleibt auf /app, das Abo-Fenster steht offen, und Kündigen geht`, async () => {
+    test(`Stripe kennt das Abo, dabei ${what}: Der Browser bleibt auf /app, das Abo-Fenster steht offen, und Kündigen geht`, { timeout: ZEITGRENZE_MS }, async () => {
       let subscription = RUNNING_SUBSCRIPTION;
       const cancel = () => {
         subscription = runningSubscription(CANCELLED);
@@ -223,7 +227,7 @@ describe("Kundenbereich: Die Bezahlseite leitet Kunden mit Abo nach /app", { ski
     });
   }
 
-  test("Konto noch nicht freigeschaltet (403), Abo bei Stripe: Hinter dem geschlossenen Fenster steht das auf /app, und der Browser geht nicht weg", async () => {
+  test("Konto noch nicht freigeschaltet (403), Abo bei Stripe: Hinter dem geschlossenen Fenster steht das auf /app, und der Browser geht nicht weg", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(PAYMENT_PAGE, { state: NOT_ACTIVATED }, async ({ tab }) => {
       await shownManagement(tab);
       await closeWindow(tab);
@@ -242,7 +246,7 @@ describe("Kundenbereich: Das Konto nennt ein Abo, Stripe kennt keines", { skip: 
   for (const [how, address, open] of [["Klick auf „Verwalten“", ACCOUNT_PAGE, openViaCard], [`Aufruf von ${ACCOUNT_PAGE}${OWN_SUBSCRIPTION}`, `${ACCOUNT_PAGE}${OWN_SUBSCRIPTION}`, () => {}]]) {
     const given = { subscription: WITHOUT_SUBSCRIPTION, state: ACCOUNT_IS_ACTIVE };
 
-    test(`${how}, und die Kasse meldet ein bestehendes Abo: Der Browser bleibt auf ${PAYMENT_PAGE} mit „unklar“, Kontakt und /kuendigen`, async () => {
+    test(`${how}, und die Kasse meldet ein bestehendes Abo: Der Browser bleibt auf ${PAYMENT_PAGE} mit „unklar“, Kontakt und /kuendigen`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, { ...given, checkout: ALREADY_SUBSCRIBED }, async ({ tab }) => {
         await open(tab);
         await tab.until("Die Seite sagt, dass sie das Abo nicht zuordnen kann", `/nicht eindeutig zuordnen/i.test(${SHOWN}.text)`);
@@ -254,7 +258,7 @@ describe("Kundenbereich: Das Konto nennt ein Abo, Stripe kennt keines", { skip: 
       });
     });
 
-    test(`${how}, und die Kasse nimmt die Bestellung an: Der Kunde kann neu buchen`, async () => {
+    test(`${how}, und die Kasse nimmt die Bestellung an: Der Kunde kann neu buchen`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, given, async ({ tab }) => {
         await open(tab);
         assert.equal((await shownOrder(tab)).path, PAYMENT_PAGE);
@@ -278,13 +282,13 @@ describe("Kundenbereich: Die Rückkehr vom Zahlungsdienst geht nicht verloren", 
   async function assertTakenOnce(tab, methodRequests) {
     await tab.until("Das neue Zahlungsmittel steht im Fenster", `${SHOWN}.inWindow && ${SHOWN}.text.includes("${NEW_CARD}")`);
     await shownManagement(tab);
-    await pause(LONG_ENOUGH_FOR_A_LOOP_MS);
+    await uhrVorstellen(tab, LONG_ENOUGH_FOR_A_LOOP_MS);
     assert.deepEqual(methodRequests.map(({ body }) => body), [{ setupIntentId: SETUP_ID, announcedCents: 0 }]);
     assert.doesNotMatch(await tab.evaluate("location.href"), /setup_intent|redirect_status|angekuendigt/, "Die Angaben von Stripe stehen noch in der Adresse");
   }
 
   for (const [what, state] of ACCOUNT_DISAGREES) {
-    test(`${ACCOUNT_PAGE}?setup_intent=…, dabei ${what}: Das Abo-Fenster ist offen, und genau ein Auftrag geht hinaus`, async () => {
+    test(`${ACCOUNT_PAGE}?setup_intent=…, dabei ${what}: Das Abo-Fenster ist offen, und genau ein Auftrag geht hinaus`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(`${ACCOUNT_PAGE}?${BACK_FROM_STRIPE}`, { ...takesNewCard(), state }, async ({ tab, methodRequests }) => {
         await assertTakenOnce(tab, methodRequests);
         assert.equal(timesLoaded(tab, PAYMENT_PAGE), 0, "Der Kunde wird über die Bezahlseite geschickt");
@@ -292,11 +296,11 @@ describe("Kundenbereich: Die Rückkehr vom Zahlungsdienst geht nicht verloren", 
     });
   }
 
-  test("Schließt der Kunde das Fenster, während es nach der Rückkehr noch lädt, geht das neue Zahlungsmittel nicht verloren: Beim nächsten Öffnen steht es da, mit genau einem Auftrag", async () => {
+  test("Schließt der Kunde das Fenster, während es nach der Rückkehr noch lädt, geht das neue Zahlungsmittel nicht verloren: Beim nächsten Öffnen steht es da, mit genau einem Auftrag", { timeout: ZEITGRENZE_MS }, async () => {
     const { subscription, confirmMethod } = takesNewCard();
-    const answer = heldBack(subscription);
-    await comesTo(`${ACCOUNT_PAGE}?${BACK_FROM_STRIPE}`, { subscription: answer.subscription, confirmMethod, state: ACCOUNT_IS_ACTIVE }, async ({ tab, methodRequests }) => {
-      await closeWhileLoading(tab, answer);
+    const loading = heldBack(subscription);
+    await comesTo(`${ACCOUNT_PAGE}?${BACK_FROM_STRIPE}`, { subscription: loading.answer, confirmMethod, state: ACCOUNT_IS_ACTIVE }, async ({ tab, methodRequests }) => {
+      await closeWhileLoading(tab, loading);
       await openedManagement(tab);
       await assertTakenOnce(tab, methodRequests);
     });
@@ -304,14 +308,14 @@ describe("Kundenbereich: Die Rückkehr vom Zahlungsdienst geht nicht verloren", 
 
   const OLD_RETURN = `${PAYMENT_PAGE}?tarif=starter&${BACK_FROM_STRIPE}`;
 
-  test(`${PAYMENT_PAGE}?tarif=starter&setup_intent=…, vor der Umstellung begonnen: Auf /app geht genau ein Auftrag hinaus`, async () => {
+  test(`${PAYMENT_PAGE}?tarif=starter&setup_intent=…, vor der Umstellung begonnen: Auf /app geht genau ein Auftrag hinaus`, { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(OLD_RETURN, takesNewCard(), async ({ tab, methodRequests, orders }) => {
       await assertTakenOnce(tab, methodRequests);
       assert.deepEqual(orders, []);
     });
   });
 
-  test(`${PAYMENT_PAGE}?tarif=starter&setup_intent=… mit abgelaufener Anmeldung: Erst nach der Anmeldung geht genau ein Auftrag hinaus`, async () => {
+  test(`${PAYMENT_PAGE}?tarif=starter&setup_intent=… mit abgelaufener Anmeldung: Erst nach der Anmeldung geht genau ein Auftrag hinaus`, { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(OLD_RETURN, SIGNED_OUT, async ({ tab, methodRequests, orders, answerWith }) => {
       await atSignIn(tab);
       assert.deepEqual(methodRequests, []);
@@ -330,7 +334,7 @@ async function signInAndReturn({ tab, answerWith }, more) {
 
 describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, () => {
   for (const address of CANCEL_ADDRESSES) {
-    test(`${address}: Es geht direkt zur Anmeldung, bestellt wird nichts, und „Zurück“ führt auf die Seite davor`, async () => {
+    test(`${address}: Es geht direkt zur Anmeldung, bestellt wird nichts, und „Zurück“ führt auf die Seite davor`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, SIGNED_OUT, async ({ tab, orders }) => {
         await atSignIn(tab);
         assert.deepEqual(orders, []);
@@ -338,7 +342,7 @@ describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, ()
       });
     });
 
-    test(`${address}: Nach der Anmeldung ist der Kündigungsbereich offen, aber nur einmal`, async () => {
+    test(`${address}: Nach der Anmeldung ist der Kündigungsbereich offen, aber nur einmal`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, SIGNED_OUT, async (visit) => {
         const { tab, orders, cancelRequests } = visit;
         await atSignIn(tab);
@@ -352,7 +356,7 @@ describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, ()
       });
     });
 
-    test(`${address}, das Konto ist noch nicht freigeschaltet (403): Nach der Anmeldung ist der Kündigungsbereich offen, aber nur einmal`, async () => {
+    test(`${address}, das Konto ist noch nicht freigeschaltet (403): Nach der Anmeldung ist der Kündigungsbereich offen, aber nur einmal`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, SIGNED_OUT, async (visit) => {
         const { tab, cancelRequests } = visit;
         await atSignIn(tab);
@@ -367,7 +371,7 @@ describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, ()
   }
 
   for (const address of PORTAL_ADDRESSES) {
-    test(`${address}: Es geht direkt zur Anmeldung, danach ist das Abo-Fenster offen, aber nur einmal`, async () => {
+    test(`${address}: Es geht direkt zur Anmeldung, danach ist das Abo-Fenster offen, aber nur einmal`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, SIGNED_OUT, async (visit) => {
         const { tab, orders } = visit;
         await atSignIn(tab);
@@ -380,7 +384,7 @@ describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, ()
       });
     });
 
-    test(`${address}, das Konto ist noch nicht freigeschaltet (403): Nach der Anmeldung ist das Abo-Fenster ohne Umweg offen`, async () => {
+    test(`${address}, das Konto ist noch nicht freigeschaltet (403): Nach der Anmeldung ist das Abo-Fenster ohne Umweg offen`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesTo(address, SIGNED_OUT, async (visit) => {
         const { tab } = visit;
         await atSignIn(tab);
@@ -394,18 +398,18 @@ describe("Kundenbereich: Abgemeldet über eine alte Adresse", { skip: SKIP }, ()
 });
 
 describe("Kundenbereich: Was sich /app über die Anmeldung hinweg merkt", { skip: SKIP }, () => {
-  test("Dauert die Anmeldung 14 Minuten, ist der Kündigungsbereich danach noch offen, nach 16 Minuten nicht mehr", async () => {
+  test("Dauert die Anmeldung 14 Minuten, ist der Kündigungsbereich danach noch offen, nach 16 Minuten nicht mehr", { timeout: ZEITGRENZE_MS }, async () => {
     for (const [minutes, check] of [[STILL_REMEMBERED_MINUTES, shownCancelArea], [FORGOTTEN_MINUTES, staysClosed]]) {
       await comesTo(CANCEL_ADDRESSES[0], SIGNED_OUT, async (visit) => {
         await atSignIn(visit.tab);
-        await minutesPass(visit.tab, minutes);
+        await uhrVorstellen(visit.tab, minutes * ONE_MINUTE_MS);
         await signInAndReturn(visit);
         await check(visit.tab);
       });
     }
   });
 
-  test("Sperrt der Browser den Speicher, geht es trotzdem zur Anmeldung, und der Link öffnet danach den Kündigungsbereich", async () => {
+  test("Sperrt der Browser den Speicher, geht es trotzdem zur Anmeldung, und der Link öffnet danach den Kündigungsbereich", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(CANCEL_ADDRESSES[0], { ...SIGNED_OUT, beforeScripts: [STORAGE_LOCKED] }, async ({ tab, answerWith }) => {
       await atSignIn(tab);
       answerWith(SIGNED_IN);
@@ -414,7 +418,7 @@ describe("Kundenbereich: Was sich /app über die Anmeldung hinweg merkt", { skip
     });
   });
 
-  test("Wollte der Kunde erst kündigen und dann nur sein Abo sehen, öffnet nach der Anmeldung das Abo ohne Kündigungsbereich", async () => {
+  test("Wollte der Kunde erst kündigen und dann nur sein Abo sehen, öffnet nach der Anmeldung das Abo ohne Kündigungsbereich", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(CANCEL_ADDRESSES[0], SIGNED_OUT, async (visit) => {
       await atSignIn(visit.tab);
       await visit.tab.open(PORTAL_ADDRESSES[0]);
@@ -424,7 +428,7 @@ describe("Kundenbereich: Was sich /app über die Anmeldung hinweg merkt", { skip
     });
   });
 
-  test("Bricht der Besucher die Anmeldung zum Kündigen ab und wählt einen Tarif, steht die Bestellung da", async () => {
+  test("Bricht der Besucher die Anmeldung zum Kündigen ab und wählt einen Tarif, steht die Bestellung da", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(CANCEL_ADDRESSES[0], SIGNED_OUT, async ({ tab }) => {
       await atSignIn(tab);
       await tab.open(`${PAYMENT_PAGE}?tarif=starter`);
@@ -432,7 +436,7 @@ describe("Kundenbereich: Was sich /app über die Anmeldung hinweg merkt", { skip
     });
   });
 
-  test("Hat der Kunde nach der Anmeldung zum Kündigen kein laufendes Abo, sagt die Seite es und verkauft nichts", async () => {
+  test("Hat der Kunde nach der Anmeldung zum Kündigen kein laufendes Abo, sagt die Seite es und verkauft nichts", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(CANCEL_ADDRESSES[0], SIGNED_OUT, async (visit) => {
       await atSignIn(visit.tab);
       await signInAndReturn(visit, { subscription: WITHOUT_SUBSCRIPTION });
@@ -449,7 +453,7 @@ describe("Kundenbereich: „Verträge hier kündigen“ im Fuß von /app", { ski
     await tab.clickOn("„Verträge hier kündigen“ im Fuß", CANCEL_LINK);
   };
 
-  test("Mit laufendem Abo öffnet der Verweis den Kündigungsbereich, auch ein zweites Mal nach dem Schließen, und kündigt nichts", async () => {
+  test("Mit laufendem Abo öffnet der Verweis den Kündigungsbereich, auch ein zweites Mal nach dem Schließen, und kündigt nichts", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(ACCOUNT_PAGE, {}, async ({ tab, cancelRequests }) => {
       await clickInFooter(tab);
       await shownCancelArea(tab);
@@ -460,7 +464,7 @@ describe("Kundenbereich: „Verträge hier kündigen“ im Fuß von /app", { ski
     });
   });
 
-  test("Nach dem Schließen vergisst /app den Wunsch: „Verwalten“ zeigt das Abo ohne Kündigungsbereich, und nach dem Neuladen bleibt das Fenster zu", async () => {
+  test("Nach dem Schließen vergisst /app den Wunsch: „Verwalten“ zeigt das Abo ohne Kündigungsbereich, und nach dem Neuladen bleibt das Fenster zu", { timeout: ZEITGRENZE_MS }, async () => {
     await comesTo(ACCOUNT_PAGE, {}, async ({ tab }) => {
       await clickInFooter(tab);
       await shownCancelArea(tab);
