@@ -10,7 +10,6 @@ interface KonsultPlaetze {
     haltefristMs: number;
   }): Promise<number | null>;
   freigeben(platzId: number): Promise<void>;
-  offenJeAnruf(callId: string): number;
 }
 
 interface Rueckfrage {
@@ -69,7 +68,6 @@ interface KonsultZustellung {
   ): Promise<{ granted: boolean; value: unknown }>;
   releaseOpenPolls(): void;
   isDraining(): boolean;
-  openPollCount(callId: string): number;
 }
 
 interface WarteAnfrage {
@@ -184,6 +182,5 @@ export function makeConsultDelivery({
       draining = true;
     },
     isDraining: () => draining,
-    openPollCount: (callId: string) => konsultPlaetze.offenJeAnruf(callId),
   };
 }
