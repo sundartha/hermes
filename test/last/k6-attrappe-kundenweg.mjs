@@ -30,8 +30,8 @@ const BESTAND_VORWAHL = "+4930";
 const BESTAND_STELLEN = 8;
 const SITZUNG = "sitzung-ausfall.";
 const INSTANZEN = Object.freeze(["srv-last-a", "srv-last-b"]);
-const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
-const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
+const PERSON_ERREICHT = Object.freeze({ reached: "person" });
+const NOCH_OFFEN = Object.freeze({ reached: null });
 
 const welt = JSON.parse(process.argv[WELT_STELLE]);
 const START_MS = welt.startMs ?? 1_800_000_000_123;
@@ -163,7 +163,7 @@ function ergebnisAnsicht(anruf) {
     call_id: anruf.id,
     result_summary: offen || anruf.fall.ohneZusammenfassung ? null : welt.zusammenfassung,
     result_pending: offen,
-    ...(offen ? NOCH_OFFEN : (anruf.fall.ergebnis ?? ERLEDIGT)),
+    ...(offen ? NOCH_OFFEN : (anruf.fall.ergebnis ?? PERSON_ERREICHT)),
   });
 }
 

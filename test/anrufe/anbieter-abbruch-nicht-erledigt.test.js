@@ -221,6 +221,7 @@ for (const sprache of ["de", "en", "fr"]) {
     assert.ok(hinweis.includes(SCHUTZREGEL_PHRASE[sprache]), `die Benachrichtigung nennt die Inhaltsprüfung, war: ${hinweis}`);
     assert.ok(!hinweis.includes(SCHUTZREGEL_SATZ[sprache]), `die Benachrichtigung enthaelt nur den Statustext ohne angehaengten Grundsatz, war: ${hinweis}`);
     assert.ok(!hinweis.includes(SCHUTZREGEL_TEXT), "der Anbieter-Freitext erscheint nicht in der Benachrichtigung");
+    assert.equal(hinweisVon(name)?.reason, "content-guardrail", "die Benachrichtigung nennt den Fehlergrund als Kennwort");
   });
 
   test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> keine Bewertung durch Claude`, () => {
@@ -245,6 +246,7 @@ for (const sprache of ["de", "en", "fr"]) {
     assert.ok(hinweis.includes(FEHLER_PHRASE[sprache]), `die Benachrichtigung nennt den Fehler des Sprachdienstes, war: ${hinweis}`);
     assert.ok(!hinweis.includes(FEHLER_SATZ[sprache]), `die Benachrichtigung enthaelt nur den Statustext ohne angehaengten Grundsatz, war: ${hinweis}`);
     assert.ok(!hinweis.includes(ANBIETER_FEHLER_TEXT), "der Anbieter-Freitext erscheint nicht in der Benachrichtigung");
+    assert.equal(hinweisVon(name)?.reason, "provider-error", "die Benachrichtigung nennt den Fehlergrund als Kennwort");
   });
 }
 
@@ -274,6 +276,7 @@ test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, no-answer und
   assert.equal(ergebnis.result_reason, "no-answer");
   assert.equal(ergebnis.result_summary, null, "ein nicht angenommener Anruf traegt keinen Fehlschlagsatz in result_summary");
   assert.equal(ergebnis.failure_reason, KENNWORT_UNGUELTIGES_ZIEL, "get_call_result liefert das Kennwort des Fehlschlags");
+  assert.equal(hinweisVon("nicht_angenommen")?.reason, KENNWORT_UNGUELTIGES_ZIEL, "die Benachrichtigung nennt dasselbe Kennwort, ohne die Einzelheiten des Anbieters");
 });
 
 test("7656 K6: nicht angenommen (Dauer 0) unter Telnyx-SIP-Politik -> kein neuer Grund, Ergebnis wie heute", async () => {

@@ -19,9 +19,7 @@ const BELEG_FELDER = Object.freeze({
   beginn: als.zahl,
   ende: als.zahl,
   status: als.text,
-  result_state: als.text,
-  result_reason: als.text,
-  objective_achieved: als.wahrheit,
+  reached: als.text,
   zusammenfassung: als.wahrheit,
   kunde: als.text,
   angenommen: als.wahrheit,
@@ -44,9 +42,7 @@ const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
-  result_state: null,
-  result_reason: null,
-  objective_achieved: null,
+  reached: null,
   zusammenfassung: false,
 });
 const NUMMER = /\+\d{6,}|\d{8,}/g;

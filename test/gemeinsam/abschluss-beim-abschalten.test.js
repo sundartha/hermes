@@ -43,8 +43,8 @@ async function einTakt() {
 }
 
 for (const herkunft of ["ausgehend (Abfrage-Takt)", "eingehend (HTTP-Anfrage)"]) {
-  test(`${herkunft}: exit(0) erst nach Benachrichtigung, SMS und Mail des laufenden Abschlusses`, async () => {
-    const { abschluesse, ereignisse, stoppen } = aufbau();
+  test(`${herkunft}: exit(0) erst nach Benachrichtigung, SMS und Mail des laufenden Abschlusses, ohne Meldung zur Teilfrist`, async () => {
+    const { abschluesse, ereignisse, logs, stoppen } = aufbau();
     const { finishCall, fertigstellen } = offenerAbschluss(ereignisse);
     const laufend = abschluesse.umhuelle(finishCall)({ id: "c1" });
     const fertig = stoppen("SIGTERM");
@@ -54,6 +54,7 @@ for (const herkunft of ["ausgehend (Abfrage-Takt)", "eingehend (HTTP-Anfrage)"])
     await laufend;
     await fertig;
     assert.deepEqual(ereignisse, ["benachrichtigung", "sms", "mail", "geschrieben", "exit0"]);
+    assert.ok(!logs.some((zeile) => zeile.includes("Teilfrist")), logs.join("\n"));
   });
 }
 
