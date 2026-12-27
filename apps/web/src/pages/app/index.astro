@@ -7,8 +7,7 @@ import "../../styles/kundenbereich/grund.css";
 import Kopfband from "../../components/kundenbereich/Kopfband.astro";
 import Anrufe from "../../components/kundenbereich/Anrufe.astro";
 import Karte from "../../components/kundenbereich/Karte.astro";
-import EigeneNummer from "../../components/kundenbereich/EigeneNummer.astro";
-import Rufumleitung from "../../components/kundenbereich/Rufumleitung.astro";
+import Handy from "../../components/kundenbereich/Handy.astro";
 import Fuss from "../../components/kundenbereich/Fuss.astro";
 import Verbinden from "../../components/kundenbereich/Verbinden.astro";
 import { t } from "../../lib/i18n.js";
@@ -33,11 +32,10 @@ import { t } from "../../lib/i18n.js";
       <div class="kb-zwei">
         <Anrufe />
         <Karte />
-        <EigeneNummer />
-        <Rufumleitung />
       </div>
       <Fuss />
     </main>
     <Verbinden />
+    <Handy />
   </body>
 </html>

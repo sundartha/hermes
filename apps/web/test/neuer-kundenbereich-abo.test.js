@@ -44,7 +44,7 @@ const CALL = Object.freeze({
   answeredAt: "2027-01-10T14:32:10+01:00",
   endedAt: "2027-01-10T14:36:10+01:00",
   transcript: [],
-  result: { outcome: "Der Tisch ist reserviert.", counterpartyCommitments: [], nextStep: null },
+  result: { outcome: "Der Tisch ist reserviert.", counterpartyCommitments: [], nextSteps: [] },
 });
 const STARTER = Object.freeze({ planSlug: "starter", includedMinutes: 30, remainingMinutes: 11 });
 const CANCELS = Object.freeze({ cancelAtPeriodEnd: true });
