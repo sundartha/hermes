@@ -3,17 +3,13 @@ import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { ACCOUNT_PAGE, ANONYMOUS, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertMessageWithContact, atSignIn, checkoutReady, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { accountPage, PENDING, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
+import { accountPage, PENDING, ZEITGRENZE_MS, NEXT_LOOK_AT_PAYMENT_MS, TIME_TO_ACT_ON_ITS_OWN_MS, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
 const KNOWN_PLANS = ["starter", "business"];
 const CHECK_AGAIN = /^Noch einmal prüfen$/;
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const STAYS_ON_PAGE = Object.freeze({ status: 204 });
-
-const ZEITGRENZE_MS = 120_000;
-const NEXT_LOOK_AT_PAYMENT_MS = 4000;
-const TIME_TO_ACT_ON_ITS_OWN_MS = 60_000;
 
 const site = accountPage("neuer-kundenbereich-nach-kauf-abgemeldet-");
 const comesBackFromPayment = (given, check) => site.comesBackFromPayment({ testuhr: true, ...given }, check);
