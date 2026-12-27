@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { ANONYMOUS, HTTP, SKIP, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
-import { CARD_TEXT, EMAIL, WAITING_FOR_CALL, assertTranslated, callerSeen, cardSays, clickLanguage, comeBackAfterAMinute } from "./neuer-kundenbereich-im-browser.js";
-import { accountPage, EXPIRED, LONG_ENOUGH_FOR_A_REQUEST_MS, SERVER_ERROR, customer, SEEN, EVERYTHING_SHOWN, messageSays, button, SIGN_IN_LINK, look, pause, shownMessage, shownAccount, click, waitUntil } from "./neuer-kundenbereich-nach-kauf.js";
+import { CARD_TEXT, EMAIL, LEAVE_TAB, ONE_MINUTE_MS, RETURN_TO_TAB, WAITING_FOR_CALL, assertTranslated, callerSeen, cardSays, clickLanguage } from "./neuer-kundenbereich-im-browser.js";
+import { accountPage, ZEITGRENZE_MS, EXPIRED, SERVER_ERROR, customer, SEEN, EVERYTHING_SHOWN, messageSays, button, SIGN_IN_LINK, look, shownMessage, shownAccount, click } from "./neuer-kundenbereich-nach-kauf.js";
 
 const STATE_PATH = "/api/self-service/state";
 const TYPED_EMAIL = "Richtig@Kunde.DE";
 const SAVED_EMAIL = "richtig@kunde.de";
 const OTHER_EMAIL = "ganz.richtig@kunde.example";
 const POLLED_AGAIN = 2;
+const NEXT_LOOK_AT_ACCOUNT_MS = 4000;
 const CHANGE = /^(?:Ändern|Change)$/;
 const SAVE = /^Speichern$/;
 
@@ -58,7 +60,7 @@ function correctableCustomer(options) {
 }
 
 describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, () => {
-  test("„Ändern“ in der Karte öffnet das Fenster. Nach „Speichern“ steht überall die Adresse, die der Server bestätigt, und sie lässt sich noch einmal ändern", async () => {
+  test("„Ändern“ in der Karte öffnet das Fenster. Nach „Speichern“ steht überall die Adresse, die der Server bestätigt, und sie lässt sich noch einmal ändern", { timeout: ZEITGRENZE_MS }, async () => {
     await visit(correctableCustomer(), async ({ tab, emailRequests }) => {
       await openEmailWindow(tab);
       await saveEmail(tab, TYPED_EMAIL);
@@ -74,7 +76,7 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
     });
   });
 
-  test("Ein Doppelklick auf „Speichern“ schickt die Änderung nur einmal", async () => {
+  test("Ein Doppelklick auf „Speichern“ schickt die Änderung nur einmal", { timeout: ZEITGRENZE_MS }, async () => {
     await visit(correctableCustomer(), async ({ tab, emailRequests }) => {
       await openEmailWindow(tab);
       await enterEmail(tab, SAVED_EMAIL);
@@ -91,7 +93,7 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
     ["Der Server kann sie nicht ändern (502)", json(HTTP.badGateway, { error: "email_change_failed" }), /nicht geklappt/i],
     ["Der Server antwortet nicht", NO_ANSWER, /nicht geklappt/i],
   ]) {
-    test(`${what}: Das Fenster sagt es, in der Karte bleibt die alte Adresse, und mit einer anderen klappt es danach`, async () => {
+    test(`${what}: Das Fenster sagt es, in der Karte bleibt die alte Adresse, und mit einer anderen klappt es danach`, { timeout: ZEITGRENZE_MS }, async () => {
       const server = correctableCustomer();
       await visit({ ...server, changeEmail: answer }, async ({ tab, answerWith }) => {
         await openEmailWindow(tab);
@@ -109,7 +111,7 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
   }
 
   for (const [what, typed] of [["ohne Eingabe", ""], ["ohne @", "richtig.kunde.example"]]) {
-    test(`„Speichern“ ${what}: Es geht nichts an den Server, das Fenster bittet um eine richtige Adresse, und der Fokus steht im Feld`, async () => {
+    test(`„Speichern“ ${what}: Es geht nichts an den Server, das Fenster bittet um eine richtige Adresse, und der Fokus steht im Feld`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit(correctableCustomer(), async ({ tab, emailRequests }) => {
         await openEmailWindow(tab);
         await saveEmail(tab, typed);
@@ -120,7 +122,7 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
     });
   }
 
-  test("Ist die Anmeldung beim Speichern abgelaufen, sagt die Seite das statt „nicht geklappt“ und zeigt keine Kundendaten mehr", async () => {
+  test("Ist die Anmeldung beim Speichern abgelaufen, sagt die Seite das statt „nicht geklappt“ und zeigt keine Kundendaten mehr", { timeout: ZEITGRENZE_MS }, async () => {
     await visit({ ...correctableCustomer(), changeEmail: ANONYMOUS }, async ({ tab, answerWith }) => {
       await openEmailWindow(tab);
       answerWith({ state: ANONYMOUS });
@@ -131,18 +133,20 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
     });
   });
 
-  test("Wartet die Seite noch auf die Nummer, stört das Nachfragen beim Tippen der neuen Adresse nicht", async () => {
+  test("Wartet die Seite noch auf die Nummer, stört das Nachfragen beim Tippen der neuen Adresse nicht", { timeout: ZEITGRENZE_MS }, async () => {
     await visit(correctableCustomer({ numberStatus: "provisioning" }), async ({ tab }) => {
       await openEmailWindow(tab);
       await enterEmail(tab, OTHER_EMAIL);
       const before = stateRequests(tab);
-      await waitUntil(() => stateRequests(tab) >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
+      await uhrVorstellen(tab, NEXT_LOOK_AT_ACCOUNT_MS);
+      await uhrVorstellen(tab, NEXT_LOOK_AT_ACCOUNT_MS);
+      assert.equal(stateRequests(tab) - before, POLLED_AGAIN, "Die Seite fragt nicht alle vier Sekunden einmal nach der Nummer");
       assert.equal(await typedEmail(tab), OTHER_EMAIL, "Die angefangene Eingabe ist weg");
       assert.equal(await tab.evaluate(FIELD_FOCUSED), true, "Der Fokus hat das Feld verlassen");
     });
   });
 
-  test("„EN“ übersetzt Zeile und Fenster", async () => {
+  test("„EN“ übersetzt Zeile und Fenster", { timeout: ZEITGRENZE_MS }, async () => {
     await visit(correctableCustomer(), async ({ tab }) => {
       await openEmailWindow(tab);
       const german = await tab.evaluate(EVERYTHING_SHOWN);
@@ -154,7 +158,7 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
   });
 
   for (const [what, emailBerichtigbar] of [["erlaubt es nicht", false], ["sagt nichts dazu", undefined]]) {
-    test(`Der Server ${what}: Die Zeile mit der E-Mail fehlt in der Karte`, async () => {
+    test(`Der Server ${what}: Die Zeile mit der E-Mail fehlt in der Karte`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ state: customer({ emailBerichtigbar }) }, async ({ tab }) => {
         await shownAccount(tab);
         assert.equal(await tab.evaluate(cardSays("@")), false, "In der Karte steht die E-Mail, obwohl sie sich nicht ändern lässt");
@@ -179,6 +183,7 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
     await click(tab, CHANGE);
     await tab.until("Die Seite wartet auf den Anruf", `${SEEN}.text.includes("Ruf jetzt Hermes an.")`);
     answerWith({ state: showing({ handyFenster: callerSeen(CALLER) }) });
+    await uhrVorstellen(tab, NEXT_LOOK_AT_ACCOUNT_MS);
     await tab.until("Die Seite fragt, ob das die Nummer des Kunden ist", `Boolean(${button(THAT_IS_ME)})`);
     answerWith({ state: SERVER_ERROR });
     await click(tab, THAT_IS_ME);
@@ -193,7 +198,7 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
     { what: "ersetzt", change: replacePhone, done: `Hermes erkennt dich an ${PHONE_AFTER}`, stored: PHONE_AFTER, cardAfter: PHONE_AFTER },
     { what: "entfernt", change: removePhone, done: "Entfernt", stored: null, cardAfter: NO_PHONE },
   ]) {
-    test(`Handynummer ${what}: Nach dem Speichern der E-Mail steht die alte Handynummer nicht wieder in der Karte`, async () => {
+    test(`Handynummer ${what}: Nach dem Speichern der E-Mail steht die alte Handynummer nicht wieder in der Karte`, { timeout: ZEITGRENZE_MS }, async () => {
       const server = correctableCustomer({ privateNumber: PHONE_BEFORE });
       const showing = (options) => correctableCustomer({ privateNumber: PHONE_BEFORE, ...options }).state;
       const phoneAnswers = {
@@ -213,15 +218,18 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
         await openEmailWindow(tab);
         await saveEmail(tab, SAVED_EMAIL);
         await tab.until(`In der Karte steht „${SAVED_EMAIL}“`, cardSays(SAVED_EMAIL));
-        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+        await uhrVorstellen(tab, NEXT_LOOK_AT_ACCOUNT_MS);
         const card = await tab.evaluate(CARD_TEXT);
         assert.ok(!card.includes(PHONE_BEFORE), `Die Karte zeigt wieder die alte Handynummer, obwohl sie ${what} ist (gesehen: ${card})`);
         assert.ok(card.includes(cardAfter), `In der Karte fehlt „${cardAfter}“ (gesehen: ${card})`);
 
-        answerWith({ state: (language) => customer({ emailBerichtigbar: true, accountEmail: SAVED_EMAIL, privateNumber: stored })(language) });
+        answerWith({ state: (language) => customer({ emailBerichtigbar: true, accountEmail: OTHER_EMAIL, privateNumber: stored })(language) });
         await closeWindowIfOpen(tab);
-        await comeBackAfterAMinute(tab);
-        await tab.until(`Lädt der Kontostand wieder, steht „${cardAfter}“ in der Karte`, cardSays(cardAfter));
+        await tab.evaluate(LEAVE_TAB);
+        await uhrVorstellen(tab, ONE_MINUTE_MS);
+        await tab.evaluate(RETURN_TO_TAB);
+        await tab.until(`Kommt der Kunde zurück, steht der neue Stand mit „${OTHER_EMAIL}“ in der Karte`, cardSays(OTHER_EMAIL));
+        assert.equal(await tab.evaluate(cardSays(cardAfter)), true, `Im neu geladenen Stand fehlt „${cardAfter}“ in der Karte`);
       });
     });
   }
