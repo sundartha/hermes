@@ -292,6 +292,28 @@ export function wingFloatsBesideHermes() {
   });
 }
 
+export function wrongAboutWingInCorner() {
+  const RIGHT_FIFTH = 0.8;
+  const picture = inScope('img[src*="reel-fluegel"]').find((candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility());
+  if (!picture) return ["kein Flügel zu sehen"];
+  const wing = picture.getBoundingClientRect();
+  const section = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
+  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
+  const boxOfText = (element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect();
+  };
+  const touches = (box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
+  const wrong = {
+    "nicht im rechten Fünftel": (wing.left + wing.right) / HALF < section.left + section.width * RIGHT_FIFTH,
+    "nicht ganz über Hermes’ Kopfhöhe": wing.bottom > hermes.top,
+    "ragt aus dem Abschnitt": wing.top < section.top || wing.right > section.right,
+  };
+  const covered = inScope("h2, button, svg text").filter((element) => touches(boxOfText(element)));
+  return [...Object.keys(wrong).filter((fault) => wrong[fault]), ...covered.map((element) => `berührt „${element.textContent.trim()}“`)];
+}
+
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();

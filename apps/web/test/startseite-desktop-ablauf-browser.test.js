@@ -7,6 +7,7 @@ import { assertClean, clickByText, findChrome, serveSite, startBrowser } from ".
 import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf } from "./startbildschirm-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wingFloatsBesideHermes,
+  wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -143,29 +144,9 @@ function watchAgreement(headText) {
   look();
 }
 
-function wingInTopRightCorner() {
-  const RIGHT_FIFTH = 0.8;
-  const wing = inScope('img[src*="reel-fluegel"]').find((picture) => picture.naturalWidth > 0 && picture.checkVisibility())?.getBoundingClientRect();
-  if (!wing) return "Kein Flügel zu sehen";
-  const section = document.querySelector(SECTION).getBoundingClientRect();
-  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const words = inScope("h2, .auswahl button, svg text").map((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return { text: element.textContent.trim(), box: range.getBoundingClientRect() };
-  });
-  const touched = words.filter(({ box }) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top);
-  return {
-    rightOfPicture: (wing.left + wing.right) / HALF > section.left + section.width * RIGHT_FIFTH,
-    aboveHermes: wing.bottom < hermes.top,
-    insideSection: wing.top >= section.top && wing.right <= section.right,
-    touched: touched.map(({ text }) => text),
-  };
-}
-
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingFloatsBesideHermes, wingInTopRightCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingFloatsBesideHermes, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
   phonePlaces, watchStory, assistantInChat, watchAgreement,
 ];
 
@@ -203,7 +184,7 @@ async function assertPicture(tab, { lang = "en", shown, where }) {
 async function assertPicturesInPlace(tab, { lang, shown, where }) {
   await tab.until(`${where}: Caesar, Marcus und Hermes’ Flügel sind geladen`, condition(`["bueste-caesar", "bueste-marcus", "reel-fluegel"].every((file) => inScope('img[src*="' + file + '"]').some((picture) => picture.naturalWidth > 0))`));
   if (shown === WIDE) {
-    assert.deepEqual(await ask(tab, "wingInTopRightCorner()"), { rightOfPicture: true, aboveHermes: true, insideSection: true, touched: [] }, `${where}: Der Flügel sitzt nicht frei oben rechts`);
+    assert.deepEqual(await ask(tab, "wrongAboutWingInCorner()"), [], `${where}: Der Flügel sitzt nicht frei oben rechts`);
   } else {
     assert.ok(await ask(tab, "wingFloatsBesideHermes()"), `${where}: Der Flügel schwebt nicht frei neben Hermes`);
   }
