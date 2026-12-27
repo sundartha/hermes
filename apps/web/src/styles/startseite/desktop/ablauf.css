@@ -174,4 +174,10 @@
   [data-fassung="desktop"] .ab-hoch {
     width: min(100%, max(12rem, (100svh - 10.5 * var(--e)) * 360 / 732));
   }
+
+  /* Das Bild ist hier kleiner, das Schild der Taverne bleibt lesbar. */
+  [data-fassung="desktop"] .ab-hoch .ab-schild {
+    font-size: 16.5px;
+    letter-spacing: 0.08em;
+  }
 }
