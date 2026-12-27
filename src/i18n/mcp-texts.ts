@@ -1,3 +1,4 @@
+import { PREISUEBERSICHT_URL } from "../begriffe/eingang.ts";
 import { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
 
 function countedText(lang: string, singular: (count: number) => string, plural: (count: number) => string) {
@@ -49,8 +50,11 @@ export const MCP_TEXTS = Object.freeze({
         "Timed out while waiting for a response - the action may have completed anyway. Please " +
         "check the current status instead of blindly retrying the action.",
       [MCP_ERROR_CODE.NO_TENANT_LINKED]:
-        "No Hermes account is linked to this sign-in. Please sign in again with the account you " +
-        "use for Hermes. Without a Hermes account this tool is not available.",
+        "You're connected, but this sign-in has no Hermes plan yet, so this tool is not available. " +
+        "Already a Hermes customer? Don't buy again, sign in with the account you use for Hermes. " +
+        `New here? The plans are described at ${PREISUEBERSICHT_URL} . If you decide on one, sign in on ` +
+        "the website with the same email address before you pay, then this connection works without " +
+        "reconnecting.",
       [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
         "The call was refused by a safety or account check. No call was placed. Details are " +
         "shown in the Hermes dashboard.",

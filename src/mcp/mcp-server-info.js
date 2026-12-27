@@ -1,7 +1,7 @@
 import { config } from "../config.ts";
 import { HERMES_ICON_DATA_URI, HERMES_ICON_SIZE } from "../utils/eingang.ts";
 import { uiServerExtension } from "../ui/contract.ts";
-import { NOT_PLACED } from "../begriffe/eingang.ts";
+import { NOT_PLACED, WEBSITE_URL } from "../begriffe/eingang.ts";
 
 export const BRAND_ASSETS_PREFIX = "/brand/";
 const HERMES_ICON_FILENAME = "hermes-icon.png";
@@ -10,7 +10,7 @@ export const HERMES_SERVER_INFO = {
   name: "hermes",
   title: "Hermes",
   version: "0.2.0",
-  websiteUrl: "https://www.sundartha.com",
+  websiteUrl: WEBSITE_URL,
   icons: [
     {
       src: HERMES_ICON_DATA_URI,

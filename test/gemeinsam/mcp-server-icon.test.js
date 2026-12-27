@@ -80,7 +80,7 @@ test("T-T3-AC3: echter initialize-Request ueber POST /mcp (Live-Connector-Pfad) 
     );
     assert.equal(hosted.mimeType, "image/png");
     assert.deepEqual(hosted.sizes, ["1024x1024"]);
-    assert.equal(result.serverInfo.websiteUrl, "https://www.sundartha.com");
+    assert.equal(result.serverInfo.websiteUrl, "https://sundartha.com");
   } finally {
     await srv.stop();
   }
