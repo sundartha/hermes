@@ -66,17 +66,19 @@ for (const { reached, kopf } of [
     assert.equal(karte.text("[data-hud-phase]"), kopf);
   });
 
-test("Anrufkarte: ist keine Auswertung möglich, steht kein Wartetext da", () => {
-  assert.equal(zeileBei({ result_summary: null, reached: null }), "");
-});
+for (const reached of ["mailbox", null])
+  test(`Anrufkarte: ist keine Auswertung möglich und Hermes meldet als erreicht „${reached}“, fehlt die Zeile „Ergebnis“, statt leer dazustehen`, () => {
+    assert.equal(karteBei({ result_summary: null, reached }).sichtbar, false);
+  });
 
-for (const { fall, grund, satz } of [
-  { fall: "hat der Sprachdienst den Anruf wegen eines Fehlers beendet", grund: "provider-error", satz: DIENSTFEHLER },
-  { fall: "hat die Inhaltsprüfung des Sprachdienstes den Anruf beendet", grund: "content-guardrail", satz: INHALTSPRUEFUNG },
+for (const { fall, status, grund, satz } of [
+  { fall: "hat der Sprachdienst den Anruf wegen eines Fehlers beendet", status: "failed", grund: "provider-error", satz: DIENSTFEHLER },
+  { fall: "hat der Sprachdienst ein geführtes Gespräch wegen eines Fehlers beendet", status: "completed", grund: "provider-error", satz: DIENSTFEHLER },
+  { fall: "hat die Inhaltsprüfung des Sprachdienstes den Anruf beendet", status: "failed", grund: "content-guardrail", satz: INHALTSPRUEFUNG },
 ])
   test(`Anrufkarte: ${fall}, steht dieser Grund auch ohne Zusammenfassung in der Zeile Ergebnis`, () => {
     const zeile = ergebniszeileDerKarte(KARTE, {
-      status: "failed",
+      status,
       ergebnis: { result_summary: null, result_pending: false, reached: null, failure_reason: grund },
     });
     assert.equal(zeile.text, satz);
