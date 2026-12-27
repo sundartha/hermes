@@ -79,7 +79,7 @@ export async function holeBestandAbbild(stufe, { ordner, signal }) {
   const name = `bestand-${stufe}`;
   const artefakte = await ueberGithub(`Abfrage der Abbilder ${stufe}`, () => listeArtefakte(name, signal));
   const neuestes = eigeneNeuesteZuerst(artefakte).find(({ workflow_run: lauf }) => lauf.head_branch === ZWEIG);
-  if (neuestes === undefined) throw new Error(`Es gibt kein Abbild ${stufe}: Zuerst muss der Ablauf „Bestand“ für ${stufe} auf ${ZWEIG} laufen, mit ort „nachbau“`);
+  if (neuestes === undefined) throw new Error(`Es gibt kein Abbild ${stufe}: Zuerst muss der Ablauf „Bestand“ für ${stufe} auf ${ZWEIG} laufen`);
   return ueberGithub(`Laden des Abbilds ${stufe}`, async () => {
     await mitFrist(LADEN_FRIST_S, signal, (abbruch) => ladeArtefakt(neuestes.workflow_run.id, { name, ordner, signal: abbruch }));
     return { ...JSON.parse(await readFile(join(ordner, BESCHREIBUNG), "utf8")), abbild: join(ordner, ABBILD) };

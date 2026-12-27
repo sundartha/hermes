@@ -350,9 +350,8 @@ Stunden. Schritt 4 und 5 gelten fuer Staging so:
   verknuepft, die Datei nennt aber `staging-echt`. Solange ein Lasttest laeuft
   oder `staging-last` verknuepft ist, nichts freigeben.
 - Die Gruppe im Dashboard nicht von Hand wechseln: Der Ablauf „Lasttest“ stellt
-  um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl weder ein
-  Lasttest noch ein Bestand auf Staging laeuft, den Ablauf „staging“ auf
-  `master` starten. Er stellt vor dem Bauen den Normalmodus her.
+  um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl kein
+  Lasttest laeuft, den Ablauf „staging“ auf `master` starten. Er stellt vor dem Bauen den Normalmodus her.
 - Vor jeder Freigabe muss der Plan ohne geaenderte Werte sein. Weicht ein Wert
   ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
   Request nachziehen.

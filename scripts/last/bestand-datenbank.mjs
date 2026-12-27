@@ -12,8 +12,6 @@ export const TESTKUNDE_EMAIL_MUSTER = "^k6-bestand-([0-9]+)@last\\.invalid$";
 const MANDANTEN_SQL = `SELECT tenant_id, min((regexp_match(email, $1))[1]::bigint)::text AS nummer FROM account GROUP BY tenant_id
   HAVING count(*) > 0 AND bool_and(email ~ $1) ORDER BY tenant_id`;
 
-const NAECHSTE_NUMMER_SQL = `SELECT COALESCE(max((regexp_match(email, $1))[1]::bigint) + 1, 0)::text AS nummer FROM account WHERE email ~ $1`;
-
 export class BestandDatenbankFehler extends Error {
   constructor(grund) {
     super(grund);
@@ -86,8 +84,7 @@ export function zaehleBestand(verbindung) {
     const anrufe = anrufeJeMandant.reduce((summe, zahl) => summe + zahl, 0);
     const ohneAnruf = anrufeJeMandant.filter((zahl) => zahl === 0).length;
     const bereiche = lueckenloseBereiche(testkunden.filter((_kunde, stelle) => anrufeJeMandant[stelle] > 0).map(({ nummer }) => nummer));
-    const { rows } = await verbindung.query(NAECHSTE_NUMMER_SQL, [TESTKUNDE_EMAIL_MUSTER]);
-    return { kunden: mandanten.length, anrufe, ohneAnruf, naechsteNummer: Number(rows[0].nummer), bereiche };
+    return { kunden: mandanten.length, anrufe, ohneAnruf, bereiche };
   });
 }
 
