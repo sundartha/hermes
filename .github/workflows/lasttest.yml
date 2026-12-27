@@ -121,7 +121,7 @@ jobs:
     name: Kurze Probe (kurz)
     needs: reihe
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 110
     permissions:
       contents: read
       actions: read
@@ -149,7 +149,9 @@ jobs:
           BESTAND: ${{ inputs.bestand }}
           ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
           GH_TOKEN: ${{ github.token }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
         run: node scripts/last/bestand-einspielen.mjs
 
       - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
@@ -303,6 +305,7 @@ jobs:
       - name: Staging in den Normalmodus stellen und ausliefern
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
         run: node scripts/last/modus.mjs normal
 

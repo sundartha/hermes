@@ -5,15 +5,18 @@ import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artJobs, ladeLasttest, spieltEin, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { befuelle } from "./bestand-welt.js";
-import { COMMIT } from "./staging-zugaenge.js";
+import { RECHNER_VON_AUSSEN, starteRender, ZUGAENGE } from "./modus-welt.js";
+import { COMMIT, ERSATZ } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const GH = fileURLToPath(new URL("./gh-attrappe.mjs", import.meta.url));
+const VORSPANNE = ["./modus-netz-vorspann.mjs", "./datenbank-rechner-vorspann.mjs"].map((name) => new URL(name, import.meta.url).href);
 const POSTGRES_ORDNER = "/usr/lib/postgresql";
 const OHNE_SERVER = `kein Postgres-Server unter ${POSTGRES_ORDNER}, das Einspielen prüft die CI`;
 const AUSFUEHRBAR = 0o755;
@@ -63,7 +66,7 @@ function freierPort() {
 
 function legeZertifikatAn(ordner) {
   const [schluessel, zertifikat] = ["server.key", "server.crt"].map((name) => join(ordner, name));
-  const fuerDenRechner = ["-subj", `/CN=${RECHNER}`, "-addext", `subjectAltName=DNS:${RECHNER}`];
+  const fuerDenRechner = ["-subj", `/CN=${RECHNER}`, "-addext", `subjectAltName=DNS:${RECHNER},DNS:${RECHNER_VON_AUSSEN}`];
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", ...fuerDenRechner, "-keyout", schluessel, "-out", zertifikat], { stdio: "pipe" });
   chmodSync(schluessel, NUR_EIGENTUEMER);
   return { schluessel, zertifikat };
@@ -101,8 +104,8 @@ async function starteServer() {
   };
 }
 
-const alsRolle = ({ port }, datenbank, { rolle = ROLLE, kennwort = KENNWORT } = {}) =>
-  `postgres://${encodeURIComponent(rolle)}:${encodeURIComponent(kennwort)}@${RECHNER}:${port}${datenbank === undefined ? "" : `/${datenbank}`}`;
+const alsRolle = ({ port }, datenbank, { rolle = ROLLE, kennwort = KENNWORT, rechner = RECHNER } = {}) =>
+  `postgres://${encodeURIComponent(rolle)}:${encodeURIComponent(kennwort)}@${rechner}:${port}${datenbank === undefined ? "" : `/${datenbank}`}`;
 
 export const adresseMitTls = (server, datenbank, zugang) => `${alsRolle(server, datenbank, zugang)}?sslmode=verify-full&sslrootcert=${server.zertifikat}`;
 
@@ -143,7 +146,7 @@ export async function starteStaging() {
   }
 }
 
-export const adresseVon = (staging, datenbank = NORMALE, zugang = {}) => alsRolle(staging, datenbank, zugang);
+export const adresseVon = (staging, datenbank = NORMALE, zugang = {}) => alsRolle(staging, datenbank, { rechner: RECHNER_VON_AUSSEN, ...zugang });
 
 export function gibErweiterungNichtVor(staging) {
   return verwalte(staging, "DROP EXTENSION pg_stat_statements", "template1");
@@ -193,11 +196,13 @@ export function abbildVon(staging, stufe, { ohne = [], abgeschnittenAuf, ...anga
   };
 }
 
-function legeProgrammeAn(ordner, pgRestore) {
+function legeProgrammeAn(ordner, { pgRestore, render }) {
   const programme = join(ordner, "programme");
   mkdirSync(programme);
   const lege = (name, inhalt) => writeFileSync(join(programme, name), `#!/bin/sh\n${inhalt}\n`, { mode: AUSFUEHRBAR });
-  lege("node", `skript="$1"\nshift\nexec '${process.execPath}' "${WURZEL}/$skript" "$@"`);
+  const netz = `RENDER_API_URL='${render.adresse}' TEST_WELT='${render.adresse}' TEST_STAGING='${STAGING_ADRESSE}' TEST_ERSATZ='${ERSATZ}' TEST_DATENBANK_RECHNER='${RECHNER_VON_AUSSEN}'`;
+  const vorspanne = VORSPANNE.map((vorspann) => `--import '${vorspann}'`).join(" ");
+  lege("node", `skript="$1"\nshift\n${netz} exec '${process.execPath}' ${vorspanne} "${WURZEL}/$skript" "$@"`);
   lege("gh", `exec '${process.execPath}' '${GH}' "$@"`);
   if (pgRestore) lege("pg_restore", pgRestore);
   return programme;
@@ -218,9 +223,20 @@ function anweisungenDerRolle(protokoll) {
   return zeilen.filter((zeile) => zeile.startsWith(`[${ROLLE}]`) && ANWEISUNG.test(zeile));
 }
 
-async function spieleEin(staging, { start = VON_HAND("kurz"), abbilder = [abbildVon(staging, "S1")], adresse = adresseVon(staging), pgRestore } = {}) {
+async function mitRender(lage, arbeit) {
+  const aufraeumen = [];
+  try {
+    return await arbeit(await starteRender({ after: (schritt) => aufraeumen.push(schritt) }, lage));
+  } finally {
+    for (const schritt of aufraeumen) schritt();
+  }
+}
+
+const spieleEin = (staging, { beiRender, ...optionen } = {}) => mitRender(beiRender, (render) => fuehreSchrittAus(staging, render, optionen));
+
+async function fuehreSchrittAus(staging, render, { start = VON_HAND("kurz"), abbilder = [abbildVon(staging, "S1")], adresse = adresseVon(staging), pgRestore }) {
   const ordner = neuerTempOrdner();
-  const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, workspace: ordner }, runner: { temp: ordner }, secrets: { STAGING_DATENBANK_URL: adresse } };
+  const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, workspace: ordner }, runner: { temp: ordner }, secrets: { ...ZUGAENGE, STAGING_DATENBANK_URL: adresse } };
   const { ablauf, job, schritt } = schrittZumEinspielen(start);
   const [seite, artefakte] = [join(ordner, "seite.md"), join(ordner, "artefakte.json")];
   writeFileSync(seite, "");
@@ -231,11 +247,12 @@ async function spieleEin(staging, { start = VON_HAND("kurz"), abbilder = [abbild
     GITHUB_SHA: COMMIT,
     GITHUB_STEP_SUMMARY: seite,
     GITHUB_OUTPUT: join(ordner, "ausgaben"),
+    PGHOSTADDR: RECHNER_IP,
     NODE_EXTRA_CA_CERTS: staging.zertifikat,
     SSL_CERT_FILE: staging.zertifikat,
     TEST_ARTEFAKTE_DATEI: artefakte,
     TEST_LAUF_TOKEN: LAUF_TOKEN,
-    PATH: `${legeProgrammeAn(ordner, pgRestore)}${delimiter}${process.env.PATH}`,
+    PATH: `${legeProgrammeAn(ordner, { pgRestore, render })}${delimiter}${process.env.PATH}`,
   });
   const vorher = staging.protokoll().length;
   const { status, ausgabe } = await bashSchritt(schritt, { cwd: ordner, umgebung });
@@ -243,12 +260,12 @@ async function spieleEin(staging, { start = VON_HAND("kurz"), abbilder = [abbild
   assert.ok(imSchritt.ERGEBNIS_DATEI, "der Schritt sagt, wo das Ergebnis der Art liegt");
   const ergebnisDatei = join(ordner, imSchritt.ERGEBNIS_DATEI);
   const ergebnis = existsSync(ergebnisDatei) ? readFileSync(ergebnisDatei, "utf8") : "{}";
-  return { status, ausgabe, ergebnis, anweisungen, veroeffentlicht: `${ausgabe}\n${readFileSync(seite, "utf8")}\n${ergebnis}` };
+  return { status, ausgabe, ergebnis, anweisungen, render, veroeffentlicht: `${ausgabe}\n${readFileSync(seite, "utf8")}\n${ergebnis}` };
 }
 
 function pruefeOhneZugang(text, adresse) {
-  const { host, username, password } = new URL(adresse);
-  const geheim = [adresse, host, RECHNER, RECHNER_IP, username, decodeURIComponent(username), password, decodeURIComponent(password)];
+  const { host, hostname, username, password } = new URL(adresse);
+  const geheim = [ZUGAENGE.RENDER_API_KEY, ZUGAENGE.STAGING_STATUS_TOKEN, adresse, host, hostname, RECHNER, RECHNER_IP, username, decodeURIComponent(username), password, decodeURIComponent(password)];
   for (const wert of geheim) assert.ok(!text.includes(wert), `„${wert}“ aus der Adresse der Datenbank ist zu lesen: ${text}`);
 }
 
