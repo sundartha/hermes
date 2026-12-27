@@ -23,7 +23,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const byId = (id) => document.getElementById(id);
 const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
-const empty = byId("kb-kein-anruf");
 const more = byId("kb-mehr");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
@@ -176,8 +175,7 @@ function focusKeeper() {
 function draw(current) {
   const restoreFocus = focusKeeper();
   calls = current ?? [];
-  area.hidden = !current;
-  empty.hidden = !current || calls.length > 0;
+  area.hidden = !calls.length;
   const open = calls.find((call) => call.id === openId);
   if (!open) openId = null;
   if (!current) {
