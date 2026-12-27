@@ -1,0 +1,91 @@
+import { antworteJson, HTTP_OK } from "./hilfe.mjs";
+import { fehltBeiStripe, kennung, lehneAb, liste, stempel, WAEHRUNG } from "./stripe-bestand.mjs";
+
+const RECHNUNGEN = "/v1/invoices";
+const WECHSEL_VORSATZ = "subscription_details[";
+const PROZENT = 100;
+const MIT_STEUER_PROZENT = 119;
+
+export function rechnungNeu({ id = kennung("in"), ...angaben }) {
+  const { status = "paid", total = 0, amount_due: faellig = total, amount_remaining: offen = status === "paid" ? 0 : faellig } = angaben;
+  const zeit = stempel();
+  const erstellt = angaben.created ?? zeit.created;
+  return {
+    id,
+    object: "invoice",
+    ...zeit,
+    amount_due: faellig,
+    amount_overpaid: 0,
+    amount_paid: faellig - offen,
+    amount_paid_off_stripe: 0,
+    amount_remaining: offen,
+    amount_shipping: 0,
+    attempt_count: 0,
+    attempted: false,
+    auto_advance: false,
+    automatic_tax: { enabled: false },
+    collection_method: "charge_automatically",
+    currency: WAEHRUNG,
+    default_tax_rates: [],
+    discounts: [],
+    issuer: { type: "self" },
+    lines: liste(`${RECHNUNGEN}/${id}/lines`, []),
+    metadata: {},
+    parent: null,
+    payment_settings: {},
+    period_end: erstellt,
+    period_start: erstellt,
+    post_payment_credit_notes_amount: 0,
+    pre_payment_credit_notes_amount: 0,
+    starting_balance: 0,
+    status,
+    status_transitions: {},
+    subtotal: total,
+    total,
+    ...angaben,
+  };
+}
+
+const aboDer = (rechnung) => rechnung.parent?.subscription_details?.subscription;
+
+const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
+
+function naechsteRechnung(abo, { zeitplan, preisZu }) {
+  const [{ current_period_start: beginn, current_period_end: ende }] = abo.items.data;
+  const folgephase = zeitplan?.phases.find((phase) => phase.start_date <= ende && ende < phase.end_date);
+  const folgeposten = folgephase?.items.map((posten) => ({ ...posten, price: preisZu(posten.price) }));
+  const netto = nettoVon(folgeposten ?? abo.items.data);
+  const total = abo.automatic_tax.enabled ? Math.round((netto * MIT_STEUER_PROZENT) / PROZENT) : netto;
+  return rechnungNeu({
+    id: kennung("upcoming_in"),
+    customer: abo.customer,
+    parent: { type: "subscription_details", subscription_details: { subscription: abo.id } },
+    automatic_tax: { enabled: abo.automatic_tax.enabled },
+    created: ende,
+    currency: abo.currency,
+    period_start: beginn,
+    period_end: ende,
+    status: "draft",
+    subtotal: netto,
+    total,
+  });
+}
+
+export function erzeugeRechnungen({ rechnungen, abos, zeitplaene, preisZu }) {
+  return {
+    liste(antwort, abfrage) {
+      const [kunde, abo, status] = ["customer", "subscription", "status"].map((name) => abfrage.get(name));
+      const treffer = [...rechnungen.values()]
+        .filter((rechnung) => (!kunde || rechnung.customer === kunde) && (!abo || aboDer(rechnung) === abo) && (!status || rechnung.status === status))
+        .sort((eine, andere) => andere.created - eine.created);
+      return antworteJson(antwort, HTTP_OK, liste(RECHNUNGEN, treffer));
+    },
+    vorschau(antwort, roh) {
+      const form = new URLSearchParams(roh);
+      if ([...form.keys()].some((name) => name.startsWith(WECHSEL_VORSATZ))) return lehneAb(antwort, "die Vorschau eines Tarifwechsels kennt der Ersatz nicht");
+      const zeitplan = zeitplaene.get(form.get("schedule"));
+      const abo = abos.get(zeitplan ? zeitplan.subscription : form.get("subscription"));
+      return abo ? antworteJson(antwort, HTTP_OK, naechsteRechnung(abo, { zeitplan, preisZu })) : fehltBeiStripe(antwort);
+    },
+  };
+}
