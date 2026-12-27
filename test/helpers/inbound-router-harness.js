@@ -44,7 +44,7 @@ function noopDeps() {
       reattachActiveCall: async () => ({ call: null, logUnknown: true }),
     },
     finishCall: async () => {},
-    webhookEvents: () => ({ parseSpeechResult: () => "" }),
+    webhookEvents: () => ({}),
     providerFromHeaders: () => "telnyx",
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => true }),
     terminateAndBillCall: async () => {},

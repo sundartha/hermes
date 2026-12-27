@@ -42,9 +42,7 @@ const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.j
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
-const { voiceControl, messaging, numberProvisioning, providerConfigRead } = await import(
-  "../../src/telephony/registry.ts"
-);
+const { voiceControl, messaging, numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));
 
@@ -321,7 +319,6 @@ const VORGAENGE = [
   ["nummer-kaufen", () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100" })],
   ["bestellungen-nachfragen", () => numberProvisioning("telnyx").bestellungenZurReferenz("hermes-num_x")],
   ["nummer-freigeben", () => numberProvisioning("telnyx").releaseNumber("pn_x")],
-  ["nummer-nachschlagen", () => providerConfigRead("telnyx").findPhoneNumber("+12025550100")],
 ];
 
 test("R3: jede gemessene Telnyx-Methode zaehlt unter ihrem festen Vorgangsnamen", async () => {
@@ -428,17 +425,14 @@ test("Drosselcode: beim Nummernkauf zaehlt 429 mit Telnyx-Code 10011 (ohne Statu
   ]);
 });
 
-test("SMS und Nummernnachschlag: ein 429 von Telnyx zaehlt bei beiden als 429", async () => {
+test("SMS: ein 429 von Telnyx zaehlt als 429", async () => {
   telnyxAntwort = { verzoegerungMs: 0, ...SUCHE_429 };
   const exporte = await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
     await messaging("telnyx").sendSms({ from: "+1", to: "+2", body: "x" }).catch(() => {});
-    await providerConfigRead("telnyx").findPhoneNumber("+12025550100").catch(() => {});
     await telemetrie.spuele();
     return empfaenger.empfangen;
   });
-  const punkte = zaehlerPunkte(exporte).sort((a, b) => a.vorgang.localeCompare(b.vorgang));
-  assert.deepEqual(punkte, [
-    { anbieter: "telnyx", vorgang: "nummer-nachschlagen", ergebnis: "429", wert: 1 },
+  assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "sms-senden", ergebnis: "429", wert: 1 },
   ]);
 });
