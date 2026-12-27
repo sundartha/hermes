@@ -84,7 +84,7 @@ function karteImBrowser() {
 }
 
 const STATUS_ENDE = Object.freeze({ call_id: CALL_ID, status: "failed", duration_s: 0, last_transcript_lines: [], failure_reason: null });
-const ERGEBNIS_OFFEN = Object.freeze({ call_id: CALL_ID, result_summary: "…", objective_achieved: "unclear", outcome: null, next_step: null });
+const ERGEBNIS_OFFEN = Object.freeze({ call_id: CALL_ID, result_summary: null, result_pending: true, outcome: null, next_step: null });
 
 function ablaufBisZurWiederholung(karte, antwortMeta) {
   karte.takt();

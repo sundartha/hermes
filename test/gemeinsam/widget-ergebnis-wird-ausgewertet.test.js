@@ -93,7 +93,7 @@ function widgetImBrowser(sprache, status) {
   };
 }
 
-const unklar = () => ({ result_summary: null, result_pending: true, objective_achieved: "unclear" });
+const unklar = () => ({ result_summary: null, result_pending: true });
 
 for (const sprache of Object.keys(HINWEIS)) {
   test(`Wird ausgewertet ${sprache}: Hinweis bei result_pending, dann das echte Ergebnis ohne Hinweis`, () => {
@@ -102,7 +102,7 @@ for (const sprache of Object.keys(HINWEIS)) {
     assert.equal(widget.anzeige(), "");
     assert.equal(widget.text(), HINWEIS[sprache], `bei result_pending zeigt die Karte den Hinweis aus hermes/labels in ${sprache}`);
     widget.laufeAb();
-    widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+    widget.beantworte({ result_summary: "Termin gebucht." });
     assert.equal(widget.anzeige(), "");
     assert.equal(widget.text(), "Termin gebucht.");
   });
@@ -129,7 +129,7 @@ test("Wird ausgewertet: ohne abgeschlossenen Anruf bleibt die Ergebnis-Zeile ver
 
 test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext als Zusammenfassung zeigt genau diesen Text", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false, objective_achieved: "unclear" });
+  widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false });
   assert.equal(widget.anzeige(), "");
   assert.equal(widget.text(), FRUEHERER_WARTETEXT_EN, "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
   assert.equal(widget.abrufe().length, 1, "ohne result_pending wird nicht nachgeladen");
@@ -137,7 +137,7 @@ test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext a
 
 test("Wird ausgewertet: eine Antwort ohne Ergebnistext laesst den gezeigten Text stehen", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   widget.beantworte({ next_step: "Rueckruf morgen" });
   assert.equal(widget.text(), "Termin gebucht.");
 });

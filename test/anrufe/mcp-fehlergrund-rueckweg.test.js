@@ -133,7 +133,6 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
     "questions",
     "result_summary",
     "result_pending",
-    "objective_achieved",
     "outcome",
     "commitments",
     "counterparty_commitments",
@@ -179,14 +178,6 @@ test("8b: abgeschlossener Anruf mit Fehlergrund und ausstehender Auswertung meld
 
   assert.equal(result.result_summary, null);
   assert.equal(result.result_pending, true, "auch mit Fehlergrund wartet ein abgeschlossener Anruf auf die Auswertung");
-});
-
-test("9: Anruf ohne Zielangabe meldet objective_achieved als unclear", () => {
-  const callWithoutObjective = finishedCall({ status: "completed", objectiveAchieved: undefined });
-
-  const result = pickTranscript(CALL_ID, callWithoutObjective);
-
-  assert.equal(result.objective_achieved, "unclear");
 });
 
 const SECRET_CARD = "4111 1111 1111 1111";

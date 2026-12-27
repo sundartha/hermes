@@ -472,7 +472,7 @@ function callWidgetImBrowser() {
 }
 
 const PUSH_STATUS = { call_id: "call_1", status: "completed", duration_s: 5, last_transcript_lines: [], failure_reason: null };
-const PUSH_ERGEBNIS = { call_id: "call_1", result_summary: "Summary", objective_achieved: true, outcome: null, next_step: null };
+const PUSH_ERGEBNIS = { call_id: "call_1", result_summary: "Summary", outcome: null, next_step: null };
 
 function anzeige(widget) {
   return {
@@ -498,7 +498,7 @@ test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf 
     widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("de"), structuredContent: PUSH_STATUS } });
     const anfrage = widget.gesendet.find((nachricht) => nachricht.params?.name === "get_call_result");
     assert.ok(anfrage, "completed loest get_call_result aus");
-    widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: meta, structuredContent: { ...PUSH_ERGEBNIS, objective_achieved: null } } });
+    widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: meta, structuredContent: PUSH_ERGEBNIS } });
     assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, JSON.stringify(meta));
   }
 });
@@ -523,7 +523,7 @@ test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann
   assert.deepEqual([grund(), ziel()], ["Besetzt", ""], "erst mit Beschriftung");
 
   sende({ structuredContent: { ...PUSH_STATUS, status: "failed", failure_reason: null } });
-  sende({ structuredContent: { ...PUSH_ERGEBNIS, objective_achieved: "vielleicht" } });
+  sende({ structuredContent: PUSH_ERGEBNIS });
   assert.deepEqual([grund(), ziel()], ["\u2014", ""], "dann ohne Beschriftung");
 
   sende({ _meta: { ...tenant("fr"), ...content("fr") } });
@@ -542,7 +542,6 @@ const KENNUNG_OHNE_SPRACHE = Object.freeze({
 const IN_NUTZERSPRACHE = Object.freeze({
   result_summary: "Ergebnis-Text in der Anrufsprache",
   "data-failure-display": "Beschriftung mit Schluessel",
-  "data-state-display": "Beschriftung mit Schluessel",
   "data-assignment-display": "Auftragssatz in der Anrufsprache",
   "data-hud-phase": "Beschriftung mit Schluessel",
 });

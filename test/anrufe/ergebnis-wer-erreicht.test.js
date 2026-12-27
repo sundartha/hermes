@@ -32,6 +32,7 @@ for (const { fall, id, zeilen, modell, erwartet } of [
   { fall: "nur eine Mailbox heißt mailbox", id: "call_erreicht_mailbox", zeilen: MAILBOX, modell: { reached: "mailbox" }, erwartet: "mailbox" },
   { fall: "ein sprechendes Telefonmenü ohne Person heißt nobody", id: "call_erreicht_telefonmenue", zeilen: [gegenseite("Für Termine drücken Sie die Eins.")], modell: { reached: "nobody" }, erwartet: "nobody" },
   { fall: "hat nur der Agent gesprochen, heißt es nobody, auch wenn das Modell person sagt", id: "call_erreicht_nur_agent", zeilen: NUR_AGENT, modell: { reached: "person" }, erwartet: "nobody" },
+  { fall: "liefert die Gegenseite nur leere Zeilen, heißt es nobody, auch wenn das Modell person sagt", id: "call_erreicht_leere_zeile", zeilen: [...NUR_AGENT, gegenseite("  ")], modell: { reached: "person" }, erwartet: "nobody" },
   { fall: "hat nur der Agent gesprochen und das Modell nennt eine Mailbox, bleibt es mailbox", id: "call_erreicht_stumme_mailbox", zeilen: NUR_AGENT, modell: { reached: "mailbox" }, erwartet: "mailbox" },
 ])
   test(`wer erreicht wurde: ${fall}`, GRENZE, async (t) => {
@@ -64,6 +65,14 @@ test("nimmt bei einem ausgehenden Anruf niemand ab, wurde niemand erreicht", GRE
   assert.equal(await erreicht(id), "nobody");
 });
 
+test("ist zu einem nicht abgenommenen Anruf kein Fehlergrund gespeichert, sagt das Ergebnis trotzdem, dass niemand erreicht wurde", GRENZE, async () => {
+  const id = await verbunden(welt, "call_erreicht_ohne_fehlergrund");
+  await welt.srv.sql("UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1", [id]);
+  assert.equal(await endstatus(welt, id, { status: "no-answer" }), HTTP_OK);
+  await welt.srv.sql("UPDATE call SET failure_reason = NULL WHERE id = $1", [id]);
+  assert.equal(await erreicht(id), "nobody");
+});
+
 test("wurde abgenommen, aber eine Auswertung ist nicht möglich, bleibt offen, wer erreicht wurde, auch wenn nur die eigene Begrüßung vorliegt", GRENZE, async (t) => {
   const id = "call_erreicht_ohne_auswertung";
   welt.anbieter.gespraechIst(id, GESCHEITERT);
@@ -83,7 +92,7 @@ test("ein eingehender Anruf mit Zusammenfassung, aber ohne Ergebnis und ohne Abh
   const id = "call_eingehend_ohne_abhebezeit";
   await eingehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: { reached: "person" } });
   await welt.srv.sql("UPDATE call SET answered_at = NULL, result = NULL, menu_only = NULL WHERE id = $1", [id]);
-  assert.deepEqual(await ergebnisTeileMitPosteingang(welt, id), { reached: null, counterparty_answer: null, summary: "Kurz.", zustand: "not_done" });
+  assert.deepEqual(await ergebnisTeileMitPosteingang(welt, id), { reached: null, counterparty_answer: null, summary: "Kurz." });
 });
 
 const ALT = { outcome: "Termin am Dienstag.", commitments: [], counterpartyCommitments: [], openPoints: [], nextSteps: [], facts: [] };

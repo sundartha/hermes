@@ -37,15 +37,15 @@ const MODELL_URTEIL = {
 };
 
 const SCHUTZREGEL_SATZ = {
-  de: "Nicht erledigt: Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet.",
-  en: "Not done: the call was ended by the voice service's content check.",
-  fr: "Non effectué : l'appel a été interrompu par le contrôle de contenu du service vocal.",
+  de: "Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet.",
+  en: "The call was ended by the voice service's content check.",
+  fr: "L'appel a été interrompu par le contrôle de contenu du service vocal.",
 };
 
 const FEHLER_SATZ = {
-  de: "Nicht erledigt: Der Sprachdienst hat den Anruf wegen eines Fehlers beendet.",
-  en: "Not done: the voice service ended the call because of an error.",
-  fr: "Non effectué : le service vocal a interrompu l'appel à cause d'une erreur.",
+  de: "Der Sprachdienst hat den Anruf wegen eines Fehlers beendet.",
+  en: "The voice service ended the call because of an error.",
+  fr: "Le service vocal a interrompu l'appel à cause d'une erreur.",
 };
 
 const SCHUTZREGEL_PHRASE = {
@@ -195,24 +195,19 @@ async function listenEintragVon(name) {
 for (const sprache of ["de", "en", "fr"]) {
   const name = `schutzregel_${sprache}`;
 
-  test(`7656 K1: ausgehend, Schutzregel nach ${ANGENOMMENE_DAUER_S} s (${sprache}) -> nicht erledigt, content-guardrail, Ziel nicht erreicht`, async () => {
-    const ergebnis = await ergebnisVon(name);
-    assert.equal(ergebnis.result_state, "not_done", "ein von der Schutzregel beendeter Anruf ist nicht erledigt");
-    assert.equal(ergebnis.result_reason, "content-guardrail", "der Grund nennt die Inhaltsprüfung des Sprachdienstes");
-    assert.equal(ergebnis.objective_achieved, false, "das Ziel gilt nicht als erreicht");
+  test(`7656 K1: ausgehend, Schutzregel nach ${ANGENOMMENE_DAUER_S} s (${sprache}) -> get_call_result nennt content-guardrail`, async () => {
+    assert.equal((await ergebnisVon(name)).failure_reason, "content-guardrail", "der Grund nennt die Inhaltsprüfung des Sprachdienstes");
   });
 
   test(`7656 K1: ausgehend, Schutzregel (${sprache}) -> list_calls fuehrt den Anruf als failed`, async () => {
     assert.equal((await listenEintragVon(name))?.status, "failed", "der abgebrochene Anruf steht als failed in der Liste");
   });
 
-  test(`7656 K2: ausgehend, Schutzregel (${sprache}) -> result_summary ist leer, der Grund steht als Kennwort in result_reason`, async () => {
+  test(`7656 K2: ausgehend, Schutzregel (${sprache}) -> result_summary ist leer, es wird nicht gewartet`, async () => {
     const ergebnis = await ergebnisVon(name);
     assert.equal(anrufVon(name).summary ?? null, null, `die gespeicherte Zusammenfassung bleibt leer, war: ${anrufVon(name).summary}`);
     assert.equal(ergebnis.result_summary, null, `result_summary traegt keinen angehaengten Grundsatz, war: ${ergebnis.result_summary}`);
-    assert.equal(ergebnis.objective_achieved, false);
     assert.equal(ergebnis.result_pending, false);
-    assert.equal(ergebnis.result_reason, "content-guardrail");
   });
 
   test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> Fehlergrund content-guardrail und Benachrichtigung nennt die Phrase`, async () => {
@@ -232,11 +227,9 @@ for (const sprache of ["de", "en", "fr"]) {
 for (const sprache of ["de", "en", "fr"]) {
   const name = `fehler_${sprache}`;
 
-  test(`7656 K4: ausgehend, Anbieter meldet failed nach der Annahme (${sprache}) -> nicht erledigt, provider-error`, async () => {
+  test(`7656 K4: ausgehend, Anbieter meldet failed nach der Annahme (${sprache}) -> get_call_result nennt provider-error`, async () => {
     const ergebnis = await ergebnisVon(name);
-    assert.equal(ergebnis.result_state, "not_done", "ein vom Anbieter abgebrochener Anruf ist nicht erledigt");
-    assert.equal(ergebnis.result_reason, "provider-error", "der Grund nennt den Fehler des Sprachdienstes");
-    assert.equal(ergebnis.objective_achieved, false, "das Ziel gilt nicht als erreicht");
+    assert.equal(ergebnis.failure_reason, "provider-error", "der Grund nennt den Fehler des Sprachdienstes");
     assert.equal(ergebnis.result_summary, null, `result_summary traegt keinen angehaengten Grundsatz, war: ${ergebnis.result_summary}`);
     assert.equal((await statusVon(name)).failure_reason, "provider-error", "get_call_status nennt den festen Hermes-Grund");
   });
@@ -256,9 +249,8 @@ for (const name of ["normal_getrennt", "normal_leer"]) {
     assert.equal(anrufVon(name).failureReason ?? null, null);
     assert.ok(bewertungenVon(name).length > 0, "ein normal beendeter Anruf wird weiter bewertet");
     const ergebnis = await ergebnisVon(name);
-    assert.equal(ergebnis.result_state, "done_confirmed");
-    assert.equal(ergebnis.result_reason, null);
-    assert.equal(ergebnis.objective_achieved, true);
+    assert.equal(ergebnis.reached, "person");
+    assert.equal(ergebnis.counterparty_answer?.kind, "agreed");
   });
 }
 
@@ -266,14 +258,13 @@ function ohneNeuenGrundSatz(zusammenfassung) {
   return [SCHUTZREGEL_SATZ.de, FEHLER_SATZ.de].every((satz) => !String(zusammenfassung).includes(satz));
 }
 
-test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, no-answer und das Kennwort statt eines Fehlschlagsatzes", async () => {
+test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, niemand erreicht und das Kennwort statt eines Fehlschlagsatzes", async () => {
   const call = anrufVon("nicht_angenommen");
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, HEUTIGER_GRUND_UNGUELTIGES_ZIEL);
   assert.equal(call.summary ?? null, null, "es wird keine Zusammenfassung mit Grund-Satz gespeichert");
   const ergebnis = await ergebnisVon("nicht_angenommen");
-  assert.equal(ergebnis.result_state, "not_done");
-  assert.equal(ergebnis.result_reason, "no-answer");
+  assert.equal(ergebnis.reached, "nobody");
   assert.equal(ergebnis.result_summary, null, "ein nicht angenommener Anruf traegt keinen Fehlschlagsatz in result_summary");
   assert.equal(ergebnis.failure_reason, KENNWORT_UNGUELTIGES_ZIEL, "get_call_result liefert das Kennwort des Fehlschlags");
   assert.equal(hinweisVon("nicht_angenommen")?.reason, KENNWORT_UNGUELTIGES_ZIEL, "die Benachrichtigung nennt dasselbe Kennwort, ohne die Einzelheiten des Anbieters");
@@ -285,7 +276,7 @@ test("7656 K6: nicht angenommen (Dauer 0) unter Telnyx-SIP-Politik -> kein neuer
   assert.equal(call.failureReason ?? null, null, "der Anker bleibt beim Traeger, ein Fehlergrund entsteht wie heute nicht");
   assert.equal(call.summary ?? null, null, "es wird keine Zusammenfassung mit Grund-Satz gespeichert");
   const ergebnis = await ergebnisVon("nicht_angenommen_sip");
-  assert.equal(ergebnis.result_reason, null);
+  assert.equal(ergebnis.failure_reason, null);
   assert.ok(ohneNeuenGrundSatz(ergebnis.result_summary), `kein neuer Grund-Satz: ${ergebnis.result_summary}`);
 });
 
@@ -295,13 +286,4 @@ test("7656 K7: eingehend, Schutzregel -> unveraendert completed, kein Fehlergrun
   assert.equal(call.failureReason ?? null, null);
   assert.deepEqual(call.transcript, [], "mit gespeicherter Zusammenfassung ist das Transkript geloescht");
   assert.equal(call.summary, MODELL_URTEIL.summary);
-});
-
-const RESULT_REASON_WERTE = "result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null)";
-
-test("7656 K9: die Beschreibung von get_call_result nennt content-guardrail und provider-error als Werte von result_reason", async () => {
-  const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-  const { tools } = await readToolResult(antwort);
-  const beschreibung = tools.find((werkzeug) => werkzeug.name === "get_call_result")?.description ?? "";
-  assert.ok(beschreibung.includes(RESULT_REASON_WERTE), `die Werteliste von result_reason nennt die neuen Gruende, war: ${beschreibung}`);
 });

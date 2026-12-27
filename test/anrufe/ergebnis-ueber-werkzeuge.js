@@ -51,7 +51,7 @@ export async function ergebnisTeile(welt, callId) {
   const erwartet = teile(ergebnis.structuredContent);
   assert.deepEqual(teile(ende.structuredContent), erwartet, "await_call_event sagt dasselbe wie get_call_result");
   for (const { content } of [ergebnis, ende]) assert.deepEqual(teile(JSON.parse(content[0].text)), erwartet, "der Text an den Assistenten sagt dasselbe");
-  return { ...erwartet, summary: ergebnis.structuredContent.result_summary, zustand: ergebnis.structuredContent.result_state };
+  return { ...erwartet, summary: ergebnis.structuredContent.result_summary };
 }
 
 export async function ergebnisTeileMitPosteingang(welt, callId) {

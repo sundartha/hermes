@@ -112,23 +112,21 @@ async function beendetVonElevenLabs(id, antwort) {
   await setzeFrist(welt.srv.sql, { callId: id, art: "abfrage", um: isoZeit(welt.jetztMs) });
 }
 
-const urteilVon = ({ objective_achieved: erreicht, result_state: stand, result_reason: grund }) => ({ erreicht, stand, grund });
-
-test("beendet die Schutzregel von ElevenLabs das Gespräch, bleibt es auch mit Zusammenfassung „nicht erledigt“, selbst wenn das Modell das Ziel für erreicht hält", GRENZE, async (t) => {
+test("beendet die Schutzregel von ElevenLabs das Gespräch, nennt das Ergebnis diesen Grund auch neben der Zusammenfassung", GRENZE, async (t) => {
   const id = "call_schutzregel";
   await beendetVonElevenLabs(id, VON_SCHUTZREGEL_BEENDET);
   await gemeldet(t, welt, id);
   const ergebnis = await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
-  assert.deepEqual(urteilVon(ergebnis), { erreicht: false, stand: "not_done", grund: "content-guardrail" });
+  assert.equal(ergebnis.failure_reason, "content-guardrail");
   assert.deepEqual((await folgenVon(welt.srv.sql, id)).gruende, ["content-guardrail", "content-guardrail"]);
 });
 
-test("bricht ElevenLabs das Gespräch mit einem Fehler ab, steht sofort „nicht erledigt“ fest, ohne Bewertung und mit genau einer Meldung", GRENZE, async (t) => {
+test("bricht ElevenLabs das Gespräch mit einem Fehler ab, steht der Grund sofort im Ergebnis, ohne Bewertung und mit genau einer Meldung", GRENZE, async (t) => {
   const id = "call_fehler_bei_elevenlabs";
   await beendetVonElevenLabs(id, GESCHEITERT);
   await gemeldet(t, welt, id);
   const ergebnis = await ergebnisDa(t, welt, id);
-  assert.deepEqual(urteilVon(ergebnis), { erreicht: false, stand: "not_done", grund: "provider-error" });
+  assert.equal(ergebnis.failure_reason, "provider-error");
   assert.equal(ergebnis.result_summary, null);
   await warte(t, welt, { worauf: `das Transkript von ${id} ist gelöscht`, bis: async () => (await folgenVon(welt.srv.sql, id)).zeilen === 0 });
   assert.equal(welt.modell.aufrufe(id).length, 0);

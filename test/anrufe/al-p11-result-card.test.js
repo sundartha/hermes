@@ -204,7 +204,6 @@ test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NIC
     const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
-      "appointment",
       "call_id",
       "commitments",
       "counterparty_answer",
@@ -212,13 +211,10 @@ test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NIC
       "failure_reason",
       "next_steps",
       "objective",
-      "objective_achieved",
       "open_points",
       "outcome",
       "reached",
       "result_pending",
-      "result_reason",
-      "result_state",
       "result_summary",
       "to",
     ]);

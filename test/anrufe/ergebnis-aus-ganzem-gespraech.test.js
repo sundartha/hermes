@@ -227,14 +227,13 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet und nic
   assert.ok(!JSON.stringify(await werkzeug(eigene.srv, "list_calls")).includes(TEXT_VON_ELEVENLABS));
 });
 
-test("spricht im fertigen Gespräch nur der Agent, sagt get_call_result auch bei abgeschalteten Zusammenfassungen, dass nur ein Telefonmenü erreicht wurde", START, async (t) => {
+test("spricht im fertigen Gespräch nur der Agent, sagt get_call_result auch bei abgeschalteten Zusammenfassungen, dass keine Person erreicht wurde", START, async (t) => {
   const eigene = await starteWelt({ allowSummaries: false });
   t.after(() => eigene.stop());
   const id = "call_nur_menue_ohne_zusammenfassung";
   eigene.anbieter.gespraechIst(id, NUR_AGENT);
   await aufgelegt(eigene, id);
-  const { result_state: stand, result_reason: grund } = await ergebnisDa(t, eigene, id);
-  assert.deepEqual({ stand, grund }, { stand: "not_done", grund: "menu-only" });
+  assert.equal((await ergebnisDa(t, eigene, id)).reached, "nobody");
 });
 
 test("startet Hermes während des dritten und letzten Bewertungsversuchs neu, wartet get_call_result nicht für immer, sondern sagt, dass keine Auswertung möglich ist", START, async (t) => {

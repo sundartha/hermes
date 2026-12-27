@@ -135,40 +135,42 @@ for (const sprache of Object.keys(HINWEIS.stehen)) {
 
 test("Nachladen: ein abgeschlossener Anruf mit echtem Ergebnis behaelt es auch nach drei Fehlerantworten", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.equal(widget.text(), "Termin gebucht.");
 });
 
 test("Platzhalter: ein abgeschlossener Anruf mit result_pending wird nachgeladen", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: null, result_pending: true, objective_achieved: "unclear" });
+  widget.beantworte({ result_summary: null, result_pending: true });
   assert.equal(widget.text(), HINWEIS.warten.de, "bei result_pending zeigt die Karte den Hinweis");
   assert.equal(widget.uhren(), 1);
 });
 
 for (const text of [null, "Zwischenstand: Rueckfrage laeuft"]) {
-  test(`Platzhalter: unclear mit ${JSON.stringify(text)} ohne abgeschlossenen Anruf wird nachgeladen, bis zur Grenze`, () => {
+  test(`Platzhalter: result_pending mit ${JSON.stringify(text)} bei gescheitertem Anruf wird nachgeladen, bis zur Grenze`, () => {
     const widget = widgetImBrowser("de", "failed");
-    widget.beantworte({ result_summary: text, objective_achieved: "unclear" });
+    widget.beantworte({ result_summary: text, result_pending: true });
     assert.equal(widget.text(), HINWEIS.warten.de);
     for (let i = 0; i < MAX_NACHLADEN + 2; i += 1) {
       if (widget.uhren() > i) widget.laufeAb();
-      widget.beantworte({ result_summary: text, objective_achieved: "unclear" });
+      widget.beantworte({ result_summary: text, result_pending: true });
     }
     assert.equal(widget.uhren(), MAX_NACHLADEN);
     assert.equal(widget.text(), HINWEIS.warten.de);
   });
 }
 
-test("Platzhalter: bei abgeschlossenem Anruf ist unclear mit eigenem Text das endgueltige Ergebnis", () => {
-  const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: "Die Gegenseite war unentschlossen.", objective_achieved: "unclear" });
-  assert.equal(widget.text(), "Die Gegenseite war unentschlossen.");
-  assert.equal(widget.uhren(), 0);
-});
+for (const status of ["completed", "failed"]) {
+  test(`Platzhalter: result_pending false ist bei Status ${status} das endgueltige Ergebnis, ohne Wartetext und ohne Nachfrage`, () => {
+    const widget = widgetImBrowser("de", status);
+    widget.beantworte({ result_summary: "Die Gegenseite war unentschlossen.", result_pending: false, objective_achieved: "unclear" });
+    assert.equal(widget.text(), "Die Gegenseite war unentschlossen.");
+    assert.equal(widget.uhren(), 0);
+  });
+}
 
-const PLATZHALTER = { result_summary: null, result_pending: true, objective_achieved: "unclear" };
+const PLATZHALTER = { result_summary: null, result_pending: true };
 
 function beantworteWartend(widget) {
   widget.beantworte(PLATZHALTER);
@@ -215,7 +217,7 @@ test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", (
   widget.laufeAb();
   widget.ergebnisFehler();
   widget.laufeAb();
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   assert.equal(widget.text(), "Termin gebucht.");
   assert.equal(widget.uhren(), 2);
 });
@@ -255,7 +257,7 @@ test("Erster Abruf: ein Ergebnis bei der Wiederholung wird angezeigt und plant n
   const widget = widgetImBrowser("de", "completed");
   widget.ergebnisFehler();
   widget.laufeAb();
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   assert.equal(widget.text(), "Termin gebucht.");
   assert.equal(widget.uhren(), 1);
   widget.ergebnisFehler();
