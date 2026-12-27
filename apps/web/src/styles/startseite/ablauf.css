@@ -32,7 +32,7 @@
   transform: scaleX(-1);
 }
 
-/* Der Flügel schwebt frei über Hermes’ Hut */
+/* Hochkant schwebt der Flügel frei über Hermes’ Hut, quer oben rechts (desktop/ablauf.css) */
 .ab-fluegel {
   height: auto;
   transform: rotate(-14deg) scaleX(-1);
