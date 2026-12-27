@@ -28,40 +28,6 @@ BEGIN
   END IF;
 END $$;
 
+-- Das Leserecht folgt je Tabelle in einer eigenen Datei: CREATE POLICY sperrt die Tabelle bis zum Ende der
+-- Transaktion, und mehrere Sperren zugleich verklemmen sich mit laufenden Anrufen.
 GRANT USAGE ON SCHEMA public TO hermes_system_leser;
-
-GRANT SELECT ON action_item TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON action_item;
-CREATE POLICY system_leser ON action_item FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON anruf_ki_offen TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON anruf_ki_offen;
-CREATE POLICY system_leser ON anruf_ki_offen FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON anruf_kosten TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON anruf_kosten;
-CREATE POLICY system_leser ON anruf_kosten FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON call TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON call;
-CREATE POLICY system_leser ON call FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON notification TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON notification;
-CREATE POLICY system_leser ON notification FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON number TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON number;
-CREATE POLICY system_leser ON number FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON provisioning_job TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON provisioning_job;
-CREATE POLICY system_leser ON provisioning_job FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON usage_event TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON usage_event;
-CREATE POLICY system_leser ON usage_event FOR SELECT TO hermes_system_leser USING (true);
-
-GRANT SELECT ON vorspann_zustand TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON vorspann_zustand;
-CREATE POLICY system_leser ON vorspann_zustand FOR SELECT TO hermes_system_leser USING (true);
