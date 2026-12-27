@@ -101,7 +101,7 @@ async function startzugriffeAbwarten() {
 
 const testHaeltAnfragenFest = () => stoerung.gehalten > 0 || haeltGeradeAntworten();
 
-halteEreignisse.on("erreicht", () => {
+halteEreignisse.on("aenderung", () => {
   offeneZugriffeNeuPruefen();
   gezaehlteAnfrageMelden();
 });

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
-import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
 import { adresseOderUeberspringen } from "./echtes-postgres.js";
 import { skriptLauf } from "./skript-lauf.js";
 
@@ -15,6 +16,7 @@ const GELINGT = "gelingt";
 
 const db = await pgliteAlsRolleOhneSuperuser();
 const sql = (text) => db.query(text);
+poolAufPglite(db);
 let tabellen = 0;
 
 async function tabelleMitXundY() {
@@ -390,6 +392,25 @@ test("Gibt der Test nicht frei, geschieht es an seinem Ende", GRENZE, async (t) 
   await amTestende[0]();
   assert.deepEqual(await anfrage.antwort, [[{ id: "x" }]]);
 });
+
+for (const { weg, werte, bedingung } of [
+  { weg: "ohne Werte", werte: undefined, bedingung: "id = 'x'" },
+  { weg: "mit Werten", werte: ["x"], bedingung: "id = $1" },
+]) {
+  test(`Läuft Hermes im Prozess des Tests, antwortet ein angehaltenes Lesen ${weg} erst nach der Freigabe`, GRENZE, async (t) => {
+    const tabelle = await tabelleMitXundY();
+    const halt = await halteDatenbankAn(t, hermesImSelbenProzess(sqlWieHermes), { tabelle, bei: "lesen", wenn: "gelesen.id = 'x'" });
+    let beantwortet = false;
+    const antwort = sqlWieHermes(`SELECT wert FROM ${tabelle} WHERE ${bedingung}`, werte).finally(() => {
+      beantwortet = true;
+    });
+    await halt.erreicht(t);
+    assert.deepEqual((await sql(lesen(tabelle, "y"))).rows, [{ id: "y" }], "der Test kann während des Halts lesen");
+    assert.equal(beantwortet, false, "vor der Freigabe antwortet die Datenbank nicht");
+    await halt.freigeben();
+    assert.deepEqual((await antwort).rows, [{ wert: 1 }]);
+  });
+}
 
 test("Auf echtem Postgres gelten dieselben Fälle", { ...GRENZE, skip: AUF_POSTGRES && "läuft hier schon auf Postgres" }, async (t) => {
   if (!adresseOderUeberspringen(t)) return;
