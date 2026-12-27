@@ -3,7 +3,8 @@ import { erlaubeNeuesAngebot, nimmAngebotAn } from "./angebot.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
-import { standDesAbos, zeigeStandNachAuftrag } from "./stand.js";
+import { zeigeStandNachAuftrag } from "./stand-anzeige.js";
+import { standDesAbos } from "./stand.js";
 
 const ERLEDIGT = "done";
 const LAEUFT = "processing";

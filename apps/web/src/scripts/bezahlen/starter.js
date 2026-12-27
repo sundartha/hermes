@@ -1,6 +1,6 @@
 import { downgradeSubscription, keepPro } from "../../lib/api.js";
 import { verbinde } from "./auftrag.js";
-import { zeigeStandNachAuftrag } from "./stand.js";
+import { zeigeStandNachAuftrag } from "./stand-anzeige.js";
 
 const STARTER_GILT_SCHON = Object.freeze({ text: "buchen.starterGiltSchon", gescheitert: false });
 const NICHT_MOEGLICH = Object.freeze({ text: "buchen.starterNichtMoeglich", gescheitert: true });

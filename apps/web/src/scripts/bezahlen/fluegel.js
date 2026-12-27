@@ -1,7 +1,7 @@
 import { folgeBenutzung } from "./benutzung.js";
 
-const ZIELE = ":is(#kauf, #abo) :is(input, button:not(#aboKuendigenOeffnen), .knopf, #zahlungsfeld, #mittelfeld, #aboRechnungen a)";
-const RECHTS_IST_PLATZ = "#email, #zahlungsfeld, #mittelfeld, .klein, #aboRechnungen a";
+const ZIELE = "#kauf :is(input, button, .knopf, #zahlungsfeld)";
+const RECHTS_IST_PLATZ = "#email, #zahlungsfeld";
 
 const NEIGUNG = { logo: -8, links: 6, rechts: 10, unterwegs: 24 };
 const HALB = 0.5;
@@ -17,7 +17,6 @@ const mitDemWeg = ({ mindestens, jePixelWeg, hoechstens }, weg) => Math.min(hoec
 const flieger = document.querySelector(".flieger");
 const nest = document.querySelector(".saal .marke img");
 const spalte = document.querySelector(".zahlen");
-const kuendigung = document.getElementById("aboKuendigung");
 const darfFliegen = matchMedia("(min-width: 1001px) and (prefers-reduced-motion: no-preference)");
 
 let benutzt = null;
@@ -96,7 +95,7 @@ function fliegeZu(element) {
 }
 
 function gewuenschterSitz() {
-  return benutzt && kuendigung.hidden && istZuSehen(benutzt) ? benutzt : nest;
+  return benutzt && istZuSehen(benutzt) ? benutzt : nest;
 }
 
 function folge() {
