@@ -73,7 +73,7 @@ async function runRetention(store, config) {
 }
 
 function assertPricedModels(config) {
-  const unpriced = unpricedModels([config.llm.claudeModel, config.llm.briefingModel], config.llm.modelPricesUsd);
+  const unpriced = unpricedModels([config.llm.llmModel, config.llm.briefingModel], config.llm.modelPricesUsd);
   if (!unpriced.length) return;
   console.error(
     `[boot] Start abgebrochen: Modell(e) ohne Preis: ${unpriced.join(",")} - ` +
@@ -354,7 +354,7 @@ export function capabilityProbeLines({ tenancy, research }) {
 
 function modelConfigBannerLine(llm, voice) {
   return (
-    `Modelle: CLAUDE_MODEL=${llm.claudeModel} | ` +
+    `Modelle: LLM_MODEL=${llm.llmModel} | ` +
     `PRECALL_BRIEFING_MODEL=${llm.briefingModel} | ` +
     `${envFlagState("ELEVENLABS_PLAY_TTS_ENABLED", voice.elevenLabsPlayTts.enabled)}`
   );
@@ -372,7 +372,7 @@ export function modelPriceScheduleBannerLine(llm) {
     if (price.validFrom === null) return `${modelId} aus ${price.source}`;
     return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom || NO_NEXT_SCHEDULE_LABEL})`;
   };
-  return `Preisstaffeln: ${label(llm.claudeModel)} | ${label(llm.briefingModel)}`;
+  return `Preisstaffeln: ${label(llm.llmModel)} | ${label(llm.briefingModel)}`;
 }
 
 function publicUrlOrHint(server) {
