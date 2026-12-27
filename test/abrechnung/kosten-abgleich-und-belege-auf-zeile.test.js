@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { leseKostenbelege } from "../gemeinsam/pglite-bestand.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_kosten_kunde";
@@ -195,12 +196,12 @@ test("6759 K9 (9b): eine Instanz ohne Kopie ist mit dem Buchen erst fertig, wenn
 });
 
 test("6759 K6: ein Kostenbeleg ohne Anrufkennung lehnt auf einer Instanz ohne Kopie wie zu einem unbekannten Anruf ab und hinterlaesst keinen Beleg", async () => {
-  const { neueInstanz } = await mitAnruf();
+  const { db, neueInstanz } = await mitAnruf();
   const b = await neueInstanz();
 
   const fehler = await fehlerVon(() => speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(undefined)));
   await b.schreibvorgaengeAbwarten();
 
   assert.match(String(fehler?.message), /nicht gefunden/, "das Buchen ohne Anrufkennung lehnt ab, weil es keinen Anruf dazu gibt");
-  assert.deepEqual(await b.callCostEvidence(undefined), [], "ohne Anrufkennung gibt es keinen Beleg zu lesen");
+  assert.deepEqual(await leseKostenbelege(db), [], "ohne Anrufkennung entsteht kein Beleg");
 });
