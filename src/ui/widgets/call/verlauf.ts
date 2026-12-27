@@ -1,16 +1,11 @@
 import { feld } from "../gemeinsam/ist-objekt.ts";
+import { zeigeNaechsteSchritte } from "../gemeinsam/naechste-schritte.ts";
 import type { Anzeige } from "./anzeige.ts";
-import type { Dokument, Knoten } from "./fenster.ts";
-import { nextStepTime } from "./ergebnis.ts";
+import type { Knoten } from "./fenster.ts";
 
 interface Beitrag {
   role: "agent" | "counterparty";
   text: string;
-}
-
-interface Schritt {
-  what: string;
-  until: unknown;
 }
 
 function alsBeitrag(wert: unknown): Beitrag[] {
@@ -18,19 +13,6 @@ function alsBeitrag(wert: unknown): Beitrag[] {
   const text = feld(wert, "text");
   if (role !== "agent" && role !== "counterparty") return [];
   return typeof text === "string" && text.trim().length > 0 ? [{ role, text }] : [];
-}
-
-function alsSchritt(wert: unknown): Schritt[] {
-  const what = feld(wert, "what");
-  if (typeof what !== "string" || what.trim().length === 0) return [];
-  return [{ what, until: feld(wert, "until") }];
-}
-
-function pageLanguage(doc: Dokument): string | undefined {
-  const lang = feld(doc.documentElement, "lang");
-  if (typeof lang !== "string") return undefined;
-  const [haupt] = lang.split("-");
-  return haupt === "" ? undefined : haupt;
 }
 
 function leere(behaelter: Knoten): void {
@@ -63,26 +45,14 @@ export function renderTranscriptLines(anzeige: Anzeige, zeilen: unknown[]): void
   for (const beitrag of zeilen.flatMap(alsBeitrag)) behaelter.appendChild(beitragKnoten(anzeige, "turn", beitrag));
 }
 
-function schrittZeile(anzeige: Anzeige, schritt: Schritt): Knoten {
-  const zeile = anzeige.doc.createElement("div");
-  zeile.className = "schritt";
-  const text = anzeige.doc.createElement("span");
-  text.textContent = schritt.what;
-  zeile.appendChild(text);
-  if (typeof schritt.until === "string" && schritt.until.length > 0) {
-    const wann = anzeige.doc.createElement("span");
-    wann.textContent = nextStepTime(schritt.until, pageLanguage(anzeige.doc));
-    zeile.appendChild(wann);
-  }
-  return zeile;
-}
-
 export function applyNextSteps(anzeige: Anzeige, daten: unknown): void {
-  const behaelter = anzeige.element("[data-next-steps]");
-  if (!behaelter) return;
-  leere(behaelter);
-  const roh = feld(daten, "next_steps");
-  const schritte = Array.isArray(roh) ? roh.flatMap(alsSchritt) : [];
-  for (const schritt of schritte) behaelter.appendChild(schrittZeile(anzeige, schritt));
-  anzeige.setRowVisible("next_steps", schritte.length > 0);
+  const liste = anzeige.element("[data-next-steps]");
+  if (!liste) return;
+  const seite = {
+    doc: anzeige.doc,
+    beschrifte: (knoten: Knoten, schluessel: string) => {
+      anzeige.feldVon(knoten).schreibe(schluessel);
+    },
+  };
+  anzeige.setRowVisible("next_steps", zeigeNaechsteSchritte(seite, liste, daten));
 }

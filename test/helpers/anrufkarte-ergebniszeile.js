@@ -6,6 +6,9 @@ import { seiteKenntSchluessel, woerterbuch } from "./widget-uebersetzung.js";
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
 const SPRACHE_META_KEY = "hermes/locale";
 const ERGEBNISZEILE = '[data-mcp="result_summary"]';
+const ERREICHT = "[data-reached-display]";
+const NICHT_ZU_SEHEN = "nicht zu sehen";
+
 export function ergebnisbestandAus(html) {
   const { ERGEBNIS_SCHLUESSEL } = woerterbuch();
   seiteKenntSchluessel(html, ERGEBNIS_SCHLUESSEL);
@@ -83,6 +86,7 @@ export function anrufkarte(html, browser = {}) {
     text: (selektor) => hole(selektor).textContent,
     ergebniszeile: () => hole(ERGEBNISZEILE).textContent,
     sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
+    erreicht: () => (hole('[data-row="reached"]').style.display === "" && hole(ERREICHT).textContent) || NICHT_ZU_SEHEN,
   };
 }
 
@@ -91,5 +95,5 @@ export function ergebniszeileDerKarte(html, { meta, status = "completed", ergebn
   const sprache = meta?.[SPRACHE_META_KEY];
   karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", status, duration_s: 5, last_transcript_lines: [], failure_reason: null } });
   karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", ...ergebnis } });
-  return { text: karte.ergebniszeile(), sprache, sichtbar: karte.sichtbar("summary") };
+  return { text: karte.ergebniszeile(), sprache, sichtbar: karte.sichtbar("summary"), erreicht: karte.erreicht() };
 }

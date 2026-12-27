@@ -62,21 +62,21 @@ function karte(sprache) {
   return { schicke, kopf, hole };
 }
 
-test("widget-anruf-name-gegenstelle K3: mit Namen lautet der Kopf Hermes ruft Salon Mia an, am Ende Der Anruf bei Salon Mia ist erledigt", () => {
+test("widget-anruf-name-gegenstelle K3: mit Namen lautet der Kopf Hermes ruft Salon Mia an, am Ende Der Anruf bei Salon Mia ist beendet", () => {
   const s = karte("de");
   s.schicke({ status: "dialing", recipient_name: "Salon Mia" });
   assert.equal(s.kopf(), "Hermes ruft Salon Mia an.");
   s.schicke({ status: "completed" });
-  assert.equal(s.kopf(), "Der Anruf bei Salon Mia ist erledigt.");
+  assert.equal(s.kopf(), "Der Anruf bei Salon Mia ist beendet.");
 });
 
-test("widget-anruf-name-gegenstelle K3: ohne Namen bleibt der Kopf Hermes ruft an und Der Anruf ist erledigt", () => {
+test("widget-anruf-name-gegenstelle K3: ohne Namen bleibt der Kopf Hermes ruft an und Der Anruf ist beendet", () => {
   const s = karte("de");
   s.schicke({ status: "dialing", recipient_name: null });
   assert.equal(s.kopf(), "Hermes ruft an.");
   assert.equal(s.hole("[data-hud-phase]").attribute["data-i18n"], "Hermes is calling.");
   s.schicke({ status: "completed" });
-  assert.equal(s.kopf(), "Der Anruf ist erledigt.");
+  assert.equal(s.kopf(), "Der Anruf ist beendet.");
   const leer = karte("de");
   leer.schicke({ status: "dialing", recipient_name: "   " });
   assert.equal(leer.kopf(), "Hermes ruft an.");

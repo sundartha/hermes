@@ -9,17 +9,20 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { anrufErreicht, anrufVonKundeErreicht } from "./anrufzeile-pglite.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { calleeVon, elVon, meldePfad, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
-import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
 const AUFTRAG = "Tisch fuer zwei reservieren (Ende-Regeln)";
 const EL_PLAETZE_NUTZBAR = 4;
-const KONVERSATION_PFAD = "/v1/convai/conversations/";
-const TTS_PFAD = "/v1/text-to-speech/";
-const WAHL_PFAD = "/v2/calls";
-const AUDIO_BYTES = 200_000;
+const GESPRAECH_LAEUFT = Object.freeze({
+  methode: "GET",
+  pfad: "/v1/convai/conversations/{conversation_id}",
+  status: HTTP_OK,
+  inhalt: JSON.stringify(CONVERSATION_IN_PROGRESS),
+  anzahl: "alle",
+});
 const AGENT_KENNUNG = "le";
 const ZEITGRENZE_MS = 120_000;
 
@@ -78,48 +81,36 @@ async function meldeBein(srv, callId, { typ, bein = calleeVon(callId), status })
   assert.equal(antwort.status, HTTP_OK);
 }
 
-function starteElAnbieter() {
-  return starteAttrappe((req, res) => {
-    let roh = "";
-    req.on("data", (teil) => (roh += teil));
-    req.on("end", () => {
-      if (req.url.startsWith(TTS_PFAD)) {
-        res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-        return res.end(Buffer.alloc(AUDIO_BYTES, 1));
-      }
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
-      if (req.url === WAHL_PFAD) {
-        const befehl = JSON.parse(roh).command_id;
-        const anrufId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
-        const kennung = befehl.endsWith("-el") ? elVon(anrufId) : calleeVon(anrufId);
-        return res.end(JSON.stringify({ data: { call_control_id: kennung, result: "ok" } }));
-      }
-      if (!req.url.startsWith(KONVERSATION_PFAD)) return res.end(JSON.stringify({ data: { result: "ok" } }));
-      const id = req.url.slice(KONVERSATION_PFAD.length);
-      res.end(JSON.stringify({ ...CONVERSATION_IN_PROGRESS, conversation_id: id }));
-    });
-  });
-}
-
 test("Ende: ein aufgelegtes Gespraech gibt den Platz frei, sobald beide Leitungen weg sind, ein noch laufendes behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anbieter = await starteElAnbieter();
+  const nachbau = await starteNachbau(t);
+  await nachbau.bestelle(GESPRAECH_LAEUFT);
   const srv = await starteHermesAufPglite({
     env: {
-      ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: AGENT_KENNUNG }),
+      ...vorspannUmgebung({ attrappe: nachbau, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: AGENT_KENNUNG }),
       ...vorspannMandantenUmgebung(Array.from({ length: EL_PLAETZE_NUTZBAR + 1 }, (_, index) => kundeVon(index))),
+      ELEVENLABS_API_KEY: nachbau.umgebungFuerHermes.ELEVENLABS_API_KEY,
+      TELNYX_API_KEY: nachbau.umgebungFuerHermes.TELNYX_API_KEY,
       ELEVENLABS_RESULT_POLL_MS: "100",
       SKIP_TWILIO_SIGNATURE_CHECK: "true",
     },
     seed: seedKunden(EL_PLAETZE_NUTZBAR + 1),
   });
-  const warten = { t, srv, quellen: [anbieter.ereignisse] };
+  const warten = { t, srv };
   try {
     await startePlaetze(srv, EL_PLAETZE_NUTZBAR, (nummer) => nummer - 1);
-    const erstesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(900));
-    assert.equal(erstesWarten.status, HTTP_OK);
-    assert.equal(erstesWarten.body.status, "dialing");
-    const gewaehlt = (zustand, callId) => Boolean(zustand.calls.find((call) => call.id === callId).callControlId);
-    assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "bei belegten Plaetzen wird nicht gewaehlt");
+    const wartende = [];
+    const rufeWeiterenAn = async (ziel) => {
+      const antwort = await rufeAn(srv, EL_PLAETZE_NUTZBAR, ziel);
+      assert.equal(antwort.status, HTTP_OK);
+      assert.equal(antwort.body.status, "dialing");
+      wartende.push(antwort.body.callId);
+    };
+    const gewaehlteWartende = async () => {
+      const { calls } = await srv.leseSpeicher();
+      return calls.filter((call) => wartende.includes(call.id) && call.callControlId).length;
+    };
+    await rufeWeiterenAn(zielVon(900));
+    assert.equal(await gewaehlteWartende(), 0, "bei belegten Plaetzen wird nicht gewaehlt");
     const ersterAnruf = await anrufVonKundeErreicht(warten, kundeVon(0), () => true);
     await initInhaltAufPglite(srv, { callId: ersterAnruf.id, agentId: `agent_${AGENT_KENNUNG}` });
     const gebunden = await anrufErreicht(warten, ersterAnruf.id, (anruf) => Boolean(anruf.elevenlabsConversationId));
@@ -129,15 +120,13 @@ test("Ende: ein aufgelegtes Gespraech gibt den Platz frei, sobald beide Leitunge
     await anrufErreicht(warten, callId, (anruf) => Boolean(anruf.bridgedAt));
     await beinLegtAuf(srv, callId);
     await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt));
-    assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "die Leitung zu ElevenLabs besteht noch");
+    await rufeWeiterenAn(zielVon(901));
+    assert.equal(await gewaehlteWartende(), 0, "die Leitung zu ElevenLabs besteht noch, auch ein neuer Anruf bekommt keinen Platz");
     await beinLegtAuf(srv, callId, { vomElBein: true });
-    await anrufErreicht(warten, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
-    const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
-    assert.equal(zweitesWarten.status, HTTP_OK);
-    assert.equal(zweitesWarten.body.status, "dialing");
-    assert.equal(gewaehlt(await srv.leseSpeicher(), zweitesWarten.body.callId), false, "der eine frei gewordene Platz ist vergeben");
+    await srv.warteBis(t, async () => (await gewaehlteWartende()) > 0);
+    await rufeWeiterenAn(zielVon(902));
+    assert.equal(await gewaehlteWartende(), 1, "der eine frei gewordene Platz ist vergeben");
   } finally {
     await srv.stop();
-    await anbieter.close();
   }
 });

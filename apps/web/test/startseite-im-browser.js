@@ -271,7 +271,7 @@ export function wingOnAnkle() {
   return wings.some((wing) => {
     const middle = wing.left + wing.width / HALF;
     const besideFoot = middle > hermes.left && middle < hermes.right;
-    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
+    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.top + wing.height / HALF < hermes.bottom;
     return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
   });
 }

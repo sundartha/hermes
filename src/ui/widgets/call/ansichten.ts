@@ -66,8 +66,8 @@ export const STATUS_VIEW: Readonly<Record<string, Ansicht>> = {
     pillLabel: "Completed",
     pillClass: "pill pill--done",
     dot: false,
-    hudPhase: "The call is done.",
-    hudNamed: "The call to {name} is done.",
+    hudPhase: "The call has ended.",
+    hudNamed: "The call to {name} has ended.",
     ringPreset: { cls: "ring ring--accent-solid", dash: `${String(RING_CIRCUMFERENCE)} 0` },
   },
   failed: {

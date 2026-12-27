@@ -31,7 +31,7 @@ const STICHPROBE_DES_ENGLISCHEN_BESTANDS = Object.freeze([
   "{n} calls",
   "{n} call",
   "Hermes is calling {name}.",
-  "The call to {name} is done.",
+  "The call to {name} has ended.",
 ]);
 
 export function angefragterBestand(modell) {

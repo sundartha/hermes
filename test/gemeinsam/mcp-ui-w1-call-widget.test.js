@@ -748,7 +748,7 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
       `${RING_ARC_DIALING_PX} ${RING_CIRCUMFERENCE - RING_ARC_DIALING_PX}`],
     ["in_progress", "Hermes is on the call.", "ring ring--spin ring--accent-strong",
       `${RING_ARC_IN_PROGRESS_PX} ${RING_CIRCUMFERENCE - RING_ARC_IN_PROGRESS_PX}`],
-    ["completed", "The call is done.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
+    ["completed", "The call has ended.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
     ["failed", "Nobody picked up.", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
     ["cancelled", "The call was", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
   ];
