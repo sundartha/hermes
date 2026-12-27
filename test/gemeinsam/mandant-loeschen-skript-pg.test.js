@@ -25,6 +25,8 @@ const SEGMENT_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, t
 const ANRUFE_SQL = "SELECT id FROM call WHERE tenant_id = $1 ORDER BY id";
 const SEGMENTE_SQL = "SELECT text FROM transcript_segment WHERE tenant_id = $1 ORDER BY text";
 const EIGENE_NUMMER_SQL = "SELECT private_number FROM tenant WHERE id = $1";
+const HANDY_GEMERKT_SQL = "UPDATE tenant SET handy_fenster_bis = now() + interval '10 minutes', handy_anrufer = $2 WHERE id = $1";
+const HANDY_SQL = "SELECT private_number, handy_fenster_bis, handy_anrufer FROM tenant WHERE id = $1";
 
 async function datenbank() {
   const db = await neuePglite();
@@ -98,6 +100,20 @@ test("mit --confirm und hinterlegter eigener Nummer: danach ist die eigene Numme
   assert.match(ergebnis.ausgabe, /geloescht:.*calls=1 transcriptSegments=2.*privateNumber=1/s, `die Zaehlerzeile muss die echten Zahlen nennen: ${ergebnis.ausgabe}`);
   assert.deepEqual(await imMandanten(db, MANDANT, [EIGENE_NUMMER_SQL, [MANDANT]]), [{ private_number: null }]);
   ohnePersonendaten(ergebnis.ausgabe);
+});
+
+test("mit --confirm und nur gemerktem Anrufer vom Handy-Verbinden: danach sind Fenster und Nummer leer, und ein zweiter Lauf loescht nichts mehr", async () => {
+  const db = await datenbank();
+  await mandantMitGespraech(db);
+  await imMandanten(db, MANDANT, [HANDY_GEMERKT_SQL, [MANDANT, EIGENE_NUMMER]]);
+  const erster = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  assert.equal(erster.status, EXIT_OK, erster.ausgabe);
+  assert.match(erster.ausgabe, /geloescht:.*privateNumber=1/s, `die Zaehlerzeile nennt die geloeschte Nummer: ${erster.ausgabe}`);
+  assert.deepEqual(await imMandanten(db, MANDANT, [HANDY_SQL, [MANDANT]]), [{ private_number: null, handy_fenster_bis: null, handy_anrufer: null }]);
+  ohnePersonendaten(erster.ausgabe);
+  const zweiter = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  assert.equal(zweiter.status, EXIT_OK, zweiter.ausgabe);
+  assert.match(zweiter.ausgabe, /geloescht:.*privateNumber=0/s, `beim zweiten Lauf gibt es nichts mehr zu loeschen: ${zweiter.ausgabe}`);
 });
 
 test("verweigert die Datenbank das Loeschen der Anrufe, endet das Skript ohne Erfolgszeile mit Exit ungleich 0 und Anruf samt Transkript bleiben", async () => {

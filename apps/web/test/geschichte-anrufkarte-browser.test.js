@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import { askCard, assertCardShows, cardExpression, DESKTOP, DIALING, DONE, PHONE, readCard, scrollToMoment, shownCard, TALKING } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, HALF } from "./startseite-im-browser.js";
 
 const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
@@ -81,6 +81,27 @@ async function placeOnScreen() {
 async function placeOfCancelButton() {
   await whenCardRests();
   return shownCard().querySelector("[data-cancel]").getBoundingClientRect().toJSON();
+}
+
+async function sizesOfTextsOnCard() {
+  await whenCardRests();
+  const nodes = document.createTreeWalker(shownCard(), NodeFilter.SHOW_TEXT);
+  const sizes = [];
+  while (nodes.nextNode()) {
+    const text = nodes.currentNode;
+    if (!text.data.trim() || !isShown(text.parentElement)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const { width, height } = range.getBoundingClientRect();
+    sizes.push(`${text.data.trim()}: ${Math.round(width)} × ${Math.round(height)} px`);
+  }
+  return sizes;
+}
+
+function spreadLettersOfStory() {
+  for (const story of document.querySelectorAll("[data-geschichte]")) story.style.letterSpacing = "5px";
+  const { host } = shownCard().getRootNode();
+  return getComputedStyle(host.parentElement).letterSpacing;
 }
 
 function countClicksOnCard() {
@@ -231,6 +252,15 @@ function ornament() {
     await setScheme("dark");
     assert.ok(await tab.evaluate(`matchMedia("(prefers-color-scheme: dark)").matches`), "Testaufbau: das Gerät ist dunkel eingestellt");
     assert.deepEqual(await askCard(tab, colors), onLightDevice);
+  });
+
+  test("Bekommt die Geschichte einen anderen Buchstabenabstand, behält jeder Text auf der Karte seine Größe", async (context) => {
+    const tab = await openHome(context);
+    await assertAt(tab, DIALING, CARD.en.dialing);
+    const measure = () => askCard(tab, "sizesOfTextsOnCard()", [sizesOfTextsOnCard, whenCardRests]);
+    const before = await measure();
+    assert.equal(await askCard(tab, "spreadLettersOfStory()", [spreadLettersOfStory]), "5px", "Testaufbau: Buchstabenabstand direkt um die Karte");
+    assert.deepEqual(await measure(), before);
   });
 }
 

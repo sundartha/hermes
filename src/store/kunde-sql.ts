@@ -14,8 +14,17 @@ const FRIST_ABGELAUFEN = "Frist abgelaufen";
 
 const LAND_SPERREN_SQL = "SELECT country FROM tenant WHERE id = $1 FOR UPDATE";
 const NUMMER_SETZEN_SQL = "UPDATE tenant SET private_number = $2 WHERE id = $1 RETURNING id";
-const NUMMER_LOESCHEN_SQL =
-  "UPDATE tenant SET private_number = NULL WHERE id = $1 AND private_number IS NOT NULL RETURNING id";
+const NUMMER_LOESCHEN_SQL = `UPDATE tenant SET private_number = NULL, handy_fenster_bis = NULL, handy_anrufer = NULL
+  WHERE id = $1 AND (private_number IS NOT NULL OR handy_fenster_bis IS NOT NULL OR handy_anrufer IS NOT NULL) RETURNING id`;
+const HANDY_FENSTER_OEFFNEN_SQL = `UPDATE tenant SET handy_fenster_bis = now() + interval '10 minutes', handy_anrufer = NULL
+  WHERE id = $1`;
+const HANDY_ANRUFER_MERKEN_SQL = `UPDATE tenant SET handy_anrufer = $2
+  WHERE id = $1 AND handy_fenster_bis > now()
+    AND (handy_anrufer IS NULL OR handy_anrufer IN ('', $2))
+  RETURNING id`;
+const HANDY_FENSTER_SPALTEN = ["handy_fenster_bis", "handy_anrufer"].map(
+  (spalte) => `CASE WHEN t.handy_fenster_bis > now() THEN t.${spalte} END AS ${spalte}`,
+);
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
 
@@ -57,6 +66,22 @@ const objekt = (wert: unknown): object | null => (typeof wert === "object" ? wer
 const alsZeile = (wert: unknown): Zeile | undefined =>
   typeof wert === "object" && wert !== null ? Object.fromEntries(Object.entries(wert)) : undefined;
 const fehlertext = (fehler: unknown): string => (fehler instanceof Error ? fehler.message : "unbekannter Fehler");
+
+interface HandyFenster {
+  bis: string;
+  stand: "wartet" | "unterdrueckt" | "gesehen";
+  nummer: string | null;
+}
+
+function handyFensterAus(zeile: Zeile | undefined): HandyFenster | null {
+  const ende = zeile?.["handy_fenster_bis"];
+  if (!(ende instanceof Date)) return null;
+  const bis = ende.toISOString();
+  const anrufer = text(zeile?.["handy_anrufer"]);
+  if (anrufer === null) return { bis, stand: "wartet", nummer: null };
+  if (anrufer === "") return { bis, stand: "unterdrueckt", nummer: null };
+  return { bis, stand: "gesehen", nummer: anrufer };
+}
 
 function kundeAusZeile(spalteJeFeld: Record<string, string>, zeile: Zeile | undefined): Kunde {
   const kunde: Kunde = {};
@@ -137,14 +162,15 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
   lesenMitAbo: (tenantId: string) => Promise<Kunde>;
   lesenOderRueckfall: (tenantId: string) => Promise<Kunde>;
 } {
-  const stammdatenSpalten = Object.values(spalteJeFeld);
-  const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.map((spalte) => `t.${spalte}`).join(", ")}, s.*, p.data AS profil
+  const tenantSpalten = (spalten: readonly string[]): string[] => spalten.map((spalte) => `t.${spalte}`);
+  const stammdatenSpalten = tenantSpalten(Object.values(spalteJeFeld));
+  const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
     FROM tenant t
     RIGHT JOIN (SELECT $1::text AS id) i ON t.id = i.id
     LEFT JOIN settings s ON s.tenant_id = i.id
     LEFT JOIN profile p ON p.tenant_id = i.id`;
   const ohneAboSql = kundeSql(stammdatenSpalten);
-  const mitAboSql = kundeSql([...stammdatenSpalten, ...aboSpalten]);
+  const mitAboSql = kundeSql([...stammdatenSpalten, ...tenantSpalten(aboSpalten), ...HANDY_FENSTER_SPALTEN]);
 
   async function zeileLesen(tenantId: string, sql: string): Promise<Zeile | undefined> {
     const gelesen = runner.withClient((client) =>
@@ -163,7 +189,11 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
 
   async function lesenMitAbo(tenantId: string): Promise<Kunde> {
     const zeile = await zeileLesen(tenantId, mitAboSql);
-    return { ...kundeAusZeile(spalteJeFeld, zeile), aboLesung: aboLesungAus(tenantId, zeile) };
+    return {
+      ...kundeAusZeile(spalteJeFeld, zeile),
+      aboLesung: aboLesungAus(tenantId, zeile),
+      handyFenster: handyFensterAus(zeile),
+    };
   }
 
   async function lesenOderRueckfall(tenantId: string): Promise<Kunde> {
@@ -283,6 +313,22 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
   return { einstellungenAendern, profilAendern, profilLoeschen };
 }
 
+function macheHandyVerbinden(schreiben: Schreiben): {
+  handyFensterOeffnen: (tenantId: string) => Promise<void>;
+  handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean>;
+} {
+  async function handyFensterOeffnen(tenantId: string): Promise<void> {
+    await schreiben(tenantId, (client) => client.query(HANDY_FENSTER_OEFFNEN_SQL, [tenantId]));
+  }
+
+  async function handyAnruferMerken(tenantId: string, anrufer: string): Promise<boolean> {
+    const { rows } = await schreiben(tenantId, (client) => client.query(HANDY_ANRUFER_MERKEN_SQL, [tenantId, anrufer]));
+    return rows.length > 0;
+  }
+
+  return { handyFensterOeffnen, handyAnruferMerken };
+}
+
 export function macheKundeSql({
   runner,
   schreiber = runner,
@@ -299,12 +345,16 @@ export function macheKundeSql({
   aboLesungAus: AboLesungAus;
   fristMs?: number;
   protokoll?: Pick<Console, "error">;
-}): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
+}): ReturnType<typeof macheLeser> &
+  ReturnType<typeof macheSchreiber> &
+  ReturnType<typeof macheEinstellungsSchreiber> &
+  ReturnType<typeof macheHandyVerbinden> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
   return {
     ...macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }),
     ...macheEinstellungsSchreiber(schreiben),
+    ...macheHandyVerbinden(schreiben),
     ...macheSchreiber(schreiben, (arbeit) => schreiber.withClient(arbeit), spalteJeFeld),
   };
 }

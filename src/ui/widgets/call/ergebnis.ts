@@ -20,9 +20,17 @@ export function isAwaitPlaceholder(daten: unknown): boolean {
   return feld(daten, "result_pending") === true;
 }
 
+function satzZumGrund(daten: unknown, saetze: ErgebnisSaetze): string | undefined {
+  return eintrag(saetze, feld(daten, "failure_reason"));
+}
+
+export function nenntErgebnisOderGrund(daten: unknown, saetze: ErgebnisSaetze): boolean {
+  return Boolean(feld(daten, "result_summary")) || satzZumGrund(daten, saetze) !== undefined;
+}
+
 export function resultLine(daten: unknown, { uebersetze, saetze }: Texte): string {
   const roh = feld(daten, "result_summary");
   const zusammenfassung = typeof roh === "string" ? roh : "";
-  const satz = eintrag(saetze, feld(daten, "failure_reason"));
+  const satz = satzZumGrund(daten, saetze);
   return [zusammenfassung, satz && uebersetze(satz)].filter(Boolean).join(" ");
 }
