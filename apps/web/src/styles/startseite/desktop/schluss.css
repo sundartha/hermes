@@ -52,7 +52,7 @@
   position: absolute;
   right: max(3vw, 50% - 35 * var(--e));
   top: 50%;
-  width: min(22.5 * var(--e), 34vw, 43vh);
+  width: min(22.5 * var(--e), 34vw, max((100vh - var(--fuss)) * 0.57, 30vh));
   transform: translateY(-50%);
   filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
 }
@@ -84,6 +84,13 @@
   [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
     max-width: 50vw;
     text-wrap: balance;
+  }
+}
+
+/* Am Handy bleibt der Flügel unter dem Knopf, der fast so breit ist wie das Fenster. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] .schluss-fluegel {
+    width: 24vw;
   }
 }
 

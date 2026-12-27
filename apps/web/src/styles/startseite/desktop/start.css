@@ -32,6 +32,13 @@
   min-height: 0;
 }
 
+/* In niedrigen Fenstern ist --e hier klein. Die Kanten bleiben trotzdem dieselben wie im Kopf darüber. */
+@media (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] .start .wrap {
+    width: max(min(92 * var(--e), 91%), var(--seitenbreite));
+  }
+}
+
 [data-fassung="desktop"] .start-buehne {
   display: contents;
 }
