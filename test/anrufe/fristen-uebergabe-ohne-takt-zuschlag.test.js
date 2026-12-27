@@ -27,7 +27,7 @@ const { warteBis } = await import("../pg-helpers.js");
 let store = null;
 const anlegen = aufraeumenVormerken(() => store);
 const db = await anlegen(await vorlage("leer", async () => {}, []));
-await db.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS;
+await db.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_ohne_zuschlag_app;
   SET ROLE uebergabe_ohne_zuschlag_app;`);
 poolAufPglite(db);

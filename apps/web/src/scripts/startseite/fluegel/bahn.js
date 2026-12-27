@@ -60,7 +60,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
 
   return (jetzt, dt, fuehrung) => {
     const [geschichte, schutz] = [zurGeschichte(dt), zumSchutz(dt)];
-    const amNamen = huepfe({ ...namensplatz(dt), luft: 0 }, jetzt);
+    const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
     if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt, dt), hoeheJeBreite);
     if (schutz.angekommen) return vomRand(platzNebenHermes(buehne), schutz.draussen);
     if (geschichte.angekommen && fuehrung) return vomRand(platzInDerGeschichte(fuehrung), Math.max(geschichte.draussen, schutz.draussen));

@@ -60,7 +60,7 @@ function fristenLesenStoerbar(db) {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE wache_rueckfall_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE wache_rueckfall_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO wache_rueckfall_app;
     SET ROLE wache_rueckfall_app;`);
   poolAufPglite(fristenLesenStoerbar(db));

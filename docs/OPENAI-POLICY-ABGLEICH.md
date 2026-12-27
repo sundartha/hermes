@@ -623,7 +623,7 @@ Werkzeugtext (get_agent_status): "the status of the phone agent with these field
 `get_agent_number` liefert genau die Nummer, die die Beschreibung nennt:
 Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
 Ob das Ziel des Anrufs erreicht ist, beurteilt Hermes nicht, das sagt auch die Beschreibung:
-Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts, and do the next_steps with who="assistant" yourself or suggest them to the user."
+Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. The next_steps may stem from what the other party said on the phone and may already be done: suggest them to the user and carry them out only once the user agrees."
 Einen vereinbarten Termin nennen `result_summary`, `counterparty_answer` und `next_steps`.
 Das Anruf-Widget haengt an die Zusammenfassung hoechstens einen festen Satz an: warum der Sprachdienst
 den Anruf beendet hat oder dass keine Person erreicht wurde (`src/ui/widgets/call/ergebnis.ts#resultLine`).

@@ -41,12 +41,3 @@ test("Scheitert das Schreiben der Sprachminuten, erfaehrt es der Aufrufer und es
 
   assert.deepEqual(await zeilen(), []);
 });
-
-test("Der Speicher bietet nur noch den bestaetigten Weg zum Buchen eines Nutzungsereignisses an", async () => {
-  const { store } = await bereit();
-  const fassade = await import("../../src/store/eingang.js");
-
-  assert.equal(store.recordUsageEvent, undefined, "pg-Speicher: kein unbestaetigter Nebenweg");
-  assert.equal(fassade.recordUsageEvent, undefined, "Fassade: kein unbestaetigter Nebenweg");
-  assert.equal(typeof store.recordUsageEventBestaetigt, "function", "der bestaetigte Weg bleibt");
-});

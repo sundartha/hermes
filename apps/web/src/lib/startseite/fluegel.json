@@ -43,7 +43,8 @@
       },
       "breiteJeSchrift": 0.5,
       "dreh": 12,
-      "nachfuehren": 14
+      "nachfuehren": 14,
+      "hoechstensAnheben": 0.8
     },
     "hermes": { "quer": 0.925, "hoch": 0.905, "breite": 0.09, "dreh": 8 },
     "gleiten": 5.5,

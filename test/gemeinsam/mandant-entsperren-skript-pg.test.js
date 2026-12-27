@@ -16,7 +16,7 @@ const PROTOKOLL_SQL = "SELECT action FROM audit_log WHERE tenant_id = $1";
 
 async function gesperrterMandant() {
   const db = await neuePglite();
-  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
+  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await makePgStoreMitSperre(runner).init();
   await imMandanten(db, [MANDANT_SQL, [MANDANT, GESPERRT_SEIT]]);

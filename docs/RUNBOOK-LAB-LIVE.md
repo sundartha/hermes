@@ -123,10 +123,8 @@ ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy 
 Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
-**Regeln je Art.** Die Art eines Update-PRs bestimmt
-`updateArtBestimmen` in `tools/mutation-laeufe.mjs`. Bei mehreren Paketen in
-einem PR gewinnt die hoechste Art; ein Sammel-PR mit einem Major gilt als
-`major`.
+**Regeln je Art.** Die Art eines Update-PRs folgt aus dem hoechsten
+Versionssprung im PR; ein Sammel-PR mit einem Major gilt als `major`.
 
 | Art | Wartezeit (Quelle) | Urteil und Merge |
 |---|---|---|
@@ -197,9 +195,10 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   des Stoppens bis zum Ablauf der Gesamtfrist `503` sehen.
 - Notaus: erster Schritt ist `POST /intern/anrufpause`, damit keine neuen
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
-- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
-  geht auf der Live-Website erst mit einem Handstart live, auch ein
-  Abhaengigkeits-Update oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
+- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/` oder
+  `src/ui/` (von dort kommt die Anrufkarte der Startseite) geht auf der
+  Live-Website erst mit einem Handstart live, auch ein Abhaengigkeits-Update
+  oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `Hermes` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test

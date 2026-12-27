@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
+import { gibSystemLeser } from "../../test/gemeinsam/system-leser.js";
 import { LOOPBACK } from "./ziel.mjs";
 
 const NAMENSBYTES = 6;
@@ -45,6 +46,7 @@ export async function legeDatenbankAn(url, { mitRolle = false } = {}) {
       await verwaltung.query(
         `CREATE ROLE ${name} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${kennwort}'`,
       );
+      await gibSystemLeser(verwaltung, name);
       await verwaltung.query(`ALTER DATABASE ${name} OWNER TO ${name}`);
       eigene.username = name;
       eigene.password = kennwort;

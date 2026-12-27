@@ -93,7 +93,29 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
    ```
    Falls die App-Rolle fehlt oder zu maechtig ist: non-superuser/NOBYPASSRLS-Rolle neu
    anlegen und `DATABASE_URL` auf deren Credentials setzen (sonst `[F5]`-Boot-Refusal).
-5. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
+5. **Lesende Rolle `hermes_system_leser` pruefen.** Rollen gelten fuer den ganzen Server und stehen in
+   keinem `pg_dump`. Fehlt die Rolle, legt ein Neustart sie nicht wieder an, weil die Migration schon
+   eingetragen ist.
+   - **Vor jedem `pg_restore`** auf einen Server ohne diese Rolle (sonst bricht es mit
+     `role "hermes_system_leser" does not exist` ab), oder wenn die Pruefung unten die Rolle oder die
+     Mitgliedschaft vermisst, als Verwalter ausfuehren. Meldet die erste Zeile, dass die Rolle schon
+     existiert, mit der zweiten weitermachen:
+     ```sql
+     CREATE ROLE hermes_system_leser NOLOGIN;
+     GRANT hermes_system_leser TO "<app_user>" WITH INHERIT FALSE, SET TRUE;
+     ```
+   - `pg_restore` **ohne** `--no-privileges` aufrufen, sonst fehlt der Rolle das Leserecht.
+   - **Danach pruefen**, in der wiederhergestellten Datenbank:
+     ```sql
+     SELECT pg_has_role('<app_user>', 'hermes_system_leser', 'SET')   AS darf_wechseln, -- erwartet: t
+            pg_has_role('<app_user>', 'hermes_system_leser', 'USAGE') AS erbt;          -- erwartet: f
+     SELECT p.tablename, has_table_privilege('hermes_system_leser', format('%I.%I', p.schemaname, p.tablename), 'SELECT') AS darf_lesen
+       FROM pg_policies p WHERE p.policyname = 'system_leser' ORDER BY 1;
+     -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
+     ```
+     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Nicht umhaengen, erst die
+     Mitgliedschaft mit `INHERIT FALSE` neu vergeben.
+6. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
 
 ---
 
@@ -116,8 +138,8 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    Zielzeit `T` = **kurz vor** dem ersten schaedlichen `at`-Wert (z.B. eine Sekunde davor).
 2. **Render-Dashboard -> Postgres-Instanz -> PITR / "Restore to point in time".**
    Zeitpunkt `T` (UTC) eingeben -> Restore. Auch das erzeugt eine **neue** Instanz.
-3. Internal Connection String der neuen Instanz kopieren; **Rolle pruefen** wie in
-   Abschnitt 4 Schritt 4.
+3. Internal Connection String der neuen Instanz kopieren; **Rollen pruefen** wie in
+   Abschnitt 4 Schritte 4 und 5.
 4. Weiter mit **Abschnitt 6**, danach **Abschnitt 7** (dort wird `MAX(audit_log.at) <= T`
    geprueft — der direkte Beweis, dass `T` korrekt getroffen wurde).
 
@@ -243,8 +265,9 @@ Region-/Account-/Provider-Totalausfall **nicht** ab. Gegenmassnahme:
 - **Woechentlicher, verschluesselter `pg_dump`-Export** in eine zweite Region / einen
   Objektspeicher. Deckt auch "Render-Account weg" ab (was PITR strukturell nicht kann).
 - Restore-Weg im Ernstfall: frische pg-Instanz (ggf. bei anderem Provider) anlegen ->
-  `pg_restore`/`psql` des juengsten Exports -> Rolle pruefen (Abschnitt 4 Schritt 4) ->
-  Abschnitt 6-7.
+  App-Rolle, `hermes_system_leser` und Mitgliedschaft anlegen (Abschnitt 4 Schritte 4 und 5) ->
+  `pg_restore`/`psql` des juengsten Exports, ohne `--no-privileges` -> beide Rollen pruefen
+  (Abschnitt 4 Schritte 4 und 5) -> Abschnitt 6-7.
 - Automatisierung (Cron/Worker) ist noch offen; bis dahin manuell + im Drill (Abschnitt 8)
   mitpruefen.
 

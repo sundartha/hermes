@@ -310,11 +310,11 @@
     line-height: 1.12;
   }
 
-  /* Das Fenster ist hochkant 29 Einheiten breit. */
+  /* Die Karte ist hochkant so breit wie das Fenster, damit ihre Schrift lesbar bleibt. */
   [data-fassung="desktop"] .ff {
-    left: calc(1.2 * var(--o));
+    left: calc(1.6 * var(--o));
     top: calc(23.8 * var(--o));
-    font-size: calc(0.659 * var(--o));
+    font-size: calc(0.8136 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {
@@ -337,7 +337,8 @@
   [data-fassung="desktop"] .zt-kopf {
     gap: 0.4em;
     margin-bottom: 0.55em;
-    font-size: max(var(--klein), 1.3em);
+    font-size: max(min(var(--klein), 3.3vw), 1.3em);
+    letter-spacing: clamp(0px, (100vw - 330px) * 0.03, 0.08em);
     white-space: nowrap;
   }
 
