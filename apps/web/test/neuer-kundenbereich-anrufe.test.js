@@ -535,6 +535,9 @@ const STEPS = Object.freeze({
   assistant: { who: "assistant", what: "Noch einmal anrufen", until: "2027-01-11T10:30" },
   nobody: { who: null, what: "Einen Parkplatz suchen", until: null },
   onlyDate: { who: null, what: "Die Anzahlung leisten", until: "2027-01-12" },
+  nextYear: { who: "customer", what: "Den Vertrag verlängern", until: "2028-01-14" },
+  nextYearWithTime: { who: "assistant", what: "Zur Verlängerung anrufen", until: "2028-01-14T10:30" },
+  lastYear: { who: null, what: "Die Kaution überweisen", until: "2026-12-20" },
 });
 
 async function assertSteps(tab, { call, headings: [from, to], expected }) {
@@ -546,7 +549,7 @@ async function assertSteps(tab, { call, headings: [from, to], expected }) {
 }
 
 function stepTests() {
-  const { customer, counterparty, assistant, nobody, onlyDate } = STEPS;
+  const { customer, counterparty, assistant, nobody, onlyDate, nextYear, nextYearWithTime, lastYear } = STEPS;
   const german = [NEXT_STEPS, NUMBER_HEADING];
   const all = [customer, counterparty, assistant, nobody, onlyDate];
   const outbound = { call: OUTBOUND, nextSteps: all, headings: german, expected: [
@@ -558,6 +561,16 @@ function stepTests() {
   ] };
   const inbound = { call: INBOUND, nextSteps: [counterparty], headings: german, expected: [`${counterparty.what} ${INBOUND.callerName}`] };
   const english = { call: OUTBOUND, nextSteps: [customer, assistant], headings: ["Next steps", "Number"], expected: [`${customer.what} You · January 14`, `${assistant.what} Your assistant · January 11, 10:30 AM`] };
+  const otherYears = { call: OUTBOUND, nextSteps: [nextYear, nextYearWithTime, lastYear, customer], headings: german, expected: [
+    `${nextYear.what} Du · 14. Januar 2028`,
+    `${nextYearWithTime.what} Dein Assistent · 14. Januar 2028, 10:30 Uhr`,
+    `${lastYear.what} 20. Dezember 2026`,
+    `${customer.what} Du · 14. Januar`,
+  ] };
+  const otherYearsInEnglish = { call: OUTBOUND, nextSteps: [nextYear, nextYearWithTime], headings: english.headings, expected: [
+    `${nextYear.what} You · January 14, 2028`,
+    `${nextYearWithTime.what} Your assistant · January 14, 2028, 10:30 AM`,
+  ] };
 
   for (const [title, options, steps] of [
     ["390 px: Jeder nächste Schritt sagt, wer dran ist und bis wann, soweit es bekannt ist", { size: PHONE }, outbound],
@@ -565,12 +578,22 @@ function stepTests() {
     ["Westlich von UTC steht bei einem nächsten Schritt derselbe Tag und dieselbe Uhrzeit", { timeZone: WEST_OF_UTC }, outbound],
     ["Muss nach einem eingehenden Anruf der Anrufer etwas tun, steht sein Name beim Schritt", {}, inbound],
     ["Auf Englisch heißt es bei den nächsten Schritten „You“ und „Your assistant“", { lang: "en" }, english],
+    ["Liegt die Frist eines nächsten Schritts in einem anderen Jahr, steht das Jahr dabei. Im laufenden Jahr fehlt es", {}, otherYears],
+    ["Auch auf Englisch steht bei einer Frist in einem anderen Jahr das Jahr dabei", { lang: "en" }, otherYearsInEnglish],
   ]) {
     test(title, async () => {
       const { call, nextSteps } = steps;
       await withCalls({ ...options, calls: [{ ...call, result: { ...call.result, nextSteps } }] }, (tab) => assertSteps(tab, steps));
     });
   }
+
+  test("Ein Anruf aus dem Vorjahr nennt geöffnet auch das Jahr", async () => {
+    const call = earlier("Cato", "2026-12-20");
+    await withCalls({ calls: [call] }, async (tab) => {
+      await openCall(tab, { name: call.recipientName, says: call.summary });
+      assertSays(await shownDetails(tab), "20. Dezember 2026, 10:00 Uhr");
+    });
+  });
 }
 
 function conversationTests() {
