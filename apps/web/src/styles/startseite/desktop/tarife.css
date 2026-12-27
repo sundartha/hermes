@@ -8,7 +8,7 @@
   position: relative;
   isolation: isolate;
   overflow-x: clip;
-  padding: calc(2 * var(--e)) 0;
+  padding: calc(2.375 * var(--e)) 0 calc(1.625 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
 }
@@ -214,10 +214,7 @@
 @media (min-aspect-ratio: 1/1) and (max-height: 790px) {
   [data-fassung="desktop"] .preise {
     --e: clamp(0.75rem, 2.06vh, 0.875rem);
-  }
-
-  [data-fassung="desktop"] .preise {
-    padding-block: var(--e);
+    padding-block: calc(1.75 * var(--e)) calc(0.5 * var(--e));
   }
 
   [data-fassung="desktop"] .preise .sub {
