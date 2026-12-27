@@ -176,8 +176,6 @@ services:
         value: "86400000"
       - key: PRECALL_BRIEFING_ENABLED
         value: "false"
-      - key: PRECALL_BRIEFING_MODEL
-        value: "claude-haiku-5-5"
       - key: PRECALL_BRIEFING_TIMEOUT_MS
         value: "6000"
       - key: PRICE_DRIFT_MIN_INTERVAL_MS
