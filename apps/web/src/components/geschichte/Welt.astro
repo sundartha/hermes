@@ -1,8 +1,7 @@
 ---
 // Die Welt der Geschichte: Himmel, ferne und nahe Stadt, Boden und die Orte. Alles ist gezeichnetes Papier,
 // ein Ort ist 160 × 100 em groß. Die Zeichnungen liegen als Markup in welt/,
-// die Zahlen der Kamera je Fassung in lib/geschichte/{handy,desktop}.json. Muster-ids tragen die Fassung,
-// damit zwei Fassungen auf einer Seite einander nicht ihre Muster wegnehmen.
+// die Zahlen der Kamera in lib/geschichte/desktop.json. Muster-ids tragen die Fassung, damit sie auf der Seite nur einmal vorkommen.
 import defs from "./welt/defs.html?raw";
 import fern from "./welt/fern.html?raw";
 import mittel from "./welt/mittel.html?raw";
@@ -43,11 +42,7 @@ const dachVon = (ort) => ({ ...daecher[ort], ziegel: eigen("fZg") });
       <Ort teil="ort-zimmer" x={0} hinten={eigen(zimmer)} vorn={eigen(zimmerVorn)} dach={dachVon("ort-zimmer")}>
         {figuren.orte["ort-zimmer"].map((figur) => <Figur figur={figur} />)}
         <span class="f-zzz">z<i>z</i><em>Z</em></span>
-        {telefone["ort-zimmer"].art === "karte" ? (
-          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;bottom:${telefone["ort-zimmer"].boden}em`}><Tagesplan alsKarte /></div>
-        ) : (
-          <Telefon teil="tagesplan" lage={telefone["ort-zimmer"]} nameSchluessel="tag.assistentKurz" unterSchluessel="tag.ueberHermes" live="tag.verbunden" bild="reel-fluegel.png" ton="#4d4335" uhr="07:00"><Tagesplan slot="plan" /></Telefon>
-        )}
+        <Telefon teil="tagesplan" lage={telefone["ort-zimmer"]} nameSchluessel="tag.assistentKurz" unterSchluessel="tag.ueberHermes" live="tag.verbunden" bild="reel-fluegel.png" ton="#4d4335" uhr="07:00"><Tagesplan slot="plan" /></Telefon>
       </Ort>
       <Ort teil="ort-taverne" x={270} hinten={eigen(taverne)} vorn={eigen(taverneVorn)} dach={dachVon("ort-taverne")}>
         {figuren.orte["ort-taverne"].map((figur) => <Figur figur={figur} />)}

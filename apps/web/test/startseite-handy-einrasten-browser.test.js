@@ -15,7 +15,6 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
-const NARROW_COMPUTER_WINDOW = Object.freeze({ width: 500, height: 800 });
 const TOUCH_SCREEN = `matchMedia("(pointer: coarse)").matches`;
 
 const SHORT_SWIPE_PX = 150;
@@ -23,13 +22,11 @@ const LONG_SWIPE_PX = 500;
 const TINY_PHONE_SWIPE_PX = 420;
 const SWIPE_TOLERANCE_PX = 40;
 const ROUNDING_PX = 1;
-const WHEEL_TURN_PX = 100;
-const WHEEL_TURNS = 6;
 const MOST_SWIPES_TO_END = 60;
 const PLACES_IN_STORY = 4;
-const PHONE_VERSION = '[data-fassung="handy"]';
+const PHONE_VERSION = '[data-fassung="desktop"]';
 const ALL_SCRIPTS = /\.js$/;
-const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
+const PHONE_MODULE = /\/desktop\.[^/]*\.js$/;
 const PHONE_MODULE_RAN = `document.querySelector('${PHONE_VERSION}').hasAttribute("data-geladen")`;
 const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState !== "loading" && Boolean(document.querySelector("footer"))`;
 const EARLY_SWIPE_PX = 250;
@@ -39,7 +36,7 @@ const FLICK_STEP_MS = 16;
 const FLICK_FROM_EDGE_PX = 60;
 const BUSY_FROM_STEP = 1;
 const BUSY_MS = 300;
-const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="handy"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.innerText.trim() === "Skip")`;
+const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.getAttribute("aria-label") === "Skip this section")`;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
@@ -48,13 +45,12 @@ const LEGAL_AND_LANGUAGE = ["Cancel contracts here", "Withdraw from contract", "
 
 function partAt(top) {
   const PARTS = {
-    Startbildschirm: 'header, [data-fassung="handy"] [data-anker="top"]',
-    Geschichte: '[data-geschichte="handy"]',
+    Startbildschirm: 'header, [data-fassung="desktop"] [data-anker="top"]',
+    Geschichte: '[data-geschichte="desktop"]',
     Schutz: "#schutz",
     Tarife: "#preise",
     Ablauf: "#loslegen",
-    Fragen: "#fragen",
-    "Schluss mit Fuß": '[data-fassung="handy"] > :last-child, footer',
+    "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
   const hit = document.elementFromPoint(innerWidth / HALF, top);
   return Object.keys(PARTS).find((name) => hit?.closest(PARTS[name])) ?? `dazwischen (${hit?.cloneNode().outerHTML})`;
@@ -65,7 +61,7 @@ function partsAtEdges() {
 }
 
 function storyRange() {
-  const { top, bottom } = document.querySelector('[data-geschichte="handy"]').getBoundingClientRect();
+  const { top, bottom } = document.querySelector('[data-geschichte="desktop"]').getBoundingClientRect();
   return { first: scrollY + top, last: scrollY + bottom - innerHeight };
 }
 
@@ -122,11 +118,6 @@ async function assertMovesFreely(tab, distance, where) {
   assert.ok(Math.abs(moved - distance) <= SWIPE_TOLERANCE_PX, `${where} ${distance} px gewischt, die Seite steht danach aber ${Math.round(moved)} px weiter`);
 }
 
-async function turnWheelAndRest(tab, distanceDown) {
-  await tab.turnWheel(-distanceDown);
-  return ask(tab, "whenScrollingRests()");
-}
-
 async function swipeTinyPhoneToEnd(tab) {
   let place = await ask(tab, "whenScrollingRests()");
   for (let swipes = 0; swipes < MOST_SWIPES_TO_END; swipes += 1) {
@@ -142,7 +133,7 @@ async function openWithout(tab, scripts) {
   const held = tab.hold(scripts);
   await tab.cdp("Page.navigate", { url: new URL(HOME, await tab.evaluate("location.href")).href });
   await tab.until("Die Seite ist zu sehen, ihre Skripte fehlen noch", PAGE_IS_THERE);
-  await tab.until("Das Handy-Modul fehlt noch", `!${PHONE_MODULE_RAN}`);
+  await tab.until("Das Modul der Startseite fehlt noch", `!${PHONE_MODULE_RAN}`);
   return held;
 }
 
@@ -156,7 +147,7 @@ async function waitUntilHeld(held) {
 
 async function finishLoading(tab, held) {
   held.release();
-  await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+  await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
   await tab.settle();
 }
 
@@ -259,16 +250,16 @@ function slowNetworkTests(onPhone) {
         await assertOnePartFillsWindow(tab, "Nach dem Tippen weitergewischt");
       }));
 
-    test(`Schon der erste Wisch ${where} endet auf genau einem Abschnitt, auch wenn das Handy-Modul noch lädt`, () =>
+    test(`Schon der erste Wisch ${where} endet auf genau einem Abschnitt, auch wenn das Modul der Startseite noch lädt`, () =>
       onPhone(PHONE, async (tab) => {
         const held = await openWithout(tab, PHONE_MODULE);
         await waitUntilHeld(held);
         await goToSection(tab, anchor);
         await swipeAndLetGo(tab, EARLY_SWIPE_PX);
-        await assertOnePartFillsWindow(tab, "Vor dem Laden des Handy-Moduls gewischt");
+        await assertOnePartFillsWindow(tab, "Vor dem Laden des Moduls der Startseite gewischt");
         await finishLoading(tab, held);
         await ask(tab, "whenScrollingRests()");
-        await assertOnePartFillsWindow(tab, "Nach dem Laden des Handy-Moduls");
+        await assertOnePartFillsWindow(tab, "Nach dem Laden des Moduls der Startseite");
       }));
   }
 }
@@ -276,7 +267,7 @@ function slowNetworkTests(onPhone) {
 function sectionTests(onPhone) {
   test("Wischt man ein Stück und lässt los, füllt danach genau ein Abschnitt das Fenster, nach kurzem und langem Wischen, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
-      for (const id of ["schutz", "preise", "loslegen", "fragen"]) {
+      for (const id of ["schutz", "preise", "loslegen"]) {
         for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX, -SHORT_SWIPE_PX, -LONG_SWIPE_PX]) {
           const where = `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`;
           await scrollToSection(tab, id);
@@ -325,44 +316,17 @@ function freeScrollingTests(onPhone) {
 
   test("320×454: Wer ganz nach unten wischt, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen", () =>
     onPhone(TINY_PHONE, async (tab) => {
-      await scrollToSection(tab, "fragen");
+      await scrollToSection(tab, "loslegen");
       const place = await swipeTinyPhoneToEnd(tab);
       const end = await ask(tab, "endOfPage()");
       assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);
       assert.deepEqual(await ask(tab, `notFullySeenInFooter(${JSON.stringify(LEGAL_AND_LANGUAGE)})`), [], "Am Seitenende nicht ganz zu sehen");
     }));
 
-  test("In einem breiten Fenster (quer gehaltenes Handy, Desktop-Fassung) scrollt man überall frei", () =>
+  test("In einem breiten Fenster (quer gehaltenes Handy) scrollt man überall frei", () =>
     onPhone(TURNED_PHONE, async (tab) => {
       await scrollToSection(tab, "preise");
       await assertMovesFreely(tab, SHORT_SWIPE_PX, "Von den Tarifen aus");
-    }));
-}
-
-function mouseTests(onComputer) {
-  test("In einem schmalen Fenster am Computer bleibt die Seite nach jeder Drehung am Mausrad dort stehen, wohin man gedreht hat", () =>
-    onComputer(NARROW_COMPUTER_WINDOW, async (tab) => {
-      const jumpedBack = [];
-      for (const id of ["schutz", "preise", "loslegen", "fragen"]) {
-        for (const distance of [WHEEL_TURN_PX, -WHEEL_TURN_PX]) {
-          await scrollToSection(tab, id);
-          const before = await ask(tab, "whenScrollingRests()");
-          const moved = (await turnWheelAndRest(tab, distance)) - before;
-          if (Math.abs(moved - distance) > ROUNDING_PX) jumpedBack.push(`von #${id} aus ${distance} px gedreht, die Seite steht ${Math.round(moved)} px weiter`);
-        }
-      }
-      assert.deepEqual(jumpedBack, [], "Die Seite springt nach dem Drehen am Mausrad weg");
-    }));
-
-  test("In einem schmalen Fenster am Computer kommt man mit dem Mausrad vom Startbildschirm Drehung für Drehung weiter", () =>
-    onComputer(NARROW_COMPUTER_WINDOW, async (tab) => {
-      const places = [];
-      const expected = [];
-      for (let turn = 1; turn <= WHEEL_TURNS; turn += 1) {
-        places.push(Math.round(await turnWheelAndRest(tab, WHEEL_TURN_PX)));
-        expected.push(turn * WHEEL_TURN_PX);
-      }
-      assert.deepEqual(places, expected, `Nach je ${WHEEL_TURN_PX} px am Mausrad steht die Seite nicht dort, wohin man gedreht hat`);
     }));
 }
 
@@ -404,5 +368,4 @@ describe("Startseite auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, (
   slowNetworkTests(onPhone);
   busyPhoneTests(onPhone);
   skipTests(onPhone);
-  mouseTests(inTab);
 });

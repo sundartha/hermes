@@ -22,10 +22,11 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const PHONE = Object.freeze({ width: 390, height: 844 });
 const NARROWEST_WITH_HEADER_BUTTON = Object.freeze({ width: 641, height: 900 });
 const WIDEST_WITHOUT_HEADER_BUTTON = Object.freeze({ width: 640, height: 900 });
 const SIZES = [
+  { width: 320, height: 568 },
+  { width: 390, height: 664 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
   LAPTOP,
@@ -276,16 +277,6 @@ function placeTests(inTab) {
       assert.equal(await tab.open(NOT_FOUND_PAGE), statusExpectedAt(NOT_FOUND_PAGE));
       assert.equal(await shownIn("body"), false, "Auf der Seite für unbekannte Adressen steht der Knopf auch");
     }));
-
-  test("Bei 390 px lädt kein Bild der ausgeblendeten Desktop-Abschnitte", () =>
-    inTab(PHONE, async (tab) => {
-      await openPage(tab, HOME);
-      const desktop = await ask(tab, "desktopPictures()");
-      assert.ok(desktop.length > 0, "Die Desktop-Abschnitte haben kein Bild, der Test misst nichts");
-      const seen = await ask(tab, "picturesInWindow()");
-      const wasted = tab.requests.filter((url) => desktop.includes(url) && !seen.includes(url));
-      assert.deepEqual(wasted, [], "Auf dem Handy lädt die Seite Bilder der ausgeblendeten Desktop-Abschnitte, die dort gerade niemand sieht");
-    }));
 }
 
 function sharedCriteriaTests(inTab) {
@@ -296,7 +287,7 @@ function sharedCriteriaTests(inTab) {
         for (const lang of ["en", "de"]) {
           await chooseLanguage(tab, lang);
           assertReadable(await lookAt(tab, HEADER), `Kopf, ${lang}`);
-          await openCard(tab, { lang });
+          await openCard(tab, { lang, where: size.width >= NARROWEST_WITH_HEADER_BUTTON.width ? "im Kopf" : "am Schluss" });
           assertReadable(withPromptAllowedToBeShortened(await lookAt(tab, CARD), lang), `Karte, ${lang}`);
           await tab.press("Escape");
         }

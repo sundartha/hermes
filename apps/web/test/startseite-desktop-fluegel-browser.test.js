@@ -16,7 +16,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const WIDEST_WITHOUT_FLIGHT = Object.freeze({ width: 1259, height: 800 });
+const PHONE = Object.freeze({ width: 390, height: 844 });
 const LONGER_THAN_TAKEOFF_MS = 4000;
 const HOME_LINK = "Hermes by Sundartha, to the homepage";
 
@@ -128,15 +128,16 @@ function storyTests(inTab) {
 }
 
 function fixedWingTests(inTab) {
-  test("Zieht man das Fenster von 1280 auf 1259 px, stehen nur noch die festen Flügel an Logo und Knöchel; zurück auf 1280 px sitzt wieder genau einer am Knöchel", () =>
+  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er auf dem Namen, beim Schutz genau einer am Knöchel", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Bei 1280 px");
-      await tab.resize(WIDEST_WITHOUT_FLIGHT);
-      await tab.until("Bei 1259 px fliegt keiner mehr, und das Logo hat seinen Flügel wieder", condition("!flyingWing() && isShown(logoWing())"));
-      await untilFixedWingOnAnkle(tab, "Bei 1259 px");
-      await tab.resize(LAPTOP);
-      await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-      await tab.until("Zurück auf 1280 px sitzt genau ein Flügel am Knöchel", inPage("wingOnAnkle() && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1", { scope: SHIELD, functions: FUNCTIONS }));
+      for (const size of [PHONE, LAPTOP]) {
+        await tab.resize(size);
+        await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+        await untilWingSitsOn(tab, NAME, `Auf ${size.width} px gezogen`);
+        await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
+        await tab.until(`Bei ${size.width} px sitzt genau ein Flügel am Knöchel`, inPage("wingOnAnkle() && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1", { scope: SHIELD, functions: FUNCTIONS }));
+      }
     }));
 
   test("Mit „weniger Bewegung“ fliegt kein Flügel: Logo und Knöchel behalten ihre festen", () =>

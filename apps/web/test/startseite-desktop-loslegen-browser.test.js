@@ -19,8 +19,8 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const NARROWEST = Object.freeze({ width: 560, height: 800 });
-const SIZES = [NARROWEST, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const NARROWEST = Object.freeze({ width: 320, height: 568 });
+const SIZES = [NARROWEST, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", MCP_ADDRESS];
@@ -179,7 +179,7 @@ function pageTests(onDesktop) {
   }
 }
 
-describe("Startseite ab 560 px Breite: Einrichten und Fragen", { skip: SKIP }, () => {
+describe("Startseite: Einrichten und Fragen", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

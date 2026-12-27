@@ -1,5 +1,5 @@
 /* Die Welt der Geschichte: Papier-Schnitt, klare Flächen, harter Schatten. Ein Ort ist 160 × 100 groß
-   und steht unten im Rahmen .f-r. Am Desktop ist 1em ein Hundertstel der Bildhöhe, am Handy größer (handy.css). */
+   und steht unten im Rahmen .f-r. 1em ist ein Hundertstel der Bildhöhe, hochkant weniger (desktop.css). */
 .fa-welt {
   position: absolute;
   inset: 0;

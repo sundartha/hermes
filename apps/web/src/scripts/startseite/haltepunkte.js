@@ -33,7 +33,7 @@ function sucheZiel(fassung, { anfang, stelle, richtung }) {
   if (zonen.some(([von, bis]) => stelle > von && stelle < bis)) return stelle;
   const halte = [...haltepunkte(), ...zonen.flat()];
   if ((stelle - anfang) * richtung < KLEINE_BEWEGUNG_PX) return naechster(halte, stelle);
-  const voraus = halte.filter((halt) => (halt - anfang) * richtung > RUNDUNG_PX);
+  const voraus = halte.filter((halt) => (halt - anfang) * richtung > EIN_HALT_GENUEGT * innerHeight);
   return voraus.length > 0 ? naechster(voraus, stelle) : stelle;
 }
 

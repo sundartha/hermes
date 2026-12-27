@@ -14,8 +14,6 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const NARROWEST_DESKTOP = Object.freeze({ width: 560, height: 800 });
-const WIDEST_PHONE = Object.freeze({ width: 559, height: 800 });
 const DESKTOP_MODULE = /\/desktop\.[^/]*\.js$/;
 const DESKTOP_MODULE_RAN = `document.querySelector('[data-fassung="desktop"]').hasAttribute("data-geladen")`;
 const GROWTH_PX = 600;
@@ -186,17 +184,15 @@ function noInputTests(inTab) {
 
 function anchorOwnerTests(inTab) {
   for (const first of [LAPTOP, PHONE]) {
-    test(`Bei ${first.width} px geöffnet und das Fenster gezogen: #preise gehört immer genau dem sichtbaren Tarif-Abschnitt, ein Verweis darauf springt dorthin`, () =>
+    test(`Bei ${first.width} px geöffnet und das Fenster gezogen: es gibt immer genau einen Tarif-Abschnitt, ein Verweis auf #preise springt dorthin`, () =>
       inTab(first, async (tab) => {
         await openPage(tab, HOME);
-        for (const size of [first, PHONE, LAPTOP, WIDEST_PHONE, NARROWEST_DESKTOP, PHONE, LAPTOP]) {
+        for (const size of [first, PHONE, LAPTOP]) {
           await tab.resize(size);
           const owners = await tab.evaluate(`[...document.querySelectorAll('[id="preise"]')].map((element) => ({
-            fassung: element.closest("[data-fassung]")?.dataset.fassung,
             sichtbar: element.checkVisibility(),
           }))`);
-          const fassung = size.width >= NARROWEST_DESKTOP.width ? "desktop" : "handy";
-          assert.deepEqual(owners, [{ fassung, sichtbar: true }], `Bei ${size.width} px gehört das Sprungziel #preise der falschen Fassung`);
+          assert.deepEqual(owners, [{ sichtbar: true }], `Bei ${size.width} px gibt es nicht genau ein sichtbares Sprungziel #preise`);
         }
         await tab.evaluate(`void (location.hash = "#preise")`);
         await waitForPlans(tab, "Nach dem Sprung innerhalb der Seite");

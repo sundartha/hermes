@@ -12,7 +12,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
 const OTHER_SCREENS = [{ width: 1920, height: 1080 }, { width: 1440, height: 1100 }];
-const LOW_LAPTOP = Object.freeze({ width: 1280, height: 720 });
+const LOW_LAPTOP = Object.freeze({ width: 1366, height: 600 });
+const NARROW_WINDOW = Object.freeze({ width: 500, height: 900 });
 const WHEEL_TURN_PX = 100;
 const MOST_TURNS = 60;
 const ROUNDING_PX = 2;
@@ -98,14 +99,24 @@ function stopTests(onComputer) {
       }));
   }
 
+  test("500×900: Auch im schmalen Fenster steht an jedem Halt nur ein Abschnitt im Bild, und alle kommen der Reihe nach", () =>
+    onComputer(NARROW_WINDOW, async (tab) => {
+      await scrollToSection(tab, "schutz");
+      await turnAndLook(tab, -WHEEL_TURN_PX);
+      const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
+      assertWholeParts(stops);
+      const parts = stops.map(({ upper }) => upper);
+      assert.deepEqual(parts.filter((part, index) => part !== parts[index - 1] && part !== "Geschichte"), PARTS_AFTER_STORY);
+    }));
+
   test("Auch mit den Pfeiltasten kommt man Halt für Halt weiter", () =>
     onComputer(LAPTOP, async (tab) => {
       await scrollToSection(tab, "schutz");
       const before = await ask(tab, "whatIsInWindow()");
       await tab.press("ArrowDown");
+      await tab.until("Die Pfeiltaste bewegt die Seite", `scrollY > ${before.place}`);
       await ask(tab, "whenScrollingRests()");
       const stop = await ask(tab, "whatIsInWindow()");
-      assert.ok(stop.place > before.place, "Die Pfeiltaste bewegt die Seite nicht");
       assert.deepEqual([stop.upper, stop.lower], ["Tarife", "Tarife"]);
     }));
 }
@@ -113,12 +124,12 @@ function stopTests(onComputer) {
 function freeTests(onComputer) {
   test("Ist ein Abschnitt höher als das Fenster, scrollt man in ihm frei und erreicht sein unteres Ende", () =>
     onComputer(LOW_LAPTOP, async (tab) => {
-      await scrollToSection(tab, "loslegen");
+      await scrollToSection(tab, "preise");
       const start = await ask(tab, "whatIsInWindow()");
       const near = await turnAndLook(tab, FREE_TURN_PX);
       assert.ok(Math.abs(near.place - start.place - FREE_TURN_PX) <= ROUNDING_PX, `Die Seite steht ${Math.round(near.place - start.place)} px weiter statt ${FREE_TURN_PX} px`);
       const bottom = await turnAndLook(tab, WHEEL_TURN_PX);
-      assert.deepEqual([bottom.upper, bottom.lower], ["Ablauf", "Ablauf"]);
+      assert.deepEqual([bottom.upper, bottom.lower], ["Tarife", "Tarife"]);
     }));
 
   test("Wer weniger Bewegung eingestellt hat, bleibt dort stehen, wohin er gedreht hat", () =>

@@ -24,7 +24,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const CARD = "dialog[open]";
 const DEVICES = Object.freeze({
   Desktop: { size: { width: 1280, height: 800 }, opener: "header" },
-  Handy: { size: { width: 390, height: 664, touch: true }, opener: '[data-fassung="handy"]' },
+  Handy: { size: { width: 390, height: 664, touch: true }, opener: '[data-fassung="desktop"]' },
 });
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 568 });
 const WORDS = Object.freeze({

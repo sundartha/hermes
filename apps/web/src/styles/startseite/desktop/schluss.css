@@ -82,3 +82,10 @@
     text-wrap: balance;
   }
 }
+
+/* Auf dem schmalsten Handy passt der Knopf nur so ganz ins Fenster. */
+@media (max-width: 374.98px) {
+  [data-fassung="desktop"] .schluss .k {
+    --e: min(0.8125rem, 3.7vw);
+  }
+}

@@ -7,7 +7,6 @@ import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
-import { lassDrehen } from "./regler.js";
 
 const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
 
@@ -218,7 +217,6 @@ class Geschichte {
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
-    this.stelleRegler = lassDrehen(this.teile.regler, this);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
     this.stand = -1;
@@ -245,10 +243,7 @@ class Geschichte {
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
-    const mittendrin = this.fest && stand > daten.skip[0] && stand < daten.skip[1];
-    klappe(this.teile.skip, mittendrin);
-    klappe(this.teile.regler, mittendrin);
-    this.stelleRegler({ "anteil": anteilBei(this.weg, this.ziel), "nacht": stand > daten.mond.ab, "uhrzeit": this.teile.uhrzeit.textContent });
+    klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
   }
 
   schritt(jetzt) {
@@ -306,14 +301,11 @@ class Geschichte {
     else this.anfordern();
   }
 
-  stelleBei(anteil) {
-    const { section, vorn, teile } = this;
-    const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
-    return anfang + anteil * (section.offsetHeight - teile.buehne.offsetHeight);
-  }
-
   haltepunkte() {
-    return this.lage.haltepunkte.map((stand) => this.stelleBei(anteilBei(this.weg, stand)));
+    const { section, vorn, teile, weg, lage } = this;
+    const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
+    const laenge = section.offsetHeight - teile.buehne.offsetHeight;
+    return lage.haltepunkte.map((stand) => anfang + anteilBei(weg, stand) * laenge);
   }
 
   fuehrung() {

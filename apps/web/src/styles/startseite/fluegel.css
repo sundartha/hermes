@@ -1,4 +1,4 @@
-/* Der fliegende Flügel, (scripts/startseite/fluegel/flug.js). Die Klassen am <html>: „-an“, solange er
+/* Der fliegende Flügel (scripts/startseite/fluegel/flug.js). Die Klassen am <html>: „-an“, solange er
    fliegt, „-los“, sobald er vom Logo abgehoben hat. */
 .flug {
   position: absolute;

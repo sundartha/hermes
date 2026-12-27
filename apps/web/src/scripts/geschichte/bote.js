@@ -10,7 +10,7 @@ const SPALTEN_ANZAHL = 4;
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function gemesseneOberkante(ort) {
-  const geraet = ort.querySelector(".fp-halter, .f-karte");
+  const geraet = ort.querySelector(".fp-halter");
   if (!geraet) return null;
   const em = parseFloat(getComputedStyle(ort).fontSize);
   return { "mitte": Number(ort.dataset.x) + (geraet.offsetLeft + geraet.offsetWidth / HALB) / em, "oben": geraet.offsetTop / em };

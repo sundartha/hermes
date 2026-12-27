@@ -6,7 +6,7 @@ import { assertClean, clickByText, findChrome, headingInWindow, serveSite, start
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wingOnAnkle,
 } from "./startseite-im-browser.js";
-import { assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
+import { assertInOrder, assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -18,12 +18,16 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const NARROW_WINDOW = Object.freeze({ width: 700, height: 900 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 760, height: 1000 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 761, height: 1000 });
+const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1000, height: 1000 });
+const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1001, height: 1000 });
+const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const TALL = "hoher Ausschnitt: Antwort unter der Frage";
 const WIDE = "breiter Ausschnitt: Antwort rechts neben der Frage";
 const SIZES = [
+  { width: 320, height: 568 },
+  PHONE,
+  { width: 430, height: 932 },
   { width: 560, height: 800 },
   NARROW_WINDOW,
   { width: 768, height: 1024 },
@@ -32,6 +36,10 @@ const SIZES = [
   { width: 1366, height: 650 },
   { width: 1920, height: 1080 },
 ];
+
+const SAFARI_BEFORE_17_4 = `window.checkVisibilityForTest = Element.prototype.checkVisibility;
+delete Element.prototype.checkVisibility;`;
+const LET_TEST_LOOK = "Element.prototype.checkVisibility ??= window.checkVisibilityForTest";
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="schutz"]`;
 
@@ -91,7 +99,7 @@ async function waitForAnswer(tab, lang = "en") {
 }
 
 async function assertSectionExists(tab) {
-  assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Ab 560 px Breite hat ${HOME} keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel schutz)`);
+  assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel schutz)`);
 }
 
 async function assertCrop(tab, { lang = "en", crop, where }) {
@@ -106,6 +114,15 @@ async function assertWingOnAnkle(tab, where) {
 }
 
 function sceneTests(onDesktop) {
+  test("Auf einem iPhone mit Safari vor 17.4 bricht kein Skript ab, und Frage, Hand und Antwort kommen auch dort nacheinander", () =>
+    onDesktop({ ...PHONE, touch: true, beforeScripts: [SAFARI_BEFORE_17_4] }, async (tab) => {
+      await ask(tab, withWords("watchScene", "en"));
+      await showSection(tab);
+      await waitForAnswer(tab);
+      const { frames } = await tab.evaluate("window.scene");
+      assertInOrder(frames);
+    }));
+
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
     test(`${visitor} stehen Frage und Antwort sofort da, und nichts bewegt sich`, () =>
       onDesktop(options, async (tab) => {
@@ -134,7 +151,7 @@ function sceneTests(onDesktop) {
 }
 
 function cropTests(onDesktop) {
-  test("Bis 760 px Breite zeigt das Bild den hohen Ausschnitt, ab 761 px den breiten, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
+  test("Im hohen Fenster zeigt das Bild den hohen Ausschnitt, im breiten den breiten, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
     onDesktop(LAPTOP, async (tab) => {
       await showSection(tab);
       await waitForAnswer(tab);
@@ -144,6 +161,7 @@ function cropTests(onDesktop) {
         await tab.resize(size);
         const where = `Auf ${size.width} px gezogen`;
         await assertCrop(tab, { crop, where });
+        await bringIntoView(tab);
         await assertWingOnAnkle(tab, where);
       }
       const { framesAfterwards, differences } = await tab.evaluate("window.turning");
@@ -172,7 +190,7 @@ function cropTests(onDesktop) {
 
 function lookTests(onDesktop) {
   for (const size of SIZES) {
-    const crop = size.width <= WIDEST_WITH_TALL_PICTURE.width ? TALL : WIDE;
+    const crop = size.width <= size.height ? TALL : WIDE;
     test(`${size.width}×${size.height}: Überschrift, Satz, Frage und Antwort sind auf Englisch und Deutsch vollständig lesbar, der Flügel sitzt an Hermes’ Knöchel`, () =>
       onDesktop(size, async (tab) => {
         for (const lang of ["en", "de"]) {
@@ -204,7 +222,7 @@ function lookTests(onDesktop) {
   }
 }
 
-describe("Startseite ab 560 px Breite: Schutz", { skip: SKIP }, () => {
+describe("Startseite: Schutz", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -225,6 +243,7 @@ describe("Startseite ab 560 px Breite: Schutz", { skip: SKIP }, () => {
     const tab = await browser.openTab({ ...LAPTOP, ...options });
     try {
       assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+      await tab.evaluate(LET_TEST_LOOK);
       if (scripts) {
         assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
         await tab.settle();

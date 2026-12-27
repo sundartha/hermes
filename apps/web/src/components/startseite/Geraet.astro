@@ -1,6 +1,6 @@
 ---
-// Das gezeichnete Telefon mit dem Assistenten, der gerade anruft, für beide Fassungen. Was unter dem
-// Anrufer steht, kommt aus dem Slot. Alles hier ist Schmuck, eine Beschreibung gibt der Behälter der Fassung.
+// Das gezeichnete Telefon mit dem Assistenten, der gerade anruft. Was unter dem Anrufer
+// steht, kommt aus dem Slot. Alles hier ist Schmuck, die Beschreibung gibt desktop/Telefon.astro.
 import Text from "../geschichte/Text.astro";
 import logos from "../../lib/startseite/logos.json";
 import "../../styles/startseite/geraet.css";
@@ -26,14 +26,11 @@ const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
         {Object.entries(logos).map(([ki, datei]) => (
           <img class={zuerst(ki)} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
         ))}
-        <slot name="logo" />
       </div>
-      <slot name="name" />
       <span class="hy-ueber">
         <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
         <Text schluessel="start.ueberHermes" />
       </span>
-      <slot name="auftrag" />
     </div>
     <slot />
     <div class="hy-balken" aria-hidden="true"></div>
