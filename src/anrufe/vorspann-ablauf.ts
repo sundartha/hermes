@@ -363,13 +363,19 @@ const vermerkeNichtAbgespieltIn = (store: Speicher) => (call: Pick<Anruf, "id">)
   vermerkeNichtAbgespielt({ call, store });
 };
 
-async function legeLeitungNachEndeAuf({ auflegen, call, ereignis }: { auflegen: LeitungAuflegen; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
+async function legeLeitungNachEndeAuf({ auflegen, call, ereignis, meldeErledigt }: Pick<Anfrage, "call" | "ereignis" | "meldeErledigt"> & { auflegen: LeitungAuflegen }): Promise<void> {
   if (!ereignis.ereignis || ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
+  meldeErledigt?.(true);
   await auflegen.legeAuf({ call, leitung: ereignis.callControlId, weg: "callControl", meldetSichNoch: true }).catch(fehlerMelder("auflegen", call.id));
 }
 
 async function merkeLeitung({ vorspannZustand, call, ereignis }: { vorspannZustand: ZustandsAblage; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
-  await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId }).catch(fehlerMelder("zustand", call.id));
+  try {
+    await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });
+  } catch (fehler) {
+    logFehler("zustand", call.id, fehler);
+    throw fehler;
+  }
 }
 
 async function mitGemeldetemElBein(store: Speicher, args: Anfrage): Promise<Anfrage> {
@@ -432,8 +438,9 @@ export function makeVorspannAblauf({
     return { callControlId };
   }
 
-  async function beiAbgehoben({ call: gerufen, zustand, zugang }: Auftrag & { zugang: Zugang }) {
+  async function beiAbgehoben({ call: gerufen, zustand, zugang, meldeErledigt }: EreignisAuftrag) {
     if (gerufen.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(gerufen)))) return;
+    meldeErledigt?.(true);
     const call = await nimmAbgehobenAn({
       call: gerufen, calleeId: zustand.calleeId, store, config, now,
       beineAuf: () => legeBeideBeineAufMitUhr({ call: gerufen, zustand }),
@@ -487,7 +494,7 @@ export function makeVorspannAblauf({
     try {
       const vomElBein = ereignis.callControlId === (zustand ? elBeinVon(call, zustand) : call.elCallControlId);
       if (!zustand) {
-        await behandleOhneZustand({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis }), logFehler, call, ereignis, vomElBein, now, endeUm, meldeErledigt });
+        await behandleOhneZustand({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis, meldeErledigt }), logFehler, call, ereignis, vomElBein, now, endeUm, meldeErledigt });
         return;
       }
       zustand.calleeId ??= await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });
