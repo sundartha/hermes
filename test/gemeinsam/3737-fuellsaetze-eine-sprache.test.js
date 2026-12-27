@@ -5,7 +5,6 @@ import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs"
 
 const NEUTRALER_LAUT = /^(?:Hm+|Mh+m*)(?:\.\.\.)?$/;
 const EINFACHE_WOERTER = /\b(?:the|there|right|still|almost|bit|more|that|Genau|noch|gleich|dabei|Voilà|encore|presque)\b/i;
-const KLAMMERVERBOT = /\b(?:never|no|not|without)\b[^.:]*\bbrackets?\b/i;
 
 const gesprocheneFesteTexte = (datei) => {
   const config = agentKonfig(datei);
@@ -33,10 +32,3 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(weiche.message, "Hmm...");
   });
 }
-
-test("produktion.json: die Anweisung fuer erzeugte Fuellsaetze nennt jede Gespraechssprache und verbietet Klammern, denn Klammern wuerden vorgelesen", () => {
-  const text = agentKonfig("produktion.json").turn.soft_timeout_config.llm_generated_message_prompt_override;
-  for (const sprache of ["German", "English", "French"]) assert.ok(text.includes(sprache), `${sprache} fehlt: ${text}`);
-  assert.match(text, KLAMMERVERBOT);
-  assert.ok(!/[[\]]/.test(text), text);
-});

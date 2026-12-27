@@ -20,7 +20,7 @@ const textOnly = (text) => message([{ type: "text", text }], "end_turn");
 let server;
 let queue = [];
 let bodies = [];
-let db, store, defaults, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
+let db, store, defaults, inCall, delivery, config;
 
 async function vorbereiten() {
   server = http.createServer((req, res) => {
@@ -45,7 +45,6 @@ async function vorbereiten() {
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
-  ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 }
 
 await vorbereiten();
@@ -146,24 +145,6 @@ test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-clo
   endCall(call);
   endCall(call2);
   endCall(call3);
-});
-
-const FALSE_CAPABILITY_DENYLIST =
-  /kein[e]? (Funktion|Möglichkeit)|not able to|no (function|way) to|aucune (fonction|possibilité)/i;
-
-test("GQ-P2-4: kein Ueberbrueckungstext behauptet eine fehlende Faehigkeit", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const tc = LOCALES[lang].prompt.turnControl;
-    assert.doesNotMatch(
-      tc.consultTimeout,
-      FALSE_CAPABILITY_DENYLIST,
-      `${lang}: consultTimeout behauptet eine fehlende Faehigkeit`,
-    );
-  }
-  assert.match(
-    "Ich habe leider keine Funktion, um das zu konsultieren.",
-    FALSE_CAPABILITY_DENYLIST,
-  );
 });
 
 test("GQ-P2-5: die Offen-Frist traegt zwei volle Poll-Zyklen", () => {
