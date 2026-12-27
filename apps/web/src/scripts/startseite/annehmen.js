@@ -1,10 +1,10 @@
 import { fuelleText } from "../../lib/i18n.js";
-import { starteGespraech } from "./gespraech.js";
+import { starteBeispielanruf } from "./beispielanruf.js";
 
 const ANNEHMEN_AB = 0.8;
 const ZIEHEN_AB_PX = 8;
 const BEENDET_MS = 900;
-const FEHLER_MS = 7000;
+const ERGEBNIS_MS = 6000;
 const UHR_TAKT_MS = 250;
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -22,72 +22,36 @@ function zeige(teil, schluessel) {
   fuelleText(teil, schluessel, {});
 }
 
-function leere(teil) {
-  teil.removeAttribute("data-i18n");
-  teil.replaceChildren();
-}
-
 function gespraechsBild(ebene) {
-  const [uhr, stand, text, satz, fehler] = [".hg-zeit", ".hg-stand", ".hg-text", ".hg-satz", ".hg-fehler"].map((teil) => ebene.querySelector(teil));
-  const stummTaste = ebene.querySelector(".hg-stumm");
+  const [uhr, text, ergebnis] = [".hg-zeit", ".hg-text", ".hg-ergebnis"].map((teil) => ebene.querySelector(teil));
+  const saetze = [...ebene.querySelectorAll(".hg-satz")];
   let takt;
-  let hermesSpricht = false;
-  let istStumm = false;
-  const zeigeStand = () => {
-    const zuhoerend = istStumm ? "ruf.duStumm" : "ruf.hoert";
-    zeige(stand, hermesSpricht ? "ruf.spricht" : zuhoerend);
+  const zeigeUnten = (teil) => {
+    teil.removeAttribute("hidden");
+    text.scrollTop = text.scrollHeight;
   };
-  const modus = ({ spricht }) => {
-    hermesSpricht = spricht;
-    ebene.classList.toggle("spricht", spricht);
-    zeigeStand();
-  };
-  const merkeStumm = (stumm) => {
-    istStumm = stumm;
-    stummTaste?.setAttribute("aria-pressed", String(stumm));
-  };
-  const sperreStumm = (gesperrt) => stummTaste?.toggleAttribute("disabled", gesperrt);
-  const schliesse = (schluessel) => {
-    clearInterval(takt);
-    if (stummTaste && document.activeElement === stummTaste) ebene.querySelector(".hg-auflegen").focus({ preventScroll: true });
-    sperreStumm(true);
-    leere(satz);
-    ebene.classList.remove("spricht");
-    ebene.classList.add("beendet");
-    zeige(uhr, schluessel);
-  };
+  const schweig = () => ebene.removeAttribute("data-spricht");
 
   return {
-    modus,
-    schalteStummUm() {
-      merkeStumm(!istStumm);
-      zeigeStand();
-      return istStumm;
-    },
-    verbinde() {
-      merkeStumm(false);
-      sperreStumm(true);
-      ebene.classList.remove("beendet");
-      leere(uhr);
-      leere(fehler);
-      zeige(stand, "ruf.verbindet");
-    },
-    verbunden() {
+    saetze,
+    schweig,
+    beginne() {
+      for (const teil of [...saetze, ergebnis]) teil.setAttribute("hidden", "");
       const beginn = Date.now();
+      uhr.removeAttribute("data-i18n");
       uhr.textContent = alsUhrzeit(0);
       takt = setInterval(() => (uhr.textContent = alsUhrzeit(Date.now() - beginn)), UHR_TAKT_MS);
-      modus({ spricht: false });
-      sperreStumm(false);
     },
-    satz(worte) {
-      fuelleText(satz, "ruf.zitat", { satz: worte });
-      text.scrollTop = 0;
+    sprich(satz) {
+      ebene.setAttribute("data-spricht", satz.dataset.wer);
+      zeigeUnten(satz);
     },
-    beende: () => schliesse("ruf.beendet"),
-    scheitere(schluessel) {
-      schliesse("ruf.kein");
-      zeige(fehler, schluessel);
+    beende() {
+      clearInterval(takt);
+      schweig();
+      zeige(uhr, "ruf.beendet");
     },
+    zeigeErgebnis: () => zeigeUnten(ergebnis),
   };
 }
 
@@ -172,10 +136,8 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
   const schieber = handy.querySelector(".hy-schieber");
   const knopf = schieber.querySelector(".hy-knopf");
   const rot = handy.querySelector(".hg-auflegen");
-  const stummTaste = handy.querySelector(".hg-stumm");
   const bild = gespraechsBild(handy.querySelector(".hy-gespraech"));
   let auflegen = null;
-  let gespraech;
   const sichtwache = new IntersectionObserver((eintraege) => {
     if (!eintraege.at(-1).isIntersecting) auflegen?.();
   });
@@ -194,14 +156,8 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     nachAuflegen();
     if (hatFokus) knopf.focus({ preventScroll: true });
   };
-  const zeigeEnde = () => {
-    auflegen = null;
-    bild.beende();
-    setTimeout(klingle, BEENDET_MS);
-  };
-  const zeigeFehler = (schluessel) => {
-    bild.scheitere(schluessel);
-    const uhr = setTimeout(klingle, FEHLER_MS);
+  const klingleNach = (ms) => {
+    const uhr = setTimeout(klingle, ms);
     auflegen = () => {
       clearTimeout(uhr);
       klingle();
@@ -211,11 +167,20 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     stelle(telefon, 1);
     handy.classList.remove("nimmt-an");
     handy.classList.add("hy-ruht", "im-gespraech");
-    bild.verbinde();
-    gespraech = starteGespraech({ verbunden: bild.verbunden, modus: bild.modus, satz: bild.satz, ende: zeigeEnde, fehler: zeigeFehler });
+    bild.beginne();
+    const anruf = starteBeispielanruf(bild.saetze, {
+      sprich: bild.sprich,
+      schweig: bild.schweig,
+      fertig() {
+        bild.beende();
+        bild.zeigeErgebnis();
+        klingleNach(ERGEBNIS_MS);
+      },
+    });
     auflegen = () => {
-      gespraech.beende();
-      zeigeEnde();
+      anruf.beende();
+      bild.beende();
+      klingleNach(BEENDET_MS);
     };
     sichtwache.observe(handy);
   };
@@ -248,8 +213,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     ereignis.preventDefault();
     if (!ereignis.repeat) nimmOhneZiehenAn({ angetippt: false });
   });
-  for (const taste of [knopf, rot, stummTaste]) taste?.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
+  for (const taste of [knopf, rot]) taste.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
   rot.addEventListener("click", () => auflegen?.());
-  stummTaste?.addEventListener("click", () => gespraech.schalteStumm(bild.schalteStummUm()));
   window.addEventListener("pagehide", () => auflegen?.());
 }

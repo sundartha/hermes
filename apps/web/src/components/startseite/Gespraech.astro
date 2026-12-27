@@ -1,20 +1,29 @@
 ---
-// Das Bild während des Gesprächs, für beide Fassungen. Bedient von scripts/startseite/annehmen.js.
-// Vorleseprogramme sagen nur den Fehlersatz von selbst an. Hermes' Worte hört man schon.
+// Das Bild während des Anrufs, für beide Fassungen: ein Beispielanruf ohne Ton und Mikrofon. Alle Sätze stehen schon
+// hier und erscheinen nacheinander, bedient von scripts/startseite/annehmen.js.
 import Hoerer from "./Hoerer.astro";
 import Text from "../geschichte/Text.astro";
 import "../../styles/startseite/gespraech.css";
+
+const SPRECHER = ["hermes", "taverne", "hermes", "taverne", "hermes", "taverne", "hermes"];
 ---
 
 <div class="hy-gespraech">
   <div class="hg-zeit" role="timer"></div>
+  <Text tag="div" class="hg-stand" schluessel="ruf.beispiel" />
   <slot />
-  <Text tag="div" class="hg-stand" schluessel="ruf.verbindet" />
-  <div class="hg-text">
-    <p class="hg-satz"></p>
-    <p class="hg-fehler" role="alert"></p>
+  <div class="hg-text" role="log">
+    {SPRECHER.map((wer, i) => (
+      <p class="hg-satz" data-wer={wer} hidden>
+        <Text class="hg-wer" schluessel={`ruf.${wer}`} />
+        <Text class="hg-worte" schluessel={`ruf.satz${i + 1}`} />
+      </p>
+    ))}
+    <p class="hg-ergebnis" hidden>
+      <Text class="hg-wer" schluessel="ruf.danach" />
+      <Text class="hg-worte" schluessel="ruf.ergebnis" />
+    </p>
   </div>
-  <slot name="stumm" />
   <button type="button" class="hg-taste hg-auflegen">
     <b><Hoerer /></b>
     <Text schluessel="ruf.auflegen" />

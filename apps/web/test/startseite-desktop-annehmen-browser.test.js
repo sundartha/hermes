@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { ELEVENLABS, withReplacedLibrary } from "./elevenlabs-nachbau.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertCallEnded, assertClockRan, buttonNames, CALL_FUNCTIONS, callTools, CLOSE_PX, DROPS, FINGER, hermes, HANGS_UP, MOUSE, says, SENTENCE, WORDS } from "./gespraech-im-browser.js";
+import { assertClockRan, buttonNames, callTools, CLOSE_PX, FINGER, MOUSE, WORDS } from "./gespraech-im-browser.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { PHONE_UNDER_TEST } from "./startbildschirm-im-browser.js";
-import { assertReadable, chooseLanguage, DESKTOP_VERSION, inPage } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION } from "./startseite-im-browser.js";
+import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -15,15 +15,13 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
-const SIZES = [TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 
+const [FIRST_SENTENCE] = WORDS.en.sentences;
 const FULL_WAY = 1;
 const TOO_SHORT = 0.3;
 const LONGER_THAN_ONE_CHANGE_MS = 5000;
 
-const BEHIND_THE_CALL = ["9:41", WORDS.en.caller, WORDS.de.caller];
-
-const { onStart, ask, waitUntilRinging, waitForState, waitForText, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus } = callTools(DESKTOP_VERSION);
+const { onStart, ask, waitUntilRinging, waitForCall, waitForText, playToTheEnd, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus } = callTools(DESKTOP_VERSION);
 
 async function assertSameAssistant(tab, why) {
   const since = await tab.evaluate("performance.now()");
@@ -32,20 +30,19 @@ async function assertSameAssistant(tab, why) {
 }
 
 function pullTests(inTab) {
-  test("Zieht man den Knopf mit der Maus nach rechts, beginnt das Gespräch, und die Zeit läuft ab 0:00. So lange ruft derselbe Assistent an. Legt Hermes auf, klingelt der nächste", () =>
+  test("Zieht man den Knopf mit der Maus nach rechts, beginnt das Gespräch, und die Zeit läuft ab 0:00. So lange ruft derselbe Assistent an. Ist der Beispielanruf vorbei, klingelt der nächste", () =>
     inTab(LAPTOP, async (tab) => {
       await openRingingPhone(tab);
       await ask(tab, "watchClock()");
       const pull = await pullKnob(tab, MOUSE, FULL_WAY);
       await pull.release();
-      await waitForState(tab, "listening");
-      await hermes(tab, says(SENTENCE.en));
-      await waitForText(tab, SENTENCE.en);
+      await waitForCall(tab);
+      await waitForText(tab, FIRST_SENTENCE);
       await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
       await ask(tab, "watchAssistants()");
       await assertSameAssistant(tab, "Der Assistent wechselt mitten im Gespräch");
 
-      await hermes(tab, HANGS_UP);
+      await playToTheEnd(tab);
       await waitUntilRinging(tab);
       assertClockRan(await tab.evaluate("window.clockSeen"));
       await tab.until("Nach dem Gespräch ruft der nächste Assistent an", "window.callsSeen.length > 1");
@@ -76,20 +73,18 @@ function pullTests(inTab) {
       await openRingingPhone(tab);
       const pull = await pullKnob(tab, FINGER, FULL_WAY);
       await pull.release();
-      await waitForState(tab, "listening");
-      await hermes(tab, says(SENTENCE.en));
-      await waitForText(tab, SENTENCE.en);
+      await waitForCall(tab);
+      await waitForText(tab, FIRST_SENTENCE);
       const spot = await ask(tab, `centerOfButton(${JSON.stringify(WORDS.en.hangUp)})`);
       await FINGER.press(tab, spot);
       await FINGER.release(tab, spot);
-      await assertCallEnded(tab);
       await waitUntilRinging(tab);
 
       await ask(tab, "watchClock()");
       const again = await pullKnob(tab, FINGER, FULL_WAY);
       await again.release();
-      await waitForState(tab, "listening");
-      assert.ok(!(await ask(tab, `saysOnPhone(${JSON.stringify(SENTENCE.en)})`)), "Im zweiten Anruf steht noch der Satz aus dem ersten");
+      await waitForCall(tab);
+      assert.ok(!(await ask(tab, `saysOnPhone(${JSON.stringify(FIRST_SENTENCE)})`)), "Im zweiten Anruf steht noch der Satz aus dem ersten");
       await tab.until("Die Uhr des zweiten Anrufs läuft", "window.clockSeen.at(-1)?.seconds >= 1");
       assertClockRan(await tab.evaluate("window.clockSeen"));
     }));
@@ -101,17 +96,17 @@ function answeredTwiceTests(inTab) {
     await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
     const pull = await pullKnob(tab, MOUSE, share);
     await tab.press("ArrowRight");
-    await waitForState(tab, "listening");
+    await waitForCall(tab);
     await pull.release();
   }
 
-  test("Drückt man Pfeil rechts, während die Maus den Knopf am Ende hält, und lässt dann los, läuft nur ein Gespräch: Nach dem Auflegen ist das Mikrofon aus, und der nächste Anruf beginnt bei 0:00", () =>
+  test("Drückt man Pfeil rechts, während die Maus den Knopf am Ende hält, und lässt dann los, läuft nur ein Gespräch: Nach dem Auflegen klingelt es, und der nächste Anruf beginnt bei 0:00", () =>
     inTab(LAPTOP, async (tab) => {
       await answerByKeyWhilePulling(tab, FULL_WAY);
       await tab.settle();
-      assert.equal(await tab.evaluate("window.elevenLabs.calls.length"), 1, "Ein Annehmen baut mehr als ein Gespräch auf");
+      const shown = await ask(tab, `WORDS.en.sentences.filter((sentence) => textOnPhone().split(sentence.toLowerCase()).length > 1)`);
+      assert.ok(shown.length <= 1, `Es laufen zwei Beispielanrufe: ${shown.join(" | ")}`);
       await hangUpAtOnce(tab);
-      await assertCallEnded(tab);
       await waitUntilRinging(tab);
 
       await ask(tab, "watchClock()");
@@ -154,10 +149,10 @@ function keyboardTests(inTab) {
         if (key) await tab.press(key);
         else await ask(tab, click);
 
-        await waitForState(tab, "listening");
+        await waitForCall(tab);
         await waitForFocus(tab, WORDS.en.hangUp);
         await tab.settle();
-        assert.deepEqual(buttonNames(await tab.readAloud(phone)).sort(), [WORDS.en.hangUp, WORDS.en.mute], "Vorgelesene Knöpfe im Gespräch");
+        assert.deepEqual(buttonNames(await tab.readAloud(phone)).sort(), [WORDS.en.hangUp], "Vorgelesene Knöpfe im Gespräch");
         if (key) {
           const { focused, resting } = await ask(tab, "looksOfFocusedButton()");
           assert.notEqual(focused, resting, "„Hang up“ zeigt den Fokus nicht");
@@ -178,7 +173,7 @@ function keyboardTests(inTab) {
       assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isInCall("en")`), "Der Anruf ist angenommen, obwohl der Knopf nicht am Ende war");
       await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
       await tab.press("Enter");
-      await waitForState(tab, "listening");
+      await waitForCall(tab);
     }));
 
   test("Hält man Enter zu lange, zählt es nur einmal: Der angenommene Anruf läuft weiter, und nach dem Auflegen klingelt es weiter", () =>
@@ -189,9 +184,8 @@ function keyboardTests(inTab) {
       await waitForFocus(tab, WORDS.en.hangUp);
       await repeatWhileHeld(answering);
       await answering.release();
-      await waitForState(tab, "listening");
-      await hermes(tab, says(SENTENCE.en));
-      await waitForText(tab, SENTENCE.en);
+      await waitForCall(tab);
+      await waitForText(tab, FIRST_SENTENCE);
 
       const hangingUp = await tab.holdKey("Enter");
       await waitForFocus(tab, WORDS.en.answer);
@@ -200,55 +194,21 @@ function keyboardTests(inTab) {
       assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isInCall("en")`), "Die zum Auflegen gehaltene Taste hat den nächsten Anruf angenommen");
     }));
 
-  test("Mit „weniger Bewegung“ läuft das Gespräch ohne Animation. Legt Hermes auf, liegt der Fokus wieder auf „Answer call“, und es klingelt weiter Claude", () =>
+  test("Mit „weniger Bewegung“ läuft das Gespräch ohne Animation. Ist er vorbei, liegt der Fokus wieder auf „Answer call“, und es klingelt weiter Claude", () =>
     inTab({ ...LAPTOP, reducedMotion: true }, async (tab) => {
       await openRingingPhone(tab);
       await ask(tab, "watchAssistants()");
       await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
       await tab.press("Enter");
-      await waitForState(tab, "listening");
-      await hermes(tab, says(SENTENCE.en));
-      await waitForText(tab, SENTENCE.en);
+      await waitForCall(tab);
+      await waitForText(tab, FIRST_SENTENCE);
       await tab.settle();
-      await hermes(tab, HANGS_UP);
+      await playToTheEnd(tab);
       await waitUntilRinging(tab);
       assert.equal(await ask(tab, "nameOf(document.activeElement)"), WORDS.en.answer, "Nach dem Ende des Gesprächs ist der Fokus verloren");
       assert.deepEqual(await tab.evaluate("window.callsSeen"), [{ headline: "Claude", phone: "Claude" }], "Trotz „weniger Bewegung“ wechselt der Assistent");
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ liefen Animationen");
     }));
-}
-
-function readableTests(inTab) {
-  async function assertTextsReadable(tab, wordings, where) {
-    await tab.settle();
-    const seen = await tab.evaluate(inPage("whatIsShown()", { scope: PHONE_UNDER_TEST, functions: CALL_FUNCTIONS }));
-    const texts = seen.texts.map((entry) => (BEHIND_THE_CALL.includes(entry.text) ? { ...entry, covered: false } : entry));
-    const missing = wordings.filter((wording) => !texts.some(({ text }) => text === wording));
-    assert.deepEqual(missing, [], `${where}: Das fehlt am Telefon`);
-    assertReadable({ ...seen, texts }, where);
-  }
-
-  for (const size of SIZES) {
-    test(`${size.width}×${size.height}: im Gespräch sind Zeit, Stand, Hermes' Satz, „Mute“ und „Hang up“ auf Englisch und Deutsch vollständig lesbar, ebenso der Satz nach einem Abriss`, () =>
-      inTab({ ...size, reducedMotion: true }, async (tab) => {
-        await openRingingPhone(tab);
-        for (const lang of ["en", "de"]) {
-          const where = `${size.width}×${size.height}, ${lang}`;
-          const { hangUp, mute, speaking, quoted, noCall, dropped } = WORDS[lang];
-          await chooseLanguage(tab, lang);
-          await waitUntilRinging(tab, lang);
-          await answerAtOnce(tab, lang);
-          await waitForState(tab, "listening", lang);
-          await hermes(tab, says(SENTENCE[lang]));
-          await waitForText(tab, SENTENCE[lang]);
-          await assertTextsReadable(tab, [speaking, quoted(SENTENCE[lang]), mute, hangUp], where);
-          await hermes(tab, DROPS);
-          await waitForText(tab, dropped);
-          await assertTextsReadable(tab, [noCall, dropped, hangUp], where);
-          await hangUpAtOnce(tab, lang);
-        }
-      }));
-  }
 }
 
 describe("Startseite am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
@@ -269,7 +229,7 @@ describe("Startseite am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
   });
 
   async function inTab(options, visit) {
-    const tab = await browser.openTab({ beforeScripts: [ELEVENLABS], answer: withReplacedLibrary(site.distDir), ...options });
+    const tab = await browser.openTab({ beforeScripts: [SKIPPABLE_TIME], ...options });
     try {
       await visit(tab);
     } finally {
@@ -280,5 +240,4 @@ describe("Startseite am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
   pullTests(inTab);
   answeredTwiceTests(inTab);
   keyboardTests(inTab);
-  readableTests(inTab);
 });

@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { assertClockRan, callTools, saysOnPhone, WORDS } from "./gespraech-im-browser.js";
+import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
+import { chooseLanguage, DESKTOP_VERSION, HALF } from "./startseite-im-browser.js";
+import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
+
+const APP = "https://app.sundartha.com";
+const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
+const CHROME = findChrome();
+export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+
+export const PHONE_NODE = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
+const LONGER_THAN_THE_CALL_S = 60;
+const WHEEL_PX = 200;
+const SPEAKERS = Object.freeze({ en: ["Hermes", "Tavern"], de: ["Hermes", "Taverne"] });
+
+const NO_MICROPHONE = `window.microphoneQuestions = 0;
+MediaDevices.prototype.getUserMedia = async () => { window.microphoneQuestions += 1; throw new DOMException("Kein Mikrofon", "NotAllowedError"); };`;
+
+export const HANDY = Object.freeze({
+  scope: '[data-fassung="handy"] [data-anker="top"]',
+  window: { width: 390, height: 664, touch: true },
+  phoneInWindow: "nearest",
+  sizes: [{ width: 430, height: 740 }, { width: 390, height: 664 }, { width: 375, height: 553 }, { width: 320, height: 568 }],
+});
+export const DESKTOP = Object.freeze({
+  scope: DESKTOP_VERSION,
+  window: { width: 1280, height: 800 },
+  phoneInWindow: "center",
+  sizes: [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 650 }, { width: 1920, height: 1080 }],
+});
+
+function sentencesOnPhone(lang) {
+  return WORDS[lang].sentences.filter((sentence) => saysOnPhone(sentence));
+}
+
+function watchSentences(lang) {
+  window.sentencesSeen = [];
+  const { sentences, result } = WORDS[lang];
+  const look = () => {
+    for (const sentence of [...sentences, result]) {
+      if (saysOnPhone(sentence) && !window.sentencesSeen.includes(sentence)) window.sentencesSeen.push(sentence);
+    }
+  };
+  new MutationObserver(look).observe(phoneOnStart(), { attributes: true, childList: true, subtree: true });
+}
+
+const FUNCTIONS = [sentencesOnPhone, watchSentences];
+
+function contentTests({ inTab, tools }) {
+  const { ask, waitForCall, waitForText, answerAtOnce, playUntil, waitUntilRinging } = tools;
+
+  for (const lang of ["en", "de"]) {
+    test(`„${lang}“: Nach dem Annehmen steht da, dass es ein Beispielanruf ist. Hermes sagt zuerst, dass er eine KI ist, dann reden Hermes und die Taverne abwechselnd, und am Ende steht das Ergebnis da`, () =>
+      inTab({}, async (tab) => {
+        const { sentences, result, ended } = WORDS[lang];
+        await chooseLanguage(tab, lang);
+        await waitUntilRinging(tab, lang);
+        await ask(tab, `watchSentences("${lang}")`);
+        await answerAtOnce(tab, lang);
+        await waitForCall(tab, lang);
+        await playUntil(tab, result);
+        await waitForText(tab, ended);
+        assert.deepEqual(await tab.evaluate("window.sentencesSeen"), [...sentences, result], "Die Sätze erscheinen nicht in dieser Reihenfolge");
+        const spoken = (await tab.readAloud(PHONE_NODE)).filter(({ role }) => role === "StaticText").map(({ name }) => name.trim());
+        const speakers = sentences.map((sentence) => spoken[spoken.indexOf(sentence) - 1]);
+        assert.deepEqual(speakers, sentences.map((sentence, index) => SPEAKERS[lang][index % HALF]), "Ein Vorleseprogramm erfährt nicht, wer den Satz sagt");
+      }));
+  }
+
+  test("Der Beispielanruf fragt nie nach dem Mikrofon, schickt nichts an andere Server und hält die Inhaltsrichtlinie ein. Die Uhr läuft ab 0:00", () =>
+    inTab({}, async (tab) => {
+      await ask(tab, "watchClock()");
+      await answerAtOnce(tab);
+      await waitForCall(tab);
+      await tab.until("Die Uhr zeigt die zweite Sekunde", "window.clockSeen.at(-1)?.seconds >= 2");
+      assertClockRan(await tab.evaluate("window.clockSeen"));
+      await playUntil(tab, WORDS.en.result);
+      assert.equal(await tab.evaluate("window.microphoneQuestions"), 0, "Die Seite fragt nach dem Mikrofon");
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+    }));
+
+  test("Wechselt man mitten im Anruf die Sprache, stehen die bisherigen Sätze sofort in der neuen da, und der Anruf läuft weiter", () =>
+    inTab({}, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.sentences[1]);
+      await chooseLanguage(tab, "de");
+      await waitForCall(tab, "de");
+      const german = await ask(tab, `sentencesOnPhone("de")`);
+      assert.deepEqual(german.slice(0, SPEAKERS.de.length), WORDS.de.sentences.slice(0, SPEAKERS.de.length));
+      assert.deepEqual(await ask(tab, `sentencesOnPhone("en").filter((sentence) => !WORDS.de.sentences.includes(sentence))`), []);
+      await playUntil(tab, WORDS.de.result);
+    }));
+}
+
+function endTests({ inTab, tools }) {
+  const { ask, waitForCall, waitForText, answerAtOnce, hangUpAtOnce, playUntil, waitUntilRinging } = tools;
+
+  test("Legt man mittendrin auf, steht kurz „Call ended“ da, und es klingelt wieder. Vom alten Anruf kommt nichts mehr, und der nächste beginnt von vorn", () =>
+    inTab({}, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.sentences[2]);
+      await hangUpAtOnce(tab);
+      await waitForText(tab, WORDS.en.ended);
+      await waitUntilRinging(tab);
+      await ask(tab, `watchSentences("en")`);
+      await tab.evaluate(`window.skipSeconds(${LONGER_THAN_THE_CALL_S})`);
+      await tab.settle();
+      assert.deepEqual(await tab.evaluate("window.sentencesSeen"), [], "Der aufgelegte Anruf läuft weiter");
+      await waitUntilRinging(tab);
+      await answerAtOnce(tab);
+      await waitForText(tab, WORDS.en.sentences[0]);
+      assert.deepEqual(await ask(tab, `sentencesOnPhone("en")`), [WORDS.en.sentences[0]], "Im neuen Anruf stehen noch Sätze aus dem alten");
+    }));
+
+  test("Steht das Ergebnis da, klingelt es nach „Hang up“ sofort wieder, und der nächste Anruf bleibt von der Wartezeit des alten unberührt", () =>
+    inTab({}, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.result);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+      await answerAtOnce(tab);
+      await waitForCall(tab);
+      await playUntil(tab, WORDS.en.sentences[2]);
+      assert.ok(await ask(tab, `isInCall("en")`), "Die Wartezeit des alten Anrufs beendet den neuen");
+    }));
+
+  test("Scrollt man das Telefon ganz aus dem Fenster, endet der Anruf. Kommt man zurück, klingelt es, und man kann wieder annehmen", () =>
+    inTab({}, async (tab) => {
+      await answerAtOnce(tab);
+      await waitForCall(tab);
+      await tab.evaluate(`scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      await tab.settle();
+      await tab.evaluate(`${PHONE_NODE}.scrollIntoView({ block: "center", behavior: "instant" })`);
+      await waitUntilRinging(tab);
+      await answerAtOnce(tab);
+      await waitForCall(tab);
+    }));
+
+  test("Dreht man über den Sätzen am Mausrad, scrollt die Seite", () =>
+    inTab({ touch: false }, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.sentences[4]);
+      const spot = await tab.evaluate(`(({ left, top, width, height }) => ({ left: left + width / ${HALF}, top: top + height / ${HALF} }))(${PHONE_NODE}.getBoundingClientRect())`);
+      const start = await tab.evaluate("scrollY");
+      await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", "x": spot.left, "y": spot.top, deltaX: 0, deltaY: WHEEL_PX });
+      await tab.until("Die Seite ist weitergescrollt", `scrollY > ${start}`);
+    }));
+}
+
+function readableTests({ inTab, tools, layout }) {
+  const { ask, waitForCall, answerAtOnce, hangUpAtOnce, playUntil, waitUntilRinging } = tools;
+
+  for (const size of layout.sizes) {
+    test(`${size.width}×${size.height}: Jeder neue Satz, das Ergebnis, „Example call“ und „Hang up“ sind auf Englisch und Deutsch vollständig zu sehen und groß genug`, () =>
+      inTab({ ...size, reducedMotion: true }, async (tab) => {
+        for (const lang of ["en", "de"]) {
+          const { sentences, result, example, ended } = WORDS[lang];
+          await chooseLanguage(tab, lang);
+          await waitUntilRinging(tab, lang);
+          await answerAtOnce(tab, lang);
+          await waitForCall(tab, lang);
+          for (const sentence of [...sentences, result]) {
+            await playUntil(tab, sentence);
+            const newest = (await ask(tab, `sentencesOnPhone("${lang}")`)).at(-1);
+            const shown = sentence === result ? [example, ended, result] : [example, newest];
+            assert.deepEqual(await ask(tab, `problemsOnPhone(${JSON.stringify(shown)}, "${lang}")`), [], `${size.width}×${size.height}, ${lang}, „${newest}“`);
+          }
+          await hangUpAtOnce(tab, lang);
+        }
+      }));
+  }
+}
+
+export function exampleCallTests(layout) {
+  let site;
+  let server;
+  let browser;
+
+  before(async () => {
+    site = buildSite("startseite-beispielanruf-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    server = await serveSite(site.distDir);
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+    removeBuild(site?.workDir);
+  });
+
+  const tools = callTools(layout.scope, { phoneInWindow: layout.phoneInWindow, functions: FUNCTIONS });
+
+  async function inTab(options, visit) {
+    const tab = await browser.openTab({ ...layout.window, beforeScripts: [SKIPPABLE_TIME, NO_MICROPHONE], ...options });
+    try {
+      await tools.openRingingPhone(tab);
+      await visit(tab);
+      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    } finally {
+      await tab.close();
+    }
+  }
+
+  const kit = { inTab, tools, layout };
+  contentTests(kit);
+  endTests(kit);
+  readableTests(kit);
+  return kit;
+}

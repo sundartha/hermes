@@ -92,21 +92,99 @@
   text-transform: uppercase;
 }
 
-.hy-gespraech.beendet .hg-stand {
-  visibility: hidden;
-}
-
+/* Die Sätze kommen von allein nacheinander. Das Feld rollt mit, fängt aber nie das Scrollen der Seite ab. */
 .hg-text {
   position: absolute;
-  display: grid;
-  align-content: safe center;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.5 * var(--e));
+  padding-top: calc(0.75 * var(--e));
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 calc(0.75 * var(--e)));
 }
 
 .hg-text p {
+  flex: none;
+  max-width: 86%;
   margin: 0;
+  padding: calc(0.5 * var(--e)) calc(0.75 * var(--e)) calc(0.5625 * var(--e));
+  border-radius: calc(1.0625 * var(--e));
+}
+
+.hg-text p[hidden] {
+  display: none;
+}
+
+.hg-text span {
+  display: block;
+}
+
+.hg-text .hg-worte {
+  text-wrap: balance;
+}
+
+.hg-text .hg-wer {
+  margin-bottom: calc(0.1875 * var(--e));
+  font-weight: 600;
+  line-height: 1.2;
+  opacity: 0.72;
+}
+
+.hg-text [data-wer="hermes"] {
+  align-self: flex-start;
+  border-bottom-left-radius: calc(0.3125 * var(--e));
+  background: #ecdfd2;
+  color: #1a1816;
+}
+
+.hg-text [data-wer="taverne"] {
+  align-self: flex-end;
+  border-bottom-right-radius: calc(0.3125 * var(--e));
+  background: #3b3732;
+  color: #fff;
+}
+
+.hg-text .hg-ergebnis {
+  align-self: stretch;
+  max-width: none;
+  margin-top: calc(0.25 * var(--e));
+  padding-left: calc(2.75 * var(--e));
+  position: relative;
+  background: #1f7a3d;
+  color: #fff;
+}
+
+.hg-text .hg-ergebnis .hg-wer {
+  opacity: 1;
+}
+
+.hg-ergebnis::before {
+  content: "";
+  position: absolute;
+  left: calc(1.125 * var(--e));
+  top: 50%;
+  width: calc(0.5 * var(--e));
+  height: calc(1 * var(--e));
+  border: solid #fff;
+  border-width: 0 calc(0.1875 * var(--e)) calc(0.1875 * var(--e)) 0;
+  transform: translateY(-62%) rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hg-text {
+    scroll-behavior: smooth;
+  }
+
+  .hg-text p {
+    animation: hg-kommt 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes hg-kommt {
+    from {
+      opacity: 0;
+      transform: translateY(calc(0.75 * var(--e)));
+    }
+  }
 }
 
 .hg-taste {
