@@ -147,18 +147,6 @@
   }
 }
 
-/* Auf schmalen Handys rücken die drei Aufträge zusammen: In zwei Reihen schöben sie das Bild aus dem Fenster. */
-@media (max-width: 700px) {
-  [data-fassung="desktop"] .ablauf .auswahl {
-    gap: calc(0.375 * var(--e));
-  }
-
-  [data-fassung="desktop"] .ablauf .auswahl button {
-    padding-inline: min(calc(0.5625 * var(--e)), 2vw);
-    font-size: min(calc(0.8125 * var(--e)), 3.3vw);
-  }
-}
-
 /* Ist das Handy niedrig, etwa mit offener Leiste des Browsers, wird der Kopf knapper: So bleibt das ganze Bild im Fenster. */
 @media (max-width: 700px) and (max-height: 760px) {
   [data-fassung="desktop"] .ablauf {

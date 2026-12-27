@@ -11,7 +11,10 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
-const PHONES = [{ width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 }, { width: 390, height: 664 }, { width: 390, height: 844 }, { width: 430, height: 932 }];
+const PHONES = [
+  { width: 360, height: 640 }, { width: 360, height: 740 }, { width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 },
+  { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
+];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });

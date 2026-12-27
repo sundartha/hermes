@@ -351,6 +351,11 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
     }),
+    ueberHermesVerbindung: (anweisungen) => frageKind(child, { art: "ueberHermesVerbindung", anweisungen }),
+    halt: Object.freeze({
+      anzahl: (name) => frageKind(child, { art: "haltAnzahl", name }),
+      freigeben: (name) => frageKind(child, { art: "haltFreigeben", name }),
+    }),
     stoeren: Object.freeze({
       mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
       haengend: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "haengen" }),

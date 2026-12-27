@@ -230,7 +230,7 @@
   }
 
   [data-fassung="desktop"] .tarife {
-    --e: clamp(0.75rem, min(3.6vw, 1.9vh), 1.25rem);
+    --e: clamp(0.75rem, min(3.45vw, 1.9vh), 1.25rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(5, auto) 1fr;
     align-items: stretch;
@@ -336,7 +336,7 @@
 }
 
 /* Ist das Handy niedrig, etwa mit offener Leiste des Browsers, rücken die Zeilen zusammen. */
-@media (max-width: 700px) and (max-height: 760px) {
+@media (max-width: 700px) and (max-height: 760px), (max-width: 480px) and (min-aspect-ratio: 12/25) {
   [data-fassung="desktop"] .preise {
     padding: calc(1.25 * var(--e)) 0;
   }
@@ -351,7 +351,7 @@
   }
 
   [data-fassung="desktop"] .tarife {
-    --e: clamp(0.75rem, min(3.6vw, 2vh), 1.25rem);
+    --e: clamp(0.75rem, min(3.45vw, 2vh), 1.25rem);
     margin-top: calc(0.875 * var(--e));
   }
 

@@ -77,7 +77,7 @@
 }
 
 /* Ist das Handy niedrig, wird der Kopf knapper: So steht Hermes ganz im Fenster. */
-@media (max-width: 700px) and (max-height: 760px) {
+@media (max-width: 700px) and (max-height: 760px), (max-width: 480px) and (min-aspect-ratio: 12/25) {
   [data-fassung="desktop"] .schutz {
     padding-top: calc(1.5 * var(--e));
   }
@@ -98,7 +98,7 @@
   }
 
   [data-fassung="desktop"] .sw-szene {
-    width: min(100%, max(17rem, (100svh - 14.5 * var(--e)) * 800 / 980));
+    width: min(100%, max(17rem, (100svh - 15.5 * var(--e)) * 800 / 980));
     margin-top: calc(0.5 * var(--e));
   }
 }

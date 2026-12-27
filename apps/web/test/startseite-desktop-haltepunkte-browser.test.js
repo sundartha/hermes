@@ -50,14 +50,8 @@ function controlsFrom(id) {
 
 function whatIsInWindow() {
   const INSIDE_PX = 3;
-  const BARELY_VISIBLE = 0.05;
-  const ALMOST_SOLID = 0.95;
-  const story = document.querySelector('[data-geschichte="desktop"]');
-  const halfFaded = [...story.querySelectorAll('[data-teil="blase"], [data-teil="schluss"], [data-teil="titel"]')].filter((element) => {
-    const { opacity, visibility } = getComputedStyle(element);
-    return !element.hidden && visibility === "visible" && Number(opacity) > BARELY_VISIBLE && Number(opacity) < ALMOST_SOLID;
-  });
-  return { place: scrollY, upper: partAt(INSIDE_PX), lower: partAt(innerHeight - INSIDE_PX), halfFaded: halfFaded.length, end: document.documentElement.scrollHeight - innerHeight };
+  const nextScene = Math.min(...sceneStops().map((scene) => Math.abs(scene - scrollY)));
+  return { place: scrollY, upper: partAt(INSIDE_PX), lower: partAt(innerHeight - INSIDE_PX), nextScene, end: document.documentElement.scrollHeight - innerHeight };
 }
 
 const FUNCTIONS = [partAt, whatIsInWindow, whenScrollingRests, sceneStops, focusedControl, controlsFrom];
@@ -81,7 +75,7 @@ async function turnThroughPage(tab, distanceDown) {
 function assertWholeParts(stops) {
   const between = stops.filter(({ upper, lower }) => upper !== lower).map(({ place, upper, lower }) => `${Math.round(place)} px: oben „${upper}“, unten „${lower}“`);
   assert.deepEqual(between, [], "Die Seite bleibt zwischen zwei Abschnitten stehen");
-  assert.deepEqual(stops.filter(({ halfFaded }) => halfFaded).map(({ place }) => Math.round(place)), [], "Die Geschichte bleibt mitten in einer Überblendung stehen");
+  assert.deepEqual(stops.filter(({ upper, nextScene }) => upper === "Geschichte" && nextScene > ROUNDING_PX).map(({ place }) => Math.round(place)), [], "Die Geschichte bleibt zwischen zwei Szenen stehen");
 }
 
 function assertEveryPartToTheEnd(stops) {

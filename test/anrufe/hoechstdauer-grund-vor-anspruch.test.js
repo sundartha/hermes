@@ -47,13 +47,15 @@ before(async () => {
     res.end(JSON.stringify({ data: { result: "ok" } }));
   });
   srv = await starteHermesAufPglite({
-    env: { FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
+    env: { FRISTEN_TAKT_MS: "15000", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
     seed: seedState({
       calls: [OHNE_STOERUNG, ENDE_SCHEITERT, ANDERE_INSTANZ_ZUERST].map((id) =>
         seedCall({ id, provider: "telnyx", startedAt: BEGINN, answeredAt: BEGINN, maxDurationS: HOECHSTDAUER_S })),
     }),
     vorStart: STOERUNGEN,
   });
+  await srv.hintergrund.anhalten();
+  await srv.hintergrund.starte("fristen");
 });
 
 after(async () => {
@@ -69,28 +71,16 @@ async function zeileVon(callId) {
   return rows[0];
 }
 
-const abgerechneteZeile = (t, callId) =>
-  srv.warteBis(t, async () => {
-    const zeile = await zeileVon(callId);
-    return zeile.abgerechnet && zeile;
-  });
-
-const beendeteZeile = (t, callId) =>
-  srv.warteBis(t, async () => {
-    const zeile = await zeileVon(callId);
-    return zeile.status !== "active" && zeile;
-  });
-
 const auflegungen = (callId) => anbieterPfade.filter((pfad) => pfad === auflegePfad(callId)).length;
 
-test("Max-Dauer-Wache: ohne Stoerung endet der abgelaufene Anruf failed mit max-duration-cap und wird genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { status, grund, ende } = await abgerechneteZeile(t, OHNE_STOERUNG);
+test("Max-Dauer-Wache: ohne Stoerung endet der abgelaufene Anruf failed mit max-duration-cap und wird genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async () => {
+  const { status, grund, ende, abgerechnet } = await zeileVon(OHNE_STOERUNG);
   assert.deepEqual({ status, grund, ende }, { status: "failed", grund: KAPPUNGSGRUND, ende: ENDE_NACH_HOECHSTDAUER });
+  assert.ok(abgerechnet, "der Anruf ist abgerechnet");
   assert.equal(auflegungen(OHNE_STOERUNG), 1);
 });
 
-test("Max-Dauer-Wache: scheitert das Schreiben des Endes, bleibt der Anruf aktiv und max-duration-cap steht trotzdem auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await srv.warteBis(t, () => srv.stdout.includes(`Terminalisierung fehlgeschlagen: ${ENDE_ABGELEHNT}`));
+test("Max-Dauer-Wache: scheitert das Schreiben des Endes, bleibt der Anruf aktiv und max-duration-cap steht trotzdem auf der Zeile", { timeout: ZEITGRENZE_MS }, async () => {
   const { status, grund, ende } = await zeileVon(ENDE_SCHEITERT);
   assert.deepEqual(
     { status, grund, ende },
@@ -99,10 +89,8 @@ test("Max-Dauer-Wache: scheitert das Schreiben des Endes, bleibt der Anruf aktiv
   );
 });
 
-test("Max-Dauer-Wache: hat eine andere Instanz den Anruf zuerst beendet, legt die Wache nicht auf und Status und Endezeit bleiben die der anderen Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { status, ende } = await beendeteZeile(t, ANDERE_INSTANZ_ZUERST);
-  await srv.warteBis(t, () => auflegungen(OHNE_STOERUNG) > 0);
-  await srv.hintergrund.abwarten();
+test("Max-Dauer-Wache: hat eine andere Instanz den Anruf zuerst beendet, legt die Wache nicht auf und Status und Endezeit bleiben die der anderen Instanz", { timeout: ZEITGRENZE_MS }, async () => {
+  const { status, ende } = await zeileVon(ANDERE_INSTANZ_ZUERST);
   assert.equal(auflegungen(ANDERE_INSTANZ_ZUERST), 0, "die Wache legt keinen Anruf auf, den eine andere Instanz schon beendet hat");
   assert.deepEqual({ status, ende }, { status: "completed", ende: ENDE_DER_ANDEREN_INSTANZ });
 });

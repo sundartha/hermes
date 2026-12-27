@@ -37,13 +37,13 @@
     "name": {
       "sitz": {
         "claude": { "quer": 0.29, "hoch": 0.49 },
-        "openai": { "quer": 0.32, "hoch": 0.35 },
-        "gemini": { "quer": 0.24, "hoch": 0.36 },
+        "openai": { "quer": 0.33, "hoch": 0.31 },
+        "gemini": { "quer": 0.32, "hoch": 0.35 },
         "muse": { "quer": 0.29, "hoch": 0.49 }
       },
       "breiteJeSchrift": 0.5,
       "dreh": 12,
-      "nachfuehren": 14,
+      "nachfuehren": 24,
       "hoechstensAnheben": 0.8
     },
     "hermes": {
@@ -54,7 +54,7 @@
     "gleich": 0.0006,
     "rand": { "ab": 0.05, "dahinter": 1.1, "bogen": 0.5 },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
-    "decke": { "hoeheUeberFuss": 0.94, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
+    "decke": { "hoeheUeberFuss": 0.94, "abstand": [7, 6], "breite": 0.8, "links": 24, "uebergang": 14 },
     "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "querVon": 0.24, "querBis": 0.82, "tiefBis": 0.42, "bogen": 0.9, "kleiner": 0.25 }
   },
   "flug": {

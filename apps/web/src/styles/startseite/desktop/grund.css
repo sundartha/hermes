@@ -69,7 +69,9 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
    Der Browser rastet nur selbst ein, wo haltepunkte.js ihn scrollen lässt: mit dem Finger in einem Abschnitt, der höher als das
    Fenster ist, und solange die Skripte noch laden.
    Erst ab dem ersten Wisch (scripts/startseite/einrasten.js): Rastet die Seite schon beim Laden ein, springt sie nach Neuladen
-   und „Zurück“ von der alten Stelle weg. Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen weg. */
+   und „Zurück“ von der alten Stelle weg. Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen weg.
+   Das Skript wartet nach der ersten Fingerbewegung auf das erste Scrollen, egal wie spät es kommt: Ein beschäftigtes Handy meldet
+   es erst nach dem Loslassen. Bewegt sich nur der Finger, etwa am Annehmen-Schieber, bleibt die Seite stehen. */
 html[data-rastet-ein]:not([data-gefuehrt]) {
   scroll-snap-type: y mandatory;
 }
