@@ -81,13 +81,32 @@ function angefragteTexte({ messages: [{ content }] }) {
 }
 
 const systemtext = ({ system }) => (typeof system === "string" ? system : system.map(({ text }) => text).join("\n"));
+
+export const deutschGespeichert = (id, felder = {}) => {
+  const anruf = eingehenderAnruf(id, { ...felder, language: "de" });
+  const { counterpartyAnswer: antwort, nextSteps: schritte } = anruf.result;
+  return {
+    ...anruf,
+    summary: DEUTSCH[anruf.summary],
+    result: {
+      ...anruf.result,
+      counterpartyAnswer: { ...antwort, text: DEUTSCH[antwort.text] },
+      nextSteps: schritte.map((schritt) => ({ ...schritt, what: DEUTSCH[schritt.what] })),
+    },
+  };
+};
 export const unveraendert = (texte) => texte;
 
 export async function starteUebersetzer() {
-  const lage = { ergebnisseScheitern: false, verforme: unveraendert, woerterbuch: WOERTERBUCH, gehalten: null };
+  const lage = { ergebnisseScheitern: false, verforme: unveraendert, woerterbuch: WOERTERBUCH, gehalten: null, haeltFest: () => true };
+  const abgebrochen = [];
   const server = await starteAnbieterServer(({ body, res, vermerke }) => {
+    res.on("close", () => {
+      if (!res.writableEnded) abgebrochen.push(body);
+    });
     const anfrage = JSON.parse(body);
     const texte = angefragteTexte(anfrage);
+    const [, sprache] = ZIELSPRACHE.exec(systemtext(anfrage));
     const schemaFehler = ungueltigesWerkzeugschema(anfrage);
     const istErgebnis = texte.some((text) => ERGEBNISTEXTE.has(text));
     const antworte = () => {
@@ -98,18 +117,24 @@ export async function starteUebersetzer() {
       const scheitert = istErgebnis && lage.ergebnisseScheitern;
       res.writeHead(scheitert ? HTTP_FEHLER : HTTP_OK, { "content-type": "application/json" });
       if (scheitert) return res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "kaputt" } }));
-      const [, sprache] = ZIELSPRACHE.exec(systemtext(anfrage));
       const uebersetzt = uebersetzungNachSchema(anfrage, texte, (text) => lage.woerterbuch[sprache]?.[text] ?? `«${sprache}» ${text}`);
       const antwort = toolUse(anfrage.tool_choice.name, { texte: Array.isArray(uebersetzt) ? lage.verforme(uebersetzt) : uebersetzt });
       return res.end(JSON.stringify(makeJsonMessage("msg_uebersetzung")([antwort])));
     };
-    if (istErgebnis && lage.gehalten) lage.gehalten.push(antworte);
+    if (istErgebnis && lage.gehalten && lage.haeltFest(texte)) lage.gehalten.push(antworte);
     else antworte();
-    vermerke({ texte, istErgebnis, body });
+    vermerke({ texte, sprache, istErgebnis, body });
   });
   return Object.assign(server, {
     lage,
+    abgebrocheneAnfragen: () => abgebrochen.length,
     ergebnisAnfragen: () => server.anfragen.filter(({ istErgebnis }) => istErgebnis),
+    ergebnisAnfragenAuf: (gesucht) => server.anfragen.filter(({ istErgebnis, sprache }) => istErgebnis && sprache === gesucht),
+    beantworteWartende() {
+      const wartend = lage.gehalten;
+      lage.gehalten = [];
+      for (const antworte of wartend) antworte();
+    },
     freigeben() {
       const wartend = lage.gehalten ?? [];
       lage.gehalten = null;

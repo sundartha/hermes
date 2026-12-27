@@ -19,6 +19,7 @@ import {
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import { LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { inPage, inScope, isCovered } from "./startseite-im-browser.js";
 
 const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
@@ -36,6 +37,7 @@ const HALF = 2;
 
 const TALL_PAYMENT_FIELD_PX = 700;
 const WHEEL_STEP_PX = 150;
+const WHEEL_PX_PER_SECOND = 100_000;
 const MOST_WHEEL_TURNS = 60;
 const MOST_TAB_STOPS = 40;
 const FROM_WINDOW_EDGE_PX = 8;
@@ -47,7 +49,8 @@ const BACK = Object.freeze({
 const ANY_BACK = [...Object.values(BACK.prices), ...Object.values(BACK.overview)];
 const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschutz|privacy/, /agb|terms/, /\/kuendigen$/, /widerruf/];
 
-const visit = paymentPage("bezahlen-aussehen-");
+const visitSite = paymentPage("bezahlen-aussehen-");
+const visit = (given, check) => visitSite({ testuhr: true, ...given }, check);
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
 
 function orderCard() {
@@ -145,24 +148,10 @@ describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rol
     assert.equal(await tab.evaluate(inTheCheckout(`inWindowAndUncovered(${buyButton("de")})`)), false, "Der Kaufknopf ist ohne Rollen zu sehen, der Test misst nichts");
   }
 
-  function whenAtRest(element) {
-    const REST_MS = 150;
-    return new Promise((done) => {
-      let last = { top: element.getBoundingClientRect().top, since: performance.now() };
-      const look = (now) => {
-        const { top } = element.getBoundingClientRect();
-        if (top !== last.top) last = { top, since: now };
-        if (now - last.since >= REST_MS) done();
-        else requestAnimationFrame(look);
-      };
-      requestAnimationFrame(look);
-    });
-  }
-  const untilAtRest = (tab, element) => tab.evaluate(`(${whenAtRest})(${element})`);
-
   async function turnWheelOverForm(tab, size) {
-    await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", "x": size.width - FROM_WINDOW_EDGE_PX, "y": size.height / HALF, deltaX: 0, deltaY: WHEEL_STEP_PX });
-    await untilAtRest(tab, buyButton("de"));
+    const overForm = { "x": size.width - FROM_WINDOW_EDGE_PX, "y": size.height / HALF };
+    await tab.cdp("Input.synthesizeScrollGesture", { ...overForm, yDistance: -WHEEL_STEP_PX, gestureSourceType: "mouse", speed: WHEEL_PX_PER_SECOND });
+    await tab.settle();
   }
 
   async function turnWheelUntil(tab, size, reached) {
@@ -170,7 +159,7 @@ describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rol
   }
 
   for (const size of [DESKTOP, SMALL_DESKTOP]) {
-    test(`${nameOfSize(size)}, mit der Maus: Bis zum Kaufknopf bleiben alle Beträge der Bestellung sichtbar, danach kommt der Fuß mit allen Pflichtverweisen`, async () => {
+    test(`${nameOfSize(size)}, mit der Maus: Bis zum Kaufknopf bleiben alle Beträge der Bestellung sichtbar, danach kommt der Fuß mit allen Pflichtverweisen`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size }, async ({ tab }) => {
         await shownWithTallPaymentField(tab);
         await turnWheelUntil(tab, size, `inWindowAndUncovered(${buyButton("de")})`);
@@ -186,13 +175,12 @@ describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rol
       });
     });
 
-    test(`${nameOfSize(size)}, mit der Tabulatortaste: Am Kaufknopf sind er und alle Beträge zu sehen, danach kommt jeder Verweis im Fuß ins Bild`, async () => {
+    test(`${nameOfSize(size)}, mit der Tabulatortaste: Am Kaufknopf sind er und alle Beträge zu sehen, danach kommt jeder Verweis im Fuß ins Bild`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size }, async ({ tab }) => {
         await shownWithTallPaymentField(tab);
         const isFocused = `document.activeElement === ${buyButton("de")}`;
         for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(isFocused)); stops += 1) await tab.press("Tab");
         assert.equal(await tab.evaluate(isFocused), true, "Mit der Tabulatortaste ist der Kaufknopf nicht zu erreichen");
-        await untilAtRest(tab, buyButton("de"));
         assert.equal(await tab.evaluate(inTheCheckout(`inWindowAndUncovered(${buyButton("de")})`)), true, "Der Kaufknopf hat den Fokus, ist aber nicht zu sehen");
         assert.deepEqual(await tab.evaluate(inTheCheckout("hiddenAmounts()")), [], "Beim Kaufknopf sind diese Beträge der Bestellung nicht mehr zu sehen");
 
@@ -200,7 +188,6 @@ describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rol
         const reached = [];
         for (let stops = 0; stops < footerLinks.length; stops += 1) {
           await tab.press("Tab");
-          await untilAtRest(tab, "document.activeElement");
           reached.push(await tab.evaluate(inTheCheckout("inWindowAndUncovered(document.activeElement) ? document.activeElement.href : `${document.activeElement.href} (nicht im Bild)`")));
         }
         assert.deepEqual(reached, footerLinks.map(({ href }) => href), "Nach dem Kaufknopf führt die Tabulatortaste nicht sichtbar durch alle Verweise im Fuß");
@@ -232,7 +219,7 @@ describe("/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtig
     for (const size of [DESKTOP, SMALL_DESKTOP, COMMON_PHONE, PHONE]) {
       const isPhone = size.width <= COMMON_PHONE.width;
       const place = isPhone ? "in der Zeile des Logos" : "oben rechts auf der hellen Seite";
-      test(`${what}, ${nameOfSize(size)}: Genau „${labels.de}“ ist zu sehen und mit der Tabulatortaste erreichbar, ${place}`, async () => {
+      test(`${what}, ${nameOfSize(size)}: Genau „${labels.de}“ ist zu sehen und mit der Tabulatortaste erreichbar, ${place}`, { timeout: ZEITGRENZE_MS }, async () => {
         for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
           await visit({ ...given, size, browserLanguage }, async ({ tab }) => {
             await reach(tab);
@@ -253,7 +240,7 @@ describe("/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtig
     }
   }
 
-  test("Beim Laden und in Störungsansichten steht kein Rückverweis da", async () => {
+  test("Beim Laden und in Störungsansichten steht kein Rückverweis da", { timeout: ZEITGRENZE_MS }, async () => {
     await visit({ subscription: null }, async ({ tab }) => {
       await shownMessage(tab);
       const held = tab.hold(/\/billing\/subscription$/);
@@ -278,7 +265,7 @@ describe("/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtig
 
 describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird aber nie zu klein", { skip: SKIP }, () => {
   for (const size of [SMALL_DESKTOP, DESKTOP]) {
-    test(`${nameOfSize(size)}: Bestellkarte, Formular mit Fehlermeldungen, Störung und Fuß haben mindestens ${MIN_TEXT_PX} px Schrift, nur der Logo-Zusatz darf kleiner sein`, async () => {
+    test(`${nameOfSize(size)}: Bestellkarte, Formular mit Fehlermeldungen, Störung und Fuß haben mindestens ${MIN_TEXT_PX} px Schrift, nur der Logo-Zusatz darf kleiner sein`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size }, async ({ tab }) => {
         await shownOrder(tab);
         await buy(tab);
@@ -298,7 +285,7 @@ describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird ab
 
 describe("/app/bezahlen: Felder und Knöpfe sind auf jeder Breite groß genug für den Finger", { skip: SKIP }, () => {
   for (const size of [TABLET_SIDEWAYS, SMALL_DESKTOP, PHONE]) {
-    test(`${nameOfSize(size)}: Name und E-Mail haben mindestens ${MIN_FIELD_FONT_PX} px Schrift, beide Felder, Kaufknopf und Rückverweis sind mindestens ${MIN_TOUCH_PX} px hoch`, async () => {
+    test(`${nameOfSize(size)}: Name und E-Mail haben mindestens ${MIN_FIELD_FONT_PX} px Schrift, beide Felder, Kaufknopf und Rückverweis sind mindestens ${MIN_TOUCH_PX} px hoch`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size }, async ({ tab }) => {
         await shownOrder(tab);
         const controls = { Name: field("name"), "E-Mail": field("email"), Kaufknopf: buyButton("de"), Rückverweis: backLink(BACK.prices.de) };
@@ -326,7 +313,7 @@ describe("/app/bezahlen: Auf der Bestellkarte ist jeder Text auch über dem Schi
   for (const { what, given, reach } of [
     { what: "Beim Buchen", given: { search: "?tarif=business", session: sessionOf(PRO) }, reach: shownOrder },
   ]) {
-    test(`${what}: Der Tarifname hat mindestens ${LARGE_TEXT_CONTRAST}:1 Kontrast, jeder andere Text ${AA_NORMAL_TEXT}:1`, async () => {
+    test(`${what}: Der Tarifname hat mindestens ${LARGE_TEXT_CONTRAST}:1 Kontrast, jeder andere Text ${AA_NORMAL_TEXT}:1`, { timeout: ZEITGRENZE_MS }, async () => {
       for (const size of [DESKTOP, COMMON_PHONE]) {
         await visit({ ...given, size }, async ({ tab }) => {
           await reach(tab);
