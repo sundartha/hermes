@@ -36,7 +36,7 @@ export const CALL = Object.freeze({
   answeredAt: "2027-01-10T14:32:10+01:00",
   endedAt: "2027-01-10T14:36:10+01:00",
   transcript: [],
-  result: { outcome: "Der Tisch ist reserviert.", counterpartyCommitments: [], nextSteps: [] },
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 });
 
 export const PHONE = Object.freeze({ width: 390, height: 844 });
