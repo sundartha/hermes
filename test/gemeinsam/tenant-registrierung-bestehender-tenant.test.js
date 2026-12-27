@@ -17,7 +17,7 @@ async function zweiteInstanz() {
 }
 
 async function kundenzeile(id) {
-  const { rows } = await db.query(`SELECT status, owner_name, idp_subject, private_number FROM tenant WHERE id = $1`, [id]);
+  const { rows } = await db.query(`SELECT status, owner_name, first_name, idp_subject, private_number FROM tenant WHERE id = $1`, [id]);
   assert.equal(rows.length, 1, `genau eine Kundenzeile zu ${id}`);
   return rows[0];
 }
@@ -141,6 +141,13 @@ test("Ein mehrteiliger Nachname bleibt bei der Anmeldung vollstaendig, die Anred
   const { ownerName, firstName } = await store.tenantContext("t_mehrteilig");
   assert.equal(ownerName, "Antonio Fotiadis dos Santos Francisco");
   assert.equal(firstName, "Antonio");
+});
+
+test("Ein neuer Kunde, der bei Vor- und Nachname nur Leerzeichen angibt, wird ohne Namen gespeichert", async () => {
+  const res = await onboard({ tenantId: "t_leerzeichen", firstName: "   ", lastName: "  " });
+  assert.equal(res.status, 200);
+  const { owner_name, first_name } = await kundenzeile("t_leerzeichen");
+  assert.deepEqual({ owner_name, first_name }, { owner_name: null, first_name: null });
 });
 
 test("Erneute Registrierung ueberschreibt einen vorhandenen Namen nicht", async () => {

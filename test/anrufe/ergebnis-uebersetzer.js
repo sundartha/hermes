@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 
 import { makeJsonMessage, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
-import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
+import { ungueltigesWerkzeugschema, uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { ergebnisFelder } from "./ergebnis-ueber-werkzeuge.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
+const HTTP_UNGUELTIG = 400;
 const ZIELSPRACHE = /BCP-47 code "([^"]+)"/;
 
 const ZUSAMMENFASSUNG = "The dental office moved the appointment to Thursday.";
@@ -106,8 +107,13 @@ export async function starteUebersetzer() {
     const anfrage = JSON.parse(body);
     const texte = angefragteTexte(anfrage);
     const [, sprache] = ZIELSPRACHE.exec(systemtext(anfrage));
+    const schemaFehler = ungueltigesWerkzeugschema(anfrage);
     const istErgebnis = texte.some((text) => ERGEBNISTEXTE.has(text));
     const antworte = () => {
+      if (schemaFehler) {
+        res.writeHead(HTTP_UNGUELTIG, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `tools.${schemaFehler.name}: input_schema is not valid JSON Schema (draft 2020-12)` } }));
+      }
       const scheitert = istErgebnis && lage.ergebnisseScheitern;
       res.writeHead(scheitert ? HTTP_FEHLER : HTTP_OK, { "content-type": "application/json" });
       if (scheitert) return res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "kaputt" } }));

@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   makeDefaultState,
-  registerTenant,
   requestNumber,
   findNumber,
 } from "../../src/store/state-ops.js";
+import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
 
 const CAPS = { maxNumbersPerTenant: 1 };
@@ -17,7 +17,7 @@ const IN_EINRICHTUNG = "eine angeforderte Nummer wird sofort als provisioning an
 
 function seedInEinrichtung(tenantId = TENANT) {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, tenantId);
+  s.tenants.push({ id: tenantId, status: TENANT_STATUS.ACTIVE });
   const { number } = requestNumber(s, { tenantId, ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   return { s, numberId: number.id };
@@ -37,7 +37,7 @@ test("numberStatusFor: active -> 'active' + activeNumberFor liefert die e164", (
 
 test("numberStatusFor: kein Eintrag fuer den Tenant -> 'none'", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, TENANT);
+  s.tenants.push({ id: TENANT, status: TENANT_STATUS.ACTIVE });
   assert.equal(numberStatusFor(s, TENANT), "none");
 });
 
@@ -96,7 +96,7 @@ test("activeNumberFor: Ersatznummer vor der alten, unbeteiligte aktive Nummer da
 
 test("numberStatusFor: eigene freigegebene Nummer -> 'none', nicht 'failed'", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, TENANT);
+  s.tenants.push({ id: TENANT, status: TENANT_STATUS.ACTIVE });
   s.numbers.push({ id: "n_rel", tenantId: TENANT, status: "released", e164: "+4915700000010" });
   assert.equal(numberStatusFor(s, TENANT), "none");
 });
