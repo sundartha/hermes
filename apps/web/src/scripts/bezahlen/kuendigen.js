@@ -2,7 +2,7 @@ import { cancelSubscription, resumeSubscription } from "../../lib/api.js";
 import { CANCEL_HASH, rememberWindow } from "../../lib/window-intent.js";
 import { verbinde } from "./auftrag.js";
 import { verbergeMeldung } from "./meldung.js";
-import { zeigeStandNachAuftrag } from "./stand.js";
+import { zeigeStandNachAuftrag } from "./stand-anzeige.js";
 
 const element = (id) => document.getElementById(id);
 

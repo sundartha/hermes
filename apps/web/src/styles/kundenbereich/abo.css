@@ -113,10 +113,6 @@
   font-weight: 400;
 }
 
-.kb-abo .balken {
-  display: none;
-}
-
 .kb-abo #mittelfeld {
   margin-top: 14px;
 }
@@ -132,7 +128,7 @@
   margin-top: 16px;
 }
 
-.kb-abo :is(.knoepfe button:not(.klein), [data-erneut], .knopf) {
+.kb-abo :is(.knoepfe button:not(.klein), [data-erneut]) {
   display: inline-flex;
   align-items: center;
   min-height: 50px;

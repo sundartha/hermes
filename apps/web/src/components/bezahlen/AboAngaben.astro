@@ -1,9 +1,6 @@
 ---
 // Beträge und Tage des laufenden Abos. scripts/bezahlen/verwaltung.js trägt die Werte des Servers ein.
-// Im Kundenbereich steht die Gesprächszeit schon in der Karte, deshalb zeigt sie nur die Bezahlseite.
 import { t } from "../../lib/i18n.js";
-
-const { mitGespraechszeit = false } = Astro.props;
 ---
 
 <dl class="bestellung" data-ansicht="abo" hidden>
@@ -11,15 +8,6 @@ const { mitGespraechszeit = false } = Astro.props;
     <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
     <dd id="aboMonat"></dd>
   </div>
-  {mitGespraechszeit && (
-    <div id="aboZeit" hidden>
-      <dt>
-        <span data-i18n="buchen.gespraechszeit">{t("buchen.gespraechszeit", "en")}</span>
-        <span id="aboMass" class="mass" aria-hidden="true"><i /></span>
-      </dt>
-      <dd id="aboAnteil"></dd>
-    </div>
-  )}
   <div id="aboAbbuchung" class="bestellung-heute" hidden>
     <dt></dt>
     <dd></dd>

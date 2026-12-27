@@ -1,7 +1,6 @@
 ---
-// Laufendes Abo verwalten, auf der Bezahlseite und im Fenster des Kundenbereichs. scripts/bezahlen/verwaltung.js trägt die Werte des Servers ein.
+// Laufendes Abo verwalten, im Fenster des Kundenbereichs. scripts/bezahlen/verwaltung.js trägt die Werte des Servers ein.
 import BiText from "../site/BiText.astro";
-import Mengenbalken from "./Mengenbalken.astro";
 import { t } from "../../lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_NOW_LABEL_EN } from "../../lib/subscribe.js";
 
@@ -9,9 +8,7 @@ const CONTACT = "kontakt@sundartha.com";
 const { titelId } = Astro.props;
 ---
 
-<fieldset id="abo" class="abo" data-ansicht="abo" aria-labelledby={titelId ?? "aboTitel"} hidden>
-  {!titelId && <h2 id="aboTitel" data-i18n="buchen.aboTitel">{t("buchen.aboTitel", "en")}</h2>}
-
+<fieldset id="abo" class="abo" data-ansicht="abo" aria-labelledby={titelId} hidden>
   <section id="aboKuendigung" tabindex="-1" aria-labelledby="aboKuendigungTitel" hidden>
     <h3 id="aboKuendigungTitel" data-i18n="buchen.kuendigungTitel">{t("buchen.kuendigungTitel", "en")}</h3>
     <div class="erklaerung">
@@ -58,7 +55,7 @@ const { titelId } = Astro.props;
   <section id="aboPro" aria-labelledby="aboProTitel" hidden>
     <div class="angebot">
       <h3 id="aboProTitel">Hermes Pro</h3>
-      <p><Mengenbalken /><span data-i18n="tarif.proMenge">{t("tarif.proMenge", "en")}</span></p>
+      <p data-i18n="tarif.proMenge">{t("tarif.proMenge", "en")}</p>
       <b><span id="aboProPreis"></span> <small data-i18n="tarif.imMonat">{t("tarif.imMonat", "en")}</small></b>
     </div>
     <div class="erklaerung">

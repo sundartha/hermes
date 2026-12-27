@@ -1,14 +1,11 @@
 ---
-// „Dein Abo“ (/app/bezahlen). Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
+// Ein Abo kaufen (/app/bezahlen), ein laufendes steht auf /app. Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
 // Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
 import Rahmen from "../../layouts/Rahmen.astro";
 import Mengenbalken from "../../components/bezahlen/Mengenbalken.astro";
 import Fluegel from "../../components/bezahlen/Fluegel.astro";
 import Midas from "../../components/bezahlen/Midas.astro";
-import AboAngaben from "../../components/bezahlen/AboAngaben.astro";
 import AboAnsichten from "../../components/bezahlen/AboAnsichten.astro";
-import AboMeldung from "../../components/bezahlen/AboMeldung.astro";
-import Verwaltung from "../../components/bezahlen/Verwaltung.astro";
 import Marke from "../../components/site/Marke.astro";
 import { t } from "../../lib/i18n.js";
 import "../../styles/bezahlen/bezahlen.css";
@@ -31,15 +28,13 @@ const CONTACT = "kontakt@sundartha.com";
     <div class="saal-kopf">
       <Marke><img slot="fluegel" src="/assets/gestaltung/fluegel.png" alt="" width="159" height="240" /></Marke>
       <a class="zurueck zurueck-oben" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
-      <a class="zurueck zurueck-oben" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
     </div>
     <div class="karte">
       <div class="szene" aria-hidden="true"><span class="glow glow-gold"></span><span class="glow glow-rosa"></span><span class="glow glow-weiss"></span></div>
       <h1>Hermes <em id="tarifName"></em></h1>
-      <p class="menge" data-ansicht="bestellung abo" hidden>
-        <Mengenbalken id="mengeBalken" />
-        <span id="menge" data-ansicht="bestellung" hidden></span>
-        <span id="aboAbzeichen" class="abzeichen" data-ansicht="abo"></span>
+      <p class="menge" data-ansicht="bestellung" hidden>
+        <Mengenbalken />
+        <span id="menge"></span>
       </p>
       <dl class="bestellung" data-ansicht="bestellung" hidden>
         <div>
@@ -55,15 +50,12 @@ const CONTACT = "kontakt@sundartha.com";
           <dd id="betragHeute"></dd>
         </div>
       </dl>
-      <AboAngaben mitGespraechszeit />
       <span class="rim" aria-hidden="true"></span>
     </div>
   </section>
 
   <div class="zahlen">
   <a class="zurueck zurueck-seite" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
-  <a class="zurueck zurueck-seite" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
-  <AboMeldung />
   <AboAnsichten />
 
     <form id="kauf" class="kauf" data-ansicht="bestellung" novalidate hidden>
@@ -125,8 +117,6 @@ const CONTACT = "kontakt@sundartha.com";
     <p><a href="/auth/login" data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
     <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
   </div>
-
-  <Verwaltung />
   </div>
 
   <Midas />
