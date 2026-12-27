@@ -69,7 +69,7 @@ test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status meld
     await postStatus(srv, "abschluss_fertig", "completed");
     await postStatus(srv, "abschluss_fehl", "failed");
     await warteAufMeldung(t, srv, "abschluss_fehl");
-    await srv.abschlussAbwarten();
+    await srv.hintergrund.abwarten();
 
     const store = await srv.leseSpeicher();
     assert.equal(meldungen(store, "abschluss_fertig"), 1);

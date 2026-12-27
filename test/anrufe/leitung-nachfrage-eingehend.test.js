@@ -139,7 +139,7 @@ async function spaetestens(bedingung) {
 async function beendet(callId) {
   await spaetestens(async () => (await anrufende(callId)).status !== "active");
   assert.notEqual((await anrufende(callId)).status, "active", `${callId}: Telnyx meldet die Leitung als weg, der Anruf darf nicht auf active stehen bleiben`);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   return anrufende(callId);
 }
 

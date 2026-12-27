@@ -110,7 +110,7 @@ async function meldeEnde(id, meldung) {
     body: new URLSearchParams({ CallSid: `CA${id}`, ...meldung }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
 }
 
 async function messeAnruf(t, id, { felder, meldungen = [{ CallStatus: "completed" }] }) {

@@ -21,7 +21,7 @@ import {
   callFailureReason,
   type AnrufZustand,
 } from "../begriffe/eingang.ts";
-import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/eingang.ts";
+import { VERSAEUMTE_FRIST, imHintergrund, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
@@ -169,7 +169,7 @@ async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme,
     if ((await store.leseCall(call.id)).status !== ANRUF_AKTIV) return;
     meldeVorspannRueckfall({ callId: call.id, grund: rueckfall });
     if (ohneAnnahme) zaehleFristVersaeumt(VERSAEUMTE_FRIST.annahme);
-    vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: now() }, { store, inboundBridges }).catch(fehlerMelder("vermerk", call.id));
+    imHintergrund(() => vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: now() }, { store, inboundBridges }), fehlerMelder("vermerk", call.id));
   } catch (fehler) {
     logFehler("vermerk", call.id, fehler);
   }
@@ -189,7 +189,8 @@ const vermerkeElFrist = (args: Fehlschlag) =>
   vermerkeElFehler({ ...args, ohneAnnahme: true, rueckfall: VORSPANN_WAHL_GRUND.EL_FRIST, grund: VORSPANN_WAHL_GRUND.EL_FRIST });
 
 const vermerkeNichtAbgespielt = ({ call, store }: { call: Pick<Anruf, "id">; store: Speicher }) => {
-  vermerkeFehlergrund({ store, callId: call.id, reason: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, beiFehler: fehlerMelder("vermerk", call.id) }).catch(fehlerMelder("vermerk", call.id));
+  const meldeFehler = fehlerMelder("vermerk", call.id);
+  imHintergrund(() => vermerkeFehlergrund({ store, callId: call.id, reason: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, beiFehler: meldeFehler }), meldeFehler);
 };
 
 const meldeNichtAbgespielt = ({ call, store }: { call: Pick<Anruf, "id">; store: Speicher }) => {
@@ -336,7 +337,7 @@ async function haltBeinAufZeileFest({ auflegen, store, call, calleeId }: { aufle
   } catch (fehler) {
     logFehler("kennung", call.id, fehler);
   }
-  if (zeile?.status !== ANRUF_AKTIV) legeBeinAuf(auflegen, call, calleeId).catch(fehlerMelder("auflegen", call.id));
+  if (zeile?.status !== ANRUF_AKTIV) imHintergrund(() => legeBeinAuf(auflegen, call, calleeId), fehlerMelder("auflegen", call.id));
 }
 
 async function waehleBein({ steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; auflegen: LeitungAuflegen; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
