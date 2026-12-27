@@ -40,16 +40,27 @@ function runnerFuer(pool, abfrageAn) {
   };
 }
 
+function poolMitEinerVerbindung(adresse) {
+  const pool = new pg.Pool({ connectionString: adresse, max: 1 });
+  const getrennt = [];
+  pool.on("connect", (client) => getrennt.push(new Promise((fertig) => client.once("end", fertig))));
+  const schliessen = async () => {
+    await pool.end();
+    await Promise.all(getrennt);
+  };
+  return { pool, schliessen };
+}
+
 const mitEinerVerbindung = (name, arbeit, abfrageAn = sendet) =>
   test(name, async (t) => {
     const db = await befuellteDatenbank(t, ZWEI_KUNDEN);
     if (!db) return;
-    const pool = new pg.Pool({ connectionString: db.adresse, max: 1 });
+    const { pool, schliessen } = poolMitEinerVerbindung(db.adresse);
     try {
       const lage = async () => (await pool.query(LAGE_SQL)).rows[0];
       await arbeit({ runner: runnerFuer(pool, abfrageAn), lage, rolle: db.rolle });
     } finally {
-      await pool.end();
+      await schliessen();
     }
   });
 
