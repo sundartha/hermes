@@ -29,6 +29,14 @@ const FAELLE = [
   { quelle: 'logger.warn(a > 1 ? "x" : "y");', art: "EqualityOperator", erwartet: MUTIERT },
   { quelle: 'logger.warn(a > 1 ? "x" : "y");', art: "ConditionalExpression", erwartet: MUTIERT },
   { datei: "src/i18n/beispiel.js", quelle: 'logger.warn("abc");', art: "StringLiteral", erwartet: MUTIERT },
+  { quelle: 'audit("abc", req);', art: "StringLiteral", erwartet: AUSGELASSEN },
+  { quelle: 'deps.audit("abc", null, `x ${a}`);', art: "StringLiteral", erwartet: AUSGELASSEN },
+  { quelle: 'audit?.("abc");', art: "StringLiteral", erwartet: AUSGELASSEN },
+  { quelle: 'deps.audit?.("abc");', art: "StringLiteral", erwartet: AUSGELASSEN },
+  { quelle: 'if (a > 1) audit("abc");', art: "ConditionalExpression", erwartet: MUTIERT },
+  { quelle: 'if (a > 1) audit("abc");', art: "EqualityOperator", erwartet: MUTIERT },
+  { quelle: 'denialAudit("abc");', art: "StringLiteral", erwartet: MUTIERT },
+  { datei: "src/i18n/beispiel.js", quelle: 'audit("abc");', art: "StringLiteral", erwartet: MUTIERT },
 ];
 
 for (const { datei = "src/beispiel.js", quelle, art, erwartet } of FAELLE) {
