@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { clickByText, findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, scrollToSection } from "./startseite-im-browser.js";
+
+const HOME = "/";
+const HTTP_OK = 200;
+const CHROME = findChrome();
+const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+
+const LAPTOP = Object.freeze({ width: 1440, height: 900 });
+const OTHER_SCREENS = [{ width: 1920, height: 1080 }, { width: 1440, height: 1100 }];
+const LOW_LAPTOP = Object.freeze({ width: 1280, height: 720 });
+const WHEEL_TURN_PX = 100;
+const MOST_TURNS = 60;
+const ROUNDING_PX = 2;
+const FREE_TURN_PX = 40;
+const LAST_PART = "Schluss mit Fuß";
+const PARTS_AFTER_STORY = ["Schutz", "Tarife", "Ablauf", LAST_PART];
+
+function partAt(top) {
+  const PARTS = {
+    Startbildschirm: 'header, [data-fassung="desktop"] [data-anker="top"]',
+    Geschichte: '[data-geschichte="desktop"]',
+    Schutz: "#schutz",
+    Tarife: "#preise",
+    Ablauf: "#loslegen",
+    "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
+  };
+  const hit = document.elementFromPoint(innerWidth / HALF, top);
+  return Object.keys(PARTS).find((name) => hit?.closest(PARTS[name])) ?? "Zierband";
+}
+
+function whatIsInWindow() {
+  const INSIDE_PX = 3;
+  const BARELY_VISIBLE = 0.05;
+  const ALMOST_SOLID = 0.95;
+  const story = document.querySelector('[data-geschichte="desktop"]');
+  const halfFaded = [...story.querySelectorAll('[data-teil="blase"], [data-teil="schluss"], [data-teil="titel"]')].filter((element) => {
+    const { opacity, visibility } = getComputedStyle(element);
+    return !element.hidden && visibility === "visible" && Number(opacity) > BARELY_VISIBLE && Number(opacity) < ALMOST_SOLID;
+  });
+  return { place: scrollY, upper: partAt(INSIDE_PX), lower: partAt(innerHeight - INSIDE_PX), halfFaded: halfFaded.length, end: document.documentElement.scrollHeight - innerHeight };
+}
+
+const FUNCTIONS = [partAt, whatIsInWindow, whenScrollingRests];
+const ask = (tab, call) => tab.evaluate(inPage(call, { scope: DESKTOP_VERSION, functions: FUNCTIONS }));
+
+async function turnAndLook(tab, distanceDown) {
+  await tab.turnWheel(-distanceDown);
+  return ask(tab, "whatIsInWindow()");
+}
+
+async function turnThroughPage(tab, distanceDown) {
+  const stops = [await ask(tab, "whatIsInWindow()")];
+  for (let turn = 0; turn < MOST_TURNS; turn += 1) {
+    const stop = await turnAndLook(tab, distanceDown);
+    if (stop.place === stops.at(-1).place) return stops;
+    stops.push(stop);
+  }
+  throw new Error(`Nach ${MOST_TURNS} Drehungen am Mausrad ist das Ende nicht erreicht`);
+}
+
+function assertWholeParts(stops) {
+  const between = stops.filter(({ upper, lower }) => upper !== lower).map(({ place, upper, lower }) => `${Math.round(place)} px: oben „${upper}“, unten „${lower}“`);
+  assert.deepEqual(between, [], "Die Seite bleibt zwischen zwei Abschnitten stehen");
+  assert.deepEqual(stops.filter(({ halfFaded }) => halfFaded).map(({ place }) => Math.round(place)), [], "Die Geschichte bleibt mitten in einer Überblendung stehen");
+}
+
+function assertEveryPartToTheEnd(stops) {
+  const { place, end } = stops.at(-1);
+  assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);
+  const seen = stops.map(({ upper }) => upper);
+  assert.deepEqual(seen.slice(seen.lastIndexOf("Geschichte") + 1), PARTS_AFTER_STORY, "Nach der Geschichte kommt nicht jeder Abschnitt genau einmal");
+}
+
+function stopTests(onComputer) {
+  test("Mit jeder Drehung am Mausrad füllt genau ein Abschnitt oder eine Szene das Fenster, bis zum Seitenende und an denselben Stellen zurück", () =>
+    onComputer(LAPTOP, async (tab) => {
+      const down = await turnThroughPage(tab, WHEEL_TURN_PX);
+      assertWholeParts(down);
+      assertEveryPartToTheEnd(down);
+      const up = await turnThroughPage(tab, -WHEEL_TURN_PX);
+      const places = (stops) => stops.map(({ place }) => Math.round(place));
+      assert.deepEqual(places(up).reverse(), places(down));
+    }));
+
+  for (const size of OTHER_SCREENS) {
+    test(`${size.width}×${size.height}: Auch nach der Geschichte füllt an jedem Halt genau ein Abschnitt das Fenster`, () =>
+      onComputer(size, async (tab) => {
+        await scrollToSection(tab, "schutz");
+        await turnAndLook(tab, -WHEEL_TURN_PX);
+        const stops = await turnThroughPage(tab, WHEEL_TURN_PX);
+        assertWholeParts(stops);
+        assertEveryPartToTheEnd(stops);
+      }));
+  }
+
+  test("Auch mit den Pfeiltasten kommt man Halt für Halt weiter", () =>
+    onComputer(LAPTOP, async (tab) => {
+      await scrollToSection(tab, "schutz");
+      const before = await ask(tab, "whatIsInWindow()");
+      await tab.press("ArrowDown");
+      await ask(tab, "whenScrollingRests()");
+      const stop = await ask(tab, "whatIsInWindow()");
+      assert.ok(stop.place > before.place, "Die Pfeiltaste bewegt die Seite nicht");
+      assert.deepEqual([stop.upper, stop.lower], ["Tarife", "Tarife"]);
+    }));
+}
+
+function freeTests(onComputer) {
+  test("Ist ein Abschnitt höher als das Fenster, scrollt man in ihm frei und erreicht sein unteres Ende", () =>
+    onComputer(LOW_LAPTOP, async (tab) => {
+      await scrollToSection(tab, "loslegen");
+      const start = await ask(tab, "whatIsInWindow()");
+      const near = await turnAndLook(tab, FREE_TURN_PX);
+      assert.ok(Math.abs(near.place - start.place - FREE_TURN_PX) <= ROUNDING_PX, `Die Seite steht ${Math.round(near.place - start.place)} px weiter statt ${FREE_TURN_PX} px`);
+      const bottom = await turnAndLook(tab, WHEEL_TURN_PX);
+      assert.deepEqual([bottom.upper, bottom.lower], ["Ablauf", "Ablauf"]);
+    }));
+
+  test("Wer weniger Bewegung eingestellt hat, bleibt dort stehen, wohin er gedreht hat", () =>
+    onComputer({ ...LAPTOP, reducedMotion: true }, async (tab) => {
+      const { place } = await turnAndLook(tab, WHEEL_TURN_PX);
+      assert.equal(Math.round(place), WHEEL_TURN_PX);
+    }));
+}
+
+describe("Startseite am Desktop: Haltepunkte beim Scrollen", { skip: SKIP }, () => {
+  let site;
+  let server;
+  let browser;
+
+  before(async () => {
+    site = buildSite("startseite-desktop-haltepunkte-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
+    server = await serveSite(site.distDir);
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+    removeBuild(site?.workDir);
+  });
+
+  async function onComputer(options, check) {
+    const tab = await browser.openTab(options);
+    try {
+      assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      await tab.settle();
+      await check(tab);
+      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    } finally {
+      await tab.close();
+    }
+  }
+
+  stopTests(onComputer);
+  freeTests(onComputer);
+});

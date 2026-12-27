@@ -2,7 +2,7 @@ import { fuehrung, zeigeErneut } from "../../geschichte/desktop.js";
 import { neueBahn } from "./bahn.js";
 import { lassFliegen, starteFlug } from "./flug.js";
 
-const FLIEGT = "(min-width: 1260px) and (prefers-reduced-motion: no-preference)";
+const FLIEGT = "(prefers-reduced-motion: no-preference)";
 
 function starte(fassung, bild) {
   let geschichte = null;

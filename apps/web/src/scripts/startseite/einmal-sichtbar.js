@@ -1,18 +1,31 @@
+const RUHIG = "(prefers-reduced-motion: reduce)";
+const laeufe = new WeakMap();
+
+export async function spieleAb(element) {
+  if (matchMedia(RUHIG).matches) return;
+  const lauf = Symbol("lauf");
+  laeufe.set(element, lauf);
+  element.classList.remove("da");
+  element.classList.add("wartet");
+  element.getBoundingClientRect();
+  element.classList.add("da");
+  const ablauf = element.getAnimations({ subtree: true });
+  await Promise.allSettled(ablauf.map((animation) => animation.finished));
+  if (laeufe.get(element) === lauf) element.classList.remove("wartet", "da");
+}
+
 export function einmalSichtbar(element) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (matchMedia(RUHIG).matches) return;
   element.classList.add("wartet");
   const abbruch = new AbortController();
   let beobachter;
   let groesse;
-  const starte = async (eintraege) => {
+  const starte = (eintraege) => {
     if (!eintraege.some((eintrag) => eintrag.isIntersecting)) return;
-    element.classList.add("da");
     beobachter.disconnect();
     groesse.disconnect();
     abbruch.abort();
-    const ablauf = element.getAnimations({ subtree: true });
-    await Promise.allSettled(ablauf.map((animation) => animation.finished));
-    element.classList.remove("wartet", "da");
+    if (!laeufe.has(element)) spieleAb(element);
   };
   const beobachteHoechstensFensterhoch = () => {
     beobachter?.disconnect();

@@ -43,15 +43,7 @@
     "fenster": { "oben": 14, "unten": 24, "luft": 3 },
     "bogen": { "min": 18, "max": 110, "anteil": 0.16 },
     "wechsel": { "dauer": 1050, "nurBis": 0.04, "hoehe": 0.42, "luft": 0.75 },
-    "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "bogen": 70 }
-  },
-  "handy": {
-    "name": { "ueberDerSchrift": 3, "aufDemBuchstaben": 0.66, "breiteJeSchrift": 0.47, "dreh": 12, "nachfuehren": 6 },
-    "auftakt": { "logoDreh": -8, "warteMs": 180, "scrollPx": 6, "dauer": 1.1, "bogen": -6 },
-    "wechsel": { "dauer": 1050, "hoehe": 0.3, "luft": 0.75 },
-    "decke": { "hoeheUeberFuss": 0.94, "seitenrand": 2, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
-    "schutz": { "abflug": 34, "ankunft": 90 },
-    "teiler": 2
+    "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "bogen": 70, "hoeheJeBreite": 1.5 }
   },
   "flug": {
     "maxDt": 0.05,

@@ -1,8 +1,8 @@
-/* Schluss der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). */
+/* Schluss, nach vorlage/desktop (styles.css und saal.css). */
 [data-fassung="desktop"] .schluss {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   padding: calc(8.125 * var(--e)) 0 calc(7.5 * var(--e));
   background: var(--aubergine);
   color: var(--wandweiss);
@@ -54,12 +54,31 @@
   top: 50%;
   width: min(22.5 * var(--e), 34vw);
   transform: translateY(-50%);
-  opacity: 0.35;
   filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
 }
 
-@media (min-width: 1260px) {
+/* Hochkant steht der Flügel unter der Schrift statt neben ihr. */
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] > .schluss {
+    justify-content: flex-start;
+    min-height: calc(100vh - 19 * var(--e));
+    padding: calc(4 * var(--e)) 0 calc(3 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    font-size: min(13vw, 4 * var(--e));
+  }
+
   [data-fassung="desktop"] .schluss-fluegel {
-    opacity: 1;
+    top: auto;
+    right: 7vw;
+    bottom: calc(2 * var(--e));
+    width: min(30vw, 14 * var(--e));
+    transform: none;
+  }
+
+  [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
+    max-width: 50vw;
+    text-wrap: balance;
   }
 }

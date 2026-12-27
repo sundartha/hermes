@@ -1,4 +1,4 @@
-/* Die Geschichte "Ein Tag im Leben von Julius Caesar": was in beiden Fassungen gleich ist. */
+/* Die Geschichte "Ein Tag im Leben von Julius Caesar": Bühne, Zettel und Knöpfe. Maße und Lage stehen in desktop.css. */
 .fahrt {
   position: relative;
   z-index: 1;
@@ -42,7 +42,7 @@
   inset: 0;
 }
 
-/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, handy.css, desktop.css): 1em ist hier und dort gleich groß. */
+/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, desktop.css): 1em ist hier und dort gleich groß. */
 .fa-rahmen {
   line-height: 1;
 }
@@ -286,5 +286,92 @@
 
   .fa-skip svg {
     transition: transform 0.25s;
+  }
+}
+
+/* Der Sonnenregler (scripts/geschichte/regler.js): ein Papierstreifen mit dem Himmel des Tages, darauf die Sonne, nachts der Mond.
+   --hoch ist seine Höhe, --anteil der Stand von 0 bis 1. */
+.fa-regler {
+  --hoch: 3em;
+  --scheibe: 1.9em;
+  position: absolute;
+  box-sizing: border-box;
+  height: var(--hoch);
+  margin: 0;
+  padding: 0 0.7em;
+  appearance: none;
+  background:
+    linear-gradient(90deg, #f3b27f, #f6ead4 14%, #c9dfdc 32%, #c9dfdc 62%, #96566a 80%, #1a152e 90%) center / calc(100% - 2.2em) 0.62em no-repeat,
+    #fdf9f0;
+  box-shadow: 0.35em 0.4em 0 rgb(20 8 4 / 26%);
+  cursor: grab;
+  touch-action: pan-y;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.6em);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fa-regler.da {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.fa-regler:active {
+  cursor: grabbing;
+}
+
+.fa-regler::-webkit-slider-runnable-track {
+  height: var(--scheibe);
+}
+
+.fa-regler::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--scheibe);
+  height: var(--scheibe);
+  border: 0;
+  border-radius: 50%;
+  background: #f0b03f;
+  box-shadow: 0 0 0 0.28em rgb(240 176 63 / 34%), 0.12em 0.16em 0 0.05em rgb(20 8 4 / 22%);
+}
+
+.fa-regler::-moz-range-track {
+  height: var(--scheibe);
+  background: none;
+}
+
+.fa-regler::-moz-range-thumb {
+  width: var(--scheibe);
+  height: var(--scheibe);
+  border: 0;
+  border-radius: 50%;
+  background: #f0b03f;
+  box-shadow: 0 0 0 0.28em rgb(240 176 63 / 34%), 0.12em 0.16em 0 0.05em rgb(20 8 4 / 22%);
+}
+
+.fa-regler[data-nacht]::-webkit-slider-thumb {
+  background: radial-gradient(circle at 24% 34%, #1a152e 0 46%, #fdf3d8 48%);
+  box-shadow: 0 0 0 0.12em #1a152e;
+}
+
+.fa-regler[data-nacht]::-moz-range-thumb {
+  background: radial-gradient(circle at 24% 34%, #1a152e 0 46%, #fdf3d8 48%);
+  box-shadow: 0 0 0 0.12em #1a152e;
+}
+
+.fa-regler:focus-visible {
+  outline: 0.1875rem solid #d2ab6a;
+  outline-offset: 0.1875rem;
+  box-shadow: 0 0 0 0.1875rem #1e1b17;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fa-regler {
+    transition: opacity 0.3s, transform 0.3s, visibility 0s 0.3s;
+  }
+
+  .fa-regler.da {
+    transition: opacity 0.3s, transform 0.3s;
   }
 }

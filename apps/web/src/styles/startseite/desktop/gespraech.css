@@ -56,7 +56,7 @@
 [data-fassung="desktop"] .hg-stand {
   top: calc(9.6875 * var(--e));
   font:
-    600 max(0.5938 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    600 max(0.5938 * var(--e), var(--lesbar)) / 1 Inter,
     var(--sans);
   letter-spacing: 0.1em;
 }
@@ -67,12 +67,12 @@
   left: calc(0.875 * var(--e));
   right: calc(0.875 * var(--e));
   font:
-    500 max(0.8438 * var(--e), 9.1px / var(--z)) / 1.36 Inter,
+    500 max(0.8438 * var(--e), var(--lesbar)) / 1.36 Inter,
     var(--sans);
 }
 
 [data-fassung="desktop"] :is(.hg-wer, .hg-von) {
-  font-size: max(0.7188 * var(--e), 9.1px / var(--z));
+  font-size: max(0.7188 * var(--e), var(--lesbar));
 }
 
 [data-fassung="desktop"] .hg-taste {
@@ -80,7 +80,7 @@
   gap: calc(0.5 * var(--e));
   white-space: nowrap;
   font:
-    500 max(0.6562 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    500 max(0.6562 * var(--e), var(--lesbar)) / 1 Inter,
     var(--sans);
 }
 

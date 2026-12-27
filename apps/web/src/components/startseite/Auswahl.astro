@@ -1,0 +1,13 @@
+---
+// Drei Zettel zum Antippen über einem Bild. Jeder tauscht dessen Texte und spielt es neu ab (scripts/startseite/auswahl.js).
+import Text from "../geschichte/Text.astro";
+import "../../styles/startseite/auswahl.css";
+
+const { gruppe } = Astro.props;
+const wahlen = [1, 2, 3];
+---
+
+<div class="auswahl" role="group" aria-labelledby={`auswahl-${gruppe}`} data-auswahl={gruppe}>
+  <Text tag="span" id={`auswahl-${gruppe}`} class="auswahl-frage" schluessel={`${gruppe}.waehle`} />
+  {wahlen.map((wahl) => <Text tag="button" type="button" value={wahl} aria-pressed={wahl === 1 ? "true" : "false"} schluessel={`${gruppe}.wahl${wahl}`} />)}
+</div>
