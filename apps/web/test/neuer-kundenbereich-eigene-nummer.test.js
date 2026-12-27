@@ -14,6 +14,7 @@ const YES = "Ja, das bin ich";
 const NO = "Nein, nochmal";
 const CHANGE = "Ändern";
 const REMOVE = "Entfernen";
+const AGAIN = "Nochmal";
 const EXPIRED = "Deine Anmeldung ist abgelaufen";
 
 const CALLER = "+4915112345623";
@@ -27,6 +28,8 @@ const TITLE = "Deine eigene Nummer";
 const INTRO = "Damit Hermes dich erkennt, wenn ihr telefoniert.";
 const CALL_NOW = "Ruf jetzt Hermes an. Es ertönt kurz das Besetztzeichen, das ist richtig so. Du hast 10 Minuten.";
 const CALL_BUTTON = `${NUMBER_SHOWN} anrufen`;
+const WAS_HIDDEN = "Deine Nummer war unterdrückt. Schalte sie ein und ruf nochmal an.";
+const TIME_IS_UP = "Die Zeit ist um.";
 const IS_IT_YOURS = "Ist das deine Nummer?";
 const recognizesAt = (number) => `Hermes erkennt dich an ${number}, wenn er dich anruft und wenn du ihn anrufst.`;
 const DID_NOT_WORK = "Das hat nicht geklappt. Bitte versuch es noch einmal.";
@@ -36,6 +39,9 @@ const NOT_REMOVED = "Das Entfernen hat nicht geklappt. Bitte versuch es noch ein
 const NOT_CONNECTED_VIEW = [TITLE, INTRO, CONNECT];
 const WAITING_AT_COMPUTER = [TITLE, CALL_NOW, NUMBER_SHOWN];
 const WAITING_ON_PHONE = [TITLE, CALL_NOW, CALL_BUTTON];
+const HIDDEN_AT_COMPUTER = [TITLE, WAS_HIDDEN, NUMBER_SHOWN];
+const HIDDEN_ON_PHONE = [TITLE, WAS_HIDDEN, CALL_BUTTON];
+const EXPIRED_VIEW = [TITLE, TIME_IS_UP, AGAIN];
 const SEEN_VIEW = [TITLE, IS_IT_YOURS, CALLER, YES, NO];
 const connectedView = (number) => [TITLE, recognizesAt(number), CHANGE, REMOVE];
 
@@ -186,11 +192,14 @@ async function pressWithKeyboard(tab, label) {
   await tab.press("Enter");
 }
 
-async function comeBackFromCall(tab, server, caller) {
+async function comeBackAfter(tab, server, changes) {
   await tab.evaluate(LEAVE_TAB);
-  server.changes({ handyFenster: callerSeen(caller) });
+  server.changes(changes);
   await tab.evaluate(RETURN_TO_TAB);
 }
+
+const comeBackFromCall = (tab, server, caller) => comeBackAfter(tab, server, { handyFenster: callerSeen(caller) });
+const comeBackAfterTimeIsUp = (tab, server) => comeBackAfter(tab, server, { handyFenster: null });
 
 async function untilRequested(count) {
   const end = Date.now() + LONGEST_WAIT_MS;
@@ -297,11 +306,20 @@ function connectingTests() {
     });
   });
 
-  test("War die Nummer des Anrufers unterdrückt, sieht der Kunde weiter, welche Nummer er anrufen soll", async () => {
-    await withCustomer({ handyFenster: CALLER_HIDDEN }, async (tab) => {
-      await tab.until("Die Nummer von Hermes steht im Fenster", windowSays(NUMBER_SHOWN));
+  for (const [where, visitor, waiting, hidden] of [
+    ["Am Rechner", { size: DESKTOP }, WAITING_AT_COMPUTER, HIDDEN_AT_COMPUTER],
+    ["Am Handy", { size: PHONE, userAgent: IPHONE }, WAITING_ON_PHONE, HIDDEN_ON_PHONE],
+  ]) {
+    test(`${where}: War die Nummer unterdrückt, sagt die Seite das und zeigt weiter, wie der Kunde Hermes anruft. Ruft er sichtbar an, fragt sie nach der Nummer`, async () => {
+      await withCustomer({ ...visitor, handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
+        await showsExactly(tab, waiting);
+        await comeBackAfter(tab, server, { handyFenster: CALLER_HIDDEN });
+        await showsExactly(tab, hidden);
+        await comeBackFromCall(tab, server, CALLER);
+        await showsExactly(tab, SEEN_VIEW);
+      });
     });
-  });
+  }
 
   for (const [name, stateAfter] of [["", null], [", auch wenn der Bereich danach nicht neu lädt", serverError]]) {
     test(`„${YES}“ bestätigt genau die angezeigte Nummer. Danach steht sie nur noch gekürzt da${name}`, async () => {
@@ -364,6 +382,164 @@ function changingTests() {
       await press(tab, REMOVE);
       await showsExactly(tab, [...connectedView(MASKED_BEFORE), NOT_REMOVED]);
       await assertPhoneRow(tab, { says: MASKED_BEFORE, button: CHANGE });
+    });
+  });
+}
+
+function timeIsUpTests() {
+  for (const [name, options, label] of [["ersten Verbinden", {}, CONNECT], ["Ändern", { privateNumber: MASKED_BEFORE }, CHANGE]]) {
+    test(`Ruft der Kunde beim ${name} zehn Minuten lang nicht an, sagt die Seite, dass die Zeit um ist. „${AGAIN}“ wartet auf einen neuen Anruf`, async () => {
+      await withCustomer(options, async (tab, server) => {
+        await press(tab, label);
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+        await comeBackAfterTimeIsUp(tab, server);
+        await showsExactly(tab, EXPIRED_VIEW);
+        await press(tab, AGAIN);
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+        assert.deepEqual(phoneRequests().map(({ action }) => action), ["connect", "connect"]);
+      });
+    });
+  }
+
+  for (const [name, handyFenster, view] of [["eine Nummer gesehen", callerSeen(CALLER), SEEN_VIEW], ["eine unterdrückte Nummer gesehen", CALLER_HIDDEN, HIDDEN_AT_COMPUTER]]) {
+    test(`Auch wenn Hermes schon ${name} hat, ist die Zeit nach zehn Minuten ohne OK um`, async () => {
+      await withCustomer({ handyFenster }, async (tab, server) => {
+        await showsExactly(tab, view);
+        await comeBackAfterTimeIsUp(tab, server);
+        await showsExactly(tab, EXPIRED_VIEW);
+      });
+    });
+  }
+
+  test(`Ist die Zeit beim „${YES}“ schon um, sagt die Seite das statt eines Fehlers`, async () => {
+    const tooLate = (server) => ({
+      confirm() {
+        server.changes({ handyFenster: null });
+        return notConfirmed();
+      },
+    });
+    await withCustomer({ handyFenster: callerSeen(CALLER), phone: tooLate }, async (tab) => {
+      await press(tab, YES);
+      await showsExactly(tab, EXPIRED_VIEW);
+    });
+  });
+
+  for (const [name, broken] of [["Kann der Server nicht speichern", storageDown], ["Reißt die Verbindung ab", noConnection]]) {
+    test(`„${AGAIN}“: ${name}, sagt die Seite das, und der nächste Versuch gelingt`, async () => {
+      await withCustomer({ handyFenster: WAITING_FOR_CALL, phone: () => ({ connect: broken }) }, async (tab, server) => {
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+        await comeBackAfterTimeIsUp(tab, server);
+        await press(tab, AGAIN);
+        await showsExactly(tab, [...EXPIRED_VIEW, DID_NOT_WORK]);
+        answerPhoneWith(server.phone);
+        await press(tab, AGAIN);
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+      });
+    });
+  }
+
+  for (const [name, privateNumber, view] of [["ohne verbundenes Handy", null, NOT_CONNECTED_VIEW], ["mit verbundenem Handy", MASKED_BEFORE, connectedView(MASKED_BEFORE)]]) {
+    test(`Wer das Fenster nach Ablauf der Zeit schließt und wieder öffnet, sieht ${name} den normalen Stand`, async () => {
+      await withCustomer({ privateNumber, handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+        await comeBackAfterTimeIsUp(tab, server);
+        await showsExactly(tab, EXPIRED_VIEW);
+        await closeWindow(tab);
+        await openPhoneWindow(tab);
+        await showsExactly(tab, view);
+      });
+    });
+  }
+
+  for (const [name, before, after, view] of [
+    ["zum ersten Mal verbunden", null, MASKED, connectedView(MASKED)],
+    ["ein anderes Handy verbunden", MASKED_BEFORE, MASKED, connectedView(MASKED)],
+    ["die Nummer entfernt", MASKED_BEFORE, null, NOT_CONNECTED_VIEW],
+  ]) {
+    test(`Hat der Kunde in einem anderen Tab ${name}, zeigt die Seite das und nicht „${TIME_IS_UP}“`, async () => {
+      await withCustomer({ privateNumber: before, handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
+        await showsExactly(tab, WAITING_AT_COMPUTER);
+        await comeBackAfter(tab, server, { privateNumber: after, handyFenster: null });
+        await showsExactly(tab, view);
+      });
+    });
+  }
+
+  test(`Hat der Kunde in einem anderen Tab verbunden und klickt hier „${REMOVE}“, ist die Nummer entfernt, und es steht nicht „${TIME_IS_UP}“ da`, async () => {
+    await withCustomer({ handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
+      await showsExactly(tab, WAITING_AT_COMPUTER);
+      await comeBackAfter(tab, server, { privateNumber: MASKED, handyFenster: null });
+      await showsExactly(tab, connectedView(MASKED));
+      await press(tab, REMOVE);
+      await showsExactly(tab, [...NOT_CONNECTED_VIEW, REMOVED]);
+    });
+  });
+
+  test(`Hat der Kunde hier schon einmal verbunden und beginnt in einem anderen Tab mit „${CHANGE}“, sagt die Seite auch hier, wenn die Zeit um ist`, async () => {
+    await withCustomer({ handyFenster: callerSeen(CALLER) }, async (tab, server) => {
+      await press(tab, YES);
+      await showsExactly(tab, connectedView(MASKED));
+      await comeBackAfter(tab, server, { handyFenster: WAITING_FOR_CALL });
+      await showsExactly(tab, WAITING_AT_COMPUTER);
+      await comeBackAfterTimeIsUp(tab, server);
+      await showsExactly(tab, EXPIRED_VIEW);
+    });
+  });
+}
+
+function sameNumberAgainTests() {
+  const sameNumberSeen = { privateNumber: MASKED, handyFenster: callerSeen(CALLER) };
+
+  test(`Bestätigt der Kunde dieselbe Nummer noch einmal, ist sie verbunden, und es steht nicht „${TIME_IS_UP}“ da`, async () => {
+    await withCustomer(sameNumberSeen, async (tab) => {
+      await press(tab, YES);
+      await showsExactly(tab, connectedView(MASKED));
+    });
+  });
+
+  test(`Geht die Antwort auf das OK zur selben Nummer verloren, steht kurz darauf die verbundene Nummer da und nicht „${TIME_IS_UP}“`, async () => {
+    const answerLost = ({ phone }) => ({
+      confirm(sent) {
+        phone.confirm(sent);
+        return noConnection();
+      },
+    });
+    await withCustomer({ ...sameNumberSeen, phone: answerLost }, async (tab) => {
+      await press(tab, YES);
+      await showsExactly(tab, connectedView(MASKED));
+    });
+  });
+
+  test(`Lädt der Bereich neu, bevor die Antwort auf das OK zur selben Nummer da ist, steht die verbundene Nummer da und nicht „${TIME_IS_UP}“`, async () => {
+    let answer;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    const slowAnswer = ({ phone }) => ({
+      confirm(sent) {
+        const reply = phone.confirm(sent);
+        return answered.then(() => reply);
+      },
+    });
+    await withCustomer({ ...sameNumberSeen, phone: slowAnswer }, async (tab) => {
+      await press(tab, YES);
+      await untilRequested(1);
+      await tab.evaluate(LEAVE_TAB);
+      await tab.evaluate(RETURN_TO_TAB);
+      try {
+        await showsExactly(tab, connectedView(MASKED));
+      } finally {
+        answer();
+      }
+    });
+  });
+
+  test(`Kam das OK nicht an und beginnt der Kunde mit „${NO}“ von vorn, sagt die Seite auch beim neuen Anruf, wenn die Zeit um ist`, async () => {
+    await withCustomer({ ...sameNumberSeen, phone: () => ({ confirm: storageDown }) }, async (tab, server) => {
+      await press(tab, YES);
+      await showsExactly(tab, [...SEEN_VIEW, DID_NOT_WORK]);
+      await press(tab, NO);
+      await showsExactly(tab, WAITING_AT_COMPUTER);
+      await comeBackAfterTimeIsUp(tab, server);
+      await showsExactly(tab, EXPIRED_VIEW);
     });
   });
 }
@@ -508,6 +684,15 @@ function keyboardTests() {
     });
   }
 
+  test(`Ist die Zeit um, während der Fokus auf „${YES}“ steht, steht er danach auf „${AGAIN}“`, async () => {
+    await withCustomer({ handyFenster: callerSeen(CALLER) }, async (tab, server) => {
+      await tab.until(`„${YES}“ steht da`, buttonShown(YES));
+      await tab.evaluate(`${dialogButton(YES)}.focus()`);
+      await comeBackAfterTimeIsUp(tab, server);
+      await tab.until(`Der Fokus steht auf „${AGAIN}“`, buttonFocused(AGAIN));
+    });
+  });
+
   test("Ein Vorleseprogramm sagt von selbst an, dass Hermes die Nummer gesehen hat", async () => {
     await withCustomer({ handyFenster: WAITING_FOR_CALL }, async (tab, server) => {
       await showsExactly(tab, WAITING_AT_COMPUTER);
@@ -627,6 +812,7 @@ function forwardingTests() {
 const EN_TITLE = "Your own number";
 const EN_INTRO = "So Hermes recognizes you when you talk on the phone.";
 const EN_CALL_NOW = "Call Hermes now. You’ll briefly hear a busy signal, that’s how it should be. You have 10 minutes.";
+const EN_HIDDEN = "Your number was hidden. Turn on caller ID and call again.";
 const EN_CONNECTED = `Hermes recognizes you at ${MASKED_BEFORE} when it calls you and when you call it.`;
 const EN_NOT_CONNECTED = [EN_TITLE, EN_INTRO, "Connect my phone"];
 
@@ -634,6 +820,9 @@ const VIEWS = [
   { name: "Noch nicht verbunden", german: NOT_CONNECTED_VIEW, english: EN_NOT_CONNECTED },
   { name: "Warten auf den Anruf am Rechner", size: DESKTOP, handyFenster: WAITING_FOR_CALL, german: WAITING_AT_COMPUTER, english: [EN_TITLE, EN_CALL_NOW, NUMBER_SHOWN] },
   { name: "Warten auf den Anruf am Handy", userAgent: IPHONE, handyFenster: WAITING_FOR_CALL, german: WAITING_ON_PHONE, english: [EN_TITLE, EN_CALL_NOW, `Call ${NUMBER_SHOWN}`] },
+  { name: "Nummer unterdrückt am Rechner", size: DESKTOP, handyFenster: CALLER_HIDDEN, german: HIDDEN_AT_COMPUTER, english: [EN_TITLE, EN_HIDDEN, NUMBER_SHOWN] },
+  { name: "Nummer unterdrückt am Handy", userAgent: IPHONE, handyFenster: CALLER_HIDDEN, german: HIDDEN_ON_PHONE, english: [EN_TITLE, EN_HIDDEN, `Call ${NUMBER_SHOWN}`] },
+  { name: "Zeit ist um", handyFenster: WAITING_FOR_CALL, then: comeBackAfterTimeIsUp, german: EXPIRED_VIEW, english: [EN_TITLE, "Time’s up.", "Try again"] },
   { name: "Nummer gesehen", handyFenster: callerSeen(CALLER), german: SEEN_VIEW, english: [EN_TITLE, "Is this your number?", CALLER, "Yes, that’s me", "No, try again"] },
   { name: "Verbunden", privateNumber: MASKED_BEFORE, german: connectedView(MASKED_BEFORE), english: [EN_TITLE, EN_CONNECTED, "Change", "Remove"] },
   { name: "Nicht geklappt", phone: () => ({ connect: storageDown }), pressed: CONNECT, german: [...NOT_CONNECTED_VIEW, DID_NOT_WORK], english: [...EN_NOT_CONNECTED, "That didn’t work. Please try again."] },
@@ -644,10 +833,12 @@ const VIEWS = [
 ];
 
 function viewTests() {
-  for (const { name, pressed, ready = CODE, german, english, ...options } of VIEWS) {
+  for (const { name, pressed, then = async () => {}, ready = CODE, german, english, ...options } of VIEWS) {
     test(`${name}: EN schaltet jeden Text um`, async () => {
-      await withCustomer({ size: PHONE, ...options }, async (tab) => {
+      await withCustomer({ size: PHONE, ...options }, async (tab, server) => {
+        await tab.until(`„${ready}“ steht da`, windowSays(ready));
         if (pressed) await press(tab, pressed);
+        await then(tab, server);
         await showsExactly(tab, german);
         const before = await lookWhen(tab, `„${ready}“ steht da`, windowSays(ready));
         assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
@@ -668,6 +859,8 @@ describe("Neuer Kundenbereich /app: eigenes Handy verbinden und Rufumleitung", {
   cardTests();
   connectingTests();
   changingTests();
+  timeIsUpTests();
+  sameNumberAgainTests();
   failureTests();
   newStateTests();
   keyboardTests();
