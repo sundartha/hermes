@@ -171,14 +171,38 @@ function framesLater(count) {
   });
 }
 
+function wingOffsetPx(card) {
+  const WING_CENTER_AT_LEFT_PX = 28;
+  const HALF_OF_WING = 0.5;
+  const row = card.querySelector(".verbindung");
+  const { left, width } = row.getBoundingClientRect();
+  const wing = (card.querySelector("canvas") ?? card.querySelector("[data-wing] img")).getBoundingClientRect();
+  return (wing.left + wing.width * HALF_OF_WING - left) / (width / row.clientWidth) - WING_CENTER_AT_LEFT_PX;
+}
+
+function wingPlace(card) {
+  const NEAR_PX = 10;
+  const BUST_BEFORE_END_OF_ROW_PX = 132;
+  const offset = wingOffsetPx(card);
+  if (Math.abs(offset) <= NEAR_PX) return "links";
+  const bust = card.querySelector(".verbindung").clientWidth - BUST_BEFORE_END_OF_ROW_PX;
+  return Math.abs(offset - bust) <= NEAR_PX ? "bei der Büste" : "unterwegs";
+}
+
+function cardOfStory() {
+  const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
+  return [...story.querySelectorAll("*")].map((element) => element.shadowRoot?.querySelector(".w")).find(Boolean);
+}
+
 function wingPicture() {
   const card = shownCard();
   const parts = [...card.querySelectorAll("[data-wing], [data-wing] *")].map((part) => getComputedStyle(part).transform);
-  return [card.querySelector("canvas")?.toDataURL(), ...parts].join();
+  const canvas = card.querySelector("canvas");
+  return [canvas?.toDataURL(), canvas && getComputedStyle(canvas).transform, wingOffsetPx(card), ...parts].join();
 }
 
 function lightsPicture() {
-  return [...shownCard().querySelectorAll(".glow, .runner")].map((light) => {
+  return [...shownCard().querySelectorAll(".glow")].map((light) => {
     const { transform, left } = getComputedStyle(light);
     return `${transform} ${left}`;
   }).join();
@@ -205,9 +229,15 @@ function resultIsOpaque() {
   return getComputedStyle(shownCard().querySelector('[data-row="summary"]')).opacity === "1";
 }
 
-const MOTION = [keepScrolling, framesLater, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
 export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
 export const untilCardMoves = (tab, situation) =>
   untilCard(tab, `${situation} bewegen sich Flügel und Lichter der Karte`, `differentPictures(10).then((seen) => seen["Flügel"] > 1 && seen["Lichter"] > 1)`);
+
+export async function assertWingRests(tab, place, situation) {
+  const call = "wingPlace(cardOfStory())";
+  await untilCard(tab, `${situation}: Der Flügel ist ${place}`, `${call} === ${JSON.stringify(place)}`).catch(() => null);
+  assert.equal(await askMotion(tab, call), place, `${situation}: Ort des Flügels`);
+}

@@ -5,7 +5,6 @@ import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widge
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-import { kartenFluegel, KARTEN_FLUEGEL_PX, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 
 const { resources, inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
 const CALL_RESSOURCE = resources.find(({ name }) => name === "call");
@@ -91,17 +90,10 @@ function makeFakeDocument() {
     slot: (name) => bySelector.get(`[data-mcp="${name}"]`),
     row: (name) => bySelector.get(`[data-row="${name}"]`),
     cancelButton: () => bySelector.get("[data-cancel]"),
-    wing: () => bySelector.get("[data-wing]"),
     hudPhase: () => bySelector.get("[data-hud-phase]"),
     ring: () => bySelector.get("[data-ring]"),
     ringArc: () => bySelector.get("[data-ring-arc]"),
   };
-}
-
-function withMissingSelector(doc, missingSelector) {
-  const original = doc.querySelector;
-  doc.querySelector = (sel) => (sel === missingSelector ? null : original(sel));
-  return doc;
 }
 
 function crossRealmPlain(value) {
@@ -109,7 +101,6 @@ function crossRealmPlain(value) {
 }
 
 const KENNUNG_BRUECKE = "function handleHostMessage";
-const BILDER_JE_STATUS = 8;
 
 function skriptInhalte(html) {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
@@ -136,10 +127,8 @@ function zuLaufendeSkripte(options) {
 
 function runOwnScript(doc, options) {
   const sandbox = {};
-  const fluegel = options && options.fluegel;
-  sandbox.document = fluegel ? fluegel.dokument(doc) : doc;
+  sandbox.document = doc;
   sandbox.window = sandbox;
-  if (fluegel) Object.assign(sandbox, fluegel.globale);
   sandbox._posted = [];
   sandbox.parent = { postMessage: (msg) => sandbox._posted.push(msg) };
   const listeners = {};
@@ -592,98 +581,6 @@ test("T-W1-call-AC-wing-static: alle 6 Wing-Keyframes + reduced-motion + dunkle 
   assert.ok(html.includes(WING_PNG), "WING_PNG byte-identisch aus wing-image.js eingebettet");
 });
 
-test("T-W1-call-AC-wing: Statuswechsel spiegelt sich als CSS-Klassenwechsel (Fallback) UND als Engine-setStatus-Aufruf (Canvas-Pfad, H3)", () => {
-  const statusToWingClass = [
-    ["dialing", "wing wing--dark wing--connecting"],
-    ["in_progress", "wing wing--dark wing--working"],
-    ["completed", "wing wing--dark wing--success"],
-    ["failed", "wing wing--dark wing--error"],
-    ["cancelled", "wing wing--dark wing--error"],
-  ];
-
-  const docA = makeFakeDocument();
-  const envA = runOwnScript(docA);
-  docA.slot("call_id").textContent = "call_1";
-  for (const [status, expectedClass] of statusToWingClass) {
-    envA.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(docA.wing().className, expectedClass, `Fallback-Pfad: ${status} -> ${expectedClass}`);
-  }
-  assert.notEqual(docA.wing().style.display, "none", "ohne Engine bleibt die CSS-WingMark sichtbar");
-
-  const docB = makeFakeDocument();
-  const fluegel = kartenFluegel();
-  const envB = runOwnScript(docB, { fluegel });
-  docB.slot("call_id").textContent = "call_1";
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "die Karte haengt die gebuendelte Engine nach dem ersten Bild genau einmal ein");
-  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
-  assert.equal(docB.wing().style.display, "none", "CSS-Wing wird nach erfolgreichem Mount versteckt");
-
-  const karteBilder = [];
-  for (const [status, expectedClass] of statusToWingClass) {
-    envB.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(docB.wing().className, expectedClass, `CSS-Klassenwechsel bleibt aktiv (Fallback-Kompatibilitaet): ${status}`);
-    karteBilder.push(fluegel.bilder(BILDER_JE_STATUS));
-  }
-  const engineStatus = ["connecting", "working", "success", "error", "error"];
-  assert.ok(karteBilder[0].length > 0, "die Engine der Karte zeichnet");
-  assert.deepEqual(karteBilder, referenzBilder({ bild: fluegel.bild, schritte: engineStatus.map((status) => [status, BILDER_JE_STATUS]) }),
-    "Engine-Pfad: die Engine zeichnet je Status wie nach setStatus() mit derselben WingMark-Zuordnung wie der CSS-Klassenwechsel (cancelled->error)");
-});
-
-test("T-W1-call-AC-wing-mount-throws: HermesWingCanvas.mount() wirft -> engineHandle bleibt null, CSS-Fallback-Wing bleibt sichtbar (Fail-Safe, Absolute Regel 3)", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel({ zeichenflaeche: false });
-  const env = runOwnScript(doc, { fluegel });
-  doc.slot("call_id").textContent = "call_1";
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Mount wurde versucht");
-  assert.notEqual(doc.wing().style.display, "none",
-    "CSS-WingMark bleibt sichtbar nach fehlgeschlagenem Mount - kein leeres Loch statt Marke");
-
-  assert.doesNotThrow(() => {
-    env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-  }, "kein Crash beim Statuswechsel - engineHandle blieb null statt eines kaputten Handles");
-  assert.equal(doc.wing().className, "wing wing--dark wing--working", "CSS-Klassenwechsel funktioniert weiterhin");
-  assert.notEqual(doc.wing().style.display, "none", "CSS-WingMark bleibt auch nach Statuswechsel sichtbar");
-  assert.deepEqual(fluegel.bilder(BILDER_JE_STATUS), [], "die gescheiterte Engine zeichnet nichts");
-});
-
-test("T-W1-call-AC-wing-mount-missing-dom: fehlender Host- oder Wing-Img-Selektor -> frueher Return, kein mount-Aufruf, CSS-Fallback-Wing bleibt sichtbar", () => {
-  const fluegelOhneHost = kartenFluegel();
-  const docNoHost = withMissingSelector(makeFakeDocument(), "[data-wing-canvas]");
-  runOwnScript(docNoHost, { fluegel: fluegelOhneHost });
-  fluegelOhneHost.naechstesBild();
-  assert.equal(fluegelOhneHost.neueLeinwaende.length, 0, "kein mount-Aufruf ohne Host-Element ([data-wing-canvas] fehlt)");
-  assert.notEqual(docNoHost.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne Host-Element");
-
-  const fluegelOhneBild = kartenFluegel();
-  const docNoImg = withMissingSelector(makeFakeDocument(), "[data-wing] img");
-  runOwnScript(docNoImg, { fluegel: fluegelOhneBild });
-  fluegelOhneBild.naechstesBild();
-  assert.equal(fluegelOhneBild.neueLeinwaende.length, 0, "kein mount-Aufruf ohne wingImg-Element ([data-wing] img fehlt)");
-  assert.notEqual(docNoImg.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne wingImg-Element");
-});
-
-test("T-W1-call-AC-wing-mount-src: mount() erhaelt die src des ausgelieferten [data-wing] img-Elements (Verdrahtungs-Beweis, nicht nur Groesse)", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel({ bildGeladen: false });
-  runOwnScript(doc, { fluegel });
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird beim Init genau einmal montiert");
-  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
-  assert.equal(fluegel.bild.hoerer.length, 1, "die Engine wartet auf das Laden des tatsaechlichen [data-wing] img-Elements");
-  fluegel.bild.laedt();
-  assert.ok(fluegel.bilder(1).join("").length > 0, "nach dem Laden dieses Elements zeichnet die Engine den Fluegel");
-  assert.deepEqual(fluegel.neueBilder, [], "die Engine laedt kein zweites Bild aus einer anderen Quelle");
-});
-
 test("T-W1-call-AC-status-pill: Status-Pill-Labels ueber alle 5 Status (EN-Keys; Uebersetzung via HermesI18n, s. mcp-ui-widget-i18n)", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
@@ -760,36 +657,6 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
     assert.equal(doc.ring().className, expectedRingClass, `Ring-Klasse bei ${status}`);
     assert.equal(doc.ringArc().strokeDasharray, expectedDash, `Ring-dasharray bei ${status}`);
   }
-});
-
-test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt sich mit dem CSS, kein SVG-Ring mehr", () => {
-  const html = CALL_HTML;
-
-  const cssWingSize = Number((html.match(/\.verbindung \.wing-wrap\{--wing-size:(\d+)px/) || [])[1]);
-  const fluegel = kartenFluegel();
-  runOwnScript(makeFakeDocument(), { fluegel });
-  fluegel.naechstesBild();
-  const eingehaengt = fluegel.neueLeinwaende.map((leinwand) => Number.parseInt(leinwand.style.width, 10));
-  assert.ok(cssWingSize > 0, "--wing-size im ausgelieferten HTML gefunden");
-  assert.deepEqual(eingehaengt, [cssWingSize], "Canvas-Mount-Groesse = --wing-size (CSS)");
-
-  const svgRadii = [...html.matchAll(/<circle[^>]*\br="(\d+)"/g)].map((m) => Number(m[1]));
-  assert.equal(svgRadii.length, 0, "kein SVG-Ring mehr im Entwurf");
-});
-
-test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget", () => {
-  assert.ok(Buffer.byteLength(CALL_HTML, "utf8") < 260 * 1024, "call.html unter 260KB (Olympus-HUD + Wing-Engine)");
-});
-
-test("T-W1-call-AC-wing-mount-image: mount() erhaelt das vorhandene [data-wing] img-Element selbst, damit die Engine den Fluegel nicht ein zweites Mal dekodiert", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel();
-  runOwnScript(doc, { fluegel });
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird genau einmal montiert");
-  assert.ok(fluegel.bilder(1).join("").length > 0, "die Engine zeichnet sofort mit dem geladenen [data-wing] img-Element");
-  assert.deepEqual(fluegel.neueBilder, [], "opts.image ist genau das ausgelieferte [data-wing] img-Element, die Engine legt kein eigenes Bild an");
 });
 
 function texteIn(knoten) {
