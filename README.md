@@ -86,7 +86,7 @@ Angezeigte URL als `PUBLIC_URL` in `.env` eintragen, Server neu starten. (Free-U
 npm run check
 ```
 
-Prüft automatisch: Anthropic-Key gültig + Modell verfügbar, aktive Owner-Nummer im Store, `PUBLIC_URL` gesetzt, Land-Gate/Stundenlimit plausibel, MCP-Auth-Modus, ngrok-Tunnel zeigt auf dieses Gateway, MCP-OAuth (bei `MCP_AUTH=oauth`). Erst demoen, wenn alles grün ist.
+Prüft automatisch: Konfiguration und eingestellter KI-Anbieter (eine kleine, kostenpflichtige Probeanfrage je Modell), aktive Owner-Nummer im Store, `PUBLIC_URL` gesetzt, Land-Gate/Stundenlimit plausibel, MCP-Auth-Modus, ngrok-Tunnel zeigt auf dieses Gateway, MCP-OAuth (bei `MCP_AUTH=oauth`). Erst demoen, wenn alles grün ist.
 
 ### 3c. Tests
 

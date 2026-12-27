@@ -20,7 +20,7 @@ cd hermes
 npm install
 cp .env.example .env   # Werte bekommst du PRIVAT von Jonas (Signal/persönlich - NIE per Git/Issue/Chat-Tool)
 npm start              # http://localhost:3000
-npm run check          # prüft Keys, Owner-Nummer, Tunnel
+npm run check          # prüft KI-Anbieter, Owner-Nummer, Tunnel
 ```
 
 Für lokale Telefonie-Tests brauchst du einen eigenen Tunnel (ngrok) ODER du testest gegen die Render-Instanz. `node scripts/set-public-url.js <url>` setzt nur `PUBLIC_URL` in der `.env`; die **TeXML-Voice-URL** biegst du im Telnyx-Portal von Hand auf deine Tunnel-URL um. Achtung: es gibt nur EINE TeXML-Application – wer sie umbiegt, klaut die Produktion. Danach zurückstellen auf `https://vodafone-agent.onrender.com/voice/incoming`.
