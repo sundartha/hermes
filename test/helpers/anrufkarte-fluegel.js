@@ -92,13 +92,13 @@ export function kartenFluegel({ zeichenflaeche = true, bildGeladen = true } = {}
   };
 }
 
-export function referenzBilder({ bild, schritte, preset }) {
+export function referenzBilder({ bild, schritte }) {
   const browser = fluegelBrowser();
   browser.fenster.requestAnimationFrame(() => {});
   browser.naechstesBild();
   const zuruecksetzen = alsGlobal(browser.fenster);
   try {
-    const griff = mount(browser.host, { size: KARTEN_FLUEGEL_PX, src: bild.src, image: bild, status: STATUS_BEIM_EINHAENGEN, fpsCap: KARTEN_FPS, ...(preset ? { preset } : {}) });
+    const griff = mount(browser.host, { size: KARTEN_FLUEGEL_PX, src: bild.src, image: bild, status: STATUS_BEIM_EINHAENGEN, fpsCap: KARTEN_FPS });
     return schritte.map(([status, anzahl]) => {
       griff.setStatus(status);
       return browser.bilder(anzahl);
@@ -111,6 +111,7 @@ export function referenzBilder({ bild, schritte, preset }) {
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
 
 function kartenKnoten() {
+  const hoerer = [];
   const knoten = {
     className: "",
     style: {},
@@ -132,7 +133,10 @@ function kartenKnoten() {
     removeChild: (kind) => kind,
     setAttribute() {},
     removeAttribute() {},
-    addEventListener() {},
+    addEventListener: (art, rueckruf) => hoerer.push({ art, rueckruf }),
+    loeseAus: (art) => {
+      for (const eintrag of hoerer) if (eintrag.art === art) eintrag.rueckruf();
+    },
   };
   return knoten;
 }
