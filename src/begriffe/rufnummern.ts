@@ -1,8 +1,15 @@
+import { isDenied } from "./number-denylist.ts";
+
 export function normNum(rawNumber: unknown): string {
   return typeof rawNumber === "string" ? rawNumber.replace(/[\s\-()]/g, "") : "";
 }
 
 export const E164 = /^\+[1-9]\d{6,14}$/;
+
+export function gemerkterAnrufer(from: unknown): string {
+  const nummer = normNum(from);
+  return E164.test(nummer) && !isDenied(nummer) ? nummer : "";
+}
 
 const NANP_ISO_COUNTRIES = Object.freeze([
   "US",

@@ -18,7 +18,7 @@ const WOERTER = new Map([
   ["offenlegung-lesen", /^disclosure$/],
   ["anrufsprache", /^localeFor$/],
   ...ANRUFENDE_WOERTER,
-  ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
+  ["telnyx-belegabruf", /(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],
   ["anthropic-vokabular", /^(input_schema|cache_control|max_tokens|tool_choice)$/],

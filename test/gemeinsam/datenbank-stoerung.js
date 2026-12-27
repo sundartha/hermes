@@ -17,6 +17,23 @@ function inSequenzZaehlenUndWerfen(name, { abMal, hoechstens, ...bestellung }) {
     END IF;`;
 }
 
+function einmalSchreiben(name, { schreibt, ...bestellung }) {
+  const ohneZeile = `Testaufbau: Das Schreiben der anderen Instanz trifft keine Zeile: ${schreibt}, ${beschreibung(bestellung)}`;
+  return `zugriff := nextval('${name}_zaehler');
+    IF zugriff = 1 THEN
+      BEGIN
+        EXECUTE ${alsText(schreibt)};
+        GET DIAGNOSTICS geschrieben = ROW_COUNT;
+        IF geschrieben = 0 THEN RAISE EXCEPTION USING MESSAGE = ${alsText(ohneZeile)}; END IF;
+      EXCEPTION WHEN OTHERS THEN
+        PERFORM setval('${name}_zaehler', 1, false);
+        RAISE;
+      END;
+    END IF;`;
+}
+
+export const haeltZeilenGesperrt = (tabelle) => `EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'relation' AND relation = '${tabelle}'::regclass AND mode = 'RowShareLock' AND granted)`;
+
 const zeilenregelnEin = (tabelle) => `DO $stoerung$ BEGIN
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = '${tabelle}'::regclass) THEN
     CREATE POLICY ${SONST_ALLES_ERLAUBT} ON ${tabelle} USING (true);
@@ -40,12 +57,12 @@ const SCHON_BEIM_PLANEN = "IMMUTABLE";
 
 function lesestoerung(name, bestellung) {
   const { tabelle, wenn } = bestellung;
-  const werfen = inSequenzZaehlenUndWerfen(name, bestellung);
+  const eingriff = bestellung.schreibt ? einmalSchreiben(name, bestellung) : inSequenzZaehlenUndWerfen(name, bestellung);
   return {
     einrichten: [
       `CREATE FUNCTION ${name}(${wenn ? `gelesen ${tabelle}` : ""}) RETURNS boolean LANGUAGE plpgsql
-        ${wenn ? JE_ZEILE : SCHON_BEIM_PLANEN} SECURITY DEFINER AS $stoerung$ DECLARE zugriff bigint; BEGIN
-        ${wenn ? `IF (${wenn}) THEN ${werfen} END IF;` : werfen}
+        ${wenn ? JE_ZEILE : SCHON_BEIM_PLANEN} SECURITY DEFINER AS $stoerung$ DECLARE zugriff bigint; geschrieben bigint; BEGIN
+        ${wenn ? `IF (${wenn}) THEN ${eingriff} END IF;` : eingriff}
         RETURN true; END $stoerung$`,
       zeilenregelnEin(tabelle),
       `CREATE POLICY ${name} ON ${tabelle} AS RESTRICTIVE FOR SELECT USING (${name}(${wenn ? tabelle : ""}))`,
@@ -70,18 +87,18 @@ function schreibstoerung(name, bestellung) {
 function nieGegriffen(bestellung) {
   const ab = bestellung.abMal > 1 ? `, ab dem ${bestellung.abMal}. Mal` : "";
   const hinweis = bestellung.bei === LESEN ? ". Für Superuser gilt keine Lesestörung" : "";
-  return new Error(`Die bestellte Störung griff nie: ${beschreibung(bestellung)}${ab}${hinweis}`);
+  const was = bestellung.schreibt ? "Die andere Instanz hat nie geschrieben" : "Die bestellte Störung griff nie";
+  return new Error(`${was}: ${beschreibung(bestellung)}${ab}${hinweis}`);
 }
 
 function bestellungPruefen({ bei, wenn, abMal }) {
   if (!Object.hasOwn(ART, bei)) throw new Error(`stoereDatenbank: bei ist ${Object.keys(ART).join(", ")}, nicht ${bei}`);
   if (bei === LESEN && !wenn && abMal > 1)
-    throw new Error("stoereDatenbank: Beim Lesen der ganzen Tabelle hängt die Zahl der Zugriffe an der Form der Abfrage. abMal braucht dort eine Zeilenbedingung (wenn).");
+    throw new Error("stoereDatenbank: Beim Lesen der ganzen Tabelle hängt die Zahl der Zugriffe an der Form der Abfrage. abMal braucht dort eine Zeilenbedingung (wenn), die genau eine Zeile trifft.");
 }
 
-export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, hoechstens }) {
-  const bestellung = { tabelle, bei, wenn, abMal, hoechstens };
-  bestellungPruefen(bestellung);
+async function bestellen(t, sql, bestellung) {
+  const { bei, abMal, hoechstens } = bestellung;
   const name = `${bei === LESEN ? LESEREGEL : "stoerung_schreiben_"}${randomUUID().replaceAll("-", "")}`;
   const { einrichten, entfernen } = bei === LESEN ? lesestoerung(name, bestellung) : schreibstoerung(name, bestellung);
   let behoben = false;
@@ -115,4 +132,15 @@ export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, h
     await beheben();
   });
   return { treffer, beheben };
+}
+
+export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, hoechstens }) {
+  const bestellung = { tabelle, bei, wenn, abMal, hoechstens };
+  bestellungPruefen(bestellung);
+  return bestellen(t, sql, bestellung);
+}
+
+export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, wenn, schreibt }) {
+  if (!wenn || !schreibt) throw new Error("andereInstanzSchreibtZuerst braucht die gelesene Zeile (wenn) und das SQL der anderen Instanz (schreibt)");
+  return bestellen(t, sql, { tabelle, bei: LESEN, wenn, schreibt, abMal: 1, hoechstens: 1 });
 }

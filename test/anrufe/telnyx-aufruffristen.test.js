@@ -16,16 +16,10 @@ const CALL_CONTROL_ID = "v3:call-control-1";
 const ABSENDER = "+15005550006";
 const EMPFAENGER = "+4915112345678";
 const ANRUF_STEUERN_FRIST_MS = 8_000;
-const KOSTENABRUF_FRIST_MS = 15_000;
 const SMS_SENDEN_FRIST_MS = 10_000;
 
 function ohneAntwort(run) {
   return mitKurzerFrist(() => withFetch(antwortetNie, run));
-}
-
-function unterdrueckeLog(t) {
-  t.mock.method(console, "warn", () => {});
-  t.mock.method(console, "log", () => {});
 }
 
 test("Telnyx-Fristen: antwortet Telnyx auf das Auflegen per TeXML nicht, bricht endCall nach 8 Sekunden ab", async () => {
@@ -69,27 +63,6 @@ test("Telnyx-Fristen: antwortet Telnyx auf das Waehlen nicht, bricht dialCallCon
     }),
   );
   assert.deepEqual(fristen, [ANRUF_STEUERN_FRIST_MS]);
-});
-
-test("Telnyx-Fristen: antwortet Telnyx auf die Kostenabfrage nicht, meldet fetchCostRecordPool nach 15 Sekunden je Seite einen Anbieterfehler", async (t) => {
-  unterdrueckeLog(t);
-  let ergebnis;
-  const fristen = await ohneAntwort(async () => {
-    ergebnis = await voiceControl("telnyx").fetchCostRecordPool({});
-  });
-  assert.equal(ergebnis.ok, false);
-  assert.ok(fristen.length > 0);
-  assert.deepEqual([...new Set(fristen)], [KOSTENABRUF_FRIST_MS]);
-});
-
-test("Telnyx-Fristen: antwortet Telnyx auf die Rechnungsabfrage nicht, meldet fetchMonthlyInvoiceTotal nach 15 Sekunden einen Anbieterfehler", async (t) => {
-  unterdrueckeLog(t);
-  let ergebnis;
-  const fristen = await ohneAntwort(async () => {
-    ergebnis = await voiceControl("telnyx").fetchMonthlyInvoiceTotal({ month: "2026-10" });
-  });
-  assert.deepEqual(ergebnis, { ok: false, reason: "provider_error" });
-  assert.deepEqual(fristen, [KOSTENABRUF_FRIST_MS]);
 });
 
 test("Telnyx-Fristen: antwortet Telnyx auf eine SMS nicht, bricht sendSms nach 10 Sekunden ab", async () => {

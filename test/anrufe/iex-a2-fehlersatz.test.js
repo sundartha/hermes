@@ -202,6 +202,7 @@ function baueRouteStore(state, spione = neueSpione()) {
     kunde: async (id) => kundeAusZustand(state, id),
     kundeOderRueckfall: async (id) => kundeAusZustand(state, id),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
+    handyAnruferMerken: async () => false,
   };
 }
 

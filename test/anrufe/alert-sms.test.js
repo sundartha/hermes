@@ -1,24 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import {
-  platformAlertSender,
   resolveBootstrapAlertSender,
   sendBootstrapAlertSms,
   sendeVorfall,
-  sendFailSoftAlertSms,
 } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { mock } from "node:test";
-import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const SENDER = { provider: "telnyx", e164: "+49111" };
 const TO = "+49999";
-const BODY = "[hermes] Test";
 
 function makeMessagingStub(sendSms = async () => {}) {
   const calls = [];
@@ -28,120 +22,6 @@ function makeMessagingStub(sendSms = async () => {}) {
   };
   return { messaging, calls };
 }
-
-test("alert-sms: versendet ueber den Provider des aufgeloesten Absenders", () => {
-  const { messaging, calls } = makeMessagingStub();
-  const errors = [];
-  sendFailSoftAlertSms({
-    messaging,
-    to: TO,
-    body: BODY,
-    resolveSender: () => SENDER,
-    onError: (e) => errors.push(e),
-  });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].provider, SENDER.provider);
-  assert.deepEqual(calls[0].args, { from: SENDER.e164, to: TO, body: BODY });
-  assert.deepEqual(errors, []);
-});
-
-test("alert-sms: ohne Empfaenger KEIN Versand", () => {
-  const { messaging, calls } = makeMessagingStub();
-  for (const to of ["", null, undefined]) {
-    sendFailSoftAlertSms({ messaging, to, body: BODY, resolveSender: () => SENDER, onError: () => {} });
-  }
-  assert.equal(calls.length, 0);
-});
-
-test("alert-sms: ohne Empfaenger wird resolveSender NICHT aufgerufen", () => {
-  const { messaging } = makeMessagingStub();
-  let resolved = 0;
-  sendFailSoftAlertSms({
-    messaging,
-    to: "",
-    body: BODY,
-    resolveSender: () => { resolved++; return SENDER; },
-    onError: () => {},
-  });
-  assert.equal(resolved, 0);
-});
-
-test("alert-sms: ohne Absender KEIN Versand", () => {
-  const { messaging, calls } = makeMessagingStub();
-  sendFailSoftAlertSms({
-    messaging,
-    to: TO,
-    body: BODY,
-    resolveSender: () => null,
-    onError: () => {},
-  });
-  assert.equal(calls.length, 0);
-});
-
-test("alert-sms: synchroner Wurf von messaging() wirft NICHT hoch", () => {
-  const errors = [];
-  const messaging = () => { throw new Error("unbekannter Provider"); };
-  assert.doesNotThrow(() =>
-    sendFailSoftAlertSms({
-      messaging,
-      to: TO,
-      body: BODY,
-      resolveSender: () => SENDER,
-      onError: (e) => errors.push(e.message),
-    }),
-  );
-  assert.deepEqual(errors, ["unbekannter Provider"]);
-});
-
-test("alert-sms: Wurf aus resolveSender wirft NICHT hoch", () => {
-  const { messaging, calls } = makeMessagingStub();
-  const errors = [];
-  assert.doesNotThrow(() =>
-    sendFailSoftAlertSms({
-      messaging,
-      to: TO,
-      body: BODY,
-      resolveSender: () => { throw new Error("store kaputt"); },
-      onError: (e) => errors.push(e.message),
-    }),
-  );
-  assert.equal(calls.length, 0);
-  assert.deepEqual(errors, ["store kaputt"]);
-});
-
-test("alert-sms: abgelehntes sendSms landet bei onError, kein unhandled rejection", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const errors = [];
-  const ereignisse = new EventEmitter();
-  const { messaging } = makeMessagingStub(async () => { throw new Error("versand kaputt"); });
-  sendFailSoftAlertSms({
-    messaging,
-    to: TO,
-    body: BODY,
-    resolveSender: () => SENDER,
-    onError: (e) => {
-      errors.push(e.message);
-      ereignisse.emit("aenderung");
-    },
-  });
-  await warteBis(t, { quellen: [ereignisse] }, () => errors.length > 0);
-  assert.deepEqual(errors, ["versand kaputt"]);
-});
-
-test("alert-sms: kehrt vor Aufloesung des sendSms-Promise zurueck", async () => {
-  let settled = false;
-  const { messaging } = makeMessagingStub(
-    () => new Promise((resolve) => setImmediate(() => { settled = true; resolve(); })),
-  );
-  sendFailSoftAlertSms({
-    messaging,
-    to: TO,
-    body: BODY,
-    resolveSender: () => SENDER,
-    onError: () => {},
-  });
-  assert.equal(settled, false);
-  await new Promise((r) => setImmediate(r));
-});
 
 const aktiveVon = (numbers, tenantId) =>
   numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status === NUMBER_STATUS.ACTIVE) ?? null;
@@ -249,8 +129,6 @@ test("sendBootstrapAlertSms: ohne aktive Bootstrap-Nummer KEIN Versand", { timeo
   assert.equal(smsCalls.length, 0);
 });
 
-const E164_BEISPIEL = "+49111";
-
 function melde(ereignis, aufruf) {
   const zeilen = [];
   const stumm = mock.method(console, ereignis, (...teile) => zeilen.push(teile.join(" ")));
@@ -279,21 +157,6 @@ test("alert-sms: Bootstrap-Absender ist die Nummer selbst, ohne Treffer null mit
   assert.equal(wert[1], null);
   assert.deepEqual(zeilen, ["[alert-sms] Plattform-Alarm: keine aktive Bootstrap-Nummer, KEINE SMS"]);
 });
-
-const BINDUNGS_TABELLE = [
-  [[], null],
-  [[{ purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, releasedAt: "2026-01-01", e164: E164_BEISPIEL, provider: "telnyx" }], null],
-  [[{ purpose: "outbound_ani", releasedAt: null, e164: E164_BEISPIEL, provider: "telnyx" }], null],
-  [[{ purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, releasedAt: null, e164: "", provider: "telnyx" }], null],
-  [[{ purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, releasedAt: null, e164: E164_BEISPIEL, provider: "telnyx", extra: 1 }], { provider: "telnyx", e164: E164_BEISPIEL }],
-];
-
-for (const [nutzung, erwartet] of BINDUNGS_TABELLE) {
-  test(`alert-sms: platformAlertSender fuer ${nutzung.length} Bindung(en) ergibt ${JSON.stringify(erwartet)}`, async () => {
-    const { wert } = await melde("warn", () => platformAlertSender({ plattformBindungenLesen: async () => nutzung }));
-    assert.deepEqual(wert, erwartet);
-  });
-}
 
 const VORFALL_FEHLER_TABELLE = [
   [{ name: "TimeoutError" }, "TimeoutError"],

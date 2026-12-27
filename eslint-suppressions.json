@@ -255,20 +255,6 @@
       "count": 1
     }
   },
-  "src/telephony/adapters/telnyx/voice.js": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 2
-    },
-    "no-magic-numbers": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/utils/middleware.ts": {
     "id-length": {
       "count": 2
@@ -393,11 +379,6 @@
   },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/l0-metrics.test.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
