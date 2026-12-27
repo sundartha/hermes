@@ -53,6 +53,24 @@ test("Telnyx-Fristen: antwortet Telnyx auf das Auflegen per Call Control nicht, 
   assert.deepEqual(fristen, [ANRUF_STEUERN_FRIST_MS]);
 });
 
+test("Telnyx-Fristen: antwortet Telnyx auf das Abspielen nicht, bricht playbackStart nach 8 Sekunden ab, ohne zweiten Versuch", async () => {
+  const fristen = await ohneAntwort(() =>
+    assert.rejects(voiceControl("telnyx").playbackStart(CALL_CONTROL_ID, { audioUrl: "https://hermes.test/ansage.mp3" }), {
+      name: "TimeoutError",
+    }),
+  );
+  assert.deepEqual(fristen, [ANRUF_STEUERN_FRIST_MS]);
+});
+
+test("Telnyx-Fristen: antwortet Telnyx auf das Waehlen nicht, bricht dialCallControl nach 8 Sekunden ab und waehlt nicht noch einmal", async () => {
+  const fristen = await ohneAntwort(() =>
+    assert.rejects(voiceControl("telnyx").dialCallControl({ to: EMPFAENGER, from: ABSENDER }), {
+      name: "TimeoutError",
+    }),
+  );
+  assert.deepEqual(fristen, [ANRUF_STEUERN_FRIST_MS]);
+});
+
 test("Telnyx-Fristen: antwortet Telnyx auf die Kostenabfrage nicht, meldet fetchCostRecordPool nach 15 Sekunden je Seite einen Anbieterfehler", async (t) => {
   unterdrueckeLog(t);
   let ergebnis;
