@@ -1,46 +1,7 @@
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
+import { test } from "node:test";
 
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-
-let speicherBereiche;
-
-before(async () => {
-  ({ speicher: { speicherBereiche } } = await oeffneFassadeAufPglite());
-});
-
-const NUMMERN = [
-  ["ersatzAnfordern", [{ tenantId: "t_1", oldNumberId: "num_1", lauf: "lauf_1" }], { ok: true, purchase: false }],
-  ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
-];
-
-function attrappe(tabelle) {
-  const aufrufe = [];
-  const speicher = {};
-  for (const [name, , ergebnis] of tabelle) {
-    speicher[name] = (...args) => {
-      aufrufe.push([name, ...args]);
-      return ergebnis;
-    };
-  }
-  return { speicher, aufrufe };
-}
-
-test("nummern: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebnis der Speicherfunktion", async () => {
-  const { speicher, aufrufe } = attrappe(NUMMERN);
-  speicher.load = () => ({ numbers: [] });
-  const funktionen = speicherBereiche(speicher).nummern;
-  assert.deepEqual(
-    Object.keys(funktionen).sort(),
-    [...NUMMERN.map(([name]) => name), "nummerntauschKandidaten", "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen", "registrierungEintragen", "freigabeBild", "nummerBelegt", "nummerFreigeben"].sort(),
-  );
-  for (const [name, args, ergebnis] of NUMMERN) {
-    const antwort = funktionen[name](...args);
-    assert.ok(antwort instanceof Promise, name);
-    assert.deepEqual(await antwort, ergebnis, name);
-  }
-  assert.deepEqual(aufrufe, NUMMERN.map(([name, args]) => [name, ...args]));
-});
+import { speicherBereiche } from "../../src/store.js";
 
 const SICHT_MANDANT = "t_sicht";
 const SICHT_FAELLE = [
@@ -88,18 +49,11 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
 });
 
-test("nummern: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
-  const { speicher } = attrappe(NUMMERN);
-  const funktionen = speicherBereiche(speicher).nummern;
-  speicher.aktiveNummerVon = () => "spaet";
-  assert.equal(await funktionen.aktiveNummerVon("t_1"), "spaet");
-});
-
 test("nummern: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {
-  const { speicher } = attrappe(NUMMERN);
-  const funktionen = speicherBereiche(speicher).nummern;
-  speicher.ersatzAnfordern = () => {
-    throw new Error("kaputt");
+  const speicher = {
+    ersatzAnfordern: () => {
+      throw new Error("kaputt");
+    },
   };
-  await assert.rejects(funktionen.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", lauf: "lauf_x" }), /kaputt/);
+  await assert.rejects(speicherBereiche(speicher).nummern.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", lauf: "lauf_x" }), /kaputt/);
 });

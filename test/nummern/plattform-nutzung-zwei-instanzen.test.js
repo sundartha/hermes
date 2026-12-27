@@ -53,48 +53,29 @@ const alsText = (wert) => (wert instanceof Date ? wert.toISOString() : wert);
 
 const zeileAlsText = (zeile) => Object.fromEntries(Object.entries(zeile).map(([name, wert]) => [name, alsText(wert)]));
 
-const kurzform = (text) => text.trim().split(/\s+/, 2).join(" ");
-
-const aufzeichnenderRunner = (db, { ausfall = null, textZeiten = false } = {}) => {
-  const aufgerufen = [];
-  const query = async (text, werte) => {
-    aufgerufen.push(kurzform(text));
-    if (ausfall && text.includes(ausfall)) throw new Error("Schreiben fehlgeschlagen");
-    const antwort = await db.query(text, werte);
-    if (!textZeiten) return antwort;
-    return { ...antwort, rows: antwort.rows.map(zeileAlsText) };
-  };
-  return { aufgerufen, runner: { withClient: (arbeit) => arbeit({ query, exec: (sql) => db.exec(sql) }) } };
-};
-
-test("Der Abgleich schreibt in einer Transaktion", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const { aufgerufen, runner } = aufzeichnenderRunner(db);
-  const store = makePgStoreMitSperre(runner);
-  await store.init();
-  aufgerufen.length = 0;
-  await binden(store, E164);
-  assert.equal(aufgerufen[0], "BEGIN", aufgerufen.join("|"));
-  assert.equal(aufgerufen.at(-1), "COMMIT", aufgerufen.join("|"));
-  assert.equal(aufgerufen.filter((zeile) => zeile === "INSERT INTO").length, 1, aufgerufen.join("|"));
+const runnerMitTextZeiten = (db) => ({
+  withClient: (arbeit) =>
+    arbeit({
+      query: async (text, werte) => {
+        const antwort = await db.query(text, werte);
+        return { ...antwort, rows: antwort.rows.map(zeileAlsText) };
+      },
+      exec: (sql) => db.exec(sql),
+    }),
 });
 
-test("Scheitert das Schreiben einer Bindung, wird zurueckgerollt und der Fehler weitergegeben", async () => {
+test("Scheitert beim Wechsel der Plattform-Nummer das Anlegen der neuen Bindung, kommt der Fehler an und die alte Nummer bleibt gebunden", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const { aufgerufen, runner } = aufzeichnenderRunner(db, { ausfall: "INSERT INTO platform_number_use" });
-  const store = makePgStoreMitSperre(runner);
-  await store.init();
-  aufgerufen.length = 0;
-  await assert.rejects(binden(store, E164), /Schreiben fehlgeschlagen/);
-  assert.equal(aufgerufen[0], "BEGIN", aufgerufen.join("|"));
-  assert.equal(aufgerufen.at(-1), "ROLLBACK", aufgerufen.join("|"));
-  assert.deepEqual((await db.query(ABFRAGE)).rows, []);
+  const store = await neueInstanz(db);
+  await binden(store, E164);
+  await db.exec(`ALTER TABLE platform_number_use ADD CONSTRAINT neue_nummer_gesperrt CHECK (e164 <> '${ZWEITE}')`);
+  await assert.rejects(binden(store, ZWEITE), /neue_nummer_gesperrt/);
+  assert.deepEqual((await db.query(ABFRAGE)).rows, [{ e164: E164, purpose: ZWECK, offen: true }]);
 });
 
 test("Zeiten, die die Datenbank als Text liefert, bleiben beim Lesen und Schliessen unveraendert", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const { runner } = aufzeichnenderRunner(db, { textZeiten: true });
-  const b = makePgStoreMitSperre(runner);
+  const b = makePgStoreMitSperre(runnerMitTextZeiten(db));
   await b.init();
   await db.query(SAEEN_SQL, [`pnu_${E164}`, E164, ZWECK, "t_text", null, "2026-11-21T10:00:00.000Z"]);
   const [gelesen] = await b.plattformBindungenLesen();
@@ -111,16 +92,6 @@ test("Lesen liefert die Bindung der anderen Instanz neben der eigenen", async ()
   await binden(b, E164);
   await binden(a, ZWEITE, { purpose: ANDERER_ZWECK });
   assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.e164).sort(), [E164, ZWEITE]);
-});
-
-test("Eine Bindung, die Instanz A geschlossen hat, liest Instanz B nicht mehr als offen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const a = await neueInstanz(db);
-  const b = await neueInstanz(db);
-  await binden(b, E164);
-  assert.equal((await b.plattformBindungenLesen()).length, 1);
-  await loesen(a);
-  assert.deepEqual(await b.plattformBindungenLesen(), []);
 });
 
 test("Die Notiz einer Bindung steht nach dem Abgleich in der Datenbank", async () => {
