@@ -184,12 +184,6 @@
   color: var(--aubergine);
 }
 
-.kb-leer {
-  margin: 0;
-  font: 400 24px/1.25 var(--serif);
-  color: var(--text);
-}
-
 .kb-anrufe .kb-mehr {
   width: 100%;
   min-height: 56px;
