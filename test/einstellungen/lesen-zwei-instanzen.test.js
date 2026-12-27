@@ -234,8 +234,9 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true, allowCallMemory: true });
   const b = await instanz(runner);
+  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory, true, "Vorbedingung: B kennt das Anrufgedaechtnis als eingeschaltet");
   const log = fehlerSammeln();
   try {
     lesen.zustandLesen.haengt = true;
@@ -252,7 +253,9 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
     lesen.freigeben();
     log.wiederherstellen();
   }
-  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowBankData, true, "nach dem Haenger heilt der Stand");
+  const { settings } = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+  assert.equal(settings.allowBankData, true, "nach dem Haenger heilt der Stand");
+  assert.equal(settings.allowCallMemory, true, "nach dem Haenger gilt auch das Anrufgedaechtnis wieder");
 });
 
 test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Felder gegen den Stand der Datenbank", async () => {
