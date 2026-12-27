@@ -1,23 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { abdeckungImPlan, saubereUmgebung, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
+import { messen, mitProbe, mutationNachMessung, testsJeFehler, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
 const ABGESCHNITTEN = "test/abgeschnitten.test.js";
-const QUELLE = [
-  "const stryMutAct_9fa48 = () => false;",
-  "export function eins() {",
-  '  return stryMutAct_9fa48("1") ? 0 : 1;',
-  "}",
-  "export function zwei() {",
-  '  return stryMutAct_9fa48("2") ? 0 : 2;',
-  "}",
-  "",
-].join("\n");
+const MISST = "test/misst.test.js";
+const quelle = (eins, zwei) => ["export function eins(wert) {", `  return ${eins};`, "}", "export function zwei(wert) {", `  return ${zwei};`, "}", ""].join("\n");
+const [FEHLER_IN_EINS, FEHLER_IN_ZWEI] = ["return wert - 1;", "return wert * 2;"];
 const RUFT_EINS = ['import { test } from "node:test";', 'import { eins } from "../src/quelle.mjs";', 'test("ruft eins", () => {', "  eins();", "});", ""].join("\n");
 const LAEDT_NUR = ['import { test } from "node:test";', 'import "../src/quelle.mjs";', 'test("lädt nur", () => {});', ""].join("\n");
 const ABGESCHNITTEN_INHALT = [
@@ -34,82 +23,54 @@ const ABGESCHNITTEN_INHALT = [
   "});",
   "",
 ].join("\n");
-const TESTDATEIEN = { [ABGESCHNITTEN]: ABGESCHNITTEN_INHALT, "test/keins.test.js": LAEDT_NUR, "test/misst.test.js": RUFT_EINS };
+const TESTDATEIEN = { [ABGESCHNITTEN]: ABGESCHNITTEN_INHALT, "test/keins.test.js": LAEDT_NUR, [MISST]: RUFT_EINS };
 
-function imRepo(ordner, ...args) {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: ordner, env: saubereUmgebung(), encoding: "utf8" }).trim();
-}
-
-function legeAn(ordner, pfad, inhalt) {
-  mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
-  writeFileSync(join(ordner, pfad), inhalt);
-}
-
-function probeRepo(arbeit) {
-  const ordner = join(arbeit, "repo");
-  mkdirSync(ordner);
-  imRepo(ordner, "init", "-q");
-  legeAn(ordner, "package.json", JSON.stringify({ type: "module" }));
-  legeAn(ordner, "src/quelle.mjs", "export {};\n");
-  for (const [datei, inhalt] of Object.entries(TESTDATEIEN)) legeAn(ordner, datei, inhalt);
-  legeAn(ordner, "test/testbaenke-run.mjs", "");
-  imRepo(ordner, "add", "--", ".");
-  imRepo(ordner, "commit", "-q", "-m", "basis");
-  const basis = imRepo(ordner, "rev-parse", "HEAD");
-  legeAn(ordner, "src/quelle.mjs", QUELLE);
-  return { ordner, basis };
-}
-
-async function zaehlen(rest, pruefe) {
-  const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-unlesbar-")));
+async function gemessen(rest, pruefe) {
   const vorher = process.env.REST;
+  process.env.REST = rest;
   try {
-    const { ordner, basis } = probeRepo(arbeit);
-    const ablage = join(arbeit, "testlauf");
-    process.env.REST = rest;
-    const lauf = await testlaufMessen({ repo: ordner, basis, dateien: Object.keys(TESTDATEIEN), ablage });
-    const abdeckung = async () => (await abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: "src/quelle.mjs", kennung: "1" }, { datei: "src/quelle.mjs", kennung: "2" }] })).abdeckung;
-    await pruefe({ status: lauf.status, ausgabe: lauf.ausgabe, abdeckung });
+    await mitProbe({ vorher: { "src/quelle.mjs": quelle("wert", "wert"), ...TESTDATEIEN }, nachher: { "src/quelle.mjs": quelle("wert + 1", "wert / 2") } }, async (probe) => {
+      const { status, ausgabe } = await messen(probe, Object.keys(TESTDATEIEN));
+      assert.equal(status, 0, ausgabe);
+      await mutationNachMessung(probe);
+      pruefe({ ausgabe, tests: testsJeFehler(probe) });
+    });
   } finally {
     if (vorher === undefined) delete process.env.REST;
     else process.env.REST = vorher;
-    rmSync(arbeit, { recursive: true, force: true });
   }
 }
 
 const unlesbarZeilen = (ausgabe, datei) => ausgabe.split("\n").filter((zeile) => zeile.includes(datei) && zeile.includes("Abdeckung unlesbar"));
+const ABGESCHNITTENE_LAEUFT_IMMER = { [FEHLER_IN_EINS]: [ABGESCHNITTEN, MISST], [FEHLER_IN_ZWEI]: [ABGESCHNITTEN] };
 
-test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und wird genannt; die übrigen werden gemessen", async () => {
-  await zaehlen('{"result":[{"scriptId":"7"', async ({ status, ausgabe, abdeckung }) => {
-    assert.equal(status, 0, ausgabe);
-    assert.deepEqual(await abdeckung(), { [ABGESCHNITTEN]: null, "test/keins.test.js": [], "test/misst.test.js": ["1"] });
+test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und wird genannt; die übrigen werden gemessen", ZEITGRENZE, async () => {
+  await gemessen('{"result":[{"scriptId":"7"', ({ ausgabe, tests }) => {
+    assert.deepEqual(tests, ABGESCHNITTENE_LAEUFT_IMMER);
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
     assert.match(unlesbarZeilen(ausgabe, ABGESCHNITTEN)[0], new RegExp(`^${ABGESCHNITTEN}: Abdeckung unlesbar \\(.+\\), ungefiltert$`));
     assert.deepEqual(unlesbarZeilen(ausgabe, "test/keins.test.js"), []);
-    assert.deepEqual(unlesbarZeilen(ausgabe, "test/misst.test.js"), []);
+    assert.deepEqual(unlesbarZeilen(ausgabe, MISST), []);
   });
 });
 
-test("Eine leere Abdeckungsdatei zählt wie eine abgeschnittene", async () => {
-  await zaehlen("", async ({ status, ausgabe, abdeckung }) => {
-    assert.equal(status, 0, ausgabe);
-    assert.equal((await abdeckung())[ABGESCHNITTEN], null);
+test("Eine leere Abdeckungsdatei zählt wie eine abgeschnittene", ZEITGRENZE, async () => {
+  await gemessen("", ({ ausgabe, tests }) => {
+    assert.deepEqual(tests, ABGESCHNITTENE_LAEUFT_IMMER);
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
   });
 });
 
-test("Lesbare Abdeckungsdateien werden gemessen, ohne Meldung", async () => {
-  await zaehlen('{"result":[]}', async ({ status, ausgabe, abdeckung }) => {
-    assert.equal(status, 0, ausgabe);
-    assert.deepEqual(await abdeckung(), { [ABGESCHNITTEN]: ["1"], "test/keins.test.js": [], "test/misst.test.js": ["1"] });
+test("Lesbare Abdeckungsdateien werden gemessen, ohne Meldung", ZEITGRENZE, async () => {
+  await gemessen('{"result":[]}', ({ ausgabe, tests }) => {
+    assert.deepEqual(tests, { [FEHLER_IN_EINS]: [ABGESCHNITTEN, MISST] });
     assert.doesNotMatch(ausgabe, /Abdeckung unlesbar/);
   });
 });
 
-test("Ein anderer Lesefehler als abgeschnittenes JSON lässt die Testdatei ebenfalls ungefiltert und wird genannt", async () => {
-  await zaehlen("ordner", async ({ status, ausgabe, abdeckung }) => {
-    assert.equal(status, 0, ausgabe);
-    assert.equal((await abdeckung())[ABGESCHNITTEN], null);
+test("Ein anderer Lesefehler als abgeschnittenes JSON lässt die Testdatei ebenfalls ungefiltert und wird genannt", ZEITGRENZE, async () => {
+  await gemessen("ordner", ({ ausgabe, tests }) => {
+    assert.deepEqual(tests, ABGESCHNITTENE_LAEUFT_IMMER);
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
     assert.match(unlesbarZeilen(ausgabe, ABGESCHNITTEN)[0], /EISDIR/);
   });
