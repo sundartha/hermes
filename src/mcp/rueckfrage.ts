@@ -48,11 +48,13 @@ const KEIN_ENDE = Object.freeze({
   objective_achieved: null,
   result_state: null,
   result_reason: null,
+  reached: null,
+  counterparty_answer: null,
 });
 
 function endeFelder(done: Ende | null) {
-  const { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason } = done ?? KEIN_ENDE;
-  return { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason };
+  const { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason, reached, counterparty_answer } = done ?? KEIN_ENDE;
+  return { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason, reached, counterparty_answer };
 }
 
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {

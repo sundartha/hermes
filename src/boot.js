@@ -40,7 +40,6 @@ import {
   START_ROUTINE,
   CATALOG_SLUGS,
   turnBudgetOverrun,
-  evidenceRetentionEnabled,
 } from "./begriffe/eingang.ts";
 import {
   hasPrunedSomething,
@@ -344,23 +343,12 @@ function consultProbeLine(tenancy) {
   );
 }
 
-function evidenceProbeLine(privacy) {
-  const days = privacy.evidenceRetentionDays;
-  const collecting = evidenceRetentionEnabled(privacy);
-  return probeLine(
-    "Ergebnis-Zitate",
-    envState("EVIDENCE_RETENTION_DAYS", days, collecting),
-    collecting ? `Zitate werden erhoben und nach ${days} Tagen geloescht` : "0 = keine Zitate",
-  );
-}
-
-export function capabilityProbeLines({ tenancy, research, privacy }) {
+export function capabilityProbeLines({ tenancy, research }) {
   return [
     precallBriefingProbeLine(tenancy),
     researchProbeLine(research),
     lookupProbeLine(research),
     consultProbeLine(tenancy),
-    evidenceProbeLine(privacy),
   ];
 }
 

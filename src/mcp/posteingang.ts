@@ -5,9 +5,9 @@ import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { maskResultCardFields } from "./anruf-ergebnis.ts";
+import { maskResultCardFields, maskierteGegenseite } from "./anruf-ergebnis.ts";
 
-type Karte = Parameters<typeof maskResultCardFields>[0];
+type Karte = Parameters<typeof maskResultCardFields>[0] & Parameters<typeof maskierteGegenseite>[0];
 
 interface PosteingangEintrag extends Karte {
   call_id: string;
@@ -55,6 +55,7 @@ function inboxEntryForModel(entry: PosteingangEintrag, formatDate: Datumsformat)
   const { started_at: startedAt, ...rest } = entry;
   return {
     ...rest,
+    ...maskierteGegenseite(rest),
     ...maskResultCardFields(rest),
     at: startedAt ? formatDate(startedAt) : null,
     summary: maskRestrictedText(rest.summary),

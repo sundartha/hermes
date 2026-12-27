@@ -1,8 +1,8 @@
 import {
   nurTelefonmenue,
+  gespraechUnvollstaendig,
   type GegenseitenUrteil,
   type TerminBeleg,
-  AUSWERTUNG,
   CONTENT_GUARDRAIL,
   PROVIDER_ERROR,
   anbieterAbbruchAus,
@@ -35,7 +35,7 @@ interface AnrufSicht {
   failureReason?: string | null;
   menuOnly?: boolean | null;
   objectiveAchieved?: boolean | string | null;
-  result?: { counterparty?: GegenseitenUrteil } | null;
+  result?: Partial<GegenseitenUrteil> | null;
   transcript: readonly { role?: string; text?: string }[];
 }
 
@@ -43,12 +43,15 @@ function nichtErledigt(grund: string): ErgebnisZustand {
   return { result_state: RESULT_STATE.NOT_DONE, result_reason: grund };
 }
 
-const gespraechUnvollstaendig = ({ auswertung }: AnrufSicht): boolean => auswertung === AUSWERTUNG.OFFEN || auswertung === AUSWERTUNG.NICHT_MOEGLICH;
+function nurAnsage(call: AnrufSicht): boolean {
+  if (call.result?.reached === "nobody") return true;
+  return !gespraechUnvollstaendig(call) && (call.menuOnly === true || nurTelefonmenue(call.transcript));
+}
 
 function urteilZustand(call: AnrufSicht): ErgebnisZustand {
-  const gegenseite = call.result?.counterparty;
-  if (gegenseite?.declined) return nichtErledigt(RESULT_REASON.DECLINED);
-  if (gegenseite?.confirmed && call.objectiveAchieved === true) {
+  const antwort = call.result?.counterpartyAnswer?.kind;
+  if (antwort === "declined") return nichtErledigt(RESULT_REASON.DECLINED);
+  if (antwort === "agreed" && call.objectiveAchieved === true) {
     return { result_state: RESULT_STATE.DONE_CONFIRMED, result_reason: null };
   }
   return { result_state: RESULT_STATE.UNCONFIRMED, result_reason: null };
@@ -60,8 +63,8 @@ export function ergebnisZustand(call: AnrufSicht): ErgebnisZustand {
   if (failureReasonBase(call.failureReason) === RESULT_REASON.NO_ANSWER || call.answeredAt == null) {
     return nichtErledigt(RESULT_REASON.NO_ANSWER);
   }
-  if (call.result?.counterparty?.mailbox) return nichtErledigt(RESULT_REASON.MAILBOX);
-  if (!gespraechUnvollstaendig(call) && (call.menuOnly === true || nurTelefonmenue(call.transcript))) return nichtErledigt(RESULT_REASON.MENU_ONLY);
+  if (call.result?.reached === "mailbox") return nichtErledigt(RESULT_REASON.MAILBOX);
+  if (nurAnsage(call)) return nichtErledigt(RESULT_REASON.MENU_ONLY);
   return urteilZustand(call);
 }
 

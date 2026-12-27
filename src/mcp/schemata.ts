@@ -25,7 +25,11 @@ const NEXT_STEP_OUTPUT = z.object({
   until: z.string().nullable(),
 });
 
+const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
+
 const RESULT_CARD_OUTPUT = {
+  reached: z.string().nullable(),
+  counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
   outcome: z.string().nullable(),
   commitments: z.array(z.string()),
   counterparty_commitments: z.array(z.string()),
