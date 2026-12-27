@@ -155,7 +155,8 @@ const TEILE_HOECHSTENS = 20;
 const ZAEHLEN = "MUTANTEN_ZAEHLEN";
 const ABDECKUNG = "MUTATION_ABDECKUNG";
 const STELLEN = "MUTANTEN_STELLEN";
-const WERKZEUG_STEUERUNG = [MUTANT, MUTATION_PLAN, ZAEHLEN, ABDECKUNG, STELLEN, "TEIL", "TEILE"];
+const VORLAGEN_FRISCH = "TESTVORLAGEN_FRISCH";
+const WERKZEUG_STEUERUNG = [MUTANT, MUTATION_PLAN, ZAEHLEN, ABDECKUNG, STELLEN, VORLAGEN_FRISCH, "TEIL", "TEILE"];
 const SEKUNDE_MS = 1000;
 const MINUTE_MS = 60_000;
 const SPERRDATEI = "/tmp/hermes-pruefen.lock";
@@ -685,7 +686,7 @@ async function testdateiGruen(datei, { mitMutant, fristMs, mitAusgabe } = {}, la
   gestartet.push(datei);
   const eintrag = { datei, start: Date.now() };
   aktiv.add(eintrag);
-  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, NODE_OPTIONS: mitMutantVorladen(env.NODE_OPTIONS), [MUTANT]: mitMutant ? env[MUTANT] : undefined };
+  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, NODE_OPTIONS: mitMutantVorladen(env.NODE_OPTIONS), ...(mitMutant && { [MUTANT]: env[MUTANT], [VORLAGEN_FRISCH]: "1" }) };
   const ergebnis = await mitAusgabeDatei(mitAusgabe, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
   return { ...ergebnis, zeitueberschritten: !ergebnis.gruen && fristMs !== undefined && Date.now() - eintrag.start >= fristMs };
 }
