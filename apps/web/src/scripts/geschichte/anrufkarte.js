@@ -6,6 +6,7 @@ import { getLang, t } from "../../lib/i18n.js";
 import { KARTE_DEUTSCH } from "../../lib/texte/geschichte.js";
 
 const PX_JE_EINHEIT = 10;
+const RUHE_MS = 150;
 const NUMMER = "+390655501742";
 const DAUER_GESPRAECH_S = 6;
 const DAUER_ERGEBNIS_S = 38;
@@ -67,8 +68,14 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   const karte = new Karte(fenster);
   karte.init();
   let gezeigt = "";
+  let weiter = 0;
 
   return {
+    haltStillBisRuhe() {
+      clearTimeout(weiter);
+      karte.haltStill(true);
+      weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
+    },
     messe() {
       halter.style.setProperty("zoom", parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT);
     },

@@ -286,6 +286,7 @@ class Geschichte {
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
+    this.anrufkarte.haltStillBisRuhe();
     const gescrollt = -box.top - this.vorn.offsetTop;
     const anteil = gescrollt / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = gescrollt > -RUNDUNG_PX && anteil < 1;

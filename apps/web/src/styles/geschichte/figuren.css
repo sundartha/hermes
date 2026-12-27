@@ -524,7 +524,7 @@
 }
 
 /* Feste Einblendungen im Rahmen der Welt: Anrufkarte und Auftragszettel. Ihr Platz und ihre Einheit (1em) stehen
-   in desktop.css. --klein ist die kleinste Schrift: 12px, nur in sehr niedrigen Fenstern schrumpft sie mit. */
+   in desktop.css. --klein ist die kleinste Schrift des Zettels: 12px, nur in sehr niedrigen Fenstern schrumpft sie mit. */
 .f-fest {
   position: absolute;
   inset: 0;

@@ -48,5 +48,7 @@
   button.quiet:hover{filter:brightness(1.18)}
   .hud-cancel:focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
   .hud-cancel:disabled{opacity:.6;cursor:default}
+  .w[data-still] :is(.glow,.runner,.anstoss,.wing,.wing-inner){animation-play-state:paused}
+  .w[data-still] :is(.sheet,.lens){-webkit-backdrop-filter:none;backdrop-filter:none}
   .slot-hidden{display:none}
   @media (prefers-reduced-motion:reduce){.runner,.anstoss{animation:none !important}.pill,.pill>*,.pill::before,.track,.track::after{transition:none}}

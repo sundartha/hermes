@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
-import { askCard, assertCardShows, cardExpression, DESKTOP, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN } from "./anrufkarte-im-browser.js";
+import {
+  askCard, askMotion, assertCardShows, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
+  fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads,
+} from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, HALF } from "./startseite-im-browser.js";
@@ -19,6 +22,10 @@ const CARD_WIDTH_ON_DESKTOP_PX = 396;
 const SPEECH = `document.querySelector('[data-geschichte] [data-blase="c1"]')`;
 const NEXT_STOP = "In the Senate";
 const WALK_STEPS = 15;
+const FAST = Object.freeze({ stepPx: 4, everyFrames: 1 });
+const SLOW = Object.freeze({ stepPx: 1, everyFrames: 6 });
+const FRAMES_UNTIL_CARD_STOPS = 10;
+const OBSERVED_FRAMES = 60;
 
 const CARD = Object.freeze({
   en: {
@@ -39,6 +46,9 @@ const CARD = Object.freeze({
   },
 });
 
+const [HERMES_DIALS] = CARD.en.dialing.shows;
+const [HERMES_TALKS] = CARD.en.talking.shows;
+const [CALL_HAS_ENDED] = CARD.en.done.shows;
 const SENTENCES = Object.freeze(["first", "second", "third"]);
 const talkingWith = (card, spoken) => ({
   shows: [...card.talking.shows, ...spoken.map((name) => card[name])],
@@ -117,8 +127,8 @@ let site;
 let served;
 let browser;
 
-async function openTavern(context, { screen = DESKTOP, lang = "en", beforeScripts = [] } = {}) {
-  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [STORY_CLOCK, ...beforeScripts] });
+async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STORY_CLOCK, beforeScripts = [] } = {}) {
+  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [clock, ...beforeScripts] });
   context.after(() => tab.close());
   await tab.open("/");
   await goToScene(tab, TAVERN);
@@ -264,6 +274,73 @@ function ornament() {
   });
 }
 
+async function startScrolling(tab, pace) {
+  await askMotion(tab, `keepScrolling(${JSON.stringify(pace)})`);
+  await askMotion(tab, `framesLater(${FRAMES_UNTIL_CARD_STOPS})`);
+}
+
+const stopScrolling = (tab) => tab.evaluate("window.stillScrolling = false");
+
+async function assertCardStandsStill(tab, situation) {
+  const seen = await askMotion(tab, `differentPictures(${OBSERVED_FRAMES})`);
+  assert.deepEqual(seen, { "Flügel": 1, "Lichter": 1 }, `${situation}: verschiedene Ansichten in ${OBSERVED_FRAMES} Bildern, bei Stillstand je eine`);
+}
+
+function stillWhileScrolling() {
+  const openWithSteadyFrames = (context, screen, beforeScripts = []) => openTavern(context, { screen, clock: EVERY_FRAME_TAKES_16_MS, beforeScripts });
+
+  for (const [name, screen, pace] of [["am Handy zügig", PHONE, FAST], ["am Handy langsam, mit 96 ms zwischen zwei Schritten,", PHONE, SLOW], ["am Desktop zügig", DESKTOP, FAST]]) {
+    test(`Solange ein Besucher ${name} scrollt, stehen Flügel und Lichter der Karte still, danach bewegen sie sich weiter`, async (context) => {
+      const tab = await openWithSteadyFrames(context, screen);
+      await untilCardMoves(tab, "Vor dem Scrollen");
+      await startScrolling(tab, pace);
+      await assertCardStandsStill(tab, "Beim Scrollen");
+      await stopScrolling(tab);
+      await untilCardMoves(tab, "Nach dem Scrollen");
+    });
+  }
+
+  test("Scrollt niemand, bewegen sich Flügel und Lichter der Karte auch während des Gesprächs", async (context) => {
+    const tab = await openWithSteadyFrames(context, DESKTOP);
+    await fastForwardUntilCardReads(tab, "Der erste Satz des Gesprächs", CARD.en.first);
+    await untilCardMoves(tab, "Im Gespräch");
+  });
+
+  test("Wird der Flügel erst fertig, während der Besucher schon scrollt, ist er zu sehen und steht still, bis das Scrollen ruht", async (context) => {
+    const tab = await openWithSteadyFrames(context, PHONE, ["window.timersWait = true;"]);
+    await untilCardReads(tab, "Die Karte beim Wählen", HERMES_DIALS);
+    await startScrolling(tab, FAST);
+    assert.equal(await askCard(tab, `shownCard().querySelector("canvas")`), null, "Testaufbau: der bewegte Flügel ist noch nicht fertig");
+    await tab.evaluate("window.timersWait = false");
+    await askMotion(tab, `framesLater(${FRAMES_UNTIL_CARD_STOPS})`);
+    assert.equal(await askMotion(tab, "wingIsVisible()"), true, "Der Flügel ist beim Scrollen zu sehen");
+    await assertCardStandsStill(tab, "Beim Scrollen");
+    await stopScrolling(tab);
+    await untilCardMoves(tab, "Nach dem Scrollen");
+  });
+
+  test("Kommt das Ergebnis, während der Besucher scrollt, steht es sofort und voll sichtbar auf der Karte", async (context) => {
+    const tab = await openWithSteadyFrames(context, DESKTOP);
+    await fastForwardUntilCardReads(tab, "Der dritte Satz des Gesprächs", CARD.en.third);
+    await startScrolling(tab, FAST);
+    await fastForwardUntilCardReads(tab, "Das Ergebnis beim Scrollen", CALL_HAS_ENDED);
+    await untilCard(tab, "Die Zeile mit dem Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");
+  });
+
+  test("Nimmt die Taverne ab, während der Besucher scrollt, bleibt der Flügel stehen und schlägt erst weiter, wenn das Scrollen ruht", async (context) => {
+    const tab = await openWithSteadyFrames(context, DESKTOP);
+    await untilCardMoves(tab, "Vor dem Scrollen");
+    await startScrolling(tab, SLOW);
+    const whileDialing = await askMotion(tab, "wingPicture()");
+    assert.ok((await readCard(tab)).includes(HERMES_DIALS), "Testaufbau: Hermes wählt noch");
+    await untilCardReads(tab, "Die Taverne nimmt beim Scrollen ab", HERMES_TALKS);
+    await assertCardStandsStill(tab, "Nach dem Wechsel ins Gespräch");
+    assert.ok(await askMotion(tab, "wingPicture()") === whileDialing, "Der Flügel steht nach dem Wechsel noch so da wie beim Wählen");
+    await stopScrolling(tab);
+    await untilCardMoves(tab, "Nach dem Scrollen");
+  });
+}
+
 describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   before(async () => {
     const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC };
@@ -282,4 +359,5 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   waitingAndLanguage();
   placeAndPolicy();
   ornament();
+  stillWhileScrolling();
 });
