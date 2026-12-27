@@ -3,7 +3,7 @@ import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { findPlan, formatPlanPrice } from "../../lib/plans.js";
 import { el } from "../../lib/render.js";
 import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
-import { zeigeAngebot } from "./angebot.js";
+import { verwirfAngebot, zeigeAngebot } from "./angebot.js";
 import { zeichneTarif } from "./seite.js";
 
 const MITTEL = Object.freeze({
@@ -34,7 +34,6 @@ function zustandDesAbos({ zustand, cancelAt }) {
 
 function zeichneKarte(abo) {
   zeichneTarif(findPlan(abo.planSlug));
-  element("menge").textContent = "";
   const { name, text } = zustandDesAbos(abo);
   element("aboAbzeichen").dataset.zustand = name;
   element("aboAbzeichen").textContent = text;
@@ -121,6 +120,7 @@ function rechnungsZeile(rechnung) {
 }
 
 async function zeigeGespraechszeit() {
+  if (!element("aboZeit")) return;
   const { state, data } = await loadAuthState();
   const kontingent = state === AUTH_STATE.AUTHENTICATED ? quotaFrom(data) : null;
   element("aboZeit").hidden = !kontingent?.includedMinutes;
@@ -140,4 +140,16 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publish
   zeichneKuendigung(subscription);
   zeigeGespraechszeit();
   zeigeAngebot({ subscription, publishableKey });
+}
+
+const ANGABEN_DES_KUNDEN = [
+  "#aboMonat, #aboMittel, #aboMittelSofort, #aboOffenBetraege, #aboKuendigungEnde",
+  "#aboProPreis, #aboProText, #zuPro, #aboStarterText",
+  "#aboAbbuchung :is(dt, dd), :is(#aboEndtag, #aboOffenZeile) dd, #aboEnde h3, #aboWechsel :is(h3, p)",
+].join();
+
+export function leereVerwaltung() {
+  verwirfAngebot();
+  element("aboRechnungen").replaceChildren();
+  for (const angabe of document.querySelectorAll(ANGABEN_DES_KUNDEN)) angabe.textContent = "";
 }
