@@ -4,7 +4,9 @@ import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { bogenBei, luftBei, mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
 
 const MASS = daten.bahn;
+const [, FUSS_HOEHE] = daten.zeichnung.fuss;
 const HALB = 0.5;
+const HALBKREIS_GRAD = 180;
 const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 1/1)";
 
 function nebenDemNamen(name, anrufer) {
@@ -21,11 +23,27 @@ function sichtbareStelle(fassung, stellen) {
   return vorhanden.find(({ element }) => element.getClientRects().length > 0) ?? vorhanden[0];
 }
 
+function platzDesBildes(bild, dreh) {
+  const { left, right, top, bottom } = bild.getBoundingClientRect();
+  const bisZumFuss = (FUSS_HOEHE - HALB) * bild.offsetHeight;
+  const winkel = (dreh * Math.PI) / HALBKREIS_GRAD;
+  return {
+    links: (left + right) * HALB - Math.sin(winkel) * bisZumFuss,
+    oben: (top + bottom) * HALB + Math.cos(winkel) * bisZumFuss,
+    breite: bild.offsetWidth,
+    dreh,
+    luft: 0,
+  };
+}
+
 function platzAn(fassung, stellen) {
-  const { element, quer, hoch } = sichtbareStelle(fassung, stellen);
+  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = sichtbareStelle(fassung, stellen);
+  if (wieBild) return platzDesBildes(element, drehDesBildes);
   const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
   const box = element.getBoundingClientRect();
-  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh, luft: platz.luft };
+  const { ueber = 0, dreh, luft } = platz;
+  const breite = box.width * platz.breite;
+  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch - ueber * breite, breite, dreh, luft };
 }
 
 const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot, luft: fuehrung.luft });

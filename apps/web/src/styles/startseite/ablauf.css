@@ -32,10 +32,10 @@
   transform: scaleX(-1);
 }
 
-/* Hochkant schwebt der Flügel frei über Hermes’ Hut, quer oben rechts (desktop/ablauf.css) */
+/* Der Flügel sitzt groß oben rechts neben der Überschrift, am Handy über Hermes’ Hut (ablauf-handy.css). */
 .ab-fluegel {
   height: auto;
-  transform: rotate(-14deg) scaleX(-1);
+  transform: rotate(10deg);
 }
 
 .ab-hoch .ab-caesar {
@@ -54,9 +54,9 @@
 }
 
 .ab-hoch .ab-fluegel {
-  left: 22.6%;
-  top: 44%;
-  width: 5.7%;
+  right: calc(50% - 45.5vw);
+  bottom: 102%;
+  width: calc(5.5 * var(--e));
 }
 
 .ab-c-kopf {
