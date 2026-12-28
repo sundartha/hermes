@@ -28,6 +28,7 @@ export * from "./nummern-vergabe.ts";
 export * from "./nummern.ts";
 export * from "./period.ts";
 export * from "./plans.ts";
+export * from "./preisliste.ts";
 export * from "./profil.ts";
 export * from "./rueckfrage.ts";
 export * from "./rufnummern.ts";

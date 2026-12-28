@@ -4,6 +4,7 @@ import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/re
 import { verifyInboundSignature as telnyxVerify, TS_HEADER } from "./adapters/telnyx/signature.ts";
 import { telnyxSchluesselGueltig } from "./adapters/telnyx/schluessel.ts";
 import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.js";
+import { telnyxPreisliste } from "./adapters/telnyx/preisliste.ts";
 import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.js";
 import { SPEAK_OUTCOME } from "./adapters/telnyx/speak-events.ts";
 import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/eingang.ts";
@@ -30,6 +31,7 @@ const PORT = Object.freeze({
   WEBHOOK_EVENTS: "webhookEvents",
   NUMBER_PROVISIONING: "numberProvisioning",
   VOICE_RENDERER: "voiceRenderer",
+  PREISLISTE: "preisliste",
 });
 
 const gemessen = <T extends object>(objekt: T): T => umhuelleAnbieter(PROVIDER.TELNYX, objekt);
@@ -44,6 +46,7 @@ interface AdapterTabellen {
   readonly [PORT.WEBHOOK_EVENTS]?: Readonly<Record<string, typeof telnyxWebhookEvents>>;
   readonly [PORT.NUMBER_PROVISIONING]?: Readonly<Record<string, typeof telnyxNumberProvisioning>>;
   readonly [PORT.VOICE_RENDERER]?: Readonly<Record<string, RenderAdapter>>;
+  readonly [PORT.PREISLISTE]?: Readonly<Record<string, typeof telnyxPreisliste>>;
 }
 
 const ADAPTERS: AdapterTabellen = Object.freeze({
@@ -52,6 +55,7 @@ const ADAPTERS: AdapterTabellen = Object.freeze({
   [PORT.WEBHOOK_EVENTS]: { [PROVIDER.TELNYX]: telnyxWebhookEvents },
   [PORT.NUMBER_PROVISIONING]: { [PROVIDER.TELNYX]: gemessen(telnyxNumberProvisioning) },
   [PORT.VOICE_RENDERER]: { [PROVIDER.TELNYX]: { renderDirectives: telnyxRenderDirectives } },
+  [PORT.PREISLISTE]: { [PROVIDER.TELNYX]: gemessen(telnyxPreisliste) },
 });
 
 function pick(port: typeof PORT.VOICE_CONTROL, provider: string): typeof telnyxVoice;
@@ -59,6 +63,7 @@ function pick(port: typeof PORT.MESSAGING, provider: string): typeof telnyxMessa
 function pick(port: typeof PORT.WEBHOOK_EVENTS, provider: string): typeof telnyxWebhookEvents;
 function pick(port: typeof PORT.NUMBER_PROVISIONING, provider: string): typeof telnyxNumberProvisioning;
 function pick(port: typeof PORT.VOICE_RENDERER, provider: string): RenderAdapter;
+function pick(port: typeof PORT.PREISLISTE, provider: string): typeof telnyxPreisliste;
 function pick(port: keyof AdapterTabellen, provider: string): unknown {
   const impl = ADAPTERS[port]?.[provider];
   if (impl === undefined)
@@ -77,6 +82,8 @@ export const webhookEvents = (provider: string = DEFAULT_PROVIDER): typeof telny
 
 export const numberProvisioning = (provider: string = PROVIDER.TELNYX): typeof telnyxNumberProvisioning =>
   pick(PORT.NUMBER_PROVISIONING, provider);
+
+export const preisliste = (provider: string = PROVIDER.TELNYX): typeof telnyxPreisliste => pick(PORT.PREISLISTE, provider);
 
 export const voiceRenderer = (provider: string = DEFAULT_PROVIDER): RenderAdapter => pick(PORT.VOICE_RENDERER, provider);
 
