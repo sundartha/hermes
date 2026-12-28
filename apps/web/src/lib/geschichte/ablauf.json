@@ -107,8 +107,8 @@
   "wachen": {"seite": -9, "tiefe": 3, "dreh": 30, "nick": -2.2, "nickMs": 1600, "dauerMs": 1800},
   "bote": {
     "fuss": 0.8,
-    "an": [0.055, 0.08],
+    "an": [0, 0.007],
     "teiler": 0.007, "luftJeBogen": 2.4,
-    "fracht": [0, 0.07, 3.98, 4]
+    "fracht": [0, 0.04, 3.98, 4]
   }
 }
