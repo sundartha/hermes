@@ -19,7 +19,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 | # | Entscheidung | Wert | Begruendung |
 |---|---|---|---|
-| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise seit dem Tarif Plus: Starter 799 Cents (7,99 EUR, vorher 4,99 EUR), Plus 1499 Cents (14,99 EUR, neu), Pro 2499 Cents (24,99 EUR, vorher 19,99 EUR und davor 9,99 EUR). |
+| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise seit dem Tarif Plus: Starter 999 Cents (9,99 EUR, vorher 4,99 EUR), Plus 1599 Cents (15,99 EUR, neu), Pro 2799 Cents (27,99 EUR, vorher 19,99 EUR und davor 9,99 EUR). |
 | E2 | **Setup-Gebuehr pro Nummer** | **500** (= 5,00 EUR) | Deckt die Provider-Nummernkosten (~1 USD/Monat) plus Puffer, niedrige Einstiegshuerde, Ganzzahl > 0. Jederzeit per Env aenderbar, kein Code. |
 
 > Voraussetzung fuer den Cutover: der EUR-Katalog-Commit ist gemergt und beide
@@ -32,11 +32,11 @@ Dashboard -> Produktkatalog -> Produkt anlegen (3x):
 
 | Produkt | Preis | Intervall | Waehrung |
 |---|---|---|---|
-| Hermes Starter | 7,99 EUR (= 799 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Plus (intern `plus`) | 14,99 EUR (= 1499 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Pro (intern `business`) | 24,99 EUR (= 2499 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Starter | 9,99 EUR (= 999 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Plus (intern `plus`) | 15,99 EUR (= 1599 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Pro (intern `business`) | 27,99 EUR (= 2799 Cents) | monatlich (recurring) | EUR (E1) |
 
-- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 799/1499/2499) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
+- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 999/1599/2799) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
 - Alle drei **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
 
 **Check:** Alle drei Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
@@ -246,13 +246,13 @@ alles abgehakt:
   (https://docs.stripe.com/tax/set-up).
 - [ ] **Steuerverhalten "inklusive"** fuer Starter, Plus, Pro und die
   Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
-  Steuer obendrauf, und Pro kostete 29,74 EUR statt 24,99 EUR.
+  Steuer obendrauf, und Pro kostete 33,31 EUR statt 27,99 EUR.
 - [ ] **AGB und Preisangaben auf der Website** nennen dieselben Betraege als
   Endpreise (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
   `apps/web/src/lib/plans.js`); gegenueber Verbrauchern ist der Gesamtpreis mit
   Steuer zu nennen.
 - [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
-  fuer den Tarif 24,99 EUR, die Steuer ist darin enthalten. Die einmalige
+  fuer den Tarif 27,99 EUR, die Steuer ist darin enthalten. Die einmalige
   Einrichtungsposition erhoeht die erste Gesamtsumme um ihren Endpreis.
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
@@ -342,13 +342,13 @@ Danach gilt:
 
 ## 15. Tarif Plus einführen und die Preise vom 28.12.2026 ausliefern
 
-Drei Tarife: Starter 7,99 EUR mit 30, Plus 14,99 EUR mit 60 und Pro 24,99 EUR mit 120 Minuten im
+Drei Tarife: Starter 9,99 EUR mit 30, Plus 15,99 EUR mit 60 und Pro 27,99 EUR mit 120 Minuten im
 Monat, alle inklusive Steuer. Ohne `STRIPE_PLUS_PRICE_ID` und `MINUTEN_PLUS` startet der Dienst
 nicht. Erst im Testmodus und beim Dienst `hermes-staging`, **bevor** der Stand gemergt wird, dann
 im Live-Modus und beim Dienst `Hermes`, bevor er ausgeliefert wird:
 
-1. Bei Stripe das Produkt „Plus“ mit dem Preis 14,99 EUR anlegen, dazu am Produkt „Starter“ den
-   Preis 7,99 EUR und am Produkt „Pro“ den Preis 24,99 EUR: monatlich, EUR, Steuerverhalten
+1. Bei Stripe das Produkt „Plus“ mit dem Preis 15,99 EUR anlegen, dazu am Produkt „Starter“ den
+   Preis 9,99 EUR und am Produkt „Pro“ den Preis 27,99 EUR: monatlich, EUR, Steuerverhalten
    „inklusive“.
 2. Bei Render `STRIPE_PLUS_PRICE_ID` mit der Kennung von Plus anlegen und die neuen Kennungen in
    `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` vor die alten setzen (Abschnitt 14).

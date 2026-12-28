@@ -6,9 +6,9 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const VON_AUSSEN = Object.freeze({ "X-Forwarded-For": "203.0.113.9" });
-const STARTER_PREIS_CENT = 799;
-const PLUS_PREIS_CENT = 1499;
-const BUSINESS_PREIS_CENT = 2499;
+const STARTER_PREIS_CENT = 999;
+const PLUS_PREIS_CENT = 1599;
+const BUSINESS_PREIS_CENT = 2799;
 const STARTER_MINUTEN = 30;
 const PLUS_MINUTEN = 60;
 const BUSINESS_MINUTEN = 120;

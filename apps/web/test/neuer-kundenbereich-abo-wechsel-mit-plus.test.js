@@ -120,6 +120,12 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
     });
   });
 
+  test("Ein Kunde zahlt für seinen Tarif noch genau so viel, wie Starter neu kostet: Starter steht nicht da, denn er bekäme für dasselbe Geld weniger", async () => {
+    await visit({ subscription: runningSubscription({ ...PLUS_FIELDS, priceCents: 511 }) }, async ({ tab }) => {
+      await offered(tab, BUTTON.toPro.de);
+    });
+  });
+
   test("Plus läuft, Starter ist vorgemerkt: Es gibt nur „Bei Plus bleiben“, denn der Server nimmt vorher keinen anderen Wechsel an", async () => {
     await visit({ subscription: PLUS_THEN_STARTER }, async ({ tab }) => {
       await offered(tab, BUTTON.stayOnPlus.de);

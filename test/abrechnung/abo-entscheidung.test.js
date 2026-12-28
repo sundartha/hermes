@@ -254,7 +254,7 @@ test("Bei Plus bleiben, Starter ist vorgemerkt: die Vormerkung muss weg", () => 
 
 const gemerkt = (zeitpunkt, kuendigung) => ({ metadata: { pro_auftrag: `${zeitpunkt}:${kuendigung}` } });
 const schrittFuer = ({ felder, hebtKuendigungAuf }) =>
-  schrittImLaufendenTarif({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { plan: "business", prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
+  schrittImLaufendenTarif({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
 const schritt = (wert) => ({ ok: true, wert });
 const UNGESEHEN = Object.freeze({ ok: false, fehler: "cancellation_pending" });
 
@@ -288,7 +288,7 @@ for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
 
 test("Auftrag Plus, während Plus schon läuft und Starter vorgemerkt ist: aufheben", () => {
   const laufend = laufendVon({ preis: PLUS, ...PLUS_DANACH_STARTER });
-  assert.deepEqual(schrittImLaufendenTarif({ laufend, auftrag: { plan: "plus", prorationDate: JETZT, liftsCancellation: false }, config: CONFIG, jetzt: JETZT }), schritt("aufheben"));
+  assert.deepEqual(schrittImLaufendenTarif({ laufend, auftrag: { prorationDate: JETZT, liftsCancellation: false }, config: CONFIG, jetzt: JETZT }), schritt("aufheben"));
 });
 
 const vorhanden = (laufende, ...phases) => ({ id: "sub_sched_1", current_phase: { start_date: laufende.start_date, end_date: laufende.end_date }, phases });

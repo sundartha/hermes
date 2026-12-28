@@ -26,9 +26,9 @@ const STUNDE_MS = 3_600_000;
 const T0 = Date.parse("2026-09-11T00:00:00.000Z");
 
 const GESUNDE_PREISE = Object.freeze({
-  [STARTER_PRICE]: { unitAmountCents: 799, currency: "eur" },
-  [PLUS_PRICE]: { unitAmountCents: 1499, currency: "eur" },
-  [BUSINESS_PRICE]: { unitAmountCents: 2499, currency: "eur" },
+  [STARTER_PRICE]: { unitAmountCents: 999, currency: "eur" },
+  [PLUS_PRICE]: { unitAmountCents: 1599, currency: "eur" },
+  [BUSINESS_PRICE]: { unitAmountCents: 2799, currency: "eur" },
 });
 
 function fakeConfig(overrides = {}) {
@@ -138,7 +138,7 @@ test("GP-P6: P6-0 gesunde Preise -> KEIN Befund, KEIN Marker, aber die Umfangsze
   );
 });
 
-test("GP-P6: P6-1 Stripe bucht 599 statt der angezeigten 799 -> genau EIN Marker, EINE Audit-Zeile, EIN Vorfall, keine Mail, keine SMS", async () => {
+test("GP-P6: P6-1 Stripe bucht 599 statt der angezeigten 999 -> genau EIN Marker, EINE Audit-Zeile, EIN Vorfall, keine Mail, keine SMS", async () => {
   const { watch, protokoll, store } = await baueWaechter({
     preise: { ...GESUNDE_PREISE, [STARTER_PRICE]: { unitAmountCents: 599, currency: "eur" } },
   });

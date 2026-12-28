@@ -93,9 +93,9 @@ export function hochstufungAus({ laufend, plan, config, jetzt }: Tariffrage): Er
   return vorgemerkt.wert ? fehler(WECHSEL_NICHT_MOEGLICH) : ok({ abo: aboKennung, posten: postenKennung, preis });
 }
 
-function vormerkungAmLaufendenTarif({ laufend, plan, config, jetzt }: Tariffrage): Ergebnis<boolean> {
-  const { ergebnis, planSlug, kuendigungVorgemerkt } = laufend.stand;
-  if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== plan) return fehler(WECHSEL_NICHT_MOEGLICH);
+function vormerkungAmLaufendenTarif({ laufend, config, jetzt }: Omit<Tariffrage, "plan">): Ergebnis<boolean> {
+  const { ergebnis, kuendigungVorgemerkt } = laufend.stand;
+  if (ergebnis !== KUNDENZUSTAND.AKTIV) return fehler(WECHSEL_NICHT_MOEGLICH);
   if (kuendigungVorgemerkt) return ok(true);
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetzt);
   return wechsel.ok ? ok(wechsel.wert !== null) : wechsel;
@@ -162,16 +162,16 @@ export function schrittZurAltenKuendigung({ stand }: LaufendesAbo, warGekuendigt
 
 export function schrittImLaufendenTarif({
   laufend,
-  auftrag: { plan, prorationDate, liftsCancellation },
+  auftrag: { prorationDate, liftsCancellation },
   config,
   jetzt,
 }: {
   laufend: LaufendesAbo;
-  auftrag: Hochstufung;
+  auftrag: Omit<Hochstufung, "plan">;
   config: Config;
   jetzt: number;
 }): Ergebnis<Aufhebungsschritt> {
-  const vormerkung = vormerkungAmLaufendenTarif({ laufend, plan, config, jetzt });
+  const vormerkung = vormerkungAmLaufendenTarif({ laufend, config, jetzt });
   if (!vormerkung.ok) return vormerkung;
   const gemerkt = gemerkterAuftrag(laufend);
   if (gemerkt.zeitpunkt === prorationDate) return ok(schrittZurAltenKuendigung(laufend, gemerkt.mitKuendigung));

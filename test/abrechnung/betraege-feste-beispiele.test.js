@@ -19,9 +19,9 @@ async function rechenfunktion(name) {
   return modul[name];
 }
 
-const STARTER_CENT = 799;
-const PLUS_CENT = 1499;
-const PRO_CENT = 2499;
+const STARTER_CENT = 999;
+const PLUS_CENT = 1599;
+const PRO_CENT = 2799;
 const STARTER_MINUTEN = 30;
 const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
@@ -35,7 +35,7 @@ const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SE
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 799 Cent und 30 Minuten, Plus mit 1499 Cent und 60 Minuten und Pro mit 2499 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 30 Minuten, Plus mit 1599 Cent und 60 Minuten und Pro mit 2799 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,
@@ -451,19 +451,19 @@ const PREISURTEIL_FAELLE = [
     name: "gleicher Preis, Währung groß geschrieben",
     messung: { unitAmountCents: STARTER_CENT, currency: "EUR" },
     urteil: "ok",
-    detail: "slug=starter katalog=799eur anbieter=799EUR",
+    detail: "slug=starter katalog=999eur anbieter=999EUR",
   },
   {
     name: "anderer Preis",
     messung: { unitAmountCents: 599, currency: "eur" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=799eur anbieter=599eur",
+    detail: "slug=starter katalog=999eur anbieter=599eur",
   },
   {
     name: "andere Währung",
     messung: { unitAmountCents: STARTER_CENT, currency: "usd" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=799eur anbieter=799usd",
+    detail: "slug=starter katalog=999eur anbieter=999usd",
   },
   {
     name: "Preis keine ganze Zahl",
