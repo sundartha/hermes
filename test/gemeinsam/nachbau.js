@@ -78,8 +78,8 @@ const umgebungFuerHermes = (url) => ({
   TELNYX_API_KEY: ERSATZ_ZUGANG_TESTWERT,
 });
 
-export async function starteNachbau(t, umgebung = {}) {
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: "", ...umgebung }, { mitschrift: "an" });
+export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: "", ...umgebung }, { mitschrift: "an", ...einstellungen });
   return {
     ...ersatz,
     umgebungFuerHermes: umgebungFuerHermes(ersatz.url),
