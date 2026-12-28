@@ -1,5 +1,6 @@
 import { lokaleDatenbank } from "../datenbank.mjs";
 import { mitKind, warteBereit } from "../hermes-kind.mjs";
+import { istLoginTausch } from "../weiche.mjs";
 import { baueAuf } from "./postgres-neustart.mjs";
 
 const SIGNAL = "SIGTERM";
@@ -56,7 +57,7 @@ export async function deployBeiAnruf(kontext, SCHWELLE) {
   if (!kontext.postgresUrl) return rot(SCHWELLE, "HERMES_TEST_POSTGRES_URL fehlt");
   const url = lokaleDatenbank(kontext.postgresUrl);
   if (!url) return rot(SCHWELLE, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
-  const { kind, anbieter } = await baueAuf(kontext, url, { mitRolle: true });
+  const { kind, anbieter } = await baueAuf(kontext, url, { mitRolle: true, zaehlt: istLoginTausch });
   if (!(await warteBereit(kind))) return mitKind(kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
   anbieter.setzeVerzug(SCHWELLE.anbieterHaltenMs);
   if (!(await halteAnfrageOffen(kind.url)))

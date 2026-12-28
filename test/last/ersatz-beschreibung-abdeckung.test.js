@@ -30,6 +30,7 @@ import {
   oauthFassung,
   pruefeAbdeckung,
   pruefeAntwort,
+  TELNYX_PORTAL,
 } from "./anbieter-pruefung.js";
 import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
@@ -135,7 +136,7 @@ async function holeDiscovery(ersatz) {
 function fassungenFuer(discovery) {
   const fassungen = ladeFassungen();
   return {
-    telnyx: [fassungen.telnyx],
+    telnyx: [fassungen.telnyx, ladeFassung(TELNYX_PORTAL)],
     elevenlabs: [fassungen.elevenlabs],
     stripe: [fassungen.stripe],
     exa: [fassungen.exa],
