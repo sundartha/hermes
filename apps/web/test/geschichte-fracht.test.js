@@ -13,7 +13,8 @@ const CLOSING = 5;
 const STEPS_PER_FLIGHT = 144;
 const PERCENT = 100;
 const LARGEST_JUMP_PERCENT = 20;
-const LIFT_OFF = 0.1;
+const TITLE_FADES = 0.03;
+const LIFT_OFF = 0.25;
 const ALMOST_LANDED = 0.03;
 const HALF_TURN = Math.PI;
 const HALF = 0.5;
@@ -25,7 +26,8 @@ const flight = (from, to) => [...Array(STEPS_PER_FLIGHT + 1).keys()].map((step) 
 describe("Geschichte: Papyrusrolle und goldener Rand am Flügel", () => {
   for (const [name, place, expected] of [
     ["Auf dem Titelbild", TITLE, "0 %"],
-    ["Kaum hebt der Flügel vom Titelbild ab", TITLE + LIFT_OFF, "100 %"],
+    ["Solange die Titelschrift noch ausblendet", TITLE + TITLE_FADES, "0 %"],
+    ["Hat der Flügel vom Titelbild abgehoben", TITLE + LIFT_OFF, "100 %"],
     ["Sobald das Schlafzimmer dran ist", BEDROOM, "100 %"],
     ["Sobald die Taverne dran ist", TAVERN, "100 %"],
     ["Sobald der Senat dran ist", SENATE, "100 %"],
