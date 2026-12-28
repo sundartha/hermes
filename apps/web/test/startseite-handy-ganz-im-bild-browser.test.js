@@ -16,6 +16,8 @@ const PHONES = [
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
+const LOW_COMPUTER = Object.freeze({ width: 1366, height: 600 });
+const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
 const LANGUAGES = ["en-US", "de-DE"];
@@ -63,7 +65,18 @@ function wrongAboutWingInClosing() {
   };
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing].map(String).join("\n")} return ${call}; })()`;
+function widthsWithoutOwnLineForHighlight(widths) {
+  const heading = [...document.querySelectorAll("section")].findLast(isShown).querySelector("h2");
+  const highlight = document.createRange();
+  highlight.selectNodeContents(heading.querySelector("em"));
+  return widths.filter((width) => {
+    heading.style.maxWidth = width;
+    const lines = [...highlight.getClientRects()];
+    return lines.length > 1 || lines[0].left - heading.getBoundingClientRect().left > 1;
+  });
+}
+
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -138,6 +151,11 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   }
 
   for (const browserLanguage of LANGUAGES) {
+    test(`${LOW_COMPUTER.width}×${LOW_COMPUTER.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
+      onHome({ ...LOW_COMPUTER, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage(`widthsWithoutOwnLineForHighlight(${JSON.stringify(HEADING_WIDTHS)})`)), []);
+      }));
+
     test(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, () =>
       onHome({ ...SMALLEST_PHONE, browserLanguage }, async (tab) => {
         assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Ablauf: SECTIONS.Ablauf })}, ${ROUNDING_PX})`)), []);

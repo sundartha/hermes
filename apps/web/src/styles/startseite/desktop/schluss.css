@@ -30,6 +30,8 @@
 
 [data-fassung="desktop"] .schluss h2 em {
   color: #f2a688;
+  display: block;
+  white-space: nowrap;
 }
 
 [data-fassung="desktop"] .schluss .knopf-paar {
