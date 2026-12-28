@@ -85,15 +85,14 @@ function assertSummary({ text, links }, { plan, amounts }) {
 }
 
 const TAX_WORDS = {
-  de: { any: /steuer|MwSt/i, included: /(?:inklusive|inkl\.|einschließlich)[^.,]*(?:steuer|MwSt)|(?:steuer|MwSt\.?) (?:ist )?(?:schon |bereits )?enthalten/i, country: /\bLand/ },
-  en: { any: /\bVAT\b|\btax/i, included: /(?:\bVAT|\btax(?:es)?)(?: is| are)?(?: already)? included|(?:including|incl\.|includes)[^.,]*(?:\bVAT\b|\btax)/i, country: /\bcountry\b/i },
+  de: { any: /steuer|MwSt/i, included: /(?:inklusive|inkl\.|einschließlich)[^.,]*(?:steuer|MwSt)|(?:steuer|MwSt\.?) (?:ist )?(?:schon |bereits )?enthalten/i, finalPrice: /\(Endpreis\)/ },
+  en: { any: /\bVAT\b|\btax/i, included: /(?:\bVAT|\btax(?:es)?)(?: is| are)?(?: already)? included|(?:including|incl\.|includes)[^.,]*(?:\bVAT\b|\btax)/i, finalPrice: /\(final price\)/ },
 };
 
 const TAX_CLAIMS = {
-  mayBeAdded({ page, summary }, { any, included, country }) {
-    assert.doesNotMatch(page, included, "Die Seite nennt die Steuer enthalten, obwohl Stripe sie noch gar nicht berechnet hat");
-    assert.match(summary, any, "Vor dem Kaufknopf steht nicht, dass noch Steuer dazukommen kann");
-    assert.match(summary, country, "Vor dem Kaufknopf steht nicht, dass die Steuer vom Land abhängt");
+  finalPrice({ page, summary }, { any, finalPrice }) {
+    assert.doesNotMatch(page, any, "Die Seite spricht von Steuer, obwohl Stripe sie noch gar nicht berechnet hat");
+    assert.match(summary, finalPrice, "Vor dem Kaufknopf steht nicht, dass der Betrag der Endpreis ist");
   },
   included({ summary }, { included }) {
     assert.match(summary, included, "Vor dem Kaufknopf steht nicht, dass die Steuer im Betrag enthalten ist");
@@ -270,7 +269,7 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
   });
 
   for (const { what, tax, claim } of [
-    { what: "Stripe kennt das Land noch nicht: Der Satz sagt, dass je nach Land Steuer dazukommen kann, und nennt sie nicht enthalten", tax: { taxStatus: TAX_NEEDS_ADDRESS }, claim: "mayBeAdded" },
+    { what: "Stripe kennt das Land noch nicht: Der Satz nennt den Betrag Endpreis und spricht nicht von Steuer", tax: { taxStatus: TAX_NEEDS_ADDRESS }, claim: "finalPrice" },
     { what: "Stripe hat Steuer aufgeschlagen: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxExclusive: amount("1,17 €") }, claim: "included" },
     { what: "Die Steuer steckt schon im Preis: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxInclusive: amount("1,17 €") }, claim: "included" },
     { what: "Stripe berechnet für das Land keine Steuer: Die Seite behauptet auch keine", tax: { taxStatus: TAX_READY }, claim: "none" },
@@ -297,7 +296,7 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
       await visit({ ...STARTER_SEARCH, ...given }, async ({ tab }) => {
         await shownOrder(tab);
         assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: STARTER });
-        await assertTaxClaim(tab, "mayBeAdded", "de");
+        await assertTaxClaim(tab, "finalPrice", "de");
         await changeAtStripe(tab, sessionOf(withTax, { subtotal: STARTER.today, taxStatus: TAX_READY, taxExclusive: amount("1,39 €") }));
         await tab.settle();
         assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: withTax });

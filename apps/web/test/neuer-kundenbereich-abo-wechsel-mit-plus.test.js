@@ -114,6 +114,21 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
     });
   }
 
+  for (const { lang, withVat } of [
+    { lang: "de", withVat: "im Monat, inklusive Mehrwertsteuer" },
+    { lang: "en", withVat: "a month, VAT included" },
+  ]) {
+    test(`Plus läuft (${lang}): Der neue Monatspreis enthält die Mehrwertsteuer, beim Wechsel nach oben und nach unten`, async () => {
+      await visit({ lang, subscription: PLUS }, async ({ tab }) => {
+        await offered(tab, BUTTON.toPro[lang], BUTTON.downToStarter[lang]);
+        for (const pattern of [BUTTON.toPro[lang], BUTTON.downToStarter[lang]]) {
+          const text = await offerText(tab, pattern);
+          assert.ok(text.includes(withVat), `„${withVat}“ fehlt (gesehen: ${text})`);
+        }
+      });
+    });
+  }
+
   test("Pro läuft zum alten Preis von 7,99 €: Plus für 8,11 € wäre teurer und kleiner, also steht nur Starter da", async () => {
     await visit({ subscription: runningSubscription({ ...PRO_FIELDS, priceCents: 799 }) }, async ({ tab }) => {
       await offered(tab, BUTTON.downToStarter.de);

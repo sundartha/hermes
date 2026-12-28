@@ -37,6 +37,12 @@ Dashboard -> Produktkatalog -> Produkt anlegen (3x):
 | Hermes Pro (intern `business`) | 27,99 EUR (= 2799 Cents) | monatlich (recurring) | EUR (E1) |
 
 - Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 999/1599/2799) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
+- **Steuerverhalten „inklusive“** (`tax_behavior=inclusive`) bei allen drei Preisen und beim einmaligen Preis
+  „Einrichtung Rufnummer“ (2,00 EUR). Bei „exklusiv“ kommt die Steuer obendrauf, und Pro kostet
+  33,31 EUR statt 27,99 EUR. Einmal gesetzt, laesst sich das Steuerverhalten ueber die API nicht
+  mehr aendern
+  (https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior): Ein falscher Preis
+  wird durch einen neuen ersetzt.
 - Alle drei **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
 
 **Check:** Alle drei Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
@@ -247,6 +253,13 @@ alles abgehakt:
 - [ ] **Steuerverhalten "inklusive"** fuer Starter, Plus, Pro und die
   Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
   Steuer obendrauf, und Pro kostete 33,31 EUR statt 27,99 EUR.
+- [ ] **Eigene Steuernummer bei Stripe hinterlegt:** Einstellungen, Rechnungen, Abschnitt
+  "Invoice tax information": Steuernummer (`de_stn`) oder USt-IdNr. (`eu_vat`)
+  der UG eintragen und als Standard setzen, keine private Nummer. Erst dann steht
+  sie auf den Rechnungen, und fertige Rechnungen lassen sich nicht nachtragen
+  (https://docs.stripe.com/invoicing/taxes/account-tax-ids). Die Steuer selbst
+  berechnet Stripe wegen der Registrierung Deutschland im ersten Punkt; die setzt die
+  Anmeldung beim Finanzamt voraus.
 - [ ] **AGB und Preisangaben auf der Website** nennen dieselben Betraege als
   Endpreise (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
   `apps/web/src/lib/plans.js`); gegenueber Verbrauchern ist der Gesamtpreis mit
@@ -349,7 +362,8 @@ im Live-Modus und beim Dienst `Hermes`, bevor er ausgeliefert wird:
 
 1. Bei Stripe das Produkt „Plus“ mit dem Preis 15,99 EUR anlegen, dazu am Produkt „Starter“ den
    Preis 9,99 EUR und am Produkt „Pro“ den Preis 27,99 EUR: monatlich, EUR, Steuerverhalten
-   „inklusive“.
+   „inklusive“ (`tax_behavior=inclusive`). Bei „exklusiv“ zahlt der Kunde für Pro 33,31 EUR. Vor dem
+   Live-Modus ist auch Abschnitt 12 abgehakt, samt eigener Steuernummer.
 2. Bei Render `STRIPE_PLUS_PRICE_ID` mit der Kennung von Plus anlegen und die neuen Kennungen in
    `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` vor die alten setzen (Abschnitt 14).
    `MINUTEN_PLUS` ist `60`. Nur speichern, nicht ausliefern.

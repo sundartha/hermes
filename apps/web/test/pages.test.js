@@ -346,6 +346,20 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   }
 }
 
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, fee } of [
+    { heading: "Tarife und Vergütung", fee: "einmalige Einrichtungsgebühr von 2,00 €" },
+    { heading: "Plans and fees", fee: "one-time setup fee of €2.00" },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" die ${fee}`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent.replace(/\s+/g, " ");
+      assert.ok(text.includes(fee), `"${fee}" fehlt in: ${text}`);
+    });
+  }
+}
+
 test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
   const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
   const last = blocks.findLastIndex((node) => node.tagName === "H2");
