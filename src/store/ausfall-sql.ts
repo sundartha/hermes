@@ -1,8 +1,9 @@
 import { newId } from "./zustand/grundlagen.js";
 import { fehlerText } from "../utils/eingang.ts";
-import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
+const GRUND = "Der Marker gilt für alle Instanzen und muss vor dem Versand stehen";
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
 const SPALTEN = `id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at`;
 const OFFEN_SQL = `SELECT ${SPALTEN} FROM outage_alert WHERE code = $1 AND closed_at IS NULL`;
@@ -151,14 +152,10 @@ interface AusfallSql {
 
 export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten): AusfallSql {
   const inTransaktion = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    schreiber.withClient(async (client) => {
-      await client.query("BEGIN");
+    schreiber.withClient(async (client, verwerfen) => {
       try {
-        const ergebnis = await arbeit(client);
-        await client.query("COMMIT");
-        return ergebnis;
+        return await inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => arbeit(client));
       } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => undefined);
         console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }

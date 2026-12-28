@@ -445,6 +445,7 @@ export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESA
 export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";
 export {
