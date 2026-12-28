@@ -23,6 +23,7 @@ const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
 const LESER_UEBER_ALLE_KUNDEN = [
+  "src/store/anruf-stand-sql.ts",
   "src/store/anrufkosten-sql.ts",
   "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
@@ -114,7 +115,7 @@ for (const von of KUNDENWEGE) {
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufkosten, Ausfall-Wächter, Aufräumläufe, Sprachminuten, Startprüfung und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Sprachminuten, Startprüfung und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await module()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
