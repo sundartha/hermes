@@ -335,6 +335,32 @@ test("Beim Bezahlen nennt ein neuer Käufer seine Rechnungsadresse: sie steht am
   assert.deepEqual(sitzung.customer_details.address, TORONTO);
 });
 
+const oeffneKasseMitAdressuebernahme = (ersatz, kunde) =>
+  stripeJson(ersatz, { methode: "POST", pfad: CHECKOUT_PFAD, felder: { ...kassenFelder(kunde), "customer_update[address]": "auto" } });
+
+test("Nennt ein bekannter Kunde beim Bezahlen seine Rechnungsadresse, steht sie danach am Kunden bei Stripe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const { id: kunde } = await legeKundeAn(ersatz);
+  const kasse = await oeffneKasseMitAdressuebernahme(ersatz, kunde);
+
+  const { status } = await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER, address: TORONTO });
+
+  assert.equal(status, HTTP_OK);
+  assert.deepEqual((await kundeAmAbo(ersatz, kunde)).address, TORONTO);
+});
+
+test("Bezahlt ein bekannter Kunde ohne neue Rechnungsadresse, bleibt seine bisherige bei Stripe stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const ersteKasse = await oeffneKasse(ersatz);
+  const { sitzung: ersterKauf } = await bezahle(ersatz, { kasse: ersteKasse.id, ...KAEUFER, address: TORONTO });
+  const zweiteKasse = await oeffneKasseMitAdressuebernahme(ersatz, ersterKauf.customer);
+
+  const { status } = await bezahle(ersatz, { kasse: zweiteKasse.id, ...KAEUFER });
+
+  assert.equal(status, HTTP_OK);
+  assert.deepEqual((await kundeAmAbo(ersatz, ersterKauf.customer)).address, TORONTO);
+});
+
 test("ERSATZ-STRIPE-10: das Stripe-Kundenportal kennt der Ersatz nicht. Ruft Hermes es doch auf, antwortet er 501, und der Lauf zeigt den Weg unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   const { id: kunde } = await legeKundeAn(ersatz);
