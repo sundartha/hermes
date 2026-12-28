@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { neueFahrt, neuesZugtempo } from "../src/scripts/startseite/fahrt.js";
+import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "../src/scripts/startseite/fahrt.js";
 
 const FRAME_MS = 16;
 const FAST_FRAME_MS = 8;
@@ -13,6 +13,8 @@ const NEXT_STOP_PX = START_PX + WINDOW_PX;
 const STOP_AFTER_NEXT_PX = NEXT_STOP_PX + WINDOW_PX;
 const FLICK_PX_PER_MS = 1.5;
 const HARD_FLICK_PX_PER_MS = 12;
+const ALREADY_DRAGGED_PX = 250;
+const CALM_AGAIN_AFTER_MS = 400;
 const FRAMES_BEFORE_STALL = 50;
 const TOLERATED_TEMPO_CHANGE = 0.1;
 const TOLERATED_CHANGE_WHILE_BRAKING = 0.25;
@@ -72,6 +74,22 @@ describe("Startseite: Wie die Seite von Halt zu Halt gleitet", () => {
     });
   }
 
+  const SWIPES = { "langsamen": 0.4, "üblichen": 1.6, "schnellen": 3 };
+  for (const [name, tempo] of Object.entries(SWIPES)) {
+    test(`Nach einem ${name} Wisch mit dem Finger ist die Seite nach 0,4 Sekunden so ruhig wie mit der Leertaste und steht erst nach 2,4 Sekunden am Halt`, () => {
+      const steps = stepsOf(ride({ ...nextScene, von: START_PX + ALREADY_DRAGGED_PX, tempo }));
+      const fastestWithKey = Math.max(...stepsOf(ride(nextScene)));
+      const onceCaught = Math.max(...steps.slice(CALM_AGAIN_AFTER_MS / FRAME_MS));
+      assert.equal(steps.length, SCENE_MS / FRAME_MS, "Bilder bis zum Halt");
+      assert.ok(onceCaught <= fastestWithKey, `Nach dem Abfangen noch ${onceCaught.toFixed(1)} px je Bild, mit der Leertaste höchstens ${fastestWithKey.toFixed(1)} px`);
+    });
+  }
+
+  test("Nach einem flotten Wisch wird die Seite nur noch langsamer, sie stockt nicht und zieht nicht noch einmal an", () => {
+    const steps = stepsOf(ride({ ...nextScene, von: START_PX + ALREADY_DRAGGED_PX, tempo: FLICK_PX_PER_MS }));
+    assert.deepEqual(steps.slice(1).filter((step, number) => step > steps[number]), [], "Schritte, bei denen die Seite wieder schneller wird");
+  });
+
   test("Kehrt jemand mitten in der Fahrt um, bremst die Seite sanft, dreht einmal um und steht genau am Halt davor", () => {
     const places = ride({ ...previousScene, von: START_PX + HALF_WINDOW_PX, tempo: RIDE_PX_PER_MS });
     const steps = places.slice(1).map((place, number) => place - places[number]);
@@ -95,6 +113,16 @@ describe("Startseite: Wie die Seite von Halt zu Halt gleitet", () => {
     const leap = fahrt.weiter(STALL_MS) - before;
     assert.ok(leap < usual * LARGEST_LEAP_IN_USUAL_STEPS, `Nach dem Stocken springt die Seite ${Math.round(leap)} px, sonst sind es höchstens ${Math.round(usual)} px je Bild`);
   });
+
+  const DURATIONS = [
+    { name: "Eine ganze Fensterhöhe bis zum Halt: 2,4 Sekunden", px: 900, ms: 2400 },
+    { name: "Der Finger hat die Seite schon ein Stück gezogen: immer noch 2,4 Sekunden", px: 650, ms: 2400 },
+    { name: "Ein Achtel des Fensters zurückrutschen: 1,2 Sekunden", px: 112.5, ms: 1200 },
+    { name: "Nur ein Pixel daneben: eine Viertelsekunde", px: 1, ms: 250 },
+  ];
+  for (const { name, px, ms } of DURATIONS) {
+    test(name, () => assert.equal(dauerFuerWeg({ ganz: SCENE_MS, weg: px, hoehe: WINDOW_PX }), ms));
+  }
 
   test("Wer weniger Bewegung eingestellt hat, ist sofort am Halt", () => {
     assert.equal(neueFahrt({ ...nextScene, dauer: 0 }).weiter(FRAME_MS), NEXT_STOP_PX);
