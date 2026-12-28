@@ -35,7 +35,7 @@ function jeKunde(zeilen: Zeile[]): Map<string, string[]> {
   return kunden;
 }
 
-export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte: unknown[] = []): AsyncGenerator<Zeile[]> {
+export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte: unknown[]): AsyncGenerator<Zeile[]> {
   const portionSql = `SELECT id, tenant_id FROM (${suche}) faellig WHERE id > $1 ORDER BY id LIMIT $2`;
   let zeilen: Zeile[];
   let nach = "";
