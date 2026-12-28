@@ -39,8 +39,8 @@ if (window === window.top) document.addEventListener("DOMContentLoaded", () => {
   const text = (doc, selector) => { const el = doc && doc.querySelector(selector); return el ? el.textContent.trim() : ""; };
   const tick = () => {
     const doc = document.getElementById("f").contentDocument;
-    const ring = doc && (doc.querySelector("[data-ring]") || doc.querySelector(".w"));
-    if (ring && ring.getClientRects().length > 0) merke("karte_erste_anzeige", true);
+    const karte = doc && doc.querySelector(".w");
+    if (karte && karte.getClientRects().length > 0) merke("karte_erste_anzeige", true);
     const status = text(doc, '[data-mcp="status"]');
     if (status && status !== "—") merke("status", status);
     const dauer = text(doc, "[data-duration-display]");

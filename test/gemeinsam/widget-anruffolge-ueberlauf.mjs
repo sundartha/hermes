@@ -22,8 +22,7 @@ export function leseUeberlauf(doc, { maxZeichen, toleranz, dezimalen }) {
   const zeilen = [...karte.querySelectorAll(".row, .zeile")]
     .filter((zeile) => zeile.getClientRects().length > 0)
     .map((zeile) => ({ label: text(zeile.querySelector(".row-k") || zeile.firstElementChild), wert: text(zeile.querySelector(".row-v") || zeile.lastElementChild) }));
-  const ring = doc.querySelector("[data-ring]");
-  return { lang: doc.documentElement.lang, ring_overflow: ring ? doc.defaultView.getComputedStyle(ring).overflow : null, karte_breite_px: runde(rahmen.width), treffer, zeilen };
+  return { lang: doc.documentElement.lang, karte_breite_px: runde(rahmen.width), treffer, zeilen };
 }
 
 const LESE_AUSDRUCK = `(${leseUeberlauf.toString()})(document.getElementById("f").contentDocument, { maxZeichen: ${TEXT_ZEICHEN}, toleranz: ${TOLERANZ_PX}, dezimalen: ${DEZIMALEN} })`;
