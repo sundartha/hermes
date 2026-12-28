@@ -89,6 +89,7 @@
       "luftUmFigur": { "quer": 0.2, "tief": 0.05 },
       "senke": 0.03,
       "randErstAmPlatz": 6,
+      "hoechstensHoeher": 0.25,
       "schritte": 24,
       "spalten": 32,
       "mindestens": 24,

@@ -11,9 +11,12 @@ export const hinterDemRand = (breite) => rechterRand() + breite;
 
 export function wechselVon(vorher, abschnitt) {
   const { top } = abschnitt.getBoundingClientRect();
-  const zierstreifen = Math.max(0, top - vorher.getBoundingClientRect().bottom);
+  const { top: anfang, bottom: ende } = vorher.getBoundingClientRect();
+  const zierstreifen = Math.max(0, top - ende);
+  const ragtHeraus = Math.max(0, ende - anfang + parseFloat(getComputedStyle(vorher).scrollMarginTop) - innerHeight);
+  const nochZuUeberfliegen = ragtHeraus <= MASS.hoechstensHoeher * innerHeight ? ragtHeraus : 0;
   const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
-  return { weg: Math.max(1, innerHeight + zierstreifen - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
+  return { weg: Math.max(1, innerHeight + nochZuUeberfliegen + zierstreifen - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
 export function neuerWechselflug() {

@@ -20,7 +20,6 @@ export const statusExpectedAt = (path) => (path === UNKNOWN_ADDRESS ? HTTP_NOT_F
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   BackTab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 },
-  PageUp: { key: "PageUp", code: "PageUp", windowsVirtualKeyCode: 33 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   End: { key: "End", code: "End", windowsVirtualKeyCode: 35 },

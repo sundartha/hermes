@@ -6,7 +6,7 @@ import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
   assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
-  assertWingStaysWholeOnTheWayBack, assertWingTravelsInSight,
+  assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
@@ -199,13 +199,6 @@ function wayTests(inTab) {
         await assertWingStaysWhenPageMovesOnePx(tab, stops);
       }));
   }
-
-  test("Geht man am Handy vom Schluss Abschnitt für Abschnitt zurück, bleibt der Flügel unterwegs ganz im Bild", () =>
-    inTab({}, async (tab) => {
-      await tab.resize(PHONE);
-      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-      await assertWingStaysWholeOnTheWayBack(tab, { narrowestPx: WELL_VISIBLE_ON_PHONE_PX });
-    }));
 
   test("Im halb breiten Fenster steht der Flügel bei den Tarifen und bei den Fragen gleich groß an derselben Stelle", () =>
     inTab({}, async (tab) => {

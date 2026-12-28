@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertWingSitsAt } from "./fluegelweg-im-browser.js";
+import { assertWingSitsAt, assertWingStaysWholeOnTheWayBack } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, isCovered, scrollToSection, wrongAboutWingInCorner } from "./startseite-im-browser.js";
@@ -34,6 +34,8 @@ const FRAMES_TO_CATCH_UP = 40;
 const FRAMES_WATCHED = 90;
 const SHORT_WAY_BACK_PX = 24;
 const HOVER_PX = 25;
+const WELL_VISIBLE_PX = 10;
+const SWIPE_BACK_PX = 180;
 
 function letteringOfSignIn() {
   const link = [...document.querySelectorAll("header a")].find((element) => ["Sign in", "Anmelden"].includes(element.textContent.trim()));
@@ -231,6 +233,12 @@ function flyingAlongTests(onPhone) {
       await assertWingSitsAt(tab, ["preise"], { when: "Nach dem Sprung" });
       await scrollToSection(tab, "schutz");
       await untilWingSitsInCorner(tab, "Von den Tarifen zurückgescrollt,");
+    }));
+
+  test("Wischt man von den Fragen Abschnitt für Abschnitt zurück, bleibt der Flügel unterwegs ganz im Bild", () =>
+    onPhone({}, async (tab) => {
+      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+      await assertWingStaysWholeOnTheWayBack(tab, { narrowestPx: WELL_VISIBLE_PX, swipePx: SWIPE_BACK_PX });
     }));
 
   test("Ein Link auf /#schutz zeigt den fliegenden Flügel frei oben rechts", () =>

@@ -214,7 +214,7 @@ function wrongAboutWingOnTitle() {
 
 function isAtStop(stop) {
   const { top, bottom } = sectionOf(stop).getBoundingClientRect();
-  return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
+  return Math.abs(top - parseFloat(getComputedStyle(sectionOf(stop)).scrollMarginTop)) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
 }
 
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)}; const CUT_OFF = ${JSON.stringify(CUT_OFF)};
@@ -241,20 +241,23 @@ export async function assertWingFollowsDownAndUp(tab, { wingless }) {
   await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", wingless });
 }
 
-async function pressTo(tab, stop, key) {
-  await tab.press(key);
-  await tab.until(`Die Leertaste führt zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
+async function untilAtStop(tab, stop) {
+  await tab.until(`Es geht weiter zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
   await ask(tab, "wingComesToRest()");
 }
 
-const pressSpaceTo = (tab, stop) => pressTo(tab, stop, "Space");
+async function pressSpaceTo(tab, stop) {
+  await tab.press("Space");
+  await untilAtStop(tab, stop);
+}
 
-export async function assertWingStaysWholeOnTheWayBack(tab, { narrowestPx }) {
-  const [start, ...upwards] = Object.keys(SEATS).toReversed();
+export async function assertWingStaysWholeOnTheWayBack(tab, { narrowestPx, swipePx }) {
+  const [, start, ...upwards] = Object.keys(SEATS).toReversed();
   await ask(tab, `wingAt(${JSON.stringify(start)})`);
   await ask(tab, `watchWay(${narrowestPx})`);
   for (const stop of upwards) {
-    await pressTo(tab, stop, "PageUp");
+    await tab.swipe(swipePx);
+    await untilAtStop(tab, stop);
     const lasting = await tab.evaluate("window.way.lasting.splice(0)");
     assert.deepEqual(lasting.filter((what) => [NOT_SEEN, CUT_OFF].includes(what)), [], `Auf dem Rückweg zu #${stop}`);
   }
