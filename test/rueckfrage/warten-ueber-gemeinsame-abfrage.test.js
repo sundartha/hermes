@@ -123,6 +123,36 @@ test("Warten zwei Kunden auf derselben Instanz, bekommt nur der Kunde die Rückf
   assert.deepEqual(kundeB.antwort, NICHTS_NEUES);
 });
 
+test("Warten fünf Assistenten eines Kunden auf denselben Anruf, bekommen alle fünf die Rückfrage", GRENZE, async (t) => {
+  const { warte, takte } = welt(t);
+  const anruf = await laufenderAnruf();
+  const wartende = [];
+  for (let nr = 0; nr < 5; nr += 1) wartende.push(await warte(anruf));
+  await takte(ANLAUF_TAKTE);
+  await andereInstanzFragt(anruf);
+  await takte(2);
+  assert.deepEqual(
+    wartende.map(({ antwort }) => antwort),
+    [RUECKFRAGE, RUECKFRAGE, RUECKFRAGE, RUECKFRAGE, RUECKFRAGE],
+  );
+});
+
+test("Wartet ein Kunde auf fünf Anrufe gleichzeitig, bekommt jeder Abruf die Rückfrage aus seinem eigenen Anruf", GRENZE, async (t) => {
+  const { warte, takte } = welt(t);
+  const fragen = ["Passt Montag?", "Passt Dienstag?", "Passt Mittwoch?", "Passt Donnerstag?", "Passt Freitag?"];
+  const anrufe = [await laufenderAnruf()];
+  while (anrufe.length < fragen.length) anrufe.push(await laufenderAnruf(anrufe[0].tenantId));
+  const wartende = [];
+  for (const anruf of anrufe) wartende.push(await warte(anruf));
+  await takte(ANLAUF_TAKTE);
+  for (const [nr, anruf] of anrufe.entries()) await andereInstanzFragt(anruf, [fragen[nr]]);
+  await takte(2);
+  assert.deepEqual(
+    wartende.map(({ antwort }) => antwort.questions ?? antwort),
+    [["Passt Montag?"], ["Passt Dienstag?"], ["Passt Mittwoch?"], ["Passt Donnerstag?"], ["Passt Freitag?"]],
+  );
+});
+
 test("Bricht einer von zwei Assistenten am selben Anruf sein Warten ab, bekommt der andere die Rückfrage trotzdem", GRENZE, async (t) => {
   const { warte, takte } = welt(t);
   const anruf = await laufenderAnruf();

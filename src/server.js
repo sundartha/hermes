@@ -253,7 +253,7 @@ const vorspannAblauf = makeVorspannAblauf({
 });
 
 const anrufAenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: CONSULT_POLL_TICK_MS });
-const consultDelivery = makeConsultDelivery({ store, aenderungen: anrufAenderungen, webhookHoldMs: config.tenancy.elConsultAnswerMs });
+const consultDelivery = makeConsultDelivery({ store, aenderungen: anrufAenderungen });
 
 const voiceRender = makeVoiceRender();
 

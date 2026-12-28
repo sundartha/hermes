@@ -380,15 +380,6 @@ const BETRIEBS_SCHREIBER = [
 const ANRUF_SCHREIBER = [
   LEITUNGSPLATZ_BELEGEN,
   {
-    name: "das Freigeben eines Rückfrageplatzes,",
-    schreibt: /DELETE FROM konsult_platz WHERE platz_id/,
-    vorher: async ({ store, callId, tenantId }) => ({
-      platzId: await store.konsultPlaetze.belegen({ callId, tenantId, jeAnruf: 5, jeMandant: 5, haltefristMs: 600_000 }),
-    }),
-    starte: ({ store, platzId }) => store.konsultPlaetze.freigeben(platzId),
-    beweis: async ({ sql, platzId }) => !(await zeileDa(sql, "SELECT 1 FROM konsult_platz WHERE platz_id = $1", [platzId])),
-  },
-  {
     name: "der Vermerk eines Wählversuchs,",
     schreibt: /INSERT INTO anrufstart_marker/,
     starte: ({ store, callId, tenantId }) => store.anrufstartMarker.setze({ callId, tenantId, jetztIso: ZEITPUNKT }),

@@ -18,7 +18,6 @@ const AUFRUFE = [
   ],
   ["anrufstartMarker.lies", 'fassade.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'fassade.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
-  ["konsultPlaetze.freigeben", 'fassade.konsultPlaetze.freigeben("x")'],
   ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
 ];
 
