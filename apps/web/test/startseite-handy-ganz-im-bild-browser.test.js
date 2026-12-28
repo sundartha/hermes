@@ -104,7 +104,7 @@ function widthsWithoutOwnLineForHighlight(widths) {
 
 const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, noteUnderPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
-function halfWindowTests(onHome) {
+function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
     for (const browserLanguage of LANGUAGES) {
       for (const name of ["Tarife", "Fragen"]) {
@@ -114,8 +114,12 @@ function halfWindowTests(onHome) {
             assert.ok(share >= FILLED_AT_LEAST, `Die ${name} füllen ${share} der Fensterhöhe, mindestens ${FILLED_AT_LEAST} sollen es sein`);
           }));
       }
+    }
+  }
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster passen die Fragen auch mit offener Antwort ganz ins Fenster`, () =>
+  for (const size of [...PHONES, ...HALF_WINDOWS]) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy und im halben Computerfenster passen die Fragen auch mit offener Antwort ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.deepEqual(await tab.evaluate(inPage(`answersThatMakeQuestionsTallerThanWindow(${JSON.stringify(SECTIONS.Fragen)}, ${ROUNDING_PX})`)), []);
         }));
@@ -194,7 +198,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
     }
   }
 
-  halfWindowTests(onHome);
+  halfWindowAndQuestionTests(onHome);
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {
