@@ -65,15 +65,18 @@ function wrongAboutWingInClosing() {
   };
 }
 
-function widthsThatTearHighlight(widths) {
+function widthsWithoutOwnLineForHighlight(widths) {
   const heading = [...document.querySelectorAll("section")].findLast(isShown).querySelector("h2");
+  const highlight = document.createRange();
+  highlight.selectNodeContents(heading.querySelector("em"));
   return widths.filter((width) => {
     heading.style.maxWidth = width;
-    return heading.querySelector("em").getClientRects().length > 1;
+    const lines = [...highlight.getClientRects()];
+    return lines.length > 1 || lines[0].left - heading.getBoundingClientRect().left > 1;
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsThatTearHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -148,9 +151,9 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   }
 
   for (const browserLanguage of LANGUAGES) {
-    test(`${LOW_COMPUTER.width}×${LOW_COMPUTER.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss bleibt in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
+    test(`${LOW_COMPUTER.width}×${LOW_COMPUTER.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
       onHome({ ...LOW_COMPUTER, browserLanguage }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(inPage(`widthsThatTearHighlight(${JSON.stringify(HEADING_WIDTHS)})`)), []);
+        assert.deepEqual(await tab.evaluate(inPage(`widthsWithoutOwnLineForHighlight(${JSON.stringify(HEADING_WIDTHS)})`)), []);
       }));
 
     test(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, () =>
