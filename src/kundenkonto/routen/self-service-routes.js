@@ -219,7 +219,7 @@ async function zeigeZustand(dienste, req, res) {
 }
 
 async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
-  const data = await bereiche.konto.exportTenantDataGelesen(tenant);
+  const data = await store.anrufeFuerAnsicht(tenant);
   const kunde = await store.kundeMitAbo(tenant);
   const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };

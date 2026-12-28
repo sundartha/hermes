@@ -26,7 +26,7 @@ function speicher(abgefragt) {
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => auszug(),
-    exportTenantDataGelesen: () => auszug(),
+    anrufeFuerAnsicht: () => auszug(),
     zaehleAnrufeSeit: (_tenantId, seitIso) => {
       abgefragt.push(seitIso);
       return STARTZEITEN.filter((start) => start >= seitIso).length;

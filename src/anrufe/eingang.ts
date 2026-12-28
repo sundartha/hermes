@@ -13,9 +13,11 @@ export type { ErgebnisseIn, UebersetzbarerAnruf } from "./ergebnis-uebersetzen.t
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
 export { isSubstantialCallerText } from "./anrufertext.ts";
 export {
+  entwarne,
   makeOutageWatch,
   meldeBetreiberAlarm,
   meldeBetreiberNotiz,
+  meldeEinmal,
   meldeVollBefund,
   reportSystematicOutage,
   runAlertChannelSelfTest,

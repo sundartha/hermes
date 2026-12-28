@@ -1,7 +1,7 @@
 import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../begriffe/eingang.ts";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {
@@ -228,16 +228,6 @@ function antworteMitLesefehler({ weg, req, res, err }: { weg: string; req: Anfra
   return res.send("");
 }
 
-async function leseAnrufBinnenFrist(store: WebhookStore, id: string): Promise<Anruf | null | undefined> {
-  if (!store.leseCallUngebunden) return store.getCall(id);
-  const gelesen = await ergebnisOderNull(
-    Promise.resolve(store.leseCallUngebunden(id)).then((anruf) => ({ anruf })),
-    NUTZUNG_AUFFRISCHEN_FRIST_MS,
-  );
-  if (gelesen) return gelesen.anruf;
-  throw new Error("Anruf nicht binnen der Frist gelesen");
-}
-
 interface WartendeParameter {
   pending: Wartende;
   weg: string;
@@ -457,7 +447,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     };
   }
 
-  const leseAnruf = (id: string) => leseAnrufBinnenFrist(store, id);
+  const leseAnruf = (id: string) => (store.leseCallUngebunden ? store.leseCallUngebunden(id) : store.getCall(id));
 
   const forIncoming = makeGuard({
     weg: "incoming",

@@ -11,11 +11,14 @@ const WHEEL_DOWN = 300;
 const HALFWAY = 0.5;
 const ROUNDING = 1;
 
-const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
+export const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
 const pointAt = (left, top) => ({ "x": left, "y": top });
 
 export const SHEET = inPage("openSheet()");
 export const NO_SHEET = `!document.querySelector("dialog[open]")`;
+export const WINDOW_OPEN = inPage("Boolean(openSheet())");
+export const WINDOW_TEXTS = inPage("openSheet()?.texts ?? []");
+export const windowSays = (text) => `${WINDOW_TEXTS}.join(" ").includes(${JSON.stringify(text)})`;
 const CLOSE_BUTTON = inPage(`boxOf(shownButton(${JSON.stringify(CLOSE)}, { scope: document.querySelector("dialog[open]") }))`);
 
 export async function tapInto(tab, { left, right, top, bottom }) {

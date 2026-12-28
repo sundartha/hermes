@@ -225,7 +225,9 @@ export async function wacklerErfassen(github, umgebung) {
 }
 
 const NACH_MERGE_TITEL = "Mutation nach dem Merge: #";
-const NACH_MERGE_LABELS = ["archon", "bereich:tests"];
+const NACH_MERGE_LABELS = ["bereich:tests"];
+const START_LABEL = "archon";
+const URSPRUNG_IM_TEXT = /^Refs #(\d+)/m;
 const ZAEHL_JOB = "Mutanten zählen";
 const TEIL_JOB = /^Mutation \d+\/\d+$/;
 const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
@@ -331,18 +333,58 @@ function nachMergeText(pr, lauf, { fehler, ausfaelle }) {
   ].join("\n");
 }
 
-async function issueNummern(github, title) {
-  const issues = await github.alleSeiten(`/issues?state=all&creator=${encodeURIComponent(BOT_AUTOR)}`);
-  return issues.filter((issue) => issue.pull_request === undefined && issue.title === title).map(({ number }) => number);
+export function ursprungsNummer(prText) {
+  const nummer = URSPRUNG_IM_TEXT.exec(prText ?? "")?.[1];
+  return nummer === undefined ? undefined : Number(nummer);
 }
 
-async function issueEinmalAnlegen(github, title, body) {
-  if ((await issueNummern(github, title)).length > 0) return;
+function istFolgeIssue({ title, user }) {
+  return user?.login === BOT_AUTOR && title.startsWith(NACH_MERGE_TITEL);
+}
+
+export function wartetAuf({ nummer, ursprung, blockierte }) {
+  const fruehere = blockierte.filter((issue) => istFolgeIssue(issue) && issue.number < nummer);
+  return [ursprung, ...fruehere].filter(({ state }) => state === "open");
+}
+
+async function abhaengigkeitenEintragen(github, nummer, ursprungNummer) {
+  const ursprung = await github.lesen(`/issues/${ursprungNummer}`);
+  const blockierte = await github.alleSeiten(`/issues/${ursprungNummer}/dependencies/blocking`);
+  const eingetragen = new Set((await github.alleSeiten(`/issues/${nummer}/dependencies/blocked_by`)).map(({ id }) => id));
+  const fehlende = wartetAuf({ nummer, ursprung, blockierte }).filter(({ id }) => !eingetragen.has(id));
+  for (const { id } of fehlende) await github.senden(`/issues/${nummer}/dependencies/blocked_by`, "POST", { issue_id: id });
+}
+
+async function startbereitMachen(github, nummer, prText) {
+  const ursprung = ursprungsNummer(prText);
+  if (ursprung !== undefined) await abhaengigkeitenEintragen(github, nummer, ursprung);
+  await github.senden(`/issues/${nummer}/labels`, "POST", { labels: [START_LABEL] });
+}
+
+async function warSchonStartbereit(github, nummer) {
+  const ereignisse = await github.alleSeiten(`/issues/${nummer}/events`);
+  return ereignisse.some(({ event, label }) => event === "labeled" && label.name === START_LABEL);
+}
+
+async function aeltestesIssue(github, title) {
+  const issues = await github.alleSeiten(`/issues?state=all&creator=${encodeURIComponent(BOT_AUTOR)}`);
+  return issues.filter((issue) => issue.pull_request === undefined && issue.title === title).toSorted((erstes, zweites) => erstes.number - zweites.number)[0];
+}
+
+async function issueEinmalAnlegen(github, { title, body, prText }) {
+  const vorhanden = await aeltestesIssue(github, title);
+  if (vorhanden !== undefined) {
+    if (vorhanden.state === "open" && !(await warSchonStartbereit(github, vorhanden.number))) await startbereitMachen(github, vorhanden.number, prText);
+    return;
+  }
   const { number } = await github.senden("/issues", "POST", { title, labels: NACH_MERGE_LABELS, body });
-  const aelteste = Math.min(number, ...(await issueNummern(github, title)));
-  if (aelteste === number) return;
-  await github.senden(`/issues/${number}/comments`, "POST", { body: `Doppelt zu #${aelteste}` });
-  await github.senden(`/issues/${number}`, "PATCH", { state: "closed", state_reason: "not_planned" });
+  const aeltestes = await aeltestesIssue(github, title);
+  if (aeltestes !== undefined && aeltestes.number < number) {
+    await github.senden(`/issues/${number}/comments`, "POST", { body: `Doppelt zu #${aeltestes.number}` });
+    await github.senden(`/issues/${number}`, "PATCH", { state: "closed", state_reason: "not_planned" });
+    return;
+  }
+  await startbereitMachen(github, number, prText);
 }
 
 async function prNachMergeAuswerten(github, umgebung, pr) {
@@ -357,7 +399,11 @@ async function prNachMergeAuswerten(github, umgebung, pr) {
   const ausfaelle = befunde.flatMap(({ ausfall }) => ausfall ?? []);
   const unbemerkt = fehler.some((eintrag) => eintrag.unbemerkt);
   if (!unbemerkt && ausfaelle.length === 0) return;
-  await issueEinmalAnlegen(github, `${NACH_MERGE_TITEL}${pr.number}`, nachMergeText(pr, lauf, { fehler: unbemerkt ? fehler : [], ausfaelle }));
+  await issueEinmalAnlegen(github, {
+    title: `${NACH_MERGE_TITEL}${pr.number}`,
+    body: nachMergeText(pr, lauf, { fehler: unbemerkt ? fehler : [], ausfaelle }),
+    prText: pr.body,
+  });
 }
 
 export async function mutationNachMerge(github, umgebung) {

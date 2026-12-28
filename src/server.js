@@ -298,6 +298,7 @@ const deps = {
   preislisteLauf,
   nachholliste,
   messaging,
+  anrufAenderungen,
   consultDelivery,
   elevenLabsOutbound,
   anrufstartVerdrahtung,

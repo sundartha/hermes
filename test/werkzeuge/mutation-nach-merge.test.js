@@ -91,9 +91,14 @@ class Welt {
   issues = [];
   nebenlaeufig = [];
   kaputt = new Set();
+  ereignisse = {};
+  kommentare = [];
+  blockiertVon = {};
+  abgelehnteBlocker = new Set();
+  blockerBeimStart = {};
 
-  gemergterPr({ nummer, kopf, commits = [kopf], gemergt = true, basis = "master" }) {
-    this.prs[nummer] = { number: nummer, state: "closed", merged_at: gemergt ? "2026-12-10T12:00:00Z" : null, base: { ref: basis }, head: { sha: kopf }, html_url: `${SERVER}/${REPO}/pull/${nummer}` };
+  gemergterPr({ nummer, kopf, commits = [kopf], gemergt = true, basis = "master", text = null }) {
+    this.prs[nummer] = { number: nummer, body: text, state: "closed", merged_at: gemergt ? "2026-12-10T12:00:00Z" : null, base: { ref: basis }, head: { sha: kopf }, html_url: `${SERVER}/${REPO}/pull/${nummer}` };
     for (const sha of commits) this.commitPrs[sha] = [...(this.commitPrs[sha] ?? []), nummer];
   }
 
@@ -116,15 +121,48 @@ class Welt {
     this.jobs[id] = jobs;
   }
 
-  issueAnlegen({ title, labels = [], body = "" }) {
-    const number = Math.max(900, ...this.issues.map((eintrag) => eintrag.number)) + 1;
-    const neu = { number, title, body, state: "open", state_reason: null, user: { login: BOT }, labels: labels.map((name) => ({ name })), created_at: "2026-12-10T13:00:00Z" };
+  issue({ nummer, title, body = "", state = "open", grund = null, von = BOT, labels = [], abgenommen = [], blockiertVon = [] }) {
+    const neu = { id: 4_000_000 + nummer, number: nummer, title, body, state, state_reason: grund, user: { login: von }, labels: [], created_at: "2026-12-10T13:00:00Z" };
     this.issues.push(neu);
+    this.blockiertVon[nummer] = [...blockiertVon];
+    this.ereignisse[nummer] = [];
+    this.labelsAnbringen(nummer, [...labels, ...abgenommen]);
+    for (const name of abgenommen) this.ereignisse[nummer].push({ event: "unlabeled", label: { name } });
+    neu.labels = neu.labels.filter(({ name }) => !abgenommen.includes(name));
     return neu;
   }
 
+  issueAnlegen({ title, labels = [], body = "" }) {
+    return this.issue({ nummer: Math.max(900, ...this.issues.map((eintrag) => eintrag.number)) + 1, title, body, labels });
+  }
+
+  labelsAnbringen(nummer, namen) {
+    const issue = this.issueMit(nummer);
+    for (const name of namen) {
+      issue.labels.push({ name });
+      this.ereignisse[nummer].push({ event: "labeled", label: { name } });
+      if (name === "archon") this.blockerBeimStart[nummer] = [...this.blockiertVon[nummer]];
+    }
+    return issue.labels;
+  }
+
+  issueMit(nummer) {
+    const issue = this.issues.find(({ number }) => number === nummer);
+    if (issue === undefined) throw new Error(`GitHub /issues/${nummer}: HTTP 404`);
+    return issue;
+  }
+
+  blockerEintragen(nummer, issueId) {
+    const blocker = this.issues.find(({ id }) => id === issueId);
+    if (blocker === undefined) throw new Error(`GitHub: kein Issue hat die id ${issueId}: HTTP 404`);
+    if (this.abgelehnteBlocker.has(blocker.number)) throw new Error(`GitHub: #${nummer} durch #${blocker.number} blockieren: HTTP 403`);
+    if (this.blockiertVon[nummer].includes(blocker.number)) throw new Error(`GitHub: #${blocker.number} blockiert #${nummer} schon: HTTP 422`);
+    this.blockiertVon[nummer].push(blocker.number);
+    return this.issueMit(nummer);
+  }
+
   issueAendern(nummer, koerper) {
-    Object.assign(this.issues.find(({ number }) => number === nummer), koerper);
+    Object.assign(this.issueMit(nummer), koerper);
   }
 }
 
@@ -141,7 +179,30 @@ function passtZuAbfrage(eintrag, abfrage) {
 }
 
 function issueListe(w, abfrage) {
-  return w.issues.filter((eintrag) => passtZuAbfrage(eintrag, abfrage)).map((eintrag) => structuredClone(eintrag));
+  const treffer = w.issues.filter((eintrag) => passtZuAbfrage(eintrag, abfrage));
+  return structuredClone(treffer.toSorted((erster, zweiter) => zweiter.number - erster.number));
+}
+
+const ISSUE_ANTWORTEN = {
+  "": (w, nummer) => w.issueMit(nummer),
+  "/events": (w, nummer) => w.ereignisse[nummer],
+  "/dependencies/blocked_by": (w, nummer) => w.blockiertVon[nummer].map((blocker) => w.issueMit(blocker)),
+  "/dependencies/blocking": (w, nummer) => w.issues.filter(({ number }) => w.blockiertVon[number].includes(nummer)),
+};
+
+const ISSUE_AENDERUNGEN = {
+  "PATCH ": (w, nummer, koerper) => w.issueAendern(nummer, koerper),
+  "POST /comments": (w, nummer, { body }) => w.kommentare.push({ nummer, body }),
+  "POST /labels": (w, nummer, { labels }) => w.labelsAnbringen(nummer, labels),
+  "POST /dependencies/blocked_by": (w, nummer, koerper) => w.blockerEintragen(nummer, koerper.issue_id),
+};
+
+function zuIssue(tabelle, w, { pfad, methode = "", koerper }) {
+  const [, nummer, unterpfad] = /^\/issues\/(\d+)([^?]*)/.exec(pfad) ?? [];
+  const antwortet = tabelle[`${methode}${unterpfad}`];
+  if (antwortet === undefined) throw new Error(`unerwartete Anfrage ${methode}${pfad}`);
+  w.issueMit(Number(nummer));
+  return structuredClone(antwortet(w, Number(nummer), koerper));
 }
 
 function antwort(w, pfad) {
@@ -170,7 +231,7 @@ function antwort(w, pfad) {
     return { total_count: jobs.length, jobs: structuredClone(jobs) };
   }
   if (pathname === "/issues") return issueListe(w, searchParams);
-  throw new Error(`unerwartete Anfrage ${pfad}`);
+  return zuIssue(ISSUE_ANTWORTEN, w, { pfad });
 }
 
 function fakeGithub(w) {
@@ -189,13 +250,7 @@ function fakeGithub(w) {
         for (const titel of w.nebenlaeufig.splice(0)) w.issueAnlegen({ title: titel, labels: ["archon", "bereich:tests"] });
         return structuredClone(w.issueAnlegen(koerper));
       }
-      const issueTreffer = /^\/issues\/(\d+)$/.exec(pfad);
-      if (issueTreffer && methode === "PATCH") {
-        w.issueAendern(Number(issueTreffer[1]), koerper);
-        return {};
-      }
-      if (/^\/issues\/\d+\/comments$/.test(pfad) && methode === "POST") return { id: 1 };
-      throw new Error(`unerwartetes Senden ${methode} ${pfad}`);
+      return zuIssue(ISSUE_AENDERUNGEN, w, { pfad, methode: `${methode} `, koerper });
     },
   };
 }
@@ -215,6 +270,11 @@ function prUmgebung(nummer, laufId) {
 
 function angelegt(github) {
   return github.gesendet.filter(({ pfad, methode }) => pfad === "/issues" && methode === "POST").map(({ koerper }) => koerper);
+}
+
+function labelsVon(w, nummer) {
+  const { labels } = w.issueMit(nummer);
+  return labels.map(({ name }) => name).sort();
 }
 
 function zeileMit(body, inhalt) {
@@ -276,7 +336,7 @@ test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und d
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
-  assert.deepEqual([...issue.labels].sort(), ["archon", "bereich:tests"]);
+  assert.deepEqual(labelsVon(w, 901), ["archon", "bereich:tests"]);
   assert.match(issue.body.split("\n")[0], /^Kurz: \S/);
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/pull/101`), "Link auf den PR fehlt");
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/actions/runs/201`), "Link auf den Lauf fehlt");
@@ -309,19 +369,20 @@ test("Bei before aus lauter Nullen zählt nur der Commit after", async () => {
 });
 
 const BESTEHENDE_ISSUES = [
-  ["offen mit archon", { state: "open", state_reason: null, labels: [{ name: "archon" }, { name: "bereich:tests" }] }],
-  ["geschlossen ohne archon", { state: "closed", state_reason: "completed", labels: [] }],
-  ["offen ohne archon", { state: "open", state_reason: null, labels: [{ name: "bereich:tests" }] }],
-  ["offen ohne jedes Label", { state: "open", state_reason: null, labels: [] }],
+  ["offen mit archon", { labels: ["archon", "bereich:tests"] }],
+  ["geschlossen und nie mit archon", { state: "closed", grund: "completed" }],
+  ["offen mit von Hand abgenommenem archon", { labels: ["bereich:tests"], abgenommen: ["archon"] }],
+  ["offen, alle Labels von Hand abgenommen", { abgenommen: ["archon", "bereich:tests"] }],
 ];
 
 for (const [name, zustand] of BESTEHENDE_ISSUES) {
-  test(`Ein bestehendes Issue mit passendem Titel, ${name}, verhindert ein zweites`, async () => {
+  test(`Ein bestehendes Issue mit passendem Titel, ${name}, verhindert ein zweites und bleibt, wie es ist`, async () => {
     const w = welt();
-    w.gemergterPr({ nummer: 101, kopf: "a1" });
+    w.gemergterPr({ nummer: 101, kopf: "a1", text: "Refs #80" });
     w.vergleiche["c0...a1"] = ["a1"];
     w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
-    w.issues.push({ number: 950, title: "Mutation nach dem Merge: #101", user: { login: BOT }, created_at: "2026-12-10T12:30:00Z", ...zustand });
+    w.issue({ nummer: 80, title: "Anrufe enden pünktlich", von: "Antonio20045" });
+    w.issue({ nummer: 950, title: "Mutation nach dem Merge: #101", ...zustand });
     const github = fakeGithub(w);
     await auswerten(github, pushUmgebung("c0", "a1"));
     assert.deepEqual(github.gesendet, [], "kein zweites Issue, kein Kommentar, keine Änderung");
@@ -332,11 +393,121 @@ test("Ein Neustart des PR-Laufs nach dem Merge legt kein zweites Issue an, auch 
   const w = welt();
   w.gemergterPr({ nummer: 101, kopf: "a1" });
   w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
-  w.issues.push({ number: 950, title: "Mutation nach dem Merge: #101", user: { login: BOT }, state: "open", state_reason: null, labels: [{ name: "bereich:tests" }], created_at: "2026-12-10T12:30:00Z" });
+  w.issue({ nummer: 950, title: "Mutation nach dem Merge: #101", labels: ["bereich:tests"], abgenommen: ["archon"] });
   const github = fakeGithub(w);
   await auswerten(github, prUmgebung(101, 201));
   assert.deepEqual(github.gesendet, []);
 });
+
+function weltMitLuecke(text) {
+  const w = welt();
+  w.gemergterPr({ nummer: 101, kopf: "a1", text });
+  w.vergleiche["c0...a1"] = ["a1"];
+  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+  return w;
+}
+
+function pruefeStartbereit(w, nummer, blocker) {
+  assert.deepEqual(w.blockiertVon[nummer].toSorted((a, b) => a - b), blocker, `#${nummer} ist von diesen Issues blockiert`);
+  assert.deepEqual(labelsVon(w, nummer), ["archon", "bereich:tests"], `Labels von #${nummer}`);
+}
+
+const URSPRUNG = { nummer: 80, title: "Anrufe enden pünktlich", von: "Antonio20045" };
+const FRUEHERES = { nummer: 890, title: "Mutation nach dem Merge: #95", labels: ["archon", "bereich:tests"], blockiertVon: [80] };
+const WARTEN = [
+  ["wartet auf das offene Ursprungs-Issue", "Refs #80\n\n# Titel", [URSPRUNG], [80]],
+  ["wartet nur auf das offene frühere Folge-Issue, wenn das Ursprungs-Issue geschlossen ist", "Refs #80", [{ ...URSPRUNG, state: "closed" }, FRUEHERES], [890]],
+  ["wartet auf Ursprungs-Issue und früheres Folge-Issue, wenn beide offen sind", "Refs #80", [URSPRUNG, FRUEHERES], [80, 890]],
+  ["ist sofort startbereit, wenn Ursprungs-Issue und früheres Folge-Issue geschlossen sind", "Refs #80", [{ ...URSPRUNG, state: "closed" }, { ...FRUEHERES, state: "closed" }], []],
+  ["ist sofort startbereit, wenn der Pull Request kein Issue nennt", "Ein Text ohne Verweis", [URSPRUNG], []],
+  ["ist sofort startbereit, wenn der Pull Request keinen Text hat", null, [URSPRUNG], []],
+];
+
+for (const [name, text, issues, blocker] of WARTEN) {
+  test(`Ein neues Folge-Issue ${name}`, async () => {
+    const w = weltMitLuecke(text);
+    for (const issue of issues) w.issue(issue);
+    await auswerten(fakeGithub(w), pushUmgebung("c0", "a1"));
+    pruefeStartbereit(w, 901, blocker);
+  });
+}
+
+test("Ein Folge-Issue bekommt archon erst, wenn alle Issues eingetragen sind, auf die es wartet", async () => {
+  const w = weltMitLuecke("Refs #80");
+  w.issue(URSPRUNG);
+  w.issue(FRUEHERES);
+  await auswerten(fakeGithub(w), pushUmgebung("c0", "a1"));
+  assert.deepEqual(w.blockerBeimStart[901]?.toSorted((a, b) => a - b), [80, 890], "Diese Issues blockierten #901 in dem Moment, als es archon bekam");
+});
+
+test("Lehnt GitHub eine Abhängigkeit ab, bleibt das Folge-Issue ohne archon, steht aber schon beim Ursprungs-Issue, und der Lauf wird rot", async () => {
+  const w = weltMitLuecke("Refs #80");
+  w.issue(URSPRUNG);
+  w.issue(FRUEHERES);
+  w.abgelehnteBlocker.add(890);
+  await assert.rejects(auswerten(fakeGithub(w), pushUmgebung("c0", "a1")), /#101: .*HTTP 403/);
+  assert.deepEqual(labelsVon(w, 901), ["bereich:tests"]);
+  assert.deepEqual(w.blockiertVon[901], [80], "Spätere Folge-Issues finden #901 nur über das Ursprungs-Issue");
+});
+
+const LIEGENGEBLIEBEN = { nummer: 901, title: "Mutation nach dem Merge: #101", labels: ["bereich:tests"] };
+const NEUSTARTS = [
+  ["trägt alle Abhängigkeiten nach, wenn noch keine eingetragen war", [URSPRUNG, FRUEHERES, LIEGENGEBLIEBEN], [80, 890]],
+  ["trägt nur die fehlende Abhängigkeit nach, wenn eine schon eingetragen war", [URSPRUNG, FRUEHERES, { ...LIEGENGEBLIEBEN, blockiertVon: [80] }], [80, 890]],
+  ["lässt es nicht auf ein jüngeres Folge-Issue warten, sonst warteten beide aufeinander", [URSPRUNG, LIEGENGEBLIEBEN, { ...FRUEHERES, nummer: 905 }], [80]],
+  ["macht das älteste startbereit, wenn ein doppeltes jüngeres schon geschlossen ist", [URSPRUNG, LIEGENGEBLIEBEN, { ...LIEGENGEBLIEBEN, nummer: 902, state: "closed", grund: "not_planned" }], [80]],
+];
+
+for (const [name, issues, blocker] of NEUSTARTS) {
+  test(`Blieb ein Folge-Issue nach einem Abbruch ohne archon liegen: Der Neustart ${name}`, async () => {
+    const w = weltMitLuecke("Refs #80");
+    for (const issue of issues) w.issue(issue);
+    const github = fakeGithub(w);
+    await auswerten(github, pushUmgebung("c0", "a1"));
+    assert.deepEqual(angelegt(github), [], "Der Neustart legt kein zweites Issue an");
+    pruefeStartbereit(w, 901, blocker);
+  });
+}
+
+const PR_TEXTE = [
+  ["Refs #80\n\n# Titel", 80],
+  ["Einleitung\n\nRefs #80", 80],
+  ["Refs #80\n\nRefs #80", 80],
+  ["siehe Refs #80 im Text", undefined],
+  ["Teil von #80", undefined],
+  ["", undefined],
+  [null, undefined],
+];
+
+for (const [text, erwartet] of PR_TEXTE) {
+  test(`Das Ursprungs-Issue zum Pull-Request-Text ${JSON.stringify(text)} ist ${erwartet ?? "keins"}`, () => {
+    assert.equal(typeof ciIssues.ursprungsNummer, "function", "tools/ci-issues.mjs exportiert ursprungsNummer(prText)");
+    assert.equal(ciIssues.ursprungsNummer(text), erwartet);
+  });
+}
+
+function folgeIssue(number, state) {
+  return { id: 4_000_000 + number, number, state, title: `Mutation nach dem Merge: #${number - 800}`, user: { login: BOT } };
+}
+
+const WARTET_AUF = [
+  ["nur das offene Ursprungs-Issue, wenn es noch kein Folge-Issue gibt", "open", [], [80]],
+  ["das offene Ursprungs-Issue und das offene frühere Folge-Issue", "open", [folgeIssue(890, "open")], [80, 890]],
+  ["das offene frühere Folge-Issue, nicht das geschlossene", "closed", [folgeIssue(890, "open"), folgeIssue(885, "closed")], [890]],
+  ["alle offenen früheren Folge-Issues", "closed", [folgeIssue(890, "open"), folgeIssue(895, "open")], [890, 895]],
+  ["kein gewöhnliches Issue, das am Ursprungs-Issue hängt", "closed", [{ ...folgeIssue(700, "open"), title: "Anrufe enden pünktlich, Teil 2" }], []],
+  ["kein Issue eines Menschen mit demselben Titelanfang", "closed", [{ ...folgeIssue(890, "open"), user: { login: "Antonio20045" } }], []],
+  ["weder sich selbst noch ein jüngeres Folge-Issue", "closed", [folgeIssue(901, "open"), folgeIssue(905, "open")], []],
+  ["nichts, wenn das Ursprungs-Issue geschlossen ist und nichts daran hängt", "closed", [], []],
+];
+
+for (const [name, state, blockierte, erwartet] of WARTET_AUF) {
+  test(`Folge-Issue #901 wartet auf: ${name}`, () => {
+    assert.equal(typeof ciIssues.wartetAuf, "function", "tools/ci-issues.mjs exportiert wartetAuf({ nummer, ursprung, blockierte })");
+    const ursprung = { id: 4_000_080, number: 80, state, title: "Anrufe enden pünktlich", user: { login: "Antonio20045" } };
+    assert.deepEqual(ciIssues.wartetAuf({ nummer: 901, ursprung, blockierte }).map(({ number }) => number), erwartet);
+  });
+}
 
 test("Ein älterer Lauf mit Überlebenden und ein jüngerer ohne ergeben kein Issue", async () => {
   const w = welt();
@@ -397,6 +568,7 @@ test("Zwei gleichzeitig angelegte Issues: das jüngere wird als Doppelt zum ält
   assert.equal(eigenes.state, "closed");
   assert.equal(eigenes.state_reason, "not_planned");
   assert.equal(aelteres.state, "open", "Das ältere bleibt offen");
+  assert.deepEqual(labelsVon(w, eigenes.number), ["bereich:tests"], "Das doppelte Issue bekommt kein archon");
 });
 
 test("Ist das eigene Issue das ältere, schließt der Lauf nichts", async () => {
@@ -412,8 +584,9 @@ test("Ist das eigene Issue das ältere, schließt der Lauf nichts", async () => 
     return ergebnis;
   };
   await auswerten(github, pushUmgebung("c0", "a1"));
-  assert.equal(github.gesendet.length, 1, "nur das Anlegen, kein Schließen und kein Kommentar");
   assert.equal(w.issues[0].state, "open");
+  assert.deepEqual(w.kommentare, [], "kein Issue bekommt einen Kommentar");
+  assert.deepEqual(labelsVon(w, 901), ["archon", "bereich:tests"]);
 });
 
 test("Ein abgestürzter Mutationsteil ohne Ergebnistabelle steht als kein Ergebnis im Issue", async () => {

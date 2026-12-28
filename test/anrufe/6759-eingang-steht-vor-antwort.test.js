@@ -17,6 +17,8 @@ const KOSTENPROFIL_EINGANG = "telnyx_inbound_el_convai";
 const JETZT = "2026-11-30T09:00:00.000Z";
 const TECHNISCHE_ANSAGE = LOCALES.en.turnErrorSpeech.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TECHNISCHES_ENDE = new RegExp(`<Say [^>]*>${TECHNISCHE_ANSAGE}</Say><Hangup/></Response>$`);
+const LANGSAMES_NACHSCHLAGEN_MS = 800;
+const REICHLICHE_LESEFRIST_MS = 60_000;
 const PFAD_OHNE_DATENBANK = "/.well-known/security.txt";
 
 const ANLEGEN = Object.freeze({ tabelle: "call", bei: "INSERT" });
@@ -63,6 +65,19 @@ async function anrufEndet(sid) {
   assert.equal((await telnyxMeldet("/voice/status", { CallSid: sid, CallStatus: "completed" })).status, HTTP_OK);
 }
 
+async function lesefristSetzen(t, ms) {
+  const { config } = await import("../../src/config.ts");
+  const vorher = config.store.webhookZustellungZugriffFristMs;
+  Object.assign(config.store, { webhookZustellungZugriffFristMs: ms });
+  t.after(() => Object.assign(config.store, { webhookZustellungZugriffFristMs: vorher }));
+}
+
+async function testuhrFuerDenRestDerDateiAnhalten() {
+  const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+  steuereTestUhr({ art: "anhalten" });
+  return (ms) => steuereTestUhr({ art: "vorstellen", ms });
+}
+
 const serverSql = (text, werte) => laufendesHermes().db.query(text, werte);
 const halteServerAn = (t, bestellung) => halteDatenbankAn(t, hermesImSelbenProzess(serverSql), bestellung);
 
@@ -104,19 +119,18 @@ test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine n
   await anrufEndet(sid);
 });
 
-test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", async (t) => {
+test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-lesefrist";
   const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
-  const { zeilen } = fehlerzeilen(t);
   assert.deepEqual(await eingang(sid), { status: HTTP_SERVER_ERROR, xml: "" });
   assert.equal(await halt.halte(), 1);
-  assert.ok(zeilen.includes("[incoming] Anruf lesen fehlgeschlagen (callId=-): Anruf nicht binnen der Frist gelesen"), zeilen.join("\n"));
   assert.deepEqual(await zeilenMitSid(sid), []);
   await halt.freigeben();
   const zweite = await eingang(sid);
   assert.equal(zweite.status, HTTP_OK);
   assert.doesNotMatch(zweite.xml, TECHNISCHES_ENDE);
   assert.equal((await zeilenMitSid(sid)).length, 1);
+  await anrufEndet(sid);
 });
 
 test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn das spaetere Schreiben der Annahmezeit scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -127,6 +141,8 @@ test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch
   const [zeile] = await zeilenMitSid(sid);
   assert.equal(zeile?.cost_profile, KOSTENPROFIL_EINGANG);
   await warteBis(t, { quellen: [quelle] }, async () => (await gestoert.treffer()) > 0);
+  await gestoert.beheben();
+  await anrufEndet(sid);
 });
 
 async function mitKunde() {
@@ -190,4 +206,19 @@ test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter 
   assert.equal(await a.leseCall(call.id), null);
   assert.equal(a.anrufHierBewacht(call.id), false);
   assert.deepEqual(await transkriptVon(db, call.id), []);
+});
+
+test("9962: braucht die Datenbank 800 ms, um nach einer frueheren Meldung des Anrufs zu suchen, nimmt Hermes den eingehenden Anruf trotzdem an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const sid = "v3:9962-langsames-nachschlagen";
+  await lesefristSetzen(t, REICHLICHE_LESEFRIST_MS);
+  const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
+  const testuhrVorstellen = await testuhrFuerDenRestDerDateiAnhalten();
+  const antwort = eingang(sid);
+  await halt.erreicht(t);
+  testuhrVorstellen(LANGSAMES_NACHSCHLAGEN_MS);
+  await halt.freigeben();
+  const { status, xml } = await antwort;
+  assert.equal(status, HTTP_OK);
+  assert.doesNotMatch(xml, TECHNISCHES_ENDE);
+  assert.equal((await zeilenMitSid(sid)).length, 1);
 });

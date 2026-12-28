@@ -80,7 +80,7 @@ test(
     assert.equal(laufende.ergebnis.length, AKTIVE_ANRUFE, "die laufenden Anrufe des Kunden");
     liestUeber(await zugriffeDerAbfragen(db, laufende.abfragen, "call"), "call_tenant_aktiv_idx", "laufende Anrufe");
 
-    const neueste = await gesendeteAbfragen(() => store.exportTenantDataGelesen(KUNDE, { anrufe: NEUESTE_ANZAHL }));
+    const neueste = await gesendeteAbfragen(() => store.anrufeFuerAnsicht(KUNDE, { hoechstens: NEUESTE_ANZAHL }));
     assert.equal(neueste.ergebnis.calls.length, NEUESTE_ANZAHL, "die neuesten Anrufe des Kunden");
     liestUeber(await zugriffeDerAbfragen(db, neueste.abfragen, "call"), "call_tenant_seq_idx", "neueste Anrufe");
 
@@ -191,6 +191,42 @@ test(
     liestUeber(await zugriffeDerAbfragen(db, offene.abfragen, "usage_event"), "usage_event_call_idx", "Nutzungsereignis je offenem Anruf");
   },
 );
+
+const LAUFENDE_DES_LESERS = 5;
+const LESER_ANRUFE_LAUFEN_SQL = `UPDATE call SET status = 'active' WHERE id IN (SELECT 'kn-${LESER}-' || n FROM generate_series(1, ${LAUFENDE_DES_LESERS}) AS n)`;
+
+for (const { ansicht, optionen, anrufe } of [
+  { ansicht: "Kontostand mit allen Anrufen", optionen: {}, anrufe: ANRUFE_JE_KUNDE },
+  { ansicht: "Anrufliste mit den neuesten Anrufen", optionen: { hoechstens: NEUESTE_ANZAHL }, anrufe: NEUESTE_ANZAHL },
+]) {
+  test(
+    `${ansicht}: bei großem Bestand liest die Datenbank Anrufe, Verlauf, Aufgaben und Meldungen über einen Index und keine Aufgabe mehrfach`,
+    { timeout: ZEITGRENZE_MS },
+    async () => {
+      const db = await neueHermesDatenbank();
+      const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
+      const store = makePgStore(runner);
+      await store.init();
+      for (const text of BESTAND_JE_KUNDE_SAEEN) await db.query(text, text.includes("$1") ? [JETZT] : []);
+      await db.query(LESER_ANRUFE_LAUFEN_SQL);
+
+      const { ergebnis, abfragen } = await gesendeteAbfragen(() => store.anrufeFuerAnsicht(LESER, optionen));
+      assert.deepEqual(
+        { anrufe: ergebnis.calls.length, aufgaben: ergebnis.actionItems.length, meldungen: ergebnis.notifications.length },
+        { anrufe, aufgaben: anrufe, meldungen: anrufe },
+      );
+      for (const tabelle of ["call", "transcript_segment", "action_item", "notification"]) {
+        const zugriffe = await zugriffeDerAbfragen(db, abfragen, tabelle);
+        assert.ok(zugriffe.length > 0, `${tabelle}: die Ansicht liest die Tabelle`);
+        assert.deepEqual(zugriffe.filter(({ index }) => index === null), [], `${tabelle}: Zugriffe ohne Index`);
+      }
+      const lesungen = abfragen.filter(({ text }) => /\bFROM\s+action_item\b/i.test(text));
+      const gelesen = await Promise.all(lesungen.map((lesung) => geleseneZeilen(db, lesung, "action_item")));
+      const summe = gelesen.reduce((bisher, zeilen) => bisher + zeilen, 0);
+      assert.ok(summe <= anrufe, `${summe} Aufgaben gelesen, ${anrufe} gehören zu den gezeigten Anrufen`);
+    },
+  );
+}
 
 const ANRUFENDE_INDEX = "call_tenant_ended_at_idx";
 const FENSTER_INDEX = "call_ended_at_idx";

@@ -71,6 +71,13 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
     assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
   });
 
+  await t.test("nach dem Ablegen der von Telnyx gemeldeten Kosten hängt kein Kundenkontext an der Verbindung", async () => {
+    const abgelegt = await danach(w, () =>
+      w.anrufkosten.telnyxAblegen({ tenantId: KUNDE_A, callId: w.anrufA.id, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }, { bein: "cc_b", kostenMikroUsd: 1_200 }] }),
+    );
+    assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
+  });
+
   await t.test("nach dem Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist, hängt kein Kundenkontext an der Verbindung", async () => {
     const vermerkt = await danach(w, () => w.anrufkosten.gespraechGeloescht({ tenantId: KUNDE_A, callId: w.anrufA.id }));
     assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);

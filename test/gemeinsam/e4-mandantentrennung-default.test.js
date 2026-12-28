@@ -220,11 +220,9 @@ const ANRUF_ENV = {
   ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, TENANT_A, TENANT_B]),
   ...EL_OUTBOUND_BOOT_ENV,
   ELEVENLABS_PLAETZE: "100",
-  OWNER_SELF_CALL_ENABLED: "true",
-  OWNER_SELF_CALL_TENANT_IDS: TENANT_A,
 };
 const anrufStart = () =>
-  gemeinsamerStart("Anrufe, Eigenanruf nur fuer A", () => starteHermesAufPglite({ env: ANRUF_ENV, seed: seedTwoTenants() }));
+  gemeinsamerStart("Anrufe", () => starteHermesAufPglite({ env: ANRUF_ENV, seed: seedTwoTenants() }));
 
 async function placeCallAndRead({ identity = null, to }) {
   const srv = await anrufStart();
@@ -248,9 +246,9 @@ test("E4-20: Richtung A - Tenant A ruft die eigene hinterlegte Nummer an -> call
   assert.equal(call.tenantId, TENANT_A, "die ECHTE tenantId wurde aufgeloest, nicht der Bootstrap-Tenant");
 });
 
-test("E4-21: Richtung B - Tenant B ruft die eigene hinterlegte Nummer an -> calleeIsOwner false (kein Fremd-Grant)", async () => {
+test("E4-21: Richtung B - Tenant B ruft die eigene hinterlegte Nummer an -> calleeIsOwner true", async () => {
   const call = await placeCallAndRead({ identity: SUB_B, to: PRIV_B });
-  assert.strictEqual(call.calleeIsOwner, false);
+  assert.strictEqual(call.calleeIsOwner, true);
   assert.equal(call.tenantId, TENANT_B);
 });
 
