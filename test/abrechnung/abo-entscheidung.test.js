@@ -9,6 +9,7 @@ import {
   starterVorgemerkt,
   starterVormerkungZuLoesen,
   starterZeitplan,
+  vorschauGilt,
   wechselbetragAus,
 } from "../../src/billing/abo-entscheidung.ts";
 import { UNBEKANNTER_PREIS, VORPERIODE, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
@@ -91,6 +92,20 @@ for (const { fall, antwort } of [
 ]) {
   test(`Betrag des Wechsels zu Pro: ein Fehler statt eines falschen Betrags, wenn ${fall}`, () => {
     assert.throws(() => wechselbetragAus(antwort, WECHSEL), /ohne sicheren Betrag/);
+  });
+}
+
+for (const { fall, prorationDate, periodenBeginn = PERIODE.beginn, erwartet } of [
+  { fall: "gerade erst angezeigt: gilt", prorationDate: JETZT, erwartet: true },
+  { fall: "genau 15 Minuten alt: gilt noch", prorationDate: JETZT - 900, erwartet: true },
+  { fall: "eine Sekunde älter als 15 Minuten: abgelaufen", prorationDate: JETZT - 901, erwartet: false },
+  { fall: "eine Sekunde in der Zukunft: gilt nicht", prorationDate: JETZT + 1, erwartet: false },
+  { fall: "in Millisekunden statt Sekunden: gilt nicht", prorationDate: JETZT * 1000, erwartet: false },
+  { fall: "genau zu Beginn des laufenden Monats: gilt", prorationDate: JETZT - 300, periodenBeginn: JETZT - 300, erwartet: true },
+  { fall: "aus dem vorigen Monat, dessen Betrag nicht mehr stimmt: abgelaufen", prorationDate: JETZT - 301, periodenBeginn: JETZT - 300, erwartet: false },
+]) {
+  test(`Gilt der angezeigte Betrag für den Wechsel zu Pro noch? ${fall}`, () => {
+    assert.equal(vorschauGilt({ prorationDate, periodenBeginn, jetzt: JETZT }), erwartet);
   });
 }
 

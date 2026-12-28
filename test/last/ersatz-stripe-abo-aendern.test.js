@@ -60,6 +60,13 @@ test("Abo kündigen und zurücknehmen: canceled_at nennt den Zeitpunkt der Künd
   assert.equal((await verlange(aboPfad("zeitpunkt"), { cancel_at_period_end: "false" })).canceled_at, null);
 });
 
+test("Merkmal an einem zum Periodenende gekündigten Abo setzen: canceled_at nennt jetzt diese letzte Änderung statt der Kündigung, wie bei Stripe", async () => {
+  await legeAboAn("merkmal_gekuendigt", GEKUENDIGT);
+  const { canceled_at: danach, cancel_at: ende } = await verlange(aboPfad("merkmal_gekuendigt"), { "metadata[pro_auftrag]": "5:gekuendigt" });
+  assert.ok(danach > GEKUENDIGT.canceled_at, `canceled_at liegt nach der Kündigung vom ${GEKUENDIGT.canceled_at}, bekam: ${danach}`);
+  assert.equal(ende, PERIODE.ende, "die Kündigung selbst bleibt");
+});
+
 for (const { fall, name, vorher, felder } of [
   { fall: "das Abo beendet ist", name: "beendet", vorher: { status: "canceled", ended_at: PERIODE.beginn }, felder: { cancel_at_period_end: "true" } },
   { fall: "Stripe das Feld nicht kennt", name: "unbekanntes_feld", vorher: {}, felder: { cancel_at_period_end: "true", kuendigen: "ja" } },
