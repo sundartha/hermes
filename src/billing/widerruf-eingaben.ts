@@ -19,6 +19,16 @@ export const ERKLAERUNG = z.object({
   sprache: z.enum(["de", "en"]).catch("de"),
 });
 
+export const RUECKNAHME = z.object({ schluessel: z.string().min(1) });
+
+const SCHLUESSEL_FORM = /^\d{1,18}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+export function zerlegeSchluessel(schluessel: string): { id: string; uuid: string } | null {
+  if (!SCHLUESSEL_FORM.test(schluessel)) return null;
+  const punkt = schluessel.indexOf(".");
+  return { id: schluessel.slice(0, punkt), uuid: schluessel.slice(punkt + 1) };
+}
+
 const KUNDENANGABEN_HERKUNFT: readonly string[] = Object.freeze(["https://sundartha.com", "https://www.sundartha.com"]);
 const ANTWORT_HERKUNFT: readonly string[] = Object.freeze([
   "https://sundartha.com",
