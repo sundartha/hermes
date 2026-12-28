@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sig
 
 import { erzeugeEingehend } from "./eingehend.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
+import { PREISLISTE_PFAD, TARIFE_PFAD, zeigePreisliste, zeigeTarife } from "./telnyx-preisliste.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
@@ -197,6 +198,8 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
 const eigeneWege = [
   weg("GET", SCHLUESSEL_PFAD),
   weg("POST", EINGEHEND_PFAD),
+  weg("GET", TARIFE_PFAD),
+  weg("GET", PREISLISTE_PFAD),
   weg("GET", TEXML_VORLAGE),
   weg("POST", TEXML_VORLAGE),
   weg("POST", WAHL_PFAD),
@@ -231,6 +234,15 @@ function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
   legeAuf(anruf, bein).catch(meldeFehler);
   return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
 }
+
+const festeWegeVon = ({ umgebung, oeffentlich, eingehend, waehle }) =>
+  new Map([
+    [SCHLUESSEL_PFAD, ({ antwort }) => zeigeSchluessel(antwort, oeffentlich)],
+    [EINGEHEND_PFAD, ({ roh, antwort }) => meldeEingehend(eingehend, roh, antwort)],
+    [TARIFE_PFAD, ({ anfrage, antwort }) => zeigeTarife(antwort, umgebung.ERSATZ_ADRESSE ?? `http://${anfrage.headers.host}`)],
+    [PREISLISTE_PFAD, ({ antwort }) => zeigePreisliste(antwort)],
+    [WAHL_PFAD, ({ roh, antwort }) => waehle(jsonVon(roh), antwort)],
+  ]);
 
 export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
@@ -319,17 +331,18 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
   };
   elevenlabs.beiBeendigung(beendeVonAussen);
 
+  const festeWege = festeWegeVon({ umgebung, oeffentlich, eingehend, waehle });
+
   return {
     name: "telnyx",
     fehler: (antwort, anfrage) => erfindeFehler(gescheitertesAuflegen, anfrage, antwort),
     zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
     wege: eigeneWege.concat(nummern.wege),
     behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
-      if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
-      if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
+      const fester = festeWege.get(pfad);
+      if (fester) return fester({ anfrage, roh, antwort });
       const texml = TEXML_MUSTER.exec(pfad);
       if (texml) return (methode === "GET" ? zeigeTexml : aktualisiereTexml)(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
-      if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       const abgefragt = LEITUNG_MUSTER.exec(pfad);
       if (abgefragt) return zeigeLeitung(anrufe, abgefragt[1], antwort);

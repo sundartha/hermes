@@ -28,6 +28,12 @@
   object-fit: contain;
 }
 
+/* Ein fertiges Bild statt drop-shadow: Safari rechnet Filter beim Scrollen neu und stockt dabei. */
+.ab-caesar-schatten {
+  translate: var(--schatten) var(--schatten);
+  opacity: 0.3;
+}
+
 .ab-marcus {
   transform: scaleX(-1);
 }
@@ -43,7 +49,7 @@
   top: -2.7%;
   width: 34.4%;
   height: 40.7%;
-  filter: drop-shadow(1cqw 1cqw 0 rgba(0, 0, 0, 0.3));
+  --schatten: 1cqw;
 }
 
 .ab-hoch .ab-marcus {

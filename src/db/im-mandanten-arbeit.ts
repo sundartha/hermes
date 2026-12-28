@@ -1,10 +1,18 @@
+import { z } from "zod";
 import { alsSchritt, angeschlossen, offenerSchritt, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
-import { anschluss } from "./arbeitsschritt-regeln.ts";
+import { anschluss, engereFrist } from "./arbeitsschritt-regeln.ts";
 
 export type { Verwerfen };
 
 const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
-const FRIST_SQL = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
+const FRIST_SQL = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)";
+const GELTENDE_FRISTEN_SQL = `SELECT max(setting) FILTER (WHERE name = 'statement_timeout') AS anweisung, max(setting) FILTER (WHERE name = 'lock_timeout') AS sperre
+  FROM pg_settings WHERE name IN ('statement_timeout', 'lock_timeout')`;
+
+const FRISTEN = z.object({ anweisung: z.coerce.number(), sperre: z.coerce.number() });
+const FRISTEN_ANTWORT = z.object({ rows: z.tuple([FRISTEN]) });
+
+type Fristen = z.infer<typeof FRISTEN>;
 
 interface Rahmen {
   verwerfen?: Verwerfen | undefined;
@@ -31,8 +39,22 @@ export async function kundeFestlegen(client: Verbindung, tenantId: string): Prom
   await client.query(KONTEXT_SQL, [tenantId]);
 }
 
-async function fristSetzen(client: Verbindung, fristMs: number | undefined): Promise<void> {
-  if (fristMs !== undefined) await client.query(FRIST_SQL, [String(fristMs)]);
+async function fristenSetzen(client: Verbindung, { anweisung, sperre }: Fristen): Promise<void> {
+  await client.query(FRIST_SQL, [String(anweisung), String(sperre)]);
+}
+
+async function geltendeFristen(client: Verbindung): Promise<Fristen> {
+  return FRISTEN_ANTWORT.parse(await client.query(GELTENDE_FRISTEN_SQL)).rows[0];
+}
+
+async function mitEngererFrist<Ergebnis>(client: Verbindung, fristMs: number, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
+  const vorher = await geltendeFristen(client);
+  const enger = { anweisung: engereFrist(vorher.anweisung, fristMs), sperre: engereFrist(vorher.sperre, fristMs) };
+  if (enger.anweisung === vorher.anweisung && enger.sperre === vorher.sperre) return arbeit();
+  await fristenSetzen(client, enger);
+  const ergebnis = await angeschlossen(client, arbeit);
+  await fristenSetzen(client, vorher);
+  return ergebnis;
 }
 
 const grundZusatz = (grund: string | undefined): string => (grund ? ` (eigene Transaktion: ${grund})` : "");
@@ -51,7 +73,7 @@ async function ausfuehren<Ergebnis>(
 ): Promise<Ergebnis> {
   await client.query("BEGIN");
   try {
-    await fristSetzen(client, fristMs);
+    if (fristMs !== undefined) await fristenSetzen(client, { anweisung: fristMs, sperre: fristMs });
     const ergebnis = await arbeit();
     if (speichern(ergebnis)) await festschreiben(client, grund);
     else await client.query("ROLLBACK");
@@ -69,10 +91,8 @@ export async function inTransaktion<Ergebnis>(client: Verbindung, rahmen: Rahmen
   if (anschluss({ offen: offenerSchritt(client), kunde: null }).art === "neu") {
     return ausfuehren(client, rahmen, () => alsSchritt(client, arbeit));
   }
-  return angeschlossen(client, async () => {
-    await fristSetzen(client, rahmen.fristMs);
-    return arbeit();
-  });
+  const { fristMs } = rahmen;
+  return angeschlossen(client, fristMs === undefined ? arbeit : () => mitEngererFrist(client, fristMs, arbeit));
 }
 
 export async function inEigenerTransaktion<Ergebnis>(

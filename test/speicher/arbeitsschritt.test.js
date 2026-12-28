@@ -196,3 +196,195 @@ mitZweiKunden("ruft eine eigene Transaktion eine Speicherfunktion auf, bleibt de
   const [kundeA] = await sql(STAND_SQL);
   assert.equal(kundeA.agent, "Klara");
 });
+
+const ZEHN_ANRUFE_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
+  SELECT 'gleichzeitig-' || nummer, tenant_id, 'gleichzeitig-' || nummer, direction, status, from_e164, to_e164, 'Bestand', started_at, max_duration_s, provider
+  FROM call, generate_series(1, 10) AS nummer WHERE id = '${ANRUF_VON_A}'`;
+const GESPEICHERTES_SQL = `SELECT count(*) FILTER (WHERE art = 'ziel')::int AS ziele, count(*) FILTER (WHERE art = 'land')::int AS laender,
+  count(DISTINCT transaktion)::int AS transaktionen FROM (
+    SELECT 'ziel' AS art, xmin::text AS transaktion FROM call WHERE goal = 'Tisch fuer vier'
+    UNION ALL SELECT 'land', xmin::text FROM tenant WHERE id = '${A}' AND country = 'FR') AS gespeichert`;
+const zielSpeichern = (client, anruf) => client.query("UPDATE call SET goal = 'Tisch fuer vier' WHERE id = $1", [anruf]);
+
+mitZweiKunden("laufen in einem Arbeitsschritt zehn Speicherfunktionen gleichzeitig und ruft eine davon selbst eine weitere auf, werden alle fertig und speichern in einer einzigen Transaktion", async ({ store, imSchrittVonA, sql }) => {
+  await sql(ZEHN_ANRUFE_SQL);
+  const speichern = (nummer) => imSchrittVonA((client) => zielSpeichern(client, `gleichzeitig-${nummer}`));
+  const speichernMitWeiterer = () =>
+    imSchrittVonA(async (client) => {
+      await zielSpeichern(client, "gleichzeitig-1");
+      await speichern(2);
+    });
+
+  const landSpeichern = () => store.setTenantGeo(A, FRANKREICH);
+  await imSchrittVonA(() => Promise.all([speichernMitWeiterer(), landSpeichern(), ...[3, 4, 5, 6, 7, 8, 9, 10].map(speichern)]));
+
+  const [ergebnis] = await sql(GESPEICHERTES_SQL);
+  assert.deepEqual(ergebnis, { ziele: 10, laender: 1, transaktionen: 1 });
+});
+
+const ZWEITE_HAELFTEN = [
+  { weg: "einer eigenen Abfrage", speichern: ({ client }) => client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]) },
+  { weg: "einer weiteren Speicherfunktion", speichern: ({ store }) => store.setTenantGeo(A, FRANKREICH) },
+];
+
+function zweiteiligeFunktion({ store, imSchrittVonA }, zweiteHaelfte) {
+  const ersteHaelfte = Promise.withResolvers();
+  const weiter = Promise.withResolvers();
+  const fertig = imSchrittVonA(async (client) => {
+    await zielSpeichern(client, ANRUF_VON_A);
+    ersteHaelfte.resolve();
+    await weiter.promise;
+    await zweiteHaelfte({ client, store });
+  });
+  const ausgang = fertig.then(
+    () => "gespeichert",
+    (fehler) => fehler.message,
+  );
+  return { ausgang, ersteHaelfte: ersteHaelfte.promise, weiterNachEndeDesRueckrufs: () => setImmediate(weiter.resolve) };
+}
+
+const ZIEL_UND_LAND_SQL = `SELECT c.goal AS ziel, t.country AS land, c.xmin = t.xmin AS "eineTransaktion"
+  FROM call c JOIN tenant t ON t.id = c.tenant_id WHERE c.id = '${ANRUF_VON_A}'`;
+
+for (const { weg, speichern } of ZWEITE_HAELFTEN) {
+  mitZweiKunden(`wartet der Code im Arbeitsschritt nicht auf eine Speicherfunktion, die ihre zweite Haelfte mit ${weg} speichert, wird sie trotzdem ganz und in derselben Transaktion gespeichert`, async (welt) => {
+    let funktion;
+    await welt.imSchrittVonA(async () => {
+      funktion = zweiteiligeFunktion(welt, speichern);
+      await funktion.ersteHaelfte;
+      funktion.weiterNachEndeDesRueckrufs();
+    });
+
+    assert.equal(await funktion.ausgang, "gespeichert");
+    assert.deepEqual(await welt.sql(ZIEL_UND_LAND_SQL), [{ ziel: "Tisch fuer vier", land: "FR", eineTransaktion: true }]);
+  });
+}
+
+mitZweiKunden("scheitert eine Speicherfunktion, auf die der Code im Arbeitsschritt nicht wartet, meldet der Schritt ihren Fehler und speichert nichts", async (welt) => {
+  const schritt = welt.imSchrittVonA(async () => {
+    const funktion = zweiteiligeFunktion(welt, () => Promise.reject(new Error("Betrag nicht lesbar")));
+    await funktion.ersteHaelfte;
+    funktion.weiterNachEndeDesRueckrufs();
+  });
+
+  await assert.rejects(schritt, { message: "Betrag nicht lesbar" });
+  assert.equal((await welt.sql(ZIEL_UND_LAND_SQL))[0].ziel, "Bestand");
+});
+
+mitZweiKunden("scheitert ein Arbeitsschritt, waehrend eine Speicherfunktion darin noch laeuft, ist auch von ihr nichts gespeichert", async (welt) => {
+  let funktion;
+  const schritt = welt.imSchrittVonA(async () => {
+    funktion = zweiteiligeFunktion(welt, ({ store }) => store.setTenantGeo(A, FRANKREICH));
+    await funktion.ersteHaelfte;
+    funktion.weiterNachEndeDesRueckrufs();
+    throw new Error("Schritt gescheitert");
+  });
+
+  await assert.rejects(schritt, { message: "Schritt gescheitert" });
+  await funktion.ausgang;
+  const [{ ziel, land }] = await welt.sql(ZIEL_UND_LAND_SQL);
+  assert.deepEqual({ ziel, land }, { ziel: "Bestand", land: "DE" });
+});
+
+mitZweiKunden("scheitert im Arbeitsschritt eine von zwei gleichzeitigen Speicherfunktionen, bekommt auch der Aufrufer der anderen einen Fehler, und gespeichert ist nichts", async ({ store, imSchrittVonA, sql }) => {
+  const ersteLaeuft = Promise.withResolvers();
+  const scheitern = Promise.withResolvers();
+  let ausgaenge;
+  const schritt = imSchrittVonA(async () => {
+    const erste = imSchrittVonA(async () => {
+      ersteLaeuft.resolve();
+      await scheitern.promise;
+      throw new Error("Betrag nicht lesbar");
+    });
+    await ersteLaeuft.promise;
+    const zweite = store.updateSettings(A, { agentName: "Klara" });
+    setImmediate(scheitern.resolve);
+    ausgaenge = await Promise.allSettled([erste, zweite]);
+  });
+
+  await assert.rejects(schritt, { message: "Betrag nicht lesbar" });
+  assert.deepEqual(
+    ausgaenge.map(({ status }) => status),
+    ["rejected", "rejected"],
+  );
+  assert.deepEqual(await sql(STAND_SQL), UNVERAENDERT);
+});
+
+const fristenSetzen = (client, { anweisung, sperre }) =>
+  client.query("SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)", [anweisung, sperre]);
+const fristenLesen = async (client) =>
+  (await client.query("SELECT current_setting('statement_timeout') AS anweisung, current_setting('lock_timeout') AS sperre")).rows[0];
+const FRISTEN_BEIM_SCHREIBEN_SQL = `CREATE TABLE schreibprobe (tabelle text, anweisung text, sperre text);
+  CREATE FUNCTION schreiben_beobachten() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+  INSERT INTO schreibprobe VALUES (TG_TABLE_NAME, current_setting('statement_timeout'), current_setting('lock_timeout'));
+  RETURN NEW; END $$;
+  CREATE TRIGGER schreiben_beobachten BEFORE INSERT ON usage FOR EACH ROW EXECUTE FUNCTION schreiben_beobachten();
+  CREATE TRIGGER schreiben_beobachten BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION schreiben_beobachten()`;
+const BEOBACHTET_SQL = "SELECT tabelle, anweisung, sperre FROM schreibprobe ORDER BY tabelle DESC";
+const gebuehrMitFuenfSekunden = (store) => store.addResearchFeeCostCents(A, 7);
+
+const FUNKTIONEN_MIT_ENGERER_FRIST = [
+  { funktion: "dem Lesen des Verbrauchs", ausfuehren: (store) => store.usageOf(A) },
+  { funktion: "dem Lesen eines Anrufs", ausfuehren: (store) => store.leseCall(ANRUF_VON_A) },
+];
+
+for (const { funktion, ausfuehren } of FUNKTIONEN_MIT_ENGERER_FRIST) {
+  mitZweiKunden(`nach ${funktion} mit engerer Zeitgrenze gelten im Arbeitsschritt wieder die Zeitgrenzen von vorher`, async ({ store, imSchrittVonA }) => {
+    const danach = await imSchrittVonA(async (client) => {
+      await fristenSetzen(client, { anweisung: "2min", sperre: "7s" });
+      await ausfuehren(store);
+      return fristenLesen(client);
+    });
+
+    assert.deepEqual(danach, { anweisung: "2min", sperre: "7s" });
+  });
+}
+
+mitZweiKunden("das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze verkuerzt im Arbeitsschritt eine laengere Grenze und laesst eine kuerzere stehen", async ({ store, imSchrittVonA, sql }) => {
+  await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
+
+  await imSchrittVonA(async (client) => {
+    await fristenSetzen(client, { anweisung: "2min", sperre: "2s" });
+    await gebuehrMitFuenfSekunden(store);
+  });
+
+  assert.deepEqual(await sql(BEOBACHTET_SQL), [{ tabelle: "usage", anweisung: "5s", sperre: "2s" }]);
+});
+
+mitZweiKunden("laeuft im Arbeitsschritt das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze gleichzeitig mit dem Speichern des Landes, gilt die Grenze nur fuer die Gebuehr", async ({ store, imSchrittVonA, sql }) => {
+  await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
+
+  await imSchrittVonA(async (client) => {
+    await fristenSetzen(client, { anweisung: "20s", sperre: "7s" });
+    await Promise.all([gebuehrMitFuenfSekunden(store), store.setTenantGeo(A, FRANKREICH)]);
+  });
+
+  assert.deepEqual(await sql(BEOBACHTET_SQL), [
+    { tabelle: "usage", anweisung: "5s", sperre: "5s" },
+    { tabelle: "tenant", anweisung: "20s", sperre: "7s" },
+  ]);
+});
+
+mitZweiKunden("scheitert im Arbeitsschritt eine Speicherfunktion mit engerer Zeitgrenze an der Datenbank, meldet der Schritt deren Grund", async ({ store, imSchrittVonA, sql }) => {
+  await sql("ALTER TABLE usage ADD CONSTRAINT keine_gebuehr CHECK (cost_eur = 0)");
+
+  const schritt = imSchrittVonA(() => gebuehrMitFuenfSekunden(store));
+
+  await assert.rejects(schritt, { constraint: "keine_gebuehr" });
+});
+
+mitZweiKunden("nach einem Arbeitsschritt mit 5 Sekunden Zeitgrenze, der einen Anruf liest, hat dieselbe Datenbankverbindung wieder 30 Sekunden fuer eine Anweisung und keine Grenze fuer Sperren", async ({ runner, store, imSchrittVonA }) => {
+  const verbindung = () =>
+    runner.withClient(async (client) => {
+      const { rows } = await client.query("SELECT pg_backend_pid() AS nummer");
+      return { ...(await fristenLesen(client)), nummer: rows[0].nummer };
+    });
+  const { nummer } = await verbindung();
+
+  await imSchrittVonA(async (client) => {
+    await fristenSetzen(client, { anweisung: "5s", sperre: "5s" });
+    await store.leseCall(ANRUF_VON_A);
+  });
+
+  assert.deepEqual(await verbindung(), { anweisung: "30s", sperre: "0", nummer });
+});

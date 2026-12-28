@@ -1,10 +1,13 @@
 ---
 // Der Zettel mit dem Auftrag, Mitte bei 0/0. Abgehakt trägt er die Antwort zurück.
+import Schatten from "../Schatten.astro";
+import { KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
+
 const { vorsilbe, abgehakt = false, ...rest } = Astro.props;
 ---
 
 <g {...rest}>
-  <g filter={`url(#${vorsilbe}sk)`}><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g>
+  <Schatten {...KLEIN}><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></Schatten>
   <rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/>
   <path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/>
   {abgehakt && (

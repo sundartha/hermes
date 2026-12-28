@@ -6,12 +6,24 @@ const { umweg: MASS } = daten.bahn;
 const { spannweite: SPANNE, gewicht: GEWICHT } = MASS;
 const HALB = 0.5;
 const VIERTEL = 0.25;
+const HALBKREIS_GRAD = 180;
+
+const rechtsBei = (dreh) => SPANNE.rechts + SPANNE.oben * Math.sin((dreh * Math.PI) / HALBKREIS_GRAD);
 
 export const geradeausBei = (ab, an, anteil) => ({
   links: mische(ab.links, an.links, glatt(anteil)),
   oben: mische(ab.oben, an.oben, glatt(anteil)) + MASS.senke * innerHeight * bogenBei(anteil),
   breite: ab.breite * (an.breite / ab.breite) ** glatt(anteil),
 });
+
+const ragtHinaus = ({ links, breite, dreh }, fenster) => [Math.max(0, SPANNE.links * breite - links), Math.max(0, links + rechtsBei(dreh) * breite - fenster)];
+
+export function randBei(anteil, breite, { ab, an, fenster }) {
+  const [amAnfang, amEnde] = [ragtHinaus(ab, fenster), ragtHinaus(an, fenster)];
+  const [nochAmAnfang, schonAmEnde] = [1 - glatt(anteil), glatt(anteil)].map((naehe) => naehe ** MASS.randErstAmPlatz);
+  const [linksHinaus, rechtsHinaus] = amAnfang.map((wert, seite) => wert * nochAmAnfang + amEnde[seite] * schonAmEnde);
+  return [SPANNE.links * breite - linksHinaus, fenster - rechtsBei(mische(ab.dreh, an.dreh, anteil)) * breite + rechtsHinaus];
+}
 
 const schritteBis = (anzahl) => [...Array(anzahl + 1).keys()].map((schritt) => schritt / anzahl);
 
@@ -20,37 +32,42 @@ const mitAbstand = (box) => ({
   rechts: box.rechts + MASS.abstand.quer,
   oben: box.oben - MASS.abstand.tief,
   unten: box.unten + MASS.abstand.tief,
-  gewicht: box.gewicht,
+  art: box.art,
 });
 
-function verdeckt({ links, oben, breite }, hindernisse) {
+function verdeckt({ links, oben, breite, dreh }, hindernisse) {
   const von = links - SPANNE.links * breite;
-  const bis = links + SPANNE.rechts * breite;
+  const bis = links + rechtsBei(dreh) * breite;
   const kopf = oben - SPANNE.oben * breite;
   const fuss = oben + SPANNE.unten * breite;
   const flaeche = (bis - von) * (fuss - kopf);
-  let summe = 0;
+  let schrift = 0;
+  let figur = 0;
   for (const box of hindernisse) {
     const quer = Math.min(bis, box.rechts) - Math.max(von, box.links);
     const tief = Math.min(fuss, box.unten) - Math.max(kopf, box.oben);
-    if (quer > 0 && tief > 0) summe += box.gewicht * (HALB + (quer * tief) / flaeche);
+    if (quer <= 0 || tief <= 0) continue;
+    const anteil = HALB + (quer * tief) / flaeche;
+    if (box.art === "figur") figur = Math.max(figur, anteil);
+    else schrift += anteil;
   }
-  return summe;
+  return GEWICHT.schrift * schrift + GEWICHT.figur * figur;
 }
 
 function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
   const mitte = geradeausBei(ab, an, anteil);
   if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, kosten: 0 }];
   const hochgerollt = (1 - anteil) * ganz;
+  const dreh = mische(ab.dreh, an.dreh, anteil);
   const kleinste = Math.min(1, MASS.mindestens / mitte.breite);
   return MASS.groessen.flatMap((stufe) => {
     const groesse = Math.max(kleinste, stufe);
     const breite = mitte.breite * groesse;
-    const [von, bis] = [SPANNE.links * breite, fenster - SPANNE.rechts * breite];
+    const [von, bis] = randBei(anteil, breite, { ab, an, fenster });
     return schritteBis(MASS.spalten).map((spalte) => {
       const links = mische(von, bis, spalte);
       const oben = Math.max(mitte.oben, SPANNE.oben * breite);
-      const kosten = verdeckt({ links, oben: oben - hochgerollt, breite }, hindernisse) + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
+      const kosten = verdeckt({ links, oben: oben - hochgerollt, breite, dreh }, hindernisse) + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
       return { links, groesse, kosten };
     });
   });

@@ -80,7 +80,7 @@
   top: 2.6%;
   width: 30.5%;
   height: 89%;
-  filter: drop-shadow(0.6cqw 0.6cqw 0 rgba(0, 0, 0, 0.3));
+  --schatten: 0.6cqw;
 }
 
 [data-fassung="desktop"] .ab-quer .ab-marcus {

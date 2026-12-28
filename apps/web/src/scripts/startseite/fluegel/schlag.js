@@ -23,7 +23,7 @@ export function neuerSchlag() {
     if (flog && !fliegt) gelandet = jetzt;
     flog = fliegt;
     const seit = jetzt - gelandet;
-    const wippt = seit < wippen.dauer ? Math.exp(-seit / wippen.abklingen) * Math.cos(seit / wippen.schwingung) : 0;
+    const wippt = seit < wippen.dauer ? Math.exp(-seit / wippen.abklingen) * Math.sin(seit / wippen.schwingung) : 0;
     const sitzt = !fliegt && phase === 0;
     const atmet = sitzt ? HALB - HALB * Math.cos((jetzt / (atem.dauer * HALB)) * Math.PI) : 0;
     const staerke = Math.max(luft, phase > 0 ? MASS.ausklangStaerke : 0);

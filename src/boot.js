@@ -23,7 +23,7 @@ import {
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
@@ -516,7 +516,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, preislisteLauf, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -597,6 +597,7 @@ export async function bootServer({
     );
     void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
     void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
+    imHintergrund(preislisteLauf.laden, (err) => console.error("[preisliste] Laden gescheitert:", err.message));
     starteLebenszeichen(config.server);
   });
   const beendeBeiFehlerBeimBelegen = (err) => {

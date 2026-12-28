@@ -9,7 +9,7 @@ import {
   stoppeKind,
   warteBereit,
 } from "../hermes-kind.mjs";
-import { starteAnbieterWeiche, starteMessweiche } from "../weiche.mjs";
+import { istElevenLabsAufruf, starteAnbieterWeiche, starteMessweiche } from "../weiche.mjs";
 
 const HTTP_OK = 200;
 const warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -68,7 +68,7 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
   const datenbank = await legeDatenbankAn(url);
   kontext.aufraeumer.push(() => datenbank.loesche());
   const datenbankUrl = datenbank.adresseUeber(datenbank.port);
-  const weiche = await starteAnbieterWeiche({ verzugMs: SCHWELLE.antwortVerzugMs });
+  const weiche = await starteAnbieterWeiche({ verzugMs: SCHWELLE.antwortVerzugMs, zaehlt: istElevenLabsAufruf });
   kontext.aufraeumer.push(() => weiche.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));

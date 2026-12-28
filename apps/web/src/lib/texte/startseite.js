@@ -1,12 +1,13 @@
 import { CHATGPT_VERBINDUNG, MCP_URL } from "../agent-docs.js";
-import { PLAN_CATALOG, SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
+import { SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
+import { TARIFE } from "../startseite/tarife.js";
 
 const DAYS_PER_MONTH = 30;
 const CENTS_PER_EURO = 100;
 
 const starter = findPlan("starter");
 const pro = findPlan("business");
-const lowestCents = Math.min(...PLAN_CATALOG.map((plan) => plan.amountCents));
+const lowestCents = Math.min(...TARIFE.map((plan) => plan.amountCents));
 const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 const centsPerDay = Math.round(pro.amountCents / DAYS_PER_MONTH);
@@ -18,6 +19,25 @@ const chatgptSchritte = (lang) =>
       [`vb.schritt.${index}`, text],
       ...(wennKopiert ? [[`vb.schritt.${index}.kopiert`, wennKopiert[lang]]] : []),
     ]),
+  );
+
+const WORTE = {
+  en: { empfohlen: "recommended", minuten: " minutes", tag: (cents) => `That’s ${cents} cents a day.`, knopf: (name) => `Choose ${name}` },
+  de: { empfohlen: "empfohlen", minuten: " Minuten", tag: (cents) => `Das sind ${cents} Cent am Tag.`, knopf: (name) => `${name} wählen` },
+};
+
+const dreiTarife = (lang) =>
+  Object.fromEntries(
+    TARIFE.flatMap(({ slug, name, amountCents, includedMinutes, featured }) => {
+      const worte = WORTE[lang];
+      return [
+        [`drei.name.${slug}`, featured ? [`${name} `, { tag: "small", text: worte.empfohlen }] : name],
+        [`drei.preis.${slug}`, price(amountCents, lang)],
+        [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }]],
+        ...(featured ? [[`drei.tag.${slug}`, worte.tag(Math.round(amountCents / DAYS_PER_MONTH))]] : []),
+        [`drei.knopf.${slug}`, worte.knopf(name)],
+      ];
+    }),
   );
 
 export default {
@@ -104,6 +124,12 @@ export default {
     "ablauf.schild": "Tavern",
     "ablauf.hermesRuft": [{ tag: "tspan", text: "Hermes" }, " makes the call."],
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "You" }, " say what you need."],
+    ...dreiTarife("en"),
+    "drei.titel": ["Three plans. ", { tag: "em", text: "Cancel any month." }],
+    "drei.frage": "How much talk time do you need?",
+    "drei.wahlAria": "Choose a plan",
+    "drei.inAllen": "In all three plans",
+    "drei.setupEinmal": `+ €${setupEuros} one-time setup fee`,
     "tarif.titel": ["Two plans. ", { tag: "em", text: "Cancel any month." }],
     "tarif.starterSatz": "For anyone who never wants to miss a call again.",
     "tarif.starterKnopf": `Choose ${starter.name}`,
@@ -247,6 +273,12 @@ export default {
     "ablauf.schild": "Taverne",
     "ablauf.hermesRuft": [{ tag: "tspan", text: "Hermes" }, " ruft an."],
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "Du" }, " sagst, was ansteht."],
+    ...dreiTarife("de"),
+    "drei.titel": ["Drei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
+    "drei.frage": "Wie viel Gesprächszeit brauchst du?",
+    "drei.wahlAria": "Tarif wählen",
+    "drei.inAllen": "In allen drei Tarifen",
+    "drei.setupEinmal": `+ ${setupEuros} € einmalige Setup-Gebühr`,
     "tarif.titel": ["Zwei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
     "tarif.starterSatz": "Für alle, die keinen Anruf mehr verpassen wollen.",
     "tarif.starterKnopf": `${starter.name} wählen`,

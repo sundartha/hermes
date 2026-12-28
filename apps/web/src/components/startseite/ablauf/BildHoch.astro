@@ -8,8 +8,10 @@
 import Text from "../../geschichte/Text.astro";
 import Anrufer from "./Anrufer.astro";
 import Grundlage from "./Grundlage.astro";
+import Schatten from "../Schatten.astro";
 import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
+import { GROSS, KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
 import "../../../styles/startseite/ablauf-handy.css";
@@ -65,12 +67,13 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
     <rect x="-3000" y={boden[1]} width="7000" height="2000" fill="#2c1118"/><rect x="-3000" y={boden[1]} width="7000" height="2" fill="#e3b96a" opacity=".45"/>
     <Taverne vorsilbe={vorsilbe} teil="hinten" transform={platzDerTaverne} />
   </svg>
+  <img class="ab-caesar ab-caesar-schatten" src={`${bilder}/bueste-caesar-schatten.png`} alt="" loading="lazy" />
   <img class="ab-caesar" src={`${bilder}/bueste-caesar.png`} alt="" loading="lazy" />
   <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
   <svg class="ab-l" viewBox={`0 0 ${BREITE} ${HOEHE}`} aria-hidden="true" focusable="false">
     <path class="ab-schnur ab-c1" d={hinweg}/>
     <g transform={`translate(${karte.x} 0)`}>
-      <g filter={`url(#${vorsilbe}s)`}><rect width={karte.breite} height={karte.hoehe} rx="14" fill="#fbf6ea"/></g>
+      <Schatten {...GROSS}><rect width={karte.breite} height={karte.hoehe} rx="14" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-c-kopf" x={karte.name[0]} y={karte.name[1]} schluessel="ablauf.deinAssistent" />
       <path d={`M0 ${karte.kopf}H${karte.breite}`} stroke="#1e1b17" stroke-opacity=".14"/>
       <g class="ab-s1">
@@ -81,16 +84,16 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
       <g class="ab-s6">{karte.zeilen.map((y, zeile) => <Text tag="text" class="ab-c-ki" x={karte.rand} y={y} schluessel={`ablauf.fazit${zeile + 1}`} />)}</g>
     </g>
     <Taverne vorsilbe={vorsilbe} teil="vorn" transform={platzDerTaverne} />
-    <g filter={`url(#${vorsilbe}sk)`} transform={`translate(${schild.x} ${schild.y}) rotate(-2)`}>
+    <g transform={`translate(${schild.x} ${schild.y}) rotate(-2)`}><Schatten {...KLEIN}>
       <rect x={-schild.breite / 2} y={-schild.hoehe / 2} width={schild.breite} height={schild.hoehe} fill="#fbf6ea"/>
-      <rect x={4 - schild.breite / 2} y={4 - schild.hoehe / 2} width={schild.breite - 8} height={schild.hoehe - 8} fill="none" stroke="#8f3a2c" stroke-width="1.6"/>
+      <rect x={4 - schild.breite / 2} y={4 - schild.hoehe / 2} width={schild.breite - 8} height={schild.hoehe - 8} fill="none" stroke="#8f3a2c" stroke-width="1.6"/></Schatten>
       <Text tag="text" class="ab-schild" x="0" y="5.5" text-anchor="middle" schluessel="ablauf.schild" />
     </g>
     <path class="ab-schnur ab-c2" d={schnur}/>
     <Anrufer vorsilbe={vorsilbe} transform={`translate(${hermes.x} ${boden[1]}) scale(${hermes.mass}) translate(-641 -500)`} schnur="M659 321Q668 326 676 318" />
     <Zettel vorsilbe={vorsilbe} class="ab-zb" transform={`translate(${zettel.join(" ")}) rotate(-12)`} />
     <g class="ab-s5">
-      <g filter={`url(#${vorsilbe}s)`}><path d={blase.pfad} fill="#fbf6ea"/></g>
+      <Schatten {...GROSS}><path d={blase.pfad} fill="#fbf6ea"/></Schatten>
       {blase.zeilen.map((y, zeile) => <Text tag="text" class="ab-b-text" x={blase.x} y={y} text-anchor="middle" schluessel={`ablauf.wirt${zeile + 1}`} />)}
     </g>
     <g class="ab-zeilen" text-anchor="middle">
