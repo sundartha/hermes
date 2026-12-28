@@ -6,6 +6,8 @@ import {
   internalOnly,
   antworteFehler,
   HTTP_NOT_FOUND,
+  HTTP_SERVICE_UNAVAILABLE,
+  istFristfehler,
   monthStart,
   pruefeAbfrage,
   jetztDatum,
@@ -282,7 +284,10 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch((err: unknown) => {
+      if (istFristfehler(err)) antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "read_timeout");
+      else next(err);
+    });
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {
