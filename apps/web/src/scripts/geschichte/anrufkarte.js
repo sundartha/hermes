@@ -7,7 +7,6 @@ import { KARTE_DEUTSCH } from "../../lib/texte/geschichte.js";
 
 const PX_JE_EINHEIT = 10;
 const RUHE_MS = 150;
-const IM_BILD_AB = 0.9;
 const NUMMER = "+390655501742";
 const DAUER_GESPRAECH_S = 6;
 const DAUER_ERGEBNIS_S = 38;
@@ -72,12 +71,11 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   let gezeigt = "";
   let zuletzt = getLang();
   let weiter = 0;
-  let scrollt = false;
-  let faehrtHerein = false;
+  let zuletztOffen = 0;
   let still = false;
 
-  function haltStill() {
-    still = scrollt || faehrtHerein;
+  function haltStill(ob) {
+    still = ob;
     karte.haltStill(still);
     richteStrichAus();
   }
@@ -88,18 +86,13 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
 
   function haltStillBisRuhe() {
     clearTimeout(weiter);
-    scrollt = true;
-    haltStill();
-    weiter = setTimeout(() => {
-      scrollt = false;
-      haltStill();
-    }, RUHE_MS);
+    haltStill(true);
+    weiter = setTimeout(() => haltStill(false), RUHE_MS);
   }
 
   function warteBisSieImBildIst(offen) {
-    const vorher = faehrtHerein;
-    faehrtHerein = offen > 0 && offen < IM_BILD_AB;
-    if (faehrtHerein !== vorher) haltStill();
+    if (offen > zuletztOffen) haltStillBisRuhe();
+    zuletztOffen = offen;
   }
 
   return {
