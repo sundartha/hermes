@@ -130,6 +130,13 @@ test("Kundenmail: jede Schriftangabe nennt eine Schrift der Marke und eine allge
   }
 });
 
+test("Kundenmail auf einem Gerät mit dunkler Darstellung: die Mail meldet dem Mailprogramm nur die helle Fassung und bringt keine dunklen Farben mit", () => {
+  const { html } = mail();
+  assert.equal(/<meta name="color-scheme" content="([^"]*)">/.exec(html)?.[1], "light only");
+  assert.equal(/:root\{color-scheme:([^;}]*)/.exec(html)?.[1], "light only");
+  assert.doesNotMatch(html, /prefers-color-scheme/);
+});
+
 test("Kundenmail: in der Tabelle der Angaben steht über jeder Zeile genau eine Linie und unter der letzten noch eine", () => {
   const zeilen = [["Tarif", "Basis"], ["Preis", "10 Euro"], ["Beginn", "Heute"]];
   const elemente = elementeMitStil(mail({ inhalt: [{ art: "daten", zeilen }] }));
