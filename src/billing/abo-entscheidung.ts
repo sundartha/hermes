@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
+import { MS_PER_SECOND, fehler, ok, type Ergebnis } from "../utils/eingang.ts";
 import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
@@ -209,6 +209,10 @@ export function eingerichtetesMittel(antwortVonStripe: unknown, kunde: string): 
 export function betragAngekuendigt(rechnungen: Rechnung[], announcedCents: number): boolean {
   const faelligeCents = rechnungen.reduce((summe, { amount_remaining }) => summe + amount_remaining, 0);
   return faelligeCents <= announcedCents;
+}
+
+export function vertragsdatum(abgeschlossenAm: number | null, jetzt: Date): Date {
+  return abgeschlossenAm === null ? jetzt : new Date(abgeschlossenAm * MS_PER_SECOND);
 }
 
 function rabattFelder(phase: string, rabatte: Rabatte): Record<string, string> {

@@ -1,158 +1,39 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { GEKUENDIGT, kopieVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { KUENDIGUNG, starteMailAblauf, starterAbo } from "./kundenmail-ablauf.js";
 
-import {
-  HTTP_OK,
-  NEUES_PERIODENENDE,
-  PLAN_SLUG,
-  TENANT,
-  mitHermes,
-} from "../helpers/kuendigung-in-der-sprache.ts";
+const NACH_DEM_ERNEUTEN_VERSUCH_MS = 5 * 60_000 + 1000;
 
-const TEXTFASSUNG = Object.freeze({ de: "widerruf-beginn-v1-de", en: "widerruf-beginn-v1-en", ohneSprache: "widerruf-beginn-v1" });
-const PLAN_NAME = "Starter";
-const NACH_DER_RESERVIERUNG_MS = 5 * 60 * 1000 + 1000;
+const { angemeldeterKunde, betreffeAn, lehneNaechsteMailAb, mailsAn, startetNeu, stripeMeldet } = await starteMailAblauf({ after });
 
-const BETREFF_DEUTSCH = "Bestätigung deiner Kündigung";
-const BETREFF_ENGLISCH = "Confirmation of your cancellation";
-const SIEZEN = /\b(Sie|Ihre|Ihrer|Ihr)\b/;
-const MS_PER_SECOND = 1000;
-
-function wirkungsdatum(locale) {
-  return new Intl.DateTimeFormat(locale, { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(
-    new Date(NEUES_PERIODENENDE * MS_PER_SECOND),
-  );
+async function kuendigtImPortal(name) {
+  await angemeldeterKunde(name, starterBestand(name, { abos: [starterAbo(name)] }), kopieVon(name));
+  await stripeMeldet(starterAbo(name, GEKUENDIGT));
 }
 
-function pruefeEnglischeMail(mail) {
-  assert.equal(mail.subject, BETREFF_ENGLISCH, "englische Seite oder keine gültige Angabe ergibt englischen Betreff");
-  assert.ok(mail.text.includes(`Contract: Hermes ${PLAN_NAME}`), "englischer Text mit Tarifname");
-  assert.ok(mail.text.includes(wirkungsdatum("en-GB")), "Wirkungsdatum im Format en-GB");
-}
+test("Das Abo wurde auf der deutschen Seite gekauft, der Kunde kündigt im Kundenportal von Stripe: genau eine Bestätigung kommt, auf Deutsch, mit Eingang, Vertrag und Ende", async () => {
+  await kuendigtImPortal("deutsch");
 
-function pruefeDeutscheMail(mail) {
-  assert.equal(mail.subject, BETREFF_DEUTSCH, "deutsche Seite ergibt deutschen Betreff in du-Form");
-  assert.ok(mail.text.includes(`Vertrag: Hermes ${PLAN_NAME}`), "deutscher Text mit Tarifname");
-  assert.ok(mail.text.includes(wirkungsdatum("de-DE")), "Wirkungsdatum im Format de-DE");
-  assert.doesNotMatch(mail.text, SIEZEN, "die deutsche Mail duzt");
-}
-
-test("Kündigung im Portal, Abo auf der englischen Seite abgeschlossen: die Bestätigung kommt sofort englisch", async (t) => {
-  await mitHermes(t, async ({ brevo, kuendigen, nachversand }) => {
-    const antwort = await kuendigen({ metadata: { sprache: "en" } });
-    await nachversand();
-
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal(brevo.mails.length, 1, "nach der Stripe-Meldung zur Kündigung verschickt der Versandlauf genau eine Bestätigung");
-    pruefeEnglischeMail(brevo.mails[0]);
-  });
+  assert.deepEqual(await betreffeAn("deutsch"), [KUENDIGUNG]);
+  const [{ text }] = await mailsAn("deutsch");
+  const angaben = text.split("\n").filter((zeile) => /^(Eingegangen|Vertrag|Endet am):/.test(zeile));
+  assert.deepEqual(angaben, ["Eingegangen: 01.01.2026, 01:00 Uhr", "Vertrag: Hermes Starter", "Endet am: 01.01.2030"]);
 });
 
-test("Kündigung im Portal, Abo auf der deutschen Seite abgeschlossen: die Bestätigung kommt sofort deutsch und duzt", async (t) => {
-  await mitHermes(t, async ({ brevo, kuendigen, nachversand }) => {
-    const antwort = await kuendigen({ metadata: { sprache: "de" } });
-    await nachversand();
-
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal(brevo.mails.length, 1, "nach der Stripe-Meldung zur Kündigung verschickt der Versandlauf genau eine Bestätigung");
-    pruefeDeutscheMail(brevo.mails[0]);
-  });
-});
-
-const SPRACHE_JE_METADATEN = [
-  ["Sprache de", { metadata: { sprache: "de" } }, "de"],
-  ["Sprache en", { metadata: { sprache: "en" } }, "en"],
-  ["Sprache en, alte Textfassung -de", { metadata: { sprache: "en", widerruf_beginn_text: TEXTFASSUNG.de } }, "en"],
-  ["Sprache de, alte Textfassung -en", { metadata: { sprache: "de", widerruf_beginn_text: TEXTFASSUNG.en } }, "de"],
-  ["ohne Sprache, Textfassung -de (Abo von vor #7976)", { metadata: { widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
-  ["ohne Sprache, Textfassung -en", { metadata: { widerruf_beginn_text: TEXTFASSUNG.en } }, "en"],
-  ["ohne Sprache, Textfassung ohne Sprachendung", { metadata: { widerruf_beginn_text: TEXTFASSUNG.ohneSprache } }, "en"],
-  ["ohne Sprache und ohne Textfassung", { metadata: {} }, "en"],
-  ["Sprache fr, Textfassung -de", { metadata: { sprache: "fr", widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
-  ["leere Sprache, Textfassung -de", { metadata: { sprache: "", widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
-  ["Sprache als Zahl, Textfassung -de", { metadata: { sprache: 1, widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
-  ["Sprache als Wahrheitswert, Textfassung -de", { metadata: { sprache: true, widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
-  ["Sprache fr, ohne Textfassung", { metadata: { sprache: "fr" } }, "en"],
-  ["leere Sprache, ohne Textfassung", { metadata: { sprache: "" } }, "en"],
-  ["Sprache als Zahl, ohne Textfassung", { metadata: { sprache: 1 } }, "en"],
-  ["Sprache in Großbuchstaben DE, ohne Textfassung", { metadata: { sprache: "DE" } }, "en"],
-  ["Abo ohne metadata", {}, "en"],
-  ["Abo mit metadata null", { metadata: null }, "en"],
-  ["Textfassung als Zahl", { metadata: { widerruf_beginn_text: 1 } }, "en"],
-];
-
-for (const [fall, metadatenFeld, sprache] of SPRACHE_JE_METADATEN) {
-  test(`Kündigung im Portal, Abo mit ${fall}: die Kündigung gilt, die Bestätigung kommt ${sprache === "de" ? "deutsch" : "englisch"}`, async (t) => {
-    await mitHermes(t, async ({ store, brevo, kuendigen, nachversand }) => {
-      const antwort = await kuendigen(metadatenFeld);
-      await nachversand();
-
-      assert.equal(antwort.status, HTTP_OK, "die Stripe-Meldung scheitert nie an der Sprachangabe");
-      assert.equal((await store.tenantSubscription(TENANT)).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
-      assert.equal(brevo.mails.length, 1, "nach der Stripe-Meldung zur Kündigung verschickt der Versandlauf genau eine Bestätigung");
-      if (sprache === "de") pruefeDeutscheMail(brevo.mails[0]);
-      else pruefeEnglischeMail(brevo.mails[0]);
-    });
-  });
-}
-
-test("durchgehend: Abo auf der deutschen Seite abgeschlossen, die Metadaten des Checkouts stehen am Abo, die Kündigung im Portal bestätigt deutsch", async (t) => {
-  await mitHermes(t, async ({ brevo, kuendigen, abschliessen, nachversand }) => {
-    const metadata = await abschliessen({ plan: PLAN_SLUG, widerrufBeginn: true, sprache: "de" });
-    assert.equal(metadata.sprache, "de", "der Checkout schreibt die Sprache der Seite als subscription_data[metadata][sprache] ans Abo");
-
-    const antwort = await kuendigen({ metadata });
-    await nachversand();
-
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal(brevo.mails.length, 1, "nach der Stripe-Meldung zur Kündigung verschickt der Versandlauf genau eine Bestätigung");
-    pruefeDeutscheMail(brevo.mails[0]);
-  });
-});
-
-const NACHVERSAND = [
-  ["de", pruefeDeutscheMail],
-  ["en", pruefeEnglischeMail],
-];
-
-for (const [sprache, pruefeMail] of NACHVERSAND) {
-  test(`Nachversand nach gescheitertem ersten Versand: die Bestätigung kommt später genau einmal in der Sprache "${sprache}" aus dem Abo`, async (t) => {
-    steuereTestUhr({ art: "anhalten" });
-    await mitHermes(t, async ({ brevo, kuendigen, versuch, nachversand }) => {
-      brevo.faelltAus();
-
-      assert.equal((await kuendigen({ metadata: { sprache } })).status, HTTP_OK);
-      await versuch();
-      assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
-
-      brevo.istZurueck();
-      steuereTestUhr({ art: "vorstellen", ms: NACH_DER_RESERVIERUNG_MS });
-      await nachversand();
-      await nachversand();
-
-      assert.equal(brevo.mails.length, 1, "der Nachversand hat die Bestätigung genau einmal verschickt");
-      pruefeMail(brevo.mails[0]);
-    });
-  });
-}
-
-test("Neustart aus Postgres: die offene Bestätigung behält die Sprache aus dem Abo, und der Nachversand der neuen Instanz kommt deutsch", async (t) => {
+test("Brevo lehnt die Bestätigung ab, danach startet Hermes neu: der nächste Lauf nach fünf Minuten schickt dieselbe deutsche Mail, weitere Läufe schicken keine mehr", async () => {
   steuereTestUhr({ art: "anhalten" });
-  await mitHermes(t, async ({ brevo, kuendigen, versuch, neustart }) => {
-    brevo.faelltAus();
-    assert.equal((await kuendigen({ metadata: { sprache: "de" } })).status, HTTP_OK);
-    await versuch();
-    assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
+  await kuendigtImPortal("neustart");
+  await lehneNaechsteMailAb("neustart");
+  const [abgelehnt, ...weitere] = await mailsAn("neustart");
+  assert.equal(abgelehnt.betreff, KUENDIGUNG);
+  assert.deepEqual(weitere, []);
 
-    const neu = await neustart();
-
-    brevo.istZurueck();
-    steuereTestUhr({ art: "vorstellen", ms: NACH_DER_RESERVIERUNG_MS });
-    await neu.nachversand();
-
-    assert.equal(brevo.mails.length, 1, "der Nachversand der neuen Instanz hat die Bestätigung verschickt");
-    pruefeDeutscheMail(brevo.mails[0]);
-  });
+  const hermes = await startetNeu();
+  steuereTestUhr({ art: "vorstellen", ms: NACH_DEM_ERNEUTEN_VERSUCH_MS });
+  assert.deepEqual(await hermes.mailsAn("neustart"), [abgelehnt, abgelehnt], "Anfragen an Brevo: die abgelehnte und der erneute Versuch");
+  steuereTestUhr({ art: "vorstellen", ms: NACH_DEM_ERNEUTEN_VERSUCH_MS });
+  assert.deepEqual(await hermes.mailsAn("neustart"), [abgelehnt, abgelehnt], "nach dem gelungenen Versand kommt keine weitere Anfrage");
 });

@@ -27,9 +27,14 @@ const UEBERSETZUNG_SCHEMA = Object.freeze({
   required: ["texte"],
 });
 
-const LISTEN_SCHEMA = Object.freeze({
+const PAARE_SCHEMA = Object.freeze({
   type: "object",
-  properties: { texte: { type: "array", items: { type: "string" } } },
+  properties: {
+    texte: {
+      type: "array",
+      items: { type: "object", properties: { original: { type: "string" }, translation: { type: "string" } }, required: ["original", "translation"] },
+    },
+  },
   required: ["texte"],
 });
 
@@ -122,13 +127,16 @@ test("ERSATZ-ANTHROPIC-5: die Uebersetzung ueber das Werkzeug mit Feld texte bil
   assert.deepEqual(aufruf.input?.texte, erwartet, "texte bildet jeden Text der Nutzernachricht auf sich selbst ab");
 });
 
-test("Verlangt das Schema des Übersetzungswerkzeugs eine Liste, gibt der Ersatz die angefragten Texte als Liste in derselben Reihenfolge zurück", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Verlangt das Schema des Übersetzungswerkzeugs eine Liste von Paaren, gibt der Ersatz zu jedem angefragten Text ein Paar aus Original und Übersetzung in derselben Reihenfolge zurück", { timeout: ZEITGRENZE_MS }, async (t) => {
   const aufruf = await erzwungenesWerkzeug(t, {
     name: UEBERSETZUNG_WERKZEUG,
-    schema: LISTEN_SCHEMA,
+    schema: PAARE_SCHEMA,
     nachricht: JSON.stringify(ZU_UEBERSETZEN),
   });
-  assert.deepEqual(aufruf.input?.texte, ["Call ended", "Calls this month: {n}"]);
+  assert.deepEqual(aufruf.input?.texte, [
+    { original: "Call ended", translation: "Call ended" },
+    { original: "Calls this month: {n}", translation: "Calls this month: {n}" },
+  ]);
 });
 
 test("ERSATZ-ANTHROPIC-6: verlangt die Systemanweisung JSON mit summary, ist der Text gueltiges JSON mit nicht leerer summary", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -1,7 +1,7 @@
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
 const AUFRAEUMEN = {
   name: "vorspann-aufraeumen",
@@ -28,19 +28,13 @@ const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.t
 
 export function makePostgresVorspannZustand({ runner, schreiber }) {
   const imMandanten = (tenantId, anweisungen) =>
-    schreiber.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(KONTEXT_SQL, [tenantId]);
+    schreiber.withClient((client, verwerfen) =>
+      imMandantenArbeit(client, { tenantId, verwerfen }, async () => {
         let rows = [];
         for (const anweisung of anweisungen) ({ rows } = await client.query(...anweisung));
-        await client.query("COMMIT");
         return rows;
-      } catch (fehler) {
-        await client.query("ROLLBACK");
-        throw fehler;
-      }
-    });
+      }),
+    );
 
   return {
     anlegen: async ({ tenantId, callId, token, text, ttlMs, calleeId = null, stand = {}, aufgelegt = [], abgehoben = false }) => {

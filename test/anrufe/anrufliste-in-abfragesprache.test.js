@@ -118,7 +118,7 @@ test("Jeder Anruf wird je Sprache nur einmal übersetzt, egal ob get_call_result
 });
 
 test("Scheitert die Übersetzung eines Anrufs, steht er in der gespeicherten Sprache in der Liste und die übrigen in der Sprache der Anfrage", GRENZE, async (t) => {
-  modell.lage.verforme = (texte) => (texte[0].includes(DEUTSCH[VIER_TEXTE[0]]) ? [] : texte);
+  modell.lage.verforme = (paare) => (paare.some(({ original }) => original === DEUTSCH[VIER_TEXTE[0]]) ? [] : paare);
   t.after(() => {
     modell.lage.verforme = unveraendert;
   });

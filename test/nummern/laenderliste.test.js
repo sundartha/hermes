@@ -41,6 +41,20 @@ for (const land of ["CA", "ca"]) {
   });
 }
 
+for (const land of ["GB", "gb"]) {
+  test(`Nummernkauf fuer Kundenland ${land}: fragt Telnyx genau einmal nach landesweiten britischen Nummern`, async () => {
+    const { urls } = await gesendeteAnfrage({ data: [] }, () =>
+      numberProvisioning().searchNumbers(searchParamsForCountry(land)),
+    );
+
+    assert.equal(urls.length, 1, "genau eine Anfrage an Telnyx");
+    const [url] = urls;
+    assert.equal(url.origin + url.pathname, "https://telnyx.test/v2/available_phone_numbers");
+    assert.equal(url.searchParams.get("filter[country_code]"), "GB");
+    assert.equal(url.searchParams.get("filter[phone_number_type]"), "national", "die Freigabe gilt nur fuer landesweite Nummern");
+  });
+}
+
 test("Nummernkauf fuer Kundenland CA: die angebotene Toronto-Nummer wird bei Telnyx bestellt", async () => {
   const angebot = { data: [{ phone_number: KANADISCHE_NUMMER }] };
   const { ergebnis: treffer, urls: suche } = await gesendeteAnfrage(angebot, () =>

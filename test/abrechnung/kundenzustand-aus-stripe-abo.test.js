@@ -198,3 +198,32 @@ for (const { fall, customer, rechnungsland } of RECHNUNGSLAND) {
     assert.deepEqual({ ergebnis: zustand.ergebnis, rechnungsland: zustand.rechnungsland }, { ergebnis: "aktiv", rechnungsland });
   });
 }
+
+const SPRACHE_DES_ABOS = [
+  { fall: "Sprache de", felder: { metadata: { sprache: "de" } }, sprache: "de" },
+  { fall: "Sprache en", felder: { metadata: { sprache: "en" } }, sprache: "en" },
+  { fall: "Sprache en, Textfassung -de", felder: { metadata: { sprache: "en", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "en" },
+  { fall: "Sprache de, Textfassung -en", felder: { metadata: { sprache: "de", widerruf_beginn_text: "widerruf-beginn-v1-en" } }, sprache: "de" },
+  { fall: "altes Abo ohne Sprache, Textfassung -de", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "ohne Sprache, Textfassung -en", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1-en" } }, sprache: "en" },
+  { fall: "ohne Sprache, Textfassung ohne Sprachendung", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1" } }, sprache: "en" },
+  { fall: "ohne Sprache und ohne Textfassung", felder: { metadata: {} }, sprache: "en" },
+  { fall: "Sprache fr, Textfassung -de", felder: { metadata: { sprache: "fr", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "leere Sprache, Textfassung -de", felder: { metadata: { sprache: "", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache als Zahl, Textfassung -de", felder: { metadata: { sprache: 1, widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache als Wahrheitswert, Textfassung -de", felder: { metadata: { sprache: true, widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache fr, ohne Textfassung", felder: { metadata: { sprache: "fr" } }, sprache: "en" },
+  { fall: "leere Sprache, ohne Textfassung", felder: { metadata: { sprache: "" } }, sprache: "en" },
+  { fall: "Sprache als Zahl, ohne Textfassung", felder: { metadata: { sprache: 1 } }, sprache: "en" },
+  { fall: "Sprache in Großbuchstaben DE", felder: { metadata: { sprache: "DE" } }, sprache: "en" },
+  { fall: "ohne metadata", felder: {}, sprache: "en" },
+  { fall: "metadata null", felder: { metadata: null }, sprache: "en" },
+  { fall: "Textfassung als Zahl", felder: { metadata: { widerruf_beginn_text: 1 } }, sprache: "en" },
+];
+
+for (const { fall, felder, sprache } of SPRACHE_DES_ABOS) {
+  test(`In welcher Sprache der Kunde Mails zu seinem Abo bekommt, ${fall}: ${sprache}, das Abo bleibt aktiv`, async () => {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis: zustand.ergebnis, sprache: zustand.sprache }, { ergebnis: "aktiv", sprache });
+  });
+}

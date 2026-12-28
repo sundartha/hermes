@@ -1,7 +1,6 @@
+import { inTransaktion, kundeFestlegen, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
-const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const SPERREN_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND id = $2 FOR UPDATE`;
 const SPALTEN = Object.freeze({
   failureReason: [["failure_reason", "failureReason"]],
@@ -40,7 +39,7 @@ type Aenderung = Ziel & {
 };
 
 interface Abhaengigkeiten {
-  schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
   schluesselZu: (client: Client, id: string) => Promise<{ callId: string; tenantId: string } | null>;
   anrufAusZeile: (client: Client, zeile: unknown) => Promise<Anruf>;
 }
@@ -52,7 +51,7 @@ export function macheAnrufZeileAendern({ schreibeMitVerbindung, schluesselZu, an
     const { callId, anwenden, kopie } = aenderung;
     const schluessel = await schluesselZu(client, callId);
     if (!schluessel) return null;
-    await client.query(MANDANT_SQL, [schluessel.tenantId]);
+    await kundeFestlegen(client, schluessel.tenantId);
     const [zeile] = (await client.query(SPERREN_SQL, [schluessel.tenantId, schluessel.callId])).rows;
     if (!zeile) return null;
     const anruf = await anrufAusZeile(client, zeile);
@@ -66,16 +65,7 @@ export function macheAnrufZeileAendern({ schreibeMitVerbindung, schluesselZu, an
   }
 
   return (aenderung) =>
-    schreibeMitVerbindung(aenderung.callId, async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS)]);
-        const anruf = await gesperrtAendern(client, aenderung);
-        await client.query("COMMIT");
-        return anruf;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw fehler;
-      }
-    });
+    schreibeMitVerbindung(aenderung.callId, (client, verwerfen) =>
+      inTransaktion(client, { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => gesperrtAendern(client, aenderung)),
+    );
 }
