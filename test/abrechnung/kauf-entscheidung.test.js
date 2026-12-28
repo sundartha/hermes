@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BEREIT_KOERPER, CHECKOUT_KOERPER, kassenLage, zustimmungHindernis } from "../../src/kundenkonto/kauf-entscheidung.ts";
+import { BEREIT_KOERPER, CHECKOUT_KOERPER, KAEUFER_EMAIL, kassenLage, zustimmungHindernis } from "../../src/kundenkonto/kauf-entscheidung.ts";
 
 for (const plan of ["starter", "business"]) {
   test(`Kasse öffnen: ${plan} ist ein Tarif, den Hermes verkauft`, () => {
@@ -45,6 +45,30 @@ test("Kasse öffnen, die Anfrage hat keinen Inhalt: es ist kein Tarif gewählt, 
 test("Knopf, die Anfrage hat keinen Inhalt: der Kunde hat nicht zugestimmt, statt dass Hermes scheitert", () => {
   assert.equal(BEREIT_KOERPER.parse(undefined).zustimmung ?? null, null);
 });
+
+for (const { fall, eingetippt, email } of [
+  { fall: "schon in einheitlicher Schreibweise", eingetippt: "max.muster@kunde.de", email: "max.muster@kunde.de" },
+  { fall: "mit Großbuchstaben und Leerzeichen am Rand", eingetippt: "  Max.Muster@Kunde.DE ", email: "max.muster@kunde.de" },
+  { fall: "mit Zusatz hinter einem Plus", eingetippt: "Max+Hermes@Kunde.de", email: "max+hermes@kunde.de" },
+]) {
+  test(`E-Mail des Käufers, ${fall}: gilt als ${email}`, () => {
+    assert.equal(KAEUFER_EMAIL.parse(eingetippt), email);
+  });
+}
+
+for (const { fall, eingetippt } of [
+  { fall: "keine", eingetippt: undefined },
+  { fall: "leer", eingetippt: "" },
+  { fall: "nur Leerzeichen", eingetippt: "   " },
+  { fall: "ein Text ohne @", eingetippt: "max.kunde.de" },
+  { fall: "nichts vor dem @", eingetippt: "@kunde.de" },
+  { fall: "eine Zahl", eingetippt: 42 },
+  { fall: "eine Liste mit einer gültigen Adresse", eingetippt: ["max.muster@kunde.de"] },
+]) {
+  test(`E-Mail des Käufers, ${fall}: ist ungültig`, () => {
+    assert.equal(KAEUFER_EMAIL.safeParse(eingetippt).success, false);
+  });
+}
 
 const AKTUELL = Object.freeze({ text: "Ich verlange den sofortigen Beginn.", fassung: "f2" });
 

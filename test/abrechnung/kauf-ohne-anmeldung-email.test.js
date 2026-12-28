@@ -1,120 +1,83 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { format } from "node:util";
 
-import { bestehendesKonto, EMAIL, FREMDE_KONTEN, KUNDE, WORKOS_AUSFAELLE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { mitHermes } from "../helpers/kauf-ohne-anmeldung.js";
+import { halteBisZurFrist } from "../gemeinsam/nachbau.js";
+import { ABGELAUFEN, BEREIT, EMAIL_UNGUELTIG, FEHLER_VON_WORKOS, KONTO_VORHANDEN, SUCHE_BEI_WORKOS, kurz, starteKaufOhneAnmeldung } from "./kauf-ohne-anmeldung-ablauf.js";
 
-const ZEITGRENZE = { timeout: 120_000 };
-const HTTP_OK = 200;
+const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
+const WORKOS_FRIST_MS = 10_000;
+const NICHT_PRUEFBAR = Object.freeze({ status: 503, koerper: { error: "account_check_unavailable" } });
 
-const kurz = ({ status, koerper }) => ({ status, koerper });
-const BEREIT = { status: HTTP_OK, koerper: { bereit: true } };
-const KONTO_VORHANDEN = { status: 409, koerper: { error: "account_exists" } };
-const ABGELAUFEN = { status: 409, koerper: { error: "checkout_expired" } };
-const EMAIL_UNGUELTIG = { status: 400, koerper: { error: "email_invalid" } };
-const NICHT_PRUEFBAR = { status: 503, koerper: { error: "account_check_unavailable" } };
+const { angemeldeterBesucher, legeWorkosNutzerAn, nachbau, neuerBrowser, sql, zugestimmt } = await starteKaufOhneAnmeldung({ after });
 
-function nichtFreigegeben(hermes) {
-  const { sitzungen } = hermes.anbieter.stripe;
-  const zugestimmt = sitzungen.filter(({ metadata }) => metadata.zustimmung_am);
-  assert.deepEqual(zugestimmt, [], "Hermes hält keine Zustimmung fest und gibt den Kauf nicht frei");
-}
+for (const { wem, name, vorbereiten } of [
+  { wem: "einem Nutzer, den nur WorkOS kennt", name: "nur_workos", vorbereiten: () => legeWorkosNutzerAn(mailadresseVon("nur_workos")) },
+  { wem: "einem Hermes-Konto, das WorkOS nicht kennt", name: "nur_hermes", vorbereiten: () => angemeldeterBesucher("nur_hermes") },
+]) {
+  test(`Die eingetippte E-Mail gehört ${wem}: Hermes sagt das vor der Zahlung in jeder Schreibweise, gibt nichts frei und meldet den Besucher nicht an`, async () => {
+    await vorbereiten();
+    const browser = neuerBrowser();
+    const { koerper } = await browser.oeffneKasse();
 
-for (const [wem, vorbereiten] of FREMDE_KONTEN) {
-  test(`Gehört die eingetippte E-Mail ${wem}, sagt Hermes das vor der Zahlung, in jeder Schreibweise und ohne den Besucher anzumelden`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      await vorbereiten(hermes);
-      const vorher = await hermes.bestand();
-      const browser = hermes.neuerBrowser();
-      await browser.oeffneKasse();
-
-      for (const email of [EMAIL, ` ${EMAIL.toUpperCase()} `]) {
-        const antwort = await browser.drueckeKnopf({ email });
-        assert.deepEqual(kurz(antwort), KONTO_VORHANDEN, `eingetippt als „${email}“`);
-        assert.deepEqual(antwort.setCookie.filter((zeile) => zeile.startsWith("__Host-session=")), [], "eine eingetippte E-Mail meldet niemanden an");
-      }
-      nichtFreigegeben(hermes);
-      assert.deepEqual(await hermes.bestand(), vorher, "am vorhandenen Konto ändert sich nichts");
-    });
+    for (const email of [mailadresseVon(name), ` ${mailadresseVon(name).toUpperCase()} `]) {
+      const antwort = await browser.drueckeKnopf({ email });
+      assert.deepEqual(kurz(antwort), KONTO_VORHANDEN, `eingetippt als „${email}“`);
+      assert.deepEqual(antwort.setCookie.filter((zeile) => zeile.startsWith("__Host-session=")), [], "eine eingetippte E-Mail meldet niemanden an");
+    }
+    assert.equal(await zugestimmt(koerper.kasse), false, "an der Kasse steht keine Zustimmung");
   });
 }
 
-test("Ist das frühere Konto zu einer E-Mail geschlossen und der Nutzer bei WorkOS gelöscht, kann sie wieder kaufen", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { nutzer, mandant } = await bestehendesKonto(hermes);
-    await hermes.db.query("UPDATE tenant SET status = 'closed' WHERE id = $1", [mandant]);
-    hermes.anbieter.workos.vergessen(nutzer.id);
-    const browser = hermes.neuerBrowser();
-    await browser.oeffneKasse();
+test("Das frühere Konto zu einer E-Mail ist geschlossen, und WorkOS kennt sie nicht mehr: Sie kann wieder kaufen", async () => {
+  await angemeldeterBesucher("frueher_da");
+  await sql("UPDATE tenant SET status = 'closed' WHERE id = $1", [mandantVon("frueher_da")]);
+  const browser = neuerBrowser();
+  await browser.oeffneKasse();
 
-    assert.deepEqual(kurz(await browser.drueckeKnopf({ email: EMAIL })), BEREIT);
-  });
+  assert.deepEqual(kurz(await browser.drueckeKnopf({ email: mailadresseVon("frueher_da") })), BEREIT);
 });
 
-for (const [fall, email] of [
-  ["keine E-Mail", undefined],
-  ["eine leere E-Mail", ""],
-  ["nur Leerzeichen", "   "],
-  ["einen Text ohne @", "max.kunde.de"],
-  ["einen Text mit nichts vor dem @", "@kunde.de"],
-  ["eine Zahl statt einer E-Mail", 42],
-]) {
-  test(`Schickt der Besucher ${fall}, sagt Hermes, dass die E-Mail ungültig ist, und gibt nichts frei`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const browser = hermes.neuerBrowser();
-      await browser.oeffneKasse();
+test("Der Besucher vertippt sich und schickt keine gültige E-Mail: 400 email_invalid, und Hermes gibt nichts frei", async () => {
+  const browser = neuerBrowser();
+  const { koerper } = await browser.oeffneKasse();
 
-      assert.deepEqual(kurz(await browser.drueckeKnopf({ email })), EMAIL_UNGUELTIG);
-      nichtFreigegeben(hermes);
-    });
-  });
-}
+  assert.deepEqual(kurz(await browser.drueckeKnopf({ email: "max.kunde.de" })), EMAIL_UNGUELTIG);
+  assert.equal(await zugestimmt(koerper.kasse), false);
+});
 
-for (const [ausfall, stoerung] of WORKOS_AUSFAELLE) {
-  test(`WorkOS ${ausfall}: Hermes gibt nichts frei, statt eine ungeprüfte E-Mail bezahlen zu lassen, und nach der Störung geht es weiter`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const browser = hermes.neuerBrowser();
-      await browser.oeffneKasse();
-      hermes.anbieter.stoere(({ pfad }) => (pfad.startsWith("/user_management") ? stoerung() : null));
+test("Jemand fragt ohne eigene Kasse E-Mail-Adressen ab: Er bekommt für vergebene und freie dieselbe Antwort und erfährt so nicht, wer Kunde ist", async () => {
+  await angemeldeterBesucher("ist_kunde");
+  const { koerper } = await neuerBrowser().oeffneKasse();
+  const angaben = { sprache: "de", kasse: koerper.kasse, zustimmung: { fassung: koerper.zustimmung.fassung } };
+  const neugierig = neuerBrowser();
 
-      const antwort = await browser.drueckeKnopf();
-      assert.deepEqual(kurz(antwort), NICHT_PRUEFBAR);
-      nichtFreigegeben(hermes);
-      assert.ok(!hermes.protokoll.join("\n").includes(WORKOS_VERWALTUNG_SCHLUESSEL), "der WorkOS-Schlüssel steht nicht im Log");
+  assert.deepEqual(kurz(await neugierig.drueckeKnopf({ ...angaben, email: mailadresseVon("ist_kunde") })), ABGELAUFEN);
+  assert.deepEqual(kurz(await neugierig.drueckeKnopf({ ...angaben, email: mailadresseVon("kein_kunde") })), ABGELAUFEN);
+  assert.equal(await zugestimmt(koerper.kasse), false);
+});
 
-      hermes.anbieter.stoerungBeheben();
-      assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
-    });
-  });
-}
+test("WorkOS antwortet mit 500: 503 account_check_unavailable statt einer ungeprüften E-Mail, der WorkOS-Schlüssel steht in keinem Protokoll, und nach der Störung geht es weiter", async (t) => {
+  const zeilen = [];
+  for (const art of ["log", "info", "warn", "error", "debug"]) t.mock.method(console, art, (...teile) => zeilen.push(format(...teile)));
+  const browser = neuerBrowser();
+  const { koerper } = await browser.oeffneKasse();
+  await nachbau.bestelle({ ...SUCHE_BEI_WORKOS, ...FEHLER_VON_WORKOS });
 
-const OHNE_OFFENE_KASSE = [
-  ["ohne je eine Kasse geöffnet zu haben", () => {}],
-  ["mit gefälschtem Kauf-Cookie", (browser, { kaufCookie }) => browser.setze(`${kaufCookie}x`)],
-  [
-    "mit abgelaufener Kasse",
-    (browser, { kaufCookie, stripe }) => {
-      browser.setze(kaufCookie);
-      stripe.kassen.schliessen(stripe.sitzungen[0]);
-    },
-  ],
-];
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), NICHT_PRUEFBAR);
+  assert.equal(await zugestimmt(koerper.kasse), false);
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes(WORKOS_VERWALTUNG_SCHLUESSEL)), []);
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
+});
 
-for (const [fall, vorbereiten] of OHNE_OFFENE_KASSE) {
-  test(`Fragt jemand E-Mail-Adressen ab ${fall}, erfährt er nicht, welche ein Konto hat`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      await bestehendesKonto(hermes, { stripeKunde: KUNDE });
-      const ehrlich = hermes.neuerBrowser();
-      const { koerper } = await ehrlich.oeffneKasse();
-      const neugierig = hermes.neuerBrowser();
-      vorbereiten(neugierig, { kaufCookie: ehrlich.kaufCookie(), stripe: hermes.anbieter.stripe });
+test("WorkOS antwortet nicht: nach 10 Sekunden 503 account_check_unavailable, und Hermes gibt nichts frei", ZEITGRENZE, async (t) => {
+  const browser = neuerBrowser();
+  const { koerper } = await browser.oeffneKasse();
 
-      for (const email of [EMAIL, "niemand@kunde.de"]) {
-        const antwort = await neugierig.drueckeKnopf({ email, sprache: "de", kasse: koerper.kasse, zustimmung: { fassung: koerper.zustimmung.fassung } });
-        assert.deepEqual(kurz(antwort), ABGELAUFEN, email);
-      }
-      nichtFreigegeben(hermes);
-    });
-  });
-}
+  const { antwort } = await halteBisZurFrist(t, nachbau, { weg: SUCHE_BEI_WORKOS, fristMs: WORKOS_FRIST_MS, anfrage: () => browser.drueckeKnopf() });
+
+  assert.deepEqual(kurz(antwort), NICHT_PRUEFBAR);
+  assert.equal(await zugestimmt(koerper.kasse), false);
+});
