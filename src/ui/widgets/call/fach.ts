@@ -162,7 +162,7 @@ export class Fach {
     const { offeneSchritte, fussRechts: { anzahl, keine } } = this.inhalt;
     const knopf = anzeige.element(SCHRITTE_KNOPF);
     const aufschrift = anzeige.uebersetze(anzahl === 1 ? "{n} next step" : "{n} next steps").replace("{n}", String(anzahl));
-    anzeige.feldVon(knopf).schreibe(null, anzahl > 0 ? aufschrift : "");
+    anzeige.feldVon(knopf).schreibe(null, aufschrift);
     knopf?.setAttribute?.("aria-expanded", String(offeneSchritte !== null));
     anzeige.setVisible(SCHRITTE_KNOPF, anzahl > 0);
     anzeige.feldVon(anzeige.element("[data-no-steps]")).schreibe(keine ? "No next steps" : null, "");
