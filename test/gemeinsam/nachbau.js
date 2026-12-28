@@ -9,6 +9,7 @@ const BESTELLUNGEN_PFAD = "/ersatz/bestellungen";
 const ANFRAGEN_PFAD = "/ersatz/anfragen";
 const STRIPE_BESTAND_PFAD = "/ersatz/stripe-bestand";
 const MONATSWECHSEL_PFAD = "/ersatz/stripe-monatswechsel";
+const KASSE_BEZAHLEN_PFAD = "/ersatz/kasse-bezahlen";
 const ZAHLUNG_ABSCHLIESSEN_PFAD = "/ersatz/stripe-zahlung-abschliessen";
 
 export const sendeBestellung = (ersatz, bestellung, kopf = ZUGANGS_KOPF) =>
@@ -53,6 +54,13 @@ export const sendeZahlungsabschluss = (ersatz, auftrag, kopf = ZUGANGS_KOPF) =>
 export async function schliesseZahlungAb(ersatz, clientSecret) {
   const antwort = await sendeZahlungsabschluss(ersatz, { client_secret: clientSecret });
   assert.equal(antwort.status, HTTP_OK, `bei Stripe geht die Zahlung ein, bekam: ${await antwort.text()}`);
+}
+
+export async function bezahleKasse(ersatz, angaben) {
+  const antwort = await ersatz.hole(KASSE_BEZAHLEN_PFAD, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(angaben) });
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `der Kaeufer bezahlt die Kasse ${angaben.kasse}, bekam: ${text}`);
+  return JSON.parse(text);
 }
 
 export const einrichtungPfad = (clientSecret) => `/v1/setup_intents/${clientSecret.split("_secret_")[0]}`;
@@ -121,6 +129,7 @@ export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
     legeStripeBestandAn: (bestand) => legeStripeBestandAn(ersatz, bestand),
     wechsleMonat: (auftrag) => wechsleMonat(ersatz, auftrag),
     schliesseZahlungAb: (clientSecret) => schliesseZahlungAb(ersatz, clientSecret),
+    bezahleKasse: (angaben) => bezahleKasse(ersatz, angaben),
     beauftrageStripe: (pfad, felder) => beauftrageStripe(ersatz, pfad, felder),
     gibZahlungsmittelEin: (angaben) => gibZahlungsmittelEin(ersatz, angaben),
     nimmZurueck: (id) => nimmZurueck(ersatz, id),
