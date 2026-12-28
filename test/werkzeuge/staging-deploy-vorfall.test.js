@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
-import { GRUEN, ROT, laeuft, workflow } from "../helpers/workflow-ausdruck.js";
+import { laeuft, workflow } from "../helpers/workflow-ausdruck.js";
 
 const COMMIT = "e".repeat(40);
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
@@ -131,7 +131,7 @@ test("Workflow: der Schritt für den Staging-Deploy läuft nur bei failure() auf
     WORKFLOW,
     /- name: Roten Staging-Deploy melden\n {8}if: failure\(\) && github\.event_name == 'push'\n {8}env:\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {10}BETTER_STACK_ALERT_URL: \$\{\{ secrets\.BETTER_STACK_ALERT_URL \}\}\n {10}SLACK_ALERT_URL: \$\{\{ secrets\.SLACK_ALERT_URL \}\}\n {8}run: node tools\/deploy-weg\.mjs hoertest --anlass staginglauf --commit "\$GITHUB_SHA" --teile ""\n/,
   );
-  assert.ok([6, 7].includes(WORKFLOW.match(/BETTER_STACK_ALERT_URL/g).length));
+  assert.equal(WORKFLOW.match(/BETTER_STACK_ALERT_URL/g).length, 4, "nur die beiden Melde-Schritte lesen das Secret, je zwei Nennungen");
 });
 
 async function mitSlack({ slack = true, betterStack = false, slackAntwort = 200, offene = [], anlass = "staginglauf" } = {}) {
@@ -229,7 +229,7 @@ test("Workflow: beide Melde-Schritte reichen SLACK_ALERT_URL aus den Secrets dur
   const schritte = WORKFLOW.split("- name: ").filter((teil) => /^Roten (Staging-Deploy|Nachtlauf) melden/.test(teil));
   assert.equal(schritte.length, 2);
   for (const schritt of schritte) assert.match(schritt, /\n {10}SLACK_ALERT_URL: \$\{\{ secrets\.SLACK_ALERT_URL \}\}\n/);
-  assert.ok([10, 11].includes(WORKFLOW.match(/SLACK_ALERT_URL/g).length));
+  assert.equal(WORKFLOW.match(/SLACK_ALERT_URL/g).length, 8, "nur Alarmprobe, beide Melde-Schritte und Monatsprüfung lesen das Secret, je zwei Nennungen");
 });
 
 async function alarmprobeLaufen({ slack = true, slackAntwort = 200 } = {}) {
@@ -300,16 +300,6 @@ test("Workflow: alarmprobe ist eine Eingabe mit Vorgabe false und der Schritt al
     /- name: Alarmweg-Probe nach Slack\n {8}if: github\.event_name == 'workflow_dispatch' && inputs\.alarmprobe\n {8}env:\n {10}SLACK_ALERT_URL: \$\{\{ secrets\.SLACK_ALERT_URL \}\}\n {8}run: node tools\/deploy-weg\.mjs alarmprobe\n/,
   );
   assert.match(WORKFLOW, /- name: Staging abwarten und prüfen[^\n]*\n {8}if: github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe\n/);
-});
-
-test("Workflow: mit alarmprobe laufen weder die Anrufprobe noch das Beenden offener Probe-Anrufe", () => {
-  const schritte = workflow("staging.yml").jobs.staging.steps;
-  const kontext = { github: { event_name: "workflow_dispatch" }, inputs: { alarmprobe: true, absichtlich_rot: false } };
-  for (const anfang of ["Anrufprobe", "Offene Probe-Anrufe beenden"]) {
-    const gefunden = schritte.find((eintrag) => String(eintrag.name).startsWith(anfang));
-    assert.ok(gefunden, anfang);
-    for (const status of [GRUEN, ROT]) assert.equal(laeuft(gefunden.if, kontext, status), false, anfang);
-  }
 });
 
 const { jobs: JOBS, on: AUSLOESER } = workflow("staging.yml");

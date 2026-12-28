@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       alarmprobe:
-        description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy und Probe (kein echter Fehler)
+        description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy (kein echter Fehler)
         type: boolean
         default: false
       absichtlich_rot:
@@ -121,28 +121,6 @@ jobs:
           SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
         run: node tools/deploy-weg.mjs hoertest --anlass staginglauf --commit "$GITHUB_SHA" --teile ""
 
-      - name: Anrufprobe (Kern in scripts/anruf-probe)
-        if: ${{ github.event_name != 'push' && (success() || inputs.absichtlich_rot) && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe) }}
-        id: probe
-        env:
-          STAGING_URL: https://hermes-staging-erpv.onrender.com
-          PROBE_ANRUFER_MODUL: ${{ github.workspace }}/scripts/anruf-probe/anrufer.mjs
-          ABSICHTLICH_ROT: ${{ inputs.absichtlich_rot }}
-          STAGING_PROBE_TOKEN: ${{ secrets.STAGING_PROBE_TOKEN }}
-          STAGING_PROBE_ZIEL: ${{ vars.STAGING_PROBE_ZIEL }}
-          STAGING_PROBE_AUFTRAGGEBER: ${{ vars.STAGING_PROBE_AUFTRAGGEBER }}
-          STAGING_PROBE_VORNAME: ${{ vars.STAGING_PROBE_VORNAME }}
-          GITHUB_TOKEN: ${{ github.token }}
-          BETTER_STACK_ALERT_URL: ${{ secrets.BETTER_STACK_ALERT_URL }}
-          SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
-        run: node scripts/anruf-probe/probe.mjs
-
-      - name: Lebenszeichen Anrufprobe
-        if: success() && github.event_name == 'schedule' && steps.probe.outputs.gewaehlt == 'true'
-        env:
-          BETTER_STACK_HEARTBEAT_PROBE: ${{ secrets.BETTER_STACK_HEARTBEAT_PROBE }}
-        run: node tools/deploy-weg.mjs heartbeat --name probe
-
       - name: Prüfung der Prüfung (monatlich)
         id: monatspruefung
         if: success() && github.event_name == 'schedule'
@@ -155,12 +133,3 @@ jobs:
         env:
           BETTER_STACK_HEARTBEAT_NACHTLAUF: ${{ secrets.BETTER_STACK_HEARTBEAT_NACHTLAUF }}
         run: node tools/deploy-weg.mjs heartbeat --name nachtlauf
-
-      - name: Offene Probe-Anrufe beenden
-        if: ${{ always() && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe) }}
-        env:
-          STAGING_URL: https://hermes-staging-erpv.onrender.com
-          PROBE_ANRUFER_MODUL: ${{ github.workspace }}/scripts/anruf-probe/anrufer.mjs
-          STAGING_PROBE_TOKEN: ${{ secrets.STAGING_PROBE_TOKEN }}
-          STAGING_PROBE_ZIEL: ${{ vars.STAGING_PROBE_ZIEL }}
-        run: node scripts/anruf-probe/probe.mjs auflegen
