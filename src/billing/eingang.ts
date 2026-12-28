@@ -62,6 +62,8 @@ export {
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";
+export { erlaubeWebsite } from "./widerruf-route.ts";
+export { fehlerKennung } from "./mail-hilfen.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";
 export {

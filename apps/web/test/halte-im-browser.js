@@ -19,6 +19,7 @@ export function partAt(top) {
     Schutz: "#schutz",
     Tarife: "#preise",
     Fragen: "#fragen",
+    Wünsche: "#wuensche",
     "Schluss mit Fuß": '[data-fassung="desktop"] > :last-child, .borte, footer',
   };
   const hit = document.elementFromPoint(innerWidth / HALF, top);

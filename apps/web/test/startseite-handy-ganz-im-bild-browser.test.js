@@ -27,7 +27,7 @@ const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const NARROWEST_WITH_NOTE_IN_ONE_LINE = 680;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
 const FILLED_AT_LEAST = 0.85;
-const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
+const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen", Wünsche: "wuensche" });
 
 function planPlaces() {
   document.getElementById("preise").scrollIntoView({ block: "start", behavior: "instant" });
@@ -182,7 +182,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
           assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);
         }));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
         }));
@@ -191,7 +191,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS]) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
         }));

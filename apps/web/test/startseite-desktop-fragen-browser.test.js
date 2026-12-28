@@ -43,6 +43,7 @@ const PAGE_ORDER = [
   "Two plans. Cancel any month.",
   "Seven questions, seven answers.",
   "Will the other person know an AI is calling?",
+  "What do you wish for?",
   "Your assistant is waiting for its number.",
 ];
 

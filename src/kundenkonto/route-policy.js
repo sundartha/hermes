@@ -6,6 +6,7 @@ import {
   STATUS_PATH,
   WIDERRUF_PATH,
   WIDERRUF_RUECKGAENGIG_PATH,
+  WUNSCH_PATH,
 } from "../begriffe/eingang.ts";
 import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
 
@@ -49,6 +50,14 @@ export const PUBLIC_ROUTES = Object.freeze([
       "Rueckgaengigmachen aus der Eingangsbestaetigung, ohne Anmeldung: Ausweis ist der nicht erratbare " +
       "Schluessel aus der Mail, gueltig fuer genau einen Widerruf. Wer ihn hat, erfaehrt hoechstens, dass " +
       "das Abo beendet ist. Beendet kein Abo und erstattet nichts. Drossel je IP, gemeinsam mit dem Widerruf.",
+  },
+  {
+    method: "POST",
+    path: WUNSCH_PATH,
+    reason:
+      "Kundenwunsch von der Startseite, Besucher haben dort noch kein Konto. Schickt nur eine Mail an unsere feste " +
+      "Kontaktadresse, nie an eine eingetragene Adresse, und speichert nichts. Liest keine Kundendaten. Drossel je IP " +
+      "und Obergrenze am Tag fuer alle zusammen, damit niemand das Mailkontingent aufbraucht.",
   },
   {
     method: "POST",

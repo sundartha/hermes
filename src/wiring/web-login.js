@@ -43,7 +43,7 @@ import {
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive, mailerKonstruierbar } from "../config.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeEmailBerichtigen, makeEmailHatKonto, makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
+import { makeEmailBerichtigen, makeEmailHatKonto, makeKaufKonto, makeWorkosManagement, mountKundenwunsch } from "../kundenkonto/eingang.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 
 const limitJeInstanz = () =>
@@ -260,6 +260,7 @@ export async function wireWebLogin({
 
   mountCookieConsentLog({ app, runner: portalRunner });
   const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, webAuthPendingMw });
+  mountKundenwunsch({ app, mailer, instanzen: config.safety.serverInstanzen });
 
   if (isSelfServiceLive(config)) {
     app.use(
