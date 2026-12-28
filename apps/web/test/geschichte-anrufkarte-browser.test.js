@@ -335,6 +335,17 @@ function stillWhileScrolling() {
     await untilCard(tab, "Das Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");
   });
 
+  test("Kommt der nächste Satz, während der Besucher scrollt, steht er sofort ganz da und wird danach nicht noch einmal nachgespielt", async (context) => {
+    const tab = await openWithSteadyFrames(context, DESKTOP);
+    await assertAt(tab, SECOND_SENTENCE, talkingWith(CARD.en, "second"));
+    await startScrolling(tab, SLOW);
+    await askMotion(tab, "recordTray()");
+    await assertAt(tab, TALKING, talkingWith(CARD.en, "third"));
+    await stopScrolling(tab);
+    await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+    assert.deepEqual(await tab.evaluate("window.trayWay"), ["The Laurel Tavern: 40 guests? Tonight?", "The Laurel Tavern: For Caesar: yes. I’ll be there at 6 pm."], "Texte im Fach der Reihe nach");
+  });
+
   test("Nimmt die Taverne ab, während der Besucher scrollt, bleibt der Flügel stehen und schlägt erst weiter, wenn das Scrollen ruht", async (context) => {
     const tab = await openWithSteadyFrames(context, DESKTOP);
     await assertAt(tab, DIALING, CARD.en.dialing);

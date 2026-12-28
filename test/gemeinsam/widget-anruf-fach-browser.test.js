@@ -58,9 +58,9 @@ test("Der erste Text steht nach dem Start sofort und ohne Übergang da", IM_BROW
 
 test("Fällt ein neuer Satz, blendet erst der alte aus und dann der neue ein", IM_BROWSER, async () => {
   const gesehen = await fachBeim(
-    [...IM_GESPRAECH, ["antwort", NEUER_SATZ], ["warte", EIN_BILD_MS], ["schau", "zuerst"], ["warte", 200], ["schau", "danach"]], undefined, ["fach", "textwechsel"],
+    [...IM_GESPRAECH, ["antwort", NEUER_SATZ], ["warte", EIN_BILD_MS], ["schau", "zuerst"], ["warte", 200], ["schau", "danach"]], undefined, ["vorgelesen", "textwechsel"],
   );
-  assert.deepEqual(gesehen, { zuerst: { fach: LETZTER_SATZ, textwechsel: "blendet aus" }, danach: { fach: DER_NEUE_SATZ, textwechsel: "blendet ein" } });
+  assert.deepEqual(gesehen, { zuerst: { vorgelesen: LETZTER_SATZ, textwechsel: "blendet aus" }, danach: { vorgelesen: DER_NEUE_SATZ, textwechsel: "blendet ein" } });
 });
 
 test("Wird die Karte mitten im Satzwechsel weggescrollt, steht der neue Satz da und blendet nicht noch einmal ein", IM_BROWSER, async () => {
