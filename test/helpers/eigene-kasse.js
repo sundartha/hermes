@@ -269,7 +269,8 @@ async function anmelden(runner) {
 async function starteHermes(zustand, aenderung) {
   const { store, runner } = await makePgTestStore();
   await legeMandantAn(store, TENANT, { status: "suspended", idpSubject: SUB });
-  await store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
+  const stripeKundeWird = (customerId) => store.setTenantStripe(TENANT, { customerId, paymentMethodId: null });
+  await stripeKundeWird(CUSTOMER);
   const kopieZeigt = (neu) => store.setTenantSubscription(TENANT, aboInKopie(neu));
   await kopieZeigt(zustand);
   const audit = [];
@@ -295,6 +296,7 @@ async function starteHermes(zustand, aenderung) {
     ...anmeldung,
     base: `http://127.0.0.1:${server.address().port}`,
     kopieZeigt,
+    stripeKundeWird,
     audit,
     close: () => new Promise((fertig) => server.close(fertig)),
   };
