@@ -15,11 +15,12 @@ das notwendige Sitzungs-Cookie.
 - Der Banner erscheint **ungefragt, solange noch keine Entscheidung vorliegt** - beim
   ersten Besuch also immer, auch wenn heute nur Notwendiges laeuft (Owner-Entscheidung
   2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband).
-- **Ungefragt liegt er nicht ueber der Seite, sondern als Streifen in ihr**, am Platz
-  `[data-consent-platz]`: auf der Startseite unten im Startbildschirm, sonst unter dem Kopf.
-  So verdeckt er nichts. Schwebend (`data-form="karte"`) erscheint er nur, wenn jemand
-  "Einstellungen" oder "Cookie-Einstellungen" drueckt. Wer ueber einen Link wie `/#preise`
-  kommt, sieht den Streifen erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
+- **Er liegt nie ueber der Seite, sondern immer in ihr.** Die Frage steht am Platz
+  `[data-consent-platz]`: auf der Startseite ist sie eine der Stimmen im Streifen unter
+  Caesar (Sokrates fragt), sonst ein Streifen unter dem Kopf. "Einstellungen" tauscht dort
+  die Frage gegen die Schalter. "Cookie-Einstellungen" im Fuss klappt dieselben Schalter im
+  Fuss auf (`data-form="fuss"`), die Seite wird dafuer laenger. Wer ueber einen Link wie
+  `/#preise` kommt, sieht die Frage erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
 - "Nur notwendige" und "Alle akzeptieren" sehen gleich aus: Ablehnen ist so leicht wie Zustimmen.
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
@@ -103,9 +104,8 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
    derzeit nicht ein" durch den konkreten Anbieter ersetzen (Name, Sitz, Zweck,
    Datenkategorien, Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO, Widerruf ueber
    "Cookie-Einstellungen"). Anbieter in "Empfaenger" und "Drittlaender" ergaenzen.
-5. Banner-Texte nachziehen und neu fragen: in `components/site/CookieConsent.astro`
-   (und im DE-Woerterbuch von `scripts/hermes-scroll.js`, Praefix `ck`) "Derzeit nicht im
-   Einsatz" durch den Anbieter ersetzen, dann `CONSENT_VERSION` in
+5. Banner-Texte nachziehen und neu fragen: in `lib/i18n.js` (Praefix `ck`, DE und EN) "Noch nicht
+   aktiv" durch den Anbieter ersetzen, dann `CONSENT_VERSION` in
    `scripts/consent-core.js` um 1 erhoehen. Grund: wer frueher "Alle akzeptieren"
    geklickt hat, stimmte einem Dienst zu, den es noch nicht gab - das ist keine
    informierte Einwilligung fuer den konkreten Anbieter. Die hoehere Version verwirft

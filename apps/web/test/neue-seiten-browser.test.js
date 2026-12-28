@@ -25,7 +25,6 @@ const PHONE_HOME = Object.freeze({ width: 390, height: 844 });
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const OPAQUE = 1;
-const ALPHA_INDEX = 3;
 const BYTE_MAX = 255;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
@@ -120,15 +119,22 @@ function describeFooter(footer) {
   };
 }
 
+function opaqueGroundUnder(element) {
+  let ground = element;
+  while (ground && getComputedStyle(ground).backgroundColor.startsWith("rgba")) ground = ground.parentElement;
+  return ground;
+}
+
 function describeCard(dialog) {
   if (!isShown(dialog)) return null;
   const box = dialog.getBoundingClientRect();
   const title = dialog.querySelector("h2");
+  const ground = opaqueGroundUnder(dialog);
+  const [question, privacy] = ground ? dialog.querySelectorAll("p") : [];
   return {
     title: title ? shownText(title) : "",
-    background: getComputedStyle(dialog).backgroundColor,
-    titleLook: lookOf(title, dialog),
-    bodyLook: lookOf(dialog.querySelector("p"), dialog),
+    questionLook: lookOf(question, ground),
+    privacyLook: lookOf(privacy, ground),
     links: shownLinks(dialog).map((link) => new URL(link.href).pathname),
     inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
   };
@@ -148,7 +154,7 @@ function whatIsShown() {
 }
 
 const IN_PAGE_CONSTANTS = { OPAQUE, BYTE_MAX, HEX_RADIX, HEX_DIGITS };
-const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
+const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms, opaqueGroundUnder];
 const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, whatIsShown];
 const SHOWN = `(() => {
   ${Object.entries(IN_PAGE_CONSTANTS).map(([name, value]) => `const ${name} = ${value};`).join("\n")}
@@ -241,11 +247,8 @@ function assertCard(seen, lang) {
   assert.ok(card, "Die Cookie-Karte ist nicht offen");
   assert.ok(sameWords(card.title, TEXT[lang].cookieTitle), `Cookie-Karte: Titel „${card.title}“ statt „${TEXT[lang].cookieTitle}“`);
   assert.deepEqual(card.links, [TEXT[lang].cookiePrivacyPath], "Cookie-Karte: Der Verweis führt nicht zum Datenschutztext in der Sprache der Seite");
-  const channels = card.background.match(/[\d.]+/g);
-  const alpha = Number(channels[ALPHA_INDEX] ?? OPAQUE);
-  assert.equal(alpha, OPAQUE, `Cookie-Karte: Hintergrund ${card.background} ist durchsichtig`);
-  assertReadable(card.titleLook, "Titel");
-  assertReadable(card.bodyLook, "Text");
+  assertReadable(card.questionLook, "Frage auf deckendem Grund");
+  assertReadable(card.privacyLook, "Hinweis zum Datenschutz auf deckendem Grund");
   assert.ok(card.inside, "Cookie-Karte ragt aus dem Fenster");
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `waagrechter Überlauf mit offener Cookie-Karte: ${seen.scrollWidth} px`);
 }
