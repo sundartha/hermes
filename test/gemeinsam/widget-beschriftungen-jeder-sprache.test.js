@@ -57,6 +57,7 @@ class Knoten {
       },
     };
     this.className = attribute.class ?? "";
+    this.beimKlick = [];
     this.classList = {
       add: (name) => this.klassen(name, true),
       remove: (name) => this.klassen(name, false),
@@ -119,7 +120,13 @@ class Knoten {
     return kind;
   }
 
-  addEventListener() {}
+  addEventListener(art, fn) {
+    if (art === "click") this.beimKlick.push(fn);
+  }
+
+  click() {
+    for (const fn of this.beimKlick) fn();
+  }
 
   nachfahren() {
     return this.kinder.flatMap((kind) => [kind, ...kind.nachfahren()]);
@@ -317,6 +324,16 @@ for (const sprache of TESTSPRACHEN) {
       }
     });
   }
+
+  test(`Anrufkarte ${sprache}: die nächsten Schritte und ihr Knopf stehen ohne englischen Text aus dem Schluesselbestand`, () => {
+    const karte = anrufkarte();
+    for (const daten of ANRUFFOLGEN.gelungen) ergebnis(karte, anrufMeta(sprache), daten);
+    const knopf = karte.wurzel.querySelector("[data-steps-toggle]");
+    assert.ok(knopf, "Unten rechts steht kein Knopf für die nächsten Schritte");
+    assert.equal(knopf.textContent, beschriftungenFuer(sprache)["{n} next steps"].replace("{n}", "4"));
+    knopf.click();
+    assert.deepEqual(englischeReste(karte), []);
+  });
 
   test(`Anrufliste ${sprache}: Kopf, Richtung und Status stehen ohne englischen Text aus dem Schluesselbestand`, () => {
     const liste = anrufliste();

@@ -179,15 +179,19 @@ test("Anrufliste: bittet ein Anrufer um Rückruf, stehen unter der Zusammenfassu
 });
 
 test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenfassung und dieselben nächsten Schritte", OPTIONS, async () => {
-  const aufDerKarte = `(doc) => ["[data-fach]", '[data-row="next_steps"]'].flatMap((ort) => {
-    const teil = doc.querySelector(ort);
-    if (!teil) throw new Error("Die Karte hat kein Element " + ort);
-    return teil.innerText.split("\\n").map((text) => text.trim()).filter(Boolean);
-  })`;
+  const aufDerKarte = `(doc) => {
+    const lies = (ort) => [...doc.querySelectorAll(ort + " *")].filter((el) => el.childElementCount === 0 && el.checkVisibility()).map((el) => el.textContent.trim()).filter(Boolean);
+    const ergebnis = lies(".inhalt");
+    const knopf = doc.querySelector(".fuss button[aria-expanded]");
+    if (!knopf?.checkVisibility()) return [...ergebnis, "Nächste Schritte", ...lies(".fuss").filter((text) => /Schritte/.test(text))];
+    knopf.click();
+    return [...ergebnis, ...lies(".inhalt")];
+  }`;
   const ergebnisse = [EINGEHEND_MIT_RUECKRUF, NICHTS_ZU_TUN];
   const karten = ergebnisse.map((felder) => ({
     ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
     html: ANRUFKARTE,
+    bewegung: "reduce",
     antworten: { get_call_result: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", failure_reason: null, ...felder } } },
   }));
   const [zeilen] = await zeigeKarten(chrome, [karte(ergebnis(ergebnisse.map(anruf), "de"))], UNTER_NAME_UND_ZEIT);
@@ -200,6 +204,7 @@ test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenf
 
 test("Der Titel „Nächste Schritte“ sieht in der Anrufliste genauso aus wie auf der Anrufkarte", OPTIONS, async () => {
   const titelDerSchritte = `(doc) => {
+    doc.querySelector(".fuss button[aria-expanded]")?.click();
     const mitText = (text) => [...doc.querySelectorAll("*")].find((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() === text);
     const titel = mitText("Nächste Schritte");
     const ersterSchritt = mitText("Salon Weber zurückrufen");
@@ -210,10 +215,11 @@ test("Der Titel „Nächste Schritte“ sieht in der Anrufliste genauso aus wie 
   const anrufkarte = {
     ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
     html: ANRUFKARTE,
+    bewegung: "reduce",
     antworten: { get_call_result: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", failure_reason: null, ...EINGEHEND_MIT_RUECKRUF } } },
   };
   const [inDerListe, aufDerKarte] = await zeigeKarten(chrome, [karte(ergebnis([anruf(EINGEHEND_MIT_RUECKRUF)], "de")), anrufkarte], titelDerSchritte);
-  assert.ok(aufDerKarte, "die Anrufkarte zeigt „Nächste Schritte“ und den ersten Schritt");
+  assert.ok(aufDerKarte, "die aufgeklappte Anrufkarte zeigt „Nächste Schritte“ und den ersten Schritt");
   assert.deepEqual(inDerListe, aufDerKarte);
 });
 
