@@ -20,7 +20,8 @@ const CODE = /\.(?:[cm]?js|ts)$/;
 export const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 export const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
-const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
+const SEITENABRUF = "resources/read";
+const SEITENREGISTER = "src/ui/registry.ts";
 const AUSGELIEFERT = /^src\/ui\//;
 const GEBUENDELT = /^src\/ui\/widgets\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
@@ -400,17 +401,27 @@ function testTiefen(dateien, nutzer) {
   return tiefen;
 }
 
-function mitWidgetLader(nutzer, dateien) {
-  return new Map([...nutzer, ...dateien.filter((datei) => AUSGELIEFERT.test(datei)).map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...WIDGET_LADER]])]);
+function testsMitText(texte) {
+  const { status, stdout } = spawnSync("git", ["grep", "-l", "-F", "--untracked", ...texte.flatMap((text) => ["-e", text]), "--", "test"], { encoding: "utf8" });
+  if (status === 1) return [];
+  if (status !== 0) throw new Error(`git grep für ${texte[0]} fehlgeschlagen (Status ${status})`);
+  return stdout.split("\n").filter(Boolean);
+}
+
+function widgetLeser(nutzer) {
+  return [...testsMitText([SEITENABRUF]), ...(nutzer.get(SEITENREGISTER) ?? []).filter((pfad) => pfad.startsWith("test/"))];
+}
+
+function mitWidgetLesern(nutzer, dateien) {
+  const ausgeliefert = dateien.filter((datei) => AUSGELIEFERT.test(datei));
+  if (ausgeliefert.length === 0) return nutzer;
+  const leser = widgetLeser(nutzer);
+  return new Map([...nutzer, ...ausgeliefert.map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...leser]])]);
 }
 
 function textLeser(datei) {
   const name = posix.basename(datei);
-  const muster = [datei, `"${name}"`, `'${name}'`, `\`${name}\``].flatMap((text) => ["-e", text]);
-  const { status, stdout } = spawnSync("git", ["grep", "-l", "-F", "--untracked", ...muster, "--", "test"], { encoding: "utf8" });
-  if (status === 1) return [];
-  if (status !== 0) throw new Error(`git grep für ${datei} fehlgeschlagen (Status ${status})`);
-  return stdout.split("\n").filter(Boolean);
+  return testsMitText([datei, `"${name}"`, `'${name}'`, `\`${name}\``]);
 }
 
 function mitTextLesern(nutzer, dateien) {
@@ -418,7 +429,7 @@ function mitTextLesern(nutzer, dateien) {
 }
 
 export function betroffeneTests(dateien, nutzer = graph()) {
-  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLader(nutzer, dateien), dateien));
+  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLesern(nutzer, dateien), dateien));
   const alle = [...tiefen.keys()].sort();
   return { direkt: alle.filter((pfad) => tiefen.get(pfad) === 0), alle };
 }
