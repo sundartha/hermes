@@ -1,11 +1,6 @@
 import { Router, type NextFunction, type RequestHandler, type Request, type Response } from "express";
 import { z } from "zod";
-import {
-  WIDERRUF_ANGABEN_PATH,
-  WIDERRUF_PATH,
-  WIDERRUF_RUECKGAENGIG_PATH,
-  findPlan,
-} from "../begriffe/eingang.ts";
+import { WIDERRUF_ANGABEN_PATH, WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "../begriffe/eingang.ts";
 import {
   createRateLimiter,
   RATE_LIMIT_BODY,
@@ -21,19 +16,10 @@ import {
   jetztDatum,
 } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
-import { ERKLAERUNG } from "./widerruf-erklaerung.ts";
+import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, vertragsName } from "./widerruf-eingaben.ts";
 import { eingangsZeit } from "./widerruf-mailtexte.ts";
 import { nimmZurueck } from "./widerruf-rueckgaengig.ts";
 import { bestaetigeEingang, meldeRueckgaengig, meldeUns, type ZustellDienste } from "./widerruf-zustellung.ts";
-
-const WEBSITE_ORIGINS: readonly string[] = Object.freeze([
-  "https://sundartha.com",
-  "https://www.sundartha.com",
-  "https://hermes-web-staging.onrender.com",
-]);
-
-const COOKIE_ORIGINS: readonly string[] = WEBSITE_ORIGINS.filter((origin) => origin.endsWith("sundartha.com"));
-const VERTRAG_OHNE_TARIF = "Hermes";
 
 export interface KundenAngaben {
   ownerName: string;
@@ -61,14 +47,14 @@ const RUECKNAHME_MELDUNGEN = {
 function erlaubeWebsite(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   res.vary("Origin");
-  if (origin !== undefined && WEBSITE_ORIGINS.includes(origin)) res.set("Access-Control-Allow-Origin", origin);
+  if (origin !== undefined && darfAntwortLesen(origin)) res.set("Access-Control-Allow-Origin", origin);
   next();
 }
 
 function erlaubeWebsiteMitCookies(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   res.vary("Origin");
-  if (origin !== undefined && COOKIE_ORIGINS.includes(origin)) {
+  if (origin !== undefined && darfKundenangabenLesen(origin)) {
     res.set("Access-Control-Allow-Origin", origin);
     res.set("Access-Control-Allow-Credentials", "true");
   }
@@ -132,8 +118,7 @@ export function makeWiderrufRoutes({
   async function zeigeAngaben(req: Request, res: Response): Promise<void> {
     const { tenantId, email } = ANGEMELDET.parse(req).tenant;
     const { ownerName, planSlug } = await angaben.lese(tenantId);
-    const plan = planSlug ? findPlan(planSlug) : null;
-    res.json({ name: ownerName, vertrag: plan ? `Hermes ${plan.name}` : VERTRAG_OHNE_TARIF, email });
+    res.json({ name: ownerName, vertrag: vertragsName(planSlug), email });
   }
 
   router.get(
