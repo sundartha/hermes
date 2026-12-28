@@ -13,6 +13,7 @@ const GESPRAECH = { ...ANRUF, status: "in_progress", last_transcript_lines: [HER
 const ENDE = { ...ANRUF, status: "completed", last_transcript_lines: [] };
 const NICHT_ERREICHT = { ...ANRUF, status: "failed", failure_reason: "no-answer", last_transcript_lines: [] };
 const ERGEBNIS = { call_id: "anruf_karte", result_summary: "Freitag um zehn ist gebucht.", result_pending: false, reached: "person", counterparty_answer: { kind: "agreed", text: "Freitag um zehn passt." } };
+const OHNE_INHALT = { call_id: "anruf_karte", result_summary: null, result_pending: false, reached: "person", counterparty_answer: null, next_steps: [], no_next_steps: false };
 const WIRD_AUSGEWERTET = { call_id: "anruf_karte", result_summary: null, result_pending: true };
 
 for (const { fall, meldungen, fach } of [
@@ -29,6 +30,11 @@ for (const { fall, meldungen, fach } of [
   { fall: "Ging nur eine Mailbox dran, steht das klein beim Ergebnis", meldungen: [GESPRAECH, ENDE, { ...ERGEBNIS, reached: "mailbox", counterparty_answer: null }], fach: ["Only a voicemail box", "Freitag um zehn ist gebucht."] },
   { fall: "Nennt die Überschrift keinen Namen, steht beim Ergebnis, dass eine Person erreicht wurde", meldungen: [{ ...OHNE_NAMEN, status: "completed" }, { ...ERGEBNIS, counterparty_answer: null }], fach: ["A person", "Freitag um zehn ist gebucht."] },
   { fall: "Nimmt niemand ab, steht der Grund statt des Auftrags im Fach", meldungen: [{ ...ANRUF, status: "dialing" }, NICHT_ERREICHT], fach: ["Reason", "No answer"] },
+  { fall: "Hat das Ergebnis nach einem Gespräch nichts zu zeigen, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, OHNE_INHALT], fach: ["Praxis Weber", "Ja, um zehn."] },
+  { fall: "Hat das Ergebnis nichts zu zeigen und ist nicht bekannt, wer erreicht wurde, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, { ...OHNE_INHALT, reached: null }], fach: ["Praxis Weber", "Ja, um zehn."] },
+  { fall: "Endet die Auswertung ohne Inhalt, kommt der letzte Satz zurück", meldungen: [GESPRAECH, ENDE, WIRD_AUSGEWERTET, OHNE_INHALT], fach: ["Praxis Weber", "Ja, um zehn."] },
+  { fall: "Hat das Ergebnis nichts zu zeigen und fiel kein Satz, bleibt der Auftrag stehen", meldungen: [{ ...ANRUF, status: "dialing" }, ENDE, OHNE_INHALT], fach: ["Assignment", "Termin am Freitag"] },
+  { fall: "Scheitert der Anruf ohne Grund und hat das Ergebnis nichts zu zeigen, bleibt der Auftrag stehen", meldungen: [{ ...ANRUF, status: "dialing" }, { ...NICHT_ERREICHT, failure_reason: null }, { ...OHNE_INHALT, reached: null }], fach: ["Assignment", "Termin am Freitag"] },
 ]) {
   test(`Anrufkarte: ${fall}`, () => {
     const karte = anrufkarte(KARTE);
@@ -36,3 +42,12 @@ for (const { fall, meldungen, fach } of [
     assert.deepEqual(karte.fach(), fach);
   });
 }
+
+test("Anrufkarte: Bringt das Ergebnis nur nächste Schritte, stehen sie unter dem letzten Satz", () => {
+  const karte = anrufkarte(KARTE);
+  const schritt = { who: "counterparty", what: "Bestätigung schicken", until: null };
+  for (const structuredContent of [GESPRAECH, ENDE, { ...OHNE_INHALT, next_steps: [schritt] }]) karte.melde({ structuredContent });
+  assert.deepEqual(karte.fach(), ["Praxis Weber", "Ja, um zehn."]);
+  assert.equal(karte.sichtbar("next_steps"), true, "Die nächsten Schritte sind ausgeblendet");
+  assert.match(karte.text("[data-next-steps]"), /Bestätigung schicken/);
+});

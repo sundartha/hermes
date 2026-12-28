@@ -81,6 +81,14 @@ function widgetImBrowser(sprache, status) {
       const daten = { call_id: "call_1", status, duration_s: 6, last_transcript_lines: [], failure_reason: null };
       sende({ id: letzte("get_call_status").id, result: { structuredContent: daten } });
     },
+    frageStand: () => {
+      intervalle.at(-1)();
+      return abrufe("get_call_status").length - 1;
+    },
+    beantworteStand: (abfrage, stand) => {
+      const daten = { call_id: "call_1", duration_s: 6, last_transcript_lines: [], failure_reason: null, status: stand };
+      sende({ id: abrufe("get_call_status")[abfrage].id, result: { structuredContent: daten } });
+    },
     ergebnisFehler: () => sende({ id: letzte("get_call_result").id, error: { code: -32000, message: "kaputt" } }),
     beantworte: (daten) => {
       sende({ id: letzte("get_call_result").id, result: { structuredContent: { call_id: "call_1", outcome: null, next_step: null, ...daten } } });
@@ -246,5 +254,45 @@ test("Erster Abruf: ein Ergebnis bei der Wiederholung wird angezeigt und plant n
   assert.equal(widget.uhren(), 1);
   widget.ergebnisFehler();
   assert.equal(widget.uhren(), 1);
+  assert.deepEqual(widget.fach(), ["Termin gebucht."]);
+});
+
+test("Verspätete Antwort: Nach drei gescheiterten Ergebnisabrufen bleibt „Nicht mehr aktualisiert“ stehen, auch wenn eine alte Statusabfrage noch das Ende meldet", () => {
+  const widget = widgetImBrowser("de", "in_progress");
+  const alte = widget.frageStand();
+  const neue = widget.frageStand();
+  widget.beantworteStand(neue, "completed");
+  beantworteWartend(widget);
+  for (let i = 0; i < FEHLER_GRENZE; i += 1) {
+    widget.laufeAb();
+    widget.ergebnisFehler();
+  }
+  widget.beantworteStand(alte, "completed");
+  assert.deepEqual(widget.fach(), [HINWEIS.stehen.de]);
+});
+
+test("Verspätete Antwort: Meldet eine alte Statusabfrage nach dem Stopp im Gespräch noch das Ende, holt die Karte das Ergebnis und zeigt es", () => {
+  const widget = widgetImBrowser("de", "in_progress");
+  const alte = widget.frageStand();
+  for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
+  assert.deepEqual(widget.fach(), [HINWEIS.stehen.de]);
+  widget.beantworteStand(alte, "completed");
+  widget.beantworte({ result_summary: "Termin gebucht." });
+  assert.deepEqual(widget.fach(), ["Termin gebucht."]);
+});
+
+test("Verspätete Antwort: Meldet eine alte Statusabfrage nach dem Stopp nur das laufende Gespräch, bleibt „Nicht mehr aktualisiert“ stehen", () => {
+  const widget = widgetImBrowser("de", "in_progress");
+  const alte = widget.frageStand();
+  for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
+  widget.beantworteStand(alte, "in_progress");
+  assert.deepEqual(widget.fach(), [HINWEIS.stehen.de]);
+});
+
+test("Nachladen: Ein fertiges Ergebnis, das der Chat nach dem Stopp noch schickt, ersetzt „Nicht mehr aktualisiert“", () => {
+  const widget = widgetImBrowser("de", "completed");
+  for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
+  assert.deepEqual(widget.fach(), [HINWEIS.stehen.de]);
+  widget.schiebe({ result_summary: "Termin gebucht.", result_pending: false });
   assert.deepEqual(widget.fach(), ["Termin gebucht."]);
 });

@@ -31,7 +31,7 @@ for (const { fall, felder, fach } of [
   { fall: "läuft die Auswertung noch", felder: { result_summary: null, result_pending: true, reached: "nobody" }, fach: ["Result being evaluated"] },
   { fall: "gibt es keine Zusammenfassung und wurde nur eine Mailbox erreicht", felder: { result_summary: null, reached: "mailbox" }, fach: ["Only a voicemail box"] },
   { fall: "ging nur ein Telefonmenü dran und sind Zusammenfassungen ausgeschaltet", felder: { result_summary: null, reached: "nobody" }, fach: ["Nobody"] },
-  { fall: "gibt es keine Zusammenfassung und ist nicht bekannt, wer erreicht wurde", felder: { result_summary: null, reached: null }, fach: [] },
+  { fall: "gibt es keine Zusammenfassung, ist nicht bekannt, wer erreicht wurde, und kennt die Karte weder Auftrag noch Gespräch", felder: { result_summary: null, reached: null }, fach: [] },
   { fall: "hat der Sprachdienst das Gespräch ohne Zusammenfassung beendet", felder: { result_summary: null, reached: null, failure_reason: "provider-error" }, fach: [DIENSTFEHLER] },
 ])
   test(`Anrufkarte nach einem beendeten Anruf: ${fall}, steht im Fach ${fach.length > 0 ? fach.join(" / ") : "nichts, auch kein Strich"}`, () => {
