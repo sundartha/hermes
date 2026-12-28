@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, vertragsName } from "../../src/billing/widerruf-eingaben.ts";
 
@@ -45,6 +46,12 @@ for (const { fall, felder } of [
     assert.equal(ERKLAERUNG.safeParse({ ...ERIKA, ...felder }).success, false);
   });
 }
+
+test("Eine überlange E-Mail-Adresse wird sofort abgelehnt, damit eine einzige Anfrage nicht den Server und alle laufenden Gespräche anhält", () => {
+  const pruefe = () => ERKLAERUNG.safeParse({ ...ERIKA, email: `x@${".".repeat(90_000)}@` }).success;
+  const pruefeMitAbbruch = () => assert.equal(runInNewContext("pruefe()", { pruefe }, { timeout: 1000 }), false);
+  assert.doesNotThrow(pruefeMitAbbruch, "erwartet: ungültig nach wenigen Millisekunden, spätestens nach 1000 ms");
+});
 
 for (const { fall, sprache } of [
   { fall: "die Hermes nicht spricht", sprache: "fr" },
