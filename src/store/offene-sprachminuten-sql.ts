@@ -29,7 +29,7 @@ export interface OffeneSprachminute<Anruf> {
 
 export function macheOffeneSprachminutenSql<Anruf>({ runner, zeileZuAnruf }: Abhaengigkeiten<Anruf>) {
   return async (seitIso: string): Promise<OffeneSprachminute<Anruf>[]> =>
-    (await liesUeberAlleKunden(runner, OFFENE_SQL, [seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV])).map((zeile) => ({
+    (await liesUeberAlleKunden(runner, OFFENE_SQL, { werte: [seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV] })).map((zeile) => ({
       call: zeileZuAnruf(zeile),
       ereignisVorhanden: zeile.ereignis_vorhanden,
     }));

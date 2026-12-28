@@ -188,7 +188,7 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
     kiAntwortVormerken: (antwort, grund) => imKontext(antwort.tenantId, KI_VORMERKEN_SQL, [...kiWerte(antwort), grund]),
     offeneKiAntworten: async () => (await liesUeberAlleKunden(runner, KI_OFFEN_SQL)).map(zuKiAntwort),
     offeneAnrufe: async ({ seitIso, bisIso, bepreisteZiele }) =>
-      (await liesUeberAlleKunden(runner, OFFENE_SQL, [ANRUF_AKTIV, seitIso, bisIso, JSON.stringify(bepreisteZiele)])).map(zuAnruf),
+      (await liesUeberAlleKunden(runner, OFFENE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso, JSON.stringify(bepreisteZiele)] })).map(zuAnruf),
     ablegen: async (zeile) => {
       await imKontext(zeile.tenantId, ABLEGEN_SQL, [
         zeile.callId, zeile.tenantId, zeile.elevenlabsMikroUsd, zeile.telnyxMinuten, zeile.telnyxMikroUsd,

@@ -22,6 +22,7 @@ const { db: datenbank } = await oeffneFassadeAufPglite();
 let ops;
 let defaults;
 let delivery;
+let makeAnrufAenderungen;
 let gate;
 let makeCallRoutes;
 let makeGracefulShutdown;
@@ -43,6 +44,7 @@ before(async () => {
     gate,
     { makeCallRoutes },
     { makeGracefulShutdown },
+    { makeAnrufAenderungen },
     mcpServerInfo,
     mcpRoutes,
     { validateAssistantContext },
@@ -59,6 +61,7 @@ before(async () => {
     () => import("../../src/consult/gate.ts"),
     () => import("../../src/anrufe/routen/api-calls.ts"),
     () => import("../../src/boot.js"),
+    () => import("../../src/consult/eingang.ts"),
     () => import("../../src/mcp/mcp-server-info.js"),
     () => import("../../src/mcp/routen/mcp.js"),
     () => import("../../src/i18n/anruf-eingabe-texte.ts"),
@@ -207,12 +210,16 @@ test("AL-P13-10: eine Antwort wird vollstaendig uebernommen, auch wenn das Brief
   }
 });
 
+const zustellungFuer = ({ store, tickMs, ...rest }) =>
+  delivery.makeConsultDelivery({ store, tickMs, aenderungen: makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs }), ...rest });
+
 function makeRouteStore({ allowConsult = true, tenantId = TENANT, status = "active" } = {}) {
   const state = stateWithCall({ tenantId, status });
   return {
     state,
     getCall: (id) => state.calls.find((c) => c.id === id) ?? null,
     leseCallUngebunden: async (id) => state.calls.find((c) => c.id === id) ?? null,
+    anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
     resolveProfile: () => ({ allowConsult }),
     kundeOderRueckfall: async () => ({ profile: { allowConsult } }),
     emitConsult: (id, q) => ops.emitConsult(state, id, q).call,
@@ -253,7 +260,7 @@ async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
         },
         tenantOwnsCall: (call, tenant) => call.tenantId === tenant,
       },
-      consultDelivery: delivery.makeConsultDelivery({ store, holdMs, tickMs }),
+      consultDelivery: zustellungFuer({ store, holdMs, tickMs }),
       internalIdentity: () => null,
       OWNER_ID: "owner",
     }),
@@ -518,6 +525,7 @@ function makeDeliveryStore() {
     pendingConsult: () => box.consult,
     getCall: () => ({ id: CALL_ID, status: box.status }),
     leseCallUngebunden: async () => ({ id: CALL_ID, status: box.status }),
+    anrufStaende: async (ids) => ids.map((id) => ({ id, stand: JSON.stringify(box) })),
   };
 }
 
@@ -526,7 +534,7 @@ const consultOf = (id, questions) => ({ id, questions });
 function zustellungMitGestellterZeit(t, fristen) {
   const zeit = gestellteZeit(t);
   const store = makeDeliveryStore();
-  return { store, zeit, d: delivery.makeConsultDelivery({ store, ...fristen }) };
+  return { store, zeit, d: zustellungFuer({ store, ...fristen }) };
 }
 
 async function allePlaetzeFrei({ store, d }) {
@@ -552,7 +560,7 @@ test("AL-P13-20: der Poll haelt genau bis holdMs und liefert dann event=none", a
   await allePlaetzeFrei({ store, d });
 });
 
-test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen einem Tick auf", async (t) => {
+test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen zwei Ticks auf", async (t) => {
   const tickMs = 10;
   const emittiertNachMs = 41;
   const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 2000, tickMs });
@@ -560,8 +568,8 @@ test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen einem Tic
   await zeit.vergehen(emittiertNachMs);
   assert.equal(await zeit.stand(poll), OFFEN, "ohne Consult haelt der Poll");
   store.box.consult = consultOf("c0", QUESTIONS);
-  await zeit.vergehen(tickMs);
-  assert.equal(await zeit.stand(poll), BEENDET, "spaetestens einen Tick nach dem Consult endet der Poll");
+  await zeit.vergehen(2 * tickMs);
+  assert.equal(await zeit.stand(poll), BEENDET, "spaetestens zwei Ticks nach dem Consult endet der Poll");
   assert.deepEqual(await poll, { event: "consult", eventId: "c0", questions: QUESTIONS });
 });
 
