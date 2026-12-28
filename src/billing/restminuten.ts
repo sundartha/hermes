@@ -2,6 +2,7 @@ import type { MinutenJeTarif } from "../config.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 
 export interface LaufenderAnruf {
+  id?: string | undefined;
   answeredAt?: string | number | null | undefined;
 }
 
@@ -44,4 +45,8 @@ export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | n
   if (planSlug === "starter") return tarife.starter;
   if (planSlug === "business") return tarife.business;
   return undefined;
+}
+
+export function mitZusatzminuten(kontingent: number | undefined, zusatzminuten: number): number | undefined {
+  return kontingent === undefined ? undefined : kontingent + zusatzminuten;
 }

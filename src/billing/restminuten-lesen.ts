@@ -4,7 +4,7 @@ import {
   resolvePeriodStartIso,
 } from "../begriffe/eingang.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
-import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+import { kontingentFuerTarif, mitZusatzminuten, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";
 
@@ -17,6 +17,7 @@ interface Abo {
 export interface RestminutenSpeicher {
   tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
 }
 
@@ -34,8 +35,9 @@ async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, ten
     if (!periodenbeginn) return 0;
     const laufende = await store.activeCallsForSql(tenantId);
     const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
+    const zusatzminuten = await store.zusatzminuten(tenantId, periodenbeginn);
     return rechne({
-      kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
+      kontingent: mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug), zusatzminuten),
       gebuchteMinuten,
       laufende,
       jetztMs,
@@ -80,6 +82,20 @@ export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, 
     maxDurationS: dauerS,
   });
   return dauerS;
+}
+
+export async function verlaengereLaufendeAnrufe({ store, minutenJeTarif, tenantId, jetztMs }: Omit<LeseAuftrag, "store"> & { store: HoechstdauerSpeicher }): Promise<void> {
+  const restS = await liesRestsekunden({ store, minutenJeTarif, tenantId, jetztMs });
+  for (const { id, answeredAt } of await store.activeCallsForSql(tenantId)) {
+    if (id === undefined || answeredAt == null) continue;
+    const bisherS = Math.floor((jetztMs - new Date(answeredAt).getTime()) / MS_PER_SECOND);
+    await store.setzeHoechstdauerFrist?.({
+      callId: id,
+      tenantId,
+      faelligAt: new Date(jetztMs + restS * MS_PER_SECOND).toISOString(),
+      maxDurationS: bisherS + restS,
+    });
+  }
 }
 
 export function abgehobenAtVon(ergebnis: unknown): string | null {

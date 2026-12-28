@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+
+import { widerrufZustimmung } from "../../src/i18n/widerruf-zustimmung-text.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
+
+const KAUFEN = "/api/self-service/billing/minute-packs";
+const UEBERSICHT = "/api/self-service/state?sprache=de";
+const { text: WORTLAUT, fassung } = widerrufZustimmung("de");
+const ZWEI_STUNDEN_MS = 7_200_000;
+const RECHNUNG_BEZAHLEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/pay" });
+const RECHNUNG_ABSCHLIESSEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/finalize" });
+const AUSFALL = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
+
+const ERLEDIGT_10 = Object.freeze({ status: 200, body: { status: "done", minutes: 10 } });
+const LAEUFT_NOCH = Object.freeze({ status: 200, body: { status: "processing" } });
+const ABGELEHNT = Object.freeze({ status: 402, body: { error: "payment_failed" } });
+const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
+const abgewiesen = (error) => ({ status: 409, body: { error } });
+
+const { nachbau, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, sql } = await starteHermesMitNachbau({ after });
+
+const bestandVon = (name, bestand) => {
+  const { kunde, karte } = kennungenVon(name);
+  return starterBestand(name, {
+    preise: [STARTER, ...Object.values(PAKET_PREISE)],
+    zahlungsmittel: [{ id: karte, type: "card", customer: kunde, card: { brand: "visa", exp_month: 12, exp_year: 2031, funding: "credit", last4: "4242" } }],
+    rechnungen: [],
+    ...bestand,
+  });
+};
+const kundeMitStarter = (name, bestand, kopie = kopieVon(name, { currentPeriodStart: PERIODE.beginn })) => angemeldeterKunde(name, bestandVon(name, bestand), kopie);
+const karteGeht = (name, zahlung) => ({ zahlungsausgaenge: [{ id: kennungenVon(name).karte, zahlung }] });
+const kaufe = (kunde, felder, bei) => kunde.sende(KAUFEN, { bei, body: { paket: "small", auftrag: randomUUID(), sprache: "de", zustimmung: { fassung }, ...felder } });
+
+async function minutenVon(kunde) {
+  const { quota } = (await kunde.hole(UEBERSICHT)).body;
+  return { gesamt: quota.includedMinutes, uebrig: quota.remainingMinutes };
+}
+const NUR_TARIF = Object.freeze({ gesamt: 30, uebrig: 30 });
+const MIT_10_MEHR = Object.freeze({ gesamt: 40, uebrig: 40 });
+
+const rechnungenVon = async (name) => (await beiStripe(name)).rechnungen.map(({ status, amount_paid: bezahlt }) => ({ status, bezahlt }));
+const EINMAL_599 = Object.freeze([{ status: "paid", bezahlt: 599 }]);
+
+for (const { paket, minuten, cent } of [
+  { paket: "small", minuten: 10, cent: 599 },
+  { paket: "medium", minuten: 30, cent: 1299 },
+  { paket: "large", minuten: 60, cent: 2299 },
+]) {
+  test(`Ein Kunde mit Starter kauft ${minuten} Minuten: seine Karte zahlt einmal ${cent} Cent, und die Minuten stehen sofort in der Übersicht`, async () => {
+    const kunde = await kundeMitStarter(`kauf_${paket}`);
+
+    assert.deepEqual(await kaufe(kunde, { paket }), { status: 200, body: { status: "done", minutes: minuten } });
+
+    const [{ id, status, amount_paid: bezahlt }] = (await beiStripe(`kauf_${paket}`)).rechnungen;
+    assert.deepEqual({ status, bezahlt, mit: (await zahlungZu(id)).payment_method }, { status: "paid", bezahlt: cent, mit: kennungenVon(`kauf_${paket}`).karte });
+    assert.deepEqual(await minutenVon(kunde), { gesamt: 30 + minuten, uebrig: 30 + minuten });
+  });
+}
+
+test("Zwei Käufe nacheinander zählen beide", async () => {
+  const kunde = await kundeMitStarter("zweimal");
+
+  await kaufe(kunde, { paket: "small" });
+  await kaufe(kunde, { paket: "medium" });
+
+  assert.deepEqual(await minutenVon(kunde), { gesamt: 70, uebrig: 70 });
+});
+
+test("Ein Doppelklick auf Kaufen schickt denselben Auftrag zweimal: die Karte zahlt einmal, die Minuten zählen einmal", async () => {
+  const kunde = await kundeMitStarter("doppelklick");
+  const auftrag = randomUUID();
+
+  const antworten = await Promise.all([kaufe(kunde, { auftrag }), kaufe(kunde, { auftrag })]);
+
+  assert.deepEqual(antworten, [ERLEDIGT_10, ERLEDIGT_10]);
+  assert.deepEqual(await rechnungenVon("doppelklick"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Die Karte wird abgelehnt: 402, keine Minuten, keine offene Rechnung; mit gedeckter Karte klappt der nächste Kauf", async () => {
+  const kunde = await kundeMitStarter("abgelehnt", karteGeht("abgelehnt", "abgelehnt"));
+
+  assert.deepEqual(await kaufe(kunde), ABGELEHNT);
+  assert.deepEqual(await rechnungenVon("abgelehnt"), [{ status: "void", bezahlt: 0 }]);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+
+  await nachbau.legeStripeBestandAn(karteGeht("abgelehnt", "gelingt"));
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Die Bank verlangt eine Freigabe: der Kunde bekommt die Angaben dafür und noch keine Minuten; nach der Freigabe schließt derselbe Auftrag den Kauf ab", async () => {
+  const kunde = await kundeMitStarter("freigabe", karteGeht("freigabe", "freigabe"));
+  const auftrag = randomUUID();
+
+  const { status, body } = await kaufe(kunde, { auftrag });
+  const [{ id }] = (await beiStripe("freigabe")).rechnungen;
+  const { client_secret: clientSecret } = await zahlungZu(id);
+  assert.deepEqual({ status, ergebnis: body.status, clientSecret: body.clientSecret }, { status: 200, ergebnis: "requires_action", clientSecret });
+  assert.match(body.publishableKey, /^pk_test_/);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+
+  await nachbau.schliesseZahlungAb(clientSecret);
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+  assert.deepEqual(await rechnungenVon("freigabe"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Der Kunde bricht die Freigabe ab und kauft neu: die erste Rechnung ist storniert, er zahlt nur die zweite", async () => {
+  const kunde = await kundeMitStarter("abbruch", karteGeht("abbruch", "freigabe"));
+  await kaufe(kunde);
+  await nachbau.legeStripeBestandAn(karteGeht("abbruch", "gelingt"));
+
+  assert.deepEqual(await kaufe(kunde, { paket: "medium" }), { status: 200, body: { status: "done", minutes: 30 } });
+
+  const rechnungen = await rechnungenVon("abbruch");
+  assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "void", bezahlt: 0 }, { status: "paid", bezahlt: 1299 }]);
+});
+
+test("Eine Lastschrift läuft noch: „processing“, auch bei einem zweiten Kauf, ohne zweite Rechnung; kommt das Geld an, bringt Stripes Meldung die Minuten genau einmal", async () => {
+  const kunde = await kundeMitStarter("lastschrift", karteGeht("lastschrift", "laeuft"));
+
+  assert.deepEqual(await kaufe(kunde), LAEUFT_NOCH);
+  assert.deepEqual(await kaufe(kunde), LAEUFT_NOCH);
+  assert.deepEqual(await rechnungenVon("lastschrift"), [{ status: "open", bezahlt: 0 }]);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+
+  const [{ id }] = (await beiStripe("lastschrift")).rechnungen;
+  await nachbau.schliesseZahlungAb((await zahlungZu(id)).client_secret);
+  const meldung = stripeEreignis("invoice.paid", (await beiStripe("lastschrift")).rechnungen[0]);
+  assert.equal((await stelleZu(meldung)).status, 200);
+  assert.equal((await stelleZu(meldung)).status, 200);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Stripe bucht ab, aber die Antwort geht verloren: der Kunde sieht einen Fehler, der zweite Klick bringt die Minuten ohne zweite Abbuchung", async () => {
+  const kunde = await kundeMitStarter("verloren");
+  const auftrag = randomUUID();
+  await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("verloren"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Stripe bucht ab, die Antwort geht verloren, und der Kunde kommt nicht wieder: der stündliche Abgleich bringt die Minuten", async () => {
+  const kunde = await kundeMitStarter("stuendlich");
+  await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });
+  assert.deepEqual(await kaufe(kunde), NICHT_VERFUEGBAR);
+
+  await stuendlicherAbgleich();
+
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Stripe fällt vor dem Bezahlen aus: derselbe Auftrag schließt den Kauf mit einer Abbuchung ab", async () => {
+  const kunde = await kundeMitStarter("ausfall");
+  const auftrag = randomUUID();
+  await nachbau.bestelle({ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+  assert.deepEqual(await rechnungenVon("ausfall"), [{ status: "draft", bezahlt: 0 }]);
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("ausfall"), EINMAL_599);
+});
+
+test("Beginnt ein neuer Abrechnungsmonat, sind gekaufte Minuten verfallen, der Tarif zählt wieder voll", async () => {
+  const kunde = await kundeMitStarter("verfall");
+  await kaufe(kunde);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+
+  await nachbau.legeStripeBestandAn({ abos: [aboVon("verfall", { items: postenZu(STARTER, FOLGEPERIODE) })] });
+  await meldeAboAenderung("verfall");
+
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+});
+
+for (const { fall, name, abo, kopie, antwort } of [
+  { fall: "Das Abo ist gekündigt", name: "gekuendigt", abo: GEKUENDIGT, kopie: gekuendigteKopieVon("gekuendigt"), antwort: abgewiesen("cancellation_pending") },
+  { fall: "Die Abo-Zahlung ist offen", name: "schulden", abo: { status: "past_due" }, kopie: kopieVon("schulden", { zustand: "zahlung_offen" }), antwort: abgewiesen("subscription_inactive") },
+  { fall: "Kein Zahlungsmittel ist hinterlegt", name: "ohne_karte", abo: { default_payment_method: null }, kopie: kopieVon("ohne_karte"), antwort: abgewiesen("payment_method_missing") },
+]) {
+  test(`${fall}: kein Kauf, keine Rechnung`, async () => {
+    const kunde = await kundeMitStarter(name, { abos: [aboVon(name, abo)] }, kopie);
+
+    assert.deepEqual(await kaufe(kunde), antwort);
+    assert.deepEqual(await rechnungenVon(name), []);
+  });
+}
+
+for (const { fall, name, felder, antwort } of [
+  { fall: "Ohne Haken bei der Zustimmung", name: "ohne_haken", felder: { zustimmung: null }, antwort: { status: 400, body: { error: "consent_required" } } },
+  { fall: "Mit einem Haken unter einem alten Wortlaut", name: "alter_haken", felder: { zustimmung: { fassung: "alt" } }, antwort: { status: 409, body: { error: "consent_outdated", zustimmung: { text: WORTLAUT, fassung } } } },
+]) {
+  test(`${fall}: kein Kauf, keine Rechnung`, async () => {
+    const kunde = await kundeMitStarter(name);
+
+    assert.deepEqual(await kaufe(kunde, felder), antwort);
+    assert.deepEqual(await rechnungenVon(name), []);
+  });
+}
+
+for (const { fall, name, felder } of [
+  { fall: "ein unbekanntes Paket", name: "unbekannt", felder: { paket: "riesig" } },
+  { fall: "einen Auftrag ohne gültige Kennung", name: "kennung", felder: { auftrag: "1" } },
+]) {
+  test(`Der Browser schickt ${fall}: 400, keine Rechnung`, async () => {
+    const kunde = await kundeMitStarter(name);
+
+    assert.equal((await kaufe(kunde, felder)).status, 400);
+    assert.deepEqual(await rechnungenVon(name), []);
+  });
+}
+
+test("Der Preis bei Stripe ist höher als der gezeigte: der Kunde zahlt nichts", async (t) => {
+  const kunde = await kundeMitStarter("preis", { preise: [STARTER, { ...PAKET_PREISE.klein, unit_amount: 699 }] });
+  t.after(() => nachbau.legeStripeBestandAn({ preise: [PAKET_PREISE.klein] }));
+
+  assert.deepEqual(await kaufe(kunde), abgewiesen("price_mismatch"));
+  assert.deepEqual(await rechnungenVon("preis"), [{ status: "void", bezahlt: 0 }]);
+});
+
+test("Die Übersicht nennt drei Pakete mit Minuten und Preis und den Wortlaut der Zustimmung", async () => {
+  const kunde = await kundeMitStarter("angebot");
+
+  assert.deepEqual((await kunde.hole(UEBERSICHT)).body.minutePacks, {
+    packs: [
+      { slug: "small", minutes: 10, amountCents: 599, currency: "eur", featured: false },
+      { slug: "medium", minutes: 30, amountCents: 1299, currency: "eur", featured: true },
+      { slug: "large", minutes: 60, amountCents: 2299, currency: "eur", featured: false },
+    ],
+    zustimmung: { text: WORTLAUT, fassung },
+  });
+});
+
+test("Fehlt der Preis eines Pakets in den Einstellungen, bietet Hermes keine Pakete an und verkauft keines", async () => {
+  const bei = await weiteresHermes({ stripeMinutesLargePriceId: "" });
+  const kunde = await kundeMitStarter("ohne_preis");
+
+  assert.equal((await kunde.hole(UEBERSICHT, bei)).body.minutePacks, null);
+  assert.deepEqual(await kaufe(kunde, {}, bei), abgewiesen("packs_unavailable"));
+  assert.deepEqual(await rechnungenVon("ohne_preis"), []);
+});
+
+test("Nach dem Kauf ist eine Bestätigung mit Minuten, Preis und Enddatum vorgemerkt, auch bei doppelter Meldung nur eine", async () => {
+  const kunde = await kundeMitStarter("mail");
+  await kaufe(kunde);
+  await stelleZu(stripeEreignis("invoice.paid", (await beiStripe("mail")).rechnungen[0]));
+
+  const { rows } = await sql("SELECT sprache, daten FROM kundenmail WHERE tenant_id = $1 AND anlass = 'minutenpaket'", [mandantVon("mail")]);
+  assert.deepEqual(rows, [{ sprache: "en", daten: { minuten: 10, preisCents: 599, gueltigBis: "2030-01-01T00:00:00.000Z" } }]);
+});
+
+test("Eine Freigabe bleibt liegen: nach zwei Stunden storniert der Abgleich die Rechnung", async () => {
+  await kaufe(await kundeMitStarter("liegt", karteGeht("liegt", "freigabe")));
+  await stuendlicherAbgleich();
+  assert.deepEqual(await rechnungenVon("liegt"), [{ status: "open", bezahlt: 0 }]);
+
+  steuereTestUhr({ art: "anhalten" });
+  steuereTestUhr({ art: "vorstellen", ms: ZWEI_STUNDEN_MS });
+  await stuendlicherAbgleich();
+
+  assert.deepEqual(await rechnungenVon("liegt"), [{ status: "void", bezahlt: 0 }]);
+});

@@ -23,6 +23,7 @@ export * from "./kosten-umrechnung.ts";
 export * from "./kostenarten.ts";
 export * from "./llm-provider.ts";
 export * from "./mandant.ts";
+export * from "./minuten-pakete.ts";
 export * from "./number-denylist.ts";
 export * from "./nummern-vergabe.ts";
 export * from "./nummern.ts";

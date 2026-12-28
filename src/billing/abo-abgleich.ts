@@ -10,6 +10,7 @@ import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";
 import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
+import { offenePaketeNachfuehren, type GutschriftDienste } from "./minutenpaket-gutschrift.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
@@ -58,9 +59,10 @@ type Store = {
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
-  CleanupArgs["store"];
+  CleanupArgs["store"] &
+  GutschriftDienste["store"];
 
-interface Billing {
+interface Billing extends Pick<GutschriftDienste["billing"], "retrieveInvoice" | "voidInvoice"> {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
@@ -73,7 +75,7 @@ export interface AbgleichAbhaengigkeiten {
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
-    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
+    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string> & GutschriftDienste["config"]["billing"]; server: { publicUrl: string } };
     accounts: ActivationArgs["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
@@ -375,6 +377,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await tarifwechselVormerken(auftrag, zustand, davor);
   await zahlungsproblemVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
+  await offenePaketeNachfuehren(auftrag.deps, { tenant: auftrag.tenant, sprache: zustand.sprache, currentPeriodEnd: zustand.currentPeriodEnd });
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;

@@ -44,6 +44,7 @@ import {
   profileAuditDetail,
   provisionAuditDetail,
   tenantQuotaView,
+  minutenpaketAngebot,
   statuszeileAusKopie,
   hasCardOnFile,
   laeuftEinAbo,
@@ -61,6 +62,7 @@ import {
 } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
+import { makeMinutenpaketRoute } from "./minutenpaket.ts";
 import {
   KUNDENZUSTAND,
   EINRICHTUNG_RUFNUMMER,
@@ -235,6 +237,7 @@ async function leseZustand({ bereiche, config, store }, { tenant, sprache, email
     accountEmail: newestAccountIfUnanimousEmail(kunde.konten)?.email ?? null,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
+    minutePacks: minutenpaketAngebot(config, language),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
     calls: data.calls.map(publicCall),
@@ -535,6 +538,7 @@ export function makeSelfServiceRoutes({
   });
 
   router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
+  router.use(makeMinutenpaketRoute({ webAuthMw, konto: bereiche.konto, dienste: { store, billing, config }, audit }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
     zeigeZustand({ bereiche, config, store }, req, res).catch(next);

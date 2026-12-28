@@ -79,6 +79,7 @@ interface Speicher extends PausenSpeicher {
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
 interface Fehlschlag {
