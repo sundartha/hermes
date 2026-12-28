@@ -85,6 +85,15 @@ test("Doppelklick auf Kündigen, ein weiterer Klick und die Meldung von Stripe: 
   assert.deepEqual(await standVon(kunde), ENDET_MIT_DEM_BEZAHLTEN_MONAT);
 });
 
+test("Schon gekündigt, aber Hermes weiß es noch nicht: nach einem weiteren Klick nennt die eine Bestätigung den Eingang der ersten Kündigung", async () => {
+  const kunde = await angemeldeterKunde("schon_gekuendigt", starterBestand("schon_gekuendigt", { abos: [aboVon("schon_gekuendigt", GEKUENDIGT)] }), kopieVon("schon_gekuendigt"));
+
+  assert.deepEqual(await kunde.sende(KUENDIGEN), ERLEDIGT);
+
+  const eingangJeMail = (await mailsAn("schon_gekuendigt")).map(({ text }) => text.split("\n").filter((zeile) => /^Received:/.test(zeile)));
+  assert.deepEqual(eingangJeMail, [["Received: 1 Jan 2026, 01:00 (Berlin time)"]]);
+});
+
 test("Kündigen bei überfälliger Zahlung: die Kündigung gilt, die Rechnung für den genutzten Monat bleibt offen", async () => {
   const bestand = starterBestand("ueberfaellig", {
     abos: [aboVon("ueberfaellig", { status: "past_due", latest_invoice: "in_ueberfaellig" })],
