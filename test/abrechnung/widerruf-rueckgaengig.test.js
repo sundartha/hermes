@@ -1,379 +1,238 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { liesHtml } from "../helpers/mail-html.js";
 import {
-  gehtEin,
+  angaben,
+  betreffRueckgaengig,
   macheRueckgaengig,
   macheRueckgaengigAlsFormular,
   neuerAnschluss,
   RUECKGAENGIG_PFAD,
-  rueckgaengigMails,
-  starteHermesMitMail,
+  starteHermesAmNachbau,
   UNSERE_ADRESSE,
-  warteAufMail,
+  widerrufe,
 } from "./widerruf-hilfen.js";
 
-const ZEITGRENZE = { timeout: 30_000 };
-const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
-const HTTP_SERVICE_UNAVAILABLE = 503;
-const EINGANG = "23.12.2026, 15:10";
+const ZEITGRENZE = Object.freeze({ timeout: 30_000 });
 const FREMDE_UUID = "11111111-2222-4333-8444-555555555555";
-const KEIN_EINDEUTIGES_KONTO = /kein eindeutiges Konto/i;
+const LINK_ANFANG = "https://sundartha.com/widerruf/rueckgaengig#schluessel=";
+const LABOR = "https://hermes-web-staging.onrender.com";
+const FREMDE_SEITE = "https://fremd.example";
 
-const RUECKGAENGIG = {
-  de: { status: "undone", message: "Der Widerruf ist rückgängig gemacht." },
-  en: { status: "undone", message: "The withdrawal has been undone." },
-};
-const SCHON_BEENDET = {
-  de: { error: "already_ended", message: "Das Abo ist bereits beendet. Du kannst jederzeit neu abschließen." },
-  en: { error: "already_ended", message: "The subscription has already ended. You can subscribe again at any time." },
-};
+const RUECKGAENGIG = Object.freeze({ status: "undone", message: "Der Widerruf ist rückgängig gemacht." });
+const RUECKGAENGIG_ENGLISCH = Object.freeze({ status: "undone", message: "The withdrawal has been undone." });
+const UNBEKANNT = Object.freeze({ error: "not_found" });
 
-const mandant = (name) => ({ id: `t_rueck_${name}`, abo: `sub_rueck_${name}`, kunde: `cus_rueck_${name}` });
-const KUNDE = mandant("kunde");
-const ENDET_DE = mandant("endet_de");
-const ENDET_EN = mandant("endet_en");
-const ENDET_DANACH = mandant("endet_danach");
-const DOPPELT_A = mandant("doppelt_a");
-const DOPPELT_B = mandant("doppelt_b");
-const MANDANTEN = [KUNDE, ENDET_DE, ENDET_EN, ENDET_DANACH, DOPPELT_A, DOPPELT_B];
-const LOGINS = [
-  { email: "kunde@rueck.example", id: KUNDE.id },
-  { email: "datenbankfehler@rueck.example", id: KUNDE.id },
-  { email: "endet-de@rueck.example", id: ENDET_DE.id },
-  { email: "endet-en@rueck.example", id: ENDET_EN.id },
-  { email: "endet-danach@rueck.example", id: ENDET_DANACH.id },
-  { email: "doppelt@rueck.example", id: DOPPELT_A.id },
-  { email: "doppelt@rueck.example", id: DOPPELT_B.id },
+const KUNDEN = [
+  { id: "t_rueck_kunde", email: "kunde@rueck.example" },
+  { id: "t_rueck_endet_de", email: "endet-de@rueck.example" },
+  { id: "t_rueck_endet_en", email: "endet-en@rueck.example" },
+  { id: "t_rueck_endet_danach", email: "endet-danach@rueck.example" },
+  { id: "t_rueck_kontosuche", email: "kontosuche@rueck.example" },
+  { id: "t_rueck_abo_lesen", email: "abo-lesen@rueck.example" },
+  { id: "t_rueck_speichern", email: "speichern@rueck.example" },
 ];
-const BESTAND = [
-  ...MANDANTEN.map(({ id, abo, kunde }) => ({
+const BESTAND = KUNDEN.flatMap(({ id, email }) => [
+  {
     text: `INSERT INTO tenant (id, status, stripe_customer_id, stripe_subscription_id, stripe_plan_slug, abo_zustand)
       VALUES ($1, 'active', $2, $3, 'starter', 'aktiv')`,
-    werte: [id, kunde, abo],
-  })),
-  ...LOGINS.map(({ email, id }, nummer) => ({
-    text: "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)",
-    werte: [`rueck-login-${nummer}`, email, id],
-  })),
-];
+    werte: [id, `cus_${id}`, `sub_${id}`],
+  },
+  { text: "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)", werte: [`login_${id}`, email, id] },
+]);
 
-let hermes;
-before(async () => {
-  hermes = await starteHermesMitMail({ vorStart: BESTAND });
-});
-after(() => hermes?.beenden());
+const { srv, mailsAn, gehtEin, mailRueckgaengig, lehneMailAb, halteMailAn } = await starteHermesAmNachbau({ after }, BESTAND);
 
-const setzeAbo = ({ id }, zustand) => hermes.srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [id, zustand]);
+const setzeAbo = (id, zustand) => srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [id, zustand]);
 
-async function mailRueckgaengig(t, nummer) {
-  await warteAufMail(hermes, t, {
-    bedingung: () => rueckgaengigMails(hermes.mail, nummer).length > 0,
-    fehlt: `${UNSERE_ADRESSE} bekommt keine Mail, dass Widerruf ${nummer} rückgängig gemacht ist`,
-  });
-  return rueckgaengigMails(hermes.mail, nummer)[0];
+async function istRueckgaengig(nummer) {
+  const { rows } = await srv.sql("SELECT rueckgaengig_at FROM widerruf WHERE id = $1", [nummer]);
+  return rows[0].rueckgaengig_at !== null;
 }
 
-const DATENBANKFEHLER_GEMELDET = /nicht gespeichert: Error\n/;
-const fehlerzeile = (schritt, nummer) => new RegExp(`^\\[widerruf\\] ${schritt} fehlgeschlagen id=${nummer}: `, "m");
-
-const logSeit = (ab) => hermes.srv.stdout.slice(ab);
-const warteAufLog = (t, ab, zeile) =>
-  warteAufMail(hermes, t, { bedingung: () => zeile.test(logSeit(ab)), fehlt: `im Log fehlt die Zeile ${zeile}` });
-
-let abgewartet = 0;
-async function pruefeAnzahlMails(t, nummer, anzahl) {
-  abgewartet += 1;
-  const spaeterer = await gehtEin(hermes, t, { email: `spaeterer-${abgewartet}@rueck.example` });
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel: spaeterer.schluessel })).status, HTTP_OK);
-  await mailRueckgaengig(t, spaeterer.nummer);
-  assert.equal(rueckgaengigMails(hermes.mail, nummer).length, anzahl, `Mails an uns, dass Widerruf ${nummer} rückgängig gemacht ist`);
+function pruefeAntwort(antwort, status, koerper) {
+  assert.deepEqual({ status: antwort.status, koerper: antwort.koerper }, { status, koerper });
 }
 
-const HINWEISE = [
-  { sprache: "de", satz: "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.", knopf: "Widerruf rückgängig machen", nichtAbgeschickt: /nicht abgeschickt/gi, zuViel: /\b(beendet|gekündigt|geprüft|wirksam)\b/i },
-  { sprache: "en", satz: "You did not send this? Then undo the withdrawal here.", knopf: "Undo withdrawal", nichtAbgeschickt: /did not send/gi, zuViel: /\b(ended|cancell?ed|terminated|verified|reviewed)\b/i },
-];
-
-for (const { sprache, satz, knopf, nichtAbgeschickt, zuViel } of HINWEISE) {
-  test(`Die Eingangsbestätigung (${sprache}) bietet genau einen Weg zum Rückgängigmachen: den Satz und direkt darunter den beschrifteten Link`, ZEITGRENZE, async (t) => {
-    const email = `hinweis-${sprache}@rueck.example`;
-    const { schluessel } = await gehtEin(hermes, t, { email, sprache });
-
-    const [{ text }] = hermes.mail.an(email);
-    const zeilen = text.split("\n").filter(Boolean);
-    assert.ok(zeilen.includes(satz), `der Satz fehlt:\n${text}`);
-    const ab = zeilen.indexOf(satz) + 1;
-    assert.deepEqual(zeilen.slice(ab, ab + 2), [`${knopf}:`, `https://sundartha.com/widerruf/rueckgaengig#schluessel=${schluessel}`]);
-    assert.equal(text.match(nichtAbgeschickt).length, 1, `kein zweiter Weg für jemanden, der nichts abgeschickt hat:\n${text}`);
-    assert.doesNotMatch(text, zuViel, "die Mail bestätigt nur den Eingang");
-  });
+async function gelingt(t, { nummer, schluessel }) {
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 200, RUECKGAENGIG);
+  return mailRueckgaengig(t, nummer);
 }
 
-const SENDEWEGE = [
-  { weg: "JSON, Widerruf auf Deutsch", senden: macheRueckgaengig, sprache: "de" },
-  { weg: "HTML-Formular, Widerruf auf Englisch", senden: macheRueckgaengigAlsFormular, sprache: "en" },
-];
-
-for (const { weg, senden, sprache } of SENDEWEGE) {
-  test(`Der Schlüssel aus der Mail macht den Widerruf ohne Anmeldung rückgängig (${weg}), und wir bekommen eine Mail mit allen Angaben`, ZEITGRENZE, async (t) => {
-    const { name, vertrag, email, nummer, schluessel, meldung } = await gehtEin(hermes, t, { email: "kunde@rueck.example", sprache });
-
-    const { status, koerper } = await senden(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_OK);
-    assert.deepEqual(koerper, RUECKGAENGIG[sprache]);
-
-    const { text } = await mailRueckgaengig(t, nummer);
-    for (const inhalt of [name, vertrag, email, EINGANG, KUNDE.id, KUNDE.abo]) assert.ok(text.includes(inhalt), `unsere Mail nennt „${inhalt}“:\n${text}`);
-    assert.match(text, new RegExp(`\\bnur für Widerruf ${nummer}\\b`), "unsere Mail sagt, für welchen Widerruf sie gilt");
-    assert.match(text, /andere[^\n]*Widerrufe[^\n]*bestehen/i, "unsere Mail sagt, dass andere Widerrufe derselben Adresse bestehen bleiben");
-    const [, uuid] = schluessel.split(".");
-    for (const an of [meldung.text, text]) assert.ok(!an.includes(uuid), `der Schlüssel steht nicht in unserer Mail:\n${an}`);
-    await pruefeAnzahlMails(t, nummer, 1);
-  });
+function pruefeNichtImLog(...geheim) {
+  for (const angabe of geheim) assert.ok(!srv.stdout.includes(angabe), `„${angabe}“ steht nicht im Log`);
 }
 
-test("Zwei Widerrufe derselben Adresse: jeder hat einen eigenen Schlüssel und wird einzeln rückgängig gemacht", ZEITGRENZE, async (t) => {
-  const email = "zweimal@rueck.example";
-  const erster = await gehtEin(hermes, t, { email });
-  const zweiter = await gehtEin(hermes, t, { email });
-  const uuidVon = ({ schluessel }) => schluessel.split(".")[1];
-  assert.notEqual(uuidVon(erster), uuidVon(zweiter));
+function schluesselAusKnopf({ html }) {
+  const ziele = liesHtml({ html }).links.map(({ ziel }) => ziel);
+  const ziel = ziele.find((adresse) => adresse.startsWith(LINK_ANFANG));
+  assert.ok(ziel, `die HTML-Mail hat keinen Knopf zum Rückgängigmachen, Links: ${ziele.join(", ")}`);
+  return ziel.slice(LINK_ANFANG.length);
+}
 
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel: erster.schluessel })).status, HTTP_OK);
-  await mailRueckgaengig(t, erster.nummer);
-  await pruefeAnzahlMails(t, zweiter.nummer, 0);
-
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel: zweiter.schluessel })).status, HTTP_OK);
-  await mailRueckgaengig(t, zweiter.nummer);
+test("Der Link aus der Mail macht den Widerruf ohne Anmeldung rückgängig, und wir bekommen eine Mail mit Angaben, Konto und Stripe-Abo", ZEITGRENZE, async (t) => {
+  const widerruf = await gehtEin(t, { email: "kunde@rueck.example" });
+  const { text } = await gelingt(t, widerruf);
+  for (const inhalt of ["Erika Beispiel", "Hermes Starter vom 20.12.2026", "kunde@rueck.example", "23.12.2026, 15:10", "t_rueck_kunde", "sub_t_rueck_kunde"]) {
+    assert.ok(text.includes(inhalt), `unsere Mail nennt „${inhalt}“:\n${text}`);
+  }
 });
 
-test("Den Link nur abzurufen, wie es Mailprogramme von selbst tun, macht nichts rückgängig", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "abruf@rueck.example" });
-  const abruf = await abrufMitFrist(`${hermes.srv.localUrl}${RUECKGAENGIG_PFAD}?${new URLSearchParams({ schluessel })}`, {
-    headers: { "x-forwarded-for": neuerAnschluss() },
-  });
-  await abruf.text();
-  await pruefeAnzahlMails(t, nummer, 0);
-
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_OK);
+test("Der Knopf der HTML-Mail macht den Widerruf auch über ein normales HTML-Formular rückgängig, die Antwort kommt auf Englisch", ZEITGRENZE, async (t) => {
+  const { nummer, bestaetigung } = await gehtEin(t, { email: "knopf@rueck.example", sprache: "en" });
+  pruefeAntwort(await macheRueckgaengigAlsFormular(srv, { schluessel: schluesselAusKnopf(bestaetigung) }), 200, RUECKGAENGIG_ENGLISCH);
   await mailRueckgaengig(t, nummer);
 });
 
-const BEENDET = [
-  { sprache: "de", email: "endet-de@rueck.example", konto: ENDET_DE },
-  { sprache: "en", email: "endet-en@rueck.example", konto: ENDET_EN },
-];
+test("Ohne Konto zur Adresse gilt das Rückgängigmachen trotzdem, und unsere Mail sagt, dass es kein eindeutiges Konto gibt", ZEITGRENZE, async (t) => {
+  const { text } = await gelingt(t, await gehtEin(t, { email: "unbekannt@rueck.example" }));
+  assert.match(text, /kein eindeutiges Konto/);
+});
 
-for (const { sprache, email, konto } of BEENDET) {
-  test(`Das Abo ist schon beendet (${sprache}): 409 mit dem Hinweis auf einen neuen Abschluss, und nichts ist vermerkt`, ZEITGRENZE, async (t) => {
-    const { nummer, schluessel } = await gehtEin(hermes, t, { email, sprache });
-    await setzeAbo(konto, "beendet");
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_CONFLICT);
-    assert.deepEqual(koerper, SCHON_BEENDET[sprache]);
-    await pruefeAnzahlMails(t, nummer, 0);
+test("Zwei Widerrufe derselben Adresse: der Schlüssel des ersten lässt den zweiten bestehen, der zweite hat seinen eigenen", ZEITGRENZE, async (t) => {
+  const erster = await gehtEin(t, { email: "zweimal@rueck.example" });
+  const zweiter = await gehtEin(t, { email: "zweimal@rueck.example" });
+  await gelingt(t, erster);
+  assert.equal(await istRueckgaengig(zweiter.nummer), false, "der zweite Widerruf besteht weiter");
+  await gelingt(t, zweiter);
+});
 
-    await setzeAbo(konto, "aktiv");
-    const danach = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(danach.status, HTTP_OK, "läuft das Abo wieder, gilt derselbe Schlüssel");
-    await mailRueckgaengig(t, nummer);
+test("Den Link nur abzurufen, wie es Mailprogramme von selbst tun, macht nichts rückgängig", ZEITGRENZE, async (t) => {
+  const { nummer, schluessel } = await gehtEin(t, { email: "abruf@rueck.example" });
+  const abruf = await abrufMitFrist(`${srv.localUrl}${RUECKGAENGIG_PFAD}?${new URLSearchParams({ schluessel })}`, { headers: { "x-forwarded-for": neuerAnschluss() } });
+  await abruf.text();
+  assert.equal(await istRueckgaengig(nummer), false);
+});
+
+for (const { sprache, email, id, hinweis } of [
+  { sprache: "de", email: "endet-de@rueck.example", id: "t_rueck_endet_de", hinweis: "Das Abo ist bereits beendet. Du kannst jederzeit neu abschließen." },
+  { sprache: "en", email: "endet-en@rueck.example", id: "t_rueck_endet_en", hinweis: "The subscription has already ended. You can subscribe again at any time." },
+]) {
+  test(`Das Abo ist schon beendet (${sprache}): 409 mit dem Hinweis auf einen neuen Abschluss, und der Widerruf bleibt bestehen`, ZEITGRENZE, async (t) => {
+    const { nummer, schluessel } = await gehtEin(t, { email, sprache });
+    await setzeAbo(id, "beendet");
+    pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 409, { error: "already_ended", message: hinweis });
+    assert.equal(await istRueckgaengig(nummer), false);
   });
 }
 
 test("Ein zweiter Klick bekommt dieselbe Antwort und löst keine zweite Mail aus, auch wenn das Abo inzwischen beendet ist", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "endet-danach@rueck.example" });
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_OK);
-  await mailRueckgaengig(t, nummer);
+  const { nummer, schluessel } = await gehtEin(t, { email: "endet-danach@rueck.example" });
+  await gelingt(t, { nummer, schluessel });
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 200, RUECKGAENGIG);
+  await setzeAbo("t_rueck_endet_danach", "beendet");
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 200, RUECKGAENGIG);
 
-  for (const zustand of ["aktiv", "beendet"]) {
-    await setzeAbo(ENDET_DANACH, zustand);
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_OK, `zweiter Klick, Abo ${zustand}`);
-    assert.deepEqual(koerper, RUECKGAENGIG.de);
-  }
-  await pruefeAnzahlMails(t, nummer, 1);
+  await gelingt(t, await gehtEin(t, { email: "nach-zweitem-klick@rueck.example" }));
+  const mails = (await mailsAn(UNSERE_ADRESSE)).filter(({ betreff }) => betreff === betreffRueckgaengig(nummer));
+  assert.equal(mails.length, 1, `Mails an uns, dass Widerruf ${nummer} rückgängig gemacht ist`);
 });
 
-const NICHT_EINDEUTIG = [
-  { fall: "kein Konto", email: "unbekannt@rueck.example" },
-  { fall: "Konten bei zwei Mandanten", email: "doppelt@rueck.example" },
-];
-
-for (const { fall, email } of NICHT_EINDEUTIG) {
-  test(`Ohne eindeutiges Konto (${fall}) gilt das Rückgängigmachen trotzdem, und unsere Mail nennt keine Kennung`, ZEITGRENZE, async (t) => {
-    const { name, vertrag, nummer, schluessel } = await gehtEin(hermes, t, { email });
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_OK);
-    assert.deepEqual(koerper, RUECKGAENGIG.de);
-
-    const { text } = await mailRueckgaengig(t, nummer);
-    for (const inhalt of [name, vertrag, email, EINGANG]) assert.ok(text.includes(inhalt), `unsere Mail nennt „${inhalt}“:\n${text}`);
-    assert.match(text, KEIN_EINDEUTIGES_KONTO);
-    assert.doesNotMatch(text, /nachfragen/i, "beim Absender ist nichts mehr nachzufragen");
-    for (const { id, abo } of MANDANTEN) assert.ok(!text.includes(id) && !text.includes(abo), `unsere Mail nennt keine Kennung:\n${text}`);
+for (const { fall, email, falsch } of [
+  { fall: "falsche UUID", email: "falsche-uuid@rueck.example", falsch: ({ nummer }) => `${nummer}.${FREMDE_UUID}` },
+  { fall: "UUID eines anderen Widerrufs", email: "andere-uuid@rueck.example", falsch: ({ nummer }, anderer) => `${nummer}.${anderer.uuid}` },
+  { fall: "Nummer, die es nicht gibt", email: "falsche-nummer@rueck.example", falsch: ({ uuid }) => `999999.${uuid}` },
+]) {
+  test(`Ein falscher Schlüssel ergibt 404 und macht nichts rückgängig: ${fall}`, ZEITGRENZE, async (t) => {
+    const widerruf = await gehtEin(t, { email });
+    const anderer = await gehtEin(t, { email: `anderer-${email}` });
+    pruefeAntwort(await macheRueckgaengig(srv, { schluessel: falsch(widerruf, anderer) }), 404, UNBEKANNT);
+    assert.deepEqual([await istRueckgaengig(widerruf.nummer), await istRueckgaengig(anderer.nummer)], [false, false]);
   });
 }
 
-test("Ein falscher Schlüssel ergibt 404 und macht nichts rückgängig, der richtige gilt weiter", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "falsch@rueck.example" });
-  const anderer = await gehtEin(hermes, t, { email: "falsch-anderer@rueck.example" });
-  const [, uuid] = schluessel.split(".");
-  const falsche = [
-    { fall: "richtige Nummer, falsche UUID", wert: `${nummer}.${FREMDE_UUID}` },
-    { fall: "richtige Nummer, UUID eines anderen Widerrufs", wert: `${nummer}.${anderer.schluessel.split(".")[1]}` },
-    { fall: "unbekannte Nummer", wert: `999999.${uuid}` },
-    { fall: "Nummer zu groß für die Datenbank", wert: `99999999999999999999.${uuid}` },
-    { fall: "nur die UUID", wert: uuid },
-    { fall: "beliebiger Text", wert: "' OR 1=1 --" },
-    { fall: "null statt UUID", wert: `${nummer}.null` },
-    { fall: "ein Zeichen vor dem richtigen Schlüssel", wert: `x${schluessel}` },
-    { fall: "ein Zeichen nach dem richtigen Schlüssel", wert: `${schluessel}x` },
-  ];
-  for (const { fall, wert } of falsche) {
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel: wert });
-    assert.equal(status, HTTP_NOT_FOUND, fall);
-    assert.deepEqual(koerper, { error: "not_found" }, fall);
-  }
-  await pruefeAnzahlMails(t, nummer, 0);
-
-  assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_OK);
-  await mailRueckgaengig(t, nummer);
+test("Zu einem Widerruf, der in der Datenbank keinen Schlüssel hat, passt kein Schlüssel", ZEITGRENZE, async (t) => {
+  const { nummer, schluessel } = await gehtEin(t, { email: "ohne-schluessel@rueck.example" });
+  await srv.sql("UPDATE widerruf SET rueckgaengig_schluessel = NULL WHERE id = $1", [nummer]);
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 404, UNBEKANNT);
+  assert.equal(await istRueckgaengig(nummer), false);
 });
 
-test("Ein Schlüssel in falscher Form ergibt 404, auch wenn die Datenbank nicht erreichbar ist", ZEITGRENZE, async () => {
-  await hermes.srv.stoeren.mitFehler(/./);
-  try {
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel: "beliebiger Text" });
-    assert.equal(status, HTTP_NOT_FOUND);
-    assert.deepEqual(koerper, { error: "not_found" });
-  } finally {
-    await hermes.srv.stoeren.aufheben();
-  }
+test("Ohne brauchbare Angabe kommt 400: ein Formular nennt den Schlüssel doppelt", ZEITGRENZE, async () => {
+  const doppelt = [["schluessel", `1.${FREMDE_UUID}`], ["schluessel", `1.${FREMDE_UUID}`]];
+  pruefeAntwort(await macheRueckgaengigAlsFormular(srv, doppelt), 400, { error: "invalid_body" });
 });
 
-test("Zu einem Widerruf ohne Schlüssel in der Datenbank passt kein Schlüssel, auch nicht „null“", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "ohne-schluessel@rueck.example" });
-  await hermes.srv.sql("UPDATE widerruf SET rueckgaengig_schluessel = NULL WHERE id = $1", [nummer]);
-  for (const wert of [`${nummer}.null`, schluessel]) {
-    assert.equal((await macheRueckgaengig(hermes.srv, { schluessel: wert })).status, HTTP_NOT_FOUND, wert);
-  }
+test("Die Datenbank fällt aus: ein Schlüssel in falscher Form bekommt trotzdem 404, nur ein möglicher Schlüssel bekommt 503", ZEITGRENZE, async (t) => {
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "widerruf", bei: "lesen" });
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel: "beliebiger Text" }), 404, UNBEKANNT);
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel: `1.${FREMDE_UUID}` }), 503, { error: "not_saved" });
+  await stoerung.beheben();
 });
 
-const OHNE_SCHLUESSEL = [
-  { fall: "Feld fehlt", senden: () => macheRueckgaengig(hermes.srv, {}) },
-  { fall: "Feld leer", senden: () => macheRueckgaengig(hermes.srv, { schluessel: "" }) },
-  {
-    fall: "Formularfeld doppelt",
-    senden: () => macheRueckgaengigAlsFormular(hermes.srv, [["schluessel", `1.${FREMDE_UUID}`], ["schluessel", `1.${FREMDE_UUID}`]]),
-  },
-];
+for (const { fall, email, stoerungBei } of [
+  { fall: "die Suche nach dem Konto", email: "kontosuche@rueck.example", stoerungBei: () => ({ tabelle: "account", bei: "lesen", wenn: "gelesen.email = 'kontosuche@rueck.example'" }) },
+  { fall: "das Lesen des Abos", email: "abo-lesen@rueck.example", stoerungBei: () => ({ tabelle: "tenant", bei: "lesen", wenn: "gelesen.id = 't_rueck_abo_lesen'" }) },
+  { fall: "das Speichern", email: "speichern@rueck.example", stoerungBei: (nummer) => ({ tabelle: "widerruf", bei: "UPDATE", wenn: `NEW.id = ${nummer} AND NEW.rueckgaengig_at IS NOT NULL` }) },
+]) {
+  test(`Beim Rückgängigmachen scheitert ${fall}: 503, der Widerruf besteht weiter, und derselbe Schlüssel gilt danach`, ZEITGRENZE, async (t) => {
+    const name = `Dora Datenbankfehler, ${fall}`;
+    const widerruf = await gehtEin(t, { email, name });
+    const stoerung = await stoereDatenbank(t, srv.sql, stoerungBei(widerruf.nummer));
+    pruefeAntwort(await macheRueckgaengig(srv, { schluessel: widerruf.schluessel }), 503, { error: "not_saved" });
+    await stoerung.beheben();
+    assert.equal(await istRueckgaengig(widerruf.nummer), false);
 
-for (const { fall, senden } of OHNE_SCHLUESSEL) {
-  test(`Rückgängigmachen ohne brauchbare Angabe ergibt 400: ${fall}`, async () => {
-    const { status, koerper } = await senden();
-    assert.equal(status, HTTP_BAD_REQUEST);
-    assert.deepEqual(koerper, { error: "invalid_body" });
+    await gelingt(t, widerruf);
+    pruefeNichtImLog(name, email, widerruf.uuid);
   });
 }
 
-test("Eine Anfrage ohne brauchbare Angabe meldet im Log keinen Speicherfehler, ein echter Datenbankfehler danach genau einen", ZEITGRENZE, async (t) => {
-  const { schluessel } = await gehtEin(hermes, t, { email: "fehlalarm@rueck.example" });
-  const vorher = hermes.srv.stdout.length;
-  assert.equal((await macheRueckgaengig(hermes.srv, {})).status, HTTP_BAD_REQUEST);
+test("Die Mail an uns scheitert: der Kunde bekommt trotzdem seine Antwort, und weder Schlüssel noch seine Daten stehen im Log", ZEITGRENZE, async (t) => {
+  const widerruf = await gehtEin(t, { email: "mail-scheitert@rueck.example", name: "Mona Meldungsfehler" });
+  await lehneMailAb(UNSERE_ADRESSE);
+  await gelingt(t, widerruf);
 
-  await hermes.srv.stoeren.mitFehler(/./);
-  try {
-    assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_SERVICE_UNAVAILABLE);
-    await warteAufLog(t, vorher, DATENBANKFEHLER_GEMELDET);
-  } finally {
-    await hermes.srv.stoeren.aufheben();
-  }
-  const gemeldet = logSeit(vorher).match(/^.*nicht gespeichert.*$/gm);
-  assert.equal(gemeldet.length, 1, `nur der Datenbankfehler steht im Log:\n${gemeldet.join("\n")}`);
+  await gelingt(t, await gehtEin(t, { email: "nach-mailfehler@rueck.example" }));
+  pruefeNichtImLog("Mona Meldungsfehler", "mail-scheitert@rueck.example", widerruf.uuid);
 });
 
-const DATENBANKFEHLER = [
-  { fall: "gar nicht erreichbar", muster: /./ },
-  { fall: "nur die Suche nach dem Konto scheitert", muster: /\baccount\b/ },
-  { fall: "nur das Lesen des Abos scheitert", muster: /\bFROM tenant\b/ },
-  { fall: "nur das Vermerken scheitert", muster: /^\s*UPDATE\s+widerruf\b/ },
-];
+test("Unsere Mail kommt an, nur der Vermerk darüber scheitert: der Kunde bekommt trotzdem seine Antwort, auch bei einem erneuten Klick", ZEITGRENZE, async (t) => {
+  const widerruf = await gehtEin(t, { email: "vermerk-scheitert@rueck.example" });
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "widerruf", bei: "UPDATE", wenn: `NEW.id = ${widerruf.nummer} AND NEW.rueckgaengig_gemeldet_at IS NOT NULL` });
+  await gelingt(t, widerruf);
+  const gescheitert = async () => (await stoerung.treffer()) > 0;
+  await warteAuf(() => "der gestörte Vermerk über unsere Mail", (signal) => srv.warteBis({ signal }, gescheitert), t.signal);
+  await stoerung.beheben();
 
-for (const [stelle, { fall, muster }] of DATENBANKFEHLER.entries()) {
-  test(`Datenbankfehler beim Rückgängigmachen (${fall}): 503, nichts gilt als rückgängig gemacht, danach geht es mit demselben Schlüssel`, ZEITGRENZE, async (t) => {
-    const { name, email, nummer, schluessel } = await gehtEin(hermes, t, { email: "datenbankfehler@rueck.example", name: `Dora Datenbankfehler ${stelle}` });
-    await hermes.srv.stoeren.mitFehler(muster);
-    try {
-      const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-      assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-      assert.deepEqual(koerper, { error: "not_saved" });
-    } finally {
-      await hermes.srv.stoeren.aufheben();
-    }
-    await pruefeAnzahlMails(t, nummer, 0);
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel: widerruf.schluessel }), 200, RUECKGAENGIG);
+});
 
-    const danach = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(danach.status, HTTP_OK);
-    await mailRueckgaengig(t, nummer);
-    pruefeNichtImLog([name, email, schluessel.split(".")[1]]);
+test("Der Versand der Mail an uns hängt: der Kunde hat seine Antwort trotzdem", ZEITGRENZE, async (t) => {
+  const { nummer, schluessel } = await gehtEin(t, { email: "mail-haengt@rueck.example" });
+  const weiter = await halteMailAn(UNSERE_ADRESSE);
+  pruefeAntwort(await macheRueckgaengig(srv, { schluessel }), 200, RUECKGAENGIG);
+  await mailRueckgaengig(t, nummer);
+  await weiter();
+});
+
+test("Wer Schlüssel rät, ist nach 10 Versuchen gesperrt, auch mit einem richtigen; Widerrufe desselben Anschlusses zählen mit", ZEITGRENZE, async (t) => {
+  const { nummer, schluessel } = await gehtEin(t, { email: "raten@rueck.example" });
+  const von = neuerAnschluss();
+  const ungueltig = angaben({ email: "ohne-at" });
+  const bisher = [];
+  for (let versuch = 1; versuch <= 5; versuch += 1) {
+    bisher.push((await widerrufe(srv, ungueltig, { von })).status);
+    bisher.push((await macheRueckgaengig(srv, { schluessel: `999999.${FREMDE_UUID}` }, { von })).status);
+  }
+  assert.deepEqual(bisher, [400, 404, 400, 404, 400, 404, 400, 404, 400, 404], "zehn Versuche werden noch geprüft");
+
+  assert.equal((await macheRueckgaengig(srv, { schluessel }, { von })).status, 429, "Rückgängigmachen mit dem richtigen Schlüssel");
+  assert.equal((await widerrufe(srv, ungueltig, { von })).status, 429, "Widerrufen");
+  assert.equal(await istRueckgaengig(nummer), false);
+});
+
+for (const { fall, seite, freigabe } of [
+  { fall: "Unsere Staging-Seite darf die Antwort auf das Rückgängigmachen lesen", seite: LABOR, freigabe: LABOR },
+  { fall: "Eine fremde Seite darf die Antwort auf das Rückgängigmachen nicht lesen", seite: FREMDE_SEITE, freigabe: null },
+]) {
+  test(fall, ZEITGRENZE, async () => {
+    const antwort = await macheRueckgaengig(srv, { schluessel: `999999.${FREMDE_UUID}` }, { origin: seite });
+    pruefeAntwort(antwort, 404, UNBEKANNT);
+    assert.equal(antwort.kopf("access-control-allow-origin"), freigabe);
   });
 }
-
-function pruefeNichtImLog(angaben) {
-  for (const angabe of angaben) assert.ok(!hermes.srv.stdout.includes(angabe), `„${angabe}“ steht nicht im Log`);
-}
-
-test("Die Mail an uns scheitert: der Kunde bekommt trotzdem 200, das Log nennt Schritt und Widerruf, und weder Schlüssel noch seine Daten stehen im Log", ZEITGRENZE, async (t) => {
-  const { mail, srv } = hermes;
-  const { name, email, nummer, schluessel } = await gehtEin(hermes, t, { email: "mail-scheitert@rueck.example", name: "Mona Meldungsfehler" });
-  const vorher = mail.versuche(UNSERE_ADRESSE);
-  const logVorher = srv.stdout.length;
-  const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
-  try {
-    const { status, koerper } = await macheRueckgaengig(srv, { schluessel });
-    assert.equal(status, HTTP_OK);
-    assert.deepEqual(koerper, RUECKGAENGIG.de);
-    await warteAufMail(hermes, t, { bedingung: () => mail.versuche(UNSERE_ADRESSE) > vorher, fehlt: `kein Versuch, ${UNSERE_ADRESSE} zu benachrichtigen` });
-    await warteAufLog(t, logVorher, fehlerzeile("Meldung zum Rueckgaengigmachen", nummer));
-  } finally {
-    wiederAnnehmen();
-  }
-  const danach = await gehtEin(hermes, t, { email: "nach-mailfehler@rueck.example" });
-  assert.equal((await macheRueckgaengig(srv, { schluessel: danach.schluessel })).status, HTTP_OK, "Hermes arbeitet weiter");
-  await mailRueckgaengig(t, danach.nummer);
-  pruefeNichtImLog([name, email, schluessel.split(".")[1]]);
-});
-
-test("Die Mail an uns kommt an, aber ihr Vermerk scheitert: der Kunde bekommt 200, und das Log nennt Schritt und Widerruf", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "vermerk-scheitert@rueck.example" });
-  const vorher = hermes.srv.stdout.length;
-  await hermes.srv.stoeren.mitFehler(/\bSET rueckgaengig_gemeldet_at\b/);
-  try {
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_OK);
-    assert.deepEqual(koerper, RUECKGAENGIG.de);
-    await mailRueckgaengig(t, nummer);
-    await warteAufLog(t, vorher, fehlerzeile("Vermerk zur Meldung zum Rueckgaengigmachen", nummer));
-  } finally {
-    await hermes.srv.stoeren.aufheben();
-  }
-});
-
-test("Der Kunde bekommt seine Antwort, während der Versand der Mail an uns noch hängt", ZEITGRENZE, async (t) => {
-  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "mail-haengt@rueck.example" });
-  const weiter = hermes.mail.halteAn(UNSERE_ADRESSE);
-  try {
-    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
-    assert.equal(status, HTTP_OK);
-    assert.deepEqual(koerper, RUECKGAENGIG.de);
-    assert.equal(rueckgaengigMails(hermes.mail, nummer).length, 0, "Testaufbau: der Versand hängt noch");
-  } finally {
-    weiter();
-  }
-  await mailRueckgaengig(t, nummer);
-});

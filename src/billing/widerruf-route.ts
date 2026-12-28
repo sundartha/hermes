@@ -16,7 +16,7 @@ import {
   jetztDatum,
 } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
-import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, vertragsName } from "./widerruf-eingaben.ts";
+import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, RUECKNAHME, vertragsName } from "./widerruf-eingaben.ts";
 import { eingangsZeit } from "./widerruf-mailtexte.ts";
 import { nimmZurueck } from "./widerruf-rueckgaengig.ts";
 import { bestaetigeEingang, meldeRueckgaengig, meldeUns, type ZustellDienste } from "./widerruf-zustellung.ts";
@@ -31,7 +31,6 @@ const DROSSEL_FENSTER_MS = DROSSEL_FENSTER_MINUTEN * MS_PER_MINUTE;
 const NICHT_GESPEICHERT = "not_saved";
 
 const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string(), email: z.string() }) });
-const RUECKNAHME = z.object({ schluessel: z.string().min(1) });
 
 const RUECKNAHME_MELDUNGEN = {
   de: {
