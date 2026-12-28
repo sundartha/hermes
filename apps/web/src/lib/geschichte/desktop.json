@@ -64,7 +64,7 @@
       "a1": { "seite": "l", "spitze": "l", "tief": 19 },
       "a2": { "seite": "r", "spitze": "l", "zeigtAuf": 92, "ruecktMitBett": true, "tief": 19 },
       "a3": { "seite": "l", "spitze": "l", "tief": 19 },
-      "b1": { "seite": "r", "spitze": "l", "tief": 20.5, "weg": 0.434 },
+      "b1": { "seite": "r", "spitze": "l", "tief": 20.5, "weg": 0.424 },
       "b2": { "seite": "r", "spitze": "l", "tief": 20.5, "weg": 0.468 },
       "c1": { "seite": "l", "spitze": "r", "tief": 15.5 },
       "c4": { "seite": "l", "spitze": "l", "zeigtAuf": 651, "tief": 15.5, "weg": 0.721 },

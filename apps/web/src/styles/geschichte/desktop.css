@@ -569,6 +569,13 @@
   }
 }
 
+/* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene. */
+@media (min-aspect-ratio: 9/10) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+}
+
 /* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
 @media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
