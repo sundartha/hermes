@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
@@ -12,39 +13,17 @@ const NUMMER = "+492115550142";
 const ANZEIGE = "+49 211 555 01 42";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 
-function knoten() {
-  return {
-    className: "",
-    style: {},
-    attribute: {},
-    text: "",
-    get textContent() {
-      return this.text;
-    },
-    set textContent(wert) {
-      this.text = wert;
-    },
-    setAttribute(name, wert) {
-      this.attribute[name] = wert;
-    },
-    removeAttribute(name) {
-      delete this.attribute[name];
-    },
-    addEventListener() {},
-  };
-}
-
 function karte() {
   const knoten_je_wahl = new Map();
   const hole = (sel) => {
-    if (!knoten_je_wahl.has(sel)) knoten_je_wahl.set(sel, knoten());
+    if (!knoten_je_wahl.has(sel)) knoten_je_wahl.set(sel, kartenKnoten());
     return knoten_je_wahl.get(sel);
   };
   hole(".w").className = "w";
   const hoerer = [];
   const gesendet = [];
   const fenster = {
-    document: { querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
+    document: { createElement: kartenKnoten, querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage: (nachricht) => gesendet.push(nachricht.params) },
     __hermesUiReady: true,
@@ -56,49 +35,45 @@ function karte() {
   fenster.window = fenster;
   vm.runInContext(kartenSkript(ANRUF), vm.createContext(fenster));
   const schicke = (inhalt) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", ...inhalt } } } }));
-  const zeile = (name) => (hole(`[data-row="${name}"]`).style.display === "" ? "sichtbar" : "versteckt");
-  return { hole, schicke, zeile, gesendet };
+  const fach = () => zeilenIm(hole("[data-fach]"));
+  return { hole, schicke, fach, gesendet };
 }
 
-test("widget-anruf-nummer-auftrag K2: im Zustand Wählt zeigt die Karte die Zeile Auftrag mit dem Satz und die Nummer im Fuß", () => {
+test("widget-anruf-nummer-auftrag K2: im Zustand Wählt zeigt das Fach den Auftrag mit seiner Beschriftung und der Fuß die Nummer", () => {
   const s = karte();
-  assert.equal(s.zeile("assignment"), "versteckt");
+  assert.deepEqual(s.fach(), []);
   s.schicke({ status: "dialing", to: NUMMER, objective: AUFTRAG });
-  assert.equal(s.zeile("assignment"), "sichtbar");
-  assert.equal(s.hole("[data-assignment-display]").text, AUFTRAG);
-  assert.equal(s.hole("[data-number-display]").text, ANZEIGE);
+  assert.deepEqual(s.fach(), ["Assignment", AUFTRAG]);
+  assert.equal(s.hole("[data-number-display]").textContent, ANZEIGE);
   assert.equal(s.hole("[data-cancel]").style.display, "");
 });
 
 test("widget-anruf-nummer-auftrag K2: die Antwort von place_call mit result_summary null füllt Auftrag und Nummer ebenfalls", () => {
   const s = karte();
   s.schicke({ status: "dialing", result_summary: null, to: NUMMER, objective: AUFTRAG });
-  assert.equal(s.zeile("assignment"), "sichtbar");
-  assert.equal(s.hole("[data-assignment-display]").text, AUFTRAG);
-  assert.equal(s.hole("[data-number-display]").text, ANZEIGE);
+  assert.deepEqual(s.fach(), ["Assignment", AUFTRAG]);
+  assert.equal(s.hole("[data-number-display]").textContent, ANZEIGE);
 });
 
 test("widget-anruf-nummer-auftrag K2: im Endzustand bleibt die Nummer im Fuß, der Abbrechen-Knopf ist weg", () => {
   const s = karte();
   s.schicke({ status: "dialing", to: NUMMER, objective: AUFTRAG });
   s.schicke({ status: "completed", to: NUMMER, objective: AUFTRAG });
-  assert.equal(s.hole("[data-number-display]").text, ANZEIGE);
+  assert.equal(s.hole("[data-number-display]").textContent, ANZEIGE);
   assert.equal(s.hole("[data-cancel]").style.display, "none");
 });
 
-test("widget-anruf-nummer-auftrag K2: ohne Feld keine Zeile und kein Platzhalter", () => {
+test("widget-anruf-nummer-auftrag K2: ohne Angaben bleibt das Fach leer, ohne Platzhalter", () => {
   const s = karte();
   s.schicke({ status: "dialing", to: null, objective: null });
-  assert.equal(s.zeile("assignment"), "versteckt");
-  assert.equal(s.hole("[data-number-display]").text, "");
+  assert.deepEqual(s.fach(), []);
+  assert.equal(s.hole("[data-number-display]").textContent, "");
   s.schicke({ status: "in_progress", to: "", objective: "   " });
-  assert.equal(s.zeile("assignment"), "versteckt");
-  assert.equal(s.hole("[data-number-display]").text, "");
-  assert.equal(s.hole("[data-assignment-display]").text, "");
+  assert.deepEqual(s.fach(), []);
+  assert.equal(s.hole("[data-number-display]").textContent, "");
 });
 
-test("widget-anruf-nummer-auftrag K2: die Zeile heißt Auftrag", () => {
-  assert.match(ANRUF, /data-row="assignment"[^>]*>\s*<span data-i18n="Assignment">Assignment<\/span><span data-assignment-display><\/span>/);
+test("widget-anruf-nummer-auftrag K2: die Beschriftung Auftrag gibt es in jeder Sprache", () => {
   assert.ok(WIDGET_SCHLUESSEL.includes("Assignment"), "die Beschriftung Assignment steht im englischen Schluesselbestand und wird je Sprache mitgeliefert");
 });
 
@@ -116,6 +91,6 @@ test("widget-anruf-nummer-auftrag K2: die Nummer ist wie in den anderen Karten n
   for (const [eingabe, erwartet] of faelle) {
     const s = karte();
     s.schicke({ status: "dialing", to: eingabe });
-    assert.equal(s.hole("[data-number-display]").text, erwartet, eingabe);
+    assert.equal(s.hole("[data-number-display]").textContent, erwartet, eingabe);
   }
 });

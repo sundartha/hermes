@@ -12,6 +12,8 @@ const BREITEN = [280, 360, 598];
 const SPRACHEN = ["de", "fr", "en"];
 const TEMPO = 0.05;
 const RAND_TOLERANZ = 0.5;
+const GRUND = { de: "Grund", fr: "Motif", en: "Reason" };
+const NICHT_ERREICHT = { de: "Nicht erreicht", fr: "Pas de réponse", en: "No answer" };
 const LANGER_GRUND = `no-answer:${"Haftpflichtversicherungsvertragsänderung".repeat(8)}`;
 
 function szenario(sprache, breite, ergebnis) {
@@ -30,13 +32,9 @@ function szenario(sprache, breite, ergebnis) {
 const MESSUNG = `(() => {
   const doc = document.getElementById("f").contentDocument;
   const kasten = (el) => { const r = el.getBoundingClientRect(); return { links: r.left, rechts: r.right, oben: r.top, unten: r.bottom }; };
-  const zeilen = {};
-  for (const el of doc.querySelectorAll("[data-row]")) {
-    const wert = el.querySelector(".row-v, [data-mcp], [data-failure-display]");
-    const beschriftung = el.querySelector(".row-k") || el.firstElementChild;
-    zeilen[el.getAttribute("data-row")] = { sichtbar: el.style.display !== "none", wert: wert ? kasten(wert) : null, beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert ? wert.scrollWidth > wert.clientWidth : false };
-  }
-  return JSON.stringify({ karte: kasten(doc.querySelector(".w") || doc.querySelector(".card")), zeilen });
+  const fach = doc.querySelector("[data-fach]");
+  if (!fach) throw new Error("Die Karte hat kein Element [data-fach]");
+  return JSON.stringify({ karte: kasten(doc.querySelector(".w")), fach: { ...kasten(fach), text: fach.textContent, abgeschnitten: fach.scrollWidth > fach.clientWidth } });
 })()`;
 
 async function oeffneSitzung() {
@@ -62,12 +60,14 @@ async function messe(html, szenarioWahl, geteilt) {
     const { send, nextBinding } = sitzung.client;
     ({ targetId } = await send("Target.createTarget", { url: "about:blank" }));
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Runtime.addBinding", { name: DONE_BINDING }, sessionId);
     const done = nextBinding();
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }, sessionId);
     await done;
-    const { result } = await send("Runtime.evaluate", { expression: MESSUNG, returnByValue: true }, sessionId);
+    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression: MESSUNG, returnByValue: true }, sessionId);
+    if (exceptionDetails) throw new Error(exceptionDetails.exception.description);
     return JSON.parse(result.value);
   } finally {
     if (geteilt) await geteilt.client.send("Target.closeTarget", { targetId });
@@ -76,7 +76,7 @@ async function messe(html, szenarioWahl, geteilt) {
   }
 }
 
-test("Fehlgeschlagener Anruf: die Grund-Zeile bleibt in jeder Sprache und Breite im Rahmen unter ihrer Beschriftung", OPTIONS, async () => {
+test("Fehlgeschlagener Anruf: der Grund steht in jeder Sprache und Breite im Fach und bleibt im Rahmen", OPTIONS, async () => {
   const { call } = await ausgelieferteWidgets();
   const befunde = [];
   const sitzung = await oeffneSitzung();
@@ -85,11 +85,10 @@ test("Fehlgeschlagener Anruf: die Grund-Zeile bleibt in jeder Sprache und Breite
       for (const breite of BREITEN) {
         const messung = await messe(call, szenario(sprache, breite, { status: "failed", failure_reason: LANGER_GRUND, objective_achieved: false, result_summary: null }), sitzung);
         const wo = `${sprache} ${breite}px`;
-        const { sichtbar, wert, beschriftung, abgeschnitten } = messung.zeilen.failure;
-        if (!sichtbar) befunde.push(`${wo}: Grund nicht sichtbar`);
-        if (wert.rechts > messung.karte.rechts + RAND_TOLERANZ) befunde.push(`${wo}: Grund ragt rechts über die Karte`);
-        if (abgeschnitten) befunde.push(`${wo}: Grund ist abgeschnitten`);
-        if (wert.links < beschriftung.rechts - RAND_TOLERANZ) befunde.push(`${wo}: Grund steht nicht neben der Beschriftung`);
+        const { fach, karte } = messung;
+        if (!fach.text.includes(`${GRUND[sprache]}${NICHT_ERREICHT[sprache]}`)) befunde.push(`${wo}: Grund steht nicht da, sondern „${fach.text}“`);
+        if (fach.rechts > karte.rechts + RAND_TOLERANZ) befunde.push(`${wo}: Grund ragt rechts über die Karte`);
+        if (fach.abgeschnitten) befunde.push(`${wo}: Grund ist abgeschnitten`);
       }
     }
   } finally {

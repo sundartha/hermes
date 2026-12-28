@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
-import vm from "node:vm";
 
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
-import { ausgelieferteWidgets, kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
-import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
+import { anrufkarte, fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 import { sprachcodeDerAnweisung, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -232,16 +231,16 @@ async function karteVon(name, sprache = ANRUFSPRACHE) {
   if (!KARTEN.has(schluessel)) {
     const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: sprache });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-    const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-    KARTEN.set(schluessel, { ergebnis: ergebnis.structuredContent, zeile: karte.text, erreicht: karte.erreicht });
+    const [erreicht, ...darunter] = fachNachDemErgebnis(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
+    KARTEN.set(schluessel, { ergebnis: ergebnis.structuredContent, erreicht, darunter });
   }
   return KARTEN.get(schluessel);
 }
 
 async function erreichtLautKarte(name, sprache = ANRUFSPRACHE) {
-  const { ergebnis, zeile, erreicht } = await karteVon(name, sprache);
+  const { ergebnis, erreicht, darunter } = await karteVon(name, sprache);
   assert.equal(ergebnis.result_summary, KURZ, `${name}: get_call_result liefert die Zusammenfassung ohne Satz`);
-  assert.equal(zeile, KURZ, `${name}: auch auf der Karte steht hinter der Zusammenfassung kein Satz`);
+  assert.deepEqual(darunter, [KURZ], `${name}: auch auf der Karte steht hinter der Zusammenfassung kein Satz`);
   return erreicht;
 }
 
@@ -265,10 +264,10 @@ test("Kriterium 13: Mailbox und niemand haben in es je einen eigenen Text", asyn
   assert.notEqual(keinePerson, mailbox);
 });
 
-test("eine Absage der Gegenseite bekommt in der Karte keinen eigenen Satz, sie steht in der Zusammenfassung und in counterparty_answer", async () => {
-  const { ergebnis, zeile } = await karteVon("abgelehnt");
+test("eine Absage der Gegenseite steht auf der Karte unter der Zusammenfassung, wortgleich mit counterparty_answer", async () => {
+  const { ergebnis, darunter } = await karteVon("abgelehnt");
   assert.deepEqual(ergebnis.counterparty_answer, { kind: "declined", text: "No hacen eso." });
-  assert.equal(zeile, KURZ);
+  assert.deepEqual(darunter, [KURZ, "No hacen eso."]);
 });
 
 test("Kriterium 3 (#7882): ein gescheiterter Anruf in es mit no-answer liefert bei Abfrage in de nur das Kennwort und fragt keinen Fehlschlagsatz an", async () => {
@@ -306,52 +305,6 @@ test("Kriterium 6: ein Mailbox-Anruf in en-US nennt in der Karte in en fest die 
   assert.deepEqual(englischAngefragt, [], "fuer Englisch wurde keine Uebersetzung angefragt");
 });
 
-function anrufkarte() {
-  const elemente = new Map();
-  const element = () => {
-    const attribute = new Map();
-    return {
-      textContent: "",
-      className: "",
-      style: {},
-      children: [],
-      getAttribute: (name) => attribute.get(name) ?? null,
-      setAttribute: (name, wert) => attribute.set(name, String(wert)),
-      removeAttribute: (name) => attribute.delete(name),
-      appendChild() {},
-      removeChild() {},
-      addEventListener() {},
-    };
-  };
-  const hole = (selektor) => {
-    if (!elemente.has(selektor)) elemente.set(selektor, element());
-    return elemente.get(selektor);
-  };
-  const hoerer = [];
-  const nichts = () => 1;
-  const fenster = { __hermesUiReady: true, parent: { postMessage() {} }, setInterval: nichts, clearInterval: nichts, setTimeout: nichts, clearTimeout: nichts };
-  fenster.window = fenster;
-  fenster.addEventListener = (art, fn) => art === "message" && hoerer.push(fn);
-  fenster.dispatchEvent = nichts;
-  fenster.CustomEvent = class {};
-  fenster.document = {
-    documentElement: { lang: "" },
-    readyState: "complete",
-    body: element(),
-    querySelector: hole,
-    querySelectorAll: () => [],
-    createElement: element,
-    addEventListener() {},
-  };
-  vm.createContext(fenster);
-  vm.runInContext(kartenSkript(WIDGETS.call), fenster);
-  hole('[data-mcp="call_id"]').textContent = ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG;
-  const melde = ({ _meta, structuredContent }) => {
-    for (const fn of hoerer) fn({ data: { method: "ui/notifications/tool-result", params: { _meta, structuredContent } } });
-  };
-  return { melde, zusammenfassung: () => hole('[data-mcp="result_summary"]').textContent };
-}
-
 test("Kriterium 12: get_call_result zeigt ohne Ergebnis keine vorlaeufige Zusammenfassung des Anbieters, das Widget zeigt den Platzhalter in der Anrufsprache", async () => {
   const status = await werkzeug("get_call_status", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG, language: ANRUFSPRACHE });
   const ergebnis = await werkzeug("get_call_result", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG, language: ANRUFSPRACHE });
@@ -362,8 +315,8 @@ test("Kriterium 12: get_call_result zeigt ohne Ergebnis keine vorlaeufige Zusamm
   );
   const platzhalter = ergebnis._meta?.["hermes/labels"]?.[ERGEBNIS_NOCH_OFFEN];
   assert.ok(String(platzhalter).startsWith(`«${ANRUFSPRACHE}:`), `die Beschriftungen der Anrufsprache kommen mit: ${JSON.stringify(ergebnis._meta)}`);
-  const karte = anrufkarte();
+  const karte = anrufkarte(WIDGETS.call);
   karte.melde(status);
   karte.melde(ergebnis);
-  assert.equal(karte.zusammenfassung(), platzhalter, "das Widget zeigt den Platzhalter in der Anrufsprache statt der vorlaeufigen Zusammenfassung");
+  assert.deepEqual(karte.fach(), [platzhalter], "das Widget zeigt den Platzhalter in der Anrufsprache statt der vorlaeufigen Zusammenfassung");
 });

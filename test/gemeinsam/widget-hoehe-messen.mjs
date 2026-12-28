@@ -1,52 +1,16 @@
 import { createServer } from "node:http";
 import { warteAufErgebnis } from "./instanz-ausgabe.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
-import { bedieneAnruffolge, CALL_ID, mitAnruffolge, SZENARIEN } from "./widget-anruffolge-attrappe.mjs";
 
 const RUHE_MS = 700;
 const LISTE_BREITE_PX = 420;
 const LISTE_HOEHE_PX = 640;
-
-const MESSE_KARTE = `(() => {
-  const doc = document.getElementById("f").contentDocument;
-  const karte = doc.querySelector(".w").getBoundingClientRect();
-  const inhalt = doc.querySelector(".inhalt");
-  const knopf = doc.querySelector("[data-cancel]");
-  const abbrechenSichtbar = [0, inhalt.scrollHeight].map((stelle) => {
-    inhalt.scrollTop = stelle;
-    doc.defaultView.scrollTo(0, doc.documentElement.scrollHeight);
-    const { left, right, top, bottom } = knopf.getBoundingClientRect();
-    return bottom <= doc.querySelector(".w").getBoundingClientRect().bottom && doc.elementFromPoint((left + right) / 2, (top + bottom) / 2) === knopf;
-  });
-  const endeLesbar = (auswahl) => {
-    const text = doc.querySelector(auswahl);
-    text.scrollIntoView({ block: "end" });
-    for (let huelle = text.parentElement; huelle; huelle = huelle.parentElement) {
-      if (doc.defaultView.getComputedStyle(huelle).overflowY === "hidden") huelle.scrollTop = 0;
-    }
-    const { left, bottom } = text.getBoundingClientRect();
-    return text.contains(doc.elementFromPoint(left + 2, bottom - 2));
-  };
-  const ende_lesbar = { ergebnis: endeLesbar('[data-mcp="result_summary"]'), schritte: endeLesbar("[data-next-steps]") };
-  return { karte_px: Math.round(karte.height), inhalt_scroll_px: inhalt.scrollHeight, inhalt_sichtbar_px: inhalt.clientHeight, zeilen: doc.querySelectorAll('[data-row="lines"] .turn').length, abbrechen_sichtbar: abbrechenSichtbar, ende_lesbar };
-})()`;
 
 const MESSE_LISTE = `(() => {
   const doc = document.getElementById("f").contentDocument;
   const liste = doc.querySelector(".liste");
   return { karte_px: Math.round(doc.querySelector(".w").getBoundingClientRect().height), liste_px: Math.round(liste.getBoundingClientRect().height), liste_scroll_px: liste.scrollHeight, overflow_y: doc.defaultView.getComputedStyle(liste).overflowY, eintraege: liste.querySelectorAll(".row").length };
 })()`;
-
-const WARTE_LIVE = `new Promise((fertig) => {
-  const pruefe = () => {
-    if (typeof protokoll === "undefined") return setTimeout(pruefe, 50);
-    const treffer = protokoll.filter((eintrag) => eintrag.von === "host" && eintrag.inhalt && eintrag.inhalt.status === "in_progress");
-    const letzter = treffer[treffer.length - 1];
-    if (letzter && jetzt() - letzter.t_ms > ${RUHE_MS}) fertig(true);
-    else setTimeout(pruefe, 50);
-  };
-  pruefe();
-})`;
 
 const LISTEN_HOST = (anrufe) => `<!doctype html><html><body style="margin:0"><iframe id="f" style="border:0;width:${LISTE_BREITE_PX}px;height:${LISTE_HOEHE_PX}px"></iframe><script>
 const frame = document.getElementById("f");
@@ -96,19 +60,6 @@ async function imBrowser(chrome, server, { zustand, warte, messe, viewport }) {
     if (client) client.close();
     server.close();
   }
-}
-
-export function messeKarteEnde(chrome, html, szenario) {
-  return mitAnruffolge(chrome, html, { szenario, tempo: 0.05, lies: async (_meldung, { send, sessionId }) => {
-    const { result } = await send("Runtime.evaluate", { expression: MESSE_KARTE, returnByValue: true }, sessionId);
-    return result.value;
-  } });
-}
-
-export function messeKarteLive(chrome, html, zeilen) {
-  const szenario = { ...SZENARIEN.voll_de, waehlenS: 0, gespraechS: 3600, zeilen };
-  const server = bedieneAnruffolge(html, { szenario, tempo: 1, uhrNachAbgehoben: "weiter", callId: CALL_ID });
-  return imBrowser(chrome, server, { zustand: "Karte im laufenden Gespräch", warte: WARTE_LIVE, messe: MESSE_KARTE, viewport: { width: szenario.breite, height: LISTE_HOEHE_PX } });
 }
 
 export function messeListe(chrome, html, anrufe) {
