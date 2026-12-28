@@ -268,7 +268,7 @@ const FORBIDDEN_LOAD_PATTERNS = [
   /EventSource/,
   /sendBeacon/,
   /importScripts/,
-  /@font-face/,
+  /@font-face\s*\{[^}]*url\((?!\))/,
   /@import/,
   /<iframe/,
   /<embed/,
@@ -365,6 +365,8 @@ describe("Widgets ohne Anmeldung, ueber HTTP und stdio", () => {
   test("kein ausgeliefertes Widget laedt etwas von aussen", async () => {
     assert.ok(findForbiddenLoads('<img src="https://x.test/a.png">').length >= 1, "die Suche findet https");
     assert.ok(findForbiddenLoads('fetch("/x")').length >= 1, "die Suche findet fetch");
+    assert.equal(findForbiddenLoads("@font-face{font-family:X;src:url(/x.woff2)}").length, 1, "die Suche findet eine nachgeladene Schrift");
+    assert.deepEqual(findForbiddenLoads("@font-face{font-family:X;src:url(data:font/woff2;base64,AAAA)}"), [], "eine eingebettete Schrift laedt nichts");
     const { resources, reads } = await leseDraht(wege.HTTP);
     assert.equal(resources.length, WIDGET_COUNT);
     for (const { uri } of resources) assert.deepEqual(findForbiddenLoads(reads[uri][0].text), [], uri);
