@@ -66,7 +66,6 @@ async function starten(t, anbieter, einstellungen) {
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
   const audits = [];
-  const plaene = new Map();
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.set("trust proxy", 1);
@@ -85,7 +84,7 @@ async function starten(t, anbieter, einstellungen) {
     appPath: "/app",
     sendeAlarm: () => {},
     sendeVorfall,
-    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
+    zeitplan: { plane: async () => {} },
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
@@ -109,7 +108,6 @@ async function starten(t, anbieter, einstellungen) {
     anbieter,
     bestand: () => bestandLesen(db, anbieter),
     stripeMeldet: (ereignis) => danachRuhig(() => signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis)),
-    stuendlicherLauf: () => danachRuhig(() => plaene.get("abgleich")()),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
     abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
     neuerBrowser: (anschluss) => neuerBrowser({ basis, publicUrl: PUBLIC_URL, danachRuhig }, anschluss),

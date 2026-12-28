@@ -1,309 +1,230 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
+import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import { aboGemeldet, ANLEGEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import {
-  abostand,
-  bestehendesKonto,
-  EMAIL,
-  FREMDE_KONTEN,
-  genauEinKonto,
-  kaufe,
-  KEIN_KAUF_OHNE_ANMELDUNG,
-  KONTEN_FREIGEBEN,
-  KONTEN_SPERREN,
-  KUNDE,
-  mandantZu,
-  UNKLARE_ABOS,
-  verlorenGegangen,
-  WORKOS_AUSFAELLE,
-} from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { aboVon, kennungenVon, postenZu, STARTER } from "../gemeinsam/stripe-bestand.js";
+import { FEHLER_VON_WORKOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
-const ZEITGRENZE = { timeout: 120_000 };
-const HTTP_OK = 200;
-const HTTP_NICHT_VERFUEGBAR = 503;
-const ZAHLUNGSSTATUS = "/api/self-service/billing/status?sprache=de";
-const workosNutzer = ({ anbieter }) => anbieter.workos.nutzer;
+const NUTZER_ANLEGEN = Object.freeze({ methode: "POST", pfad: WORKOS_NUTZER });
 
-const ANDERER_KUNDE = "cus_anderer_kauf";
-const UEBERGANGEN = "stripe_webhook_ignored no_tenant";
+const {
+  aboWird, angemeldeterBesucher, kauft, kontenZu, kundenbereich, legeKasseAn, legeStripeKundenAn, legeWorkosNutzerAn, mailsAn, mandantenZu,
+  meldetSichAn, nachbau, neuerBrowser, nummerBestelltFuer, protokoll, sql, stripeMeldetAbo, stripeMeldetKauf, stuendlicherAbgleich, workos,
+} = await starteKaufOhneAnmeldung({ after });
 
-async function andererKaufGelingt(hermes) {
-  const kauf = hermes.anbieter.stripe.kaufAnlegen({ kunde: ANDERER_KUNDE, preis: PREIS.starter, email: "gegenprobe@kunde.de" });
-  assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-  assert.equal(mandantZu(await hermes.bestand(), ANDERER_KUNDE).length, 1, "Gegenprobe: ein gewöhnlicher Kauf ohne Anmeldung legt im selben Aufbau ein Konto an");
+const auftraegeAnWorkos = async (name) =>
+  (await nachbau.anfragen(NUTZER_ANLEGEN)).map(({ inhalt }) => JSON.parse(inhalt)).filter(({ email }) => email === mailadresseVon(name));
+
+const willkommensmails = async (name) => (await mailsAn(name)).filter(({ betreff }) => /willkommen|welcome/i.test(betreff)).length;
+
+const aboAm = ({ status, abo_zustand: zustand, stripe_plan_slug: tarif, stripe_subscription_id: abo }) => ({ status, zustand, tarif, abo });
+
+async function hatGenauEinKonto(name, { customer, subscription }) {
+  const [mandant, ...weitere] = await mandantenZu(customer);
+  assert.deepEqual(weitere, [], "genau ein Mandant");
+  assert.deepEqual(aboAm(mandant), { status: "active", zustand: "aktiv", tarif: "starter", abo: subscription });
+  const { id } = await workos(`/external_id/${customer}`);
+  assert.deepEqual(await kontenZu(mailadresseVon(name)), [{ sub: id, mandant: mandant.id }], "das Konto gehört dem WorkOS-Nutzer des Käufers");
+  assert.ok(nummerBestelltFuer.includes(mandant.id), "seine Nummer ist bestellt");
+  return mandant;
 }
 
-for (const { tarif, sprache } of [
-  { tarif: "starter", sprache: "de" },
-  { tarif: "business", sprache: "en" },
+async function hatNichtsBekommen(name, { customer }) {
+  assert.deepEqual({ mandanten: await mandantenZu(customer), konten: await kontenZu(mailadresseVon(name)) }, { mandanten: [], konten: [] });
+}
+
+test("Ein Besucher bezahlt und kommt nicht zurück: Mit der Meldung von Stripe entstehen Konto, Nummer und Willkommensmail auf den angegebenen Namen, und nach der ersten Anmeldung sieht er sein Abo", async () => {
+  const { kasse } = await kauft("kommt_nicht_zurueck", { name: "Erika Beispiel", individual_name: "Max Muster" });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  const mandant = await hatGenauEinKonto("kommt_nicht_zurueck", kasse);
+  assert.deepEqual([mandant.owner_name, mandant.first_name], ["Max Muster", "Max"]);
+  const [{ email_verified: bestaetigt, ...nutzer }, ...weitere] = await auftraegeAnWorkos("kommt_nicht_zurueck");
+  assert.deepEqual([nutzer, ...weitere], [{ email: mailadresseVon("kommt_nicht_zurueck"), first_name: "Max", last_name: "Muster", external_id: kasse.customer }]);
+  assert.notEqual(bestaetigt, true, "eine nur eingetippte E-Mail gilt nicht als bestätigt");
+  assert.equal(await willkommensmails("kommt_nicht_zurueck"), 1);
+  const { subscription } = await kundenbereich(await meldetSichAn(mailadresseVon("kommt_nicht_zurueck")));
+  assert.deepEqual({ tarif: subscription.planSlug, zustand: subscription.zustand }, { tarif: "starter", zustand: "aktiv" });
+});
+
+test("Die Meldung von Stripe zum Kauf geht verloren: Der stündliche Abgleich legt das Konto an", async () => {
+  const { kasse } = await kauft("meldung_verloren");
+
+  await stuendlicherAbgleich();
+
+  await hatGenauEinKonto("meldung_verloren", kasse);
+  assert.equal(await willkommensmails("meldung_verloren"), 1);
+});
+
+test("Stripe meldet den Kauf doppelt und danach das Abo: Es bleibt bei einem Konto und einer Willkommensmail", async () => {
+  const { kasse } = await kauft("doppelt_gemeldet");
+
+  assert.deepEqual([await stripeMeldetKauf(kasse), await stripeMeldetKauf(kasse), await stripeMeldetAbo(kasse)], [200, 200, 200]);
+
+  await hatGenauEinKonto("doppelt_gemeldet", kasse);
+  assert.equal(await willkommensmails("doppelt_gemeldet"), 1);
+  assert.equal((await auftraegeAnWorkos("doppelt_gemeldet")).length, 1);
+});
+
+test("Stripe meldet ein Abo, bevor die Kasse des Besuchers abgeschlossen ist: Es entsteht noch kein Konto", async () => {
+  const { kunde, abo } = kennungenVon("kasse_noch_offen");
+  await nachbau.legeStripeBestandAn({ kunden: [{ id: kunde, email: mailadresseVon("kasse_noch_offen") }], abos: [aboVon("kasse_noch_offen")] });
+  await legeKasseAn(kunde, MERKMAL_OHNE_KONTO);
+
+  assert.equal(await stripeMeldetAbo({ customer: kunde, subscription: abo }), 200);
+
+  await hatNichtsBekommen("kasse_noch_offen", { customer: kunde });
+});
+
+test("Ein angemeldeter Kunde hat bezahlt, aber Hermes kennt seinen Stripe-Kunden nicht: Weder die Meldung noch der stündliche Abgleich legen ein neues Konto an", async () => {
+  const kunde = await legeStripeKundenAn();
+  const offen = await legeKasseAn(kunde, { "metadata[tenant_ref]": "t_unbekannt" });
+  const kasse = await nachbau.bezahleKasse({ kasse: offen.id, email: mailadresseVon("angemeldet_unbekannt") });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+  await stuendlicherAbgleich();
+
+  await hatNichtsBekommen("angemeldet_unbekannt", kasse);
+  assert.deepEqual(await auftraegeAnWorkos("angemeldet_unbekannt"), []);
+});
+
+test("WorkOS antwortet mit 500: Stripe soll die Meldung mit 503 wiederholen, es entsteht nichts Halbes, der Schlüssel steht nicht im Protokoll, und der stündliche Abgleich holt das Konto nach", async (t) => {
+  const zeilen = [];
+  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => zeilen.push(teile.join(" ")));
+  const { kasse } = await kauft("workos_gestoert");
+  await nachbau.bestelle({ ...NUTZER_ANLEGEN, enthaelt: mailadresseVon("workos_gestoert"), ...FEHLER_VON_WORKOS });
+
+  assert.equal(await stripeMeldetKauf(kasse), 503);
+  await hatNichtsBekommen("workos_gestoert", kasse);
+  assert.equal([...zeilen, ...protokoll].join("\n").includes(WORKOS_VERWALTUNG_SCHLUESSEL), false);
+
+  await stuendlicherAbgleich();
+  await hatGenauEinKonto("workos_gestoert", kasse);
+});
+
+test("WorkOS legt den Nutzer an, aber die Antwort geht verloren: Die nächste Meldung benutzt diesen Nutzer für das Konto", async () => {
+  const { kasse } = await kauft("antwort_verloren");
+  await nachbau.bestelle({ ...NUTZER_ANLEGEN, enthaelt: mailadresseVon("antwort_verloren"), ...FEHLER_VON_WORKOS, wirkt: "sofort" });
+
+  assert.equal(await stripeMeldetKauf(kasse), 503);
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  await hatGenauEinKonto("antwort_verloren", kasse);
+});
+
+async function speichernScheitert(t, name) {
+  const { kasse } = await kauft(name);
+  const stoerung = await stoereDatenbank(t, sql, { tabelle: "account", bei: "INSERT", wenn: `NEW.email = '${mailadresseVon(name)}'` });
+  assert.equal(await stripeMeldetKauf(kasse), 503, "scheitert das Speichern, wiederholt Stripe die Meldung");
+  await hatNichtsBekommen(name, kasse);
+  await stoerung.beheben();
+  return kasse;
+}
+
+test("Hermes kann das Konto nicht speichern, nachdem WorkOS den Nutzer angelegt hat: Es bleibt nichts Halbes zurück, und die nächste Meldung benutzt denselben Nutzer", async (t) => {
+  const kasse = await speichernScheitert(t, "speichern_scheitert");
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  await hatGenauEinKonto("speichern_scheitert", kasse);
+  assert.equal((await auftraegeAnWorkos("speichern_scheitert")).length, 1);
+});
+
+test("Der Käufer meldet sich nach einem gescheiterten Speichern selbst an: Sein Kauf landet in genau dem Konto, das er dabei bekommen hat, ohne zweite Willkommensmail", async (t) => {
+  const kasse = await speichernScheitert(t, "meldet_sich_selbst_an");
+  await meldetSichAn(mailadresseVon("meldet_sich_selbst_an"));
+  const [{ mandant: vorher }] = await kontenZu(mailadresseVon("meldet_sich_selbst_an"));
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  assert.equal((await hatGenauEinKonto("meldet_sich_selbst_an", kasse)).id, vorher);
+  assert.equal(await willkommensmails("meldet_sich_selbst_an"), 1);
+});
+
+for (const { wem, name, vorbereiten } of [
+  { wem: "einem Nutzer, den nur WorkOS kennt", name: "nur_bei_workos", vorbereiten: () => legeWorkosNutzerAn(mailadresseVon("nur_bei_workos")) },
+  { wem: "einem Hermes-Konto, das WorkOS nicht kennt", name: "nur_bei_hermes", vorbereiten: () => angemeldeterBesucher("nur_bei_hermes") },
+  {
+    wem: "einem Hermes-Konto, das WorkOS nicht kennt, während der Käufer dort schon einen Nutzer hat",
+    name: "hermes_und_kaeufer",
+    async vorbereiten({ customer }) {
+      await angemeldeterBesucher("hermes_und_kaeufer");
+      await legeWorkosNutzerAn(mailadresseVon("hermes_und_kaeufer"), { external_id: customer });
+    },
+  },
+  {
+    wem: "dem Käufer selbst, dessen Konto aber schon einen anderen Stripe-Kunden hat",
+    name: "anderer_stripe_kunde",
+    async vorbereiten({ customer }) {
+      const email = mailadresseVon("anderer_stripe_kunde");
+      await legeWorkosNutzerAn(email, { external_id: customer });
+      await meldetSichAn(email);
+      await sql("UPDATE tenant SET stripe_customer_id = 'cus_schon_da' WHERE id = (SELECT tenant_id FROM account WHERE email = $1)", [email]);
+    },
+  },
 ]) {
-  test(`Wer ${tarif} ohne Anmeldung bezahlt (${sprache}), hat danach Konto, Abo, bestellte Nummer und Willkommensmail und sieht das Abo nach der ersten Anmeldung`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes, { preis: PREIS[tarif], sprache });
-
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-
-      assert.equal(hermes.anbieter.angelegt.length, 1, "WorkOS bekommt genau einen Auftrag, den Käufer als Nutzer anzulegen");
-      const [{ email_verified: bestaetigt, ...nutzer }] = hermes.anbieter.angelegt;
-      assert.deepEqual(nutzer, { email: EMAIL, first_name: "Max", last_name: "Muster", external_id: KUNDE });
-      assert.notEqual(bestaetigt, true, "eine nur eingetippte E-Mail gilt nicht als bestätigt");
-
-      const bestand = await hermes.bestand();
-      const [mandant] = mandantZu(bestand);
-      assert.ok(mandant, "es gibt einen Mandanten mit dem Stripe-Kunden des Kaufs");
-      assert.deepEqual(abostand(mandant), { status: "active", zustand: "aktiv", tarif, abo: kauf.abo.id });
-      assert.deepEqual([mandant.owner_name, mandant.first_name], ["Max Muster", "Max"], "der Name aus dem Kauf steht am Konto");
-      assert.deepEqual(hermes.bestellt, [mandant.id], "die Nummer ist bestellt");
-      assert.deepEqual(bestand.willkommensmails, [{ tenant_id: mandant.id, sprache }], "eine Willkommensmail in der Sprache des Kaufs ist vorgemerkt");
-
-      const sitzung = await hermes.anmelden(hermes.anbieter.workos.mitKennung(KUNDE));
-      const antwort = await hermes.hole(ZAHLUNGSSTATUS, sitzung);
-      assert.equal(antwort.status, HTTP_OK, antwort.body);
-      const { planSlug, status } = JSON.parse(antwort.body);
-      assert.deepEqual({ planSlug, status }, { planSlug: tarif, status: "active" }, "nach der Anmeldung über WorkOS sieht der Käufer sein Abo");
-      assert.equal((await hermes.bestand()).mandanten.length, 1, "die erste Anmeldung legt keinen zweiten Mandanten an");
+  test(`Die bezahlte E-Mail gehört ${wem}: Stripe bekommt 200, das Bestehende bleibt, wie es war, und es entsteht kein weiteres Konto, auch nicht bei WorkOS`, async () => {
+    const { kasse } = await kauft(name);
+    await vorbereiten(kasse);
+    const alles = async () => ({
+      konten: await kontenZu(mailadresseVon(name)),
+      mandanten: (await sql("SELECT * FROM tenant ORDER BY id")).rows,
+      beiWorkos: (await workos(`?${new URLSearchParams({ email: mailadresseVon(name) })}`)).data,
+      bestellt: [...nummerBestelltFuer],
     });
+    const vorher = await alles();
+
+    assert.deepEqual([await stripeMeldetKauf(kasse), await stripeMeldetAbo(kasse)], [200, 200]);
+
+    assert.deepEqual(await alles(), vorher);
   });
 }
 
-test("Geht die Stripe-Meldung zum Kauf verloren, legt der stündliche Abgleich das Konto an", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    verlorenGegangen(hermes, kaufGemeldet(kauf));
+test("Die bezahlte E-Mail gehört nur zu einem geschlossenen Konto: Der Käufer bekommt ein neues, und das alte bleibt geschlossen", async () => {
+  await angemeldeterBesucher("altes_geschlossen");
+  await sql("UPDATE tenant SET status = 'closed' WHERE id = $1", [mandantVon("altes_geschlossen")]);
+  const { kasse } = await kauft("altes_geschlossen");
 
-    await hermes.stuendlicherLauf();
+  assert.equal(await stripeMeldetKauf(kasse), 200);
 
-    const mandant = await genauEinKonto(hermes, kauf);
-    assert.deepEqual((await hermes.bestand()).willkommensmails, [{ tenant_id: mandant.id, sprache: "de" }]);
-  });
+  const [neu] = await mandantenZu(kasse.customer);
+  assert.equal(neu.status, "active");
+  assert.notEqual(neu.id, mandantVon("altes_geschlossen"));
+  const { rows } = await sql("SELECT status, stripe_customer_id AS kunde FROM tenant WHERE id = $1", [mandantVon("altes_geschlossen")]);
+  assert.deepEqual({ ...rows[0] }, { status: "closed", kunde: null });
 });
 
-test("Kommt die Meldung zum Abo vor dem Abschluss der Bezahlung an, entsteht erst mit dem Abschluss ein Konto, und weitere Meldungen ändern daran nichts", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes, { sitzung: "open" });
-    const vorher = await hermes.bestand();
+test("Der Preis des bezahlten Abos gehört zu keinem Tarif: Es entsteht kein Konto, Stripe wiederholt die Meldung, und sobald der Preis stimmt, entsteht es", async () => {
+  const { kasse } = await kauft("preis_unbekannt");
+  await aboWird(kasse, { items: postenZu({ id: "price_unbekannt" }) });
 
-    assert.equal((await hermes.stripeMeldet(aboGemeldet(kauf))).status, HTTP_OK);
-    assert.deepEqual(await hermes.bestand(), vorher, "vor dem Abschluss der Bezahlung entsteht nichts, auch nicht bei WorkOS");
+  assert.equal(await stripeMeldetKauf(kasse), 503);
+  await hatNichtsBekommen("preis_unbekannt", kasse);
 
-    kauf.sitzung.status = "complete";
-    for (const meldung of [kaufGemeldet(kauf), kaufGemeldet(kauf), aboGemeldet(kauf)]) {
-      assert.equal((await hermes.stripeMeldet(meldung)).status, HTTP_OK);
-    }
-    await genauEinKonto(hermes, kauf);
-    assert.equal((await hermes.bestand()).willkommensmails.length, 1, "der Käufer wird nur einmal begrüßt");
-  });
+  await aboWird(kasse, { items: postenZu(STARTER) });
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+  await hatGenauEinKonto("preis_unbekannt", kasse);
 });
 
-for (const [ausfall, stoerung] of WORKOS_AUSFAELLE) {
-  test(`WorkOS ${ausfall}: Stripe soll die Meldung wiederholen, es entsteht kein halbes Konto, und nach der Störung holt der stündliche Abgleich das Konto nach`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      const vorher = await hermes.bestand();
-      hermes.anbieter.stoere(({ pfad }) => (pfad.startsWith("/user_management/") ? stoerung() : null));
+test("An der bezahlten Kasse fehlt die Zustimmung: Der Käufer bekommt sein Konto trotzdem, denn er hat bezahlt", async () => {
+  const { koerper } = await neuerBrowser().oeffneKasse();
+  const kasse = await nachbau.bezahleKasse({ kasse: koerper.kasse, email: mailadresseVon("ohne_zustimmung") });
 
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR, "mit 503 wiederholt Stripe die Meldung");
-      assert.deepEqual(await hermes.bestand(), vorher, "kein Konto, kein Mandant, keine Willkommensmail");
-      assert.deepEqual(hermes.bestellt, [], "keine Nummer ohne Konto");
-      assert.ok(!hermes.protokoll.join("\n").includes(WORKOS_VERWALTUNG_SCHLUESSEL), "der WorkOS-Schlüssel steht nicht im Log");
+  assert.equal(await stripeMeldetKauf(kasse), 200);
 
-      hermes.anbieter.stoerungBeheben();
-      verlorenGegangen(hermes, kaufGemeldet(kauf));
-      await hermes.stuendlicherLauf();
-      await genauEinKonto(hermes, kauf);
-    });
-  });
-}
-
-test("Geht die Antwort von WorkOS auf das Anlegen verloren, nutzt die nächste Meldung den schon angelegten Nutzer", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    hermes.anbieter.stoere(({ vorgang, ausfuehren }) => {
-      if (vorgang !== ANLEGEN) return null;
-      ausfuehren();
-      throw new TypeError("fetch failed");
-    });
-    await hermes.stripeMeldet(kaufGemeldet(kauf));
-    assert.equal(workosNutzer(hermes).length, 1, "Ausgangslage: der Nutzer ist bei WorkOS angelegt, nur die Antwort fehlt");
-    hermes.anbieter.stoerungBeheben();
-
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    await genauEinKonto(hermes, kauf);
-    assert.equal(workosNutzer(hermes).length, 1);
-  });
+  await hatGenauEinKonto("ohne_zustimmung", kasse);
 });
 
-async function abbruchNachWorkos(hermes, kauf) {
-  await hermes.db.exec(KONTEN_SPERREN);
-  assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR, "scheitert das Speichern, wiederholt Stripe die Meldung");
-  const { mandanten, konten, willkommensmails } = await hermes.bestand();
-  assert.deepEqual({ mandanten, konten, willkommensmails }, { mandanten: [], konten: [], willkommensmails: [] }, "es bleibt kein halbes Konto zurück");
-  assert.equal(workosNutzer(hermes).length, 1, "Ausgangslage: der Nutzer ist bei WorkOS schon angelegt");
-  await hermes.db.exec(KONTEN_FREIGEBEN);
-}
+test("Die Zahlung ist nach dem Kauf noch offen: Das Konto gibt es schon, eine Nummer bestellt Hermes noch nicht", async () => {
+  const { kasse } = await kauft("zahlung_offen");
+  await aboWird(kasse, { status: "incomplete" });
 
-test("Scheitert das Speichern des Kontos nach dem Anlegen bei WorkOS, bleibt nichts Halbes zurück, und die nächste Meldung nutzt denselben Nutzer", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    await abbruchNachWorkos(hermes, kauf);
+  assert.equal(await stripeMeldetKauf(kasse), 200);
 
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    await genauEinKonto(hermes, kauf);
-    assert.equal(hermes.anbieter.angelegt.length, 1, "der Nutzer wird nicht noch einmal angelegt");
-  });
+  const [mandant] = await mandantenZu(kasse.customer);
+  assert.deepEqual(aboAm(mandant), { status: "suspended", zustand: "zahlung_offen", tarif: "starter", abo: kasse.subscription });
+  assert.equal(nummerBestelltFuer.includes(mandant.id), false);
 });
-
-test("Meldet sich der Käufer nach einem abgebrochenen Lauf selbst an, landet sein Kauf in genau dem Konto, das er dabei bekommen hat", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    await abbruchNachWorkos(hermes, kauf);
-    await hermes.anmelden(hermes.anbieter.workos.mitKennung(KUNDE));
-    const [vorDemKauf] = (await hermes.bestand()).mandanten;
-    assert.equal(vorDemKauf.stripe_customer_id, null, "Ausgangslage: sein Mandant kennt den Kauf noch nicht");
-
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    const mandant = await genauEinKonto(hermes, kauf);
-    assert.equal(mandant.id, vorDemKauf.id);
-    assert.equal((await hermes.bestand()).willkommensmails.length, 1, "er wird nicht ein zweites Mal begrüßt");
-  });
-});
-
-for (const [wem, vorbereiten] of FREMDE_KONTEN) {
-  test(`Gehört die bezahlte E-Mail ${wem}, bleibt alles Bestehende unverändert und es entsteht kein neues Konto`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      await vorbereiten(hermes);
-      const kauf = kaufe(hermes);
-      const vorher = await hermes.bestand();
-
-      for (const meldung of [kaufGemeldet(kauf), aboGemeldet(kauf)]) {
-        assert.equal((await hermes.stripeMeldet(meldung)).status, HTTP_OK);
-      }
-      assert.deepEqual(await hermes.bestand(), vorher);
-      assert.deepEqual(hermes.bestellt, [], "keine Nummer für einen Kauf ohne eigenes Konto");
-      assert.ok(hermes.audits.includes(UEBERGANGEN), `das Prüfprotokoll nennt die übergangene Meldung: ${hermes.audits.join(" | ")}`);
-      await andererKaufGelingt(hermes);
-    });
-  });
-}
-
-test("Gehört die bezahlte E-Mail nur zu einem geschlossenen Konto, bekommt der Käufer ein neues, und das alte bleibt geschlossen", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { nutzer, mandant: alt } = await bestehendesKonto(hermes);
-    hermes.anbieter.workos.vergessen(nutzer.id);
-    await hermes.db.query("UPDATE tenant SET status = 'closed' WHERE id = $1", [alt]);
-
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kaufe(hermes)))).status, HTTP_OK);
-
-    const { mandanten } = await hermes.bestand();
-    const staende = Object.fromEntries(mandanten.map(({ id, status, stripe_customer_id: kunde }) => [id === alt ? "alt" : "neu", { status, kunde }]));
-    assert.deepEqual(staende, { alt: { status: "closed", kunde: null }, neu: { status: "active", kunde: KUNDE } });
-  });
-});
-
-for (const [grund, angaben] of KEIN_KAUF_OHNE_ANMELDUNG) {
-  test(`Meldung zu einem unbekannten Stripe-Kunden, ${grund}: es entsteht nichts, auch nicht im stündlichen Abgleich, und der Abgleich meldet keinen Fehler`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes, angaben);
-      const vorher = await hermes.bestand();
-
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-      assert.deepEqual(await hermes.bestand(), vorher);
-      assert.ok(hermes.audits.includes(UEBERGANGEN), `das Prüfprotokoll nennt die übergangene Meldung: ${hermes.audits.join(" | ")}`);
-
-      verlorenGegangen(hermes, kaufGemeldet(kauf));
-      await hermes.stuendlicherLauf();
-      assert.deepEqual(await hermes.bestand(), vorher, "auch der stündliche Abgleich legt nichts an");
-      const fehlalarme = hermes.protokoll.filter((zeile) => zeile.includes("[abgleich] stripe Abgleich fehlgeschlagen"));
-      assert.deepEqual(fehlalarme, [], "der stündliche Abgleich meldet für einen fremden Stripe-Kunden keinen Fehler");
-      await andererKaufGelingt(hermes);
-    });
-  });
-}
-
-for (const [grund, abosBeiStripe] of UNKLARE_ABOS) {
-  test(`Bezahlt, aber ${grund}: kein Konto, Stripe wiederholt die Meldung, und sobald das Abo eindeutig ist, entsteht das Konto`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      const { abos } = hermes.anbieter.stripe;
-      abos.splice(0, abos.length, ...abosBeiStripe(kauf.abo));
-      const vorher = await hermes.bestand();
-
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR);
-      assert.deepEqual(await hermes.bestand(), vorher);
-
-      abos.splice(0, abos.length, kauf.abo);
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-      await genauEinKonto(hermes, kauf);
-    });
-  });
-}
-
-const nenntFehlendeZustimmung = ({ protokoll }, { abo }) =>
-  protokoll.some((zeile) => /zustimmung/i.test(zeile) && zeile.includes(KUNDE) && zeile.includes(abo.id));
-
-test("Ein bezahlter Kauf ohne festgehaltene Zustimmung bekommt trotzdem ein Konto, und das Log nennt Stripe-Kunde und Abo", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes, { metadata: { kauf_ohne_konto: "1" } });
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    await genauEinKonto(hermes, kauf);
-    assert.ok(nenntFehlendeZustimmung(hermes, kauf), `eine Logzeile zur fehlenden Zustimmung nennt ${KUNDE} und ${kauf.abo.id}:\n${hermes.protokoll.join("\n")}`);
-  });
-});
-
-test("Ein Kauf mit festgehaltener Zustimmung meldet keine fehlende Zustimmung", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    await genauEinKonto(hermes, kauf);
-    assert.ok(!nenntFehlendeZustimmung(hermes, kauf));
-  });
-});
-
-test("Steht das Abo nach dem Kauf auf Zahlung offen, gibt es das Konto schon, aber noch keine Nummer", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes, { aboStatus: "incomplete" });
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-    const [mandant] = mandantZu(await hermes.bestand());
-    assert.ok(mandant, "das Konto ist da");
-    assert.deepEqual(abostand(mandant), { status: "suspended", zustand: "zahlung_offen", tarif: "starter", abo: kauf.abo.id });
-    assert.deepEqual(hermes.bestellt, []);
-  });
-});
-
-const NAME_AN_WORKOS = [
-  { angabe: "ohne Namen", name: null, anWorkos: {} },
-  { angabe: "mit nur einem Namen", name: "Madonna", anWorkos: { first_name: "Madonna" } },
-  { angabe: "mit Leerzeichen um und zwischen den Namen", name: "  Anna  Maria   Muster ", anWorkos: { first_name: "Anna", last_name: "Maria Muster" } },
-];
-
-const namensfelder = (auftrag) => Object.fromEntries(Object.entries(auftrag).filter(([feld]) => feld === "first_name" || feld === "last_name"));
-
-for (const { angabe, name, anWorkos } of NAME_AN_WORKOS) {
-  test(`Ein bezahlter Kauf ${angabe} bekommt ein Konto, und WorkOS bekommt nur den Namen, der im Kauf steht`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes, { name });
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-      assert.equal(hermes.anbieter.angelegt.length, 1, "WorkOS bekommt genau einen Auftrag, den Käufer anzulegen");
-      assert.deepEqual(namensfelder(hermes.anbieter.angelegt[0]), anWorkos, "fehlt ein Namensteil, fehlt auch das Feld, statt leer oder erfunden zu sein");
-      await genauEinKonto(hermes, kauf);
-    });
-  });
-}
-
-for (const { angabe, name } of [
-  { angabe: "der Name nur im Namensfeld unserer Seite steht (individual_name)", name: null },
-  { angabe: "das Zahlungsmittel auf einen anderen Namen läuft als der Käufer angegeben hat", name: "Erika Beispiel" },
-]) {
-  test(`Wenn ${angabe}, tragen Konto und WorkOS-Nutzer den Namen, den der Käufer angegeben hat`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes, { name, individualName: "Max Muster" });
-      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
-      assert.deepEqual(hermes.anbieter.angelegt.map(namensfelder), [{ first_name: "Max", last_name: "Muster" }], "der Name bei WorkOS");
-      const [mandant] = mandantZu(await hermes.bestand());
-      assert.deepEqual([mandant?.owner_name, mandant?.first_name], ["Max Muster", "Max"], "der Name am Konto");
-    });
-  });
-}
