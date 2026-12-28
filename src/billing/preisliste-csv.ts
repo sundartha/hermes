@@ -19,7 +19,7 @@ async function* textzeilen(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<s
   const decoder = new TextDecoder();
   let offen = "";
   for await (const stueck of stuecke) {
-    const zeilen = (offen + decoder.decode(stueck, { stream: true })).split("\n");
+    const zeilen = (offen + decoder.decode(stueck, { stream: true })).split(/\r?\n/);
     offen = zeilen.pop() ?? "";
     yield* zeilen;
   }
@@ -27,16 +27,15 @@ async function* textzeilen(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<s
   if (offen) yield offen;
 }
 
-function felderVon(zeile: string): string[] | null {
-  const text = `,${zeile.replace(/\r$/, "")}`;
+function felderVon(zeile: string): (string | undefined)[] | null {
+  const text = `,${zeile}`;
   const treffer = [...text.matchAll(FELD)];
   const gelesen = treffer.reduce((laenge, [ganz]) => laenge + ganz.length, 0);
   if (gelesen !== text.length) return null;
-  return treffer.map(([, zitiert, einfach = ""]) => (zitiert === undefined ? einfach : zitiert.replaceAll('""', '"')));
+  return treffer.map(([, zitiert, einfach]) => zitiert ?? einfach);
 }
 
-function herkunftVon(roh: string): string[] | null {
-  const text = roh.trim();
+function herkunftVon(text: string): string[] | null {
   if (!text) return [];
   if (text === HERKUNFT_LOCAL) return [HERKUNFT_LOCAL];
   const vorwahlen = text.split(TRENNER);
@@ -45,7 +44,7 @@ function herkunftVon(roh: string): string[] | null {
 
 function mikroUsdVon(preis: string, jeAnruf: string): number | null {
   const jeMinute = parseDecimalToMicroCents(preis);
-  const zuschlag = jeAnruf.trim() ? parseDecimalToMicroCents(jeAnruf) : 0;
+  const zuschlag = jeAnruf ? parseDecimalToMicroCents(jeAnruf) : 0;
   if (jeMinute === null || zuschlag === null) return null;
   return Math.ceil((jeMinute + zuschlag) / MIKRO_CENT_JE_MIKRO_USD);
 }
@@ -69,17 +68,17 @@ function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => Preisz
     const ungueltig = (was: string): Error => new Error(`Preisliste: Zeile ${nummer.toString()}: ${was}`);
     const felder = felderVon(zeile);
     if (felder?.length !== kopf.length) throw ungueltig("Felder passen nicht zur Kopfzeile");
-    const feld = (spalte: number): string => felder[spalte] ?? "";
+    const feld = (spalte: number): string => (felder[spalte] ?? "").trim();
 
     const vorwahlen = herkunftVon(feld(herkunft));
     if (!vorwahlen) throw ungueltig(`„${SPALTE.HERKUNFT}“ ist ungültig`);
-    const zielvorwahl = feld(ziel).trim();
+    const zielvorwahl = feld(ziel);
     if (!ZIELVORWAHL.test(zielvorwahl)) throw ungueltig(`„${SPALTE.ZIEL}“ ist ungültig`);
     const mikroUsd = mikroUsdVon(feld(preis), feld(jeAnruf));
     if (mikroUsd === null) throw ungueltig(`„${SPALTE.PREIS}“ oder „${SPALTE.JE_ANRUF}“ ist kein Betrag`);
-    const nurGenau = GENAU_WERTE.get(feld(genau).trim());
+    const nurGenau = GENAU_WERTE.get(feld(genau));
     if (nurGenau === undefined) throw ungueltig(`„${SPALTE.GENAU}“ ist ungültig`);
-    return { land: feld(land).trim(), zielvorwahl, herkunft: vorwahlen, mikroUsd, genau: nurGenau };
+    return { land: feld(land), zielvorwahl, herkunft: vorwahlen, mikroUsd, genau: nurGenau };
   };
 }
 

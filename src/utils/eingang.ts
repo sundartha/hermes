@@ -84,6 +84,7 @@ export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";
 export { omitKeys } from "./object.ts";
+export { inPaketen } from "./pakete.ts";
 export {
   POOL_GRENZEN,
   hauptPoolOptionen,

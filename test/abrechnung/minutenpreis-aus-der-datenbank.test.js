@@ -3,10 +3,14 @@ import { test } from "node:test";
 
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { KOPFZEILE, sendeGanz, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const US_NUMMER = "+14155550100";
 const ITALIENISCHES_HANDY = "+393331234567";
+const EIGENE_ZEILE_FUER_EINE_NUMMER = `${KOPFZEILE}GB,United Kingdom,,44,United Kingdom,60,60,0.0120,,NO
+GB,United Kingdom,,448001111,United Kingdom - Special,60,60,0.0700,,YES
+`;
 
 async function starteHermes(t, env) {
   const srv = await starteHermesAufPglite({ env });
@@ -39,6 +43,18 @@ test("Mit geladener Preisliste nennt Hermes den Minutenpreis, ohne passende Zeil
       zielZuLang: null,
       zielOhnePlus: null,
     },
+  );
+});
+
+test("Den Preis einer Zeile für genau eine Nummer nennt Hermes nur für diese Nummer, für eine längere den ihres Landes", ZEITGRENZE, async (t) => {
+  const { umgebung } = await starteTelnyxMitPreisliste(t, sendeGanz(EIGENE_ZEILE_FUER_EINE_NUMMER));
+  const srv = await starteHermes(t, umgebung);
+  assert.deepEqual(
+    {
+      genauDieseNummer: await srv.preisJeMinute({ von: US_NUMMER, nach: "+448001111" }),
+      eineZifferLaenger: await srv.preisJeMinute({ von: US_NUMMER, nach: "+4480011112" }),
+    },
+    { genauDieseNummer: 70_000, eineZifferLaenger: 12_000 },
   );
 });
 
