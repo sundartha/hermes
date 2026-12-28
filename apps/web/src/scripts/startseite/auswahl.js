@@ -1,5 +1,5 @@
 import { applyStaticTranslations, t } from "../../lib/i18n.js";
-import { spieleAb } from "./einmal-sichtbar.js";
+import { spieleNeu } from "./einmal-sichtbar.js";
 
 const ATTRIBUTE = ["i18n", "i18nAttr"];
 const GRUND = { i18n: "grund", i18nAttr: "grundAttr" };
@@ -16,17 +16,20 @@ export function lassAuswaehlen(auswahl) {
   const bild = abschnitt.querySelector("[data-einmal]");
   const knoepfe = [...auswahl.querySelectorAll("button")];
 
+  const zeigeTexteZu = (wahl) => {
+    for (const teil of bild.querySelectorAll("[data-i18n], [data-i18n-attr]")) {
+      for (const art of ATTRIBUTE.filter((name) => teil.dataset[name])) {
+        teil.dataset[GRUND[art]] ??= teil.dataset[art];
+        teil.dataset[art] = schluesselFuer(teil.dataset[GRUND[art]], wahl);
+      }
+    }
+    applyStaticTranslations(bild);
+  };
+
   auswahl.addEventListener("click", ({ target }) => {
     const gewaehlt = target.closest("button");
     if (!gewaehlt) return;
     for (const knopf of knoepfe) knopf.setAttribute("aria-pressed", knopf === gewaehlt);
-    for (const teil of bild.querySelectorAll("[data-i18n], [data-i18n-attr]")) {
-      for (const art of ATTRIBUTE.filter((name) => teil.dataset[name])) {
-        teil.dataset[GRUND[art]] ??= teil.dataset[art];
-        teil.dataset[art] = schluesselFuer(teil.dataset[GRUND[art]], gewaehlt.value);
-      }
-    }
-    applyStaticTranslations(bild);
-    spieleAb(bild);
+    spieleNeu(bild, () => zeigeTexteZu(gewaehlt.value));
   });
 }
