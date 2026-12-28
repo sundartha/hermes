@@ -21,13 +21,9 @@ const chatgptSchritte = (lang) =>
     ]),
   );
 
-const SAETZE = {
-  en: { starter: "For a few calls a month.", plus: "For regular calls.", business: "For people with a lot of calls to make." },
-  de: { starter: "Für ein paar Anrufe im Monat.", plus: "Für alle, die regelmäßig anrufen lassen.", business: "Für alle, die viel zu telefonieren haben." },
-};
 const WORTE = {
-  en: { empfohlen: "recommended", imMonat: "a month", amTag: (cents) => `a month · that’s ${cents} cents a day`, minuten: " minutes", zeit: " of calls a month", kurz: (minuten) => `${minuten} minutes`, knopf: (name) => `Choose ${name}` },
-  de: { empfohlen: "empfohlen", imMonat: "im Monat", amTag: (cents) => `im Monat · das sind ${cents} Cent am Tag`, minuten: " Minuten", zeit: " Gesprächszeit im Monat", kurz: (minuten) => `${minuten} Minuten`, knopf: (name) => `${name} wählen` },
+  en: { empfohlen: "recommended", minuten: " minutes", tag: (cents) => `That’s ${cents} cents a day.`, knopf: (name) => `Choose ${name}` },
+  de: { empfohlen: "empfohlen", minuten: " Minuten", tag: (cents) => `Das sind ${cents} Cent am Tag.`, knopf: (name) => `${name} wählen` },
 };
 
 const dreiTarife = (lang) =>
@@ -36,11 +32,9 @@ const dreiTarife = (lang) =>
       const worte = WORTE[lang];
       return [
         [`drei.name.${slug}`, featured ? [`${name} `, { tag: "small", text: worte.empfohlen }] : name],
-        [`drei.satz.${slug}`, SAETZE[lang][slug] ?? ""],
         [`drei.preis.${slug}`, price(amountCents, lang)],
-        [`drei.takt.${slug}`, featured ? worte.amTag(Math.round(amountCents / DAYS_PER_MONTH)) : worte.imMonat],
-        [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }, { tag: "small", text: worte.zeit }]],
-        [`drei.kurz.${slug}`, worte.kurz(includedMinutes)],
+        [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }]],
+        ...(featured ? [[`drei.tag.${slug}`, worte.tag(Math.round(amountCents / DAYS_PER_MONTH))]] : []),
         [`drei.knopf.${slug}`, worte.knopf(name)],
       ];
     }),
@@ -132,7 +126,7 @@ export default {
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "You" }, " say what you need."],
     ...dreiTarife("en"),
     "drei.titel": ["Three plans. ", { tag: "em", text: "Cancel any month." }],
-    "drei.tipp": "Pick a plan:",
+    "drei.frage": "How much talk time do you need?",
     "drei.wahlAria": "Choose a plan",
     "drei.inAllen": "In all three plans",
     "drei.setupEinmal": `+ €${setupEuros} one-time setup fee`,
@@ -281,7 +275,7 @@ export default {
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "Du" }, " sagst, was ansteht."],
     ...dreiTarife("de"),
     "drei.titel": ["Drei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
-    "drei.tipp": "Such dir einen Tarif aus:",
+    "drei.frage": "Wie viel Gesprächszeit brauchst du?",
     "drei.wahlAria": "Tarif wählen",
     "drei.inAllen": "In allen drei Tarifen",
     "drei.setupEinmal": `+ ${setupEuros} € einmalige Setup-Gebühr`,
