@@ -82,7 +82,7 @@ function mitLesefrist(runner) {
   return {
     withClient: (fn) =>
       runner.withClient(async (client, verwerfen) => {
-        if (offenerSchritt(client)) return inTransaktion(client, { verwerfen, fristMs }, () => fn(client, verwerfen));
+        if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client, verwerfen));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
         try {
