@@ -580,8 +580,10 @@
     translate: 0 -5em;
   }
 
+  /* Rechts reicht Kleopatras Sprechblase bis zu den Köpfen, dort ist nur Platz für kleinere Zuhörer. */
   [data-fassung="desktop"] .f-sen.f-sp {
-    translate: 0 -9em;
+    scale: 0.85;
+    translate: 0 -6.4em;
   }
 }
 
@@ -598,10 +600,15 @@
     visibility: hidden;
   }
 
-  /* Und die Anrufkarte läge auf der Mütze des Kochs und auf dem Flügel. */
+  /* Und die Anrufkarte läge auf der Mütze des Kochs und auf dem Flügel. Sie ist deshalb flacher und nutzt die ganze Breite. */
   [data-fassung="desktop"] .ff {
     top: calc(24 * var(--o));
-    font-size: calc(0.61 * var(--o));
+    width: 66em;
+    font-size: min(calc(0.61 * var(--o)), calc((100vw - 3.2 * var(--o)) / 66));
+  }
+
+  [data-fassung="desktop"] [data-teil="anrufkarte"] {
+    width: 660px;
   }
 }
 
@@ -663,7 +670,7 @@
 
   /* Beim Koch steht die Anrufkarte links, das Gespräch rechts daneben über seiner Mütze. */
   [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
-    width: min(28em, calc(100vw - 30.4em));
+    width: min(28em, calc(100vw - 31em));
   }
 
   [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) .fa-tx p {
@@ -676,7 +683,7 @@
 
   [data-fassung="desktop"] .ff {
     top: calc(14.2 * var(--o));
-    font-size: calc(0.6 * var(--o));
+    font-size: calc(0.585 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {

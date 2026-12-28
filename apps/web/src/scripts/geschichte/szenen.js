@@ -77,6 +77,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
       else fahrt.fahre(nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo), Math.floor(gezeigtesWo));
       return ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, staende);
     },
+    ort: () => gezeigtesWo,
     standDerSzene: (nummer) => gespraeche[nummer].stand(ruhig),
     gesagtBis: (stand) => (ruhig || Number.isInteger(wo) ? stand : gespraeche[zuletztAm].stand()),
     blasen: () => (ruhig ? 1 : Number(istDa) * blasenBei(wo)),

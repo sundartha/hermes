@@ -271,13 +271,10 @@
   width: 10.4em;
   height: 4.85em;
   opacity: var(--fr, 1);
+  scale: var(--fr, 1);
   transform-origin: 50% 0;
   animation: f-pendel 1.7s ease-in-out infinite alternate;
   filter: drop-shadow(-0.5em 0.5em 0 rgb(30 8 8 / 28%));
-}
-
-.f-bote.leer .f-rolle {
-  visibility: hidden;
 }
 
 @keyframes f-pendel {

@@ -4,7 +4,7 @@ import { ausklang, glatt, strecke } from "./rechnen.js";
 const SICHTBAR_AB = 0.002;
 const ZIFFERN = 2;
 const DECKKRAFT_STELLEN = 3;
-const KARTE_KOMMT_AB = 0.84;
+const KARTE_KOMMT_AB = 0.86;
 const KARTE_WEG_BIS = 0.08;
 
 const setzeSichtbar = (element, anteil) => element.style.setProperty("visibility", anteil > SICHTBAR_AB ? "visible" : "hidden");
