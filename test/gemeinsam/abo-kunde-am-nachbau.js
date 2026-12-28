@@ -12,7 +12,7 @@ import {
   STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "./erfundene-geheimnisse.js";
-import { starteNachbau } from "./nachbau.js";
+import { einrichtungPfad, starteNachbau } from "./nachbau.js";
 import { PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
 import request from "./testserver-anfrage.mjs";
 import { importNachUmgebung } from "./umgebung-import.js";
@@ -136,6 +136,7 @@ export async function starteHermesMitNachbau(t) {
       const [{ payment }] = payments.data;
       return payment.payment_intent;
     },
+    einrichtungZu: (clientSecret) => liesBeiStripe(einrichtungPfad(clientSecret)),
     async meldeAboAenderung(name) {
       const { kunde, abo } = kennungenVon(name);
       const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all`);

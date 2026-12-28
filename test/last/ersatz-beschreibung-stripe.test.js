@@ -138,6 +138,13 @@ async function zeitplanAnlegen(ersatz, name) {
   });
 }
 
+const einrichtungAnlegen = (ersatz, kunde) =>
+  stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/setup_intents",
+    felder: { customer: kunde, usage: "off_session", "automatic_payment_methods[enabled]": "true" },
+  });
+
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/customers/{customer}": (ersatz, { kunde }) =>
@@ -218,6 +225,19 @@ const AUFRUFE = Object.freeze({
       pfad: `/v1/invoices/${VORGEGEBEN.rechnung}/void`,
       felder: {},
     }),
+  "POST /v1/setup_intents": (ersatz, { kunde }) => einrichtungAnlegen(ersatz, kunde),
+  "GET /v1/setup_intents/{intent}": async (ersatz, { kunde }) => {
+    const { id } = await (await einrichtungAnlegen(ersatz, kunde)).json();
+    return stripe(ersatz, { pfad: `/v1/setup_intents/${encodeURIComponent(id)}` });
+  },
+  "POST /v1/setup_intents/{intent}/confirm": async (ersatz, { kunde, zahlungsmittel }) => {
+    const { id } = await (await einrichtungAnlegen(ersatz, kunde)).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/setup_intents/${encodeURIComponent(id)}/confirm`,
+      felder: { payment_method: zahlungsmittel },
+    });
+  },
   "GET /v1/events": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),
   "GET /v1/payment_methods/{payment_method}": (ersatz, { zahlungsmittel }) =>

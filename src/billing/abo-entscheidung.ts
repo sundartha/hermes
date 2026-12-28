@@ -8,6 +8,9 @@ const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
 const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
 export const SCHON_IM_TARIF = "already_on_plan";
 export const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
+const ZEITPLAN_NICHT_UMSCHREIBBAR = "subscription_unclear";
+const EINRICHTUNG_UNVOLLSTAENDIG = "setup_incomplete";
+export const EINRICHTUNG_NICHT_GEFUNDEN = "setup_not_found";
 
 const VORSCHAU_GILT_S = 900;
 
@@ -22,6 +25,12 @@ const WECHSELVORSCHAU = z.object({
   amount_due: z.number().int(),
   currency: z.string(),
   lines: z.object({ has_more: z.literal(false), data: z.array(DIFFERENZZEILE).min(1) }),
+});
+
+const EINRICHTUNG = z.object({
+  customer: z.string().nullable(),
+  status: z.string(),
+  payment_method: z.string().nullable(),
 });
 
 const RABATT = z.object({
@@ -180,6 +189,21 @@ export function starterVormerkungZuLoesen(laufend: LaufendesAbo, config: Config,
   if (laufend.stand.planSlug !== "business") return fehler(SCHON_IM_TARIF);
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetzt);
   return wechsel.ok ? ok(wechsel.wert !== null) : wechsel;
+}
+
+export function zeitplanZuErneuern(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
+  const phasen = laufend.abo.schedule?.phases ?? [];
+  if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(false);
+  const starter = starterVorgemerkt(laufend, config, jetzt);
+  if (!starter.ok) return starter;
+  return starter.wert && laufend.stand.postenKennung ? ok(true) : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
+}
+
+export function eingerichtetesMittel(antwortVonStripe: unknown, kunde: string): Ergebnis<string> {
+  const einrichtung = EINRICHTUNG.nullable().parse(antwortVonStripe);
+  if (einrichtung?.customer !== kunde) return fehler(EINRICHTUNG_NICHT_GEFUNDEN);
+  const { status, payment_method: zahlungsmittel } = einrichtung;
+  return status === "succeeded" && zahlungsmittel ? ok(zahlungsmittel) : fehler(EINRICHTUNG_UNVOLLSTAENDIG);
 }
 
 function rabattFelder(phase: string, rabatte: Rabatte): Record<string, string> {
