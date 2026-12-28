@@ -11,6 +11,10 @@ export const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
 
 const VORSCHAU_GILT_S = 900;
 
+const PRO_AUFTRAG_MERKMAL = "pro_auftrag";
+const MIT_KUENDIGUNG = "gekuendigt";
+const OHNE_KUENDIGUNG = "laufend";
+
 const DIFFERENZZEILE = z.object({
   parent: z.object({ subscription_item_details: z.object({ proration: z.literal(true) }) }),
 });
@@ -51,6 +55,13 @@ export interface ProVorschau {
   prorationDate: number;
 }
 
+export interface ProAuftrag {
+  prorationDate: number;
+  liftsCancellation: boolean;
+}
+
+export type ProSchritt = "aufheben" | "merken" | "nichts";
+
 export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel | null {
   const { ergebnis, planSlug, aboKennung, postenKennung } = stand;
   const preis = priceIdForPlan("business", config);
@@ -59,7 +70,7 @@ export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel 
   return { abo: aboKennung, posten: postenKennung, preis };
 }
 
-export function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
+function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
   const { ergebnis, planSlug, kuendigungVorgemerkt } = laufend.stand;
   if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== "business") return fehler(WECHSEL_NICHT_MOEGLICH);
   if (kuendigungVorgemerkt) return ok(true);
@@ -115,6 +126,40 @@ export function felderZumZuruecknehmen({ abo }: LaufendesAbo): Kuendigungsfelder
 
 export const kuendigungUngesehen = ({ stand }: LaufendesAbo, hebtKuendigungAuf: boolean): boolean =>
   stand.kuendigungVorgemerkt && !hebtKuendigungAuf;
+
+export function proAuftragMerkmal(zeitpunkt: number, mitKuendigung: boolean): Record<string, string> {
+  const kuendigung = mitKuendigung ? MIT_KUENDIGUNG : OHNE_KUENDIGUNG;
+  return { [PRO_AUFTRAG_MERKMAL]: `${String(zeitpunkt)}:${kuendigung}` };
+}
+
+export function gemerkterProAuftrag({ abo }: LaufendesAbo): { zeitpunkt: number; mitKuendigung: boolean } {
+  const [zeitpunkt, kuendigung] = abo.metadata[PRO_AUFTRAG_MERKMAL]?.split(":") ?? [];
+  return { zeitpunkt: Number(zeitpunkt), mitKuendigung: kuendigung === MIT_KUENDIGUNG };
+}
+
+export function schrittZurAltenKuendigung({ stand }: LaufendesAbo, warGekuendigt: boolean): ProSchritt {
+  if (!warGekuendigt) return "nichts";
+  return stand.kuendigungVorgemerkt ? "aufheben" : "merken";
+}
+
+export function schrittBeiLaufendemPro({
+  laufend,
+  auftrag: { prorationDate, liftsCancellation },
+  config,
+  jetzt,
+}: {
+  laufend: LaufendesAbo;
+  auftrag: ProAuftrag;
+  config: Config;
+  jetzt: number;
+}): Ergebnis<ProSchritt> {
+  const vormerkung = vormerkungAmLaufendenPro(laufend, config, jetzt);
+  if (!vormerkung.ok) return vormerkung;
+  const gemerkt = gemerkterProAuftrag(laufend);
+  if (gemerkt.zeitpunkt === prorationDate) return ok(schrittZurAltenKuendigung(laufend, gemerkt.mitKuendigung));
+  if (kuendigungUngesehen(laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
+  return ok(vormerkung.wert ? "aufheben" : "nichts");
+}
 
 export function hindernisFuerStarter(laufend: LaufendesAbo, hebtKuendigungAuf: boolean): string | null {
   const { stand } = laufend;
