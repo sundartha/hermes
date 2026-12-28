@@ -199,17 +199,16 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
    oder `bruch` - gibt es mindestens einen Bruch, ist es `bruch`), `begruendung`
    (welche Anforderung, was sich aendert; mindestens 40 Zeichen), `stand_sha256` aus
    der Gesamt-Datei. Bestehende Eintraege nie aendern, nie entfernen und nie durch eine
-   neue Erstfassung ersetzen - auch nicht ihren `stand_sha256`: der Test verlangt, dass
-   die Kette jedes Stands von `docs/mcp-vertrag.json` auf master (bis zur Basis des
-   Zweigs, nicht Zweig-Commits) unveraendert am Anfang der aktuellen Kette steht (Meldung "nur anhaengen" bzw. "nie entfernen"),
-   ohne Ausnahme. Der Test verlangt ausserdem: letzter Hash = Stand der Datei; zwei
-   aufeinanderfolgende Eintraege nie mit demselben Hash; `art` passend zur
-   Klassifikation des Eintrags gegen seinen Vorgaenger. Den Vorgaengerstand sucht er
-   ueber den Hash in der Git-Historie von master (`committeteVertraege` in der
-   Testdatei); deshalb je Ketteneintrag ein gemergter PR, denn Zwischenstaende im Zweig
-   gehen beim Squash verloren - zwei neue Eintraege in einem PR sind ein Befund
-   ("nicht auffindbar"), ebenso ein Checkout ohne Historie oder ohne master-Ref und ein
-   lokal veraltetes `hermes/master` (vorher `git fetch`).
+   neue Erstfassung ersetzen - auch nicht ihren `stand_sha256`. Der Test vergleicht mit
+   genau einer frueheren Fassung: `docs/mcp-vertrag.json` auf master an dem Commit, an dem
+   der Zweig abzweigt (`git merge-base`). Deren Kette muss unveraendert am Anfang der
+   neuen stehen (Meldung "nur anhaengen" bzw. "nie entfernen"), ohne Ausnahme. Je PR ist
+   hoechstens ein neuer Eintrag erlaubt, und seine `art` muss zur Klassifikation gegen
+   diese Fassung passen. Der Test verlangt ausserdem: letzter Hash = Stand der Datei; zwei
+   aufeinanderfolgende Eintraege nie mit demselben Hash. Er braucht einen master-Ref
+   (`hermes/master`, `upstream/master` oder `origin/master`), fehlt er, wird der Test rot.
+   Ist der Ref lokal veraltet, zaehlen schon gemergte Eintraege als neue (Meldung "je PR
+   nur einer, oder master-Ref veraltet"): vorher `git fetch`.
 6. Test erneut: `NODE_ENV=test node --test test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js`.
 7. Danach die volle Suite (`npm test`).
 
