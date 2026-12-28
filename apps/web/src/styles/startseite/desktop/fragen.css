@@ -297,13 +297,17 @@
     --luecke: calc(13 * var(--m));
     --innen: calc(10 * var(--m));
     --zeile: calc(60 * var(--m));
-    --eng: calc(41 * var(--m) + min(7 * var(--m), (100svh - 714 * var(--m)) / 9));
-    --frage: calc(20.5 * var(--m));
+    --eng: calc(47 * var(--m) + min(7 * var(--m), (100svh - 714 * var(--m)) / 9));
+    --frage: calc(19.5 * var(--m));
     --antwort: max(0.8125rem, calc(14.5 * var(--m)));
   }
 
   [data-fassung="desktop"] .fragen h2 {
     font-size: calc(34 * var(--m));
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    line-height: 1.02;
   }
 
   [data-fassung="desktop"] .fragen-mehr {

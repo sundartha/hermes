@@ -77,7 +77,7 @@ function installSection() {
 export function buildHomeMarkdown({ checkoutUrl }) {
   return `# Hermes by Sundartha: give your AI a phone number
 
-> Hermes gives your AI assistant a phone number of its own. It makes calls on your behalf, answers your calls and tells you afterwards what came of them.
+> Hermes gives your AI assistant a phone number of its own. It makes calls on your behalf, answers your calls and sums up every one.
 
 This is the Markdown version of ${SITE_URL}/ for AI agents. The page itself switches between English and German.
 
@@ -87,8 +87,8 @@ Hermes is a tool your assistant uses on its own.
 
 1. **You say what you need.** For example: "Table for four, Friday, 8 pm."
 2. **Your assistant hands over the task.** It is connected to Hermes over MCP.
-3. **Hermes makes the call** from a real number. In the first sentence it says that an AI is calling.
-4. **The summary appears in the chat.** The same goes for calls Hermes answers for you.
+3. **Hermes makes the call** from a real number. Right at the start it says that an AI is calling.
+4. **The summary appears in the chat.** For calls Hermes answers for you, ask your assistant.
 
 ## Pricing
 
