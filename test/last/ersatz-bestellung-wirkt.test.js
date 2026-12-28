@@ -7,6 +7,7 @@ import { offeneAnfragenBis, ZUGANGS_KOPF } from "./ersatz-starten.js";
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const KASSEN = Object.freeze({ methode: "POST", pfad: "/v1/checkout/sessions" });
 const KASSE = Object.freeze({ methode: "POST", pfad: "/v1/checkout/sessions/{session}" });
+const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 const STRIPE_FEHLER = JSON.stringify({ error: { type: "api_error", message: "Stripe ist gestört" } });
 
 const sendeFormular = (nachbau, pfad, { felder, signal }) => nachbau.hole(pfad, { method: "POST", headers: ZUGANGS_KOPF, body: new URLSearchParams(felder), signal });
@@ -108,4 +109,17 @@ test("Ersatz-Server: eine Bestellung mit feld trifft nur die Anfrage mit diesem 
   assert.equal(await statusBeimSetzen(nachbau, kasse, { "metadata[notiz]": "metadata[kasse]" }), 200, "der Name nur als Wert eines anderen Feldes zählt nicht");
   assert.equal(await statusBeimSetzen(nachbau, kasse, { "metadata[notiz]": "neu", "metadata[kasse]": "bereit" }), 500, "die Anfrage mit dem Feld bekommt die bestellte Antwort");
   assert.equal(await statusBeimSetzen(nachbau, kasse, { "metadata[kasse]": "bereit" }), 200, "danach ist die Bestellung verbraucht");
+});
+
+test("Ersatz-Server: eine Bestellung mit enthaelt trifft nur die Mail an diesen Empfänger, Mails an andere verbrauchen sie nicht", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  const verschicke = async (empfaenger) => {
+    const antwort = await nachbau.hole(MAILVERSAND.pfad, { method: "POST", body: JSON.stringify({ to: [{ email: empfaenger }], subject: "Test", textContent: "Test" }) });
+    await antwort.text();
+    return antwort.status;
+  };
+  await nachbau.bestelle({ ...MAILVERSAND, status: 500, enthaelt: "erika@kunde.example" });
+  assert.equal(await verschicke("max@kunde.example"), 201, "die Mail an einen anderen geht raus");
+  assert.equal(await verschicke("erika@kunde.example"), 500, "die Mail an diesen Empfänger bekommt die bestellte Antwort");
+  assert.equal(await verschicke("erika@kunde.example"), 201, "danach ist die Bestellung verbraucht");
 });
