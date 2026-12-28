@@ -48,7 +48,7 @@ test("Konfigurationsname, Geheimnisse und Testrunner-Kontext des Testprozesses k
 });
 
 test("Werkzeug- und Laufzeitnamen gehen durch, alles andere nicht", async () => {
-  const werkzeug = ["NODE_V8_COVERAGE", "STRYKER_ZUSTAND", "TESTKOSTEN_DATEI", "NETZ_BEOBACHTER_LOG", "LC_ALL", "PATH", "HOME"];
+  const werkzeug = ["NODE_V8_COVERAGE", "TESTKOSTEN_DATEI", "NETZ_BEOBACHTER_LOG", "LC_ALL", "PATH", "HOME"];
   const fremd = ["SMTP_HOST", "GATEWAY_URL", "ANTHROPIC_API_KEY", "SESSION_SECRET", "PATHEXT_FREMD", "NODE_ENV"];
   const werte = Object.fromEntries([...werkzeug, ...fremd].map((name) => [name, "wert"]));
   const umgebung = await mitUmgebung(werte, () => kindUmgebung());

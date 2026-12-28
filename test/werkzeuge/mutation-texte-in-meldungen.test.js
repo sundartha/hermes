@@ -39,7 +39,7 @@ const FAELLE_I18N = [
 ];
 
 function umgebungOhneGit(zusatz) {
-  const eintraege = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && !["TEIL", "TEILE", "__STRYKER_ACTIVE_MUTANT__"].includes(name));
+  const eintraege = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && !["TEIL", "TEILE"].includes(name));
   return { ...Object.fromEntries(eintraege), ...zusatz };
 }
 

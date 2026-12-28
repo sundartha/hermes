@@ -5,7 +5,9 @@ import { luftBei, mische } from "./start.js";
 const { rand: MASS } = daten.bahn;
 const HALB = 0.5;
 
-export const hinterDemRand = (breite, weite = MASS.dahinter) => innerWidth + weite * breite;
+const rechterRand = () => document.documentElement.clientWidth;
+
+export const hinterDemRand = (breite, weite = MASS.dahinter) => rechterRand() + weite * breite;
 
 const zwischen = (von, nach, anteil) => Object.fromEntries(Object.keys(von).map((wert) => [wert, mische(von[wert], nach[wert], anteil)]));
 
@@ -14,14 +16,15 @@ function hinausgeflogen(lage, draussen, weite) {
   return { ...lage, links, luft: Math.max(lage.luft, luftBei(draussen * HALB)) };
 }
 
-export const hereingeflogen = (lage, drinnen) => hinausgeflogen(lage, 1 - drinnen, MASS.halbZuSehen);
+export const hereingeflogen = (lage, drinnen) => hinausgeflogen(lage, 1 - drinnen, MASS.amRandZuSehen);
 
 export const hebtFruehAb = (anteil, gescrollt) =>
   gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus)) : Math.min(anteil, Math.max(gescrollt, MASS.herein));
 
 function amRand(lage, inhaltBis) {
-  const breite = Math.max(MASS.fuellt * (innerWidth - inhaltBis), MASS.mindestens * lage.breite);
-  return { ...lage, breite, links: inhaltBis + (HALB + MASS.abstand) * breite };
+  const frei = rechterRand() - inhaltBis;
+  const breite = Math.max(MASS.fuellt * frei, MASS.mindestens * lage.breite);
+  return { ...lage, breite, links: inhaltBis + HALB * breite + MASS.abstand * Math.min(breite, frei) };
 }
 
 const imFenster = (lage) => ({ ...lage, oben: Math.max(lage.oben, MASS.untenAb * lage.breite) });
@@ -33,7 +36,7 @@ function ueberDemHindernis(lage, { left, top }, abschnitt) {
   return [{ ...lage, links: mische(lage.links, left, HALB), oben: top - abstand * breite, breite }];
 }
 
-const inhaltBis = (abschnitt) => abschnitt.querySelector(".wrap")?.getBoundingClientRect().right ?? innerWidth * MASS.bildBis;
+const inhaltBis = (abschnitt) => abschnitt.querySelector(".wrap")?.getBoundingClientRect().right ?? rechterRand() * MASS.bildBis;
 
 function zumRand({ lage, abschnitt }) {
   const hindernis = abschnitt.querySelector(MASS.ueberHindernis.an);
@@ -64,8 +67,8 @@ function mitRundenEcken(weg, stand) {
 
 export function amRandEntlang(von, nach, anteil) {
   const { hinaus, herein, nachDemFesten } = MASS;
-  if (nach.lage.links > innerWidth) return hinausgeflogen(von.lage, strecke(anteil, 0, hinaus));
-  if (von.lage.links > innerWidth) return hinausgeflogen(nach.lage, 1 - strecke(anteil, nachDemFesten, 1));
+  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, hinaus));
+  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, nachDemFesten, 1));
   const weg = [...nachStrecke(zumRand(von), 0, hinaus), ...nachStrecke(zumRand(nach).toReversed(), herein, 1)];
   const lage = mitRundenEcken(weg, anteil);
   return { ...lage, luft: Math.max(lage.luft, luftBei(anteil)) };

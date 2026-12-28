@@ -6,14 +6,12 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import * as registry from "../../src/ui/registry.ts";
-import { STRYKER_KOPF } from "../helpers/stryker-kopf.js";
 
 const MARKE_AUSSEHEN = "/*__AUSSEHEN__*/";
 const MARKE_CODE = "<!--__CODE__-->";
 const GERUEST = `<!doctype html><html><head><style>${MARKE_AUSSEHEN}</style></head><body><main id="probe">Probe</main>${MARKE_CODE}</body></html>`;
 const AUSSEHEN = "main { color: rebeccapurple; }\n";
 const GEHEIMER_WERT = "geheimwert-darf-nie-in-die-seite-7f3a";
-const AKTIVER_MUTANT = "7";
 
 const PROBE_START = [
   'import { verdopple } from "../gemeinsam/verdopple.ts";',
@@ -59,8 +57,8 @@ function skriptDerSeite(seite) {
   return treffer[1];
 }
 
-function fuehreAus(seite, kontext = {}) {
-  const sandbox = vm.createContext(kontext);
+function fuehreAus(seite) {
+  const sandbox = vm.createContext({});
   vm.runInContext(skriptDerSeite(seite), sandbox);
   return JSON.parse(JSON.stringify(sandbox.ergebnis));
 }
@@ -172,17 +170,6 @@ for (const widget of ["../x", "../widgets/probe", "gemeinsam"]) {
     });
   });
 }
-
-test("Widget-Dateien mit dem Kopf, den Stryker beim Mutieren schreibt, laufen in der gebauten Seite ohne ReferenceError", () => {
-  mitArbeitsordner((arbeitsordner) => {
-    const start = [STRYKER_KOPF, 'import { schalter } from "../gemeinsam/schalter.ts";', `globalThis.ergebnis = [stryMutAct_9fa48("${AKTIVER_MUTANT}") ? "an" : "aus", schalter()];`, ""].join("\n");
-    probeWidget(arbeitsordner, { start });
-    legeAn(arbeitsordner, "src/ui/widgets/gemeinsam/schalter.ts", [STRYKER_KOPF, `export function schalter() {\n  return stryMutAct_9fa48("${AKTIVER_MUTANT}") ? "an" : "aus";\n}`, ""].join("\n"));
-    const seite = seiteBauen({ arbeitsordner, widget: "probe" });
-    assert.deepEqual(fuehreAus(seite), ["aus", "aus"]);
-    assert.deepEqual(fuehreAus(seite, { process: { env: { __STRYKER_ACTIVE_MUTANT__: AKTIVER_MUTANT } } }), ["an", "an"]);
-  });
-});
 
 for (const widget of ["probe/unter", "probe.alt"]) {
   test(`Der Widget-Name ${widget} beginnt mit einem gültigen Namen und bricht den Bau trotzdem ab, auch wenn dort ein vollständiges Widget liegt`, () => {

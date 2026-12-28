@@ -5,7 +5,8 @@ import { dirname, join, resolve } from "node:path";
 const AUSGENOMMEN = "Ignored";
 const PROTOKOLL = { isDebugEnabled: () => false, debug() {}, info() {}, warn: console.warn };
 const UMBRUCH = /\r\n|[\n\r\u2028\u2029]/g;
-const ERSATZ_BRAUCHT_KLAMMERN = new Set(["LogicalOperator", "BooleanLiteral"]);
+const ERSATZ_BRAUCHT_KLAMMERN = new Set(["LogicalOperator", "BooleanLiteral", "UnaryOperator"]);
+const VIELLEICHT_ZEILENKOMMENTAR_AM_ENDE = /\/\/.*$/;
 const KLAMMERN_AM_ANFANG = /^(?:\s*\()*/;
 const GIT = ".git";
 const PAKETE = ["node_modules", "apps/web/node_modules"];
@@ -47,7 +48,8 @@ function brauchtKlammern(original, { mutatorName, replacement }) {
 
 export function fehlerEinsetzen(text, fehler) {
   const { replacement, location } = fehler;
-  const ersatz = brauchtKlammern(originalAn(text, fehler), fehler) ? `(${replacement})` : replacement;
+  const abgeschlossen = VIELLEICHT_ZEILENKOMMENTAR_AM_ENDE.test(replacement) ? `${replacement}\n` : replacement;
+  const ersatz = brauchtKlammern(originalAn(text, fehler), fehler) ? `(${abgeschlossen})` : abgeschlossen;
   return text.slice(0, offsetIn(text, location.start)) + ersatz + text.slice(offsetIn(text, location.end));
 }
 

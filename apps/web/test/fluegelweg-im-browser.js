@@ -137,7 +137,7 @@ function wingsInWindow(stop) {
   return describeWing({ stop, seat: seatNameOf(flying ?? fixed[0]?.getBoundingClientRect()), wings, covered });
 }
 
-function watchWay() {
+function watchWay(narrowestPx) {
   const FRAMES_IN_A_ROW = 2;
   const MESSAGES_UNTIL_WING_IS_MOVED = 2;
   const way = { frames: 0, stop: false, lasting: [] };
@@ -145,7 +145,7 @@ function watchWay() {
   const frameDone = new MessageChannel();
   const look = () => {
     const wing = flyingWingInWindow();
-    const seen = wing ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
+    const seen = wing && wing.right - wing.left >= narrowestPx ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
     for (const known of [...row.keys()]) if (!seen.includes(known)) row.delete(known);
     for (const what of seen) row.set(what, (row.get(what) ?? 0) + 1);
     way.lasting.push(...seen.filter((what) => row.get(what) === FRAMES_IN_A_ROW));
@@ -205,16 +205,16 @@ async function pressSpaceTo(tab, stop) {
   await ask(tab, "wingComesToRest()");
 }
 
-export async function assertWingTravelsInSight(tab) {
+export async function assertWingTravelsInSight(tab, { narrowestPx }) {
   await ask(tab, "goToEndOfStory()");
-  await ask(tab, "watchWay()");
+  await ask(tab, `watchWay(${narrowestPx})`);
   for (const stop of Object.keys(SEATS)) await pressSpaceTo(tab, stop);
   assert.deepEqual(await tab.evaluate("window.way.stop = true, window.way.lasting"), [], "Unterwegs vom Ende der Geschichte bis zum Schluss");
 }
 
-export async function assertWingEntersStoryInSight(tab) {
+export async function assertWingEntersStoryInSight(tab, { narrowestPx }) {
   await ask(tab, "wingComesToRest()");
-  await ask(tab, "watchWay()");
+  await ask(tab, `watchWay(${narrowestPx})`);
   await pressSpaceTo(tab, STORY);
   const lasting = await tab.evaluate("window.way.stop = true, window.way.lasting");
   assert.deepEqual(lasting.filter((what) => what === NOT_SEEN), [], "Unterwegs vom Startbildschirm in die Geschichte");
