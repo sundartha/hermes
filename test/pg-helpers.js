@@ -272,9 +272,8 @@ export async function neueHermesDatenbank() {
 
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
-const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
 
-async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false, vorStart = [] }) {
+async function kindVorbereiten({ env = {}, seed, ownerNumber, vorStart = [] }) {
   const helfer = await import("./helpers.js");
   const { pgStartUmgebung } = await import("./gemeinsam/pg-start-umgebung.js");
   const { kindUmgebung } = await import("./gemeinsam/kind-umgebung.mjs");
@@ -292,7 +291,7 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = fals
     externeAdresse: helfer.externalIp(),
     optionen: {
       cwd: helfer.ROOT,
-      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir, ...(poolGeteilt ? { [GETEILTER_POOL_VARIABLE]: "1" } : {}) }),
+      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir }),
       stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
     },
   };

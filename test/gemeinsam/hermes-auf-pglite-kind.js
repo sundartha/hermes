@@ -10,15 +10,14 @@ import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
 import { haeltGeradeAntworten, haltAnzahl, haltFreigeben, halteEreignisse, poolMitAntwortHalt } from "./antwort-halt.js";
 import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
-import { keineLesefristDurchUhrsprungAusloesen, naechsteRunde, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
+import { keineLesefristDurchUhrsprungAusloesen, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
-import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
+import { mitEigenenRollen } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
 const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
 const ZUGRIFF_FRIST_IM_TEST_MS = 120_000;
-const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
 const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
@@ -44,17 +43,7 @@ async function alsEigentuemer(db, arbeit) {
   }
 }
 
-async function kopieren({ db, pool }, kopie) {
-  for (;;) {
-    try {
-      return await inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
-    } catch (fehler) {
-      const hermesArbeitetInDerGeteiltenSitzung = POOL_GETEILT && fehler.code === SITZUNG_BELEGT;
-      if (!hermesArbeitetInDerGeteiltenSitzung) throw fehler;
-      await naechsteRunde();
-    }
-  }
-}
+const kopieren = ({ db, pool }, kopie) => inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
 
 function alsDienst(db, { mandant, text, werte }, rolleSetzen) {
   return db.transaction(async (transaktion) => {
@@ -271,7 +260,7 @@ const AUF_PGLITE_WEG = Object.freeze({
   auftraege: AUF_PGLITE_AUFTRAEGE,
   async verbinden(db) {
     await db.exec(`${ROLLE_ANLEGEN} SET ROLE ${ROLLE};`);
-    poolAufPglite(db, { exklusiv: !POOL_GETEILT });
+    poolAufPglite(db);
     const Unbeobachtet = anfragenBeobachten(nichtsVorDemAusleihen);
     return { db, pool: new Unbeobachtet() };
   },
@@ -287,6 +276,20 @@ async function hermesAufDieTestdatenbankLenken(db) {
   config.store.databaseUrl = adresse.href;
 }
 
+function hermesWechseltInDieRollenDerTestdatenbank() {
+  class ClientMitEigenenRollen extends pg.Client {
+    query(text, ...rest) {
+      return super.query(typeof text === "string" ? mitEigenenRollen(text, this.database) : text, ...rest);
+    }
+  }
+  const Echt = pg.Pool;
+  pg.Pool = class PoolMitEigenenRollen extends Echt {
+    constructor(optionen) {
+      super({ ...optionen, Client: ClientMitEigenenRollen });
+    }
+  };
+}
+
 async function echteDatenbankfristAusschalten() {
   if (process.env.WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS) return;
   const { config } = await import("../../src/config.ts");
@@ -298,6 +301,7 @@ const AUF_POSTGRES_WEG = Object.freeze({
   async verbinden(db) {
     await db.exec(ROLLE_ANLEGEN);
     await hermesAufDieTestdatenbankLenken(db);
+    hermesWechseltInDieRollenDerTestdatenbank();
     poolMitAntwortHalt();
     anfragenBeobachten(hermesVerbindungUhrStellen);
     return { db };
