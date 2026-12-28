@@ -49,11 +49,14 @@ function beobachtet(warten) {
 function welt(t, { liesStaende = speicher.anrufStaende, ...ersetzt } = {}) {
   const zeit = zeitAnhalten(t);
   const aenderungen = gemeinsameAbfrage(liesStaende);
-  const bausteine = { store: { ...speicher, ...ersetzt }, aenderungen, stages: FRISTEN, tickMs: TAKT_MS };
+  const instanz = { schaltetAb: false };
+  const isDraining = () => instanz.schaltetAb;
+  const bausteine = { store: { ...speicher, ...ersetzt }, aenderungen, isDraining, stages: FRISTEN, tickMs: TAKT_MS };
   const agentFragt = makeConsultRaised(bausteine);
   const aufKlingelAntwortWarten = makeOpeningWait(bausteine);
   return {
     ...zeit,
+    instanz,
     async fragt({ callId }) {
       const wartender = beobachtet(agentFragt({ callId, question: FRAGE }));
       await datenbankRuhig();
@@ -195,6 +198,29 @@ for (const { weg, warte, anrufAnlegen } of WARTEWEGE) {
     await andereInstanzAntwortet(anruf);
     await vergehen(1);
     assert.deepEqual(wartender.antwort, BEANTWORTET);
+  });
+
+  test(`Schaltet die Instanz ab, kurz nachdem eine andere Instanz die Antwort auf ${weg} angenommen hat, bekommt der Telefon-Agent sie noch`, GRENZE, async (t) => {
+    const { takte, instanz, ...agent } = welt(t);
+    const anruf = await anrufAnlegen();
+    const wartender = await agent[warte](anruf);
+    await takte(ANLAUF_TAKTE);
+    assert.equal(wartender.antwort, WARTET);
+    await andereInstanzAntwortet(anruf);
+    instanz.schaltetAb = true;
+    await takte(2);
+    assert.deepEqual(wartender.antwort, BEANTWORTET);
+  });
+
+  test(`Schaltet die Instanz ab, bevor es eine Antwort auf ${weg} gibt, endet das Warten nach einem Takt mit drain`, GRENZE, async (t) => {
+    const { takte, instanz, ...agent } = welt(t);
+    const anruf = await anrufAnlegen();
+    const wartender = await agent[warte](anruf);
+    await takte(ANLAUF_TAKTE);
+    assert.equal(wartender.antwort, WARTET);
+    instanz.schaltetAb = true;
+    await takte(1);
+    assert.equal(wartender.antwort, "timeout: drain");
   });
 }
 
