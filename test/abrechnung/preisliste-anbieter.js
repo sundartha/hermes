@@ -5,6 +5,7 @@ import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 
 const HTTP_OK = 200;
+const HTTP_NICHT_GEFUNDEN = 404;
 const EREIGNIS_AENDERUNG = "aenderung";
 const DATEI_PFAD = "/preise/fassung-2026-12-28.csv";
 
@@ -36,6 +37,10 @@ export const sendeGanz = (inhalt) => (antwort) => {
   antwort.end(inhalt);
 };
 
+export const sendeNichtGefunden = (antwort) => {
+  antwort.writeHead(HTTP_NICHT_GEFUNDEN).end();
+};
+
 export const sendeStueckweise = (stuecke) => (antwort) => {
   Readable.from(stuecke).pipe(antwort);
 };
@@ -60,7 +65,7 @@ async function starteDateiserver(t, sende) {
     anfragen.push({ pfad: anfrage.url, authorization: anfrage.headers.authorization });
     offen.add(antwort);
     antwort.once("close", () => offen.delete(antwort));
-    antwort.writeHead(HTTP_OK, { "content-type": "text/csv" });
+    antwort.setHeader("content-type", "text/csv");
     server.ereignisse.emit(EREIGNIS_AENDERUNG, "dateiserver");
     return sende(antwort);
   });

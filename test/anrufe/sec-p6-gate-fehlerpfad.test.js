@@ -105,8 +105,6 @@ function testConfig(overrides = {}) {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
     telnyxAssistant: { enabled: false },
     telnyxElevenLabs: {},

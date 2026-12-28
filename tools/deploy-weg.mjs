@@ -1,6 +1,5 @@
 import { argv, env } from "node:process";
 
-import { VORAB_GRUENDE } from "../scripts/anruf-probe/vorab.mjs";
 import {
   Abbruch,
   ausgabeAnlegen,
@@ -51,26 +50,7 @@ function jaNeinLesen(wert) {
 }
 
 function anlassLesen(wert) {
-  return wert === "nachtlauf" || wert === "probe" || wert === "staginglauf" ? wert : null;
-}
-
-const ZEITPUNKT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-
-function zeitpunktLesen(wert) {
-  return ZEITPUNKT.test(wert) ? wert : null;
-}
-
-const GRUND_MUSTER = /^probe_uebersprungen_[a-z0-9_]+_fehlt$/;
-
-function grundLesen(wert) {
-  const vorab = wert.split(",").every((teil) => VORAB_GRUENDE.includes(teil));
-  return vorab || GRUND_MUSTER.test(wert) ? wert : null;
-}
-
-const MESSUNG_GRUND_MUSTER = /^(?=.{1,60}$)[A-Za-z_]+(?:_\d{3})?(?::[a-z_]+)?$/;
-
-function messungGrundLesen(wert) {
-  return MESSUNG_GRUND_MUSTER.test(wert) ? wert : null;
+  return wert === "nachtlauf" || wert === "staginglauf" ? wert : null;
 }
 
 const AUTODEPLOY = new Map([
@@ -90,9 +70,6 @@ const ARGUMENTE = new Map([
   ["--ziel", zielLesen],
   ["--an", jaNeinLesen],
   ["--anlass", anlassLesen],
-  ["--seit", zeitpunktLesen],
-  ["--grund", grundLesen],
-  ["--messung-grund", messungGrundLesen],
 ]);
 
 const BEFEHLE = new Map([
@@ -132,16 +109,12 @@ const BEFEHLE = new Map([
     "hoertest",
     {
       argumente: ["--commit", "--teile", "--anlass"],
-      freiwillig: ["--seit", "--grund", "--messung-grund"],
       ausfuehren: async ({ einstellungen, werte, ausgabe }) => {
         await hoertestIssueAnlegenOderErsetzen({
           einstellungen,
           anlass: werte.get("--anlass"),
           commit: werte.get("--commit"),
           teile: werte.get("--teile"),
-          seit: werte.get("--seit"),
-          grund: werte.get("--grund"),
-          messungGrund: werte.get("--messung-grund"),
           ausgabe,
         });
         return true;
@@ -169,12 +142,12 @@ const BEFEHLE = new Map([
   ],
 ]);
 
-function argumenteLesen(rest, { argumente, freiwillig = [] }) {
+function argumenteLesen(rest, { argumente }) {
   if (rest.length % PAAR !== 0) return null;
   const werte = new Map();
   for (let i = 0; i < rest.length; i += PAAR) {
     const name = rest[i];
-    if (![...argumente, ...freiwillig].includes(name) || werte.has(name)) return null;
+    if (!argumente.includes(name) || werte.has(name)) return null;
     const wert = ARGUMENTE.get(name)(rest[i + 1]);
     if (wert === null) return null;
     werte.set(name, wert);

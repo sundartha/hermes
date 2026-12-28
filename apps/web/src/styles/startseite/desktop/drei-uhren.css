@@ -213,7 +213,7 @@
   white-space: nowrap;
 }
 
-/* Kaufen: Knopf, darunter klein die Setup-Gebühr. */
+/* Kaufen: der Knopf. Die Setup-Gebühr gilt für alle drei Tarife und steht einmal darunter. */
 [data-fassung="desktop"] .uhren .uhr-kauf {
   grid-row: 5;
   display: grid;
@@ -242,12 +242,13 @@
   outline-color: var(--wandweiss);
 }
 
-[data-fassung="desktop"] .uhren .uhr-klein {
-  display: grid;
-  padding: 0 0.6em;
+[data-fassung="desktop"] .uhren .uhr-setup {
+  grid-row: 6;
+  grid-column: 1 / -1;
+  margin-top: calc(0.8 * var(--luecke));
   font: 500 var(--f-klein) / 1.3 var(--sans);
   color: var(--still);
-  text-wrap: balance;
+  text-align: center;
 }
 
 /* Was in allen Tarifen steckt, steht einmal da: ein Zettel aus Papier, mit einer Nadel an die Wand gesteckt. */
@@ -452,11 +453,6 @@
     min-height: calc(50 * var(--h));
   }
 
-  [data-fassung="desktop"] .uhren .uhr-klein {
-    padding: 0;
-    font-size: max(0.6875rem, calc(13.5 * var(--h)));
-  }
-
   [data-fassung="desktop"] .uhren .uhr-alle {
     margin-top: calc(22 * var(--h));
   }
@@ -562,15 +558,6 @@
     width: 100%;
     min-height: max(2.75rem, calc(46 * var(--u)));
     font-size: max(0.8125rem, calc(15.5 * var(--u)));
-  }
-
-  [data-fassung="desktop"] .uhren .uhr-klein {
-    display: block;
-    text-wrap: balance;
-  }
-
-  [data-fassung="desktop"] .uhren .uhr-klein span:not(:last-child)::after {
-    content: "\a0·";
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle {

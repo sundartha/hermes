@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 
 const ZEITGRENZE_MS = 120_000;
-const MAX_OPEN_POLLS_PER_TENANT = 4;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -44,59 +43,12 @@ const laufenderAnruf = (id, conversationId) =>
 
 const seed = () => seedState({ calls: [laufenderAnruf(CALL_ID, CONVERSATION_ID)] });
 
-const GESTELLT_ZEILE = /\[consult-raised\] gestellt call=(\S+) event=\S+ zustellung_ms=(\d+)/g;
-const GEKUERZTE_RUECKFRAGE_FRISTEN = Object.freeze([
-  "EL_CONSULT_ACK_MS",
-  "EL_CONSULT_ANSWER_MS",
-]);
-const C4_ENV = Object.freeze(
-  Object.fromEntries(
-    Object.entries(ENV).filter(([name]) => !GEKUERZTE_RUECKFRAGE_FRISTEN.includes(name)),
-  ),
-);
-
 const frage = (srv, body, token = TOOL_TOKEN) =>
   abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify({ conversation_id: CONVERSATION_ID, ...body }),
   });
-
-const gehalteneFrage = (srv, body) =>
-  abrufMitFrist(
-    `${srv.localUrl}${CONSULT_PATH}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
-      body: JSON.stringify(body),
-    },
-  );
-
-const gestelltZeileFuerAnderenAnruf = (vorige) => {
-  const nichtVorige = vorige.map((nr) => `(?!\\${nr} )`).join("");
-  return `\\[consult-raised\\] gestellt call=${nichtVorige}(\\S+) [^\\n]*\\n`;
-};
-
-async function gestelltFuerAlleGehaltenen(t, srv) {
-  const zeilen = Array.from({ length: MAX_OPEN_POLLS_PER_TENANT }, (_, nr) =>
-    gestelltZeileFuerAnderenAnruf(Array.from({ length: nr }, (__, vorher) => vorher + 1)),
-  );
-  const alleGestellt = new RegExp(zeilen.join("[\\s\\S]*"));
-  await srv.warteBis(t, () => alleGestellt.test(srv.stdout));
-  const gestellt = Array.from(srv.stdout.matchAll(GESTELLT_ZEILE), ([, callId, zustellungMs]) => ({
-    callId,
-    zustellungMs: Number(zustellungMs),
-  }));
-  const gehalteneAnrufe = new Set(gestellt.map(({ callId }) => callId));
-  assert.equal(
-    gehalteneAnrufe.size,
-    MAX_OPEN_POLLS_PER_TENANT,
-    "genau die gehaltenen Rueckfragen sind gestellt",
-  );
-  const zustellfristen = new Set(gestellt.map(({ zustellungMs }) => zustellungMs));
-  assert.equal(zustellfristen.size, 1, "alle gehaltenen Rueckfragen haben dieselbe Zustellfrist");
-  return [...zustellfristen][0];
-}
 
 async function mitServer(run) {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seed() });
@@ -167,30 +119,37 @@ test("3395-C3: Ablehnungen nennen im Protokoll Grund und Anruf, die Antwort nur 
   });
 });
 
-test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -> die ueberzaehlige bekommt 404 kein_freier_platz ohne Consult", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anzahl = MAX_OPEN_POLLS_PER_TENANT + 1;
-  const ids = Array.from({ length: anzahl }, (_, nr) => nr);
-  const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
-  const srv = await starteHermesAufPglite({ env: C4_ENV, seed: seedState({ calls: anrufe }) });
+async function gestelltOderBeantwortet(t, srv, { callId, anfrage }) {
+  const gestellt = srv.warteBis(t, () => srv.stdout.includes(`[consult-raised] gestellt call=${callId} `));
+  gestellt.catch(() => {});
+  await Promise.race([gestellt, anfrage]);
+}
+
+test("3395-C4: stellt der Agent in fünf Anrufen eines Kunden gleichzeitig eine Rückfrage, bekommt jede ihre eigene Antwort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const antworten = ["Montag passt.", "Dienstag passt.", "Mittwoch passt.", "Donnerstag passt.", "Freitag passt."];
+  const anrufe = antworten.map((antwort, nr) => ({ callId: `${CALL_ID}_${nr}`, conversationId: `${CONVERSATION_ID}_${nr}`, antwort }));
+  const seedFuenf = seedState({ calls: anrufe.map(({ callId, conversationId }) => laufenderAnruf(callId, conversationId)) });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedFuenf });
   try {
     await uhrAnhalten(srv);
-    const anfragen = ids.map((nr) =>
-      gehalteneFrage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` }),
-    );
-    await srv.warteBis(t, () => /\[el-consult\] abgelehnt grund=kein_freier_platz\n/.test(srv.stdout));
-    const zustellfristMs = await gestelltFuerAlleGehaltenen(t, srv);
-    await uhrVorstellen(srv, zustellfristMs);
-    const antworten = await Promise.all(anfragen);
-    const gehalten = antworten.filter((res) => res.status === HTTP_OK);
-    const abgewiesen = antworten.filter((res) => res.status === HTTP_NOT_FOUND);
-    assert.equal(gehalten.length, MAX_OPEN_POLLS_PER_TENANT);
-    assert.equal(abgewiesen.length, 1);
-    assert.deepEqual(await abgewiesen[0].json(), { error: "kein_freier_platz" });
-    await srv.warteBis(t, () => /\[el-consult\] abgelehnt grund=kein_freier_platz\n/.test(srv.stdout));
-    const angelegt = (await srv.leseSpeicher()).calls.filter(
-      (call) => (call.consults ?? []).length > 0,
-    );
-    assert.equal(angelegt.length, MAX_OPEN_POLLS_PER_TENANT);
+    const gestellt = anrufe.map((anruf) => ({
+      ...anruf,
+      anfrage: frage(srv, { question: QUESTION, conversation_id: anruf.conversationId }).then((res) => res.json()),
+    }));
+    await Promise.all(gestellt.map((eintrag) => gestelltOderBeantwortet(t, srv, eintrag)));
+    for (const { callId, antwort } of gestellt)
+      await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event_id: "c0", answers: [antwort] }),
+      });
+    assert.deepEqual(await Promise.all(gestellt.map(({ anfrage }) => anfrage)), [
+      { status: "answered", reason: null, answer: "Montag passt." },
+      { status: "answered", reason: null, answer: "Dienstag passt." },
+      { status: "answered", reason: null, answer: "Mittwoch passt." },
+      { status: "answered", reason: null, answer: "Donnerstag passt." },
+      { status: "answered", reason: null, answer: "Freitag passt." },
+    ]);
   } finally {
     await srv.stop();
   }

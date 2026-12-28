@@ -11,7 +11,7 @@ import {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.js";
-import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const GRUND = "Eine Sperre fuer alle Kunden darf nur kurz gehalten werden";
@@ -130,7 +130,11 @@ export function makePostgresLeitungsplaetze(runner) {
   }
 
   async function belegteAnrufe(callIds) {
-    const { rows } = await inTransaktion((client) => client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]));
+    const { rows } = await runner.withClient((client, verwerfen) =>
+      imSchrittOderTransaktion(client, { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () =>
+        client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]),
+      ),
+    );
     return new Set(rows.map((zeile) => zeile.callId));
   }
 

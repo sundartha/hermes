@@ -37,8 +37,8 @@ function makeMockStore({ listSize = 1 } = {}) {
   const foreignCall = makeCall("call_foreign", FOREIGN);
   const calls = [ownerCall, foreignCall];
   const bulk = (prefix) => Array.from({ length: listSize }, (_item, i) => ({ id: `${prefix}${i}` }));
-  const auszugVon = (tenantId) => ({
-    calls: calls.filter((call) => call.tenantId === tenantId),
+  const auszugVon = (tenantId, { hoechstens } = {}) => ({
+    calls: calls.filter((call) => call.tenantId === tenantId).slice(0, hoechstens),
     actionItems: bulk(`ai-${tenantId}-`),
     notifications: bulk(`n-${tenantId}-`),
   });
@@ -69,7 +69,7 @@ function makeMockStore({ listSize = 1 } = {}) {
     }),
     exportTenantData: (tenantId) => auszugVon(tenantId),
     exportTenantDataGelesen: (tenantId) => auszugVon(tenantId),
-    anrufeFuerAnsicht: (tenantId) => auszugVon(tenantId),
+    anrufeFuerAnsicht: (tenantId, optionen) => auszugVon(tenantId, optionen),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 5, outputTokens: 7, costCents: 200, costMicroCentsRem: 999, calls: 3 }),
     tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 200, remainingCents: 800 }),

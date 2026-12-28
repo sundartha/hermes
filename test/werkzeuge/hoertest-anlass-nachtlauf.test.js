@@ -90,11 +90,14 @@ test("Der Befehl nachtlauf-melden ist abgelehnt wie jeder unbekannte Befehl", as
   assert.doesNotMatch(ausgabe, /nachtlauf-melden/);
 });
 
-test("Ein unbekannter Anlass wird abgelehnt", async () => {
-  const { schreibend, code } = await aufrufen(["hoertest", "--anlass", "sonst", "--commit", COMMIT, "--teile", ""]);
-  assert.equal(code, 1);
-  assert.equal(schreibend.length, 0);
-});
+for (const anlass of ["sonst", "probe"]) {
+  test(`Der unbekannte Anlass ${anlass} wird mit dem Aufruftext abgelehnt und schreibt kein Issue`, async () => {
+    const { schreibend, ausgabe, code } = await aufrufen(["hoertest", "--anlass", anlass, "--commit", COMMIT, "--teile", ""]);
+    assert.deepEqual(schreibend, []);
+    assert.match(ausgabe, /^Aufruf: /m);
+    assert.equal(code, 1);
+  });
+}
 
 test("Hörtest ohne Pflichtargument --teile wird abgelehnt", async () => {
   const { schreibend, ausgabe } = await aufrufen(["hoertest", "--anlass", "nachtlauf", "--commit", COMMIT]);

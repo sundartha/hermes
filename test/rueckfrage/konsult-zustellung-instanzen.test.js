@@ -33,7 +33,6 @@ const FRIST_UMGEBUNG = Object.freeze({
 const FRAGE_GESTELLT = "[consult-raised] gestellt";
 const abfrageMeldung = (anrufId) => `[el-outbound] Ergebnisabruf fehlgeschlagen (call=${anrufId})`;
 const SCHNELLER_TAKT = Object.freeze({ FRISTEN_TAKT_MS: "40", ...FRIST_UMGEBUNG });
-const RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN = 3;
 const FRAGE = "Darf ich zusagen?";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
     elevenlabs_conversation_id, max_duration_s, answered_at)
@@ -117,12 +116,8 @@ async function mitInstanzen(t, anrufId, lauf) {
     };
     const nichtMehrOffen = async () => (await fragenBis((fragen) => fragen[0].status !== "open"))[0];
     const wartetNurNochAufAenderungen = async (instanz) => {
-      const runden = await gemeinsameAbfragenMelden(verwaltung, anrufId);
-      await warteBis(
-        t,
-        { quellen: [runden], kind: instanz.child, ausgabe: () => instanz.stdout },
-        () => runden.anzahl >= RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN,
-      );
+      const abfragen = await gemeinsameAbfragenMelden(verwaltung);
+      await abfragen.bisGewartetWird(t, { instanz, anrufId });
     };
     await uhrAnhalten(a);
     await uhrAnhalten(b);

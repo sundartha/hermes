@@ -24,6 +24,7 @@ export {
   trunkSweepHindernis,
 } from "./inbound-trunk-beleg.ts";
 export {
+  ausgangsTrunkKoerper,
   fehlendeZugangsdaten,
   inboundTrunkKoerper,
   inboundTrunkSchreibenErlaubt,
@@ -34,7 +35,6 @@ export {
   REGISTRIERUNG_KLASSE,
   registrierungenMitNummer,
   registrierungsKlasse,
-  registrierungsKoerper,
   sipRegistrarWennAktiv,
 } from "./nummern-registrierung.ts";
 

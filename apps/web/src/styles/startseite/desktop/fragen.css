@@ -209,8 +209,8 @@
     --muenze: calc(62 * var(--m));
     --luecke: calc(20 * var(--m));
     --innen: calc(20 * var(--m));
-    --zeile: calc(74 * var(--m));
-    --eng: calc(58.5 * var(--m));
+    --zeile: calc(86 * var(--m));
+    --eng: calc(70 * var(--m));
     --frage: max(1rem, calc(32 * var(--m)));
     --antwort: max(0.8125rem, calc(17 * var(--m)));
   }
@@ -254,25 +254,25 @@
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 740), calc(100vh / 990));
-    --hoehe: calc(318 * var(--m));
+    --hoehe: calc(352 * var(--m));
     --flug: min(14vw, 13vh);
     --flug-oben: calc(16 * var(--m));
     --flug-rechts: 5.5vw;
     --boden: calc(40 * var(--m));
-    --bueste: calc(200 * var(--m));
+    --bueste: calc(222 * var(--m));
     --scheibe: 96%;
     --schild: max(0.6875rem, calc(14.5 * var(--m)));
     --muenze: calc(62 * var(--m));
     --luecke: calc(20 * var(--m));
     --innen: calc(20 * var(--m));
-    --zeile: calc(78 * var(--m));
-    --eng: calc(58 * var(--m));
+    --zeile: calc(91 * var(--m));
+    --eng: calc(68 * var(--m));
     --frage: calc(31 * var(--m));
     --antwort: max(0.8125rem, calc(18 * var(--m)));
   }
 
   [data-fassung="desktop"] .fragen h2 {
-    font-size: calc(62 * var(--m));
+    font-size: calc(70 * var(--m));
   }
 
   [data-fassung="desktop"] .fragen-mehr {
@@ -285,26 +285,26 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 402), calc(100svh / 714));
-    --hoehe: calc(179 * var(--m));
-    /* Klein und dicht an der Ecke, damit er neben „Seven questions,“ frei steht. */
+    --hoehe: calc(204 * var(--m));
+    /* Derselbe Platz wie bei den Wünschen: Klein und dicht an der Ecke steht er frei neben der Überschrift. */
     --flug: calc(48 * var(--m));
     --flug-oben: calc(6 * var(--m));
     --flug-rechts: calc(var(--rand) - 10 * var(--m));
     --boden: calc(27 * var(--m));
-    --bueste: calc(121 * var(--m));
+    --bueste: calc(136 * var(--m));
     --scheibe: 94%;
     --schild: min(calc(100vw / 32), max(0.6875rem, calc(12.5 * var(--m))));
     --muenze: calc(42 * var(--m));
     --luecke: calc(13 * var(--m));
     --innen: calc(10 * var(--m));
-    --zeile: calc(60 * var(--m));
-    --eng: calc(41 * var(--m) + min(7 * var(--m), (100svh - 714 * var(--m)) / 9));
+    --zeile: calc(70 * var(--m));
+    --eng: calc(46 * var(--m) + min(7 * var(--m), (100svh - 714 * var(--m)) / 8));
     --frage: calc(20.5 * var(--m));
     --antwort: max(0.8125rem, calc(14.5 * var(--m)));
   }
 
   [data-fassung="desktop"] .fragen h2 {
-    font-size: calc(34 * var(--m));
+    font-size: calc(38 * var(--m));
   }
 
   [data-fassung="desktop"] .fragen-mehr {

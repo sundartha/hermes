@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { HALF, inScope } from "./startseite-im-browser.js";
 
-export const QUESTION_COUNT = 7;
+export const QUESTION_COUNT = 6;
 
 function answerTo(summary) {
   const parts = [...summary.parentElement.children];
@@ -33,7 +33,7 @@ export function questionsWith(ask) {
 
   async function assertAllQuestionsClosed(tab) {
     const list = await ask(tab, "questionList()");
-    assert.equal(list.length, QUESTION_COUNT, `Es stehen nicht genau sieben Fragen da: ${list.map(({ question }) => question).join(" | ")}`);
+    assert.equal(list.length, QUESTION_COUNT, `Es stehen nicht genau sechs Fragen da: ${list.map(({ question }) => question).join(" | ")}`);
     assert.deepEqual(list.filter(({ answer }) => answer), [], "Schon vor dem Antippen steht eine Antwort da");
     return list.map(({ question }) => question);
   }
