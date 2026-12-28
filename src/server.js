@@ -26,6 +26,7 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
+import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
@@ -186,6 +187,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   consultAllowedForCall,
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
+  wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -200,6 +202,8 @@ const lifecycle = makeCallLifecycle({
   cappedEndedAtMs,
   classifyCallTime,
 });
+
+const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
 
 const inboundBridges = makeInboundBridges({
   store,
@@ -282,6 +286,7 @@ const deps = {
   audit,
   callFinish,
   lifecycle,
+  startGescheitert,
   provisioning,
   outboundGates,
   callQuotaDenial,
