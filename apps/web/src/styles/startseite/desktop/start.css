@@ -32,6 +32,13 @@
   min-height: 0;
 }
 
+/* In niedrigen Fenstern ist --e hier klein. Die Kanten bleiben trotzdem dieselben wie im Kopf darüber. */
+@media (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] .start .wrap {
+    width: max(min(92 * var(--e), 91%), var(--seitenbreite));
+  }
+}
+
 [data-fassung="desktop"] .start-buehne {
   display: contents;
 }
@@ -391,5 +398,15 @@
   [data-fassung="desktop"] .stimmen {
     height: calc(5.5 * var(--e) + var(--un));
     padding-bottom: var(--un);
+  }
+}
+
+/* Auf sehr kleinen Handys reicht die Höhe nicht für beides. Auch hier steht die Cookie-Frage deshalb gleich unter dem Kopf. */
+@media (max-aspect-ratio: 1/1) and (max-height: 511.98px) {
+  [data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+    order: -1;
+    margin-top: 1rem;
+    padding-bottom: 0;
+    border-bottom: calc(0.17 * var(--s)) solid var(--ocker);
   }
 }
