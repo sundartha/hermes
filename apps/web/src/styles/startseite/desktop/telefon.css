@@ -200,6 +200,27 @@
   }
 }
 
+/* Auf einem schmalen Telefon steht „KI-Assistent über Hermes“ in zwei Zeilen, damit es ganz zu lesen ist. */
+@container buehne (max-height: 330px) or (max-width: 340px) {
+  [data-fassung="desktop"] .hy-ganz {
+    max-width: 7.5em;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .hy-unten {
+    left: calc(0.625 * var(--e));
+    right: calc(0.625 * var(--e));
+  }
+
+  [data-fassung="desktop"] .hy-kurz {
+    justify-self: end;
+    padding: 0 calc(0.75 * var(--e)) 0 0;
+    letter-spacing: -0.02em;
+  }
+}
+
 /* In winzigen Fenstern ist neben dem Knopf für keinen Text mehr Platz. */
 @container buehne (max-height: 160px) {
   [data-fassung="desktop"] .hy-kurz {

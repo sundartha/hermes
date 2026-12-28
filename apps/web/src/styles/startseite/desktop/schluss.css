@@ -135,10 +135,23 @@
   }
 }
 
-/* Am Handy bleibt der Flügel unter dem Knopf, der fast so breit ist wie das Fenster. */
+/* Am Handy steht der Flügel so groß wie möglich unter dem Knopf, der fast so breit ist wie das Fenster. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .schluss-fluegel {
-    width: 24vw;
+    right: 4vw;
+    bottom: calc(1.25 * var(--e));
+    width: min(32vw, 8 * var(--e));
+  }
+
+  [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
+    max-width: 46vw;
+  }
+
+  /* Der Preis steht in zwei Zeilen, ohne Punkt am Ende der ersten. */
+  [data-fassung="desktop"] .schluss-note .trenner {
+    display: block;
+    height: 0;
+    font-size: 0;
   }
 }
 

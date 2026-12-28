@@ -5,7 +5,7 @@ const WERTE = ["links", "oben", "breite", "dreh"];
 
 const WOANDERS_AB = 0.6;
 
-const istWeg = ({ links, oben, breite }) => oben <= 0 || links >= hinterDemRand(breite, 1);
+const istWeg = ({ links, oben, breite }) => oben <= 0 || links >= hinterDemRand(breite);
 const istWoanders = (von, nach) => Math.hypot(nach.links - von.links, nach.oben - von.oben) > WOANDERS_AB * innerHeight;
 
 export function neuerNachlauf(tempo) {

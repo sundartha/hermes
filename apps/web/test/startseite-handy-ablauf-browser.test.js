@@ -6,7 +6,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, holderOf, inPage, isInWindow, notSeen, placesInDrawing, scrollThrough, scrollToSection, TURNING_FUNCTIONS,
-  wingFloatsBesideHermes,
+  wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -23,7 +23,7 @@ const SIZES = [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width
 const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#loslegen";
-const NAMES_IN_DRAWING = ["Hermes", "place_call"];
+const NAMES_IN_DRAWING = ["Hermes"];
 
 function linesOf(lang) {
   const { task, promise, summary, captions } = WORDS[lang];
@@ -57,7 +57,7 @@ function watchStory(words) {
   look();
 }
 
-const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, headingInWindow, wingFloatsBesideHermes];
+const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, headingInWindow, wrongAboutWingInCorner];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -135,13 +135,13 @@ async function assertAllSeenAtOnce(tab, lang, where) {
 
 function lookTests(onPhone) {
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: Überschrift und alle Zeilen des Bildes sind zugleich zu sehen, der Flügel schwebt frei über Hermes, in beiden Sprachen`, () =>
+    test(`${size.width}×${size.height}: Überschrift und alle Zeilen des Bildes sind zugleich zu sehen, der Flügel sitzt frei oben rechts, in beiden Sprachen`, () =>
       onPhone({ ...size, reducedMotion: true }, async (tab) => {
         for (const lang of ["en", "de"]) {
           const where = `${size.width}×${size.height}, ${lang}`;
           await chooseLanguage(tab, lang);
           await assertAllSeenAtOnce(tab, lang, where);
-          await tab.until(`${where}: Der Flügel schwebt frei bei Hermes`, condition("wingFloatsBesideHermes()"));
+          await tab.until(`${where}: Der Flügel sitzt frei oben rechts`, condition("wrongAboutWingInCorner().length === 0"));
           const seen = await ask(tab, "whatIsShown()");
           assertReadable(seen, where);
           assertOnlyLanguage(seen, lang, NAMES_IN_DRAWING);
@@ -151,18 +151,18 @@ function lookTests(onPhone) {
       }));
   }
 
-  test("Ein Vorleseprogramm liest die Überschrift und genau eine Bildbeschreibung, die Zeilen im Bild nicht noch einmal, und zum Antippen gibt es nichts", () =>
+  test("Ein Vorleseprogramm liest die Überschrift, die Auswahl und genau eine Bildbeschreibung, die Zeilen im Bild nicht noch einmal, und antippen lassen sich genau die drei Aufträge", () =>
     onPhone({ reducedMotion: true }, async (tab) => {
       for (const lang of ["en", "de"]) {
-        const { heading, described } = WORDS[lang];
+        const { heading, choice, described } = WORDS[lang];
         await chooseLanguage(tab, lang);
         const section = await tab.readAloud(`document.querySelector("${SECTION}")`);
         const pictures = section.filter(({ role, name }) => /^(image|img|graphics)/i.test(role) || (role === "figure" && name)).map(({ name }) => name);
         assert.equal(pictures.length, 1, `${lang}: Vorgelesen wird nicht genau ein Bild: ${pictures.join(" | ")}`);
         assert.deepEqual(described.filter((words) => !pictures[0].includes(words)), [], `${lang}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
-        const besides = section.filter(({ role, name }) => role === "StaticText" && !heading.includes(name.trim())).map(({ name }) => name);
+        const besides = section.filter(({ role, name }) => role === "StaticText" && ![heading, choice.asked, ...choice.tasks].some((words) => words.includes(name.trim()))).map(({ name }) => name);
         assert.deepEqual(besides, [], `${lang}: Zeilen aus dem Bild werden zusätzlich zur Bildbeschreibung vorgelesen`);
-        assert.deepEqual(await ask(tab, "controls()"), [], `${lang}: Im Abschnitt lässt sich etwas antippen`);
+        assert.deepEqual((await ask(tab, "controls()")).map(({ name }) => name), choice.tasks, `${lang}: Antippen lassen sich nicht genau die drei Aufträge`);
       }
     }));
 }

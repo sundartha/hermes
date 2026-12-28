@@ -54,9 +54,16 @@ function sitzAnDerSchrift({ kamera, rahmen }, schrift, [quer, tief, dreh, groess
   return [(box.right - bild.left) / em + quer * schriftEm, (box.top - bild.top) / em + tief * schriftEm, dreh, groesse * schriftEm];
 }
 
+function sitzUeberDerMitte({ kamera, rahmen }, schrift, [quer, tief, dreh, groesse]) {
+  const { em } = kamera.mass;
+  const schriftEm = parseFloat(getComputedStyle(schrift).fontSize) / em;
+  const [bild, zeile] = [rahmen, schrift].map((element) => element.getBoundingClientRect());
+  return [bild.width / HALB / em + quer * schriftEm, (zeile.top - bild.top) / em + tief * schriftEm, dreh, groesse * schriftEm];
+}
+
 function sitzeAmTitel(welt) {
   const { bis, sitz } = welt.lage.fluegelAmTitel;
-  const platz = sitzAnDerSchrift(welt, welt.titelende, sitz);
+  const platz = sitzUeberDerMitte(welt, welt.titelanfang, sitz);
   return [[0, ...platz], [bis, ...platz]];
 }
 
@@ -91,7 +98,7 @@ function frachtBei(stand) {
 }
 
 export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
-  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "karte": teile["hermes-fenster"], "schlusspunkt": teile.schlusspunkt, "titelende": teile.titel.querySelector("h2 > :last-child") };
+  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "karte": teile["hermes-fenster"], "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;

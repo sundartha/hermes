@@ -21,10 +21,11 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_UNAUTHORIZED,
 } from "../utils/eingang.ts";
-import { kaufBestaetigen } from "../store/eingang.js";
+import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 
+const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
 const PKCE_VERIFIER_BYTES = 32;
 const JWT_TEILE = 3;
@@ -393,17 +394,10 @@ async function selectAccountAuth(client, sub, { sperren = false } = {}) {
 }
 
 function inTransaktion(runner, arbeit) {
-  return runner.withClient(async (client) => {
-    await client.query("BEGIN");
-    try {
-      const ergebnis = await arbeit(client);
-      await client.query(ergebnis === null ? "ROLLBACK" : "COMMIT");
-      return ergebnis;
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    }
-  });
+  const speichern = (ergebnis) => ergebnis !== null;
+  return runner.withClient((client, verwerfen) =>
+    inEigenerTransaktion(client, { grund: GRUND, verwerfen, speichern }, () => arbeit(client)),
+  );
 }
 
 async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache }, { geo, willkommenVormerken }) {

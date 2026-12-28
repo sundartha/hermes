@@ -8,8 +8,9 @@
   clip-path: inset(9% -300% -300%);
 }
 
+/* Über der Schrift sitzt der Flügel, mittig (fluegelAmTitel in desktop.json). */
 [data-fassung="desktop"] .fa-titel {
-  top: 20em;
+  top: 22em;
 }
 
 [data-fassung="desktop"] .fa-titel p {
@@ -30,8 +31,20 @@
   margin-top: 1.7em;
   font: 600 max(12px, 1.5em)/1 var(--sans);
   letter-spacing: 0.22em;
+  text-indent: 0.22em;
   text-transform: uppercase;
   color: #5e574f;
+}
+
+.fa-scrollen::after {
+  content: "";
+  display: block;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0.5em auto 0;
+  border: solid currentcolor;
+  border-width: 0 0.14em 0.14em 0;
+  transform: rotate(45deg);
 }
 
 /* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. In niedrigen Fenstern ist seine
@@ -254,7 +267,7 @@
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -138em;
+    top: -132em;
     width: 416em;
     height: 260em;
   }
@@ -267,7 +280,7 @@
 
   /* Titel, Schild, Satz und Schlusssatz haben hochkant eine eigene Einheit: --o ist 10 px eines 390 px breiten Entwurfs. */
   [data-fassung="desktop"] .fa-titel {
-    top: 5em;
+    top: 9.3em;
     font-size: var(--o);
   }
 
@@ -284,8 +297,8 @@
   }
 
   [data-fassung="desktop"] .fa-scrollen {
-    margin-top: 1.1em;
-    font-size: 1.3em;
+    margin-top: 1.4em;
+    font-size: 1.45em;
   }
 
   [data-fassung="desktop"] .fa-uhr {
@@ -511,11 +524,11 @@
   }
 
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
-    top: -145em;
+    top: -138em;
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -114em;
+    top: -98em;
   }
 
   [data-fassung="desktop"] .fa-uhr {

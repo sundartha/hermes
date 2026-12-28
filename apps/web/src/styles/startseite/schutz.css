@@ -1,29 +1,9 @@
-/* Das Bild zum Schutz: Zeichnung, Flügel, Ruhezustand und Ablauf. Lage und Größe stehen in desktop/schutz.css. */
+/* Das Bild zum Schutz: Zeichnung, Ruhezustand und Ablauf. Lage und Größe stehen in desktop/schutz.css. */
 .sw-bild {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
-}
-
-/* Der feste Flügel schwebt auf Brusthöhe neben Hermes, wo auch der fliegende ankommt (fluegel.json, „hermes“). */
-.sw-fluegel {
-  position: absolute;
-  left: 91.25%;
-  top: 53.35%;
-  width: 11.5%;
-  height: auto;
-  transform-origin: 50% 96%;
-  transform: rotate(6deg);
-}
-
-@media (max-aspect-ratio: 1/1) {
-  .sw-fluegel {
-    left: 88.4%;
-    top: 52.27%;
-    width: 8.2%;
-    transform: rotate(-4deg);
-  }
 }
 
 .sw-quer {

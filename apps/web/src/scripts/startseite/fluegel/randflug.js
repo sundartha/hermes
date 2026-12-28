@@ -7,14 +7,7 @@ const HALB = 0.5;
 
 const rechterRand = () => document.documentElement.clientWidth;
 
-export const hinterDemRand = (breite, weite = MASS.dahinter) => rechterRand() + weite * breite;
-
-const zwischen = (von, nach, anteil) => Object.fromEntries(Object.keys(von).map((wert) => [wert, mische(von[wert], nach[wert], anteil)]));
-
-function hinausgeflogen(lage, draussen, weite) {
-  const { links } = zwischen(lage, { links: hinterDemRand(lage.breite, weite) }, glatt(draussen));
-  return { ...lage, links, luft: Math.max(lage.luft, luftBei(draussen * HALB)) };
-}
+export const hinterDemRand = (breite) => rechterRand() + breite;
 
 export const hebtFruehAb = (anteil, gescrollt) =>
   gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus[0])) : Math.min(anteil, Math.max(gescrollt, 1 - MASS.herein[0]));
@@ -33,7 +26,10 @@ export function wechselZu(abschnitt) {
   return { weg: Math.max(1, innerHeight - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
-const inhaltBis = (abschnitt) => abschnitt.querySelector(".wrap")?.getBoundingClientRect().right ?? rechterRand() * MASS.bildBis;
+function inhaltBis(abschnitt) {
+  const huelle = abschnitt.querySelector(".wrap");
+  return huelle ? Math.min(huelle.getBoundingClientRect().right, rechterRand() * MASS.textBis) : rechterRand() * MASS.bildBis;
+}
 
 function lageAuf(weg, stand) {
   const werte = Object.keys(weg[0].lage);
@@ -48,8 +44,6 @@ function teileEin(hin, amRandWeit, her) {
 }
 
 export function amRandEntlang(von, nach, anteil) {
-  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, MASS.hinaus[0]));
-  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, MASS.nachDemFesten, 1));
   const { weg: ganz, rest } = wechselZu(nach.abschnitt);
   const [ab, an] = [von, nach].map(({ lage, abschnitt }) => amRand(lage, inhaltBis(abschnitt)));
   const obenAb = von.lage.oben + ganz - rest;

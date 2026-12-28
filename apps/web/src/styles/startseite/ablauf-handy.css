@@ -1,261 +1,43 @@
-/* Ablauf am Handy (components/startseite/ablauf/BildHandy.astro): Schrift, Figuren und der eigene Auftritt mit dem wachsenden
-   Chatfenster. Gemeinsames aller Bilder steht in ablauf.css, der Platz im Abschnitt in desktop/ablauf.css. */
+/* Ablauf am Handy: dieselben zwei Bühnen wie im Hochformat, schmaler gezeichnet (components/startseite/ablauf/BildHoch.astro,
+   Form „handy“). Schrift, Schnur und Auftritt aller Bilder stehen in ablauf.css, der Platz im Abschnitt in desktop/ablauf.css. */
 .ab-handy {
-  --form: 360 / 732;
+  --form: 390 / 545;
   position: relative;
   aspect-ratio: var(--form);
   container-type: inline-size;
 }
 
 .ab-handy .ab-caesar {
-  right: 3%;
-  top: 0.55%;
-  width: 31.1%;
-  height: 18.7%;
-  scale: -1 1;
-  filter: drop-shadow(-1.9cqw 1.9cqw 0 rgba(0, 0, 0, 0.3));
+  left: -3.6%;
+  top: 1.5%;
+  width: 42.3%;
+  height: 37.1%;
+  filter: drop-shadow(1.2cqw 1.2cqw 0 rgba(0, 0, 0, 0.3));
 }
 
 .ab-handy .ab-marcus {
-  left: 58.4%;
-  top: 70.11%;
-  width: 34.75%;
-  height: 20.94%;
-}
-
-.ab-handy .ab-fluegel {
-  left: 19%;
-  top: 62.4%;
-  width: 8.6%;
-}
-
-.ab-handy .ab-logos {
-  position: absolute;
-  left: 12.78%;
-  top: 18.37%;
-}
-
-.ab-handy .ab-logos.vb-logos .lk {
-  width: 6.67cqw;
-  height: 6.67cqw;
-  border-radius: 1.9cqw;
-  margin-right: -1.7cqw;
-  box-shadow: 0 0 0 0.5cqw #fbf6ea;
+  left: 61.3%;
+  top: 55.5%;
+  width: 35.9%;
+  height: 31.4%;
 }
 
 .ab-handy :is(.ab-c-kopf, .ab-c-du, .ab-c-ki) {
-  font-size: 15px;
+  font-size: 15.5px;
 }
 
-.ab-handy .ab-c-hermes {
-  font: 400 22px var(--serif);
-  fill: #1e1b17;
+.ab-handy .ab-b-text {
+  font-size: 18.5px;
 }
 
-.ab-handy .ab-c-mono {
-  font: 500 15px ui-monospace, SFMono-Regular, Menlo, monospace;
-  fill: #76592f;
+.ab-handy .ab-schild {
+  font-size: 13px;
 }
 
-.ab-handy .ab-zeilen.ab-z2 text {
-  font-size: 21px;
+.ab-handy .ab-zeilen text {
+  font-size: 19.5px;
 }
 
-.ab-handy .ab-zeilen.ab-z3 text {
-  font-size: 22px;
-}
-
-/* Ruhezustand (ohne Skript, mit „weniger Bewegung“ und nach dem Auftritt): Das Chatfenster ist ganz gewachsen. */
-.ab-handy .ab-fm {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  transform: scaleY(1.68);
-}
-
-.ab-handy .ab-fk {
-  transform: translateY(220px);
-}
-
-.ab-handy .ab-wartekreis {
-  display: none;
-}
-
-.ab-handy .ab-hin {
-  offset-path: path("M71 250C62 300 46 340 34 380C10 440 2 540 32 607");
-}
-
-.ab-handy .ab-her {
-  offset-path: path("M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C2 540 10 440 34 380C46 340 62 300 71 250");
-}
-
-.wartet .ab-handy :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc, .ab-klingel) {
-  opacity: 0;
-}
-
-.wartet .ab-handy .ab-fm {
-  transform: scaleY(0.4);
-}
-
-.wartet .ab-handy .ab-fk {
-  transform: translateY(92px);
-}
-
-.wartet .ab-handy .ab-z2 {
-  transform: translateY(-128px);
-}
-
-.wartet .ab-handy .ab-wartekreis {
-  display: block;
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-}
-
-.da .ab-handy :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc) {
-  opacity: 1;
-  transition: opacity 0.5s ease;
-}
-
-.da .ab-handy .ab-s2 {
-  transition-delay: 0.9s;
-}
-
-.da .ab-handy .ab-c1 {
-  transition-delay: 1.3s;
-}
-
-.da .ab-handy .ab-zb {
-  transition-delay: 2.6s;
-  transition-duration: 0.2s;
-}
-
-.da .ab-handy .ab-c2 {
-  transition-delay: 3s;
-}
-
-.da .ab-handy .ab-klingel {
-  opacity: 1;
-  animation: ab-klingeln 0.22s linear 3.5s 6 alternate;
-}
-
-.da .ab-handy .ab-s5 {
-  transition-delay: 4.5s;
-}
-
-.da .ab-handy .ab-zc {
-  transition-delay: 5.1s;
-}
-
-.da .ab-handy .ab-s6 {
-  transition-delay: 8s;
-}
-
-.da .ab-handy .ab-hin {
-  animation:
-    ab-wandern 1.2s cubic-bezier(0.45, 0, 0.55, 1) 1.5s both,
-    ab-zeigen 1.2s linear 1.5s,
-    ab-wippen 1.2s ease-in-out 1.5s;
-}
-
-.da .ab-handy .ab-her {
-  animation:
-    ab-wandern 2.3s cubic-bezier(0.45, 0, 0.55, 1) 5.4s both,
-    ab-zeigen 2.3s linear 5.4s,
-    ab-wippen 2.3s ease-in-out 5.4s;
-}
-
-.da .ab-handy .ab-wartekreis {
-  animation:
-    ab-dreh 1.6s linear 5,
-    ab-weg 0s 7.7s forwards;
-}
-
-/* Das Chatfenster wächst in zwei Stufen mit seinem Inhalt: beim Aufruf von Hermes und mit der Zusammenfassung. */
-.da .ab-handy .ab-fm {
-  animation:
-    ab-fm-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-fm-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
-}
-
-.da .ab-handy .ab-fk {
-  animation:
-    ab-fk-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-fk-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
-}
-
-.da .ab-handy .ab-z2 {
-  animation:
-    ab-z2-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
-    ab-z2-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
-}
-
-@keyframes ab-dreh {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes ab-weg {
-  to {
-    visibility: hidden;
-  }
-}
-
-@keyframes ab-fm-aufruf {
-  from {
-    transform: scaleY(0.4);
-  }
-
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes ab-fm-fazit {
-  from {
-    transform: scaleY(1);
-  }
-
-  to {
-    transform: scaleY(1.68);
-  }
-}
-
-@keyframes ab-fk-aufruf {
-  from {
-    transform: translateY(92px);
-  }
-
-  to {
-    transform: translateY(152px);
-  }
-}
-
-@keyframes ab-fk-fazit {
-  from {
-    transform: translateY(152px);
-  }
-
-  to {
-    transform: translateY(220px);
-  }
-}
-
-@keyframes ab-z2-aufruf {
-  from {
-    transform: translateY(-128px);
-  }
-
-  to {
-    transform: translateY(-68px);
-  }
-}
-
-@keyframes ab-z2-fazit {
-  from {
-    transform: translateY(-68px);
-  }
-
-  to {
-    transform: none;
-  }
+.ab-handy .ab-c1 {
+  stroke-width: 3.6;
 }

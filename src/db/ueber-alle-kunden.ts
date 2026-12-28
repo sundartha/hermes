@@ -1,6 +1,7 @@
-import { inTransaktion, type Verwerfen } from "./im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, type Verwerfen } from "./im-mandanten-arbeit.ts";
 
 const SYSTEM_LESER = "hermes_system_leser";
+const GRUND = "Wechselt die Datenbankrolle";
 
 const ERBENDE_EINTRAEGE_SQL = `SELECT quote_ident(pg_get_userbyid(m.member)) AS mitglied, quote_ident(pg_get_userbyid(m.grantor)) AS vergebender
   FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid JOIN pg_roles a ON a.rolname = current_user
@@ -21,7 +22,7 @@ interface Laeufer<Zeile> {
 
 export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage: string, werte: unknown[] = []): Promise<Zeile[]> {
   return runner.withClient((client, verwerfen) =>
-    inTransaktion(client, { verwerfen }, async () => {
+    inEigenerTransaktion(client, { grund: GRUND, verwerfen }, async () => {
       await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
       const { rows } = await client.query(festeAbfrage, werte);
       return rows;
