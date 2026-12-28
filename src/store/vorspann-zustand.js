@@ -1,9 +1,13 @@
 import { MS_PER_SECOND } from "../utils/eingang.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
-const NAECHSTES_ABLAUFEN_SQL = `SELECT min(expires_at) AS ab FROM vorspann_zustand`;
+const AUFRAEUMEN = {
+  name: "vorspann-aufraeumen",
+  suche: "SELECT call_id AS id, tenant_id FROM vorspann_zustand WHERE expires_at <= now()",
+  schreiben: "DELETE FROM vorspann_zustand WHERE tenant_id = $1 AND call_id = ANY($2::text[]) AND expires_at <= now() RETURNING call_id AS id",
+};
 const ANLEGEN_SQL = `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, callee_id, stand, aufgelegt, abgehoben)
   VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6, $7::jsonb, $8::jsonb, $9)`;
 const TEXT_SQL = `SELECT text FROM vorspann_zustand WHERE call_id = $1 AND expires_at > now()`;
@@ -22,9 +26,9 @@ const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon
 
 const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
 
-export function makePostgresVorspannZustand(runner) {
+export function makePostgresVorspannZustand({ runner, schreiber }) {
   const imMandanten = (tenantId, anweisungen) =>
-    runner.withClient(async (client) => {
+    schreiber.withClient(async (client) => {
       await client.query("BEGIN");
       try {
         await client.query(KONTEXT_SQL, [tenantId]);
@@ -46,11 +50,8 @@ export function makePostgresVorspannZustand(runner) {
       ]);
     },
     raeumeAbgelaufene: async () => {
-      await jeMandantMitArbeit(runner, {
-        art: "vorspann",
-        arbeit: (client) => client.query(ABGELAUFENE_LOESCHEN_SQL),
-        naechstesSql: NAECHSTES_ABLAUFEN_SQL,
-      });
+      const { fehler } = await jeKundeMitFaelligem({ runner, schreiber }, AUFRAEUMEN);
+      wirfGesammelt("Vorspann-Aufräumen", fehler);
     },
     leseText: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
     loesche: async ({ tenantId, callId }) => {

@@ -6,8 +6,8 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 
 | Einstellung | Bedeutung von `0` | Quelle |
 | --- | --- | --- |
-| `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/store/anrufe.js` (`aufbewahrenJeMandant`) |
-| `EVIDENCE_RETENTION_DAYS` | Zitate aus früheren Ergebnissen werden beim nächsten Lauf entfernt, bei einem höheren Wert nach so vielen Tagen. Neue Zitate speichert Hermes nicht. | `.env.example`, `src/store/anrufe.js` (`aufbewahrenJeMandant`), `src/store/state-ops.js` (`purgeExpiredResultEvidence`) |
+| `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/store/anrufe.js` (`abgelaufenesAufraeumen`) |
+| `EVIDENCE_RETENTION_DAYS` | Zitate aus früheren Ergebnissen werden beim nächsten Lauf entfernt, bei einem höheren Wert nach so vielen Tagen. Neue Zitate speichert Hermes nicht. | `.env.example`, `src/store/anrufe.js` (`abgelaufenesAufraeumen`), `src/store/state-ops.js` (`purgeExpiredResultEvidence`) |
 
 Die drei Läufe starten beim Boot und danach im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.js`, Aufruf in `src/boot.js`). Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
 
