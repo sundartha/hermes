@@ -372,6 +372,7 @@ function wingFollowsTheCall() {
       assert.deepEqual(await tab.evaluate("window.wingWay"), ["links"], "Weg des Flügels, solange gescrollt wird");
       await stopScrolling(tab);
       await assertWingRests(tab, "bei der Büste", "Nach dem Scrollen");
+      await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
       assert.deepEqual(await tab.evaluate("window.wingWay"), ["links", "unterwegs", "bei der Büste"], "Weg des Flügels");
     });
   }
