@@ -45,7 +45,7 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
   test("Die Kamera fährt beim Weiterschalten direkt zur nächsten Szene, ohne den Umweg dazwischen", () => {
     const ride = neueFahrt();
     const cameraAfter = (share, stand) => {
-      ride.fahre(FIRST_SCENE, NEXT_SCENE, share);
+      ride.fahre([FIRST_SCENE, NEXT_SCENE], share);
       return ride.direkt(stand, placeOnUsualWay);
     };
     assert.deepEqual([cameraAfter(0, FIRST_SCENE), cameraAfter(HALF, ON_THE_WAY), cameraAfter(1, NEXT_SCENE)], [AT_FIRST_SCENE_PX, HALFWAY_PX, AT_NEXT_SCENE_PX]);
@@ -53,7 +53,7 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
 
   test("Nach einer Größenänderung folgt die Kamera wieder dem gewohnten Weg", () => {
     const ride = neueFahrt();
-    ride.fahre(FIRST_SCENE, NEXT_SCENE, HALF);
+    ride.fahre([FIRST_SCENE, NEXT_SCENE], HALF);
     ride.vergiss();
     assert.equal(ride.direkt(ON_THE_WAY, placeOnUsualWay), DETOUR_PX);
   });

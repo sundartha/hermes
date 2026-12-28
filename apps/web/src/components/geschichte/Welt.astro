@@ -25,7 +25,7 @@ import sterne from "./welt/sterne.html?raw";
 
 const { fassung, lage } = Astro.props;
 const { telefone, daecher } = lage;
-const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)\b/g, `${fassung}-$1`);
+const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem|fWand|fBett)\b/g, `${fassung}-$1`);
 const dachVon = (ort) => ({ ...daecher[ort], ziegel: eigen("fZg") });
 ---
 

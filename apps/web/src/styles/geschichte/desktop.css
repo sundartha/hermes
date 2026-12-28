@@ -272,6 +272,25 @@
     translate: -5em 0;
   }
 
+  /* Am Handy rückt das Bett samt Fenster neben das Telefon (anker.js), damit beide wie am Computer zusammen zu sehen sind.
+     Das Wandbild hängt dafür weiter oben. */
+  [data-fassung="desktop"] .f-mit-bett {
+    transform: translateX(calc(var(--bett-rueckt, 0) * 1px));
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] [data-teil="figur-caesar"] {
+    translate: calc(var(--bett-rueckt, 0) * 1em) 0;
+  }
+
+  [data-fassung="desktop"] .bett-rueckt [data-teil="ort-zimmer"] .f-zzz {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .bett-rueckt .f-wandbild {
+    transform: translate(-13px, -82px) scale(0.85);
+    transform-origin: 62px 58.6px;
+  }
+
   /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */
   [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-dach {
     top: calc(98em - var(--voll) / var(--zimmer-zoom, 1));
@@ -430,7 +449,7 @@
   [data-fassung="desktop"] .ff {
     left: calc(1.6 * var(--o));
     top: calc(23.8 * var(--o));
-    font-size: calc(0.8136 * var(--o));
+    font-size: calc(0.77 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {
@@ -549,6 +568,19 @@
   }
 }
 
+/* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
+@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+  [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+
+  /* Und die Anrufkarte läge auf der Mütze des Kochs und auf dem Flügel. */
+  [data-fassung="desktop"] .ff {
+    top: calc(24 * var(--o));
+    font-size: calc(0.61 * var(--o));
+  }
+}
+
 /* Halbes Browserfenster und Tablet: Der Raum füllt drei Viertel der Höhe, Uhr und Satz stehen links neben dem Zettel statt darüber,
    und die Sprechblasen sind größer. Ferne und Bäume liegen tiefer, damit der Titel frei steht.
    Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js), vorher läge er groß auf den Sprechblasen.
@@ -607,7 +639,7 @@
 
   [data-fassung="desktop"] .ff {
     top: calc(14.2 * var(--o));
-    font-size: calc(0.76 * var(--o));
+    font-size: calc(0.63 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {
@@ -644,7 +676,7 @@
   }
 
   [data-fassung="desktop"] [data-teil="telefon-koch"] {
-    --mal: 1.22;
+    --mal: 1.12;
   }
 
   [data-fassung="desktop"] [data-teil="telefon-kleopatra"] {

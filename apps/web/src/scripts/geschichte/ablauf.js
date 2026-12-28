@@ -6,7 +6,7 @@ import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { neueFahrt } from "./fahrt.js";
-import { offenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
+import { kartenOffenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
@@ -32,6 +32,8 @@ const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const IM_SCHLAFZIMMER = 0.18;
+const SZENE_BEIM_KOCH = 2;
+const KOCH_IN_DER_NAEHE = 0.03;
 const ZOOM_STELLEN = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
@@ -120,9 +122,17 @@ function standNamen(zeiten, stand) {
   return aktiv.map(([name]) => name).join(" ");
 }
 
-function zeigeStaende(liste, stand) {
-  liste.forEach(({ element, zeiten }) => {
-    const namen = standNamen(zeiten, stand);
+function standBeimKoch(szenen, stand) {
+  const gespraech = szenen.standDerSzene(SZENE_BEIM_KOCH);
+  const { ab } = daten.szenen[SZENE_BEIM_KOCH];
+  if (gespraech > ab) return gespraech;
+  return stand - ab > KOCH_IN_DER_NAEHE ? 0 : Math.min(stand, ab);
+}
+
+function zeigeStaende(liste, standVon) {
+  liste.forEach((eintrag) => {
+    const { element, zeiten } = eintrag;
+    const namen = standNamen(zeiten, standVon(eintrag));
     if ((element.dataset.stand ?? "") === namen) return;
     if (namen) element.setAttribute("data-stand", namen);
     else element.removeAttribute("data-stand");
@@ -219,15 +229,17 @@ class Geschichte {
     this.stand = stand;
     this.veraltet = false;
     const bildFaehrt = strecke(Math.abs(stand - this.ziel), BILD_STEHT_BIS, BILD_FAEHRT_AB);
-    this.blasen.zeige(stand, this.szenen.blasen() * (1 - bildFaehrt));
+    const beimKoch = standBeimKoch(this.szenen, stand);
+    const karteOffen = kartenOffenBei(this.lage.fenster, stand, this.fahrt);
+    this.blasen.zeige(this.szenen.gesagtBis(stand), this.szenen.blasen() * (1 - bildFaehrt));
     zeigeUhr(this, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
-    zeigeStaende(this.staende, stand);
-    this.anrufkarte.zeige(stand, offenBei(this.lage.fenster.zeigt, stand));
+    zeigeStaende(this.staende, ({ teil }) => (teil === "hermes-fenster" ? beimKoch : stand));
+    this.anrufkarte.zeige(beimKoch, karteOffen);
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
-    zeigeFenster(this.teile, this.lage.fenster, stand);
+    zeigeFenster(this.teile, this.lage.fenster, karteOffen);
     zeigeZettel(this.teile, this.lage.zettel, stand);
     this.bote.zeige(stand);
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
@@ -284,11 +296,15 @@ class Geschichte {
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.fahrt.vergiss();
     this.lage = lageFuerDasFenster();
-    this.kamera.messe(this.lage, gemesseneAnker(this));
+    const anker = gemesseneAnker(this);
+    this.kamera.messe(this.lage, anker);
+    const bettRueckt = anker.bettRuecktUm(this.kamera.mass);
+    section.style.setProperty("--bett-rueckt", bettRueckt.toFixed(ZOOM_STELLEN));
+    section.classList.toggle("bett-rueckt", bettRueckt < 0);
     section.style.setProperty("--zimmer-zoom", this.kamera.zoomBei(IM_SCHLAFZIMMER).toFixed(ZOOM_STELLEN));
     section.style.setProperty("--tafel-zoom", this.kamera.zoomBei(1).toFixed(ZOOM_STELLEN));
-    zeigeNurGanze(this.orte, this.kamera.ausschnitte(document.documentElement.clientWidth));
-    this.blasen.messe(this.lage);
+    zeigeNurGanze(this.orte, this.kamera.ausschnitte(document.documentElement.clientWidth), bettRueckt);
+    this.blasen.messe(this.lage, bettRueckt);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
     this.anrufkarte.messe();

@@ -5,7 +5,7 @@
   ],
   "schildHoehe": 7.2,
   "sonne": { "x": [[0, 98], [0, 138]], "zug": [0, 1], "weich": false, "tief": -16, "hub": 66, "start": 0.1, "bogen": 0.9 },
-  "mond": { "x": [0, 108], "y": 41.5, "hub": 50 },
+  "mond": { "x": [0, 128], "y": 41.5, "hub": 50 },
   "daecher": {
     "ort-zimmer": { "von": -18, "bis": 178 },
     "ort-taverne": { "von": -18, "bis": 178 },
@@ -33,23 +33,28 @@
   "fenster": { "zeigt": [[0.325, 0.348, 0.494, 0.508]] },
   "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]] },
   "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.4, -0.8, 10, 0.35] },
-  "fluegelAmZettel": { "staende": [0.85, 0.952, 0.966, 0.972], "sitz": [-2.4, 6.1, 10, 0.6] },
+  "fluegelAmZettel": { "staende": [0.85, 0.952, 0.966, 0.972], "sitz": [-6.5, 8, 10, 0.6] },
   "fluegelAmSatz": { "ab": 0.994, "sitz": [0.52, 1.17, 10, 0.064] },
   "bote": [
     {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
     {"von": 0.35, "bis": 0.49, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
     {"von": 0.584, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
   ],
-  "flug": { "zumSatz": [0.983, 3, -5, -8, 0.8] },
+  "wege": [
+    {},
+    { "ueber": 19, "hinauf": [0, 0.2], "hinunter": [0.45, 0.75] },
+    { "ueber": 19, "quer": [0, 0.86], "hinauf": [0, 0.2], "hinunter": [0.86, 1] },
+    { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
+    { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
+  ],
   "hoch": {
     "halte": [
       [0, -70, 0.5, 1, 0], [0.03, -70, 0.5, 1, 0], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
-      [0.2, 110, "schlafzimmer", "schlafzimmerGanz", 0], [0.214, 110, "schlafzimmer", "schlafzimmerGanz", 0],
       [0.236, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.266, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
       [0.35, 336.4, 0.13, 1, 0], [0.494, 336.4, 0.13, 1, 0], [0.584, 614, "rede", 1, 0],
       [0.778, 614, "rede", 1, 0], [0.85, "tafel", 0.506, "tafel", 0], [1, "tafel", 0.494, "tafel", 0]
     ],
-    "bett": { "kopf": 110, "telefon": 25.5 },
+    "bett": { "kopf": 110 },
     "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [691, 684, 664] },
     "tafel": { "von": 823, "bis": 937 },
     "schildHoehe": 4.7,
@@ -57,7 +62,7 @@
     "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7, "amSchluss": { "x": [0.2, -4], "y": [-0.37, 97] } },
     "blasen": {
       "a1": { "seite": "l", "spitze": "l", "tief": 19 },
-      "a2": { "seite": "r", "spitze": "l", "ab": 8, "tief": 19 },
+      "a2": { "seite": "r", "spitze": "l", "zeigtAuf": 92, "ruecktMitBett": true, "tief": 19 },
       "a3": { "seite": "l", "spitze": "l", "tief": 19 },
       "b1": { "seite": "l", "spitze": "l", "tief": 22, "weg": 0.434 },
       "b2": { "seite": "r", "spitze": "l", "tief": 22, "weg": 0.468 },
@@ -72,14 +77,19 @@
     "fenster": { "zeigt": [[0.325, 0.348, 0.399, 0.412], [0.473, 0.482, 0.526, 0.536]] },
     "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]], "senkt": [0.952, 0.966, 6.6] },
     "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.35, -0.6, 10, 0.3] },
-    "fluegelAufDerKarte": { "staende": [0.482, 0.496], "sitz": [-3.9, 4.9, 8, 0.33] },
-    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-2.4, 6.1, 10, 0.6] },
+    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-6.5, 8, 10, 0.6] },
     "fluegelAmSatz": { "ab": 0.956, "sitz": [0.5, 1.12, 10, 0.064] },
     "bote": [
       {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
-      {"von": 0.35, "bis": 0.468, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
+      {"von": 0.35, "bis": 0.49, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
       {"von": 0.584, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
     ],
-    "flug": { "zumSatz": [0.9525, 0, -2, -8, 0.6] }
+    "wege": [
+      {},
+      { "ueber": 8, "hinauf": [0, 0.2], "hinunter": [0.45, 0.75] },
+      { "ueber": 8, "quer": [0, 0.86], "hinauf": [0, 0.2], "hinunter": [0.86, 1] },
+      { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
+      { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
+    ]
   }
 }

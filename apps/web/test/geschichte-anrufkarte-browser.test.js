@@ -19,7 +19,7 @@ const TABLET = Object.freeze({ width: 820, height: 1180 });
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
 const ROUNDING_PX = 1;
 const ONE_MINUTE_MS = 60_000;
-const CARD_WIDTH_ON_PHONE_PX = 358;
+const CARD_WIDTH_ON_PHONE_PX = 339;
 const CARD_WIDTH_ON_DESKTOP_PX = 396;
 const SPEECH = `document.querySelector('[data-geschichte] [data-blase="c1"]')`;
 const NEXT_STOP = "In the Senate";

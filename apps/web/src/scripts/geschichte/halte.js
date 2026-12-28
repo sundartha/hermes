@@ -3,7 +3,8 @@ import { strecke } from "./rechnen.js";
 const RUNDUNG = 0.002;
 const ANGEKOMMEN = 0.01;
 const NAH = 0.15;
-const GANZ_DA = 0.05;
+const BLASEN_GANZ_DA = 0.005;
+const BLASEN_WEG = 0.05;
 
 const abstand = (wo) => Math.abs(wo - Math.round(wo));
 
@@ -24,4 +25,4 @@ export function haltBei(wo, bisher) {
   return abstand(wo) <= (naechster === bisher ? NAH : ANGEKOMMEN) ? naechster : null;
 }
 
-export const blasenBei = (wo) => 1 - strecke(abstand(wo), GANZ_DA, NAH);
+export const blasenBei = (wo) => 1 - strecke(abstand(wo), BLASEN_GANZ_DA, BLASEN_WEG);

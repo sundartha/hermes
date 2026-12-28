@@ -10,6 +10,8 @@ const SPALTEN_ANZAHL = 4;
 const HALBE_FLUEGELBREITE = 6;
 const HALBE_FLUEGELHOEHE = 8;
 const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
+const ORT_HOEHE = 100;
+const zwischen = (spanne) => spanne && ((anteil) => glatt(strecke(anteil, ...spanne)));
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function gemesseneOberkante(ort) {
@@ -34,15 +36,6 @@ function sitzeAmZettel({ lage, kamera, zettel }) {
   zettel.style.removeProperty("--schluss");
   const zettelEm = parseFloat(getComputedStyle(zettel).fontSize);
   return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
-}
-
-function sitzeAufDerKarte({ lage, kamera, karte }) {
-  if (!lage.fluegelAufDerKarte) return [];
-  const { em } = kamera.mass;
-  const { staende, sitz: [quer, tief, dreh, groesse] } = lage.fluegelAufDerKarte;
-  const kartenEm = parseFloat(getComputedStyle(karte).fontSize) / em;
-  const rechts = (karte.offsetLeft + karte.offsetWidth) / em;
-  return staende.map((stand) => [stand, rechts + quer * kartenEm, karte.offsetTop / em + tief * kartenEm, dreh, groesse * kartenEm]);
 }
 
 function sitzAnDerSchrift({ kamera, rahmen }, schrift, [quer, tief, dreh, groesse]) {
@@ -73,24 +66,14 @@ function sitzAmSatz(welt) {
   return [ab, ...sitzAnDerSchrift(welt, welt.schlusspunkt, sitz)];
 }
 
-function vomZettelZumSatz(welt) {
-  const amZettel = sitzeAmZettel(welt);
-  const [, zettelX, zettelY] = amZettel.at(-1);
-  const amSatz = sitzAmSatz(welt);
-  const [, satzX, satzY] = amSatz;
-  const [stand, quer, hub, ...rest] = welt.lage.flug.zumSatz;
-  return [...amZettel, [stand, (zettelX + satzX) / HALB + quer, Math.min(zettelY, satzY) + hub, ...rest], amSatz];
-}
-
 function bahnDer(welt) {
   const sitze = welt.lage.bote.flatMap((sitz) => [sitz.von, sitz.bis].map((stand) => [stand, ...festePunkt(sitz, welt, stand)]));
-  const unterwegs = [...sitze, ...sitzeAufDerKarte(welt)].sort(([frueher], [spaeter]) => frueher - spaeter);
-  return [...sitzeAmTitel(welt), ...unterwegs, ...vomZettelZumSatz(welt)];
+  return [...sitzeAmTitel(welt), ...sitze, ...sitzeAmZettel(welt), sitzAmSatz(welt)];
 }
 
-function ruhezeiten({ bote, fluegelAufDerKarte, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
+function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
   const { staende } = fluegelAmZettel;
-  return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), ...(fluegelAufDerKarte ? [fluegelAufDerKarte.staende] : []), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
+  return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
 }
 
 function frachtBei(stand) {
@@ -99,7 +82,7 @@ function frachtBei(stand) {
 }
 
 export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
-  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "karte": teile["hermes-fenster"], "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
+  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
@@ -111,9 +94,14 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
     return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => ohneHalt(bahn, stand, spalte));
   };
   const lageBei = (stand) => {
-    const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1]));
-    const luftNachOben = Math.max(0, oben - HALBE_FLUEGELHOEHE * groesse);
-    return [links, oben - bogenBei(fahrt.anteilBei(stand)) * Math.min(daten.bote.bogen, luftNachOben), dreh, groesse];
+    const { ueber, hinauf, hinunter, seitwaerts, quer, hoch } = welt.lage.wege[fahrt.nummerBei(stand)] ?? {};
+    const formen = [zwischen(quer), zwischen(hoch)];
+    const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1], formen[spalte - 1]));
+    const anteil = fahrt.anteilBei(stand);
+    const seitlich = links + bogenBei(anteil) * (seitwaerts ?? 0);
+    if (ueber === undefined) return [seitlich, oben, dreh, groesse];
+    const ueberDenKoepfen = Math.max(HALBE_FLUEGELHOEHE * groesse, kamera.mass.hoehe - ORT_HOEHE + ueber);
+    return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * zwischen(hinauf)(anteil) * (1 - zwischen(hinunter)(anteil)), dreh, groesse];
   };
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
