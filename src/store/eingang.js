@@ -132,10 +132,11 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
+  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
   ladeInLeere: (fassung) => aktivePreisliste().ladeInLeere(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
