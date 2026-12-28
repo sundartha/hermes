@@ -172,6 +172,45 @@ for (const { fall, zeile, merkmal } of [
   });
 }
 
+async function reihenfolgeIm(dateien, plan, zeile) {
+  return mitOrdner(async (ordner) => {
+    legeAn(ordner, dateien);
+    const vorherCwd = process.cwd();
+    process.chdir(ordner);
+    try {
+      return mutantReihenfolge(plan, zeile);
+    } finally {
+      process.chdir(vorherCwd);
+    }
+  });
+}
+
+const [AAA, BBB, MIT] = ["test/x/aaa.test.js", "test/x/bbb.test.js", "test/x/mit.test.js"];
+
+for (const { fall, genannt, json } of [
+  { fall: "ein Pfad ab dem Arbeitsordner", genannt: '"test/x/texte.json"', json: "test/x/texte.json" },
+  { fall: "ein Pfad neben der Testdatei", genannt: '"./texte.json"', json: "test/x/texte.json" },
+  { fall: "ein Pfad im Ordner über der Testdatei", genannt: '"../texte.json"', json: "test/texte.json" },
+  { fall: "ein bloßer Dateiname neben der Testdatei", genannt: '"texte.json"', json: "test/x/texte.json" },
+  { fall: "neben einer Datei, die es nicht gibt", genannt: '"./fehlt.json", "./texte.json"', json: "test/x/texte.json" },
+]) {
+  test(`Steht der geänderte Text nur in einer JSON-Datei, läuft der Test zuerst, der sie nennt: ${fall}`, async () => {
+    const dateien = { [AAA]: "", [MIT]: `vergleicheMit(${genannt});`, [json]: '{ "satz": "beta-text" }' };
+    assert.deepEqual(await reihenfolgeIm(dateien, { tests: [AAA, MIT] }, '  return "beta-text";'), [MIT, AAA]);
+  });
+}
+
+for (const { fall, dateien, plan, erwartet } of [
+  { fall: "ohne Treffer in der Zeile läuft der Test mit dem Nachbartext zuerst", dateien: { [AAA]: "", [MIT]: "nachbar-text" }, plan: { tests: [AAA, MIT] }, erwartet: [MIT, AAA] },
+  { fall: "ein Treffer in der Zeile schlägt mehrere in den Nachbarzeilen", dateien: { [AAA]: "", [BBB]: "nachbar-text weiterer-text dritter-text", [MIT]: "zeilen-text" }, plan: { tests: [AAA, BBB, MIT] }, erwartet: [MIT, BBB, AAA] },
+  { fall: "geänderte Tests bleiben vorn, langsame hinten, ohne Treffer gilt der Name", dateien: { "test/geaendert.test.js": "", "test/langsam.test.js": "nachbar-text", [AAA]: "", [BBB]: "", [MIT]: "nachbar-text" }, plan: { tests: ["test/langsam.test.js", BBB, AAA, MIT, "test/geaendert.test.js"], geaendert: ["test/geaendert.test.js"], dauer: { "test/langsam.test.js": 86_400_000 } }, erwartet: ["test/geaendert.test.js", MIT, AAA, BBB, "test/langsam.test.js"] },
+]) {
+  test(`Bei Gleichstand entscheiden die Nachbarzeilen des Fehlers: ${fall}`, async () => {
+    const umfeld = ['  "nachbar-text",', '  "zeilen-text",', '  "weiterer-text", "dritter-text",'].join("\n");
+    assert.deepEqual(await reihenfolgeIm(dateien, { ...plan, umfeld }, '  "zeilen-text",'), erwartet);
+  });
+}
+
 test("Ein nicht getöteter Mutant bleibt rot, auch bei abgelaufener Frist", () => {
   const mutant = (ergebnis) => ({ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis });
   assert.equal(mutationUrteil([mutant("getötet")], 1), true);

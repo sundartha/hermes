@@ -128,8 +128,8 @@ const rechnungszeile = (amount, proration) => ({
   currency: "eur",
   parent: { type: "subscription_item_details", subscription_item_details: { subscription_item: "si_kunde", proration } },
 });
-export const differenzzeile = (amount) => rechnungszeile(amount, true);
-export const monatszeile = (preis) => rechnungszeile(preis.unit_amount, false);
+const differenzzeile = (amount) => rechnungszeile(amount, true);
+const monatszeile = (preis) => rechnungszeile(preis.unit_amount, false);
 
 function ablehnungDerWechselvorschau(abo, { posten: kennung, preis, verrechnung, zeitpunkt }) {
   const laufend = abo?.items.data.find(({ id }) => id === kennung);

@@ -134,3 +134,36 @@ for (const { sprache, knopf } of [
     });
   }
 }
+
+const ANGERUFEN = { started_at: "2026-12-24T15:07:30.000Z" };
+const NIE_ANGENOMMEN = { ...NICHT_ANGENOMMEN, ...ANGERUFEN };
+const RECHTS_IM_FUSS = `(doc) => {
+  const fuss = doc.querySelector(".fuss");
+  const links = "[data-number-display], [data-duration-display], button";
+  const texte = [...fuss.querySelectorAll("*")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() && !el.matches(links));
+  return texte.map((el) => {
+    const text = doc.createRange();
+    text.selectNodeContents(el);
+    return { text: el.textContent.replace(/\\s+/g, " ").trim(), pixelBisZumRechtenRand: Math.round(fuss.getBoundingClientRect().right - text.getBoundingClientRect().right) };
+  });
+}`;
+const inBerlin = (breite, anruf, sprache) => ({ ...karte(breite, anruf, { sprache }), zeitzone: "Europe/Berlin" });
+
+for (const { fall, gezeigt, uhrzeit } of [
+  { fall: "Hat niemand abgenommen, steht auf der deutschen Karte unten rechts 16:07", gezeigt: inBerlin(440, NIE_ANGENOMMEN, "de"), uhrzeit: "16:07" },
+  { fall: "Hat niemand abgenommen, steht auf der englischen Karte unten rechts 4:07 PM", gezeigt: inBerlin(440, NIE_ANGENOMMEN, "en"), uhrzeit: "4:07 PM" },
+  { fall: "Hat niemand abgenommen, steht die Uhrzeit auch auf der schmalen Karte (304 px)", gezeigt: inBerlin(304, NIE_ANGENOMMEN, "de"), uhrzeit: "16:07" },
+  { fall: "Wurde vor dem Abheben abgebrochen, steht unten rechts die Uhrzeit des Anrufs", gezeigt: inBerlin(440, { ...NIE_ANGENOMMEN, status: "cancelled", failure_reason: null }, "de"), uhrzeit: "16:07" },
+]) {
+  test(`Anrufkarte: ${fall}`, IM_BROWSER, async () => {
+    const [rechts] = await zeigeKarten(chrome, [gezeigt], RECHTS_IM_FUSS);
+    assert.deepEqual(rechts, [{ text: uhrzeit, pixelBisZumRechtenRand: 0 }]);
+  });
+}
+
+test("Anrufkarte: Die Uhrzeit steht nur nach einem nie angenommenen Anruf im Fuß, nicht beim Wählen und nicht nach einem Gespräch", IM_BROWSER, async () => {
+  const anrufe = [NIE_ANGENOMMEN, { ...WAEHLT, ...ANGERUFEN }, { ...BEENDET, ...ANGERUFEN }, { ...BEENDET, ...ANGERUFEN, status: "failed", failure_reason: "failed" }];
+  const gesehen = await zeigeKarten(chrome, anrufe.map((anruf) => inBerlin(440, anruf, "de")), RECHTS_IM_FUSS);
+  const [nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech] = gesehen.map((rechts) => rechts.map(({ text }) => text));
+  assert.deepEqual({ nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech }, { nieAngenommen: ["16:07"], beimWaehlen: [], nachDemGespraech: [], nachAbgebrochenemGespraech: [] });
+});

@@ -21,10 +21,6 @@ function satzZumGrund(daten: unknown, saetze: ErgebnisSaetze): string | undefine
   return eintrag(saetze, feld(daten, "failure_reason"));
 }
 
-export function nenntErgebnisOderGrund(daten: unknown, saetze: ErgebnisSaetze): boolean {
-  return Boolean(feld(daten, "result_summary")) || satzZumGrund(daten, saetze) !== undefined;
-}
-
 export function resultLine(daten: unknown, { uebersetze, saetze }: Texte): string {
   const roh = feld(daten, "result_summary");
   const zusammenfassung = typeof roh === "string" ? roh : "";

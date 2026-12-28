@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";
 import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -52,36 +53,10 @@ async function statusNachKlingelfrist(t) {
   return statusAusMcp(callId);
 }
 
-function knoten() {
-  const attribute = {};
-  return {
-    textContent: "",
-    className: "",
-    style: {},
-    children: [],
-    get firstChild() {
-      return this.children[0] ?? null;
-    },
-    appendChild(kind) {
-      this.children.push(kind);
-      return kind;
-    },
-    removeChild() {},
-    getAttribute: (name) => attribute[name] ?? null,
-    setAttribute: (name, wert) => {
-      attribute[name] = String(wert);
-    },
-    removeAttribute: (name) => {
-      delete attribute[name];
-    },
-    addEventListener() {},
-  };
-}
-
 function widgetImBrowser() {
   const knoten_je_wahl = new Map();
   const hole = (sel) => {
-    if (!knoten_je_wahl.has(sel)) knoten_je_wahl.set(sel, knoten());
+    if (!knoten_je_wahl.has(sel)) knoten_je_wahl.set(sel, kartenKnoten());
     return knoten_je_wahl.get(sel);
   };
   const hoerer = [];
@@ -107,10 +82,10 @@ function widgetImBrowser() {
     document: {
       documentElement: { lang: "" },
       readyState: "complete",
-      body: knoten(),
+      body: kartenKnoten(),
       querySelector: hole,
       querySelectorAll: () => [...knoten_je_wahl.values()].filter((el) => el.getAttribute("data-i18n") !== null),
-      createElement: knoten,
+      createElement: kartenKnoten,
       addEventListener() {},
     },
   };
@@ -121,7 +96,7 @@ function widgetImBrowser() {
   const schicke = (inhalt, sprache) =>
     hoerer.forEach((fn) => fn({ data: { method: ERGEBNIS, params: { structuredContent: inhalt, _meta: anrufMeta(sprache) } } }));
   const statusAbfragen = () => gesendet.filter((p) => p.name === "get_call_status").length;
-  return { hole, schicke, statusAbfragen, laufendeTakte: () => takte.size, tick: () => [...takte.values()].forEach((fn) => fn()) };
+  return { hole, fach: () => zeilenIm(hole("[data-fach]")), schicke, statusAbfragen, laufendeTakte: () => takte.size, tick: () => [...takte.values()].forEach((fn) => fn()) };
 }
 
 async function zeigeBeendetImWidget(t, sprache) {
@@ -137,7 +112,7 @@ test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfris
   const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "en");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Nobody picked up.");
-  assert.equal(widget.hole("[data-failure-display]").textContent, "No answer");
+  assert.deepEqual(widget.fach(), ["Reason", "No answer"]);
   assert.equal(widget.laufendeTakte(), 0);
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });
@@ -146,7 +121,7 @@ test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als N
   const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "de");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Niemand hat abgenommen.");
-  assert.equal(widget.hole("[data-failure-display]").textContent, "Nicht erreicht");
+  assert.deepEqual(widget.fach(), ["Grund", "Nicht erreicht"]);
   assert.equal(widget.laufendeTakte(), 0);
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });

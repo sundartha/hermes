@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
@@ -37,6 +38,9 @@ function knoten() {
     },
     addEventListener() {},
     kinder: [],
+    get children() {
+      return this.kinder;
+    },
     get firstChild() {
       return this.kinder[0] ?? null;
     },
@@ -77,7 +81,8 @@ function karte() {
   vm.runInContext(kartenSkript(ANRUF), vm.createContext(fenster));
   const schicke = (inhalt) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", ...inhalt } } } }));
   const zeile = (name) => (hole(`[data-row="${name}"]`).style.display === "" ? "sichtbar" : "versteckt");
-  return { hole, schicke, zeile, gesendet };
+  const fach = () => zeilenIm(hole("[data-fach]"));
+  return { hole, schicke, zeile, fach, gesendet };
 }
 
 test("widget-anruf K4: jeder der fünf Status hat seine eigene Überschrift, nur der Abbruch trägt ein hervorgehobenes Wort", () => {
@@ -101,19 +106,14 @@ test("widget-anruf K4: die Überschriften stehen im englischen Schlüsselbestand
   for (const englisch of teile) assert.ok(WIDGET_SCHLUESSEL.includes(englisch), englisch);
 });
 
-test("widget-anruf K4: Zeilen je Zustand, bei Fehlschlag und Abbruch der Grund, nach Abbruch ohne Grundwort steht Abgebrochen", () => {
+test("widget-anruf K4: nach Fehlschlag und Abbruch steht der Grund im Fach, nach Abbruch ohne Grundwort steht Abgebrochen", () => {
   const s = karte();
-  s.schicke({ status: "in_progress" });
-  assert.deepEqual(["lines", "failure", "outcome", "summary", "objective"].map((z) => s.zeile(z)), ["sichtbar", "versteckt", "versteckt", "versteckt", "versteckt"]);
   s.schicke({ status: "failed", failure_reason: "no-answer" });
-  assert.deepEqual(["lines", "failure"].map((z) => s.zeile(z)), ["versteckt", "sichtbar"]);
-  assert.equal(s.hole("[data-failure-display]").text, "No answer");
+  assert.deepEqual(s.fach(), ["Reason", "No answer"]);
   s.schicke({ status: "cancelled", failure_reason: null });
-  assert.equal(s.zeile("failure"), "sichtbar");
-  assert.equal(s.hole("[data-failure-display]").text, "Cancelled");
-  assert.equal(s.hole("[data-failure-display]").attribute["data-i18n"], "Cancelled");
+  assert.deepEqual(s.fach(), ["Reason", "Cancelled"]);
   s.schicke({ status: "cancelled", failure_reason: "canceled" });
-  assert.equal(s.hole("[data-failure-display]").text, "Cancelled");
+  assert.deepEqual(s.fach(), ["Reason", "Cancelled"]);
 });
 
 test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geholt, Zusammenfassung und nächste Schritte stehen auf der Karte", () => {
@@ -121,16 +121,13 @@ test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geh
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
   s.schicke({ result_summary: "Nobody answered.", result_pending: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
-  assert.equal(s.zeile("summary"), "sichtbar");
-  assert.equal(s.hole('[data-mcp="result_summary"]').text, "Nobody answered.");
+  assert.deepEqual(s.fach(), ["Reason", "No answer", "Nobody answered."]);
   assert.equal(s.zeile("next_steps"), "sichtbar");
-  assert.equal(s.zeile("outcome"), "versteckt");
   assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later. Your assistant");
   const t = karte();
   t.schicke({ status: "completed" });
   t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", result_pending: false, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
-  assert.equal(t.zeile("summary"), "sichtbar");
-  assert.equal(t.hole('[data-mcp="result_summary"]').text, "Booked. The hairdresser expects you on Monday at 10.");
+  assert.deepEqual(t.fach(), ["Booked. The hairdresser expects you on Monday at 10."]);
   assert.equal(t.zeile("next_steps"), "sichtbar");
   assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar. You");
   const u = karte();

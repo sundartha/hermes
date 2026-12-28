@@ -28,6 +28,11 @@ const NIE_AUSGEWERTET = { result_summary: null, result_pending: false, reached: 
 const ANTWORT_VON_PLACE_CALL = { status: "dialing", to: "+4915112345678", objective: "Termin vereinbaren", recipient_name: null, duration_s: 0, last_transcript_lines: [], failure_reason: null, result_summary: null, deduplicated: false };
 const KOPF_NACH = { completed: "Der Anruf ist beendet.", failed: "Niemand hat abgenommen.", cancelled: "Du hast den Anruf" };
 
+const GRUND_NACH = { completed: [], failed: ["Grund", "Nicht erreicht"], cancelled: ["Grund", "Abgebrochen"] };
+const NUR_AUSGEWERTET = [WIRD_AUSGEWERTET];
+const NUR_NICHT_AKTUALISIERT = [NICHT_MEHR_AKTUALISIERT];
+const ERGEBNIS_IM_FACH = ["Eine Person", "Der Salon ruft wegen des Termins zurück."];
+
 const FEHLERANTWORTEN = [
   { art: "eine Fehlerantwort des Chat-Programms", antwort: { error: { code: -32000, message: "kaputt" } } },
   { art: "ein Fehler des Werkzeugs (isError)", antwort: { result: { isError: true, content: [{ type: "text", text: "kaputt" }] } } },
@@ -42,7 +47,7 @@ function karteMitAnruf(status) {
   });
   const melde = (inhalt) => karte.melde({ _meta: anrufMeta("de"), structuredContent: { call_id: ANRUF, ...inhalt } });
   const anfragen = (werkzeug) => gesendet.filter(({ params }) => params?.name === werkzeug);
-  melde({ status, failure_reason: null, duration_s: 5, last_transcript_lines: [] });
+  melde({ status, failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [] });
   return {
     karte,
     melde,
@@ -66,7 +71,7 @@ function beendeterAnruf(status) {
     warte,
     abrufe: () => abrufe("get_call_result"),
     kopf: () => karte.text("[data-hud-phase]"),
-    ergebnis: () => (karte.sichtbar("summary") ? karte.text('[data-mcp="result_summary"]') : "verborgen"),
+    fach: () => karte.fach().filter((zeile) => !GRUND_NACH[status].includes(zeile)),
     schritte: () => (karte.sichtbar("next_steps") ? karte.text("[data-next-steps]") : "verborgen"),
   };
 }
@@ -76,13 +81,13 @@ for (const status of ENDZUSTAENDE) {
     const karte = beendeterAnruf(status);
     for (let antwort = 1; antwort <= 10; antwort += 1) {
       karte.liefere(WIRD_NOCH_AUSGEWERTET);
-      assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET, `Anzeige nach Antwort ${antwort}`);
+      assert.deepEqual(karte.fach(), NUR_AUSGEWERTET, `Anzeige nach Antwort ${antwort}`);
       karte.warte(ABSTAND_S);
       assert.equal(karte.abrufe(), antwort + 1, `Abrufe ${ABSTAND_S} Sekunden nach Antwort ${antwort}`);
     }
     karte.liefere(FERTIG);
     karte.warte(EINE_MINUTE_S);
-    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+    assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
     assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
     assert.equal(karte.abrufe(), 11, "nach dem fertigen Ergebnis kommt kein weiterer Abruf");
   });
@@ -92,11 +97,11 @@ for (const status of ENDZUSTAENDE) {
     karte.liefere(WIRD_NOCH_AUSGEWERTET);
     karte.melde(ANTWORT_VON_PLACE_CALL);
     assert.equal(karte.kopf(), KOPF_NACH[status]);
-    assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET);
+    assert.deepEqual(karte.fach(), NUR_AUSGEWERTET);
     karte.warte(ABSTAND_S);
     assert.equal(karte.abrufe(), 2, `Abrufe ${ABSTAND_S} Sekunden nach der wiederholten Antwort`);
     karte.liefere(FERTIG);
-    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+    assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
   });
 
   test(`Liefert das Chat-Programm die Antwort von place_call noch einmal, wenn das Ergebnis nach dem Ende ${status} schon dasteht, bleiben Ergebnis und nächste Schritte stehen`, () => {
@@ -104,18 +109,18 @@ for (const status of ENDZUSTAENDE) {
     karte.liefere(FERTIG);
     karte.melde(ANTWORT_VON_PLACE_CALL);
     karte.warte(EINE_MINUTE_S);
-    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+    assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
     assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
     assert.equal(karte.abrufe(), 1);
   });
 
-  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, verschwindet „Wird ausgewertet“ wieder`, () => {
+  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, steht statt „Wird ausgewertet“ da, wer erreicht wurde`, () => {
     const karte = beendeterAnruf(status);
     karte.liefere(WIRD_NOCH_AUSGEWERTET);
-    assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET);
+    assert.deepEqual(karte.fach(), NUR_AUSGEWERTET);
     karte.warte(ABSTAND_S);
     karte.liefere(NIE_AUSGEWERTET);
-    assert.equal(karte.ergebnis(), "verborgen");
+    assert.deepEqual(karte.fach(), ["Niemand"]);
   });
 
   for (const { art, antwort } of FEHLERANTWORTEN) {
@@ -123,24 +128,24 @@ for (const status of ENDZUSTAENDE) {
       const karte = beendeterAnruf(status);
       karte.liefere(WIRD_NOCH_AUSGEWERTET);
       for (const fehler of [1, 2, 3]) {
-        assert.equal(karte.ergebnis(), WIRD_AUSGEWERTET, `Anzeige vor Fehler ${fehler}`);
+        assert.deepEqual(karte.fach(), NUR_AUSGEWERTET, `Anzeige vor Fehler ${fehler}`);
         karte.warte(ABSTAND_S);
         assert.equal(karte.abrufe(), fehler + 1, `Abrufe vor Fehler ${fehler}`);
         karte.antworte(antwort);
       }
       karte.warte(EINE_MINUTE_S);
-      assert.equal(karte.ergebnis(), NICHT_MEHR_AKTUALISIERT);
+      assert.deepEqual(karte.fach(), NUR_NICHT_AKTUALISIERT);
       assert.equal(karte.abrufe(), 4, "nach dem dritten Fehler kommt kein weiterer Abruf");
     });
   }
 }
 
 for (const status of OHNE_GESPRAECH) {
-  test(`Wurde ein Anruf mit Ende ${status} nie ausgewertet, bleibt die Zeile „Ergebnis“ verborgen und die Karte fragt nicht weiter`, () => {
+  test(`Wurde ein Anruf mit Ende ${status} nie ausgewertet, steht im Fach nur, dass niemand erreicht wurde, und die Karte fragt nicht weiter`, () => {
     const karte = beendeterAnruf(status);
     karte.liefere(NIE_AUSGEWERTET);
     karte.warte(EINE_MINUTE_S);
-    assert.equal(karte.ergebnis(), "verborgen");
+    assert.deepEqual(karte.fach(), ["Niemand"]);
     assert.equal(karte.schritte(), "verborgen");
     assert.equal(karte.abrufe(), 1);
   });
@@ -148,8 +153,8 @@ for (const status of OHNE_GESPRAECH) {
   test(`Meldet das Chat-Programm nach dem Ergebnis noch einmal das Ende ${status}, bleibt das Ergebnis stehen`, () => {
     const karte = beendeterAnruf(status);
     karte.liefere(FERTIG);
-    karte.melde({ status, failure_reason: null, duration_s: 5, last_transcript_lines: [] });
-    assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+    karte.melde({ status, failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [] });
+    assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
     assert.equal(karte.abrufe(), 1);
   });
 }
@@ -169,7 +174,7 @@ test("Liefert das Chat-Programm das fertige Ergebnis, während die Karte noch fr
   karte.melde(FERTIG);
   karte.antworte(FEHLERANTWORTEN[0].antwort);
   karte.warte(EINE_MINUTE_S);
-  assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+  assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
   assert.equal(karte.abrufe(), 2);
 });
 
@@ -178,7 +183,7 @@ test("Liefert das Chat-Programm das fertige Ergebnis, bevor die nächste Nachfra
   karte.liefere(WIRD_NOCH_AUSGEWERTET);
   karte.melde(FERTIG);
   karte.warte(EINE_MINUTE_S);
-  assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+  assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
   assert.equal(karte.abrufe(), 1);
 });
 
@@ -189,7 +194,7 @@ test("Liefert das Chat-Programm das fertige Ergebnis, während die Karte noch fr
   karte.melde(FERTIG);
   karte.liefere(WIRD_NOCH_AUSGEWERTET);
   karte.warte(EINE_MINUTE_S);
-  assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+  assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
   assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
   assert.equal(karte.abrufe(), 2);
 });

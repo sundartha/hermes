@@ -1,12 +1,12 @@
 import { createHmac } from "node:crypto";
 
 import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
-import { aboNeu, erzeugeAbos, zeitplanNeu } from "./stripe-abos.mjs";
+import { aboNeu, erzeugeAbos, istAboVollstaendig, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
-import { erzeugeRechnungen, rechnungNeu } from "./stripe-rechnungen.mjs";
+import { erzeugeRechnungen } from "./stripe-rechnungen.mjs";
 
 const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
@@ -98,7 +98,6 @@ export function erzeugeStripe(umgebung) {
   const zahlungsmittel = new Map();
   const preise = new Map();
   const zeitplaene = new Map();
-  const rechnungen = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
   const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS);
@@ -137,14 +136,14 @@ export function erzeugeStripe(umgebung) {
   const kasse = erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf });
 
   const aboWege = erzeugeAbos({ abos, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
-  const rechnungsWege = erzeugeRechnungen({ rechnungen, abos, zeitplaene, preisZu });
+  const rechnungsWege = erzeugeRechnungen({ abos, zeitplaene, preisZu });
   const legeBestandAn = erzeugeAnfangsbestand({
     preise: { speicher: preise, neu: preisNeu },
     zahlungsmittel: { speicher: zahlungsmittel, neu: zahlungsmittelNeu },
     kunden: { speicher: kunden.speicher, neu: kunden.kundeNeu },
-    abos: { speicher: abos, neu: aboMitPreisen },
-    zeitplaene: { speicher: zeitplaene, neu: zeitplanNeu },
-    rechnungen: { speicher: rechnungen, neu: rechnungNeu },
+    abos: { speicher: abos, neu: aboMitPreisen, istVollstaendig: istAboVollstaendig },
+    zeitplaene: { speicher: zeitplaene, neu: zeitplanNeu, istVollstaendig: istZeitplanVollstaendig },
+    ...rechnungsWege.bestand,
   });
 
   const listeSitzungen = (antwort, abfrage) => {

@@ -62,11 +62,12 @@ test("Fragt der Assistent auf Deutsch nach einem englisch gespeicherten Anruf, l
   assert.deepEqual(ergebnisFelder("Text", JSON.parse(content[0].text)), ERGEBNIS_DEUTSCH);
 });
 
-test("Die Anrufkarte zeigt auf Deutsch die übersetzte Zusammenfassung und die übersetzten nächsten Schritte", GRENZE, async () => {
+test("Die Anrufkarte zeigt auf Deutsch die übersetzte Zusammenfassung, darunter die übersetzte Zusage, und die übersetzten nächsten Schritte", GRENZE, async () => {
   const { structuredContent, _meta } = await abruf(lage.srv, "call_karte");
   const karte = anrufkarte(KARTE);
+  karte.melde({ _meta, structuredContent: { call_id: "anruf_karte", status: "completed" } });
   karte.melde({ _meta, structuredContent: { ...structuredContent, call_id: "anruf_karte" } });
-  assert.equal(karte.ergebniszeile(), "Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt.");
+  assert.deepEqual(karte.fach().slice(1), ["Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt.", "Die Praxis hält den Platz um zehn Uhr frei."]);
   assert.match(karte.text("[data-next-steps]"), /^Den neuen Termin bestätigen\..*Eine Erinnerung per E-Mail schicken\./s);
 });
 

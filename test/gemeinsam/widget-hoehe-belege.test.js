@@ -1,21 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { spieleAnrufeAb } from "../helpers/anrufkarte-ablauf.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
-import { SZENARIEN } from "./widget-anruffolge-attrappe.mjs";
 import { findChrome } from "./widget-im-rahmen.js";
 
 const chrome = findChrome();
 const OPTIONS = { skip: chrome ? false : "kein Chromium gefunden (CHROME_BIN setzen)", timeout: 300000 };
-const KARTE_MAX_PX = 760;
 const LISTE_MAX_PX = 480;
 const ANRUFE = 20;
-const SCHRITTE_FUENF = 5;
-const LANGE_ZEILEN = 60;
-const LANGES_ERGEBNIS_SAETZE = 20;
-const KARTE_REGEL = /\.w\{min-height:492px;max-height:\d+px\}/;
 const LISTE_REGEL = /max-height:480px;overflow-y:auto/;
-const ZEILEN_KOPF = '<div class="zeile lines" data-row="lines"';
 const SATZ = "Bitte die unterschriebene Vollmacht zusammen mit dem Nachweis der Bankverbindung und der letzten drei Abrechnungen bis Freitag einreichen. ";
 
 const laden = () => import("./widget-hoehe-messen.mjs");
@@ -25,15 +19,22 @@ const ohneObergrenze = (html, regel, ersatz) => {
   return html.replace(regel, ersatz);
 };
 
-const mitSchritten = (html, anzahl) => {
-  assert.ok(html.includes(ZEILEN_KOPF));
-  const schritte = Array.from({ length: anzahl }, (_, i) => `<div class="zeile" data-schritt="${i}"><span>${SATZ.repeat(2)}</span></div>`).join("");
-  return html.replace(ZEILEN_KOPF, () => schritte + ZEILEN_KOPF);
+const LANGER_TEXT = SATZ.repeat(20).trim();
+const LANGER_NAME = "Steuerberatungsgesellschaft Müller-Lüdenscheidt, Oberhuber und Partner in Donaueschingen am Schwarzwald";
+const BIS_ALLES_STEHT_MS = 2500;
+const ABGEHOBEN = "2026-12-24T10:00:00.000Z";
+const GESTARTET = { to: "+492115550142", recipient_name: "Praxis Weber", objective: "Termin am Freitag", status: "dialing", answered_at: null, duration_s: 0 };
+const LANG_GESTARTET = { ...GESTARTET, recipient_name: LANGER_NAME, objective: LANGER_TEXT };
+const SPRICHT = { status: "in_progress", answered_at: ABGEHOBEN, server_time: ABGEHOBEN, last_transcript_lines: [] };
+const BEENDET = { status: "completed", answered_at: ABGEHOBEN, duration_s: 42 };
+const NICHT_ERREICHT = { status: "failed", failure_reason: "no-answer", answered_at: null, duration_s: 0 };
+const ERGEBNIS = { result_summary: "Gebucht.", result_pending: false, reached: "person", counterparty_answer: null, next_steps: [] };
+const LANGES_ERGEBNIS = {
+  ...ERGEBNIS,
+  result_summary: LANGER_TEXT,
+  counterparty_answer: { kind: "agreed", text: SATZ.trim() },
+  next_steps: Array.from({ length: 5 }, () => ({ who: "customer", what: SATZ.trim(), until: null })),
 };
-
-const ohneSchritte = (name) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_steps: [], no_next_steps: true } });
-
-const livezeilen = () => Array.from({ length: LANGE_ZEILEN }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
 
 const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   direction: i % 2 ? "inbound" : "outbound",
@@ -46,65 +47,42 @@ const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   no_next_steps: false,
 }));
 
-test("Anrufkarte ohne nächste Schritte und mit dreien bleibt unter der Obergrenze", OPTIONS, async () => {
-  const { messeKarteEnde } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const ohne = await messeKarteEnde(chrome, call, ohneSchritte("voll_de"));
-  const mit = await messeKarteEnde(chrome, call, "voll_de");
-  assert.ok(ohne.karte_px >= 492 && ohne.karte_px <= mit.karte_px, `ohne Schritte ${ohne.karte_px} px, mit Schritten ${mit.karte_px} px`);
-  assert.ok(mit.karte_px < KARTE_MAX_PX);
+const STAENDE = Object.freeze({
+  gestartet: [["placeCall", GESTARTET]],
+  wartet: [["placeCall", GESTARTET], ["antwort", { status: "queued" }]],
+  waehlt: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }]],
+  nochKeinSatz: [["placeCall", GESTARTET], ["antwort", SPRICHT]],
+  kurzerSatz: [["placeCall", GESTARTET], ["antwort", { ...SPRICHT, last_transcript_lines: [{ role: "agent", text: "Hallo?" }] }]],
+  beendet: [["placeCall", GESTARTET], ["antwort", BEENDET]],
+  wirdAusgewertet: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", { result_summary: null, result_pending: true }]],
+  kurzesErgebnis: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", ERGEBNIS]],
+  nichtErreicht: [["placeCall", GESTARTET], ["antwort", NICHT_ERREICHT]],
+  abgebrochen: [["placeCall", GESTARTET], ["antwort", { ...NICHT_ERREICHT, status: "cancelled", failure_reason: null }]],
+  langerAuftrag: [["placeCall", LANG_GESTARTET], ["antwort", { status: "dialing" }]],
+  langerSatz: [["placeCall", LANG_GESTARTET], ["antwort", { ...SPRICHT, last_transcript_lines: [{ role: "counterparty", text: LANGER_TEXT }] }]],
+  langesErgebnis: [["placeCall", LANG_GESTARTET], ["antwort", BEENDET], ["ergebnis", LANGES_ERGEBNIS]],
+  langesErgebnisNachGrund: [["placeCall", LANG_GESTARTET], ["antwort", NICHT_ERREICHT], ["ergebnis", LANGES_ERGEBNIS]],
 });
 
-test("Anrufkarte mit fünf langen Nächsten Schritten wird genau so hoch wie die Obergrenze und scrollt intern", OPTIONS, async () => {
-  const { messeKarteEnde } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const gemessen = await messeKarteEnde(chrome, mitSchritten(call, SCHRITTE_FUENF), "voll_de");
-  assert.equal(gemessen.karte_px, KARTE_MAX_PX);
-  assert.ok(gemessen.inhalt_scroll_px > gemessen.inhalt_sichtbar_px, `scrollt: ${gemessen.inhalt_scroll_px} > ${gemessen.inhalt_sichtbar_px}`);
-});
+for (const breite of [304, 440]) {
+  test(`Die ${breite} px breite Anrufkarte ist in jedem Stand gleich hoch, auch mit sehr langem Namen, Auftrag, Satz und Ergebnis; jeder Text im Fach lässt sich zu Ende lesen`, OPTIONS, async () => {
+    const namen = Object.keys(STAENDE);
+    const gesehen = await spieleAnrufeAb(chrome, (await ausgelieferteWidgets()).call, namen.map((stand) => ({ breite, ablauf: [...STAENDE[stand], ["warte", BIS_ALLES_STEHT_MS], ["schau", stand]] })));
+    const jeStand = Object.fromEntries(namen.map((stand, i) => {
+      const { hoehe, fussGanzZuSehen, nichtZuEndeLesbar } = gesehen[i][stand];
+      return [stand, { hoehe, fussGanzZuSehen, nichtZuEndeLesbar }];
+    }));
+    const { hoehe } = jeStand.waehlt;
+    assert.deepEqual(jeStand, Object.fromEntries(namen.map((stand) => [stand, { hoehe, fussGanzZuSehen: true, nichtZuEndeLesbar: [] }])));
+  });
+}
 
-test("Anrufkarte mit langem Ergebnis und fünf langen Nächsten Schritten bleibt bei der Obergrenze, beides ist bis zum Ende zu lesen", OPTIONS, async () => {
-  const { messeKarteEnde } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const next_steps = Array.from({ length: SCHRITTE_FUENF }, () => ({ who: "customer", what: SATZ.repeat(2), until: null }));
-  const langes = { ...SZENARIEN.voll_de, ergebnis: { ...SZENARIEN.voll_de.ergebnis, result_summary: SATZ.repeat(LANGES_ERGEBNIS_SAETZE), next_steps } };
-  const gemessen = await messeKarteEnde(chrome, call, langes);
-  assert.equal(gemessen.karte_px, KARTE_MAX_PX);
-  assert.deepEqual(gemessen.ende_lesbar, { ergebnis: true, schritte: true });
-});
-
-test("Rotprobe: ohne Obergrenze wächst die Anrufkarte mit fünf langen Nächsten Schritten über 760 px", OPTIONS, async () => {
-  const { messeKarteEnde } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const offen = ohneObergrenze(mitSchritten(call, SCHRITTE_FUENF), KARTE_REGEL, ".w{min-height:492px}");
-  const gemessen = await messeKarteEnde(chrome, offen, "voll_de");
-  assert.ok(gemessen.karte_px > KARTE_MAX_PX, `ohne Grenze ${gemessen.karte_px} px`);
-});
-
-test("Anrufkarte mit langem laufendem Transkript wird genau so hoch wie die Obergrenze und scrollt intern, Abbrechen bleibt dabei zu sehen", OPTIONS, async () => {
-  const { messeKarteLive } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const gemessen = await messeKarteLive(chrome, call, livezeilen());
-  assert.equal(gemessen.zeilen, LANGE_ZEILEN);
-  assert.equal(gemessen.karte_px, KARTE_MAX_PX);
-  assert.ok(gemessen.inhalt_scroll_px > gemessen.inhalt_sichtbar_px);
-  assert.deepEqual(gemessen.abbrechen_sichtbar, [true, true], "am Anfang und am Ende des Transkripts");
-});
-
-test("Anrufkarte mit zwei Live-Zeilen bleibt kürzer als mit sechzig und beide überschreiten die Obergrenze nicht", OPTIONS, async () => {
-  const { messeKarteLive } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const kurz = await messeKarteLive(chrome, call, livezeilen().slice(0, 2));
-  assert.equal(kurz.zeilen, 2);
-  assert.ok(kurz.karte_px < KARTE_MAX_PX);
-});
-
-test("Rotprobe: ohne Obergrenze wächst die Anrufkarte mit sechzig Live-Zeilen über 760 px", OPTIONS, async () => {
-  const { messeKarteLive } = await laden();
-  const { call } = await ausgelieferteWidgets();
-  const offen = ohneObergrenze(call, KARTE_REGEL, ".w{min-height:492px}");
-  const gemessen = await messeKarteLive(chrome, offen, livezeilen());
-  assert.ok(gemessen.karte_px > KARTE_MAX_PX, `ohne Grenze ${gemessen.karte_px} px`);
+test("Ein Name, der nicht in die Überschrift passt, wird nur gekürzt gezeigt; der volle Satz bleibt für Vorleseprogramme stehen", OPTIONS, async () => {
+  const [{ spricht }] = await spieleAnrufeAb(chrome, (await ausgelieferteWidgets()).call, [{ ablauf: [...STAENDE.langerSatz, ["warte", BIS_ALLES_STEHT_MS], ["schau", "spricht"]] }]);
+  assert.deepEqual(
+    { ueberschrift: spricht.ueberschrift, ganzZuSehen: spricht.ueberschriftGanzZuSehen },
+    { ueberschrift: `Hermes is speaking with ${LANGER_NAME}.`, ganzZuSehen: false },
+  );
 });
 
 test("Anrufliste mit 20 Anrufen wird genau so hoch wie die Obergrenze und scrollt intern", OPTIONS, async () => {
