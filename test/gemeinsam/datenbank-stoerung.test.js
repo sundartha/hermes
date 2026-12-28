@@ -41,7 +41,7 @@ const KEINE_ZEILENREGELN = { an: false, erzwungen: false, regeln: 0 };
 
 const testlauf = (datei, zusatz = {}) =>
   skriptLauf(`Testlauf ${datei}`, [process.execPath, "--test", "--test-reporter=tap", datei], {
-    env: { ...process.env, NODE_ENV: "test", NODE_TEST_CONTEXT: undefined, __STRYKER_ACTIVE_MUTANT__: undefined, HERMES_TESTDATENBANK_PROZESS: undefined, ...zusatz },
+    env: { ...process.env, NODE_ENV: "test", NODE_TEST_CONTEXT: undefined, HERMES_TESTDATENBANK_PROZESS: undefined, ...zusatz },
   });
 
 test("Ist das Lesen von x gestört, scheitert das Lesen von x, und y bleibt lesbar", async (t) => {
