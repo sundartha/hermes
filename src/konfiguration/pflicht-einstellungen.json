@@ -100,6 +100,11 @@
     "zweck": "Stimme des Sprachagenten bei ElevenLabs; ohne sie gilt die Stimme des Agenten."
   },
   {
+    "name": "ELEVENLABS_WEBHOOK_SECRET",
+    "pflicht": [],
+    "zweck": "Signaturschlüssel für Meldungen von ElevenLabs; ohne ihn werden sie abgewiesen, und ein beim Wählen abgelehnter Anruf endet erst über die Frist."
+  },
+  {
     "name": "EXA_API_KEY",
     "pflicht": [],
     "zweck": "Exa-Zugang für die Recherche des Agenten; ohne ihn bleibt die Recherche aus."

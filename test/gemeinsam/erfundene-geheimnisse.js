@@ -170,6 +170,8 @@ export const SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN = "schluesselsuche-bindungs-
 export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";
 
 export const TELNYX_AUFLEGEN_SCHLUESSEL = "KEYtest-auflegen-wiederholt";
+export const ELEVENLABS_MELDUNGEN_GEHEIMNIS = "wsec_meldungen_erfunden_4b7e19c05d2f8a36";
+export const ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS = "wsec_meldungen_falsch_a91c3e60f7b2d458";
 export const ELEVENLABS_AUFLEGEN_SCHLUESSEL = "sk_auflegen_wiederholt_erfunden_0001";
 export const STRIPE_FREIGABE_ENDUNG = "_secret_erfundene_freigabe";
 

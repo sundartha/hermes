@@ -2,55 +2,35 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
 import { adminAdresse, nebenherBis, starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { LISTE_ABFRAGEN, falscherSipBenutzer, nummernEintrag, starteNummernkonto } from "../gemeinsam/el-nummernkonto.js";
+import { LISTE_ABFRAGEN, falscherSipBenutzer, nummernEintrag, starteNummernkonto, vorhandenerAusgang } from "../gemeinsam/el-nummernkonto.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import {
+  BELEG,
+  FINGERABDRUCK,
+  FRUEHER,
+  LAUF_ZU_ENDE,
+  MIT_TRUNK_ZUGANG,
+  REPARATUR_AN,
+  e164Von,
+  eintrag,
+  gleicheBeimStartAb,
+  kennungVon,
+  nummer,
+} from "../gemeinsam/start-abgleich.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const FRUEHER = "2026-12-01T08:00:00.123Z";
-const FINGERABDRUCK = zugangsFingerabdruck(EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER);
-const BELEG = { elInboundTrunkBelegtAt: FRUEHER, elInboundTrunkZugangFp: FINGERABDRUCK };
-const LAUF_ZU_ENDE = /\[el-trunk\] sweep (fertig|fehler|uebersprungen).*\n/;
-const REPARATUR_AN = { PROVISIONING_ENABLED: "true" };
-
-const e164Von = (stelle) => `+1202555${String(stelle).padStart(4, "0")}`;
-const kennungVon = (stelle) => `phnum_abgleich_${stelle}`;
-const eintrag = (stelle, abweichung) => nummernEintrag(kennungVon(stelle), e164Von(stelle), abweichung);
-
-const nummer = (stelle, felder = {}) => ({
-  id: `num_abgleich_${stelle}`,
-  tenantId: BOOTSTRAP_TENANT_ID,
-  e164: e164Von(stelle),
-  provider: "telnyx",
-  status: "active",
-  providerNumberId: `pnum_abgleich_${stelle}`,
-  providerAgentPhoneNumberId: kennungVon(stelle),
-  ...felder,
-});
-
-async function gleicheBeimStartAb(t, { nummern, env = {}, vorStart = [], ...konto }) {
-  const { anfragen, umgebung } = await starteNummernkonto(t, konto);
-  const srv = await starteHermesAufPglite({ env: { ...umgebung, ...env }, seed: seedState({ numbers: nummern }), vorStart });
-  t.after(() => srv.stop());
-  await srv.warteBis(t, () => LAUF_ZU_ENDE.test(srv.stdout));
-  const { numbers } = await srv.leseSpeicher();
-  const zeitpunktDesBelegs = (stelle) => numbers.find(({ id }) => id === `num_abgleich_${stelle}`).elInboundTrunkBelegtAt ?? null;
-  return { srv, anfragen: [...anfragen], protokoll: srv.stdout, zeitpunktDesBelegs };
-}
-
-test("Stehen alle 3.000 Nummern passend in der Liste, genügt nach dem Start eine einzige Anfrage bei ElevenLabs, und jede Nummer hat danach einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stehen alle 3.000 Nummern mit Eingang und Ausgang passend in der Liste, genügt nach dem Start eine einzige Anfrage bei ElevenLabs, auch wenn es den Benutzer am Ausgang nicht zeigt, und jede Nummer hat danach einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anzahl = 3000;
   const stellen = Array.from({ length: anzahl }, (_leer, index) => index + 1);
 
-  const { srv, anfragen, protokoll } = await gleicheBeimStartAb(t, {
-    liste: stellen.map((stelle) => eintrag(stelle)),
+  const { srv, anfragen, ergebnis } = await gleicheBeimStartAb(t, {
+    liste: stellen.map((stelle) => eintrag(stelle, { outbound_trunk: vorhandenerAusgang({ username: null }) })),
     nummern: [nummer(1)],
+    env: { ...REPARATUR_AN, ...MIT_TRUNK_ZUGANG },
     vorStart: [
       {
         text: `INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id)
@@ -63,7 +43,7 @@ test("Stehen alle 3.000 Nummern passend in der Liste, genügt nach dem Start ein
 
   assert.equal(anfragen.length, 1, `eine Anfrage für alle Nummern, die ersten waren: ${anfragen.slice(0, 5).join(", ")}`);
   assert.deepEqual(anfragen, [LISTE_ABFRAGEN]);
-  assert.match(protokoll, /sweep fertig aktiv=3000 belegt=3000 /);
+  assert.match(ergebnis, /sweep fertig aktiv=3000 belegt=3000 .*ohne_ausgang=0\b/);
   const { rows } = await srv.sql("SELECT count(*)::int AS belegt FROM number WHERE el_inbound_trunk_belegt_at IS NOT NULL AND el_inbound_trunk_zugang_fp = $1", [FINGERABDRUCK]);
   assert.deepEqual(rows, [{ belegt: anzahl }]);
 });

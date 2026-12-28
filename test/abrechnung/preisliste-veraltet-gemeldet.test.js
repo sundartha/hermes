@@ -46,7 +46,7 @@ async function laufNach({ srv }, ms) {
 
 async function starteNeuVierTageNachDerPruefung(t, { srv }, umgebung) {
   await srv.sql("UPDATE telnyx_preisliste SET geprueft_am = geprueft_am - interval '4 days'");
-  const neuer = await srv.neustart(umgebung);
+  const neuer = await srv.neustart({ env: umgebung });
   t.after(() => neuer.stop());
   await haltAn(neuer);
   return neuer;
