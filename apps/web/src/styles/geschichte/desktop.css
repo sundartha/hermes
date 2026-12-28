@@ -190,6 +190,28 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [data-fassung="desktop"] .fahrt [data-teil="ort-zimmer"] {
+    animation: none !important;
+  }
+}
+
+@keyframes schlafzimmer-erscheint {
+  from {
+    clip-path: polygon(-300em -300em, -18.1em -300em, -18.1em 300em, -300em 300em);
+  }
+  to {
+    clip-path: polygon(-300em -300em, 120em -300em, 120em 300em, -300em 300em);
+  }
+}
+
+/* Die zweite Zypresse rahmt hochkant das Titelbild. */
+@media not all and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-nur-hoch {
+    display: none;
+  }
+}
+
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
    Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
 @media (max-aspect-ratio: 1/1) {
@@ -244,6 +266,24 @@
     top: -132em;
     width: 416em;
     height: 260em;
+  }
+
+  /* Auf dem Titelbild steht die Pinie mittig unter der Schrift, in jeder Fensterbreite. */
+  [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
+    translate: calc(33.6vw - 49.1em) 0;
+  }
+
+  /* Auf dem Titelbild steht die Terrasse allein in der Mitte. Das Schlafzimmer daneben erscheint, sobald die Kamera losfährt. */
+  [data-fassung="desktop"] .fahrt:has(.beim-titel) [data-teil="ort-zimmer"] {
+    clip-path: polygon(-300em -300em, -18.1em -300em, -18.1em 300em, -300em 300em);
+  }
+
+  [data-fassung="desktop"] .fahrt:has(.beim-titel) [data-teil="ort-zimmer"] .f-dach {
+    visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .fahrt:has(.fa-spiel:not(.beim-titel)) [data-teil="ort-zimmer"] {
+    animation: schlafzimmer-erscheint 0.5s ease-out;
   }
 
   [data-fassung="desktop"] .f-sterne {

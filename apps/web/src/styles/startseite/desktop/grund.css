@@ -7,7 +7,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
   /* Einheit des Startbildschirms und des Kopfs darüber: 100 davon füllen ihn von oben bis unten, 161 von links nach rechts.
      In sehr niedrigen Fenstern (Handy quer) füllt ihn schon die Szene ohne die Stimmen, die dann darunter stehen. */
-  --u: min(max(0.992svh, min(1.19svh, 0.325rem)), 0.62vw);
+  --u: min(max(0.992svh, min(1.19svh, 0.29rem)), 0.62vw);
 }
 
 @media (max-aspect-ratio: 1/1) {

@@ -62,6 +62,22 @@
     gap: 0.8em;
     padding-inline: 1.2em;
     font-size: 1em;
+    container-type: inline-size;
+  }
+
+  /* Beim Titel steht auch "Mit Ton" in der Mitte. Mit der ersten Szene blendet die Taste links neu ein, statt über "Abspielen" zu gleiten. */
+  [data-fassung] .fa-leiste:has(> .beim-titel) > .fa-ton {
+    translate: calc(50cqw - 50%) 0;
+  }
+
+  [data-fassung] .fa-leiste:has(> .fa-spiel:not(.beim-titel)) > .fa-ton {
+    animation: ton-erscheint 0.4s ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-fassung] .fa-leiste > .fa-ton {
+      animation: none !important;
+    }
   }
 
   /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
@@ -99,5 +115,11 @@
 
   .fa-spiel.beim-titel > span > span {
     font-size: 1.5em;
+  }
+}
+
+@keyframes ton-erscheint {
+  from {
+    opacity: 0;
   }
 }
