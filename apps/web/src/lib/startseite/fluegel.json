@@ -82,7 +82,7 @@
     "breiteJeFreierHoehe": 0.5,
     "vorlauf": 0.15,
     "umweg": {
-      "tasten": "a, button, .uhr-alle",
+      "tasten": "a, button, .uhr-alle, .uhr-glas svg",
       "figuren": ".hy, .sw-hermes, img:not([src*='fluegel'])",
       "spannweite": { "links": 0.68, "rechts": 0.64, "oben": 1.8, "unten": 0.3 },
       "abstand": { "quer": 4, "tief": 24 },
@@ -92,13 +92,14 @@
       "hoechstensHoeher": 0.25,
       "schritte": 24,
       "spalten": 32,
+      "hinaus": [0.5, 1],
       "mindestens": 24,
       "groessen": [1, 0.8, 0.62, 0.48, 0.36, 0.28],
       "glaetten": 2,
-      "gewicht": { "schrift": 20, "figur": 12, "kleiner": 1.2, "abseits": 0.5, "weg": 0.6, "wachsen": 0.006 }
+      "gewicht": { "schrift": 20, "figur": 12, "hinaus": 11, "kleiner": 1.2, "abseits": 0.5, "weg": 0.6, "wachsen": 0.006 }
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
-    "decke": { "tasten": ".kopf :is(.k-text, button)", "hoeheUeberFuss": 0.94, "abstand": [3, 3], "breite": 0.8, "links": 24, "uebergang": 14 },
+    "decke": { "tasten": ".kopf :is(.k-text, button)", "hoeheUeberFuss": 0.94, "abstand": [3, 3], "kleinstens": 0.8, "breite": 0.8, "links": 24, "uebergang": 14 },
     "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "querVon": 0.34, "querBis": 0.82, "tiefBis": 0.42, "hoechstensAnheben": 0.9, "bogen": 0.4, "kleiner": 0.4 }
   },
   "flug": {

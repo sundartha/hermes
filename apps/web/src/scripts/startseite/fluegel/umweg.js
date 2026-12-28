@@ -25,6 +25,8 @@ export function randBei(anteil, breite, { ab, an, fenster }) {
   return [SPANNE.links * breite - linksHinaus, fenster - rechtsBei(mische(ab.dreh, an.dreh, anteil)) * breite + rechtsHinaus];
 }
 
+export const nachDraussen = (breite, dreh, hinaus) => hinaus * (SPANNE.links + rechtsBei(dreh)) * breite;
+
 const schritteBis = (anzahl) => [...Array(anzahl + 1).keys()].map((schritt) => schritt / anzahl);
 
 const mitAbstand = (box) => ({
@@ -54,9 +56,9 @@ function verdeckt({ links, oben, breite, dreh }, hindernisse) {
   return GEWICHT.schrift * schrift + GEWICHT.figur * figur;
 }
 
-function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
+function orteBei(anteil, { ab, an, hindernisse, ganz, fenster, darfHinaus }) {
   const mitte = geradeausBei(ab, an, anteil);
-  if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, kosten: 0 }];
+  if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, hinaus: 0, kosten: 0 }];
   const hochgerollt = (1 - anteil) * ganz;
   const dreh = mische(ab.dreh, an.dreh, anteil);
   const kleinste = Math.min(1, MASS.mindestens / mitte.breite);
@@ -64,11 +66,12 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
     const groesse = Math.max(kleinste, stufe);
     const breite = mitte.breite * groesse;
     const [von, bis] = randBei(anteil, breite, { ab, an, fenster });
-    return schritteBis(MASS.spalten).map((spalte) => {
-      const links = mische(von, bis, spalte);
+    const drinnen = schritteBis(MASS.spalten).map((spalte) => [mische(von, bis, spalte), 0]);
+    const amRand = (darfHinaus ? MASS.hinaus : []).map((hinaus) => [bis + nachDraussen(breite, dreh, hinaus), hinaus]);
+    return [...drinnen, ...amRand].map(([links, hinaus]) => {
       const oben = Math.max(mitte.oben, SPANNE.oben * breite);
-      const kosten = verdeckt({ links, oben: oben - hochgerollt, breite, dreh }, hindernisse) + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
-      return { links, groesse, kosten };
+      const kosten = verdeckt({ links, oben: oben - hochgerollt, breite, dreh }, hindernisse) + GEWICHT.hinaus * hinaus + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
+      return { links, groesse, hinaus, kosten };
     });
   });
 }
@@ -105,9 +108,9 @@ export function planeUmweg(auftrag) {
   const weg = [];
   for (let ort = orte[0]; ort; ort = ort.davor) weg.unshift(ort);
   const versatz = glaette(weg.map(({ links }, nummer) => links - geradeausBei(flug.ab, flug.an, anteile[nummer]).links));
-  const groesse = glaette(weg.map((ort) => ort.groesse));
+  const [groesse, hinaus] = ["groesse", "hinaus"].map((art) => glaette(weg.map((ort) => ort[art])));
   return (anteil) => {
     const stelle = Math.min(MASS.schritte - 1, Math.floor(anteil * MASS.schritte));
-    return [versatz, groesse].map((werte) => mische(werte[stelle], werte[stelle + 1], anteil * MASS.schritte - stelle));
+    return [versatz, groesse, hinaus].map((werte) => mische(werte[stelle], werte[stelle + 1], anteil * MASS.schritte - stelle));
   };
 }

@@ -1,7 +1,7 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { hindernisseIn } from "./hindernisse.js";
 import { luftBei, mische } from "./start.js";
-import { geradeausBei, planeUmweg, randBei } from "./umweg.js";
+import { geradeausBei, nachDraussen, planeUmweg, randBei } from "./umweg.js";
 
 const { umweg: MASS } = daten.bahn;
 
@@ -33,19 +33,20 @@ export function neuerWechselflug() {
     if (anteil === 0 || anteil === 1) gilt = "";
     else if (gilt !== fuer) {
       const hindernisse = [von, nach].flatMap(({ abschnitt, zuSehen = abschnitt }) => hindernisseIn(zuSehen, rest));
-      plan = planeUmweg({ ab, an, hindernisse, ganz, fenster });
+      plan = planeUmweg({ ab, an, hindernisse, ganz, fenster, darfHinaus: von.darfHinaus === true });
       gilt = fuer;
     }
     if (gilt === "") return anteil === 0 ? von.lage : nach.lage;
-    const [versatz, groesse] = plan(anteil);
+    const [versatz, groesse, hinaus] = plan(anteil);
     const gerade = geradeausBei(ab, an, anteil);
     const breite = gerade.breite * groesse;
+    const dreh = mische(ab.dreh, an.dreh, anteil);
     const [linkerRand, rechterRandDort] = randBei(anteil, breite, { ab, an, fenster });
     return {
-      links: Math.max(linkerRand, Math.min(rechterRandDort, gerade.links + versatz)),
+      links: Math.max(linkerRand, Math.min(rechterRandDort + nachDraussen(breite, dreh, hinaus), gerade.links + versatz)),
       oben: Math.max(gerade.oben, Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
       breite,
-      dreh: mische(ab.dreh, an.dreh, anteil),
+      dreh,
       luft: Math.max(mische(ab.luft, an.luft, anteil), luftBei(anteil)),
     };
   };
