@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
 import { EMAIL_HINDERNIS, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/eingang.ts";
-import { normalizeEmail } from "./web-auth.js";
+import { normalizeEmail } from "../utils/eingang.ts";
 
 const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
 const KAUF_OHNE_KONTO = z.object({ id: z.string().min(1), subscription: z.string().nullish(), metadata: MERKMAL }).passthrough();
@@ -99,7 +99,7 @@ async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeit
     kunde,
     sitzung,
     sprache: zustand.sprache,
-    email: String(normalizeEmail(email)),
+    email: normalizeEmail(email),
     firstName: vorname === "" ? undefined : vorname,
     lastName: nachname.length > 0 ? nachname.join(" ") : undefined,
   };

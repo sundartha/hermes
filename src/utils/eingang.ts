@@ -100,6 +100,7 @@ export {
   containsVerbatimQuote,
   csvEnv,
   escapeXml,
+  normalizeEmail,
   stripQuotedSpans,
 } from "./text.ts";
 export type { TranscriptLine } from "./text.ts";
