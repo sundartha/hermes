@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { laeuftEinAbo } from "../../src/billing/kundenzustand.ts";
+
 const STARTER_PREIS = "price_starter_zuordnung";
 const BUSINESS_PREIS = "price_business_zuordnung";
 const ALTER_BUSINESS_PREIS = "price_business_alt_zuordnung";
@@ -225,5 +227,20 @@ for (const { fall, felder, sprache } of SPRACHE_DES_ABOS) {
   test(`In welcher Sprache der Kunde Mails zu seinem Abo bekommt, ${fall}: ${sprache}, das Abo bleibt aktiv`, async () => {
     const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
     assert.deepEqual({ ergebnis: zustand.ergebnis, sprache: zustand.sprache }, { ergebnis: "aktiv", sprache });
+  });
+}
+
+for (const { fall, abos, laeuft } of [
+  { fall: "ein bezahltes Abo", abos: [abo("sub_1", "active")], laeuft: true },
+  { fall: "ein Abo mit offener Zahlung", abos: [abo("sub_1", "past_due")], laeuft: true },
+  { fall: "ein Abo, dessen erste Zahlung noch aussteht", abos: [abo("sub_1", "incomplete")], laeuft: true },
+  { fall: "ein Abo zu einem Preis, den Hermes nicht kennt", abos: [abo("sub_1", "active", FREMDER_PREIS)], laeuft: true },
+  { fall: "ein Abo mit einem Status, den Hermes nicht kennt", abos: [abo("sub_1", "bogus")], laeuft: true },
+  { fall: "ein beendetes und ein laufendes Abo", abos: [abo("sub_1", "canceled"), abo("sub_2", "active")], laeuft: true },
+  { fall: "ein beendetes und ein nie bezahltes Abo", abos: [abo("sub_1", "canceled"), abo("sub_2", "incomplete_expired")], laeuft: false },
+  { fall: "kein Abo", abos: [], laeuft: false },
+]) {
+  test(`Verhindert ${fall} bei Stripe einen weiteren Kauf? ${laeuft ? "Ja" : "Nein"}`, () => {
+    assert.equal(laeuftEinAbo(abos), laeuft);
   });
 }

@@ -25,13 +25,15 @@ const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 export const NUMMER_BESTELLT = Object.freeze({ ok: true, wert: { reason: "queued" } });
 const NUMMER_IN_ARBEIT = async () => NUMMER_BESTELLT;
 export const mandantVon = (name) => `t_sub-${name}`;
-const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
+export const OEFFENTLICHE_ADRESSE = "https://abo-kunde.test";
+export const EINRICHTUNG_PREIS = "price_einrichtung_nachbau";
+export const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
 
 const umgebung = (nachbau) => ({
   ...nachbau.umgebungFuerHermes,
   MULTI_TENANT: "true",
   SELF_SERVICE_ENABLED: "true",
-  PUBLIC_URL: "https://abo-kunde.test",
+  PUBLIC_URL: OEFFENTLICHE_ADRESSE,
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
   OIDC_CLIENT_ID: "client_abo_kunde",
   OIDC_CLIENT_SECRET: ERSATZ_OIDC_CLIENT_GEHEIMNIS,
@@ -46,8 +48,16 @@ const umgebung = (nachbau) => ({
   MINUTEN_PRO: "120",
   BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL,
   MAIL_FROM: "absender@abo-kunde.invalid",
-  STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_nachbau",
+  STRIPE_NUMBER_SETUP_PRICE_ID: EINRICHTUNG_PREIS,
 });
+
+const angemeldetUeber = (frage) => (cookie) => ({
+  cookie,
+  hole: (pfad, bei) => frage("GET", pfad, { cookie, bei }),
+  sende: (pfad, { body = {}, bei } = {}) => frage("POST", pfad, { cookie, body, bei }),
+});
+
+const mitEinstellungen = (config, { abrechnung, server }) => ({ ...config, billing: { ...config.billing, ...abrechnung }, server: { ...config.server, ...server } });
 
 async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
@@ -98,7 +108,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
   );
   const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
-  const starte = (abrechnung = {}, provision, speicher = store) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, sendeAlarm, store: speicher, runner, protokoll, provision });
+  const starte = (einstellungen = {}, provision, speicher = store) => starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, sendeAlarm, store: speicher, runner, protokoll, provision });
   const { adresse, versendeKundenmails } = await starte({}, ersteProvision);
   let meldungen = 0;
 
@@ -106,10 +116,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     const antwort = await request(methode, `${bei}${pfad}`, { cookie, body });
     return { status: antwort.status, body: JSON.parse(antwort.body) };
   };
-  const alsAngemeldet = (cookie) => ({
-    hole: (pfad, bei) => frage("GET", pfad, { cookie, bei }),
-    sende: (pfad, { body = {}, bei } = {}) => frage("POST", pfad, { cookie, body, bei }),
-  });
+  const alsAngemeldet = angemeldetUeber(frage);
 
   const liesBeiStripe = async (pfad) => {
     const antwort = await nachbau.hole(pfad, { headers: ZUGANGS_KOPF });
@@ -147,11 +154,13 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     signiertSenden({ basis: bei, pfad: WEBHOOK_PFAD, geheimnis, jetztMs: jetztMs() - verspaetungMs }, ereignis);
 
   return {
+    adresse,
     nachbau,
     protokoll,
     liesBeiStripe,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
-    weiteresHermes: async (abrechnung, provision) => (await starte(abrechnung, provision)).adresse,
+    weiteresHermes: async (abrechnung, provision) => (await starte({ abrechnung }, provision)).adresse,
+    hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
     angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),
