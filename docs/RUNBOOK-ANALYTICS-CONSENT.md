@@ -25,7 +25,7 @@ das notwendige Sitzungs-Cookie.
 ## Einwilligungs-Protokoll (Nachweis, Art. 7 Abs. 1 DSGVO)
 
 Jede Entscheidung (Zustimmung, Ablehnung, Aenderung, Widerruf) schickt `consent.js` per
-`navigator.sendBeacon` (Typ `text/plain`, kein CORS-Preflight) an
+`fetch` mit `keepalive` (Typ `text/plain`, kein CORS-Preflight) an
 `POST <PUBLIC_GATEWAY_URL>/api/cookie-consent` (Ziel steht als `data-consent-log` an der
 Karte, Quelle `lib/routes.js`). Der Gateway (`src/kundenkonto/cookie-consent-log.js`, gemountet im
 pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
@@ -34,8 +34,16 @@ pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
 (das Labor schreibt an den Staging-Gateway, nicht an die Produktion). Aufbewahrung
 3 Jahre (§ 195 BGB), taeglicher Sweep + Boot-Lauf.
 
+Antwortet der Gateway nicht oder mit einem Fehler, bleibt die Entscheidung in
+`hermes.consent` unter `unlogged` stehen und geht beim naechsten Seitenaufruf erneut raus,
+in der urspruenglichen Reihenfolge und hoechstens fuenfmal. `at` ist dann der Zeitpunkt
+des Eintreffens. Verlaesst jemand die Seite, bevor die Antwort da ist, kann dieselbe
+Entscheidung doppelt im Protokoll stehen; massgeblich bleibt die juengste Zeile.
+Der Gateway muss die Antwort lesbar machen (`Access-Control-Allow-Origin: *`, sie ist leer):
+**Gateway vor der Website ausrollen**, sonst steht jede Entscheidung bis zu fuenfmal da.
+
 Voraussetzung: die CSP der Static Site muss den Gateway-Origin in `connect-src` fuehren,
-sonst blockiert der Browser den Beacon still. Die Static-Services sind dashboard-managed:
+sonst blockiert der Browser die Meldung still. Die Static-Services sind dashboard-managed:
 den Header `Content-Security-Policy` im Render-Dashboard eintragen, bei **hermes-web**
 aus `render.yaml`, bei **hermes-web-staging** aus `render-staging.yaml`
 (`test/website-onboarding/cookie-consent-client.test.js` haelt render.yaml und PUBLIC_GATEWAY_URL gleich).
@@ -98,7 +106,7 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
    alle alten Entscheidungen, jeder wird neu gefragt (und neu protokolliert).
 6. Auf staging pruefen: Banner ablehnen -> kein Request an den Host; "Alle
    akzeptieren" -> Skript laedt (Network-Tab), Seitenaufruf erscheint beim Anbieter;
-   in beiden Faellen ein Beacon an `/api/cookie-consent` (204). Statistik danach in
+   in beiden Faellen eine Meldung an `/api/cookie-consent` (204). Statistik danach in
    "Cookie-Einstellungen" abwaehlen -> Seite laedt neu, Skript laedt nicht mehr.
    Dann Live nach Lab->Live-Runbook.
 
