@@ -9,9 +9,7 @@ process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.IN_CALL_CONSULT_ENABLED = "true";
 
 const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs.ts");
-const { makeConsultRaised, CONSULT_RESULT } = await import(
-  "../../src/conversation/consult-raised.ts"
-);
+const { CONSULT_RESULT, makeAnrufAenderungen, makeConsultRaised } = await import("../../src/consult/eingang.ts");
 const { makeDurableAudit } = await import("../../src/store/eingang.js");
 const ops = await import("../../src/store/state-ops.js");
 const { CONSULT_TIMEOUT_REASON } = await import("../../src/begriffe/rueckfrage.ts");
@@ -92,6 +90,7 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
       store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
     getCall: (id) => ops.getCall(state, id),
+    anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
     emitConsult: (id, questions) => {
       const call = ops.emitConsult(state, id, questions).call;
       stufenMarkerStarten();
@@ -124,6 +123,7 @@ async function startRoute({ store, auditFor }) {
   const consultSlots = {
     withOpenSlot: async (callId, tenantId, run) => ({ granted: true, value: await run() }),
   };
+  const aenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: TICK_MS });
   const app = express();
   app.use(express.json());
   app.use(
@@ -131,7 +131,7 @@ async function startRoute({ store, auditFor }) {
       store,
       config,
       consultSlots,
-      onConsultRaised: makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS }),
+      onConsultRaised: makeConsultRaised({ store, aenderungen, stages: STAGES, tickMs: TICK_MS }),
       auditFor,
     }),
   );

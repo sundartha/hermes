@@ -265,7 +265,6 @@ export function speicherBereiche(speicher) {
         speicher.timeOutStagedConsult(callId, eingabe),
     },
     rueckfrageAbschluss: {
-      zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
       verwaisteSchliessen: async (callId) => speicher.expireOpenConsults(callId),
     },
