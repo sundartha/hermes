@@ -1,13 +1,13 @@
 import { antworteJson, HTTP_OK } from "./hilfe.mjs";
-import { fehltBeiStripe, kennung, lehneAb, liste, stempel, WAEHRUNG } from "./stripe-bestand.mjs";
+import { fehltBeiStripe, kennung, lehneAb, liste, stempel, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
 
-const RECHNUNGEN = "/v1/invoices";
+export const RECHNUNGEN = "/v1/invoices";
 const WECHSEL_VORSATZ = "subscription_details[";
-const SOFORT = "always_invoice";
+const ZAHLUNGEN = "payments";
 const PROZENT = 100;
 const MIT_STEUER_PROZENT = 119;
 
-function rechnungNeu({ id = kennung("in"), ...angaben }) {
+export function rechnungNeu({ id = kennung("in"), ...angaben }) {
   const { status = "paid", total = 0, amount_due: faellig = total, amount_remaining: offen = status === "paid" ? 0 : faellig } = angaben;
   const zeit = stempel();
   const erstellt = angaben.created ?? zeit.created;
@@ -47,9 +47,9 @@ function rechnungNeu({ id = kennung("in"), ...angaben }) {
   };
 }
 
-const aboDer = (rechnung) => rechnung.parent?.subscription_details?.subscription;
+export const aboDer = (rechnung) => rechnung.parent?.subscription_details?.subscription;
 
-const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
+export const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
 
 function naechsteRechnung(abo, { zeitplan, preisZu }) {
   const [{ current_period_start: beginn, current_period_end: ende }] = abo.items.data;
@@ -72,75 +72,8 @@ function naechsteRechnung(abo, { zeitplan, preisZu }) {
   });
 }
 
-const istWechselvorschauVollstaendig = ({ price, total, amount_due: faellig }) => typeof price === "string" && Number.isInteger(total) && Number.isInteger(faellig);
-
-function wechselAus(form) {
-  const angabe = (name) => form.get(`${WECHSEL_VORSATZ}${name}`);
+export function erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau }) {
   return {
-    posten: angabe("items][0][id]"),
-    preis: angabe("items][0][price]"),
-    verrechnung: angabe("proration_behavior]"),
-    zeitpunkt: Number(angabe("proration_date]")),
-  };
-}
-
-function hindernisFuerWechsel({ preis, verrechnung, zeitpunkt }, { posten, vorgabe }) {
-  if (!posten) return "der Posten gehoert nicht zum Abo";
-  if (vorgabe?.price !== preis) return "fuer diesen Preis ist keine Wechselvorschau vorgegeben";
-  if (verrechnung !== SOFORT) return `der Ersatz kennt nur proration_behavior=${SOFORT}`;
-  const inPeriode = zeitpunkt >= posten.current_period_start && zeitpunkt < posten.current_period_end;
-  return inPeriode ? null : "proration_date liegt nicht in der laufenden Periode";
-}
-
-const teilbetrag = (amount, { abo, posten, zeitpunkt }) => ({
-  id: kennung("il"),
-  object: "line_item",
-  amount,
-  currency: abo.currency,
-  discountable: false,
-  discounts: [],
-  livemode: false,
-  metadata: {},
-  parent: { type: "subscription_item_details", subscription_item_details: { proration: true, subscription: abo.id, subscription_item: posten.id } },
-  period: { start: zeitpunkt, end: posten.current_period_end },
-  quantity: posten.quantity,
-  subtotal: amount,
-});
-
-function wechselrechnung(abo, { posten, zeitpunkt, vorgabe: { total, amount_due } }) {
-  const { current_period_start: beginn, current_period_end: ende } = posten;
-  const gutschrift = Math.round((nettoVon([posten]) * (ende - zeitpunkt)) / (ende - beginn));
-  const zeilen = [-gutschrift, total + gutschrift].map((betrag) => teilbetrag(betrag, { abo, posten, zeitpunkt }));
-  const id = kennung("upcoming_in");
-  return rechnungNeu({
-    id,
-    customer: abo.customer,
-    parent: { type: "subscription_details", subscription_details: { subscription: abo.id } },
-    automatic_tax: { enabled: abo.automatic_tax.enabled },
-    created: zeitpunkt,
-    currency: abo.currency,
-    lines: liste(`${RECHNUNGEN}/${id}/lines`, zeilen),
-    status: "draft",
-    total,
-    amount_due,
-  });
-}
-
-export function erzeugeRechnungen({ abos, zeitplaene, preisZu }) {
-  const rechnungen = new Map();
-  const wechselvorschauen = new Map();
-  const wechselvorschau = (antwort, abo, wechsel) => {
-    const posten = abo.items.data.find(({ id }) => id === wechsel.posten);
-    const vorgabe = wechselvorschauen.get(abo.id);
-    const hindernis = hindernisFuerWechsel(wechsel, { posten, vorgabe });
-    return hindernis ? lehneAb(antwort, hindernis) : antworteJson(antwort, HTTP_OK, wechselrechnung(abo, { posten, vorgabe, zeitpunkt: wechsel.zeitpunkt }));
-  };
-
-  return {
-    bestand: {
-      rechnungen: { speicher: rechnungen, neu: rechnungNeu },
-      wechselvorschauen: { speicher: wechselvorschauen, neu: (vorgabe) => vorgabe, istVollstaendig: istWechselvorschauVollstaendig },
-    },
     liste(antwort, abfrage) {
       const [kunde, abo, status] = ["customer", "subscription", "status"].map((name) => abfrage.get(name));
       const treffer = [...rechnungen.values()]
@@ -148,15 +81,18 @@ export function erzeugeRechnungen({ abos, zeitplaene, preisZu }) {
         .sort((eine, andere) => andere.created - eine.created);
       return antworteJson(antwort, HTTP_OK, liste(RECHNUNGEN, treffer));
     },
+    zeige(antwort, id, abfrage) {
+      const rechnung = rechnungen.get(id);
+      if (!rechnung) return fehltBeiStripe(antwort);
+      const mitZahlungen = abfrage.getAll("expand[]").some((pfad) => pfad.split(".")[0] === ZAHLUNGEN);
+      const objekt = mitZahlungen ? { ...rechnung, [ZAHLUNGEN]: zahlungen.listeZu(id) } : rechnung;
+      return zeigeAufgeklappt(antwort, { verweise: { payment_intent: zahlungen.speicher }, abfrage, objekt });
+    },
     storniere(antwort, id) {
       const rechnung = rechnungen.get(id);
       if (!rechnung) return fehltBeiStripe(antwort);
-      if (rechnung.status !== "open") return lehneAb(antwort, `nur eine offene Rechnung laesst sich stornieren, diese ist ${rechnung.status}`);
-      const storniert = { ...rechnung, status: "void" };
-      const abo = abos.get(aboDer(rechnung));
-      if (abo?.latest_invoice === id) abos.set(abo.id, { ...abo, pending_update: null });
-      rechnungen.set(id, storniert);
-      return antworteJson(antwort, HTTP_OK, storniert);
+      const hindernis = zahlungen.storniere(rechnung);
+      return hindernis ? lehneAb(antwort, hindernis) : antworteJson(antwort, HTTP_OK, rechnungen.get(id));
     },
     vorschau(antwort, roh) {
       const form = new URLSearchParams(roh);
@@ -164,7 +100,7 @@ export function erzeugeRechnungen({ abos, zeitplaene, preisZu }) {
       const abo = abos.get(zeitplan ? zeitplan.subscription : form.get("subscription"));
       if (!abo) return fehltBeiStripe(antwort);
       const istWechsel = [...form.keys()].some((name) => name.startsWith(WECHSEL_VORSATZ));
-      return istWechsel ? wechselvorschau(antwort, abo, wechselAus(form)) : antworteJson(antwort, HTTP_OK, naechsteRechnung(abo, { zeitplan, preisZu }));
+      return istWechsel ? wechselvorschau(antwort, abo, form) : antworteJson(antwort, HTTP_OK, naechsteRechnung(abo, { zeitplan, preisZu }));
     },
   };
 }

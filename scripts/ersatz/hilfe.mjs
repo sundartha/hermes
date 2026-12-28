@@ -42,7 +42,7 @@ export function fangeAntwortAuf() {
     antwort.writeHead(...kopfzeile);
     antwort.end(Buffer.concat(teile));
   };
-  return { auffang, beendet, gibWeiter };
+  return { auffang, beendet, gibWeiter, status: () => kopfzeile[0] };
 }
 
 export function jsonVon(roh) {

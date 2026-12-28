@@ -13,10 +13,9 @@ import { unbezahlteWechselrechnung, type LaufendesAbo, type Rechnung } from "./a
 import { faelligeRechnungen, gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import {
   antwortZurZahlung,
-  rechnungsBefund,
+  befundAus,
   type AuftragsErgebnis,
   type RechnungsBefund,
-  type RechnungsLeser,
 } from "./rechnung-ergebnis.ts";
 import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
 
@@ -34,7 +33,8 @@ const NEUE_EINRICHTUNG = z.object({ client_secret: z.string().min(1) });
 
 type Config = Parameters<typeof starterVorgemerkt>[1];
 
-export interface ZahlungsmittelSchreiber extends RechnungsLeser, ZeitplanSchreiber {
+export interface ZahlungsmittelSchreiber extends ZeitplanSchreiber {
+  retrieveInvoice: (invoiceId: string) => Promise<unknown>;
   createSetupIntent: (customerId: string) => Promise<unknown>;
   retrieveSetupIntent: (setupIntentId: string) => Promise<unknown>;
   setSubscriptionPaymentMethod: (
@@ -76,7 +76,7 @@ async function offenenWechselStornieren({ billing, laufend }: Uebernahme): Promi
   try {
     await billing.voidInvoice(rechnung);
   } catch (err) {
-    const { art } = await rechnungsBefund(billing, rechnung);
+    const { art } = befundAus(await billing.retrieveInvoice(rechnung));
     if (art === "freigabe" || art === "abgelehnt") throw err;
   }
 }
@@ -118,7 +118,7 @@ async function rechnungBezahlen(
     const grund = err instanceof Error ? err.message : String(err);
     console.error(`[abo-auftrag] Zahlung abgelehnt tenant=${tenant}: ${grund}`);
   }
-  return rechnungsBefund(billing, rechnung);
+  return befundAus(await billing.retrieveInvoice(rechnung));
 }
 
 async function rechnungenBezahlen(
