@@ -34,6 +34,7 @@ function speicher({ spaet }) {
     kunde: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
     exportTenantData: () => antwort(auszug()),
     exportTenantDataGelesen: () => antwort(auszug()),
+    anrufeFuerAnsicht: () => antwort(auszug()),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 1, outputTokens: 2, costCents: 3, calls: 4 }),
     tenantSubscription: () => ({
@@ -132,7 +133,7 @@ for (const spaet of [false, true]) {
 
 for (const [pfad, name] of [
   ["/api/state", "kundeOderRueckfall"],
-  ["/api/state", "exportTenantDataGelesen"],
+  ["/api/state", "anrufeFuerAnsicht"],
   ["/api/tenant-data/export", "exportTenantDataGelesen"],
   ["/api/tenant-data/export", "kunde"],
 ]) {
@@ -164,7 +165,7 @@ for (const [pfad, name] of [
 test("GET /api/state: Anrufe und Action Items aus genau einer gedeckelten Lesung, nie aus dem Zwischenstand", async () => {
   const store = speicher({ spaet: true });
   const lesungen = [];
-  store.exportTenantDataGelesen = (...args) => {
+  store.anrufeFuerAnsicht = (...args) => {
     lesungen.push(args);
     return Promise.resolve({
       calls: [{ id: "call_db", tenantId: BOOTSTRAP_TENANT_ID, transcript: [] }],
@@ -191,7 +192,7 @@ test("GET /api/state: Anrufe und Action Items aus genau einer gedeckelten Lesung
   });
   assert.deepEqual(
     lesungen,
-    [[BOOTSTRAP_TENANT_ID, { anrufe: STATE_CALLS }]],
+    [[BOOTSTRAP_TENANT_ID, { hoechstens: STATE_CALLS }]],
     "je Aufruf genau eine Lesung, gedeckelt auf STATE_CALLS Anrufe",
   );
   assert.equal(zwischenstand, 0, "der Zwischenstand im Speicher wird fuer den Zustand nicht gelesen");
@@ -239,6 +240,7 @@ function lesespeicher(ueberschreibung = {}) {
     kunde: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => lesbarerAuszug(),
     exportTenantDataGelesen: () => lesbarerAuszug(),
+    anrufeFuerAnsicht: () => lesbarerAuszug(),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 1, outputTokens: 2, costCents: 3, calls: 4 }),
     tenantSubscription: () => ({ planSlug: null, currentPeriodStart: null, currentPeriodEnd: null, periodCreditRevoked: false }),

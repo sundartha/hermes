@@ -75,7 +75,7 @@ async function instanzMitLesefehler(db) {
     withClient: (arbeit) =>
       arbeit({
         query: async (text, params) => {
-          if (zustand.kaputt && /FROM call WHERE tenant_id = \$1/.test(text)) throw new Error("Export weg");
+          if (zustand.kaputt && /\bFROM call\b/.test(text)) throw new Error("Export weg");
           return db.query(text, params);
         },
         exec: (sql) => db.exec(sql),
@@ -93,7 +93,7 @@ test("V3-F5: scheitert das Lesen fuer den Anruf-Export, steht die Fehlermeldung 
   zustand.kaputt = true;
   await assert.rejects(store.zaehleAnrufeSeit(KUNDE, "2000-01-01T00:00:00.000Z"), /^Error: Export weg$/);
   await assert.rejects(store.exportTenantDataGelesen(KUNDE), /^Error: Export weg$/);
-  await assert.rejects(store.exportTenantDataGelesen(KUNDE, { anrufe: 1 }), /^Error: Export weg$/);
+  await assert.rejects(store.anrufeFuerAnsicht(KUNDE, { hoechstens: 1 }), /^Error: Export weg$/);
 
   assert.deepEqual(
     logzeilenMitAnfang(fehlerausgabe, EXPORT_FEHLER_LOG),
@@ -107,6 +107,6 @@ test("V3-F5: scheitert das Lesen fuer den Anruf-Export, steht die Fehlermeldung 
 
 test("V3-F6: der Anruf-Export einer zweiten Instanz liefert die neuesten Anrufe des Mandanten aus der Datenbank", async () => {
   const { b, callId } = await aufbau();
-  assert.deepEqual((await b.exportTenantDataGelesen(KUNDE, { anrufe: 1 })).calls.map((call) => call.id), [callId]);
+  assert.deepEqual((await b.anrufeFuerAnsicht(KUNDE, { hoechstens: 1 })).calls.map((call) => call.id), [callId]);
   assert.deepEqual((await b.exportTenantDataGelesen(KUNDE)).calls.map((call) => call.id), [callId]);
 });
