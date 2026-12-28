@@ -423,7 +423,6 @@ export async function buildApp(deps) {
     makeElevenLabsWebhookRoutes({
       store,
       config,
-      consultSlots: consultDelivery,
       onConsultRaised: makeConsultRaised({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
       onOpeningAwaited: makeOpeningWait({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
       auditFor: durableAuditFor,
