@@ -8,6 +8,7 @@ import {
   type Ergebnis,
   jetztMs,
 } from "../utils/eingang.ts";
+import { starterVorgemerkt } from "./abo-entscheidung.ts";
 import { unbezahlteWechselrechnung, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
 import { faelligeRechnungen, gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import {
@@ -17,11 +18,7 @@ import {
   type RechnungsBefund,
   type RechnungsLeser,
 } from "./rechnung-ergebnis.ts";
-import {
-  schreibeStarterZeitplan,
-  starterVorgemerkt,
-  type ZeitplanSchreiber,
-} from "./starter-vormerken.ts";
+import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
 
 const ZEITPLAN_NICHT_UMSCHREIBBAR = "subscription_unclear";
 const BETRAG_NICHT_ANGEKUENDIGT = "amount_not_announced";
@@ -88,7 +85,7 @@ function zeitplanMitZukunft(laufend: LaufendesAbo, config: Config): Ergebnis<boo
   const jetzt = jetztMs() / MS_PER_SECOND;
   const phasen = laufend.abo.schedule?.phases ?? [];
   if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(false);
-  const starter = starterVorgemerkt(laufend, config);
+  const starter = starterVorgemerkt(laufend, config, jetzt);
   if (!starter.ok) return starter;
   return starter.wert && laufend.stand.postenKennung
     ? ok(true)

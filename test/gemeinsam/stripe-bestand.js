@@ -1,8 +1,10 @@
 export const PERIODE = Object.freeze({ beginn: 1767225600, ende: 1893456000 });
+export const VORPERIODE = Object.freeze({ beginn: 1764547200, ende: PERIODE.beginn });
 export const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 1896134400 });
 export const STARTER = Object.freeze({ id: "price_starter_nachbau", unit_amount: 499, currency: "eur" });
 export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, currency: "eur" });
 export const STARTER_MIT_STEUER = 594;
+export const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 
 const KARTE = Object.freeze({ brand: "visa", exp_month: 12, exp_year: 2031, funding: "credit", last4: "4242" });
 
@@ -53,3 +55,23 @@ export const starterBestand = (name, bestand = {}) => {
     ...bestand,
   };
 };
+
+export const postenZu = ({ id }) => ({ data: [{ price: id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] });
+export const phaseZu = ({ id }, { beginn, ende }) => ({ start_date: beginn, end_date: ende, items: [{ price: id }] });
+
+export function bestandMitZeitplan(name, phasen, felder) {
+  const { kunde: customer, abo: subscription, zeitplan } = kennungenVon(name);
+  return starterBestand(name, {
+    abos: [aboVon(name, { schedule: zeitplan, ...felder })],
+    zeitplaene: [{ id: zeitplan, customer, subscription, phases: phasen }],
+  });
+}
+
+export const proBestand = (name, felder) => starterBestand(name, { abos: [aboVon(name, { items: postenZu(PRO), ...felder })] });
+export const proMitVorgemerktemStarter = (name, felder) => bestandMitZeitplan(name, [phaseZu(PRO, PERIODE), phaseZu(STARTER, FOLGEPERIODE)], { items: postenZu(PRO), ...felder });
+export const starterMitUnbezahltemWechselZuPro = (name, felder) => ({
+  abos: [aboVon(name, { pending_update: { expires_at: FOLGEPERIODE.beginn }, latest_invoice: kennungenVon(name).rechnung, ...felder })],
+  rechnungen: [rechnungVon(name, { status: "open", total: 1189, amount_due: 1189, amount_remaining: 1189 })],
+});
+export const kopieVon = (name, felder = {}) => ({ subscriptionId: kennungenVon(name).abo, planSlug: "starter", currentPeriodEnd: PERIODE.ende, cancelAtPeriodEnd: false, zustand: "aktiv", ...felder });
+export const gekuendigteKopieVon = (name, felder = {}) => kopieVon(name, { cancelAtPeriodEnd: true, endetAm: PERIODE.ende, ...felder });

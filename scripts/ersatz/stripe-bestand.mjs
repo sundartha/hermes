@@ -13,6 +13,13 @@ export const istGefuellt = (eintraege, passt) => Array.isArray(eintraege) && ein
 export const nenntPreis = (posten) => typeof posten?.price === "string";
 export const kennung = (vorsatz) => `${vorsatz}_${randomBytes(KENNUNG_BYTES).toString("hex")}`;
 export const jetztS = () => Math.floor(Date.now() / MS_JE_SEKUNDE);
+export function plusMonate(zeitpunktS, monate) {
+  const ziel = new Date(zeitpunktS * MS_JE_SEKUNDE);
+  const tag = ziel.getUTCDate();
+  ziel.setUTCMonth(ziel.getUTCMonth() + monate);
+  if (ziel.getUTCDate() !== tag) ziel.setUTCDate(0);
+  return ziel.getTime() / MS_JE_SEKUNDE;
+}
 export const stempel = () => ({ created: jetztS(), livemode: false });
 export const aufGebaut = (map, neue = 1) => (map.size + neue > HOECHSTENS_KUNDEN ? null : map);
 export const liste = (url, data) => ({ object: "list", has_more: false, url, data });
