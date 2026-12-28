@@ -13,9 +13,10 @@ import type { KartenFenster, Uebersetzen } from "./fenster.ts";
 import { isTerminalStatus } from "./konstanten.ts";
 import { zeigeKopf, zeigeUeberschrift } from "./kopf.ts";
 import { Laufzeit } from "./laufzeit.ts";
+import { Satzfolge } from "./satz.ts";
 import { Szene } from "./szene.ts";
 import { alsText } from "./textfeld.ts";
-import { neuesterBeitrag } from "./verlauf.ts";
+import { alsBeitraege } from "./verlauf.ts";
 
 function uebersetzerVon(fenster: KartenFenster): Uebersetzen {
   const uebersetze = fenster.HermesI18n?.uebersetze;
@@ -29,9 +30,10 @@ export class Karte implements Ziel {
   private readonly laufzeit: Laufzeit;
   private readonly szene: Szene;
   private readonly fach: Fach;
+  private readonly folge: Satzfolge;
   private readonly texte: Texte;
   private stand: Stand = {
-    status: "dialing", name: "", auftrag: "", beitrag: null, grund: null, ergebnis: null, wirdAusgewertet: false, gestoppt: false,
+    status: "dialing", name: "", auftrag: "", beitrag: null, satz: null, grund: null, ergebnis: null, wirdAusgewertet: false, gestoppt: false,
     schritteOffen: false,
   };
   private bestaetigt = false;
@@ -47,7 +49,24 @@ export class Karte implements Ziel {
     this.fach = new Fach(this.anzeige);
     this.texte = { uebersetze: this.anzeige.uebersetze, saetze: fenster.HermesI18n?.ERGEBNIS_SAETZE ?? {} };
     this.szene = new Szene(fenster, this.anzeige, () => {
+      if (this.szene.ohneUebergang()) this.folge.zumNeuesten();
       this.zeigeFach();
+    });
+    this.folge = new Satzfolge({
+      zeigeSatz: (beitrag, satz) => {
+        this.merke({ beitrag, satz });
+        this.fach.zeigeWoerter(0);
+        this.zeigeFach();
+      },
+      zeigeWoerter: (anzahl) => {
+        this.fach.zeigeWoerter(anzahl);
+      },
+      wortGesagt: (sprecher, zeichen) => {
+        this.szene.wortGesagt(sprecher, zeichen);
+      },
+      esSpricht: (sprecher) => {
+        this.szene.setzeSprecher(sprecher);
+      },
     });
   }
 
@@ -95,7 +114,10 @@ export class Karte implements Ziel {
   anrufGemeldet(daten: object): void {
     this.zeigeAuftrag(daten);
     this.zeigeKennung(daten);
-    if (!this.bestaetigt) this.zeigeVerlauf(daten);
+    if (!this.bestaetigt) {
+      this.zeigeVerlauf(daten);
+      this.zeigeGespraech(daten);
+    }
     this.zeigeFach();
   }
 
@@ -110,6 +132,7 @@ export class Karte implements Ziel {
       this.bestaetigt = true;
       this.szene.setzeStand(status, verbunden(status, feld(objekt, "answered_at")));
     }
+    this.zeigeGespraech(objekt);
     this.zeigeFach();
   }
 
@@ -130,16 +153,22 @@ export class Karte implements Ziel {
 
   private zeigeVerlauf(objekt: object): void {
     this.laufzeit.apply(objekt, this.abfrage.umlaufMs);
-    const zeilen = feld(objekt, "last_transcript_lines");
     const status = feld(objekt, "status");
-    if (Array.isArray(zeilen)) {
-      const beitrag = neuesterBeitrag(zeilen);
-      if (beitrag || !isTerminalStatus(status)) this.merke({ beitrag });
-    }
     if ("failure_reason" in objekt) this.merke({ grund: objekt.failure_reason });
     if (!status) return;
     this.anzeige.setSlotText("status", status);
     this.zeigeStatus(alsText(status));
+  }
+
+  private zeigeGespraech(daten: object): void {
+    const beendet = isTerminalStatus(this.stand.status);
+    if (beendet) this.folge.beende();
+    const zeilen = feld(daten, "last_transcript_lines");
+    if (!Array.isArray(zeilen)) return;
+    const beitraege = alsBeitraege(zeilen);
+    if (beendet && beitraege.length === 0) return;
+    if (this.bestaetigt) this.folge.hoere(beitraege, beendet || this.szene.ohneUebergang());
+    else this.merke({ beitrag: beitraege.at(-1) ?? null, satz: null });
   }
 
   private merke(neu: Partial<Stand>): void {

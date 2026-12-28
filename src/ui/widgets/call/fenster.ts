@@ -22,6 +22,9 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   firstChild: object | null;
   style?: { display: string; width: string; transform: string; opacity: string };
   readonly clientWidth?: number;
+  readonly clientHeight?: number;
+  readonly offsetTop?: number;
+  readonly offsetHeight?: number;
   scrollTop?: number;
   disabled?: boolean;
   appendChild(kind: object): unknown;

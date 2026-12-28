@@ -29,6 +29,17 @@ const HUB_PX = 3.2;
 const SCHWEBE_PX = 1.2;
 const SCHWEBE_S = 0.52;
 
+const KLOPFEN_NACH_S = 0.7;
+const KLOPFEN_ALLE_S = 1.7;
+const KLOPFEN_S = 0.52;
+const KLOPFEN = { vorPx: 7, hoehePx: 2, staerke: 0.8, trifftBei: 0.36, stoss: 115 };
+const KLOPFEN_WIPPT_AB_S = 0.25;
+
+const REDE_TEMPO = 6;
+const REDE_SCHWELLE = 0.08;
+const REDE_SCHLAG_TEMPO = 2.3;
+const REDE_STAERKE = 0.34;
+
 const WIPPEN_ABKLINGEN_S = 0.2;
 const WIPPEN_TAKT_S = 0.064;
 const WIPPEN = { grad: 8, flap: 0.34, bend: 0.12, tipLag: -0.2 };
@@ -37,6 +48,8 @@ const ATEM = { flap: 0.07, bend: 0.06 };
 const HALB = 0.5;
 
 const BUESTE_GENEIGT_GRAD = 7;
+const BUESTE_SPRICHT_GRAD = 2.5;
+const WORT_STOSS = { fest: 16, jeZeichen: 5, hoechstensZeichen: 8 };
 const BUESTE_BLASS = 0.5;
 const FEDER = 150;
 const FEDER_DAEMPFUNG = 9;
@@ -55,6 +68,7 @@ export interface Stand {
   status: string | null;
   verbunden: boolean;
   ausWarteschlange: boolean;
+  spricht?: "agent" | "counterparty" | null;
 }
 
 type Ort = "links" | "bueste";
@@ -65,6 +79,8 @@ interface Ziel {
   liniePx: number;
   haengenGrad: number;
   verbunden: boolean;
+  klopft: boolean;
+  spricht: Stand["spricht"];
 }
 
 interface Flug {
@@ -84,6 +100,8 @@ export interface Zustand {
   luft: number;
   schlag: number;
   tempoPx: number;
+  klopfS: number;
+  rede: number;
   verbunden: boolean;
   neigungGrad: number;
   schwungGrad: number;
@@ -133,7 +151,7 @@ function linieInRuhe({ status, ausWarteschlange }: Stand, breite: number): numbe
 }
 
 export function ziel(stand: Stand, breite: number): Ziel {
-  const { status, verbunden } = stand;
+  const { status, verbunden, spricht } = stand;
   const beiDerBueste = status === "dialing" || status === "in_progress";
   return {
     ort: beiDerBueste ? "bueste" : "links",
@@ -141,14 +159,37 @@ export function ziel(stand: Stand, breite: number): Ziel {
     liniePx: linieInRuhe(stand, breite),
     haengenGrad: status === "failed" || status === "cancelled" ? HAENGEN_GRAD : 0,
     verbunden,
+    klopft: status === "dialing",
+    spricht,
   };
 }
 
 export function sprung({ ort, fluegelPx, liniePx, haengenGrad, verbunden }: Ziel): Zustand {
   return {
-    ort, flug: null, fluegelPx, liniePx, haengenGrad, zeitS: 0, gelandetS: null, luft: 0, schlag: 0, tempoPx: 0,
+    ort, flug: null, fluegelPx, liniePx, haengenGrad, zeitS: 0, gelandetS: null, luft: 0, schlag: 0, tempoPx: 0, klopfS: 0, rede: 0,
     verbunden, neigungGrad: buesteGrad(verbunden), schwungGrad: 0, deckkraft: buesteDeckkraft(verbunden),
   };
+}
+
+export function wortStoss(zustand: Zustand, zeichen: number): Zustand {
+  const { fest, jeZeichen, hoechstensZeichen } = WORT_STOSS;
+  return { ...zustand, schwungGrad: zustand.schwungGrad + fest + jeZeichen * Math.min(hoechstensZeichen, zeichen) };
+}
+
+function klopfAnteil(klopfS: number): number | null {
+  if (klopfS < KLOPFEN_NACH_S) return null;
+  const anteil = ((klopfS - KLOPFEN_NACH_S) % KLOPFEN_ALLE_S) / KLOPFEN_S;
+  return anteil < 1 ? anteil : null;
+}
+
+function klopfBogen(klopfS: number): number {
+  return Math.sin(Math.PI * (klopfAnteil(klopfS) ?? 0));
+}
+
+function klopfNach({ klopfS }: Zustand, darfKlopfen: boolean, dt: number): number {
+  const weiter = klopfS + dt;
+  const klopftNoch = klopfAnteil(klopfS) !== null && klopfAnteil(weiter) !== null;
+  return darfKlopfen || klopftNoch ? weiter : 0;
 }
 
 function flugAnteil({ alterS }: Flug, haengt: boolean): number {
@@ -167,7 +208,7 @@ type Ortswechsel = Pick<Zustand, "ort" | "flug" | "fluegelPx" | "liniePx" | "gel
 
 function bewegeFluegel(vorher: Zustand, dorthin: Ziel, dt: number): Ortswechsel & { anteil: number } {
   const { ort } = dorthin;
-  const begonnen = ort === vorher.ort ? vorher.flug : { vonPx: vorher.fluegelPx, linieVonPx: vorher.liniePx, alterS: 0 };
+  const begonnen = ort === vorher.ort ? vorher.flug : { vonPx: vorher.fluegelPx - KLOPFEN.vorPx * klopfBogen(vorher.klopfS), linieVonPx: vorher.liniePx, alterS: 0 };
   if (!begonnen) {
     const liniePx = naehere(vorher.liniePx, dorthin.liniePx, dt * LINIE_TEMPO);
     return { ort, flug: null, fluegelPx: dorthin.fluegelPx, liniePx, gelandetS: vorher.gelandetS, anteil: 0 };
@@ -186,20 +227,29 @@ function luftNach(vorher: Zustand, { flug, anteil }: { flug: Flug | null; anteil
   return Math.min(1, LUFT_ANSTIEG * Math.sin(Math.PI * anteil)) * LUFT_HOECHSTENS;
 }
 
-function schlagNach({ schlag }: Zustand, { luft, tempoPx }: { luft: number; tempoPx: number }, dt: number): number {
+function schlagNach(vorher: Zustand, { luft, tempoPx, klopfS, rede }: Pick<Zustand, "luft" | "tempoPx" | "klopfS" | "rede">, dt: number): number {
+  const klopfen = klopfAnteil(klopfS);
+  const schlag = klopfAnteil(vorher.klopfS) === null ? vorher.schlag : 0;
+  if (klopfen !== null) return klopfen;
   if (luft > LUFT_SCHWELLE) {
     return (schlag + dt * (SCHLAG_TEMPO + Math.min(1, Math.abs(tempoPx) / SCHLAG_VOLL_AB_PX) * SCHLAG_TEMPO_ZUSATZ)) % 1;
   }
+  if (rede > REDE_SCHWELLE) return (schlag + dt * REDE_SCHLAG_TEMPO) % 1;
   const weiter = schlag > 0 ? schlag + dt * SCHLAG_AUSLAUF_TEMPO : 0;
   return weiter < 1 ? weiter : 0;
 }
 
 type Bueste = Pick<Zustand, "verbunden" | "neigungGrad" | "schwungGrad" | "deckkraft">;
 
-function bewegeBueste(vorher: Zustand, verbunden: boolean, dt: number): Bueste {
-  const stoss = verbunden && !vorher.verbunden ? ABHEBEN_STOSS : 0;
-  const schwung = vorher.schwungGrad - stoss;
-  const kraft = -FEDER * (vorher.neigungGrad - buesteGrad(verbunden)) - FEDER_DAEMPFUNG * schwung;
+function buesteZielGrad({ verbunden, spricht }: Ziel): number {
+  return verbunden && spricht === "counterparty" ? BUESTE_SPRICHT_GRAD : buesteGrad(verbunden);
+}
+
+function bewegeBueste(vorher: Zustand, dorthin: Ziel, { stoss, dt }: { stoss: number; dt: number }): Bueste {
+  const { verbunden } = dorthin;
+  const abgehoben = verbunden && !vorher.verbunden ? ABHEBEN_STOSS : 0;
+  const schwung = vorher.schwungGrad - abgehoben - stoss;
+  const kraft = -FEDER * (vorher.neigungGrad - buesteZielGrad(dorthin)) - FEDER_DAEMPFUNG * schwung;
   const schwungGrad = schwung + kraft * dt;
   return {
     verbunden,
@@ -209,22 +259,37 @@ function bewegeBueste(vorher: Zustand, verbunden: boolean, dt: number): Bueste {
   };
 }
 
+function klopfWirkung(vorher: Zustand, klopfS: number): { stoss: number; ausgeklopft: boolean } {
+  const [davor, jetzt] = [klopfAnteil(vorher.klopfS), klopfAnteil(klopfS)];
+  const trifft = jetzt !== null && jetzt > KLOPFEN.trifftBei && (davor ?? 0) <= KLOPFEN.trifftBei;
+  return { stoss: trifft ? KLOPFEN.stoss : 0, ausgeklopft: davor !== null && jetzt === null };
+}
+
 export function schritt(vorher: Zustand, dorthin: Ziel, dt: number): Zustand {
   if (dt <= 0) return vorher;
   const { anteil, ...ortswechsel } = bewegeFluegel(vorher, dorthin, dt);
-  const { flug, fluegelPx } = ortswechsel;
+  const { flug } = ortswechsel;
+  const zeitS = vorher.zeitS + dt;
+  const klopfS = klopfNach(vorher, dorthin.klopft && !flug, dt);
+  const { stoss, ausgeklopft } = klopfWirkung(vorher, klopfS);
+  const fluegelPx = ortswechsel.fluegelPx + KLOPFEN.vorPx * klopfBogen(klopfS);
   const luft = luftNach(vorher, { flug, anteil }, dt);
   const gemessen = klemme((fluegelPx - vorher.fluegelPx) / dt, -TEMPO_GRENZE_PX, TEMPO_GRENZE_PX);
   const tempoPx = naehere(vorher.tempoPx, gemessen, dt * TEMPO_GLAETTUNG);
+  const rede = naehere(vorher.rede, dorthin.spricht === "agent" ? 1 : 0, dt * REDE_TEMPO);
   const haengenZiel = flug && dorthin.haengenGrad !== 0 ? HAENGEN_IM_FLUG_GRAD : dorthin.haengenGrad;
   return {
     ...ortswechsel,
-    ...bewegeBueste(vorher, dorthin.verbunden, dt),
+    ...bewegeBueste(vorher, dorthin, { stoss, dt }),
+    fluegelPx,
+    gelandetS: ausgeklopft && !flug ? zeitS - KLOPFEN_WIPPT_AB_S : ortswechsel.gelandetS,
     haengenGrad: naehere(vorher.haengenGrad, haengenZiel, dt * HAENGEN_TEMPO),
-    zeitS: vorher.zeitS + dt,
+    zeitS,
     luft,
     tempoPx,
-    schlag: schlagNach(vorher, { luft, tempoPx }, dt),
+    klopfS,
+    rede,
+    schlag: schlagNach(vorher, { luft, tempoPx, klopfS, rede }, dt),
   };
 }
 
@@ -245,12 +310,14 @@ function wippen({ zeitS, gelandetS }: Zustand): number {
   return Math.exp(-seitS / WIPPEN_ABKLINGEN_S) * Math.cos(seitS / WIPPEN_TAKT_S);
 }
 
-function schlagStaerke({ luft }: Zustand): number {
-  return luft > LUFT_SCHWELLE ? luft : SCHLAG_AUSLAUF_STAERKE;
+function schlagStaerke({ luft, klopfS, rede }: Zustand): number {
+  const klopft = klopfAnteil(klopfS) === null ? 0 : KLOPFEN.staerke;
+  const laeuftAus = klopft === 0 && luft <= LUFT_SCHWELLE && rede <= REDE_SCHWELLE ? SCHLAG_AUSLAUF_STAERKE : 0;
+  return Math.max(klopft, luft, REDE_STAERKE * rede, laeuftAus);
 }
 
 export function haltung(zustand: Zustand): Haltung {
-  const { flug, ort, luft, schlag, zeitS, tempoPx, haengenGrad, verbunden } = zustand;
+  const { flug, ort, luft, schlag, zeitS, tempoPx, klopfS, haengenGrad, verbunden } = zustand;
   const bild = schlagbildBei(schlag);
   const staerke = schlagStaerke(zustand);
   const hocke = flug && flug.alterS < AUSHOLEN_S ? Math.sin((flug.alterS / AUSHOLEN_S) * (Math.PI * HALB)) : 0;
@@ -263,7 +330,7 @@ export function haltung(zustand: Zustand): Haltung {
     bend: bild.bend * staerke + ATEM.bend * atem + WIPPEN.bend * wipp + HOCKE.bend * hocke,
     compression: bild.compression * staerke,
     tipLag: bild.tipLag * staerke + WIPPEN.tipLag * wipp,
-    hoehePx: HOCKE.hoehePx * hocke - bild.hub * staerke * HUB_PX + luft * Math.sin(zeitS / SCHWEBE_S) * SCHWEBE_PX,
+    hoehePx: HOCKE.hoehePx * hocke - KLOPFEN.hoehePx * klopfBogen(klopfS) - bild.hub * staerke * HUB_PX + luft * Math.sin(zeitS / SCHWEBE_S) * SCHWEBE_PX,
     drehungGrad: ausholen * hocke + inFahrt + WIPPEN.grad * wipp + haengenGrad,
     buesteStreckung: verbunden ? 1 : 1 + SCHLAF_HUB * Math.sin((zeitS * VOLLKREIS) / SCHLAF_S),
   };

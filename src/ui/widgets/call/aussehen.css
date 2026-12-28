@@ -15,11 +15,16 @@
   .ph-fail .ga,.ph-cancel .ga{opacity:.1}.ph-fail .gb,.ph-cancel .gb{opacity:.35}
   .w .sheet{margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
   .inhalt{box-sizing:border-box;height:88px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;border-bottom:1px solid var(--hair);margin-bottom:var(--space-12)}
-  .fach{padding:12px 0;font-size:15px;line-height:21px;overflow-wrap:anywhere}
+  .fach{position:relative;padding:12px 0;font-size:15px;line-height:21px;overflow-wrap:anywhere}
   .fach .wer{font-size:13px;color:var(--fg2)}
   .fach .zitat{color:var(--fg2)}
+  .fach .wort{position:relative;opacity:0}
+  .fach .gesagt{opacity:1;animation:wort .36s cubic-bezier(.22,1,.36,1) both}
+  @keyframes wort{from{opacity:0;top:5px;filter:blur(4px)}}
   .inhalt[data-wechsel="aus"]>*{animation:fach-aus .15s ease-in both}
   .inhalt[data-wechsel="ein"]>*{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
+  .inhalt[data-wechsel="ein"]{animation:ohne-rollbalken .36s}
+  @keyframes ohne-rollbalken{from,to{overflow-y:hidden}}
   @keyframes fach-aus{to{opacity:0;transform:translateY(-4px)}}
   @keyframes fach-ein{from{opacity:0;transform:translateY(6px)}}
   .inhalt .chatblock{padding-bottom:12px}
