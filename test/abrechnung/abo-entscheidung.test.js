@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { proVorschauWeg, wechselbetragAus } from "../../src/billing/abo-entscheidung.ts";
+import { felderZumZuruecknehmen, mussGekuendigtWerden, proVorschauWeg, wechselbetragAus } from "../../src/billing/abo-entscheidung.ts";
 import { UNBEKANNTER_PREIS, VORPERIODE, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
 
@@ -82,5 +82,29 @@ for (const { fall, antwort } of [
 ]) {
   test(`Betrag des Wechsels zu Pro: ein Fehler statt eines falschen Betrags, wenn ${fall}`, () => {
     assert.throws(() => wechselbetragAus(antwort, WECHSEL), /ohne sicheren Betrag/);
+  });
+}
+
+const ALTER_ZEITPLAN = Object.freeze({ schedule: zeitplan(phase(PRO, VORPERIODE), phase(STARTER, PERIODE)) });
+
+for (const { fall, felder, erwartet } of [
+  { fall: "ein laufendes Abo ohne Ende: ja", felder: {}, erwartet: true },
+  { fall: "ein laufendes Abo mit überfälliger Zahlung: ja", felder: { status: "past_due" }, erwartet: true },
+  { fall: "ein festes Enddatum nach dem bezahlten Monat, denn bis dahin würde noch abgebucht: ja", felder: { cancel_at: PERIODE.ende + 1 }, erwartet: true },
+  { fall: "ein Zeitplan, der die schon erklärte Kündigung überschreiben könnte: ja", felder: { ...ZUM_PERIODENENDE, ...ALTER_ZEITPLAN }, erwartet: true },
+  { fall: "ein Abo, das schon zum Ende des bezahlten Monats gekündigt ist: nein", felder: ZUM_PERIODENENDE, erwartet: false },
+  { fall: "ein festes Enddatum genau zum Ende des bezahlten Monats: nein", felder: { cancel_at: PERIODE.ende }, erwartet: false },
+]) {
+  test(`Muss Hermes bei Stripe noch kündigen? ${fall}`, () => {
+    assert.equal(mussGekuendigtWerden(laufendVon(felder)), erwartet);
+  });
+}
+
+for (const { fall, felder, erwartet } of [
+  { fall: "zum Ende des bezahlten Monats: das Ende entfällt", felder: ZUM_PERIODENENDE, erwartet: { cancel_at_period_end: "false" } },
+  { fall: "zu einem festen Datum: das Datum entfällt, und es wird nichts verrechnet", felder: { cancel_at: FOLGEPERIODE.ende }, erwartet: { cancel_at: "", proration_behavior: "none" } },
+]) {
+  test(`Kündigung zurücknehmen, ${fall}`, () => {
+    assert.deepEqual(felderZumZuruecknehmen(laufendVon(felder)), erwartet);
   });
 }

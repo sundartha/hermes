@@ -7,9 +7,15 @@ import {
   jetztMs,
 } from "../utils/eingang.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./abo-entscheidung.ts";
 import {
-  endetMitDerPeriode,
+  felderZumZuruecknehmen,
+  mussGekuendigtWerden,
+  proWechselAus,
+  vormerkungAmLaufendenPro,
+  type Kuendigungsfelder,
+  type ProWechsel,
+} from "./abo-entscheidung.ts";
+import {
   unbezahlteWechselrechnung,
   vorgemerkterWechsel,
   type LaufendesAbo,
@@ -49,9 +55,6 @@ const VORSCHAU_GILT_S = 900;
 const PRO_AUFTRAG_MERKMAL = "pro_auftrag";
 const MIT_KUENDIGUNG = "gekuendigt";
 const OHNE_KUENDIGUNG = "laufend";
-
-type Kuendigungsfelder =
-  { cancel_at_period_end: "true" | "false" } | { cancel_at: ""; proration_behavior: "none" };
 
 export interface AboSchreiber
   extends AboLeser, RechnungsLeser, ZeitplanSchreiber, ZahlungsmittelSchreiber {
@@ -121,7 +124,7 @@ const LAEUFT_NOCH = ok({ status: "processing" } as const);
 
 async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
   let { laufend } = lage;
-  if (laufend.abo.schedule || !endetMitDerPeriode(laufend.stand)) {
+  if (mussGekuendigtWerden(laufend)) {
     laufend = await ohneZeitplan(lage);
     await lage.billing.setSubscriptionCancellation(laufend.stand.aboKennung, {
       cancel_at_period_end: "true",
@@ -133,13 +136,11 @@ async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
 }
 
 async function vormerkungenAufheben(lage: Lage): Promise<AuftragsErgebnis> {
-  const { stand, abo } = await ohneZeitplan(lage);
+  const laufend = await ohneZeitplan(lage);
   if (!lage.laufend.stand.kuendigungVorgemerkt) return ERLEDIGT;
   await lage.billing.setSubscriptionCancellation(
-    stand.aboKennung,
-    abo.cancel_at_period_end
-      ? { cancel_at_period_end: "false" }
-      : { cancel_at: "", proration_behavior: "none" },
+    laufend.stand.aboKennung,
+    felderZumZuruecknehmen(laufend),
   );
   return ERLEDIGT;
 }

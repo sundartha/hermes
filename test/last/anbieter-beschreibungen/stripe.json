@@ -36395,6 +36395,30 @@
     }
    }
   },
+  "/v1/invoices/{invoice}/void": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoice"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/payment_methods/{payment_method}": {
    "get": {
     "responses": {
@@ -36427,6 +36451,30 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/price"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/subscription_schedules/{schedule}/release": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/subscription_schedule"
         }
        }
       }
@@ -36497,6 +36545,28 @@
   },
   "/v1/subscriptions/{subscription_exposed_id}": {
    "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/subscription"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
     "responses": {
      "200": {
       "content": {
