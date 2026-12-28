@@ -47,7 +47,7 @@ export async function warteAufWiederkehr(kind, url, optionen) {
   return null;
 }
 
-export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false } = {}) {
+export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false, zaehlt } = {}) {
   const datenbank = await legeDatenbankAn(url, { mitRolle });
   kontext.aufraeumer.push(() => datenbank.loesche());
   const weiche = await starteDatenbankWeiche({
@@ -55,7 +55,7 @@ export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false } = {
     zielPort: datenbank.port,
   });
   kontext.aufraeumer.push(() => weiche.beende());
-  const anbieter = await starteAnbieterWeiche();
+  const anbieter = await starteAnbieterWeiche({ zaehlt });
   kontext.aufraeumer.push(() => anbieter.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
