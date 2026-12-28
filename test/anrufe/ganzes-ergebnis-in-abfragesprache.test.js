@@ -24,17 +24,22 @@ import {
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const PAUSE_DER_SCHUTZSCHALTUNG_MS = 30_000;
+const ZEHN_MINUTEN_MS = 600_000;
 const REST_BIS_ZEHN_MINUTEN_MS = 570_000;
 const KARTENNUMMER = "4111 1111 1111 1111";
 const KARTE = (await ausgelieferteWidgets()).call;
 
 const [ZUSAMMENFASSUNG] = VIER_TEXTE;
 
+const ohneDenLetzten = (paare) => paare.slice(0, -1);
+const letzterMit = (translation) => (paare) => [...ohneDenLetzten(paare), { original: VIER_TEXTE.at(-1), translation }];
+
 const UNBRAUCHBAR = [
-  { fall: "einen Text zu wenig", id: "call_einer_fehlt", verforme: (texte) => texte.slice(0, -1) },
-  { fall: "einen Text zu viel", id: "call_einer_zu_viel", verforme: (texte) => [...texte, "Noch ein Satz."] },
-  { fall: "einen leeren Text", id: "call_einer_leer", verforme: (texte) => [...texte.slice(0, -1), " "] },
-  { fall: "einen Text mit 4001 Zeichen", id: "call_einer_zu_lang", verforme: (texte) => [...texte.slice(0, -1), "x".repeat(4001)] },
+  { fall: "einen Eintrag zu wenig", id: "call_einer_fehlt", verforme: ohneDenLetzten },
+  { fall: "einen Eintrag zu viel", id: "call_einer_zu_viel", verforme: (paare) => [...paare, { original: "One more sentence.", translation: "Noch ein Satz." }] },
+  { fall: "einen Eintrag ohne Übersetzung", id: "call_einer_ohne", verforme: (paare) => [...ohneDenLetzten(paare), { original: VIER_TEXTE.at(-1) }] },
+  { fall: "eine leere Übersetzung", id: "call_einer_leer", verforme: letzterMit(" ") },
+  { fall: "eine Übersetzung mit 4001 Zeichen", id: "call_einer_zu_lang", verforme: letzterMit("x".repeat(4001)) },
 ];
 
 let modell;
@@ -229,4 +234,15 @@ test("Nach der Pause der Schutzschaltung kommt ein noch nie angefragter Anruf ü
 
   await srv.uhr.vorstellen(REST_BIS_ZEHN_MINUTEN_MS);
   assert.deepEqual(await ergebnisVon(srv, "call_gescheitert"), ERGEBNIS_DEUTSCH, "gescheitert, nach 10 Minuten");
+});
+
+test("Fehlt in der Antwort des Modells eine Übersetzung, wird nichts gespeichert: Nach 10 Minuten übersetzt das Modell neu, und das Ergebnis kommt auf Deutsch", START, async (t) => {
+  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_unvollstaendig")]);
+  await srv.uhr.anhalten();
+  eigenesModell.lage.verforme = ohneDenLetzten;
+  assert.deepEqual(await ergebnisVon(srv, "call_unvollstaendig"), ERGEBNIS_ENGLISCH, "eine Übersetzung fehlt");
+
+  eigenesModell.lage.verforme = unveraendert;
+  await srv.uhr.vorstellen(ZEHN_MINUTEN_MS);
+  assert.deepEqual(await ergebnisVon(srv, "call_unvollstaendig"), ERGEBNIS_DEUTSCH, "nach 10 Minuten, das Modell antwortet vollständig");
 });

@@ -11,7 +11,11 @@ function schemaDerTexte({ tool_choice: wahl, tools }) {
   return properties.texte;
 }
 
+const unuebersetztWieBeimEchtenModell = (texte) => texte;
+
 export function uebersetzungNachSchema(anfrage, texte, uebersetze) {
-  if (schemaDerTexte(anfrage).type === "array") return texte.map((text) => uebersetze(text));
+  const { type: form, items: eintrag } = schemaDerTexte(anfrage);
+  if (form === "array" && eintrag.type === "string") return unuebersetztWieBeimEchtenModell(texte);
+  if (form === "array") return texte.map((text) => ({ original: text, translation: uebersetze(text) }));
   return Object.fromEntries(texte.map((text) => [text, uebersetze(text)]));
 }
