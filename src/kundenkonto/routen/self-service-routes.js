@@ -17,6 +17,14 @@ import {
 } from "../../utils/eingang.ts";
 import { config } from "../../config.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
+import {
+  BEKANNTER_PLAN,
+  BEREIT_KOERPER,
+  CHECKOUT_KOERPER,
+  istKaufOhneKonto,
+  kassenLage,
+  zustimmungHindernis,
+} from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
@@ -50,10 +58,8 @@ import {
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import {
-  KAUF_OHNE_KONTO_MERKMAL,
   KUNDENZUSTAND,
   EINRICHTUNG_RUFNUMMER,
-  isKnownPlanSlug,
   kauflaender,
 } from "../../begriffe/eingang.ts";
 import {
@@ -111,18 +117,9 @@ function checkoutVoraussetzungen({ config, planSlug }) {
 }
 
 const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
-const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
-const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
-const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN, sprache: z.unknown() });
-const BEREIT_KOERPER = koerperMit({
-  kasse: z.unknown(),
-  email: z.unknown(),
-  sprache: z.unknown(),
-  zustimmung: z.object({ fassung: z.string() }).nullable().catch(null),
-});
 const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email());
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
@@ -301,8 +298,6 @@ async function aboVonStripeUebernehmen({ abgleichDienste }, req, res) {
   return aboVorhanden(res, laeuft ? ergebnis : null);
 }
 
-const istKaufOhneKonto = (kasse) => kasse.metadata[KAUF_OHNE_KONTO_MERKMAL] === "1";
-
 async function leseKaufSitzung(billing, sessionId) {
   try {
     return await billing.retrieveCheckoutSession(sessionId);
@@ -329,9 +324,6 @@ async function bezahltOhneKontoUndLaeuft(billing, kasse) {
   if (kasse?.status !== "complete" || !istKaufOhneKonto(kasse)) return false;
   return aboLaeuftBeiStripe(billing, kasse.customerId);
 }
-
-const gehoertNichtZumAufruf = (kasse, { tenant, gezeigt }) =>
-  istKaufOhneKonto(kasse) === Boolean(tenant) || (kasse.status === "open" && kasse.sessionId !== gezeigt);
 
 const schonBezahlt = (res, config, sessionId) =>
   res.status(HTTP_CONFLICT).json({ error: "already_paid", rueckkehr: rueckkehrUrl(config.server.publicUrl, sessionId) });
@@ -423,12 +415,6 @@ async function gibKundenFrei(dienste, req, { res, kasse, festhalten }) {
   return aboVonStripeUebernehmen(dienste, req, res);
 }
 
-function zustimmungHindernis(zustimmung, aktuell) {
-  if (!zustimmung) return { status: HTTP_BAD_REQUEST, koerper: { error: "consent_required" } };
-  if (zustimmung.fassung === aktuell.fassung) return null;
-  return { status: HTTP_CONFLICT, koerper: { error: "consent_outdated", zustimmung: aktuell } };
-}
-
 async function meldeBereit(dienste, req, res) {
   const { billing, config, store } = dienste;
   const tenant = req.tenant?.tenantId;
@@ -439,9 +425,8 @@ async function meldeBereit(dienste, req, res) {
   const vorhanden = tenant && (await aboLautKopie(store, tenant));
   if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
   const kasse = await kasseDesBrowsers(dienste, req);
-  if (!kasse || kasse.status === "expired") return kasseAbgelaufen(res);
   if (await bezahltOhneKontoUndLaeuft(billing, kasse)) return schonBezahlt(res, config, kasse.sessionId);
-  if (gehoertNichtZumAufruf(kasse, { tenant, gezeigt })) return kasseAbgelaufen(res);
+  if (kassenLage(kasse, { tenant, gezeigt }) === "abgelaufen") return kasseAbgelaufen(res);
   const festhalten = async () => {
     await billing.setCheckoutSessionMetadata(kasse.sessionId, {
       zustimmung_wortlaut: aktuell.text,

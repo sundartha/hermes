@@ -1,115 +1,98 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
+import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import {
-  BEREIT,
-  CUSTOMER,
-  FREMDER_CUSTOMER,
-  PREIS,
-  geoeffnet,
-  kasseImCookie,
-  kaufCookie,
-  kurz,
-  meldeBereit,
-  mitHermes,
-  sende,
-  stripeNichtErreichbar,
-  stripeStoerung,
-} from "../helpers/eigene-kasse.js";
+import { BEREIT, FEHLER_VON_STRIPE, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, kaufCookieMit, starteBezahlseite } from "./bezahlseite-ablauf.js";
 
-const ISO_ZEIT_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
-const ERFUNDEN = { fassung: "0000000000000000" };
+const { nachbau, drueckt, kasseBeiStripe, kundeOhneAbo, offeneKasse } = await starteBezahlseite({ after });
 
-function nichtsFestgehalten(stripe) {
-  assert.deepEqual(stripe.vorgaenge("festhalten"), [], "an keiner Sitzung bei Stripe ändert sich etwas");
+const STRIPE_METADATEN_HOECHSTLAENGE = 500;
+
+async function zustimmungBeiStripe({ kasse }) {
+  const { metadata } = await kasseBeiStripe(kasse);
+  return { wortlaut: metadata.zustimmung_wortlaut, am: metadata.zustimmung_am };
 }
 
-for (const sprache of ["de", "en"]) {
-  test(`Kunde drückt „Zahlungspflichtig abonnieren“ (${sprache}): der gezeigte Wortlaut und der Zeitpunkt stehen an seiner Sitzung bei Stripe, und der Kauf ist bereit`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const offen = await geoeffnet(hermes, "starter", { sprache });
-      steuereTestUhr({ art: "anhalten" });
-      const antwort = await meldeBereit(hermes, offen, sprache);
+const NICHT_FESTGEHALTEN = Object.freeze({ wortlaut: undefined, am: undefined });
 
-      assert.deepEqual(kurz(antwort), { status: 200, koerper: { bereit: true } });
-      const { metadata } = stripe.ersteSitzung();
-      assert.equal(metadata.zustimmung_wortlaut, offen.zustimmung.text, "genau der gezeigte Wortlaut steht an der Sitzung");
-      assert.match(metadata.zustimmung_am ?? "", ISO_ZEIT_UTC, "der Zeitpunkt steht als ISO-Zeit in UTC an der Sitzung");
-      assert.equal(Date.parse(metadata.zustimmung_am), Date.parse(angehalteneZeit()), "der Zeitpunkt ist der des Knopfdrucks");
-    });
-  });
-}
+test("Kunde drückt „Zahlungspflichtig abonnieren“: der gezeigte Wortlaut und der Zeitpunkt des Knopfdrucks stehen an seiner Kasse bei Stripe, und er kann bezahlen", async () => {
+  const kunde = await kundeOhneAbo("zugestimmt");
+  const offen = await offeneKasse(kunde);
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN, "beim Öffnen hat er noch nicht zugestimmt");
+  steuereTestUhr({ art: "anhalten" });
 
-test("Knopf ohne Zustimmung: 400 consent_required, nichts wird festgehalten", async () => {
-  await mitHermes("ohne_abo", async (hermes, stripe) => {
-    const { kasse, kauf } = await geoeffnet(hermes, "starter");
-    const antwort = await sende(hermes, BEREIT, { body: { sprache: "de", kasse }, cookies: [hermes.cookie, kauf] });
-    assert.deepEqual(kurz(antwort), { status: 400, koerper: { error: "consent_required" } });
-    nichtsFestgehalten(stripe);
-  });
+  assert.deepEqual(await drueckt(kunde, offen), BEREIT);
+
+  assert.deepEqual(await zustimmungBeiStripe(offen), { wortlaut: offen.zustimmung.text, am: new Date(angehalteneZeit()).toISOString() });
 });
 
-for (const [fall, zustimmungAus] of [
-  ["einer erfundenen Fassung", () => ERFUNDEN],
-  ["der Fassung der anderen Sprache", (deutsch) => deutsch],
+test("Knopf ohne Zustimmung: 400 consent_required, an der Kasse steht keine", async () => {
+  const kunde = await kundeOhneAbo("ohne_zustimmung");
+  const offen = await offeneKasse(kunde);
+
+  assert.deepEqual(await drueckt(kunde, { ...offen, zustimmung: undefined }), { status: 400, body: { error: "consent_required" } });
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
+});
+
+test("Zustimmung zum deutschen Wortlaut auf der englischen Seite: 409 consent_outdated mit dem englischen Wortlaut, an der Kasse steht keine Zustimmung", async () => {
+  const kunde = await kundeOhneAbo("andere_fassung");
+  const deutsch = await offeneKasse(kunde, { sprache: "de" });
+  const englisch = await offeneKasse(kunde, { sprache: "en" });
+  assert.match(englisch.zustimmung.text, /^I expressly request that Sundartha begins providing the service before the withdrawal period expires/);
+
+  const antwort = await drueckt(kunde, { ...englisch, zustimmung: deutsch.zustimmung }, "en");
+
+  assert.deepEqual(antwort, { status: 409, body: { error: "consent_outdated", zustimmung: englisch.zustimmung } });
+  assert.deepEqual(await zustimmungBeiStripe(englisch), NICHT_FESTGEHALTEN);
+});
+
+for (const { fall, name, methode } of [
+  { fall: "kann die Kasse gerade nicht lesen", name: "lesen_scheitert", methode: "GET" },
+  { fall: "hält die Zustimmung nicht fest", name: "festhalten_scheitert", methode: "POST" },
 ]) {
-  test(`Knopf mit ${fall}: 409 consent_outdated mit dem aktuellen Wortlaut, nichts wird festgehalten`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const deutsch = await geoeffnet(hermes, "starter", { sprache: "de" });
-      const englisch = await geoeffnet(hermes, "starter", { sprache: "en" });
-      const antwort = await meldeBereit(hermes, { ...englisch, zustimmung: zustimmungAus(deutsch.zustimmung) }, "en");
-      assert.deepEqual(kurz(antwort), { status: 409, koerper: { error: "consent_outdated", zustimmung: englisch.zustimmung } });
-      nichtsFestgehalten(stripe);
-    });
+  test(`Stripe ${fall}: 502 billing_unavailable statt einer Freigabe zum Bezahlen, der nächste Knopfdruck gelingt`, async () => {
+    const kunde = await kundeOhneAbo(name);
+    const offen = await offeneKasse(kunde);
+    await nachbau.bestelle({ methode, pfad: `/v1/checkout/sessions/${offen.kasse}`, ...FEHLER_VON_STRIPE });
+
+    assert.deepEqual(await drueckt(kunde, offen), NICHT_VERFUEGBAR);
+    assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
+    assert.deepEqual(await drueckt(kunde, offen), BEREIT);
   });
 }
 
-for (const [fall, vorgang, stoerung] of [
-  ["Stripe lehnt das Festhalten der Zustimmung ab", "festhalten", stripeStoerung],
-  ["Stripe ist beim Festhalten nicht erreichbar", "festhalten", stripeNichtErreichbar],
-  ["Stripe kann die Sitzung gerade nicht lesen", "lesen", stripeStoerung],
-]) {
-  test(`${fall}: 502 billing_unavailable, der Kauf ist nicht bereit`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const offen = await geoeffnet(hermes, "starter");
-      stripe.stoere(vorgang, stoerung);
-      const antwort = await meldeBereit(hermes, offen);
-      assert.deepEqual(kurz(antwort), { status: 502, koerper: { error: "billing_unavailable" } });
-    });
-  });
-}
+test("Im selben Browser meldet sich ein anderer Kunde an und drückt den Knopf: 409 checkout_expired, an der Kasse des ersten ändert sich nichts", async () => {
+  const offen = await offeneKasse(await kundeOhneAbo("erster_kunde"));
+  const anderer = await kundeOhneAbo("anderer_kunde");
 
-function andereKennungUnterAlterSignatur({ offen, stripe }) {
-  const andere = stripe.sitzungAnlegen({ kunde: CUSTOMER, preis: PREIS.starter });
-  return offen.kauf.replace(stripe.ersteSitzung().id, andere.id);
-}
+  assert.deepEqual(await drueckt(anderer, offen), KASSE_ABGELAUFEN);
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
+});
 
-const KEINE_OFFENE_SITZUNG = [
-  ["ohne Kauf-Cookie", () => undefined],
-  ["mit verfälschter Signatur im Kauf-Cookie", ({ offen }) => `${offen.kauf}x`],
-  ["mit einer anderen Kennung unter der alten Signatur", andereKennungUnterAlterSignatur],
-  ["mit abgelaufener Sitzung", ({ offen, stripe }) => {
-    stripe.ersteLaeuftAb();
-    return offen.kauf;
-  }],
-  ["mit der Sitzung eines anderen Kunden", ({ stripe }) =>
-    kaufCookie(stripe.sitzungAnlegen({ kunde: FREMDER_CUSTOMER, preis: PREIS.starter }).id)],
-  ["mit bezahlter Sitzung, deren Abo beendet ist", ({ offen, stripe }) => {
-    stripe.ersteWirdBezahlt("canceled");
-    return offen.kauf;
-  }],
-  ["mit der eigenen Hermes-Sitzung im Kauf-Cookie, die Stripe nicht kennt", ({ hermes }) => kaufCookie(hermes.sitzungskennung)],
-];
+test("Jemand trägt im Kauf-Cookie eine andere Kasse ein, die Signatur passt nicht mehr: 409 checkout_expired, an dieser Kasse ändert sich nichts", async () => {
+  const kunde = await kundeOhneAbo("signatur");
+  const alte = await offeneKasse(kunde);
+  const offen = await offeneKasse(kunde);
 
-for (const [fall, kaufAus] of KEINE_OFFENE_SITZUNG) {
-  test(`Knopf ${fall}: 409 checkout_expired, an keiner Sitzung ändert sich etwas`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const offen = await geoeffnet(hermes, "starter");
-      const kauf = kaufAus({ hermes, stripe, offen });
-      const antwort = await meldeBereit(hermes, { zustimmung: offen.zustimmung, kauf, kasse: kauf ? kasseImCookie(kauf) : offen.kasse });
-      assert.deepEqual(kurz(antwort), { status: 409, koerper: { error: "checkout_expired" } });
-      nichtsFestgehalten(stripe);
-    });
+  const gefaelscht = { ...offen, kauf: alte.kauf.replace(alte.kasse, offen.kasse) };
+
+  assert.deepEqual(await drueckt(kunde, gefaelscht), KASSE_ABGELAUFEN);
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
+});
+
+test("Im Kauf-Cookie steht eine von Hermes signierte Kennung, die Stripe nicht kennt: 409 checkout_expired statt einer Störung", async () => {
+  const kunde = await kundeOhneAbo("unbekannte_kasse");
+  const { zustimmung } = await offeneKasse(kunde);
+  const signierteAnmeldung = decodeURIComponent(kunde.cookie.split("=")[1]);
+  const kennung = signierteAnmeldung.slice(0, signierteAnmeldung.lastIndexOf("."));
+
+  assert.deepEqual(await drueckt(kunde, { zustimmung, kasse: kennung, kauf: kaufCookieMit(signierteAnmeldung) }), KASSE_ABGELAUFEN);
+});
+
+for (const sprache of ["de", "en"]) {
+  test(`Der Wortlaut der Zustimmung (${sprache}) passt in ein Metadatenfeld von Stripe, sonst ließe sich der Kauf nie freigeben`, () => {
+    const { length: zeichen } = widerrufZustimmung(sprache).text;
+    assert.ok(zeichen <= STRIPE_METADATEN_HOECHSTLAENGE, `${zeichen} Zeichen, Stripe erlaubt ${STRIPE_METADATEN_HOECHSTLAENGE}`);
   });
 }

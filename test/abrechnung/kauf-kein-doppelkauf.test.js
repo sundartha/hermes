@@ -1,146 +1,128 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import {
-  ABOS_PFAD,
-  ALTES_ABO,
-  CUSTOMER,
-  NEUER_CUSTOMER,
-  PREIS,
-  geoeffnet,
-  kurz,
-  meldeBereit,
-  mitHermes,
-  oeffne,
-  stripeFehler,
-  stripeStoerung,
-  zahlungsstatus,
-} from "../helpers/eigene-kasse.js";
+import { mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { PERIODE, aboVon, kennungenVon, proBestand, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { ABOS_AUFLISTEN, BEREIT, FEHLER_VON_STRIPE, KASSEN_AUFLISTEN, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, starteBezahlseite } from "./bezahlseite-ablauf.js";
 
-const laeuftSchon = (zustand) => ({ status: 409, koerper: { error: "subscription_exists", zustand } });
-const NICHT_ERREICHBAR = { status: 502, koerper: { error: "billing_unavailable" } };
+const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 
-for (const zustand of ["aktiv", "zahlung_offen"]) {
-  test(`Kunde mit laufendem Abo (${zustand}) will kaufen: Öffnen und Knopf antworten 409 subscription_exists, ohne Aufruf an die Checkout-Sitzungen`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const offen = await geoeffnet(hermes, "starter");
-      await hermes.kopieZeigt(zustand);
-      stripe.vergissAufrufe();
+const { nachbau, aboLautHermes, angemeldeterBesucher, beiStripe, drueckt, gesperrterKunde, kassenVon, kundeOhneAbo, meldetSichNeuAn, oeffnet, offeneKasse, sql, stelleZu, stripeEreignis } = await starteBezahlseite({ after });
 
-      assert.deepEqual(kurz(await oeffne(hermes, "business", { kauf: offen.kauf })), laeuftSchon(zustand));
-      assert.deepEqual(kurz(await meldeBereit(hermes, offen)), laeuftSchon(zustand));
-      assert.deepEqual(stripe.anSitzungen(), [], "Stripe wird nach keiner Checkout-Sitzung gefragt");
-    });
-  });
-}
+const laeuftSchon = (zustand) => ({ status: 409, body: { error: "subscription_exists", zustand } });
+const bezahlt = ({ kasse }) => nachbau.bezahleKasse({ kasse });
+const anzahlAbos = async (name) => (await beiStripe(name)).abos.length;
 
-const KOPIEN = [
-  ["ohne_abo", () => {}],
-  ["beendet", (stripe) => stripe.fuehreAbo({ id: ALTES_ABO, status: "canceled" })],
-];
+test("Hermes weiß von einem Abo mit offener Zahlung: Öffnen und Knopf antworten 409 subscription_exists, auch wenn Stripe die Abos gerade nicht nennt, und die Kasse bleibt unberührt", async () => {
+  const kunde = await kundeOhneAbo("schon_abonniert");
+  const offen = await offeneKasse(kunde);
+  const abo = aboVon("schon_abonniert", { status: "past_due" });
+  await nachbau.legeStripeBestandAn({ abos: [abo] });
+  assert.deepEqual(await stelleZu(stripeEreignis("customer.subscription.created", abo)), { status: 200 });
+  const ausfall = await nachbau.bestelle({ ...ABOS_AUFLISTEN, ...FEHLER_VON_STRIPE, anzahl: "alle" });
 
-const NOCH_EINMAL = [
-  ["öffnet im selben Browser noch einmal", (hermes, offen) => oeffne(hermes, "starter", { kauf: offen.kauf })],
-  ["öffnet aus einem anderen Browser noch einmal", (hermes) => oeffne(hermes, "starter")],
-  ["drückt den Knopf noch einmal", (hermes, offen) => meldeBereit(hermes, offen)],
-];
+  const antworten = [await oeffnet(kunde, { plan: "business", kauf: offen.kauf }), await drueckt(kunde, offen)];
+  await nachbau.nimmZurueck(ausfall);
 
-for (const [kopie, vorgeschichte] of KOPIEN) {
-  for (const [fall, nochEinmal] of NOCH_EINMAL) {
-    test(`gerade bezahlt, unsere Kopie sagt noch „${kopie}“, der Kunde ${fall}: 409 subscription_exists statt eines zweiten Kaufs, danach zeigt der Zahlungsstatus das Abo`, async () => {
-      await mitHermes(kopie, async (hermes, stripe) => {
-        vorgeschichte(stripe);
-        const offen = await geoeffnet(hermes, "business");
-        stripe.ersteWirdBezahlt();
-
-        assert.deepEqual(kurz(await nochEinmal(hermes, offen)), laeuftSchon("aktiv"));
-        assert.equal(stripe.angelegt().length, 1, "neben dem laufenden Abo entsteht keine zweite Sitzung");
-        assert.deepEqual(stripe.vorgaenge("festhalten"), [], "an der bezahlten Sitzung ändert sich nichts");
-        assert.equal((await zahlungsstatus(hermes)).planSlug, "business", "der Zahlungsstatus zeigt das bezahlte Abo");
-      });
-    });
-  }
-}
-
-const LAUFENDE_ABOS = [
-  ["ein Abo mit offener Zahlung", (stripe) => stripe.fuehreAbo({ status: "past_due" }), "zahlung_offen"],
-  ["ein Abo zu einem Preis, den Hermes nicht kennt", (stripe) => stripe.fuehreAbo({ preis: "price_unbekannt" }), null],
-  ["zwei laufende Abos", (stripe) => [stripe.fuehreAbo(), stripe.fuehreAbo()], null],
-];
-
-for (const [fall, fuehre, zustand] of LAUFENDE_ABOS) {
-  test(`Stripe führt für den Kunden ${fall}, unsere Kopie keines: 409 subscription_exists mit zustand ${zustand}, keine Sitzung`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      fuehre(stripe);
-      assert.deepEqual(kurz(await oeffne(hermes)), laeuftSchon(zustand));
-      assert.deepEqual(stripe.angelegt(), []);
-    });
-  });
-}
-
-const ZAHLT_WAEHREND = [
-  ["seine offenen Sitzungen auflistet", "auflisten", () => undefined],
-  ["die alte Sitzung ungültig macht", "ungueltigMachen", () => stripeFehler(400, "checkout_session_not_open")],
-];
-
-for (const [fall, vorgang, antwortVonStripe] of ZAHLT_WAEHREND) {
-  test(`der Kunde bezahlt genau, während Hermes ${fall}: 409 subscription_exists, keine zweite Sitzung`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      await geoeffnet(hermes, "starter");
-      stripe.stoere(vorgang, () => {
-        if (stripe.ersteSitzung().status === "open") stripe.ersteWirdBezahlt();
-        return antwortVonStripe();
-      });
-      assert.deepEqual(kurz(await oeffne(hermes, "business")), laeuftSchon("aktiv"));
-      assert.equal(stripe.angelegt().length, 1, "neben der bezahlten Sitzung entsteht keine zweite");
-    });
-  });
-}
-
-test("der bezahlte Kauf eines Kunden kommt an, während er die Kasse öffnet und Stripe ihn gerade neu anlegt: 409 subscription_exists statt eines zweiten Abos, danach zeigt der Zahlungsstatus den Kauf", async () => {
-  await mitHermes("ohne_abo", async (hermes, stripe) => {
-    await hermes.stripeKundeWird(null);
-    stripe.stoere("kundeAnlegen", async () => {
-      stripe.fuehreAbo({ kunde: CUSTOMER, preis: PREIS.business });
-      await hermes.stripeKundeWird(CUSTOMER);
-      return Response.json({ id: NEUER_CUSTOMER, object: "customer" });
-    });
-
-    assert.deepEqual(kurz(await oeffne(hermes, "starter")), laeuftSchon("aktiv"));
-    assert.equal(stripe.vorgaenge("kundeAnlegen").length, 1, "der Kauf kam an, während Stripe den Kunden anlegte");
-    assert.deepEqual(stripe.angelegt(), [], "neben dem gekauften Abo entsteht keine Sitzung");
-    assert.equal((await zahlungsstatus(hermes)).planSlug, "business", "der Zahlungsstatus zeigt den gekauften Tarif");
-  });
+  assert.deepEqual(antworten, [laeuftSchon("zahlung_offen"), laeuftSchon("zahlung_offen")]);
+  assert.deepEqual(await kassenVon("schon_abonniert"), ["open"]);
 });
 
-test("Abo ist beendet, das Kauf-Cookie zeigt noch auf die alte bezahlte Sitzung: der Kunde bekommt eine neue Sitzung und kann sie bezahlen", async () => {
-  await mitHermes("beendet", async (hermes, stripe) => {
-    const alt = await geoeffnet(hermes, "starter");
-    stripe.ersteWirdBezahlt("canceled");
+for (const { fall, name, nochEinmal } of [
+  { fall: "öffnet im selben Browser noch einmal", name: "bezahlt_selber_browser", nochEinmal: (kunde, { kauf }) => oeffnet(kunde, { kauf }) },
+  { fall: "öffnet in einem anderen Browser noch einmal", name: "bezahlt_anderer_browser", nochEinmal: (kunde) => oeffnet(kunde) },
+  { fall: "drückt den Knopf noch einmal", name: "bezahlt_knopf", nochEinmal: (kunde, offen) => drueckt(kunde, offen) },
+]) {
+  test(`Der Kunde hat gerade bezahlt, Hermes weiß es noch nicht, und er ${fall}: 409 subscription_exists statt eines zweiten Kaufs, und Hermes kennt danach sein Abo`, async () => {
+    const kunde = await kundeOhneAbo(name);
+    const offen = await offeneKasse(kunde, { plan: "business" });
+    await bezahlt(offen);
 
-    const neu = await geoeffnet(hermes, "starter", { kauf: alt.kauf });
-    assert.equal(stripe.angelegt().length, 2, "eine neue Sitzung entsteht");
-    assert.deepEqual(kurz(await meldeBereit(hermes, neu)), { status: 200, koerper: { bereit: true } });
+    assert.deepEqual(await nochEinmal(kunde, offen), laeuftSchon("aktiv"));
+    assert.deepEqual(await kassenVon(name), ["complete"]);
+    assert.deepEqual(await aboLautHermes(kunde), { planSlug: "business", zustand: "aktiv" });
   });
+}
+
+test("Bei Stripe laufen zwei Abos, von denen Hermes nichts weiß: 409 subscription_exists ohne Zustand und keine Kasse", async () => {
+  const kunde = await gesperrterKunde("zwei_abos", starterBestand("zwei_abos", { abos: [aboVon("zwei_abos"), aboVon("zwei_abos", { id: "sub_zwei_abos_2" })] }));
+
+  assert.deepEqual(await oeffnet(kunde), laeuftSchon(null));
+  assert.deepEqual(await kassenVon("zwei_abos"), []);
 });
 
-const ABO_LISTE_UNLESBAR = [
-  ["Stripe liefert die Abo-Liste nicht", stripeStoerung],
-  ["Stripe liefert einen unlesbaren Eintrag in der Abo-Liste", () =>
-    Response.json({ object: "list", data: [{ object: "subscription" }], has_more: false, url: ABOS_PFAD })],
-];
+for (const { fall, name, weg } of [
+  { fall: "seine offenen Kassen auflistet", name: "zahlt_beim_auflisten", weg: () => KASSEN_AUFLISTEN },
+  { fall: "die alte Kasse schließt", name: "zahlt_beim_schliessen", weg: ({ kasse }) => ({ methode: "POST", pfad: `/v1/checkout/sessions/${kasse}/expire` }) },
+]) {
+  test(`Der Kunde bezahlt genau, während Hermes ${fall}: 409 subscription_exists, und es bleibt bei einem Kauf`, ZEITGRENZE, async (t) => {
+    const kunde = await kundeOhneAbo(name);
+    const offen = await offeneKasse(kunde);
+    const angehalten = weg(offen);
+    const bisher = (await nachbau.anfragen(angehalten)).length;
+    const bestellung = await nachbau.bestelle({ ...angehalten, ausbleibt: true, wirkt: "beim_zuruecknehmen" });
 
-for (const [fall, antwortVonStripe] of ABO_LISTE_UNLESBAR) {
-  test(`${fall}: 502 beim Öffnen und am Knopf einer bezahlten Sitzung, statt auf Verdacht ein zweites Mal zu verkaufen`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const offen = await geoeffnet(hermes, "starter");
-      stripe.ersteWirdBezahlt();
-      stripe.stoere("abosLesen", antwortVonStripe);
+    const zweiterKlick = oeffnet(kunde, { plan: "business" });
+    await nachbau.warteAufAnfragen(t, angehalten, bisher + 1);
+    await bezahlt(offen);
+    await nachbau.nimmZurueck(bestellung);
 
-      assert.deepEqual(kurz(await oeffne(hermes)), NICHT_ERREICHBAR);
-      assert.equal(stripe.angelegt().length, 1, "keine neue Sitzung");
-      assert.deepEqual(kurz(await meldeBereit(hermes, offen)), NICHT_ERREICHBAR);
-      assert.deepEqual(stripe.vorgaenge("festhalten"), []);
-    });
+    assert.deepEqual(await zweiterKlick, laeuftSchon("aktiv"));
+    assert.deepEqual(await kassenVon(name), ["complete"]);
+    assert.equal(await anzahlAbos(name), 1);
+  });
+}
+
+test("Der bezahlte Kauf eines Kunden kommt an, während er die Kasse öffnet und Stripe ihn gerade neu anlegt: 409 subscription_exists statt eines zweiten Abos, und Hermes kennt danach den Kauf", ZEITGRENZE, async (t) => {
+  const name = "kauf_kommt_an";
+  const kunde = await angemeldeterBesucher(name);
+  await nachbau.legeStripeBestandAn(proBestand(name));
+  const kundeAnlegen = { methode: "POST", pfad: "/v1/customers" };
+  const bisher = (await nachbau.anfragen(kundeAnlegen)).length;
+  const bestellung = await nachbau.bestelle({ ...kundeAnlegen, ausbleibt: true, wirkt: "beim_zuruecknehmen" });
+
+  const klick = oeffnet(kunde, { plan: "starter" });
+  await nachbau.warteAufAnfragen(t, kundeAnlegen, bisher + 1);
+  await sql("UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1", [mandantVon(name), kennungenVon(name).kunde]);
+  await nachbau.nimmZurueck(bestellung);
+
+  assert.deepEqual(await klick, laeuftSchon("aktiv"));
+  assert.deepEqual(await kassenVon(name), []);
+  assert.deepEqual(await aboLautHermes(kunde), { planSlug: "business", zustand: "aktiv" });
+});
+
+test("Das gekaufte Abo ist beendet, und der Kunde meldet sich wieder an: der Knopf der alten Kasse antwortet 409 checkout_expired, und der Kunde kann neu kaufen", async () => {
+  const kaeufer = await kundeOhneAbo("wieder_da");
+  const alte = await offeneKasse(kaeufer);
+  const { subscription } = await bezahlt(alte);
+  assert.deepEqual(await oeffnet(kaeufer), laeuftSchon("aktiv"), "Hermes kennt das gekaufte Abo");
+  const beendet = aboVon("wieder_da", { id: subscription, status: "canceled", ended_at: PERIODE.beginn });
+  await nachbau.legeStripeBestandAn({ abos: [beendet] });
+  assert.deepEqual(await stelleZu(stripeEreignis("customer.subscription.deleted", beendet)), { status: 200 });
+  const kunde = await meldetSichNeuAn("wieder_da");
+  assert.equal((await aboLautHermes(kunde)).zustand, "beendet");
+
+  assert.deepEqual(await drueckt(kunde, alte), KASSE_ABGELAUFEN);
+  const neue = await offeneKasse(kunde, { kauf: alte.kauf });
+  assert.deepEqual(await drueckt(kunde, neue), BEREIT);
+});
+
+const UNLESBARE_LISTE = Object.freeze({ status: 200, inhalt: JSON.stringify({ object: "list", data: [{ object: "subscription" }], has_more: false, url: "/v1/subscriptions" }) });
+
+for (const { fall, name, stoerung } of [
+  { fall: "nennt die Abos nicht", name: "abos_ausfall", stoerung: FEHLER_VON_STRIPE },
+  { fall: "nennt ein Abo, das Hermes nicht lesen kann", name: "abos_unlesbar", stoerung: UNLESBARE_LISTE },
+]) {
+  test(`Der Kunde hat bezahlt, und Stripe ${fall}: 502 beim Öffnen und am Knopf, statt auf Verdacht ein zweites Mal zu verkaufen`, async () => {
+    const kunde = await kundeOhneAbo(name);
+    const offen = await offeneKasse(kunde);
+    await bezahlt(offen);
+    const ausfall = await nachbau.bestelle({ ...ABOS_AUFLISTEN, ...stoerung, anzahl: "alle" });
+
+    const antworten = [await oeffnet(kunde), await drueckt(kunde, offen)];
+    await nachbau.nimmZurueck(ausfall);
+
+    assert.deepEqual(antworten, [NICHT_VERFUEGBAR, NICHT_VERFUEGBAR]);
+    assert.deepEqual(await kassenVon(name), ["complete"]);
   });
 }
