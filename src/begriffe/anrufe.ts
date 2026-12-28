@@ -70,6 +70,8 @@ export const INBOUND_PATH = Object.freeze({
 
 export const ELEVENLABS_INIT_PATH = "/webhooks/elevenlabs/init";
 
+export const ELEVENLABS_MELDUNGEN_PATH = "/webhooks/elevenlabs/meldungen";
+
 export const INIT_TOKEN_HEADER = "x-hermes-init-token";
 
 export const EL_BEGRUESSUNGSLAUT_PFAD = "/brand/hermes-begruessungslaut.wav";

@@ -153,6 +153,7 @@ export function rohwerteVoice(
     Parameters<typeof playTts>[0] &
     Parameters<typeof ausgehend>[0] & {
       ELEVENLABS_TOOL_TOKEN?: string | undefined;
+      ELEVENLABS_WEBHOOK_SECRET?: string | undefined;
       ELEVENLABS_TENANT_TOKEN_REQUIRED?: string | undefined;
       STT_SPEECH_TIMEOUT_SEC?: string | undefined;
       CALLER_SUBSTANCE_MIN_LEN?: string | undefined;
@@ -164,6 +165,7 @@ export function rohwerteVoice(
 ): {
   elevenLabsPlayTts: ReturnType<typeof playTts>;
   elevenLabsToolToken: string;
+  elevenLabsWebhookSecret: string;
   elevenLabsTenantTokenRequired: boolean;
   elevenLabsOutbound: ReturnType<typeof ausgehend>;
   sttSpeechTimeoutSec: number;
@@ -176,6 +178,7 @@ export function rohwerteVoice(
   return {
     elevenLabsPlayTts: playTts(env, helfer, zugang),
     elevenLabsToolToken: (env.ELEVENLABS_TOOL_TOKEN ?? "").trim(),
+    elevenLabsWebhookSecret: (env.ELEVENLABS_WEBHOOK_SECRET ?? "").trim(),
     elevenLabsTenantTokenRequired: boolEnv(
       "ELEVENLABS_TENANT_TOKEN_REQUIRED",
       env.ELEVENLABS_TENANT_TOKEN_REQUIRED,
