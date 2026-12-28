@@ -12,8 +12,8 @@ const NOT_SEEN = "Flügel nicht zu sehen";
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts, am Handy über Hermes",
   schutz: "im Schutz oben rechts, am Handy neben Hermes",
-  preise: "frei über der Karte Pro, am Handy neben der Überschrift",
-  fragen: "neben der Überschrift der Fragen, am breiten Computer rechts darüber",
+  preise: "frei über der Karte Pro, hochkant neben der Überschrift",
+  fragen: "oben rechts über den Fragen",
   schluss: "groß im Schluss",
 });
 const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
@@ -44,23 +44,19 @@ function besidePlansHeadingOrAboveProCard(wing) {
   const middle = middleOf(wing).left;
   const isAbove = wing.bottom + SHADOW_PER_WIDTH * wing.width < top && wing.top > sectionOf("preise").getBoundingClientRect().top;
   const isCloseToCard = wing.bottom > top - wing.height / HALF;
-  return middle > left && middle < right && isAbove && (isStacked || isCloseToCard);
+  const headingEnds = [...sectionOf("preise").querySelector("h2").childNodes].map((part) => {
+    const words = document.createRange();
+    words.selectNodeContents(part);
+    return words.getBoundingClientRect().right;
+  });
+  const isRightOfHeading = wing.left > Math.max(...headingEnds);
+  return middle > left && middle < right && isAbove && (isRightOfHeading || isCloseToCard);
 }
 
 function atQuestions(wing) {
   const list = sectionOf("fragen").querySelector("details").parentElement.getBoundingClientRect();
-  const heading = sectionOf("fragen").querySelector("h2").getBoundingClientRect();
-  const { left } = middleOf(wing);
-  const isAboveList = left > (list.left + list.right) / HALF && wing.right < innerWidth && wing.bottom < list.top;
-  return heading.right <= list.left ? isAboveList : besideQuestionsHeading(wing);
-}
-
-function besideQuestionsHeading(wing) {
-  const text = document.createRange();
-  text.selectNodeContents(sectionOf("fragen").querySelector("h2"));
-  const lastWord = [...text.getClientRects()].at(-1);
-  const { left, top } = middleOf(wing);
-  return left > lastWord.right && wing.left < lastWord.right + lastWord.height && top > lastWord.top - lastWord.height / HALF && top < lastWord.bottom;
+  const isInRightHalf = middleOf(wing).left > (list.left + list.right) / HALF && wing.right < innerWidth;
+  return isInRightHalf && wing.bottom < list.top && wing.top > sectionOf("fragen").getBoundingClientRect().top;
 }
 
 function largeInClosing(wing) {
@@ -126,6 +122,13 @@ function describeWing({ stop, seat, wings, covered = [] }) {
   return `#${stop}: ${[seat, ...wings, ...covered.map((text) => `verdeckt „${text}“`)].join(", ")}`;
 }
 
+async function wingPlaceIn(stop) {
+  sectionOf(stop).scrollIntoView({ block: "start", behavior: "instant" });
+  await wingComesToRest();
+  const { left, top, width } = flyingWingInWindow();
+  return { left, top: top - sectionOf(stop).getBoundingClientRect().top, width };
+}
+
 async function wingAt(stop) {
   if (stop === "schluss") scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
   else sectionOf(stop).scrollIntoView({ block: "start", behavior: "instant" });
@@ -189,8 +192,8 @@ function isAtStop(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
+  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, besidePlansHeadingOrAboveProCard, atQuestions, largeInClosing,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, watchWay, goToEndOfStory, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -235,6 +238,13 @@ export async function assertWingFollowsNewHeading(tab) {
     await chooseLanguage(tab, lang);
     await assertWingSitsAt(tab, ["fragen"], { when: `Nach „${lang.toUpperCase()}“` });
   }
+}
+
+export async function assertWingKeepsPlaceBetweenPlansAndQuestions(tab) {
+  const HOVERS_PX = 8;
+  const [atPlans, atList] = [await ask(tab, `wingPlaceIn("preise")`), await ask(tab, `wingPlaceIn("fragen")`)];
+  const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - atList[side]) > HOVERS_PX);
+  assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als bei den Fragen: ${JSON.stringify({ atPlans, atList })}`);
 }
 
 export async function assertOnlyFixedWings(tab) {

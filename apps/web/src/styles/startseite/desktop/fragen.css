@@ -1,8 +1,11 @@
-/* Fragen: Überschrift und Liste. Die Liste selbst: styles/startseite/fragen.css. */
+/* Fragen: die Bühne mit Überschrift und Büste, daneben auf Papier die Liste. Quer steht die Bühne links, hochkant und am Handy oben.
+   Alles ist in --m gemessen, je Anordnung ein anderes Fenster. Büsten, Münzen und Linien: styles/startseite/fragen.css.
+   Zu sind die Zeilen so hoch, dass die Liste ihre Fläche füllt (--zeile). Geht eine Antwort auf, rücken sie zusammen (--eng)
+   und machen ihr Platz. */
 [data-fassung="desktop"] .fragen {
+  --rand: max(1.5 * var(--e), 4.5vw, 50vw - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
   position: relative;
   isolation: isolate;
-  padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
 }
@@ -18,20 +21,172 @@
   pointer-events: none;
 }
 
-[data-fassung="desktop"] .fragen .wrap {
+[data-fassung="desktop"] .fragen-saal {
+  flex: 1;
   display: grid;
-  gap: calc(2.5 * var(--e));
+}
+
+[data-fassung="desktop"] .fragen-links {
+  position: relative;
+  isolation: isolate;
+  color: var(--wandweiss);
+}
+
+/* Wand und Boden der Bühne. Die Wand reicht hochkant bis hinter die Uhr (--ob: grund.css). */
+[data-fassung="desktop"] .fragen-links::before,
+[data-fassung="desktop"] .fragen-links::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: calc(-1 * var(--ob, 0px)) 0 0;
+  background: var(--aubergine);
+}
+
+[data-fassung="desktop"] .fragen-links::after {
+  top: auto;
+  height: var(--boden);
+  border-top: max(1px, 0.125rem) solid var(--ocker);
+  background: var(--aubergine-tief);
+}
+
+[data-fassung="desktop"] .fragen h2 {
+  position: relative;
+  z-index: 1;
 }
 
 [data-fassung="desktop"] .fragen h2 em {
   display: block;
   width: fit-content;
   font-style: italic;
-  color: var(--aubergine);
+  color: #e3b96a;
+}
+
+[data-fassung="desktop"] .fr-buehne {
+  position: absolute;
+  bottom: var(--boden);
+  width: var(--bueste);
+}
+
+/* Die große Münze hinter der Büste */
+[data-fassung="desktop"] .fr-buehne::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 9%;
+  left: 50%;
+  width: var(--scheibe);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--rot);
+  box-shadow:
+    0 0 0 calc(5 * var(--m)) var(--aubergine),
+    0 0 0 calc(7 * var(--m)) var(--ocker);
+  transform: translateX(-50%);
+}
+
+[data-fassung="desktop"] .fr-koepfe {
+  position: relative;
+  aspect-ratio: 930 / 1140;
+}
+
+[data-fassung="desktop"] .fr-schilder {
+  position: absolute;
+  width: calc(16.5 * var(--schild));
+}
+
+[data-fassung="desktop"] .fr-schild {
+  align-self: end;
+  padding: calc(0.92 * var(--schild)) calc(1.16 * var(--schild)) var(--schild);
+  background: var(--wandweiss);
+  color: #4a4138;
+  font: 400 var(--schild) / 1.42 var(--sans);
+  box-shadow: calc(0.67 * var(--schild)) calc(0.67 * var(--schild)) 0 rgba(0, 0, 0, 0.22);
+}
+
+[data-fassung="desktop"] .fr-schild b {
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .fragen-flugplatz {
+  display: none;
+}
+
+/* Die Liste: Rechts von den Münzen liegen die Linien, und die offene Frage wird zur Sprechblase der Münze. */
+[data-fassung="desktop"] .fr-liste {
+  --spalte: calc(var(--muenze) + var(--luecke));
+}
+
+[data-fassung="desktop"] .fr-liste details[open] {
+  margin-bottom: calc(0.4 * var(--innen));
+}
+
+[data-fassung="desktop"] .fr-liste details::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 var(--spalte);
+  border-top: 1px solid rgba(30, 27, 23, 0.22);
+}
+
+[data-fassung="desktop"] .fr-liste :is(details:first-child, details[open] + details)::before {
+  border-color: transparent;
+}
+
+[data-fassung="desktop"] .fr-liste details[open]::before {
+  border: 0;
+  background: var(--papier);
+  box-shadow: calc(7 * var(--m)) calc(7 * var(--m)) 0 rgba(30, 27, 23, 0.16);
+}
+
+[data-fassung="desktop"] .fr-liste details[open]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--eng) / 2 - 0.32 * var(--luecke));
+  left: calc(var(--spalte) - 0.7 * var(--luecke));
+  width: calc(0.7 * var(--luecke) + 1px);
+  height: calc(0.9 * var(--luecke));
+  background: var(--papier);
+  clip-path: polygon(100% 0, 100% 100%, 0 40%);
+}
+
+[data-fassung="desktop"] .fragen summary {
+  --plus-rechts: var(--innen);
+  gap: calc(var(--luecke) + var(--innen));
+  min-height: var(--zeile);
+  padding-right: calc(16px + 2 * var(--innen));
+  font: 400 var(--frage) / 1.1 var(--serif);
+  text-wrap: balance;
+}
+
+[data-fassung="desktop"] .fr-liste:has(details[open]) summary {
+  min-height: var(--eng);
+}
+
+[data-fassung="desktop"] .fr-liste details[open] summary {
+  padding-top: calc(0.3 * var(--innen));
+}
+
+[data-fassung="desktop"] .fragen summary:focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: -0.125rem;
+}
+
+[data-fassung="desktop"] .fr-muenze {
+  width: var(--muenze);
+  height: var(--muenze);
+}
+
+[data-fassung="desktop"] .fragen details p {
+  padding: 0 calc(2 * var(--innen)) calc(1.1 * var(--innen)) calc(var(--spalte) + var(--innen));
+  font-size: var(--antwort);
+  line-height: 1.45;
 }
 
 [data-fassung="desktop"] .fragen-mehr {
-  margin-top: calc(1.75 * var(--e));
+  margin-left: calc(var(--muenze) + var(--luecke) + var(--innen));
   color: var(--leise);
 }
 
@@ -42,110 +197,179 @@
   text-underline-offset: 0.2em;
 }
 
-[data-fassung="desktop"] .fragen summary {
-  padding: calc(1.5 * var(--e)) calc(3.5 * var(--e)) calc(1.5625 * var(--e)) 0;
-  font: 400 calc(1.75 * var(--e)) / 1.16 var(--serif);
-}
-
-[data-fassung="desktop"] .fragen summary:focus-visible {
-  outline: 0.125rem solid var(--aubergine);
-  outline-offset: 0.125rem;
-}
-
-[data-fassung="desktop"] .fragen details p {
-  max-width: 58ch;
-  padding: 0 calc(3.5 * var(--e)) calc(1.75 * var(--e)) 0;
-}
-
-/* Am Handy (unter 560 px) alles wie am Computer, nur untereinander. --u: 1 auf einem Bildschirm von 402 × 714, auf kleineren im
-   selben Verhältnis kleiner. --luft: was ein höherer Bildschirm darüber hinaus an Platz hat, es verteilt sich auf die Fragen. */
-@media (max-width: 559.98px) {
+/* Quer. --m: 1px in einem Fenster von 1440 × 844. */
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .fragen {
-    --u: min(calc(1vw / 4.02), calc(1svh / 7.14));
-    --luft: max(0px, calc(100svh - 714 * var(--u)));
-    justify-content: flex-start;
-    padding: 0;
+    --m: min(calc(100vw / 1440), calc(100vh / 844));
+    --buehne: max(41vw, calc(var(--rand) + 500 * var(--m)));
+    --boden: calc(74 * var(--m));
+    --bueste: calc(410 * var(--m));
+    --scheibe: 100%;
+    --schild: max(0.6875rem, calc(12.5 * var(--m)));
+    --muenze: calc(62 * var(--m));
+    --luecke: calc(20 * var(--m));
+    --innen: calc(20 * var(--m));
+    --zeile: calc(86 * var(--m));
+    --eng: calc(70 * var(--m));
+    --frage: max(1rem, calc(32 * var(--m)));
+    --antwort: max(0.8125rem, calc(17 * var(--m)));
   }
 
-  [data-fassung="desktop"] .fragen .wrap {
-    gap: calc(20 * var(--u) + 0.06 * var(--luft));
-    width: auto;
-    margin: 0;
-    padding: calc(24 * var(--u) + 0.12 * var(--luft)) calc(22 * var(--u)) calc(100lvh - 100svh + 16 * var(--u));
+  [data-fassung="desktop"] .fragen-saal {
+    grid-template-columns: var(--buehne) minmax(0, 1fr);
+  }
+
+  [data-fassung="desktop"] .fragen-links {
+    padding: calc(58 * var(--m)) 0 0 var(--rand);
   }
 
   [data-fassung="desktop"] .fragen h2 {
-    font-size: calc(48 * var(--u));
+    font-size: calc(76 * var(--m));
     line-height: 0.98;
   }
 
+  [data-fassung="desktop"] .fr-buehne {
+    right: calc(46 * var(--m));
+  }
+
+  /* Das Schild lehnt links unten an der Büste, aber nie über den Fensterrand hinaus. */
+  [data-fassung="desktop"] .fr-schilder {
+    left: max(calc(0.45 * var(--rand) - var(--buehne) + 46 * var(--m) + var(--bueste)), calc(78 * var(--m) - 16.5 * var(--schild)));
+    bottom: calc(28 * var(--m));
+  }
+
+  [data-fassung="desktop"] .fragen-rechts {
+    box-sizing: border-box;
+    max-width: calc(980 * var(--m) + var(--rand));
+    padding: calc(196 * var(--m)) var(--rand) calc(28 * var(--m)) calc(56 * var(--m));
+  }
+
   [data-fassung="desktop"] .fragen-mehr {
-    margin-top: calc(12 * var(--u));
-    font-size: max(0.8125rem, calc(14.5 * var(--u)));
-    line-height: 1.4;
-  }
-
-  [data-fassung="desktop"] .fragen-mehr a {
-    display: block;
-    width: fit-content;
-    margin-block: calc(-6 * var(--u)) calc(-10 * var(--u));
-    padding-block: calc(6 * var(--u)) calc(10 * var(--u));
-  }
-
-  [data-fassung="desktop"] .fragen summary {
-    padding: calc(20 * var(--u) + 0.055 * var(--luft)) calc(40 * var(--u)) calc(21 * var(--u) + 0.055 * var(--luft)) 0;
-    font-size: calc(23 * var(--u));
-    line-height: 1.1;
-    text-wrap: balance;
-  }
-
-  [data-fassung="desktop"] .fragen .fr-liste:has(details[open]) summary {
-    padding-block: calc(10 * var(--u) + 0.05 * var(--luft)) calc(11 * var(--u) + 0.05 * var(--luft));
-  }
-
-  [data-fassung="desktop"] .fragen details p {
-    padding: 0 calc(8 * var(--u)) calc(14 * var(--u)) 0;
-    font-size: max(0.8125rem, calc(15 * var(--u)));
-    line-height: 1.42;
+    margin-top: calc(20 * var(--m));
+    font-size: max(0.8125rem, calc(16 * var(--m)));
   }
 }
 
-/* Halber Bildschirm und Tablet: große Überschrift und große Fragen füllen das Fenster. Geht eine Antwort auf, rücken die Fragen
-   zusammen und machen ihr Platz. --h: 1px in einem Fenster von 740 × 990, in anderen im selben Verhältnis größer oder kleiner. */
+/* Hochkant, halber Bildschirm und Tablet. --m: 1px in einem Fenster von 740 × 990. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .fragen {
-    --h: min(calc(100vw / 740), calc(100vh / 990));
-    padding: calc(24 * var(--h)) 0;
-  }
-
-  [data-fassung="desktop"] .fragen .wrap {
-    gap: calc(30 * var(--h));
+    --m: min(calc(100vw / 740), calc(100vh / 990));
+    --hoehe: calc(352 * var(--m));
+    --flug: calc(100 * var(--m));
+    --flug-oben: calc(16 * var(--m));
+    --flug-rechts: 5.5vw;
+    --boden: calc(40 * var(--m));
+    --bueste: calc(222 * var(--m));
+    --scheibe: 96%;
+    --schild: max(0.6875rem, calc(14.5 * var(--m)));
+    --muenze: calc(62 * var(--m));
+    --luecke: calc(20 * var(--m));
+    --innen: calc(20 * var(--m));
+    --zeile: calc(91 * var(--m));
+    --eng: calc(68 * var(--m));
+    --frage: calc(31 * var(--m));
+    --antwort: max(0.8125rem, calc(18 * var(--m)));
   }
 
   [data-fassung="desktop"] .fragen h2 {
-    font-size: calc(88 * var(--h));
-    line-height: 0.98;
+    font-size: calc(70 * var(--m));
   }
 
   [data-fassung="desktop"] .fragen-mehr {
-    margin-top: calc(20 * var(--h));
-    font-size: calc(20 * var(--h));
+    margin-top: calc(14 * var(--m));
+    font-size: max(0.8125rem, calc(18 * var(--m)));
+  }
+}
+
+/* Handy. --m: 1px auf einem Bildschirm von 402 × 714. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] .fragen {
+    --m: min(calc(100vw / 402), calc(100svh / 714));
+    --hoehe: calc(204 * var(--m));
+    --flug: calc(52 * var(--m));
+    --flug-oben: calc(10 * var(--m));
+    --flug-rechts: var(--rand);
+    --boden: calc(27 * var(--m));
+    --bueste: calc(136 * var(--m));
+    --scheibe: 94%;
+    --schild: max(0.5625rem, calc(11 * var(--m)));
+    --muenze: calc(42 * var(--m));
+    --luecke: calc(13 * var(--m));
+    --innen: calc(10 * var(--m));
+    --zeile: calc(70 * var(--m));
+    --eng: calc(51 * var(--m));
+    --frage: calc(20.5 * var(--m));
+    --antwort: max(0.8125rem, calc(14.5 * var(--m)));
   }
 
-  [data-fassung="desktop"] .fragen summary {
-    padding: calc(31 * var(--h)) calc(48 * var(--h)) calc(32 * var(--h)) 0;
-    font-size: calc(36 * var(--h));
-    line-height: 1.1;
-    text-wrap: balance;
+  [data-fassung="desktop"] .fragen h2 {
+    font-size: calc(38 * var(--m));
   }
 
-  [data-fassung="desktop"] .fragen .fr-liste:has(details[open]) summary {
-    padding-block: calc(19 * var(--h)) calc(20 * var(--h));
+  [data-fassung="desktop"] .fragen-mehr {
+    margin: calc(8 * var(--m)) 0 0;
+    font-size: max(0.8125rem, calc(13.5 * var(--m)));
+  }
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+  [data-fassung="desktop"] .fragen-saal {
+    grid-template-rows: auto 1fr;
   }
 
-  [data-fassung="desktop"] .fragen details p {
-    padding: 0 calc(48 * var(--h)) calc(22 * var(--h)) 0;
-    font-size: calc(19 * var(--h));
+  [data-fassung="desktop"] .fragen-links {
+    display: flex;
+    align-items: flex-end;
+    box-sizing: border-box;
+    height: var(--hoehe);
+    padding: 0 0 calc(var(--boden) + 0.035 * var(--hoehe)) calc(0.7 * var(--rand) + var(--bueste) + 0.05 * var(--hoehe));
+  }
+
+  [data-fassung="desktop"] .fragen h2 {
+    line-height: 0.98;
+  }
+
+  [data-fassung="desktop"] .fr-buehne {
+    left: calc(0.7 * var(--rand));
+  }
+
+  /* Hier ist neben der Büste kein Platz für ein Schild: Es steht als Inschrift im Boden. */
+  [data-fassung="desktop"] .fr-schilder {
+    top: 100%;
+    left: calc(0.3 * var(--rand));
+    align-content: center;
+    width: max-content;
+    height: var(--boden);
+  }
+
+  [data-fassung="desktop"] .fr-schild {
+    align-self: center;
+    padding: 0;
+    background: none;
+    color: #d9c8ba;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: none;
+  }
+
+  [data-fassung="desktop"] .fr-schild b {
+    display: inline;
+    margin-right: 0.6em;
+    color: #e3b96a;
+  }
+
+  [data-fassung="desktop"] .fragen-flugplatz {
+    position: absolute;
+    top: var(--flug-oben);
+    right: var(--flug-rechts);
+    display: block;
+    width: var(--flug);
+    height: calc(1.51 * var(--flug));
+  }
+
+  [data-fassung="desktop"] .fragen-rechts {
+    align-self: center;
+    padding: calc(0.4 * var(--innen)) var(--rand) calc(100lvh - 100svh + 0.6 * var(--innen));
   }
 }
 
@@ -153,11 +377,8 @@
   [data-fassung="desktop"] .fragen summary:hover {
     color: var(--aubergine);
   }
-}
 
-@media (min-width: 1001px) and (min-aspect-ratio: 1001/1000) {
-  [data-fassung="desktop"] .fragen .wrap {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    gap: clamp(3 * var(--e), 7vw, 7 * var(--e));
+  [data-fassung="desktop"] .fragen summary:hover .fr-muenze {
+    transform: scale(1.1);
   }
 }

@@ -1,18 +1,23 @@
 ---
 // Die sechs Fragen, jeweils eine Antwort offen. <details name> regelt das ohne Skript; `name` ist je
-// Fassung ein anderer.
+// Fassung ein anderer. Die Münze davor zeigt, wer fragt (FragenBuehne.astro).
 import Text from "../geschichte/Text.astro";
+import fragende from "../../lib/startseite/fragende.json";
 import "../../styles/startseite/fragen.css";
 
 const { name } = Astro.props;
-const fragen = [1, 6, 2, 3, 4, 5];
 ---
 
 <div class="fr-liste">
-  {fragen.map((nummer) => (
+  {fragende.map(({ frage, kopf, breite, hoehe }) => (
     <details name={name}>
-      <Text tag="summary" schluessel={`fragen.f${nummer}`} />
-      <Text tag="p" schluessel={`fragen.a${nummer}`} />
+      <summary>
+        <span class="fr-muenze" aria-hidden="true">
+          <img src={`/assets/gestaltung/geschichte/bueste-${kopf}.png`} width={breite} height={hoehe} alt="" loading="lazy" />
+        </span>
+        <Text schluessel={`fragen.f${frage}`} />
+      </summary>
+      <Text tag="p" schluessel={`fragen.a${frage}`} />
     </details>
   ))}
 </div>

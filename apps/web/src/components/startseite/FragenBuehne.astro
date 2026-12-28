@@ -1,0 +1,18 @@
+---
+// Die Büsten zu den sechs Fragen, in der Reihenfolge der Liste, jede mit ihrem Schild. Zu sehen ist immer genau eine.
+// mitte und fuss sagen, wo im Bild die Büste steht (Anteil an Breite und Höhe): So stehen alle mittig und auf dem Boden.
+import Text from "../geschichte/Text.astro";
+import fragende from "../../lib/startseite/fragende.json";
+import "../../styles/startseite/fragen.css";
+---
+
+<div class="fr-buehne" aria-hidden="true">
+  <div class="fr-koepfe">
+    {fragende.map(({ kopf, breite, hoehe, mitte, fuss }) => (
+      <img src={`/assets/gestaltung/geschichte/bueste-${kopf}.png`} width={breite} height={hoehe} alt="" loading="lazy" style={`--mitte:${mitte};--fuss:${fuss}`} />
+    ))}
+  </div>
+  <div class="fr-schilder">
+    {fragende.map(({ frage }) => <Text tag="div" class="fr-schild" schluessel={`fragen.schild${frage}`} />)}
+  </div>
+</div>
