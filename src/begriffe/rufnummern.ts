@@ -53,6 +53,7 @@ export interface Kaufzeile {
 const LAENDERLISTE: readonly [Kaufzeile, ...Kaufzeile[]] = Object.freeze([
   Object.freeze({ land: "US", vorwahl: "+1", nummernart: "local" }),
   Object.freeze({ land: "CA", vorwahl: "+1", nummernart: "local" }),
+  Object.freeze({ land: "GB", vorwahl: "+44", nummernart: "national", freigabe: "941bda4d-2d99-40f4-8ccf-dc91aba0eb19" }),
 ] as const);
 
 export const AUSWEICHZEILE: Kaufzeile = LAENDERLISTE[0];

@@ -6,6 +6,7 @@ import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand 
 import { tenantGeoForCountry } from "../begriffe/eingang.ts";
 import { tenantHasLiveNumber } from "../store/eingang.js";
 import { tarifZuPreis } from "./subscribe.ts";
+import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";
 import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
@@ -283,7 +284,7 @@ async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zusta
     aboKennung: zustand.aboKennung,
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
-    vertragsschlussAt: zustand.abgeschlossenAm == null ? jetzt : new Date(zustand.abgeschlossenAm * MS_PER_SECOND),
+    vertragsschlussAt: vertragsdatum(zustand.abgeschlossenAm, jetzt),
     daten: { preisCents: zustand.preisCents },
     freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
     jetzt,
