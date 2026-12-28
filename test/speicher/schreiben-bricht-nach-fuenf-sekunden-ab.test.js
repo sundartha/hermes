@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { macheRueckfrageSql } from "../../src/store/rueckfrage-sql.js";
+import { macheRueckfrageSql } from "../pg-helpers.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_schreibfrist";
