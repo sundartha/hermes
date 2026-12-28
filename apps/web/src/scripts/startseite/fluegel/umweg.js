@@ -13,22 +13,35 @@ export const geradeausBei = (ab, an, anteil) => ({
   breite: ab.breite * (an.breite / ab.breite) ** glatt(anteil),
 });
 
-const ueberlappung = ([von, bis], [ab, an]) => Math.max(0, Math.min(bis, an) - Math.max(von, ab));
 const schritteBis = (anzahl) => [...Array(anzahl + 1).keys()].map((schritt) => schritt / anzahl);
 
-function verdeckt({ links, oben, breite }, hindernisse, hochgerollt) {
-  const quer = [links - SPANNE.links * breite, links + SPANNE.rechts * breite];
-  const tief = [oben - SPANNE.oben * breite, oben + SPANNE.unten * breite].map((kante) => kante - hochgerollt);
-  const flaeche = (quer[1] - quer[0]) * (tief[1] - tief[0]);
-  return hindernisse.reduce((summe, box) => {
-    const gemeinsam = ueberlappung(quer, [box.links - MASS.abstand.quer, box.rechts + MASS.abstand.quer]) * ueberlappung(tief, [box.oben - MASS.abstand.tief, box.unten + MASS.abstand.tief]);
-    return gemeinsam > 0 ? summe + box.gewicht * (HALB + gemeinsam / flaeche) : summe;
-  }, 0);
+const mitAbstand = (box) => ({
+  links: box.links - MASS.abstand.quer,
+  rechts: box.rechts + MASS.abstand.quer,
+  oben: box.oben - MASS.abstand.tief,
+  unten: box.unten + MASS.abstand.tief,
+  gewicht: box.gewicht,
+});
+
+function verdeckt({ links, oben, breite }, hindernisse) {
+  const von = links - SPANNE.links * breite;
+  const bis = links + SPANNE.rechts * breite;
+  const kopf = oben - SPANNE.oben * breite;
+  const fuss = oben + SPANNE.unten * breite;
+  const flaeche = (bis - von) * (fuss - kopf);
+  let summe = 0;
+  for (const box of hindernisse) {
+    const quer = Math.min(bis, box.rechts) - Math.max(von, box.links);
+    const tief = Math.min(fuss, box.unten) - Math.max(kopf, box.oben);
+    if (quer > 0 && tief > 0) summe += box.gewicht * (HALB + (quer * tief) / flaeche);
+  }
+  return summe;
 }
 
 function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
   const mitte = geradeausBei(ab, an, anteil);
   if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, kosten: 0 }];
+  const hochgerollt = (1 - anteil) * ganz;
   const kleinste = Math.min(1, MASS.mindestens / mitte.breite);
   return MASS.groessen.flatMap((stufe) => {
     const groesse = Math.max(kleinste, stufe);
@@ -37,20 +50,25 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
     return schritteBis(MASS.spalten).map((spalte) => {
       const links = mische(von, bis, spalte);
       const oben = Math.max(mitte.oben, SPANNE.oben * breite);
-      const kosten = verdeckt({ links, oben, breite }, hindernisse, (1 - anteil) * ganz) + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
+      const kosten = verdeckt({ links, oben: oben - hochgerollt, breite }, hindernisse) + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
       return { links, groesse, kosten };
     });
   });
 }
 
 function besterVorgaenger(ort, vorher, fenster) {
+  const jeFenster = MASS.schritte / fenster;
   let bester = null;
+  let kleinste = Infinity;
   for (const davor of vorher) {
-    const [quer, wachsen] = [(ort.links - davor.links) / fenster, ort.groesse - davor.groesse].map((wert) => wert * MASS.schritte);
+    const quer = (ort.links - davor.links) * jeFenster;
+    const wachsen = (ort.groesse - davor.groesse) * MASS.schritte;
     const summe = davor.summe + GEWICHT.weg * quer * quer + GEWICHT.wachsen * wachsen * wachsen;
-    if (!bester || summe < bester.summe) bester = { davor, summe };
+    if (summe >= kleinste) continue;
+    kleinste = summe;
+    bester = davor;
   }
-  return { ...ort, davor: bester.davor, summe: bester.summe + ort.kosten };
+  return { ...ort, davor: bester, summe: kleinste + ort.kosten };
 }
 
 function glaette(werte) {
@@ -62,7 +80,8 @@ function glaette(werte) {
   return glatte;
 }
 
-export function planeUmweg(flug) {
+export function planeUmweg(auftrag) {
+  const flug = { ...auftrag, hindernisse: auftrag.hindernisse.map(mitAbstand) };
   const anteile = schritteBis(MASS.schritte);
   let orte = orteBei(0, flug).map((ort) => ({ ...ort, summe: 0, davor: null }));
   for (const anteil of anteile.slice(1)) orte = orteBei(anteil, flug).map((ort) => besterVorgaenger(ort, orte, flug.fenster));
