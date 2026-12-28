@@ -74,8 +74,6 @@ describe("Begrüßung über place_call mit Vorspann", () => {
         ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
         ELEVENLABS_OUTBOUND_VORSPANN: "true",
         ELEVENLABS_RESULT_POLL_MS: "60000",
-        OWNER_SELF_CALL_ENABLED: "true",
-        OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID,
       },
       seed: seedState({ tenants: [mandant()], profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } } }),
     });

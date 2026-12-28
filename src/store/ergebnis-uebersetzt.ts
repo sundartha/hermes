@@ -1,3 +1,5 @@
+import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+
 type Texte = Record<string, string>;
 
 interface UebersetzungOrt {
@@ -21,7 +23,7 @@ interface Client {
 }
 
 interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
 }
 
 const LESEN_SQL = `SELECT call_id, texte FROM zusammenfassung_uebersetzt
@@ -35,7 +37,9 @@ const ABLEGEN_SQL = `INSERT INTO zusammenfassung_uebersetzt AS alt (call_id, spr
 export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAblage {
   return {
     lesen: async ({ tenantId, callIds, sprache }) => {
-      const { rows } = await runner.withClient((client) => client.query(LESEN_SQL, [callIds, sprache, tenantId]));
+      const { rows } = await runner.withClient((client, verwerfen) =>
+        imMandantenArbeit(client, { tenantId, verwerfen }, () => client.query(LESEN_SQL, [callIds, sprache, tenantId])),
+      );
       return new Map(rows.map(({ call_id: callId, texte }) => [callId, texte]));
     },
     ablegen: async ({ tenantId, callId, sprache }, { texte, zusammenfassung }) => {

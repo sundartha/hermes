@@ -13,8 +13,6 @@ function makeHarnessConfig() {
     server: { publicUrl: "https://agent.test" },
     voice: {
       elevenLabsInbound: { enabled: false },
-      inboundOwnerGreetingEnabled: false,
-      inboundOwnerGreetingTenantIds: [],
     },
   };
 }

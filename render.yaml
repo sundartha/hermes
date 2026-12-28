@@ -82,10 +82,6 @@ services:
         sync: false
       - key: HERMES_DEPLOY_TOKEN
         sync: false
-      - key: INBOUND_OWNER_GREETING_ENABLED
-        sync: false
-      - key: INBOUND_OWNER_GREETING_TENANT_IDS
-        sync: false
       - key: IN_CALL_CONSULT_ENABLED
         value: "true"
       - key: LLM_API_KEY
@@ -125,10 +121,6 @@ services:
       - key: OIDC_CLIENT_ID
         sync: false
       - key: OIDC_CLIENT_SECRET
-        sync: false
-      - key: OWNER_SELF_CALL_ENABLED
-        sync: false
-      - key: OWNER_SELF_CALL_TENANT_IDS
         sync: false
       - key: PAYMENT_CURRENCY
         value: "eur"
@@ -185,6 +177,10 @@ services:
       - key: TELNYX_CONNECTION_ID
         sync: false
       - key: TELNYX_PUBLIC_KEY
+        sync: false
+      - key: TELNYX_SIP_TRUNK_PASSWORD
+        sync: false
+      - key: TELNYX_SIP_TRUNK_USERNAME
         sync: false
       - key: TOOL_FOLLOW_UP_ENABLED
         value: "true"

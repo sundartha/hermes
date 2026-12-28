@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
-import { MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
@@ -51,11 +51,8 @@ const BEANTWORTBAR_ENV = Object.freeze({
   EL_CONSULT_ANSWER_MS: String(ANTWORT_OFFEN_MS),
 });
 
-const PLAETZE_BLEIBEN_BELEGT_ENV = BEANTWORTBAR_ENV;
-
 const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
-const PARALLELE_AUFRUFE = 8;
 
 const withToken = (srv, conversationId) =>
   abrufMitFrist(
@@ -267,34 +264,33 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
   }
 });
 
-test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  const srv = await starteHermesAufPglite({ env: PLAETZE_BLEIBEN_BELEGT_ENV, seed: outboundSeed() });
+test("EL-CONSULT BL-4: stellt der Agent in einem Anruf drei Rückfragen gleichzeitig, werden alle drei gestellt und jede bekommt ihre eigene Antwort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const antwortAuf = {
+    "Passt Donnerstag um zehn?": "Donnerstag passt.",
+    "Darf es auch etwas teurer werden?": "Etwas teurer ist in Ordnung.",
+    "Soll ich deine Adresse nennen?": "Die Adresse bleibt privat.",
+  };
+  const srv = await starteHermesAufPglite({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
   try {
-    const antworten = await Promise.all(
-      Array.from({ length: PARALLELE_AUFRUFE }, () =>
-        withToken(srv, OUTBOUND_CONVERSATION_ID),
-      ),
+    await uhrAnhalten(srv);
+    const agent = Object.keys(antwortAuf).map((question) =>
+      webhookAntwort(srv, { pfad: CONSULT_PATH, body: { conversation_id: OUTBOUND_CONVERSATION_ID, question } }),
     );
-    const angenommen = antworten.filter((res) => res.ok).length;
-
-    await ctx.test("hoechstens MAX_OPEN_POLLS_PER_CALL Aufrufe werden gehalten", () => {
-      assert.ok(
-        angenommen <= MAX_OPEN_POLLS_PER_CALL,
-        `hoechstens ${MAX_OPEN_POLLS_PER_CALL} angenommen erwartet, waren ${angenommen} von ${PARALLELE_AUFRUFE}`,
-      );
-    });
-
-    await ctx.test("Positiv-Kontrolle: mindestens ein Aufruf wird angenommen", () => {
-      assert.ok(angenommen >= 1, "ein Endpunkt, der alles ablehnt, misst die Obergrenze nicht");
-    });
-
-    await ctx.test("kein Consult ueber der Obergrenze angelegt", async () => {
-      const angelegt = consultCount(await callOf(srv, OUTBOUND_CALL_ID));
-      assert.ok(
-        angelegt <= MAX_OPEN_POLLS_PER_CALL,
-        `hoechstens ${MAX_OPEN_POLLS_PER_CALL} Consults erwartet, waren ${angelegt}`,
-      );
-    });
+    const alleGestellt = srv.warteBis(t, () => srv.stdout.split("[consult-raised] gestellt").length > 3);
+    alleGestellt.catch(() => {});
+    await Promise.race([alleGestellt, ...agent]);
+    const { consults } = await callOf(srv, OUTBOUND_CALL_ID);
+    for (const { id, questions } of consults)
+      await abrufMitFrist(`${srv.localUrl}/api/calls/${OUTBOUND_CALL_ID}/consult/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event_id: id, answers: [antwortAuf[questions[0]]] }),
+      });
+    assert.deepEqual(await Promise.all(agent), [
+      { status: SCHUTZ_HTTP_OK, body: { status: "answered", reason: null, answer: "Donnerstag passt." } },
+      { status: SCHUTZ_HTTP_OK, body: { status: "answered", reason: null, answer: "Etwas teurer ist in Ordnung." } },
+      { status: SCHUTZ_HTTP_OK, body: { status: "answered", reason: null, answer: "Die Adresse bleibt privat." } },
+    ]);
   } finally {
     await srv.stop();
   }

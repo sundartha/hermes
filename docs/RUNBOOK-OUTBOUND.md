@@ -21,6 +21,16 @@ Eingang die Meldung nicht angenommen hat.
 
 Absender = eigene Nummer des Mandanten, sonst Abbruch.
 
+## Ausgang bei ElevenLabs
+
+Damit ElevenLabs über eine Nummer selbst wählen kann, braucht sie dort die Zugangsdaten unserer
+Telnyx-Verbindung (`outbound_trunk_config`, Quelle: `ausgangsTrunkKoerper` in
+`src/nummern/nummern-registrierung.ts`). Hermes schickt sie beim Anlegen einer Nummer mit. Sie kommen aus
+`TELNYX_SIP_TRUNK_USERNAME` und `TELNYX_SIP_TRUNK_PASSWORD`, die nur im Render-Dashboard stehen.
+
+Fehlt einer der beiden Werte, startet der Server trotzdem, legt Nummern ohne Ausgang an und nennt die
+fehlende Variable: `[boot] Konfig-Warnung: <NAME> ist leer - Nummern bleiben bei ElevenLabs ohne Ausgang.`
+
 ## Reparaturlauf (Bestands-DIDs, Backfill)
 
 `npm run elevenlabs:nummern` (Quelle: `scripts/el-nummern-registrierung.mjs`) prueft (Default), ob jede aktive Tenant-DID eine eigene

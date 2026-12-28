@@ -18,12 +18,11 @@ const EL_WEG = Object.freeze({
   ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
   ELEVENLABS_OUTBOUND_VORSPANN: "true",
   ELEVENLABS_RESULT_POLL_MS: "60000",
-  OWNER_SELF_CALL_ENABLED: "true",
 });
 
 async function ausgehenderAnruf() {
   const srv = await starteHermesAufPglite({
-    env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
+    env: EL_WEG,
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: OWNER_TEST_FIRST_NAME, privateNumber: NUMMER },

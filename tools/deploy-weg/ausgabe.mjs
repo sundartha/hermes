@@ -111,7 +111,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|probe|staginglauf [--seit <zeit>] [--grund <grund>] --commit <sha> --teile <namen> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf|probe | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -160,8 +160,6 @@ const KATALOG = new Map([
   ["nachtlauf_angelegt", "Nachtlauf-Issue #{nummer} angelegt"],
   ["staginglauf_ersetzt", "Staging-Deploy-Issue #{nummer}: Text ersetzt"],
   ["staginglauf_angelegt", "Staging-Deploy-Issue #{nummer} angelegt"],
-  ["probe_ersetzt", "Probe-Issue #{nummer}: Text ersetzt"],
-  ["probe_angelegt", "Probe-Issue #{nummer} angelegt"],
   ["slack_uebersprungen", "Slack: übersprungen (SLACK_ALERT_URL fehlt)"],
   ["slack_gesendet", "Slack: Vorfall gesendet"],
   ["slack_entprellt", "Slack: kein neuer Vorfall (letzte Meldung vor weniger als 60 Minuten)"],
@@ -173,9 +171,6 @@ const KATALOG = new Map([
   ["heartbeat_uebersprungen", "Heartbeat nachtlauf: übersprungen (BETTER_STACK_HEARTBEAT_NACHTLAUF fehlt)"],
   ["heartbeat_gemeldet", "Heartbeat nachtlauf: gemeldet"],
   ["heartbeat_nicht_zugestellt", "Heartbeat nachtlauf: nicht zugestellt (HTTP {http})"],
-  ["heartbeat_probe_uebersprungen", "Heartbeat probe: übersprungen (BETTER_STACK_HEARTBEAT_PROBE fehlt)"],
-  ["heartbeat_probe_gemeldet", "Heartbeat probe: gemeldet"],
-  ["heartbeat_probe_nicht_zugestellt", "Heartbeat probe: nicht zugestellt (HTTP {http})"],
   ["pruefung_uebersprungen", "Prüfung der Prüfung: übersprungen (nicht der Monatserste)"],
   ["pruefung_ohne_slack", "Rot: Prüfung der Prüfung ohne SLACK_ALERT_URL am Monatsersten"],
   ["pruefung_defekt", "Rot: Prüfung defekt, Schicht {schicht} wird unter roter Bedingung nicht rot"],

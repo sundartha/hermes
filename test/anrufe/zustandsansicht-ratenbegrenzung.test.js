@@ -132,7 +132,7 @@ for (const spaet of [false, true]) {
 }
 
 for (const [pfad, name] of [
-  ["/api/state", "kundeOderRueckfall"],
+  ["/api/state", "kundeMitAbo"],
   ["/api/state", "anrufeFuerAnsicht"],
   ["/api/tenant-data/export", "exportTenantDataGelesen"],
   ["/api/tenant-data/export", "kunde"],
@@ -302,6 +302,14 @@ test("GET /api/state: ein Mandant ohne Nummer bekommt leere Nummer (#3400)", asy
   await mitLeseApp(lesespeicher({ load: () => ({ numbers: [] }) }), async ({ base }) => {
     const body = await (await abrufMitFrist(`${base}/api/state`)).json();
     assert.equal(body.agent.number, "");
+  });
+});
+
+test("GET /api/state: ein Kunde, der noch keinen Namen hinterlegt hat, bekommt einen leeren Namen", async () => {
+  const store = lesespeicher({ kundeOderRueckfall: async () => kundeAttrappe({ ownerName: null }) });
+  await mitLeseApp(store, async ({ base }) => {
+    const body = await (await abrufMitFrist(`${base}/api/state`)).json();
+    assert.equal(body.agent.owner, "");
   });
 });
 

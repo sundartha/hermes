@@ -105,7 +105,6 @@ function werkzeugRouter(store, beobachter) {
   return makeElevenLabsWebhookRoutes({
     store: profilFreigegeben(store),
     config,
-    consultSlots: { withOpenSlot: async (_id, _mandant, run) => ({ granted: true, value: await run() }) },
     onConsultRaised: async (anfrage) => {
       beobachter.push(anfrage.callId);
       return { kind: "answered", facts: ["Ja, passt."] };

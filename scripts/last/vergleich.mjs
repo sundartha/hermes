@@ -114,7 +114,10 @@ async function aufBeidenSeiten(seiten, { wobei, signal }, arbeit) {
 
 async function installiere({ commit, verzeichnis }, signal) {
   const optionen = { env: umgebungOhneZugaenge(), signal, stdio: ["ignore", "inherit", "inherit"] };
-  await fuehreBefehlAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { ...optionen, cwd: WURZEL });
+  const { stdout: objekte } = await fuehreBefehlAus("git", ["rev-parse", "--path-format=absolute", "--git-path", "objects"], { signal, cwd: WURZEL });
+  await fuehreBefehlAus("git", ["init", "--quiet", verzeichnis], { ...optionen, cwd: WURZEL });
+  mkdirSync(join(verzeichnis, ".git/objects/info"), { recursive: true });
+  writeFileSync(join(verzeichnis, ".git/objects/info/alternates"), objekte);
   await fuehreBefehlAus("git", ["checkout", "--quiet", "--detach", commit], { ...optionen, cwd: verzeichnis });
   await fuehreBefehlAus("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { ...optionen, cwd: verzeichnis });
 }
