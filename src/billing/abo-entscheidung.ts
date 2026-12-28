@@ -211,8 +211,7 @@ export function zeitplanZuErneuern(laufend: LaufendesAbo, config: Config, jetzt:
   const phasen = laufend.abo.schedule?.phases ?? [];
   if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(null);
   const danach = vorgemerkteHerabstufung(laufend, config, jetzt);
-  if (!danach.ok) return danach;
-  return danach.wert && laufend.stand.postenKennung ? danach : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
+  return danach.ok && danach.wert && laufend.stand.postenKennung ? danach : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
 }
 
 export function eingerichtetesMittel(antwortVonStripe: unknown, kunde: string): Ergebnis<string> {
