@@ -25,6 +25,15 @@ const SENTENCE_WITH_MAIL = Object.freeze({
   en: "Something else? Write to us: kontakt@sundartha.com",
   de: "Etwas anderes? Schreib uns: kontakt@sundartha.com",
 });
+const FIRST_ASKER = Object.freeze({ bust: "bueste-aphrodite.png", signs: ["APHRODITE"] });
+const ASKERS = [
+  FIRST_ASKER,
+  { bust: "bueste-napoleon.png", signs: ["NAPOLEON"] },
+  { bust: "bueste-marcus.png", signs: ["MARCUS AURELIUS"] },
+  { bust: "bueste-cleopatra.png", signs: ["CLEOPATRA"] },
+  { bust: "bueste-alexander.png", signs: ["ALEXANDER THE GREAT"] },
+  { bust: "bueste-socrates.png", signs: ["SOCRATES"] },
+];
 const PAGE_ORDER = [
   "makes your calls.",
   "Julius Caesar",
@@ -40,7 +49,13 @@ function mailLinks() {
   return inScope("a").map((link) => ({ href: link.href, sentence: shownText(link.parentElement) }));
 }
 
-const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks];
+function whoAsks() {
+  const largest = inScope("img").toSorted((one, other) => other.clientWidth - one.clientWidth)[0];
+  const signs = inScope("[aria-hidden] b").map(shownText);
+  return { bust: largest.src.split("/").at(-1), signs };
+}
+
+const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks, whoAsks];
 
 function condition(call, scope = SECTION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -56,6 +71,19 @@ function questionTests(onDesktop) {
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
     test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
       onDesktop(options, tapThroughQuestions));
+
+    for (const size of [LAPTOP, PHONE]) {
+      test(`${visitor}${size.width}×${size.height}: Jede Frage stellt ein anderer Kopf: Ist sie offen, steht nur er mit seinem Namen auf der Bühne, sonst der erste`, () =>
+        onDesktop({ ...options, ...size, reducedMotion: true }, async (tab) => {
+          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Vor dem Antippen");
+          for (const [index, asker] of ASKERS.entries()) {
+            await tapQuestion(tab, index);
+            assert.deepEqual(await ask(tab, "whoAsks()"), asker, `Frage ${index + 1} ist offen`);
+          }
+          await tapQuestion(tab, ASKERS.length - 1);
+          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Alle Fragen sind wieder zu");
+        }));
+    }
   }
 
   test("Nur mit der Tastatur und mit „weniger Bewegung“: Enter öffnet jede Frage und schließt die vorige, Tab führt zur nächsten, der Fokus ist zu sehen, nichts bewegt sich", () =>
@@ -66,7 +94,7 @@ function questionTests(onDesktop) {
 
   test("Ein Vorleseprogramm liest jede Frage genau einmal, eine Antwort erst, wenn sie offen ist", () => onDesktop({}, assertQuestionsReadOnce));
 
-  test("Der Satz unter der Überschrift der Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", () =>
+  test("Der Satz unter den Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", () =>
     onDesktop({}, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
