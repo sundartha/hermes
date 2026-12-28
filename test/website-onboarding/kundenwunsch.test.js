@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { neuerAnschluss, starteHermesAmNachbau, UNSERE_ADRESSE } from "../abrechnung/widerruf-hilfen.js";
+import { neuerAnschluss, starteHermesAmNachbau, starteHermesMitUhr, UNSERE_ADRESSE } from "../abrechnung/widerruf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 
 const WEBSITE = "https://sundartha.com";
-const MINUTEN_16_MS = 960_000;
+const MINUTEN_14_MS = 840_000;
+const MINUTEN_2_MS = 120_000;
 const STUNDEN_25_MS = 90_000_000;
 const VERSUCHE_JE_ANSCHLUSS = 5;
 const MAILS_AM_TAG = 60;
 
 const { srv, mails, lehneMailAb, nachbau } = await starteHermesAmNachbau({ after });
 
-async function wuensche(felder, { von = neuerAnschluss(), origin = WEBSITE } = {}) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/wunsch`, {
+async function wuensche(felder, { von = neuerAnschluss(), origin = WEBSITE, bei = srv } = {}) {
+  const antwort = await abrufMitFrist(`${bei.localUrl}/api/wunsch`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": von, origin },
     body: new URLSearchParams(felder).toString(),
@@ -51,6 +52,13 @@ test("Ein langer Wunsch ohne E-Mail-Adresse kommt vollständig an, im Betreff st
   assert.ok(mail.text.endsWith("Ohne E-Mail-Adresse geschickt, eine Antwort ist nicht möglich.\nSprache der Seite: Englisch"));
 });
 
+test("Ein Wunsch mit Absätzen steht im Betreff in einer Zeile mit einfachen Leerzeichen", async () => {
+  assert.equal((await wuensche({ wunsch: "Trag Termine ein.\n\n\tUnd erinnere mich.", email: "", sprache: "de" })).status, 204);
+
+  const [mail] = await mailsMit("Trag Termine ein.");
+  assert.equal(mail.betreff, "Kundenwunsch: Trag Termine ein. Und erinnere mich.");
+});
+
 for (const { fall, felder } of [
   { fall: "ohne Text", felder: { wunsch: " \n ", email: "leer@kunde.example" } },
   { fall: "mit mehr als 2000 Zeichen", felder: { wunsch: "x".repeat(2001), email: "lang@kunde.example" } },
@@ -85,13 +93,24 @@ test("Der Mailversand fällt aus: Der Besucher erfährt, dass sein Wunsch nicht 
   assert.equal((await wuensche({ wunsch: "Zweiter Versuch" })).status, 204);
 });
 
+test("Ist kein Mailversand eingerichtet, erfährt der Besucher, dass sein Wunsch nicht ankam, und der Betreiber sieht an der Antwort den Grund", async (t) => {
+  const ohneMail = await starteHermesMitUhr({});
+  t.after(() => ohneMail.stop());
+
+  const antwort = await wuensche({ wunsch: "Kommt nicht an" }, { bei: ohneMail });
+  assert.equal(antwort.status, 503);
+  assert.deepEqual(JSON.parse(antwort.text), { error: "mail_not_configured" });
+});
+
 test("Der 6. Wunsch desselben Anschlusses in 15 Minuten bekommt 429, andere sind nicht betroffen; danach geht es wieder", async () => {
   const von = neuerAnschluss();
   for (let nummer = 1; nummer <= VERSUCHE_JE_ANSCHLUSS; nummer += 1) assert.equal((await wuensche({ wunsch: " " }, { von })).status, 400, `Versuch ${nummer}`);
 
   assert.equal((await wuensche({ wunsch: "Noch einer" }, { von })).status, 429);
   assert.equal((await wuensche({ wunsch: "Vom Nachbarn" })).status, 204);
-  await uhrVorstellen(srv, MINUTEN_16_MS);
+  await uhrVorstellen(srv, MINUTEN_14_MS);
+  assert.equal((await wuensche({ wunsch: "Zu früh" }, { von })).status, 429, "nach 14 Minuten noch gesperrt");
+  await uhrVorstellen(srv, MINUTEN_2_MS);
   assert.equal((await wuensche({ wunsch: "Wieder da" }, { von })).status, 204);
 });
 

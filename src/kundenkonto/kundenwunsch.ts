@@ -26,6 +26,7 @@ const FENSTER_MINUTEN = 15;
 const FENSTER_MS = FENSTER_MINUTEN * MS_PER_MINUTE;
 const MAILS_AM_TAG = 60;
 const NICHT_ZUGESTELLT = "not_sent";
+const OHNE_MAILVERSAND = "mail_not_configured";
 
 const EMAIL = z.string().max(EMAIL_MAX).email();
 const TEXT = z.string().min(1).max(WUNSCH_MAX);
@@ -68,7 +69,11 @@ export function mountKundenwunsch({ app, mailer, instanzen }: { app: Express; ma
       res.status(HTTP_NO_CONTENT).end();
       return;
     }
-    if (!mailer) throw Object.assign(new Error("Mailversand nicht eingerichtet"), { code: "mail_not_configured" });
+    if (!mailer) {
+      console.error(`[wunsch] nicht zugestellt: ${OHNE_MAILVERSAND}`);
+      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, OHNE_MAILVERSAND);
+      return;
+    }
     if (!sende429WennGesperrt(res, zaehleMail(WUNSCH_PATH))) return;
     await mailer.sendMail({ to: KONTAKT_ADRESSE, ...wunschMail(wunsch) });
     res.status(HTTP_NO_CONTENT).end();
