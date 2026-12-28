@@ -261,19 +261,14 @@ const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 const TRANSKRIPT_WARTE_MELDUNG_S = 5;
 const TRANSKRIPT_WARTE_MELDUNG_MS = TRANSKRIPT_WARTE_MELDUNG_S * MS_PER_SECOND;
 
-async function transkriptLoeschenEinzeln(schreiber, { id, tenant_id: tenantId }) {
-  let verbunden = false;
-  let wartet;
+async function transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }) {
+  const wartet = stelleWecker(() => console.warn(`[transkript] loeschen wartet auf eine Sperre seit ${TRANSKRIPT_WARTE_MELDUNG_S}s call=${id}`), TRANSKRIPT_WARTE_MELDUNG_MS);
   try {
-    await schreiber.withClient((client, verwerfen) => {
-      verbunden = true;
-      wartet = stelleWecker(() => console.warn(`[transkript] loeschen wartet auf eine Sperre seit ${TRANSKRIPT_WARTE_MELDUNG_S}s call=${id}`), TRANSKRIPT_WARTE_MELDUNG_MS);
-      return imMandantenArbeit(client, { tenantId, verwerfen }, () => transkriptSchliessenIn(client, { tenantId, id }));
-    });
-    return { geloescht: true, verbunden };
+    await imMandantenArbeit(client, { tenantId, verwerfen }, () => transkriptSchliessenIn(client, { tenantId, id }));
+    return true;
   } catch (err) {
     console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
-    return { geloescht: false, verbunden };
+    return false;
   } finally {
     loescheWecker(wartet);
   }
@@ -281,10 +276,13 @@ async function transkriptLoeschenEinzeln(schreiber, { id, tenant_id: tenantId })
 
 async function transkriptPortionLoeschen(schreiber, anrufe) {
   let geloescht = 0;
-  for (const anruf of anrufe) {
-    const versuch = await transkriptLoeschenEinzeln(schreiber, anruf);
-    if (versuch.geloescht) geloescht += 1;
-    if (!versuch.verbunden) return { geloescht, verbunden: false };
+  for (const { id, tenant_id: tenantId } of anrufe) {
+    try {
+      if (await schreiber.withClient((client, verwerfen) => transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }))) geloescht += 1;
+    } catch (err) {
+      console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
+      return { geloescht, verbunden: false };
+    }
   }
   return { geloescht, verbunden: true };
 }
