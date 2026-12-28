@@ -6,7 +6,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const ZIEL = "+4915112348322";
 const WENIGE = 10;
@@ -1162,4 +1162,38 @@ test("Transkript-Lauf: scheitert das Löschen bei einem Kunden, sind die Transkr
   await freigeben();
   assert.equal((await transkripteAufraeumen(welt)).ergebnis.ueberfaellig, 0, "im nächsten Lauf ist nichts mehr überfällig");
   assert.equal(await transkriptZeilen(welt, 1), 0, "Kunde 1 im nächsten Lauf");
+});
+
+const FAELLIGE_ANRUFE = 500;
+const WARTEN_AUF_VERBINDUNG_MS = 10_000;
+
+const alleTranskriptZeilen = async (welt) => (await alsBetreiber(welt.db, "SELECT count(*)::int AS zahl FROM transcript_segment"))[0].zahl;
+
+function speicherMitAusfall(welt, { nachGeloeschten }) {
+  const datenbank = { stoerbar: true };
+  const store = makePgStore({
+    withClient: async (arbeit) => {
+      if (datenbank.stoerbar && (await alleTranskriptZeilen(welt)) <= FAELLIGE_ANRUFE - nachGeloeschten) {
+        zeitVergeht(WARTEN_AUF_VERBINDUNG_MS);
+        throw new Error("timeout exceeded when trying to connect");
+      }
+      return arbeit({ query: (text, werte) => welt.db.query(text, werte), exec: (sql) => welt.db.exec(sql) });
+    },
+  });
+  return { store, datenbankKommtZurueck: () => Object.assign(datenbank, { stoerbar: false }) };
+}
+
+test("Transkript-Lauf: fällt die Datenbank nach 3 von 500 fälligen Anrufen aus, wartet der Lauf nur einmal auf eine Verbindung, meldet 497 als überfällig, und der nächste Lauf löscht den Rest", async () => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await welteMitFrischemTranskript(FAELLIGE_ANRUFE);
+  zeitVergeht(24 * STUNDE_MS + MINUTE_MS);
+  const { store, datenbankKommtZurueck } = speicherMitAusfall(welt, { nachGeloeschten: 3 });
+  const beginn = jetztMs();
+
+  assert.deepEqual(await store.transkripteAufraeumen(), { geloescht: 3, ueberfaellig: 497 }, "der Lauf mit dem Ausfall");
+  assert.equal(jetztMs() - beginn, 10_000, "der Lauf endet nach einer vergeblichen Wartezeit von 10 s, statt sie für jeden Anruf zu wiederholen");
+
+  datenbankKommtZurueck();
+  assert.deepEqual(await store.transkripteAufraeumen(), { geloescht: 497, ueberfaellig: 0 }, "der nächste Lauf mit Datenbank");
+  assert.equal(await alleTranskriptZeilen(welt), 0, "alle fälligen Transkripte sind gelöscht");
 });

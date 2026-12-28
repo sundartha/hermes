@@ -129,14 +129,17 @@ const leserMitProduktionsnamen = (verbindung) => ({
   },
 });
 
-const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; mitglied regrole;
+const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; spalten text; mitglied regrole;
 BEGIN
   SELECT DISTINCT polroles[1] INTO STRICT vorher FROM pg_policy WHERE polname = 'system_leser';
   CREATE ROLE ${SYSTEM_LESER} NOLOGIN;
   GRANT USAGE ON SCHEMA public TO ${SYSTEM_LESER};
-  FOR tabelle IN SELECT polrelid FROM pg_policy WHERE polname = 'system_leser' LOOP
-    EXECUTE format('GRANT SELECT ON %s TO ${SYSTEM_LESER}', tabelle);
+  FOR tabelle, spalten IN SELECT p.polrelid, (SELECT '(' || string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) || ')'
+      FROM pg_attribute a, aclexplode(a.attacl) recht WHERE a.attrelid = p.polrelid AND recht.grantee = vorher)
+    FROM pg_policy p WHERE p.polname = 'system_leser' LOOP
+    EXECUTE format('GRANT SELECT %s ON %s TO ${SYSTEM_LESER}', spalten, tabelle);
     EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
+    IF spalten IS NOT NULL THEN EXECUTE format('REVOKE SELECT %s ON %s FROM %s', spalten, tabelle, vorher::regrole); END IF;
   END LOOP;
   FOR mitglied IN SELECT DISTINCT member FROM pg_auth_members WHERE roleid = vorher LOOP
     EXECUTE format('GRANT ${SYSTEM_LESER} TO %s WITH INHERIT FALSE, SET TRUE', mitglied);
