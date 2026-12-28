@@ -158,6 +158,28 @@ function phoneBesideBed() {
   return left >= 0 && right <= innerWidth ? "ganz zu sehen" : `von ${Math.round(left)} bis ${Math.round(right)} px`;
 }
 
+function skyAboveRoof(room) {
+  const { top } = document.querySelector(`[data-geschichte] [data-teil="${room}"] .f-dach rect`).getBoundingClientRect();
+  return Math.max(0, Math.round(top));
+}
+
+function testRoomsFillPicture(openStory) {
+  for (const size of [{ width: 390, height: 664 }, { width: 390, height: 844 }, { width: 740, height: 990 }]) {
+    for (const [scene, room, name, arrived] of [
+      [BEDROOM, "ort-zimmer", "das Schlafzimmer", bubbleWith(FIRST_SENTENCE.bedroom)],
+      [TAVERN, "ort-taverne", "die Taverne", bubbleWith(FIRST_SENTENCE.tavern)],
+      [SENATE, "ort-senat", "der Senat", bubbleWith(HERMES_ANSWERS)],
+    ]) {
+      test(`${size.width}×${size.height}: Wie am Computer füllt ${name} das Bild bis zum oberen Rand`, async (context) => {
+        const tab = await openStory(context, size);
+        await goToScene(tab, scene);
+        await tab.until("Das Gespräch läuft", arrived);
+        assert.equal(await tab.evaluate(inPage(`skyAboveRoof("${room}")`, { functions: [skyAboveRoof] })), 0, "So viele Pixel Himmel sind über dem Dach");
+      });
+    }
+  }
+}
+
 function testHalfWindow(openStory) {
   for (const size of [{ width: 560, height: 800 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
     for (const lang of ["en", "de"]) {
@@ -169,6 +191,9 @@ function testHalfWindow(openStory) {
       });
     }
 
+  }
+
+  for (const size of [{ width: 390, height: 664 }, { width: 390, height: 750 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
     test(`${size.width}×${size.height}: Im Schlafzimmer ist das Telefon neben Caesar ganz zu sehen`, async (context) => {
       const tab = await openStory(context, size);
       await goToScene(tab, BEDROOM);
@@ -272,6 +297,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
 
   testCleopatrasCall(openStory);
   testHalfWindow(openStory);
+  testRoomsFillPicture(openStory);
 
   for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {
     test(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, async (context) => {

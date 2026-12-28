@@ -3,9 +3,10 @@
 // Wo sie steht, steht in styles/geschichte/desktop.css, wann sie zu sehen ist, in einblendungen.js.
 import aussehen from "../../../../../src/ui/widgets/call/aussehen.css?raw";
 import geruest from "../../../../../src/ui/widgets/call/geruest.html?raw";
+import strich from "../../styles/geschichte/anrufkarte-strich.css?raw";
 import { schattenInhalt } from "../../../../../src/ui/karte-zusammensetzen.ts";
 
-const inhalt = schattenInhalt({ geruest, aussehen });
+const inhalt = schattenInhalt({ geruest, aussehen: aussehen + strich });
 ---
 
 <div class="ff" data-teil="hermes-fenster" inert>

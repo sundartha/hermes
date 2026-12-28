@@ -390,6 +390,13 @@ async function assertWingWaitsForRest(tab, visit) {
   await assertWingRests(tab, "bei der Büste", `${visit}, nach dem Scrollen`);
 }
 
+async function assertGapsOfLine(tab, expected, situation) {
+  const CLOSE_ENOUGH_PX = 4;
+  const isExpected = `Object.entries(${JSON.stringify(expected)}).every(([gap, px]) => Math.abs(gapsOfLine()[gap] - px) <= ${CLOSE_ENOUGH_PX})`;
+  const isRight = await untilCard(tab, `${situation}: Der Strich sitzt`, isExpected).then(() => true, () => false);
+  assert.ok(isRight, `${situation}: Abstände des Strichs in px, erwartet ${JSON.stringify(expected)}, gemessen ${JSON.stringify(await askMotion(tab, "gapsOfLine()"))}`);
+}
+
 function wingFollowsTheCall() {
   test("Wählt Hermes, während der Besucher noch scrollt, wartet der Flügel links und fliegt erst zur Büste, wenn das Scrollen ruht; nach der Rückkehr aus dem Senat beginnt das von vorn", async (context) => {
     const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
@@ -421,6 +428,16 @@ function wingFollowsTheCall() {
     await assertWingRests(tab, "bei der Büste", "Im Gespräch");
     await fastForwardUntilCardReads(tab, "Das Gespräch ist beendet", CALL_HAS_ENDED);
     await assertWingRests(tab, "links", "Nach dem Gespräch");
+  });
+
+  test("Der Strich der Karte endet beim Anruf kurz vor dem Flügel und liegt nach dem Gespräch mittig zwischen Flügel und Büste", async (context) => {
+    const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
+    await fastForwardUntilCardReads(tab, "Der erste Satz des Gesprächs", FIRST_SENTENCE);
+    await assertWingRests(tab, "bei der Büste", "Im Gespräch");
+    await assertGapsOfLine(tab, { "Rand bis Strich": 0, "Strich bis Flügel": 10 }, "Im Gespräch");
+    await fastForwardUntilCardReads(tab, "Das Gespräch ist beendet", CALL_HAS_ENDED);
+    await assertWingRests(tab, "links", "Nach dem Gespräch");
+    await assertGapsOfLine(tab, { "Flügel bis Strich": 13, "Strich bis Büste": 13 }, "Nach dem Gespräch");
   });
 
   test("Mit „weniger Bewegung“ steht der Flügel nach dem Gespräch links und bewegt sich nicht", async (context) => {

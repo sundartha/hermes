@@ -179,6 +179,26 @@ async function goToEndOfStory() {
   await wingComesToRest();
 }
 
+function wrongAboutWingOnTitle() {
+  const MOST_OFF_MIDDLE = 0.02;
+  const SMALLEST_PER_LETTER = 0.7;
+  const wing = flyingWingInWindow();
+  if (!wing) return [NOT_SEEN];
+  const lineOf = (selector) => {
+    const range = document.createRange();
+    range.selectNodeContents(sectionOf(STORY).querySelector(selector));
+    return range.getBoundingClientRect();
+  };
+  const [opening, name] = [lineOf('[data-teil="titel"] p'), sectionOf(STORY).querySelector('[data-teil="titel"] h2 > span')];
+  const wrong = {
+    "nicht in der Mitte": Math.abs(middleOf(wing).left - document.documentElement.clientWidth / HALF) > MOST_OFF_MIDDLE * innerWidth,
+    "nicht frei über der Schrift": wing.bottom >= opening.top,
+    "oben angeschnitten": wing.top <= 0,
+    "zu klein für die Schrift": wing.height < SMALLEST_PER_LETTER * parseFloat(getComputedStyle(name).fontSize),
+  };
+  return Object.keys(wrong).filter((fault) => wrong[fault]);
+}
+
 function isAtStop(stop) {
   const { top, bottom } = sectionOf(stop).getBoundingClientRect();
   return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
@@ -188,7 +208,7 @@ const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -225,6 +245,15 @@ export async function assertWingEntersStoryInSight(tab, { narrowestPx }) {
   await pressSpaceTo(tab, STORY);
   const lasting = await tab.evaluate("window.way.stop = true, window.way.lasting");
   assert.deepEqual(lasting.filter((what) => what === NOT_SEEN), [], "Unterwegs vom Startbildschirm in die Geschichte");
+}
+
+export async function assertWingSitsAboveTitle(tab, langs) {
+  await pressSpaceTo(tab, STORY);
+  for (const lang of langs) {
+    await chooseLanguage(tab, lang);
+    await ask(tab, "wingComesToRest()");
+    assert.deepEqual(await ask(tab, "wrongAboutWingOnTitle()"), [], `Auf „${lang}“ sitzt der Flügel auf dem Titelbild falsch`);
+  }
 }
 
 export async function assertWingFollowsNewHeading(tab) {

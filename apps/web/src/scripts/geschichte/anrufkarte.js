@@ -71,11 +71,22 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   let gezeigt = "";
   let zuletzt = getLang();
   let weiter = 0;
+  let still = false;
+
+  function haltStill(neu) {
+    still = neu;
+    karte.haltStill(still);
+    richteStrichAus();
+  }
+
+  function richteStrichAus() {
+    if (!still) halter.setAttribute("data-strich", platz.dataset.stand);
+  }
 
   function haltStillBisRuhe() {
     clearTimeout(weiter);
-    karte.haltStill(true);
-    weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
+    haltStill(true);
+    weiter = setTimeout(() => haltStill(false), RUHE_MS);
   }
 
   return {
@@ -94,6 +105,7 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
       zuletzt = sprache;
       fenster.HermesI18n.observe({ [WIDGET_LOCALE_META_KEY]: sprache, [WIDGET_LABELS_META_KEY]: BESCHRIFTUNGEN[sprache] });
       speiseKarte(karte, phase, gesagt);
+      richteStrichAus();
     },
   };
 }

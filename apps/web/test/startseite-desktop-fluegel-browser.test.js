@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
+import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingSitsAboveTitle, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
@@ -168,6 +168,15 @@ function wayTests(inTab) {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
         await assertWingEntersStoryInSight(tab, { narrowestPx });
+      }));
+  }
+
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Auf dem Titelbild „Julius Caesar“ sitzt der Flügel groß in der Mitte über der Schrift und berührt sie nicht, in beiden Sprachen`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingSitsAboveTitle(tab, ["de", "en"]);
       }));
   }
 

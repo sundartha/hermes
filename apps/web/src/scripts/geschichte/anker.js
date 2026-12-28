@@ -9,7 +9,7 @@ const KOPF_HOECHSTENS = 0.84;
 const RUNDUNG = 0.001;
 const TELEFON_BEIM_KLINGELN = 0.87;
 const KOPF_IM_SCHLAFZIMMER = 0.62;
-const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.82;
+const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.72;
 
 export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, telefonBreite }) {
   const luft = LUFT * fensterBreite;
