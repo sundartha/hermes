@@ -32,6 +32,7 @@ function testuhrImBrowser(bildMs) {
         else wecker.get(kennung).faellig += abstand;
         tu();
       }
+      if (globalThis.document.visibilityState === "hidden") return;
       const dran = [...bilder];
       bilder.clear();
       for (const [, rueckruf] of dran) rueckruf(jetzt);
@@ -46,6 +47,13 @@ function messgeraet(doc) {
   const canvas = () => reihe.querySelector("canvas");
   const fluegel = () => (canvas() && zuSehen(canvas()) ? canvas() : doc.querySelector("[data-wing] img"));
   const mitte = ({ left, right, top, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 });
+  const FLUEGEL_PX = 72;
+  const WURZEL_AB_MITTE_PX = { x: (0.26 - 0.5) * FLUEGEL_PX, y: (0.86 - 0.5) * FLUEGEL_PX };
+  const drehung = (element) => {
+    const { a, b } = new doc.defaultView.DOMMatrix(doc.defaultView.getComputedStyle(element).transform);
+    return Math.atan2(b, a);
+  };
+  const inGrad = (bogenmass) => Math.round((bogenmass * 180) / Math.PI);
   const fluegelMitte = () => mitte(fluegel().getBoundingClientRect());
   const fluegelPx = () => fluegelMitte().x - reihe.getBoundingClientRect().left - FLUEGELMITTE_LINKS_PX;
   const liniePx = () => doc.querySelector(".track").getBoundingClientRect().width;
@@ -70,9 +78,15 @@ function messgeraet(doc) {
     bueste() {
       const bild = doc.querySelector("[data-bueste]");
       if (!zuSehen(bild)) return "nicht zu sehen";
-      const { opacity, transform } = doc.defaultView.getComputedStyle(bild);
-      const { a, b } = new doc.defaultView.DOMMatrix(transform);
-      return `${Math.round((Math.atan2(b, a) * 180) / Math.PI)}°, Deckkraft ${Number(Number(opacity).toFixed(1))}`;
+      const { opacity } = doc.defaultView.getComputedStyle(bild);
+      return `${inGrad(drehung(bild))}°, Deckkraft ${Number(Number(opacity).toFixed(1))}`;
+    },
+    sichtbareFluegel: () => [canvas(), doc.querySelector("[data-wing] img")].filter((bild) => bild && zuSehen(bild)).length,
+    fluegelNeigungGrad: () => inGrad(drehung(fluegel())),
+    wurzelPx() {
+      const [{ x, y }, winkel] = [fluegelMitte(), drehung(fluegel())];
+      const { x: nebenPx, y: unterPx } = WURZEL_AB_MITTE_PX;
+      return { x: x + nebenPx * Math.cos(winkel) - unterPx * Math.sin(winkel), y: y + nebenPx * Math.sin(winkel) + unterPx * Math.cos(winkel) };
     },
     fluegelZuSehen: () => (fluegel() === canvas() ? gemalt() : zuSehen(fluegel())),
   };
@@ -205,6 +219,9 @@ async function spieleAb(doc, bildMs) {
         linie: messe.linie(),
         bueste: messe.bueste(),
         fluegelZuSehen: messe.fluegelZuSehen(),
+        sichtbareFluegel: messe.sichtbareFluegel(),
+        fluegelNeigungGrad: messe.fluegelNeigungGrad(),
+        wurzelPx: messe.wurzelPx(),
         ueberschrift: text("h1"),
         dauer: text("[data-duration-display]"),
         angeforderteBilder: uhr.offeneBilder(),
@@ -217,11 +234,12 @@ async function spieleAb(doc, bildMs) {
 }
 
 const IM_BROWSER = [messgeraet, wegschreiber, nachrichtenweg, sichtbarkeit, spieleAb].join("\n");
+const REITER = (stand) => `Object.defineProperty(document, "visibilityState", { configurable: true, value: ${JSON.stringify(stand)} });`;
 const OHNE_ZEICHENFLAECHE = "HTMLCanvasElement.prototype.getContext = () => null;";
 
 export async function spieleAnrufeAb(chrome, html, anrufe) {
-  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, zeichenflaeche = true }) => {
-    const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});globalThis.ablauf=${JSON.stringify(ablauf)};${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
+  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, reiter = "visible", zeichenflaeche = true }) => {
+    const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});globalThis.ablauf=${JSON.stringify(ablauf)};${REITER(reiter)}${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
     return { html: html.replace("<head>", () => `<head>${vorab}`), breite, bewegung };
   });
   return zeigeKarten(chrome, faelle, `(doc) => {

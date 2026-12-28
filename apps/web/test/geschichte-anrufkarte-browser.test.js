@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
+  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, scrollsFromLoad, SENATE, shownCard, STORY_CLOCK, TAVERN,
   fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
@@ -361,6 +361,20 @@ function wingFollowsTheCall() {
     await visitSenateAndReturn(tab);
     await assertWingWaitsForRest(tab, "Nach der Rückkehr");
   });
+
+  for (const [name, screen] of [["am Handy", PHONE], ["am Desktop", DESKTOP]]) {
+    test(`Wer ${name} ab dem Laden der Seite ohne Pause bis zum Wählen scrollt, sieht den Flügel zur Büste fliegen, sobald das Scrollen ruht`, async (context) => {
+      const tab = await openTavern(context, { screen, clock: EVERY_FRAME_TAKES_16_MS, beforeScripts: [scrollsFromLoad(FAST)] });
+      await untilCard(tab, "Die Anrufkarte ist da", "Boolean(cardOfStory())");
+      await askMotion(tab, "recordWingWay()");
+      await untilCardReads(tab, "Hermes wählt beim Scrollen", HERMES_DIALS);
+      await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+      assert.deepEqual(await tab.evaluate("window.wingWay"), ["links"], "Weg des Flügels, solange gescrollt wird");
+      await stopScrolling(tab);
+      await assertWingRests(tab, "bei der Büste", "Nach dem Scrollen");
+      assert.deepEqual(await tab.evaluate("window.wingWay"), ["links", "unterwegs", "bei der Büste"], "Weg des Flügels");
+    });
+  }
 
   test("Beim Wählen und im Gespräch ist der Flügel bei der Büste, nach dem Gespräch wieder links", async (context) => {
     const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
