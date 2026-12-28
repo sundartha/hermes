@@ -1,11 +1,10 @@
+import { alsSchritt, angeschlossen, offenerSchritt, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
+import { anschluss } from "./arbeitsschritt-regeln.ts";
+
+export type { Verwerfen };
+
 const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const FRIST_SQL = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
-
-interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
-}
-
-export type Verwerfen = (fehler: unknown) => void;
 
 interface Rahmen {
   verwerfen?: Verwerfen | undefined;
@@ -22,7 +21,18 @@ interface Mandant extends Rahmen {
 }
 
 export async function kundeFestlegen(client: Verbindung, tenantId: string): Promise<void> {
+  const offen = offenerSchritt(client);
+  if (offen?.kunde === tenantId) return;
+  const { art, kunde } = anschluss({ offen, kunde: tenantId });
+  if (art === "fremder Kunde") {
+    await angeschlossen(client, () => Promise.reject(new Error("Aufruf fuer einen anderen Kunden als den des offenen Arbeitsschritts")));
+  }
+  if (offen) offen.kunde = kunde;
   await client.query(KONTEXT_SQL, [tenantId]);
+}
+
+async function fristSetzen(client: Verbindung, fristMs: number | undefined): Promise<void> {
+  if (fristMs !== undefined) await client.query(FRIST_SQL, [String(fristMs)]);
 }
 
 const grundZusatz = (grund: string | undefined): string => (grund ? ` (eigene Transaktion: ${grund})` : "");
@@ -43,7 +53,7 @@ async function ausfuehren<Ergebnis>(
 ): Promise<Ergebnis> {
   await client.query("BEGIN");
   try {
-    if (fristMs !== undefined) await client.query(FRIST_SQL, [String(fristMs)]);
+    await fristSetzen(client, fristMs);
     const ergebnis = await arbeit();
     if (speichern(ergebnis)) await festschreiben(client, grund);
     else await client.query("ROLLBACK");
@@ -57,15 +67,24 @@ async function ausfuehren<Ergebnis>(
   }
 }
 
-export function inTransaktion<Ergebnis>(client: Verbindung, rahmen: Rahmen, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
-  return ausfuehren(client, rahmen, arbeit);
+export async function inTransaktion<Ergebnis>(client: Verbindung, rahmen: Rahmen, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
+  if (anschluss({ offen: offenerSchritt(client), kunde: null }).art === "neu") {
+    return ausfuehren(client, rahmen, () => alsSchritt(client, arbeit));
+  }
+  return angeschlossen(client, async () => {
+    await fristSetzen(client, rahmen.fristMs);
+    return arbeit();
+  });
 }
 
-export function inEigenerTransaktion<Ergebnis>(
+export async function inEigenerTransaktion<Ergebnis>(
   client: Verbindung,
   rahmen: EigenerRahmen<Ergebnis>,
   arbeit: () => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
+  if (offenerSchritt(client)) {
+    return angeschlossen(client, () => Promise.reject(new Error(`Im offenen Arbeitsschritt nicht moeglich${grundZusatz(rahmen.grund)}`)));
+  }
   return ausfuehren(client, rahmen, arbeit);
 }
 

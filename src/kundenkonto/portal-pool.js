@@ -1,5 +1,6 @@
 import pg from "pg";
 import { config } from "../config.ts";
+import { mitSchritten } from "../store/eingang.js";
 import { poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
 const IS_SUPERUSER_ON = "on";
@@ -54,7 +55,7 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
     throw fehler;
   }
   client.release();
-  return {
+  const runner = mitSchritten({
     withClient: async (fn) => {
       const verbindung = await pool.connect();
       let verworfen;
@@ -66,6 +67,6 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
         verbindung.release(verworfen);
       }
     },
-    _pool: pool,
-  };
+  });
+  return { ...runner, _pool: pool };
 }

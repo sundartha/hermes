@@ -15,6 +15,7 @@ import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sq
 import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
+import { createPgPoolRunner } from "./pg-runner.js";
 export { makeAuditStore } from "./audit-store.js";
 export { makeDurableAudit } from "./durable-audit.js";
 
@@ -39,7 +40,6 @@ function fristenSchreiber({ runner, store }) {
 
 async function createPgBackend() {
   const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("../config.ts"), import("./eigene-kennung.ts")]);
-  const { createPgPoolRunner } = await import("./pg-runner.js");
   const {
     makePgStore,
     macheRueckfrageSql,
@@ -454,7 +454,9 @@ export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESA
 export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { createPgPoolRunner };
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";
 export {
