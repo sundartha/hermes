@@ -18,6 +18,8 @@ for (const [fall, angaben, erwartet] of [
   ["der Auftrag kann erst beim Zuruecknehmen der ausbleibenden Antwort ausgefuehrt werden", { ausbleibt: true, wirkt: "beim_zuruecknehmen" }, { ausbleibt: true, wirkt: "beim_zuruecknehmen", anzahl: 1 }],
   ["ein Fehler kann nur fuer Anfragen mit einem bestimmten Formularfeld gelten", { status: 500, feld: "metadata[kasse]" }, { status: 500, inhalt: "", feld: "metadata[kasse]", anzahl: 1 }],
   ["eine Antwort kann nur fuer Anfragen mit einem bestimmten Formularfeld ausbleiben", { ausbleibt: true, feld: "metadata[kasse]" }, { ausbleibt: true, feld: "metadata[kasse]", anzahl: 1 }],
+  ["ein Fehler kann nur fuer Anfragen mit einem bestimmten Text gelten", { status: 500, enthaelt: "erika@kunde.example" }, { status: 500, inhalt: "", enthaelt: "erika@kunde.example", anzahl: 1 }],
+  ["eine Antwort kann nur fuer Anfragen mit einem bestimmten Text ausbleiben", { ausbleibt: true, enthaelt: "erika@kunde.example" }, { ausbleibt: true, enthaelt: "erika@kunde.example", anzahl: 1 }],
 ]) {
   test(`Bestellung beim Ersatz-Server angenommen: ${fall}`, () => {
     assert.deepEqual(pruefeBestellung({ ...SUCHE, ...angaben }, kenntNurSuche), { bestellung: { ...SUCHE, ...erwartet } });
@@ -44,6 +46,8 @@ for (const [fall, koerper, genannt] of [
   ["wirkt beim_zuruecknehmen ohne ausbleibt", { ...SUCHE, status: 500, wirkt: "beim_zuruecknehmen" }, /beim_zuruecknehmen.*ausbleibt/],
   ["leeres Feld", { ...SUCHE, status: 500, feld: "" }, /feld muss/],
   ["Feld als Zahl", { ...SUCHE, ausbleibt: true, feld: 5 }, /feld muss/],
+  ["leerer Text", { ...SUCHE, status: 500, enthaelt: "" }, /enthaelt muss/],
+  ["Text als Zahl", { ...SUCHE, ausbleibt: true, enthaelt: 5 }, /enthaelt muss/],
   ["vertippter Name einer Angabe", { ...SUCHE, status: 503, anzhal: "alle" }, /anzhal/],
   ["ein Weg, den der Ersatz-Server nicht kennt", { methode: "GET", pfad: "/v2/gibt-es-nicht", status: 503 }, /GET \/v2\/gibt-es-nicht/],
 ]) {

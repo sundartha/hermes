@@ -200,9 +200,9 @@ const eineStundeVergeht = (db) => alsBetreiber(db, "UPDATE vorspann_zustand SET 
 
 const LOESCHSPERRE = "Zeile laesst sich nicht loeschen 9479";
 
-async function loeschenGesperrt(t, { welt, tabelle, tenantId }) {
+async function loeschenGesperrt(t, { welt, tabelle, tenantId, vergleich = "=" }) {
   await welt.db.exec(`CREATE FUNCTION loeschsperre_9479() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION '${LOESCHSPERRE}'; END $$ LANGUAGE plpgsql;
-    CREATE TRIGGER loeschsperre_9479 BEFORE DELETE ON ${tabelle} FOR EACH ROW WHEN (OLD.tenant_id = '${tenantId}') EXECUTE FUNCTION loeschsperre_9479()`);
+    CREATE TRIGGER loeschsperre_9479 BEFORE DELETE ON ${tabelle} FOR EACH ROW WHEN (OLD.tenant_id ${vergleich} '${tenantId}') EXECUTE FUNCTION loeschsperre_9479()`);
   const freigeben = () => welt.db.exec("DROP FUNCTION IF EXISTS loeschsperre_9479() CASCADE");
   t.after(freigeben);
   return freigeben;
@@ -1196,4 +1196,17 @@ test("Transkript-Lauf: fällt die Datenbank nach 3 von 500 fälligen Anrufen aus
   datenbankKommtZurueck();
   assert.deepEqual(await store.transkripteAufraeumen(), { geloescht: 497, ueberfaellig: 0 }, "der nächste Lauf mit Datenbank");
   assert.equal(await alleTranskriptZeilen(welt), 0, "alle fälligen Transkripte sind gelöscht");
+});
+
+test("Transkript-Lauf: scheitert das Löschen bei 500 fälligen Anrufen, löscht derselbe Lauf das Transkript dahinter trotzdem und meldet 500 als überfällig", async (t) => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await welteMitFrischemTranskript(501);
+  zeitVergeht(24 * STUNDE_MS + MINUTE_MS);
+  const [{ tenant_id: letzter }] = await alsBetreiber(welt.db, "SELECT tenant_id FROM call ORDER BY id DESC LIMIT 1");
+  await loeschenGesperrt(t, { welt, tabelle: "transcript_segment", tenantId: letzter, vergleich: "<>" });
+
+  const { ergebnis } = await transkripteAufraeumen(welt);
+
+  assert.equal((await bestandVon(welt, letzter)).transkripte, 0, "das Transkript hinter den 500 gescheiterten ist gelöscht");
+  assert.deepEqual(ergebnis, { geloescht: 1, ueberfaellig: 500 });
 });
