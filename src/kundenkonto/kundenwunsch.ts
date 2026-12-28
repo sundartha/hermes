@@ -29,7 +29,7 @@ const NICHT_ZUGESTELLT = "not_sent";
 
 const EMAIL = z.string().max(EMAIL_MAX).email();
 const TEXT = z.string().min(1).max(WUNSCH_MAX);
-const mitEinheitlichenZeilen = (text: string): string => text.replace(/\r\n?/g, "\n").trim();
+const mitEinheitlichenZeilen = (text: string): string => text.replace(/\r\n/g, "\n").trim();
 
 const WUNSCH = z.object({
   wunsch: z.string().transform(mitEinheitlichenZeilen).pipe(TEXT),

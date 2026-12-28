@@ -284,7 +284,7 @@
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
-    margin: calc(30 * var(--m)) 0 0 calc(-1 * var(--rand));
+    margin: calc(30 * var(--m)) 0 0 calc(12 * var(--m) - var(--rand));
   }
 }
 
