@@ -286,9 +286,10 @@
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 402), calc(100svh / 714));
     --hoehe: calc(179 * var(--m));
-    --flug: calc(52 * var(--m));
-    --flug-oben: calc(10 * var(--m));
-    --flug-rechts: var(--rand);
+    /* Klein und dicht an der Ecke, damit er neben „Seven questions,“ frei steht. */
+    --flug: calc(48 * var(--m));
+    --flug-oben: calc(6 * var(--m));
+    --flug-rechts: calc(var(--rand) - 10 * var(--m));
     --boden: calc(27 * var(--m));
     --bueste: calc(121 * var(--m));
     --scheibe: 94%;

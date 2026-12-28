@@ -1,7 +1,9 @@
 import {
   CONSENT_CATEGORIES,
   CONSENT_VERSION,
+  afterLogAttempt,
   buildConsent,
+  firstUnlogged,
   logPayload,
   needsReload,
   newConsentId,
@@ -9,7 +11,9 @@ import {
 } from "./consent-core.js";
 
 const KEY = "hermes.consent";
-const BEACON_TYPE = "text/plain";
+const LOG_TYPE = "text/plain";
+const LOG_TIMEOUT_MS = 10_000;
+const RELOAD_WAIT_MS = 2_000;
 const GATED_SELECTOR = 'script[type="text/plain"][data-consent]';
 
 function readConsent() {
@@ -24,13 +28,13 @@ function readConsent() {
   }
 }
 
-function writeConsent(choice, previous) {
-  const consent = buildConsent({ choice, previous, id: newConsentId(crypto), now: new Date() });
+function storeConsent(consent) {
   try {
     localStorage.setItem(KEY, JSON.stringify(consent));
+    return true;
   } catch {
+    return false;
   }
-  return consent;
 }
 
 const CONTROL_ATTRS = new Set(["type", "data-consent", "data-src", "data-consent-done"]);
@@ -58,16 +62,43 @@ function activatedCategories() {
   return running;
 }
 
-function logDecision(consent) {
+async function send(decision) {
   const url = root ? root.dataset.consentLog : "";
-  if (!url || typeof navigator.sendBeacon !== "function") return;
+  if (!url) return false;
   try {
-    navigator.sendBeacon(
-      url,
-      new Blob([JSON.stringify(logPayload(consent))], { type: BEACON_TYPE }),
-    );
+    const answer = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": LOG_TYPE },
+      body: JSON.stringify(logPayload(decision)),
+      credentials: "omit",
+      keepalive: true,
+      signal: AbortSignal.timeout(LOG_TIMEOUT_MS),
+    });
+    return answer.ok;
   } catch {
+    return false;
   }
+}
+
+function noteAttempt(decision, arrived) {
+  const latest = readConsent();
+  if (firstUnlogged(latest)?.ts !== decision.ts) return false;
+  return storeConsent(afterLogAttempt(latest, { arrived }));
+}
+
+async function sendUnlogged() {
+  const decision = firstUnlogged(readConsent());
+  if (!decision) return;
+  const arrived = await send(decision);
+  const noted = noteAttempt(decision, arrived);
+  if (arrived && noted) await sendUnlogged();
+}
+
+let logging = Promise.resolve();
+
+function logUnlogged() {
+  logging = logging.then(sendUnlogged);
+  return logging;
 }
 
 function announce(consent) {
@@ -137,11 +168,12 @@ function close() {
 
 function decide(choice) {
   const previous = readConsent();
-  const consent = writeConsent(choice, previous);
-  logDecision(consent);
+  const consent = buildConsent({ choice, previous, id: newConsentId(crypto), now: new Date() });
+  const logged = storeConsent(consent) ? logUnlogged() : send(consent);
   close();
   if (needsReload({ previous, next: consent, activated: activatedCategories() })) {
-    window.location.reload();
+    const waited = new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MS));
+    void Promise.race([logged, waited]).then(() => window.location.reload());
     return;
   }
   announce(consent);
@@ -191,6 +223,7 @@ function init() {
   const consent = readConsent();
   if (consent) {
     announce(consent);
+    void logUnlogged();
   } else if (shouldPrompt({ consent })) {
     ask();
   }
