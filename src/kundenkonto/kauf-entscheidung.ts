@@ -66,7 +66,6 @@ const ZIEL_JE_ERGEBNIS: Readonly<Record<AboErgebnis, string | null>> = Object.fr
   [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
   zwei_laufende: CHECKOUT_RETURN.SUB_PENDING,
   [KUNDENZUSTAND.BEENDET]: CHECKOUT_RETURN.SUB_FAILED,
-  [KUNDENZUSTAND.OHNE_ABO]: null,
   weiss_nicht: null,
 });
 
@@ -85,7 +84,6 @@ const ABO_JE_ERGEBNIS: Readonly<Record<AboErgebnis, AboNachKauf>> = Object.freez
   [KUNDENZUSTAND.ZAHLUNG_OFFEN]: "bezahlt",
   [KUNDENZUSTAND.BEENDET]: "beendet",
   zwei_laufende: "unklar",
-  [KUNDENZUSTAND.OHNE_ABO]: "unklar",
   weiss_nicht: "unklar",
 });
 
@@ -102,6 +100,6 @@ export interface KaeuferName {
 }
 
 export function nameAus({ individual_name: angegeben, name }: NamensAngaben): KaeuferName {
-  const [vorname, ...nachname] = (angegeben ?? name ?? "").split(/\s+/).filter(Boolean);
+  const [vorname, ...nachname] = (angegeben ?? name ?? "").split(/\s/).filter(Boolean);
   return { firstName: vorname, lastName: nachname.length > 0 ? nachname.join(" ") : undefined };
 }
