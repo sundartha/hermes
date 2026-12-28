@@ -1,5 +1,5 @@
 import { eintrag, feld } from "../gemeinsam/ist-objekt.ts";
-import { zeigeNaechsteSchritte } from "../gemeinsam/naechste-schritte.ts";
+import { anzahlSchritte, ohneSchritte, zeigeNaechsteSchritte } from "../gemeinsam/naechste-schritte.ts";
 import { loescheWecker, stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { nenntPerson } from "./ansichten.ts";
 import type { Anzeige } from "./anzeige.ts";
@@ -9,6 +9,7 @@ import { isTerminalStatus } from "./konstanten.ts";
 import type { Beitrag } from "./verlauf.ts";
 
 const FACH = "[data-fach]";
+export const SCHRITTE_KNOPF = "[data-steps-toggle]";
 const ROLLT = ".inhalt";
 const WECHSEL = "data-wechsel";
 const AUSBLENDEN_MS = 160;
@@ -22,6 +23,7 @@ export interface Stand {
   ergebnis: object | null;
   wirdAusgewertet: boolean;
   gestoppt: boolean;
+  schritteOffen: boolean;
 }
 
 interface Zeile {
@@ -30,10 +32,18 @@ interface Zeile {
   text?: string;
 }
 
+interface FussRechts {
+  anzahl: number;
+  keine: boolean;
+}
+
 export interface Inhalt {
   zeilen: Zeile[];
-  schritte: object | null;
+  offeneSchritte: object | null;
+  fussRechts: FussRechts;
 }
+
+const FUSS_LEER: FussRechts = { anzahl: 0, keine: false };
 
 function zeilenMitText(art: Zeile["art"], text: unknown): Zeile[] {
   return typeof text === "string" && text.trim() ? [{ art, text }] : [];
@@ -63,17 +73,23 @@ function gespraechsZeilen({ name, auftrag, beitrag }: Stand): Zeile[] {
 
 export function fachInhalt(stand: Stand, texte: Texte): Inhalt {
   const { ergebnis } = stand;
+  const ohneErgebnis = { offeneSchritte: null, fussRechts: FUSS_LEER };
   const grund = grundZeilen(stand);
-  if (stand.gestoppt) return { zeilen: [...grund, { art: "text", schluessel: "No longer updating" }], schritte: null };
-  if (!isTerminalStatus(stand.status)) return { zeilen: gespraechsZeilen(stand), schritte: null };
-  if (stand.wirdAusgewertet) return { zeilen: [...grund, { art: "text", schluessel: "Result being evaluated" }], schritte: null };
+  if (stand.gestoppt) return { zeilen: [...grund, { art: "text", schluessel: "No longer updating" }], ...ohneErgebnis };
+  if (!isTerminalStatus(stand.status)) return { zeilen: gespraechsZeilen(stand), ...ohneErgebnis };
+  if (stand.wirdAusgewertet) return { zeilen: [...grund, { art: "text", schluessel: "Result being evaluated" }], ...ohneErgebnis };
   const zeilen = ergebnis ? [...grund, ...ergebnisZeilen(stand, ergebnis, texte)] : grund;
-  return { zeilen: zeilen.length > 0 ? zeilen : gespraechsZeilen(stand), schritte: ergebnis };
+  const anzahl = anzahlSchritte(ergebnis);
+  return {
+    zeilen: zeilen.length > 0 ? zeilen : gespraechsZeilen(stand),
+    offeneSchritte: stand.schritteOffen && anzahl > 0 ? ergebnis : null,
+    fussRechts: { anzahl, keine: ohneSchritte(ergebnis) },
+  };
 }
 
 export class Fach {
   private readonly anzeige: Anzeige;
-  private inhalt: Inhalt = { zeilen: [], schritte: null };
+  private inhalt: Inhalt = { zeilen: [], offeneSchritte: null, fussRechts: FUSS_LEER };
   private kennung = "";
   private wecker: ReturnType<typeof stelleWecker> | null = null;
 
@@ -87,6 +103,7 @@ export class Fach {
     const warLeer = this.inhalt.zeilen.length === 0;
     this.kennung = kennung;
     this.inhalt = inhalt;
+    if (neu) this.fuelleFuss();
     if (sofort || (neu && warLeer)) this.setzeSofort(neu);
     else if (neu && this.wecker === null) {
       this.uebergang("aus");
@@ -103,11 +120,11 @@ export class Fach {
     if (this.wecker !== null) loescheWecker(this.wecker);
     this.wecker = null;
     if (neu || offen) this.fuelle();
-    this.anzeige.element(FACH)?.removeAttribute?.(WECHSEL);
+    this.anzeige.element(ROLLT)?.removeAttribute?.(WECHSEL);
   }
 
   private uebergang(richtung: "aus" | "ein"): void {
-    this.anzeige.element(FACH)?.setAttribute?.(WECHSEL, richtung);
+    this.anzeige.element(ROLLT)?.setAttribute?.(WECHSEL, richtung);
   }
 
   private fuelle(): void {
@@ -121,6 +138,7 @@ export class Fach {
       anzeige.feldVon(zeile).schreibe(schluessel, text);
       fach.appendChild(zeile);
     }
+    anzeige.setVisible(FACH, inhalt.offeneSchritte === null);
     this.fuelleSchritte();
     const rollt = anzeige.element(ROLLT);
     if (rollt) rollt.scrollTop = 0;
@@ -136,6 +154,18 @@ export class Fach {
         anzeige.feldVon(knoten).schreibe(schluessel);
       },
     };
-    anzeige.setRowVisible("next_steps", zeigeNaechsteSchritte(seite, liste, inhalt.schritte));
+    anzeige.setVisible('[data-row="next_steps"]', zeigeNaechsteSchritte(seite, liste, inhalt.offeneSchritte));
+  }
+
+  private fuelleFuss(): void {
+    const { anzeige } = this;
+    const { offeneSchritte, fussRechts: { anzahl, keine } } = this.inhalt;
+    const knopf = anzeige.element(SCHRITTE_KNOPF);
+    const aufschrift = anzeige.uebersetze(anzahl === 1 ? "{n} next step" : "{n} next steps").replace("{n}", String(anzahl));
+    anzeige.feldVon(knopf).schreibe(null, anzahl > 0 ? aufschrift : "");
+    knopf?.setAttribute?.("aria-expanded", String(offeneSchritte !== null));
+    anzeige.setVisible(SCHRITTE_KNOPF, anzahl > 0);
+    anzeige.feldVon(anzeige.element("[data-no-steps]")).schreibe(keine ? "No next steps" : null, "");
+    anzeige.setVisible("[data-start-display]", anzahl === 0 && !keine);
   }
 }
