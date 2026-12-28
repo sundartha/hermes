@@ -54,7 +54,7 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     performance: { now: () => lauf.uhrMs },
     devicePixelRatio: pixelDichte,
     matchMedia: () => ({ matches: reduziert }),
-    IntersectionObserver: function Beobachter() { this.observe = () => {}; this.disconnect = () => {}; },
+    IntersectionObserver: function Beobachter(melde) { this.observe = () => { melde([{ isIntersecting: true }]); }; this.disconnect = () => {}; },
     requestAnimationFrame: (rueckruf) => { lauf.naechstesBild = rueckruf; return 1; },
     cancelAnimationFrame() { lauf.naechstesBild = null; },
   };

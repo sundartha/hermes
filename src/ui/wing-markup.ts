@@ -34,11 +34,6 @@ const WING_DARK_OVERRIDE_CSS = `
 export const WING_CSS_DARK =
   WING_BASE_CSS + WING_DARK_OVERRIDE_CSS + WING_IDLE_KEYFRAMES + WING_REDUCED_MOTION_CSS;
 
-function wingSpan(attr: string): string {
-  return (
-    `<span class="wing wing--dark wing--idle"${attr} aria-hidden="true">` +
-    `<span class="wing-inner"><img src="${WING_PNG}" alt="" /></span></span>`
-  );
-}
-export const WING_MARKUP_DARK_STATIC = wingSpan("");
-export const WING_MARKUP_DARK_LIVE = wingSpan(" data-wing");
+export const WING_MARKUP_DARK =
+  `<span class="wing wing--dark wing--idle" data-wing aria-hidden="true">` +
+  `<span class="wing-inner"><img src="${WING_PNG}" alt="" /></span></span>`;
