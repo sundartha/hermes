@@ -14,6 +14,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const SIZES = [{ width: 320, height: 454 }, { width: 320, height: 568 }, { width: 390, height: 664 }, PHONE, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 667, height: 375 }, { width: 844, height: 390 }];
 const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
+const ALL_THREE = [{ width: 1800, height: 1043 }, { width: 900, height: 1043 }, PHONE];
+const SMALLEST_SHARE_OF_PHONE = 0.9;
 const LANGUAGES = Object.freeze({ "en-US": "Get a number, from €4.99", "de-DE": "Nummer holen, ab 4,99 €" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
@@ -57,7 +59,23 @@ function settingsPlace() {
   return { besideLink: neighbour.top < bottom && neighbour.bottom > top };
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, questionAndRest, looksOf, signCoversPhone, settingsPlace].map(String).join("\n")} return ${call}; })()`;
+function stage() {
+  const cleopatra = [...document.querySelectorAll("figcaption")].find((element) => shownText(element) === "Cleopatra VII");
+  return { voice: cleopatra !== undefined && isShown(cleopatra), phoneHeight: Math.round(document.querySelector(".telefon").getBoundingClientRect().height) };
+}
+
+function settingsInFooter() {
+  const root = document.querySelector("[data-consent-root]");
+  const { left, top, right, bottom } = placeOf(root);
+  const others = [...document.querySelectorAll("main :is(h2, p, a, button), footer :is(a, button, p)")].filter((element) => isShown(element) && !root.contains(element));
+  const covers = (element) => {
+    const other = placeOf(element);
+    return Math.min(right, other.right) - Math.max(left, other.left) > 1 && Math.min(bottom, other.bottom) - Math.max(top, other.top) > 1;
+  };
+  return { inWindow: top >= 0 && bottom <= innerHeight, covered: others.filter(covers).map(shownText) };
+}
+
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -141,11 +159,22 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
       }));
   }
 
-  test("Nach der Antwort stehen auf der Startseite an der Stelle der Frage die Stimmen aus der Antike", () =>
-    inTab(PHONE, async (tab) => {
-      const voicesShown = inPage(`isShown(document.querySelector('[aria-label="Voices from antiquity"]'))`);
-      assert.equal(await tab.evaluate(voicesShown), false);
-      await click(tab, "Necessary only");
-      assert.equal(await tab.evaluate(voicesShown), true);
-    }));
+  for (const size of ALL_THREE) {
+    test(`${size.width} px: Kleopatra spricht vor und nach der Antwort im selben Streifen, Caesar und Telefon bleiben fast gleich groß`, () =>
+      inTab(size, async (tab) => {
+        const before = await tab.evaluate(inPage("stage()"));
+        await click(tab, "Necessary only");
+        const afterwards = await tab.evaluate(inPage("stage()"));
+        assert.deepEqual([before.voice, afterwards.voice], [true, true]);
+        assert.ok(before.phoneHeight >= SMALLEST_SHARE_OF_PHONE * afterwards.phoneHeight, `Telefon mit Frage ${before.phoneHeight} px, danach ${afterwards.phoneHeight} px hoch`);
+      }));
+
+    test(`${size.width} px: „Cookie settings“ im Fuß klappt die Einstellungen im Fuß auf, ganz im Bild und ohne etwas zu verdecken`, () =>
+      inTab(size, async (tab) => {
+        await click(tab, "Necessary only");
+        assert.ok(await tab.evaluate(clickByText("footer button", "Cookie settings")), "Im Fuß fehlt „Cookie settings“");
+        await tab.settle();
+        assert.deepEqual(await tab.evaluate(inPage("settingsInFooter()")), { inWindow: true, covered: [] });
+      }));
+  }
 });

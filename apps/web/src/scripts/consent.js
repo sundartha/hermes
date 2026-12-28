@@ -132,26 +132,30 @@ function syncToggles(consent) {
   }
 }
 
-function place(parent, form, role) {
+function place(parent, form) {
   if (root.parentElement !== parent) parent.append(root);
   root.dataset.form = form;
-  card.setAttribute("role", role);
 }
 
 function ask() {
-  place(slot ?? home, "streifen", "region");
+  place(slot ?? home, "streifen");
   showPrefs(false);
   root.hidden = false;
 }
 
-function openSettings() {
-  if (!root) return;
+function openSettingsHere() {
   lastFocus = document.activeElement;
   syncToggles(readConsent());
-  place(home, "karte", "dialog");
   showPrefs(true);
   root.hidden = false;
   card.focus({ preventScroll: true });
+}
+
+function openSettings() {
+  if (!root) return;
+  place(home, "fuss");
+  openSettingsHere();
+  root.scrollIntoView({ block: "end" });
 }
 
 function close() {
@@ -200,13 +204,12 @@ function wire() {
     } else if (action === "save") {
       decide(choiceFromToggles());
     } else if (action === "prefs") {
-      if (root.dataset.form === "streifen") openSettings();
-      else close();
+      openSettingsHere();
     }
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isOpen() && root.dataset.form === "karte") close();
+    if (event.key === "Escape" && isOpen() && !prefs.hidden) close();
   });
 
   for (const el of document.querySelectorAll("[data-consent-open]")) {
