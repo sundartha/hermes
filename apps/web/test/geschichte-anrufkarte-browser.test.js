@@ -67,6 +67,9 @@ const talkingWith = ({ talking, inTray }, latest) => ({
   hides: [...talking.hides, ...Object.values(inTray).flat().filter((text) => !inTray[latest].includes(text))],
 });
 
+const FOOTER_TEXT = /^(?:\d+:\d\d|Cancel call|Anruf abbrechen)$/u;
+const onPhone = ({ shows, hides }) => ({ shows: shows.filter((text) => !FOOTER_TEXT.test(text)), hides });
+
 const CLOCK_THAT_CAN_JUMP = `(() => {
   const [now, date] = [performance.now.bind(performance), Date.now];
   window.jumpedMs = 0;
@@ -163,11 +166,11 @@ function storyInOrder() {
 
     test(`Wer am Handy in der Taverne ankommt, sieht auf der Karte Wählen, Gespräch und Ergebnis, nach der Rückkehr aus dem Senat wieder das Wählen (${lang})`, async (context) => {
       const tab = await openTavern(context, { screen: PHONE, lang });
-      await assertCardShows(tab, card.dialing, "nach der Ankunft");
-      await assertCardShows(tab, talkingWith(card, "noSentence"), "sobald jemand abnimmt");
-      await assertCardShows(tab, card.done, "nach dem Gespräch");
+      await assertCardShows(tab, onPhone(card.dialing), "nach der Ankunft");
+      await assertCardShows(tab, onPhone(talkingWith(card, "noSentence")), "sobald jemand abnimmt");
+      await assertCardShows(tab, onPhone(card.done), "nach dem Gespräch");
       await visitSenateAndReturn(tab);
-      await assertCardShows(tab, card.dialing, "nach der Rückkehr");
+      await assertCardShows(tab, onPhone(card.dialing), "nach der Rückkehr");
     });
   }
 }
@@ -179,7 +182,7 @@ function resultOnPhone() {
     for (const [situation, screen, reducedMotion] of [["Am Handy", PHONE, false], ["Am kleinen Handy", SMALL_PHONE, false], ["Am Handy mit „weniger Bewegung“", PHONE, true], ["Im halb breiten Fenster", HALF_WINDOW, false]]) {
       test(`${situation} ist nach dem Gespräch das Ergebnis des Anrufs ganz zu lesen, weder Flügel noch Sprechblase oder Zettel „Gastmahl“ liegen davor (${lang})`, async (context) => {
         const tab = await openTavern(context, { screen, lang, reducedMotion });
-        await assertCardShows(tab, done, "nach dem Gespräch");
+        await assertCardShows(tab, screen === HALF_WINDOW ? done : onPhone(done), "nach dem Gespräch");
         await letStoryRun(tab);
         assert.deepEqual(await whatCoversOnCard(tab, await readCard(tab)), [], "Das liegt vor den Texten der Karte");
       });
@@ -232,7 +235,7 @@ function placeAndPolicy() {
   for (const [name, screen, width] of [["Handy", PHONE, CARD_WIDTH_ON_PHONE_PX], ["Desktop", DESKTOP, CARD_WIDTH_ON_DESKTOP_PX]]) {
     test(`Die Karte ist am ${name} (${screen.width} px) ${width} px breit`, async (context) => {
       const tab = await openTavern(context, { screen });
-      await assertCardShows(tab, CARD.en.dialing, "beim Wählen");
+      await assertCardShows(tab, screen === PHONE ? onPhone(CARD.en.dialing) : CARD.en.dialing, "beim Wählen");
       const place = await askCard(tab, "placeOnScreen()", [placeOnScreen, whenCardRests]);
       assert.ok(Math.abs(place.width - width) <= ROUNDING_PX, `Die Karte ist ${place.width} px breit, erwartet sind ${width} px`);
     });
@@ -241,7 +244,7 @@ function placeAndPolicy() {
   for (const screen of [PHONE, TABLET, DESKTOP]) {
     test(`Die Karte liegt bei ${screen.width} px Breite ganz im Bild, ohne waagrechten Überlauf, Skriptfehler oder Verstoß gegen die Inhaltsrichtlinie`, async (context) => {
       const tab = await openTavern(context, { screen });
-      await assertCardShows(tab, CARD.en.dialing, "beim Wählen");
+      await assertCardShows(tab, screen === PHONE ? onPhone(CARD.en.dialing) : CARD.en.dialing, "beim Wählen");
       const { outside } = await askCard(tab, "placeOnScreen()", [placeOnScreen, whenCardRests]);
       assert.deepEqual(outside, { "links": 0, "oben": 0, "rechts": 0, "unten": 0 }, "So viele Pixel der Karte liegen außerhalb des Bildes");
       for (let step = 0; step <= WALK_STEPS; step += 1) {
@@ -442,7 +445,7 @@ function wingFollowsTheCall() {
 
   test("Mit „weniger Bewegung“ steht der Flügel nach dem Gespräch links und bewegt sich nicht", async (context) => {
     const tab = await openTavern(context, { screen: PHONE, reducedMotion: true });
-    await assertCardShows(tab, CARD.en.done, "nach dem Gespräch");
+    await assertCardShows(tab, onPhone(CARD.en.done), "nach dem Gespräch");
     await letStoryRun(tab);
     await untilCard(tab, "Der Flügel ist gezeichnet", "Boolean(shownCard().querySelector('canvas')) && wingIsVisible()");
     const { "Flügel": pictures } = await askMotion(tab, `differentPictures(${OBSERVED_FRAMES})`);

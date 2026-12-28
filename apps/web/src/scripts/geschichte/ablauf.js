@@ -127,7 +127,7 @@ function standBeimKoch(szenen, stand) {
   const gespraech = szenen.standDerSzene(SZENE_BEIM_KOCH);
   const { ab } = daten.szenen[SZENE_BEIM_KOCH];
   if (gespraech > ab) return gespraech;
-  return stand - ab > KOCH_IN_DER_NAEHE ? 0 : Math.min(stand, ab);
+  return Math.abs(stand - ab) > KOCH_IN_DER_NAEHE ? 0 : ab;
 }
 
 function zeigeStaende(liste, standVon) {

@@ -94,7 +94,7 @@
     {"teil": "zeile-wein", "zeiten": {"lf": [0.505, 0.546], "ok": [0.546, 1.1]}},
     {"teil": "zeile-gaeste", "zeiten": {"da": [0.722, 1.1], "lf": [0.731, 0.764], "ok": [0.764, 1.1]}}
   ],
-  "fenster": {"weg": 160, "kipp": -4},
+  "fenster": {"weg": 160},
   "zettel": {"dreh": 1.2},
   "figuren": [
     {"ort": "ort-zimmer", "teil": "figur-caesar", "wach": [0.128, 0.146, 0.264, 0.278], "nick": [[0.194, 0.21]]},
