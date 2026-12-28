@@ -46,7 +46,26 @@ function insertCall(db, id, tenantId) {
   );
 }
 
-const TENANT_ISOLATION_POLICY_COUNT = 17;
+const TABELLEN_MIT_TENANT_ISOLATION = [
+  "action_item",
+  "anruf_ki_kosten",
+  "anruf_ki_offen",
+  "anruf_kosten",
+  "anruf_suche_kosten",
+  "anruf_telnyx_kosten",
+  "bestaetigung_fehlversuch",
+  "calendar_event",
+  "call",
+  "call_cost_evidence",
+  "notification",
+  "number",
+  "number_assignment",
+  "provisioning_job",
+  "settings",
+  "transcript_segment",
+  "usage",
+  "usage_event",
+];
 
 test("AC1: alle tenant_isolation-Policies tragen ein explizites WITH CHECK", async () => {
   const { db } = await setup();
@@ -55,7 +74,7 @@ test("AC1: alle tenant_isolation-Policies tragen ein explizites WITH CHECK", asy
       `SELECT tablename, with_check FROM pg_policies WHERE policyname = 'tenant_isolation'`,
     )
   ).rows;
-  assert.equal(rows.length, TENANT_ISOLATION_POLICY_COUNT, "alle Policies vorhanden");
+  assert.deepEqual(rows.map((r) => r.tablename).sort(), TABELLEN_MIT_TENANT_ISOLATION);
   const missing = rows.filter((r) => r.with_check === null).map((r) => r.tablename);
   assert.deepEqual(missing, [], `Policies ohne explizites WITH CHECK: ${missing.join(", ")}`);
 });
