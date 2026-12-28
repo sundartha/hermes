@@ -38,7 +38,8 @@
 .fragen-saal:has(details:nth-child(3)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(3),
 .fragen-saal:has(details:nth-child(4)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(4),
 .fragen-saal:has(details:nth-child(5)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(5),
-.fragen-saal:has(details:nth-child(6)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(6) {
+.fragen-saal:has(details:nth-child(6)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(6),
+.fragen-saal:has(details:nth-child(7)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(7) {
   visibility: visible;
   opacity: 1;
   transform: none;
