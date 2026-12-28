@@ -4,7 +4,7 @@ import path from "node:path";
 import { buildSync, type BuildOptions } from "esbuild";
 
 import { QUELLORDNER } from "../config.ts";
-import { codeEinsetzen, geruestFuellen, WING_DARK_STATIC, type WingVariant } from "./karte-zusammensetzen.ts";
+import { codeEinsetzen, geruestFuellen } from "./karte-zusammensetzen.ts";
 
 const ARBEITSORDNER = path.dirname(QUELLORDNER);
 const WIDGET_WURZEL = "src/ui/widgets/";
@@ -76,19 +76,18 @@ export function widgetSkript(widget: string): string {
 interface Seite {
   arbeitsordner: string;
   widget: string;
-  fluegel?: WingVariant;
 }
 
-export function seiteBauen({ arbeitsordner, widget, fluegel = WING_DARK_STATIC }: Seite): string {
+export function seiteBauen({ arbeitsordner, widget }: Seite): string {
   namePruefen(widget);
   const code = widgetBuendel(arbeitsordner, widget, { minifyWhitespace: true });
   const ordner = path.join(arbeitsordner, WIDGET_WURZEL, widget);
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");
   const schrift = () => schriftEinbetten(path.join(ordner, "schrift.woff2"));
-  return codeEinsetzen(geruestFuellen({ geruest, aussehen, fluegel }, schrift), `<script>\n${code}\n</script>`);
+  return codeEinsetzen(geruestFuellen({ geruest, aussehen }, schrift), `<script>\n${code}\n</script>`);
 }
 
-export function widgetSeite(widget: string, fluegel: WingVariant = WING_DARK_STATIC): string {
-  return seiteBauen({ arbeitsordner: ARBEITSORDNER, widget, fluegel });
+export function widgetSeite(widget: string): string {
+  return seiteBauen({ arbeitsordner: ARBEITSORDNER, widget });
 }
