@@ -5,6 +5,7 @@ import pg from "pg";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { imMandantenArbeit, inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
+import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
@@ -422,4 +423,67 @@ mitZweiKunden("nach einem Arbeitsschritt mit 5 Sekunden Zeitgrenze, der einen An
   });
 
   assert.deepEqual(await verbindung(), { anweisung: "30s", sperre: "0", nummer });
+});
+
+const mitGrenze = (runner, fristMs, arbeit) => runner.withClient((client) => imMandantenArbeit(client, { tenantId: A, fristMs }, arbeit));
+const FUENF_SEKUNDEN = { anweisung: "5s", sperre: "5s" };
+const DREI_SEKUNDEN = { anweisung: "3s", sperre: "3s" };
+const ZWEI_SEKUNDEN = { anweisung: "2s", sperre: "2s" };
+
+for (const { grenze, fristMs } of [
+  { grenze: "derselben Zeitgrenze", fristMs: 5000 },
+  { grenze: "einer weiteren Zeitgrenze von 7 Sekunden", fristMs: 7000 },
+]) {
+  mitZweiKunden(`in einem mit 5 Sekunden Zeitgrenze geoeffneten Arbeitsschritt schickt eine Funktion mit ${grenze} nur ihre eigene Abfrage an die Datenbank`, async ({ runner }) => {
+    const { runner: gezaehlt, zaehler } = zaehlend(runner);
+
+    const { abfragen, ergebnis } = await mitGrenze(gezaehlt, 5000, () =>
+      abfragenWaehrend(zaehler, () => mitGrenze(gezaehlt, fristMs, fristenLesen)),
+    );
+
+    assert.deepEqual({ abfragen, grenzen: ergebnis }, { abfragen: 1, grenzen: FUENF_SEKUNDEN });
+  });
+}
+
+mitZweiKunden("in einem mit 5 Sekunden Zeitgrenze geoeffneten Arbeitsschritt gelten fuer eine Funktion mit 2 Sekunden 2 Sekunden und danach wieder 5", async ({ runner }) => {
+  const grenzen = await mitGrenze(runner, 5000, async (client) => {
+    const waehrend = await mitGrenze(runner, 2000, fristenLesen);
+    return { waehrend, danach: await fristenLesen(client) };
+  });
+
+  assert.deepEqual(grenzen, { waehrend: ZWEI_SEKUNDEN, danach: FUENF_SEKUNDEN });
+});
+
+mitZweiKunden("ruft im Arbeitsschritt eine Funktion mit 3 Sekunden Zeitgrenze eine mit 2 Sekunden auf, gelten fuer den Rest der ersten wieder 3 Sekunden", async ({ runner }) => {
+  const grenzen = await mitGrenze(runner, 5000, () =>
+    mitGrenze(runner, 3000, async (client) => {
+      const innen = await mitGrenze(runner, 2000, fristenLesen);
+      return { innen, rest: await fristenLesen(client) };
+    }),
+  );
+
+  assert.deepEqual(grenzen, { innen: ZWEI_SEKUNDEN, rest: DREI_SEKUNDEN });
+});
+
+mitZweiKunden("laufen im Arbeitsschritt zwei Funktionen mit 2 und 3 Sekunden Zeitgrenze gleichzeitig, gilt fuer jede ihre eigene", async ({ runner }) => {
+  const grenzen = await mitGrenze(runner, 5000, () =>
+    Promise.all([mitGrenze(runner, 2000, fristenLesen), mitGrenze(runner, 3000, fristenLesen)]),
+  );
+
+  assert.deepEqual(grenzen, [ZWEI_SEKUNDEN, DREI_SEKUNDEN]);
+});
+
+mitZweiKunden("nach einem mit 5 Sekunden Zeitgrenze geoeffneten Arbeitsschritt hat dieselbe Datenbankverbindung wieder 30 Sekunden fuer eine Anweisung und keine Grenze fuer Sperren", async ({ runner }) => {
+  const nummerLesen = async (client) => {
+    const { rows } = await client.query("SELECT pg_backend_pid() AS nummer");
+    return rows[0].nummer;
+  };
+
+  const nummerImSchritt = await mitGrenze(runner, 5000, async (client) => {
+    await mitGrenze(runner, 2000, fristenLesen);
+    return nummerLesen(client);
+  });
+
+  const danach = await runner.withClient(async (client) => ({ ...(await fristenLesen(client)), nummer: await nummerLesen(client) }));
+  assert.deepEqual(danach, { anweisung: "30s", sperre: "0", nummer: nummerImSchritt });
 });

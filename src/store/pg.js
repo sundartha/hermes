@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { innerhalbFrist, startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import {
@@ -13,6 +13,7 @@ import {
   DEFAULT_PROVIDER,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
+  NUTZUNG_DB_FRIST_MS,
   ergebnisAusBestand,
 } from "../begriffe/eingang.ts";
 import { migrate } from "../db/migrate.js";
@@ -61,9 +62,6 @@ import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
-import {
-  innerhalbFrist,
-} from "./einstellungen-sql.js";
 import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
@@ -178,6 +176,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql, nummernkaufSql: () => nummernkaufSql,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
+    imArbeitsschritt: ({ tenantId }, arbeit) =>
+      runner.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit())),
     schreibeJeAnruf,
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,

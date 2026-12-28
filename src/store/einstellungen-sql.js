@@ -1,6 +1,5 @@
 import { defaultSettings } from "./leerzustaende.js";
 import { mitRueckfallHinweis } from "../i18n/eingang.ts";
-import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({
   agentName: "agent_name",
@@ -51,15 +50,4 @@ export async function einstellungenUpsert(client, tenantId, { settings, schluess
     [tenantId, ...werte],
   );
   return rows[0];
-}
-
-export function innerhalbFrist(versprechen, fristMs, beiAblauf) {
-  let uhr;
-  const abgelaufen = new Promise((resolve) => {
-    uhr = stelleWecker(() => {
-      beiAblauf();
-      resolve(false);
-    }, fristMs);
-  });
-  return Promise.race([versprechen, abgelaufen]).finally(() => loescheWecker(uhr));
 }

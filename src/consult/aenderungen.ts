@@ -1,0 +1,83 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { fehlerText, schlafe } from "../utils/eingang.ts";
+
+const UNBEKANNT = Symbol("noch nicht abgefragt");
+const WEG = Symbol("Anruf nicht mehr vorhanden");
+
+type Stand = string | typeof UNBEKANNT | typeof WEG;
+
+interface Eintrag {
+  wartende: number;
+  stand: Stand;
+}
+
+const meldeScheitern = (fehler: unknown): void => {
+  console.error("[consult] gemeinsame Abfrage gescheitert, naechster Takt versucht es erneut:", fehlerText(fehler));
+};
+
+interface Quelle {
+  liesStaende: (callIds: string[]) => Promise<{ id: string; stand: string }[]>;
+  tickMs: number;
+}
+
+interface Anmeldung<Inhalt> {
+  liesBeiAenderung(): Promise<Inhalt | null>;
+  abmelden(): void;
+}
+
+export interface AnrufAenderungen {
+  anmelden<Inhalt>(callId: string, lesen: () => Promise<Inhalt>): Anmeldung<Inhalt>;
+}
+
+export function makeAnrufAenderungen({ liesStaende, tickMs }: Quelle): AnrufAenderungen {
+  const angemeldet = new Map<string, Eintrag>();
+  const ausserhalbDerAnfrage = AsyncLocalStorage.snapshot();
+  let laeuft = false;
+
+  async function runde(): Promise<void> {
+    const gefragt = [...angemeldet];
+    try {
+      const zeilen = await liesStaende(gefragt.map(([callId]) => callId));
+      const staende = new Map(zeilen.map(({ id, stand }) => [id, stand]));
+      for (const [callId, eintrag] of gefragt) eintrag.stand = staende.get(callId) ?? WEG;
+    } catch (fehler) {
+      meldeScheitern(fehler);
+    }
+  }
+
+  async function frageSolangeJemandWartet(): Promise<void> {
+    if (laeuft) return;
+    laeuft = true;
+    while (angemeldet.size > 0) {
+      await runde();
+      await schlafe(tickMs);
+    }
+    laeuft = false;
+  }
+
+  function anmelden<Inhalt>(callId: string, lesen: () => Promise<Inhalt>): Anmeldung<Inhalt> {
+    const eintrag = angemeldet.get(callId) ?? { wartende: 0, stand: UNBEKANNT };
+    eintrag.wartende += 1;
+    angemeldet.set(callId, eintrag);
+    ausserhalbDerAnfrage(frageSolangeJemandWartet).catch(meldeScheitern);
+    let gelesen: { stand: Stand; inhalt: Inhalt } | null = null;
+    return {
+      async liesBeiAenderung() {
+        const { stand } = eintrag;
+        if (gelesen?.stand === stand) return gelesen.inhalt;
+        try {
+          gelesen = { stand, inhalt: await lesen() };
+        } catch (fehler) {
+          console.error(`[consult] Lesen gescheitert, naechster Takt versucht es erneut (anruf=${callId}):`, fehlerText(fehler));
+        }
+        return gelesen?.inhalt ?? null;
+      },
+      abmelden() {
+        eintrag.wartende -= 1;
+        if (eintrag.wartende === 0) angemeldet.delete(callId);
+      },
+    };
+  }
+
+  return { anmelden };
+}

@@ -1,4 +1,5 @@
 import { macheSpeicherSperre } from "./sperre.js";
+import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { starteLauf } from "./kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
@@ -101,6 +102,7 @@ async function createPgBackend() {
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
+    anrufStaende: macheAnrufStaende(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -251,6 +253,7 @@ export const {
   mandantSperreGelesen,
   identitaetSetzenFallsLeer,
   rueckfrageGelesen,
+  anrufStaende,
   zustellzeitGelesen,
   ausfallSql,
   nummernSql,
@@ -260,6 +263,7 @@ export const {
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
+  imArbeitsschritt,
   newId,
   createCall,
   persistCall,

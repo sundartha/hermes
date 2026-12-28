@@ -52,6 +52,7 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
+  newestAccountIfUnanimousEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
@@ -208,30 +209,22 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
 }
 
 async function zeigeZustand(dienste, req, res) {
-  const { bereiche, store } = dienste;
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
+  const zustand = await dienste.store.imArbeitsschritt({ tenantId: tenant }, () =>
+    leseZustand(dienste, { tenant, sprache: abfrage.sprache, emailBerichtigbar: Boolean(kaufUnbestaetigt) }),
+  );
+  res.json(zustand);
+}
+
+async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
   const kunde = await store.kundeMitAbo(tenant);
   const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
-  await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
-}
-
-async function zustandAntworten({ accounts, config, store }, ergebnis) {
-  const { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar } = ergebnis;
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
-  const language = localeFor(abfrage.sprache).language;
-  let accountEmail = null;
-  if (accounts) {
-    try {
-      const account = await accounts.accountByTenant(tenant);
-      accountEmail = account?.email ?? null;
-    } catch (fehler) {
-      console.error("[self-service] accountEmail lookup:", fehler.message);
-    }
-  }
-  res.json({
+  const language = localeFor(sprache).language;
+  return {
     settings: ctx.settings,
     language,
     formatLocale: localeFor(language).dateLocale,
@@ -239,7 +232,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
     personaStyleIds: PERSONA_STYLE_IDS,
     privateNumber: gekuerzteNummer(kunde.privateNumber),
     handyFenster: kunde.handyFenster,
-    accountEmail,
+    accountEmail: newestAccountIfUnanimousEmail(kunde.konten)?.email ?? null,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
@@ -252,7 +245,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
       ownerName: ctx.ownerName,
       sprache: language,
     }),
-  });
+  };
 }
 
 async function speichereEinstellungen({ bereiche, audit }, req, res) {
@@ -544,7 +537,7 @@ export function makeSelfServiceRoutes({
   router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
-    zeigeZustand({ bereiche, accounts, config, store }, req, res).catch(next);
+    zeigeZustand({ bereiche, config, store }, req, res).catch(next);
   });
 
   router.post("/api/self-service/settings", webAuthMw, (req, res) =>
