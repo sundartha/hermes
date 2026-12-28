@@ -33,12 +33,12 @@ class Flugbild {
   zeige(zustand: Zustand): void {
     const { buehne, netz } = this;
     const { flap, bend, compression, tipLag, hoehePx, drehungGrad } = haltung(zustand);
-    deform(netz, { beat: 0, lift: 0, rootRotation: 0, intensity: 1, flap, bend, compression, tipLag }, netz.live);
+    deform(netz, { flap, bend, compression, tipLag }, netz.live);
     const massstab = FLUEGEL_PX / netz.img.naturalWidth;
     netz.live.forEach((wert, stelle) => {
       netz.scr[stelle] = RAND_PX + wert * massstab;
     });
-    zeichne(buehne, netz, null);
+    zeichne(buehne, netz);
     const ort = `translate(${String(zustand.fluegelPx - RAND_PX)}px,${String(hoehePx - RAND_PX)}px)`;
     Object.assign(buehne.canvas.style, { transform: `${ort} rotate(${String(drehungGrad)}deg)` });
   }

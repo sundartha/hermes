@@ -25,7 +25,7 @@ export function setzeRuhendenFluegel<Wirt>(fenster: Fenster<Wirt>, dokument: Dok
   if (!host || !bild) return;
   const size = Number(host.dataset?.wingSize) || RUHE_GROESSE_PX;
   try {
-    engine.mount(host, { size, fpsCap: RUHE_BILDRATE, status: "idle", src: bild.src });
+    engine.mount(host, { size, fpsCap: RUHE_BILDRATE, src: bild.src });
     const fluegel = dokument.querySelector(".wing");
     if (fluegel) fluegel.style.display = "none";
   } catch {}

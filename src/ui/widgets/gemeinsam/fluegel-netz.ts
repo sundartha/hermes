@@ -6,13 +6,10 @@ export const WING_CENTER_Y: number = (WING_BBOX.minY + WING_BBOX.maxY) / HALB;
 export const WING_FIT: number = Math.max(WING_BBOX.maxX - WING_BBOX.minX, WING_BBOX.maxY - WING_BBOX.minY) / WING_FILL;
 const WING_IMAGE_BASE_PX = 500;
 export const DEFAULT_ROOT: Readonly<{ anteilX: number; anteilY: number }> = { anteilX: 0.23, anteilY: 0.88 };
-export const LIFT_GAIN_PX = 30;
 
-const BEAT_GAIN = 0.33;
 const FLAP_GAIN = 0.26;
 const BEND_GAIN = 0.24;
 const TIPLAG_GAIN = 0.22;
-const ROOT_ROT_GAIN = 0.22;
 const COMPRESS_GAIN = 0.28;
 const MIN_COMPRESS_FACTOR = 0.55;
 const NORMALIZE_HEADROOM = 0.85;
@@ -22,9 +19,6 @@ const SMOOTHSTEP_SQUARE_GAIN = 3;
 const SMOOTHSTEP_CUBE_GAIN = 2;
 
 const SEAM_PAD = 0.75;
-const HERMES_GOLD = "#e6be5c";
-const GOLD_STRENGTH = 0.35;
-const GOLD_PULSE_GAIN = 0.25;
 const GRID_FINE = { spalten: 16, zeilen: 24 };
 const GRID_COARSE = { spalten: 8, zeilen: 12 };
 const COARSE_MAX_SIZE_PX = 96;
@@ -35,23 +29,15 @@ const RGBA_STRIDE = 4;
 const ALPHA_OFFSET = 3;
 const EDGE_PX = 2;
 const INK_PAD_PX = 4;
-const HEX_RADIX = 16;
-const BYTE_MASK = 0xff;
-const RED_SHIFT = 16;
-const GREEN_SHIFT = 8;
 
 type Gitter = Readonly<{ spalten: number; zeilen: number }>;
 type Koeffizienten = [number, number, number];
 
 interface Kanalzustand {
-  readonly beat: number;
   readonly flap: number;
   readonly bend: number;
   readonly compression: number;
   readonly tipLag: number;
-  readonly lift: number;
-  readonly rootRotation: number;
-  readonly intensity: number;
 }
 interface Gewichte {
   weights: Float32Array;
@@ -167,14 +153,12 @@ export function buildWeights(original: Float32Array, rootX: number, rootY: numbe
 export function deform(ctx: Netzruhe, zustand: Kanalzustand, out: Float32Array): void {
   const { original, weights, weightsTip, rootX, rootY } = ctx;
   const count = original.length / PAIR;
-  const amp = zustand.intensity;
-  const baseAngle = zustand.rootRotation * ROOT_ROT_GAIN;
   for (let i = 0; i < count; i++) {
     const gewicht = wertAn(weights, i);
     const spitze = wertAn(weightsTip, i);
-    const angle = baseAngle + amp * (zustand.beat * BEAT_GAIN + zustand.flap * FLAP_GAIN * gewicht +
-      zustand.bend * BEND_GAIN * gewicht * gewicht + zustand.tipLag * TIPLAG_GAIN * spitze);
-    const cf = Math.max(MIN_COMPRESS_FACTOR, 1 - zustand.compression * COMPRESS_GAIN * amp * gewicht);
+    const angle = zustand.flap * FLAP_GAIN * gewicht +
+      zustand.bend * BEND_GAIN * gewicht * gewicht + zustand.tipLag * TIPLAG_GAIN * spitze;
+    const cf = Math.max(MIN_COMPRESS_FACTOR, 1 - zustand.compression * COMPRESS_GAIN * gewicht);
     const dx = (wertAn(original, i * PAIR) - rootX) * cf;
     const dy = (wertAn(original, i * PAIR + 1) - rootY) * cf;
     const cos = Math.cos(angle);
@@ -243,16 +227,6 @@ export function drawTriangle<Bild>(ctx: Zeichenflaeche<Bild>, tri: Dreieck, view
   ctx.drawImage(view.img, BOX.left, BOX.top, BOX.width, BOX.height, BOX.left, BOX.top, BOX.width, BOX.height);
   ctx.restore();
 }
-
-export function hexToRgb(hex: string): string {
-  const bigint = parseInt(hex.replace("#", ""), HEX_RADIX);
-  const rot = (bigint >> RED_SHIFT) & BYTE_MASK;
-  const gruen = (bigint >> GREEN_SHIFT) & BYTE_MASK;
-  const blau = bigint & BYTE_MASK;
-  return [rot, gruen, blau].join(",");
-}
-
-export const GOLD_RGB: string = hexToRgb(HERMES_GOLD);
 
 export function defaultGrid(size: number): Gitter {
   return size <= COARSE_MAX_SIZE_PX ? GRID_COARSE : GRID_FINE;
@@ -348,9 +322,4 @@ export function buildDeformContext<Bild extends Bildquelle>(
     weights, weightsTip, rootX, rootY,
     triangles: buildTriangles({ grid, ink: readInk(img, doc), width: imgW, height: imgH }, original),
   };
-}
-
-export function goldTintAlpha(zustand: Pick<Kanalzustand, "flap" | "lift">): number {
-  const pulse = Math.max(zustand.flap, zustand.lift, 0);
-  return Math.min(1, Math.max(0, GOLD_STRENGTH + GOLD_PULSE_GAIN * pulse));
 }

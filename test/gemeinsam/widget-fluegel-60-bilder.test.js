@@ -31,7 +31,7 @@ function zeichneteBilder(zeitschritte, optionen) {
   sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };
   const image = { complete: true, naturalWidth: 200, naturalHeight: 400 };
-  sandbox.window.HermesWingCanvas.mount(host, { status: "working", image, size: 112, ...optionen });
+  sandbox.window.HermesWingCanvas.mount(host, { image, size: 112, ...optionen });
   gezeichnet = 0;
   const proBild = [];
   let jetzt = START_MS;
