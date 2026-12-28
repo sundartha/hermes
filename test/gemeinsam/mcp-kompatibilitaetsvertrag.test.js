@@ -20,6 +20,7 @@ import {
 } from "../mcp-draht-pfade.js";
 import {
   RUNBOOK_ANKER,
+  VEROEFFENTLICHT_DATEI,
   befundZeile,
   kanonisch,
   klassifiziere,
@@ -49,6 +50,9 @@ const WIDGET_WERKZEUG = /var TOOL_[A-Z0-9_]+ ?= ?"([^"]+)"/g;
 
 const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
+const VEROEFFENTLICHT = fs.existsSync(path.join(ROOT, VEROEFFENTLICHT_DATEI))
+  ? (await import("../../docs/mcp-vertrag-veroeffentlicht.json", { with: { type: "json" } })).default
+  : null;
 const WIDGET_CALL = "call";
 const HERMES_WIDGETS = Object.freeze(["agent-status", WIDGET_CALL, "calls", "my-number"]);
 const FREMDE_KENNUNG = "a".repeat(64);
@@ -607,32 +611,12 @@ function masterBasis(repo) {
 
 function letzteFassung(repo = ROOT) {
   const quelle = masterBasis(repo);
-  return { quelle, vertrag: JSON.parse(gitIn(repo, ["show", `${quelle}:${VERTRAG_RELATIV}`])) };
+  const lese = (datei) => JSON.parse(gitIn(repo, ["show", `${quelle}:${datei}`]));
+  const vertrag = lese(VERTRAG_RELATIV);
+  return { quelle, vertrag, veroeffentlicht: vertrag.veroeffentlichung ? lese(VEROEFFENTLICHT_DATEI) : null };
 }
 
-function committeteVertraege(repo = ROOT) {
-  const basis = masterBasis(repo);
-  const log = gitIn(repo, ["log", "--first-parent", "--format=%H", "--diff-filter=AM", basis, "--", `:/${VERTRAG_RELATIV}`]);
-  const commits = log.split("\n").filter(Boolean);
-  return commits.map((commit) => ({ commit, vertrag: JSON.parse(gitIn(repo, ["show", `${commit}:${VERTRAG_RELATIV}`])) }));
-}
-
-const fruehereVertraegeAus = (repo = ROOT) => committeteVertraege(repo).map(({ commit, vertrag }) => ({ quelle: commit, vertrag }));
-
-function echteHistorie(repo = ROOT, vertrag = VERTRAG) {
-  const committet = committeteVertraege(repo);
-  const staende = new Map([[standSha256(vertrag), vertrag]]);
-  for (const { vertrag: frueher } of committet) {
-    const hash = standSha256(frueher);
-    if (!staende.has(hash)) staende.set(hash, frueher);
-  }
-  return { standZu: (hash) => staende.get(hash) };
-}
-const standAus =
-  (...staende) =>
-  (hash) =>
-    staende.find((stand) => standSha256(stand) === hash);
-const aufMaster = (vertrag) => ({ quelle: "synthetischer-commit", vertrag });
+const aufMaster = (vertrag, veroeffentlicht = null) => ({ quelle: "synthetischer-commit", vertrag, veroeffentlicht });
 
 const ERSTFASSUNG = {
   datum: "2026-01-01",
@@ -735,7 +719,6 @@ test("Kompatibilitaetsvertrag U2: Kontrolle Kette gekuerzt liefert einen Befund"
   ]);
 });
 
-const FREMDER_HASH = sha256Hex("kein Stand der Kette");
 const MARKE_BASIS = Object.freeze({ datum: "2026-01-02", stand_sha256: standSha256(BASIS) });
 const WIDGET_A2 = "ui://probe/a/v2.html";
 const STAND_OHNE_B = abgeleitet(BASIS, [setze([...PROFIL_P, "werkzeuge"], ["werkzeug_a"]), entferne(["werkzeuge", "werkzeug_b"])]);
@@ -759,96 +742,125 @@ function nachVeroeffentlichung(stand, marke = MARKE_BASIS) {
 }
 
 test("Kompatibilitaetsvertrag U5: die committete Vertragsdatei verletzt die Veroeffentlichungs-Sperre nicht", () => {
-  const befunde = veroeffentlichungsBefunde(VERTRAG, { standZu: echteHistorie().standZu, fruehereVertraege: fruehereVertraegeAus() });
+  const befunde = veroeffentlichungsBefunde({ vertrag: VERTRAG, veroeffentlicht: VEROEFFENTLICHT }, letzteFassung());
   assert.deepEqual(befunde, [], `Sperre nach der Veroeffentlichung: ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.sperre}`);
 });
 
-const sperre = (vertrag, stand, fruehereVertraege = []) =>
-  veroeffentlichungsBefunde(vertrag, { standZu: standAus(BASIS, stand), fruehereVertraege });
-const GESPERRT_WERKZEUG = /gesperrt nach der Veroeffentlichung.*Werkzeug entfernt oder umbenannt/;
-
-const SPERR_KONTROLLEN = [
-  ["entfernte Eingabe-Eigenschaft", nachVeroeffentlichung(STAND_BRUCH), STAND_BRUCH, /gesperrt nach der Veroeffentlichung/],
-  ["entferntes Werkzeug", nachVeroeffentlichung(STAND_OHNE_B), STAND_OHNE_B, GESPERRT_WERKZEUG],
-  ["umbenanntes Werkzeug ohne Pflichtfeld", nachVeroeffentlichung(STAND_UMBENANNT), STAND_UMBENANNT, GESPERRT_WERKZEUG],
-  [
-    "Widget-Versionssprung",
-    nachVeroeffentlichung(STAND_WIDGET_NEU),
-    STAND_WIDGET_NEU,
-    /gesperrt nach der Veroeffentlichung.*Widget-URI/,
-  ],
-  [
-    "Marke auf einem Stand ausserhalb der Kette",
-    nachVeroeffentlichung(STAND_ADDITIV, { datum: "2026-01-02", stand_sha256: FREMDER_HASH }),
-    STAND_ADDITIV,
-    /kein Stand der Aenderungskette/,
-  ],
-];
-
-for (const [name, vertrag, stand, muster] of SPERR_KONTROLLEN) {
-  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = sperre(vertrag, stand);
-    assert.ok(befunde.some((zeile) => muster.test(zeile)), befunde.join("\n"));
-  });
-}
-
-const ERLAUBT_NACH_VEROEFFENTLICHUNG = [["neue optionale Eigenschaft", STAND_ADDITIV]];
-
-for (const [name, stand] of ERLAUBT_NACH_VEROEFFENTLICHUNG) {
-  test(`Kompatibilitaetsvertrag U5: ${name} ist nach der Veroeffentlichung erlaubt (Gegenprobe)`, () => {
-    assert.deepEqual(sperre(nachVeroeffentlichung(stand), stand), []);
-  });
-}
-
-test("Kompatibilitaetsvertrag U5: Kontrolle Marke zurueckgesetzt oder entfernt liefert einen Befund", () => {
-  const spaeter = [{ quelle: "synthetischer-commit", vertrag: { veroeffentlichung: { datum: "2026-01-03", stand_sha256: standSha256(STAND_ADDITIV) } } }];
-  const zurueck = sperre(nachVeroeffentlichung(STAND_ADDITIV), STAND_ADDITIV, spaeter);
-  assert.ok(zurueck.some((zeile) => zeile.includes("aelteren Stand")), zurueck.join("\n"));
-  const entfernt = sperre(nachVeroeffentlichung(STAND_ADDITIV, null), STAND_ADDITIV, spaeter);
-  assert.ok(entfernt.some((zeile) => zeile.includes("entfernt")), entfernt.join("\n"));
-});
-
 const markeAuf = (stand) => ({ datum: "2026-01-03", stand_sha256: standSha256(stand) });
-const commitUnterBasis = (stand) => ({ quelle: "vorlauf-commit", vertrag: nachVeroeffentlichung(stand) });
-const BASIS_VEROEFFENTLICHT = Object.freeze({ quelle: "basis-commit", vertrag: { ...SYNTHETISCHER_VERTRAG, veroeffentlichung: MARKE_BASIS } });
-const vorgerueckt = (stand) => nachVeroeffentlichung(stand, markeAuf(stand));
-const OHNE_VORLAUF = /war nie unter der bisherigen Marke committet/;
+const BASIS_VEROEFFENTLICHT = { ...SYNTHETISCHER_VERTRAG, veroeffentlichung: MARKE_BASIS };
+const MASTER_OHNE_MARKE = aufMaster(SYNTHETISCHER_VERTRAG);
+const MASTER_MIT_MARKE = aufMaster(BASIS_VEROEFFENTLICHT, BASIS);
 
-const VORLAUF_KONTROLLEN = [
-  ["Marke ohne Vorlauf-Commit vorgerueckt", STAND_ADDITIV, [BASIS_VEROEFFENTLICHT]],
-  ["Marke auf einen Bruch vorgerueckt (Vorlauf unter der alten Marke gesperrt)", STAND_BRUCH, [commitUnterBasis(STAND_BRUCH), BASIS_VEROEFFENTLICHT]],
-  ["Marke auf einen Widget-Sprung vorgerueckt (Vorlauf gesperrt)", STAND_WIDGET_NEU, [commitUnterBasis(STAND_WIDGET_NEU), BASIS_VEROEFFENTLICHT]],
+test("Kompatibilitaetsvertrag U5: ohne Marke und ohne veroeffentlichte Datei ist nichts gesperrt", () => {
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag: SYNTHETISCHER_VERTRAG, veroeffentlicht: null }, MASTER_OHNE_MARKE), []);
+});
+
+test("Kompatibilitaetsvertrag U5: eine veroeffentlichte Datei ohne Marke liefert einen Befund", () => {
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag: SYNTHETISCHER_VERTRAG, veroeffentlicht: BASIS }, MASTER_OHNE_MARKE), [
+    "veroeffentlichung: docs/mcp-vertrag-veroeffentlicht.json vorhanden, aber keine Marke gesetzt",
+  ]);
+});
+
+test("Kompatibilitaetsvertrag U5: eine Marke ohne veroeffentlichte Datei liefert genau diesen Befund", () => {
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag: BASIS_VEROEFFENTLICHT, veroeffentlicht: null }, MASTER_MIT_MARKE), [
+    "veroeffentlichung: docs/mcp-vertrag-veroeffentlicht.json fehlt - die Datei gehoert in denselben PR wie die Marke",
+  ]);
+});
+
+const UNPASSENDE_DATEIEN = [
+  ["mit einem anderen Stand als die Marke", STAND_BRUCH],
+  ["ohne Profile", { werkzeuge: BASIS.werkzeuge }],
 ];
 
-for (const [name, stand, historie] of VORLAUF_KONTROLLEN) {
-  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = sperre(vorgerueckt(stand), stand, historie);
-    assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
+for (const [name, datei] of UNPASSENDE_DATEIEN) {
+  test(`Kompatibilitaetsvertrag U5: eine veroeffentlichte Datei ${name} liefert genau diesen Befund`, () => {
+    assert.deepEqual(veroeffentlichungsBefunde({ vertrag: BASIS_VEROEFFENTLICHT, veroeffentlicht: datei }, MASTER_MIT_MARKE), [
+      `veroeffentlichung: docs/mcp-vertrag-veroeffentlicht.json passt nicht zum stand_sha256 der Marke (${standSha256(datei)})`,
+    ]);
   });
 }
 
-test("Kompatibilitaetsvertrag U5: Marke nach sperrfreiem Vorlauf vorgerueckt ist gueltig (Gegenprobe)", () => {
-  const additiv = [commitUnterBasis(STAND_ADDITIV), BASIS_VEROEFFENTLICHT];
-  assert.deepEqual(sperre(vorgerueckt(STAND_ADDITIV), STAND_ADDITIV, additiv), []);
+test("Kompatibilitaetsvertrag U5: eine Marke mit Datum in anderer Form als JJJJ-MM-TT liefert einen Befund", () => {
+  const vertrag = { ...SYNTHETISCHER_VERTRAG, veroeffentlichung: { ...MARKE_BASIS, datum: "02.01.2026" } };
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: BASIS }, MASTER_OHNE_MARKE), [
+    "veroeffentlichung: datum nicht JJJJ-MM-TT",
+  ]);
 });
 
-test("Kompatibilitaetsvertrag U5: die bisherige Marke haengt nicht an der Reihenfolge der fruehereVertraege", () => {
-  const zweiterStand = abgeleitet(STAND_ADDITIV, [setze([...A_EIN, "properties", "zweites_extra"], { type: "string" })]);
-  const eintraege = [STAND_ADDITIV, zweiterStand].map((stand) => ({ ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(stand) }));
-  const vertragAuf = (stand, marke) => ({ ...stand, aenderungen: [ERSTFASSUNG, ...eintraege], veroeffentlichung: marke });
-  const aufsteigend = [
-    BASIS_VEROEFFENTLICHT,
-    { quelle: "erste-vorrueckung", vertrag: vertragAuf(STAND_ADDITIV, markeAuf(STAND_ADDITIV)) },
-    { quelle: "vorlauf-commit", vertrag: vertragAuf(zweiterStand, markeAuf(STAND_ADDITIV)) },
-  ];
-  const befundeBei = (fruehereVertraege) =>
-    veroeffentlichungsBefunde(vertragAuf(zweiterStand, markeAuf(zweiterStand)), {
-      standZu: standAus(BASIS, STAND_ADDITIV, zweiterStand),
-      fruehereVertraege,
-    });
-  const absteigend = befundeBei([...aufsteigend].reverse());
-  assert.deepEqual(absteigend, [], absteigend.join("\n"));
-  assert.deepEqual(befundeBei(aufsteigend), absteigend);
+test("Kompatibilitaetsvertrag U5: die erste Marke auf einem Stand, der schon auf master war, ist gueltig", () => {
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag: BASIS_VEROEFFENTLICHT, veroeffentlicht: BASIS }, MASTER_OHNE_MARKE), []);
+});
+
+const GESPERRT_WERKZEUG = /gesperrt nach der Veroeffentlichung.*Werkzeug entfernt oder umbenannt/;
+const SPERR_KONTROLLEN = [
+  ["entfernte Eingabe-Eigenschaft", STAND_BRUCH, /gesperrt nach der Veroeffentlichung.*Eigenschaft/],
+  ["entferntes Werkzeug", STAND_OHNE_B, GESPERRT_WERKZEUG],
+  ["umbenanntes Werkzeug ohne Pflichtfeld", STAND_UMBENANNT, GESPERRT_WERKZEUG],
+  ["Widget-Versionssprung", STAND_WIDGET_NEU, /gesperrt nach der Veroeffentlichung.*Widget-URI/],
+];
+
+for (const [name, stand, muster] of SPERR_KONTROLLEN) {
+  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} liefert einen Befund`, () => {
+    const befunde = veroeffentlichungsBefunde({ vertrag: nachVeroeffentlichung(stand), veroeffentlicht: BASIS }, MASTER_MIT_MARKE);
+    assert.ok(befunde.some((zeile) => muster.test(zeile)), `kein Befund ${muster}: ${JSON.stringify(befunde)}`);
+  });
+}
+
+test("Kompatibilitaetsvertrag U5: neue optionale Eigenschaft ist nach der Veroeffentlichung erlaubt (Gegenprobe)", () => {
+  const vertrag = nachVeroeffentlichung(STAND_ADDITIV);
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: BASIS }, MASTER_MIT_MARKE), []);
+});
+
+const ADDITIV_VEROEFFENTLICHT = aufMaster(nachVeroeffentlichung(STAND_ADDITIV, markeAuf(STAND_ADDITIV)), STAND_ADDITIV);
+
+test("Kompatibilitaetsvertrag U5: eine entfernte Marke liefert einen Befund", () => {
+  const vertrag = nachVeroeffentlichung(STAND_ADDITIV, null);
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: null }, ADDITIV_VEROEFFENTLICHT), [
+    "veroeffentlichung: entfernt, stand in synthetischer-commit - die Marke wandert nur vorwaerts",
+  ]);
+});
+
+test("Kompatibilitaetsvertrag U5: eine auf einen aelteren Stand zurueckgesetzte Marke liefert einen Befund", () => {
+  const befunde = veroeffentlichungsBefunde({ vertrag: nachVeroeffentlichung(STAND_ADDITIV), veroeffentlicht: BASIS }, ADDITIV_VEROEFFENTLICHT);
+  const erwartet = "veroeffentlichung: zeigt auf einen aelteren Stand als in synthetischer-commit - nur vorwaerts";
+  assert.ok(befunde.includes(erwartet), `kein Befund "${erwartet}": ${JSON.stringify(befunde)}`);
+});
+
+const NICHT_AUF_MASTER = [
+  ["die erste Marke auf einem erst im selben PR angehaengten Stand", MASTER_OHNE_MARKE],
+  ["eine Marke, die auf einen erst im selben PR angehaengten Stand vorrueckt,", MASTER_MIT_MARKE],
+];
+
+for (const [name, master] of NICHT_AUF_MASTER) {
+  test(`Kompatibilitaetsvertrag U5: ${name} liefert einen Befund`, () => {
+    const vertrag = nachVeroeffentlichung(STAND_ADDITIV, markeAuf(STAND_ADDITIV));
+    assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: STAND_ADDITIV }, master), [
+      `veroeffentlichung: ${standSha256(STAND_ADDITIV)} steht nicht in der Aenderungskette von synthetischer-commit - ` +
+        "erst den Stand auf master bringen, die Marke erst nach der Freigabe setzen",
+    ]);
+  });
+}
+
+const VORRUECKEN_UEBER_BRUCH = [
+  ["eine entfernte Eingabe-Eigenschaft", STAND_BRUCH, /bricht den in synthetischer-commit veroeffentlichten Stand.*Eigenschaft/],
+  ["einen Widget-Sprung", STAND_WIDGET_NEU, /bricht den in synthetischer-commit veroeffentlichten Stand.*Widget-URI/],
+];
+
+for (const [name, stand, muster] of VORRUECKEN_UEBER_BRUCH) {
+  test(`Kompatibilitaetsvertrag U5: eine Marke, die ueber ${name} vorrueckt, liefert einen Befund, auch wenn der Stand schon auf master war`, () => {
+    const vertrag = nachVeroeffentlichung(stand, markeAuf(stand));
+    const master = aufMaster(nachVeroeffentlichung(stand), BASIS);
+    const befunde = veroeffentlichungsBefunde({ vertrag, veroeffentlicht: stand }, master);
+    assert.ok(befunde.some((zeile) => muster.test(zeile)), `kein Befund ${muster}: ${JSON.stringify(befunde)}`);
+  });
+}
+
+test("Kompatibilitaetsvertrag U5: die Marke darf auf den freigegebenen Stand vorruecken, wenn master danach vertraeglich weitergewachsen ist", () => {
+  const spaeter = abgeleitet(STAND_ADDITIV, [setze([...A_EIN, "properties", "zweites_extra"], { type: "string" })]);
+  const eintraege = [STAND_ADDITIV, spaeter].map((stand) => ({ ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(stand) }));
+  const weitergewachsen = { ...spaeter, aenderungen: [ERSTFASSUNG, ...eintraege], veroeffentlichung: MARKE_BASIS };
+  const vertrag = { ...weitergewachsen, veroeffentlichung: markeAuf(STAND_ADDITIV) };
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: STAND_ADDITIV }, aufMaster(weitergewachsen, BASIS)), []);
 });
 
 const adresseMitKennung = (widgetId, inhalt) => `ui://hermes/${widgetId}/${sha256Hex(inhalt)}.html`;
@@ -914,9 +926,8 @@ const STAND_VIER_WIDGETS = abgeleitet(BASIS, [
 const MARKE_M = Object.freeze({ datum: "2026-01-03", stand_sha256: standSha256(STAND_VIER_WIDGETS) });
 const MARKE_M_SPAETER = Object.freeze({ ...MARKE_M, datum: "2026-01-04" });
 const vierUnter = (marke) => nachVeroeffentlichung(STAND_VIER_WIDGETS, marke);
-const fassung = (quelle, marke) => ({ quelle, vertrag: vierUnter(marke) });
-const sperreVier = (vertrag, fruehereVertraege) =>
-  veroeffentlichungsBefunde(vertrag, { standZu: standAus(BASIS, STAND_VIER_WIDGETS), fruehereVertraege });
+const sperreVier = (vertrag, markeAufMaster) =>
+  veroeffentlichungsBefunde({ vertrag, veroeffentlicht: STAND_VIER_WIDGETS }, aufMaster(vierUnter(markeAufMaster), STAND_VIER_WIDGETS));
 
 const RESSOURCEN_OHNE_CALL = HERMES_WIDGETS.filter((widgetId) => widgetId !== WIDGET_CALL).map((widgetId) => ({
   uri: adresseImVertrag(widgetId),
@@ -938,26 +949,20 @@ for (const [name, operationen, merkmal] of WIDGET_BRUECHE) {
     const vertrag = vierUnter(MARKE_M);
     const eintrag = { ...ERSTFASSUNG, art: "bruch", stand_sha256: standSha256(stand) };
     const geaendert = { ...vertrag, ...stand, aenderungen: [...vertrag.aenderungen, eintrag] };
-    const befunde = sperreVier(geaendert, [fassung("fassung-unter-m", MARKE_M)]);
+    const befunde = sperreVier(geaendert, MARKE_M);
     assert.equal(befunde.length, 1, `der Bruch am veroeffentlichten Widget muss gesperrt sein: ${befunde.join("\n")}`);
     assert.ok(befunde[0].startsWith("gesperrt nach der Veroeffentlichung") && befunde[0].includes(merkmal), befunde[0]);
   });
 }
 
-test("Kompatibilitaetsvertrag U5: Kontrolle Marke per datum vorgerueckt ohne Fassung desselben Stands unter der bisherigen Marke liefert einen Befund", () => {
-  const befunde = sperreVier(vierUnter(MARKE_M_SPAETER), [{ quelle: "nur-die-marke", vertrag: { veroeffentlichung: MARKE_M } }]);
-  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
-});
-
 test("Kompatibilitaetsvertrag U5: Kontrolle gleicher Stand mit frueherem datum als die bisherige Marke liefert einen Befund", () => {
-  const frueher = [fassung("spaetere-marke", MARKE_M_SPAETER)];
-  const befunde = sperreVier(vierUnter(MARKE_M), frueher);
-  assert.ok(befunde.some((zeile) => zeile.includes("spaetere-marke") && zeile.includes("nur vorwaerts")), befunde.join("\n"));
+  assert.deepEqual(sperreVier(vierUnter(MARKE_M), MARKE_M_SPAETER), [
+    "veroeffentlichung: zeigt bei gleichem Stand auf ein frueheres datum als in synthetischer-commit - nur vorwaerts",
+  ]);
 });
 
-test("Kompatibilitaetsvertrag U5: Marke bei gleichem Stand per datum nach Vorlauf vorgerueckt ist gueltig (Gegenprobe)", () => {
-  const befunde = sperreVier(vierUnter(MARKE_M_SPAETER), [fassung("fassung-unter-m", MARKE_M)]);
-  assert.deepEqual(befunde, [], befunde.join("\n"));
+test("Kompatibilitaetsvertrag U5: Marke bei gleichem Stand per datum vorgerueckt ist gueltig (Gegenprobe)", () => {
+  assert.deepEqual(sperreVier(vierUnter(MARKE_M_SPAETER), MARKE_M), []);
 });
 
 const PROBE_IDENTITAET = ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
@@ -976,14 +981,15 @@ const EINTRAG_M2 = additiverEintrag(STAND_M2, "2026-01-05");
 const EINTRAG_ZWEIG_VOR_MERGE = additiverEintrag(STAND_ZWEIG_VOR_MERGE, "2026-01-06");
 const EINTRAG_ZWEIG_NACH_MERGE = additiverEintrag(STAND_ZWEIG_NACH_MERGE, "2026-01-06");
 const MARKE_M1 = Object.freeze({ datum: "2026-01-04", stand_sha256: standSha256(STAND_M1) });
-const vertragsDatei = (stand, aenderungen, marke = MARKE_BASIS) => {
-  const vertrag = { ...stand, aenderungen, ...(marke ? { veroeffentlichung: marke } : {}) };
-  return `${JSON.stringify(vertrag, null, JSON_EINRUECKUNG)}\n`;
-};
+const alsDatei = (inhalt) => `${JSON.stringify(inhalt, null, JSON_EINRUECKUNG)}\n`;
+const vertragsDatei = (stand, aenderungen, marke = MARKE_BASIS) => alsDatei({ ...stand, aenderungen, veroeffentlichung: marke });
+const BASIS_DATEIEN = Object.freeze({
+  [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]),
+  [VEROEFFENTLICHT_DATEI]: alsDatei(BASIS),
+});
 const ENDFASSUNG = Object.freeze({
   stand: STAND_ZWEIG_NACH_MERGE,
   aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2, EINTRAG_ZWEIG_NACH_MERGE],
-  marke: MARKE_BASIS,
 });
 
 function gitProbe(repo, ...argumente) {
@@ -996,45 +1002,43 @@ function schreibeVertrag(repo, { stand, aenderungen, marke }) {
 
 const leseVertrag = (repo) => JSON.parse(fs.readFileSync(path.join(repo, VERTRAG_RELATIV), "utf8"));
 
-function zweigMitHereingeholtemMaster(kontext, { markeAufM2 = MARKE_BASIS, endfassung = ENDFASSUNG } = {}) {
-  const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+function zweigMitHereingeholtemMaster(kontext) {
+  const repo = probeRepository(kontext, BASIS_DATEIEN);
   gitProbe(repo, "branch", "-M", "master");
   gitProbe(repo, "checkout", "-q", "-b", "zweig");
-  schreibeVertrag(repo, { stand: STAND_ZWEIG_VOR_MERGE, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE], marke: MARKE_BASIS });
+  schreibeVertrag(repo, { stand: STAND_ZWEIG_VOR_MERGE, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE] });
   commitAll(repo, "Zweig haengt seinen Eintrag an");
   gitProbe(repo, "checkout", "-q", "master");
-  schreibeVertrag(repo, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1], marke: MARKE_BASIS });
+  schreibeVertrag(repo, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1] });
   commitAll(repo, "master haengt M1 an");
-  schreibeVertrag(repo, { stand: STAND_M2, aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2], marke: markeAufM2 });
+  schreibeVertrag(repo, { stand: STAND_M2, aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2] });
   commitAll(repo, "master haengt M2 an");
   gitProbe(repo, "update-ref", "refs/remotes/hermes/master", "master");
   gitProbe(repo, "checkout", "-q", "zweig");
   gitProbe(repo, "merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "master");
-  schreibeVertrag(repo, endfassung);
+  schreibeVertrag(repo, ENDFASSUNG);
   commitAll(repo, "master hereingeholt");
-  const masterCommits = gitProbe(repo, "log", "--format=%H", "hermes/master").split("\n");
-  return { repo, masterCommits, vertrag: leseVertrag(repo) };
+  return { repo, vertrag: leseVertrag(repo) };
 }
 
-const veroeffentlichungIm = ({ repo, vertrag }) =>
-  veroeffentlichungsBefunde(vertrag, { standZu: echteHistorie(repo, vertrag).standZu, fruehereVertraege: fruehereVertraegeAus(repo) });
-
 test("Kompatibilitaetsvertrag U2/U5: Zweig mit hereingeholtem master und eigenem Eintrag am Ende ist gueltig", (kontext) => {
-  const probe = zweigMitHereingeholtemMaster(kontext);
-  const kette = pruefeKette(probe.vertrag, letzteFassung(probe.repo));
+  const { repo, vertrag } = zweigMitHereingeholtemMaster(kontext);
+  const master = letzteFassung(repo);
+  const kette = pruefeKette(vertrag, master);
   assert.deepEqual(kette, [], `U2 muss nach dem Hereinholen von master gruen sein: ${kette.join("\n")}`);
-  const sperrBefunde = veroeffentlichungIm(probe);
-  assert.deepEqual(sperrBefunde, [], `U5 muss die Marke der Erstfassung gegen master gelten lassen: ${sperrBefunde.join("\n")}`);
+  const gesperrt = veroeffentlichungsBefunde({ vertrag, veroeffentlicht: BASIS }, master);
+  assert.deepEqual(gesperrt, [], `U5 muss die Marke der Erstfassung gegen master gelten lassen: ${gesperrt.join("\n")}`);
 });
 
 function klonMitZweiCommits(kontext) {
-  const quelle = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+  const quelle = probeRepository(kontext, BASIS_DATEIEN);
   schreibeVertrag(quelle, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1] });
   commitAll(quelle, "master haengt M1 an");
   schreibeVertrag(quelle, { stand: STAND_M2, aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2] });
   commitAll(quelle, "master haengt M2 an");
-  schreibeVertrag(quelle, ENDFASSUNG);
-  commitAll(quelle, "PR haengt seinen Eintrag an");
+  schreibeVertrag(quelle, { ...ENDFASSUNG, marke: MARKE_M1 });
+  fs.writeFileSync(path.join(quelle, VEROEFFENTLICHT_DATEI), alsDatei(STAND_M1));
+  commitAll(quelle, "PR haengt seinen Eintrag an und rueckt die Marke auf M1 vor");
   const repo = path.join(probeDirectory(kontext, {}), "klon");
   gitIn(quelle, ["clone", "-q", "--depth", "2", pathToFileURL(quelle).href, repo]);
   gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD^1"]);
@@ -1055,34 +1059,40 @@ test("Kompatibilitaetsvertrag U2: im Klon mit zwei Commits liefert ein geaendert
   ]);
 });
 
-const MARKEN_BRUECHE_NACH_MERGE = [
-  ["Marke von master entfernt", { endfassung: { ...ENDFASSUNG, marke: null } }, "veroeffentlichung: entfernt, stand in "],
-  [
-    "Marke von master zurueckgesetzt",
-    { markeAufM2: MARKE_M1, endfassung: ENDFASSUNG },
-    "veroeffentlichung: zeigt auf einen aelteren Stand als in ",
-  ],
-];
+test("Kompatibilitaetsvertrag U5: im Klon mit zwei Commits darf die Marke auf einen freigegebenen Stand vorruecken", (kontext) => {
+  const { repo, vertrag } = klonMitZweiCommits(kontext);
+  assert.deepEqual(vertrag.veroeffentlichung, MARKE_M1, "der PR setzt die Marke auf M1");
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag, veroeffentlicht: STAND_M1 }, letzteFassung(repo)), []);
+});
 
-for (const [name, aufbau, praefix] of MARKEN_BRUECHE_NACH_MERGE) {
-  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} nach hereingeholtem master liefert einen Befund`, (kontext) => {
-    const probe = zweigMitHereingeholtemMaster(kontext, aufbau);
-    const befunde = veroeffentlichungIm(probe);
-    const vonMaster = befunde.filter((zeile) => probe.masterCommits.some((commit) => zeile.startsWith(`${praefix}${commit}`)));
-    assert.ok(vonMaster.length > 0, `U5 muss "${praefix}<master-commit>" melden: ${JSON.stringify(befunde)}`);
-  });
-}
+test("Kompatibilitaetsvertrag U5: im Klon mit zwei Commits kommt der bisher veroeffentlichte Stand von master, nicht aus dem PR", (kontext) => {
+  const { repo } = klonMitZweiCommits(kontext);
+  assert.equal(standSha256(letzteFassung(repo).veroeffentlicht), standSha256(BASIS));
+});
+
+test("Kompatibilitaetsvertrag U5: im Klon mit zwei Commits liefert eine entfernte Marke einen Befund mit dem master-Commit", (kontext) => {
+  const { repo, master, vertrag } = klonMitZweiCommits(kontext);
+  const ohneMarke = { ...vertrag, veroeffentlichung: null };
+  assert.deepEqual(veroeffentlichungsBefunde({ vertrag: ohneMarke, veroeffentlicht: null }, letzteFassung(repo)), [
+    `veroeffentlichung: entfernt, stand in ${master} - die Marke wandert nur vorwaerts`,
+  ]);
+});
 
 test("Kompatibilitaetsvertrag U2/U5: ohne master-Ref wirft das Lesen der Historie statt still auf HEAD zu pruefen", (kontext) => {
   const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
   assert.throws(() => letzteFassung(repo), { message: /hermes\/master, upstream\/master, origin\/master/ });
-  assert.throws(() => echteHistorie(repo), /hermes\/master/);
 });
 
 test("Kompatibilitaetsvertrag U2: fehlt die Vertragsdatei auf master, wirft das Lesen statt still gruen zu sein", (kontext) => {
   const repo = probeRepository(kontext, { "README.md": "ohne Vertrag\n" });
   gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD"]);
   assert.throws(() => letzteFassung(repo), { message: /git show .*docs\/mcp-vertrag\.json/ });
+});
+
+test("Kompatibilitaetsvertrag U5: fehlt auf master die veroeffentlichte Datei trotz Marke, wirft das Lesen statt still gruen zu sein", (kontext) => {
+  const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+  gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD"]);
+  assert.throws(() => letzteFassung(repo), { message: /git show .*docs\/mcp-vertrag-veroeffentlicht\.json/ });
 });
 
 const PAKET = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
