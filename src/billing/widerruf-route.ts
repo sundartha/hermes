@@ -47,14 +47,14 @@ const RUECKNAHME_MELDUNGEN = {
 function erlaubeWebsite(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   res.vary("Origin");
-  if (origin !== undefined && darfAntwortLesen(origin)) res.set("Access-Control-Allow-Origin", origin);
+  if (darfAntwortLesen(origin)) res.set("Access-Control-Allow-Origin", origin);
   next();
 }
 
 function erlaubeWebsiteMitCookies(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   res.vary("Origin");
-  if (origin !== undefined && darfKundenangabenLesen(origin)) {
+  if (darfKundenangabenLesen(origin)) {
     res.set("Access-Control-Allow-Origin", origin);
     res.set("Access-Control-Allow-Credentials", "true");
   }

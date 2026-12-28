@@ -27,11 +27,11 @@ const ANTWORT_HERKUNFT: readonly string[] = Object.freeze([
 ]);
 
 export function darfAntwortLesen(herkunft: string | undefined): boolean {
-  return herkunft !== undefined && ANTWORT_HERKUNFT.includes(herkunft);
+  return ANTWORT_HERKUNFT.some((erlaubt) => erlaubt === herkunft);
 }
 
 export function darfKundenangabenLesen(herkunft: string | undefined): boolean {
-  return herkunft !== undefined && KUNDENANGABEN_HERKUNFT.includes(herkunft);
+  return KUNDENANGABEN_HERKUNFT.some((erlaubt) => erlaubt === herkunft);
 }
 
 const VERTRAG_OHNE_TARIF = "Hermes";
