@@ -43,17 +43,11 @@ function workflowNamen(text) {
   ];
 }
 
-function skriptNamen(text, datei) {
-  const gefunden = [
+function skriptNamen(text) {
+  return [
     ["umgebung", namen(text, new RegExp(`\\benv\\.(${NAME})`, "g"))],
     ["umgebung", namen(text, /["'](STAGING_[A-Z0-9_]+)["']/g)],
   ];
-  if (datei.startsWith("scripts/anruf-probe/"))
-    gefunden.push(
-      ["anrufprobe", namen(text, new RegExp(`\\benv\\.(${NAME})`, "g"))],
-      ["anrufprobe", namen(text, /["'](STAGING_[A-Z0-9_]+)["']/g)],
-    );
-  return gefunden;
 }
 
 function erlaubt(liste, art) {
@@ -69,7 +63,7 @@ function pruefe(wurzel) {
     ...dateien(wurzel, "scripts", SKRIPTE).map((datei) => [datei, skriptNamen]),
   ];
   const meldungen = quellen.flatMap(([datei, lesen]) => {
-    const gefunden = lesen(readFileSync(join(wurzel, datei), "utf8"), datei);
+    const gefunden = lesen(readFileSync(join(wurzel, datei), "utf8"));
     return gefunden.flatMap(([art, treffer]) =>
       treffer
         .filter((name) => !erlaubt(liste, art).has(name))
@@ -110,19 +104,19 @@ test("Ein unbekanntes secrets.X im Workflow nennt Datei und Namen", () => {
 
 test("Ein secrets.X, das nur als Variable gelistet ist, wird gemeldet", () => {
   const wurzel = probeRepo({
-    ".github/workflows/a.yml": "env:\n  X: ${{ secrets.STAGING_PROBE_ZIEL }}\n",
+    ".github/workflows/a.yml": "env:\n  X: ${{ secrets.STAGING_ERSATZ_ADRESSE }}\n",
   });
   assert.deepEqual(pruefe(wurzel), [
-    `.github/workflows/a.yml: STAGING_PROBE_ZIEL steht nicht in ${LISTE}`,
+    `.github/workflows/a.yml: STAGING_ERSATZ_ADRESSE steht nicht in ${LISTE}`,
   ]);
 });
 
 test("Ein unbekanntes vars.X im Workflow nennt Datei und Namen", () => {
   const wurzel = probeRepo({
-    ".github/workflows/a.yml": "env:\n  X: ${{ vars.STAGING_PROBE_TOKEN }}\n",
+    ".github/workflows/a.yml": "env:\n  X: ${{ vars.STAGING_ERSATZ_ZUGANG }}\n",
   });
   assert.deepEqual(pruefe(wurzel), [
-    `.github/workflows/a.yml: STAGING_PROBE_TOKEN steht nicht in ${LISTE}`,
+    `.github/workflows/a.yml: STAGING_ERSATZ_ZUGANG steht nicht in ${LISTE}`,
   ]);
 });
 
@@ -133,39 +127,11 @@ test("Ein unbekannter STAGING_-Schlüssel im Workflow-Schritt wird gemeldet", ()
   ]);
 });
 
-test("Rotprobe: Alter Name STAGING_TEST_TOKEN in probe.mjs wird gemeldet", () => {
-  const wurzel = probeRepo({
-    "scripts/anruf-probe/probe.mjs": "const t = env.STAGING_TEST_TOKEN;\n",
-  });
-  assert.deepEqual(pruefe(wurzel), [
-    `scripts/anruf-probe/probe.mjs: STAGING_TEST_TOKEN steht nicht in ${LISTE}`,
-  ]);
-});
-
-test("Ein unbekannter env.X der Anrufprobe wird gemeldet, ein bekannter nicht", () => {
-  const wurzel = probeRepo({
-    "scripts/anruf-probe/anrufer.mjs": "const a = env.STAGING_URL;\nconst b = env.ZUFALL_NAME;\n",
-  });
-  assert.deepEqual(pruefe(wurzel), [
-    `scripts/anruf-probe/anrufer.mjs: ZUFALL_NAME steht nicht in ${LISTE}`,
-  ]);
-});
-
 test("Ein unbekanntes env.X in einem beliebigen Skript nennt Datei und Namen", () => {
   const wurzel = probeRepo({
     "scripts/anderes.mjs": "const a = process.env.ZUFALL_NAME;\nconst b = env.GITHUB_SHA;\n",
   });
   assert.deepEqual(pruefe(wurzel), [`scripts/anderes.mjs: ZUFALL_NAME steht nicht in ${LISTE}`]);
-});
-
-test("Rotprobe: Die echte Zeile mit dem alten Namen in Anführungszeichen wird gemeldet", () => {
-  const wurzel = probeRepo({
-    "scripts/anruf-probe/probe.mjs":
-      'const PFLICHT_AUFLEGEN = ["STAGING_PROBE_ZIEL", "STAGING_TEST_TOKEN"];\n',
-  });
-  assert.deepEqual(pruefe(wurzel), [
-    `scripts/anruf-probe/probe.mjs: STAGING_TEST_TOKEN steht nicht in ${LISTE}`,
-  ]);
 });
 
 test("Ein in Anführungszeichen genannter STAGING_-Name im Skript wird geprüft", () => {
