@@ -157,10 +157,6 @@ export function rohwerteVoice(
       STT_SPEECH_TIMEOUT_SEC?: string | undefined;
       CALLER_SUBSTANCE_MIN_LEN?: string | undefined;
       TOOL_FOLLOW_UP_ENABLED?: string | undefined;
-      OWNER_SELF_CALL_ENABLED?: string | undefined;
-      OWNER_SELF_CALL_TENANT_IDS?: string | undefined;
-      INBOUND_OWNER_GREETING_ENABLED?: string | undefined;
-      INBOUND_OWNER_GREETING_TENANT_IDS?: string | undefined;
       STT_PROFILE?: string | undefined;
     },
   helfer: Helfer,
@@ -173,14 +169,10 @@ export function rohwerteVoice(
   sttSpeechTimeoutSec: number;
   callerSubstanceMinLen: number;
   toolFollowUpEnabled: boolean;
-  ownerSelfCallEnabled: boolean;
-  ownerSelfCallTenantIds: string[];
-  inboundOwnerGreetingEnabled: boolean;
-  inboundOwnerGreetingTenantIds: string[];
   sttProfile: string;
 } {
   const zugang = elevenLabsZugang(env, helfer);
-  const { boolEnv, csvEnv, numEnv, textEnv } = helfer;
+  const { boolEnv, numEnv, textEnv } = helfer;
   return {
     elevenLabsPlayTts: playTts(env, helfer, zugang),
     elevenLabsToolToken: (env.ELEVENLABS_TOOL_TOKEN ?? "").trim(),
@@ -201,18 +193,6 @@ export function rohwerteVoice(
     toolFollowUpEnabled: boolEnv("TOOL_FOLLOW_UP_ENABLED", env.TOOL_FOLLOW_UP_ENABLED, {
       fallback: false,
     }),
-    ownerSelfCallEnabled: boolEnv(
-      "OWNER_SELF_CALL_ENABLED",
-      env.OWNER_SELF_CALL_ENABLED,
-      { fallback: false },
-    ),
-    ownerSelfCallTenantIds: csvEnv(env.OWNER_SELF_CALL_TENANT_IDS),
-    inboundOwnerGreetingEnabled: boolEnv(
-      "INBOUND_OWNER_GREETING_ENABLED",
-      env.INBOUND_OWNER_GREETING_ENABLED,
-      { fallback: false },
-    ),
-    inboundOwnerGreetingTenantIds: csvEnv(env.INBOUND_OWNER_GREETING_TENANT_IDS),
     sttProfile: textEnv(env.STT_PROFILE, standardSttProfile).trim(),
   };
 }

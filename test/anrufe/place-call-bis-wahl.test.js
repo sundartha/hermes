@@ -119,8 +119,6 @@ const config = () =>
   withConfigNamespaces({
     outboundFrozen: false,
     assistantContextEnabled: true,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",
     maxCallsPerHour: 100,
     perTargetWindowMs: 3_600_000,
