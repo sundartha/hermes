@@ -9,6 +9,7 @@ const BESTELLUNGEN_PFAD = "/ersatz/bestellungen";
 const ANFRAGEN_PFAD = "/ersatz/anfragen";
 const STRIPE_BESTAND_PFAD = "/ersatz/stripe-bestand";
 const MONATSWECHSEL_PFAD = "/ersatz/stripe-monatswechsel";
+const ZAHLUNG_ABSCHLIESSEN_PFAD = "/ersatz/stripe-zahlung-abschliessen";
 
 export const sendeBestellung = (ersatz, bestellung, kopf = ZUGANGS_KOPF) =>
   ersatz.hole(BESTELLUNGEN_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(bestellung) });
@@ -46,6 +47,14 @@ export async function wechsleMonat(ersatz, auftrag) {
   assert.equal(antwort.status, HTTP_OK, `bei Stripe beginnt der naechste Monat des Abos ${auftrag.abo}, bekam: ${await antwort.text()}`);
 }
 
+export const sendeZahlungsabschluss = (ersatz, auftrag, kopf = ZUGANGS_KOPF) =>
+  ersatz.hole(ZAHLUNG_ABSCHLIESSEN_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(auftrag) });
+
+export async function schliesseZahlungAb(ersatz, clientSecret) {
+  const antwort = await sendeZahlungsabschluss(ersatz, { client_secret: clientSecret });
+  assert.equal(antwort.status, HTTP_OK, `bei Stripe geht die Zahlung ein, bekam: ${await antwort.text()}`);
+}
+
 export async function leseAnfragen(ersatz, abfrage, signal) {
   const antwort = await frageMitschrift(ersatz, abfrage, { signal });
   const text = await antwort.text();
@@ -61,18 +70,20 @@ async function offeneAnfragenNachZwischenfrage(nachbau) {
   return (await nachbau.status()).offeneAnfragen;
 }
 
-export async function schweigeBisZurFrist(t, nachbau, { weg, fristMs, anfrage }) {
+export async function halteBisZurFrist(t, nachbau, { weg, stoerung = {}, alsNaechste = 1, fristMs, anfrage }) {
   steuereTestUhr({ art: "anhalten" });
   await offeneAnfragenBis(nachbau, NUR_DIE_STATUSFRAGE);
-  await nachbau.bestelle({ ...weg, ausbleibt: true });
+  const bestellung = await nachbau.bestelle({ ...weg, ...stoerung, ausbleibt: true });
   const bisher = await nachbau.anfragen(weg);
   const antwort = anfrage();
-  await nachbau.warteAufAnfragen(t, weg, bisher.length + 1);
+  await nachbau.warteAufAnfragen(t, weg, bisher.length + alsNaechste);
   steuereTestUhr({ art: "vorstellen", ms: fristMs - 1 });
   assert.equal(await offeneAnfragenNachZwischenfrage(nachbau), NUR_DIE_STATUSFRAGE + 1, `kurz vor Ablauf von ${fristMs} ms wartet genau eine Anfrage noch auf ${weg.methode} ${weg.pfad}`);
   steuereTestUhr({ art: "vorstellen", ms: 1 });
-  return antwort;
+  return { bestellung, antwort: await antwort };
 }
+
+export const schweigeBisZurFrist = async (...angaben) => (await halteBisZurFrist(...angaben)).antwort;
 
 const umgebungFuerHermes = (url) => ({
   ANTHROPIC_BASE_URL: url,
@@ -95,6 +106,7 @@ export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
     bestelle: (bestellung) => bestelle(ersatz, bestellung),
     legeStripeBestandAn: (bestand) => legeStripeBestandAn(ersatz, bestand),
     wechsleMonat: (auftrag) => wechsleMonat(ersatz, auftrag),
+    schliesseZahlungAb: (clientSecret) => schliesseZahlungAb(ersatz, clientSecret),
     nimmZurueck: (id) => nimmZurueck(ersatz, id),
     anfragen: (weg) => leseAnfragen(ersatz, weg),
     warteAufAnfragen: (t, weg, mindestens = 1) => leseAnfragen(ersatz, { ...weg, mindestens }, t.signal),

@@ -9,6 +9,8 @@ const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
 export const SCHON_IM_TARIF = "already_on_plan";
 export const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
 
+const VORSCHAU_GILT_S = 900;
+
 const DIFFERENZZEILE = z.object({
   parent: z.object({ subscription_item_details: z.object({ proration: z.literal(true) }) }),
 });
@@ -87,6 +89,18 @@ export function wechselbetragAus(antwort: unknown, { abo, prorationDate }: { abo
   const vorschau = WECHSELVORSCHAU.safeParse(antwort);
   if (!vorschau.success) throw new Error(`Wechselvorschau ohne sicheren Betrag abo=${abo}: ${vorschau.error.message}`);
   return { amountCents: vorschau.data.amount_due, currency: vorschau.data.currency, prorationDate };
+}
+
+export function vorschauGilt({
+  prorationDate,
+  periodenBeginn,
+  jetzt,
+}: {
+  prorationDate: number;
+  periodenBeginn: number;
+  jetzt: number;
+}): boolean {
+  return prorationDate <= jetzt && prorationDate >= jetzt - VORSCHAU_GILT_S && prorationDate >= periodenBeginn;
 }
 
 export function mussGekuendigtWerden({ stand, abo }: LaufendesAbo): boolean {

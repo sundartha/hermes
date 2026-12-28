@@ -36395,6 +36395,30 @@
     }
    }
   },
+  "/v1/invoices/{invoice}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoice"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/invoices/{invoice}/void": {
    "post": {
     "responses": {

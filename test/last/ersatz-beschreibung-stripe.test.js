@@ -204,6 +204,8 @@ const AUFRUFE = Object.freeze({
     }),
   "GET /v1/invoices": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/invoices?customer=${VORGEGEBEN.kunde}&limit=100` }),
+  "GET /v1/invoices/{invoice}": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/invoices/${VORGEGEBEN.rechnung}` }),
   "POST /v1/invoices/create_preview": (ersatz) =>
     stripe(ersatz, {
       methode: "POST",
@@ -394,6 +396,52 @@ test(
     );
     assert.equal(antwort.status, HTTP_OK, `die Vorschau antwortet 200, bekam: ${antwort.text}`);
     const befunde = pruefeAntwort({ fassung: ladeFassung(DIENST), methode: "POST", vorlage, ...antwort });
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Ein Tarifwechsel, für den die Bank eine Freigabe verlangt, sieht aus wie von Stripe: das Abo mit dem wartenden Wechsel und die Rechnung mit ihrer Zahlung",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(
+      ersatz,
+      starterBestand("vorgegeben", { wechselvorschauen: [wechselvorschauVon("vorgegeben", { zahlung: "freigabe" })] }),
+    );
+    const aboPfad = `/v1/subscriptions/${VORGEGEBEN.abo}`;
+    const { items } = await stripeJson(ersatz, { pfad: aboPfad });
+    const umgestellt = await antwortVon(
+      await stripe(ersatz, {
+        methode: "POST",
+        pfad: aboPfad,
+        felder: {
+          "items[0][id]": items.data[0].id,
+          "items[0][price]": PRO.id,
+          proration_behavior: "always_invoice",
+          payment_behavior: "pending_if_incomplete",
+          proration_date: String(PERIODE.beginn),
+        },
+      }),
+    );
+    assert.equal(umgestellt.status, HTTP_OK, `der Tarifwechsel antwortet 200, bekam: ${umgestellt.text}`);
+    const { latest_invoice: rechnung } = JSON.parse(umgestellt.text);
+    const fassung = ladeFassung(DIENST);
+    const befunde = [
+      ...pruefeAntwort({ fassung, methode: "POST", vorlage: "/v1/subscriptions/{subscription_exposed_id}", ...umgestellt }),
+      ...pruefeAntwort({
+        fassung,
+        methode: "GET",
+        vorlage: "/v1/invoices/{invoice}",
+        ...(await antwortVon(
+          await stripe(ersatz, { pfad: `/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent` }),
+        )),
+      }),
+    ];
     assert.deepEqual(
       befunde,
       [],
