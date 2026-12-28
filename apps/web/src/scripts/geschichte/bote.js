@@ -1,6 +1,6 @@
 import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
-import { frachtBei } from "./fracht.js";
+import { neueFracht } from "./fracht.js";
 import { klemme, glatt, ohneHalt, strecke } from "./rechnen.js";
 
 const HALB = 2;
@@ -80,6 +80,7 @@ function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
 
 export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
+  const fracht = neueFracht(daten.bote.fracht, daten.bote.frachtMs);
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
@@ -103,16 +104,19 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
   };
-  const zeige = (stand, ort) => {
+  const zeige = (stand) => {
     const [links, oben, dreh, groesse] = lageBei(stand);
     const sicht = strecke(stand, ...daten.bote.an);
     element.style.setProperty("visibility", sicht > SICHTBAR_AB ? "inherit" : "hidden");
     if (!document.documentElement.classList.contains("flug-an")) setze([links, oben, dreh, groesse * klemme(sicht)]);
-    element.style.setProperty("--fr", frachtBei(daten.bote.fracht, ort).toFixed(GROESSE_STELLEN));
+  };
+  const weiter = (ms, ort, sofort) => {
+    fracht.weiter(ms, ort, sofort);
+    element.style.setProperty("--fr", fracht.wert().toFixed(GROESSE_STELLEN));
   };
   const luftBei = (stand) => {
     const abstand = Math.min(1, ...ruhezeiten(welt.lage).map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(Math.max(fahrt.anteilBei(stand) > 0 ? 0 : abstand / daten.bote.teiler, bogenBei(fahrt.anteilBei(stand)) * daten.bote.luftJeBogen));
   };
-  return { "traegtBei": (ort) => frachtBei(daten.bote.fracht, ort), lageBei, luftBei, messe, setze, zeige };
+  return { "bewegtSich": fracht.bewegtSich, "traegt": fracht.wert, weiter, lageBei, luftBei, messe, setze, zeige };
 }
