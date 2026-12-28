@@ -4,6 +4,7 @@ import { glatt, strecke } from "./rechnen.js";
 const SICHTBAR_AB = 0.002;
 const ZIFFERN = 1;
 const DECKKRAFT_STELLEN = 3;
+const PLATZ_BIS = 0.5;
 const KOEPFE_HOCH = 56;
 const SPITZE_VOM_RAND = 2;
 const SPITZE_BRAUCHT = 4;
@@ -69,12 +70,14 @@ export function neueBlasen(section, kamera) {
 
   function zeigeBlase({ id, element, da, weg, ab, texte }, hoehe, { stand, anteil }) {
     const ende = lagen[id].weg ?? weg;
-    const deckkraft = anteil * strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, ende, ende + daten.rampe));
+    const offen = strecke(stand, da - daten.rampe, da) * (1 - strecke(stand, ende, ende + daten.rampe));
+    const platz = strecke(offen, 0, PLATZ_BIS);
+    const deckkraft = anteil * strecke(offen, PLATZ_BIS, 1);
     const [quer, tief] = verschiebung(lagen[id], kamera, stand);
-    element.toggleAttribute("hidden", deckkraft <= SICHTBAR_AB);
+    element.toggleAttribute("hidden", anteil * offen <= SICHTBAR_AB);
     element.style.setProperty("opacity", deckkraft.toFixed(DECKKRAFT_STELLEN));
     element.style.setProperty("transform", `translate(${px(quer)},${px(tief)})`);
-    element.style.setProperty("--nachruecken", px((deckkraft - 1) * hoehe));
+    element.style.setProperty("--nachruecken", px((platz - 1) * hoehe));
     const fassung = ab.findLastIndex((beginn) => stand >= beginn);
     texte.forEach((text, nummer) => text.toggleAttribute("hidden", nummer !== fassung));
   }

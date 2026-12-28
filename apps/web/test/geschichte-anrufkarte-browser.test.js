@@ -28,7 +28,7 @@ const FAST = Object.freeze({ stepPx: 4, everyFrames: 1 });
 const SLOW = Object.freeze({ stepPx: 1, everyFrames: 6 });
 const FRAMES_UNTIL_CARD_STOPS = 10;
 const OBSERVED_FRAMES = 60;
-const FRAMES_WITHIN_ONE_SENTENCE = 30;
+const FRAMES_WITHIN_ONE_SENTENCE = 5;
 
 const CARD = Object.freeze({
   en: {

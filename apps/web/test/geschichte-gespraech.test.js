@@ -70,14 +70,16 @@ describe("Geschichte: Das Gespräch einer Szene läuft von selbst", () => {
 });
 
 describe("Geschichte: Was zwischen zwei Szenen zu sehen ist", () => {
-  for (const { name, place, scene, stand, bubbles } of [
-    { name: "Am Halt steht die Szene mit ihren Sprechblasen", place: 1, scene: 1, stand: 0.4, bubbles: 1 },
-    { name: "Knapp daneben, etwa mit dem Finger auf dem Bildschirm, bleibt es dieselbe Szene", place: 1.04, scene: 1, stand: 0.4, bubbles: 1 },
+  for (const { name, place, before = null, scene, stand, bubbles } of [
+    { name: "Am Halt beginnt die Szene mit ihren Sprechblasen", place: 1, scene: 1, stand: 0.4, bubbles: 1 },
+    { name: "Kurz vor der Ankunft fährt das Bild noch, und niemand spricht", place: 0.96, scene: null, stand: 0.384, bubbles: 1 },
+    { name: "Wer im Gespräch den Finger auf dem Bildschirm etwas bewegt, bleibt in derselben Szene", place: 1.1, before: 1, scene: 1, stand: 0.44, bubbles: 0.5 },
+    { name: "Wer weiter wegfährt, beendet das Gespräch", place: 1.2, before: 1, scene: null, stand: 0.48, bubbles: 0 },
     { name: "Auf halbem Weg spricht niemand, und das Bild ist halb hinübergefahren", place: 1.5, scene: null, stand: 0.6, bubbles: 0 },
     { name: "Am letzten Halt ist die Geschichte zu Ende", place: 2, scene: 2, stand: 0.8, bubbles: 1 },
   ]) {
     test(name, () => {
-      const seen = { scene: haltBei(place), stand: rounded(standBei(place, THREE_SCENES.map(({ ab }) => ab))), bubbles: blasenBei(place) };
+      const seen = { scene: haltBei(place, before), stand: rounded(standBei(place, THREE_SCENES.map(({ ab }) => ab))), bubbles: rounded(blasenBei(place)) };
       assert.deepEqual(seen, { scene, stand, bubbles });
     });
   }

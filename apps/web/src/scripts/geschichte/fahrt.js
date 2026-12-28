@@ -1,20 +1,18 @@
-import { glatt } from "./rechnen.js";
-
 export function neueFahrt() {
-  let [von, bis] = [0, 0];
-  const istUnterwegs = (stand) => stand > von && stand < bis;
+  let fahrt = null;
+  const istUnterwegs = (stand) => fahrt !== null && stand !== fahrt.von && stand !== fahrt.bis;
   return {
-    fahre(...staende) {
-      [von, bis] = [Math.min(...staende), Math.max(...staende)];
+    fahre(von, bis, anteil) {
+      fahrt = { von, bis, anteil };
     },
     vergiss() {
-      [von, bis] = [0, 0];
+      fahrt = null;
     },
-    anteilBei: (stand) => (istUnterwegs(stand) ? glatt((stand - von) / (bis - von)) : 0),
+    anteilBei: (stand) => (istUnterwegs(stand) ? fahrt.anteil : 0),
     direkt(stand, wertBei) {
       if (!istUnterwegs(stand)) return wertBei(stand);
-      const [start, ziel] = [wertBei(von), wertBei(bis)];
-      return start + (ziel - start) * this.anteilBei(stand);
+      const [start, ziel] = [wertBei(fahrt.von), wertBei(fahrt.bis)];
+      return start + (ziel - start) * fahrt.anteil;
     },
   };
 }

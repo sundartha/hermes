@@ -8,7 +8,7 @@ const DECKKRAFT_STELLEN = 3;
 const setzeSichtbar = (element, anteil) => element.style.setProperty("visibility", anteil > SICHTBAR_AB ? "visible" : "hidden");
 const blende = (element, wert) => element.style.setProperty("opacity", wert.toFixed(DECKKRAFT_STELLEN));
 
-function offenBei(zeigt, stand) {
+export function offenBei(zeigt, stand) {
   return Math.max(...zeigt.map(([von, voll, leer, bis]) => ausklang(strecke(stand, von, voll)) * (1 - glatt(strecke(stand, leer, bis)))));
 }
 
@@ -20,17 +20,15 @@ export function zeigeFenster({ "hermes-fenster": element, topfleiste }, { zeigt,
   blende(topfleiste, raeumt ? zu : 1);
 }
 
-const schlussBei = ({ senkt: [von, bis] }, stand) => glatt(strecke(stand, von, bis));
+export const schlussBei = ({ senkt }, stand) => (senkt ? glatt(strecke(stand, senkt[0], senkt[1])) : 0);
 
-export const senkungBei = (zettel, stand) => (zettel.senkt ? zettel.senkt.at(-1) * schlussBei(zettel, stand) : 0);
+export const senkungBei = (zettel, stand) => (zettel.senkt?.at(-1) ?? 0) * schlussBei(zettel, stand);
 
-export function zeigeZettel({ gastmahl, sonne }, zettel, stand) {
-  const { hoch, kipp, blendet, zeigt } = zettel;
+export function zeigeZettel({ buehne, gastmahl }, zettel, stand) {
+  const { hoch, kipp, zeigt } = zettel;
   const offen = offenBei(zeigt, stand);
   const zu = 1 - offen;
   setzeSichtbar(gastmahl, offen);
-  if (zettel.senkt) gastmahl.style.setProperty("--schluss", schlussBei(zettel, stand).toFixed(DECKKRAFT_STELLEN));
+  if (zettel.senkt) [buehne, gastmahl].forEach((element) => element.style.setProperty("--schluss", schlussBei(zettel, stand).toFixed(DECKKRAFT_STELLEN)));
   gastmahl.style.setProperty("transform", `translateY(${(senkungBei(zettel, stand) - zu * hoch).toFixed(ZIFFERN)}em) rotate(${(daten.zettel.dreh + zu * kipp).toFixed(ZIFFERN)}deg)`);
-  blende(gastmahl, blendet ? offen : 1);
-  blende(sonne, blendet ? zu : 1);
 }
