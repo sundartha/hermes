@@ -1,4 +1,4 @@
-/* Assistent verbinden: die Wahl links und in der Karte, dazu die Fenster zu ChatGPT und einer anderen KI. */
+/* Assistent verbinden: die Wahl links und in der Karte, dazu das Fenster zu einer anderen KI. */
 .kb-kis {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -16,12 +16,21 @@
   height: 28px;
 }
 
-.kb-posten > .kb-kis {
-  margin-top: 6px;
+/* Nur in der großen Wahl: In der Karte ist neben „Andere KI“ kein Platz für drei Logos. */
+.kb-logos {
+  display: none;
 }
 
-.kb .kb-posten > .kb-andere {
-  grid-area: 1 / 2;
+.ist-gross .kb-logos {
+  display: flex;
+}
+
+.kb-logos .lk + .lk {
+  margin-left: -8px;
+}
+
+.kb-posten > .kb-kis {
+  margin-top: 6px;
 }
 
 .kb-neu h2 {
@@ -49,13 +58,6 @@
   border-radius: 10px;
 }
 
-.kb .kb-neu .kb-textknopf {
-  min-height: 48px;
-  margin-top: 18px;
-  padding: 0;
-  color: var(--text);
-}
-
 .kb-probe {
   margin: 26px 0 0;
   padding-top: 24px;
@@ -81,33 +83,6 @@
   padding: 12px 14px;
   background: var(--wandweiss);
   font: 500 16px/1.45 var(--sans);
-}
-
-.kb-vb-schritte {
-  display: grid;
-  gap: 12px;
-  margin: 0 0 22px;
-  padding: 0;
-  list-style: none;
-  counter-reset: schritt;
-}
-
-.kb-vb-schritte li {
-  display: grid;
-  grid-template-columns: 30px 1fr;
-  align-items: baseline;
-  counter-increment: schritt;
-}
-
-.kb-vb-schritte li::before {
-  content: counter(schritt);
-  font: 400 28px/1 var(--serif);
-  color: var(--aubergine);
-}
-
-.kb-zettel-rumpf:not(.ist-kopiert) .kb-vb-kopiert,
-.ist-kopiert .kb-vb-unkopiert {
-  display: none;
 }
 
 @media (max-width: 1099px) {

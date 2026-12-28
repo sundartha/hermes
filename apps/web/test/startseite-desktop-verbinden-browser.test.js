@@ -47,7 +47,7 @@ const WORDS = Object.freeze({
   en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €4.99 a month" },
   de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 4,99 € im Monat" },
 });
-const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "ChatGPT", "→", "×"];
+const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
 
 function centerOf(label) {
   const element = named(label);
