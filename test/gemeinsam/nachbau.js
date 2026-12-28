@@ -57,11 +57,16 @@ export async function schliesseZahlungAb(ersatz, clientSecret) {
 
 export const einrichtungPfad = (clientSecret) => `/v1/setup_intents/${clientSecret.split("_secret_")[0]}`;
 
-export async function gibZahlungsmittelEin(ersatz, { clientSecret, zahlungsmittel }) {
-  const antwort = await ersatz.hole(`${einrichtungPfad(clientSecret)}/confirm`, { method: "POST", headers: ZUGANGS_KOPF, body: new URLSearchParams({ payment_method: zahlungsmittel }) });
+export async function beauftrageStripe(ersatz, pfad, felder = {}) {
+  const antwort = await ersatz.hole(pfad, { method: "POST", headers: ZUGANGS_KOPF, body: new URLSearchParams(felder) });
   const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `bei Stripe laesst sich ${zahlungsmittel} einrichten, bekam: ${text}`);
-  return JSON.parse(text).id;
+  assert.equal(antwort.status, HTTP_OK, `Stripe fuehrt POST ${pfad} mit ${JSON.stringify(felder)} aus, bekam: ${text}`);
+  return JSON.parse(text);
+}
+
+export async function gibZahlungsmittelEin(ersatz, { clientSecret, zahlungsmittel }) {
+  const { id } = await beauftrageStripe(ersatz, `${einrichtungPfad(clientSecret)}/confirm`, { payment_method: zahlungsmittel });
+  return id;
 }
 
 export async function leseAnfragen(ersatz, abfrage, signal) {
@@ -116,6 +121,7 @@ export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
     legeStripeBestandAn: (bestand) => legeStripeBestandAn(ersatz, bestand),
     wechsleMonat: (auftrag) => wechsleMonat(ersatz, auftrag),
     schliesseZahlungAb: (clientSecret) => schliesseZahlungAb(ersatz, clientSecret),
+    beauftrageStripe: (pfad, felder) => beauftrageStripe(ersatz, pfad, felder),
     gibZahlungsmittelEin: (angaben) => gibZahlungsmittelEin(ersatz, angaben),
     nimmZurueck: (id) => nimmZurueck(ersatz, id),
     anfragen: (weg) => leseAnfragen(ersatz, weg),

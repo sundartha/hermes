@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
-import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
+import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
@@ -204,6 +204,11 @@ export function eingerichtetesMittel(antwortVonStripe: unknown, kunde: string): 
   if (einrichtung?.customer !== kunde) return fehler(EINRICHTUNG_NICHT_GEFUNDEN);
   const { status, payment_method: zahlungsmittel } = einrichtung;
   return status === "succeeded" && zahlungsmittel ? ok(zahlungsmittel) : fehler(EINRICHTUNG_UNVOLLSTAENDIG);
+}
+
+export function betragAngekuendigt(rechnungen: Rechnung[], announcedCents: number): boolean {
+  const faelligeCents = rechnungen.reduce((summe, { amount_remaining }) => summe + amount_remaining, 0);
+  return faelligeCents <= announcedCents;
 }
 
 function rabattFelder(phase: string, rabatte: Rabatte): Record<string, string> {
