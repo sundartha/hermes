@@ -344,11 +344,15 @@
     font-size: 2.25rem;
   }
 
+  /* Ist die Sanduhr daneben höher, wachsen die Knöpfe mit. */
   #kb-verbrauch:not([hidden]) ~ #kb-assistent {
-    align-content: start;
+    grid-template-rows: auto 1fr;
+    align-content: stretch;
+    align-items: stretch;
   }
 
   #kb-verbrauch:not([hidden]) ~ #kb-assistent > .kb-kis {
+    grid-auto-rows: 1fr;
     grid-template-columns: 1fr;
     gap: 0.5rem;
     margin-top: 0.5rem;

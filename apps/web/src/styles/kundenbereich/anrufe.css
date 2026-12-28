@@ -370,11 +370,6 @@
     -webkit-line-clamp: 1;
   }
 
-  .kb-anrufe .kb-zeile {
-    row-gap: 0.1875rem;
-    padding-block: 0.75rem;
-  }
-
   .kb-anruf {
     background: none;
   }
@@ -437,6 +432,44 @@
 
   .kb-idee {
     --muenze: 3.5rem;
+  }
+}
+
+/* Ist die Liste schmal, etwa auf kleinen Notebooks, stehen Zeitpunkt und Dauer unter dem Anliegen, damit Name und Nummer ganz dastehen. */
+@container (max-width: 31rem) {
+  .kb-anrufe .kb-zeile {
+    grid-template-columns: var(--muenze) minmax(0, 1fr);
+    grid-template-areas: "bild wer" "bild wann";
+    row-gap: 0.1875rem;
+    padding-block: 1rem;
+  }
+
+  .kb-wer b {
+    font-size: 1.625rem;
+  }
+
+  .kb-wann {
+    text-align: left;
+  }
+
+  .kb-wann b,
+  .kb-wann span {
+    display: inline;
+  }
+
+  .kb-wann b {
+    font: inherit;
+    color: inherit;
+  }
+
+  .kb-wann span:not(:empty)::before {
+    content: "· ";
+  }
+}
+
+@media (max-width: 559.98px) {
+  .kb-anrufe .kb-zeile {
+    padding-block: 0.75rem;
   }
 }
 

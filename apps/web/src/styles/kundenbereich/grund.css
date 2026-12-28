@@ -219,7 +219,7 @@ body.kb {
 /* Breit: Säule links, daneben das Blatt. Auf JKs Bildschirm (1800 × 1043) passt alles ohne Scrollen hinein. */
 @media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
   body.kb {
-    --rand: 3.5rem;
+    --rand: clamp(2.25rem, 10vw - 5.25rem, 3.5rem);
     --kachel: 2.25rem;
     --fuss: 7.5rem;
     --saeule: clamp(21rem, 30vw, 34rem);

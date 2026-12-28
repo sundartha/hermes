@@ -286,6 +286,17 @@
   .kb-schild b:first-child {
     display: none;
   }
+
+  .kb-leiste {
+    column-gap: 0.75rem;
+  }
+}
+
+/* Auf den kleinsten Handys bleibt oben nur Platz für den Namen und „Abmelden“. */
+@media (max-width: 349.98px) {
+  .kb-marke small {
+    display: none;
+  }
 }
 
 /* Halber Bildschirm und Tablet */
@@ -423,6 +434,14 @@
   .kb-schild b + b::after {
     content: "\a";
     white-space: pre;
+  }
+}
+
+/* Kleine Notebooks: Die Säule ist schmal, der Flügel schwebt unter der Marke neben „Hermes“. */
+@media (min-width: 1200px) and (max-width: 1439.98px) and (min-aspect-ratio: 1/1) {
+  .kb-fluegel {
+    top: 5.75rem;
+    width: 4.5rem;
   }
 }
 
