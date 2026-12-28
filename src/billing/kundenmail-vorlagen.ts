@@ -1,9 +1,9 @@
 import { KONTAKT_ADRESSE, EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/eingang.ts";
-import { RECHTSTEXTE } from "./rechtstexte.ts";
-import { widerrufZustimmungText } from "../i18n/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
-import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, preiszeile, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, preiszeile, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import { minutenpaket } from "./kundenmail-minutenpaket.ts";
+import { rechtsteil } from "./kundenmail-rechtsteil.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 interface VertragsDaten {
@@ -15,12 +15,12 @@ interface VertragsDaten {
 
 const WORTE = {
   de: {
-    betreff: "Dein Vertrag mit Hermes",
+    betreff: "Deine Bestellbestätigung für Hermes",
     vorschau: "Dein Abo läuft. Hier ist alles, was wir vereinbart haben.",
     titel: "Dein Vertrag mit Hermes.",
     schild: ["SOKRATES", "Wusste, dass er nichts weiß. Las deshalb auch die AGB."],
     anrede: "Hallo,",
-    einleitung: "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
+    einleitung: "danke für deine Bestellung. Dein Abo läuft, und hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
     tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Vertragsschluss", datum] as const,
     einrichtung: (preis: string) => ["Einrichtung, einmalig", preis] as const,
@@ -28,20 +28,16 @@ const WORTE = {
       ["Enthalten", `${String(nummern)} Rufnummer, ${String(minuten)} Gesprächsminuten im Monat`] as const,
     laufzeit: ["Laufzeit", "1 Monat, verlängert sich monatlich"],
     kuendigen: ["Kündigen", "jederzeit zum Ende des Zeitraums"],
-    gutschein: "Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+    gutschein: "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
     knopf: "Zum Kundenbereich",
-    zustimmungTitel: "Beginn vor Ende der Widerrufsfrist",
-    zustimmung: "Beim Kauf hast du erklärt:",
-    zitat: (text: string) => `„${text}“`,
-    belehrung: "Widerrufsbelehrung",
   },
   en: {
-    betreff: "Your Hermes contract",
+    betreff: "Your Hermes order confirmation",
     vorschau: "Your subscription is running. Here is everything we agreed.",
     titel: "Your Hermes contract.",
     schild: ["SOCRATES", "Knew that he knew nothing. So he read the terms."],
     anrede: "Hello,",
-    einleitung: "your subscription is running. Here is everything we agreed. Please keep this email.",
+    einleitung: "thank you for your order. Your subscription is running, and here is everything we agreed. Please keep this email.",
     tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Date of contract", datum] as const,
     einrichtung: (preis: string) => ["Set-up, one-off", preis] as const,
@@ -49,23 +45,15 @@ const WORTE = {
       ["Included", `${String(nummern)} phone number, ${String(minuten)} call minutes per month`] as const,
     laufzeit: ["Term", "1 month, renews monthly"],
     kuendigen: ["Cancellation", "any time, effective at the end of the billing period"],
-    gutschein: "If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+    gutschein: "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
     knopf: "Go to your account",
-    zustimmungTitel: "Start before the withdrawal period ends",
-    zustimmung: "When purchasing you declared:",
-    zitat: (text: string) => `“${text}”`,
-    belehrung: "Instructions on withdrawal",
   },
 } as const;
-
-const ueberschrift = (text: string): Baustein => ({ art: "ueberschrift", text });
-const abschnitt = (inhalt: { heading: string; text: string }): Baustein => ({ art: "abschnitt", ...inhalt });
 
 export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, daten }: VertragsDaten): Mailtext {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
   const worte = WORTE[sprache];
-  const { belehrung, agb } = RECHTSTEXTE[sprache];
   return gestalteKundenmail({
     sprache,
     betreff: worte.betreff,
@@ -90,13 +78,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
       },
       absatz(worte.gutschein),
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
-      ueberschrift(worte.zustimmungTitel),
-      absatz(worte.zustimmung),
-      absatz(worte.zitat(widerrufZustimmungText(sprache))),
-      ueberschrift(worte.belehrung),
-      ...belehrung.map(abschnitt),
-      ueberschrift(agb.title),
-      ...agb.abschnitte.map(abschnitt),
+      ...rechtsteil(sprache),
     ],
   });
 }
@@ -144,6 +126,7 @@ function willkommen({ sprache }: OffeneKundenmail): Mailtext {
 
 export const VORLAGEN: Readonly<Record<string, (zeile: OffeneKundenmail) => Mailtext>> = Object.freeze({
   vertrag: vertragsbestaetigung,
+  minutenpaket,
   abo_ende: aboEnde,
   tarifwechsel,
   zahlungsproblem,
