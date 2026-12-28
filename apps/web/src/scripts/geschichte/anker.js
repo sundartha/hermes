@@ -5,9 +5,11 @@ const MITTE = 0.5;
 const LUFT = 0.02;
 const SAEULE_LINKS = 6.5;
 const SAEULE_RECHTS = 4.4;
-const KOPF_HOECHSTENS = 0.8;
+const KOPF_HOECHSTENS = 0.84;
+const RUNDUNG = 0.001;
 const TELEFON_BEIM_KLINGELN = 0.87;
 const KOPF_IM_SCHLAFZIMMER = 0.62;
+const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.82;
 
 export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, telefonBreite }) {
   const luft = LUFT * fensterBreite;
@@ -26,12 +28,17 @@ export function ankerBeimKlingeln({ breite, karteRechts, telefonBreite }) {
   return 1 + (halb + luft) / breite;
 }
 
+export function zoomImSchlafzimmer({ breite, vomTelefonZumKopf, telefonBreite }) {
+  const passend = (breite * (KOPF_HOECHSTENS - LUFT)) / (vomTelefonZumKopf + telefonBreite / HALB);
+  return passend >= SCHLAFZIMMER_ZOOM_MINDESTENS ? Math.min(1, passend) : 1;
+}
+
 export function ankerImSchlafzimmer({ breite, vomTelefonZumKopf, telefonBreite }) {
   const halb = telefonBreite / HALB;
   const ganzZuSehen = (vomTelefonZumKopf + halb) / breite + LUFT;
   const ganzDraussen = (vomTelefonZumKopf - halb) / breite - LUFT;
   if (KOPF_IM_SCHLAFZIMMER >= ganzZuSehen || KOPF_IM_SCHLAFZIMMER <= ganzDraussen) return KOPF_IM_SCHLAFZIMMER;
-  return ganzZuSehen <= KOPF_HOECHSTENS ? ganzZuSehen : ganzDraussen;
+  return ganzZuSehen <= KOPF_HOECHSTENS + RUNDUNG ? ganzZuSehen : ganzDraussen;
 }
 
 export function ankerBeiDerRede({ breite, ortX }, { mitte, mittigBis, linksHoechstens, rechts }) {
@@ -54,6 +61,10 @@ export function gemesseneAnker({ teile, orte, lage }) {
     const { links, geraet } = telefonIn("ort-zimmer");
     return { "links": links + geraet.offsetLeft / em - SAEULE_LINKS, "telefonBreite": SAEULE_LINKS + geraet.offsetWidth / em + SAEULE_RECHTS };
   };
+  const vomTelefonZumKopf = (em, kopfX) => {
+    const { links, telefonBreite } = telefonAufDerSaeule(em);
+    return { "vomTelefonZumKopf": kopfX - links - telefonBreite / HALB, telefonBreite };
+  };
   return {
     rede: ({ breite }, ortX) => ankerBeiDerRede({ breite, ortX }, lage.senat),
     kleopatrasAnruf: ({ breite }, telefonX) => ankerBeiKleopatrasAnruf({ breite, telefonX }, lage.senat),
@@ -68,8 +79,9 @@ export function gemesseneAnker({ teile, orte, lage }) {
       return ankerBeimKlingeln({ breite, "karteRechts": (karte.offsetLeft + karte.offsetWidth) / em, "telefonBreite": telefonIn("ort-taverne").geraet.offsetWidth / em });
     },
     schlafzimmer({ em, breite }, kopfX) {
-      const { links, telefonBreite } = telefonAufDerSaeule(em);
-      return ankerImSchlafzimmer({ breite, "vomTelefonZumKopf": kopfX - links - telefonBreite / HALB, telefonBreite });
+      const abstand = vomTelefonZumKopf(em, kopfX);
+      return ankerImSchlafzimmer({ "breite": breite / zoomImSchlafzimmer({ breite, ...abstand }), ...abstand });
     },
+    schlafzimmerGanz: ({ em, breite }) => ({ "zoom": zoomImSchlafzimmer({ breite, ...vomTelefonZumKopf(em, lage.kopfImBett) }) }),
   };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerBeimKlingeln, ankerImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerBeimKlingeln, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
 import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
 import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
@@ -28,10 +28,18 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
   for (const { name, distance, phone, middleOfHead } of [
     { name: "Das Telefon am Bett passt links von Caesar ins Bild: Caesar bleibt an seinem gewohnten Platz", distance: 50, phone: 16, middleOfHead: 0.62 },
     { name: "Das Telefon am Bett wäre angeschnitten: Caesar rückt nach rechts, bis es ganz zu sehen ist", distance: 63, phone: 16, middleOfHead: 0.73 },
-    { name: "Dafür müsste Caesar zu weit an den Rand: Er rückt nach links, bis vom Telefon nichts mehr zu sehen ist", distance: 71, phone: 16, middleOfHead: 0.61 },
+    { name: "Dafür müsste Caesar zu weit an den Rand: Er rückt nach links, bis vom Telefon nichts mehr zu sehen ist", distance: 73, phone: 20, middleOfHead: 0.61 },
     { name: "Das Telefon am Bett ist ohnehin außerhalb des Bildes: Caesar bleibt an seinem gewohnten Platz", distance: 90, phone: 16, middleOfHead: 0.62 },
   ]) {
     test(name, () => assert.equal(rounded(ankerImSchlafzimmer({ breite: 100, vomTelefonZumKopf: distance, telefonBreite: phone })), middleOfHead));
+  }
+
+  for (const { name, width, zoom } of [
+    { name: "Telefon und Caesar passen nebeneinander ins Schlafzimmer: Es bleibt in voller Größe", width: 110, zoom: 1 },
+    { name: "Halbes Fenster: Das Schlafzimmer wird etwas kleiner, damit Telefon und Caesar zusammen zu sehen sind", width: 90, zoom: 0.9 },
+    { name: "Handy: Dafür müsste es zu klein werden, es bleibt in voller Größe und zeigt nur Caesar", width: 70, zoom: 1 },
+  ]) {
+    test(name, () => assert.equal(rounded(zoomImSchlafzimmer({ breite: width, vomTelefonZumKopf: 74, telefonBreite: 16 })), zoom));
   }
 });
 
