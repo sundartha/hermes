@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, DIALING, DONE, EVERY_FRAME_TAKES_16_MS, PHONE, readCard, scrollToMoment, shownCard, TALKING,
+  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, DIALING, DONE, EVERY_FRAME_TAKES_16_MS, PHONE, readCard, scrollsFromLoad, scrollToMoment, shownCard, TALKING,
   untilCard, untilCardMoves, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
@@ -357,6 +357,19 @@ function wingFollowsTheCall() {
       await assertWingRests(tab, "bei der Büste", `${visit}, nach dem Scrollen`);
     }
   });
+
+  for (const [name, screen] of [["am Handy", PHONE], ["am Desktop", DESKTOP]]) {
+    test(`Wer ${name} ab dem Laden der Seite ohne Pause bis zum Wählen scrollt, sieht den Flügel zur Büste fliegen, sobald das Scrollen ruht`, async (context) => {
+      const tab = await openHome(context, { screen, beforeScripts: [EVERY_FRAME_TAKES_16_MS, scrollsFromLoad(FAST)] });
+      await askMotion(tab, "recordWingWay()");
+      await assertAt(tab, DIALING, CARD.en.dialing);
+      await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+      assert.deepEqual(await tab.evaluate("window.wingWay"), ["links"], "Weg des Flügels, solange gescrollt wird");
+      await stopScrolling(tab);
+      await assertWingRests(tab, "bei der Büste", "Nach dem Scrollen");
+      assert.deepEqual(await tab.evaluate("window.wingWay"), ["links", "unterwegs", "bei der Büste"], "Weg des Flügels");
+    });
+  }
 
   test("Wer rückwärts durch die Geschichte scrollt, sieht den Flügel nach dem Gespräch links, im Gespräch und beim Wählen bei der Büste", async (context) => {
     const tab = await openHome(context, { beforeScripts: [EVERY_FRAME_TAKES_16_MS] });

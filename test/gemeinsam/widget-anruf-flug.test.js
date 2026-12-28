@@ -23,6 +23,7 @@ const NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS = 3000;
 const NAECHSTE_ABFRAGE_IM_GESPRAECH_MS = 5000;
 const GERADE_PX = 10;
 const HOECHSTENS_JE_BILD_PX = 6;
+const WURZEL_GENAU_PX = 1;
 
 const LINKS_OHNE_LINIE = { fluegel: "links", linie: "keine" };
 const BEI_DER_BUESTE = { fluegel: "bei der Büste", linie: "voll" };
@@ -45,6 +46,11 @@ test("Der Flügel gleitet gerade zur Büste, nicht im Bogen, und ist dabei zu se
   const [{ unterwegs, angekommen }] = await spieleAb({ ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", 730], ["schau", "unterwegs"], ["warte", HINFLUG_MS], ["schau", "angekommen"]] });
   assert.deepEqual(nur(unterwegs, ["fluegel", "fluegelZuSehen"]), { fluegel: "unterwegs", fluegelZuSehen: true });
   assert.ok(angekommen.abweichungVonDerGeradenPx <= GERADE_PX, `Der Flügel weicht ${angekommen.abweichungVonDerGeradenPx} px von der Geraden ab, erlaubt sind ${GERADE_PX}`);
+});
+
+test("Ist der Flügel bei der Büste angekommen, ist genau ein Flügel zu sehen", IM_BROWSER, async () => {
+  const [{ angekommen }] = await spieleAb({ ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["schau", "angekommen"]] });
+  assert.deepEqual(nur(angekommen, ["fluegel", "sichtbareFluegel"]), { fluegel: "bei der Büste", sichtbareFluegel: 1 });
 });
 
 test("In der Warteschlange bleibt der Flügel links ohne Linie und fliegt genau einmal los, wenn gewählt wird", IM_BROWSER, async () => {
@@ -70,6 +76,22 @@ for (const { fall, stand, weg, erwartet } of [
   });
 }
 
+test("Hat niemand abgenommen, hängt der Flügel um 9° nach links geneigt an derselben Wurzel wie nach einem Gespräch", IM_BROWSER, async () => {
+  const spaetGeoeffnet = (stand) => ({ ablauf: [["placeCall", GESTARTET], ["antwort", stand], ["warte", 3000], ["schau", "inRuhe"]] });
+  const [{ inRuhe: haengt }, { inRuhe: gerade }] = await spieleAb(spaetGeoeffnet(NICHT_ERREICHT), spaetGeoeffnet(BEENDET));
+  assert.deepEqual({ haengt: haengt.fluegelNeigungGrad, gerade: gerade.fluegelNeigungGrad }, { haengt: -9, gerade: 0 }, "Neigung in Grad");
+  const abstand = Math.hypot(haengt.wurzelPx.x - gerade.wurzelPx.x, haengt.wurzelPx.y - gerade.wurzelPx.y);
+  assert.ok(abstand <= WURZEL_GENAU_PX, `Die Wurzel des hängenden Flügels liegt ${abstand.toFixed(1)} px neben der des geraden, erlaubt ist ${WURZEL_GENAU_PX}`);
+});
+
+test("Lädt die Karte in einem verdeckten Browser-Reiter und wird dabei gewählt, steht der Flügel beim Öffnen des Reiters sofort bei der Büste", IM_BROWSER, async () => {
+  const [{ geoeffnet }] = await spieleAb({
+    reiter: "hidden",
+    ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", 1000], ["reiter", "visible"], ["warte", HINFLUG_MS], ["schau", "geoeffnet"]],
+  });
+  assert.deepEqual({ ...lage(geoeffnet), weg: geoeffnet.weg }, { ...BEI_DER_BUESTE, weg: ["links", "bei der Büste"] });
+});
+
 for (const { fall, schritte } of [
   { fall: "Kommt auf die Abfrage keine Antwort", schritte: [["warte", 20000]] },
   { fall: "Kommen auf die Abfragen nur Fehler", schritte: [["antwort", "fehler"], ["warte", 3000], ["antwort", "fehler"], ["warte", 3000], ["antwort", "fehler"], ["warte", 3000]] },
@@ -83,15 +105,16 @@ for (const { fall, schritte } of [
   });
 }
 
-for (const { fall, stand, nachKurzem, linie, bueste } of [
-  { fall: "Nach dem Gespräch gleitet der Flügel zurück, die Linie bleibt voll", stand: BEENDET, nachKurzem: "links", linie: "voll", bueste: "0°, Deckkraft 1" },
-  { fall: "Nimmt niemand ab, gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", stand: NICHT_ERREICHT, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
-  { fall: "Nach dem Abbrechen gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", stand: ABGEBROCHEN, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
+for (const { fall, vorher, naechsteAbfrageMs, stand, nachKurzem, linie, bueste } of [
+  { fall: "Wurde die Karte erst im Gespräch geöffnet, gleitet der Flügel nach dem Ende zurück, die Linie bleibt voll", vorher: SPRICHT, naechsteAbfrageMs: NAECHSTE_ABFRAGE_IM_GESPRAECH_MS, stand: BEENDET, nachKurzem: "links", linie: "voll", bueste: "0°, Deckkraft 1" },
+  { fall: "Nach dem Gespräch gleitet der Flügel zurück, die Linie bleibt voll", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: BEENDET, nachKurzem: "links", linie: "voll", bueste: "0°, Deckkraft 1" },
+  { fall: "Nimmt niemand ab, gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: NICHT_ERREICHT, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
+  { fall: "Nach dem Abbrechen gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: ABGEBROCHEN, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
 ]) {
   test(fall, IM_BROWSER, async () => {
     const [{ kurzDanach, amEnde }] = await spieleAb({
       ablauf: [
-        ["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS], ["abHier"],
+        ["placeCall", GESTARTET], ["antwort", vorher], ["warte", naechsteAbfrageMs], ["abHier"],
         ["antwort", stand], ["warte", 1300], ["schau", "kurzDanach"], ["warte", 3000], ["schau", "amEnde"],
       ],
     });
@@ -112,15 +135,17 @@ test("Endet der Anruf mitten im Hinflug, kehrt der Flügel von dort um, ohne zu 
   assert.ok(amEnde.groessterSprungPx <= HOECHSTENS_JE_BILD_PX, `Der Flügel springt um ${amEnde.groessterSprungPx} px von einem Bild zum nächsten, erlaubt sind ${HOECHSTENS_JE_BILD_PX}`);
 });
 
-test("Wird ein Anruf in der Warteschlange abgebrochen, entsteht nie eine Linie; wurde danach schon gewählt, bleibt sie eingezogen stehen", IM_BROWSER, async () => {
+test("Wird ein Anruf in der Warteschlange abgebrochen, entsteht nie eine Linie; wurde danach schon gewählt oder gesprochen, bleibt sie eingezogen stehen", IM_BROWSER, async () => {
   const warteschlange = [["placeCall", GESTARTET], ["antwort", { status: "queued" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS]];
   const abbruch = [["antwort", ABGEBROCHEN], ["warte", 3000], ["schau", "amEnde"]];
-  const [direkt, nachDemWaehlen] = await spieleAb(
+  const [direkt, nachDemWaehlen, imGespraech] = await spieleAb(
     { ablauf: [...warteschlange, ...abbruch] },
     { ablauf: [...warteschlange, ["antwort", { status: "dialing" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS], ...abbruch] },
+    { ablauf: [...warteschlange, ["antwort", SPRICHT], ["warte", NAECHSTE_ABFRAGE_IM_GESPRAECH_MS], ...abbruch] },
   );
   assert.deepEqual(nur(direkt.amEnde, ["fluegel", "linie", "linienweg"]), { ...LINKS_OHNE_LINIE, linienweg: ["keine"] }, "direkt aus der Warteschlange");
   assert.deepEqual(lage(nachDemWaehlen.amEnde), { fluegel: "links", linie: "eingezogen" }, "nach dem Wählen");
+  assert.deepEqual(lage(imGespraech.amEnde), { fluegel: "links", linie: "eingezogen" }, "aus der Warteschlange direkt ins Gespräch");
 });
 
 test("Meldet das Chat-Programm den Start des Anrufs während des Gesprächs noch einmal, bleibt die Karte beim Gespräch", IM_BROWSER, async () => {
@@ -187,12 +212,18 @@ test("Ist beim Scrollen nur noch der untere Teil der Karte zu sehen, zählt die 
   assert.deepEqual(dauer, { beimScrollen: "0:06", nach1s: "0:07", nach3s: "0:09", nach5s: "0:11", nach10s: "0:16", nach15s: "0:21" });
 });
 
-test("Wird die Karte während des Wählens schmaler, bleibt der Flügel bei der Büste, und die Linie endet vor ihr", IM_BROWSER, async () => {
-  const [{ breit, schmal }] = await spieleAb({
-    ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["schau", "breit"], ["breite", 304], ["warte", HINFLUG_MS], ["schau", "schmal"]],
+for (const { fall, bewegung } of [
+  { fall: "Wird die Karte während des Wählens schmaler", bewegung: undefined },
+  { fall: "Wird die Karte bei „Bewegung reduzieren“ während des Wählens schmaler", bewegung: "reduce" },
+]) {
+  test(`${fall}, bleibt der Flügel bei der Büste, und die Linie endet vor ihr`, IM_BROWSER, async () => {
+    const [{ breit, schmal }] = await spieleAb({
+      bewegung,
+      ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["schau", "breit"], ["breite", 304], ["warte", HINFLUG_MS], ["schau", "schmal"]],
+    });
+    assert.deepEqual({ breit: lage(breit), schmal: lage(schmal) }, { breit: BEI_DER_BUESTE, schmal: BEI_DER_BUESTE });
   });
-  assert.deepEqual({ breit: lage(breit), schmal: lage(schmal) }, { breit: BEI_DER_BUESTE, schmal: BEI_DER_BUESTE });
-});
+}
 
 test("Kann der Browser nicht zeichnen, ruht das Flügelbild links, und Überschrift, Dauer und Büste stehen trotzdem da", IM_BROWSER, async () => {
   const [{ spricht }] = await spieleAb({ zeichenflaeche: false, ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS], ["antwort", SPRICHT], ["warte", HINFLUG_MS], ["schau", "spricht"]] });

@@ -251,3 +251,12 @@ for (const { stand, satz } of [
     assert.equal(widget.ueberschrift(), satz);
   });
 }
+
+test("Kommt die Antwort auf eine ältere Abfrage erst nach dem Ende des Anrufs an, bleibt die Karte beim Ende", () => {
+  const widget = startedWidget("in_progress");
+  widget.tick();
+  const [aeltere, juengere] = widget.standAbfragen();
+  widget.antworte(juengere, { status: "completed" });
+  widget.antworte(aeltere, { status: "in_progress" });
+  assert.equal(widget.ueberschrift(), "The call has ended.");
+});

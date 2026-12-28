@@ -164,6 +164,9 @@ function keepScrolling({ stepPx, everyFrames }) {
   next();
 }
 
+export const scrollsFromLoad = (pace) =>
+  `addEventListener("DOMContentLoaded", () => { ${inPage(`keepScrolling(${JSON.stringify(pace)})`, { functions: [keepScrolling] })}; });`;
+
 function framesLater(count) {
   return new Promise((done) => {
     const next = (left) => (left === 0 ? done(null) : requestAnimationFrame(() => next(left - 1)));
@@ -192,6 +195,16 @@ function wingPlace(card) {
 function cardOfStory() {
   const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
   return [...story.querySelectorAll("*")].map((element) => element.shadowRoot?.querySelector(".w")).find(Boolean);
+}
+
+function recordWingWay() {
+  window.wingWay = [];
+  const look = () => {
+    const place = wingPlace(cardOfStory());
+    if (window.wingWay.at(-1) !== place) window.wingWay.push(place);
+    requestAnimationFrame(look);
+  };
+  look();
 }
 
 function wingPicture() {
@@ -229,7 +242,7 @@ function resultIsOpaque() {
   return getComputedStyle(shownCard().querySelector('[data-row="summary"]')).opacity === "1";
 }
 
-const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
 export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
