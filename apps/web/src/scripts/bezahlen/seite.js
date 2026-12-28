@@ -1,7 +1,5 @@
 import { PLAN_CATALOG } from "../../lib/plans.js";
 
-const STANDARD_TARIF = "business";
-
 export function zeigeAnsicht(name) {
   for (const block of document.querySelectorAll("[data-ansicht]")) {
     const ansichten = block.dataset.ansicht.split(" ");
@@ -12,7 +10,7 @@ export function zeigeAnsicht(name) {
 export function gewaehlterTarif() {
   const slug = new URLSearchParams(location.search).get("tarif");
   const finde = (gesucht) => PLAN_CATALOG.find((plan) => plan.slug === gesucht);
-  return finde(slug) ?? finde(STANDARD_TARIF);
+  return finde(slug) ?? PLAN_CATALOG.find((plan) => plan.featured);
 }
 
 export const anmeldeAdresse = (plan) => `/auth/login?tarif=${plan.slug}`;

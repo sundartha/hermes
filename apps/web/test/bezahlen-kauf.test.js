@@ -223,7 +223,7 @@ describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
 describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, () => {
   for (const { what, search, browserLanguage, lang, size, plan, amounts } of [
     { what: "Starter, Deutsch am Rechner", search: "?tarif=starter", lang: "de", browserLanguage: "de-DE", size: DESKTOP, plan: "Starter", amounts: STARTER },
-    { what: "Pro, Deutsch auf dem Handy", search: "", lang: "de", browserLanguage: "de-DE", size: PHONE, plan: "Pro", amounts: PRO },
+    { what: "Pro, Deutsch auf dem Handy", search: "?tarif=business", lang: "de", browserLanguage: "de-DE", size: PHONE, plan: "Pro", amounts: PRO },
     { what: "Starter, Englisch auf dem Handy", search: "?tarif=starter", lang: "en", browserLanguage: "en-US", size: PHONE, plan: "Starter", amounts: STARTER_EN },
   ]) {
     test(`${what}: Vor dem Kaufknopf stehen Tarif, alle Beträge, Verlängerung, Kündbarkeit, das neue Konto und die Datenschutzerklärung`, async () => {
@@ -308,7 +308,7 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
 
   for (const { search, tarif, browserLanguage, lang } of [
     { search: "?tarif=starter", tarif: "starter", browserLanguage: "de-DE", lang: "de" },
-    { search: "", tarif: "business", browserLanguage: "en-US", lang: "en" },
+    { search: "", tarif: "plus", browserLanguage: "en-US", lang: "en" },
   ]) {
     test(`${lang}, Adresse „${search}“: Wer schon ein Konto hat, kann sich vor dem Ausfüllen anmelden und behält den Tarif ${tarif}`, async () => {
       await visit({ search, browserLanguage }, async ({ tab }) => {

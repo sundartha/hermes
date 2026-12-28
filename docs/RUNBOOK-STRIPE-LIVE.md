@@ -19,7 +19,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 | # | Entscheidung | Wert | Begruendung |
 |---|---|---|---|
-| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise: Starter 499 Cents (4,99 EUR), Pro 1999 Cents (19,99 EUR; seit 27.12.2026, vorher 9,99 EUR). |
+| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise seit dem Tarif Plus: Starter 799 Cents (7,99 EUR, vorher 4,99 EUR), Plus 1499 Cents (14,99 EUR, neu), Pro 2499 Cents (24,99 EUR, vorher 19,99 EUR und davor 9,99 EUR). |
 | E2 | **Setup-Gebuehr pro Nummer** | **500** (= 5,00 EUR) | Deckt die Provider-Nummernkosten (~1 USD/Monat) plus Puffer, niedrige Einstiegshuerde, Ganzzahl > 0. Jederzeit per Env aenderbar, kein Code. |
 
 > Voraussetzung fuer den Cutover: der EUR-Katalog-Commit ist gemergt und beide
@@ -28,17 +28,18 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 ## 2. Stripe Live: Produkte + Preise anlegen
 
-Dashboard -> Produktkatalog -> Produkt anlegen (2x):
+Dashboard -> Produktkatalog -> Produkt anlegen (3x):
 
 | Produkt | Preis | Intervall | Waehrung |
 |---|---|---|---|
-| Hermes Starter | 4,99 EUR (= 499 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Pro (intern `business`) | 19,99 EUR (= 1999 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Starter | 7,99 EUR (= 799 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Plus (intern `plus`) | 14,99 EUR (= 1499 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Pro (intern `business`) | 24,99 EUR (= 2499 Cents) | monatlich (recurring) | EUR (E1) |
 
-- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 499/1999) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
-- Beide **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
+- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 799/1499/2499) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
+- Alle drei **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
 
-**Check:** Beide Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
+**Check:** Alle drei Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
 
 ## 3. (entfaellt)
 
@@ -84,6 +85,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Hermes übernimmt dieses Land (`customer.address.country`) beim ersten Abgleich eines neuen Abos eines Kunden ohne Nummer als Land des Kunden; fehlt es, bleibt das bisherige. Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? Nimmt Stripe `confirm({ email })` bei einem vorhandenen Kunden mit hinterlegter E-Mail an? Außerdem ohne Konto die Bezahlseite in zwei Tabs öffnen und im ersten kaufen (seine Sitzung hat der zweite beendet): Kommt dort eine neue Sitzung mit neuem Zahlungsfeld? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!); mehrere durch Komma getrennt, die erste wird verkauft, alle werden erkannt (Abschnitt 14) |
+| `STRIPE_PLUS_PRICE_ID` | `price_...` Plus (Schritt 2, Live!); mehrere wie bei Starter |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!); mehrere wie bei Starter |
 | `STRIPE_NUMBER_SETUP_PRICE_ID` | `price_...` einmaliger Preis „Einrichtung Rufnummer“ (Schritt 2, Live!) |
 | `PAYMENT_CURRENCY` | `eur` (E1; steht schon so in render.yaml) |
@@ -138,29 +140,34 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 Abo, Kündigung und Zahlungsmittel verwaltet der Kunde im Abo-Fenster auf `/app` (`#abo`, `#kuendigen`).
 Ins Stripe-Kundenportal führt aus Hermes kein Weg mehr. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
-`src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
-(`GET /api/self-service/billing/subscription/upgrade-preview`,
-`src/billing/pro-wechsel.ts`), zu Pro wechseln
+`src/billing/abo-auftrag.ts`), den Betrag für den Wechsel in einen höheren Tarif anzeigen
+(`GET /api/self-service/billing/subscription/upgrade-preview?plan=plus|business`,
+`src/billing/wechselvorschau.ts`), sofort in ihn wechseln
 (`POST /api/self-service/billing/subscription/upgrade`), einen noch unbezahlten Wechsel
-zu Pro abbrechen (`POST /api/self-service/billing/subscription/abort-upgrade`, storniert
-die Wechselrechnung und merkt nie Starter vor) und Starter zum Periodenende
-vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Das hebt eine Kündigung nur auf, wenn der Körper
+abbrechen (`POST /api/self-service/billing/subscription/abort-upgrade`, storniert
+die Wechselrechnung und merkt nie einen kleineren Tarif vor) und einen kleineren Tarif zum
+Periodenende vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
+`src/billing/herabstufung-vormerken.ts`). Welcher Tarif höher ist, sagt die Reihenfolge im
+Katalog: Starter, Plus, Pro. Den Zieltarif nennt das Feld `plan` im Körper. Fehlt es, gilt
+wie vor dem Tarif Plus `business` beim Wechsel nach oben und `starter` beim Wechsel nach
+unten. Ist ein kleinerer Tarif vorgemerkt, antwortet `/upgrade` für einen anderen Tarif als
+den laufenden mit 409 `upgrade_not_possible`: Der Kunde bleibt erst bei seinem Tarif und
+wechselt dann. Das Vormerken hebt eine Kündigung nur auf, wenn der Körper
 `liftsCancellation: true` enthält, sonst antwortet Hermes 409 `cancellation_pending`.
-Bei Pro bleiben (`POST /api/self-service/billing/subscription/keep-pro`) löst nur den
-vorgemerkten Starter, bucht nie ab und lässt eine Kündigung stehen. Auch das Zahlungsmittel kann Hermes selbst
-wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
+Beim laufenden Tarif bleiben (`POST /api/self-service/billing/subscription/keep-pro`, `plan`
+nennt ihn, ohne Angabe `business`) löst nur den vorgemerkten kleineren Tarif, bucht nie ab
+und lässt eine Kündigung stehen. Auch das Zahlungsmittel kann Hermes selbst wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
 `src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
-setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
-Wechsel zu Pro wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
+setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem kleineren Tarif neu. Ein offener
+Wechsel in einen höheren Tarif wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
 dessen offene Rechnungen sofort mit dem neuen Mittel (älteste zuerst, bis zum ersten
 Misserfolg), sonst wird nichts abgebucht. `/payment-method/confirm` nennt in
 `announcedCents`, welchen Betrag der Kunde vor dem Klick gesehen hat (fehlt er, gilt 0).
-Ist mehr fällig, antwortet Hermes 409 `amount_not_announced` und ändert bei Stripe nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
-vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
-Zahlung. Auch er hebt eine Kündigung nur mit `liftsCancellation: true` auf, sonst antwortet
+Ist mehr fällig, antwortet Hermes 409 `amount_not_announced` und ändert bei Stripe nichts. Der Auftrag
+`/upgrade` hebt eine Kündigung auf, bei einem höheren Tarif erst nach der Zahlung. Nennt er den
+laufenden Tarif, hebt er dazu eine Vormerkung auf und bucht nichts ab. Auch er hebt eine Kündigung nur mit `liftsCancellation: true` auf, sonst antwortet
 Hermes 409 `cancellation_pending` und ändert bei Stripe nichts. Kommt derselbe Auftrag
-(gleiches `prorationDate`) noch einmal und Pro läuft schon, hebt er nur die Kündigung auf,
+(gleiches `prorationDate`) noch einmal und der Zieltarif läuft schon, hebt er nur die Kündigung auf,
 die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`).
 
 Das Kundenportal in den Stripe-Einstellungen schaltet Antonio ab, aber erst, wenn der
@@ -237,15 +244,15 @@ alles abgehakt:
   ist damit zu rechnen, dass Stripe die Sitzung ablehnt und keine neue Buchung
   durchkommt. Ohne Registrierung am Ort des Kunden berechnet Stripe null Steuer
   (https://docs.stripe.com/tax/set-up).
-- [ ] **Steuerverhalten "inklusive"** fuer Starter, Pro und die
+- [ ] **Steuerverhalten "inklusive"** fuer Starter, Plus, Pro und die
   Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
-  Steuer obendrauf, und Pro kostete 23,79 EUR statt 19,99 EUR.
+  Steuer obendrauf, und Pro kostete 29,74 EUR statt 24,99 EUR.
 - [ ] **AGB und Preisangaben auf der Website** nennen dieselben Betraege als
   Endpreise (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
   `apps/web/src/lib/plans.js`); gegenueber Verbrauchern ist der Gesamtpreis mit
   Steuer zu nennen.
 - [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
-  fuer den Tarif 19,99 EUR, die Steuer ist darin enthalten. Die einmalige
+  fuer den Tarif 24,99 EUR, die Steuer ist darin enthalten. Die einmalige
   Einrichtungsposition erhoeht die erste Gesamtsumme um ihren Endpreis.
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
@@ -272,7 +279,7 @@ meint. Dann in Stripe das neue Abo kündigen und die Zahlung erstatten.
 
 Stripe zeigt zu dem Kunden kein Abo, mehrere laufende Abos oder einen Preis, der
 zu keinem Tarif gehört. Bei einem unbekannten Preis die fehlende Kennung in
-`STRIPE_STARTER_PRICE_ID` oder `STRIPE_BUSINESS_PRICE_ID` hinten ergänzen, nicht die
+`STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID` oder `STRIPE_BUSINESS_PRICE_ID` hinten ergänzen, nicht die
 vorhandene ersetzen (Abschnitt 14), und ausliefern. Bei mehreren Abos die überzähligen
 kündigen und erstatten. Danach das Ereignis erneut senden.
 
@@ -286,7 +293,7 @@ senden.
 ## 14. Preis eines Tarifs ändern
 
 Ein Preis bei Stripe lässt sich nicht ändern, ein neuer Betrag ist ein neuer Preis mit
-neuer Kennung. `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` nehmen deshalb
+neuer Kennung. `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` nehmen deshalb
 mehrere Kennungen, durch Komma getrennt: Die erste wird verkauft, alle werden als dieser
 Tarif erkannt. Bestehende Abos behalten ihren Preis.
 
@@ -316,7 +323,7 @@ Danach gilt:
 - **Die alte Kennung bleibt in der Liste**, solange ein Abo darauf läuft oder ein
   vorgemerkter Wechsel sie im Zeitplan eines Abos nennt. Sonst erkennt Hermes den Tarif
   nicht mehr, und „Dein Abo“ antwortet mit `subscription_unclear`.
-- **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel zu Starter schreibt ihn in den
+- **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel in einen kleineren Tarif schreibt ihn in den
   Zeitplan des Abos. Ob Stripe dort einen archivierten Preis annimmt, ist nicht geprüft.
 - **Zurück zum alten Betrag:** Bei `Hermes` die alte Kennung wieder nach vorn setzen
   (`price_alt,price_neu`) und nur speichern. Direkt danach über „Manual Deploy“ den
@@ -332,3 +339,26 @@ Danach gilt:
   Wert, es ist nichts zu setzen. Vor einem „Manual Deploy“ muss je Tarif genau eine
   Kennung gespeichert sein, die mit dem Betrag dieses Standes. Abos auf dem anderen Preis
   gelten auf beiden Wegen als unklar.
+
+## 15. Tarif Plus einführen und die Preise vom 28.12.2026 ausliefern
+
+Drei Tarife: Starter 7,99 EUR mit 30, Plus 14,99 EUR mit 60 und Pro 24,99 EUR mit 120 Minuten im
+Monat, alle inklusive Steuer. Ohne `STRIPE_PLUS_PRICE_ID` und `MINUTEN_PLUS` startet der Dienst
+nicht. Erst im Testmodus und beim Dienst `hermes-staging`, **bevor** der Stand gemergt wird, dann
+im Live-Modus und beim Dienst `Hermes`, bevor er ausgeliefert wird:
+
+1. Bei Stripe das Produkt „Plus“ mit dem Preis 14,99 EUR anlegen, dazu am Produkt „Starter“ den
+   Preis 7,99 EUR und am Produkt „Pro“ den Preis 24,99 EUR: monatlich, EUR, Steuerverhalten
+   „inklusive“.
+2. Bei Render `STRIPE_PLUS_PRICE_ID` mit der Kennung von Plus anlegen und die neuen Kennungen in
+   `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` vor die alten setzen (Abschnitt 14).
+   `MINUTEN_PLUS` ist `60`. Nur speichern, nicht ausliefern.
+3. Den Stand ausliefern, erst `Hermes`, gleich danach `hermes-web`. Eine neue Website an einem
+   alten Server schickt Aufträge zum Tarifwechsel, die er nicht kennt.
+
+**Check:** wie in Abschnitt 14, dazu im Testmodus einmal von Starter zu Plus, von Plus zu Pro und
+von Pro zu Plus wechseln. Beim Wechsel nach oben ist der abgebuchte Betrag der angezeigte.
+
+**Rollback:** Ein Stand ohne Plus kennt den Tarif nicht. Abos auf Plus gelten dort als unklar, und
+diese Kunden können nicht telefonieren. Sobald jemand Plus gekauft hat, deshalb nach vorn
+reparieren statt zurückzugehen.

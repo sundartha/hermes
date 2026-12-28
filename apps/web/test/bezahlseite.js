@@ -109,6 +109,7 @@ export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const DONE = json(HTTP.ok, { status: "done" });
 export const PLAN_PRICES = json(HTTP.ok, [
   { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 30 },
+  { slug: "plus", name: "Plus", amountCents: 811, currency: "eur", cadence: "month", includedMinutes: 60 },
   { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
 ]);
 export const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
@@ -245,7 +246,7 @@ export function paymentPage(buildName) {
         return answerFrom(answers.resume);
       },
       [PLANS]: () => answerFrom(answers.plans),
-      [UPGRADE_PREVIEW]: () => answerFrom(answers.preview),
+      [UPGRADE_PREVIEW]: ({ plan }) => answerFrom(answers.preview, plan),
       [UPGRADE](sent) {
         recordIn(upgradeRequests, sent);
         return answerFrom(answers.upgrade, sent.body);
@@ -293,7 +294,7 @@ export function paymentPage(buildName) {
       const elsewhere = answerFromElsewhere(request, answers);
       if (elsewhere) return elsewhere;
       if (origin !== server.origin && !atGateway) return answerAsStripe(request, answers.session);
-      const reply = own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;
+      const reply = own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache"), plan: searchParams.get("plan") }) ?? null;
       return reply ?? (atGateway ? fetchedFrom(server.origin, address) : null);
     };
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
