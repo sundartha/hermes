@@ -12,7 +12,7 @@ const NOT_SEEN = "Flügel nicht zu sehen";
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts, am Handy über Hermes",
   schutz: "im Schutz oben rechts, am Handy neben Hermes",
-  preise: "frei über der Karte Pro, am Handy auf ihr",
+  preise: "frei über der Karte Pro, am Handy neben der Überschrift",
   fragen: "neben der Überschrift der Fragen, am breiten Computer rechts darüber",
   schluss: "groß im Schluss",
 });
@@ -36,14 +36,15 @@ function sitsBesideHeadingOrHermes(stop) {
   return innerWidth < NARROWEST_WITH_ROOM_BESIDE_HEADING[stop] ? wingFloatsBesideHermes() : wrongAboutWingInCorner().length === 0;
 }
 
-function atProCard(wing) {
+function besidePlansHeadingOrAboveProCard(wing) {
   const SHADOW_PER_WIDTH = 0.12;
-  const [large, small] = [".tarif-pro", ".tk-pro"].map((card) => sectionOf("preise").querySelector(card));
-  const { left, right, top, bottom } = (large.checkVisibility() ? large : small).getBoundingClientRect();
+  const [starter, pro] = [...sectionOf("preise").querySelectorAll(".tarif")].map((card) => card.getBoundingClientRect());
+  const isStacked = pro.top > starter.bottom;
+  const { left, right, top } = isStacked ? starter : pro;
   const middle = middleOf(wing).left;
-  const isAbove = wing.bottom + SHADOW_PER_WIDTH * wing.width < top && wing.bottom > top - wing.height / HALF;
-  const isOnCard = wing.top > top && wing.bottom < bottom;
-  return middle > left && middle < right && (large.checkVisibility() ? isAbove : isOnCard);
+  const isAbove = wing.bottom + SHADOW_PER_WIDTH * wing.width < top && wing.top > sectionOf("preise").getBoundingClientRect().top;
+  const isCloseToCard = wing.bottom > top - wing.height / HALF;
+  return middle > left && middle < right && isAbove && (isStacked || isCloseToCard);
 }
 
 function atQuestions(wing) {
@@ -75,7 +76,7 @@ function seatNameOf(wing) {
   const sits = {
     loslegen: () => sitsBesideHeadingOrHermes("loslegen"),
     schutz: () => sitsBesideHeadingOrHermes("schutz"),
-    preise: () => atProCard(wing),
+    preise: () => besidePlansHeadingOrAboveProCard(wing),
     fragen: () => atQuestions(wing),
     schluss: () => largeInClosing(wing),
   };
@@ -188,7 +189,7 @@ function isAtStop(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, atQuestions, besideQuestionsHeading, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
 ];
 

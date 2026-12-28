@@ -224,7 +224,7 @@ function flyingAlongTests(onPhone) {
       await untilWingStandsBesideHermes(tab, "Zurück im Schutz");
     }));
 
-  test("Ein Link auf /#preise zeigt den Flügel auf der Karte Pro, ohne Text zu verdecken; scrollt man von dort zum Schutz, steht er frei neben Hermes", () =>
+  test("Ein Link auf /#preise zeigt den Flügel neben der Überschrift, ohne Text zu verdecken; scrollt man von dort zum Schutz, steht er frei neben Hermes", () =>
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
       await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
       assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");

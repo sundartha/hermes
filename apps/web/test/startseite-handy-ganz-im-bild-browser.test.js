@@ -30,14 +30,14 @@ const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "
 
 function planPlaces() {
   document.getElementById("preise").scrollIntoView({ block: "start", behavior: "instant" });
-  return [...document.querySelectorAll("#preise label, #preise a")].filter(isShown).map((element) => {
+  return [...document.querySelectorAll("#preise article")].filter(isShown).map((element) => {
     const { left, top, right, bottom } = element.getBoundingClientRect();
     return { left, top, right, bottom, inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
   });
 }
 
 function largestGapInPlans() {
-  const rows = [...document.querySelectorAll("#preise :is(h2, label, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
+  const rows = [...document.querySelectorAll("#preise :is(h2, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
   const gaps = rows.toSorted((one, other) => one.top - other.top).slice(1).map((row) => row.top - Math.max(...rows.filter(({ top }) => top < row.top).map(({ bottom }) => bottom)));
   return Math.max(...gaps) / innerHeight;
 }
@@ -146,15 +146,15 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Starter und Pro stehen nebeneinander und sind mit dem Knopf darunter ganz zu sehen`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die Karten Starter und Pro stehen untereinander, gleich breit und samt Knopf ganz im Bild`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          const [starter, pro, button] = await tab.evaluate(inPage("planPlaces()"));
-          assert.deepEqual([starter.inWindow, pro.inWindow, button.inWindow], [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro, button })}`);
-          assert.ok(starter.right < pro.left, "Pro steht nicht rechts neben Starter");
-          assert.ok(Math.max(starter.bottom, pro.bottom) < button.top, "Der Knopf steht nicht unter den Karten");
+          const [starter, pro] = await tab.evaluate(inPage("planPlaces()"));
+          assert.deepEqual([starter.inWindow, pro.inWindow], [true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro })}`);
+          assert.ok(starter.bottom < pro.top, "Pro steht nicht unter Starter");
+          assert.deepEqual([pro.left, pro.right], [starter.left, starter.right], "Die Karten haben nicht dieselben Ränder");
         }));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Karten, Satz, Liste und Knopf der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Karten und Satz der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           const gap = await tab.evaluate(inPage("largestGapInPlans()"));
           assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);

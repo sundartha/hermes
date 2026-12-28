@@ -59,11 +59,7 @@
         }
       ],
       [
-        {
-          "an": ".tk-pro",
-          "quer": { "quer": 0.79, "hoch": 0.47, "breite": 0.24, "dreh": 10, "luft": 0 },
-          "hoch": { "quer": 0.79, "hoch": 0.47, "breite": 0.24, "dreh": 10, "luft": 0 }
-        },
+        { "an": ".tarif-flugplatz", "wieBild": true, "dreh": 10 },
         {
           "an": ".tarif-pro",
           "quer": { "quer": 0.88, "hoch": 0, "ueber": 0.36, "breite": 0.15, "dreh": 10, "luft": 0 },
