@@ -136,6 +136,7 @@ function erzeugeBehandlung(umgebung) {
       cpu: cpu(),
       cpuAnzahl: werte.cpuAnzahl,
       offeneAnfragen: offen.anzahl,
+      gehalteneAnfragen: bestellungen.gehalteneAnfragen(),
       ...einstellbareWerte(werte),
       gescheiterteAuflegebefehle: gescheitertesAuflegen.anzahl(),
       nummernabfragen: nummernabfragen.anzahl(),
@@ -179,7 +180,7 @@ function erzeugeBehandlung(umgebung) {
     };
     const beantworte = async (roh) => {
       if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
-      const bestellt = bestellungen.nimmNaechste({ methode: anfrage.method, pfad, roh });
+      const bestellt = bestellungen.nimmNaechste({ methode: anfrage.method, pfad, roh }, antwort);
       if (!bestellt) return nachWartezeit(roh);
       const vorher = bestellt.wirktSofort ? await fuehreAus(roh) : undefined;
       if (!bestellt.ausbleibt) return antworteRoh(antwort, bestellt.status, bestellt.inhalt);
