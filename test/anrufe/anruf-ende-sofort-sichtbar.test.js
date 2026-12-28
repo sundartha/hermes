@@ -3,6 +3,7 @@ import { test } from "node:test";
 import express from "express";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { kundeAttrappe } from "../helpers.js";
 
@@ -30,11 +31,11 @@ async function starteInstanz(gemeinsameDatenbank) {
     requireTenant: () => OWNER_TENANT,
     tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
   };
-  const store = {
-    leseCallUngebunden: async (id) => gemeinsameDatenbank.get(id),
+  const store = mitAboGelesen({
+    anrufFuerAnsicht: async (id) => gemeinsameDatenbank.get(id) ?? null,
     tenantContext: () => ({ settings: { allowSummaries: true } }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: { allowSummaries: true } }),
-  };
+  });
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
   return new Promise((listening) => {
