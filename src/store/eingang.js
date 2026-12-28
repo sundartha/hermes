@@ -9,6 +9,7 @@ import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
 import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
+import { makePostgresPreisliste } from "./preisliste-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
@@ -84,6 +85,7 @@ async function createPgBackend() {
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
@@ -125,6 +127,13 @@ export const anrufstartMarker = {
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
+
+const aktivePreisliste = () => geoeffnetesBackend().preisliste;
+
+export const preisliste = {
+  stand: () => aktivePreisliste().stand(),
+  ladeInLeere: (fassung) => aktivePreisliste().ladeInLeere(fassung),
+};
 
 export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
 
