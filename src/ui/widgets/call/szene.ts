@@ -88,7 +88,7 @@ export class Szene {
   }
 
   wortGesagt(sprecher: Beitrag["role"], zeichen: number): void {
-    if (sprecher === "counterparty" && this.bildId !== null) this.zustand = wortStoss(this.zustand, zeichen);
+    if (sprecher === "counterparty") this.zustand = wortStoss(this.zustand, zeichen);
   }
 
   setzeSichtbar(sichtbar: boolean): void {

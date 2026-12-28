@@ -187,9 +187,7 @@ function klopfBogen(klopfS: number): number {
 }
 
 function klopfNach({ klopfS }: Zustand, darfKlopfen: boolean, dt: number): number {
-  const weiter = klopfS + dt;
-  const klopftNoch = klopfAnteil(klopfS) !== null && klopfAnteil(weiter) !== null;
-  return darfKlopfen || klopftNoch ? weiter : 0;
+  return darfKlopfen || klopfAnteil(klopfS) !== null ? klopfS + dt : 0;
 }
 
 function flugAnteil({ alterS }: Flug, haengt: boolean): number {
@@ -312,7 +310,7 @@ function wippen({ zeitS, gelandetS }: Zustand): number {
 
 function schlagStaerke({ luft, klopfS, rede }: Zustand): number {
   const klopft = klopfAnteil(klopfS) === null ? 0 : KLOPFEN.staerke;
-  const laeuftAus = klopft === 0 && luft <= LUFT_SCHWELLE && rede <= REDE_SCHWELLE ? SCHLAG_AUSLAUF_STAERKE : 0;
+  const laeuftAus = luft <= LUFT_SCHWELLE && rede <= REDE_SCHWELLE ? SCHLAG_AUSLAUF_STAERKE : 0;
   return Math.max(klopft, luft, REDE_STAERKE * rede, laeuftAus);
 }
 
