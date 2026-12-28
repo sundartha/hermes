@@ -254,7 +254,6 @@ export const {
   identitaetSetzenFallsLeer,
   rueckfrageGelesen,
   anrufStaende,
-  zustellzeitGelesen,
   ausfallSql,
   nummernSql,
   nummernkaufSql,
