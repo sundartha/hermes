@@ -19,7 +19,7 @@ import {
 const WURZEL = resolve(import.meta.dirname, "../..");
 const WORKFLOW = workflow("ci.yml");
 const WEBTESTS = WORKFLOW.jobs.webtests;
-const WEB_TEILE = 3;
+const WEB_TEILE = 4;
 const LANG_MS = 100_000;
 const KURZ_MS = 10;
 const LANGE_DATEI_MS = 240_000;
