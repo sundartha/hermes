@@ -6,7 +6,9 @@ const ALLE = "all";
 export const BEENDET = "canceled";
 const MERKMAL_VORSATZ = "metadata[";
 const EXPAND = "expand[]";
+const ZAHLUNGSMITTEL = "default_payment_method";
 const KUENDIGUNGSFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
+const NUR_MERKMALE = "an einem beendeten Abo lassen sich nur Merkmale aendern";
 export const OHNE_KUENDIGUNG = Object.freeze({ cancel_at_period_end: false, cancel_at: null, canceled_at: null });
 
 const nenntPreisUndPeriode = (posten) => nenntPreis(posten) && Number.isInteger(posten.current_period_start) && Number.isInteger(posten.current_period_end);
@@ -60,7 +62,7 @@ const passtZumStatus = (abo, status) => {
 function hindernisFuerKuendigung(abo, form, namen) {
   const unbekannt = namen.find((name) => !KUENDIGUNGSFELDER.has(name));
   if (unbekannt) return `der Ersatz kennt das Feld ${unbekannt} am Abo nicht`;
-  if (abo.status === BEENDET) return "an einem beendeten Abo lassen sich nur Merkmale aendern";
+  if (abo.status === BEENDET) return NUR_MERKMALE;
   if (abo.schedule) return `das Abo wird vom Zeitplan ${abo.schedule} gesteuert`;
   if (form.has("cancel_at") && form.has("cancel_at_period_end")) return "cancel_at und cancel_at_period_end gehen nicht zusammen";
   return form.get("cancel_at") ? "der Ersatz kennt kein neues festes Enddatum" : null;
@@ -81,10 +83,16 @@ function merkmaleNach(abo, roh) {
 
 const mitLetzterAenderung = (abo) => (abo.cancel_at_period_end && abo.status !== BEENDET ? { ...abo, canceled_at: jetztS() } : abo);
 
-function aenderungOhneTarif(abo, form, roh) {
-  const namen = [...form.keys()].filter((name) => name !== EXPAND && !name.startsWith(MERKMAL_VORSATZ));
-  const hindernis = namen.length > 0 && hindernisFuerKuendigung(abo, form, namen);
-  return hindernis ? { hindernis } : { danach: { ...abo, ...kuendigungNach(abo, form), metadata: merkmaleNach(abo, roh) } };
+function hindernisFuerMittel(abo, mittel) {
+  if (abo.status === BEENDET) return NUR_MERKMALE;
+  return mittel?.customer === abo.customer ? null : "das Zahlungsmittel gehoert nicht zum Kunden des Abos";
+}
+
+function aenderungOhneTarif(abo, { form, roh, zahlungsmittel }) {
+  const mittel = form.get(ZAHLUNGSMITTEL) ?? abo.default_payment_method;
+  const namen = [...form.keys()].filter((name) => name !== EXPAND && name !== ZAHLUNGSMITTEL && !name.startsWith(MERKMAL_VORSATZ));
+  const hindernis = (form.has(ZAHLUNGSMITTEL) && hindernisFuerMittel(abo, zahlungsmittel.get(mittel))) || (namen.length > 0 && hindernisFuerKuendigung(abo, form, namen));
+  return hindernis ? { hindernis } : { danach: { ...abo, ...kuendigungNach(abo, form), default_payment_method: mittel, metadata: merkmaleNach(abo, roh) } };
 }
 
 export function erzeugeAbos({ abos, verweise, wechsleTarif }) {
@@ -104,7 +112,7 @@ export function erzeugeAbos({ abos, verweise, wechsleTarif }) {
       const abo = abos.get(id);
       if (!abo) return fehltBeiStripe(antwort);
       const form = new URLSearchParams(roh);
-      const { hindernis, voll, danach } = istTarifwechsel(form) ? tarifwechsel(abo, form) : aenderungOhneTarif(abo, form, roh);
+      const { hindernis, voll, danach } = istTarifwechsel(form) ? tarifwechsel(abo, form) : aenderungOhneTarif(abo, { form, roh, zahlungsmittel: verweise.default_payment_method });
       if (hindernis) return lehneAb(antwort, hindernis);
       if (voll) return vollBeiStripe(antwort, voll);
       const geaendert = mitLetzterAenderung(danach);

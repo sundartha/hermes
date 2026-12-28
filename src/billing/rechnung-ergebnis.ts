@@ -26,6 +26,8 @@ export const zahlungUnterwegs = ({ art }: RechnungsBefund): boolean => art === "
 
 export const mussStorniertWerden = ({ art }: RechnungsBefund): boolean => art === "abgelehnt";
 
+export const koennteNeuesMittelBelasten = ({ art }: RechnungsBefund): boolean => art === "freigabe" || art === "abgelehnt";
+
 export function antwortZurZahlung(befund: RechnungsBefund): AuftragsErgebnis {
   if (befund.art === "freigabe")
     return ok({ status: "requires_action", clientSecret: befund.clientSecret });
