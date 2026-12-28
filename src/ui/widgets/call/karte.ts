@@ -83,12 +83,10 @@ export class Karte implements Ziel {
     this.anzeige.setRowVisible("summary", true);
   }
 
-  anrufGemeldet(daten: unknown): void {
-    const objekt = alsObjekt(daten);
-    if (!objekt) return;
-    this.zeigeAuftrag(objekt);
-    this.zeigeKennung(objekt);
-    if (!this.bestaetigt) this.zeigeVerlauf(objekt);
+  anrufGemeldet(daten: object): void {
+    this.zeigeAuftrag(daten);
+    this.zeigeKennung(daten);
+    if (!this.bestaetigt) this.zeigeVerlauf(daten);
   }
 
   anrufStatus(daten: unknown): void {

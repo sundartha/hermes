@@ -23,7 +23,7 @@ export interface Ziel {
   status(): string;
   ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
-  anrufGemeldet(daten: unknown): void;
+  anrufGemeldet(daten: object): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
 }
