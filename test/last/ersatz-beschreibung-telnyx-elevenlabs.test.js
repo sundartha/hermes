@@ -7,9 +7,11 @@ import { warteBis } from "../pg-helpers.js";
 import {
   antwortVon,
   beschreibeBefunde,
+  findeOperation,
   ladeFassung,
   pruefeAntwort,
   pruefeWert,
+  TELNYX_PORTAL,
 } from "./anbieter-pruefung.js";
 import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
@@ -203,6 +205,8 @@ async function eingehenderAnruf({ ersatz, hermes }, t) {
 }
 
 const TELNYX_AUFRUFE = Object.freeze({
+  "GET /v2/tariffs": (ersatz) => ersatz.hole("/v2/tariffs", { headers: ZUGANGS_KOPF }),
+  "GET /telnyx/preisliste.csv": (ersatz) => ersatz.hole("/telnyx/preisliste.csv"),
   "POST /v2/calls": (ersatz) =>
     ersatz.hole(
       "/v2/calls",
@@ -438,12 +442,11 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
     ),
 });
 
-async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe }) {
+async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe, fassungen = [ladeFassung(dienst)] }) {
   const eintraege = (await holePfade(lauf.ersatz)).filter(
     (eintrag) => eintrag.dienst === dienst && ohneHilfswege(eintrag),
   );
   assert.ok(eintraege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${dienst}`);
-  const fassung = ladeFassung(dienst);
   const befunde = [];
   for (const eintrag of eintraege) {
     const aufruf = aufrufe[schluesselVon(eintrag)];
@@ -453,7 +456,7 @@ async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe }) {
     }
     befunde.push(
       ...pruefeAntwort({
-        fassung,
+        fassung: fassungen.find((kandidat) => findeOperation(kandidat, eintrag.methode, eintrag.vorlage)) ?? fassungen[0],
         methode: eintrag.methode,
         vorlage: eintrag.vorlage,
         ...(await antwortVon(await aufruf(lauf.ersatz, lauf))),
@@ -542,6 +545,7 @@ test(
       lauf,
       dienst: "telnyx",
       aufrufe: TELNYX_AUFRUFE,
+      fassungen: [ladeFassung("telnyx"), ladeFassung(TELNYX_PORTAL)],
     });
     assert.deepEqual(
       befunde,

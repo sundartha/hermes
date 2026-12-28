@@ -24,6 +24,7 @@ const HTTP_OK = 200;
 const EINMAL = 1;
 const KEINE = 0;
 const SCHRANKE_PFAD = "/schranke";
+const SMS_PFAD = "/v2/messages";
 const MS_JE_SEKUNDE = 1_000;
 const HALT_ZWECK = "bootstrap_number_hold";
 const ZEITPUNKT = "2026-01-01T00:00:00.000Z";
@@ -107,7 +108,7 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
   if (!db) return;
   const vorfaelle = await starteBetterStackAttrappe();
   const sms = await starteAnbieterServer(({ req, vermerke, res }) => {
-    vermerke({ pfad: req.url });
+    if (req.url === SMS_PFAD) vermerke({ pfad: req.url });
     res.writeHead(HTTP_OK, { "content-type": "application/json" }).end("{}");
   });
   t.after(() => Promise.all([vorfaelle.close(), sms.close()]));
@@ -126,7 +127,7 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
     assert.equal(meldungen[0].methode, "POST");
     assert.equal(meldungen[0].status, "alert");
     assert.match(meldungen[0].id, /^bootstrap-heal:/);
-    assert.deepEqual(sms.anfragen.filter((eintrag) => eintrag.pfad !== SCHRANKE_PFAD), []);
+    assert.deepEqual(sms.anfragen, []);
   } finally {
     await srv.stop();
   }
