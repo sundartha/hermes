@@ -13,7 +13,7 @@ interface Erfassung {
 }
 
 export async function telnyxKostenErfassen({ tenantId, callId, meldung: { betraege, fehlend } }: Erfassung): Promise<void> {
-  if (betraege.length > 0) await anrufkosten.telnyxAblegen({ tenantId, callId, betraege });
+  await anrufkosten.telnyxAblegen({ tenantId, callId, betraege });
   if (fehlend === 0) return;
   console.warn(`[telnyx-kosten] Betrag unbrauchbar call=${callId} fehlend=${String(fehlend)}`);
   zaehleKostenFehlend(KOSTEN_QUELLE.telnyx, fehlend);

@@ -222,16 +222,16 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
   };
 }
 
-export function macheAnrufkostenFassade(offenes: () => Anrufkosten | null | undefined): Anrufkosten {
+export function macheAnrufkostenFassade(offenes: () => Anrufkosten): Anrufkosten {
   return {
-    telnyxAblegen: (kosten) => offenes()?.telnyxAblegen(kosten) ?? Promise.resolve(),
-    sucheAblegen: (suche) => offenes()?.sucheAblegen(suche) ?? Promise.resolve(),
-    kiAntwortAblegen: (antwort, kosten) => offenes()?.kiAntwortAblegen(antwort, kosten) ?? Promise.resolve(),
-    kiAntwortVormerken: (antwort, grund) => offenes()?.kiAntwortVormerken(antwort, grund) ?? Promise.resolve(),
-    offeneKiAntworten: () => offenes()?.offeneKiAntworten() ?? Promise.resolve([]),
-    offeneAnrufe: (anfrage) => offenes()?.offeneAnrufe(anfrage) ?? Promise.resolve([]),
-    ablegen: (zeile) => offenes()?.ablegen(zeile) ?? Promise.resolve(),
-    gespraechGeloescht: (anruf) => offenes()?.gespraechGeloescht(anruf) ?? Promise.resolve(),
-    unbestimmbarVermerken: (anruf) => offenes()?.unbestimmbarVermerken(anruf) ?? Promise.resolve(false),
+    telnyxAblegen: (kosten) => offenes().telnyxAblegen(kosten),
+    sucheAblegen: (suche) => offenes().sucheAblegen(suche),
+    kiAntwortAblegen: (antwort, kosten) => offenes().kiAntwortAblegen(antwort, kosten),
+    kiAntwortVormerken: (antwort, grund) => offenes().kiAntwortVormerken(antwort, grund),
+    offeneKiAntworten: () => offenes().offeneKiAntworten(),
+    offeneAnrufe: (anfrage) => offenes().offeneAnrufe(anfrage),
+    ablegen: (zeile) => offenes().ablegen(zeile),
+    gespraechGeloescht: (anruf) => offenes().gespraechGeloescht(anruf),
+    unbestimmbarVermerken: (anruf) => offenes().unbestimmbarVermerken(anruf),
   };
 }
