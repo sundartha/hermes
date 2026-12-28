@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { innerhalbFrist, startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import {
@@ -61,9 +61,6 @@ import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
-import {
-  innerhalbFrist,
-} from "./einstellungen-sql.js";
 import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };

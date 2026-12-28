@@ -51,7 +51,7 @@ import {
   OWNER_ID,
   TENANT_REJECT,
 } from "./kundenkonto/request-tenant.js";
-import { makeConsultDelivery } from "./consult/delivery.ts";
+import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
@@ -251,7 +251,8 @@ const vorspannAblauf = makeVorspannAblauf({
   now: jetztMs,
 });
 
-const consultDelivery = makeConsultDelivery({ store, webhookHoldMs: config.tenancy.elConsultAnswerMs });
+const anrufAenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: CONSULT_POLL_TICK_MS });
+const consultDelivery = makeConsultDelivery({ store, aenderungen: anrufAenderungen, webhookHoldMs: config.tenancy.elConsultAnswerMs });
 
 const voiceRender = makeVoiceRender();
 

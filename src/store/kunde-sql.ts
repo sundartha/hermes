@@ -4,7 +4,8 @@ import {
   sanitizeProfile,
   TENANT_STATUS,
 } from "../begriffe/eingang.ts";
-import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
+import { innerhalbFrist } from "../utils/eingang.ts";
+import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { defaultSettings } from "./leerzustaende.js";
 import { applyOwnerIdentity, type Mandant } from "./zustand/mandant.ts";
