@@ -9,24 +9,23 @@ import {
 } from "./neuer-kundenbereich-im-browser.js";
 
 const EXAMPLE = "Ruf beim Friseur an und verschieb meinen Termin.";
-const COPIED = "Kopiert";
 const MCP_ADDRESS = "https://app.sundartha.com/mcp";
 const CLAUDE_WITH_HERMES_FILLED_IN =
   "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Hermes&connectorUrl=https%3A%2F%2Fapp.sundartha.com%2Fmcp";
-const CHATGPT_PLUGINS = "https://chatgpt.com/plugins#no_universal_links";
-const OPEN_CHATGPT = "ChatGPT öffnen";
-const OPEN_CHATGPT_EN = "Open ChatGPT";
-const TO_FIND_IN_CHATGPT = ["Hinzufügen", "Benutzerdefinierten MCP-Server hinzufügen", "Hermes", "Server-URL"];
-const NUMBER_OF_STEPS = 3;
 const HTTP_OK = 200;
-const READING_TIME_MS = 3000;
 
 const CLAUDE = "Claude";
-const CHATGPT = "ChatGPT";
 const OTHER = "Andere KI";
-const WAYS = [CLAUDE, CHATGPT, OTHER];
-const WITH_WINDOW = [CHATGPT, OTHER];
-const WAY_PATTERNS = Object.freeze({ [CLAUDE]: /^Claude\b/, [CHATGPT]: /^ChatGPT\b/, [OTHER]: /andere KI|(other|different) AI/i });
+const WAY_PATTERNS = Object.freeze({ [CLAUDE]: /^Claude$/, [OTHER]: /^(Andere KI|Another AI)$/ });
+const CHOICE = Object.freeze({ de: ["Claude", "Andere KI"], en: ["Claude", "Another AI"] });
+const CHOICE_TITLES = Object.freeze({
+  de: { left: CONNECT_TITLE, card: "Assistent verbinden" },
+  en: { left: CONNECT_TITLE_EN, card: "Connect your assistant" },
+});
+const PROMPT_WORDS = Object.freeze({
+  de: { prompt: /^Richte .*Hermes/, copy: "Auftrag kopieren", copied: "Kopiert" },
+  en: { prompt: /^Please set up Hermes/, copy: "Copy prompt", copied: "Copied" },
+});
 const SAYS_COPIED = /(?<!\bnicht )\bkopiert\b|liegt[^.]*Zwischenablage/i;
 const SAYS_MARKED = /markiert/i;
 
@@ -48,6 +47,21 @@ function wayIn(place, pattern) {
   return [...document.querySelectorAll("main a[href], main button")].find((one) => isShown(one) && inPlace(one) && pattern.test(oneLine(one.innerText)));
 }
 
+function shownWays(root) {
+  const ways = [...root.querySelectorAll("a[href], button")].filter(isShown);
+  return ways.map((one) => oneLine(one.innerText));
+}
+
+function choiceUnder(title) {
+  const headings = [...document.querySelectorAll("main h2")].filter(isShown);
+  const heading = headings.find((one) => oneLine(one.innerText) === title);
+  return heading ? shownWays(heading.closest("section")) : [];
+}
+
+function namesOfAi() {
+  return shownWays(document).filter((name) => /\b(Claude|ChatGPT|KI|AI)\b/.test(name));
+}
+
 function inWindow(selector) {
   return [...document.querySelectorAll("dialog[open] *")].filter((element) => element.matches(selector) && isShown(element));
 }
@@ -57,25 +71,22 @@ function promptElement(address) {
   return inWindow("*").find((element) => holdsIt(element) && oneLine(element.textContent) !== address && ![...element.children].some(holdsIt));
 }
 
-const FUNCTIONS = [wayIn, inWindow, promptElement].map(String).join("\n");
+const FUNCTIONS = [wayIn, shownWays, choiceUnder, namesOfAi, inWindow, promptElement].map(String).join("\n");
 const inPage = (expression) => `(() => { ${IN_PAGE}; ${FUNCTIONS}; return ${expression}; })()`;
 const way = (place, name) => inPage(`wayIn("${place}", ${WAY_PATTERNS[name]})`);
 const wayIsShown = (place, name) => `Boolean(${way(place, name)})`;
 const hasFocus = (element) => `Boolean(${element}) && ${element} === document.activeElement`;
-const openChatgptLink = (label = OPEN_CHATGPT) => inPage(`inWindow("a[href], button").find((one) => oneLine(one.innerText) === ${JSON.stringify(label)})`);
 const PROMPT_TEXT = inPage(`oneLine(promptElement(${JSON.stringify(MCP_ADDRESS)})?.textContent ?? "")`);
-const COPY_PROMPT = inPage(`inWindow("button").find((button) => /kopieren|copy/i.test(button.innerText))`);
+const COPY_PROMPT = inPage(`inWindow("button").find((button) => /^(Auftrag kopieren|Copy prompt)$/.test(oneLine(button.innerText)))`);
 const WINDOW_TEXT = inPage(`(openSheet()?.texts ?? []).join(" ")`);
-const WINDOW_READY = Object.freeze({
-  [CHATGPT]: `Boolean(${openChatgptLink()} ?? ${openChatgptLink(OPEN_CHATGPT_EN)})`,
-  [OTHER]: `Boolean(${PROMPT_TEXT} && ${COPY_PROMPT})`,
-});
+const WINDOW_READY = `Boolean(${PROMPT_TEXT} && ${COPY_PROMPT})`;
 const windowMatches = (pattern) => `${pattern}.test(${WINDOW_TEXT})`;
-const WINDOW_SAYS_DONE = inPage(`(openSheet()?.texts ?? []).includes(${JSON.stringify(COPIED)})`);
-const ADDRESS_STANDS_ALONE = inPage(`inWindow("*").some((element) => oneLine(element.textContent) === ${JSON.stringify(MCP_ADDRESS)})`);
+const windowShows = (text) => inPage(`(openSheet()?.texts ?? []).includes(${JSON.stringify(text)})`);
 const MARKED = `String(getSelection()).replace(/\\s+/g, " ").trim()`;
 const FOCUS_IS_VISIBLE_ON_PAGE = inPage(`Boolean(document.activeElement?.closest("main")) && isShown(document.activeElement)`);
 const BROKEN_IMAGES = `[...document.images].filter((image) => image.checkVisibility() && image.complete && !image.naturalWidth).map((image) => image.src)`;
+
+const languageIs = (lang) => `document.documentElement.lang === "${lang}"`;
 
 const openedTabs = (tab) => tab.evaluate("window.__geoeffnet");
 const copiedTexts = (tab) => tab.evaluate("window.__kopiert");
@@ -97,23 +108,24 @@ async function choose(tab, name, place = NO_CALLS.place) {
   await tab.clickOn(`„${name}“`, way(place, name));
 }
 
-async function openWindow(tab, name, place) {
-  await choose(tab, name, place);
-  await tab.until(`Nach dem Klick auf „${name}“ ist das Fenster mit dem Weg dorthin offen`, WINDOW_READY[name]);
+async function openWindow(tab, place) {
+  await choose(tab, OTHER, place);
+  await tab.until(`Nach dem Klick auf „${OTHER}“ ist das Fenster mit dem Auftrag offen`, WINDOW_READY);
   await tab.settle();
 }
 
-async function assertChoiceOnlyIn(tab, place) {
-  const elsewhere = place === "card" ? "left" : "card";
-  for (const name of WAYS) {
-    await seeWay(tab, place, name);
-    assert.equal(await tab.evaluate(wayIsShown(elsewhere, name)), false, `„${name}“ steht zugleich ${PLACE_NAMES[elsewhere]}`);
-  }
+async function assertChoiceOnlyIn(tab, place, lang = "de") {
+  await tab.until(`Die Seite steht auf „${lang}“ da`, languageIs(lang));
+  await seeWay(tab, place, CLAUDE);
+  await tab.settle();
+  const { left, card } = CHOICE_TITLES[lang];
+  const seen = await tab.evaluate(inPage(`({ left: choiceUnder(${JSON.stringify(left)}), card: choiceUnder(${JSON.stringify(card)}), everywhere: namesOfAi() })`));
+  assert.deepEqual(seen, { left: [], card: [], [place]: CHOICE[lang], everywhere: CHOICE[lang] }, `Zur Wahl steht nicht genau ${CHOICE[lang].join(" und ")}, nur ${PLACE_NAMES[place]}`);
 }
 
 function placeTests() {
   for (const size of [PHONE, DESKTOP]) {
-    test(`${size.width} px, noch keine Anrufe: Links steht „${CONNECT_TITLE}“ mit Claude, ChatGPT, einer anderen KI und einem Beispielsatz, die Karte sagt nichts dazu`, async () => {
+    test(`${size.width} px, noch keine Anrufe: Links steht „${CONNECT_TITLE}“ mit genau „Claude“ und „Andere KI“ und einem Beispielsatz, die Karte sagt nichts dazu`, async () => {
       await withAccount({ size, calls: NO_CALLS.calls }, async (tab) => {
         const seen = await lookWhen(tab, `„${CONNECT_TITLE}“ steht da`, textIsShown(CONNECT_TITLE));
         await assertChoiceOnlyIn(tab, "left");
@@ -122,12 +134,18 @@ function placeTests() {
       });
     });
 
-    test(`${size.width} px, mit Anrufen: Claude, ChatGPT und eine andere KI stehen in der Karte, links stehen nur die Anrufe`, async () => {
+    test(`${size.width} px, mit Anrufen: Genau „Claude“ und „Andere KI“ stehen in der Karte, links stehen nur die Anrufe`, async () => {
       await withAccount({ size, calls: WITH_CALLS.calls }, async (tab) => {
         await assertChoiceOnlyIn(tab, "card");
         const seen = await lookWhen(tab, "Der Anruf steht da", textIsShown(CALL.recipientName));
         for (const text of [CONNECT_TITLE, EXAMPLE]) assert.ok(!seen.texts.join(" ").includes(text), `„${text}“ steht noch neben den Anrufen`);
       });
+    });
+  }
+
+  for (const { name, place, calls } of [NO_CALLS, WITH_CALLS]) {
+    test(`${name}, auf Englisch: Zur Wahl stehen ${PLACE_NAMES[place]} genau „Claude“ und „Another AI“`, async () => {
+      await withAccount({ lang: "en", calls }, (tab) => assertChoiceOnlyIn(tab, place, "en"));
     });
   }
 
@@ -168,78 +186,24 @@ function claudeTests() {
   }
 }
 
-async function assertStepsShown(tab) {
-  const steps = await tab.evaluate(inPage(`inWindow("li").map((step) => shownTexts(step).join(" "))`));
-  assert.equal(steps.length, NUMBER_OF_STEPS, `Das Fenster zeigt nicht ${NUMBER_OF_STEPS} Schritte, sondern: ${steps.join(" | ")}`);
-  const missing = TO_FIND_IN_CHATGPT.filter((wording) => !steps.join(" ").includes(wording));
-  assert.deepEqual(missing, [], `Diese Angaben für ChatGPT fehlen in den Schritten: ${steps.join(" | ")}`);
-}
-
-async function assertAddressToCopyByHand(tab) {
-  await tab.until("Genau die Adresse ist markiert", `${MARKED} === ${JSON.stringify(MCP_ADDRESS)}`);
-  assert.ok(await tab.evaluate(ADDRESS_STANDS_ALONE), `Die Adresse ${MCP_ADDRESS} steht nicht für sich im Fenster`);
-  assert.doesNotMatch(await tab.evaluate(WINDOW_TEXT), SAYS_COPIED, "Das Fenster sagt „kopiert“, obwohl nichts kopiert wurde");
-}
-
-function chatgptTests() {
-  for (const [browser, clipboard, { name, place, calls }] of [
-    ["", CLIPBOARD_ALLOWED, NO_CALLS],
-    ["", CLIPBOARD_ALLOWED, WITH_CALLS],
-    [", auch in einem Browser ohne navigator.clipboard", CLIPBOARD_MISSING, NO_CALLS],
-  ]) {
-    test(`${name}: „ChatGPT“ kopiert die Adresse von Hermes und zeigt drei Schritte, erst „${OPEN_CHATGPT}“ öffnet ChatGPT in einem neuen Tab${browser}`, async () => {
-      await withAccount({ calls, clipboard }, async (tab) => {
-        await openWindow(tab, CHATGPT, place);
-        await assertStepsShown(tab);
-        await tab.until("Das Fenster sagt, dass die Adresse kopiert ist", windowMatches(SAYS_COPIED));
-        assert.deepEqual(await copiedTexts(tab), [MCP_ADDRESS], "In der Zwischenablage liegt nicht genau die Adresse");
-        assert.deepEqual(await openedTabs(tab), [], "Schon die Wahl von „ChatGPT“ öffnet etwas, bevor man die Schritte lesen kann");
-        await tab.clickOn(`„${OPEN_CHATGPT}“`, openChatgptLink());
-        assert.deepEqual(await openedTabs(tab), [{ url: CHATGPT_PLUGINS, newTab: true }]);
-      });
-    });
-  }
-
-  test("Wer aus ChatGPT zurückkommt, um weiterzulesen, findet die Schritte und den Hinweis auf die kopierte Adresse noch vor", async () => {
-    await withAccount({}, async (tab) => {
-      await openWindow(tab, CHATGPT);
-      await tab.clickOn(`„${OPEN_CHATGPT}“`, openChatgptLink());
-      await new Promise((resolve) => setTimeout(resolve, READING_TIME_MS));
-      await assertStepsShown(tab);
-      assert.match(await tab.evaluate(WINDOW_TEXT), SAYS_COPIED);
-    });
-  });
-
-  test("Verweigert der Browser das Kopieren, ist die Adresse zu lesen und markiert, und nirgends steht, sie sei kopiert", async () => {
-    await withAccount({ clipboard: CLIPBOARD_REFUSED }, async (tab) => {
-      await openWindow(tab, CHATGPT);
-      await assertStepsShown(tab);
-      await assertAddressToCopyByHand(tab);
-    });
-  });
-
-  test("Klappt das Kopieren erst und beim nächsten Mal nicht, behauptet das Fenster nicht mehr, die Adresse sei kopiert", async () => {
-    await withAccount({}, async (tab) => {
-      await openWindow(tab, CHATGPT);
-      await tab.until("Das Fenster sagt, dass die Adresse kopiert ist", windowMatches(SAYS_COPIED));
-      await tapClose(tab);
-      await tab.until("Das Fenster ist zu", NO_SHEET);
-      await tab.evaluate(`{ ${CLIPBOARD_REFUSED} } undefined`);
-      await openWindow(tab, CHATGPT);
-      await assertAddressToCopyByHand(tab);
-    });
-  });
-}
-
 function promptTests() {
-  for (const { name, place, calls } of [NO_CALLS, WITH_CALLS]) {
-    test(`${name}: Für eine andere KI steht der Auftrag mit der Adresse von Hermes da und lässt sich kopieren, danach steht „${COPIED}“ da`, async () => {
-      await withAccount({ calls }, async (tab) => {
-        await openWindow(tab, OTHER, place);
+  for (const { name, place, calls, lang, browser = "", clipboard } of [
+    { ...NO_CALLS, lang: "de" },
+    { ...WITH_CALLS, lang: "de" },
+    { ...NO_CALLS, lang: "en" },
+    { ...WITH_CALLS, lang: "en" },
+    { ...NO_CALLS, lang: "de", browser: ", auch in einem Browser ohne navigator.clipboard", clipboard: CLIPBOARD_MISSING },
+  ]) {
+    const { prompt: wording, copy, copied } = PROMPT_WORDS[lang];
+    test(`${name}: Für eine andere KI steht der Auftrag mit der Adresse von Hermes da, „${copy}“ kopiert ihn, danach steht „${copied}“ da (${lang}${browser})`, async () => {
+      await withAccount({ lang, calls, clipboard }, async (tab) => {
+        await tab.until(`Die Seite steht auf „${lang}“ da`, languageIs(lang));
+        await openWindow(tab, place);
         const prompt = await tab.evaluate(PROMPT_TEXT);
-        assert.match(prompt, /Richte .*Hermes/, "Im Auftrag steht nicht, dass die KI Hermes einrichten soll");
-        await tab.clickOn("Der Knopf zum Kopieren des Auftrags", COPY_PROMPT);
-        await tab.until(`„${COPIED}“ steht da`, WINDOW_SAYS_DONE);
+        assert.match(prompt, wording, "Im Auftrag steht nicht, dass die KI Hermes einrichten soll");
+        assert.ok(await tab.evaluate(windowShows(copy)), `Der Knopf heißt nicht „${copy}“`);
+        await tab.clickOn(`„${copy}“`, COPY_PROMPT);
+        await tab.until(`„${copied}“ steht da`, windowShows(copied));
         assert.deepEqual(await copiedTexts(tab), [prompt]);
       });
     });
@@ -247,7 +211,7 @@ function promptTests() {
 
   test("Verweigert der Browser das Kopieren des Auftrags, ist er markiert, und das Fenster sagt das statt „Kopiert“", async () => {
     await withAccount({ clipboard: CLIPBOARD_REFUSED }, async (tab) => {
-      await openWindow(tab, OTHER);
+      await openWindow(tab);
       const prompt = await tab.evaluate(PROMPT_TEXT);
       await tab.clickOn("Der Knopf zum Kopieren des Auftrags", COPY_PROMPT);
       await tab.until("Das Fenster sagt, dass der Auftrag markiert ist", windowMatches(SAYS_MARKED));
@@ -259,115 +223,102 @@ function promptTests() {
 
 function windowTests() {
   for (const { name: situation, place, calls } of [NO_CALLS, WITH_CALLS]) {
-    for (const name of WITH_WINDOW) {
-      test(`${situation}, „${name}“: Das Fenster schließt per Escape, Kreuz und Klick daneben. Danach steht der Fokus wieder auf „${name}“, und die Seite lässt sich scrollen`, async () => {
-        await withAccount({ calls }, async (tab) => {
-          for (const [closing, close] of WAYS_TO_CLOSE_WINDOW) {
-            await openWindow(tab, name, place);
-            await close(tab);
-            await tab.until(`Das Fenster ist zu durch ${closing}`, NO_SHEET);
-            assert.ok(await tab.evaluate(hasFocus(way(place, name))), `Nach ${closing} steht der Fokus nicht auf „${name}“`);
-          }
-          await assertPageScrolls(tab);
-        });
+    test(`${situation}: Das Fenster zu „${OTHER}“ schließt per Escape, Kreuz und Klick daneben. Danach steht der Fokus wieder auf „${OTHER}“, und die Seite lässt sich scrollen`, async () => {
+      await withAccount({ calls }, async (tab) => {
+        for (const [closing, close] of WAYS_TO_CLOSE_WINDOW) {
+          await openWindow(tab, place);
+          await close(tab);
+          await tab.until(`Das Fenster ist zu durch ${closing}`, NO_SHEET);
+          assert.ok(await tab.evaluate(hasFocus(way(place, OTHER))), `Nach ${closing} steht der Fokus nicht auf „${OTHER}“`);
+        }
+        await assertPageScrolls(tab);
       });
-    }
+    });
   }
 
-  test("Mit der Tastatur allein lassen sich die Schritte für ChatGPT öffnen und ChatGPT aufrufen", async () => {
+  test(`Mit der Tastatur allein lässt sich „${OTHER}“ öffnen und der Auftrag kopieren`, async () => {
     await withAccount({}, async (tab) => {
-      await seeWay(tab, "left", CHATGPT);
-      await tabUntil(tab, CHATGPT, hasFocus(way("left", CHATGPT)));
+      await seeWay(tab, "left", OTHER);
+      await tabUntil(tab, OTHER, hasFocus(way("left", OTHER)));
       await tab.press("Enter");
-      await tab.until("Die Schritte sind offen", WINDOW_READY[CHATGPT]);
-      await tabUntil(tab, OPEN_CHATGPT, hasFocus(openChatgptLink()));
+      await tab.until("Das Fenster mit dem Auftrag ist offen", WINDOW_READY);
+      const prompt = await tab.evaluate(PROMPT_TEXT);
+      await tabUntil(tab, PROMPT_WORDS.de.copy, hasFocus(COPY_PROMPT));
       await tab.press("Enter");
-      assert.deepEqual(await openedTabs(tab), [{ url: CHATGPT_PLUGINS, newTab: true }]);
+      await tab.until(`„${PROMPT_WORDS.de.copied}“ steht da`, windowShows(PROMPT_WORDS.de.copied));
+      assert.deepEqual(await copiedTexts(tab), [prompt]);
     });
   });
 
-  test("Vorleseprogramme sagen jedes Fenster mit seiner sichtbaren Überschrift an", async () => {
+  test("Vorleseprogramme sagen das Fenster mit seiner sichtbaren Überschrift an", async () => {
     await withAccount({}, async (tab) => {
-      for (const name of WITH_WINDOW) {
-        await openWindow(tab, name);
-        const [heading] = await tab.evaluate(inPage(`inWindow("h1, h2, h3").map((one) => oneLine(one.textContent))`));
-        const spoken = await tab.readAloud(`document.querySelector("dialog[open]")`);
-        assert.ok(heading, `Das Fenster zu „${name}“ hat keine Überschrift`);
-        assert.equal(spoken.find(({ role }) => role === "dialog")?.name, heading);
-        await tapClose(tab);
-        await tab.until("Das Fenster ist zu", NO_SHEET);
-      }
+      await openWindow(tab);
+      const [heading] = await tab.evaluate(inPage(`inWindow("h1, h2, h3").map((one) => oneLine(one.textContent))`));
+      const spoken = await tab.readAloud(`document.querySelector("dialog[open]")`);
+      assert.ok(heading, `Das Fenster zu „${OTHER}“ hat keine Überschrift`);
+      assert.equal(spoken.find(({ role }) => role === "dialog")?.name, heading);
     });
   });
 }
 
 function backgroundTests() {
-  test("Trifft die Nummer ein, während der Kunde ChatGPT verbindet, bleiben die Schritte unverändert stehen", async () => {
+  test("Trifft die Nummer ein, während der Kunde eine andere KI verbindet, bleibt das Fenster unverändert stehen", async () => {
     await withAccount({ numberStatus: "provisioning" }, async (tab) => {
-      await openWindow(tab, CHATGPT);
-      await tab.until("Das Fenster sagt, dass die Adresse kopiert ist", windowMatches(SAYS_COPIED));
-      const steps = await tab.evaluate(WINDOW_TEXT);
+      await openWindow(tab);
+      const before = await tab.evaluate(WINDOW_TEXT);
       answerStateWith(account);
       await lookWhen(tab, "Die Nummer ist da", textIsShown(NUMBER_SHOWN));
-      assert.equal(await tab.evaluate(WINDOW_TEXT), steps, "Im Fenster steht etwas anderes als vorher");
+      assert.equal(await tab.evaluate(WINDOW_TEXT), before, "Im Fenster steht etwas anderes als vorher");
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
     });
   });
 
-  test("Trifft der erste Anruf ein, während die Schritte offen sind, bleiben sie offen. Nach dem Schließen steht der Fokus auf der Seite und nicht im Nichts", async () => {
+  test("Trifft der erste Anruf ein, während das Fenster mit dem Auftrag offen ist, bleibt es offen. Nach dem Schließen steht der Fokus auf der Seite und nicht im Nichts", async () => {
     await withAccount({ calls: [] }, async (tab) => {
-      await openWindow(tab, CHATGPT);
+      await openWindow(tab);
+      const before = await tab.evaluate(WINDOW_TEXT);
       answerStateWith(having({ calls: [CALL] }));
       await comeBackAfterAMinute(tab);
       await lookWhen(tab, "Hinter dem Fenster steht der erste Anruf", textIsShown(CALL.recipientName));
-      await assertStepsShown(tab);
+      assert.equal(await tab.evaluate(WINDOW_TEXT), before, "Das Fenster mit dem Auftrag steht nicht mehr unverändert da");
       await tapClose(tab);
       await tab.until("Das Fenster ist zu", NO_SHEET);
       assert.ok(await tab.evaluate(FOCUS_IS_VISIBLE_ON_PAGE), "Der Fokus ist verloren, Tastaturnutzer stehen wieder am Seitenanfang");
     });
   });
 
-  for (const name of WITH_WINDOW) {
-    test(`Läuft die Anmeldung ab, während das Fenster zu „${name}“ offen ist, geht es zu, der Weg zur Anmeldung ist frei, und die Wahl des Assistenten ist weg`, async () => {
-      await withAccount({}, async (tab) => {
-        await openWindow(tab, name);
-        answerStateWith(signedOut);
-        await comeBackAfterAMinute(tab);
-        await lookWhen(tab, "Der Weg zur Anmeldung steht da", linkIsShown(LOGIN_TARGET));
-        await tab.until("Über der Anmeldung liegt kein Fenster", NO_SHEET);
-        for (const place of Object.keys(PLACE_NAMES)) {
-          assert.equal(await tab.evaluate(wayIsShown(place, CLAUDE)), false, `Ohne Anmeldung steht „${CLAUDE}“ noch ${PLACE_NAMES[place]}`);
-        }
-      });
+  test(`Läuft die Anmeldung ab, während das Fenster zu „${OTHER}“ offen ist, geht es zu, der Weg zur Anmeldung ist frei, und die Wahl des Assistenten ist weg`, async () => {
+    await withAccount({}, async (tab) => {
+      await openWindow(tab);
+      answerStateWith(signedOut);
+      await comeBackAfterAMinute(tab);
+      await lookWhen(tab, "Der Weg zur Anmeldung steht da", linkIsShown(LOGIN_TARGET));
+      await tab.until("Über der Anmeldung liegt kein Fenster", NO_SHEET);
+      for (const place of Object.keys(PLACE_NAMES)) {
+        assert.equal(await tab.evaluate(wayIsShown(place, CLAUDE)), false, `Ohne Anmeldung steht „${CLAUDE}“ noch ${PLACE_NAMES[place]}`);
+      }
     });
-  }
+  });
 }
 
 const ALSO_THE_SAME = [MCP_ADDRESS, CALL.recipientName, CALL.goal];
-const languageIs = (lang) => `document.documentElement.lang === "${lang}"`;
 
 function viewTests() {
   for (const { name, place, calls, english, german } of [
     { ...NO_CALLS, english: textIsShown(CONNECT_TITLE_EN), german: textIsShown(CONNECT_TITLE) },
     { ...WITH_CALLS, english: textIsShown(CALL.recipientName), german: textIsShown(CALL.recipientName) },
   ]) {
-    test(`${name}: DE schaltet jeden Text der Wahl und der beiden Fenster um`, async () => {
+    test(`${name}: DE schaltet jeden Text der Wahl und des Fensters um`, async () => {
       await withAccount({ lang: "en", calls }, async (tab) => {
-        const seen = { [name]: await lookWhen(tab, "Die englische Seite steht da", english) };
-        for (const chosen of WITH_WINDOW) {
-          await openWindow(tab, chosen, place);
-          seen[chosen] = await lookWhen(tab, `Das englische Fenster zu „${chosen}“ steht da`, WINDOW_READY[chosen]);
-          await tab.press("Escape");
-          await tab.until("Das Fenster ist zu", NO_SHEET);
-        }
+        const englishPage = await lookWhen(tab, "Die englische Seite steht da", english);
+        await openWindow(tab, place);
+        const englishWindow = await lookWhen(tab, "Das englische Fenster steht da", WINDOW_READY);
+        await tab.press("Escape");
+        await tab.until("Das Fenster ist zu", NO_SHEET);
         assert.ok(await tab.evaluate(clickLanguage("DE")), "Im Fuß ist kein Knopf „DE“ zu sehen");
-        assertTranslated(await lookWhen(tab, "Die deutsche Seite steht da", `${languageIs("de")} && ${german}`), seen[name], ALSO_THE_SAME);
-        for (const chosen of WITH_WINDOW) {
-          await openWindow(tab, chosen, place);
-          assertTranslated(await lookWhen(tab, `Das deutsche Fenster zu „${chosen}“ steht da`, WINDOW_READY[chosen]), seen[chosen], ALSO_THE_SAME);
-          await tab.press("Escape");
-          await tab.until("Das Fenster ist zu", NO_SHEET);
-        }
+        assertTranslated(await lookWhen(tab, "Die deutsche Seite steht da", `${languageIs("de")} && ${german}`), englishPage, ALSO_THE_SAME);
+        await openWindow(tab, place);
+        assertTranslated(await lookWhen(tab, "Das deutsche Fenster steht da", WINDOW_READY), englishWindow, ALSO_THE_SAME);
         assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
         assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
         assert.deepEqual(await tab.evaluate(BROKEN_IMAGES), [], "Diese Bilder fehlen");
@@ -382,7 +333,6 @@ describe("Neuer Kundenbereich /app: Assistent verbinden", { skip: SKIP }, () => 
 
   placeTests();
   claudeTests();
-  chatgptTests();
   promptTests();
   windowTests();
   backgroundTests();
