@@ -97,6 +97,7 @@ export class Fach {
   private kennung = "";
   private woerter: Knoten[] = [];
   private gesprochen = 0;
+  private gerolltPx = 0;
   private wecker: ReturnType<typeof stelleWecker> | null = null;
 
   constructor(anzeige: Anzeige) {
@@ -132,8 +133,12 @@ export class Fach {
   private rolleZu(wort: Knoten | undefined): void {
     const rollt = this.anzeige.element(ROLLT);
     if (!wort || !rollt) return;
+    const standPx = rollt.scrollTop ?? 0;
+    if (standPx < this.gerolltPx) return;
     const unten = (wort.offsetTop ?? 0) + (wort.offsetHeight ?? 0) + ABSTAND_UNTEN_PX - (rollt.clientHeight ?? 0);
-    if (unten > (rollt.scrollTop ?? 0)) rollt.scrollTop = unten;
+    if (unten <= standPx) return;
+    rollt.scrollTop = unten;
+    this.gerolltPx = rollt.scrollTop;
   }
 
   private setzeSofort(neu: boolean): void {
@@ -159,6 +164,7 @@ export class Fach {
     this.fuelleSchritte();
     const rollt = anzeige.element(ROLLT);
     if (rollt) rollt.scrollTop = 0;
+    this.gerolltPx = 0;
     this.zeigeWoerter(this.gesprochen);
   }
 

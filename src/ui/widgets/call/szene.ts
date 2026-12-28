@@ -87,6 +87,10 @@ export class Szene {
     this.stand = { ...this.stand, spricht };
   }
 
+  klopfeNichtMehr(): void {
+    this.stand = { ...this.stand, gestoppt: true };
+  }
+
   wortGesagt(sprecher: Beitrag["role"], zeichen: number): void {
     if (sprecher === "counterparty" && this.bildId !== null) this.zustand = wortStoss(this.zustand, zeichen);
   }

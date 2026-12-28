@@ -55,7 +55,6 @@ export class Karte implements Ziel {
     this.folge = new Satzfolge({
       zeigeSatz: (beitrag, satz) => {
         this.merke({ beitrag, satz });
-        this.fach.zeigeWoerter(0);
         this.zeigeFach();
       },
       zeigeWoerter: (anzahl) => {
@@ -108,6 +107,8 @@ export class Karte implements Ziel {
   aktualisierungGestoppt(): void {
     if (this.ergebnisFertig) return;
     this.merke({ gestoppt: true });
+    this.folge.beende();
+    this.szene.klopfeNichtMehr();
     this.zeigeFach();
   }
 
@@ -167,7 +168,7 @@ export class Karte implements Ziel {
     if (!Array.isArray(zeilen)) return;
     const beitraege = alsBeitraege(zeilen);
     if (beendet && beitraege.length === 0) return;
-    if (this.bestaetigt) this.folge.hoere(beitraege, beendet || this.szene.ohneUebergang());
+    if (this.bestaetigt) this.folge.hoere(beitraege, beendet || this.stand.gestoppt || this.szene.ohneUebergang());
     else this.merke({ beitrag: beitraege.at(-1) ?? null, satz: null });
   }
 

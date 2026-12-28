@@ -5,6 +5,7 @@ Je Widget ein Ordner `src/ui/widgets/<widget>/` mit:
 - `start.ts`: einziger Einstieg; nur diese Datei tut beim Laden etwas.
 - `geruest.html`: das Gerüst der Seite, mit beiden Marken `/*__AUSSEHEN__*/` und `<!--__CODE__-->`.
 - `aussehen.css`: das Aussehen.
+- `schrift.woff2`: nur bei der Anrufkarte, deren Gerüst die Marke `/*__SCHRIFT__*/` trägt. Der Bau bettet dort Space Grotesk ein (lateinische Zeichen, alles andere erscheint in der Systemschrift). Auf der Website bleibt die Marke leer: Die Seite lädt die Schrift selbst, und ihre Inhaltsrichtlinie verbietet Schriften als `data:`.
 
 Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `start.ts` stellen nur Funktionen bereit.
 

@@ -10,6 +10,14 @@ const ARBEITSORDNER = path.dirname(QUELLORDNER);
 const WIDGET_WURZEL = "src/ui/widgets/";
 const NAME_FORM = /^[a-z][a-z0-9-]*$/;
 
+const LATEINISCH =
+  "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
+
+function schriftEinbetten(datei: string): string {
+  const quelle = `url(data:font/woff2;base64,${readFileSync(datei, "base64")}) format("woff2")`;
+  return `@font-face{font-family:"Space Grotesk";font-weight:400 600;src:${quelle};unicode-range:${LATEINISCH}}`;
+}
+
 function namePruefen(widget: string): void {
   if (!NAME_FORM.test(widget) || widget === "gemeinsam") throw new Error(`Ungültiger Widget-Name: ${widget}`);
 }
@@ -77,7 +85,8 @@ export function seiteBauen({ arbeitsordner, widget, fluegel = WING_DARK_STATIC }
   const ordner = path.join(arbeitsordner, WIDGET_WURZEL, widget);
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");
-  return codeEinsetzen(geruestFuellen({ geruest, aussehen, fluegel }), `<script>\n${code}\n</script>`);
+  const schrift = () => schriftEinbetten(path.join(ordner, "schrift.woff2"));
+  return codeEinsetzen(geruestFuellen({ geruest, aussehen, fluegel }, schrift), `<script>\n${code}\n</script>`);
 }
 
 export function widgetSeite(widget: string, fluegel: WingVariant = WING_DARK_STATIC): string {
