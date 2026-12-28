@@ -26,8 +26,19 @@ const SIZES = [
 const AMOUNTS = { "en-US": ["€9.99", "€15.99", "€27.99"], "de-DE": ["9,99 €", "15,99 €", "27,99 €"] };
 
 const IN_EVERY_PLAN = {
-  "en-US": ["A phone number of its own for your assistant", "Makes calls on your assistant’s behalf", "Answers your calls", "A summary of every call"],
-  "de-DE": ["Eigene Telefonnummer für deinen Assistenten", "Ruft im Auftrag deines Assistenten an", "Nimmt deine Anrufe an", "Zusammenfassung zu jedem Anruf"],
+  "en-US": ["A phone number of its own, usually US (+1)", "Makes calls for you and answers yours", "A summary of every call", "For Claude, ChatGPT and other AI assistants"],
+  "de-DE": ["Eigene Telefonnummer, zurzeit meist US (+1)", "Ruft für dich an und nimmt deine Anrufe an", "Zusammenfassung zu jedem Anruf", "Für Claude, ChatGPT und andere KI-Assistenten"],
+};
+const DEVICES = [
+  ["Computer", {}],
+  ["Handy", PHONE],
+];
+const SMALL_PRINT = {
+  "en-US": ["Out of minutes? Hermes pauses until your next billing month. You never pay extra.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
+  "de-DE": [
+    "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie.",
+    "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer.",
+  ],
 };
 const HOURGLASS = {
   "en-US": { starter: "30 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €15.99 a month", pro: "120 minutes PRO €27.99 a month" },
@@ -66,6 +77,9 @@ function plans() {
   return {
     hourglasses: inScope("label").map((label) => `${shownText(label)} ${shownText(label.nextElementSibling)}`.trim()),
     inEveryPlan: inScope("li").map(shownText),
+    smallPrint: inScope("p")
+      .filter((line) => line.matches(".tarif-aufgebraucht, .sub"))
+      .map(shownText),
     links: inScope("a").map((link) => ({ text: shownText(link), href: link.href })),
   };
 }
@@ -138,10 +152,17 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
         assert.deepEqual(hourglasses, ALL_WITH_BUTTON[browserLanguage]);
       }));
 
-    test(`Computer, ${browserLanguage}: Was in allen drei Tarifen steckt, steht genau einmal da`, () =>
+    for (const [device, screen] of DEVICES)
+      test(`${device}, ${browserLanguage}: Was in allen drei Tarifen steckt, steht genau einmal da`, () =>
+        onHome({ ...screen, browserLanguage }, async (tab) => {
+          const { inEveryPlan } = await ask(tab, "plans()");
+          assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
+        }));
+
+    test(`Computer, ${browserLanguage}: Unter den Tarifen steht, dass Minuten ein- und ausgehend zählen, nie Extrakosten entstehen und die Preise die Mehrwertsteuer enthalten`, () =>
       onHome({ browserLanguage }, async (tab) => {
-        const { inEveryPlan } = await ask(tab, "plans()");
-        assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
+        const { smallPrint } = await ask(tab, "plans()");
+        assert.deepEqual(smallPrint, SMALL_PRINT[browserLanguage]);
       }));
   }
 
@@ -150,20 +171,6 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
       onHome(options, async (tab) => {
         const { links } = await ask(tab, "plans()");
         assert.deepEqual(links, [TO_STARTER, TO_PLUS, TO_PRO]);
-      }));
-  }
-
-  for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus ist gewählt und zeigt seinen Knopf, bei Starter und Pro stehen Minuten, Name und Preis`, () =>
-      onHome({ ...PHONE, browserLanguage }, async (tab) => {
-        const { hourglasses } = await ask(tab, "plans()");
-        assert.deepEqual(hourglasses, PLUS_CHOSEN[browserLanguage]);
-      }));
-
-    test(`Handy, ${browserLanguage}: Was in allen drei Tarifen steckt, steht genau einmal da`, () =>
-      onHome({ ...PHONE, browserLanguage }, async (tab) => {
-        const { inEveryPlan } = await ask(tab, "plans()");
-        assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
       }));
   }
 
@@ -190,6 +197,12 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
     }));
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
+    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus ist gewählt und zeigt seinen Knopf, bei Starter und Pro stehen Minuten, Name und Preis`, () =>
+      onHome({ ...PHONE, browserLanguage }, async (tab) => {
+        const { hourglasses } = await ask(tab, "plans()");
+        assert.deepEqual(hourglasses, PLUS_CHOSEN[browserLanguage]);
+      }));
+
     test(`${browserLanguage}: Der Hauptknopf oben nennt den kleinsten der drei Preise`, () =>
       onHome({ browserLanguage }, async (tab) => {
         const buttons = (await ask(tab, "plans()", "#top")).links.map((link) => link.text);
