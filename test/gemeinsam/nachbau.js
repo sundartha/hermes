@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { offeneAnfragenBis, starteErsatz, ZUGANGS_KOPF } from "../last/ersatz-starten.js";
+import { starteErsatz, ZUGANGS_KOPF } from "../last/ersatz-starten.js";
 import { ERSATZ_ZUGANG_TESTWERT } from "./erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
@@ -84,23 +84,21 @@ export async function leseAnfragen(ersatz, abfrage, signal) {
   return JSON.parse(text);
 }
 
-const NUR_DIE_STATUSFRAGE = 1;
 const ZWISCHENFRAGE_PFAD = "/jwks";
 
-async function offeneAnfragenNachZwischenfrage(nachbau) {
+async function gehalteneAnfragenNachZwischenfrage(nachbau) {
   await (await nachbau.hole(ZWISCHENFRAGE_PFAD)).arrayBuffer();
-  return (await nachbau.status()).offeneAnfragen;
+  return (await nachbau.status()).gehalteneAnfragen;
 }
 
 export async function halteBisZurFrist(t, nachbau, { weg, stoerung = {}, alsNaechste = 1, fristMs, anfrage }) {
   steuereTestUhr({ art: "anhalten" });
-  await offeneAnfragenBis(nachbau, NUR_DIE_STATUSFRAGE);
   const bestellung = await nachbau.bestelle({ ...weg, ...stoerung, ausbleibt: true });
   const bisher = await nachbau.anfragen(weg);
   const antwort = anfrage();
   await nachbau.warteAufAnfragen(t, weg, bisher.length + alsNaechste);
   steuereTestUhr({ art: "vorstellen", ms: fristMs - 1 });
-  assert.equal(await offeneAnfragenNachZwischenfrage(nachbau), NUR_DIE_STATUSFRAGE + 1, `kurz vor Ablauf von ${fristMs} ms wartet genau eine Anfrage noch auf ${weg.methode} ${weg.pfad}`);
+  assert.equal(await gehalteneAnfragenNachZwischenfrage(nachbau), 1, `kurz vor Ablauf von ${fristMs} ms wartet genau eine Anfrage noch auf ${weg.methode} ${weg.pfad}`);
   steuereTestUhr({ art: "vorstellen", ms: 1 });
   return { bestellung, antwort: await antwort };
 }
