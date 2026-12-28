@@ -19,7 +19,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", mail: "kunde@abo-verwalten.invalid", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
-export const MINUTEN = Object.freeze({ starter: 30, business: 120 });
+const MINUTEN = Object.freeze({ starter: 30, business: 120 });
 export const PREIS_KENNUNG = Object.freeze({ starter: "price_starter_verwalten", business: "price_pro_verwalten" });
 
 const LOKAL = "127.0.0.1";
@@ -151,15 +151,4 @@ export function betreiberLog(t) {
 
 export function pruefeEineZeile({ zeilenMit, zeilen }, teile, wozu) {
   assert.equal(zeilenMit(...teile).length, 1, `${wozu}: genau eine Zeile mit ${teile.join(", ")}, im Log steht: ${JSON.stringify(zeilen)}`);
-}
-
-export function pruefeEineRuecknahme({ mails }) {
-  assert.deepEqual(
-    mails.map(({ an, betreff }) => ({ an, betreff })),
-    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
-    "der Kunde bekommt genau eine Mail, die die Rücknahme seiner Kündigung bestätigt",
-  );
-  for (const zeile of ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 1 Jan 2030"]) {
-    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
-  }
 }
