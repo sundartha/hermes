@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, mitEingerichteterKarte, rechnungVon, starterBestand, ueberfaelligerBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -225,6 +225,14 @@ const AUFRUFE = Object.freeze({
       pfad: `/v1/invoices/${VORGEGEBEN.rechnung}/void`,
       felder: {},
     }),
+  "POST /v1/invoices/{invoice}/pay": async (ersatz) => {
+    await legeStripeBestandAn(ersatz, mitEingerichteterKarte("bezahlen", ueberfaelligerBestand("bezahlen")));
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/invoices/${kennungenVon("bezahlen").rechnung}/pay`,
+      felder: { payment_method: kennungenVon("bezahlen").neueKarte, off_session: "false" },
+    });
+  },
   "POST /v1/setup_intents": (ersatz, { kunde }) => einrichtungAnlegen(ersatz, kunde),
   "GET /v1/setup_intents/{intent}": async (ersatz, { kunde }) => {
     const { id } = await (await einrichtungAnlegen(ersatz, kunde)).json();
