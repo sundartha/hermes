@@ -24,7 +24,8 @@ export function inScope(selector) {
 }
 
 export function nameOf(element) {
-  return element.getAttribute("aria-label") || shownText(element);
+  const [label] = element.labels ?? [];
+  return element.getAttribute("aria-label") || shownText(label ?? element);
 }
 
 export function isCovered(element, box) {
@@ -96,7 +97,7 @@ export function focusLook(element) {
 }
 
 function controls() {
-  return inScope("a[href], button, input, summary, [tabindex='0']").map((element) => ({
+  return inScope("a[href], button, input, textarea, summary, [tabindex='0']").map((element) => ({
     name: nameOf(element),
     look: focusLook(element),
   }));

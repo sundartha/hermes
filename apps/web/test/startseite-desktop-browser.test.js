@@ -127,7 +127,7 @@ function assertPlans(seen, lang) {
 
 async function walkWithTab(tab) {
   const reached = [];
-  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
+  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, textarea, summary, [tabindex]").length`);
   for (let step = 0; step <= stops; step += 1) {
     await tab.press("Tab");
     const current = await tab.evaluate(inPage("focused()"));
