@@ -72,6 +72,11 @@
       ],
       [
         {
+          "an": ".fragen .fr-liste",
+          "fenster": "(min-width: 1001px) and (min-aspect-ratio: 1001/1000)",
+          "quer": { "quer": 0.93, "hoch": 0, "ueber": 0.3, "breite": 0.2, "dreh": 10, "luft": 0 }
+        },
+        {
           "an": ".fragen h2 em",
           "quer": { "quer": 1.13, "hoch": 0.86, "breite": 0.19, "dreh": 12, "luft": 0 },
           "hoch": { "quer": 1.16, "hoch": 0.86, "breite": 0.22, "dreh": 12, "luft": 0 }
@@ -85,12 +90,12 @@
         }
       ]
     ],
-    "gleiten": 4,
+    "gleiten": 8,
     "gleich": 0.0006,
     "breiteJeFreierHoehe": 0.5,
     "rand": {
-      "hinaus": 0.14,
-      "herein": 0.5,
+      "hinaus": [0.16, 0.36],
+      "herein": [0.18, 0.45],
       "nachDemFesten": 0.7,
       "dahinter": 1.1,
       "amRandZuSehen": -0.4,
@@ -100,7 +105,8 @@
       "fuellt": 0.75,
       "mindestens": 0.6,
       "untenAb": 2,
-      "ueberHindernis": { "an": ".fragen details", "abstand": 0.35, "breiteJeHoehe": 0.5 }
+      "obenBis": 0.85,
+      "vonUnten": 0.3
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "abstand": [5, 3], "breite": 0.8, "links": 24, "uebergang": 14 },

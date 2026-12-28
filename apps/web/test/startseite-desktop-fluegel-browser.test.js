@@ -171,8 +171,9 @@ function wayTests(inTab) {
       }));
   }
 
-  test("Nach „DE“ und „EN“ sitzt der Flügel neben der neuen Überschrift der Fragen", () =>
+  test("Im halb breiten Fenster sitzt der Flügel nach „DE“ und „EN“ neben der neuen Überschrift der Fragen", () =>
     inTab({}, async (tab) => {
+      await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
       await assertWingFollowsNewHeading(tab);
     }));

@@ -2,7 +2,7 @@ import daten from "../../../lib/startseite/fluegel.json";
 import { klemme, strecke } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, hebtFruehAb, hereingeflogen, hinterDemRand } from "./randflug.js";
+import { amRandEntlang, hebtFruehAb, hereingeflogen, hinterDemRand, wechselZu } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -21,7 +21,7 @@ function nebenDemNamen(name, anrufer) {
 const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ an }) => an).join(", ")).closest("section");
 
 const sichtbareStelle = (fassung, stellen) =>
-  stellen.map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).find(({ element }) => element?.getClientRects().length > 0);
+  stellen.filter(({ fenster }) => !fenster || matchMedia(fenster).matches).map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).find(({ element }) => element?.getClientRects().length > 0);
 
 const ohnePlatz = (abschnitt) => ({ links: hinterDemRand(1), oben: abschnitt.getBoundingClientRect().top, breite: 1, dreh: 0, luft: 0 });
 
@@ -55,9 +55,7 @@ const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.
 
 function anteilImFenster(abschnitt) {
   const { top } = abschnitt.getBoundingClientRect();
-  const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
-  const amSeitenende = Math.max(0, top - nochZuScrollen);
-  return klemme((innerHeight - top) / Math.max(1, innerHeight - amSeitenende));
+  return klemme((innerHeight - top) / wechselZu(abschnitt).weg);
 }
 
 function neuerWeg(abschnitte) {

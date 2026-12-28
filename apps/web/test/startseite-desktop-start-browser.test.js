@@ -256,7 +256,7 @@ function layoutTests(inTab) {
           assertAllThere(parts, ALL_PARTS, where);
           assertInWindow(parts, [...COLUMN, "Schild", "Stimme 1"], where);
           assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
-          const below = [...COLUMN.slice(1).map((name, index) => [COLUMN[index], name]), ["Telefon", "Stimme 1"]];
+          const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Überschrift", "Knopf"], ["Satz", "Telefon"], ["Knopf", "Telefon"], ["Telefon", "Stimme 1"]];
           const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
           assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
           assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: nie ganz zu sehen`);

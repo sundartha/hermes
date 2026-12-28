@@ -13,7 +13,7 @@ const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts, am Handy über Hermes",
   schutz: "im Schutz oben rechts, am Handy neben Hermes",
   preise: "frei über der Karte Pro, am Handy auf ihr",
-  fragen: "neben der Überschrift der Fragen",
+  fragen: "neben der Überschrift der Fragen, am breiten Computer rechts darüber",
   schluss: "groß im Schluss",
 });
 const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
@@ -46,6 +46,14 @@ function atProCard(wing) {
   return middle > left && middle < right && (large.checkVisibility() ? isAbove : isOnCard);
 }
 
+function atQuestions(wing) {
+  const list = sectionOf("fragen").querySelector("details").parentElement.getBoundingClientRect();
+  const heading = sectionOf("fragen").querySelector("h2").getBoundingClientRect();
+  const { left } = middleOf(wing);
+  const isAboveList = left > (list.left + list.right) / HALF && wing.right < innerWidth && wing.bottom < list.top;
+  return heading.right <= list.left ? isAboveList : besideQuestionsHeading(wing);
+}
+
 function besideQuestionsHeading(wing) {
   const text = document.createRange();
   text.selectNodeContents(sectionOf("fragen").querySelector("h2"));
@@ -68,7 +76,7 @@ function seatNameOf(wing) {
     loslegen: () => sitsBesideHeadingOrHermes("loslegen"),
     schutz: () => sitsBesideHeadingOrHermes("schutz"),
     preise: () => atProCard(wing),
-    fragen: () => besideQuestionsHeading(wing),
+    fragen: () => atQuestions(wing),
     schluss: () => largeInClosing(wing),
   };
   const seat = Object.keys(sits).find((stop) => sits[stop]());
@@ -180,7 +188,7 @@ function isAtStop(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, besideQuestionsHeading, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, atProCard, atQuestions, besideQuestionsHeading, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
 ];
 

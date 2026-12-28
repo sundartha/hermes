@@ -22,7 +22,7 @@ export function hereingeflogen(lage, drinnen, ueberDemFenster) {
 }
 
 export const hebtFruehAb = (anteil, gescrollt) =>
-  gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus)) : Math.min(anteil, Math.max(gescrollt, MASS.herein));
+  gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus[0])) : Math.min(anteil, Math.max(gescrollt, 1 - MASS.herein[0]));
 
 function amRand(lage, inhaltBis) {
   const frei = rechterRand() - inhaltBis;
@@ -30,29 +30,15 @@ function amRand(lage, inhaltBis) {
   return { ...lage, breite, links: inhaltBis + HALB * breite + MASS.abstand * Math.min(breite, frei) };
 }
 
-const imFenster = (lage) => ({ ...lage, oben: Math.max(lage.oben, MASS.untenAb * lage.breite) });
+const imFenster = (lage) => ({ ...lage, oben: Math.max(MASS.untenAb * lage.breite, Math.min(lage.oben, MASS.obenBis * innerHeight)) });
 
-function ueberDemHindernis(lage, { left, top }, abschnitt) {
-  if (left < lage.links) return [];
-  const { abstand, breiteJeHoehe } = MASS.ueberHindernis;
-  const breite = Math.min(lage.breite, (top - abschnitt.getBoundingClientRect().top) * breiteJeHoehe);
-  return [{ ...lage, links: mische(lage.links, left, HALB), oben: top - abstand * breite, breite }];
+export function wechselZu(abschnitt) {
+  const { top } = abschnitt.getBoundingClientRect();
+  const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
+  return { weg: Math.max(1, innerHeight - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
 const inhaltBis = (abschnitt) => abschnitt.querySelector(".wrap")?.getBoundingClientRect().right ?? rechterRand() * MASS.bildBis;
-
-function zumRand({ lage, abschnitt }) {
-  const hindernis = abschnitt.querySelector(MASS.ueberHindernis.an);
-  const umweg = hindernis ? ueberDemHindernis(lage, hindernis.getBoundingClientRect(), abschnitt) : [];
-  const rand = amRand(umweg[0] ?? lage, inhaltBis(abschnitt));
-  return [lage, ...umweg, rand, imFenster(rand)];
-}
-
-function nachStrecke(punkte, von, bis) {
-  const laengen = punkte.slice(1).map(({ links, oben }, nummer) => Math.hypot(links - punkte[nummer].links, oben - punkte[nummer].oben));
-  const summen = laengen.reduce((bisher, laenge) => [...bisher, bisher.at(-1) + laenge], [0]);
-  return punkte.map((lage, nummer) => ({ lage, zeit: von + (bis - von) * (summen[nummer] / Math.max(1, summen.at(-1))) }));
-}
 
 function lageAuf(weg, stand) {
   const werte = Object.keys(weg[0].lage);
@@ -60,11 +46,26 @@ function lageAuf(weg, stand) {
   return Object.fromEntries(werte.map((wert, nummer) => [wert, ohneHalt(spalten, stand, nummer + 1)]));
 }
 
+function teileEin(hin, amRandWeit, her) {
+  const ganz = Math.max(1, hin + amRandWeit + her);
+  const [hinaus, herein] = [[hin, MASS.hinaus], [her, MASS.herein]].map(([weit, [von, bis]]) => Math.max(von, Math.min(bis, weit / ganz)));
+  return { hinaus, herein: 1 - herein };
+}
+
 export function amRandEntlang(von, nach, anteil) {
-  const { hinaus, herein, nachDemFesten } = MASS;
-  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, hinaus));
-  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, nachDemFesten, 1));
-  const weg = [...nachStrecke(zumRand(von), 0, hinaus), ...nachStrecke(zumRand(nach).toReversed(), herein, 1)];
+  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, MASS.hinaus[0]));
+  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, MASS.nachDemFesten, 1));
+  const { weg: ganz, rest } = wechselZu(nach.abschnitt);
+  const [ab, an] = [von, nach].map(({ lage, abschnitt }) => amRand(lage, inhaltBis(abschnitt)));
+  const obenAb = von.lage.oben + ganz - rest;
+  const obenAn = nach.lage.oben - rest;
+  const { hinaus, herein } = teileEin(ab.links - von.lage.links, Math.abs(obenAn - obenAb), an.links - nach.lage.links);
+  const weg = [
+    { zeit: 0, lage: von.lage },
+    { zeit: hinaus, lage: imFenster({ ...ab, oben: obenAb - hinaus * ganz }) },
+    { zeit: herein, lage: imFenster({ ...an, oben: obenAn + MASS.vonUnten * (1 - herein) * ganz }) },
+    { zeit: 1, lage: nach.lage },
+  ];
   const lage = lageAuf(weg, anteil);
   return { ...lage, luft: Math.max(lage.luft, luftBei(anteil)) };
 }

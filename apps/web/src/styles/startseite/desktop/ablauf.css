@@ -163,7 +163,7 @@
   }
 
   [data-fassung="desktop"] .ab-hoch {
-    --kopfhoehe: calc(19.5 * var(--e));
+    --kopfhoehe: calc(18.6 * var(--e));
   }
 }
 
