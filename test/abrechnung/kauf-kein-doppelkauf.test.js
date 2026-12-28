@@ -4,6 +4,9 @@ import { test } from "node:test";
 import {
   ABOS_PFAD,
   ALTES_ABO,
+  CUSTOMER,
+  NEUER_CUSTOMER,
+  PREIS,
   geoeffnet,
   kurz,
   meldeBereit,
@@ -93,6 +96,22 @@ for (const [fall, vorgang, antwortVonStripe] of ZAHLT_WAEHREND) {
     });
   });
 }
+
+test("der bezahlte Kauf eines Kunden kommt an, während er die Kasse öffnet und Stripe ihn gerade neu anlegt: 409 subscription_exists statt eines zweiten Abos, danach zeigt der Zahlungsstatus den Kauf", async () => {
+  await mitHermes("ohne_abo", async (hermes, stripe) => {
+    await hermes.stripeKundeWird(null);
+    stripe.stoere("kundeAnlegen", async () => {
+      stripe.fuehreAbo({ kunde: CUSTOMER, preis: PREIS.business });
+      await hermes.stripeKundeWird(CUSTOMER);
+      return Response.json({ id: NEUER_CUSTOMER, object: "customer" });
+    });
+
+    assert.deepEqual(kurz(await oeffne(hermes, "starter")), laeuftSchon("aktiv"));
+    assert.equal(stripe.vorgaenge("kundeAnlegen").length, 1, "der Kauf kam an, während Stripe den Kunden anlegte");
+    assert.deepEqual(stripe.angelegt(), [], "neben dem gekauften Abo entsteht keine Sitzung");
+    assert.equal((await zahlungsstatus(hermes)).planSlug, "business", "der Zahlungsstatus zeigt den gekauften Tarif");
+  });
+});
 
 test("Abo ist beendet, das Kauf-Cookie zeigt noch auf die alte bezahlte Sitzung: der Kunde bekommt eine neue Sitzung und kann sie bezahlen", async () => {
   await mitHermes("beendet", async (hermes, stripe) => {
