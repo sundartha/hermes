@@ -22,6 +22,7 @@ export const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
 const AUSGELIEFERT = /^src\/ui\//;
+const GEBUENDELT = /^src\/ui\/widgets\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_REGELN = "test/gemeinsam/widget-designregeln";
 const WIDGET_QUELLEN = ["src/ui/", "src/i18n/"];
@@ -400,8 +401,7 @@ function testTiefen(dateien, nutzer) {
 }
 
 function mitWidgetLader(nutzer, dateien) {
-  for (const pfad of dateien.filter((datei) => AUSGELIEFERT.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...WIDGET_LADER]);
-  return nutzer;
+  return new Map([...nutzer, ...dateien.filter((datei) => AUSGELIEFERT.test(datei)).map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...WIDGET_LADER]])]);
 }
 
 function textLeser(datei) {
@@ -414,12 +414,11 @@ function textLeser(datei) {
 }
 
 function mitTextLesern(nutzer, dateien) {
-  for (const pfad of dateien.filter((datei) => !/\.[cm]?[jt]s$/.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...textLeser(pfad)]);
-  return nutzer;
+  return new Map([...nutzer, ...dateien.filter((datei) => !/\.[cm]?[jt]s$/.test(datei)).map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...textLeser(pfad)]])]);
 }
 
-export function betroffeneTests(dateien) {
-  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLader(graph(), dateien), dateien));
+export function betroffeneTests(dateien, nutzer = graph()) {
+  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLader(nutzer, dateien), dateien));
   const alle = [...tiefen.keys()].sort();
   return { direkt: alle.filter((pfad) => tiefen.get(pfad) === 0), alle };
 }
@@ -725,12 +724,20 @@ const stelleUnbekannt = (bekannt, id) => Object.keys(bekannt).length > 0 && !(id
 
 const gleichzeitigeTestdateien = () => (schwerErlaubt() || tiefe() !== 0 ? MUTATION_PARALLEL : MUTATION_PARALLEL_LOKAL);
 
-async function mutantGegenTests(plan, { id, merkmale }) {
+function passendeTests(plan, { datei: quelle, id }) {
+  if (GEBUENDELT.test(quelle)) {
+    const { alle } = betroffeneTests([quelle], plan.nutzer);
+    return plan.tests.filter((datei) => alle.includes(datei));
+  }
+  const unbekannt = stelleUnbekannt(plan.bekannt, id);
+  return plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [id]).includes(id));
+}
+
+async function mutantGegenTests(plan, { datei: quelle, id, merkmale }) {
   const start = Date.now();
   const { basisRot, laeufe, kopien } = plan;
   const parallel = gleichzeitigeTestdateien();
-  const unbekannt = stelleUnbekannt(plan.bekannt, id);
-  const passend = plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [id]).includes(id));
+  const passend = passendeTests(plan, { datei: quelle, id });
   const { auswahl: offen } = mutantKandidaten({ ...plan, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * parallel * MUTANT_ZEITANTEIL }, merkmale, MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
@@ -871,9 +878,9 @@ function kopienAnlegen(laeufe) {
   return { ablage, mitFehler: kopieAnlegen(join(ablage, "mit-fehler")), kontrolle: kopieAnlegen(join(ablage, "kontrolle")) };
 }
 
-function mutationVorbereiten(basis, bereiche) {
+function mutationVorbereiten(basis, bereiche, eigene) {
   const laeufe = neueLaeufe();
-  const plan = { frist: Date.now() + MUTATION_FRIST_MS, ...mutationTests(basis), ...abdeckungLaden(), dauer: dauerLaden(), basisRot: new Set(), laeufe, kopien: kopienAnlegen(laeufe) };
+  const plan = { frist: Date.now() + MUTATION_FRIST_MS, ...mutationTests(basis), ...abdeckungLaden(), dauer: dauerLaden(), nutzer: eigene.some(({ datei }) => GEBUENDELT.test(datei)) ? graph() : undefined, basisRot: new Set(), laeufe, kopien: kopienAnlegen(laeufe) };
   console.log(`${bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`).join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
   return plan;
 }
@@ -881,7 +888,7 @@ function mutationVorbereiten(basis, bereiche) {
 async function fehlerPruefen(plan, { datei, source, fehler }) {
   const inDerKopie = join(plan.kopien.mitFehler, datei);
   writeFileSync(inDerKopie, fehlerEinsetzen(source, fehler));
-  const ergebnis = await mutantGegenTests(plan, { id: fehler.id, merkmale: merkmalsText(source, fehler) });
+  const ergebnis = await mutantGegenTests(plan, { datei, id: fehler.id, merkmale: merkmalsText(source, fehler) });
   writeFileSync(inDerKopie, source);
   return ergebnis;
 }
@@ -894,7 +901,7 @@ async function mutationTeil(argv) {
   const eigene = eigeneFehler(dateien);
   if (eigene.length === 0) return mutationUrteil([], 0);
   const start = Date.now();
-  const plan = mutationVorbereiten(basis, bereiche);
+  const plan = mutationVorbereiten(basis, bereiche, eigene);
   const mutanten = [];
   try {
     for (const eintrag of eigene) {
