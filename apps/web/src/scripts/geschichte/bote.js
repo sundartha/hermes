@@ -1,5 +1,4 @@
 import daten from "../../lib/geschichte/ablauf.json";
-import { senkungBei } from "./einblendungen.js";
 import { neueFracht } from "./fracht.js";
 import { glatt, imTaktDerFahrt, klemme, ohneHalt, strecke } from "./rechnen.js";
 
@@ -36,8 +35,7 @@ function sitzeAmZettel({ lage, kamera, zettel }) {
   const { em } = kamera.mass;
   const { staende, sitz: [quer, tief, ...rest] } = lage.fluegelAmZettel;
   zettel.style.removeProperty("--schluss");
-  const zettelEm = parseFloat(getComputedStyle(zettel).fontSize);
-  return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
+  return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, zettel.offsetTop / em + tief, ...rest]);
 }
 
 function sitzAnDerSchrift({ kamera, rahmen }, schrift, [quer, tief, dreh, groesse]) {
@@ -97,7 +95,7 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
     const formen = [zwischen(quer), zwischen(hoch)];
     const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1], formen[spalte - 1]));
     const anteil = fahrt.anteilBei(stand);
-    const seitlich = links + bogenBei(anteil) * (seitwaerts ?? 0);
+    const seitlich = Math.max(Math.min(links, HALBE_FLUEGELBREITE * groesse), links + bogenBei(anteil) * (seitwaerts ?? 0));
     if (ueber === undefined) return [seitlich, oben, dreh, groesse];
     const ueberDenKoepfen = Math.max(HALBE_FLUEGELHOEHE * groesse, kamera.mass.hoehe - ORT_HOEHE + ueber);
     return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * imTaktDerFahrt(hinauf)(anteil) * nochOben(weg, anteil), dreh, groesse];
