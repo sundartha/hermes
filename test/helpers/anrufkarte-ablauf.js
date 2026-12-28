@@ -113,6 +113,26 @@ function lesegeraet(doc) {
       const zeichen = letztesZeichen(doc.querySelector("h1"));
       return [doc.querySelector("h1"), doc.querySelector(".kopf")].every((el) => innerhalb(zeichen, el));
     },
+    scrollstandPx: () => Math.round(doc.querySelector(".inhalt").scrollTop),
+    kleinereZeilen() {
+      const zeilen = blaetter(doc.querySelector("[data-fach]")).map((el) => ({ text: einzeilig(el.textContent), px: Number.parseFloat(doc.defaultView.getComputedStyle(el).fontSize) }));
+      const groesste = Math.max(...zeilen.map(({ px }) => px));
+      return zeilen.filter(({ px }) => px < groesste).map(({ text }) => text);
+    },
+    textwechsel() {
+      const fach = doc.querySelector("[data-fach]");
+      const [animation] = fach.getAnimations();
+      if (!animation) return "keiner";
+      const { currentTime } = animation;
+      const deckkraftBei = (ms) => {
+        animation.currentTime = ms;
+        return Number(doc.defaultView.getComputedStyle(fach).opacity);
+      };
+      const [anfang, ende] = [deckkraftBei(0), deckkraftBei(animation.effect.getComputedTiming().endTime)];
+      animation.currentTime = currentTime;
+      if (anfang === ende) return "keiner";
+      return ende < anfang ? "blendet aus" : "blendet ein";
+    },
     hoehe: () => Math.round(doc.querySelector(".w").getBoundingClientRect().height),
     fussGanzZuSehen: () => innerhalb(doc.querySelector(".fuss").getBoundingClientRect(), doc.querySelector(".w")),
   };
@@ -290,6 +310,11 @@ async function spieleAb(doc, bildMs) {
     ergebnis,
     ...sichtbarkeit(doc, host),
     abHier: spur.beginne,
+    scrolle(px) {
+      const scrollt = doc.querySelector(".inhalt");
+      scrollt.scrollTop = px;
+      if (Math.round(scrollt.scrollTop) !== px) throw new Error(`Testaufbau: Der Text lässt sich nicht um ${px} px scrollen, nur um ${scrollt.scrollTop} px`);
+    },
     async warte(ms) {
       for (let vergangen = 0; vergangen < ms; vergangen += bildMs) {
         uhr.naechstesBild();
@@ -311,6 +336,9 @@ async function spieleAb(doc, bildMs) {
         dauer: text("[data-duration-display]"),
         angeforderteBilder: uhr.offeneBilder(),
         fach: lese.fach(),
+        scrollstandPx: lese.scrollstandPx(),
+        kleinereZeilen: lese.kleinereZeilen(),
+        textwechsel: lese.textwechsel(),
         nichtZuEndeLesbar: lese.nichtZuEndeLesbar(),
         ueberschriftGanzZuSehen: lese.ueberschriftGanzZuSehen(),
         hoehe: lese.hoehe(),
