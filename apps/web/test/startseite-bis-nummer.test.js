@@ -36,7 +36,7 @@ describe("Von der Startseite bis zur eigenen Nummer", { skip: SKIP }, () => {
         await tab.until("Nach dem Bezahlen steht auf /app die Nummer in der Karte", `${AT_ACCOUNT} && ${cardSays(NUMBER_SHOWN)}`);
         const { text, choices } = await tab.evaluate(SHOWN);
         assert.ok(text.includes(CONNECT_TITLE), `Die Wahl des Assistenten fehlt (gesehen: ${text})`);
-        for (const assistant of ["Claude", "ChatGPT"]) assert.ok(choices.some((choice) => choice.includes(assistant)), `„${assistant}“ steht nicht zur Wahl`);
+        for (const assistant of ["Claude", "Andere KI"]) assert.ok(choices.some((choice) => choice.includes(assistant)), `„${assistant}“ steht nicht zur Wahl`);
       }));
   }
 });
