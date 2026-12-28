@@ -344,12 +344,14 @@ Bestellt mit `{"methode", "pfad", "status", "inhalt", "anzahl"}` die nächste An
 | `inhalt` | Text, der unverändert als `application/json` hinausgeht; ohne Angabe leer |
 | `ausbleibt` | `true`: Der Ersatz nimmt die Anfrage an und schweigt, bis die Bestellung zurückgenommen wird oder der Anrufer abbricht; nur ohne `status` und `inhalt` |
 | `anzahl` | für wie viele Anfragen sie gilt: ab 1 oder `"alle"`; ohne Angabe 1 |
+| `wirkt` | `"sofort"`: Der Ersatz führt den Auftrag aus, obwohl der Anrufer nur `status` und `inhalt` oder gar nichts bekommt. `"beim_zuruecknehmen"`, nur mit `ausbleibt`: Er führt ihn erst aus, wenn die Bestellung zurückgenommen wird, auch wenn der Anrufer schon abgebrochen hat. Ohne Angabe wird der Auftrag bei bestelltem `status` nie ausgeführt |
+| `feld` | Name eines Formularfelds, etwa `metadata[kasse]`: Die Bestellung gilt nur für Anfragen, deren Formularkörper es enthält, andere verbrauchen sie nicht |
 
 Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der Ersatz wieder wie gewohnt. Eine Bestellung geht vor `fehlerquote` und `wartezeiten`. Eine Anfrage mit falschem Schlüssel bekommt weiter `401` und verbraucht keine Bestellung. Eine ungültige oder unbekannte Angabe ergibt `400`.
 
 ### `DELETE /ersatz/bestellungen/{id}`
 
-Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
+Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Mit `wirkt` bekommen sie stattdessen die Antwort der einen Ausführung, auch wenn für den Weg noch eine Bestellung wartet. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
 
 ### `GET /ersatz/anfragen`
 
