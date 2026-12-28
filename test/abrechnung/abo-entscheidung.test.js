@@ -12,6 +12,7 @@ import {
   starterVorgemerkt,
   starterVormerkungZuLoesen,
   starterZeitplan,
+  vertragsdatum,
   vorschauGilt,
   wechselbetragAus,
   zeitplanZuErneuern,
@@ -339,5 +340,14 @@ for (const { fall, rechnungen, angekuendigt, erwartet } of [
 ]) {
   test(`Darf Hermes die offenen Rechnungen abbuchen, weil der Kunde den Betrag kennt? ${fall}`, () => {
     assert.equal(betragAngekuendigt(rechnungen, angekuendigt), erwartet);
+  });
+}
+
+for (const { fall, abgeschlossenAm, erwartet } of [
+  { fall: "Stripe nennt den Vertragsschluss", abgeschlossenAm: 1_798_155_000, erwartet: "2026-12-24T23:30:00.000Z" },
+  { fall: "Stripe nennt keinen Vertragsschluss, es gilt der Zeitpunkt des Abgleichs", abgeschlossenAm: null, erwartet: "2027-01-05T08:00:00.000Z" },
+]) {
+  test(`Datum in der Vertragsbestätigung, ${fall}: ${erwartet}`, () => {
+    assert.equal(vertragsdatum(abgeschlossenAm, new Date("2027-01-05T08:00:00.000Z")).toISOString(), erwartet);
   });
 }

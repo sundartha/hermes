@@ -25,6 +25,7 @@ const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 export const NUMMER_BESTELLT = Object.freeze({ ok: true, wert: { reason: "queued" } });
 const NUMMER_IN_ARBEIT = async () => NUMMER_BESTELLT;
 export const mandantVon = (name) => `t_sub-${name}`;
+const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
 
 const umgebung = (nachbau) => ({
   ...nachbau.umgebungFuerHermes,
@@ -72,9 +73,21 @@ async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner
   return { adresse: `http://${LOKAL}:${server.address().port}`, versendeKundenmails: () => laeufe.get("kundenmail")() };
 }
 
+const mailsNach = (nachbau, versendeKundenmails) => async (name) => {
+  await versendeKundenmails();
+  const mails = (await nachbau.anfragen(MAILVERSAND)).map(({ inhalt }) => JSON.parse(inhalt));
+  return mails.filter(({ to }) => to.some(({ email }) => email === mailadresseVon(name))).map(({ subject, textContent }) => ({ betreff: subject, text: textContent }));
+};
+
+async function ausDatenbank(bisher, neu) {
+  await bisher.schreibvorgaengeAbwarten();
+  await neu.init();
+  return neu;
+}
+
 export async function starteHermesMitNachbau(t, { provision: ersteProvision } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm }, { nummerEinfuegen }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm }, { nummerEinfuegen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -85,7 +98,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
   );
   const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
-  const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, sendeAlarm, store, runner, protokoll, provision });
+  const starte = (abrechnung = {}, provision, speicher = store) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, sendeAlarm, store: speicher, runner, protokoll, provision });
   const { adresse, versendeKundenmails } = await starte({}, ersteProvision);
   let meldungen = 0;
 
@@ -104,8 +117,6 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     assert.equal(antwort.status, 200, `bei Stripe ist GET ${pfad} lesbar, bekam: ${text}`);
     return JSON.parse(text);
   };
-
-  const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
 
   const neueSitzung = async (name) => {
     const { id } = await webAuth.makeSessions(runner).create({ sub: `sub-${name}`, tenantId: mandantVon(name), ttlSeconds: SITZUNG_DAUER_S });
@@ -173,10 +184,11 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
       const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all`);
       return stelleZu(stripeEreignis("customer.subscription.updated", abos.find(({ id }) => id === abo)));
     },
-    async mailsAn(name) {
-      await versendeKundenmails();
-      const mails = (await nachbau.anfragen(MAILVERSAND)).map(({ inhalt }) => JSON.parse(inhalt));
-      return mails.filter(({ to }) => to.some(({ email }) => email === mailadresseVon(name))).map(({ subject, textContent }) => ({ betreff: subject, text: textContent }));
+    mailsAn: mailsNach(nachbau, versendeKundenmails),
+    lehneNaechsteMailAb: (name) => nachbau.bestelle({ ...MAILVERSAND, status: 500, enthaelt: mailadresseVon(name) }),
+    async startetNeu() {
+      const neu = await starte({}, ersteProvision, await ausDatenbank(store, makePgStoreMitSperre(runner)));
+      return { mailsAn: mailsNach(nachbau, neu.versendeKundenmails) };
     },
   };
 }
