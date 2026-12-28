@@ -44,11 +44,13 @@ for (const { fall, meldungen, fach } of [
   });
 }
 
-test("Anrufkarte: Bringt das Ergebnis nur nächste Schritte, stehen sie unter dem letzten Satz", () => {
+test("Anrufkarte: Bringt das Ergebnis nur nächste Schritte, bleibt der letzte Satz stehen, und der Knopf zeigt die Schritte", () => {
   const karte = anrufkarte(KARTE);
   const schritt = { who: "counterparty", what: "Bestätigung schicken", until: null };
   for (const structuredContent of [GESPRAECH, ENDE, { ...OHNE_INHALT, next_steps: [schritt] }]) karte.melde({ structuredContent });
   assert.deepEqual(karte.fach(), ["Praxis Weber", "Ja, um zehn."]);
+  assert.deepEqual(karte.fussRechts().knopf, ["1 next step"]);
+  karte.schalteSchritteUm();
   assert.equal(karte.sichtbar("next_steps"), true, "Die nächsten Schritte sind ausgeblendet");
   assert.match(karte.text("[data-next-steps]"), /Bestätigung schicken/);
 });

@@ -62,6 +62,8 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Assignment",
   "Next steps",
   "No next steps",
+  "{n} next steps",
+  "{n} next step",
   "Your assistant",
   "You",
   "Other party",

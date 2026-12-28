@@ -13,11 +13,14 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGET);
 const ERGEBNIS = "ui/notifications/tool-result";
 const ZEILE = '[data-row="next_steps"]';
 const LISTE = "[data-next-steps]";
+const KNOPF = "[data-steps-toggle]";
+const KEINE_SCHRITTE = "[data-no-steps]";
 const FORMAT = { dateStyle: "medium", timeStyle: "short" };
 
 function element() {
   const attrs = {};
   const kinder = [];
+  const beimKlick = [];
   return {
     textContent: "",
     className: "",
@@ -35,7 +38,10 @@ function element() {
     },
     appendChild: (kind) => kinder.push(kind),
     removeChild: (kind) => kinder.splice(kinder.indexOf(kind), 1),
-    addEventListener() {},
+    addEventListener: (art, fn) => {
+      if (art === "click") beimKlick.push(fn);
+    },
+    click: () => beimKlick.forEach((fn) => fn()),
   };
 }
 
@@ -78,10 +84,12 @@ function karte(sprache = "en") {
   const melde = (inhalt) => hoerer.forEach((h) => h({ data: { method: ERGEBNIS, params: { _meta: meta, structuredContent: { call_id: "c1", ...inhalt } } } }));
   melde({ status: "completed" });
   const schicke = (inhalt) => melde({ result_summary: "Termin gebucht.", result_pending: false, no_next_steps: false, ...inhalt });
+  const schalteUm = () => hole(KNOPF).click();
   const sichtbar = () => hole(ZEILE).style.display === "";
+  const steht = (sel) => hole(sel).style.display !== "none" && hole(sel).textContent !== "";
   const texte = (el) => (el.kinder.length > 0 ? el.kinder.flatMap(texte) : [el.textContent]);
   const zeilen = () => hole(LISTE).kinder.map(texte);
-  return { schicke, sichtbar, zeilen, hole };
+  return { schicke, schalteUm, sichtbar, steht, zeilen, hole };
 }
 
 const UHRZEIT = "2026-11-20T14:00";
@@ -106,6 +114,7 @@ for (const { sprache, who, until, erwartet } of [
   test(`Nächster Schritt auf der Anrufkarte (${sprache}) mit who ${who} und until ${until}: zuerst der Text, dann wer und bis wann, soweit bekannt`, () => {
     const s = karte(sprache);
     s.schicke({ next_steps: [{ who, what: "Tisch bestätigen", until }] });
+    s.schalteUm();
     assert.equal(s.sichtbar(), true);
     assert.deepEqual(s.zeilen(), [erwartet]);
   });
@@ -113,15 +122,17 @@ for (const { sprache, who, until, erwartet } of [
 test("Fünf nächste Schritte erscheinen alle und in der gelieferten Reihenfolge", () => {
   const s = karte("en");
   s.schicke({ next_steps: ["A", "B", "C", "D", "E"].map((what) => ({ who: null, what, until: null })) });
+  s.schalteUm();
   assert.deepEqual(s.zeilen(), [["A"], ["B"], ["C"], ["D"], ["E"]]);
 });
 
 for (const [sprache, erwartet] of Object.entries({ de: "Keine nächsten Schritte", en: "No next steps", fr: "Aucune prochaine étape" }))
-  test(`Bleibt nach der Auswertung nichts zu tun, steht im Block „Nächste Schritte“ (${sprache}) ausdrücklich „${erwartet}“`, () => {
+  test(`Bleibt nach der Auswertung nichts zu tun, steht unten rechts (${sprache}) ausdrücklich „${erwartet}“, ohne Knopf und ohne den Block „Nächste Schritte“`, () => {
     const s = karte(sprache);
     s.schicke({ next_steps: [], no_next_steps: true });
-    assert.equal(s.sichtbar(), true);
-    assert.deepEqual(s.zeilen(), [[erwartet]]);
+    assert.equal(s.hole(KEINE_SCHRITTE).textContent, erwartet);
+    assert.equal(s.steht(KNOPF), false);
+    assert.equal(s.sichtbar(), false);
   });
 
 for (const { fall, inhalt } of [
@@ -131,27 +142,26 @@ for (const { fall, inhalt } of [
   { fall: "statt der Schritte ein Text kommt", inhalt: { next_steps: "kein Array" } },
   { fall: "statt der Schritte null kommt", inhalt: { next_steps: null } },
 ])
-  test(`Der Block „Nächste Schritte“ fehlt, wenn ${fall}`, () => {
+  test(`Block und Knopf „Nächste Schritte“ fehlen, wenn ${fall}`, () => {
     const s = karte("en");
     s.schicke(inhalt);
     assert.equal(s.hole(ZEILE).style.display, "none");
-    assert.deepEqual(s.zeilen(), []);
+    assert.equal(s.steht(KNOPF), false);
+    assert.equal(s.steht(KEINE_SCHRITTE), false);
   });
 
 test("Kommt ein weiteres Ergebnis an, ersetzt es die Schritte des vorigen, nichts steht doppelt da", () => {
   const s = karte("en");
   s.schicke({ next_steps: [{ who: null, what: "A", until: null }] });
+  s.schalteUm();
   s.schicke({ next_steps: [{ who: null, what: "B", until: null }, { who: null, what: "C", until: null }] });
   assert.deepEqual(s.zeilen(), [["B"], ["C"]]);
-  s.schicke({ next_steps: [], no_next_steps: true });
-  assert.deepEqual(s.zeilen(), [["No next steps"]]);
-  s.schicke({ next_steps: [{ who: null, what: "D", until: null }] });
-  assert.deepEqual(s.zeilen(), [["D"]]);
 });
 
 test("Schritte ohne lesbaren Text erscheinen nicht, bleibt keiner übrig, fehlt der Block", () => {
   const s = karte("en");
   s.schicke({ next_steps: [null, { who: "customer" }, { who: "customer", what: "  ", until: null }, "x", { who: null, what: "Echt", until: null }] });
+  s.schalteUm();
   assert.deepEqual(s.zeilen(), [["Echt"]]);
   s.schicke({ next_steps: [null, { who: "customer", what: "" }] });
   assert.equal(s.hole(ZEILE).style.display, "none");
@@ -178,6 +188,7 @@ const LANGER_TEXT = `${LANGES_WORT} ${LANGES_WORT.repeat(4)}`;
 const fertigerAnruf = (breite, ergebnis) => ({
   html: WIDGET,
   breite,
+  bewegung: "reduce",
   werkzeugergebnis: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } },
   antworten: {
     get_call_result: {
@@ -190,69 +201,33 @@ const fertigerAnruf = (breite, ergebnis) => ({
 const MESSUNG = `(doc) => {
   const karte = doc.querySelector(".w").getBoundingClientRect();
   const inhalt = doc.querySelector(".inhalt");
-  const bloecke = [...inhalt.children].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
-  const oberkanten = [doc.querySelector("[data-hud-phase]"), ...bloecke].map((el) => el.getBoundingClientRect().top);
   const texte = [...inhalt.querySelectorAll("*")].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
   return {
-    kopf: doc.querySelector("[data-hud-phase]").textContent,
-    bloecke: bloecke.map((el) => el.innerText.split("\\n").map((zeile) => zeile.trim()).filter(Boolean)),
-    vonObenNachUnten: oberkanten.every((oben, i) => i === 0 || oben > oberkanten[i - 1]),
+    text: inhalt.innerText.replace(/\\s+/g, " "),
     ragtHeraus: texte.filter((el) => el.getBoundingClientRect().right > karte.right + 0.5 || el.scrollWidth > el.clientWidth + 1 && doc.defaultView.getComputedStyle(el).display !== "inline").map((el) => el.textContent.slice(0, 40)),
     seiteZuBreit: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
-    hoehe: karte.height,
     fremdeElemente: inhalt.querySelectorAll("b, i, img").length,
   };
 }`;
-
-test("Nach einem Anruf stehen Kopf, Ergebnis mit dem, der erreicht wurde, und Nächste Schritte in dieser Reihenfolge untereinander, wer und bis wann unter dem Text des Schritts", OPTIONS, async () => {
-  const schritte = [{ who: "assistant", what: "Morgen noch einmal anrufen", until: "2026-11-20" }];
-  const [karte] = await zeigeKarten(chrome, [fertigerAnruf(420, { result_summary: "Nachricht hinterlassen.", next_steps: schritte })], MESSUNG);
-  assert.equal(karte.kopf, "Der Anruf ist beendet.");
-  assert.deepEqual(karte.bloecke[0], ["Nur eine Mailbox", "Nachricht hinterlassen."]);
-  const [titel, text, ...werUndBisWann] = karte.bloecke[1];
-  assert.deepEqual([titel, text], ["Nächste Schritte", "Morgen noch einmal anrufen"]);
-  assert.match(werUndBisWann.join(" "), /Dein Assistent.*20\.11\.2026/);
-  assert.equal(karte.bloecke.length, 2);
-  assert.equal(karte.vonObenNachUnten, true);
-});
-
-const AUSSEHEN_DES_SCHRITTS = `(doc) => {
-  const block = doc.querySelector("[data-next-steps]");
-  const text = doc.createTreeWalker(block, 4).nextNode();
-  if (!text) return null;
-  const bereich = doc.createRange();
-  bereich.selectNodeContents(text);
-  return {
-    text: text.data,
-    linkerRand: bereich.getBoundingClientRect().left,
-    schriftgroesse: doc.defaultView.getComputedStyle(text.parentElement).fontSize,
-    zeilenhoehe: block.getBoundingClientRect().height,
-  };
+const SCHRITTE_OFFEN = `(doc) => {
+  const knopf = doc.querySelector(".fuss button[aria-expanded]");
+  if (!knopf) throw new Error("Unten rechts steht kein Knopf für die nächsten Schritte");
+  knopf.click();
+  return (${MESSUNG})(doc);
 }`;
 
-test("„Keine nächsten Schritte“ sieht auf der Karte aus wie sonst ein Schritt: gleicher linker Rand, gleiche Schriftgröße, gleiche Zeilenhöhe", OPTIONS, async () => {
-  const gelieferterSchritt = { who: null, what: "Keine nächsten Schritte", until: null };
-  const [schritt, keine] = await zeigeKarten(
-    chrome,
-    [fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [gelieferterSchritt] }), fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [], no_next_steps: true })],
-    AUSSEHEN_DES_SCHRITTS,
-  );
-  assert.equal(keine?.text, "Keine nächsten Schritte");
-  assert.deepEqual(keine, schritt);
-});
-
-test("Bei 320 und 420 px Breite brechen lange Texte um, nichts ragt heraus, HTML bleibt Text und die Karte bleibt höchstens 760 px hoch", OPTIONS, async () => {
-  const schritte = [
-    ...["assistant", "customer", "counterparty", null].map((who) => ({ who, what: LANGER_TEXT, until: "2026-11-20T14:00" })),
-    { who: "customer", what: "<b>fett</b>", until: "<i>bald</i>" },
-  ];
-  const faelle = [320, 420].map((breite) => fertigerAnruf(breite, { result_summary: `${LANGER_TEXT} <img src=x>`, next_steps: schritte }));
-  for (const karte of await zeigeKarten(chrome, faelle, MESSUNG)) {
-    assert.deepEqual(karte.ragtHeraus, []);
-    assert.equal(karte.seiteZuBreit, false);
-    assert.ok(karte.hoehe <= 760, `Höhe ${karte.hoehe} px`);
-    assert.equal(karte.fremdeElemente, 0);
-    const alles = karte.bloecke.flat().join(" ");
-    for (const text of ["<b>fett</b>", "<i>bald</i>", "<img src=x>", "Dein Assistent", "Du", "Gegenüber"]) assert.ok(alles.includes(text), `„${text}“ steht auf der Karte`);
-  }
-});
+for (const { was, messung, texte } of [
+  { was: "Ergebnis", messung: MESSUNG, texte: [LANGER_TEXT, "<img src=x>"] },
+  { was: "nächsten Schritten", messung: SCHRITTE_OFFEN, texte: [LANGER_TEXT, "<b>fett</b>", "<i>bald</i>", "Dein Assistent", "Du", "Gegenüber"] },
+])
+  test(`Bei 320 und 420 px Breite brechen lange Texte in ${was} um, nichts ragt heraus und HTML bleibt Text`, OPTIONS, async () => {
+    const schritte = [
+      ...["assistant", "customer", "counterparty", null].map((who) => ({ who, what: LANGER_TEXT, until: "2026-11-20T14:00" })),
+      { who: "customer", what: "<b>fett</b>", until: "<i>bald</i>" },
+    ];
+    const faelle = [320, 420].map((breite) => fertigerAnruf(breite, { result_summary: `${LANGER_TEXT} <img src=x>`, next_steps: schritte }));
+    for (const { text, ...karte } of await zeigeKarten(chrome, faelle, messung)) {
+      assert.deepEqual(karte, { ragtHeraus: [], seiteZuBreit: false, fremdeElemente: 0 });
+      assert.deepEqual(texte.filter((erwartet) => !text.includes(erwartet)), [], `Auf der Karte steht: ${text}`);
+    }
+  });

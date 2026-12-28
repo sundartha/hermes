@@ -72,7 +72,11 @@ function beendeterAnruf(status) {
     abrufe: () => abrufe("get_call_result"),
     kopf: () => karte.text("[data-hud-phase]"),
     fach: () => karte.fach().filter((zeile) => !GRUND_NACH[status].includes(zeile)),
-    schritte: () => (karte.sichtbar("next_steps") ? karte.text("[data-next-steps]") : "verborgen"),
+    schritteKnopf: () => karte.fussRechts().knopf,
+    klappeSchritteAuf: () => {
+      karte.schalteSchritteUm();
+      return karte.sichtbar("next_steps") ? karte.text("[data-next-steps]") : "verborgen";
+    },
   };
 }
 
@@ -88,7 +92,7 @@ for (const status of ENDZUSTAENDE) {
     karte.liefere(FERTIG);
     karte.warte(EINE_MINUTE_S);
     assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
-    assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
+    assert.match(karte.klappeSchritteAuf(), /Rückruf des Salons annehmen/);
     assert.equal(karte.abrufe(), 11, "nach dem fertigen Ergebnis kommt kein weiterer Abruf");
   });
 
@@ -110,7 +114,7 @@ for (const status of ENDZUSTAENDE) {
     karte.melde(ANTWORT_VON_PLACE_CALL);
     karte.warte(EINE_MINUTE_S);
     assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
-    assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
+    assert.match(karte.klappeSchritteAuf(), /Rückruf des Salons annehmen/);
     assert.equal(karte.abrufe(), 1);
   });
 
@@ -146,7 +150,7 @@ for (const status of OHNE_GESPRAECH) {
     karte.liefere(NIE_AUSGEWERTET);
     karte.warte(EINE_MINUTE_S);
     assert.deepEqual(karte.fach(), ["Niemand"]);
-    assert.equal(karte.schritte(), "verborgen");
+    assert.deepEqual(karte.schritteKnopf(), []);
     assert.equal(karte.abrufe(), 1);
   });
 
@@ -195,7 +199,7 @@ test("Liefert das Chat-Programm das fertige Ergebnis, während die Karte noch fr
   karte.liefere(WIRD_NOCH_AUSGEWERTET);
   karte.warte(EINE_MINUTE_S);
   assert.deepEqual(karte.fach(), ERGEBNIS_IM_FACH);
-  assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
+  assert.match(karte.klappeSchritteAuf(), /Rückruf des Salons annehmen/);
   assert.equal(karte.abrufe(), 2);
 });
 

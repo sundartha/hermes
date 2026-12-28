@@ -36,8 +36,8 @@ export class Anzeige {
     if (knoten) knoten.textContent = dashIfEmpty(wert);
   }
 
-  setRowVisible(zeile: string, sichtbar: boolean): void {
-    const knoten = this.element('[data-row="' + zeile + '"]');
+  setVisible(selektor: string, sichtbar: boolean): void {
+    const knoten = this.element(selektor);
     if (knoten?.style) knoten.style.display = sichtbar ? "" : "none";
   }
 
