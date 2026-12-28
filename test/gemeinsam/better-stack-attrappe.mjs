@@ -7,6 +7,7 @@ import { warteAuf } from "./instanz-ausgabe.js";
 const HTTP_OK = 200;
 
 export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halten = false, halteErste = null } = {}) {
+  let status = antwortStatus;
   const meldungen = [];
   const wartende = [];
   const schranken = [];
@@ -18,12 +19,12 @@ export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halte
     anfrage.on("data", (teil) => (roh += teil));
     anfrage.on("end", () => {
       const koerper = JSON.parse(roh);
-      const antworten = () => antwort.writeHead(antwortStatus).end();
+      const antworten = () => antwort.writeHead(status).end();
       if (!koerper.schranke && (halten || istErste(koerper.incident.id))) gehalten.push(antworten);
       else antworten();
       if (koerper.schranke) return schranken.shift()();
-      const { id, status } = koerper.incident;
-      meldungen.push({ methode: anfrage.method, contentType: anfrage.headers["content-type"], koerper, id, status, text: koerper.text });
+      const { id, status: stand } = koerper.incident;
+      meldungen.push({ methode: anfrage.method, contentType: anfrage.headers["content-type"], koerper, id, status: stand, text: koerper.text });
       ereignisse.emit("aenderung");
       for (const wartender of wartende.filter((eintrag) => meldungen.length >= eintrag.anzahl)) wartender.bereit(meldungen);
     });
@@ -46,7 +47,10 @@ export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halte
       abrufMitFrist(url, { method: "POST", body: JSON.stringify({ schranke: true }) });
     });
   const freigeben = () => gehalten.splice(0).forEach((antworten) => antworten());
-  return { url, ereignisse, meldungen, aufMeldungen, schranke, freigeben, close: attrappe.close };
+  const antworteMit = (neu) => {
+    status = neu;
+  };
+  return { url, antworteMit, ereignisse, meldungen, aufMeldungen, schranke, freigeben, close: attrappe.close };
 }
 
 export function starteEingangOhneAnnahme() {

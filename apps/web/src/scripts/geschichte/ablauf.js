@@ -32,6 +32,7 @@ const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const IM_SCHLAFZIMMER = 0.18;
+const MUNTER_AB = 0.2;
 const SZENE_BEIM_KOCH = 2;
 const KOCH_IN_DER_NAEHE = 0.03;
 const ZOOM_STELLEN = 4;
@@ -153,6 +154,7 @@ function zeigeFiguren(figuren, stand) {
     const munter = wach ? glatt(strecke(stand, wach[0], wach[1])) * (1 - glatt(strecke(stand, wach[2], wach[3]))) : 1;
     const lage = `translate(${(seite * (1 - munter)).toFixed(ZIFFERN)}em,${(tiefe * (1 - munter)).toFixed(ZIFFERN)}em)`;
     element.style.setProperty("transform", `${lage} rotate(${(dreh * (1 - munter) + nicke(nick, stand)).toFixed(ZIFFERN)}deg)`);
+    element.classList.toggle("ist-wach", munter > MUNTER_AB);
   });
 }
 

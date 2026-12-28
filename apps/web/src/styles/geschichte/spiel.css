@@ -118,6 +118,18 @@
   }
 }
 
+/* Am Handy rücken beide Tasten zusammen, damit der Hahn auf der Tafel frei steht. */
+@media (max-width: 559.98px) and (max-aspect-ratio: 1/1) {
+  .fa-leiste:has(> .beim-titel) {
+    margin-bottom: -0.4em;
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+    bottom: 4.9em;
+    height: 4.4em;
+  }
+}
+
 @keyframes ton-erscheint {
   from {
     opacity: 0;

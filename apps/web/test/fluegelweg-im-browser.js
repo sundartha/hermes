@@ -9,6 +9,7 @@ const FIXED = "ein fester";
 const STORY = "geschichte";
 const NOT_SEEN = "Flügel nicht zu sehen";
 const NO_WING = "kein Flügel zu sehen";
+const CUT_OFF = "Flügel am Rand angeschnitten";
 
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts",
@@ -148,6 +149,12 @@ function wingsInWindow(stop) {
   return describeWing({ stop, seat: seatNameOf(flying ?? fixed[0]?.getBoundingClientRect()), wings, covered });
 }
 
+function isCutOff(shown) {
+  const MOSTLY = 0.8;
+  const whole = flyingWing();
+  return shown.width * shown.height < MOSTLY * whole.width * whole.height;
+}
+
 function watchWay(narrowestPx) {
   const FRAMES_IN_A_ROW = 2;
   const MESSAGES_UNTIL_WING_IS_MOVED = 2;
@@ -156,7 +163,9 @@ function watchWay(narrowestPx) {
   const frameDone = new MessageChannel();
   const look = () => {
     const wing = flyingWingInWindow();
-    const seen = wing && wing.right - wing.left >= narrowestPx ? [...new Set(textsUnder(wing))].map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
+    const isSeen = wing && wing.width >= narrowestPx;
+    const seen = isSeen ? [...new Set(textsUnder(wing))].map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
+    if (isSeen && isCutOff(wing)) seen.push(CUT_OFF);
     for (const known of [...row.keys()]) if (!seen.includes(known)) row.delete(known);
     for (const what of seen) row.set(what, (row.get(what) ?? 0) + 1);
     way.lasting.push(...seen.filter((what) => row.get(what) === FRAMES_IN_A_ROW));
@@ -208,11 +217,11 @@ function isAtStop(stop) {
   return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
 }
 
-const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)};
+const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)}; const CUT_OFF = ${JSON.stringify(CUT_OFF)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, watchWay, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -244,7 +253,7 @@ export async function assertWingTravelsInSight(tab, { narrowestPx, wingless }) {
   let previous = STORY;
   for (const stop of Object.keys(SEATS)) {
     await pressSpaceTo(tab, stop);
-    const allowed = [previous, stop].some((end) => wingless.includes(end)) ? [NOT_SEEN] : [];
+    const allowed = [previous, stop].some((end) => wingless.includes(end)) ? [NOT_SEEN, CUT_OFF] : [];
     const lasting = await tab.evaluate("window.way.lasting.splice(0)");
     assert.deepEqual(lasting.filter((what) => !allowed.includes(what)), [], `Unterwegs von #${previous} zu #${stop}`);
     previous = stop;
@@ -257,7 +266,7 @@ export async function assertWingEntersStoryInSight(tab, { narrowestPx }) {
   await ask(tab, `watchWay(${narrowestPx})`);
   await pressSpaceTo(tab, STORY);
   const lasting = await tab.evaluate("window.way.stop = true, window.way.lasting");
-  assert.deepEqual(lasting.filter((what) => what === NOT_SEEN), [], "Unterwegs vom Startbildschirm in die Geschichte");
+  assert.deepEqual(lasting.filter((what) => [NOT_SEEN, CUT_OFF].includes(what)), [], "Unterwegs vom Startbildschirm in die Geschichte");
 }
 
 export async function assertWingSitsAboveTitle(tab, langs) {

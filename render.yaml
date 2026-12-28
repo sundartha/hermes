@@ -148,6 +148,8 @@ services:
         value: "true"
       - key: PUBLIC_URL
         value: "https://app.sundartha.com"
+      - key: QUEUE_BACKEND
+        value: "pgboss"
       - key: RESEARCH_ENABLED
         value: "false"
       - key: SELF_SERVICE_ENABLED

@@ -1,5 +1,5 @@
 import { haltepunkte } from "../geschichte/desktop.js";
-import { neueFahrt, neuesZugtempo } from "./fahrt.js";
+import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
 import { rolltSelbst } from "./rollt-selbst.js";
@@ -12,7 +12,7 @@ const ZEILE_PX = 33;
 const NIMMT_TASTEN_SELBST = 'input, textarea, select, [contenteditable], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"]';
 const DRUECKT_MIT_LEERTASTE = 'button, summary, [role="button"]';
 const RUNDUNG_PX = 2;
-const DAUER_MS = { szene: 2400, abschnitt: 1800, mindestens: 250 };
+const FAHRT_MS = 2400;
 const ROLLEN_MS = { rad: 180, taste: 600 };
 const RUHE_MS = 250;
 const ERSTES_BILD_MS = 16;
@@ -34,16 +34,6 @@ function richtungDerTaste({ key, shiftKey, ctrlKey, metaKey, altKey, defaultPrev
 
 function deltaInPixeln({ deltaY, deltaMode }) {
   return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
-}
-
-function liegtInDerGeschichte(stelle) {
-  const szenen = haltepunkte();
-  return stelle >= szenen[0] - RUNDUNG_PX && stelle <= szenen.at(-1) + RUNDUNG_PX;
-}
-
-function dauerDerFahrt(von, ziel) {
-  const ganz = liegtInDerGeschichte(von) || liegtInDerGeschichte(ziel) ? DAUER_MS.szene : DAUER_MS.abschnitt;
-  return Math.max(DAUER_MS.mindestens, ganz * Math.sqrt(Math.min(1, Math.abs(ziel - von) / innerHeight)));
 }
 
 function istZuSehen(element) {
@@ -107,7 +97,7 @@ class Anhalten {
     this.fuehre();
     this.zug.vergiss();
     const von = scrollY;
-    const lauf = neueFahrt({ von, ziel, tempo, dauer: this.ruhig.matches ? 0 : (dauer ?? dauerDerFahrt(von, ziel)) });
+    const lauf = neueFahrt({ von, ziel, tempo, dauer: this.ruhig.matches ? 0 : (dauer ?? dauerFuerWeg({ ganz: FAHRT_MS, weg: Math.abs(ziel - von), hoehe: innerHeight })) });
     const fahrt = { ziel, lauf, bild: 0 };
     this.fahrt = fahrt;
     let vorher = null;

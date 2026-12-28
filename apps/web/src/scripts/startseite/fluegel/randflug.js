@@ -1,24 +1,19 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, ohneHalt, strecke } from "../../geschichte/rechnen.js";
+import { hindernisseIn } from "./hindernisse.js";
 import { luftBei, mische } from "./start.js";
+import { geradeausBei, planeUmweg } from "./umweg.js";
 
-const { rand: MASS } = daten.bahn;
-const HALB = 0.5;
+const { umweg: MASS } = daten.bahn;
 
 const rechterRand = () => document.documentElement.clientWidth;
 
 export const hinterDemRand = (breite) => rechterRand() + breite;
 
-export const hebtFruehAb = (anteil, gescrollt) =>
-  gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus[0])) : Math.min(anteil, Math.max(gescrollt, 1 - MASS.herein[0]));
-
-function amRand(lage, inhaltBis) {
-  const frei = rechterRand() - inhaltBis;
-  const breite = Math.max(MASS.fuellt * frei, MASS.mindestens * lage.breite);
-  return { ...lage, breite, links: inhaltBis + HALB * breite + MASS.abstand * Math.min(breite, frei) };
+function imFenster(links, breite, { ab, an, fenster }) {
+  const { spannweite } = MASS;
+  const fliegtHinaus = Math.max(ab.links, an.links) > fenster;
+  return fliegtHinaus ? links : Math.max(spannweite.links * breite, Math.min(fenster - spannweite.rechts * breite, links));
 }
-
-const imFenster = (lage) => ({ ...lage, oben: Math.max(MASS.untenAb * lage.breite, Math.min(lage.oben, MASS.obenBis * innerHeight)) });
 
 export function wechselZu(abschnitt) {
   const { top } = abschnitt.getBoundingClientRect();
@@ -26,36 +21,33 @@ export function wechselZu(abschnitt) {
   return { weg: Math.max(1, innerHeight - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
-function inhaltBis(abschnitt) {
-  const huelle = abschnitt.querySelector(".wrap");
-  return huelle ? Math.min(huelle.getBoundingClientRect().right, rechterRand() * MASS.textBis) : rechterRand() * MASS.bildBis;
-}
-
-function lageAuf(weg, stand) {
-  const werte = Object.keys(weg[0].lage);
-  const spalten = weg.map(({ lage, zeit }) => [zeit, ...werte.map((wert) => lage[wert])]);
-  return Object.fromEntries(werte.map((wert, nummer) => [wert, ohneHalt(spalten, stand, nummer + 1)]));
-}
-
-function teileEin(hin, amRandWeit, her) {
-  const ganz = Math.max(1, hin + amRandWeit + her);
-  const [hinaus, herein] = [[hin, MASS.hinaus], [her, MASS.herein]].map(([weit, [von, bis]]) => Math.max(von, Math.min(bis, weit / ganz)));
-  return { hinaus, herein: 1 - herein };
-}
-
-export function amRandEntlang(von, nach, anteil) {
-  const { weg: ganz, rest } = wechselZu(nach.abschnitt);
-  const [ab, an] = [von, nach].map(({ lage, abschnitt }) => amRand(lage, inhaltBis(abschnitt)));
-  const obenAb = von.lage.oben + ganz - rest;
-  const obenAn = nach.lage.oben - rest;
-  const entlang = Math.max(Math.abs(obenAn - obenAb), MASS.entlangMindestens * ganz);
-  const { hinaus, herein } = teileEin(ab.links - von.lage.links, entlang, an.links - nach.lage.links);
-  const weg = [
-    { zeit: 0, lage: { ...von.lage, oben: mische(von.lage.oben, imFenster(von.lage).oben, glatt(strecke(anteil, 0, HALB * hinaus))) } },
-    { zeit: hinaus, lage: imFenster({ ...ab, oben: obenAb - hinaus * ganz }) },
-    { zeit: herein, lage: imFenster({ ...an, oben: obenAn + MASS.vonUnten * (1 - herein) * ganz }) },
-    { zeit: 1, lage: nach.lage },
-  ];
-  const lage = lageAuf(weg, anteil);
-  return { ...lage, luft: Math.max(lage.luft, luftBei(anteil)) };
+export function neuerWechselflug() {
+  let plan = null;
+  let gilt = "";
+  return (von, nach, anteil) => {
+    const { weg: ganz, rest } = wechselZu(nach.abschnitt);
+    const fenster = rechterRand();
+    const [ab, an] = [
+      { ...von.lage, oben: von.lage.oben - rest + ganz },
+      { ...nach.lage, oben: nach.lage.oben - rest },
+    ];
+    const fuer = [von.abschnitt.className, nach.abschnitt.className, fenster, innerHeight, document.documentElement.lang].join();
+    if (anteil === 0 || anteil === 1) gilt = "";
+    else if (gilt !== fuer) {
+      const hindernisse = [von, nach].flatMap(({ abschnitt, zuSehen = abschnitt }) => hindernisseIn(zuSehen, rest));
+      plan = planeUmweg({ ab, an, hindernisse, ganz, fenster });
+      gilt = fuer;
+    }
+    if (gilt === "") return anteil === 0 ? von.lage : nach.lage;
+    const [versatz, groesse] = plan(anteil);
+    const gerade = geradeausBei(ab, an, anteil);
+    const breite = gerade.breite * groesse;
+    return {
+      links: imFenster(gerade.links + versatz, breite, { ab, an, fenster }),
+      oben: Math.max(gerade.oben, Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
+      breite,
+      dreh: mische(ab.dreh, an.dreh, anteil),
+      luft: Math.max(mische(ab.luft, an.luft, anteil), luftBei(anteil)),
+    };
+  };
 }

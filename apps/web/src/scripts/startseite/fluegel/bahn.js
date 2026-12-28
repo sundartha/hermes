@@ -2,7 +2,7 @@ import daten from "../../../lib/startseite/fluegel.json";
 import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, hebtFruehAb, hinterDemRand, wechselZu } from "./randflug.js";
+import { hinterDemRand, neuerWechselflug, wechselZu } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -68,8 +68,9 @@ function neuerWeg(abschnitte) {
     const ziel = abschnitte.reduce((summe, abschnitt) => summe + anteilImFenster(abschnitt), 0);
     weg = mische(weg ?? ziel, ziel, naehere(dt, MASS.gleiten));
     if (Math.abs(ziel - weg) < MASS.gleich) weg = ziel;
-    const etappe = Math.min(abschnitte.length - 1, Math.floor(weg));
-    return { etappe, anteil: weg - etappe, gescrollt: klemme(ziel - etappe) };
+    const stand = weg + Math.max(-MASS.vorlauf, Math.min(MASS.vorlauf, ziel - weg));
+    const etappe = Math.min(abschnitte.length - 1, Math.floor(stand));
+    return { etappe, anteil: stand - etappe };
   };
 }
 
@@ -77,21 +78,23 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
   const abschnitte = MASS.stationen.map((stellen) => abschnittVon(fassung, stellen));
   const geschichte = fassung.querySelector("[data-geschichte]");
+  const titel = geschichte.querySelector('[data-teil="titel"]');
   const start = fassung.querySelector("[data-anrufer]").closest("section");
   const weiter = neuerWeg([geschichte, ...abschnitte]);
   const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer], abschnitte[nummer]), abschnitt: abschnitte[nummer] });
+  const wechsle = neuerWechselflug();
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
 
   return (jetzt, dt, fuehrung) => {
-    const { etappe, anteil, gescrollt } = weiter(dt);
+    const { etappe, anteil } = weiter(dt);
     const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
     if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
-    if (etappe >= VOR_DEN_STATIONEN) return amRandEntlang(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), hebtFruehAb(anteil, gescrollt));
+    if (etappe >= VOR_DEN_STATIONEN) return wechsle(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), anteil);
     const nebenDemKopf = halteUnterAnmelden(amNamen, hoeheJeBreite);
-    if (!fuehrung || anteil + gescrollt + etappe === 0) return nebenDemKopf;
+    if (!fuehrung || anteil + etappe === 0) return nebenDemKopf;
     const inDerGeschichte = { lage: platzInDerGeschichte(fuehrung), abschnitt: geschichte };
-    if (etappe === 0) return amRandEntlang({ lage: nebenDemKopf, abschnitt: start }, inDerGeschichte, hebtFruehAb(anteil, gescrollt));
-    return amRandEntlang(inDerGeschichte, station(0), hebtFruehAb(anteil, gescrollt));
+    if (etappe === 0) return wechsle({ lage: nebenDemKopf, abschnitt: start }, { ...inDerGeschichte, zuSehen: titel }, anteil);
+    return wechsle(inDerGeschichte, station(0), anteil);
   };
 }

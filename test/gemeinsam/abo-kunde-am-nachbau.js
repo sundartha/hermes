@@ -57,11 +57,17 @@ const angemeldetUeber = (frage) => (cookie) => ({
   sende: (pfad, { body = {}, bei } = {}) => frage("POST", pfad, { cookie, body, bei }),
 });
 
-const mitEinstellungen = (config, { abrechnung, server }) => ({ ...config, billing: { ...config.billing, ...abrechnung }, server: { ...config.server, ...server } });
+const mitEinstellungen = (config, { abrechnung, anmeldung, server }) => ({
+  ...config,
+  auth: { ...config.auth, ...anmeldung },
+  billing: { ...config.billing, ...abrechnung },
+  server: { ...config.server, ...server },
+});
 
-async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
+async function starteHermes(t, { config, wireWebLogin, sendeAlarm, sendeVorfall, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
   const laeufe = new Map();
+  app.set("trust proxy", 1);
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
   const { zeitplaeneAnmelden } = await wireWebLogin({
     app,
@@ -70,6 +76,7 @@ async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner
     audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
     provision,
     sendeAlarm,
+    sendeVorfall,
     createPortalRunner: () => runner,
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
@@ -80,7 +87,7 @@ async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((fertig) => server.close(fertig)));
-  return { adresse: `http://${LOKAL}:${server.address().port}`, versendeKundenmails: () => laeufe.get("kundenmail")() };
+  return { adresse: `http://${LOKAL}:${server.address().port}`, versendeKundenmails: () => laeufe.get("kundenmail")(), stuendlicherAbgleich: () => laeufe.get("abgleich")() };
 }
 
 const mailsNach = (nachbau, versendeKundenmails) => async (name) => {
@@ -89,15 +96,20 @@ const mailsNach = (nachbau, versendeKundenmails) => async (name) => {
   return mails.filter(({ to }) => to.some(({ email }) => email === mailadresseVon(name))).map(({ subject, textContent }) => ({ betreff: subject, text: textContent }));
 };
 
+const landAus = (db) => async (mandant) => {
+  const { rows } = await db.query("SELECT country, timezone FROM tenant WHERE id = $1", [mandant]);
+  return { ...rows[0] };
+};
+
 async function ausDatenbank(bisher, neu) {
   await bisher.schreibvorgaengeAbwarten();
   await neu.init();
   return neu;
 }
 
-export async function starteHermesMitNachbau(t, { provision: ersteProvision } = {}) {
+export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm }, { nummerEinfuegen }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -108,8 +120,8 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
   );
   const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
-  const starte = (einstellungen = {}, provision, speicher = store) => starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, sendeAlarm, store: speicher, runner, protokoll, provision });
-  const { adresse, versendeKundenmails } = await starte({}, ersteProvision);
+  const starte = (einstellungen = {}, provision, speicher = store) => starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
+  const { adresse, versendeKundenmails, stuendlicherAbgleich } = await starte({ abrechnung }, ersteProvision);
   let meldungen = 0;
 
   const frage = async (methode, pfad, { cookie, body, bei = adresse } = {}) => {
@@ -157,9 +169,11 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     adresse,
     nachbau,
     protokoll,
+    stuendlicherAbgleich,
     liesBeiStripe,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
     weiteresHermes: async (abrechnung, provision) => (await starte({ abrechnung }, provision)).adresse,
+    hermesMitAnmeldung: async (anmeldung) => (await starte({ anmeldung }, ersteProvision)).adresse,
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
@@ -168,10 +182,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     meldetSichNeuAn: async (name) => alsAngemeldet(await neueSitzung(name)),
     stripeEreignis,
     stelleZu,
-    async landVon(mandant) {
-      const { rows } = await db.query("SELECT country, timezone FROM tenant WHERE id = $1", [mandant]);
-      return { ...rows[0] };
-    },
+    landVon: landAus(db),
     async angemeldeterBesucher(name) {
       const cookie = await meldeAn(name, { kontoStatus: "suspended", beiStripe: false });
       return alsAngemeldet(cookie);

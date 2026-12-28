@@ -182,17 +182,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-fassung="desktop"] .fahrt [data-teil="ort-zimmer"] {
+  [data-fassung="desktop"] .fahrt [data-teil="ort-zimmer"] > *,
+  [data-fassung="desktop"] .fahrt .f-schlafzimmer {
     animation: none !important;
   }
 }
 
 @keyframes schlafzimmer-erscheint {
   from {
-    clip-path: polygon(-300em -300em, -18.1em -300em, -18.1em 300em, -300em 300em);
-  }
-  to {
-    clip-path: polygon(-300em -300em, 120em -300em, 120em 300em, -300em 300em);
+    opacity: 0;
   }
 }
 
@@ -319,15 +317,11 @@
   }
 
   /* Auf dem Titelbild steht die Terrasse allein in der Mitte. Das Schlafzimmer daneben erscheint, sobald die Kamera losfährt. */
-  [data-fassung="desktop"] .fahrt:has(.beim-titel) [data-teil="ort-zimmer"] {
-    clip-path: polygon(-300em -300em, -18.1em -300em, -18.1em 300em, -300em 300em);
-  }
-
-  [data-fassung="desktop"] .fahrt:has(.beim-titel) [data-teil="ort-zimmer"] .f-dach {
+  [data-fassung="desktop"] .fahrt:has(.beim-titel) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
     visibility: hidden;
   }
 
-  [data-fassung="desktop"] .fahrt:has(.fa-spiel:not(.beim-titel)) [data-teil="ort-zimmer"] {
+  [data-fassung="desktop"] .fahrt:has(.fa-spiel:not(.beim-titel)) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
     animation: schlafzimmer-erscheint 0.5s ease-out;
   }
 
@@ -568,6 +562,13 @@
   }
 }
 
+/* Am Handy ist neben der Anrufkarte kein Platz für Sprechblasen: Das Gespräch mit dem Koch steht in der Karte (anrufkarte-hochkant.css). */
+@media (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
+    clip-path: inset(50%);
+  }
+}
+
 /* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
 @media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
@@ -637,9 +638,22 @@
     padding-block: 0.9em 1.1em;
   }
 
+  /* Beim Koch steht die Anrufkarte links, das Gespräch rechts daneben über seiner Mütze. */
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
+    width: min(28em, calc(100vw - 30.4em));
+  }
+
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) .fa-tx p {
+    font-size: 1.75em;
+  }
+
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) .fa-spitze {
+    display: none;
+  }
+
   [data-fassung="desktop"] .ff {
     top: calc(14.2 * var(--o));
-    font-size: calc(0.63 * var(--o));
+    font-size: calc(0.6 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {

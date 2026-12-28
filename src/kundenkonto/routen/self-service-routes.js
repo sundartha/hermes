@@ -21,15 +21,19 @@ import {
   BEKANNTER_PLAN,
   BEREIT_KOERPER,
   CHECKOUT_KOERPER,
+  istBezahltOhneKonto,
+  istEigenerKauf,
   istKaufOhneKonto,
+  KAEUFER_EMAIL,
   kassenLage,
+  zielNachAbgleich,
+  zielOhneErkanntesAbo,
   zustimmungHindernis,
 } from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
-  ABGLEICH_ERGEBNIS,
   neueCheckoutSitzung,
   requirePublicUrl,
   priceIdForPlan,
@@ -48,7 +52,6 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
-  normalizeEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
@@ -120,7 +123,6 @@ const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
-const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email());
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
@@ -321,7 +323,7 @@ async function schliesseFruehereKasse(dienste, req) {
 }
 
 async function bezahltOhneKontoUndLaeuft(billing, kasse) {
-  if (kasse?.status !== "complete" || !istKaufOhneKonto(kasse)) return false;
+  if (!kasse || !istBezahltOhneKonto(kasse)) return false;
   return aboLaeuftBeiStripe(billing, kasse.customerId);
 }
 
@@ -438,25 +440,10 @@ async function meldeBereit(dienste, req, res) {
   return gibKundenFrei(dienste, req, { res, kasse, festhalten });
 }
 
-const ZIEL_JE_ERGEBNIS = Object.freeze({
-  [KUNDENZUSTAND.AKTIV]: CHECKOUT_RETURN.SUB_OK,
-  [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
-  [ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE]: CHECKOUT_RETURN.SUB_PENDING,
-  [KUNDENZUSTAND.BEENDET]: CHECKOUT_RETURN.SUB_FAILED,
-});
-
-async function zielNachAbgleich({ ergebnis, stripeFehler }, kaufAbgeschlossen) {
-  if (stripeFehler) return CHECKOUT_RETURN.SUB_PENDING;
-  const ziel = ZIEL_JE_ERGEBNIS[ergebnis];
-  if (ziel) return ziel;
-  return (await kaufAbgeschlossen()) ? CHECKOUT_RETURN.SUB_PENDING : CHECKOUT_RETURN.SUB_FAILED;
-}
-
 async function eigenerKaufAbgeschlossen({ bereiche, billing }, tenant, sessionId) {
   const { customerId } = await bereiche.konto.tenantStripe(tenant);
   if (!customerId) return false;
-  const kasse = await leseKaufSitzung(billing, sessionId);
-  return kasse?.status === "complete" && kasse.customerId === customerId;
+  return istEigenerKauf(await leseKaufSitzung(billing, sessionId), customerId);
 }
 
 async function beendeRueckkehr(dienste, req, res) {
@@ -473,7 +460,7 @@ async function beendeRueckkehr(dienste, req, res) {
     `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
       (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
   );
-  const ziel = await zielNachAbgleich(abgleich, () => eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
+  const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(await eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
   res.redirect(rueckkehrZiel(ziel, abfrage.plan));
 }
 
@@ -488,7 +475,7 @@ async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
   const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
   const { ergebnis } = abgleich;
   audit("self_service_subscribe", req, `tenant=${tenant} kauf=ohne_anmeldung outcome=${ergebnis ?? "stripe_error"}`);
-  const ziel = await zielNachAbgleich(abgleich, () => true);
+  const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(true);
   if (!ZUSTAENDE_MIT_SITZUNG.includes(ergebnis)) return { ziel };
   if (angemeldet?.acct.tenantId === tenant) return { ziel };
   const sitzung = await accounts.sitzungAusKauf({ tenantId: tenant, ttlSeconds: config.auth.sessionTtlSeconds });

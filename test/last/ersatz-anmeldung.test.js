@@ -226,6 +226,20 @@ test("ERSATZ-WORKOS-5: ändert sich die E-Mail eines Nutzers, behält er seine K
   assert.notEqual(fremd.web, id, "wer sich mit der alten E-Mail anmeldet, ist ein anderer Nutzer");
 });
 
+test("ERSATZ-WORKOS-6: hat ein Nutzer seine E-Mail bestätigt, lehnt WorkOS eine andere ab, auch eine vergebene, und die bestätigte bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const { id } = (await lege(ersatz, KAEUFER)).daten;
+  await lege(ersatz, { email: "schon.da@last.invalid", external_id: "cus_anderer" });
+  await workosLogin(ersatz, { email: KAEUFER_MAIL });
+
+  for (const email of ["richtig@last.invalid", "schon.da@last.invalid"]) {
+    const { status, daten } = await verwalte(ersatz, `/${encodeURIComponent(id)}`, { methode: "PUT", angaben: { email, email_verified: false } });
+    assert.deepEqual({ status, code: daten.code }, { status: HTTP_UNGUELTIG, code: "email_already_verified" }, `neue E-Mail ${email}`);
+  }
+  const { email, email_verified: bestaetigt } = (await verwalte(ersatz, `/${encodeURIComponent(id)}`)).daten;
+  assert.deepEqual({ email, bestaetigt }, { email: KAEUFER_MAIL, bestaetigt: true });
+});
+
 test("ERSATZ-OAUTH-1: beide Discovery-Dokumente nennen issuer, jwks_uri, authorization_endpoint und token_endpoint, /jwks liefert einen RS256-Schlüssel", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   for (const pfad of DISCOVERY_PFADE) {
