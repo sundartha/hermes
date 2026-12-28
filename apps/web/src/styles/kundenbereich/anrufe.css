@@ -1,5 +1,12 @@
-/* Anrufe: Zeilen wie in einem Auftragsbuch. Ein Anruf öffnet im Fenster (Fenster.astro).
+/* Anrufe: Zeilen wie die Fragen der Startseite, vorn die Münze mit dem Kopf des Gesprächspartners und dem Pfeil für die Richtung.
+   Derselbe Gesprächspartner hat immer denselben Kopf. Ein Anruf öffnet im Fenster (Fenster.astro).
    Beides füllt anrufe.js, darum ohne Astro-Scope. */
+.kb-anrufe {
+  --muenze: 2.875rem;
+  --luecke: 0.875rem;
+  min-width: 0;
+}
+
 .kb-anrufe button {
   border: 0;
   background: none;
@@ -19,43 +26,71 @@
 }
 
 .kb-liste {
-  margin: 0;
+  margin: 0.625rem 0 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
 }
 
+/* Die Linie beginnt rechts von der Münze. */
 .kb-anruf {
-  border-top: 1px solid var(--linie);
+  background: linear-gradient(rgba(30, 27, 23, 0.2) 0 0) 100% 0 / calc(100% - var(--muenze) - var(--luecke)) 1px no-repeat;
 }
 
 .kb-anruf:first-child {
-  border-top: 0;
+  background: none;
 }
 
 .kb-anrufe .kb-zeile {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 24px;
+  grid-template-columns: var(--muenze) minmax(0, 1fr);
+  grid-template-areas: "bild wer" "bild wann";
+  align-items: start;
+  gap: 0.375rem var(--luecke);
   width: 100%;
-  padding: 19px 0 20px;
+  padding: 1.0625rem 0;
+}
+
+.kb-kopf-bild {
+  position: relative;
+  grid-area: bild;
+  align-self: center;
+}
+
+.kb-muenze {
+  display: block;
+  width: var(--muenze);
+  height: var(--muenze);
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ocker);
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kb-muenze img {
+  display: block;
+  width: 118%;
+  margin: 8% 0 0 -9%;
 }
 
 .kb-richtung {
+  position: absolute;
+  right: -0.3125rem;
+  bottom: -0.25rem;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 2px;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--wandweiss);
 }
 
 .kb-richtung svg {
-  width: 20px;
-  height: 20px;
+  width: 0.875rem;
+  height: 0.875rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 2.5;
   stroke-linecap: square;
 }
 
@@ -65,11 +100,25 @@
 }
 
 .kb-richtung.ist-ein {
-  box-shadow: 0 0 0 1.5px var(--aubergine) inset;
+  background: var(--papier);
+  box-shadow:
+    0 0 0 1.5px var(--aubergine) inset,
+    0 0 0 2px var(--wandweiss);
   color: var(--aubergine);
 }
 
+/* Kam das Gespräch nicht zustande, ist die Münze matt. */
+.ist-verpasst .kb-muenze {
+  background: #b8ae9d;
+}
+
+.ist-verpasst .kb-muenze img {
+  opacity: 0.75;
+  filter: grayscale(1);
+}
+
 .kb-wer {
+  grid-area: wer;
   min-width: 0;
 }
 
@@ -78,38 +127,40 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .kb-wer b {
-  font: 400 27px/1.1 var(--serif);
+  font: 400 1.625rem/1.15 var(--serif);
+  white-space: nowrap;
 }
 
 .kb-wer span {
-  margin-top: 3px;
-  font-size: 14.5px;
-  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 0.125rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
   color: var(--text);
 }
 
-.kb-wann {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.kb-wer span:empty {
+  display: none;
 }
 
-.kb-wann b,
-.kb-wann span {
-  display: block;
+.kb-wann {
+  grid-area: wann;
+  font-size: 0.84375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--leise);
 }
 
 .kb-wann b {
-  font: 500 14.5px/1.3 var(--sans);
+  font-weight: inherit;
 }
 
-.kb-wann span {
-  margin-top: 3px;
-  font-size: 13.5px;
-  color: var(--leise);
+.kb-wann span:not(:empty)::before {
+  content: "· ";
 }
 
 .kb-summe {
@@ -187,66 +238,110 @@
   color: var(--aubergine);
 }
 
-.kb-anrufe .kb-mehr {
-  width: 100%;
-  min-height: 56px;
-  padding: 0;
-  border-top: 1px solid var(--linie);
-  font-weight: 600;
-  font-size: 15px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+/* Bei wenigen Anrufen steht darunter ein Beispiel für den nächsten Auftrag. */
+.kb-anrufe .kb-probe {
+  margin-left: calc(var(--muenze) + var(--luecke));
 }
 
-@media (max-width: 1099px) {
-  .kb-liste {
-    margin: 0 calc(-1 * var(--kante));
-  }
+.kb-anrufe .kb-mehr {
+  display: block;
+  min-height: 44px;
+  margin: 0.5rem 0 0 calc(var(--muenze) + var(--luecke));
+  padding: 0;
+  color: var(--aubergine);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  text-decoration: underline 1px var(--ocker);
+  text-underline-offset: 0.3em;
+}
 
-  .kb-anrufe .kb-zeile {
-    grid-template-columns: 34px minmax(0, 1fr);
-    grid-template-areas: "r wer" "r wann";
-    align-items: start;
-    gap: 7px 14px;
-    padding: 16px var(--kante) 17px;
-  }
-
-  .kb-zeile .kb-richtung {
-    grid-area: r;
-    width: 34px;
-    height: 34px;
-  }
-
-  .kb-wer {
-    grid-area: wer;
-  }
-
-  .kb-wer b {
-    font-size: 25px;
+@media (max-width: 559.98px) {
+  .kb-anrufe .kb-probe {
+    display: none;
   }
 
   .kb-wer span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    font-size: 15px;
-    white-space: normal;
+    -webkit-line-clamp: 1;
+  }
+
+  .kb-anrufe .kb-zeile {
+    row-gap: 0.1875rem;
+    padding-block: 0.75rem;
+  }
+
+  .kb-anruf {
+    background: none;
+  }
+}
+
+/* Ab dem halben Bildschirm stehen Zeitpunkt und Dauer rechts. */
+@media (min-width: 560px) {
+  .kb-anrufe {
+    --muenze: 3.5rem;
+    --luecke: 1.25rem;
+  }
+
+  .kb-anrufe .kb-zeile {
+    grid-template-columns: var(--muenze) minmax(0, 1fr) auto;
+    grid-template-areas: "bild wer wann";
+    align-items: center;
+    column-gap: var(--luecke);
+    padding: 1.125rem 0;
+  }
+
+  .kb-wer b {
+    font-size: 1.8125rem;
   }
 
   .kb-wann {
-    grid-area: wann;
-    text-align: left;
-    font-size: 13.5px;
-    color: var(--leise);
+    text-align: right;
   }
 
   .kb-wann b,
   .kb-wann span {
-    display: inline;
-    font: inherit;
+    display: block;
+  }
+
+  .kb-wann b {
+    font: 500 0.90625rem/1.3 var(--sans);
+    color: var(--tinte);
+  }
+
+  .kb-wann span {
+    margin-top: 0.1875rem;
   }
 
   .kb-wann span:not(:empty)::before {
-    content: "· ";
+    content: none;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  .kb-anrufe {
+    --muenze: 4rem;
+  }
+
+  .kb-liste {
+    margin-top: 1.25rem;
+  }
+
+  .kb-anrufe .kb-zeile {
+    padding-block: 1.375rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kb-zeile:hover .kb-wer b {
+    color: var(--aubergine);
+  }
+
+  .kb-zeile:hover .kb-muenze {
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-muenze {
+    transition: none;
   }
 }

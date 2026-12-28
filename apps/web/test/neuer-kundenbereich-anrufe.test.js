@@ -21,6 +21,7 @@ const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const DECLINED = "Abgelehnt";
+const NEXT_IDEA = "Sag deinem Assistenten zum Beispiel:";
 const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
@@ -35,6 +36,7 @@ const SHORT_PULL = 24;
 const SECOND_PULL = 120;
 const SLOW_MOTION = 0.2;
 const TWICE = 2;
+const ONE_TOO_MANY = 3;
 const MANY_TIMES = 20;
 const BESIDE_WINDOW = 15;
 const INTO_TEXT = 60;
@@ -131,6 +133,7 @@ const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
 const row = (name) => `callRow(${JSON.stringify(name)})`;
 const rowText = (name) => inPage(`oneLine(${row(name)}.textContent)`);
+const headIn = (name) => inPage(`${row(name)}.querySelector("img").src`);
 const rowIsShown = (name) => inPage(`Boolean(${row(name)})`);
 const rowHasFocus = (name) => inPage(`${row(name)} === document.activeElement`);
 const clickRow = (name) => inPage(`${row(name)}.click()`);
@@ -222,6 +225,30 @@ function listTests() {
 function assertNoNumber(texts, rawWord) {
   assertSilentAbout(texts, rawWord);
   assert.ok(!texts.includes(NUMBER_HEADING), `Die Überschrift „${NUMBER_HEADING}“ steht da, obwohl es keine Nummer gibt (gesehen: ${texts.join(" | ")})`);
+}
+
+function nextIdeaTests() {
+  for (const [count, shown] of [[1, true], [TWICE, true], [ONE_TOO_MANY, false]]) {
+    test(`Bei ${count} Anrufen steht am Rechner ${shown ? "darunter ein Beispiel für den nächsten Auftrag" : "kein Beispiel mehr unter der Liste"}`, async () => {
+      await withCalls({ calls: SIX.slice(0, count) }, async (tab) => {
+        const { texts } = await seeRow(tab, OUTBOUND.recipientName);
+        assert.equal(texts.includes(NEXT_IDEA), shown, `Gesehen: ${texts.join(" | ")}`);
+      });
+    });
+  }
+}
+
+function headTests() {
+  test("Dieselbe Nummer trägt in der Liste immer denselben Kopf, auch wenn einmal Hermes anruft und einmal die Gegenseite", async () => {
+    const calledBack = { ...INBOUND, id: "call_rueckruf", callerName: "Küche Lucullus", from: OUTBOUND.to };
+    const somebodyElse = { ...INBOUND, from: "+493023125316" };
+    await withCalls({ calls: [OUTBOUND, somebodyElse, calledBack] }, async (tab) => {
+      await seeRow(tab, calledBack.callerName);
+      const [first, other, again] = await Promise.all([OUTBOUND.recipientName, somebodyElse.callerName, calledBack.callerName].map((name) => tab.evaluate(headIn(name))));
+      assert.equal(again, first, "Der Rückruf derselben Nummer zeigt einen anderen Kopf");
+      assert.notEqual(other, first, "Eine andere Nummer zeigt denselben Kopf");
+    });
+  });
 }
 
 function rowTests() {
@@ -891,6 +918,8 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
 
   listTests();
   rowTests();
+  headTests();
+  nextIdeaTests();
   statusTests();
   detailTests();
   answerTests();

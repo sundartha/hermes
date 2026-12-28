@@ -1,5 +1,6 @@
-/* Kundenbereich (/app), nach vorlage/kundenbereich: Seite, helles Blatt mit Anrufen und Karte, Fuß.
-   Die Handy-Fassung gilt bis 1099 px. */
+/* Kundenbereich (/app) im Look der Startseite: Säule mit Caesar, helles Blatt mit Anrufen und Karte, Mosaik und dunkler Fuß.
+   Drei Anordnungen: breit (ab 1200 px, quer) steht die Säule links, sonst das Band oben; unter 560 px die Fassung für das Handy.
+   1rem wächst wie --e der Startseite mit dem Fenster und nie unter die Schriftgröße des Kunden. */
 *,
 *::before,
 *::after {
@@ -10,20 +11,35 @@
   display: none !important;
 }
 
+@media (min-width: 560px) {
+  html:has(body.kb) {
+    font-size: clamp(100%, min(1.7778vh, 1.1111vw), 200%);
+  }
+}
+
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  html:has(body.kb) {
+    font-size: clamp(100%, min(12.8px + 0.7vw, 1.9vh), 200%);
+  }
+}
+
 body.kb {
+  --rand: max(4.5vw, 1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  --gold: #e3b96a;
+  --kachel: 1.5rem;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
-  background: var(--aubergine);
+  background: var(--nacht);
   color: var(--tinte);
   font: 400 1rem/1.5 var(--sans);
-  --kante: max(40px, calc((100% - 1160px) / 2));
 }
 
 .kb a {
   color: inherit;
-  text-underline-offset: 3px;
+  text-underline-offset: 0.2em;
 }
 
 .kb a:focus-visible,
@@ -32,23 +48,58 @@ body.kb {
   outline-offset: 3px;
 }
 
-.kb-blatt {
+.kb-saal {
+  position: relative;
+  display: flex;
   flex: 1 0 auto;
-  padding: 34px var(--kante) 44px;
+  flex-direction: column;
+}
+
+.kb-blatt {
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 auto;
+  padding: 1.5rem var(--rand) 2.5rem;
   background: var(--wandweiss);
 }
 
-.kb-zwei {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 384px;
-  column-gap: 64px;
-  align-items: start;
+.kb-blatt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
 }
 
+/* Überschrift über den Anrufen und über der Wahl des Assistenten */
+.kb-ueber,
+.kb-neu h2 {
+  margin: 0;
+  font: 400 2.125rem/1.05 var(--serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.kb > .borte {
+  flex: none;
+  height: var(--kachel);
+  background-size: var(--kachel) var(--kachel);
+}
+
+/* Fuß wie auf der Startseite: Verweise, Sprache, dann Kündigen und Widerrufen für sich. */
 .kb-fuss {
-  margin-top: 56px;
-  font-size: 14px;
-  color: var(--leise);
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  padding: 1rem var(--rand) calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  background: var(--nacht);
+  color: #b9af9f;
+  font-size: 0.875rem;
 }
 
 .kb-fuss nav,
@@ -58,60 +109,153 @@ body.kb {
 }
 
 .kb-fuss nav {
-  gap: 0 24px;
+  gap: 0 1.5rem;
 }
 
 .kb-fuss a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  text-decoration: none;
 }
 
 .kb-fuss-recht {
-  gap: 10px;
-  margin: 14px 0 0;
+  gap: 0.625rem;
+  margin: 0 0 0 auto;
 }
 
 .kb .kb-fuss-recht a {
-  padding: 0 16px;
-  border: 1px solid rgba(30, 27, 23, 0.35);
-  color: var(--tinte);
-  text-decoration: none;
+  padding: 0 1rem;
+  border: 1px solid rgba(242, 236, 227, 0.32);
+  border-radius: 2px;
+  color: var(--stein);
+  transition: background-color 0.2s;
 }
 
 .kb-sprache {
   display: flex;
-  margin: 6px 0 0 -8px;
 }
 
 .kb-sprache button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 0.5rem;
   border: 0;
   background: none;
-  font: 600 13px/1 var(--sans);
+  font: 600 0.8125rem/1 var(--sans);
   letter-spacing: 0.1em;
-  color: var(--leise);
+  color: inherit;
   cursor: pointer;
 }
 
 .kb-sprache button[aria-pressed="true"] {
-  color: var(--tinte);
+  color: var(--stein);
   text-decoration: underline 2px var(--ocker);
-  text-underline-offset: 0.3em;
+  text-underline-offset: 0.35em;
 }
 
-@media (max-width: 1099px) {
+/* Handy: erst die Verweise, dann die zwei Knöpfe nebeneinander, dann die Sprache. */
+@media (max-width: 559.98px) {
+  .kb-fuss {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .kb-fuss nav {
+    justify-content: space-between;
+    gap: 0 0.75rem;
+  }
+
+  .kb-fuss-recht {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0;
+  }
+
+  .kb .kb-fuss-recht a {
+    justify-content: center;
+    padding: 0.375rem;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .kb-sprache {
+    margin-left: -0.5rem;
+  }
+}
+
+/* Ab dem halben Bildschirm: die Verweise in der ersten Zeile, darunter links die Sprache und rechts die zwei Knöpfe für sich. */
+@media (min-width: 560px) {
+  .kb-fuss {
+    display: grid;
+    grid-template: "nav nav" auto "sprache recht" auto / auto 1fr;
+    gap: 0.25rem 1.75rem;
+  }
+
+  .kb-fuss nav {
+    grid-area: nav;
+  }
+
+  .kb-fuss-recht {
+    grid-area: recht;
+  }
+
+  .kb-sprache {
+    grid-area: sprache;
+    margin-left: -0.5rem;
+  }
+}
+
+/* Band oben und Platz für zwei Spalten */
+@media (min-width: 1000px) {
+  .kb-zwei {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(22rem, 25rem);
+    column-gap: 3.5rem;
+    align-items: start;
+  }
+}
+
+/* Breit: Säule links, daneben das Blatt. Auf JKs Bildschirm (1800 × 1043) passt alles ohne Scrollen hinein. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
   body.kb {
-    --kante: max(20px, calc((100vw - 640px) / 2));
+    --rand: 3.5rem;
+    --kachel: 2.25rem;
+    --fuss: 7.5rem;
+    --saeule: clamp(21rem, 30vw, 34rem);
+    --konto-rechts: min(100vw - var(--rand), var(--saeule) + var(--rand) + 84rem);
+  }
+
+  .kb-saal {
+    display: grid;
+    grid-template-columns: var(--saeule) minmax(0, 1fr);
   }
 
   .kb-blatt {
-    padding-top: 14px;
+    padding: 3rem var(--rand) 1.5rem;
   }
 
   .kb-zwei {
-    display: block;
+    grid-template-columns: minmax(0, 1fr) minmax(21rem, 25rem);
+    max-width: 84rem;
+  }
+
+  .kb-ueber {
+    font-size: 2.75rem;
+  }
+
+  .kb-fuss {
+    min-height: var(--fuss);
+    padding-block: 0.625rem 0.875rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kb-fuss :is(nav a, button):hover {
+    color: var(--stein);
+  }
+
+  .kb .kb-fuss-recht a:hover {
+    background: rgba(242, 236, 227, 0.1);
   }
 }

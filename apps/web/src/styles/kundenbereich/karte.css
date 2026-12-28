@@ -1,16 +1,33 @@
-/* Die Karte neben den Anrufen: eine Zeile je Angabe, links was gilt, rechts was man tun kann. */
+/* Die Karte neben den Anrufen: ein Zettel aus Papier mit goldenem Nagel, wie bei den Tarifen der Startseite.
+   Eine Zeile je Angabe, links was gilt, rechts was man tun kann. */
 .kb-karte {
-  padding: 6px 26px 8px;
+  position: relative;
+  margin-top: 2.25rem;
+  padding: 0.625rem 1.25rem 0.375rem;
   background: var(--papier);
-  box-shadow: 8px 8px 0 rgba(60, 35, 10, 0.16);
+  box-shadow: 0.4375rem 0.4375rem 0 rgba(60, 35, 10, 0.2);
+}
+
+.kb-karte::before {
+  content: "";
+  position: absolute;
+  top: -0.4375rem;
+  left: calc(50% - 0.5rem);
+  z-index: 1;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f6dfa8, #d9a94f 45%, #a9782c);
+  box-shadow: 0.125rem 0.1875rem 0.125rem rgba(20, 6, 10, 0.4);
 }
 
 .kb-posten {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 16px;
+  gap: 0 1rem;
   align-items: center;
-  padding: 17px 0 18px;
+  align-content: center;
+  padding: 0.875rem 0;
   border-top: 1px solid var(--linie);
 }
 
@@ -25,21 +42,27 @@
 
 .kb-posten > h2 {
   grid-column: 1;
-  font: 500 14.5px/1.3 var(--sans);
+  font: 500 0.90625rem/1.3 var(--sans);
   color: var(--leise);
 }
 
 .kb-posten > .kb-wert {
   grid-column: 1;
-  font: 400 clamp(21px, 6.6vw, 28px)/1.15 var(--serif);
+  font: 400 1.625rem/1.15 var(--serif);
 }
 
 .kb-posten > .kb-ziffern {
   white-space: nowrap;
 }
 
+/* Die Nummer ist das Wichtigste auf der Karte. */
+.kb-posten > #kb-nummer-ziffern {
+  font-size: 2.125rem;
+  letter-spacing: -0.01em;
+}
+
 .kb-posten > .kb-lang {
-  font-size: 21px;
+  font-size: 1.3125rem;
   overflow-wrap: anywhere;
 }
 
@@ -52,10 +75,10 @@
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
-  font: 600 15px/1.3 var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--aubergine);
+  font: 600 0.9375rem/1.3 var(--sans);
+  text-decoration: underline 1px var(--ocker);
+  text-underline-offset: 0.3em;
   cursor: pointer;
 }
 
@@ -64,47 +87,252 @@
   justify-self: start;
 }
 
-.kb-posten > .kb-bis {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: end;
-  font-size: 14.5px;
-  color: var(--leise);
-}
-
 .kb-dazu {
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   color: var(--leise);
 }
 
 .kb-posten > .kb-dazu:not(:empty) {
-  margin-top: 6px;
+  margin-top: 0.25rem;
 }
 
 .kb-dazu.kb-stand {
-  font: 400 22px/1.25 var(--serif);
+  font: 400 1.375rem/1.25 var(--serif);
   color: var(--tinte);
 }
 
-.kb-mass {
-  height: 8px;
-  background: rgba(30, 27, 23, 0.13);
+/* Gesprächszeit: die Sanduhr der Tarife, der Sand oben ist der Rest. */
+#kb-verbrauch {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-.kb-posten > .kb-mass {
-  margin-top: 10px;
+#kb-verbrauch > * {
+  grid-column: 2;
 }
 
-.kb-mass::before {
-  content: "";
+#kb-verbrauch > h2 {
+  grid-column: 2 / -1;
+}
+
+#kb-verbrauch > .kb-mass {
+  grid-area: 1 / 1 / 4 / 2;
+  width: 3.25rem;
+}
+
+#kb-verbrauch > .kb-wert {
+  font-size: 2.125rem;
+}
+
+#kb-verbrauch > .kb-bis {
+  grid-area: 2 / 3 / 3 / 4;
+  align-self: end;
+  padding-bottom: 0.35rem;
+  font-size: 0.90625rem;
+  color: var(--leise);
+}
+
+#kb-verbrauch > .kb-dazu {
+  grid-column: 2 / -1;
+}
+
+.kb-mass svg {
   display: block;
-  width: var(--anteil, 0%);
-  height: 100%;
-  background: var(--aubergine);
+  width: 100%;
+  height: auto;
 }
 
-@media (max-width: 1099px) {
+.kb-uhr-glas {
+  fill: rgba(85, 34, 46, 0.1);
+}
+
+.kb-uhr-rand {
+  fill: none;
+  stroke: rgba(85, 34, 46, 0.35);
+  stroke-width: 1.5;
+}
+
+.kb-uhr-holz {
+  fill: #a9743f;
+}
+
+.kb-uhr-sand {
+  fill: #dba845;
+  transform-box: fill-box;
+  transition: transform 0.9s var(--weich);
+}
+
+.kb-uhr-sand.ist-oben {
+  transform: translateY(calc(100% - var(--anteil, 0%)));
+}
+
+.kb-uhr-sand.ist-unten {
+  transform: translateY(var(--anteil, 0%));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-uhr-sand {
+    transition: none;
+  }
+}
+
+/* Unter den Anrufen liegt die Karte auf einem eigenen dunkelroten Abschnitt, wie die Tarife der Startseite. */
+@media (max-width: 999.98px) {
   .kb-karte {
-    margin-top: 30px;
-    padding-inline: 20px;
+    margin-top: 4rem;
+    box-shadow:
+      0.4375rem 0.4375rem 0 rgba(0, 0, 0, 0.32),
+      0 0 0 100vmax var(--aubergine);
+    clip-path: inset(-2.5rem -100vmax);
+  }
+}
+
+/* Handy: kleine Zettel statt langer Zeilen. Die Nummer liegt oben, darunter Sanduhr und Assistent, dann je ein Zettel mit Symbol. Ein Tipp irgendwo auf den Zettel öffnet ihn. */
+@media (max-width: 559.98px) {
+  .kb-karte {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='2'/%3E%3Cpath d='M3 10h18M7 15h4'/%3E%3C/svg%3E");
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-top: 3.75rem;
+    padding: 0;
+    background: var(--aubergine);
+    box-shadow: 0 0 0 100vmax var(--aubergine);
+  }
+
+  .kb-posten {
+    position: relative;
+    align-content: start;
+    padding: 0.75rem 0.875rem 0.875rem;
+    border-top: 0;
+    background: var(--papier);
+    box-shadow: 0.25rem 0.25rem 0 rgba(0, 0, 0, 0.32);
+  }
+
+  .kb-karte > .kb-posten:first-child,
+  .kb-karte > .kb-posten:nth-child(even of .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
+    grid-column: 1 / -1;
+  }
+
+  .kb-posten > h2 {
+    font-size: 0.8125rem;
+  }
+
+  #kb-verbrauch {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+
+  #kb-verbrauch > h2,
+  #kb-verbrauch > .kb-dazu {
+    grid-column: 1 / -1;
+  }
+
+  #kb-verbrauch > .kb-mass {
+    grid-area: 2 / 1 / 4 / 2;
+    width: 3.75rem;
+    margin-top: 0.5rem;
+  }
+
+  #kb-verbrauch > .kb-wert {
+    align-self: end;
+  }
+
+  #kb-verbrauch > .kb-bis {
+    grid-area: 3 / 2 / 4 / 3;
+    align-self: start;
+    padding: 0;
+    font-size: 0.8125rem;
+  }
+
+  #kb-assistent > .kb-kis {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .kb #kb-assistent .kb-knopf {
+    --tief: 0.125rem;
+    min-height: 2.75rem;
+    font-size: 0.9375rem;
+  }
+
+  .kb-posten:has(#kb-handy-oeffnen) {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='2.5' width='10' height='19' rx='2'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E");
+  }
+
+  #kb-umleitung-zeile {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17v-3a5 5 0 0 1 5-5h11M15.5 4.5 20 9l-4.5 4.5'/%3E%3C/svg%3E");
+  }
+
+  #kb-email-zeile {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='1.5'/%3E%3Cpath d='m4 7 8 6 8-6'/%3E%3C/svg%3E");
+  }
+
+  .kb-posten:has(#kb-gespraechsdaten-oeffnen) {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11h-9l-4.5 4v-4H4z'/%3E%3C/svg%3E");
+  }
+
+  #kb-assistent ~ .kb-posten::before {
+    content: "";
+    grid-area: 1 / 1;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--aubergine) var(--symbol) 50% / 1.375rem no-repeat;
+  }
+
+  #kb-assistent ~ .kb-posten > h2 {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-top: 0.5rem;
+  }
+
+  #kb-assistent ~ .kb-posten > .kb-wert {
+    grid-area: 3 / 1 / 4 / -1;
+    font-size: 1.3125rem;
+  }
+
+  .kb #kb-assistent ~ .kb-posten > .kb-tun {
+    grid-area: 1 / 2 / 2 / 3;
+    justify-content: flex-end;
+    min-height: 2.25rem;
+    font-size: 0.875rem;
+  }
+
+  #kb-assistent ~ .kb-posten > .kb-tun::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* Halber Bildschirm: zwei Spalten, damit die Karte kurz bleibt. Nummer und Gesprächszeit stehen nebeneinander, dann der Assistent. */
+@media (min-width: 640px) and (max-width: 999.98px) {
+  .kb-karte {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2.5rem;
+    padding-inline: 1.625rem;
+  }
+
+  .kb-karte > .kb-posten:nth-child(2 of .kb-posten:not([hidden])) {
+    border-top: 0;
+  }
+
+  /* Bleibt am Ende eine Zeile allein, ist sie so breit wie die Karte. */
+  .kb-karte > .kb-posten:nth-child(odd of .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1000px) {
+  .kb-karte {
+    margin-top: 0.5rem;
+    padding-inline: 1.625rem;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  .kb-karte {
+    margin-top: 4.375rem;
   }
 }

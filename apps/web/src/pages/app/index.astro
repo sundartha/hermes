@@ -30,16 +30,18 @@ import { t } from "../../lib/i18n.js";
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
   </head>
   <body class="kb">
-    <Kopfband />
+    <div class="kb-saal">
+      <Kopfband />
+      <main class="kb-blatt">
+        <div class="kb-zwei">
+          <Anrufe />
+          <OhneAnrufe />
+          <Karte />
+        </div>
+      </main>
+    </div>
     <div class="borte" aria-hidden="true"></div>
-    <main class="kb-blatt">
-      <div class="kb-zwei">
-        <Anrufe />
-        <OhneAnrufe />
-        <Karte />
-      </div>
-      <Fuss />
-    </main>
+    <Fuss />
     <Verbinden />
     <Handy />
     <Rufumleitung />

@@ -1,17 +1,18 @@
-/* Kopf des Kundenbereichs: Marke, Konto, Überschrift und Büste, sonst abgelaufene Anmeldung oder Fehler. */
+/* Kopf des Kundenbereichs: Bühne mit Überschrift, Flügel und Caesar vor seiner Münze, wie „Fragen“ auf der Startseite. */
 .kb-band {
+  --boden: 2.125rem;
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   background: var(--aubergine);
   color: var(--wandweiss);
 }
 
-.kb-band::before {
+.kb-innen::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: -3;
   background: var(--korn);
   mix-blend-mode: multiply;
   opacity: 0.5;
@@ -19,34 +20,56 @@
 }
 
 .kb-streifen {
-  height: 16px;
-  background: linear-gradient(var(--ocker) 0 5px, var(--wandweiss) 5px 7px, var(--rot) 7px 12px, var(--wandweiss) 12px 14px, transparent 14px);
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 1.125rem;
+  background: linear-gradient(var(--ocker) 0 31.82%, var(--wandweiss) 31.82% 45.45%, var(--rot) 45.45% 77.27%, var(--wandweiss) 77.27% 86.36%, transparent 86.36%);
 }
 
 .kb-innen {
-  padding: 14px var(--kante) 0;
+  --bueste: 6.75rem;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: "leiste leiste" auto "buehne kopf" 1fr "schild schild" var(--boden) / var(--bueste) minmax(0, 1fr);
+  column-gap: 1.625rem;
+  min-height: 17.25rem;
+  padding: 1.375rem var(--rand) 0;
+}
+
+/* Der Boden, auf dem die Büste steht */
+.kb-innen::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: var(--boden);
+  border-top: 2px solid var(--ocker);
+  background: var(--aubergine-tief);
 }
 
 .kb-leiste {
   display: flex;
-  flex-wrap: wrap;
+  grid-area: leiste;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 28px;
+  gap: 0.25rem 1.75rem;
 }
 
 .kb .kb-marke {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.42em;
   min-height: 44px;
-  font: 400 30px/1 var(--serif);
+  font: 400 1.5rem/1 var(--serif);
   letter-spacing: -0.01em;
+  white-space: nowrap;
   text-decoration: none;
 }
 
 .kb-marke img {
-  width: 28px;
+  width: 1em;
   height: auto;
   transform: rotate(-8deg);
   filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.45));
@@ -54,7 +77,7 @@
 
 .kb-marke small {
   margin-left: 0.5em;
-  font: 500 0.4em/1 var(--sans);
+  font: 500 max(0.4em, 0.59375rem) / 1 var(--sans);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #d9c3b4;
@@ -62,132 +85,459 @@
 
 .kb-konto {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 16px;
-}
-
-.kb-abmelden {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #dcc8bd;
-  font: 400 13.5px/1.3 var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
+  gap: 0 1rem;
+  min-width: 0;
 }
 
 .kb-email {
+  min-width: 0;
   margin: 0;
-  font-size: 13.5px;
+  overflow: hidden;
+  font-size: 0.875rem;
   color: #dcc8bd;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.kb-hinweis {
-  margin: 14px 0 0;
-  font-size: 14.5px;
-  color: #dcc8bd;
-}
-
-.kb-anmelden {
-  padding-top: 12px;
-}
-
-.kb-anmelden h1 {
-  margin: 0;
-  font: 400 clamp(40px, 11vw, 56px)/1 var(--serif);
-}
-
-.kb .kb-nach-kauf h1 {
-  font-size: clamp(30px, 8vw, 44px);
-  line-height: 1.08;
-}
-
-.kb-nach-kauf p {
-  margin: 14px 0 0;
-}
-
-.kb-nach-kauf .kb-knopf {
-  margin-top: 20px;
-}
-
-.kb .kb-knopf {
-  display: inline-flex;
-  align-items: center;
-  min-height: 50px;
-  padding: 0 24px;
+.kb-abmelden {
+  position: relative;
+  flex: none;
+  min-height: 2.375rem;
+  padding: 0 1rem;
   border: 0;
   border-radius: 2px;
-  background: var(--wandweiss);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
-  color: var(--tinte);
-  font: 600 1rem/1.5 var(--sans);
-  text-decoration: none;
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(239, 231, 216, 0.6);
+  color: inherit;
+  font: 600 0.90625rem/1.2 var(--sans);
   cursor: pointer;
 }
 
-.kb .kb-knopf-dunkel {
-  background: var(--aubergine);
-  box-shadow: 0 4px 0 var(--aubergine-tief);
-  color: var(--wandweiss);
+/* Trefferfläche: 44 px hoch */
+.kb-abmelden::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
-/* Die Büste steht hinter der Borte: Das Kopfband schneidet sie unten ab. */
+.kb-hinweis {
+  grid-area: kopf;
+  align-self: start;
+  margin: 0.5rem 0 0;
+  font-size: 0.90625rem;
+  color: #dcc8bd;
+}
+
 .kb-kopf {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  min-height: 158px;
-  padding: 12px 260px 26px 0;
+  grid-area: kopf;
+  align-self: end;
+  min-width: 0;
+  padding: 0.75rem 0 1.125rem;
 }
 
-.kb-titel {
+.kb-titel,
+.kb-anmelden h1 {
   margin: 0;
-  font: 400 clamp(46px, 6vw, 78px)/0.95 var(--serif);
+  font: 400 2.625rem/0.98 var(--serif);
   letter-spacing: -0.015em;
 }
 
 .kb-titel em {
-  color: #e9c98a;
+  display: block;
+  width: fit-content;
+  color: var(--gold);
+}
+
+.kb-anmelden h1 {
+  text-wrap: balance;
+}
+
+.kb-anmelden p {
+  max-width: 34ch;
+  margin: 0.875rem 0 0;
+}
+
+.kb-anmelden .kb-knopf {
+  margin-top: 1.375rem;
+}
+
+/* Der Flügel schwebt neben der Überschrift und berührt weder Text noch Büste. */
+.kb-fluegel {
+  position: absolute;
+  top: 4.25rem;
+  right: var(--rand);
+  width: 2.875rem;
+  height: auto;
+  filter: drop-shadow(0.3rem 0.45rem 0.1rem rgba(20, 6, 10, 0.4));
+  animation: kb-schweben 7s ease-in-out infinite;
+}
+
+@keyframes kb-schweben {
+  0%,
+  100% {
+    transform: translateY(-3%) rotate(-2deg);
+  }
+
+  50% {
+    transform: translateY(4%) rotate(2deg);
+  }
+}
+
+.kb-buehne {
+  position: relative;
+  grid-area: buehne;
+  align-self: end;
+}
+
+/* Die große Münze hinter der Büste */
+.kb-buehne::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  bottom: 11%;
+  left: 50%;
+  width: 118%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--rot);
+  box-shadow:
+    0 0 0 0.25rem var(--aubergine),
+    0 0 0 0.375rem var(--ocker);
+  transform: translateX(-50%);
 }
 
 .kb-bueste {
-  position: absolute;
-  right: 88px;
-  bottom: -34px;
-  width: auto;
-  height: 192px;
-  filter: drop-shadow(-8px 10px 0 rgba(0, 0, 0, 0.2));
+  display: block;
+  width: 88%;
+  margin-inline: auto;
 }
 
-@media (max-width: 1099px) {
+/* Caesar schaut zu den Anrufen. */
+.kb-bueste img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0.4rem 0.3rem 0 rgba(20, 6, 10, 0.32));
+}
+
+/* Auf dem Band steht das Schild als Inschrift im Boden. */
+.kb-schild {
+  z-index: 1;
+  grid-area: schild;
+  align-self: center;
+  margin: 0;
+  overflow: hidden;
+  color: #d9c8ba;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-schild b {
+  color: var(--gold);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.kb-schild b + b {
+  margin-right: 0.5em;
+}
+
+/* Knöpfe wie auf der Startseite: ein Stück Papier, Licht von links oben, harter Schatten nach rechts unten. */
+.kb .kb-knopf {
+  --tief: 0.25rem;
+  --schatten: rgba(0, 0, 0, 0.42);
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.125rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--wandweiss);
+  box-shadow: var(--tief) var(--tief) 0 var(--schatten);
+  color: var(--tinte);
+  font: 600 1rem/1.3 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.kb .kb-knopf-dunkel {
+  --schatten: rgba(60, 35, 10, 0.32);
+  background: var(--aubergine);
+  color: var(--wandweiss);
+}
+
+.kb .kb-knopf:active {
+  box-shadow: 0 0 0 var(--schatten);
+  transform: translate(var(--tief), var(--tief));
+  transition-duration: 0.07s;
+}
+
+@media (max-width: 559.98px) {
   .kb-email {
     display: none;
   }
 
-  .kb-kopf {
-    min-height: 112px;
-    padding: 8px 84px 20px 0;
-  }
-
-  .kb-titel {
-    font-size: clamp(38px, 10.6vw, 60px);
-  }
-
-  .kb-bueste {
-    right: -10px;
-    bottom: -26px;
-    height: 122px;
+  .kb-schild b:first-child {
+    display: none;
   }
 }
 
-/* Auf sehr schmalen Handys passt „Abmelden“ nur ohne den Zusatz neben das Logo. */
-@media (max-width: 379px) {
-  .kb-marke small {
-    display: none;
+/* Halber Bildschirm und Tablet */
+@media (min-width: 560px) {
+  .kb-band {
+    --boden: 2.25rem;
+  }
+
+  .kb-innen {
+    --bueste: 9.5rem;
+    column-gap: 2.5rem;
+    min-height: 19rem;
+    padding-top: 1.75rem;
+  }
+
+  .kb-titel,
+  .kb-anmelden h1 {
+    font-size: 4.25rem;
+  }
+
+  .kb-kopf {
+    padding-bottom: 1.75rem;
+  }
+
+  .kb-fluegel {
+    top: 6rem;
+    width: 6.25rem;
+  }
+
+  .kb-schild {
+    font-size: 0.8125rem;
+  }
+}
+
+/* Breit: die Säule. Sie bleibt beim Scrollen stehen, Konto und E-Mail stehen oben rechts über dem Blatt. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  .kb-band {
+    --boden: 3.5rem;
+    z-index: 1;
+    overflow: visible;
+    clip-path: inset(0 -100vw 0 0);
+    background: var(--aubergine-tief);
+  }
+
+  .kb-innen {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--fuss) - var(--kachel));
+    min-height: 32rem;
+    padding-top: 2.5rem;
+    background: var(--aubergine);
+  }
+
+  .kb .kb-marke {
+    font-size: 1.875rem;
+  }
+
+  .kb-konto {
+    position: absolute;
+    top: 3.25rem;
+    left: calc(var(--konto-rechts) - 25rem);
+    justify-content: flex-end;
+    width: 25rem;
+    color: var(--tinte);
+  }
+
+  .kb-email {
+    color: var(--leise);
+  }
+
+  .kb-abmelden {
+    box-shadow: inset 0 0 0 1px rgba(30, 27, 23, 0.5);
+  }
+
+  .kb-kopf {
+    align-self: stretch;
+    padding: 3.25rem 0 0;
+  }
+
+  .kb-titel {
+    font-size: 4.625rem;
+  }
+
+  .kb-fluegel {
+    top: 1.625rem;
+    right: 1.375rem;
+    width: 5.25rem;
+  }
+
+  .kb-buehne {
+    flex: 1;
+    align-self: stretch;
+    min-height: 0;
+    margin: 1.5rem 0 var(--boden);
+    container-type: size;
+  }
+
+  .kb-buehne::before {
+    width: min(100cqw, 92cqh);
+    bottom: 5cqh;
+  }
+
+  .kb-bueste {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: min(76cqw, 58cqh);
+    transform: translateX(-50%);
+  }
+
+  .kb-schild {
+    position: absolute;
+    bottom: 1.75rem;
+    left: 1.75rem;
+    width: 12.5rem;
+    padding: 0.7rem 0.9rem 0.75rem;
+    background: var(--wandweiss);
+    box-shadow: 0.5rem 0.5rem 0 rgba(0, 0, 0, 0.22);
+    color: #4a4138;
+    font-size: 0.75rem;
+    line-height: 1.42;
+    white-space: normal;
+  }
+
+  .kb-schild b {
+    color: var(--tinte);
+  }
+
+  .kb-schild b + b {
+    margin: 0;
+  }
+
+  .kb-schild b + b::after {
+    content: "\a";
+    white-space: pre;
+  }
+}
+
+/* Ohne Kundendaten (abgelaufen, Fehler, nicht freigeschaltet) gibt es kein Blatt: Die Bühne füllt das Fenster wie bei der Anmeldung. */
+body.kb:has(.kb-anmelden:not([hidden])) .kb-saal {
+  display: flex;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-blatt {
+  display: none;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-band {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-innen {
+  position: relative;
+  display: grid;
+  flex: 1 0 auto;
+  grid-template: "leiste" auto "kopf" auto "buehne" minmax(17rem, 1fr) "schild" var(--boden) / minmax(0, 1fr);
+  height: auto;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-kopf {
+  align-self: start;
+  padding: 1.75rem 0 0;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden h1 {
+  max-width: 6.5em;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-buehne {
+  align-self: stretch;
+  margin: 1.5rem 0 0;
+  container-type: size;
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-buehne::before {
+  bottom: 5cqh;
+  width: min(100cqw, 90cqh);
+}
+
+body.kb:has(.kb-anmelden:not([hidden])) .kb-bueste {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(76cqw, 57cqh);
+  transform: translateX(-50%);
+}
+
+@media (min-width: 560px) {
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-fluegel {
+    top: 6.5rem;
+    width: 9rem;
+  }
+}
+
+/* Breit: links der Text, rechts Caesar. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-innen {
+    grid-template: "leiste leiste" auto "kopf buehne" minmax(17rem, 1fr) "schild schild" var(--boden) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-kopf {
+    align-self: center;
+    padding: 0 0 2.5rem;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden h1 {
+    font-size: min(6rem, 6.6vw);
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden p {
+    font-size: 1.25rem;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-buehne {
+    margin: 0;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-fluegel {
+    top: 5rem;
+    right: 53%;
+    width: 7rem;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-konto {
+    color: inherit;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-email {
+    color: #dcc8bd;
+  }
+
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-abmelden {
+    box-shadow: inset 0 0 0 1px rgba(239, 231, 216, 0.6);
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  body.kb:has(.kb-anmelden:not([hidden])) .kb-schild {
+    left: 53%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-fluegel {
+    animation: none;
+  }
+
+  .kb .kb-knopf {
+    transition: none;
   }
 }
