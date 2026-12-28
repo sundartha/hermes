@@ -212,7 +212,7 @@ export class Karte implements Ziel {
     this.merke({ status });
     if (status !== this.gezeigt) {
       this.gezeigt = status;
-      zeigeKopf(this.anzeige, this.fenster, this.lage());
+      zeigeKopf(this.anzeige, this.lage());
     }
     this.anzeige.setCancelDisabled(endzustand);
     if (endzustand) {

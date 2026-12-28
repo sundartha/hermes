@@ -37,8 +37,6 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Inbound",
   "Monthly usage (%)",
   "Permissions",
-  "Connecting",
-  "Live",
   "Completed",
   "Failed",
   "Cancelled",
