@@ -174,6 +174,7 @@ test("Die Anrufliste und der Agentenstatus lesen in einer kurzen Transaktion", S
 
   for (const { lage, anweisung, kunde, nummer } of [
     { lage: "Sind die Einstellungen des Kunden nicht lesbar", anweisung: /\bJOIN settings\b/, kunde: "t_ohne_einstellungen", nummer: "+4930555000605" },
+    { lage: "Sind die Anrufe nicht lesbar", anweisung: /\bFROM call c\b/, kunde: "t_ohne_anrufe", nummer: "+4930555000609" },
     { lage: "Sind die Leitungsplätze nicht lesbar", anweisung: /\bFROM leitungsplatz\b/, kunde: "t_ohne_plaetze", nummer: "+4930555000606" },
     { lage: "Sind die gespeicherten Übersetzungen nicht lesbar", anweisung: /\bFROM zusammenfassung_uebersetzt\b/, kunde: "t_ohne_uebersetzung", nummer: "+4930555000607" },
     { lage: "Lässt sich die Transaktion nicht abschließen", anweisung: /^COMMIT$/, kunde: "t_ohne_abschluss", nummer: "+4930555000608" },
