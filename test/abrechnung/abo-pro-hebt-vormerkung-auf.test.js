@@ -156,6 +156,15 @@ test("Stripe löst den vorgemerkten Wechsel zu Starter nicht: 502 billing_unavai
   assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
+test("Pro läuft, die frühere Kündigung ist zurückgenommen und Starter seitdem vorgemerkt, dann schickt ein alter Tab den Auftrag Pro von damals noch einmal: Erfolg, und Starter bleibt vorgemerkt", async () => {
+  const prorationDate = jetztS();
+  const auftragVonDamals = { metadata: { pro_auftrag: `${prorationDate}:gekuendigt` } };
+  const kunde = await angemeldeterKunde("alt_vorgemerkt", proMitVorgemerktemStarter("alt_vorgemerkt", auftragVonDamals), kopieVon("alt_vorgemerkt", { planSlug: "business" }));
+
+  assert.deepEqual(await beauftrageUndHebeAuf(kunde, prorationDate), ERLEDIGT);
+  assert.deepEqual(await standVon(kunde), STARTER_IST_VORGEMERKT);
+});
+
 test("Der Kunde kündigt im Stripe-Kundenportal, während Hermes den vorgemerkten Starter aufhebt, und Stripes Antwort geht verloren: Erfolg, und die spätere Kündigung gilt", ZEITGRENZE, async (t) => {
   const kunde = await proKundeMitVorgemerktemStarter("portal_beim_loesen");
   const prorationDate = await angezeigterZeitpunkt(kunde);
