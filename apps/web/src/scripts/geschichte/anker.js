@@ -8,8 +8,9 @@ const SAEULE_RECHTS = 4.4;
 const KOPF_HOECHSTENS = 0.84;
 const RUNDUNG = 0.001;
 const KOPF_IM_SCHLAFZIMMER = 0.62;
-const TELEFON_ALLEIN = 0.3;
 const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.72;
+const HANDY_SCHMALER_ALS_PX = 520;
+const KOPF_AM_HANDY = 0.78;
 
 export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, telefonBreite }) {
   const luft = LUFT * fensterBreite;
@@ -34,6 +35,11 @@ export function ankerImSchlafzimmer({ breite, vomTelefonZumKopf, telefonBreite }
   return ganzZuSehen <= KOPF_HOECHSTENS + RUNDUNG ? ganzZuSehen : ganzDraussen;
 }
 
+export function kopfAmBett({ fensterPx, breite }, { links, telefonBreite, kopf }) {
+  const passtDaneben = zoomFuerBeide({ breite, "vomTelefonZumKopf": kopf - links - telefonBreite / HALB, telefonBreite }) >= SCHLAFZIMMER_ZOOM_MINDESTENS;
+  return passtDaneben && fensterPx >= HANDY_SCHMALER_ALS_PX ? kopf : Math.min(kopf, links + KOPF_AM_HANDY * breite);
+}
+
 export function ankerBeiDerRede({ breite, ortX }, { mitte, mittigBis, linksHoechstens, rechts }) {
   const mittig = mitte + breite / HALB;
   const rechterRand = mittig >= mittigBis ? mittig : (rechts.find((rand) => rand - breite <= linksHoechstens) ?? rechts.at(-1));
@@ -53,13 +59,14 @@ export function gemesseneAnker({ orte, lage }) {
     const { links, telefonBreite } = telefonAufDerSaeule(em);
     return { "vomTelefonZumKopf": kopfX - links - telefonBreite / HALB, telefonBreite };
   };
-  const amBett = ({ em, breite }) => ({ breite, ...vomTelefonZumKopf(em, lage.bett.kopf) });
-  const passenZusammen = (mass) => zoomFuerBeide(amBett(mass)) >= SCHLAFZIMMER_ZOOM_MINDESTENS;
+  const kopfBei = ({ em, breite }) => kopfAmBett({ "fensterPx": em * breite, breite }, { ...telefonAufDerSaeule(em), "kopf": lage.bett.kopf });
+  const amBett = (mass) => ({ "breite": mass.breite, ...vomTelefonZumKopf(mass.em, kopfBei(mass)) });
   const schlafzimmer = (mass) => {
     const bett = amBett(mass);
     return ankerImSchlafzimmer({ ...bett, "breite": bett.breite / zoomImSchlafzimmer(bett) });
   };
   return {
+    bettRuecktUm: (mass) => (lage.bett ? kopfBei(mass) - lage.bett.kopf : 0),
     rede: ({ breite }, ortX) => ankerBeiDerRede({ breite, ortX }, lage.senat),
     tafel: ({ breite }) => tafelImBild(lage.tafel, breite),
     titel({ em, breite }, mitteX) {
@@ -67,11 +74,6 @@ export function gemesseneAnker({ orte, lage }) {
       const fensterBreite = document.documentElement.clientWidth / em;
       return ankerAmTitel({ breite, fensterBreite, "vonDerMitteZumTelefon": links - mitteX, telefonBreite });
     },
-    schlafzimmer,
-    schlafzimmerGanz: (mass) => ({ "zoom": zoomImSchlafzimmer(amBett(mass)) }),
-    telefonAmBett(mass, ortX) {
-      if (passenZusammen(mass)) return ortX === undefined ? { "mitte": lage.bett.kopf, "zoom": zoomImSchlafzimmer(amBett(mass)) } : schlafzimmer(mass);
-      return ortX === undefined ? { "mitte": lage.bett.telefon, "zoom": 1 } : TELEFON_ALLEIN;
-    },
+    telefonAmBett: (mass, ortX) => (ortX === undefined ? { "mitte": kopfBei(mass), "zoom": zoomImSchlafzimmer(amBett(mass)) } : schlafzimmer(mass)),
   };
 }

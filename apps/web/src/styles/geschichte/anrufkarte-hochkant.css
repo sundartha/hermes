@@ -21,11 +21,35 @@
   }
 
   .inhalt {
-    height: 62px;
+    height: 66px;
     margin-bottom: 6px;
   }
 
   .fach {
+    padding: 1px 0;
+  }
+}
+
+/* Am Handy steht das Gespräch nur in der Karte: Der Satz ist so groß wie sonst in der Sprechblase, dafür entfällt die Fußzeile. */
+@media (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+  .fuss {
+    display: none;
+  }
+
+  .inhalt {
+    height: 112px;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .fach {
+    font-size: 22px;
+    line-height: 25px;
     padding: 6px 0;
+  }
+
+  .fach .wer {
+    font-size: 16px;
+    line-height: 22px;
   }
 }

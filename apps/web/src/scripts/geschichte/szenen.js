@@ -10,6 +10,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
   let gezeigtesWo = 0;
   let ruhig = false;
   let halt = null;
+  let zuletztAm = 0;
   let istDa = false;
   const wiedergabe = neueWiedergabe({ letzterHalt: szenen.length - 1, fahreZu, beimWechsel: (spielt) => spiel.classList.toggle("spielt", spielt) });
   const stimmen = neueStimmen(ton, {
@@ -55,6 +56,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
       halt = neuerHalt;
       istDa = false;
       if (halt === null) return;
+      zuletztAm = halt;
       wiedergabe.kommtAn(halt);
       if (ruhig) kommAn();
     },
@@ -72,9 +74,11 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
     stand() {
       const staende = gespraeche.map((gespraech) => gespraech.stand());
       if (ruhig || (istDa && Number.isInteger(gezeigtesWo))) fahrt.vergiss();
-      else fahrt.fahre(...nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo));
+      else fahrt.fahre(nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo), Math.floor(gezeigtesWo));
       return ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, staende);
     },
+    standDerSzene: (nummer) => gespraeche[nummer].stand(ruhig),
+    gesagtBis: (stand) => (ruhig || Number.isInteger(wo) ? stand : gespraeche[zuletztAm].stand()),
     blasen: () => (ruhig ? 1 : Number(istDa) * blasenBei(wo)),
     wiederholeSatz,
     verlasse: () => wiedergabe.brichAb(),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeiDerRede, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerImSchlafzimmer, kopfAmBett, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
 import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
 import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
@@ -29,9 +29,16 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
   for (const { name, width, zoom } of [
     { name: "Telefon und Caesar passen nebeneinander ins Schlafzimmer: Es bleibt in voller Größe", width: 110, zoom: 1 },
     { name: "Halbes Fenster: Das Schlafzimmer wird etwas kleiner, damit Telefon und Caesar zusammen zu sehen sind", width: 90, zoom: 0.9 },
-    { name: "Handy: Dafür müsste es zu klein werden, es bleibt in voller Größe und zeigt nur Caesar", width: 70, zoom: 1 },
+    { name: "Handy: Dafür müsste es zu klein werden, es bleibt in voller Größe", width: 70, zoom: 1 },
   ]) {
     test(name, () => assert.equal(rounded(zoomImSchlafzimmer({ breite: width, vomTelefonZumKopf: 74, telefonBreite: 16 })), zoom));
+  }
+
+  for (const { name, windowPx, width, head } of [
+    { name: "Am Handy rückt Caesars Bett an das Telefon heran, bis beide zusammen im Bild sind", windowPx: 390, width: 80, head: 72.4 },
+    { name: "Im halben Fenster passen beide ohnehin ins Bild: Das Bett bleibt an seinem Platz", windowPx: 900, width: 110, head: 90 },
+  ]) {
+    test(name, () => assert.equal(rounded(kopfAmBett({ fensterPx: windowPx, breite: width }, { links: 10, telefonBreite: 16, kopf: 90 })), head));
   }
 });
 

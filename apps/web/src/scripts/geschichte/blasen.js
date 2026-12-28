@@ -39,11 +39,11 @@ function setzeLage(element, { seite = "", spitze, ab, breite }) {
   setzeOderLoesche(element, "width", breite);
 }
 
-function richteSpitzeAus({ element, da }, lage, kamera) {
+function richteSpitzeAus({ element, da }, lage, { kamera, bettRueckt }) {
   if (lage.zeigtAuf === undefined) return;
   const schrift = parseFloat(getComputedStyle(element).fontSize);
   const breite = element.offsetWidth / schrift;
-  const [mund] = kamera.imBild(da, lage.zeigtAuf, 0);
+  const [mund] = kamera.imBild(da, lage.zeigtAuf + (lage.ruecktMitBett ? bettRueckt : 0), 0);
   const vonLinks = (mund * kamera.mass.em - element.offsetLeft - element.offsetParent.offsetLeft) / schrift;
   const vomRand = lage.spitze === "l" ? vonLinks : breite - vonLinks;
   setzeOderLoesche(element, "--spitze-ab", Math.max(SPITZE_VOM_RAND, Math.min(vomRand, breite - SPITZE_BRAUCHT)).toFixed(ZIFFERN));
@@ -83,10 +83,10 @@ export function neueBlasen(section, kamera) {
   }
 
   return {
-    messe(lage) {
+    messe(lage, bettRueckt) {
       lagen = lage.blasen;
       blasen.forEach(({ id, element }) => setzeLage(element, lagen[id]));
-      hoehen = hoehenMitAbstand(blasen.map(({ element }) => element), () => blasen.forEach((blase) => richteSpitzeAus(blase, lagen[blase.id], kamera)));
+      hoehen = hoehenMitAbstand(blasen.map(({ element }) => element), () => blasen.forEach((blase) => richteSpitzeAus(blase, lagen[blase.id], { kamera, bettRueckt })));
     },
     zeige: (stand, anteil) => blasen.forEach((blase, nummer) => zeigeBlase(blase, hoehen[nummer], { stand, anteil })),
   };

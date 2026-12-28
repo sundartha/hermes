@@ -136,6 +136,11 @@
   color: #6a5a86;
 }
 
+.ist-wach ~ .f-zzz:not(.f-zk) {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
 .f-zzz.f-zk {
   font-size: 2em;
   color: #e9c9a4;
