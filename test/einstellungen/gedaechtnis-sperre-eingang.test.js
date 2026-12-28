@@ -29,7 +29,7 @@ function telnyxAttrappe() {
   return starteAttrappe((req, res) => {
     req.resume();
     req.on("end", () => {
-      starts.push(req.url);
+      if (req.method === "POST") starts.push(req.url);
       res.writeHead(HTTP_OK, { "content-type": "application/json" });
       res.end(JSON.stringify({ data: { sid: `CAgedaechtnis${starts.length}` } }));
     });
