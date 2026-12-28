@@ -124,13 +124,52 @@
   }
 }
 
+/* Halber Bildschirm und Tablet: große Überschrift und große Fragen füllen das Fenster. Geht eine Antwort auf, rücken die Fragen
+   zusammen und machen ihr Platz. --h: 1px in einem Fenster von 740 × 990, in anderen im selben Verhältnis größer oder kleiner. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .fragen {
+    --h: min(calc(100vw / 740), calc(100vh / 990));
+    padding: calc(24 * var(--h)) 0;
+  }
+
+  [data-fassung="desktop"] .fragen .wrap {
+    gap: calc(30 * var(--h));
+  }
+
+  [data-fassung="desktop"] .fragen h2 {
+    font-size: calc(88 * var(--h));
+    line-height: 0.98;
+  }
+
+  [data-fassung="desktop"] .fragen-mehr {
+    margin-top: calc(20 * var(--h));
+    font-size: calc(20 * var(--h));
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    padding: calc(31 * var(--h)) calc(48 * var(--h)) calc(32 * var(--h)) 0;
+    font-size: calc(36 * var(--h));
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .fragen .fr-liste:has(details[open]) summary {
+    padding-block: calc(19 * var(--h)) calc(20 * var(--h));
+  }
+
+  [data-fassung="desktop"] .fragen details p {
+    padding: 0 calc(48 * var(--h)) calc(22 * var(--h)) 0;
+    font-size: calc(19 * var(--h));
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   [data-fassung="desktop"] .fragen summary:hover {
     color: var(--aubergine);
   }
 }
 
-@media (min-width: 1001px) {
+@media (min-width: 1001px) and (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .fragen .wrap {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     gap: clamp(3 * var(--e), 7vw, 7 * var(--e));

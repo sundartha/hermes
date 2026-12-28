@@ -15,6 +15,7 @@ const PHONES = [
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
+const HALF_WINDOWS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 990 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 const LOW_COMPUTER = Object.freeze({ width: 1366, height: 600 });
 const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
@@ -24,6 +25,7 @@ const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
+const FILLED_AT_LEAST = 0.85;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
 
 function planPlaces() {
@@ -38,6 +40,21 @@ function largestGapInPlans() {
   const rows = [...document.querySelectorAll("#preise :is(h2, label, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
   const gaps = rows.toSorted((one, other) => one.top - other.top).slice(1).map((row) => row.top - Math.max(...rows.filter(({ top }) => top < row.top).map(({ bottom }) => bottom)));
   return Math.max(...gaps) / innerHeight;
+}
+
+function filledShareOfWindow(id) {
+  const content = [...document.getElementById(id).querySelectorAll("h2, p, summary, a")].filter(isShown);
+  const rows = content.map((element) => element.getBoundingClientRect());
+  return (Math.max(...rows.map(({ bottom }) => bottom)) - Math.min(...rows.map(({ top }) => top))) / innerHeight;
+}
+
+function answersThatMakeQuestionsTallerThanWindow(id, tolerance) {
+  const section = document.getElementById(id);
+  const tooTall = [...section.querySelectorAll("summary")].filter((question) => {
+    question.click();
+    return section.getBoundingClientRect().height > innerHeight + tolerance;
+  });
+  return tooTall.map((question) => question.innerText);
 }
 
 function tallerThanWindow(sections, tolerance) {
@@ -76,7 +93,26 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+
+function halfWindowTests(onHome) {
+  for (const size of HALF_WINDOWS) {
+    for (const browserLanguage of LANGUAGES) {
+      for (const name of ["Tarife", "Fragen"]) {
+        test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster füllen die ${name} fast die ganze Höhe`, () =>
+          onHome({ ...size, browserLanguage }, async (tab) => {
+            const share = await tab.evaluate(inPage(`filledShareOfWindow(${JSON.stringify(SECTIONS[name])})`));
+            assert.ok(share >= FILLED_AT_LEAST, `Die ${name} füllen ${share} der Fensterhöhe, mindestens ${FILLED_AT_LEAST} sollen es sein`);
+          }));
+      }
+
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster passen die Fragen auch mit offener Antwort ganz ins Fenster`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual(await tab.evaluate(inPage(`answersThatMakeQuestionsTallerThanWindow(${JSON.stringify(SECTIONS.Fragen)}, ${ROUNDING_PX})`)), []);
+        }));
+    }
+  }
+}
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -139,6 +175,8 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
         }));
     }
   }
+
+  halfWindowTests(onHome);
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {
