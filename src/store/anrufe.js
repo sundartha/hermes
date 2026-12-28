@@ -19,6 +19,7 @@ import {
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
@@ -52,15 +53,30 @@ const MANDANT_AKTIONSPUNKTE_SQL = `WITH weg AS (DELETE FROM action_item WHERE te
 
 const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FROM weg`;
 const MANDANT_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 RETURNING id`);
-const ABGELAUFEN = `ended_at IS NOT NULL AND ended_at < $2 COLLATE "C"`;
-const AUFBEWAHREN_ANRUFE_SQL = `DELETE FROM call WHERE tenant_id = $1 AND status <> 'active' AND ${ABGELAUFEN} RETURNING id`;
-const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
-  `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
-);
-const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
-  `DELETE FROM action_item WHERE tenant_id = $1 AND created_at < $2 COLLATE "C" RETURNING id`,
-);
-const AUFBEWAHREN_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C" RETURNING id`);
+const ABGELAUFEN = {
+  aufgaben: `created_at < $3 COLLATE "C"`,
+  anrufe: `status <> 'active' AND ended_at < $3 COLLATE "C"`,
+  meldungen: `at < $3 COLLATE "C"`,
+  belege: `result ? 'evidence' AND ended_at < $3 COLLATE "C"`,
+};
+const AUFBEWAHREN = {
+  aufgaben: {
+    suche: `SELECT id, tenant_id FROM action_item WHERE ${ABGELAUFEN.aufgaben}`,
+    schreiben: `DELETE FROM action_item WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.aufgaben} RETURNING id`,
+  },
+  anrufe: {
+    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.anrufe}`,
+    schreiben: `DELETE FROM call WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.anrufe} RETURNING id`,
+  },
+  meldungen: {
+    suche: `SELECT id, tenant_id FROM notification WHERE ${ABGELAUFEN.meldungen}`,
+    schreiben: `DELETE FROM notification WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.meldungen} RETURNING id`,
+  },
+  belege: {
+    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.belege}`,
+    schreiben: `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.belege} RETURNING id`,
+  },
+};
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
@@ -175,34 +191,19 @@ async function mandantPostfachLoeschen(verbindung, tenantId) {
   return { actionItems: aktionspunkte[0].anzahl, notifications: meldungen[0].anzahl };
 }
 
-const FRIST = (spalte) => `anruf_frist_lesbar(${spalte}, '-infinity')`;
-const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
-  SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
-  UNION ALL SELECT ${FRIST("created_at")} FROM action_item
-  UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
-const NAECHSTES_BELEGE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call WHERE ended_at IS NOT NULL AND result ? 'evidence'`;
-
-async function aufbewahrenJeMandant(runner, { retentionDays, evidenceRetentionDays }) {
-  const summe = { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 0, kennungen: [] };
-  const lauf = ({ art, grenze, naechstesSql, werte }, arbeit) =>
-    jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, werte, arbeit: (client, id) => arbeit(client, [id, grenze]) });
-  const zaehle = async (client, sql, werte) => {
-    const { rows } = await client.query(sql, werte);
-    return rows[0].anzahl;
+async function abgelaufenesAufraeumen(laeufer, { retentionDays, evidenceRetentionDays }) {
+  const fehler = [];
+  const raeume = async (art, tage) => {
+    const lauf = await jeKundeMitFaelligem(laeufer, { name: `aufbewahrung ${art}`, ...AUFBEWAHREN[art], werte: [GRENZE(tage)] });
+    fehler.push(...lauf.fehler);
+    return lauf.kennungen;
   };
-  if (retentionDays > 0) {
-    await lauf({ art: "aufbewahren", grenze: GRENZE(retentionDays), naechstesSql: NAECHSTES_AUFBEWAHREN_SQL }, async (client, werte) => {
-      summe.actionItems += await zaehle(client, AUFBEWAHREN_AKTIONSPUNKTE_SQL, werte);
-      const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, werte);
-      summe.calls += rows.length;
-      summe.kennungen.push(...rows.map((zeile) => zeile.id));
-      summe.notifications += await zaehle(client, AUFBEWAHREN_MELDUNGEN_SQL, werte);
-    });
-  }
-  await lauf({ art: "belege", grenze: GRENZE(evidenceRetentionDays), naechstesSql: NAECHSTES_BELEGE_SQL }, async (client, werte) => {
-    summe.resultEvidence += await zaehle(client, AUFBEWAHREN_BELEGE_SQL, werte);
-  });
-  return summe;
+  const raeumeNachFrist = async (art) => (retentionDays > 0 ? raeume(art, retentionDays) : []);
+  const actionItems = (await raeumeNachFrist("aufgaben")).length;
+  const kennungen = await raeumeNachFrist("anrufe");
+  const notifications = (await raeumeNachFrist("meldungen")).length;
+  const resultEvidence = (await raeume("belege", evidenceRetentionDays)).length;
+  return { geloescht: { calls: kennungen.length, actionItems, notifications, resultEvidence }, kennungen, fehler };
 }
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
@@ -440,7 +441,7 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
         }),
       ),
     transkripteAufraeumen: () => schreiber.withClient((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
-    aufbewahren: (fristen) => schreiber.withClient((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
+    aufbewahren: (fristen) => abgelaufenesAufraeumen({ runner, schreiber }, fristen),
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
       const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));
