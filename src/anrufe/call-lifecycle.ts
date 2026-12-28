@@ -119,6 +119,7 @@ interface CallLifecycle {
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   beendeNichtAbgehoben: (call: Call) => Promise<void>;
+  beendeGescheitertenStart: (call: Call, fehlergrund: string) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
   minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   abgelaufeneAktive: () => Call[];
@@ -269,24 +270,30 @@ export function makeCallLifecycle({
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 
-  async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
-    const call = await readCall(store, angebunden.id);
-    if (!call) return;
+  async function beendeOhneGespraech(call: Call, grund: { fehlergrund: string; grundVorAnspruch?: boolean }): Promise<void> {
     await beendeAnruf(
       { id: call.id },
       {
         ende: {
           endstatus: "failed",
-          fehlergrund: call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON,
           zeitpunkt: jetztDatum().toISOString(),
-          grundVorAnspruch: true,
           auflegenAusser: [],
+          ...grund,
         },
         auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
       },
       { store, finishCall, terminateAndBillCall, billThunk },
     );
   }
+
+  async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
+    const call = await readCall(store, angebunden.id);
+    if (!call) return;
+    const fehlergrund = call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON;
+    await beendeOhneGespraech(call, { fehlergrund, grundVorAnspruch: true });
+  }
+
+  const beendeGescheitertenStart = (call: Call, fehlergrund: string) => beendeOhneGespraech(call, { fehlergrund });
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 
@@ -314,7 +321,7 @@ export function makeCallLifecycle({
 
   return {
     abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, reattachActiveCall,
-    terminateExpiredCall, beendeNichtAbgehoben, terminateOverBudgetExpired,
+    terminateExpiredCall, beendeNichtAbgehoben, beendeGescheitertenStart, terminateOverBudgetExpired,
     minutenErschoepft: minuten.minutenErschoepft,
   };
 }

@@ -430,7 +430,7 @@ test("IEX-A10-10: Onboarding-Rennen - alter Fingerabdruck am Datensatz, alter Be
   assert.equal(el.patches().length, EINMAL);
   assert.equal(
     ergebnisZeile,
-    "[el-trunk] sweep fertig aktiv=1 belegt=1 repariert=1 abweichung=0 unbekannt=0 ohne_registrierung=0",
+    "[el-trunk] sweep fertig aktiv=1 belegt=1 repariert=1 abweichung=0 unbekannt=0 ohne_registrierung=0 ohne_ausgang=1",
   );
   assert.equal(nummer.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER));
 });

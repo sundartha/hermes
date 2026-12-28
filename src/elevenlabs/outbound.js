@@ -21,13 +21,12 @@ import {
   openingLineHash,
   istKlingelRueckfrage,
   ELEVENLABS_HOECHSTDAUER_S,
-  BUSY_INVITE_REASON,
+  busyAware,
   anbieterAbbruchGrund,
   POLL_TIMEOUT_REASON,
   START_UNKLAR_REASON,
   pollProviderErrorReason,
   providerErrorReason,
-  reasonWithoutCarrier,
   resolveProfileFrom,
 } from "../begriffe/eingang.ts";
 import { callLocaleOf } from "./call-locale.ts";
@@ -172,8 +171,6 @@ export function answeredAnchorOutcome(endedAtIso, conversation) {
   if (durationSecs === 0) return clearAnchor(ANSWERED_REASON_NOT_ANSWERED);
   return clearAnchor(ANSWERED_UNCLEAR_REASON);
 }
-
-const busyAware = (reason) => (reasonWithoutCarrier(reason) === BUSY_INVITE_REASON ? "busy" : reason);
 
 function endeGrundFuer(anchor, conversation) {
   if (anchor.answeredAtIso || anchor.keepExistingAnchor) return null;

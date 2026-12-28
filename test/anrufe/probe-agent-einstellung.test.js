@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 
-import { vorabBauen } from "../../scripts/anruf-probe/vorab.mjs";
 import { ROOT, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import {
@@ -23,12 +22,9 @@ import {
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { skriptLauf } from "../gemeinsam/skript-lauf.js";
-import { starteAttrappe } from "./attrappen-server.js";
 
 const PFAD = "/intern/probe/mcp";
 const HTTP_OK = 200;
-const HTTP_ANGELEGT = 201;
 const HTTP_UNGUELTIG = 400;
 const HTTP_UNAUTH = 401;
 const HTTP_FEHLER = 500;
@@ -37,7 +33,6 @@ const GUT = Object.freeze({ status: "active", ownerName: "Probe GmbH", firstName
 const SOLL = Object.freeze({ auftraggeber: "Probe GmbH", vorname: "Anna" });
 const NICHT_LESBAR = ["agent_nicht_lesbar"];
 const ELEVENLABS_HOECHSTDAUER_S = 7200;
-const ZEITGRENZE_MS = 120_000;
 const ABWEICHUNGEN = Object.freeze([
   ["agent.language", "de"],
   ["agent.first_message", "Ist-Eroeffnung-vom-Dashboard"],
@@ -209,13 +204,6 @@ test("Agent-Einstellung: alle neun Abweichungen stehen zusammen in fester Reihen
   await erwarteMaengel(abweichend([...ABWEICHUNGEN].reverse()), ALLE_NAMEN);
 });
 
-test("Agent-Einstellung: die Vorab-Abfrage der Probe übernimmt jeden Agent-Mangel mit seinem Namen", async () => {
-  await mitDienst({ antworten: () => agentAntwort(abweichend(ABWEICHUNGEN)) }, async ({ senden }) => {
-    const vorab = vorabBauen({ ...SOLL, senden: ({ params }) => senden(params) });
-    assert.deepEqual(await vorab(), ALLE_NAMEN);
-  });
-});
-
 test("Agent-Einstellung: eine Zahl als Text ist eine Abweichung", async () => {
   await erwarteMaengel(abweichend([["turn.turn_timeout", String(vorlagenKonfiguration().turn.turn_timeout)]]), [
     "agent_weicht_ab:turn.turn_timeout",
@@ -278,6 +266,13 @@ test("Agent-Einstellung: scheitern beide Abrufe, heißt der Mangel agent_nicht_l
   });
 });
 
+test("Agent-Einstellung: antwortet der Anbieter auf keinen der beiden Abrufe, bricht der Server sie ab und meldet agent_nicht_lesbar", async () => {
+  await mitDienst({ antworten: () => null }, async ({ maengel, abrufe }) => {
+    assert.deepEqual(await maengel(), NICHT_LESBAR);
+    assert.equal(abrufe.length, 2);
+  });
+});
+
 const UNLESBAR = [
   {},
   null,
@@ -292,79 +287,4 @@ test("Agent-Einstellung: eine Antwort ohne Gesprächskonfiguration ist nicht les
   await mitDienst({ antworten: () => ({ status: HTTP_OK, koerper }) }, async ({ maengel }) => {
     for (koerper of UNLESBAR) assert.deepEqual(await maengel(), NICHT_LESBAR, JSON.stringify(koerper));
   });
-});
-
-async function starteAlarmweg(status, antwort) {
-  const empfangen = [];
-  const attrappe = await starteAttrappe((anfrage, strom) => {
-    const teile = [];
-    anfrage.on("data", (stueck) => teile.push(stueck));
-    anfrage.on("end", () => {
-      const gesendet = anfrage.method === "POST";
-      if (gesendet) empfangen.push(JSON.parse(Buffer.concat(teile).toString()));
-      strom.writeHead(gesendet ? status : HTTP_OK, { "content-type": "application/json" });
-      strom.end(JSON.stringify(gesendet ? antwort : []));
-    });
-  });
-  return { ...attrappe, empfangen };
-}
-
-async function probeProzess(env) {
-  const { status: code, stdout, stderr } = await skriptLauf("probe.mjs", ["node", "scripts/anruf-probe/probe.mjs"], { env });
-  return { code, ausgabe: stdout + stderr };
-}
-
-async function probeAmDienst(antworten) {
-  const slack = await starteAlarmweg(HTTP_ANGELEGT, {});
-  const github = await starteAlarmweg(HTTP_ANGELEGT, { number: 7 });
-  let lauf;
-  try {
-    await mitDienst({ antworten }, async ({ srv, abrufe }) => {
-      const ergebnis = await probeProzess({
-        PATH: process.env.PATH,
-        SLACK_ALERT_URL: `${slack.url}/s`,
-        GITHUB_API_URL: github.url,
-        GITHUB_TOKEN: "t",
-        GITHUB_REPOSITORY: "sundartha/hermes",
-        GITHUB_RUN_ID: "88",
-        GITHUB_SHA: "e".repeat(40),
-        STAGING_URL: "https://hermes-staging-erpv.onrender.com",
-        STAGING_PROBE_ZIEL: ZIEL,
-        STAGING_PROBE_TOKEN: TOKEN,
-        STAGING_PROBE_AUFTRAGGEBER: SOLL.auftraggeber,
-        STAGING_PROBE_VORNAME: SOLL.vorname,
-        PROBE_ANRUFER_MODUL: fileURLToPath(new URL("../helpers/anruf-probe-anrufer-vorab.mjs", import.meta.url)),
-        PROBE_LOKALE_BASIS: srv.localUrl,
-      });
-      lauf = { ...ergebnis, anrufe: (await srv.leseSpeicher()).calls.length, abrufe: abrufe.length };
-    });
-    return { ...lauf, slack: slack.empfangen, github: github.empfangen };
-  } finally {
-    await slack.close();
-    await github.close();
-  }
-}
-
-function erwarteRotOhneAnruf(lauf, namen) {
-  assert.equal(lauf.code, 1, lauf.ausgabe);
-  assert.deepEqual(lauf.ausgabe.split("\n").filter((zeile) => zeile.startsWith("Probe ")), [`Probe rot: ${namen}`]);
-  assert.equal(lauf.anrufe, 0);
-  assert.equal(lauf.slack.length, 1);
-  assert.equal(lauf.github.length, 1);
-  const [{ text }] = lauf.slack;
-  const [{ body }] = lauf.github;
-  assert.ok(text.includes(`Grund: ${namen}\nEs fand kein Anruf statt.\n`), text);
-  assert.ok(body.includes(`ist nicht gelaufen: ${namen} (Commit `), body);
-}
-
-test("Probe: weicht der Staging-Agent ab, ist sie rot, nennt jedes Feld, ruft nicht an und meldet einmal", { timeout: ZEITGRENZE_MS }, async () => {
-  const lauf = await probeAmDienst(() => agentAntwort(abweichend(ABWEICHUNGEN)));
-  erwarteRotOhneAnruf(lauf, ALLE_NAMEN.join(","));
-  assert.equal(JSON.stringify([lauf.slack, lauf.github, lauf.ausgabe]).includes("ist_stimme"), false);
-});
-
-test("Probe: antwortet der Anbieter auch beim zweiten Versuch nicht, heißt es innerhalb der Abfrage-Frist agent_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
-  const lauf = await probeAmDienst(() => null);
-  erwarteRotOhneAnruf(lauf, "agent_nicht_lesbar");
-  assert.equal(lauf.abrufe, 2);
 });

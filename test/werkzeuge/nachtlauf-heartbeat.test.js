@@ -97,12 +97,13 @@ test("Heartbeat: Better Stack nicht erreichbar, Exit 0 und nicht zugestellt (HTT
 test("Heartbeat: unbekannter oder fehlender oder doppelter Name bricht mit Exit 1 ab und sendet nichts", async () => {
   const faelle = [
     ["heartbeat", "--name", "testanruf"],
+    ["heartbeat", "--name", "probe"],
     ["heartbeat"],
     ["heartbeat", "--name", "nachtlauf", "--name", "nachtlauf"],
   ];
   for (const argumente of faelle) {
     const { empfangen, code, ausgabe } = await aufrufen({ argumente });
-    assert.equal(code, 1);
+    assert.equal(code, 1, `${argumente.join(" ")}: ${ausgabe}`);
     assert.equal(empfangen.length, 0);
     assert.match(ausgabe, /Aufruf: node tools\/deploy-weg\.mjs/);
   }

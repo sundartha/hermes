@@ -1,6 +1,7 @@
 import { anfrage } from "../utils/eingang.ts";
 import { elevenlabsNummernKonto } from "../elevenlabs/registry.ts";
 import { e164Endung, istNichtLeererString, zugangsFingerabdruck } from "../begriffe/eingang.ts";
+import { ausgangsTrunkKoerper, type AusgangsTrunkKoerper, type TrunkZugang } from "./ausgangs-trunk.ts";
 import { leseTrunkBeleg, trunkSweepHindernis } from "./inbound-trunk-beleg.ts";
 
 const KEINE_NUMMER = "(keine Nummer)";
@@ -11,21 +12,6 @@ interface ElZugang extends ConvaiKonto {
   agentId: string;
   trunkBenutzer?: string | undefined;
   trunkPasswort?: string | undefined;
-}
-
-interface TrunkZugang {
-  benutzer?: string | undefined;
-  passwort?: string | undefined;
-}
-
-interface AusgangsTrunkKoerper {
-  outbound_trunk_config?: {
-    address: string;
-    transport: string;
-    media_encryption: string;
-    enabled_codecs: string[];
-    credentials: { username: string; password: string };
-  };
 }
 
 interface ElZugangsangaben {
@@ -66,8 +52,22 @@ interface SipRegistrar {
   removeRegistration: (phoneNumberId: string) => Promise<{ accepted: boolean; status: number | null }>;
 }
 
+interface GelesenerEingang {
+  wait_for_ack?: unknown;
+}
+
+interface InboundTrunkKoerper {
+  inbound_trunk_config: {
+    credentials: { username: string | undefined; password: string | undefined };
+    allowed_numbers: string[];
+    allowed_addresses: string[];
+    wait_for_ack?: boolean;
+  };
+}
+
 interface TrunkSchreiber {
-  ensureInboundTrunk: (number: SchreibNummer) => Promise<string>;
+  ensureInboundTrunk: (number: SchreibNummer, gelesenerEingang?: GelesenerEingang | null) => Promise<string>;
+  schreibeAusgang?: (number: SchreibNummer) => Promise<boolean>;
   zugangFp: string | null;
 }
 
@@ -105,17 +105,8 @@ export const REGISTRIERUNG_KLASSE = Object.freeze({
   OHNE_INBOUND: "ohne_inbound",
 });
 
-export function ausgangsTrunkKoerper({ benutzer, passwort }: TrunkZugang): AusgangsTrunkKoerper {
-  if (!benutzer || !passwort) return {};
-  return {
-    outbound_trunk_config: {
-      address: "sip.telnyx.com",
-      transport: "tcp",
-      media_encryption: "disabled",
-      enabled_codecs: ["PCMU/8000"],
-      credentials: { username: benutzer, password: passwort },
-    },
-  };
+function trunkZugangAus(el: ElZugang): TrunkZugang {
+  return { benutzer: el.trunkBenutzer, passwort: el.trunkPasswort };
 }
 
 export function registrierungsKoerper({
@@ -177,7 +168,7 @@ export function makeElSipRegistrar({
         e164,
         numberId,
         agentId: el.agentId,
-        trunkZugang: { benutzer: el.trunkBenutzer, passwort: el.trunkPasswort },
+        trunkZugang: trunkZugangAus(el),
       }),
     });
     if (!phoneNumberId)
@@ -258,18 +249,22 @@ export function inboundTrunkKoerper({
   benutzer,
   passwort,
   e164,
+  gelesenerEingang,
 }: {
   benutzer: string | undefined;
   passwort: string | undefined;
   e164: string;
-}): { inbound_trunk_config: { credentials: { username: string | undefined; password: string | undefined }; allowed_numbers: string[]; allowed_addresses: string[] } } {
+  gelesenerEingang?: GelesenerEingang | null | undefined;
+}): InboundTrunkKoerper {
   if (![benutzer, passwort, e164].every(istNichtLeererString))
     throw new Error("inboundTrunkKoerper: Benutzer, Passwort und Nummer sind Pflicht");
+  const waitForAck = gelesenerEingang?.wait_for_ack;
   return {
     inbound_trunk_config: {
       credentials: { username: benutzer, password: passwort },
       allowed_numbers: [e164],
       allowed_addresses: [INBOUND_TRUNK_ALLE_ADRESSEN],
+      ...(typeof waitForAck === "boolean" && { wait_for_ack: waitForAck }),
     },
   };
 }
@@ -295,26 +290,40 @@ export function makeInboundTrunkSchreiber({
   fetchImpl?: FetchImpl;
   logger?: Protokoll;
 }): TrunkSchreiber {
+  const ausgang = ausgangsTrunkKoerper(trunkZugangAus(el));
   const soll = { sipUser: zugang.sipUser, agentId: el.agentId };
   const lies = (phoneNumberId: string | null | undefined) =>
     elevenlabsNummernKonto().fetchPhoneNumber({ fetchImpl, account: el, phoneNumberId: String(phoneNumberId) });
 
-  async function ensureInboundTrunk(number: SchreibNummer) {
-    const body = inboundTrunkKoerper({ benutzer: zugang.sipUser, passwort: zugang.sipPassword, e164: number.e164 });
+  async function ensureInboundTrunk(number: SchreibNummer, gelesenerEingang?: GelesenerEingang | null) {
+    const body = inboundTrunkKoerper({
+      benutzer: zugang.sipUser,
+      passwort: zugang.sipPassword,
+      e164: number.e164,
+      gelesenerEingang,
+    });
     await schreibeOhneWurf(number, body);
     const { beleg } = await leseTrunkBeleg({ lies, number, soll });
     return beleg;
   }
 
-  async function schreibeOhneWurf(number: SchreibNummer, body: ReturnType<typeof inboundTrunkKoerper>) {
+  async function schreibeOhneWurf(number: SchreibNummer, body: InboundTrunkKoerper | AusgangsTrunkKoerper): Promise<boolean> {
     try {
       await elevenlabsNummernKonto().patchPhoneNumber({ fetchImpl, account: el, phoneNumberId: number.providerAgentPhoneNumberId, body });
+      return true;
     } catch (fehler) {
       logger.warn(
         `[el-trunk] schreiben_fehlgeschlagen nummer_id=${number.id} status=${String(Reflect.get(Object(fehler), "providerStatus") ?? STATUS_UNBEKANNT)}`,
       );
+      return false;
     }
   }
 
-  return { ensureInboundTrunk, zugangFp: zugangsFingerabdruck(zugang.sipUser) };
+  return {
+    ensureInboundTrunk,
+    ...(ausgang.outbound_trunk_config && {
+      schreibeAusgang: (number: SchreibNummer) => schreibeOhneWurf(number, ausgang),
+    }),
+    zugangFp: zugangsFingerabdruck(zugang.sipUser),
+  };
 }

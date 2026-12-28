@@ -350,7 +350,7 @@ test("IEX-A8-10: Ergebniszeile - 0 aktiv", async () => {
   const { logger, laeuft } = lauf({ store: fakeStore([]), elRead: fakeElRead({}) });
   await laeuft;
   assert.deepEqual(logger.zeilen, [
-    { stufe: "log", zeile: "[el-trunk] sweep fertig aktiv=0 belegt=0 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0" },
+    { stufe: "log", zeile: "[el-trunk] sweep fertig aktiv=0 belegt=0 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0 ohne_ausgang=0" },
   ]);
 });
 
@@ -359,7 +359,7 @@ test("IEX-A8-10: Ergebniszeile - 1 belegt ohne Endungsteil", async () => {
   const elRead = fakeElRead({ [eine.providerAgentPhoneNumberId]: () => passendeRegistrierung(eine.e164) });
   const { logger, laeuft } = lauf({ store: fakeStore([eine]), elRead });
   await laeuft;
-  assert.equal(logger.text(), "[el-trunk] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0");
+  assert.equal(logger.text(), "[el-trunk] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0 ohne_ausgang=1");
 });
 
 function mischfall() {
@@ -393,7 +393,7 @@ test("IEX-A8-10: Ergebniszeile - n gemischt, Endungen sortiert", async () => {
   ]);
   assert.equal(
     zeilen.at(-1),
-    "[el-trunk] sweep fertig aktiv=6 belegt=1 repariert=0 abweichung=2 unbekannt=2 ohne_registrierung=1 " +
+    "[el-trunk] sweep fertig aktiv=6 belegt=1 repariert=0 abweichung=2 unbekannt=2 ohne_registrierung=1 ohne_ausgang=6 " +
       "ohne_beleg_endungen=…0002,…0003,…0004,…0005,…0006",
   );
 });
@@ -409,7 +409,7 @@ test("IEX-A8-10: Ergebniszeile - Kappung auf SONDE_MAX_ENDUNGEN plus Rest", asyn
   const sichtbar = numbers.slice(0, beleg.SONDE_MAX_ENDUNGEN).map((eintrag) => pfad.e164Endung(eintrag.e164));
   assert.equal(
     logger.text(),
-    `[el-trunk] sweep fertig aktiv=${anzahl} belegt=0 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=${anzahl} ` +
+    `[el-trunk] sweep fertig aktiv=${anzahl} belegt=0 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=${anzahl} ohne_ausgang=${anzahl} ` +
       `ohne_beleg_endungen=${sichtbar.join(",")},+${KAPPUNG_UEBERHANG}`,
   );
   assert.ok(logger.text().includes("…0110,+2"), "Positiv-Kontrolle: zehnte Endung ist …0110");

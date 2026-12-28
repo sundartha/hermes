@@ -71,7 +71,7 @@ async function aufrufen({ telnyx = "none", elevenlabs = "none", anlass = "nachtl
 
 const OHNE = "Anbieter meldet gerade Störung";
 
-for (const anlass of ["nachtlauf", "staginglauf", "probe"]) {
+for (const anlass of ["nachtlauf", "staginglauf"]) {
   for (const stufe of ["minor", "major", "critical"]) {
     test(`Anlass ${anlass}: Telnyx meldet ${stufe}, der Slack-Text trägt die Telnyx-Zeile und keine andere`, async () => {
       const { empfangen, code } = await aufrufen({ anlass, telnyx: stufe });
