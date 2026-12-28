@@ -21,8 +21,8 @@
       { "teil": "statist", "klasse": "f-sil", "bild": "alexander", "cx": 151, "unten": 88, "h": 36, "spiegel": true },
       { "teil": "statist", "klasse": "f-sen", "bild": "socrates", "cx": 12.5, "unten": 108, "h": 44, "neigung": 6 },
       { "teil": "statist", "klasse": "f-sen", "bild": "napoleon", "cx": 30, "unten": 108, "h": 44, "neigung": 9 },
-      { "teil": "statist", "klasse": "f-sen", "bild": "alexander", "cx": 129, "unten": 108, "h": 44, "spiegel": true, "neigung": -6 },
-      { "teil": "statist", "klasse": "f-sen", "bild": "aphrodite", "cx": 145.5, "unten": 108, "h": 44, "spiegel": true, "neigung": -9 },
+      { "teil": "statist", "klasse": "f-sen", "bild": "alexander", "cx": 129, "unten": 114, "h": 44, "spiegel": true, "neigung": -6 },
+      { "teil": "statist", "klasse": "f-sen", "bild": "aphrodite", "cx": 145.5, "unten": 114, "h": 44, "spiegel": true, "neigung": -9 },
       { "teil": "figur-caesar", "bild": "caesar", "cx": 74, "unten": 86, "h": 66, "spiegel": true }
     ],
     "ort-garten": [

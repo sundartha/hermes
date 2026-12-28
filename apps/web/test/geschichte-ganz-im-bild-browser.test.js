@@ -80,6 +80,28 @@ function cutFigures() {
   return outlines.filter((outline) => isCutAt(0)(outline) || isCutAt(innerWidth)(outline));
 }
 
+function topOfHead(picture) {
+  const VISIBLE_FROM = 40;
+  const RGBA = 4;
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.naturalWidth, height: picture.naturalHeight });
+  const pen = canvas.getContext("2d");
+  pen.drawImage(picture, 0, 0);
+  const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+  const firstVisible = data.findIndex((value, place) => place % RGBA === RGBA - 1 && value > VISIBLE_FROM);
+  const { top, height } = picture.getBoundingClientRect();
+  return top + (Math.floor(firstVisible / RGBA / canvas.width) / canvas.height) * height;
+}
+
+function headsUnderBubbles() {
+  const shown = (selector) => [...document.querySelectorAll(`[data-geschichte] ${selector}`)].filter(isShown);
+  const bubbles = shown("[data-blase]").map((bubble) => bubble.getBoundingClientRect());
+  const isCovered = (picture) => {
+    const { left, right } = picture.getBoundingClientRect();
+    return bubbles.some((bubble) => bubble.left < right && bubble.right > left && bubble.bottom > topOfHead(picture));
+  };
+  return shown(".f-sen img").filter(isCovered).map((picture) => picture.getAttribute("src"));
+}
+
 function cutFurniture() {
   const furniture = [...document.querySelectorAll("[data-geschichte] [data-moebel]")];
   return Object.fromEntries(furniture.map((piece) => {
@@ -176,6 +198,15 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
         assert.deepEqual(await tab.evaluate(inPage("cutFigures()", { functions: [isShown, outlineOfPicture, cutFigures] })), [], "Angeschnitten sind");
       });
     }
+  }
+
+  for (const size of [{ width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
+    test(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, SENATE);
+      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      assert.deepEqual(await tab.evaluate(inPage("headsUnderBubbles()", { functions: [isShown, topOfHead, headsUnderBubbles] })), [], "Verdeckt sind");
+    });
   }
 
   for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {

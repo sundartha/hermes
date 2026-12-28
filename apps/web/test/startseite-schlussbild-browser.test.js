@@ -12,6 +12,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const SIZES = [{ width: 740, height: 990 }, { width: 600, height: 844 }, { width: 820, height: 1180 }];
+const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const NARROWEST_SENTENCE_PERCENT = 75;
 const LARGEST_GAP_PERCENT = 10;
 const TALKS = Object.freeze({ "In der Taverne": { scene: TAVERN, lastSentence: "For Caesar: yes." }, "Im Senat": { scene: SENATE, lastSentence: "I’ll let the cook know." } });
@@ -92,7 +93,7 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
     });
   }
 
-  for (const size of SIZES) {
+  for (const size of [...SIZES, SMALLEST_PHONE]) {
     test(`${size.width}×${size.height}: Der Zettel mit den Aufgaben verdeckt in Taverne und Senat keinen Satz des Gesprächs`, async (context) => {
       const tab = await browser.openTab({ ...size, beforeScripts: [STORY_CLOCK] });
       context.after(() => tab.close());
