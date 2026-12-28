@@ -4,12 +4,13 @@ import { test } from "node:test";
 import express from "express";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { outboundWegFuer } from "../../src/anrufe/outbound-weg.ts";
+import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
+import { makeLeitungsplaetze, speicherBereiche } from "../../src/store/eingang.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
+import { ABSENDER as EIGENE_NUMMER, MANDANT as ANRUFER, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -456,28 +457,26 @@ for (const { fall, mandant, gefunden } of [
   });
 }
 
-test("Startet ein Kunde einen Anruf, findet Hermes seine Absendernummer und den Weg auch, waehrend die Suche ueber alle Kunden gestoert ist", async (t) => {
+test("Startet ein Kunde einen Anruf, waehlt Hermes von seiner eigenen Nummer auch, waehrend die Suche ueber alle Kunden gestoert ist", async (t) => {
   const db = await aufbau();
-  await nummerKaufenAufA(db);
-  await kontext(db, MANDANT);
-  await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_absender' WHERE id = 'num_eingang'");
+  await mandantAnlegen(db, ANRUFER);
+  await nummerKaufenAufA(db, { id: "num_absender", e164: EIGENE_NUMMER, mandant: ANRUFER });
+  await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_absender' WHERE id = 'num_absender'");
   const store = await instanz(db);
+  const route = await starteAnrufRoute({
+    makeCallRoutes,
+    speicher: { ...store, makeLeitungsplaetze },
+    jetztMs: () => 0,
+    numberRecordByE164: store.numberRecordByE164,
+  });
+  t.after(route.schliesse);
   const { beheben } = await stoereDatenbank(t, (text) => db.query(text), sucheUeberAlleKunden("number"));
-  const wahl = await outboundWegFuer({
-    store,
-    config: withConfigNamespaces({
-      telnyxCallControlAppId: "app_absender",
-      elevenLabsInbound: { sipUser: "u", sipPassword: "p".repeat(32), initWebhookToken: "t".repeat(32) },
-    }),
-    call: { tenantId: MANDANT, from: E164 },
-  });
-  const ohneKunden = { nummer: undefined };
-  await ohneLog(async () => {
-    ohneKunden.nummer = await store.numberRecordByE164(E164);
-  });
+  const antwort = await route.anlegen("Termin verschieben");
+  const ohneKunden = await store.numberRecordByE164(EIGENE_NUMMER);
   await beheben();
-  assert.deepEqual(wahl, { weg: "telnyx_vorspann", grund: null });
-  assert.equal(ohneKunden.nummer, null, "ohne Angabe des Kunden scheitert die gestoerte Suche");
+  assert.equal(antwort.status, 200, `Antwort auf den Anrufstart: ${JSON.stringify(antwort.body)}`);
+  assert.equal(antwort.body.status, "dialing");
+  assert.equal(ohneKunden, null, "ohne Angabe des Kunden scheitert die gestoerte Suche");
 });
 
 test("Bei 2.000 Nummern findet Hermes den Kunden einer angerufenen Nummer ueber den Index, ohne die ganze Tabelle zu lesen", async () => {

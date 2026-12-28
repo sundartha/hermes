@@ -5,6 +5,7 @@ import { vorspannDiAttrappe } from "./vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 export const MANDANT = "T";
+export const ABSENDER = "+491700000000";
 
 export const freieFahrt = {
   name: "freie-fahrt",
@@ -12,7 +13,7 @@ export const freieFahrt = {
     Object.assign(ctx, {
       tenantId: MANDANT,
       outboundProvider: "telnyx",
-      fromNumber: "+491700000000",
+      fromNumber: ABSENDER,
       requestedBy: "test",
       maxDur: 60,
       reserveCents: 60,
@@ -52,14 +53,16 @@ function sendeAnruf(port, koerper) {
 
 let nummer = 70_281_000;
 
-export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor = freieFahrt }) {
+const nummerFuerJedenAbsender = async () => ({ providerAgentPhoneNumberId: "phnum_7028" });
+
+export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor = freieFahrt, numberRecordByE164 = nummerFuerJedenAbsender }) {
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
-      store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_7028" }) },
+      store: { ...speicher, numberRecordByE164 },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
       callQuotaDenial: async () => null,
       config: routenKonfiguration(withConfigNamespaces),
