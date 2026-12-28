@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { internalOnly, lehneEingabeAb, pruefeKoerper } from "../utils/eingang.ts";
+import { internalOnly, pruefeKoerper } from "../utils/eingang.ts";
 import { z } from "zod";
 import type { AnrufMitErgebnis } from "../begriffe/eingang.ts";
 import { sprachangabeField } from "../i18n/eingang.ts";
@@ -8,7 +8,7 @@ export const INBOX_MAX_ENTRIES = 20;
 
 const POLL_KOERPER = z.preprocess(
   (koerper) => (Array.isArray(koerper) ? {} : koerper),
-  z.object({ include_seen: z.unknown(), offset: z.unknown(), language: sprachangabeField().optional() }).default({}),
+  z.object({ include_seen: z.unknown(), language: sprachangabeField().optional() }).default({}),
 );
 
 type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
@@ -42,25 +42,14 @@ export function makeInboxRoutes({ store, ergebnisseIn, audit, tenant }: Abhaengi
     if (!tenantId) return;
     const koerper = pruefeKoerper(res, { schema: POLL_KOERPER }, req.body);
     if (!koerper) return;
-    const { include_seen: seen, offset, language } = koerper;
-    const includeSeen = seen === true;
-    const skip = includeSeen && offset !== undefined ? offset : 0;
-    if (typeof skip !== "number" || !Number.isSafeInteger(skip) || skip < 0) {
-      lehneEingabeAb(res, true, "invalid_offset");
-      return;
-    }
+    const { include_seen: seen, language } = koerper;
     const uebersetzen: AnrufeUebersetzen = async (anrufe) =>
-      language
-        ? [...anrufe.slice(0, skip), ...(await ergebnisseIn({ tenantId, sprache: language, anrufe: anrufe.slice(skip) }))]
-        : anrufe;
-    const page = await store.takeInboxEntries(
-      tenantId,
-      skip > 0
-        ? { limit: skip + INBOX_MAX_ENTRIES, includeSeen: true, uebersetzen }
-        : { limit: INBOX_MAX_ENTRIES, includeSeen, uebersetzen },
-    );
-    const { remaining, marked } = page;
-    const entries = page.entries.slice(skip);
+      language ? ergebnisseIn({ tenantId, sprache: language, anrufe }) : anrufe;
+    const { entries, remaining, marked } = await store.takeInboxEntries(tenantId, {
+      limit: INBOX_MAX_ENTRIES,
+      includeSeen: seen === true,
+      uebersetzen,
+    });
     audit("inbox_poll", req, `neu=${String(marked)} rest=${String(remaining)}`);
     res.json({ entries, remaining });
   };
