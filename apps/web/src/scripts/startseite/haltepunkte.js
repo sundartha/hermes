@@ -1,4 +1,4 @@
-import { haltepunkte, schiebeBuehne } from "../geschichte/desktop.js";
+import { behalteRichtung, haltepunkte, schiebeBuehne } from "../geschichte/desktop.js";
 import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
@@ -39,6 +39,11 @@ function deltaInPixeln({ deltaY, deltaMode }) {
 function scrolleZu(stelle) {
   scrollTo({ top: stelle, behavior: "instant" });
   schiebeBuehne();
+}
+
+function rueckeZu(stelle) {
+  scrolleZu(stelle);
+  behalteRichtung();
 }
 
 function istZuSehen(element) {
@@ -98,7 +103,7 @@ class Anhalten {
     return this.fahrt?.lauf.tempo() ?? this.zug.tempo(performance.now());
   }
 
-  gleite(ziel, { dauer, tempo = this.tempo() } = {}) {
+  gleite(ziel, { dauer, tempo = this.tempo(), setze = scrolleZu } = {}) {
     this.fuehre();
     this.zug.vergiss();
     const von = scrollY;
@@ -115,7 +120,7 @@ class Anhalten {
       const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
       vorher = jetzt;
       gesetzt = Math.max(0, Math.min(seitenende(), stelle));
-      scrolleZu(gesetzt);
+      setze(gesetzt);
       if (stelle === ziel) this.kommeAn();
       else fahrt.bild = requestAnimationFrame(zeichne);
     };
@@ -254,7 +259,7 @@ class Anhalten {
   bleibeAmHalt() {
     const { steht } = this;
     if (!steht || this.fahrt || rastetDerBrowserEin()) return;
-    scrolleZu(this.halte()[steht.nummer]);
+    rueckeZu(this.halte()[steht.nummer]);
     this.kommeAn();
   }
 
@@ -269,7 +274,7 @@ class Anhalten {
     if (this.fahrt || rastetDerBrowserEin()) return;
     const ziel = this.ruhig.matches ? null : halbVerlassenerHalt(haltepunkte(), scrollY);
     if (ziel === null) this.kommeAn();
-    else this.gleite(ziel);
+    else this.gleite(ziel, { setze: rueckeZu });
   }
 
   setzeRastpunkte() {

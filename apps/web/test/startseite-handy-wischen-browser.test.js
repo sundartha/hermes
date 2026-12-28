@@ -21,6 +21,7 @@ const BUSY_MS = 1500;
 const FIRST_FLICKS = 3;
 const INSIDE_START_PX = 150;
 const KNOB_PULL_PX = 40;
+const PART_OF_SCENE = 0.3;
 const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.getAttribute("aria-label") === "Skip this section")`;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
@@ -173,6 +174,17 @@ function skipTests(onPhone) {
     }));
 }
 
+function skipAfterSettlingTests(onPhone) {
+  test("Rückt die Seite von selbst auf die Szene zurück, führt „Überspringen“ trotzdem weiter zum nächsten Abschnitt", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, , scene, next] = await ask(tab, "sceneStops()");
+      await goTo(tab, Math.round(scene + PART_OF_SCENE * (next - scene)));
+      await tab.until("Die Seite rückt von selbst auf die Szene zurück", `Math.abs(scrollY - ${scene}) <= ${ROUNDING_PX}`);
+      await skipStory(tab);
+      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Ablauf");
+    }));
+}
+
 function slowNetworkTests(onPhone) {
   for (const [where, anchor] of Object.entries(EARLY_PLACES)) {
     test(`Wer ${where} wischt, bevor die Skripte geladen sind, und danach tippt, trifft, worauf der Finger liegt, und die Seite springt nicht weg`, () =>
@@ -218,4 +230,4 @@ function storyTests(onPhone) {
     }));
 }
 
-describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests]);
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);

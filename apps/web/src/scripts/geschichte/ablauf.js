@@ -265,6 +265,10 @@ class Geschichte {
     skip.classList.toggle("rauf", this.rauf);
   }
 
+  behalteRichtung() {
+    this.letzterStand = scrollY;
+  }
+
   messe() {
     const { section, vorn } = this;
     const { buehne } = this.teile;
