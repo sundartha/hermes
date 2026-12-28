@@ -1,5 +1,6 @@
 import { makeKonsultPlaetze, jetztMs, schlafe } from "../utils/eingang.ts";
 import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
+import type { AnrufAenderungen } from "./aenderungen.ts";
 
 interface KonsultPlaetze {
   belegen(anfrage: {
@@ -46,6 +47,7 @@ interface ZustellSpeicher {
 
 interface ZustellOptionen {
   store: ZustellSpeicher;
+  aenderungen: AnrufAenderungen;
   konsultPlaetze?: KonsultPlaetze;
   holdMs?: number;
   webhookHoldMs?: number;
@@ -107,6 +109,7 @@ const rueckfrageAusSpeicher =
 
 export function makeConsultDelivery({
   store,
+  aenderungen,
   konsultPlaetze = store.konsultPlaetze ?? makeKonsultPlaetze(),
   holdMs = CONSULT_POLL_HOLD_MS,
   webhookHoldMs = holdMs,
@@ -149,14 +152,16 @@ export function makeConsultDelivery({
     const platzId = await claimSlot(callId, tenantId, holdMs);
     if (platzId === null) return NO_EVENT;
     const deadline = jetztMs() + holdMs;
+    const anmeldung = aenderungen.anmelden(callId, () => currentEvent(callId, tenantId, afterEventId));
     try {
       for (;;) {
-        const event = await currentEvent(callId, tenantId, afterEventId);
+        const event = (await anmeldung.liesBeiAenderung()) ?? NO_EVENT;
         if (event.event === CONSULT_EVENT.CONSULT || event.event === CONSULT_EVENT.DONE) return event;
         if (draining || signal?.aborted || jetztMs() >= deadline) return event;
         await schlafe(tickMs);
       }
     } finally {
+      anmeldung.abmelden();
       await konsultPlaetze.freigeben(platzId);
     }
   }

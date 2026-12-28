@@ -1,4 +1,5 @@
 import { macheSpeicherSperre } from "./sperre.js";
+import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { starteLauf } from "./kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
@@ -101,6 +102,7 @@ async function createPgBackend() {
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
+    anrufStaende: macheAnrufStaende(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -132,10 +134,11 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
-  ladeInLeere: (fassung) => aktivePreisliste().ladeInLeere(fassung),
+  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
+  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -250,6 +253,7 @@ export const {
   mandantSperreGelesen,
   identitaetSetzenFallsLeer,
   rueckfrageGelesen,
+  anrufStaende,
   zustellzeitGelesen,
   ausfallSql,
   nummernSql,
@@ -259,6 +263,7 @@ export const {
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
+  imArbeitsschritt,
   newId,
   createCall,
   persistCall,
@@ -455,7 +460,7 @@ export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { createPgPoolRunner };
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";

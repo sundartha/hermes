@@ -8,10 +8,9 @@ import {
   normNum,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import { jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
+import { innerhalbFrist, jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
-import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";

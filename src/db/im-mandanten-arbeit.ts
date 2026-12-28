@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { alsSchritt, angeschlossen, offenerSchritt, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
-import { anschluss, engereFrist } from "./arbeitsschritt-regeln.ts";
+import { alsSchritt, offenerSchritt, type Offen, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
+import { anschluss, engereFrist, type Fristen } from "./arbeitsschritt-regeln.ts";
 
 export type { Verwerfen };
 
@@ -11,8 +11,6 @@ const GELTENDE_FRISTEN_SQL = `SELECT max(setting) FILTER (WHERE name = 'statemen
 
 const FRISTEN = z.object({ anweisung: z.coerce.number(), sperre: z.coerce.number() });
 const FRISTEN_ANTWORT = z.object({ rows: z.tuple([FRISTEN]) });
-
-type Fristen = z.infer<typeof FRISTEN>;
 
 interface Rahmen {
   verwerfen?: Verwerfen | undefined;
@@ -30,12 +28,15 @@ interface Mandant extends Rahmen {
 
 export async function kundeFestlegen(client: Verbindung, tenantId: string): Promise<void> {
   const offen = offenerSchritt(client);
-  if (offen?.kunde === tenantId) return;
-  const { art, kunde } = anschluss({ offen, kunde: tenantId });
-  if (art === "fremder Kunde") {
-    await angeschlossen(client, () => Promise.reject(new Error("Aufruf fuer einen anderen Kunden als den des offenen Arbeitsschritts")));
+  if (offen) {
+    const { schritt, anschliessen } = offen;
+    if (schritt.kunde === tenantId) return;
+    const { art, kunde } = anschluss({ offen: schritt, kunde: tenantId });
+    if (art === "fremder Kunde") {
+      await anschliessen(() => Promise.reject(new Error("Aufruf fuer einen anderen Kunden als den des offenen Arbeitsschritts")));
+    }
+    schritt.kunde = kunde;
   }
-  if (offen) offen.kunde = kunde;
   await client.query(KONTEXT_SQL, [tenantId]);
 }
 
@@ -47,13 +48,22 @@ async function geltendeFristen(client: Verbindung): Promise<Fristen> {
   return FRISTEN_ANTWORT.parse(await client.query(GELTENDE_FRISTEN_SQL)).rows[0];
 }
 
-async function mitEngererFrist<Ergebnis>(client: Verbindung, fristMs: number, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
-  const vorher = await geltendeFristen(client);
+const gleicheFristen = (fristMs: number): Fristen => ({ anweisung: fristMs, sperre: fristMs });
+
+async function mitEngererFrist<Ergebnis>(
+  client: Verbindung,
+  { offen, fristMs }: { offen: Offen; fristMs: number },
+  arbeit: () => Promise<Ergebnis>,
+): Promise<Ergebnis> {
+  const { schritt } = offen;
+  const vorher = schritt.bekannteFristen ?? (await geltendeFristen(client));
   const enger = { anweisung: engereFrist(vorher.anweisung, fristMs), sperre: engereFrist(vorher.sperre, fristMs) };
   if (enger.anweisung === vorher.anweisung && enger.sperre === vorher.sperre) return arbeit();
   await fristenSetzen(client, enger);
-  const ergebnis = await angeschlossen(client, arbeit);
+  schritt.bekannteFristen = enger;
+  const ergebnis = await offen.anschliessen(arbeit);
   await fristenSetzen(client, vorher);
+  schritt.bekannteFristen = vorher;
   return ergebnis;
 }
 
@@ -73,7 +83,7 @@ async function ausfuehren<Ergebnis>(
 ): Promise<Ergebnis> {
   await client.query("BEGIN");
   try {
-    if (fristMs !== undefined) await fristenSetzen(client, { anweisung: fristMs, sperre: fristMs });
+    if (fristMs !== undefined) await fristenSetzen(client, gleicheFristen(fristMs));
     const ergebnis = await arbeit();
     if (speichern(ergebnis)) await festschreiben(client, grund);
     else await client.query("ROLLBACK");
@@ -88,11 +98,13 @@ async function ausfuehren<Ergebnis>(
 }
 
 export async function inTransaktion<Ergebnis>(client: Verbindung, rahmen: Rahmen, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
-  if (anschluss({ offen: offenerSchritt(client), kunde: null }).art === "neu") {
-    return ausfuehren(client, rahmen, () => alsSchritt(client, arbeit));
-  }
   const { fristMs } = rahmen;
-  return angeschlossen(client, fristMs === undefined ? arbeit : () => mitEngererFrist(client, fristMs, arbeit));
+  const offen = offenerSchritt(client);
+  if (!offen) {
+    const fristen = fristMs === undefined ? null : gleicheFristen(fristMs);
+    return ausfuehren(client, rahmen, () => alsSchritt(client, fristen, arbeit));
+  }
+  return offen.anschliessen(fristMs === undefined ? arbeit : () => mitEngererFrist(client, { offen, fristMs }, arbeit));
 }
 
 export async function inEigenerTransaktion<Ergebnis>(
@@ -100,8 +112,9 @@ export async function inEigenerTransaktion<Ergebnis>(
   rahmen: EigenerRahmen<Ergebnis>,
   arbeit: () => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
-  if (offenerSchritt(client)) {
-    return angeschlossen(client, () => Promise.reject(new Error(`Im offenen Arbeitsschritt nicht moeglich${grundZusatz(rahmen.grund)}`)));
+  const offen = offenerSchritt(client);
+  if (offen) {
+    return offen.anschliessen(() => Promise.reject(new Error(`Im offenen Arbeitsschritt nicht moeglich${grundZusatz(rahmen.grund)}`)));
   }
   return ausfuehren(client, rahmen, arbeit);
 }

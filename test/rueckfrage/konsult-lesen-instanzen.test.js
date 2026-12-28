@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -34,8 +35,10 @@ const FRAGEN_SQL = "SELECT consults FROM call WHERE id = $1";
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
 const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
+const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const HALTEFRIST_MS = 22_000;
+const RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN = 3;
 const OFFENE_ABFRAGEN_SQL = "SELECT count(*)::int AS anzahl FROM konsult_platz";
 const LESEFRIST_LAEUFT_AB_SQL = `CREATE FUNCTION lesefrist_laeuft_ab() RETURNS boolean LANGUAGE plpgsql AS $$
   BEGIN
@@ -88,6 +91,17 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
       { quellen: [aenderungen, instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout },
       async () => (await sql(OFFENE_ABFRAGEN_SQL)).rows[0].anzahl === 1,
     );
+  const abrufWartetAufAenderung = async (instanz) => {
+    const runden = await gemeinsameAbfragenMelden(verwaltung, anrufId);
+    const abruf = hole(instanz);
+    abruf.catch(() => {});
+    await warteBis(
+      t,
+      { quellen: [runden], kind: instanz.child, ausgabe: () => instanz.stdout },
+      () => runden.anzahl >= RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN,
+    );
+    return { abruf };
+  };
   const nachAblaufDerHaltefrist = async (instanz, abfrage) => {
     await abfrageWirdGehalten(instanz);
     await uhrVorstellen(instanz, HALTEFRIST_MS);
@@ -114,7 +128,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;
-    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen, abfrageWirdGehalten, nachAblaufDerHaltefrist });
+    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen, abfrageWirdGehalten, abrufWartetAufAenderung, nachAblaufDerHaltefrist });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
@@ -194,6 +208,42 @@ test(
 );
 
 test(
+  "Fragt der Agent auf Instanz A nach, waehrend der Abruf auf Instanz B schon wartet, liefert B die Rueckfrage mit gleicher eventId und gleichen Fragen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitZweiInstanzen(t, "call_kl_7", async ({ a, b, sql, aenderungen, frageAuf, abrufWartetAufAenderung }) => {
+      await bisAusgabe(t, a, "[el-outbound] Ergebnisabruf fehlgeschlagen (call=call_kl_7)");
+      await uhrAnhalten(a);
+      await uhrAnhalten(b);
+      const { abruf } = await abrufWartetAufAenderung(b);
+      frageAuf(a);
+      const [gestellt] = await fragenBis(
+        t,
+        { sql, aenderungen, anrufId: "call_kl_7" },
+        (fragen) => Array.isArray(fragen) && fragen.length === 1,
+      );
+      assert.ok(gestellt.questions.length > 0);
+      assert.deepEqual(await abruf, { event: "consult", eventId: gestellt.id, questions: gestellt.questions });
+    });
+  },
+);
+
+test(
+  "Endet der Anruf, waehrend der Abruf auf Instanz B schon wartet, liefert B das Ende",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitInstanzB(t, "call_kl_8", async ({ b, sql, abrufWartetAufAenderung }) => {
+      await uhrAnhalten(b);
+      const { abruf } = await abrufWartetAufAenderung(b);
+      await sql(BEENDEN_SQL, ["call_kl_8"]);
+      assert.deepEqual(await abruf, ENDE_EREIGNIS);
+    });
+  },
+);
+
+test(
   "Antwortet die Datenbank beim Lesen nicht, liefert der Abruf 500 statt none oder des Endes",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
@@ -212,7 +262,7 @@ test(
 );
 
 test(
-  "Antwortet die Datenbank erst waehrend des Haltens nicht mehr, liefert der Abruf 500 statt none",
+  "Antwortet die Datenbank erst waehrend des Haltens nicht mehr, endet der Abruf an der Haltefrist mit none statt mit einem Fehler",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
@@ -224,7 +274,8 @@ test(
         await uhrVorstellen(b, HALTEFRIST_MS);
         return abfrage;
       });
-      assert.equal(antwort.status, HTTP_SERVER_ERROR);
+      assert.equal(antwort.status, HTTP_OK);
+      assert.deepEqual(await antwort.json(), KEIN_EREIGNIS);
     });
   },
 );

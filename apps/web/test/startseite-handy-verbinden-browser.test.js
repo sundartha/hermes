@@ -32,7 +32,7 @@ const WORDS = Object.freeze({
   en: { connect: "Connect your assistant", title: "Which assistant do you use?", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now" },
   de: { connect: "Assistenten verbinden", title: "Welchen Assistenten nutzt du?", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert" },
 });
-const NOT_TRANSLATED = ["Claude", "ChatGPT", "→", "×"];
+const NOT_TRANSLATED = ["Claude", "→", "×"];
 
 function spotOf(label) {
   const element = named(label);
@@ -116,13 +116,13 @@ const CLOSINGS = Object.freeze({
 
 function openTests(onPhone) {
   for (const [way, act] of Object.entries({ Antippen: tapOn, Eingabe: enterOn })) {
-    test(`„Connect your assistant“ öffnet per ${way} unten ein Blatt mit Claude, ChatGPT und dem Auftrag für andere, der Fokus steht auf der Überschrift`, () =>
+    test(`„Connect your assistant“ öffnet per ${way} unten ein Blatt mit Claude und dem Auftrag für eine andere KI, der Fokus steht auf der Überschrift`, () =>
       onPhone({}, async (tab) => {
         await openSheet(tab, { act });
         await assertSheetAtBottom(tab, way);
         assert.equal(await tab.evaluate("document.activeElement.innerText.trim()"), WORDS.en.title, "Der Fokus steht nicht auf der Überschrift des Blatts");
         const texts = (await ask(tab, "whatIsShown()", SHEET)).texts.map(({ text }) => text);
-        const offered = ["Claude", "ChatGPT", STRINGS.en["vb.auftrag"], WORDS.en.copy];
+        const offered = ["Claude", STRINGS.en["vb.auftrag"], WORDS.en.copy];
         assert.deepEqual(offered.filter((text) => !texts.includes(text)), [], "Das fehlt im Blatt");
       }));
   }

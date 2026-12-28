@@ -26,32 +26,6 @@ export const VSCODE_INSTALL_URL = `vscode:mcp/install?${encodeURIComponent(JSON.
 export const CLAUDE_CONNECTOR_NAME = "Hermes";
 const CLAUDE_CONNECT_QUERY = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
 export const CLAUDE_CONNECT_URL = `https://claude.ai/customize/connectors?${CLAUDE_CONNECT_QUERY}`;
-const CHATGPT_KEINE_APP_UEBERGABE = "#no_universal_links";
-export const CHATGPT_PLUGINS_URL = `https://chatgpt.com/plugins${CHATGPT_KEINE_APP_UEBERGABE}`;
-
-export const CHATGPT_VERBINDUNG = {
-  adresse: MCP_URL,
-  oeffnen: CHATGPT_PLUGINS_URL,
-  schritte: [
-    {
-      en: "In ChatGPT, choose “Add”, then “Add custom MCP server”.",
-      de: "In ChatGPT auf „Hinzufügen“, dann „Benutzerdefinierten MCP-Server hinzufügen“.",
-    },
-    {
-      en: "Enter “Hermes” as the name and paste the address into “Server URL”.",
-      de: "„Hermes“ als Namen eintragen und die Adresse bei „Server-URL“ einfügen.",
-      wennKopiert: {
-        en: "Enter “Hermes” as the name and paste the address into “Server URL”. It is already copied.",
-        de: "„Hermes“ als Namen eintragen und die Adresse bei „Server-URL“ einfügen, sie ist schon kopiert.",
-      },
-    },
-    {
-      en: "Tick the risk notice, confirm and sign in with your Hermes account.",
-      de: "Den Risikohinweis ankreuzen, bestätigen und mit deinem Hermes-Konto anmelden.",
-    },
-  ],
-};
-
 const SUMMARY =
   "Hermes gives your AI assistant a phone number of its own. In every plan it places outgoing calls on the user's behalf, answers incoming calls and reports back what came of them. " +
   `One remote MCP server (Streamable HTTP, OAuth 2.1): ${MCP_URL}`;
