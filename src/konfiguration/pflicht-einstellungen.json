@@ -285,6 +285,16 @@
     "zweck": "Telnyx-Anwendung für die Anrufsteuerung; ohne sie bleibt die Steuerung über sie aus."
   },
   {
+    "name": "TELNYX_SIP_TRUNK_PASSWORD",
+    "pflicht": [],
+    "zweck": "SIP-Passwort unserer Telnyx-Verbindung, mit dem ElevenLabs ausgehend wählt; ohne es bleiben Nummern bei ElevenLabs ohne Ausgang."
+  },
+  {
+    "name": "TELNYX_SIP_TRUNK_USERNAME",
+    "pflicht": [],
+    "zweck": "SIP-Benutzer unserer Telnyx-Verbindung, mit dem ElevenLabs ausgehend wählt; ohne ihn bleiben Nummern bei ElevenLabs ohne Ausgang."
+  },
+  {
     "name": "WEBHOOK_ZUSTELLUNG_SECRET",
     "pflicht": [],
     "zweck": "Geheimnis, mit dem ausgehende Webhooks der Kunden signiert werden; ohne es bleibt die Zustellung aus."

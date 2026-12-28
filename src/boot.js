@@ -194,6 +194,17 @@ function warnApiSchluesselLeer(config) {
   }
 }
 
+function warnTrunkZugangLeer(config) {
+  const zugang = {
+    TELNYX_SIP_TRUNK_USERNAME: config.voice.elevenLabsOutbound.trunkBenutzer,
+    TELNYX_SIP_TRUNK_PASSWORD: config.voice.elevenLabsOutbound.trunkPasswort,
+  };
+  for (const [name, wert] of Object.entries(zugang)) {
+    if (wert) continue;
+    console.warn(`[boot] Konfig-Warnung: ${name} ist leer - Nummern bleiben bei ElevenLabs ohne Ausgang.`);
+  }
+}
+
 function meldeElNummernregistrierung(config) {
   if (!elevenlabsNummern().sipRegistrarWennAktiv(config)) {
     console.warn(
@@ -272,6 +283,7 @@ async function assertBootGates(config, store, durableAudit) {
   warnMissingProvisioningConnection(config);
   warnTelnyxSignaturSchluessel(config);
   warnApiSchluesselLeer(config);
+  warnTrunkZugangLeer(config);
   assertLatentCostPaths(config);
   assertElInboundAccess(config);
   meldeElNummernregistrierung(config);

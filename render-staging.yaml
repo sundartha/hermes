@@ -226,6 +226,10 @@ services:
         sync: false
       - key: TELNYX_CONNECTION_ID
         sync: false
+      - key: TELNYX_SIP_TRUNK_PASSWORD
+        sync: false
+      - key: TELNYX_SIP_TRUNK_USERNAME
+        sync: false
       - key: TOOL_FOLLOW_UP_ENABLED
         value: "true"
       - key: WEB_DIST_DIR
