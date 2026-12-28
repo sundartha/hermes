@@ -84,6 +84,8 @@ function ausgehend(
     EL_BRIDGE_START_DEADLINE_MS?: string | undefined;
     ELEVENLABS_ENVIRONMENT?: string | undefined;
     ELEVENLABS_ERWARTETER_MEDIENWEG?: string | undefined;
+    TELNYX_SIP_TRUNK_USERNAME?: string | undefined;
+    TELNYX_SIP_TRUNK_PASSWORD?: string | undefined;
   },
   { enumEnv, numEnv }: Pick<Helfer, "enumEnv" | "numEnv">,
   zugang: Zugang,
@@ -98,6 +100,8 @@ function ausgehend(
   apiBase: string;
   environment: string;
   erwarteterMedienweg: string;
+  trunkBenutzer: string;
+  trunkPasswort: string;
 } {
   return {
     agentId: (env.ELEVENLABS_AGENT_ID ?? "").trim(),
@@ -139,6 +143,8 @@ function ausgehend(
             allowed: ["livekit", "sipgo"],
             fallback: "",
           }),
+    trunkBenutzer: (env.TELNYX_SIP_TRUNK_USERNAME ?? "").trim(),
+    trunkPasswort: (env.TELNYX_SIP_TRUNK_PASSWORD ?? "").trim(),
   };
 }
 
