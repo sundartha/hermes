@@ -96,10 +96,6 @@ services:
         value: "2"
       - key: INBOUND_OUTAGE_ALERT_WINDOW_MS
         value: "21600000"
-      - key: INBOUND_OWNER_GREETING_ENABLED
-        sync: false
-      - key: INBOUND_OWNER_GREETING_TENANT_IDS
-        sync: false
       - key: IN_CALL_CONSULT_ENABLED
         value: "true"
       - key: LLM_BACKOFF_MS
@@ -160,10 +156,6 @@ services:
         value: "2592000000"
       - key: OUTBOUND_FROZEN
         value: "false"
-      - key: OWNER_SELF_CALL_ENABLED
-        sync: false
-      - key: OWNER_SELF_CALL_TENANT_IDS
-        sync: false
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
