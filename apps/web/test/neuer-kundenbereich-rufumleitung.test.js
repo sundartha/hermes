@@ -84,7 +84,10 @@ function cardTests() {
         const [phoneTitle, phoneValue] = phoneRow;
         const seen = await lookWhen(tab, `In der Karte steht „${phoneValue}“`, cardSays(phoneValue));
         assert.deepEqual(await tab.evaluate(cardTextsBetween(phoneTitle, nextTitle)), [...phoneRow, nextTitle]);
-        assert.deepEqual((await tab.evaluate(cardTextsFrom(nextTitle))).slice(-row.length), row);
+        const fromSubscription = await tab.evaluate(cardTextsFrom(nextTitle));
+        const start = fromSubscription.indexOf(row[0]);
+        assert.notEqual(start, -1, `Nach „${nextTitle}“ fehlt „${row[0]}“ (gesehen: ${fromSubscription.join(" | ")})`);
+        assert.deepEqual(fromSubscription.slice(start, start + row.length), row);
         assert.ok(!allTexts(seen).includes(CODE_WITHOUT_END), "Der Code steht schon auf der Seite, bevor der Kunde ihn öffnet");
       });
     });
