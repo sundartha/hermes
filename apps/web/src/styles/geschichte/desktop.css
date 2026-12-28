@@ -110,7 +110,7 @@
 }
 
 [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
-  padding: 1.9em 2.6em 2.2em;
+  padding: 1.9em 2em 2.2em;
 }
 
 [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) p {
@@ -432,9 +432,19 @@
   }
 }
 
-/* Hochkant, aber breiter als ein Handy (halbes Browserfenster, Tablet): Satz und Zettel wachsen mit, die Lichterkette hängt unter dem Zettel über den Gästen.
-   Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js). Vorher läge er groß auf den Sprechblasen,
-   und schon in Handygröße berührte er die erste Blase der Taverne. */
+/* Quer gehaltenes Handy: Der Name des Sprechers bleibt lesbar groß, dafür rücken die zwei Blasen aus Kleopatras Anruf innen zusammen. */
+@media not all and (max-aspect-ratio: 1/1) {
+  @media (max-height: 560px) {
+    [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
+      padding-block: 1.5em 1.8em;
+    }
+
+    [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) .fa-wer {
+      margin-bottom: 0.3em;
+    }
+  }
+}
+
 /* In sehr niedrigen Fenstern reicht das Gespräch sonst bis unter den Zettel: Zu sehen ist nur, was gerade gesagt wird. */
 @media (max-aspect-ratio: 1/1) and (max-height: 500px) {
   [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
@@ -442,6 +452,9 @@
   }
 }
 
+/* Hochkant, aber breiter als ein Handy (halbes Browserfenster, Tablet): Satz und Zettel wachsen mit, die Lichterkette hängt unter dem Zettel über den Gästen.
+   Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js). Vorher läge er groß auf den Sprechblasen,
+   und schon in Handygröße berührte er die erste Blase der Taverne. */
 @media (max-aspect-ratio: 1/1) and (min-width: 520px) {
   [data-fassung="desktop"] .fa-schluss {
     font-size: min(8.4vw, calc(var(--voll) * 0.062));

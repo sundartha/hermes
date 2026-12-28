@@ -102,6 +102,11 @@ function headsUnderBubbles() {
   return shown(".f-sen img").filter(isCovered).map((picture) => picture.getAttribute("src"));
 }
 
+function overlapOfBubbles() {
+  const [first, second] = [...document.querySelectorAll("[data-geschichte] [data-blase]")].filter(isShown).map((bubble) => bubble.getBoundingClientRect());
+  return Math.max(0, Math.round(first.bottom - second.top));
+}
+
 function cutFurniture() {
   const furniture = [...document.querySelectorAll("[data-geschichte] [data-moebel]")];
   return Object.fromEntries(furniture.map((piece) => {
@@ -128,6 +133,26 @@ function wordsInLastLineOfHeading() {
     }
   }
   return words.filter((top) => top === words.at(-1)).length;
+}
+
+function testCleopatrasCall(openStory) {
+  for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
+    test(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, SENATE);
+      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      assert.equal(await tab.evaluate(inPage("overlapOfBubbles()", { functions: [isShown, overlapOfBubbles] })), 0, "So viele Pixel sind verdeckt");
+    });
+  }
+
+  for (const size of [{ width: 844, height: 390 }, { width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
+    test(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, SENATE);
+      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      assert.deepEqual(await tab.evaluate(inPage("headsUnderBubbles()", { functions: [isShown, topOfHead, headsUnderBubbles] })), [], "Verdeckt sind");
+    });
+  }
 }
 
 describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP }, () => {
@@ -200,14 +225,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     }
   }
 
-  for (const size of [{ width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
-    test(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, async (context) => {
-      const tab = await openStory(context, size);
-      await goToScene(tab, SENATE);
-      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
-      assert.deepEqual(await tab.evaluate(inPage("headsUnderBubbles()", { functions: [isShown, topOfHead, headsUnderBubbles] })), [], "Verdeckt sind");
-    });
-  }
+  testCleopatrasCall(openStory);
 
   for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {
     test(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, async (context) => {
