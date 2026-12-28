@@ -221,6 +221,47 @@
   display: none;
 }
 
+/* Der Knopf zu den Minutenpaketen steht rechts im Boden, auf schmalen Zetteln in einer eigenen Zeile. Ein Tipp irgendwo auf die Bühne öffnet sie. */
+#kb-verbrauch > .kb-minuten-dazu {
+  grid-area: 6 / 1 / 7 / -1;
+  justify-self: end;
+  z-index: 1;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: 600 0.9375rem/1.2 var(--sans);
+  text-decoration: underline 1px currentColor;
+  text-underline-offset: 0.3em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#kb-verbrauch > .kb-minuten-dazu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+#kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > :is(.kb-bis, .kb-dazu:not(:empty)) {
+  padding-block: 0.4375rem;
+}
+
+#kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
+  padding-right: 11.5rem;
+}
+
+/* Wird die Zeit knapp, ist der Boden aus Gold. */
+#kb-verbrauch:has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
+  background: var(--gold);
+  color: var(--aubergine-tief);
+}
+
+#kb-verbrauch > .kb-minuten-dazu.ist-knapp {
+  color: var(--aubergine-tief);
+}
+
 #kb-verbrauch > .kb-mass {
   position: relative;
   isolation: isolate;
@@ -344,6 +385,31 @@
     font-size: 2.25rem;
   }
 
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu {
+    grid-area: 7 / 1 / auto / -1;
+    justify-self: stretch;
+    min-height: 2.75rem;
+    margin-inline: calc(-1 * var(--seite));
+    padding-inline: 0.5rem;
+    background: var(--aubergine-tief);
+    white-space: normal;
+    font-size: 0.8125rem;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])):has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
+    padding-right: var(--seite);
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu.ist-knapp {
+    background: var(--gold);
+    text-decoration: none;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])):has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
+    background: var(--aubergine-tief);
+    color: #e6d3c4;
+  }
+
   #kb-verbrauch:not([hidden]) ~ #kb-assistent {
     align-content: start;
   }
@@ -444,6 +510,35 @@
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > :is(.kb-bis, .kb-dazu) {
     grid-area: 5 / 1;
     justify-self: stretch;
+  }
+
+  #kb-verbrauch > .kb-minuten-dazu {
+    grid-area: 7 / 1 / auto / -1;
+    justify-self: stretch;
+    min-height: 2.75rem;
+    margin-inline: calc(-1 * var(--seite));
+    padding-inline: 0.5rem;
+    background: var(--aubergine-tief);
+    white-space: normal;
+    font-size: 0.875rem;
+  }
+
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
+    padding-right: var(--seite);
+  }
+
+  #kb-verbrauch > .kb-minuten-dazu.ist-knapp {
+    background: var(--gold);
+    text-decoration: none;
+  }
+
+  #kb-verbrauch:has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
+    background: var(--aubergine-tief);
+    color: #e6d3c4;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu {
+    grid-row: 6;
   }
 
   /* Handy, Abo und Umleitung */

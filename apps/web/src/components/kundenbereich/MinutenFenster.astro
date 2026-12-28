@@ -1,0 +1,51 @@
+---
+// Das Fenster mit den drei Minutenpaketen: drei Sanduhren auf einem Regal, darunter die Bestellung.
+// Minuten, Preise und der Wortlaut der Zustimmung kommen vom Server (minutePacks), minuten.js trägt sie ein. Ohne Pakete führt kein Knopf hierher.
+import "../../styles/kundenbereich/minuten.css";
+import { t } from "../../lib/i18n.js";
+import Text from "../geschichte/Text.astro";
+import Fenster from "./Fenster.astro";
+import PaketUhr from "./minuten/PaketUhr.astro";
+
+const PAKETE = ["small", "medium", "large"];
+const PUNKTE = ["minuten.punktSofort", "minuten.punktEinmal"];
+---
+
+<Fenster id="kb-minuten">
+  <form class="mp" id="kb-minuten-bestellung">
+    <div class="mp-buehne">
+      <div class="mp-regal" role="radiogroup" aria-label={t("minuten.wahlAria", "en")} data-i18n-attr="aria-label:minuten.wahlAria">
+        {PAKETE.map((paket) => (
+          <label class="mp-paket" data-paket={paket}>
+            <input type="radio" name="paket" value={paket} />
+            <span class="mp-platz">
+              <Text class="mp-schild" schluessel="minuten.empfohlen" />
+              <PaketUhr kennung={`mp-uhr-${paket}`} />
+            </span>
+            <span class="mp-menge"><b data-angabe="minuten"></b> <Text tag="i" schluessel="minuten.minuten" /></span>
+            <b class="mp-preis" data-angabe="preis"></b>
+            <span class="mp-je" data-angabe="jeMinute"></span>
+            <span class="mp-spart" data-angabe="guenstiger"></span>
+          </label>
+        ))}
+      </div>
+      <ul class="mp-punkte">{PUNKTE.map((punkt) => <Text tag="li" schluessel={punkt} />)}<li id="kb-minuten-gueltig"></li></ul>
+    </div>
+    <div class="mp-kasse">
+      <label class="mp-ja">
+        <input type="checkbox" name="zustimmung" required />
+        <span id="kb-minuten-zustimmung"></span>
+      </label>
+      <button class="kb-knopf kb-knopf-dunkel" id="kb-minuten-kaufen" type="submit"></button>
+      <p class="mp-klein" id="kb-minuten-klein"></p>
+    </div>
+    <div class="mp-tarif" id="kb-minuten-tarif" hidden>
+      <p></p>
+      <button class="kb-textknopf" id="kb-minuten-tarif-ansehen" type="button" data-i18n="minuten.tarifAnsehen">{t("minuten.tarifAnsehen", "en")}</button>
+    </div>
+  </form>
+</Fenster>
+
+<script>
+  import "../../scripts/kundenbereich/minuten.js";
+</script>

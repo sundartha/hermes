@@ -1,5 +1,5 @@
 ---
-// Zeile der Karte: wie viel Gesprächszeit übrig ist, nur in Prozent, dazu die Sanduhr der Tarife. Wie hoch der Sand steht, sagt --anteil. Kennt der Server sie nicht, fehlt die Zeile.
+// Zeile der Karte: wie viel Gesprächszeit übrig ist, nur in Prozent, dazu die Sanduhr der Tarife. Wie hoch der Sand steht, sagt --anteil. Kennt der Server sie nicht, fehlt die Zeile. Den Knopf zu den Minutenpaketen zeigt minuten.js.
 import { t } from "../../lib/i18n.js";
 const GLAS = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48C29 40 17 31 17 12Z";
 ---
@@ -20,6 +20,7 @@ const GLAS = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48
     </svg>
   </div>
   <p class="kb-dazu" id="kb-verbrauch-neu"></p>
+  <button class="kb-minuten-dazu" id="kb-minuten-oeffnen" type="button" aria-haspopup="dialog" data-i18n="minuten.dazu" hidden>{t("minuten.dazu", "en")}</button>
 </section>
 
 <script>

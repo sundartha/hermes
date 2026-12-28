@@ -201,6 +201,7 @@ function listFrom(data, key) {
   return Array.isArray(value) ? value : [];
 }
 export const callsFrom = (data) => listFrom(data, "calls");
+export const minutePacksFrom = (data) => data?.minutePacks ?? null;
 
 export function callCounterparty(call) {
   const c = call || {};

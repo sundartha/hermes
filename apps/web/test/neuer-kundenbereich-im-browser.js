@@ -117,11 +117,12 @@ const ACCOUNT = Object.freeze({
   currentPeriodEnd: PERIOD_END_S,
   cancelAtPeriodEnd: false,
   calls: [],
+  minutePacks: null,
 });
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail, privateNumber, handyFenster, calls } = customer;
+  const { language, zustand, numberStatus, accountEmail, privateNumber, handyFenster, calls, minutePacks } = customer;
   const active = numberStatus === "active";
   const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
@@ -133,6 +134,7 @@ export function account(options) {
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
     calls,
+    minutePacks,
   });
 }
 
