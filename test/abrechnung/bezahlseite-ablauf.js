@@ -6,6 +6,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const OEFFNEN = "/api/self-service/billing/checkout-session";
 const KNOPF = "/api/self-service/billing/checkout-bereit";
+const RUECKKEHR = "/api/self-service/billing/return";
 const ZAHLUNGSSTATUS = "/api/self-service/billing/status";
 const KAUF_COOKIE = "__Host-kauf";
 
@@ -51,6 +52,11 @@ export async function starteBezahlseite(t) {
     async drueckt(kunde, { kasse, zustimmung, kauf }, sprache = "de") {
       const body = { sprache, kasse, zustimmung: zustimmung && { fassung: zustimmung.fassung } };
       return (await sende(kunde, KNOPF, { body, kauf })).antwort;
+    },
+
+    async kehrtZurueck(kunde, kasse) {
+      const antwort = await request("GET", `${adresse}${RUECKKEHR}?${new URLSearchParams({ session_id: kasse, plan: "starter" })}`, { cookie: kunde.cookie });
+      return { status: antwort.status, ziel: antwort.location };
     },
 
     kasseBeiStripe: (kasse) => liesBeiStripe(`/v1/checkout/sessions/${kasse}`),
