@@ -7,6 +7,7 @@ import { mitAbfrage } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
@@ -72,7 +73,7 @@ async function legeDatenAn(db) {
   }
 }
 
-async function starte(t, speicherLaeufer = (runner) => runner) {
+async function starte(t, speicherLaeufer = (runner) => runner, saeen = legeDatenAn) {
   const { db, runner } = await makePgTestStore();
   const store = makePgStore(speicherLaeufer(runner));
   await store.init();
@@ -100,7 +101,7 @@ async function starte(t, speicherLaeufer = (runner) => runner) {
     }),
   );
   t.after(lesen.close);
-  await legeDatenAn(db);
+  await saeen(db);
   return async (pfad) => {
     const base = pfad.startsWith("/api/self-service/") ? konto.base : lesen.base;
     const antwort = await abrufMitFrist(`${base}${pfad}`, { headers: { cookie: konto.cookie } });
@@ -142,5 +143,181 @@ for (const { name, pfad, anrufe, erwartet } of ANSICHTEN) {
       calls.flatMap((anruf) => anruf.actionItemIds).sort(),
       "die Aufgabenliste nennt andere Aufgaben als die Anrufe",
     );
+  });
+}
+
+const AUSZUG = "/api/tenant-data/export";
+const LISTEN = [
+  { name: "Kontostand", pfad: "/api/self-service/state" },
+  { name: "Zustand für den Assistenten", pfad: "/api/state" },
+];
+const VERLAUF_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, $5)";
+
+const LAUFEND = "anruf_laufend";
+const BEENDET = "anruf_beendet";
+const VERLAUF = [
+  { role: "agent", text: "Zuerst die Begrüßung", at: ZEIT },
+  { role: "caller", text: "Dann die Antwort", at: ZEIT },
+  { role: "agent", text: "Am Ende der Abschied", at: ZEIT },
+];
+
+const jedesFeld = (id, status) => ({
+  id,
+  tenantId: KUNDE,
+  streamToken: `strom_${id}`,
+  twilioSid: `sid_${id}`,
+  direction: "outbound",
+  status,
+  from: "+4930555000201",
+  to: "+4915112345678",
+  goal: "Termin vereinbaren",
+  openingLine: "Es geht um einen Termin.",
+  openingLineSha256: "pruefsumme",
+  briefing: "Vormittags",
+  constraints: "Nicht am Montag",
+  context: { grund: "Kontrolle" },
+  mandate: { darf: ["zusagen"] },
+  callerName: "Jonas",
+  language: "fr",
+  languageExplicit: true,
+  recipientName: "Praxis Meier",
+  maxDurationS: 600,
+  requestedBy: "assistent",
+  provider: "telnyx",
+  startedAt: "2026-01-02T00:00:01.000Z",
+  answeredAt: "2026-01-02T00:00:02.000Z",
+  answeredUnclearReason: "kein_signal",
+  endedAt: "2026-01-02T00:00:03.000Z",
+  appointmentDate: "2026-01-09",
+  appointmentTime: "09:30",
+  amount: "12.50",
+  currency: "EUR",
+  calleeConfirmedTimezone: "Europe/Berlin",
+  calleeConfirmedTimezoneOrigin: "gespraech",
+  calleeConfirmedTimezoneAt: "2026-01-02T00:00:04.000Z",
+  menuOnly: true,
+  auswertung: "fertig",
+  summary: "Termin am 9. Januar.",
+  failureReason: "aufgelegt",
+  billedAt: "2026-01-02T00:00:05.000Z",
+  callControlId: `steuerung_${id}`,
+  assistantId: "assistent_1",
+  calleeIsOwner: true,
+  callerIsOwner: true,
+  elevenlabsConversationId: `gespraech_${id}`,
+  sipCallId: `sip_${id}`,
+  result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Neun Uhr passt." }, nextSteps: "Karte mitbringen" },
+  consults: [{ id: "frage_1", question: "Passt neun Uhr?" }],
+  lookupLog: [{ frage: "Adresse", antwort: "Hauptstraße 1" }],
+  noSpeechStreak: 2,
+  consultPolledAtMs: 1767312000123,
+  fromActualE164: "+4930555000202",
+  fromSource: "nummer",
+  elDetectorCounts: { stimmenAnzahl: 3 },
+});
+
+async function legeAnrufAn(db, werte, verlauf = []) {
+  await fuegeBestandszeileEin(db, "calls", { werte, pfad: werte.id });
+  for (const { role, text, at } of verlauf) await db.query(VERLAUF_SQL, [werte.id, werte.tenantId, role, text, at]);
+}
+
+async function legeVolleAnrufeAn(db) {
+  for (const [id, status] of [
+    [BEENDET, "completed"],
+    [LAUFEND, "active"],
+  ]) {
+    await legeAnrufAn(db, jedesFeld(id, status), VERLAUF);
+    await legeAufgabeAn(db, KUNDE, aufgabe(`aufgabe_${id}`, id));
+  }
+}
+
+for (const { name, pfad } of LISTEN) {
+  test(`${name}: Ein laufender und ein beendeter Anruf mit lauter gefüllten Feldern stehen Feld für Feld wie im Datenexport da`, async (t) => {
+    const abrufen = await starte(t, undefined, legeVolleAnrufeAn);
+    const auszug = (await abrufen(AUSZUG)).calls;
+    const leereFelder = auszug.flatMap((anruf) => Object.keys(anruf).filter((feld) => !anruf[feld]));
+    assert.deepEqual(leereFelder, [], "Ausgangslage: jedes sichtbare Feld hat einen Wert, ein neues gehört in jedesFeld");
+
+    const { calls } = await abrufen(pfad);
+    assert.deepEqual(calls, auszug);
+    assert.deepEqual(
+      calls.map(({ id, transcript, stimmenAnzahl }) => ({ id, transcript, stimmenAnzahl })),
+      [
+        { id: LAUFEND, transcript: VERLAUF, stimmenAnzahl: 3 },
+        { id: BEENDET, transcript: [], stimmenAnzahl: 3 },
+      ],
+    );
+  });
+
+  test(`${name}: Ein Anruf, zu dem noch nichts bekannt ist, steht Feld für Feld wie im Datenexport da`, async (t) => {
+    const abrufen = await starte(t, undefined, (db) =>
+      legeAnrufAn(db, { id: "anruf_leer", tenantId: KUNDE, streamToken: "strom_leer", direction: "inbound", status: "active", startedAt: ZEIT }),
+    );
+    const { calls } = await abrufen(pfad);
+    assert.deepEqual(calls, (await abrufen(AUSZUG)).calls);
+    assert.deepEqual(
+      calls.map(({ id, transcript, actionItemIds, result }) => ({ id, transcript, actionItemIds, result })),
+      [{ id: "anruf_leer", transcript: [], actionItemIds: [], result: null }],
+    );
+  });
+
+  for (const { fall, felder, erwartet } of [
+    {
+      fall: "nur mit Zielbewertung",
+      felder: { objectiveAchieved: "true" },
+      erwartet: { reached: null, counterpartyAnswer: null, nextSteps: null },
+    },
+    {
+      fall: "im alten Format",
+      felder: { result: { counterparty: { confirmed: true } }, menuOnly: false, summary: "Der Termin steht." },
+      erwartet: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Der Termin steht." }, nextSteps: null },
+    },
+  ]) {
+    test(`${name}: Ein älterer Anruf ${fall} zeigt sein Ergebnis`, async (t) => {
+      const abrufen = await starte(t, undefined, (db) =>
+        legeAnrufAn(db, { id: "anruf_aelter", tenantId: KUNDE, streamToken: "strom_aelter", direction: "outbound", status: "completed", startedAt: ZEIT, endedAt: ZEIT, ...felder }),
+      );
+      const { calls } = await abrufen(pfad);
+      assert.deepEqual(calls.map((anruf) => anruf.result), [erwartet]);
+    });
+  }
+
+  test(`${name}: Zeigen Aufgabe, Meldung und Verlauf eines anderen Kunden auf den eigenen Anruf, erscheinen sie nicht`, async (t) => {
+    const eigene = aufgabe("aufgabe_eigen", LAUFEND);
+    const eigeneMeldung = meldung("meldung_eigen", LAUFEND);
+    const abrufen = await starte(t, undefined, async (db) => {
+      await db.query("INSERT INTO tenant (id) VALUES ($1)", [FREMDER]);
+      await legeAnrufAn(db, jedesFeld(LAUFEND, "active"), VERLAUF);
+      for (const [tenantId, eintrag] of [[KUNDE, eigene], [FREMDER, aufgabe("aufgabe_fremd", LAUFEND)]]) await legeAufgabeAn(db, tenantId, eintrag);
+      for (const [tenantId, { id, title, body, callId, at, reason }] of [[KUNDE, eigeneMeldung], [FREMDER, meldung("meldung_fremd", LAUFEND)]])
+        await db.query(MELDUNG_SQL, [id, tenantId, title, body, callId, at, reason]);
+      await db.query(VERLAUF_SQL, [LAUFEND, FREMDER, "caller", "Fremder Satz", ZEIT]);
+    });
+    const { calls, actionItems, notifications } = await abrufen(pfad);
+    assert.deepEqual(
+      { actionItems, notifications, anrufe: calls.map(({ id, actionItemIds, transcript }) => ({ id, actionItemIds, transcript })) },
+      { actionItems: [eigene], notifications: [eigeneMeldung], anrufe: [{ id: LAUFEND, actionItemIds: [eigene.id], transcript: VERLAUF }] },
+    );
+  });
+
+  test(`${name}: Der Verlauf beendeter Anrufe und das Zugangszeichen des Tonstroms verlassen die Datenbank nicht`, async (t) => {
+    const geliefert = [];
+    const abrufen = await starte(
+      t,
+      (runner) =>
+        mitAbfrage(runner, async (client, sql, werte) => {
+          const ergebnis = await client.query(sql, werte);
+          geliefert.push(...(ergebnis.rows ?? []));
+          return ergebnis;
+        }),
+      (db) => legeAnrufAn(db, jedesFeld(BEENDET, "completed"), VERLAUF),
+    );
+    geliefert.length = 0;
+    const { calls } = await abrufen(pfad);
+    assert.deepEqual(calls.map((anruf) => anruf.id), [BEENDET]);
+    const daten = JSON.stringify(geliefert);
+    assert.ok(daten.includes(BEENDET), "Ausgangslage: die Datenbank hat den Anruf geliefert");
+    const unnoetig = [...VERLAUF.map(({ text }) => text), `strom_${BEENDET}`].filter((wert) => daten.includes(wert));
+    assert.deepEqual(unnoetig, [], "gelesen, obwohl die Ansicht es nicht zeigt");
   });
 }
