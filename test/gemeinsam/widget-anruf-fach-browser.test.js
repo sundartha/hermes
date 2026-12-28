@@ -27,10 +27,14 @@ const NACH_DEM_RUECKFLUG_MS = 1500;
 const IM_GESPRAECH = [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", 3000], ["antwort", SPRICHT], ["warte", 5000]];
 const LETZTER_SATZ = ["Praxis Weber", "Ja, um zehn."];
 const DAS_ERGEBNIS = ["Freitag um zehn ist gebucht."];
+const NEUER_SATZ = { ...SPRICHT, last_transcript_lines: [{ role: "counterparty", text: "Bis Freitag dann." }] };
+const DER_NEUE_SATZ = ["Praxis Weber", "Bis Freitag dann."];
+const LANGER_AUFTRAG = { ...GESTARTET, objective: "Bitte einen Termin am Freitag vereinbaren. ".repeat(30) };
+const LANGER_SATZ = { ...SPRICHT, last_transcript_lines: [{ role: "counterparty", text: "Am Freitag haben wir noch um zehn etwas frei. ".repeat(30) }] };
 
-async function fachBeim(ablauf, bewegung) {
+async function fachBeim(ablauf, bewegung, angaben = ["fluegel", "fach"]) {
   const [gesehen] = await spieleAnrufeAb(chrome, KARTE, [{ ablauf, bewegung }]);
-  return Object.fromEntries(Object.entries(gesehen).map(([wann, { fluegel, fach }]) => [wann, { fluegel, fach }]));
+  return Object.fromEntries(Object.entries(gesehen).map(([wann, stand]) => [wann, Object.fromEntries(angaben.map((angabe) => [angabe, stand[angabe]]))]));
 }
 
 test("Das Ergebnis erscheint erst, wenn der Flügel nach dem Gespräch zurück ist; bis dahin bleibt der letzte Satz stehen", IM_BROWSER, async () => {
@@ -38,6 +42,65 @@ test("Das Ergebnis erscheint erst, wenn der Flügel nach dem Gespräch zurück i
     ...IM_GESPRAECH, ["antwort", BEENDET], ["ergebnis", ERGEBNIS], ["warte", MITTEN_IM_RUECKFLUG_MS], ["schau", "unterwegs"], ["warte", NACH_DEM_RUECKFLUG_MS], ["schau", "zurueck"],
   ]);
   assert.deepEqual(gesehen, { unterwegs: { fluegel: "unterwegs", fach: LETZTER_SATZ }, zurueck: { fluegel: "links", fach: DAS_ERGEBNIS } });
+});
+
+test("Kommt das Ergebnis erst, während der Flügel zurückfliegt, bleibt der letzte Satz bis zur Landung stehen", IM_BROWSER, async () => {
+  const gesehen = await fachBeim([
+    ...IM_GESPRAECH, ["antwort", BEENDET], ["warte", 400], ["ergebnis", ERGEBNIS], ["warte", 400], ["schau", "unterwegs"], ["warte", NACH_DEM_RUECKFLUG_MS], ["schau", "zurueck"],
+  ]);
+  assert.deepEqual(gesehen, { unterwegs: { fluegel: "unterwegs", fach: LETZTER_SATZ }, zurueck: { fluegel: "links", fach: DAS_ERGEBNIS } });
+});
+
+test("Der erste Text steht nach dem Start sofort und ohne Übergang da", IM_BROWSER, async () => {
+  const gesehen = await fachBeim([["placeCall", GESTARTET], ["warte", EIN_BILD_MS], ["schau", "gestartet"]], undefined, ["fach", "textwechsel"]);
+  assert.deepEqual(gesehen, { gestartet: { fach: ["Assignment", "Termin am Freitag"], textwechsel: "keiner" } });
+});
+
+test("Fällt ein neuer Satz, blendet erst der alte aus und dann der neue ein", IM_BROWSER, async () => {
+  const gesehen = await fachBeim(
+    [...IM_GESPRAECH, ["antwort", NEUER_SATZ], ["warte", EIN_BILD_MS], ["schau", "zuerst"], ["warte", 200], ["schau", "danach"]], undefined, ["fach", "textwechsel"],
+  );
+  assert.deepEqual(gesehen, { zuerst: { fach: LETZTER_SATZ, textwechsel: "blendet aus" }, danach: { fach: DER_NEUE_SATZ, textwechsel: "blendet ein" } });
+});
+
+test("Wird die Karte mitten im Satzwechsel weggescrollt, steht der neue Satz da und blendet nicht noch einmal ein", IM_BROWSER, async () => {
+  const gesehen = await fachBeim(
+    [...IM_GESPRAECH, ["antwort", NEUER_SATZ], ["warte", EIN_BILD_MS], ["ausDemBild"], ["schau", "weggescrollt"], ["warte", 300], ["schau", "spaeter"]], undefined, ["fach", "textwechsel"],
+  );
+  assert.deepEqual(gesehen, { weggescrollt: { fach: DER_NEUE_SATZ, textwechsel: "keiner" }, spaeter: { fach: DER_NEUE_SATZ, textwechsel: "keiner" } });
+});
+
+for (const { fall, bewegung } of [{ fall: "" }, { fall: " auch bei „Bewegung reduzieren“", bewegung: "reduce" }]) {
+  test(`Meldet die nächste Abfrage nichts Neues, bleibt der gescrollte Auftrag${fall} an seiner Stelle stehen und blendet nicht`, IM_BROWSER, async () => {
+    const gesehen = await fachBeim(
+      [["placeCall", LANGER_AUFTRAG], ["warte", 5000], ["scrolle", 60], ["antwort", { status: "dialing" }], ["warte", EIN_BILD_MS], ["schau", "gleichDanach"], ["warte", TEXTWECHSEL_MS], ["schau", "spaeter"]],
+      bewegung, ["scrollstandPx", "textwechsel"],
+    );
+    assert.deepEqual(gesehen, { gleichDanach: { scrollstandPx: 60, textwechsel: "keiner" }, spaeter: { scrollstandPx: 60, textwechsel: "keiner" } });
+  });
+}
+
+test("Ein neuer langer Satz beginnt oben, auch wenn der Auftrag davor gescrollt war", IM_BROWSER, async () => {
+  const gesehen = await fachBeim(
+    [["placeCall", LANGER_AUFTRAG], ["warte", 5000], ["scrolle", 60], ["antwort", LANGER_SATZ], ["warte", TEXTWECHSEL_MS], ["schau", "neuerSatz"]], undefined, ["scrollstandPx"],
+  );
+  assert.deepEqual(gesehen, { neuerSatz: { scrollstandPx: 0 } });
+});
+
+test("Die Beschriftung im Fach ist kleiner als der Text darunter", IM_BROWSER, async () => {
+  const nach = (...meldungen) => ({ ablauf: [...meldungen, ["warte", TEXTWECHSEL_MS], ["schau", "karte"]] });
+  const karten = await spieleAnrufeAb(chrome, KARTE, [
+    nach(["placeCall", GESTARTET]),
+    nach(["placeCall", GESTARTET], ["antwort", SPRICHT]),
+    nach(["placeCall", { ...GESTARTET, recipient_name: null }], ["antwort", SPRICHT]),
+    nach(["placeCall", GESTARTET], ["antwort", { ...BEENDET, status: "failed", failure_reason: "no-answer" }]),
+  ]);
+  assert.deepEqual(karten.map(({ karte }) => ({ fach: karte.fach, kleiner: karte.kleinereZeilen })), [
+    { fach: ["Assignment", "Termin am Freitag"], kleiner: ["Assignment"] },
+    { fach: ["Praxis Weber", "Ja, um zehn."], kleiner: ["Praxis Weber"] },
+    { fach: ["Other party", "Ja, um zehn."], kleiner: ["Other party"] },
+    { fach: ["Reason", "No answer"], kleiner: ["Reason"] },
+  ]);
 });
 
 test("Ist der Flügel zurück und das Ergebnis noch nicht ausgewertet, steht „Result being evaluated“ da, bis das Ergebnis es ersetzt", IM_BROWSER, async () => {

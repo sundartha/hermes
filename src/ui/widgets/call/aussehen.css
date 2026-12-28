@@ -23,10 +23,8 @@
   @keyframes wort{from{opacity:0;top:5px;filter:blur(4px)}}
   .inhalt[data-wechsel="aus"]>*{animation:fach-aus .15s ease-in both}
   .inhalt[data-wechsel="ein"]>*{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
-  .inhalt[data-wechsel="ein"]{animation:ohne-rollbalken .36s}
-  @keyframes ohne-rollbalken{from,to{overflow-y:hidden}}
   @keyframes fach-aus{to{opacity:0;transform:translateY(-4px)}}
-  @keyframes fach-ein{from{opacity:0;transform:translateY(6px)}}
+  @keyframes fach-ein{from{opacity:0;transform:translateY(6px);padding-bottom:5px}}
   .inhalt .chatblock{padding-bottom:12px}
   .inhalt .schritt{display:grid;grid-template-columns:88px minmax(0,1fr) fit-content(104px);gap:0 10px;font-size:15px;line-height:21px}
   .inhalt .schritt .was{grid-area:1/2}
