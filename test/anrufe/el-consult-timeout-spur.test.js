@@ -120,9 +120,6 @@ function auditSpy({ wirft = false } = {}) {
 }
 
 async function startRoute({ store, auditFor }) {
-  const consultSlots = {
-    withOpenSlot: async (callId, tenantId, run) => ({ granted: true, value: await run() }),
-  };
   const aenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: TICK_MS });
   const app = express();
   app.use(express.json());
@@ -130,7 +127,6 @@ async function startRoute({ store, auditFor }) {
     makeElevenLabsWebhookRoutes({
       store,
       config,
-      consultSlots,
       onConsultRaised: makeConsultRaised({ store, aenderungen, stages: STAGES, tickMs: TICK_MS }),
       auditFor,
     }),

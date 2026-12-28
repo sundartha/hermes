@@ -14,7 +14,7 @@ import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 const KUNDE = "t_abriss";
 const ANRUF = "call_abriss";
 const ABRISS = "Verbindung beim Zuruecknehmen abgerissen";
-const TABELLEN = ["call", "leitungsplatz", "konsult_platz", "webhook_zustellung", "number", "telnyx_preis"];
+const TABELLEN = ["call", "leitungsplatz", "webhook_zustellung", "number", "telnyx_preis"];
 const SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION nicht_gespeichert() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Nicht gespeichert: %', TG_TABLE_NAME; END $$;
   ${TABELLEN.map((tabelle) => `CREATE TRIGGER nicht_gespeichert BEFORE INSERT ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION nicht_gespeichert();`).join("\n")}`;
@@ -80,7 +80,6 @@ const WEGE = [
       }),
   ],
   ["ein Leitungsplatz", () => speicher.leitungsplaetze.belegenAusgehend({ callId: ANRUF, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 })],
-  ["ein Platz fuer eine Rueckfrage", () => speicher.konsultPlaetze.belegen({ callId: ANRUF, tenantId: KUNDE, jeAnruf: 2, jeMandant: 4, haltefristMs: 60_000 })],
   ["eine Meldung von Telnyx", meldungAnnehmen],
   [
     "eine neue Nummer",
