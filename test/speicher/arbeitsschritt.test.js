@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
@@ -144,6 +144,15 @@ const OHNE_ANSCHLUSS = [
     ausfuehren: (runner) => makePostgresAnrufstartMarker(runner).setze({ callId: ANRUF_VON_B, tenantId: B, jetztIso: "2026-12-28T12:00:00.000Z" }),
     meldung: /imMandantenArbeit/,
   },
+  {
+    aufruf: "eine direkte Abfrage auf einer Verbindung, deren Aufruf der gemeinsamen Hilfe schon zu Ende ist,",
+    ausfuehren: (runner) =>
+      runner.withClient(async (client) => {
+        await imMandantenArbeit(client, { tenantId: A }, () => client.query("SELECT 1"));
+        await client.query("UPDATE tenant SET country = 'IT' WHERE id = $1", [A]);
+      }),
+    meldung: /imMandantenArbeit/,
+  },
 ];
 
 for (const { aufruf, ausfuehren, meldung } of OHNE_ANSCHLUSS) {
@@ -182,6 +191,20 @@ mitZweiKunden("speichert im Arbeitsschritt angestossene Arbeit erst nach dessen 
 
   const [kundeA] = await sql(STAND_SQL);
   assert.equal(kundeA.agent, "Klara");
+});
+
+mitZweiKunden("speichert Code ueber eine Verbindung, die er aus einem beendeten Arbeitsschritt behalten hat, erfaehrt er, dass der Schritt beendet ist, und gespeichert ist nichts", async ({ runner, imSchrittVonA, sql }) => {
+  let behalten;
+  await imSchrittVonA(() =>
+    runner.withClient(async (client) => {
+      behalten = client;
+    }),
+  );
+
+  const spaeter = async () => imMandantenArbeit(behalten, { tenantId: A }, () => behalten.query("UPDATE tenant SET country = 'IT' WHERE id = $1", [A]));
+
+  await assert.rejects(spaeter, { message: "Der Arbeitsschritt dieser Verbindung ist schon beendet" });
+  assert.deepEqual(await sql(STAND_SQL), UNVERAENDERT);
 });
 
 mitZweiKunden("ruft eine eigene Transaktion eine Speicherfunktion auf, bleibt deren Aenderung gespeichert, obwohl die eigene Transaktion danach scheitert", async ({ runner, store, sql }) => {
@@ -339,6 +362,18 @@ for (const { funktion, ausfuehren } of FUNKTIONEN_MIT_ENGERER_FRIST) {
     assert.deepEqual(danach, { anweisung: "2min", sperre: "7s" });
   });
 }
+
+const FRIST_BEIM_LESEN_MELDEN_SQL = `CREATE FUNCTION frist_melden() RETURNS boolean LANGUAGE plpgsql AS $$
+  BEGIN RAISE EXCEPTION 'Frist % %', current_setting('statement_timeout'), current_setting('lock_timeout'); END $$;
+  CREATE POLICY frist_melden ON call AS RESTRICTIVE FOR SELECT USING (frist_melden())`;
+
+mitZweiKunden("liest ein Arbeitsschritt einen Anruf, hat die Datenbank dafuer 800 ms je Anweisung und je Sperre, vier Fuenftel der Zugriffsfrist von 1000 ms", async ({ store, imSchrittVonA, sql }) => {
+  await sql(FRIST_BEIM_LESEN_MELDEN_SQL);
+
+  const schritt = imSchrittVonA(() => store.leseCall(ANRUF_VON_A));
+
+  await assert.rejects(schritt, { message: "Frist 800ms 800ms" });
+});
 
 mitZweiKunden("das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze verkuerzt im Arbeitsschritt eine laengere Grenze und laesst eine kuerzere stehen", async ({ store, imSchrittVonA, sql }) => {
   await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
