@@ -182,7 +182,7 @@
 @media (max-aspect-ratio: 1/1) {
   /* Passen nicht alle Gäste ins Fenster, wird das Gastmahl kleiner (tafel.js). Die Lichterkette bleibt dabei auf ihrer Höhe unter dem Zettel. */
   [data-fassung="desktop"] .f-kette {
-    transform: translateY(calc(-92px * (1 / var(--tafel-zoom, 1) - 1)));
+    transform: translateY(calc(30px - 60px * (1 / var(--tafel-zoom, 1) - 1)));
   }
 
   [data-fassung="desktop"] .fahrt {
@@ -202,6 +202,24 @@
     margin: 0;
   }
 
+  /* Wie am Computer füllt der Raum das ganze Bild: Die Wände reichen bis zum oberen Rand, dort sitzt das Dach. */
+  [data-fassung="desktop"] .f-dach {
+    top: calc(98em - var(--voll));
+  }
+
+  [data-fassung="desktop"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll)) -300% -300%);
+  }
+
+  /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-dach {
+    top: calc(98em - var(--voll) / var(--zimmer-zoom, 1));
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll) / var(--zimmer-zoom, 1)) -300% -300%);
+  }
+
   /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
     top: -165.6em;
@@ -210,7 +228,7 @@
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -147.2em;
+    top: -138em;
     width: 416em;
     height: 260em;
   }
@@ -271,7 +289,7 @@
 
   [data-fassung="desktop"] .fa-schluss {
     left: 0.42em;
-    top: 0.38em;
+    top: 0.8em;
     font-size: calc(var(--o) * 3.3);
     line-height: 1;
   }
@@ -339,7 +357,7 @@
   [data-fassung="desktop"] .zt {
     left: auto;
     right: 1.2em;
-    top: 9.7em;
+    top: calc(9.7em + 4em * var(--schluss, 0));
     width: max-content;
     min-width: 29.6em;
     padding: 1.3em 1.5em 0.3em;

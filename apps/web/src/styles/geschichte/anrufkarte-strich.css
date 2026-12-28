@@ -1,0 +1,23 @@
+/* Der Strich der Anrufkarte in der Geschichte: Er beginnt am Rand des Textes, endet kurz vor dem Flügel und läuft nach dem Gespräch
+   mit gleichem Abstand vom Flügel bis zur Büste. Er wächst so schnell, wie der Flügel fliegt (FLUG_S in src/ui/widgets/call/bewegung.ts),
+   und wartet wie er, bis das Scrollen ruht (data-strich, gesetzt von scripts/geschichte/anrufkarte.js). */
+.verbindung .track {
+  left: 62px;
+  width: 0 !important;
+  transition: left 1.1s cubic-bezier(0.37, 0, 0.63, 1) 0.18s, width 1.1s cubic-bezier(0.37, 0, 0.63, 1) 0.18s;
+}
+
+:host(:is([data-strich="waehlt"], [data-strich="gespraech"])) .track {
+  left: 0;
+  width: calc(100% - 136px) !important;
+}
+
+:host([data-strich="ergebnis"]) .track {
+  width: calc(100% - 117px) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verbindung .track {
+    transition: none;
+  }
+}

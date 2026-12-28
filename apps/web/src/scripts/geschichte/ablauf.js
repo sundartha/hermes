@@ -30,6 +30,7 @@ const ZIFFERN = 2;
 const AUS_PX = 4;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
+const IM_SCHLAFZIMMER = 0.18;
 const ZOOM_STELLEN = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
@@ -279,6 +280,7 @@ class Geschichte {
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.lage = lageFuerDasFenster();
     this.kamera.messe(this.lage, gemesseneAnker(this));
+    section.style.setProperty("--zimmer-zoom", this.kamera.zoomBei(IM_SCHLAFZIMMER).toFixed(ZOOM_STELLEN));
     section.style.setProperty("--tafel-zoom", this.kamera.zoomBei(1).toFixed(ZOOM_STELLEN));
     zeigeNurGanze(this.orte, this.kamera.ausschnitte(document.documentElement.clientWidth));
     this.blasen.messe(this.lage);
