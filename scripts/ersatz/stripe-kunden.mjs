@@ -22,6 +22,10 @@ export function erzeugeKunden() {
     platzFrei: () => Boolean(aufGebaut(kunden)),
     neuerKunde,
     emailVon: (id) => kunden.get(id)?.email ?? null,
+    setzeAdresse(id, address) {
+      const kunde = kunden.get(id);
+      if (kunde) kunde.address = address;
+    },
     lege(antwort, roh) {
       if (!aufGebaut(kunden)) return vollBeiStripe(antwort, "zu viele Kunden");
       return antworteJson(antwort, HTTP_OK, neuerKunde({ metadata: unterfelder(roh, "metadata[") }));

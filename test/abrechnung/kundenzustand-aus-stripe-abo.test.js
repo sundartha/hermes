@@ -162,3 +162,39 @@ test("Zahlungsproblem: die Kennung der letzten Rechnung kommt aus latest_invoice
     assert.equal(zustand.rechnungKennung, rechnungKennung, `${fall}: rechnungKennung ist ${rechnungKennung}`);
   }
 });
+
+const KUENDIGUNG_ZUM = 1_768_000_000;
+const PERIODENENDE = 1_769_904_000;
+const GEKUENDIGT_ZUM = [
+  { fall: "nicht gekündigt", status: "active", felder: {}, endetAm: null },
+  { fall: "zum Ende der Periode gekündigt (cancel_at_period_end)", status: "active", felder: { cancel_at_period_end: true }, endetAm: PERIODENENDE },
+  { fall: "zu einem Zeitpunkt gekündigt (cancel_at)", status: "active", felder: { cancel_at: KUENDIGUNG_ZUM }, endetAm: KUENDIGUNG_ZUM },
+  { fall: "beides genannt, der Zeitpunkt gilt", status: "active", felder: { cancel_at_period_end: true, cancel_at: KUENDIGUNG_ZUM }, endetAm: KUENDIGUNG_ZUM },
+  { fall: "schon beendet, nichts steht mehr bevor", status: "canceled", felder: { cancel_at_period_end: true, cancel_at: KUENDIGUNG_ZUM }, endetAm: null },
+];
+
+for (const { fall, status, felder, endetAm } of GEKUENDIGT_ZUM) {
+  test(`Wann ein Abo endet, ${fall}: ${endetAm ?? "kein Endedatum"}`, async () => {
+    const stripeAbo = { ...abo("sub_1", status), ...felder };
+    Object.assign(stripeAbo.items.data[0], { current_period_start: 1_767_225_600, current_period_end: PERIODENENDE });
+    const zustand = await kundenzustandAus([stripeAbo], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: "sub_1" });
+    assert.equal(zustand.endetAm, endetAm);
+  });
+}
+
+const stripeKunde = (address) => ({ id: "cus_zuordnung", object: "customer", address });
+const RECHNUNGSLAND = [
+  { fall: "CA", customer: stripeKunde({ country: "CA", postal_code: "M5V 2T6" }), rechnungsland: "CA" },
+  { fall: "klein geschrieben (fr)", customer: stripeKunde({ country: "fr" }), rechnungsland: "FR" },
+  { fall: "ohne Rechnungsadresse", customer: stripeKunde(null), rechnungsland: null },
+  { fall: "Adresse ohne Land", customer: stripeKunde({ line1: "Hauptstraße 1", city: "Berlin", country: null }), rechnungsland: null },
+  { fall: "ausgeschrieben (Canada)", customer: stripeKunde({ country: "Canada" }), rechnungsland: null },
+  { fall: "Stripe nennt nur die Kennung des Kunden", customer: "cus_zuordnung", rechnungsland: null },
+];
+
+for (const { fall, customer, rechnungsland } of RECHNUNGSLAND) {
+  test(`Rechnungsland eines Abos, ${fall}: ${rechnungsland ?? "keines"}, das Abo bleibt aktiv`, async () => {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), customer }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis: zustand.ergebnis, rechnungsland: zustand.rechnungsland }, { ergebnis: "aktiv", rechnungsland });
+  });
+}

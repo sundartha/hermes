@@ -32,8 +32,17 @@ function offeneKasse(form, roh) {
   };
 }
 
+const kaeuferAngaben = ({ email, name = null, address = null }) => ({ email, name, address });
+
+const uebernimmtAdresse = (anfrage) => new URLSearchParams(anfrage).get("customer_update[address]") === "auto";
+
 export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf }) {
   const anfragen = new Map();
+  const zahlenderKunde = (sitzung, { email, address }) => {
+    if (!sitzung.customer) return kunden.neuerKunde({ email, address, metadata: {} }).id;
+    if (address && uebernimmtAdresse(anfragen.get(sitzung.id))) kunden.setzeAdresse(sitzung.customer, address);
+    return sitzung.customer;
+  };
 
   return {
     oeffne(antwort, roh) {
@@ -45,17 +54,18 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
       anfragen.set(sitzung.id, roh);
       return antworteJson(antwort, HTTP_OK, sitzung);
     },
-    bezahle(antwort, { kasse, email, name }) {
+    bezahle(antwort, { kasse, ...kaeufer }) {
+      const { email, name, address } = kaeuferAngaben(kaeufer);
       const sitzung = sitzungen.get(kasse);
       if (sitzung?.status !== "open") return lehneAb(antwort, "Kasse unbekannt oder nicht offen");
       if (!sitzung.customer && !email) return lehneAb(antwort, "email fehlt");
       if (!kunden.platzFrei() || !aboPlatzFrei()) return vollBeiStripe(antwort, "Speicher voll");
-      const kundeId = sitzung.customer ?? kunden.neuerKunde({ email, metadata: {} }).id;
+      const kundeId = zahlenderKunde(sitzung, { email, address });
       const abo = legeAboAn(kundeId, anfragen.get(kasse));
       anfragen.delete(kasse);
       Object.assign(sitzung, {
         customer: kundeId,
-        customer_details: { email: email ?? kunden.emailVon(kundeId), name: name ?? null },
+        customer_details: { email: email ?? kunden.emailVon(kundeId), name, address },
         subscription: abo.id,
         status: "complete",
         payment_status: "paid",
