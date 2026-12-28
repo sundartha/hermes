@@ -7,6 +7,7 @@ import {
   jetztMs,
 } from "../utils/eingang.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./abo-entscheidung.ts";
 import {
   endetMitDerPeriode,
   unbezahlteWechselrechnung,
@@ -16,7 +17,6 @@ import {
 import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 import { KUNDENZUSTAND } from "./kundenzustand.ts";
-import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./pro-wechsel.ts";
 import {
   antwortZurZahlung,
   rechnungsBefund,
@@ -193,7 +193,7 @@ async function proBleibt(
   lage: Lage,
   { prorationDate, liftsCancellation }: ProAuftrag,
 ): Promise<AuftragsErgebnis> {
-  const vorgemerkt = vormerkungAmLaufendenPro(lage.laufend, lage.config);
+  const vorgemerkt = vormerkungAmLaufendenPro(lage.laufend, lage.config, jetztMs() / MS_PER_SECOND);
   if (!vorgemerkt.ok) return vorgemerkt;
   const gemerkt = gemerkterProAuftrag(lage.laufend);
   if (gemerkt.zeitpunkt === prorationDate)

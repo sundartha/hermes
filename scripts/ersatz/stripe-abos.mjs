@@ -6,6 +6,13 @@ const BEENDET = "canceled";
 const ABRECHNUNGSART = Object.freeze({ type: "flexible" });
 const AUSSTELLER = Object.freeze({ issuer: { type: "self" } });
 
+const istGefuellt = (eintraege, passt) => Array.isArray(eintraege) && eintraege.length > 0 && eintraege.every(passt);
+const nenntPreis = (posten) => typeof posten?.price === "string";
+const nenntPreisUndPeriode = (posten) => nenntPreis(posten) && Number.isInteger(posten.current_period_start) && Number.isInteger(posten.current_period_end);
+
+export const istAboVollstaendig = ({ items }) => istGefuellt(items?.data, nenntPreisUndPeriode);
+export const istZeitplanVollstaendig = ({ phases }) => istGefuellt(phases, (phase) => istGefuellt(phase?.items, nenntPreis));
+
 export function aboNeu({ id = kennung("sub"), items, ...angaben }) {
   const beginn = items.data[0].current_period_start;
   const posten = items.data.map((eintrag) => ({
