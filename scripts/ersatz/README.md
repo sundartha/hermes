@@ -310,6 +310,10 @@ Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telny
 
 Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendete Anrufe vergisst der Ersatz wie unter „Auflegen“.
 
+## Preisliste
+
+`GET /v2/tariffs` verlangt den Schlüssel und nennt unter `data.global_conversational.tariff_link` die Adresse `/telnyx/preisliste.csv` am Ersatz selbst (`ERSATZ_ADRESSE`). Diese Datei gibt es ohne Schlüssel. Sie enthält wenige Zeilen der echten Liste, siehe `scripts/ersatz/telnyx-preisliste.mjs`.
+
 ## Erneute Zustellung
 
 Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voice/status` mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.

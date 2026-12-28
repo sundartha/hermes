@@ -47,3 +47,7 @@ export const hintergrundAuftraege = Object.freeze({
     await offeneArbeitAbwarten();
   },
 });
+
+export const messAuftraege = Object.freeze({
+  speicherSpitzeKiB: async () => process.resourceUsage().maxRSS,
+});

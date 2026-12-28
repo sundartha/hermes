@@ -1,0 +1,41 @@
+{
+ "quelle": "Issue #9913: GET https://api.telnyx.com/v2/tariffs mit dem Schlüssel von Hermes abgefragt (200). Das Telnyx-Portal benutzt den Weg, die öffentliche Beschreibung nennt ihn nicht. Die Datei liegt unter der Adresse aus data.global_conversational.tariff_link, im Ersatz unter /telnyx/preisliste.csv.",
+ "abgerufen": "2026-12-28",
+ "basisPfad": "",
+ "paths": {
+  "/v2/tariffs": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": ["data"],
+         "properties": {
+          "data": {
+           "type": "object",
+           "required": ["global_conversational"],
+           "properties": {
+            "global_conversational": {
+             "type": "object",
+             "required": ["tariff_link"],
+             "properties": { "tariff_link": { "type": "string", "format": "uri" } }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/telnyx/preisliste.csv": {
+   "get": {
+    "responses": { "200": { "content": { "text/csv": {} } } }
+   }
+  }
+ }
+}

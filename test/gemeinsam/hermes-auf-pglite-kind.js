@@ -217,6 +217,10 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 });
     return true;
   },
+  async preislisteStand() {
+    const { preisliste } = await import("../../src/store/eingang.js");
+    return preisliste.stand();
+  },
   haltAnzahl: async (_datenbank, { name }) => haltAnzahl(name),
   async haltFreigeben(_datenbank, { name }) {
     haltFreigeben(name);

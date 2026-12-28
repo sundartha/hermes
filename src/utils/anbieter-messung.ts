@@ -47,6 +47,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       orderNumber: "nummer-kaufen",
       bestellungenZurReferenz: "bestellungen-nachfragen",
       releaseNumber: "nummer-freigeben",
+      preislisteLink: "preisliste-abfragen",
     }),
     istDrosselung: (fehler: unknown) =>
       Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS ||
