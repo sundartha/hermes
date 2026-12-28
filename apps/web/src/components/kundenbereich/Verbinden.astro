@@ -1,23 +1,9 @@
 ---
-// Die Fenster zu „ChatGPT“ und „Andere KI“. Claude braucht keines. Die Schritte für ChatGPT stehen in lib/agent-docs.js.
+// Das Fenster zu „Andere KI“. Claude braucht keines.
 import "../../styles/kundenbereich/verbinden.css";
 import Fenster from "./Fenster.astro";
-import { CHATGPT_VERBINDUNG } from "../../lib/agent-docs.js";
 import { t } from "../../lib/i18n.js";
 ---
-
-<Fenster id="kb-chatgpt" titel="vb.chatgptTitel">
-  <code class="kb-vb-kopie" id="kb-chatgpt-adresse">{CHATGPT_VERBINDUNG.adresse}</code>
-  <ol class="kb-vb-schritte">
-    {CHATGPT_VERBINDUNG.schritte.map(({ wennKopiert }, index) => (
-      <li>
-        <span class={wennKopiert && "kb-vb-unkopiert"} data-i18n={`vb.schritt.${index}`}>{t(`vb.schritt.${index}`, "en")}</span>
-        {wennKopiert && <span class="kb-vb-kopiert" data-i18n={`vb.schritt.${index}.kopiert`}>{t(`vb.schritt.${index}.kopiert`, "en")}</span>}
-      </li>
-    ))}
-  </ol>
-  <a class="kb-knopf kb-knopf-dunkel" href={CHATGPT_VERBINDUNG.oeffnen} target="_blank" rel="noopener noreferrer" data-i18n="vb.chatgptOeffnen">{t("vb.chatgptOeffnen", "en")}</a>
-</Fenster>
 
 <Fenster id="kb-andere" titel="konto.andereTitel">
   <p class="kb-vb-text" data-i18n="konto.andereText">{t("konto.andereText", "en")}</p>
