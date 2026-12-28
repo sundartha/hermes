@@ -16,7 +16,7 @@ const ANGENOMMEN = Object.freeze({ status: 200 });
 const ERNEUT_ZUSTELLEN = Object.freeze({ status: 503 });
 const ABGELEHNT = Object.freeze({ status: 400 });
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
-const ZEHN_MINUTEN_MS = 600_000;
+const KNAPP_UEBER_FUENF_MINUTEN_MS = 301_000;
 const ALARM = "[Hermes] Aktivierung wartet auf Provisioning: ";
 const ABO_KONFLIKT = "hermes.stripe.subscription_conflict";
 const EXPORT_INTERVALL_MS = 60_000;
@@ -194,7 +194,7 @@ test("Drei neue Kunden: einer zahlt noch, einer bekommt eine Nummer, für einen 
 
 for (const { fall, name, zustellung } of [
   { fall: "falscher Signatur", name: "falsch_signiert", zustellung: { geheimnis: STRIPE_FALSCHES_GEHEIMNIS } },
-  { fall: "einer zehn Minuten alten Signatur", name: "alte_signatur", zustellung: { verspaetungMs: ZEHN_MINUTEN_MS } },
+  { fall: "einer Signatur, die eine Sekunde älter als fünf Minuten ist", name: "alte_signatur", zustellung: { verspaetungMs: KNAPP_UEBER_FUENF_MINUTEN_MS } },
 ]) {
   test(`Eine Meldung mit ${fall}: 400, der Kunde wird nicht freigeschaltet`, async () => {
     const kunde = await gesperrterKunde(name, starterBestand(name));

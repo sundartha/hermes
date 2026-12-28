@@ -15,8 +15,9 @@ const REGELN = new Map([
   ["anzahl", { gilt: (wert) => wert === ALLE || (Number.isInteger(wert) && wert >= 1), erlaubt: `eine ganze Zahl ab 1 oder "${ALLE}"` }],
   ["wirkt", { gilt: (wert, { ausbleibt }) => wert === SOFORT || (wert === BEIM_ZURUECKNEHMEN && ausbleibt === true), erlaubt: `"${SOFORT}" oder "${BEIM_ZURUECKNEHMEN}" (nur mit ausbleibt)` }],
   ["feld", { gilt: (wert) => typeof wert === "string" && wert !== "", erlaubt: "der Name eines Formularfelds" }],
+  ["enthaelt", { gilt: (wert) => typeof wert === "string" && wert !== "", erlaubt: "ein nicht leerer Text" }],
 ]);
-const FREIWILLIG = ["wirkt", "feld"];
+const FREIWILLIG = ["wirkt", "feld", "enthaelt"];
 const ANGABEN = ["methode", "pfad", ...REGELN.keys()];
 const ANTWORT = Object.freeze({ noetig: ["status", "inhalt", "anzahl"], vorgaben: { inhalt: "", anzahl: 1 } });
 const KEINE_ANTWORT = Object.freeze({ noetig: ["ausbleibt", "anzahl"], vorgaben: { anzahl: 1 } });
@@ -39,7 +40,7 @@ export function erzeugeBestellungen(kenntWeg) {
   const bestellungen = new Map();
   let vergeben = 0;
 
-  const nimmAn = ({ methode, pfad, feld, anzahl, wirkt, ...antwortweise }) => {
+  const nimmAn = ({ methode, pfad, feld, enthaelt, anzahl, wirkt, ...antwortweise }) => {
     vergeben += 1;
     const id = `bestellung_${vergeben}`;
     const { promise: zurueckgenommen, resolve: nimmZurueck } = Promise.withResolvers();
@@ -48,7 +49,8 @@ export function erzeugeBestellungen(kenntWeg) {
       ...antwortweise,
       wirktSofort: wirkt === SOFORT,
       wirktBeimZuruecknehmen: wirkt === BEIM_ZURUECKNEHMEN,
-      passt: (anfrage) => passtAufWeg(anfrage.methode, anfrage.pfad) && (feld === undefined || new URLSearchParams(anfrage.roh).has(feld)),
+      passt: ({ methode: gefragt, pfad: gefragterPfad, roh }) =>
+        passtAufWeg(gefragt, gefragterPfad) && (feld === undefined || new URLSearchParams(roh).has(feld)) && (enthaelt === undefined || roh.includes(enthaelt)),
       uebrig: anzahl === ALLE ? Infinity : anzahl,
       zurueckgenommen,
       nimmZurueck,
