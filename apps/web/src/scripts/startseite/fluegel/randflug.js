@@ -9,6 +9,12 @@ const rechterRand = () => document.documentElement.clientWidth;
 
 export const hinterDemRand = (breite) => rechterRand() + breite;
 
+function imFenster(links, breite, { ab, an, fenster }) {
+  const { spannweite } = MASS;
+  const fliegtHinaus = Math.max(ab.links, an.links) > fenster;
+  return fliegtHinaus ? links : Math.max(spannweite.links * breite, Math.min(fenster - spannweite.rechts * breite, links));
+}
+
 export function wechselZu(abschnitt) {
   const { top } = abschnitt.getBoundingClientRect();
   const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
@@ -37,7 +43,7 @@ export function neuerWechselflug() {
     const gerade = geradeausBei(ab, an, anteil);
     const breite = gerade.breite * groesse;
     return {
-      links: gerade.links + versatz,
+      links: imFenster(gerade.links + versatz, breite, { ab, an, fenster }),
       oben: Math.max(gerade.oben, Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
       breite,
       dreh: mische(ab.dreh, an.dreh, anteil),

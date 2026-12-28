@@ -155,7 +155,7 @@ function wayTests(inTab) {
   }
 
   for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }]) {
-    test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel sichtbar mit und liegt unterwegs auf keinem Text`, () =>
+    test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel ganz im Bild mit und liegt unterwegs auf keinem Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
@@ -164,7 +164,7 @@ function wayTests(inTab) {
   }
 
   for (const { size, narrowestPx } of [{ size: LAPTOP, narrowestPx: WELL_VISIBLE_PX }, { size: HALF_WINDOW, narrowestPx: WELL_VISIBLE_PX }, { size: PHONE, narrowestPx: WELL_VISIBLE_ON_PHONE_PX }]) {
-    test(`${size.width}×${size.height}: Führt die Leertaste vom Startbildschirm in die Geschichte, kommt der Flügel sichtbar mit, auch neben einer Bildlaufleiste`, () =>
+    test(`${size.width}×${size.height}: Führt die Leertaste vom Startbildschirm in die Geschichte, kommt der Flügel ganz im Bild mit, auch neben einer Bildlaufleiste`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
