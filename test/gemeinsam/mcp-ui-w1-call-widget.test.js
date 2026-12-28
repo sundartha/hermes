@@ -69,16 +69,7 @@ function makeFakeDocument() {
   const wingImg = makeFakeElement();
   wingImg.src = "data:image/png;base64,FAKE";
   bySelector.set("[data-wing] img", wingImg);
-  bySelector.set("[data-status-pill]", makeFakeElement());
-  bySelector.set("[data-status-dot]", makeFakeElement());
-  bySelector.set("[data-status-label]", makeFakeElement());
   bySelector.set("[data-hud-phase]", makeFakeElement());
-  const ringSvg = makeFakeElement();
-  ringSvg.setAttribute = function (attr, value) { if (attr === "class") this.className = value; };
-  bySelector.set("[data-ring]", ringSvg);
-  const ringArc = makeFakeElement();
-  ringArc.setAttribute = function (attr, value) { if (attr === "stroke-dasharray") this.strokeDasharray = value; };
-  bySelector.set("[data-ring-arc]", ringArc);
   return {
     querySelector: (sel) => bySelector.get(sel) || null,
     querySelectorAll: () => [],
@@ -88,8 +79,6 @@ function makeFakeDocument() {
     fach: () => zeilenIm(bySelector.get("[data-fach]")),
     cancelButton: () => bySelector.get("[data-cancel]"),
     hudPhase: () => bySelector.get("[data-hud-phase]"),
-    ring: () => bySelector.get("[data-ring]"),
-    ringArc: () => bySelector.get("[data-ring-arc]"),
   };
 }
 
@@ -559,42 +548,19 @@ test("T-W1-call-G2: Cancel-Klick vor dem Handshake deaktiviert den Button NICHT 
   assert.equal(cancelReqs.length, 1, "genau EIN tatsaechlicher Versand");
 });
 
-test("T-W1-call-AC-wing-static: alle 6 Wing-Keyframes + reduced-motion + dunkle idle-Auspraegung + byte-identisches WING_PNG (H3)", () => {
+test("T-W1-call-AC-wing-static: Wing-Keyframes der Ruhe + reduced-motion + dunkle idle-Auspraegung + byte-identisches WING_PNG (H3)", () => {
   const html = CALL_HTML;
-  const keyframes = [
-    "hermesWingDrift", "hermesWingBob", "hermesWingConnect",
-    "hermesWingFlap", "hermesWingSuccess", "hermesWingError",
-  ];
+  const keyframes = ["hermesWingDrift", "hermesWingBob"];
   for (const name of keyframes) {
     assert.match(html, new RegExp("@keyframes\\s+" + name + "\\s*\\{"), `Keyframe ${name} vorhanden`);
   }
   assert.match(html, /prefers-reduced-motion/, "reduced-motion-Regel vorhanden");
   assert.match(html, /class="wing wing--dark wing--idle"[^>]*data-wing/, "Wing-Wrapper startet dunkel+idle, ueber data-wing markiert");
   assert.match(html, /\.wing--dark\{background:none\}/, "dunkle Auspraegung: navy Rundmarke neutralisiert (0dca7ce-Regression sonst)");
-  assert.match(html, /data-ring[^-]/, "Status-Ring-Hook vorhanden");
   assert.ok(html.includes(WING_PNG), "WING_PNG byte-identisch aus wing-image.js eingebettet");
 });
 
-test("T-W1-call-AC-status-pill: Status-Pill-Labels ueber alle 5 Status (EN-Keys; Uebersetzung via HermesI18n, s. mcp-ui-widget-i18n)", () => {
-  const doc = makeFakeDocument();
-  const env = runOwnScript(doc);
-  doc.slot("call_id").textContent = "call_1";
-
-  const statusToLabel = [
-    ["dialing", "Connecting"],
-    ["in_progress", "Live"],
-    ["completed", "Completed"],
-    ["failed", "Failed"],
-    ["cancelled", "Cancelled"],
-  ];
-  for (const [status, expectedLabel] of statusToLabel) {
-    env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(doc.querySelector("[data-status-label]").textContent, expectedLabel, `Status ${status} -> ${expectedLabel}`);
-  }
-});
-
-test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de uebersetzt Status-Pill + HUD-Phase live (T2-02/S5)", () => {
+test("T-W1-call-AC-hud-phase-locale: im Gespraech steht die Ueberschrift mit hermes/locale=de auf Deutsch, ohne Sprache auf Englisch (T2-02/S5)", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
@@ -608,7 +574,6 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
     },
   });
 
-  assert.equal(doc.querySelector("[data-status-label]").textContent, "Live", "DE: Live (im Woerterbuch identisch zu EN)");
   assert.equal(doc.querySelector("[data-hud-phase]").textContent, "Hermes spricht gerade.", "DE: HUD-Phase uebersetzt");
 
   const docEn = makeFakeDocument();
@@ -622,34 +587,21 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
   assert.equal(docEn.querySelector("[data-hud-phase]").textContent, "Hermes is on the call.", "ohne _meta bleibt es bei EN");
 });
 
-test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + Status -> Ring-Erscheinung (STATUS_VIEW.ringPreset: Klasse+dasharray) ueber alle 5 Status", () => {
+test("T-W1-call-AC-hud-phase: die Ueberschrift nennt in jedem der 5 Status, was gerade geschieht", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
 
-  const RING_RADIUS_PX = 74;
-  const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS_PX;
-  const RING_ARC_DIALING_PX = 110;
-  const RING_ARC_IN_PROGRESS_PX = 270;
-  const RING_ARC_INTERRUPTED_DASH_PX = 37;
-  const RING_ARC_INTERRUPTED_GAP_PX = 23;
-
-  const statusToExpectation = [
-    ["dialing", "Hermes is calling.", "ring ring--spin ring--accent",
-      `${RING_ARC_DIALING_PX} ${RING_CIRCUMFERENCE - RING_ARC_DIALING_PX}`],
-    ["in_progress", "Hermes is on the call.", "ring ring--spin ring--accent-strong",
-      `${RING_ARC_IN_PROGRESS_PX} ${RING_CIRCUMFERENCE - RING_ARC_IN_PROGRESS_PX}`],
-    ["completed", "The call has ended.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
-    ["failed", "Nobody picked up.", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
-    ["cancelled", "The call was", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
-  ];
-
-  for (const [status, expectedPhase, expectedRingClass, expectedDash] of statusToExpectation) {
+  for (const [status, ueberschrift] of [
+    ["dialing", "Hermes is calling."],
+    ["in_progress", "Hermes is on the call."],
+    ["completed", "The call has ended."],
+    ["failed", "Nobody picked up."],
+    ["cancelled", "The call was"],
+  ]) {
     env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
       params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(doc.hudPhase().textContent, expectedPhase, `HUD-Phase bei ${status}`);
-    assert.equal(doc.ring().className, expectedRingClass, `Ring-Klasse bei ${status}`);
-    assert.equal(doc.ringArc().strokeDasharray, expectedDash, `Ring-dasharray bei ${status}`);
+    assert.equal(doc.hudPhase().textContent, ueberschrift, `HUD-Phase bei ${status}`);
   }
 });
 

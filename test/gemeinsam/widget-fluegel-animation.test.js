@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alsGlobal, fluegelBrowser } from "../helpers/fluegel-browser.js";
+import { alsGlobal, fluegelBrowser, SCHRITT_MS } from "../helpers/fluegel-browser.js";
 import { mount } from "../../src/ui/widgets/gemeinsam/fluegel-animation.ts";
 
 const BILDER = 12;
@@ -12,7 +12,7 @@ function mitFluegel({ bild, dokument }, pruefe) {
   const host = dokument ? { ...browser.host, ownerDocument: dokument } : browser.host;
   const zuruecksetzen = alsGlobal(browser.fenster);
   try {
-    mount(host, { image: bild ?? browser.bild, status: "working" });
+    mount(host, { image: bild ?? browser.bild });
     return pruefe(() => [browser.bisher(), ...browser.bilder(BILDER)]);
   } finally {
     zuruecksetzen();
@@ -75,34 +75,31 @@ test("Sind die Pixel des Bildes nicht lesbar, erscheint trotzdem der ganze Flüg
   assert.ok(gezeichnet.join() === ganzerFluegel.join(), "es fehlt kein Teil des Flügels");
 });
 
-function bilderNachHalt({ bilderVorher, anhaltenJeMs }) {
-  const browser = fluegelBrowser();
-  const zuruecksetzen = alsGlobal(browser.fenster);
-  const mitHalt = anhaltenJeMs.length > 0;
-  try {
-    const griff = mount(browser.host, { image: browser.bild, status: "working", still: bilderVorher === 0 && mitHalt });
-    browser.bilder(bilderVorher);
-    for (const ms of anhaltenJeMs) {
-      griff.haltStill(true);
-      browser.zeitVergeht(ms);
-    }
-    if (mitHalt) griff.haltStill(false);
-    return browser.bilder(BILDER);
-  } finally {
-    zuruecksetzen();
-  }
+function umriss(bild) {
+  const ecken = [...bild.matchAll(/lineTo:\[([^,]+),([^\]]+)\]/g)].map(([, x, y]) => [Number(x), Number(y)]);
+  const [quer, hoch] = [0, 1].map((achse) => ecken.map((ecke) => ecke[achse]));
+  return { links: Math.min(...quer), oben: Math.min(...hoch), rechts: Math.max(...quer), unten: Math.max(...hoch) };
 }
 
-for (const { name, bilderVorher, anhaltenJeMs } of [
-  { name: "Wird der Flügel für 1,8 Sekunden angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER, anhaltenJeMs: [1800] },
-  { name: "Wird der Flügel beim Scrollen 1,8 Sekunden lang immer wieder angehalten, bewegt er sich danach von derselben Stelle aus weiter", bilderVorher: BILDER, anhaltenJeMs: [600, 600, 600] },
-  { name: "Steht der Flügel von Anfang an 1,8 Sekunden still, beginnt er danach an derselben Stelle wie ohne Halt", bilderVorher: 0, anhaltenJeMs: [1800] },
+const zeitSchritte = (sekunden) => Math.round((sekunden * 1000) / SCHRITT_MS);
+
+for (const { nach, erwartet } of [
+  { nach: 0.4, erwartet: { links: -3.6, oben: 15.4, rechts: 55.3, unten: 184.2 } },
+  { nach: 2, erwartet: { links: -5.1, oben: 9.8, rechts: 61, unten: 180.1 } },
+  { nach: 3.6, erwartet: { links: -5.8, oben: 14.7, rechts: 55.2, unten: 184.3 } },
+  { nach: 5.2, erwartet: { links: -4.3, oben: 11.3, rechts: 58.5, unten: 180.5 } },
+  { nach: 60, erwartet: { links: -2.3, oben: 13.9, rechts: 58.2, unten: 182.9 } },
 ]) {
-  test(`${name}, statt zu springen`, () => {
-    const ohneHalt = bilderNachHalt({ bilderVorher, anhaltenJeMs: [] });
-    const nachHalt = bilderNachHalt({ bilderVorher, anhaltenJeMs });
-    assert.equal(zeigtFluegel(nachHalt), true, "der Flügel ist nach dem Halt zu sehen");
-    const versetzt = nachHalt.flatMap((bild, nummer) => (bild === ohneHalt[nummer] ? [] : [nummer + 1]));
-    assert.deepEqual(versetzt, [], `Nummern der ${BILDER} Bilder nach dem Halt, in denen der Flügel woanders steht als ohne Halt`);
+  test(`Der ruhende Flügel schwebt langsam auf und ab: nach ${nach} s steht er dort, wo er immer stand`, () => {
+    const browser = fluegelBrowser();
+    const zuruecksetzen = alsGlobal(browser.fenster);
+    try {
+      mount(browser.host, { image: browser.bild, size: 86 });
+      const gezeigt = umriss(browser.bilder(zeitSchritte(nach)).at(-1));
+      const gerundet = Object.fromEntries(Object.entries(gezeigt).map(([kante, px]) => [kante, Math.round(px * 10) / 10]));
+      assert.deepEqual(gerundet, erwartet);
+    } finally {
+      zuruecksetzen();
+    }
   });
 }

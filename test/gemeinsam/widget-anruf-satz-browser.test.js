@@ -96,12 +96,12 @@ test("Bringt die nächste Abfrage dieselben Sätze, läuft der Satz weiter und b
   assert.deepEqual(danach.fachweg, ["Assignment: Termin am Freitag", "Hermes", ...LANGER_SATZ_WORT_FUER_WORT.map((text) => `Hermes: ${text}`)]);
 });
 
-test("Ist ein Satz länger als das Fach, bleibt das gerade gesprochene Wort zu sehen", IM_BROWSER, async () => {
+test("Ist ein Satz viel länger als das Fach, bleibt das gerade gesprochene Wort zu sehen", IM_BROWSER, async () => {
   const { nach3s, nach5s, amEnde } = await spieleAb(
-    [...GEWAEHLT, ["antwort", spricht(hermes(LANGER_SATZ))], ["warte", 3000], ["schau", "nach3s"], ["warte", 2000], ["schau", "nach5s"], ["warte", LANGER_SATZ_DAUERT_MS], ["schau", "amEnde"]],
+    [...GEWAEHLT, ["antwort", spricht(hermes(`${LANGER_SATZ} ${LANGER_SATZ}`))], ["warte", 3000], ["schau", "nach3s"], ["warte", 2000], ["schau", "nach5s"], ["warte", 2 * LANGER_SATZ_DAUERT_MS], ["schau", "amEnde"]],
     { breite: 304 },
   );
-  assert.deepEqual(amEnde.fach, ["Hermes", LANGER_SATZ]);
+  assert.deepEqual(amEnde.fach, ["Hermes", `${LANGER_SATZ} ${LANGER_SATZ}`]);
   assert.deepEqual([nach3s, nach5s, amEnde].map(({ neuestesWortZuSehen }) => neuestesWortZuSehen), [true, true, true], "neuestes Wort zu sehen nach 3 s, 5 s und am Ende");
 });
 
