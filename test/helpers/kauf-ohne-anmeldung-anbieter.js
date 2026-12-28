@@ -23,8 +23,8 @@ const STRIPE_EREIGNISSE = "/v1/events";
 
 export const ALARM_PFAD = "/alarm-eingang";
 
-export const ALARM_SENDEN = "Alarm senden";
-export const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
+const ALARM_SENDEN = "Alarm senden";
+const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
 const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
 const KASSE_SCHLIESSEN = "Checkout-Sitzung ungültig machen";
 export const ABOS_LESEN = "Abos";
@@ -106,7 +106,7 @@ function workosBestand() {
   };
 }
 
-export function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de" }) {
+function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de" }) {
   const beendet = status === "canceled";
   return {
     id,
@@ -187,7 +187,6 @@ function stripeBestand() {
     preis,
     email,
     name = "Max Muster",
-    individualName = null,
     sprache = "de",
     metadata = { ...MERKMAL, ...ZUSTIMMUNG },
     sitzung = "complete",
@@ -203,7 +202,7 @@ function stripeBestand() {
       mode: "subscription",
       ui_mode: "elements",
       customer: kunde,
-      customer_details: { email, name, individual_name: individualName, phone: null, address: { country: "DE" } },
+      customer_details: { email, name, individual_name: null, phone: null, address: { country: "DE" } },
       customer_email: null,
       status: sitzung,
       payment_status: sitzung === "complete" ? "paid" : "unpaid",
@@ -382,5 +381,3 @@ export const aboGemeldet = ({ kunde, abo }) => ({
   created: PERIODENBEGINN,
   data: { object: { object: "subscription", id: abo.id, customer: kunde } },
 });
-
-export const aboVerlaengert = ({ kunde, abo }) => ({ ...aboGemeldet({ kunde, abo }), type: "customer.subscription.updated" });
