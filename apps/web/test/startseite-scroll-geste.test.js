@@ -7,7 +7,7 @@ import { haltMitElement, naechsterHalt, rolleBis, zoneAus } from "../src/scripts
 const deltasFrom = (text) => text.split(" ").map(Number);
 
 const FRAME_MS = 16;
-const GLIDE_MS = 750;
+const GLIDE_MS = 2400;
 const TRACKPAD_NOTCH = 3;
 const NOTCH_PX = 100;
 const NOTCH_UNITS = 120;
@@ -17,7 +17,7 @@ const PAUSE_MS = 400;
 const FADED_AFTER = 30;
 const MIDWAY = 20;
 const FIVE_NOTCHES = 5;
-const SIXTEEN_NOTCHES = 16;
+const LONG_TURN_NOTCHES = 26;
 const WINDOW_PX = 800;
 const GENTLE_FLICK = deltasFrom("1 3 6 6 5 5 4 4 3 3 3 2 2 2 2 1 1 1 1 1 1 1 1");
 const STRONG_FLICK = deltasFrom("14 36 158 175 155 136 120 104 100 89 78 69 61 54 48 42 37 33 29 25 23 19 17 15 13 12 10 9 8 7 6 6 4 4 3 2 2 1 1");
@@ -57,7 +57,7 @@ describe("Startseite: Wie weit ein Wisch oder ein Raddreh führt", () => {
     "Ruhende Finger bewegen nichts": [trackpad(deltasFrom("1 1 2 1")), []],
     "Eine Raste am Mausrad führt einen Halt weiter": [[wheelNotch(0)], [1]],
     "Fünf schnelle Rasten sind ein Dreh und führen einen Halt weiter": [wheelTurn(FIVE_NOTCHES, FAST_NOTCH_MS), [1]],
-    "Wer am Mausrad weiterdreht, kommt nach jeder Ankunft weiter": [wheelTurn(SIXTEEN_NOTCHES, STEADY_NOTCH_MS), [1, 1]],
+    "Wer am Mausrad weiterdreht, kommt nach jeder Ankunft weiter": [wheelTurn(LONG_TURN_NOTCHES, STEADY_NOTCH_MS), [1, 1]],
   };
   for (const [name, [events, expected]] of Object.entries(GESTURES)) {
     test(name, () => assert.deepEqual(stepsTaken(events), expected));
