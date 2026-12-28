@@ -1,5 +1,6 @@
 import { PLATZHALTER_ZIFFER, type Preiszeile } from "../begriffe/eingang.ts";
 import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inPaketen } from "../utils/eingang.ts";
 
 const PAKET_ZEILEN = 1000;
 const GRUND = "Preisliste für alle Kunden, ganz oder gar nicht";
@@ -52,18 +53,11 @@ async function liesStand(client: Client): Promise<PreislisteStand | null> {
 
 async function schreibePreise(client: Client, preiszeilen: AsyncIterable<Preiszeile>): Promise<number> {
   let gelesen = 0;
-  let paket: Preiszeile[] = [];
-  const schreibePaket = async (): Promise<void> => {
-    if (paket.length === 0) return;
-    await client.query(PREISE_SQL, [JSON.stringify(paket)]);
-    paket = [];
-  };
-  for await (const zeile of preiszeilen) {
-    gelesen += 1;
-    if (!zeile.zielvorwahl.includes(PLATZHALTER_ZIFFER)) paket.push(zeile);
-    if (paket.length === PAKET_ZEILEN) await schreibePaket();
+  for await (const paket of inPaketen(preiszeilen, PAKET_ZEILEN)) {
+    gelesen += paket.length;
+    const preise = paket.filter(({ zielvorwahl }) => !zielvorwahl.includes(PLATZHALTER_ZIFFER));
+    await client.query(PREISE_SQL, [JSON.stringify(preise)]);
   }
-  await schreibePaket();
   return gelesen;
 }
 
