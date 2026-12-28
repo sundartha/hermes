@@ -1,17 +1,16 @@
-import { fehltBeiStripe, jetztS, kennung, liste, stempel, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
+import { ABRECHNUNGSART, AUSSTELLER, fehltBeiStripe, istGefuellt, jetztS, kennung, lehneAb, liste, nenntPreis, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
 
 const ABOS = "/v1/subscriptions";
 const ALLE = "all";
 const BEENDET = "canceled";
-const ABRECHNUNGSART = Object.freeze({ type: "flexible" });
-const AUSSTELLER = Object.freeze({ issuer: { type: "self" } });
+const MERKMAL_VORSATZ = "metadata[";
+const EXPAND = "expand[]";
+const KUENDIGUNGSFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
+const OHNE_KUENDIGUNG = Object.freeze({ cancel_at_period_end: false, cancel_at: null, canceled_at: null });
 
-const istGefuellt = (eintraege, passt) => Array.isArray(eintraege) && eintraege.length > 0 && eintraege.every(passt);
-const nenntPreis = (posten) => typeof posten?.price === "string";
 const nenntPreisUndPeriode = (posten) => nenntPreis(posten) && Number.isInteger(posten.current_period_start) && Number.isInteger(posten.current_period_end);
 
 export const istAboVollstaendig = ({ items }) => istGefuellt(items?.data, nenntPreisUndPeriode);
-export const istZeitplanVollstaendig = ({ phases }) => istGefuellt(phases, (phase) => istGefuellt(phase?.items, nenntPreis));
 
 export function aboNeu({ id = kennung("sub"), items, ...angaben }) {
   const beginn = items.data[0].current_period_start;
@@ -52,30 +51,32 @@ export function aboNeu({ id = kennung("sub"), items, ...angaben }) {
   };
 }
 
-const phaseNeu = ({ items, ...angaben }) => ({
-  add_invoice_items: [],
-  currency: WAEHRUNG,
-  discounts: [],
-  proration_behavior: "none",
-  ...angaben,
-  items: items.map((posten) => ({ discounts: [], quantity: 1, ...posten })),
-});
-
-export const zeitplanNeu = ({ phases, ...angaben }) => ({
-  object: "subscription_schedule",
-  ...stempel(),
-  billing_mode: ABRECHNUNGSART,
-  default_settings: { billing_cycle_anchor: "automatic", invoice_settings: AUSSTELLER },
-  end_behavior: "release",
-  status: "active",
-  ...angaben,
-  phases: phases.map(phaseNeu),
-});
-
 const passtZumStatus = (abo, status) => {
   if (status === ALLE) return true;
   return status ? abo.status === status : abo.status !== BEENDET;
 };
+
+function hindernisFuerKuendigung(abo, form, namen) {
+  const unbekannt = namen.find((name) => !KUENDIGUNGSFELDER.has(name));
+  if (unbekannt) return `der Ersatz kennt das Feld ${unbekannt} am Abo nicht`;
+  if (abo.status === BEENDET) return "an einem beendeten Abo lassen sich nur Merkmale aendern";
+  if (abo.schedule) return `das Abo wird vom Zeitplan ${abo.schedule} gesteuert`;
+  if (form.has("cancel_at") && form.has("cancel_at_period_end")) return "cancel_at und cancel_at_period_end gehen nicht zusammen";
+  return form.get("cancel_at") ? "der Ersatz kennt kein neues festes Enddatum" : null;
+}
+
+function kuendigungNach(abo, form) {
+  const zumEnde = form.get("cancel_at_period_end");
+  const [{ current_period_end: periodenende }] = abo.items.data;
+  if (zumEnde === "true") return { cancel_at_period_end: true, cancel_at: periodenende, canceled_at: jetztS() };
+  const hebtAuf = form.has("cancel_at") || (zumEnde === "false" && abo.cancel_at_period_end);
+  return hebtAuf ? OHNE_KUENDIGUNG : {};
+}
+
+function merkmaleNach(abo, roh) {
+  const merkmale = Object.entries({ ...abo.metadata, ...unterfelder(roh, MERKMAL_VORSATZ) });
+  return Object.fromEntries(merkmale.filter(([, wert]) => wert !== ""));
+}
 
 export function erzeugeAbos({ abos, verweise }) {
   return {
@@ -87,6 +88,17 @@ export function erzeugeAbos({ abos, verweise }) {
     zeige(antwort, id, abfrage) {
       const abo = abos.get(id);
       return abo ? zeigeAufgeklappt(antwort, { verweise, abfrage, objekt: abo }) : fehltBeiStripe(antwort);
+    },
+    aendere(antwort, id, roh) {
+      const abo = abos.get(id);
+      if (!abo) return fehltBeiStripe(antwort);
+      const form = new URLSearchParams(roh);
+      const namen = [...form.keys()].filter((name) => name !== EXPAND && !name.startsWith(MERKMAL_VORSATZ));
+      const hindernis = namen.length > 0 && hindernisFuerKuendigung(abo, form, namen);
+      if (hindernis) return lehneAb(antwort, hindernis);
+      const geaendert = { ...abo, ...kuendigungNach(abo, form), metadata: merkmaleNach(abo, roh) };
+      abos.set(id, geaendert);
+      return zeigeAufgeklappt(antwort, { verweise, abfrage: form, objekt: geaendert });
     },
   };
 }

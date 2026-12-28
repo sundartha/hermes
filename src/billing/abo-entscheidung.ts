@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
-import { vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
+import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
@@ -14,6 +14,9 @@ const WECHSELVORSCHAU = z.object({
   currency: z.string(),
   lines: z.object({ has_more: z.literal(false), data: z.array(DIFFERENZZEILE).min(1) }),
 });
+
+export type Kuendigungsfelder =
+  { cancel_at_period_end: "true" | "false" } | { cancel_at: ""; proration_behavior: "none" };
 
 type Config = Parameters<typeof priceIdForPlan>[1];
 
@@ -67,4 +70,14 @@ export function wechselbetragAus(antwort: unknown, { abo, prorationDate }: { abo
   const vorschau = WECHSELVORSCHAU.safeParse(antwort);
   if (!vorschau.success) throw new Error(`Wechselvorschau ohne sicheren Betrag abo=${abo}: ${vorschau.error.message}`);
   return { amountCents: vorschau.data.amount_due, currency: vorschau.data.currency, prorationDate };
+}
+
+export function mussGekuendigtWerden({ stand, abo }: LaufendesAbo): boolean {
+  return abo.schedule !== null || !endetMitDerPeriode(stand);
+}
+
+export function felderZumZuruecknehmen({ abo }: LaufendesAbo): Kuendigungsfelder {
+  return abo.cancel_at_period_end
+    ? { cancel_at_period_end: "false" }
+    : { cancel_at: "", proration_behavior: "none" };
 }
