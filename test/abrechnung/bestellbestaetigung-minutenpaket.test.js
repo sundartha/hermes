@@ -40,7 +40,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Preis: 5,99 € inkl. MwSt.",
       "Zahlung: einmalig, verlängert sich nicht",
       "Gültig bis: 24.01.2027",
-      "An deinem Abo ändert sich nichts.",
+      "Die Minuten gelten für deinen laufenden Abrechnungsmonat und verfallen danach. An deinem Abo ändert sich nichts.",
       "Zum Kundenbereich:",
       KUNDENBEREICH,
       "BEGINN VOR ENDE DER WIDERRUFSFRIST",
@@ -61,7 +61,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Price: €22.99 incl. VAT",
       "Payment: one-off, does not renew",
       "Valid until: 24 Jan 2027",
-      "Your subscription stays the same.",
+      "The minutes are for your current billing month and expire afterwards. Your subscription stays the same.",
       "Go to your account:",
       KUNDENBEREICH,
       "START BEFORE THE WITHDRAWAL PERIOD ENDS",
@@ -77,21 +77,11 @@ for (const { fall, kauf, betreff, zeilen } of [
   });
 }
 
-test("Zubuchung ohne Ablaufdatum: die Bestellbestätigung nennt keine Gültigkeit", () => {
-  const zeilen = zeilenVorDerBelehrung(paketmail({ gueltigBis: null }), "de");
-  assert.deepEqual(zeilen.slice(3, 8), [
-    "Bestellt: 30 Gesprächsminuten",
-    "Bestellt am: 29.12.2026",
-    "Preis: 12,99 € inkl. MwSt.",
-    "Zahlung: einmalig, verlängert sich nicht",
-    "An deinem Abo ändert sich nichts.",
-  ]);
-});
-
 for (const { fehlt, daten } of [
-  { fehlt: "die Minuten", daten: { preisCents: 1299, gueltigBis: null } },
-  { fehlt: "der Preis", daten: { minuten: 30, gueltigBis: null } },
-  { fehlt: "die Angabe zur Gültigkeit", daten: { minuten: 30, preisCents: 1299 } },
+  { fehlt: "die Minutenzahl", daten: { preisCents: 1299, gueltigBis: GUELTIG_BIS } },
+  { fehlt: "der Preis", daten: { minuten: 30, gueltigBis: GUELTIG_BIS } },
+  { fehlt: "die Gültigkeit", daten: { minuten: 30, preisCents: 1299 } },
+  { fehlt: "in der Gültigkeit das Datum", daten: { minuten: 30, preisCents: 1299, gueltigBis: null } },
 ]) {
   test(`Zubuchung, bei der ${fehlt} fehlt: es entsteht keine unvollständige Bestellbestätigung`, () => {
     const auftrag = { sprache: "de", planSlug: null, vertragsschlussAt: new Date(BESTELLT), daten };

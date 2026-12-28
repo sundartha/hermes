@@ -7,7 +7,7 @@ import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 const PAKET_DATEN = z.object({
   minuten: z.number().int().positive(),
   preisCents: z.number().int().positive(),
-  gueltigBis: z.coerce.date().nullable(),
+  gueltigBis: z.string().pipe(z.coerce.date()),
 });
 
 const WORTE = {
@@ -23,7 +23,7 @@ const WORTE = {
     preis: (preis: string) => ["Preis", `${preis} inkl. MwSt.`] as const,
     zahlung: ["Zahlung", "einmalig, verlängert sich nicht"],
     gueltig: (datum: string) => ["Gültig bis", datum] as const,
-    schluss: "An deinem Abo ändert sich nichts.",
+    schluss: "Die Minuten gelten für deinen laufenden Abrechnungsmonat und verfallen danach. An deinem Abo ändert sich nichts.",
     knopf: "Zum Kundenbereich",
   },
   en: {
@@ -38,7 +38,7 @@ const WORTE = {
     preis: (preis: string) => ["Price", `${preis} incl. VAT`] as const,
     zahlung: ["Payment", "one-off, does not renew"],
     gueltig: (datum: string) => ["Valid until", datum] as const,
-    schluss: "Your subscription stays the same.",
+    schluss: "The minutes are for your current billing month and expire afterwards. Your subscription stays the same.",
     knopf: "Go to your account",
   },
 } as const;
@@ -64,7 +64,7 @@ export function minutenpaket({ sprache, vertragsschlussAt, daten }: OffeneKunden
           worte.datum(datum.format(vertragsschlussAt)),
           worte.preis(betrag(preisCents, sprache)),
           worte.zahlung,
-          ...(gueltigBis ? [worte.gueltig(datum.format(gueltigBis))] : []),
+          worte.gueltig(datum.format(gueltigBis)),
         ],
       },
       absatz(worte.schluss),
