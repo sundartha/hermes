@@ -14,7 +14,6 @@ const SCHLUSS_STRICH = /\/+$/;
 const STATUS_TELNYX_STANDARD = "https://status.telnyx.com/api/v2/status.json";
 const STATUS_ELEVENLABS_STANDARD = "https://status.elevenlabs.io/api/v2/status.json";
 const HEARTBEAT_NACHTLAUF = "BETTER_STACK_HEARTBEAT_NACHTLAUF";
-const HEARTBEAT_PROBE = "BETTER_STACK_HEARTBEAT_PROBE";
 
 export const STAGING_BAU_SCHWELLE = 30;
 export const STAGING_SOFORT_PFADE = Object.freeze([
@@ -31,7 +30,6 @@ export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/nummern/inbound-trunk-beleg.ts",
   "src/nummern/nummern-port.ts",
   "src/nummern/nummern-registrierung.ts",
-  "scripts/anruf-probe/**",
 ]);
 export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([
   "docs/**",
@@ -91,7 +89,6 @@ const REGELN = new Map([
   ["BETTER_STACK_ALERT_URL", betterStackAdresse],
   ["SLACK_ALERT_URL", httpsOderLoopback],
   [HEARTBEAT_NACHTLAUF, httpsOderLoopback],
-  [HEARTBEAT_PROBE, httpsOderLoopback],
   ["STATUS_TELNYX_URL", standardOderLoopback(STATUS_TELNYX_STANDARD)],
   ["STATUS_ELEVENLABS_URL", standardOderLoopback(STATUS_ELEVENLABS_STANDARD)],
   ["GITHUB_ACTIONS", muster(/^(?:true|false)$/)],
@@ -106,7 +103,6 @@ const GEHEIM = [
   "BETTER_STACK_ALERT_URL",
   "SLACK_ALERT_URL",
   HEARTBEAT_NACHTLAUF,
-  HEARTBEAT_PROBE,
 ];
 const NOTFALL_AKTEURE = ["GITHUB_ACTIONS", "GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR"];
 
@@ -169,7 +165,7 @@ const BEFEHLE = new Map([
       freiwillig: NOTFALL_AKTEURE,
     },
   ],
-  ["heartbeat", { pflicht: [], freiwillig: [], tolerant: [HEARTBEAT_NACHTLAUF, HEARTBEAT_PROBE] }],
+  ["heartbeat", { pflicht: [], freiwillig: [], tolerant: [HEARTBEAT_NACHTLAUF] }],
 ]);
 
 function gueltig(name, wert) {
@@ -226,7 +222,6 @@ function werteBauen(umgebung) {
     slackUrl: umgebung.SLACK_ALERT_URL || null,
     anbieterStatus: anbieterStatusBauen(umgebung),
     heartbeatNachtlaufUrl: gueltigOderNull(HEARTBEAT_NACHTLAUF, umgebung),
-    heartbeatProbeUrl: gueltigOderNull(HEARTBEAT_PROBE, umgebung),
   };
 }
 
