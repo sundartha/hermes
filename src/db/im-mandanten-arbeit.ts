@@ -1,4 +1,5 @@
 const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
+const FRIST_SQL = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
 
 interface Verbindung {
   query: (sql: string, werte?: unknown[]) => Promise<unknown>;
@@ -6,18 +7,27 @@ interface Verbindung {
 
 export type Verwerfen = (fehler: unknown) => void;
 
-interface Mandant {
+interface Rahmen {
+  verwerfen?: Verwerfen | undefined;
+  fristMs?: number | undefined;
+}
+
+interface Mandant extends Rahmen {
   tenantId: string;
-  verwerfen?: Verwerfen;
+}
+
+export async function kundeFestlegen(client: Verbindung, tenantId: string): Promise<void> {
+  await client.query(KONTEXT_SQL, [tenantId]);
 }
 
 export async function inTransaktion<Ergebnis>(
   client: Verbindung,
-  verwerfen: Verwerfen | undefined,
+  { verwerfen, fristMs }: Rahmen,
   arbeit: () => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
   await client.query("BEGIN");
   try {
+    if (fristMs !== undefined) await client.query(FRIST_SQL, [String(fristMs)]);
     const ergebnis = await arbeit();
     await client.query("COMMIT");
     return ergebnis;
@@ -32,11 +42,11 @@ export async function inTransaktion<Ergebnis>(
 
 export function imMandantenArbeit<Verbindungsart extends Verbindung, Ergebnis>(
   client: Verbindungsart,
-  { tenantId, verwerfen }: Mandant,
+  { tenantId, ...rahmen }: Mandant,
   arbeit: (client: Verbindungsart) => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
-  return inTransaktion(client, verwerfen, async () => {
-    await client.query(KONTEXT_SQL, [tenantId]);
+  return inTransaktion(client, rahmen, async () => {
+    await kundeFestlegen(client, tenantId);
     return arbeit(client);
   });
 }
