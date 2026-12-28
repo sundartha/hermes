@@ -23,7 +23,7 @@ const SIZES = [
   { width: 1366, height: 600 },
   { width: 1440, height: 900 },
 ];
-const AMOUNTS = { "en-US": ["€9.99", "€15.99", "€27.99"], "de-DE": ["9,99 €", "15,99 €", "27,99 €"] };
+const AMOUNTS = { "en-US": ["€9.99", "€19.99", "€36.99"], "de-DE": ["9,99 €", "19,99 €", "36,99 €"] };
 
 const IN_EVERY_PLAN = {
   "en-US": ["A phone number of its own, usually US (+1)", "Makes calls for you and answers yours", "A summary of every call", "For Claude, ChatGPT and other AI assistants"],
@@ -42,8 +42,8 @@ const SMALL_PRINT = {
   ],
 };
 const HOURGLASS = {
-  "en-US": { starter: "30 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €15.99 a month", pro: "120 minutes PRO €27.99 a month" },
-  "de-DE": { starter: "30 Minuten STARTER 9,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 15,99 € im Monat", pro: "120 Minuten PRO 27,99 € im Monat" },
+  "en-US": { starter: "25 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €19.99 a month", pro: "120 minutes PRO €36.99 a month" },
+  "de-DE": { starter: "25 Minuten STARTER 9,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", pro: "120 Minuten PRO 36,99 € im Monat" },
 };
 const BUYING = {
   "en-US": {
