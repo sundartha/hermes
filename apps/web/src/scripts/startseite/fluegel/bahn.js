@@ -2,7 +2,7 @@ import daten from "../../../lib/startseite/fluegel.json";
 import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, hebtFruehAb, wechselZu } from "./randflug.js";
+import { amRandEntlang, hebtFruehAb, hinterDemRand, wechselZu } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -36,8 +36,16 @@ function platzDesBildes(bild, dreh) {
   };
 }
 
-function platzAn(fassung, stellen) {
-  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = sichtbareStelle(fassung, stellen);
+function platzDraussen(abschnitt) {
+  const { breite, hoehe, dreh } = MASS.draussen;
+  const eigene = breite * innerWidth;
+  return { links: hinterDemRand(eigene), oben: abschnitt.getBoundingClientRect().top + hoehe * innerHeight, breite: eigene, dreh, luft: 0 };
+}
+
+function platzAn(fassung, stellen, abschnitt) {
+  const stelle = sichtbareStelle(fassung, stellen);
+  if (!stelle) return platzDraussen(abschnitt);
+  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = stelle;
   if (wieBild) return platzDesBildes(element, drehDesBildes);
   const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
   const box = element.getBoundingClientRect();
@@ -71,7 +79,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   const geschichte = fassung.querySelector("[data-geschichte]");
   const start = fassung.querySelector("[data-anrufer]").closest("section");
   const weiter = neuerWeg([geschichte, ...abschnitte]);
-  const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer]), abschnitt: abschnitte[nummer] });
+  const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer], abschnitte[nummer]), abschnitt: abschnitte[nummer] });
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
 

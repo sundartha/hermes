@@ -5,6 +5,7 @@
 // (Mauer, zweite Form der Sprechblasen), gilt nur im breiten Ausschnitt, .sw-hochkant im hohen.
 import Text from "../geschichte/Text.astro";
 import HermesFigur from "./HermesFigur.astro";
+import Schatten from "./Schatten.astro";
 import { t } from "../../lib/i18n.js";
 import "../../styles/startseite/schutz.css";
 
@@ -20,14 +21,8 @@ const { vorsilbe, schwelle } = Astro.props;
           <stop offset=".55" stop-color="#e3a95e" stop-opacity=".1"/>
           <stop offset="1" stop-color="#e3a95e" stop-opacity="0"/>
         </radialGradient>
-        <filter id={`${vorsilbe}sw-schatten`} x="-10%" y="-10%" width="130%" height="130%">
-          <feDropShadow dx="8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
-        </filter>
-        <!-- für alles in der gespiegelten Gruppe: Der Schatten fällt auch dort nach rechts unten -->
-        <filter id={`${vorsilbe}sw-schatten-sp`} x="-25%" y="-10%" width="145%" height="130%">
-          <feDropShadow dx="-8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
-        </filter>
         <HermesFigur vorsilbe={vorsilbe} />
+        <Schatten nurRiss><HermesFigur vorsilbe={vorsilbe} /></Schatten>
         <!-- Mauerwerk: große Quader, die rechte Fuge liegt genau auf der Mauerkante -->
         <pattern id={`${vorsilbe}sw-quader`} x="40" y="72" width="260" height="240" patternUnits="userSpaceOnUse">
           <rect width="260" height="240" fill="#4b1e29"/>
@@ -46,7 +41,7 @@ const { vorsilbe, schwelle } = Astro.props;
 
       <!-- Die Szene ist gespiegelt gezeichnet: Hermes steht rechts und blickt nach links, die Hand kommt von links -->
       <g transform="translate(800 0) scale(-1 1)">
-        <g filter={`url(#${vorsilbe}sw-schatten-sp)`}>
+        <Schatten quer={-8}>
           <g transform="translate(285 900) scale(2.3) translate(-641 -500)">
             <path d="M617 328Q600 346 602 380" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
             <use href={`#${vorsilbe}hm-stab`} transform="translate(602 384) rotate(-9)"/>
@@ -60,10 +55,10 @@ const { vorsilbe, schwelle } = Astro.props;
             <path d="M668 330Q700 338 713 366" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
             <circle cx="714" cy="368" r="7.5" fill="#e9dfcd"/>
           </g>
-        </g>
+        </Schatten>
 
         <!-- die fremde Hand: greift langsam hinein und kommt leer wieder heraus -->
-        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm"><g filter={`url(#${vorsilbe}sw-schatten-sp)`}><g transform="translate(424 653) rotate(-22) scale(1.5)">
+        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm"><Schatten quer={-8}><g transform="translate(424 653) rotate(-22) scale(1.5)">
           <rect x="34" y="-13" width="900" height="26" fill="#8f3a2c"/>
           <path d="M64 0H934" stroke="#efe7d8" stroke-width="26" stroke-dasharray="15 30"/>
           <rect x="26" y="-16" width="14" height="32" fill="#5a3d30"/>
@@ -81,38 +76,38 @@ const { vorsilbe, schwelle } = Astro.props;
             <path d="M-6 -13h34v27h-32c-8 0-12-6-12-13.500s4-13.5 10-13.500z" fill="#c69a62"/>
             <path d="M-6 6Q4 2 12 -6" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
           </g>
-        </g></g></g></g>
+        </g></Schatten></g></g>
 
         <!-- die Vorderseite der Tasche liegt über der Hand: Was hineingreift, verschwindet darin -->
-        <g filter={`url(#${vorsilbe}sw-schatten-sp)`}>
+        <Schatten quer={-8}>
           <g transform="translate(285 900) scale(2.3) translate(-641 -500)"><g class="sw-tasche">
             <path d="M667 393q28 9 56 0v28q0 12-12 12h-32q-12 0-12-12z" fill="#a57a4b"/>
             <path d="M672.5 402v18q0 8 8 8h29q8 0 8-8v-18" stroke="#8a6238" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
             <path d="M681 409v13M709 409v13" stroke="#6b4630" stroke-width="5" fill="none"/>
             <path d="M678.5 414h5M706.5 414h5" stroke="#e3b96a" stroke-width="2.4" fill="none"/>
           </g></g>
-        </g>
+        </Schatten>
       </g>
 
       <!-- Breiter Ausschnitt: die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel. -->
-      <g class="sw-quer" filter={`url(#${vorsilbe}sw-schatten)`}>
+      <g class="sw-quer"><Schatten>
         <rect x="-3000" y="312" width="3040" height="588" fill={`url(#${vorsilbe}sw-quader)`}/>
         <rect x="-3000" y="290" width="3054" height="24" fill="#5c2532"/>
-      </g>
+      </Schatten></g>
 
       <g class="sw-blase sw-frage" aria-hidden="true">
-        <g filter={`url(#${vorsilbe}sw-schatten)`}>
+        <Schatten>
           <path class="sw-hochkant" d="M28 22h336v112H98l-46 38 10-38H28z" fill="#fbf6ea"/>
           <path class="sw-quer" d="M28 22h336v112h-40l10 38-46-38H28z" fill="#fbf6ea"/>
-        </g>
+        </Schatten>
         <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="68" schluessel="schutz.frage1" />
         <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="110" schluessel="schutz.frage2" />
       </g>
       <g class="sw-blase sw-antwort" aria-hidden="true">
-        <g filter={`url(#${vorsilbe}sw-schatten)`}>
+        <Schatten>
           <path class="sw-hochkant" d="M262 150h510v112H566l-24 32-8-32H262z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>
           <path class="sw-quer" d="M262 150h440v112H262v-36l-28-10 28-26z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>
-        </g>
+        </Schatten>
         <Text tag="text" class="sw-b-text" x="290" y="196" schluessel="schutz.antwort1" />
         <Text tag="text" class="sw-b-text" x="290" y="238" schluessel="schutz.antwort2" />
       </g>

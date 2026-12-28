@@ -165,17 +165,25 @@
   [data-fassung="desktop"] .ab-hoch {
     --kopfhoehe: calc(18.6 * var(--e));
   }
+
+  /* Er füllt groß die Ecke oben rechts: Vom Bild aus gemessen ist der Kopf darüber 17,2 --e hoch. */
+  [data-fassung="desktop"] .ab-hoch .ab-fluegel {
+    right: calc(50% - 44.5vw);
+    bottom: calc(100% + 17.2 * var(--e) - 28.7vw);
+    width: 17vw;
+  }
 }
 
-/* In schmalen Fenstern reichen die Aufträge bis an den Rand, da sitzt der Flügel eine Reihe höher neben der Überschrift. */
+/* In schmalen Fenstern reicht die Überschrift weiter nach rechts, da ist der Flügel etwas kleiner. */
 @media (min-width: 560px) and (max-width: 699.98px) {
   [data-fassung="desktop"] .ablauf h2 em {
     display: block;
   }
 
   [data-fassung="desktop"] .ab-hoch .ab-fluegel {
-    bottom: calc(102% + 4.25 * var(--e));
-    width: calc(4.75 * var(--e));
+    right: calc(50% - 45.5vw);
+    bottom: calc(100% + 17.2 * var(--e) - 24.2vw);
+    width: 14vw;
   }
 }
 

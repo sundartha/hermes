@@ -8,6 +8,7 @@ const FLYING = "der fliegende";
 const FIXED = "ein fester";
 const STORY = "geschichte";
 const NOT_SEEN = "Flügel nicht zu sehen";
+const NO_WING = "kein Flügel zu sehen";
 
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts",
@@ -70,7 +71,7 @@ function largeInClosing(wing) {
 }
 
 function seatNameOf(wing) {
-  if (!wing) return "kein Flügel zu sehen";
+  if (!wing) return NO_WING;
   const sits = {
     loslegen: () => sitsInCorner("loslegen"),
     schutz: () => sitsInCorner("schutz"),
@@ -204,7 +205,7 @@ function isAtStop(stop) {
   return Math.abs(top) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
 }
 
-const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
+const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
@@ -213,17 +214,19 @@ const FUNCTIONS = [
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
 
-export async function assertWingSitsAt(tab, stops, { when }) {
+const expectedAt = (stop, wingless) => (wingless.includes(stop) ? { stop, seat: NO_WING, wings: [] } : { stop, seat: SEATS[stop], wings: [FLYING] });
+
+export async function assertWingSitsAt(tab, stops, { when, wingless = [] }) {
   const seen = [];
   for (const stop of stops) seen.push(await ask(tab, `wingAt(${JSON.stringify(stop)})`));
-  assert.deepEqual(seen, stops.map((stop) => describeWing({ stop, seat: SEATS[stop], wings: [FLYING] })), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
+  assert.deepEqual(seen, stops.map((stop) => describeWing(expectedAt(stop, wingless))), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
 }
 
-export async function assertWingFollowsDownAndUp(tab) {
+export async function assertWingFollowsDownAndUp(tab, { wingless }) {
   const down = Object.keys(SEATS);
-  await assertWingSitsAt(tab, down, { when: "Hinunter, auf Englisch" });
+  await assertWingSitsAt(tab, down, { when: "Hinunter, auf Englisch", wingless });
   await chooseLanguage(tab, "de");
-  await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch" });
+  await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", wingless });
 }
 
 async function pressSpaceTo(tab, stop) {
@@ -232,11 +235,18 @@ async function pressSpaceTo(tab, stop) {
   await ask(tab, "wingComesToRest()");
 }
 
-export async function assertWingTravelsInSight(tab, { narrowestPx }) {
+export async function assertWingTravelsInSight(tab, { narrowestPx, wingless }) {
   await ask(tab, "goToEndOfStory()");
   await ask(tab, `watchWay(${narrowestPx})`);
-  for (const stop of Object.keys(SEATS)) await pressSpaceTo(tab, stop);
-  assert.deepEqual(await tab.evaluate("window.way.stop = true, window.way.lasting"), [], "Unterwegs vom Ende der Geschichte bis zum Schluss");
+  let previous = STORY;
+  for (const stop of Object.keys(SEATS)) {
+    await pressSpaceTo(tab, stop);
+    const allowed = [previous, stop].some((end) => wingless.includes(end)) ? [NOT_SEEN] : [];
+    const lasting = await tab.evaluate("window.way.lasting.splice(0)");
+    assert.deepEqual(lasting.filter((what) => !allowed.includes(what)), [], `Unterwegs von #${previous} zu #${stop}`);
+    previous = stop;
+  }
+  await tab.evaluate("window.way.stop = true");
 }
 
 export async function assertWingEntersStoryInSight(tab, { narrowestPx }) {

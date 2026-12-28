@@ -76,13 +76,6 @@
     display: block;
   }
 
-  [data-fassung="desktop"] .schutz-fluegel {
-    --breite: calc(5.5 * var(--e));
-    top: calc(0.5 * var(--e));
-    right: 0;
-    bottom: auto;
-  }
-
   [data-fassung="desktop"] .schutz-lede {
     font-size: calc(1.0625 * var(--e));
     text-wrap: pretty;
@@ -91,13 +84,6 @@
   [data-fassung="desktop"] .sw-szene {
     width: min(100%, max(20rem, (100vh - 20.25 * var(--e)) * 800 / 980));
     margin-top: calc(1.125 * var(--e));
-  }
-}
-
-/* Neben dem Flügel bricht der Satz früher um. */
-@media (min-width: 700px) and (max-aspect-ratio: 1/1) {
-  [data-fassung="desktop"] .schutz-lede {
-    max-width: calc(100% - 8 * var(--e));
   }
 }
 
@@ -113,10 +99,9 @@
     line-height: 0.98;
   }
 
+  /* Hier füllt die Überschrift die Breite: kein Platz für den Flügel, er gleitet hinaus (scripts/startseite/fluegel/bahn.js). */
   [data-fassung="desktop"] .schutz-fluegel {
-    --breite: calc(6.5 * var(--e));
-    top: auto;
-    bottom: calc(-0.5 * var(--e));
+    display: none;
   }
 
   [data-fassung="desktop"] .sw-szene {
@@ -161,9 +146,9 @@
   }
 
   [data-fassung="desktop"] .schutz-fluegel {
-    --breite: calc(4.5 * var(--e));
+    --breite: min(4.5 * var(--e), 17vw);
     top: auto;
-    bottom: calc(0.25 * var(--e) + 0.06 * var(--luft));
+    bottom: calc(-1 * var(--e) + 0.06 * var(--luft));
   }
 
   [data-fassung="desktop"] .sw-szene {

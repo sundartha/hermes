@@ -19,6 +19,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const NO_ROOM_IN_HALF_WINDOW = ["schutz"];
 const WIDER_THAN_SCROLLBAR_PX = 16;
 const WELL_VISIBLE_PX = 30;
 const WELL_VISIBLE_ON_PHONE_PX = 10;
@@ -144,21 +145,21 @@ function storyTests(inTab) {
 }
 
 function wayTests(inTab) {
-  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, bei den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
+  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, bei den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingFollowsDownAndUp(tab);
+        await assertWingFollowsDownAndUp(tab, { wingless });
       }));
   }
 
-  for (const size of [LAPTOP, HALF_WINDOW]) {
+  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }]) {
     test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel sichtbar mit und liegt unterwegs auf keinem Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingTravelsInSight(tab, { narrowestPx: WIDER_THAN_SCROLLBAR_PX });
+        await assertWingTravelsInSight(tab, { narrowestPx: WIDER_THAN_SCROLLBAR_PX, wingless });
       }));
   }
 

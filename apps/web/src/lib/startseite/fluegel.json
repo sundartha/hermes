@@ -81,13 +81,14 @@
         }
       ]
     ],
+    "draussen": { "breite": 0.15, "hoehe": 0.4, "dreh": 10 },
     "gleiten": 8,
     "gleich": 0.0006,
     "breiteJeFreierHoehe": 0.5,
     "rand": {
       "hinaus": [0.16, 0.5],
       "herein": [0.18, 0.48],
-      "bildBis": 0.93,
+      "bildBis": 0.952,
       "textBis": 0.945,
       "abstand": 0.04,
       "fuellt": 0.75,
