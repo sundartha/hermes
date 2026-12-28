@@ -31,7 +31,7 @@ const KEYS = Object.freeze({
 const SPOKEN_STATES = Object.freeze(["pressed", "disabled"]);
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const SWIPE_FROM_EDGE_PX = 10;
-const SWIPE_STEP_PX = 10;
+const SWIPE_STEP_PX = 50;
 const FINGER_RESTS_MS = 200;
 const FINGERS = 5;
 export const TOUCH_DEVICE_EVEN_WHILE_LEAVING = Object.freeze(["--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"]);
