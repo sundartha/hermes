@@ -15,7 +15,7 @@ const einzeilig = (max: number) =>
 export const ERKLAERUNG = z.object({
   name: einzeilig(NAME_MAX),
   vertrag: einzeilig(VERTRAG_MAX),
-  email: einzeilig(EMAIL_MAX).refine((email) => EMAIL_FORM.test(email)),
+  email: einzeilig(EMAIL_MAX).pipe(z.string().regex(EMAIL_FORM)),
   sprache: z.enum(["de", "en"]).catch("de"),
 });
 
