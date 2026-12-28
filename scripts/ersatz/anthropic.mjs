@@ -33,7 +33,7 @@ function jsonOderNull(text) {
 
 function uebersetzung(nutzerText, schema) {
   const gelesen = jsonOderNull(nutzerText);
-  if (schema.type === "array") return Array.isArray(gelesen) ? gelesen : [];
+  if (schema.type === "array") return Array.isArray(gelesen) ? gelesen.map((text) => ({ original: text, translation: text })) : [];
   if (Array.isArray(gelesen)) return Object.fromEntries(gelesen.filter((text) => typeof text === "string").map((text) => [text, text]));
   if (gelesen && typeof gelesen === "object") return Object.fromEntries(Object.entries(gelesen).map(([schluessel, wert]) => [schluessel, typeof wert === "string" ? wert : schluessel]));
   return {};
