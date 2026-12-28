@@ -321,6 +321,23 @@ test("ERSATZ-STRIPE-9: ein bekannter Kunde bezahlt die Kasse auf der eigenen Sei
   assert.deepEqual((await abosVon(ersatz, kunde)).map((abo) => abo.id), [sitzung.subscription], "der Kunde hat genau das Abo dieser Kasse");
 });
 
+for (const { fall, stand, vorher } of [
+  { fall: "bezahlte", stand: "complete", vorher: (ersatz, kasse) => bezahle(ersatz, { kasse, ...KAEUFER }) },
+  { fall: "abgelaufene", stand: "expired", vorher: (ersatz, kasse) => stripeJson(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${kasse}/expire`, felder: {} }) },
+]) {
+  test(`Eine ${fall} Kasse lässt sich wie bei Stripe nicht mehr schließen: 400 mit Grund, und sie bleibt ${stand}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t);
+    const { id } = await oeffneKasse(ersatz);
+    await vorher(ersatz, id);
+
+    const antwort = await stripe(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${id}/expire`, felder: {} });
+    const { error } = await antwort.json();
+
+    assert.deepEqual({ status: antwort.status, grund: typeof error?.message }, { status: HTTP_UNGUELTIG, grund: "string" });
+    assert.equal((await kasseLesen(ersatz, id)).status, stand);
+  });
+}
+
 const kundeAmAbo = async (ersatz, kunde) => (await stripeJson(ersatz, { pfad: `${ABO_PFAD}?customer=${encodeURIComponent(kunde)}&expand[]=data.customer` })).data[0].customer;
 const TORONTO = Object.freeze({ country: "CA", postal_code: "M5V 2T6" });
 

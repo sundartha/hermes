@@ -1,6 +1,7 @@
 /* Tarife, nach vorlage/desktop (styles.css und saal.css). */
 [data-fassung="desktop"] .band {
   height: calc(2.25 * var(--e));
+  height: round(2.25 * var(--e), 1px);
   background: var(--fliese) 0 0 / calc(2.25 * var(--e)) calc(2.25 * var(--e));
 }
 
@@ -202,6 +203,11 @@
 
 [data-fassung="desktop"] .tarif-pro .tarif-preis b {
   font-size: calc(4.5 * var(--e));
+}
+
+/* Der Platz für den Flügel, wo er neben der Überschrift sitzt. Sonst sitzt er über der Karte Pro (lib/startseite/fluegel.json). */
+[data-fassung="desktop"] .tarif-flugplatz {
+  display: none;
 }
 
 [data-fassung="desktop"] .tarif-aufgebraucht {
@@ -420,6 +426,24 @@
     margin-top: calc(24 * var(--h));
     font-size: calc(17 * var(--h));
   }
+
+  /* Der Flügel steht hier genauso groß und an derselben Stelle wie über den Fragen (fragen.css). */
+  [data-fassung="desktop"] .tarif-flugplatz {
+    position: absolute;
+    top: calc(16 * var(--h));
+    right: 5.5vw;
+    display: block;
+    width: min(14vw, 13vh);
+    height: calc(1.51 * min(14vw, 13vh));
+  }
+}
+
+/* Der Satz unter den Karten steht dort in einer Zeile. Auf Deutsch ist er gut 48em lang. */
+@media (min-width: 680px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .tarif-aufgebraucht {
+    font-size: min(calc(17 * var(--h)), calc((91vw - 15px) / 50.5));
+    white-space: nowrap;
+  }
 }
 
 /* In kleinen Fenstern quer rücken die Zeilen zusammen. */
@@ -478,10 +502,6 @@
 /* Am Handy (unter 560 px) dieselben Karten wie am Computer, nur untereinander, und Pro wiederholt die Punkte aus Starter nicht.
    --u: 1 auf einem Bildschirm von 402 × 756, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
    darüber hinaus an Platz hat, es verteilt sich auf die Abstände. */
-[data-fassung="desktop"] .tarif-flugplatz {
-  display: none;
-}
-
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
     --u: min(calc(1vw / 4.02), calc(1svh / 7.56));
@@ -514,7 +534,7 @@
   [data-fassung="desktop"] .tarif-flugplatz {
     position: absolute;
     top: calc(12 * var(--u) + 0.12 * var(--luft));
-    right: calc(18 * var(--u));
+    right: calc(22 * var(--u));
     display: block;
     width: calc(50 * var(--u));
     height: calc(76 * var(--u));

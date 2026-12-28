@@ -48,7 +48,8 @@ export function amRandEntlang(von, nach, anteil) {
   const [ab, an] = [von, nach].map(({ lage, abschnitt }) => amRand(lage, inhaltBis(abschnitt)));
   const obenAb = von.lage.oben + ganz - rest;
   const obenAn = nach.lage.oben - rest;
-  const { hinaus, herein } = teileEin(ab.links - von.lage.links, Math.abs(obenAn - obenAb), an.links - nach.lage.links);
+  const entlang = Math.max(Math.abs(obenAn - obenAb), MASS.entlangMindestens * ganz);
+  const { hinaus, herein } = teileEin(ab.links - von.lage.links, entlang, an.links - nach.lage.links);
   const weg = [
     { zeit: 0, lage: { ...von.lage, oben: mische(von.lage.oben, imFenster(von.lage).oben, glatt(strecke(anteil, 0, HALB * hinaus))) } },
     { zeit: hinaus, lage: imFenster({ ...ab, oben: obenAb - hinaus * ganz }) },

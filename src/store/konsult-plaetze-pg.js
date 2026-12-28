@@ -1,7 +1,8 @@
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { konsultPlatzFrei } from "../utils/eingang.ts";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const GRUND = "Eine Sperre fuer alle Kunden darf nur kurz gehalten werden";
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(2921, 1)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM konsult_platz WHERE ablauf_um <= now()`;
 const ZEILEN_SQL = `SELECT call_id AS "callId", tenant_id AS "tenantId" FROM konsult_platz`;
@@ -14,18 +15,9 @@ const MS_JE_SEKUNDE = 1000;
 
 export function makePostgresKonsultPlaetze(runner) {
   const inTransaktion = (arbeit) =>
-    runner.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS)]);
-        const ergebnis = await arbeit(client);
-        await client.query("COMMIT");
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw fehler;
-      }
-    });
+    runner.withClient((client, verwerfen) =>
+      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => arbeit(client)),
+    );
 
   async function belegen({ callId, tenantId, jeAnruf, jeMandant, haltefristMs }) {
     try {

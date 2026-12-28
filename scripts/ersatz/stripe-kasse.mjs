@@ -82,7 +82,8 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
     beende(antwort, id) {
       const sitzung = sitzungen.get(id);
       if (!sitzung) return lehneAb(antwort, "unbekannte Sitzung");
-      if (sitzung.status === "open") sitzung.status = "expired";
+      if (sitzung.status !== "open") return lehneAb(antwort, "nur eine offene Kasse lässt sich schließen");
+      sitzung.status = "expired";
       anfragen.delete(id);
       return antworteJson(antwort, HTTP_OK, sitzung);
     },

@@ -61,16 +61,11 @@
         }
       ],
       [
+        { "an": ".fragen-flugplatz", "wieBild": true, "dreh": 10 },
         {
           "an": ".fragen .fr-liste",
-          "fenster": "(min-width: 1001px) and (min-aspect-ratio: 1001/1000), (min-width: 560px) and (max-aspect-ratio: 1/1)",
           "quer": { "quer": 0.93, "hoch": 0, "ueber": 0.3, "breite": 0.2, "dreh": 10, "luft": 0 },
-          "hoch": { "quer": 0.92, "hoch": 0, "ueber": 0.4, "breite": 0.15, "dreh": 10, "luft": 0 }
-        },
-        {
-          "an": ".fragen h2 em",
-          "quer": { "quer": 1.13, "hoch": 0.86, "breite": 0.19, "dreh": 12, "luft": 0 },
-          "hoch": { "quer": 1.16, "hoch": 0.86, "breite": 0.22, "dreh": 12, "luft": 0 }
+          "hoch": { "quer": 0.93, "hoch": 0, "ueber": 0.3, "breite": 0.2, "dreh": 10, "luft": 0 }
         }
       ],
       [
@@ -88,6 +83,7 @@
     "rand": {
       "hinaus": [0.16, 0.5],
       "herein": [0.18, 0.48],
+      "entlangMindestens": 0.35,
       "bildBis": 0.952,
       "textBis": 0.945,
       "abstand": 0.04,

@@ -2,7 +2,7 @@
 // Das Bild zum Schutz: Eine fremde Hand greift in Hermes' Botentasche und kommt leer heraus. Die Zeichnung zeigt
 // im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS (scripts/startseite/einmal-sichtbar.js).
 // Vorgelesen wird nur die Bildbeschreibung, deshalb sind die Sprechblasen davor verborgen. Was .sw-quer trägt
-// (Mauer, zweite Form der Sprechblasen), gilt nur im breiten Ausschnitt, .sw-hochkant im hohen.
+// (zweite Form der Sprechblasen), gilt nur im breiten Ausschnitt, .sw-hochkant im hohen.
 import Text from "../geschichte/Text.astro";
 import HermesFigur from "./HermesFigur.astro";
 import Schatten from "./Schatten.astro";
@@ -28,10 +28,9 @@ const { vorsilbe, schwelle } = Astro.props;
           <rect width="260" height="240" fill="#4b1e29"/>
           <path d="M0 1.5H260M0 121.5H260M130 0V120M1.5 120V240" stroke="#3a1620" stroke-width="3" fill="none"/>
         </pattern>
-        <!-- Was vom fremden Arm zu sehen sein darf: im breiten Ausschnitt nur, was unterhalb der Mauerkrone liegt -->
+        <!-- Was vom fremden Arm zu sehen sein darf: nur, was unterhalb der Mauerkrone liegt -->
         <clipPath id={`${vorsilbe}sw-armfeld`}>
-          <rect class="sw-hochkant" x="-4000" y="-4000" width="9000" height="9000"/>
-          <rect class="sw-quer" x="-4000" y="302" width="9000" height="700"/>
+          <rect x="-4000" y="302" width="9000" height="700"/>
         </clipPath>
       </defs>
 
@@ -89,8 +88,8 @@ const { vorsilbe, schwelle } = Astro.props;
         </Schatten>
       </g>
 
-      <!-- Breiter Ausschnitt: die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel. -->
-      <g class="sw-quer"><Schatten>
+      <!-- Die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel, im hohen Ausschnitt ragt nur ihr Ende ins Bild. -->
+      <g class="sw-mauer"><Schatten>
         <rect x="-3000" y="312" width="3040" height="588" fill={`url(#${vorsilbe}sw-quader)`}/>
         <rect x="-3000" y="290" width="3054" height="24" fill="#5c2532"/>
       </Schatten></g>

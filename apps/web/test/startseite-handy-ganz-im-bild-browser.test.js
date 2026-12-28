@@ -24,6 +24,7 @@ const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 5
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
+const NARROWEST_WITH_NOTE_IN_ONE_LINE = 680;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
 const FILLED_AT_LEAST = 0.85;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
@@ -42,8 +43,16 @@ function largestGapInPlans() {
   return Math.max(...gaps) / innerHeight;
 }
 
+function noteUnderPlans() {
+  const note = document.createRange();
+  note.selectNodeContents(document.querySelector("#preise .wrap > p:last-child"));
+  const lines = [...note.getClientRects()];
+  const cardsEnd = Math.max(...[...document.querySelectorAll("#preise article")].map((card) => card.getBoundingClientRect().right));
+  return { lines: lines.length, endsWithCards: lines[0].right <= cardsEnd };
+}
+
 function filledShareOfWindow(id) {
-  const content = [...document.getElementById(id).querySelectorAll("h2, p, summary, a")].filter(isShown);
+  const content = [...document.getElementById(id).querySelectorAll("h2, p, summary, a, img")].filter(isShown);
   const rows = content.map((element) => element.getBoundingClientRect());
   return (Math.max(...rows.map(({ bottom }) => bottom)) - Math.min(...rows.map(({ top }) => top))) / innerHeight;
 }
@@ -93,7 +102,7 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, noteUnderPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -109,6 +118,15 @@ function halfWindowTests(onHome) {
       test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster passen die Fragen auch mit offener Antwort ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.deepEqual(await tab.evaluate(inPage(`answersThatMakeQuestionsTallerThanWindow(${JSON.stringify(SECTIONS.Fragen)}, ${ROUNDING_PX})`)), []);
+        }));
+    }
+  }
+
+  for (const size of HALF_WINDOWS.filter(({ width }) => width >= NARROWEST_WITH_NOTE_IN_ONE_LINE)) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht der Satz zu aufgebrauchten Minuten in einer Zeile und endet spätestens mit der Karte Pro`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual(await tab.evaluate(inPage("noteUnderPlans()")), { lines: 1, endsWithCards: true });
         }));
     }
   }

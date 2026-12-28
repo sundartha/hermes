@@ -1,17 +1,23 @@
 ---
-// Fragen: links die Überschrift und die Adresse für alles andere, rechts die Liste, hochkant darunter.
+// Fragen: eine Bühne und eine Liste. Jede Frage stellt ein anderer berühmter Kopf. Wessen Frage offen ist, der steht groß auf
+// der Bühne; ist keine offen, die Erste. Das regelt CSS (:has) ohne Skript. Vorgelesen werden nur Überschrift und Liste.
 import Text from "../../geschichte/Text.astro";
+import FragenBuehne from "../FragenBuehne.astro";
 import FragenListe from "../FragenListe.astro";
 import "../../../styles/startseite/desktop/fragen.css";
 ---
 
 <div class="band" aria-hidden="true"></div>
 <section class="fragen" id="fragen" data-anker="fragen">
-  <div class="wrap">
-    <div>
+  <div class="fragen-saal">
+    <div class="fragen-links">
       <Text tag="h2" schluessel="fragen.titel" />
+      <FragenBuehne />
+      <span class="fragen-flugplatz" aria-hidden="true"></span>
+    </div>
+    <div class="fragen-rechts">
+      <FragenListe name="desktop-frage" />
       <Text tag="p" class="fragen-mehr" schluessel="fragen.mehr" />
     </div>
-    <FragenListe name="desktop-frage" />
   </div>
 </section>

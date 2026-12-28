@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingSitsAboveTitle, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
+import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingSitsAboveTitle, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
@@ -146,7 +146,7 @@ function storyTests(inTab) {
 
 function wayTests(inTab) {
   for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, bei den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
@@ -181,11 +181,18 @@ function wayTests(inTab) {
       }));
   }
 
-  test("Im halb breiten Fenster sitzt der Flügel nach „DE“ und „EN“ wieder frei rechts über den Fragen", () =>
+  test("Im halb breiten Fenster sitzt der Flügel nach „DE“ und „EN“ weiter oben rechts über den Fragen und verdeckt die neue Überschrift nicht", () =>
     inTab({}, async (tab) => {
       await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
       await assertWingFollowsNewHeading(tab);
+    }));
+
+  test("Im halb breiten Fenster steht der Flügel bei den Tarifen und bei den Fragen gleich groß an derselben Stelle", () =>
+    inTab({}, async (tab) => {
+      await tab.resize(HALF_WINDOW);
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingKeepsPlaceBetweenPlansAndQuestions(tab);
     }));
 }
 
