@@ -70,7 +70,7 @@ import {
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
-import { callerIsOwnerGranted } from "../callee-is-owner.ts";
+import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
@@ -114,8 +114,6 @@ interface Konfiguration {
   safety: { skipTwilioSignatureCheck: boolean };
   server: { publicUrl: string };
   voice: {
-    inboundOwnerGreetingEnabled: unknown;
-    inboundOwnerGreetingTenantIds: unknown;
     elevenLabsInbound: InboundKonfiguration & Gesetzt<InboundKonfiguration> & { begruessungslautEnabled: boolean };
   };
 }
@@ -665,18 +663,8 @@ async function antworteAufVorspannEreignis(
   console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
 }
 
-async function ownerTonFuer({ from, tenantId }: { from: string; tenantId: string }, { store, config }: VoiceDeps): Promise<boolean> {
-  return callerIsOwnerGranted({
-    from: normNum(from),
-    ownNumber: await store.tenantPrivateNumber(tenantId),
-    tenantId,
-    enabled: config.voice.inboundOwnerGreetingEnabled,
-    allowedTenantIds: config.voice.inboundOwnerGreetingTenantIds,
-  });
-}
-
 async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {
-  const callerIsOwner = await ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps);
+  const callerIsOwner = calleeIsOwner({ to: normNum(leg.from), ownNumber: await deps.store.tenantPrivateNumber(leg.tenantId) });
   const call = await deps.store.beanspruecheEingehend({ felder: { ...leg, maxDurationS, callerIsOwner }, tenantId: leg.tenantId, weg });
   if (call) zaehleAnrufGestartet("inbound");
   return call;
