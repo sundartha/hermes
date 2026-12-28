@@ -89,6 +89,19 @@ function lesegeraet(doc) {
     const rand = el.getBoundingClientRect();
     return zeichen.bottom <= rand.bottom + GERUNDET_PX && zeichen.right <= rand.right + GERUNDET_PX;
   };
+  const gesprocheneTexte = (zeile) => {
+    for (const bewegung of zeile.getAnimations({ subtree: true })) bewegung.finish();
+    const zuSehen = (el) => {
+      const { opacity, visibility, display } = doc.defaultView.getComputedStyle(el);
+      return opacity !== "0" && visibility === "visible" && display !== "none" && (el === zeile || zuSehen(el.parentElement));
+    };
+    const texte = doc.createTreeWalker(zeile, 4);
+    const gefunden = [];
+    while (texte.nextNode()) if (zuSehen(texte.currentNode.parentElement)) gefunden.push(texte.currentNode);
+    return gefunden;
+  };
+  const fachzeilen = () => [...(doc.querySelector("[data-fach]")?.children ?? [])].filter((zeile) => zeile.checkVisibility());
+  const fachtexte = () => fachzeilen().map((zeile) => einzeilig(gesprocheneTexte(zeile).map(({ data }) => data).join(""))).filter(Boolean);
   const laesstSichZuEndeLesen = (el) => {
     const scrollt = doc.querySelector(".inhalt");
     const vorher = scrollt.scrollTop;
@@ -100,9 +113,20 @@ function lesegeraet(doc) {
     return gesehen;
   };
   return {
-    fach() {
-      const fach = doc.querySelector("[data-fach]");
-      return fach ? blaetter(fach).map((el) => einzeilig(el.textContent)) : KEIN_FACH;
+    fach: () => (doc.querySelector("[data-fach]") ? fachtexte() : KEIN_FACH),
+    vorgelesen: () => fachzeilen().filter((zeile) => !zeile.closest("[aria-hidden=true]")).map((zeile) => {
+      const kopie = zeile.cloneNode(true);
+      for (const stumm of kopie.querySelectorAll("[aria-hidden=true]")) stumm.remove();
+      return einzeilig(kopie.textContent);
+    }).filter(Boolean),
+    neuestesWortZuSehen() {
+      const wort = fachzeilen().flatMap(gesprocheneTexte).filter(({ data }) => data.trim()).at(-1);
+      if (!wort) return null;
+      const bereich = doc.createRange();
+      bereich.setStart(wort, wort.data.trimEnd().length - 1);
+      bereich.setEnd(wort, wort.data.trimEnd().length);
+      const [zeichen, rand] = [bereich, doc.querySelector(".inhalt")].map((teil) => teil.getBoundingClientRect());
+      return zeichen.top >= rand.top - GERUNDET_PX && zeichen.bottom <= rand.bottom + GERUNDET_PX;
     },
     inhalt: () => blaetter(doc.querySelector(".inhalt")).map((el) => einzeilig(el.textContent)),
     fussRechts() {
@@ -159,6 +183,7 @@ function messgeraet(doc) {
       const laengen = { "keine": 0, "voll": reihe.clientWidth - 183, "eingezogen": 0.38 * (reihe.clientWidth - 116) };
       return Object.keys(laengen).find((name) => nahe(liniePx(), laengen[name], LINIE_NAHE_PX)) ?? `${Math.round(liniePx())} px`;
     },
+    buesteGrad: () => (drehung(doc.querySelector("[data-bueste]")) * 180) / Math.PI,
     bueste() {
       const bild = doc.querySelector("[data-bueste]");
       if (!zuSehen(bild)) return "nicht zu sehen";
@@ -176,10 +201,10 @@ function messgeraet(doc) {
   };
 }
 
-function wegschreiber(messe) {
+function wegschreiber(messe, lese) {
   const merke = (liste, wert) => { if (liste.at(-1) !== wert) liste.push(wert); };
   let spur = null;
-  const beginne = () => { spur = { weg: [], linienweg: [], groessterSprungPx: 0, hoehen: [], letztePx: messe.fluegelPx() }; };
+  const beginne = () => { spur = { weg: [], linienweg: [], fachweg: [], groessterSprungPx: 0, hoehen: [], orte: [], neigungen: [], bilder: 0, letztePx: messe.fluegelPx() }; };
   beginne();
   return {
     beginne,
@@ -188,12 +213,21 @@ function wegschreiber(messe) {
       merke(spur.weg, messe.ort());
       merke(spur.linienweg, messe.linieDa() ? "da" : "keine");
       spur.groessterSprungPx = Math.max(spur.groessterSprungPx, Math.abs(px - spur.letztePx));
+      if (px !== spur.letztePx) spur.bilder += 1;
       spur.letztePx = px;
+      spur.orte.push(px);
       spur.hoehen.push(messe.hoehePx());
+      spur.neigungen.push(messe.buesteGrad());
+      merke(spur.fachweg, [lese.fach()].flat().join(": "));
     },
     bisher: () => ({
       weg: [...spur.weg],
       linienweg: [...spur.linienweg],
+      fachweg: [...spur.fachweg],
+      bilderImFlug: spur.bilder,
+      fluegelHubPx: Math.max(...spur.hoehen) - Math.min(...spur.hoehen),
+      fluegelSeitwaertsPx: Math.max(...spur.orte) - Math.min(...spur.orte),
+      buesteSchwankungGrad: Math.max(...spur.neigungen) - Math.min(...spur.neigungen),
       groessterSprungPx: Math.round(spur.groessterSprungPx),
       abweichungVonDerGeradenPx: Math.round(Math.max(...spur.hoehen) - Math.min(...spur.hoehen)),
     }),
@@ -318,12 +352,12 @@ function sichtbarkeit(doc, host) {
   };
 }
 
-async function spieleAb(doc, bildMs) {
+async function spieleAb(doc) {
   const karte = doc.defaultView;
-  const { testuhr: uhr, ablauf, meta, parent: host } = karte;
+  const { testuhr: uhr, bildMs, ablauf, meta, parent: host } = karte;
   const lese = lesegeraet(doc);
   const messe = messgeraet(doc);
-  const spur = wegschreiber(messe);
+  const spur = wegschreiber(messe, lese);
   const { abfragenAngekommen, placeCall, antwort, ergebnis } = nachrichtenweg(karte, host, meta);
   const text = (auswahl) => {
     const { textContent } = doc.querySelector(auswahl);
@@ -358,6 +392,8 @@ async function spieleAb(doc, bildMs) {
         dauer: text("[data-duration-display]"),
         angeforderteBilder: uhr.offeneBilder(),
         fach: lese.fach(),
+        vorgelesen: lese.vorgelesen(),
+        neuestesWortZuSehen: lese.neuestesWortZuSehen(),
         inhalt: lese.inhalt(),
         fussRechts: lese.fussRechts(),
         schritteOffen: lese.schritteOffen(),
@@ -378,12 +414,12 @@ const REITER = (stand) => `Object.defineProperty(document, "visibilityState", { 
 const OHNE_ZEICHENFLAECHE = "HTMLCanvasElement.prototype.getContext = () => null;";
 
 export async function spieleAnrufeAb(chrome, html, anrufe) {
-  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, finger, meta = {}, reiter = "visible", zeichenflaeche = true }) => {
-    const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});(${meldetSichtbarkeitGesammelt})();globalThis.ablauf=${JSON.stringify(ablauf)};globalThis.meta=${JSON.stringify(meta)};${REITER(reiter)}${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
+  const faelle = anrufe.map(({ ablauf, bildMs = BILD_MS, breite = 440, bewegung, finger, meta = {}, reiter = "visible", zeichenflaeche = true }) => {
+    const vorab = `<script>(${testuhrImBrowser})(${bildMs});(${meldetSichtbarkeitGesammelt})();globalThis.bildMs=${bildMs};globalThis.ablauf=${JSON.stringify(ablauf)};globalThis.meta=${JSON.stringify(meta)};${REITER(reiter)}${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
     return { html: html.replace("<head>", () => `<head>${vorab}`), breite, bewegung, finger };
   });
   return zeigeKarten(chrome, faelle, `(doc) => {
 ${IM_BROWSER}
-return spieleAb(doc, ${BILD_MS});
+return spieleAb(doc);
 }`);
 }

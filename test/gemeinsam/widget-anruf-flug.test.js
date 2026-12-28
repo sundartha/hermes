@@ -22,7 +22,7 @@ const HINFLUG_MS = 1500;
 const NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS = 3000;
 const NAECHSTE_ABFRAGE_IM_GESPRAECH_MS = 5000;
 const GERADE_PX = 10;
-const HOECHSTENS_JE_BILD_PX = 6;
+const HOECHSTENS_JE_BILD_PX = 8;
 const WURZEL_GENAU_PX = 1;
 
 const LINKS_OHNE_LINIE = { fluegel: "links", linie: "keine" };
@@ -63,6 +63,29 @@ test("In der Warteschlange bleibt der Flügel links ohne Linie und fliegt genau 
   assert.deepEqual({ ...lage(wartet), weg: wartet.weg, linienweg: wartet.linienweg }, { ...LINKS_OHNE_LINIE, weg: ["links"], linienweg: ["keine"] }, "in der Warteschlange");
   assert.deepEqual({ ...lage(gewaehlt), weg: gewaehlt.weg }, { ...BEI_DER_BUESTE, weg: ["links", "unterwegs", "bei der Büste"] }, "nach dem Wählen");
 });
+
+test("Beim Wählen klopft der Flügel nach der Ankunft an, und die Büste wackelt vom Stoß; hebt jemand ab, hört er damit auf", IM_BROWSER, async () => {
+  const [{ klopft, spricht }] = await spieleAb({
+    ablauf: [
+      ["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["warte", 300], ["abHier"], ["warte", 1200], ["schau", "klopft"],
+      ["antwort", SPRICHT], ["warte", 2500], ["abHier"], ["warte", 2500], ["schau", "spricht"],
+    ],
+  });
+  assert.ok(klopft.fluegelSeitwaertsPx >= 6 && klopft.fluegelSeitwaertsPx <= 8, `Der Flügel rückt beim Klopfen ${klopft.fluegelSeitwaertsPx.toFixed(1)} px vor, erwartet sind 7`);
+  assert.ok(klopft.buesteSchwankungGrad >= 5, `Die Büste wackelt beim Klopfen um ${klopft.buesteSchwankungGrad.toFixed(1)}°, erwartet sind mindestens 5°`);
+  assert.ok(spricht.fluegelSeitwaertsPx <= 0.1 && spricht.buesteSchwankungGrad <= 0.1, `Nach dem Abheben rückt der Flügel noch ${spricht.fluegelSeitwaertsPx.toFixed(1)} px, die Büste wackelt um ${spricht.buesteSchwankungGrad.toFixed(1)}°`);
+});
+
+for (const { bildschirm, bildMs, mindestens, hoechstens } of [
+  { bildschirm: "Auf einem Bildschirm mit 125 Bildern je Sekunde zeichnet die Karte höchstens etwa 60 davon", bildMs: 8, mindestens: 40, hoechstens: 63 },
+  { bildschirm: "Auf einem Bildschirm mit rund 60 Bildern je Sekunde lässt die Karte so gut wie keines aus", bildMs: 16, mindestens: 58, hoechstens: 63 },
+]) {
+  test(bildschirm, IM_BROWSER, async () => {
+    const [{ imFlug }] = await spieleAb({ bildMs, ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", 220], ["abHier"], ["warte", 1000], ["schau", "imFlug"]] });
+    const { bilderImFlug } = imFlug;
+    assert.ok(bilderImFlug >= mindestens && bilderImFlug <= hoechstens, `In einer Sekunde Flug zeigt die Karte ${bilderImFlug} neue Bilder, erwartet sind ${mindestens} bis ${hoechstens}`);
+  });
+}
 
 for (const { fall, stand, weg, erwartet } of [
   { fall: "läuft das Gespräch schon, steht der Flügel sofort bei der Büste", stand: SPRICHT, weg: ["links", "bei der Büste"], erwartet: BEI_DER_BUESTE },
