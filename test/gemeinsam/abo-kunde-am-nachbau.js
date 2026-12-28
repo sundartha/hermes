@@ -35,6 +35,8 @@ const umgebung = (nachbau) => ({
   STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: STARTER.id,
   STRIPE_BUSINESS_PRICE_ID: PRO.id,
+  MINUTEN_STARTER: "30",
+  MINUTEN_PRO: "120",
   BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL,
   MAIL_FROM: "absender@abo-kunde.invalid",
   STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_nachbau",
@@ -76,6 +78,7 @@ export async function starteHermesMitNachbau(t) {
   const { store, runner } = await makePgTestStore();
   const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, store, runner, provision });
   const { adresse, versendeKundenmails } = await starte();
+  let meldungen = 0;
 
   const frage = async (methode, pfad, { cookie, body, bei = adresse } = {}) => {
     const antwort = await request(methode, `${bei}${pfad}`, { cookie, body });
@@ -122,13 +125,15 @@ export async function starteHermesMitNachbau(t) {
     },
     async beiStripe(name) {
       const { kunde } = kennungenVon(name);
-      const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all&expand[]=data.customer`);
+      const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all&expand[]=data.customer&expand[]=data.schedule`);
       const { data: rechnungen } = await liesBeiStripe(`/v1/invoices?customer=${kunde}`);
       return { abos, rechnungen };
     },
     async meldeAboAenderung(name) {
-      const { abo } = kennungenVon(name);
-      const ereignis = { id: `evt_${name}`, type: "customer.subscription.updated", created: Math.floor(jetztMs() / 1000), data: { object: await liesBeiStripe(`/v1/subscriptions/${abo}`) } };
+      const { kunde, abo } = kennungenVon(name);
+      const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all`);
+      meldungen += 1;
+      const ereignis = { id: `evt_${name}_${meldungen}`, type: "customer.subscription.updated", created: Math.floor(jetztMs() / 1000), data: { object: abos.find(({ id }) => id === abo) } };
       return signiertSenden({ basis: adresse, pfad: WEBHOOK_PFAD, geheimnis: ERSATZ_STRIPE_TESTGEHEIMNIS, jetztMs: jetztMs() }, ereignis);
     },
     async mailsAn(name) {
