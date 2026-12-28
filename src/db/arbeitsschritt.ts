@@ -6,7 +6,7 @@ const OHNE_HILFE = "Im offenen Arbeitsschritt sind Abfragen nur ueber imMandante
 const BEENDET = "Der Arbeitsschritt dieser Verbindung ist schon beendet";
 
 export interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[]; command?: string }>;
   [ZUGANG]?: Zugang;
 }
 
