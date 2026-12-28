@@ -8,7 +8,7 @@ import { erzeugeBrevo } from "./brevo.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
 import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
-import { antworteJson, antworteRoh, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
+import { antworteJson, antworteRoh, fangeAntwortAuf, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeMitschrift } from "./mitschrift.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
@@ -162,22 +162,31 @@ function erzeugeBehandlung(umgebung) {
       schreibeAuf(null);
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
     }
-    const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    const behandle = (roh, { restMs = 0, ziel = antwort } = {}) => dienst.behandle({ methode: anfrage.method, anfrage, antwort: ziel, pfad, abfrage, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort: ziel, pfad }) });
+    const fuehreAus = async (roh) => {
+      const { auffang, beendet, gibWeiter } = fangeAntwortAuf();
+      await behandle(roh, { ziel: auffang });
+      await beendet;
+      return gibWeiter;
+    };
     const nachWartezeit = async (roh) => {
       const wartezeitMs = verzoegerung.naechsteMs(dienst.name, anfrage.method, pfad);
       const scheitert = Math.random() * PROZENT < werte.fehlerquote;
-      if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
+      if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, { restMs: wartezeitMs });
       await wartePause(wartezeitMs);
       if (antwort.destroyed) return;
       return scheitert ? dienst.fehler(antwort, { methode: anfrage.method, pfad, roh }) : behandle(roh);
     };
     const beantworte = async (roh) => {
       if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
-      const bestellt = bestellungen.nimmNaechste(anfrage.method, pfad);
+      const bestellt = bestellungen.nimmNaechste({ methode: anfrage.method, pfad, roh });
       if (!bestellt) return nachWartezeit(roh);
+      const vorher = bestellt.wirktSofort ? await fuehreAus(roh) : undefined;
       if (!bestellt.ausbleibt) return antworteRoh(antwort, bestellt.status, bestellt.inhalt);
       await bestellungen.halte(bestellt, antwort);
-      return antwort.destroyed ? undefined : beantworte(roh);
+      const gibWeiter = bestellt.wirktBeimZuruecknehmen ? await fuehreAus(roh) : vorher;
+      if (antwort.destroyed) return;
+      return gibWeiter ? gibWeiter(antwort) : beantworte(roh);
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
