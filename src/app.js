@@ -20,7 +20,7 @@ import {
 } from "./utils/eingang.ts";
 import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
-import { PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
+import { ELEVENLABS_MELDUNGEN_PATH, PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
 import {
   voiceControl,
   webhookEvents,
@@ -36,6 +36,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./anrufe/routen/webhooks-elevenlabs-init.ts";
+import { makeElevenLabsMeldungenRoute } from "./anrufe/routen/webhooks-elevenlabs-meldungen.ts";
 import { makeConsultRaised, makeOpeningWait } from "./consult/eingang.ts";
 import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
@@ -67,6 +68,7 @@ const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
+const SIGNIERTE_PFADE = [STRIPE_WEBHOOK_PATH, ELEVENLABS_MELDUNGEN_PATH];
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
 const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
@@ -76,7 +78,7 @@ export const SECURITY_TXT_EXPIRES = "2027-09-01T00:00:00.000Z";
 export const SECURITY_TXT_BODY =
   `Contact: ${SECURITY_CONTACT}\n` + `Expires: ${SECURITY_TXT_EXPIRES}\n` + `Preferred-Languages: de, en\n`;
 const captureRawBody = (req, _res, buf) => {
-  if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
+  if (req.path.startsWith(VOICE_PATH_PREFIX) || SIGNIERTE_PFADE.includes(req.path))
     Object.assign(req, { rawBody: buf });
 };
 
@@ -431,6 +433,8 @@ export async function buildApp(deps) {
   );
 
   app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
+
+  app.use(makeElevenLabsMeldungenRoute({ store, config, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart }));
 
   registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
 
