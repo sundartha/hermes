@@ -358,6 +358,7 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
     preislisteStand: () => frageKind(child, { art: "preislisteStand" }),
+    preisJeMinute: ({ von, nach }) => frageKind(child, { art: "preisJeMinute", von, nach }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: uhrDesKindes(child),
