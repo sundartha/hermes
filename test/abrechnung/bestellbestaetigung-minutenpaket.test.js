@@ -101,7 +101,7 @@ for (const { fehlt, daten } of [
 
 for (const { sprache, titel, schild, knopf } of [
   { sprache: "de", titel: "30 Minuten mehr.", schild: ["NAPOLEON BONAPARTE", "Hätte in Waterloo auch gern Zeit dazugebucht."], knopf: "Zum Kundenbereich" },
-  { sprache: "en", titel: "30 more minutes.", schild: ["NAPOLEON BONAPARTE", "Would have booked extra time at Waterloo, too."], knopf: "Go to your account" },
+  { sprache: "en", titel: "30 more minutes.", schild: ["NAPOLEON BONAPARTE", "Could have used extra time at Waterloo."], knopf: "Go to your account" },
 ]) {
   test(`Bestellbestätigung der Zubuchung (${sprache}): sie enthält die ganze Widerrufsbelehrung und die AGB der Website, danach nur die Fußzeile`, () => {
     const { belehrung, agb, fuss } = teileDerMail(paketmail({ sprache }).text, sprache);

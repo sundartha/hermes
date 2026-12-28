@@ -30,7 +30,7 @@ const WORTE = {
     betreff: (minuten: number) => `Your order confirmation: ${String(minuten)} minutes for Hermes`,
     vorschau: "Your extra call minutes are ready to use.",
     titel: (minuten: number) => `${String(minuten)} more minutes.`,
-    schild: ["NAPOLEON BONAPARTE", "Would have booked extra time at Waterloo, too."],
+    schild: ["NAPOLEON BONAPARTE", "Could have used extra time at Waterloo."],
     anrede: "Hello,",
     einleitung: "thank you for your order. Your extra call minutes are ready to use. Please keep this email.",
     paket: (minuten: number) => ["Ordered", `${String(minuten)} call minutes`] as const,

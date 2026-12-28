@@ -85,7 +85,7 @@ const SANS = "'Space Grotesk','Helvetica Neue',Helvetica,Arial,sans-serif";
 const STIL = `@font-face{font-family:'Instrument Serif';src:url(${SCHRIFTEN}jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjnTLgNs.woff2) format('woff2')}
 @font-face{font-family:'Space Grotesk';font-weight:300 700;src:url(${SCHRIFTEN}V8mDoQDjQSkFtoMM3T6r8E7mPbF4C_k3HqU.woff2) format('woff2')}
 :root{color-scheme:light dark;supported-color-schemes:light dark}
-@media (max-width:480px){.rand{padding-left:22px!important;padding-right:22px!important}.titel{font-size:36px!important}.kopf{padding-left:22px!important}.bueste,.b-zelle{width:138px!important}.schild{font-size:12px!important}.knopf a{display:block!important;text-align:center!important}.knopf{width:100%!important}}
+@media (max-width:480px){.rand{padding-left:22px!important;padding-right:22px!important}.titel{font-size:36px!important}.kopf{padding-left:22px!important}.bueste,.b-zelle{width:138px!important}.schild{font-size:12px!important}.knopf a{display:block!important;text-align:center!important}.knopf{width:100%!important}.l{width:32%!important}}
 @media (max-width:350px){.titel{font-size:32px!important}.bueste,.b-zelle{width:112px!important}}
 @media (prefers-color-scheme:dark){.wand{background:#1d1013!important}.t{color:#efe7d8!important}.l{color:#c8b9a9!important}.linie{border-color:#4d3238!important}.link{color:#e7b9a6!important}}`;
 
