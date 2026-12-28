@@ -294,8 +294,10 @@ class Geschichte {
 
   messe() {
     const { section, vorn } = this;
-    section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
-    section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+    const { buehne } = this.teile;
+    const wirdGeschoben = getComputedStyle(buehne).position === "absolute";
+    this.schub = { ab: section.getBoundingClientRect().top + scrollY + vorn.offsetTop, laenge: wirdGeschoben ? section.offsetHeight - buehne.offsetHeight : 0 };
+    this.schiebeBuehne();
     this.fahrt.vergiss();
     this.lage = lageFuerDasFenster();
     const anker = gemesseneAnker(this);
@@ -312,7 +314,15 @@ class Geschichte {
     this.anrufkarte.messe();
   }
 
+  schiebeBuehne() {
+    const { ab, laenge } = this.schub;
+    const { style } = this.teile.buehne;
+    if (laenge > 0) style.setProperty("transform", `translateY(${Math.max(0, Math.min(laenge, scrollY - ab))}px)`);
+    else style.removeProperty("transform");
+  }
+
   lies() {
+    this.schiebeBuehne();
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
     this.anrufkarte.haltStillBisRuhe();

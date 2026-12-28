@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { zielNachDemLoslassen } from "../src/scripts/startseite/finger.js";
+import { stelleUnterDemFinger, zielImFreien, zielNachDemLoslassen } from "../src/scripts/startseite/finger.js";
 import { neueGeste } from "../src/scripts/startseite/geste.js";
 import { haltMitElement, naechsterHalt, rolleBis, zoneAus } from "../src/scripts/startseite/zonen.js";
 
@@ -72,6 +72,27 @@ describe("Startseite: Wie weit ein Wisch oder ein Raddreh führt", () => {
   ];
   for (const [name, finger, expected] of FINGERS) {
     test(`Finger, ${name}`, () => assert.equal(zielNachDemLoslassen({ ...finger, hoehe: WINDOW_PX }), expected));
+  }
+
+  const TALL_SECTION = { zurueck: 1000, vor: 1400 };
+  const FINGERS_INSIDE = [
+    { name: "langsam losgelassen: bleibt dort stehen", finger: { stelle: 1150, tempo: 0.05 }, stop: 1150 },
+    { name: "schnell nach oben gewischt: bis zum unteren Rand", finger: { stelle: 1150, tempo: 0.8 }, stop: 1400 },
+    { name: "schnell nach unten gewischt: bis zum oberen Rand", finger: { stelle: 1150, tempo: -0.8 }, stop: 1000 },
+    { name: "noch vor dem Abschnitt losgelassen: an seinen Anfang", finger: { stelle: 900, tempo: 0 }, stop: 1000 },
+  ];
+  for (const { name, finger, stop } of FINGERS_INSIDE) {
+    test(`Finger in einem Abschnitt, der höher als das Fenster ist, ${name}`, () => assert.equal(zielImFreien(TALL_SECTION, finger), stop));
+  }
+
+  const PULLS = [
+    { name: "Vom Halt aus folgt die Seite dem Finger", limits: { ab: 800, zurueck: 0, vor: 1600 }, pulled: 30, place: 830 },
+    { name: "Mitten in der Fahrt aufgesetzt, geht es genau dort weiter, wo die Seite gerade ist", limits: { ab: 250, zurueck: 0, vor: 1600 }, pulled: 30, place: 280 },
+    { name: "Weiter als bis zum nächsten Halt zieht der Finger nicht", limits: { ab: 1500, zurueck: 0, vor: 1600 }, pulled: 300, place: 1600 },
+    { name: "Aufgesetzt, bevor die Fahrt im Abschnitt ist, springt die Seite nicht an seinen Anfang", limits: { ab: 700, zurueck: 1000, vor: 1400 }, pulled: 30, place: 730 },
+  ];
+  for (const { name, limits, pulled, place } of PULLS) {
+    test(name, () => assert.equal(stelleUnterDemFinger(limits, pulled), place));
   }
 });
 
