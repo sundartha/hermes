@@ -17,16 +17,16 @@ export const ENV = Object.freeze({
 });
 
 const MS_JE_S = 1000;
-const RUECKFRAGE_LESEN_JE_RUNDE = /\bSELECT status, consults\b/;
+const GEMEINSAME_ABFRAGE = /\bxmin\b/;
 
 export async function rundenDerAbfrage(srv, anruf) {
-  const kennung = await srv.anfragen.zaehlen(RUECKFRAGE_LESEN_JE_RUNDE, anruf);
+  const kennung = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, anruf);
   const gezaehlt = () => srv.anfragen.gezaehlt(kennung);
   return {
     gezaehlt,
     abwarten: (t, mindestens) => srv.warteBis(t, async () => (await gezaehlt()) >= mindestens),
     async anhalten(t) {
-      await srv.stoeren.haengend(RUECKFRAGE_LESEN_JE_RUNDE);
+      await srv.stoeren.haengend(GEMEINSAME_ABFRAGE);
       await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) >= 1);
     },
     weiterlaufen: () => srv.stoeren.aufheben(),

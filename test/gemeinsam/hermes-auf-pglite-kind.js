@@ -67,7 +67,7 @@ const nachBereitMelden = () => {
 };
 
 function zaehlen(text, werte) {
-  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (wert === undefined || (werte ?? []).includes(wert)));
+  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (wert === undefined || (werte ?? []).flat().includes(wert)));
   for (const eintrag of treffer) eintrag.anzahl += 1;
   if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
