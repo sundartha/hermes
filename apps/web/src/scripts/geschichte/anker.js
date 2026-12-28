@@ -7,8 +7,8 @@ const SAEULE_LINKS = 6.5;
 const SAEULE_RECHTS = 4.4;
 const KOPF_HOECHSTENS = 0.84;
 const RUNDUNG = 0.001;
-const TELEFON_BEIM_KLINGELN = 0.87;
 const KOPF_IM_SCHLAFZIMMER = 0.62;
+const TELEFON_ALLEIN = 0.3;
 const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.72;
 
 export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, telefonBreite }) {
@@ -19,17 +19,10 @@ export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, tel
   return MITTE + Math.max(0, rechterRand + luft - vonDerMitteZumTelefon) / breite;
 }
 
-export function ankerBeimKlingeln({ breite, karteRechts, telefonBreite }) {
-  const halb = telefonBreite / HALB;
-  const luft = LUFT * breite;
-  const frei = breite - karteRechts;
-  if (TELEFON_BEIM_KLINGELN * breite - halb >= karteRechts + luft) return TELEFON_BEIM_KLINGELN;
-  if (frei >= telefonBreite + HALB * luft) return (karteRechts + frei / HALB) / breite;
-  return 1 + (halb + luft) / breite;
-}
+const zoomFuerBeide = ({ breite, vomTelefonZumKopf, telefonBreite }) => (breite * (KOPF_HOECHSTENS - LUFT)) / (vomTelefonZumKopf + telefonBreite / HALB);
 
 export function zoomImSchlafzimmer({ breite, vomTelefonZumKopf, telefonBreite }) {
-  const passend = (breite * (KOPF_HOECHSTENS - LUFT)) / (vomTelefonZumKopf + telefonBreite / HALB);
+  const passend = zoomFuerBeide({ breite, vomTelefonZumKopf, telefonBreite });
   return passend >= SCHLAFZIMMER_ZOOM_MINDESTENS ? Math.min(1, passend) : 1;
 }
 
@@ -47,12 +40,7 @@ export function ankerBeiDerRede({ breite, ortX }, { mitte, mittigBis, linksHoech
   return 1 - (rechterRand - ortX) / breite;
 }
 
-export function ankerBeiKleopatrasAnruf({ breite, telefonX }, { telefon, caesar }) {
-  const caesarIstGanzZuSehen = telefonX - telefon * breite <= caesar.von;
-  return caesarIstGanzZuSehen ? telefon : (telefonX - caesar.bis) / breite;
-}
-
-export function gemesseneAnker({ teile, orte, lage }) {
+export function gemesseneAnker({ orte, lage }) {
   const telefonIn = (name) => {
     const ort = orte.find((element) => element.dataset.teil === name);
     return { "links": Number(ort.dataset.x), "geraet": ort.querySelector(".fp-halter") };
@@ -65,23 +53,25 @@ export function gemesseneAnker({ teile, orte, lage }) {
     const { links, telefonBreite } = telefonAufDerSaeule(em);
     return { "vomTelefonZumKopf": kopfX - links - telefonBreite / HALB, telefonBreite };
   };
+  const amBett = ({ em, breite }) => ({ breite, ...vomTelefonZumKopf(em, lage.bett.kopf) });
+  const passenZusammen = (mass) => zoomFuerBeide(amBett(mass)) >= SCHLAFZIMMER_ZOOM_MINDESTENS;
+  const schlafzimmer = (mass) => {
+    const bett = amBett(mass);
+    return ankerImSchlafzimmer({ ...bett, "breite": bett.breite / zoomImSchlafzimmer(bett) });
+  };
   return {
     rede: ({ breite }, ortX) => ankerBeiDerRede({ breite, ortX }, lage.senat),
-    kleopatrasAnruf: ({ breite }, telefonX) => ankerBeiKleopatrasAnruf({ breite, telefonX }, lage.senat),
     tafel: ({ breite }) => tafelImBild(lage.tafel, breite),
     titel({ em, breite }, mitteX) {
       const { links, telefonBreite } = telefonAufDerSaeule(em);
       const fensterBreite = document.documentElement.clientWidth / em;
       return ankerAmTitel({ breite, fensterBreite, "vonDerMitteZumTelefon": links - mitteX, telefonBreite });
     },
-    klingeln({ em, breite }) {
-      const karte = teile["hermes-fenster"];
-      return ankerBeimKlingeln({ breite, "karteRechts": (karte.offsetLeft + karte.offsetWidth) / em, "telefonBreite": telefonIn("ort-taverne").geraet.offsetWidth / em });
+    schlafzimmer,
+    schlafzimmerGanz: (mass) => ({ "zoom": zoomImSchlafzimmer(amBett(mass)) }),
+    telefonAmBett(mass, ortX) {
+      if (passenZusammen(mass)) return ortX === undefined ? { "mitte": lage.bett.kopf, "zoom": zoomImSchlafzimmer(amBett(mass)) } : schlafzimmer(mass);
+      return ortX === undefined ? { "mitte": lage.bett.telefon, "zoom": 1 } : TELEFON_ALLEIN;
     },
-    schlafzimmer({ em, breite }, kopfX) {
-      const abstand = vomTelefonZumKopf(em, kopfX);
-      return ankerImSchlafzimmer({ "breite": breite / zoomImSchlafzimmer({ breite, ...abstand }), ...abstand });
-    },
-    schlafzimmerGanz: ({ em, breite }) => ({ "zoom": zoomImSchlafzimmer({ breite, ...vomTelefonZumKopf(em, lage.kopfImBett) }) }),
   };
 }

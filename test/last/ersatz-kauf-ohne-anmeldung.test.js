@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { meldeAnUeberNachbau } from "../gemeinsam/anmeldung-am-nachbau.js";
 import {
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
   ERSATZ_STRIPE_TESTGEHEIMNIS,
@@ -19,12 +19,10 @@ import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten
 
 const ZEITGRENZE = { timeout: 180_000 };
 const HTTP_OK = 200;
-const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ANGEMELDET = 401;
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const BEZAHLEN_PFAD = "/ersatz/kasse-bezahlen";
 const BERICHTIGEN_PFAD = "/api/self-service/konto-email";
-const SITZUNGS_COOKIE = "__Host-session";
 const EMAIL = "kaeufer@last.invalid";
 const BERICHTIGT = "kaeufer.richtig@last.invalid";
 
@@ -87,20 +85,6 @@ async function bezahlteKasse({ ersatz, browser }) {
   return bezahle(ersatz, { kasse: koerper.kasse, email: EMAIL, name: "Max Muster" });
 }
 
-const cookiePaare = (antwort) => (antwort.cookies ?? []).map((zeile) => zeile.split(";")[0]);
-
-async function meldeAn(basis, email) {
-  const start = await request("GET", `${basis}/auth/login`);
-  const zumErsatz = new URL(start.location);
-  zumErsatz.searchParams.set("login_hint", email);
-  const vomErsatz = await abrufMitFrist(zumErsatz, { redirect: "manual" });
-  await vomErsatz.arrayBuffer();
-  const zurueck = new URL(vomErsatz.headers.get("location"));
-  const antwort = await request("GET", `${basis}${zurueck.pathname}${zurueck.search}`, { cookie: cookiePaare(start).join("; ") });
-  assert.equal(antwort.status, HTTP_WEITERLEITUNG, `die Anmeldung mit ${email} gelingt: ${antwort.body}`);
-  return cookiePaare(antwort).find((paar) => paar.startsWith(`${SITZUNGS_COOKIE}=`));
-}
-
 async function siehtSeinAbo(basis, { sitzung, email }) {
   const zahlung = await request("GET", `${basis}${ZAHLUNGSSTATUS}`, { cookie: sitzung });
   assert.equal(zahlung.status, HTTP_OK, zahlung.body);
@@ -120,7 +104,7 @@ test("Gegen den Ersatz-Server kauft ein Besucher ohne Anmeldung: öffnen, zustim
 
     const berichtigt = await request("POST", `${basis}${BERICHTIGEN_PFAD}`, { cookie: sitzung, body: { email: BERICHTIGT } });
     assert.equal(berichtigt.status, HTTP_OK, `die E-Mail lässt sich bei WorkOS und Stripe ändern: ${berichtigt.body}`);
-    await siehtSeinAbo(basis, { sitzung: await meldeAn(basis, BERICHTIGT), email: BERICHTIGT });
+    await siehtSeinAbo(basis, { sitzung: await meldeAnUeberNachbau(basis, BERICHTIGT), email: BERICHTIGT });
     const vorherige = await request("GET", `${basis}${ZAHLUNGSSTATUS}`, { cookie: sitzung });
     assert.equal(vorherige.status, HTTP_NICHT_ANGEMELDET, "die bestätigte Anmeldung gehört zum gekauften Konto und beendet die Sitzung aus dem Kauf");
     await gemeldeterKauf();
@@ -131,6 +115,6 @@ test("Schließt der Käufer gegen den Ersatz-Server nach dem Bezahlen den Browse
   await mitHermesAmErsatz(t, async ({ ersatz, basis, browser, gemeldeterKauf }) => {
     await bezahlteKasse({ ersatz, browser });
     await gemeldeterKauf();
-    await siehtSeinAbo(basis, { sitzung: await meldeAn(basis, EMAIL), email: EMAIL });
+    await siehtSeinAbo(basis, { sitzung: await meldeAnUeberNachbau(basis, EMAIL), email: EMAIL });
   });
 });

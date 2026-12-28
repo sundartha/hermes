@@ -44,7 +44,7 @@
 
 /* Der Flügel füllt groß die freie Fläche oben rechts, wie beim Ablauf und bei den Tarifen. */
 [data-fassung="desktop"] .schutz-fluegel {
-  --breite: clamp(5.5 * var(--e), 8.6vw, 13 * var(--e));
+  --breite: clamp(5.5 * var(--e), min(8.6vw, 15vh), 13 * var(--e));
   position: absolute;
   right: calc(0.35 * var(--breite));
   bottom: calc(-0.3 * var(--breite));

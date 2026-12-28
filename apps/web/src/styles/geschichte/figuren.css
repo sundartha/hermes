@@ -54,8 +54,13 @@
 
 /* Telefon: 1em ist ein Dreißigstel seiner Höhe */
 .fp-halter {
+  --hoehe: calc(var(--h) * var(--mal, 1));
   position: absolute;
+  left: var(--links);
+  top: calc(var(--unten) - var(--hoehe));
   z-index: 4;
+  width: calc(var(--hoehe) * 14.5 / 30);
+  height: var(--hoehe);
 }
 
 .fp {
@@ -65,6 +70,7 @@
   width: 14.5em;
   height: 30em;
   color: #fff;
+  font-size: calc(var(--hoehe) / 30);
   font-family: var(--sans);
 }
 

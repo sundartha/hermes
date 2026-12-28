@@ -18,23 +18,22 @@ import { signiertSenden } from "./stripe-meldung-senden.js";
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
 const LOKAL = "127.0.0.1";
-const FREMDE_SEITE = "https://fremd.example";
 const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
 const PUBLIC_URL = "https://hermes.ohne-anmeldung.test";
-export const EINRICHTUNG_PREIS = "price_einrichtung_ohne_anmeldung";
-export const VEROEFFENTLICHBARER_SCHLUESSEL = "pk_test_ohne_anmeldung_oeffentlich";
+const EINRICHTUNG_PREIS = "price_einrichtung_ohne_anmeldung";
+const VEROEFFENTLICHBARER_SCHLUESSEL = "pk_test_ohne_anmeldung_oeffentlich";
 
 export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", business: "price_business_ohne_anmeldung" });
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL } = {}) {
+function konfiguration({ adminEmails = [] } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
-    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: workosSchluessel },
+    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
     server: { ...config.server, publicUrl: PUBLIC_URL, webDistDir: "" },
     billing: {
       ...config.billing,
@@ -67,7 +66,6 @@ async function starten(t, anbieter, einstellungen) {
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
   const audits = [];
-  const plaene = new Map();
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.set("trust proxy", 1);
@@ -86,7 +84,7 @@ async function starten(t, anbieter, einstellungen) {
     appPath: "/app",
     sendeAlarm: () => {},
     sendeVorfall,
-    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
+    zeitplan: { plane: async () => {} },
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
@@ -110,7 +108,6 @@ async function starten(t, anbieter, einstellungen) {
     anbieter,
     bestand: () => bestandLesen(db, anbieter),
     stripeMeldet: (ereignis) => danachRuhig(() => signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis)),
-    stuendlicherLauf: () => danachRuhig(() => plaene.get("abgleich")()),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
     abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
     neuerBrowser: (anschluss) => neuerBrowser({ basis, publicUrl: PUBLIC_URL, danachRuhig }, anschluss),
@@ -118,7 +115,6 @@ async function starten(t, anbieter, einstellungen) {
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
     sende: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body })),
-    sendeVonFremderSeite: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body, origin: FREMDE_SEITE })),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }

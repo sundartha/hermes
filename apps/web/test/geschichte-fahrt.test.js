@@ -19,7 +19,6 @@ const AT_FIRST_SCENE_PX = 10;
 const HALFWAY_PX = 20;
 const AT_NEXT_SCENE_PX = 30;
 const DETOUR_PX = 500;
-const TOLERANCE = 1e-9;
 
 const STRAIGHT = [[0, START], [HALF, STATION], [1, FINISH]];
 const THERE_AND_BACK = [[0, START], [HALF, FINISH], [1, STATION]];
@@ -45,15 +44,16 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
 
   test("Die Kamera fährt beim Weiterschalten direkt zur nächsten Szene, ohne den Umweg dazwischen", () => {
     const ride = neueFahrt();
-    ride.fahre(FIRST_SCENE, NEXT_SCENE);
-    assert.equal(ride.direkt(FIRST_SCENE, placeOnUsualWay), AT_FIRST_SCENE_PX);
-    assert.ok(Math.abs(ride.direkt(ON_THE_WAY, placeOnUsualWay) - HALFWAY_PX) < TOLERANCE, `Auf halbem Weg steht die Kamera bei ${ride.direkt(ON_THE_WAY, placeOnUsualWay)} statt bei ${HALFWAY_PX}`);
-    assert.equal(ride.direkt(NEXT_SCENE, placeOnUsualWay), AT_NEXT_SCENE_PX);
+    const cameraAfter = (share, stand) => {
+      ride.fahre(FIRST_SCENE, NEXT_SCENE, share);
+      return ride.direkt(stand, placeOnUsualWay);
+    };
+    assert.deepEqual([cameraAfter(0, FIRST_SCENE), cameraAfter(HALF, ON_THE_WAY), cameraAfter(1, NEXT_SCENE)], [AT_FIRST_SCENE_PX, HALFWAY_PX, AT_NEXT_SCENE_PX]);
   });
 
   test("Nach einer Größenänderung folgt die Kamera wieder dem gewohnten Weg", () => {
     const ride = neueFahrt();
-    ride.fahre(FIRST_SCENE, NEXT_SCENE);
+    ride.fahre(FIRST_SCENE, NEXT_SCENE, HALF);
     ride.vergiss();
     assert.equal(ride.direkt(ON_THE_WAY, placeOnUsualWay), DETOUR_PX);
   });

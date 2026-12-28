@@ -34,9 +34,9 @@ const { vorsilbe, schwelle } = Astro.props;
         </clipPath>
       </defs>
 
-      <rect x="-3000" y="0" width="7400" height="900" fill={`url(#${vorsilbe}sw-glut)`}/>
-      <rect x="-3000" y="900" width="7400" height="80" fill="#3b1620"/>
-      <rect x="-3000" y="900" width="7400" height="2" fill="#e3b96a" opacity=".4"/>
+      <rect x="-1500" y="0" width="4200" height="900" fill={`url(#${vorsilbe}sw-glut)`}/>
+      <rect x="-1500" y="900" width="4200" height="80" fill="#3b1620"/>
+      <rect x="-1500" y="900" width="4200" height="2" fill="#e3b96a" opacity=".4"/>
 
       <!-- Die Szene ist gespiegelt gezeichnet: Hermes steht rechts und blickt nach links, die Hand kommt von links -->
       <g transform="translate(800 0) scale(-1 1)">
@@ -90,8 +90,8 @@ const { vorsilbe, schwelle } = Astro.props;
 
       <!-- Die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel, im hohen Ausschnitt ragt nur ihr Ende ins Bild. -->
       <g class="sw-mauer"><Schatten>
-        <rect x="-3000" y="312" width="3040" height="588" fill={`url(#${vorsilbe}sw-quader)`}/>
-        <rect x="-3000" y="290" width="3054" height="24" fill="#5c2532"/>
+        <rect x="-1500" y="312" width="1540" height="588" fill={`url(#${vorsilbe}sw-quader)`}/>
+        <rect x="-1500" y="290" width="1554" height="24" fill="#5c2532"/>
       </Schatten></g>
 
       <g class="sw-blase sw-frage" aria-hidden="true">

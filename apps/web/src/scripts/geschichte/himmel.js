@@ -29,6 +29,11 @@ export function neuerHimmel({ mass, uhr, sterne, schluss }) {
       const bahn = Math.sin(Math.PI * (sonne.start + sonne.bogen * lauf));
       return [von + (bis - von) * (sonne.weich ? glatt(zug) : zug), Math.max(obersteSonne, mass.hoehe + sonne.tief - bahn * sonne.hub)];
     },
-    mondBei: (auf) => [quer(mond.x), mond.y + mond.hub * (1 - auf)],
+    mondBei(auf, schluss) {
+      const amHimmel = [quer(mond.x), mond.y + mond.hub * (1 - auf)];
+      if (!mond.amSchluss) return amHimmel;
+      const amSchluss = [quer(mond.amSchluss.x), imRahmen(mond.amSchluss.y, mass.hoehe)];
+      return amHimmel.map((wert, achse) => wert + (amSchluss[achse] - wert) * schluss);
+    },
   };
 }

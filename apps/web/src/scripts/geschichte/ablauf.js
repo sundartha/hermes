@@ -6,7 +6,7 @@ import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { neueFahrt } from "./fahrt.js";
-import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
+import { offenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
@@ -28,7 +28,7 @@ const MINUTEN_JE_STUNDE = 60;
 const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
 const ZIFFERN = 2;
-const AUS_PX = 4;
+const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const IM_SCHLAFZIMMER = 0.18;
@@ -88,7 +88,7 @@ function zeigeOrt(teile, stand) {
 
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
-function zeigeHimmel(teile, himmel, stand) {
+function zeigeHimmel({ teile, himmel, lage }, stand) {
   blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
   blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
   blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
@@ -96,13 +96,13 @@ function zeigeHimmel(teile, himmel, stand) {
   const { sonne, mond } = daten;
   const [sonneX, sonneY] = himmel.sonneBei(strecke(stand, ...sonne.lauf));
   teile.sonne.style.setProperty("transform", `translate(${sonneX.toFixed(ZIFFERN)}em,${sonneY.toFixed(ZIFFERN)}em)`);
-  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)));
+  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)), schlussBei(lage.zettel, stand));
   teile.mond.style.setProperty("transform", `translate(${mondX.toFixed(ZIFFERN)}em,${mondY.toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
-  setzeSichtbar(teile.sonne, stand < sonne.bis);
+  blende(teile.sonne, 1 - strecke(stand, ...sonne.aus));
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
+function zeigeWelt({ teile, orte, kamera, himmel, lage }, stand) {
   const { quer, tief, zoom } = kamera.weltBei(stand);
   teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
@@ -112,7 +112,7 @@ function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
   });
   const links = kamera.linksBei(stand);
   orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  zeigeHimmel(teile, himmel, stand);
+  zeigeHimmel({ teile, himmel, lage }, stand);
 }
 
 function standNamen(zeiten, stand) {
@@ -224,7 +224,7 @@ class Geschichte {
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
-    this.anrufkarte.zeige(stand);
+    this.anrufkarte.zeige(stand, offenBei(this.lage.fenster.zeigt, stand));
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile, this.lage.fenster, stand);
@@ -240,18 +240,20 @@ class Geschichte {
     spiel.classList.toggle("beim-titel", stand < daten.skip[0]);
   }
 
-  gleite(dt) {
+  gleite(anteil) {
     if (this.ruhig || this.stand < 0) return this.ziel;
-    const neu = this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
+    const neu = this.stand + (this.ziel - this.stand) * anteil;
     return Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
   }
 
   schritt(jetzt) {
     const ms = Math.max(0, Math.min(LAENGSTES_BILD_MS, jetzt - this.zuletzt));
     this.zuletzt = jetzt;
-    this.szenen.weiter(ms);
+    this.szenen.weiter(ms, this.stand === this.ziel);
+    const anteil = 1 - Math.exp(-Math.min(daten.maxDt, ms / SEKUNDE_MS) * daten.gleiten);
+    this.szenen.gleite(anteil);
     this.ziel = this.szenen.stand();
-    const stand = this.gleite(Math.min(daten.maxDt, ms / SEKUNDE_MS));
+    const stand = this.gleite(anteil);
     if (this.veraltet || stand !== this.stand) this.zeige(stand);
     this.laeuft = stand !== this.ziel || this.szenen.laeuft();
     if (this.laeuft) this.naechstesBild();
@@ -305,7 +307,7 @@ class Geschichte {
     this.merkeRichtung();
     setzeKlassen(box);
     const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
-    blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
+    blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_ANTEIL * innerHeight));
     this.veraltet = true;
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     this.anfordern();

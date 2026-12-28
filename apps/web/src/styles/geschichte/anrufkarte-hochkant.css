@@ -1,0 +1,31 @@
+/* Hochkant ist die Anrufkarte in der Geschichte flacher: Sie passt zwischen den Zettel und das Telefon des Kochs, das darunter klingelt.
+   So steht die Kamera in der Taverne vom Klingeln bis zum letzten Satz still. */
+@media (max-aspect-ratio: 1/1) {
+  .kopf {
+    height: 84px;
+    margin-top: 8px;
+  }
+
+  .w h1 {
+    font-size: 36px;
+    line-height: 38px;
+  }
+
+  .verbindung {
+    margin-top: 2px;
+  }
+
+  .w .sheet {
+    margin-top: 8px;
+    padding-bottom: 6px;
+  }
+
+  .inhalt {
+    height: 62px;
+    margin-bottom: 6px;
+  }
+
+  .fach {
+    padding: 6px 0;
+  }
+}

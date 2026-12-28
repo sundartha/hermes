@@ -1,4 +1,4 @@
-const ATEMPAUSE_MS = 900;
+const ATEMPAUSE_MS = 600;
 
 export function neueWiedergabe({ letzterHalt, fahreZu, beimWechsel }) {
   let zustand = "frei";

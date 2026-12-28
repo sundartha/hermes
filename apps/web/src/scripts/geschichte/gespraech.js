@@ -6,9 +6,14 @@ export function neuesGespraech({ ab, schritte = [] }, { dauerMs, sprich, spricht
   let nummer = 0;
   let vergangen = 0;
   let angesagt = false;
+  let gezeigt = ab;
 
   const anfang = () => (nummer === 0 ? ab : schritte[nummer - 1].bis);
   const laenge = ({ satz, ms }) => (satz ? dauerMs(satz) : ms);
+  const standImSchritt = (schritt) => {
+    const anteil = strecke(vergangen, 0, laenge(schritt));
+    return anfang() + (schritt.bis - anfang()) * (schritt.satz ? anteil : glatt(anteil));
+  };
   const unterbrich = () => {
     vergangen = 0;
     angesagt = false;
@@ -20,8 +25,8 @@ export function neuesGespraech({ ab, schritte = [] }, { dauerMs, sprich, spricht
       const schritt = schritte[nummer];
       if (!schritt) return anfang();
       if (ruhig) return schritt.satz ? anfang() : schritt.bis;
-      const anteil = strecke(vergangen, 0, laenge(schritt));
-      return anfang() + (schritt.bis - anfang()) * (schritt.satz ? anteil : glatt(anteil));
+      gezeigt = Math.max(gezeigt, standImSchritt(schritt));
+      return gezeigt;
     },
     weiter(ms) {
       const schritt = schritte[nummer];
@@ -37,6 +42,7 @@ export function neuesGespraech({ ab, schritte = [] }, { dauerMs, sprich, spricht
     unterbrich,
     vonVorn() {
       nummer = 0;
+      gezeigt = ab;
       unterbrich();
     },
   };
