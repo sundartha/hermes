@@ -10,6 +10,10 @@ export class Anzeige {
     this.uebersetze = uebersetze;
   }
 
+  sprache(): string {
+    return this.doc.documentElement.lang;
+  }
+
   element(selektor: string): Knoten | null {
     return this.doc.querySelector(selektor);
   }

@@ -55,7 +55,7 @@ function speiseKarte(karte, phase, gesagt) {
   const anruf = { "to": NUMMER, "recipient_name": t("tag.taverne"), "objective": t("tag.auftrag") };
   if (phase === "ergebnis") {
     karte.anrufStatus({ ...anruf, "status": "completed", "duration_s": DAUER_ERGEBNIS_S });
-    karte.anrufErgebnis({ ...anruf, "result_summary": t("tag.ergebnis"), "next_steps": [] });
+    karte.anrufErgebnis({ ...anruf, "result_summary": t("tag.ergebnis"), "reached": "person", "next_steps": [] });
     return;
   }
   const zeilen = gesagt.map(({ role, schluessel }) => ({ role, "text": einfacherText(schluessel) }));
