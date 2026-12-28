@@ -17,10 +17,9 @@ const BOOTSTRAP_ENV = Object.freeze({
 });
 
 const E164_LOG_LEAK = /\+1500/;
-const HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE = Object.freeze({ poolGeteilt: true });
 
 test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein preDeploy noetig)", async () => {
-  const srv = await starteHermesAufPglite({ ...HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE, ownerNumber: null, env: BOOTSTRAP_ENV });
+  const srv = await starteHermesAufPglite({ ownerNumber: null, env: BOOTSTRAP_ENV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "nach der Heilung muss der Dienst normal laufen");
@@ -35,7 +34,7 @@ test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein
 });
 
 test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage schweigt", async () => {
-  const first = await starteHermesAufPglite({ ...HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE, ownerNumber: null, env: BOOTSTRAP_ENV });
+  const first = await starteHermesAufPglite({ ownerNumber: null, env: BOOTSTRAP_ENV });
   const second = await first.neustart();
   try {
     const res = await abrufMitFrist(`${second.localUrl}/healthz`);

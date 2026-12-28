@@ -3,7 +3,7 @@ import pg from "pg";
 
 const zugriffe = Object.assign(new EventEmitter(), { offen: new Set() });
 
-export const naechsteRunde = () => new Promise(setImmediate);
+const naechsteRunde = () => new Promise(setImmediate);
 
 export const offeneZugriffeNeuPruefen = () => zugriffe.emit("geaendert");
 

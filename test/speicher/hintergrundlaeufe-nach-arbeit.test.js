@@ -216,6 +216,16 @@ async function eineStundeVergeht(db) {
     SET ROLE ${rows[0].rolle};`);
 }
 
+const LOESCHSPERRE = "Zeile laesst sich nicht loeschen 9479";
+
+async function loeschenGesperrt(t, { welt, tabelle, tenantId }) {
+  await welt.db.exec(`CREATE FUNCTION loeschsperre_9479() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION '${LOESCHSPERRE}'; END $$ LANGUAGE plpgsql;
+    CREATE TRIGGER loeschsperre_9479 BEFORE DELETE ON ${tabelle} FOR EACH ROW WHEN (OLD.tenant_id = '${tenantId}') EXECUTE FUNCTION loeschsperre_9479()`);
+  const freigeben = () => welt.db.exec("DROP FUNCTION IF EXISTS loeschsperre_9479() CASCADE");
+  t.after(freigeben);
+  return freigeben;
+}
+
 const vormerkungenLeeren = (welt) => alsBetreiber(welt.db, "DELETE FROM mandant_arbeit");
 
 const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
@@ -236,8 +246,6 @@ async function imDienst(welt, lauf) {
 const beideWelten = async (aufbauen) => [await aufbauen(WENIGE), await aufbauen(VIELE)];
 
 async function gleichVieleAbfragen(welten, lauf, womit) {
-  const ersterLaufBesuchtJedenKunden = lauf;
-  for (const welt of welten) await ersterLaufBesuchtJedenKunden(welt);
   for (const welt of welten) await kundenzahlPruefen(welt);
   const [wenige, viele] = [await lauf(welten[0]), await lauf(welten[1])];
   assert.equal(viele.abfragen, wenige.abfragen, `${womit}: bei ${WENIGE} und bei ${VIELE} Kunden`);
@@ -286,6 +294,35 @@ test("Vorspann-Aufräumen: der Lauf löscht nur Abgelaufenes und später die kü
   await vorspannAufraeumen(welt);
   assert.deepEqual(await vorspannZeilen(welt, B), [], "B: die inzwischen abgelaufene Zeile ist weg");
   assert.deepEqual(await vorspannZeilen(welt, A), ["vs_a_spaet"], "A: die noch gültige Zeile bleibt");
+});
+
+test("Vorspann-Aufräumen: der Lauf löscht die abgelaufenen Zeilen von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+  const welt = await datenbankWieNachStartAufBestand(3);
+  await vorspannAnlegen(welt, { tenantId: kunde(0), callId: "vs_alt_0", ablauf: "-1 hour" });
+  await vorspannAnlegen(welt, { tenantId: kunde(1), callId: "vs_gueltig_1", ablauf: "1 hour" });
+  await vorspannAnlegen(welt, { tenantId: kunde(2), callId: "vs_alt_2", ablauf: "-1 hour" });
+  await vormerkungenLeeren(welt);
+
+  await vorspannAufraeumen(welt);
+
+  assert.deepEqual(await vorspannZeilen(welt, kunde(0)), [], "Kunde 0: abgelaufen");
+  assert.deepEqual(await vorspannZeilen(welt, kunde(1)), ["vs_gueltig_1"], "Kunde 1: noch gültig");
+  assert.deepEqual(await vorspannZeilen(welt, kunde(2)), [], "Kunde 2: abgelaufen");
+});
+
+test("Vorspann-Aufräumen: scheitert das Löschen bei einem Kunden, sind die anderen trotzdem aufgeräumt, der Lauf meldet den Fehler, und der nächste holt den Kunden nach", async (t) => {
+  const welt = await datenbankWieNachStartAufBestand(3);
+  for (const nr of [0, 1, 2]) await vorspannAnlegen(welt, { tenantId: kunde(nr), callId: `vs_alt_${nr}`, ablauf: "-1 hour" });
+  const freigeben = await loeschenGesperrt(t, { welt, tabelle: "vorspann_zustand", tenantId: kunde(1) });
+
+  await assert.rejects(() => vorspannAufraeumen(welt), new RegExp(LOESCHSPERRE));
+  assert.deepEqual(await vorspannZeilen(welt, kunde(0)), [], "Kunde 0 vor dem gescheiterten");
+  assert.deepEqual(await vorspannZeilen(welt, kunde(1)), ["vs_alt_1"], "Kunde 1, bei dem das Löschen scheitert");
+  assert.deepEqual(await vorspannZeilen(welt, kunde(2)), [], "Kunde 2 nach dem gescheiterten");
+
+  await freigeben();
+  await vorspannAufraeumen(welt);
+  assert.deepEqual(await vorspannZeilen(welt, kunde(1)), [], "Kunde 1 im nächsten Lauf");
 });
 
 test("Startprüfung: ohne Nummer antwortet sie bei 10 und bei 200 Kunden mit gleich vielen Abfragen und false", async () => {
@@ -968,6 +1005,62 @@ test("Aufbewahrung: der Lauf löscht genau das Abgelaufene bei A und B, bei kein
   assert.deepEqual(await bestandVon(welt, C), vorherC, "C ist erst 2 Tage alt und bleibt");
 });
 
+test("Aufbewahrung: der Lauf löscht die 31 Tage alten Anrufe, Aufgaben und Meldungen von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await datenbankWieNachStartAufBestand(3);
+  for (const nr of [0, 2]) await postfachAmAnruf(welt, await jetztBeendeterAnruf(welt, kunde(nr)));
+  zeitVergeht(31 * TAG_MS);
+  const frisch = await jetztBeendeterAnruf(welt, kunde(1));
+  await postfachAmAnruf(welt, frisch);
+  await vormerkungenLeeren(welt);
+
+  const { ergebnis } = await aufbewahren(welt);
+
+  assert.deepEqual(geloescht(ergebnis), { calls: 2, actionItems: 2, notifications: 2, resultEvidence: 0 });
+  const leer = { anrufe: [], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 };
+  assert.deepEqual(await bestandVon(welt, kunde(0)), leer, "Kunde 0: alles 31 Tage alt");
+  assert.deepEqual(await bestandVon(welt, kunde(1)), { ...leer, anrufe: [frisch.id], punkte: 1, meldungen: 1 }, "Kunde 1: alles frisch");
+  assert.deepEqual(await bestandVon(welt, kunde(2)), leer, "Kunde 2: alles 31 Tage alt");
+});
+
+test("Aufbewahrung: der Lauf entfernt die 8 Tage alten Belege von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await datenbankWieNachStartAufBestand(3);
+  for (const nr of [0, 2]) await jetztBeendeterAnruf(welt, kunde(nr), { beleg: true });
+  zeitVergeht(8 * TAG_MS);
+  await jetztBeendeterAnruf(welt, kunde(1), { beleg: true });
+  await vormerkungenLeeren(welt);
+
+  const { ergebnis } = await aufbewahren(welt);
+
+  assert.deepEqual(geloescht(ergebnis), { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 2 });
+  assert.equal((await bestandVon(welt, kunde(0))).belege, 0, "Kunde 0: Beleg 8 Tage alt");
+  assert.equal((await bestandVon(welt, kunde(1))).belege, 1, "Kunde 1: Beleg frisch");
+  assert.equal((await bestandVon(welt, kunde(2))).belege, 0, "Kunde 2: Beleg 8 Tage alt");
+});
+
+test("Aufbewahrung: scheitert das Löschen der Anrufe bei einem Kunden, ist alles andere trotzdem gelöscht, der Lauf meldet den Fehler, und der nächste holt den Kunden nach", async (t) => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await datenbankWieNachStartAufBestand(3);
+  const anrufe = [];
+  for (const nr of [0, 1, 2]) {
+    anrufe.push(await jetztBeendeterAnruf(welt, kunde(nr)));
+    await postfachAmAnruf(welt, anrufe[nr]);
+  }
+  zeitVergeht(31 * TAG_MS);
+  const freigeben = await loeschenGesperrt(t, { welt, tabelle: "call", tenantId: kunde(1) });
+
+  await assert.rejects(() => aufbewahren(welt), new RegExp(LOESCHSPERRE));
+  const leer = { anrufe: [], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 };
+  assert.deepEqual(await bestandVon(welt, kunde(0)), leer, "Kunde 0 vor dem gescheiterten");
+  assert.deepEqual(await bestandVon(welt, kunde(1)), { ...leer, anrufe: [anrufe[1].id] }, "Kunde 1 behält nur den Anruf, dessen Löschen scheitert");
+  assert.deepEqual(await bestandVon(welt, kunde(2)), leer, "Kunde 2 nach dem gescheiterten");
+
+  await freigeben();
+  assert.deepEqual(geloescht((await aufbewahren(welt)).ergebnis), { calls: 1, actionItems: 0, notifications: 0, resultEvidence: 0 }, "nächster Lauf");
+  assert.deepEqual(await bestandVon(welt, kunde(1)), leer, "Kunde 1 im nächsten Lauf");
+});
+
 test("Aufbewahrung: ist die Frist 0 oder kleiner, bleiben Anrufe, Punkte und Meldungen, Belege gelten ab jetzt, und eine spätere Frist löscht das Alte doch", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankWieNachStartAufBestand(WENIGE);
@@ -1048,6 +1141,8 @@ async function welteMitFrischemTranskript(anzahl) {
 test("Transkript-Lauf: bei 10 und bei 200 Kunden mit je einem frisch beendeten Anruf, dessen Transkript noch nicht fällig ist, braucht der Lauf gleich viele Abfragen und löscht nichts", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welten = await beideWelten(welteMitFrischemTranskript);
+  const ersterLaufBesuchtJedenKunden = transkripteAufraeumen;
+  for (const welt of welten) await ersterLaufBesuchtJedenKunden(welt);
   await gleichVieleAbfragen(welten, transkripteAufraeumen, "Transkript-Lauf mit nicht fälligem Transkript");
   assert.equal((await bestandVon(welten[1], kunde(VIELE - 1))).transkripte, 1, "das noch nicht fällige Transkript bleibt");
 });

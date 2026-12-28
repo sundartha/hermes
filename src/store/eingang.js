@@ -86,7 +86,7 @@ async function createPgBackend() {
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
-    vorspannZustand: makePostgresVorspannZustand(schreiber),
+    vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql(schreiber),
     ...macheLeitungNachfrageSql(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { oeffneBestandDatenbank } from "../../scripts/last/bestand-datenbank.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
-import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, statistikErlaubt, UNERREICHBARE_DATENBANK } from "./bestand-welt.js";
+import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, statistikErlaubt, UNERREICHBARE_DATENBANK } from "./bestand-welt.js";
 import { ARTEN, echterErsatzNachLetztemLauf, gruende, maengel, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 import { messwertAntwort, ZUGAENGE } from "./staging-zugaenge.js";
 
@@ -79,6 +79,13 @@ for (const art of ARTEN) {
     });
   }
 }
+
+test("Lastlauf: ist hermes_last erreichbar, die normale Datenbank aber nicht, endet er vor dem ersten Kunden mit datenbank_nicht_erreichbar und ohne Zugangsdaten", async (t) => {
+  const nurHermesLast = (adresse) => (new URL(adresse).pathname === "/hermes_last" ? gestellterBestand() : oeffneBestandDatenbank)(adresse);
+  const { meldung } = await endetVorK6(t, { art: "last", umgebung: { STAGING_DATENBANK_URL: UNERREICHBARE_DATENBANK }, oeffneDatenbank: nurHermesLast });
+  assert.deepEqual(gruende(meldung), ["datenbank_nicht_erreichbar"]);
+  assert.ok(!meldung.includes("127.0.0.1"), `der Rechner steht in: ${meldung}`);
+});
 
 test("Lastlauf: lehnt Staging den Status-Token mit 401 ab, nennt die Meldung STAGING_STATUS_TOKEN als zu prüfen, statt die Telefonie zu verdächtigen", async (t) => {
   const { meldung } = await endetVorK6(t, { staging: { statusHttp: HTTP_UNAUTHORIZED, anrufe: null } });

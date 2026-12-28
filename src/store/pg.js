@@ -27,6 +27,7 @@ import {
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
+import { wirfGesammelt } from "./kunde-mit-faelligem.ts";
 import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
@@ -784,9 +785,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
         retentionDays: days,
         evidenceRetentionDays: evidenceDays,
       };
-      const { kennungen, ...ausDatenbank } = await anrufe.aufbewahren(fristen);
+      const { geloescht, kennungen, fehler } = await anrufe.aufbewahren(fristen);
       for (const callId of kennungen) wache.austragen(callId);
-      return ausDatenbank;
+      wirfGesammelt("Aufbewahrung", fehler);
+      return geloescht;
     },
 
     eraseTenantData(tenantId) {
