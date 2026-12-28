@@ -360,7 +360,13 @@
     right: max(0.75 * var(--s), 100cqw - var(--nase) - 0.8 * var(--breit));
     bottom: calc(0.875 * var(--s));
     width: calc(14 * var(--schrift));
-    padding: calc(0.75 * var(--schrift)) var(--schrift) calc(0.83 * var(--schrift));
+    padding: calc(0.75 * var(--schrift)) calc(0.8 * var(--schrift)) calc(0.83 * var(--schrift));
+  }
+
+  /* Der Name bleibt in einer Zeile, auch wenn ein Browser die Schrift breiter zeichnet. */
+  [data-fassung="desktop"] .start-schild b {
+    letter-spacing: 0.04em;
+    white-space: nowrap;
   }
 
   /* In winzigen Fenstern läge das Schild auf dem Telefon. */

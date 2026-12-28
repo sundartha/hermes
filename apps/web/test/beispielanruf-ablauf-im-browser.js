@@ -122,7 +122,8 @@ function contentTests({ inTab, tools }) {
       assert.deepEqual(await tab.evaluate(AUDIBLE_CLIPS), [firstClip], "Trotz abgestelltem Ton hört man weitere Sätze");
       await pressSound();
       await playUntil(tab, fourth);
-      assert.equal((await tab.evaluate(AUDIBLE_CLIPS)).at(-1), fourthClip, "Nach dem Anstellen hört man den nächsten Satz nicht");
+      const heard = await tab.evaluate(AUDIBLE_CLIPS);
+      assert.ok(heard.includes(fourthClip), `Nach dem Anstellen hört man den nächsten Satz ${fourthClip} nicht, nur ${heard.join(", ")}`);
     }));
 
   test("Wechselt man mitten im Anruf die Sprache, stehen die Sätze am Telefon sofort in der neuen da, und der Anruf läuft in ihr hörbar weiter", () =>

@@ -1,6 +1,7 @@
 /* Tarife, nach vorlage/desktop (styles.css und saal.css). */
 [data-fassung="desktop"] .band {
   height: calc(2.25 * var(--e));
+  height: round(2.25 * var(--e), 1px);
   background: var(--fliese) 0 0 / calc(2.25 * var(--e)) calc(2.25 * var(--e));
 }
 

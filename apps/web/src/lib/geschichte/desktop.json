@@ -60,7 +60,7 @@
     "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [701, 684, 660.5], "caesar": { "von": 601, "bis": 634.5 }, "telefon": 0.3 },
     "tafel": [{ "von": 802, "bis": 979.6, "abZoom": 0.7 }, { "von": 823, "bis": 937, "abZoom": 0 }],
     "schildHoehe": 4.7,
-    "sonne": { "x": [[0, 9.4], [1, -9.4]], "zug": [0.5, 1], "weich": true, "tief": -94, "hub": 50, "start": 0.08, "bogen": 0.92 },
+    "sonne": { "x": [[0, 9.4], [1, -9.4]], "zug": [0.5, 1], "weich": true, "tief": -101, "hub": 50, "start": 0.08, "bogen": 0.92 },
     "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7 },
     "blasen": {
       "a1": { "seite": "l", "spitze": "l", "tief": 27 },

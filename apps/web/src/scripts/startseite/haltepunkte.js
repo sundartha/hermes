@@ -42,7 +42,7 @@ function liegtInDerGeschichte(stelle) {
 }
 
 function dauerDerFahrt(von, ziel) {
-  const ganz = liegtInDerGeschichte(von) && liegtInDerGeschichte(ziel) ? DAUER_MS.szene : DAUER_MS.abschnitt;
+  const ganz = liegtInDerGeschichte(von) || liegtInDerGeschichte(ziel) ? DAUER_MS.szene : DAUER_MS.abschnitt;
   return Math.max(DAUER_MS.mindestens, ganz * Math.sqrt(Math.min(1, Math.abs(ziel - von) / innerHeight)));
 }
 
