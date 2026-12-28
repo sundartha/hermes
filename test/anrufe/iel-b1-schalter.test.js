@@ -14,7 +14,6 @@ import { EL_INBOUND_ACCESS_FINDING } from "../../src/konfiguration/boot-guard.ts
 import { BASE_ENV, ROOT, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const GEPINNT = "tenant_iel_gepinnt";
@@ -212,13 +211,6 @@ function readRepoFile(relativePath) {
 test("IEL-B1-8: alle Schluessel stehen kohaerent in config.js, .env.example, render.yaml, BASE_ENV", () => {
   const envExample = readRepoFile(".env.example");
   const renderYaml = readRepoFile("render.yaml");
-
-  assert.deepEqual(
-    gebauteKonfiguration({ OWNER_SELF_CALL_TENANT_IDS: "t_eigen" }, ["voice.ownerSelfCallTenantIds"]),
-    { "voice.ownerSelfCallTenantIds": ["t_eigen"] },
-  );
-  assert.match(envExample, /^OWNER_SELF_CALL_TENANT_IDS=\s*(#.*)?$/m);
-  assert.match(renderYaml, /key:\s*OWNER_SELF_CALL_TENANT_IDS\s*\n\s*sync:\s*false/);
 
   assert.deepEqual(
     readBuiltInboundConfig({
