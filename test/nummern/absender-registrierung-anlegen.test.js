@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { nummerZumKaufen } from "./kauf-hilfen.js";
-import { fehlendeZugangsdaten, makeElSipRegistrar, registrierungsKoerper } from "../../src/nummern/eingang.ts";
+import { SIP_PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fehlendeZugangsdaten, makeElSipRegistrar } from "../../src/nummern/eingang.ts";
 
 const EL_ACCOUNT = Object.freeze({ apiKey: "xi_test_key", apiBase: "https://api.elevenlabs.io", agentId: "agent_x" });
 const SIP_USER = "sip_user_test";
-const SIP_PASSWORT = "GEHEIMES_PASSWORT_XYZ";
+const EL_MIT_TRUNK_ZUGANG = Object.freeze({ ...EL_ACCOUNT, trunkBenutzer: SIP_USER, trunkPasswort: SIP_PASSWORT_BEISPIEL });
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const GEKAUFTE_E164 = "+12025550101";
 const HTTP_OK = 200;
@@ -37,29 +38,34 @@ function captureLogger() {
   };
 }
 
-test("C1: frische DID, leere Anbieterliste -> genau 1 POST mit byte-genauem Koerper", async () => {
+test("C1: Eine neue Nummer wird bei ElevenLabs mit dem Ausgang über unsere Telnyx-Verbindung angelegt", async () => {
   const { fetchImpl, calls } = fetchAttrappe({ listResponse: [] });
-  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const registrar = makeElSipRegistrar({ el: EL_MIT_TRUNK_ZUGANG, fetchImpl });
   const ergebnis = await registrar.ensureRegistration({ e164: TEST_DID, numberId: "num_test1" });
   assert.deepEqual(ergebnis, { phoneNumberId: "phnum_new", angelegt: true });
   const posts = calls.filter((eintrag) => eintrag.method === "POST");
-  assert.equal(posts.length, 1, "genau ein POST");
-  assert.deepEqual(
-    posts[0].body,
-    registrierungsKoerper({ e164: TEST_DID, numberId: "num_test1", agentId: EL_ACCOUNT.agentId, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT }),
-  );
-  assert.equal(posts[0].body.phone_number, TEST_DID);
-  assert.equal(posts[0].body.label, "hermes-num_test1");
-  assert.equal(posts[0].body.provider, "sip_trunk");
-  assert.equal(posts[0].body.outbound_trunk_config, undefined, "kein Ausgangs-Trunk");
-  assert.equal(posts[0].body.inbound_trunk_config, undefined, "keine Inbound-Freigabe");
+  assert.deepEqual(posts.map((eintrag) => eintrag.body), [
+    {
+      phone_number: "+18643028341",
+      label: "hermes-num_test1",
+      provider: "sip_trunk",
+      agent_id: "agent_x",
+      outbound_trunk_config: {
+        address: "sip.telnyx.com",
+        transport: "tcp",
+        media_encryption: "disabled",
+        enabled_codecs: ["PCMU/8000"],
+        credentials: { username: "sip_user_test", password: SIP_PASSWORT_BEISPIEL },
+      },
+    },
+  ]);
 });
 
 test("C2: Idempotenz 1 (Zustand) - Feld bereits gesetzt -> 0 Anbieter-Aufrufe", async () => {
   const { db, kaufen, nummer } = await nummerZumKaufen();
   await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_bereits_da'");
   const { fetchImpl, calls } = fetchAttrappe();
-  const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
   const { logger } = captureLogger();
   const prov = fakeProvisioner();
   const { number: result } = await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
@@ -72,7 +78,7 @@ test("C3: Idempotenz 2 (Wiederanlauf) - Anbieterliste enthaelt die e164 -> 0 POS
   const { fetchImpl, calls } = fetchAttrappe({
     listResponse: [{ phone_number: TEST_DID, phone_number_id: "phnum_bestand" }],
   });
-  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
   const ergebnis = await registrar.ensureRegistration({ e164: TEST_DID, numberId: "num_test3" });
   assert.deepEqual(ergebnis, { phoneNumberId: "phnum_bestand", angelegt: false });
   assert.equal(calls.filter((eintrag) => eintrag.method === "POST").length, 0, "kein POST");
@@ -81,7 +87,7 @@ test("C3: Idempotenz 2 (Wiederanlauf) - Anbieterliste enthaelt die e164 -> 0 POS
 test("C4: Anbieter-500 beim Anlegen -> Nummer bleibt active, Feld bleibt unangelegt, EINE Warn-Zeile", async () => {
   const { kaufen, nummer } = await nummerZumKaufen();
   const { fetchImpl } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
-  const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
   const { logger, warns } = captureLogger();
   const prov = fakeProvisioner();
   const { number: result } = await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
@@ -101,19 +107,28 @@ test("C5: sipRegistrar nicht injiziert -> byte-identisch zum Bestand (0 Aufrufe,
   assert.equal((await nummer()).providerAgentPhoneNumberId, null);
 });
 
-test("C6: das SIP-Passwort erscheint in keiner Log-/Warn-Zeile", async () => {
+test("C6: Lehnt ElevenLabs die Nummer ab, bleibt sie aktiv, und SIP-Benutzer und SIP-Passwort stehen nicht im Protokoll", async () => {
   const { kaufen } = await nummerZumKaufen();
-  const { fetchImpl } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
-  const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const { fetchImpl, calls } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
+  const sipRegistrar = makeElSipRegistrar({ el: EL_MIT_TRUNK_ZUGANG, fetchImpl });
   const { logger, logs, warns } = captureLogger();
-  const prov = fakeProvisioner();
-  await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
-  for (const zeile of [...logs, ...warns]) assert.ok(!zeile.includes(SIP_PASSWORT), `Passwort-Leak: ${zeile}`);
+  const { number: result } = await kaufen({ provisioner: fakeProvisioner(), sipRegistrar, logger, opts: ARGS });
+  const abgelehnt = calls.filter((eintrag) => eintrag.method === "POST");
+  assert.deepEqual(
+    abgelehnt.map((eintrag) => eintrag.body.outbound_trunk_config?.credentials),
+    [{ username: SIP_USER, password: SIP_PASSWORT_BEISPIEL }],
+    "Gegenprobe: Die abgelehnte Anfrage enthielt Benutzer und Passwort",
+  );
+  assert.equal(result.status, NUMBER_STATUS.ACTIVE);
+  const protokoll = [...logs, ...warns].join("\n");
+  assert.match(protokoll, /FEHLGESCHLAGEN/);
+  assert.ok(!protokoll.includes(SIP_PASSWORT_BEISPIEL), `Passwort im Protokoll:\n${protokoll}`);
+  assert.ok(!protokoll.includes(SIP_USER), `Benutzer im Protokoll:\n${protokoll}`);
 });
 
-test("C9 (Positiv-Kontrolle): vollstaendige Zugangsdaten -> genau 1 POST wie zuvor", async () => {
+test("C9 (Positiv-Kontrolle): Schluessel und Agent von ElevenLabs gesetzt -> genau 1 POST wie zuvor", async () => {
   const { fetchImpl, calls } = fetchAttrappe({ listResponse: [] });
-  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
+  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
   const ergebnis = await registrar.ensureRegistration({ e164: TEST_DID, numberId: "num_test9" });
   assert.deepEqual(ergebnis, { phoneNumberId: "phnum_new", angelegt: true });
   assert.equal(calls.filter((eintrag) => eintrag.method === "POST").length, 1);

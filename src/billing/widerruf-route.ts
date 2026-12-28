@@ -43,7 +43,7 @@ const RUECKNAHME_MELDUNGEN = {
   },
 };
 
-function erlaubeWebsite(req: Request, res: Response, next: NextFunction): void {
+export function erlaubeWebsite(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   res.vary("Origin");
   if (darfAntwortLesen(origin)) res.set("Access-Control-Allow-Origin", origin);

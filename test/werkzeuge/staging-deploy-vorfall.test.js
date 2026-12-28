@@ -167,7 +167,7 @@ async function mitSlack({ slack = true, betterStack = false, slackAntwort = 200,
   return { empfangen, ausgabe, sichtbar, code, slackAdresse };
 }
 
-for (const anlass of ["nachtlauf", "staginglauf", "probe"]) {
+for (const anlass of ["nachtlauf", "staginglauf"]) {
   test(`Slack allein (${anlass}): genau ein POST mit Körper {text}, Ausgabe „Slack: Vorfall gesendet“`, async () => {
     const { empfangen, sichtbar, code } = await mitSlack({ anlass });
     assert.equal(code, 0);

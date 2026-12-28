@@ -86,10 +86,15 @@ export function zeitAnhalten(t) {
 }
 
 let laufendeNummer = 0;
-export async function laufenderAnruf() {
+async function neuerKunde() {
   laufendeNummer += 1;
   const tenantId = `kunde_${laufendeNummer}`;
   await alsKunde(tenantId, "INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [tenantId]);
+  return tenantId;
+}
+
+export async function laufenderAnruf(kunde) {
+  const tenantId = kunde ?? (await neuerKunde());
   const { id: callId } = speicher.createCall({ direction: "outbound", from: "+4930555000700", to: "+4915112340000", goal: "Termin", tenantId });
   await speicher.persistCall(callId);
   return { callId, tenantId };
@@ -102,8 +107,8 @@ export async function alsKunde(tenantId, text, werte) {
   return rows;
 }
 
-export const andereInstanzFragt = ({ callId, tenantId }) =>
-  alsKunde(tenantId, "UPDATE call SET consults = $2::jsonb WHERE id = $1", [callId, JSON.stringify([{ id: "c0", seq: 0, questions: FRAGEN, status: "open" }])]);
+export const andereInstanzFragt = ({ callId, tenantId }, questions = FRAGEN) =>
+  alsKunde(tenantId, "UPDATE call SET consults = $2::jsonb WHERE id = $1", [callId, JSON.stringify([{ id: "c0", seq: 0, questions, status: "open" }])]);
 
 export const andereInstanzSetzt = ({ callId, tenantId }, { status, auswertung }) =>
   alsKunde(tenantId, "UPDATE call SET status = $2, auswertung = $3 WHERE id = $1", [callId, status, auswertung]);

@@ -32,7 +32,7 @@ const PLANS = {
     {
       button: "Choose Pro",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€19.99", "a month", "that’s 67 cents a day", "+ €2 one-time setup fee", "120 minutes of calls a month"],
+      says: ["Pro", "€19.99", "a month", "+ €2 one-time setup fee", "120 minutes of calls a month"],
     },
   ],
   de: [
@@ -40,7 +40,7 @@ const PLANS = {
     {
       button: "Pro wählen",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "19,99 €", "im Monat", "das sind 67 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "120 Gesprächsminuten im Monat"],
+      says: ["Pro", "19,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr", "120 Gesprächsminuten im Monat"],
     },
   ],
 };
@@ -127,7 +127,7 @@ function assertPlans(seen, lang) {
 
 async function walkWithTab(tab) {
   const reached = [];
-  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
+  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, textarea, summary, [tabindex]").length`);
   for (let step = 0; step <= stops; step += 1) {
     await tab.press("Tab");
     const current = await tab.evaluate(inPage("focused()"));

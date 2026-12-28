@@ -9,6 +9,7 @@ import TarifeUhren from "./desktop/TarifeUhren.astro";
 import { DREI_TARIFE } from "../../lib/startseite/tarife.js";
 import Ablauf from "./desktop/Ablauf.astro";
 import Fragen from "./desktop/Fragen.astro";
+import Wuensche from "./desktop/Wuensche.astro";
 import Schluss from "./desktop/Schluss.astro";
 import "../../styles/startseite/desktop/grund.css";
 import "../../styles/startseite/fluegel.css";
@@ -24,5 +25,6 @@ import "../../styles/startseite/desktop/fluegel.css";
   <Schutz />
   {DREI_TARIFE ? <TarifeUhren /> : <Tarife />}
   <Fragen />
+  <Wuensche />
   <Schluss />
 </div>

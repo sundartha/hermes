@@ -232,10 +232,7 @@ function nummernkaufBereich(speicher) {
 }
 
 function auszugFuerZustandVon(speicher) {
-  return async (tenantId, limit) => {
-    const auszug = await speicher.anrufeFuerAnsicht(tenantId, { hoechstens: limit });
-    return { ...auszug, calls: auszug.calls.slice(0, limit) };
-  };
+  return async (tenantId, limit) => speicher.anrufeFuerAnsicht(tenantId, { hoechstens: limit });
 }
 
 function anzahlAnrufeSeitVon(speicher) {

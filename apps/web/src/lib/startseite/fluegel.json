@@ -68,6 +68,7 @@
           "hoch": { "quer": 0.93, "hoch": 0, "ueber": 0.3, "breite": 0.2, "dreh": 10, "luft": 0 }
         }
       ],
+      [{ "an": ".wunsch-flugplatz", "wieBild": true, "dreh": 10 }],
       [
         {
           "an": ".schluss-fluegel",
@@ -82,8 +83,8 @@
     "breiteJeFreierHoehe": 0.5,
     "vorlauf": 0.15,
     "umweg": {
-      "tasten": "a, button, .uhr-alle, .uhr-glas svg",
-      "figuren": ".hy, .sw-hermes, img:not([src*='fluegel'])",
+      "tasten": "a, button, .wunsch-zettel, .uhr-alle, .uhr-glas svg",
+      "figuren": ".hy, .sw-hermes, .wunsch-hermes, img:not([src*='fluegel'])",
       "spannweite": { "links": 0.68, "rechts": 0.64, "oben": 1.8, "unten": 0.3 },
       "abstand": { "quer": 4, "tief": 24 },
       "luftUmFigur": { "quer": 0.2, "tief": 0.05 },

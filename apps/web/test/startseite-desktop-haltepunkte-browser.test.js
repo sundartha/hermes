@@ -14,7 +14,7 @@ const MOST_TURNS = 60;
 const ROUNDING_PX = 2;
 const FREE_TURN_PX = 40;
 const LAST_PART = "Schluss mit Fuß";
-const PARTS_AFTER_STORY = ["Ablauf", "Schutz", "Tarife", "Fragen", LAST_PART];
+const PARTS_AFTER_STORY = ["Ablauf", "Schutz", "Tarife", "Fragen", "Wünsche", LAST_PART];
 
 function whatIsInWindow() {
   const INSIDE_PX = 3;

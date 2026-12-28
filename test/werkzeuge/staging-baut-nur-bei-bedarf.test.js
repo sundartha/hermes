@@ -110,7 +110,6 @@ for (const pfad of [
   "src/anrufe/routen/voice.ts",
   "src/elevenlabs/convai.ts",
   "src/elevenlabs/agent-stimme.ts",
-  "scripts/anruf-probe/lauf.mjs",
 ]) {
   test(`Merge an ${pfad} baut sofort, auch bei 1 von 30`, async () => {
     const { ausgabe, zeilen } = await entscheiden({ commits: merges(1, ["README.md", pfad]) });
@@ -126,14 +125,13 @@ for (const pfad of [
   "src/kundenkonto/routen/api-onboard.js",
   "src/kundenkonto/request-tenant.js",
   "src/elevenlabs/convai.ts",
-  "src/conversation/turn.ts",
+  "src/consult/consult-raised.ts",
   "src/anrufe/routen/voice.ts",
   "src/begriffe/sip-call-id.ts",
   "src/utils/ergebnis-oder-null.ts",
   "src/nummern/inbound-trunk-beleg.ts",
   "src/nummern/nummern-port.ts",
   "src/nummern/nummern-registrierung.ts",
-  "scripts/anruf-probe/anrufer.mjs",
 ]) {
   test(`Sofortbau: ein einzelner Merge nur an ${pfad} baut Staging sofort`, () => {
     assert.deepEqual(stagingBauen({ ereignis: "push", merges: [[pfad]] }), { bauen: true, bauart: "pfade" });

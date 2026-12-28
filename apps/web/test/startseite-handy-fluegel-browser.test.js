@@ -235,7 +235,7 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsInCorner(tab, "Von den Tarifen zurückgescrollt,");
     }));
 
-  test("Wischt man von den Fragen Abschnitt für Abschnitt zurück, bleibt der Flügel unterwegs ganz im Bild", () =>
+  test("Wischt man von den Wünschen Abschnitt für Abschnitt zurück, bleibt der Flügel unterwegs ganz im Bild", () =>
     onPhone({}, async (tab) => {
       await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
       await assertWingStaysWholeOnTheWayBack(tab, { narrowestPx: WELL_VISIBLE_PX, swipePx: SWIPE_BACK_PX });

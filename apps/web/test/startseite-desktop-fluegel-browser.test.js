@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
-  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
+  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansQuestionsAndWishes, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -157,7 +157,7 @@ function wayTests(inTab) {
     }));
 
   for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen, über den Wünschen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
@@ -208,7 +208,7 @@ function wayTests(inTab) {
       await assertWingFollowsNewHeading(tab);
     }));
 
-  for (const { size, stops } of [{ size: LAPTOP, stops: ["schutz", "preise", "fragen", "schluss"] }, { size: HALF_WINDOW, stops: ["preise", "fragen", "schluss"] }]) {
+  for (const { size, stops } of [{ size: LAPTOP, stops: ["schutz", "preise", "fragen", "wuensche", "schluss"] }, { size: HALF_WINDOW, stops: ["preise", "fragen", "wuensche", "schluss"] }]) {
     test(`${size.width}×${size.height}: Rollt man an einem Halt einen Pixel zurück, bleibt der Flügel an seinem Platz, statt zu springen`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
@@ -217,11 +217,11 @@ function wayTests(inTab) {
       }));
   }
 
-  test("Im halb breiten Fenster steht der Flügel bei den Tarifen und bei den Fragen gleich groß an derselben Stelle", () =>
+  test("Im halb breiten Fenster steht der Flügel bei den Tarifen, den Fragen und den Wünschen gleich groß an derselben Stelle", () =>
     inTab({}, async (tab) => {
       await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-      await assertWingKeepsPlaceBetweenPlansAndQuestions(tab);
+      await assertWingKeepsPlaceBetweenPlansQuestionsAndWishes(tab);
     }));
 }
 

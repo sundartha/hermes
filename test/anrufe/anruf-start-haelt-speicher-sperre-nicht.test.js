@@ -38,8 +38,6 @@ const config = ({ tenant, maxCallsPerHour }) =>
     perTargetWindowMs: STUNDE_MS,
     perTargetCallCap: GRENZE_HOCH,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",
     telnyxCallControlAppId: "cc_app_sperre",
     elevenLabsInbound: {

@@ -178,6 +178,7 @@ test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf herm
 
     await gibLoeschenFrei(srv.sql);
     await geschlossenNachLauf(dienst, "gesperrt_1");
+    await srv.hintergrund.abwarten();
     assert.equal(await zeilenVon(srv, "gesperrt_2"), 0, "ohne Sperre loescht der Lauf auch das zweite Transkript");
     await erwarteImNaechstenExport(dienst, 4, "gelingt das Loeschen, steigt nichts");
     assert.equal(await zeilenVon(srv, "jung_gesperrt"), GESPRAECH.length, "das noch nicht faellige Transkript bleibt");

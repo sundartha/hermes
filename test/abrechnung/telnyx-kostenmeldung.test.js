@@ -33,6 +33,33 @@ const LESEN_GESTOERT = anruf("lesen_gestoert");
 const KOSTENLOS = anruf("kostenlos");
 const UNBEKANNT = "call_9957_unbekannt";
 
+const eingehend = (name, extra = {}) =>
+  anruf(`eingehend_${name}`, {
+    direction: "inbound",
+    from: "+4915112345678",
+    to: "+15005550006",
+    twilioSid: `v3:eingehend_${name}`,
+    costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
+    startedAt: ABGEHOBEN,
+    answeredAt: ABGEHOBEN,
+    ...extra,
+  });
+const EINGEHEND_ZWEI_BEINE = eingehend("zwei_beine");
+const EINGEHEND_LAUFEND = eingehend("laufend");
+const EINGEHEND_BEENDET = eingehend("beendet");
+const EINGEHEND_EIN_BETRAG_LEER = eingehend("ein_betrag_leer");
+const EINGEHEND_OHNE_BETRAG = eingehend("ohne_betrag");
+const EINGEHEND_SCHREIBEN_GESTOERT = eingehend("schreiben_gestoert");
+const JSON_AN_STATUS = anruf("json_an_status");
+const EINGEHENDE = [
+  EINGEHEND_ZWEI_BEINE,
+  EINGEHEND_LAUFEND,
+  EINGEHEND_BEENDET,
+  EINGEHEND_EIN_BETRAG_LEER,
+  EINGEHEND_OHNE_BETRAG,
+  EINGEHEND_SCHREIBEN_GESTOERT,
+];
+
 const KOSTEN_SQL = `SELECT bein, tenant_id, kosten_mikro_usd::float8 AS kosten
   FROM anruf_telnyx_kosten WHERE call_id = $1 ORDER BY bein`;
 const ANRUF_SQL = `SELECT status, ended_at, el_call_control_id,
@@ -42,8 +69,8 @@ const ABGEHOBEN_VERMERKEN = `INSERT INTO vorspann_zustand (call_id, tenant_id, t
   VALUES ($1, $2, 'tok_9957', 'Guten Tag', $3, true, now() + interval '1 hour')`;
 const STOERUNG_FUNKTION = `CREATE FUNCTION test_telnyx_stoerung() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'test: Schreiben gestoert'; END $$`;
-const STOERUNG_AN = `CREATE TRIGGER test_telnyx_stoerung BEFORE INSERT ON anruf_telnyx_kosten FOR EACH ROW
-  WHEN (NEW.call_id = '${SCHREIBEN_GESTOERT.id}') EXECUTE FUNCTION test_telnyx_stoerung()`;
+const stoerungAn = (callId) => `CREATE TRIGGER test_telnyx_stoerung BEFORE INSERT ON anruf_telnyx_kosten FOR EACH ROW
+  WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION test_telnyx_stoerung()`;
 const STOERUNG_AUS = "DROP TRIGGER test_telnyx_stoerung ON anruf_telnyx_kosten";
 const ANRUFE_UNLESBAR = "ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt";
 const ANRUFE_LESBAR = "ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel";
@@ -54,7 +81,9 @@ before(async () => {
   umgebung.signer = makeTelnyxSigner();
   umgebung.empfaenger = await startEmpfaenger();
   umgebung.srv = await starteHermesAufPglite({
-    seed: seedState({ calls: [ZWEI_BEINE, ZWEIMAL, LAUFEND, OHNE_BETRAG, SCHREIBEN_GESTOERT, LESEN_GESTOERT, KOSTENLOS] }),
+    seed: seedState({
+      calls: [ZWEI_BEINE, ZWEIMAL, LAUFEND, OHNE_BETRAG, SCHREIBEN_GESTOERT, LESEN_GESTOERT, KOSTENLOS, JSON_AN_STATUS, ...EINGEHENDE],
+    }),
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
@@ -63,6 +92,7 @@ before(async () => {
       METRIKEN_INTERVALL_MS: "50",
     },
   });
+  await umgebung.srv.sql(STOERUNG_FUNKTION);
 }, GRENZE);
 
 after(async () => {
@@ -70,15 +100,14 @@ after(async () => {
   await umgebung.empfaenger?.stop();
 }, GRENZE);
 
-function signiert(callId, data, { elBein = false, gesendetUm = nowSeconds() } = {}) {
-  const rumpf = JSON.stringify({ data });
+function unterschrieben(pfad, { typ, rumpf, gesendetUm = nowSeconds() }) {
   const zeitstempel = String(gesendetUm);
   return {
-    pfad: `/voice/vorspann?callId=${callId}${elBein ? "&bein=el" : ""}`,
+    pfad,
     optionen: {
       method: "POST",
       headers: {
-        "content-type": "application/json",
+        "content-type": typ,
         "telnyx-timestamp": zeitstempel,
         "telnyx-signature-ed25519": umgebung.signer.sign(zeitstempel, rumpf),
       },
@@ -86,6 +115,18 @@ function signiert(callId, data, { elBein = false, gesendetUm = nowSeconds() } = 
     },
   };
 }
+
+const signiert = (callId, data, { elBein = false, weg = "vorspann", gesendetUm } = {}) =>
+  unterschrieben(`/voice/${weg}?callId=${callId}${elBein ? "&bein=el" : ""}`, { typ: "application/json", rumpf: JSON.stringify({ data }), gesendetUm });
+
+const formular = (felder) =>
+  unterschrieben("/voice/status", { typ: "application/x-www-form-urlencoded", rumpf: new URLSearchParams(felder).toString() });
+
+const eingehendeKosten = (callSid, betraege) =>
+  formular({ CallbackSource: "call-cost-events", CallSid: callSid, CallStatus: "completed", ...betraege });
+
+const eingehendAufgelegt = (callSid) =>
+  formular({ CallbackSource: "call-progress-events", CallSid: callSid, CallStatus: "completed", Timestamp: AUFGELEGT_NACH_90_S });
 
 const kostenmeldung = (callId, { bein, betrag }, optionen) =>
   signiert(
@@ -172,8 +213,7 @@ test("Meldet Telnyx Kosten ohne Betrag, steht nichts am Anruf und die Kennzahl z
 test("Kann Hermes die Kosten nicht speichern, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert sie", GRENZE, async () => {
   const { srv } = umgebung;
   const zustellung = kostenmeldung(SCHREIBEN_GESTOERT.id, { bein: "cc_a", betrag: "0.0421" });
-  await srv.sql(STOERUNG_FUNKTION);
-  await srv.sql(STOERUNG_AN);
+  await srv.sql(stoerungAn(SCHREIBEN_GESTOERT.id));
   assert.equal(await stelleZu(zustellung), HTTP_NICHT_ERREICHBAR);
   await srv.sql(STOERUNG_AUS);
 
@@ -211,4 +251,93 @@ test("Meldet Telnyx den Betrag 0, steht 0 am Anruf und gilt nicht als fehlend", 
 
   assert.equal((await gezaehlteFehlende(t)) - vorher, 0, `${KENNZAHL}{quelle="telnyx"} bleibt gleich`);
   assert.deepEqual(await kostenAm(KOSTENLOS.id), [zeile("cc_a", 0)]);
+});
+
+test("Meldet Telnyx die Kosten eines eingehenden Anrufs in einem Formular, stehen die Beträge beider Leitungen am Anruf", GRENZE, async () => {
+  const kosten = { "CallCost[v3:leitung_1]": "0.0052", "CallCost[v3:leitung_2]": "0.0014" };
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_ZWEI_BEINE.twilioSid, kosten)), HTTP_OK);
+
+  assert.deepEqual(
+    await kostenAm(EINGEHEND_ZWEI_BEINE.id),
+    [zeile("v3:leitung_1", 5_200), zeile("v3:leitung_2", 1_400)],
+    "zusammen 6.600 Mikro-USD",
+  );
+});
+
+test("Kommt die Kostenmeldung eines eingehenden Anrufs vor der Ende-Meldung, läuft er weiter, erst die Ende-Meldung beendet und bucht ihn", GRENZE, async () => {
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_LAUFEND.twilioSid, { "CallCost[v3:leitung_1]": "0.0052" })), HTTP_OK);
+  assert.deepEqual(
+    await anrufstand(EINGEHEND_LAUFEND.id),
+    { status: "active", ended_at: null, el_call_control_id: null, minuten: 0 },
+    "die Kostenmeldung beendet und bucht nichts, obwohl sie CallStatus=completed trägt",
+  );
+
+  assert.equal(await stelleZu(eingehendAufgelegt(EINGEHEND_LAUFEND.twilioSid)), HTTP_OK);
+  assert.deepEqual(
+    await anrufstand(EINGEHEND_LAUFEND.id),
+    { status: "completed", ended_at: AUFGELEGT_NACH_90_S, el_call_control_id: null, minuten: 2 },
+    "die Ende-Meldung nach 90 Sekunden beendet den Anruf und bucht zwei Minuten",
+  );
+});
+
+test("Kommt die Kostenmeldung nach dem Ende eines eingehenden Anrufs, stehen die Kosten da, Endzeit und Minuten bleiben gleich", GRENZE, async () => {
+  assert.equal(await stelleZu(eingehendAufgelegt(EINGEHEND_BEENDET.twilioSid)), HTTP_OK);
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_BEENDET.twilioSid, { "CallCost[v3:leitung_1]": "0.0052" })), HTTP_OK);
+
+  assert.deepEqual(await anrufstand(EINGEHEND_BEENDET.id), {
+    status: "completed",
+    ended_at: AUFGELEGT_NACH_90_S,
+    el_call_control_id: null,
+    minuten: 2,
+  });
+  assert.deepEqual(await kostenAm(EINGEHEND_BEENDET.id), [zeile("v3:leitung_1", 5_200)]);
+});
+
+test("Fehlt in der Kostenmeldung eines eingehenden Anrufs einer von zwei Beträgen, steht der andere am Anruf und der fehlende wird gezählt", GRENZE, async (t) => {
+  const vorher = await gezaehlteFehlende(t);
+
+  const kosten = { "CallCost[v3:leitung_1]": "0.0052", "CallCost[v3:leitung_2]": "" };
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_EIN_BETRAG_LEER.twilioSid, kosten)), HTTP_OK);
+
+  assert.deepEqual(await kostenAm(EINGEHEND_EIN_BETRAG_LEER.id), [zeile("v3:leitung_1", 5_200)]);
+  assert.equal((await gezaehlteFehlende(t)) - vorher, 1, `${KENNZAHL}{quelle="telnyx"} steigt um 1`);
+});
+
+test("Nennt die Kostenmeldung eines eingehenden Anrufs gar keinen Betrag, steht nichts am Anruf und die Kennzahl zählt einmal", GRENZE, async (t) => {
+  const vorher = await gezaehlteFehlende(t);
+
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_OHNE_BETRAG.twilioSid, {})), HTTP_OK);
+
+  assert.equal((await gezaehlteFehlende(t)) - vorher, 1, `${KENNZAHL}{quelle="telnyx"} steigt um 1`);
+  assert.deepEqual(await kostenAm(EINGEHEND_OHNE_BETRAG.id), []);
+});
+
+test("Kann Hermes die Kosten eines eingehenden Anrufs nicht speichern, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert sie", GRENZE, async () => {
+  const { srv } = umgebung;
+  const zustellung = eingehendeKosten(EINGEHEND_SCHREIBEN_GESTOERT.twilioSid, { "CallCost[v3:leitung_1]": "0.0052" });
+  await srv.sql(stoerungAn(EINGEHEND_SCHREIBEN_GESTOERT.id));
+  try {
+    assert.equal(await stelleZu(zustellung), HTTP_NICHT_ERREICHBAR);
+  } finally {
+    await srv.sql(STOERUNG_AUS);
+  }
+
+  assert.equal(await stelleZu(zustellung), HTTP_OK);
+  assert.deepEqual(await kostenAm(EINGEHEND_SCHREIBEN_GESTOERT.id), [zeile("v3:leitung_1", 5_200)]);
+});
+
+test("Eine Kostenmeldung zu einem unbekannten eingehenden Anruf nimmt Hermes an, speichert nichts und zählt sie nicht als fehlend", GRENZE, async (t) => {
+  const vorher = await gezaehlteFehlende(t);
+
+  assert.equal(await stelleZu(eingehendeKosten("v3:unbekannt", { "CallCost[v3:leitung_unbekannt]": "0.0052" })), HTTP_OK);
+
+  assert.equal((await gezaehlteFehlende(t)) - vorher, 0, `${KENNZAHL}{quelle="telnyx"} bleibt gleich`);
+  const { rows } = await umgebung.srv.sql("SELECT call_id FROM anruf_telnyx_kosten WHERE bein = 'v3:leitung_unbekannt'");
+  assert.deepEqual(rows, []);
+});
+
+test("Schickt Telnyx die JSON-Kostenmeldung an die Status-Adresse, stehen die Kosten genauso am Anruf", GRENZE, async () => {
+  assert.equal(await stelleZu(kostenmeldung(JSON_AN_STATUS.id, { bein: "cc_a", betrag: "0.0421" }, { weg: "status" })), HTTP_OK);
+
+  assert.deepEqual(await kostenAm(JSON_AN_STATUS.id), [zeile("cc_a", 42_100)]);
 });

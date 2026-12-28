@@ -44,8 +44,8 @@ const OPENERS = Object.freeze({
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €4.99 a month" },
-  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 4,99 € im Monat" },
+  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "Get a number, from €4.99" },
+  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "Nummer holen, ab 4,99 €" },
 });
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
 
@@ -251,13 +251,13 @@ function copyTests(inTab) {
 }
 
 function placeTests(inTab) {
-  test("Der Schluss nennt den Preis „from €4.99 a month“ / „ab 4,99 € im Monat“, und seine Bilder sind geladen", () =>
+  test("Der Knopf im Schluss nennt den Preis „from €4.99“ / „ab 4,99 €“, und seine Bilder sind geladen", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
-        const texts = textsOf(await lookAt(tab, DESKTOP_VERSION));
-        assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Auf der Startseite (${lang}) steht nirgends „${WORDS[lang].price}“`);
+        const texts = textsOf(await lookAt(tab, CLOSING));
+        assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
       }
       const pictures = await ask(tab, "shownPictures()", CLOSING);
       assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");

@@ -10,7 +10,7 @@ const MOST_TABS = 60;
 function focusedControl() {
   const element = document.activeElement;
   const { top, bottom } = element.getBoundingClientRect();
-  return { name: element.getAttribute("aria-label") ?? element.innerText, inWindow: bottom > 0 && top < innerHeight, inFooter: element.closest("footer") !== null, control: element.matches("a, button, input, summary") };
+  return { name: element.getAttribute("aria-label") ?? element.innerText, inWindow: bottom > 0 && top < innerHeight, inFooter: element.closest("footer") !== null, control: element.matches("a, button, input, textarea, summary") };
 }
 
 function controlsFrom(id) {

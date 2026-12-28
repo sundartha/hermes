@@ -56,7 +56,7 @@ async function swipeToEnd(tab, distanceDown) {
 function sectionTests(onPhone) {
   test("Wischt man ein Stück und lässt los, füllt danach genau ein Abschnitt das Fenster, nach kurzem und langem Wischen, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
-      for (const id of ["loslegen", "schutz", "preise", "fragen"]) {
+      for (const id of ["loslegen", "schutz", "preise", "fragen", "wuensche"]) {
         for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX, -SHORT_SWIPE_PX, -LONG_SWIPE_PX]) {
           const where = `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`;
           await scrollToSection(tab, id);
@@ -98,7 +98,7 @@ function endAndFreeTests(onPhone) {
       }));
   }
 
-  test("Ganz unten am Seitenende führt ein flotter Wisch nach oben an den Anfang des letzten Abschnitts und nicht gleich zu den Fragen", () =>
+  test("Ganz unten am Seitenende führt ein flotter Wisch nach oben an den Anfang des letzten Abschnitts und nicht gleich zu den Wünschen", () =>
     onPhone(PHONE, async (tab) => {
       const end = await goTo(tab, await ask(tab, "endOfPage()", [endOfPage]));
       const place = await flick(tab, -FLICK_PX);

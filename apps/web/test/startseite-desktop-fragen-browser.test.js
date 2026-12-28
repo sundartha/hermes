@@ -30,7 +30,6 @@ const ASKERS = [
   FIRST_ASKER,
   { bust: "bueste-caesar.png", signs: ["JULIUS CAESAR"] },
   { bust: "bueste-napoleon.png", signs: ["NAPOLEON"] },
-  { bust: "bueste-marcus.png", signs: ["MARCUS AURELIUS"] },
   { bust: "bueste-cleopatra.png", signs: ["CLEOPATRA"] },
   { bust: "bueste-alexander.png", signs: ["ALEXANDER THE GREAT"] },
   { bust: "bueste-socrates.png", signs: ["SOCRATES"] },
@@ -41,8 +40,9 @@ const PAGE_ORDER = [
   "How your assistant picks up the phone.",
   "Hermes can’t give away what it doesn’t know.",
   "Two plans. Cancel any month.",
-  "Seven questions, seven answers.",
+  "Six questions, six answers.",
   "Will the other person know an AI is calling?",
+  "What do you wish for?",
   "Your assistant is waiting for its number.",
 ];
 
@@ -70,7 +70,7 @@ const { assertOnlyOpen, tapQuestion, tapThroughQuestions, openQuestionsWithKeybo
 
 function questionTests(onDesktop) {
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Ein Klick auf eine der sieben Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
+    test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
       onDesktop(options, tapThroughQuestions));
 
     for (const size of [LAPTOP, PHONE]) {
@@ -140,7 +140,7 @@ function pageTests(onDesktop) {
   }
 }
 
-describe("Startseite: Sieben Fragen, sieben Antworten", { skip: SKIP }, () => {
+describe("Startseite: Sechs Fragen, sechs Antworten", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

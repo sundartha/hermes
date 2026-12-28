@@ -41,7 +41,7 @@ function stripeOnly() {
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_SECRET }),
     audit: () => {},
   });
-  app.post(STRIPE_PATH, express.json({ verify: keepRawBody }), route);
+  app.post(STRIPE_PATH, express.json({ verify: keepRawBody }), (req, res, next) => route(req, res).catch(next));
   return new Promise((listening) => {
     const server = app.listen(0, "127.0.0.1", () => listening(server));
   });
@@ -71,13 +71,17 @@ function sendTelnyx({ signer, timestamp }) {
   });
 }
 
-function sendStripe({ secret, timestamp }) {
-  const mac = crypto.createHmac("sha256", secret).update(`${timestamp}.${STRIPE_EVENT}`).digest("hex");
+function sendStripeMitKopf(kopf) {
   return abrufMitFrist(`http://127.0.0.1:${hermes.stripe.address().port}${STRIPE_PATH}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "stripe-signature": `t=${timestamp},v1=${mac}` },
+    headers: { "Content-Type": "application/json", "stripe-signature": kopf },
     body: STRIPE_EVENT,
   });
+}
+
+function sendStripe({ secret, timestamp }) {
+  const mac = crypto.createHmac("sha256", secret).update(`${timestamp}.${STRIPE_EVENT}`).digest("hex");
+  return sendStripeMitKopf(`t=${timestamp},v1=${mac}`);
 }
 
 test("SG-05 Telnyx-Webhook mit falscher Signatur oder altem Zeitstempel wird mit 403 abgelehnt", async () => {
@@ -103,4 +107,11 @@ test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel w
   assert.equal(forged.status, HTTP_BAD_REQUEST);
   assert.equal(replayed.status, HTTP_BAD_REQUEST);
   assert.deepEqual(await genuine.json(), { received: true });
+});
+
+test("SG-07 Stripe-Webhook mit einer Signatur, die kein Hex ist, wird mit 400 abgelehnt", async () => {
+  const unlesbar = await sendStripeMitKopf(`t=${nowSeconds()},v1=${"z".repeat(64)}`);
+
+  assert.equal(unlesbar.status, HTTP_BAD_REQUEST);
+  assert.deepEqual(await unlesbar.json(), { error: "invalid_signature" });
 });

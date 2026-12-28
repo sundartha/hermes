@@ -16,6 +16,7 @@ const SEATS = Object.freeze({
   schutz: "im Schutz oben rechts",
   preise: "frei über der Karte Pro, hochkant neben der Überschrift",
   fragen: "oben rechts über den Fragen",
+  wuensche: "oben rechts über dem Zettel für Wünsche",
   schluss: "groß im Schluss",
 });
 const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
@@ -59,6 +60,12 @@ function atQuestions(wing) {
   return isInRightHalf && wing.bottom < list.top && wing.top > sectionOf("fragen").getBoundingClientRect().top;
 }
 
+function aboveWishNote(wing) {
+  const note = sectionOf("wuensche").querySelector("form").parentElement.getBoundingClientRect();
+  const isInRightHalf = middleOf(wing).left > (note.left + note.right) / HALF && wing.right < innerWidth;
+  return isInRightHalf && wing.bottom < note.top && wing.top > sectionOf("wuensche").getBoundingClientRect().top;
+}
+
 function largeInClosing(wing) {
   const LARGE = 1.5;
   const section = sectionOf("schluss").getBoundingClientRect();
@@ -74,6 +81,7 @@ function seatNameOf(wing) {
     schutz: () => sitsInCorner("schutz"),
     preise: () => besidePlansHeadingOrAboveProCard(wing),
     fragen: () => atQuestions(wing),
+    wuensche: () => aboveWishNote(wing),
     schluss: () => largeInClosing(wing),
   };
   const seat = Object.keys(sits).find((stop) => sits[stop]());
@@ -264,7 +272,7 @@ function isAtStop(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)}; const CUT_OFF = ${JSON.stringify(CUT_OFF)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, aboveWishNote, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
 ];
 
@@ -374,11 +382,14 @@ export async function assertWingFollowsNewHeading(tab) {
   }
 }
 
-export async function assertWingKeepsPlaceBetweenPlansAndQuestions(tab) {
+export async function assertWingKeepsPlaceBetweenPlansQuestionsAndWishes(tab) {
   const HOVERS_PX = 8;
-  const [atPlans, atList] = [await ask(tab, `wingPlaceIn("preise")`), await ask(tab, `wingPlaceIn("fragen")`)];
-  const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - atList[side]) > HOVERS_PX);
-  assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als bei den Fragen: ${JSON.stringify({ atPlans, atList })}`);
+  const atPlans = await ask(tab, `wingPlaceIn("preise")`);
+  for (const stop of ["fragen", "wuensche"]) {
+    const place = await ask(tab, `wingPlaceIn(${JSON.stringify(stop)})`);
+    const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - place[side]) > HOVERS_PX);
+    assert.deepEqual(moved, [], `Der Flügel steht bei #${stop} anders als bei den Tarifen: ${JSON.stringify({ atPlans, place })}`);
+  }
 }
 
 export async function assertWingStaysWhenPageMovesOnePx(tab, stops) {

@@ -87,6 +87,7 @@ const kostenmeldung = (felder) => ({
 });
 const betrag = (kostenMikroUsd) => ({ betraege: [{ bein: "cc_a", kostenMikroUsd }], fehlend: 0 });
 const KEIN_BETRAG = { betraege: [], fehlend: 1 };
+const formular = (betraege) => ({ CallbackSource: "call-cost-events", CallSid: "v3:anruf", CallStatus: "completed", ...betraege });
 
 for (const [fall, meldung, erwartet] of [
   ["0.0421 USD sind 42.100 Mikro-USD", kostenmeldung({}), betrag(42_100)],
@@ -108,6 +109,26 @@ for (const [fall, meldung, erwartet] of [
   ["mit einem Objekt als Leitungskennung fehlt der Betrag", kostenmeldung({ call_control_id: {} }), KEIN_BETRAG],
   ["ohne Inhalt fehlt der Betrag", { data: { event_type: "call.cost" } }, KEIN_BETRAG],
   ["ein Auflegen ist keine Kostenmeldung", { data: { event_type: "call.hangup", payload: { call_control_id: "cc_a" } } }, null],
+  [
+    "ein Formular nennt je Leitung einen Betrag",
+    formular({ "CallCost[v3:a]": "0.0052", "CallCost[v3:b]": "0.0014" }),
+    { betraege: [{ bein: "v3:a", kostenMikroUsd: 5_200 }, { bein: "v3:b", kostenMikroUsd: 1_400 }], fehlend: 0 },
+  ],
+  ["0 im Formular ist ein gültiger Betrag", formular({ "CallCost[cc_a]": "0" }), betrag(0)],
+  [
+    "ein leerer Betrag im Formular fehlt, der andere bleibt",
+    formular({ "CallCost[cc_a]": "0.0052", "CallCost[cc_b]": "" }),
+    { betraege: [{ bein: "cc_a", kostenMikroUsd: 5_200 }], fehlend: 1 },
+  ],
+  ["ein negativer Betrag im Formular fehlt", formular({ "CallCost[cc_a]": "-0.01" }), KEIN_BETRAG],
+  ["ein Betrag im Formular, der keine Zahl ist, fehlt", formular({ "CallCost[cc_a]": "abc" }), KEIN_BETRAG],
+  ["ein Betrag im Formular ohne Leitungskennung fehlt", formular({ "CallCost[]": "0.0052" }), KEIN_BETRAG],
+  ["ein Formular ohne Betrag zählt einmal als fehlend", formular({}), KEIN_BETRAG],
+  [
+    "die Ende-Meldung eines eingehenden Anrufs ist keine Kostenmeldung",
+    { CallbackSource: "call-progress-events", CallSid: "v3:anruf", CallStatus: "completed" },
+    null,
+  ],
   ["ein leerer Rumpf ist keine Kostenmeldung", {}, null],
   ["ein fehlender Rumpf ist keine Kostenmeldung", undefined, null],
 ])
