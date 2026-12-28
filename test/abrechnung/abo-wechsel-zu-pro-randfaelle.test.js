@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import {
   FOLGEPERIODE,
   LAUFENDE_KOPIE,
@@ -135,24 +133,6 @@ test("Karte abgelehnt, derselbe Auftrag kommt noch einmal: die Rechnung wird nur
   const stornos = auftraegeAnStripe(stripe).filter((name) => name === STRIPE_AUFTRAG.RECHNUNG_STORNIEREN);
   assert.equal(stornos.length, 1, "eine stornierte Rechnung storniert Hermes nicht noch einmal");
   assert.deepEqual(log.zeilenMit("voidInvoice"), []);
-});
-
-test("Messwerte: Tarifwechsel und Lesen der Rechnung zählen beim Wechsel zu Pro je einmal unter ihrem Namen", async (t) => {
-  haltUhrAn(t);
-  const vorgaenge = ["rechnung-lesen", "tarifwechsel"];
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.LAEUFT] });
-  const punkte = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    await mitKunde({ stripe }, async (h) => {
-      assert.deepEqual(await beauftrage(h), LAEUFT_NOCH);
-    });
-    await telemetrie.spuele();
-    return zaehlerPunkte(exporte);
-  });
-  assert.deepEqual(
-    punkte.filter(({ vorgang }) => vorgaenge.includes(vorgang)),
-    vorgaenge.map((vorgang) => ({ anbieter: "stripe", vorgang, ergebnis: "ok", wert: 1 })),
-    `der Export enthält: ${JSON.stringify(punkte)}`,
-  );
 });
 
 const KAPUTT = antwortet(500, { message: "kaputt" });

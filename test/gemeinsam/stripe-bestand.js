@@ -39,6 +39,8 @@ export const rechnungVon = (name, felder = {}) => {
   };
 };
 
+export const wechselvorschauVon = (name, felder = {}) => ({ id: kennungenVon(name).abo, price: PRO.id, total: 397, amount_due: 297, ...felder });
+
 export const starterBestand = (name, bestand = {}) => {
   const { kunde, karte } = kennungenVon(name);
   return {
