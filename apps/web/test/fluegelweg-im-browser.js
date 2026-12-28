@@ -264,6 +264,24 @@ function wrongAboutWingOnTitle() {
   return Object.keys(wrong).filter((fault) => wrong[fault]);
 }
 
+function wrongAboutWingOverWishHeading() {
+  const MOST_OFF_MIDDLE = 0.03;
+  const SMALLEST_PER_LETTER = 3;
+  const wing = flyingWingInWindow();
+  if (!wing) return [NOT_SEEN];
+  const heading = sectionOf("wuensche").querySelector("h2");
+  const place = heading.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(heading);
+  const wrong = {
+    "nicht mittig über der Überschrift": Math.abs(middleOf(wing).left - middleOf(place).left) > MOST_OFF_MIDDLE * innerWidth,
+    "nicht frei über der Überschrift": wing.bottom >= words.getBoundingClientRect().top,
+    "oben angeschnitten": wing.top <= sectionOf("wuensche").getBoundingClientRect().top,
+    "zu klein für die Überschrift": wing.height < SMALLEST_PER_LETTER * parseFloat(getComputedStyle(heading).fontSize),
+  };
+  return Object.keys(wrong).filter((fault) => wrong[fault]);
+}
+
 function isAtStop(stop) {
   const { top, bottom } = sectionOf(stop).getBoundingClientRect();
   return Math.abs(top - parseFloat(getComputedStyle(sectionOf(stop)).scrollMarginTop)) <= 1 || (stop === "schluss" && Math.round(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1 && bottom > 0);
@@ -273,7 +291,7 @@ const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, aboveWishNote, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, wrongAboutWingOverWishHeading, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -382,13 +400,18 @@ export async function assertWingFollowsNewHeading(tab) {
   }
 }
 
-export async function assertWingKeepsPlaceBetweenPlansQuestionsAndWishes(tab) {
+export async function assertWingKeepsPlaceBetweenPlansAndQuestions(tab) {
   const HOVERS_PX = 8;
-  const atPlans = await ask(tab, `wingPlaceIn("preise")`);
-  for (const stop of ["fragen", "wuensche"]) {
-    const place = await ask(tab, `wingPlaceIn(${JSON.stringify(stop)})`);
-    const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - place[side]) > HOVERS_PX);
-    assert.deepEqual(moved, [], `Der Flügel steht bei #${stop} anders als bei den Tarifen: ${JSON.stringify({ atPlans, place })}`);
+  const [atPlans, atList] = [await ask(tab, `wingPlaceIn("preise")`), await ask(tab, `wingPlaceIn("fragen")`)];
+  const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - atList[side]) > HOVERS_PX);
+  assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als bei den Fragen: ${JSON.stringify({ atPlans, atList })}`);
+}
+
+export async function assertWingHoversOverWishHeading(tab, langs) {
+  for (const lang of langs) {
+    await chooseLanguage(tab, lang);
+    await ask(tab, `wingAt("wuensche")`);
+    assert.deepEqual(await ask(tab, "wrongAboutWingOverWishHeading()"), [], `Auf „${lang}“ schwebt der Flügel falsch über „Wir hören dir zu.“`);
   }
 }
 

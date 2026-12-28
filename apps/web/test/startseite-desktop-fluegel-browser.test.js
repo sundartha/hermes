@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
-  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansQuestionsAndWishes, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
+  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingHoversOverWishHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -217,11 +217,18 @@ function wayTests(inTab) {
       }));
   }
 
-  test("Im halb breiten Fenster steht der Flügel bei den Tarifen, den Fragen und den Wünschen gleich groß an derselben Stelle", () =>
+  test("Im halb breiten Fenster steht der Flügel bei den Tarifen und bei den Fragen gleich groß an derselben Stelle", () =>
     inTab({}, async (tab) => {
       await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-      await assertWingKeepsPlaceBetweenPlansQuestionsAndWishes(tab);
+      await assertWingKeepsPlaceBetweenPlansAndQuestions(tab);
+    }));
+
+  test("Im halb breiten Fenster schwebt der Flügel bei den Wünschen groß und mittig über der Überschrift und berührt sie nicht, in beiden Sprachen", () =>
+    inTab({}, async (tab) => {
+      await tab.resize(HALF_WINDOW);
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingHoversOverWishHeading(tab, ["de", "en"]);
     }));
 }
 

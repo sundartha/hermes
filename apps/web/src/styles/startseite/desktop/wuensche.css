@@ -256,9 +256,7 @@
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 740), calc(100vh / 990));
-    --flug: min(14vw, 13vh);
-    --flug-oben: calc(16 * var(--m));
-    --flug-rechts: 5.5vw;
+    --flug: min(176 * var(--m), 20vw);
     --zeilen: 4;
     --innen: calc(30 * var(--m));
     --frage: calc(34 * var(--m));
@@ -268,19 +266,25 @@
 
   [data-fassung="desktop"] .wunsch-saal {
     grid-template: "bild titel" minmax(0, 1fr) "zettel zettel" auto / minmax(0, 1fr) auto;
-    column-gap: calc(22 * var(--m));
+    column-gap: calc(24 * var(--m));
   }
 
   [data-fassung="desktop"] .wuensche h2 {
     align-self: end;
-    width: 4.9em;
-    margin-bottom: calc(34 * var(--m));
-    font-size: calc(60 * var(--m));
-    text-wrap: balance;
+    margin-bottom: calc(40 * var(--m));
+    font-size: min(66 * var(--m), 8.2vw);
+  }
+
+  /* Der Flügel schwebt groß und mittig über der Überschrift. */
+  [data-fassung="desktop"] .wunsch-flugplatz {
+    position: static;
+    grid-area: titel;
+    justify-self: center;
+    margin-top: calc(34 * var(--m));
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
-    margin: calc(30 * var(--m)) 0 0 calc(-0.6 * var(--rand));
+    margin: calc(30 * var(--m)) 0 0 calc(-1 * var(--rand));
   }
 }
 
@@ -302,14 +306,18 @@
     grid-template: "titel" auto "bild" minmax(0, 1fr) "zettel" auto / minmax(0, 1fr);
   }
 
-  /* Die zweite Zeile beginnt erst unter dem Flügel. */
   [data-fassung="desktop"] .wuensche h2 {
-    padding-top: calc(46 * var(--m));
-    font-size: calc(44 * var(--m));
+    padding-top: calc(40 * var(--m));
+    font-size: calc(46 * var(--m));
   }
 
+  /* Auf kurzen Handys ragt der Hut neben „du dir?“ hoch, so bleibt Hermes groß. */
   [data-fassung="desktop"] .wunsch-buehne {
-    margin-top: calc(16 * var(--m));
+    margin-top: calc(-30 * var(--m));
+  }
+
+  [data-fassung="desktop"] .wunsch-bild {
+    --mitte: calc(100% - 89 / 265 * var(--bild));
   }
 
   [data-fassung="desktop"] .wunsch-ende .k {
@@ -320,6 +328,12 @@
 @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
   [data-fassung="desktop"] .wunsch-saal {
     padding: 0 var(--rand) calc(100lvh - 100svh + 1.1 * var(--innen));
+  }
+
+  /* Die Frage bricht vor „du dir?“ um. */
+  [data-fassung="desktop"] .wuensche h2 em {
+    max-width: 5.8em;
+    text-wrap: balance;
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
@@ -343,7 +357,7 @@
   [data-fassung="desktop"] .wunsch-bild {
     --bild: min(100cqh * 265 / 164, 100cqw * 265 / 178);
     bottom: calc(-101 / 265 * var(--bild));
-    left: calc(50% - 135 / 265 * var(--bild));
+    left: calc(var(--mitte, 50%) - 135 / 265 * var(--bild));
     height: var(--bild);
   }
 
@@ -384,6 +398,7 @@
 
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) and (max-height: 800px) {
   [data-fassung="desktop"] .wuensche {
+    --flug: calc(140 * var(--m));
     --zeilen: 3;
   }
 }
