@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
+import { bisAnZeileWarten } from "./waehrend-el-wahl-hilfen.js";
 import { antwortVon, signierteZustellung } from "./zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -19,11 +21,13 @@ const UNBEANTWORTET_SQL = "UPDATE call SET answered_at = NULL WHERE id = $1";
 const STATUS_ZEILE = "[voice/status]";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 const AKTIVE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE id = ANY($1) AND status = 'active'";
+const ENDE_SPEICHERN_SQL = "UPDATE call SET status = $2, ended_at = now()::text WHERE id = $1 AND status = 'active'";
 const DATENBANK_SQL = "SELECT current_database() AS name";
 
+const adresseVon = async (sql) => `postgres:///${(await sql(DATENBANK_SQL)).rows[0].name}`;
+
 async function wartenAuf(t, sql) {
-  const [{ name }] = (await sql(DATENBANK_SQL)).rows;
-  return { t, sql, aenderungen: await postgresAenderungen(t, `postgres:///${name}`) };
+  return { t, sql, aenderungen: await postgresAenderungen(t, await adresseVon(sql)) };
 }
 
 const sqlBis = ({ t, aenderungen }, bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung);
@@ -41,6 +45,7 @@ async function brecheAb(instanz, callId) {
     { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
   );
   assert.equal(antwort.status, HTTP_OK);
+  return antwort.json();
 }
 
 async function melde({ instanz, signer }, callId, callStatus) {
@@ -154,6 +159,41 @@ test(
       await bisGemeldet(warten, danach);
       assert.equal(await meldungenZu(sql, callId), EINE_MELDUNG, "A hat das Ende gespeichert und gemeldet, eine Meldung von B waere doppelt");
       assert.deepEqual(await zeileVon(sql, callId), nachAbbruch);
+    });
+  },
+);
+
+async function brecheAbWaehrendEndeGespeichertWird(t, { instanz, sql, sperren }, { callId, status }) {
+  let abbruch;
+  await sql("BEGIN");
+  try {
+    const { rowCount } = await sql(ENDE_SPEICHERN_SQL, [callId, status]);
+    assert.equal(rowCount, EINE_ZEILE, "Testaufbau: das andere Ende trifft den aktiven Anruf");
+    abbruch = brecheAb(instanz, callId);
+    await bisAnZeileWarten(t, sperren, EINE_ZEILE);
+  } finally {
+    await sql("COMMIT");
+  }
+  return abbruch;
+}
+
+test(
+  "Bricht ein Kunde einen Anruf ab, dessen Ende gerade anders gespeichert wird, nennt die Antwort nur das gespeicherte Ende",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const anrufe = ["call_aufgelegt", "call_gescheitert", "call_schon_abgebrochen"];
+    await mitInstanzenAufEchtemPostgres(t, { anzahl: 1, anrufe }, async ({ instanzen: [instanz], sql }) => {
+      const lage = { instanz, sql, sperren: await sperrAenderungen(t, await adresseVon(sql)) };
+      const antworten = {
+        completed: await brecheAbWaehrendEndeGespeichertWird(t, lage, { callId: "call_aufgelegt", status: "completed" }),
+        failed: await brecheAbWaehrendEndeGespeichertWird(t, lage, { callId: "call_gescheitert", status: "failed" }),
+        cancelled: await brecheAbWaehrendEndeGespeichertWird(t, lage, { callId: "call_schon_abgebrochen", status: "cancelled" }),
+      };
+      assert.deepEqual(antworten, {
+        completed: { status: "completed" },
+        failed: { status: "failed" },
+        cancelled: { status: "cancelled" },
+      });
     });
   },
 );

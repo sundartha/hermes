@@ -318,11 +318,43 @@ it("scheitert beim Abbrechen das Auflegen, gilt der Anruf trotzdem als abgebroch
   const antwort = await mitRoute(
     t,
     {
-      store: { ...speicher, leseCall: async () => aktiv },
+      store: { ...speicher, leseCall: async () => aktiv, beendeAnrufEinmal: async () => aktiv },
       hangUpAction: () => async () => {},
-      terminateAndBillCall: async ({ onHangUpError }) => onHangUpError(new Error("auflegen-kaputt")),
+      terminateAndBillCall: async ({ persistEnd, onHangUpError }) => {
+        await persistEnd();
+        onHangUpError(new Error("auflegen-kaputt"));
+      },
     },
     ({ abbrechen }) => abbrechen(aktiv.id),
   );
   assert.deepEqual(antwort, { status: HTTP_OK, koerper: { status: "cancelled" } });
 });
+
+const NACH_FREMDEM_ENDE = [
+  ["ist der Anruf danach gelöscht, antwortet Hermes mit 404", async () => null, HTTP_NOT_FOUND],
+  [
+    "ist das gespeicherte Ende nicht lesbar, antwortet Hermes mit 500 statt einen Status zu raten",
+    async () => {
+      throw new Error("lesen-kaputt");
+    },
+    HTTP_SERVER_ERROR,
+  ],
+];
+for (const [name, leseNachEnde, erwartet] of NACH_FREMDEM_ENDE)
+  it(`kommt dem Abbrechen ein anderes Ende zuvor und ${name}`, GRENZE, async (t) => {
+    const aktiv = { id: "call_9901", tenantId: TENANT, status: "active", direction: "outbound", twilioSid: "CA_9901" };
+    let lese = async () => aktiv;
+    const store = {
+      ...speicher,
+      leseCall: () => lese(),
+      beendeAnrufEinmal: async () => {
+        lese = leseNachEnde;
+        return null;
+      },
+    };
+    const terminateAndBillCall = async ({ persistEnd }) => {
+      await persistEnd();
+    };
+    const antwort = await mitRoute(t, { store, terminateAndBillCall }, ({ abbrechen }) => abbrechen(aktiv.id));
+    assert.equal(antwort.status, erwartet, JSON.stringify(antwort.koerper));
+  });

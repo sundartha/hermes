@@ -1,4 +1,4 @@
-import { imMandantenArbeit, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit, inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import {
   NUMBER_STATUS,
   TENANT_STATUS,
@@ -19,6 +19,7 @@ import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
 import { tenantMayRequestNumber } from "./zustand/mandant.ts";
 
+const SPERRE_GRUND = "Eine Ablehnung nimmt auch den neu angelegten Kunden zurueck";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
 const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
@@ -62,18 +63,18 @@ export const ERSATZ_GRUND = Object.freeze({
   KEINE_SPUR: "keine_spur",
 });
 
-async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
-  await client.query("BEGIN");
+const nichtAbgelehnt = (ergebnis) => ergebnis?.ok !== false;
+
+async function unterMandantenSperre(client, { tenantId, vorher, verwerfen }, arbeit) {
   try {
-    await vorher?.();
-    await kundeFestlegen(client, tenantId);
-    const { rows } = await client.query(SPERRE_SQL, [tenantId]);
-    if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
-    const ergebnis = await arbeit(rows[0]);
-    await client.query(ergebnis?.ok === false ? "ROLLBACK" : "COMMIT");
-    return ergebnis;
+    return await inEigenerTransaktion(client, { grund: SPERRE_GRUND, verwerfen, speichern: nichtAbgelehnt }, async () => {
+      await vorher?.();
+      await kundeFestlegen(client, tenantId);
+      const { rows } = await client.query(SPERRE_SQL, [tenantId]);
+      if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
+      return arbeit(rows[0]);
+    });
   } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
     console.error(FEHLER, fehler.message);
     throw fehler;
   }
@@ -274,7 +275,9 @@ async function aktiveVorhandenLesen(client) {
 export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client, verwerfen), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
-    schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)));
+    schreiben((client, verwerfen) =>
+      unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)), verwerfen }, (zeile) => arbeit(client, zeile)),
+    );
   const nummernbildVon = macheNummernbild({ runner, zeileZuNummer });
   const uebernehmen = (eingabe) =>
     schreiber.withClient((client, verwerfen) => auftragUebernehmen(client, eingabe, { zeileZuNummer, verwerfen }));
