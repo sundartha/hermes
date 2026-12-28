@@ -17,9 +17,13 @@ process.exitCode = ${bemerkt} && mitFehler() && testdatei === "${TREFFER}" ? 1 :
 const GELEERTER_RUMPF = { quelle: 'export function drei() {\n  melde(\n    ["rumpf-merkmal"],\n  );\n}\n', stelle: "src/quelle.mjs:1", merkmal: "rumpf-merkmal" };
 const GELEERTER_TEXT = { quelle: 'export const drei = "zeilen-merkmal";\n', stelle: "src/quelle.mjs:1", merkmal: "zeilen-merkmal" };
 
-async function ersterFehler({ quelle, merkmal }, bemerkt) {
-  const testdateien = { ...Object.fromEntries(FRUEHERE.map((datei) => [datei, ""])), [TREFFER]: `// prüft "${merkmal}"\n` };
-  return mitProbe({ vorher: { "src/quelle.mjs": "export {};\n", [TESTLAUF]: testlauf(bemerkt), ...testdateien }, nachher: { "src/quelle.mjs": quelle } }, async (probe) => {
+const liste = (rechnung) => ["export const liste = [", '  "fern-davor",', '  "nah-davor",', "  0,", "  0,", "  0,", "  0,", `  ${rechnung},`, "  0,", "  0,", "  0,", "  0,", '  "nah-danach",', '  "fern-danach",', "];", ""].join("\n");
+const FEHLER_OHNE_EIGENEN_TEXT = { vorher: liste("0"), quelle: liste("1 + 2"), stelle: "src/quelle.mjs:8" };
+const nurInJson = (merkmal) => ({ ...Object.fromEntries(FRUEHERE.map((datei) => [datei, '// prüft "fern-davor" und "fern-danach"\n'])), [TREFFER]: '// vergleicht mit "test/texte.json"\n', "test/texte.json": JSON.stringify([merkmal]) });
+
+async function ersterFehler({ vorher = "export {};\n", quelle, merkmal, dateien = {} }, bemerkt) {
+  const testdateien = { ...Object.fromEntries(FRUEHERE.map((datei) => [datei, ""])), [TREFFER]: `// prüft "${merkmal}"\n`, ...dateien };
+  return mitProbe({ vorher: { "src/quelle.mjs": vorher, [TESTLAUF]: testlauf(bemerkt), ...testdateien }, nachher: { "src/quelle.mjs": quelle } }, async (probe) => {
     const { ergebnisse } = await mutation(probe, { umgebung: { TEIL: "0", TEILE: "20" } });
     assert.equal(ergebnisse.length, 1);
     const [{ stelle, ergebnis, test: toeter, laeufe }] = ergebnisse;
@@ -31,6 +35,14 @@ for (const [fall, fehler] of [["Der Text im geleerten Funktionsrumpf", GELEERTER
   test(`${fall} bestimmt die Reihenfolge: Die Testdatei mit „${fehler.merkmal}“ läuft vor vier früheren Namen`, ZEITGRENZE, async () => {
     const { urteil, dateien } = await ersterFehler(fehler, true);
     assert.deepEqual(urteil, { stelle: fehler.stelle, ergebnis: "getötet", test: TREFFER, laeufe: 5 });
+    assert.deepEqual(dateien, [...FRUEHERE.slice(0, 3), TREFFER]);
+  });
+}
+
+for (const [fall, merkmal] of [["fünf Zeilen davor", "nah-davor"], ["fünf Zeilen danach", "nah-danach"]]) {
+  test(`Hat die Zeile des Fehlers keinen eigenen Text, läuft der Test früh, dessen JSON-Datei den Text ${fall} enthält; Text sechs Zeilen entfernt zählt nicht`, ZEITGRENZE, async () => {
+    const { urteil, dateien } = await ersterFehler({ ...FEHLER_OHNE_EIGENEN_TEXT, dateien: nurInJson(merkmal) }, true);
+    assert.deepEqual(urteil, { stelle: FEHLER_OHNE_EIGENEN_TEXT.stelle, ergebnis: "getötet", test: TREFFER, laeufe: 5 });
     assert.deepEqual(dateien, [...FRUEHERE.slice(0, 3), TREFFER]);
   });
 }

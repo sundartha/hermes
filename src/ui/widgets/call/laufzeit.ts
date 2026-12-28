@@ -86,7 +86,6 @@ export class Laufzeit {
   }
 
   setzeSichtbar(sichtbar: boolean): void {
-    if (sichtbar === this.sichtbar) return;
     this.sichtbar = sichtbar;
     this.gezeigtS = null;
     this.letztesZielS = null;
