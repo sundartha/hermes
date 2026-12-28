@@ -15,7 +15,8 @@ const ENDE_WORTE = {
     einleitung: "dein Vertrag mit Hermes ist zu Ende. Dein Assistent führt keine Anrufe mehr, und es wird nichts mehr abgebucht.",
     vertrag: "Vertrag",
     beendet: "Beendet am",
-    schluss: "Du kannst jederzeit wieder ein Abo abschließen.",
+    nummer: "Deine Hermes-Nummer wird freigegeben. Leitest du dein Handy noch auf sie um, schalt die Umleitung jetzt aus: Wähl ##61# oder ändere sie in der Telefon-App.",
+    schluss: "Du kannst dich weiter anmelden und wieder ein Abo abschließen. Du bekommst dann eine neue Nummer.",
   },
   en: {
     betreff: "Your subscription has ended",
@@ -25,7 +26,8 @@ const ENDE_WORTE = {
     einleitung: "your contract with Hermes has ended. Your assistant no longer makes calls, and nothing more will be charged.",
     vertrag: "Contract",
     beendet: "Ended on",
-    schluss: "You can take out a new subscription at any time.",
+    nummer: "Your Hermes number is being released. If your phone still forwards calls to it, switch the forwarding off now: dial ##61# or change it in your phone app.",
+    schluss: "You can still sign in and take out a new subscription. You will then get a new number.",
   },
 } as const;
 
@@ -49,6 +51,7 @@ export function aboEnde({ sprache, planSlug, daten }: OffeneKundenmail): Mailtex
           [worte.beendet, datumFormat(sprache, false).format(beendetAm)],
         ],
       },
+      absatz(worte.nummer),
       absatz(worte.schluss),
     ],
   });
@@ -177,6 +180,7 @@ const KUENDIGUNG_WORTE = {
     art: ["Art", "ordentliche Kündigung"] as const,
     endet: "Endet am",
     schluss: "Bis dahin kannst du Hermes unverändert nutzen. Danach wird nichts mehr abgebucht.",
+    nummer: "Mit dem Vertragsende geben wir deine Hermes-Nummer frei. Leitest du dein Handy auf sie um, schalt die Umleitung vorher aus: Wähl ##61# oder ändere sie in der Telefon-App.",
   },
   en: {
     betreff: "Confirmation of your cancellation",
@@ -190,6 +194,7 @@ const KUENDIGUNG_WORTE = {
     art: ["Type", "ordinary cancellation"] as const,
     endet: "Ends on",
     schluss: "Until then you can use Hermes as before. After that, nothing more will be charged.",
+    nummer: "When the contract ends, we release your Hermes number. If your phone forwards calls to it, switch the forwarding off before then: dial ##61# or change it in your phone app.",
   },
 } as const;
 
@@ -216,6 +221,7 @@ export function kuendigung({ sprache, planSlug, daten }: OffeneKundenmail): Mail
         ],
       },
       absatz(worte.schluss),
+      absatz(worte.nummer),
     ],
   });
 }
