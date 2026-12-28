@@ -5,6 +5,7 @@ export const HTTP_ANGELEGT = 201;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_BERECHTIGT = 401;
+export const HTTP_NICHT_BEZAHLT = 402;
 export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_VERARBEITBAR = 422;

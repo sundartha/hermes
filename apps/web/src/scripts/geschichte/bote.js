@@ -1,12 +1,13 @@
 import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
-import { klemme, glatt, imRahmen, spur, strecke } from "./rechnen.js";
+import { klemme, glatt, imRahmen, ohneHalt, strecke } from "./rechnen.js";
 
 const HALB = 2;
 const ZIFFERN = 2;
 const GROESSE_STELLEN = 3;
 const SICHTBAR_AB = 0.01;
 const SPALTEN_ANZAHL = 4;
+const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function gemesseneOberkante(ort) {
@@ -92,7 +93,7 @@ function frachtBei(stand) {
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
 }
 
-export function neuerBote(element, { orte, kamera, teile, rahmen }) {
+export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "karte": teile["hermes-fenster"], "schlusspunkt": teile.schlusspunkt, "titelende": teile.titel.querySelector("h2 > :last-child") };
   let bahn = [];
   const messe = (lage) => {
@@ -100,9 +101,13 @@ export function neuerBote(element, { orte, kamera, teile, rahmen }) {
     welt.kanten = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, gemesseneOberkante(ort)]));
     bahn = bahnDer(welt);
   };
-  const lageBei = (stand) => {
+  const lageAmHalt = (stand) => {
     const sitz = welt.lage.bote.find(({ von, bis }) => stand >= von && stand <= bis);
-    return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => spur(bahn, stand, spalte));
+    return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => ohneHalt(bahn, stand, spalte));
+  };
+  const lageBei = (stand) => {
+    const [links, oben, ...rest] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1]));
+    return [links, oben - bogenBei(fahrt.anteilBei(stand)) * daten.bote.bogen, ...rest];
   };
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
@@ -117,7 +122,7 @@ export function neuerBote(element, { orte, kamera, teile, rahmen }) {
   };
   const luftBei = (stand) => {
     const abstand = Math.min(1, ...ruhezeiten(welt.lage).map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
-    return klemme(abstand / daten.bote.teiler);
+    return klemme(Math.max(fahrt.anteilBei(stand) > 0 ? 0 : abstand / daten.bote.teiler, bogenBei(fahrt.anteilBei(stand)) * daten.bote.luftJeBogen));
   };
   return { frachtBei, lageBei, luftBei, messe, setze, zeige };
 }

@@ -5,6 +5,7 @@ import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
 import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
+import { neueFahrt } from "./fahrt.js";
 import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
@@ -192,12 +193,13 @@ class Geschichte {
     this.telefonuhren = [...section.querySelectorAll("[data-uhr]")];
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.rahmen = section.querySelector(".f-r");
-    this.kamera = neueKamera(this.rahmen, this.teile.welt);
+    this.fahrt = neueFahrt();
+    this.kamera = neueKamera(this.rahmen, this.teile.welt, this.fahrt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.anrufkarte = neueAnrufkarte(this.teile);
     this.bote = neuerBote(this.teile.bote, this);
-    this.szenen = neueSzenen(daten.szenen, this.teile, { fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
+    this.szenen = neueSzenen(daten.szenen, this.teile, { fahrt: this.fahrt, fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
     this.fahreZu = () => {};
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.medium = matchMedia(RUHIG_MEDIUM);
@@ -277,6 +279,7 @@ class Geschichte {
     const { section, vorn } = this;
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+    this.fahrt.vergiss();
     this.lage = lageFuerDasFenster();
     this.kamera.messe(this.lage, gemesseneAnker(this));
     section.style.setProperty("--tafel-zoom", this.kamera.zoomBei(1).toFixed(ZOOM_STELLEN));
@@ -349,6 +352,7 @@ class Geschichte {
     document.addEventListener(LANG_EVENT, () => {
       this.szenen.wiederholeSatz();
       this.messe();
+      this.anrufkarte.haltStillBisRuhe();
       this.zeige(this.stand);
     });
     document.addEventListener("visibilitychange", () => document.hidden && this.szenen.wiederholeSatz());

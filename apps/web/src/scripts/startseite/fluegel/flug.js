@@ -1,4 +1,5 @@
 import daten from "../../../lib/startseite/fluegel.json";
+import { neuerNachlauf } from "./nachlauf.js";
 import { neuerSchlag } from "./schlag.js";
 import { naehere } from "./start.js";
 import { neueZeichnung } from "./zeichnen.js";
@@ -6,7 +7,6 @@ import { neueZeichnung } from "./zeichnen.js";
 const MASS = daten.flug;
 const SEKUNDE_MS = 1000;
 const HALBKREIS_GRAD = 180;
-const ZIFFERN = 3;
 
 const begrenze = (wert, grenze) => Math.max(-grenze, Math.min(grenze, wert));
 
@@ -51,7 +51,9 @@ function schwebe(lage, { stellung, tempo, jetzt }) {
 export function starteFlug(bild, { neueBahn, nachSetzen }) {
   const { classList } = document.documentElement;
   const abbruch = new AbortController();
-  const { breite, flaeche, fuss, zeichne } = neueZeichnung(bild);
+  const zeichnung = neueZeichnung(bild);
+  if (!zeichnung) return () => {};
+  const { breite, flaeche, fuss, zeichne } = zeichnung;
   const hoeheJeBreite = bild.naturalHeight / bild.naturalWidth;
   const bahn = neueBahn({
     logo: document.querySelector(".kopf .marke img"),
@@ -59,10 +61,10 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
     beimAbheben: () => classList.add("flug-los"),
     signal: abbruch.signal,
   });
+  const fliegeHinterher = neuerNachlauf(MASS.nachlauf);
   const schlage = neuerSchlag();
   const miss = neuesTempo();
   let zuletzt = performance.now();
-  let nummer = 0;
   let naechstes = null;
   const nachAllenAnderen = new MessageChannel();
 
@@ -72,23 +74,22 @@ export function starteFlug(bild, { neueBahn, nachSetzen }) {
   const istImFenster = ({ oben, gezeigt }) => oben > -gezeigt && oben - (1 + hoeheJeBreite) * gezeigt < innerHeight;
 
   const zeige = (jetzt) => {
+    naechstes = requestAnimationFrame(zeige);
     nachAllenAnderen.port2.postMessage(null);
     const dt = Math.max(0, Math.min(MASS.maxDt, (jetzt - zuletzt) / SEKUNDE_MS));
     zuletzt = jetzt;
-    const lage = bahn(jetzt, dt);
+    const lage = fliegeHinterher(bahn(jetzt, dt), dt);
     const tempo = miss(lage, dt);
     const stellung = schlage(jetzt, dt, { luft: lage.luft, tempo: tempo.gesamt });
     const sitz = schwebe(lage, { stellung, tempo, jetzt });
     const massstab = sitz.gezeigt / breite;
     setze(sitz, massstab);
     nachSetzen(sitz);
-    nummer += 1;
-    if (!istImFenster(sitz) || (stellung.ruht && nummer % MASS.ruheBilder > 0)) return;
-    const { deckkraft, ...schatten } = schattenBei(sitz, massstab);
-    zeichne(stellung, { ...schatten, deckkraft: deckkraft.toFixed(ZIFFERN) });
+    if (istImFenster(sitz)) zeichne(stellung, schattenBei(sitz, massstab), massstab);
   };
 
   nachAllenAnderen.port1.onmessage = () => {
+    cancelAnimationFrame(naechstes);
     naechstes = requestAnimationFrame(zeige);
   };
   flaeche.className = "flug";

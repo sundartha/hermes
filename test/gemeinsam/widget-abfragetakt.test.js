@@ -79,13 +79,18 @@ function buildWidget(uhr = {}) {
     id: anfrage.id,
     result: { structuredContent: { call_id: CALL_ID, ...felder } },
   });
+  const antworteNurMitText = (anfrage, felder) => emit({
+    jsonrpc: "2.0",
+    id: anfrage.id,
+    result: { content: [{ type: "text", text: JSON.stringify(felder) }] },
+  });
   const fehler = (anfrage) => emit({ jsonrpc: "2.0", id: anfrage.id, error: { code: -32000, message: "denied" } });
   const ready = () => { sandbox.__hermesUiReady = true; sandbox.dispatchEvent(new sandbox.CustomEvent("hermes:ui-ready")); };
   const brichAnrufAb = () => sandbox.document.querySelector("[data-cancel]").click();
   const ergebnisAbrufe = () => posted.filter((m) => m.params?.name === "get_call_result").length;
   const ueberschrift = () => sandbox.document.querySelector("[data-hud-phase]").textContent;
   const standAbfragen = () => posted.filter((m) => m.params?.name === "get_call_status");
-  return { ueberschrift, standAbfragen, push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, brichAnrufAb, fristen };
+  return { ueberschrift, standAbfragen, push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, antworteNurMitText, fehler, ergebnisAbrufe, brichAnrufAb, fristen };
 }
 
 function startedWidget(status) {
@@ -172,6 +177,19 @@ test("Abfragetakt: ein gescheitertes Abbrechen zählt als Fehler, nach zwei weit
     widget.fehler(widget.letzteAnfrage());
   }
   assert.deepEqual(widget.takt(), []);
+});
+
+test("Abfragetakt: Gelingt das Abbrechen nach zwei gescheiterten Abfragen, fragt die Karte auch nach einem weiteren Fehler weiter", () => {
+  const widget = startedWidget("in_progress");
+  for (let i = 0; i < 2; i += 1) {
+    widget.tick();
+    widget.fehler(widget.letzteAnfrage());
+  }
+  widget.brichAnrufAb();
+  widget.antworteNurMitText(widget.letzteAnfrage(), { status: "cancelled" });
+  widget.tick();
+  widget.fehler(widget.letzteAnfrage());
+  assert.deepEqual(widget.takt(), [5000], "Abfragetakt in ms nach dem gelungenen Abbrechen und einem weiteren Fehler");
 });
 
 test("Abfragetakt: ein Erfolg setzt den Fehlerzaehler zurueck, der Takt bleibt", () => {

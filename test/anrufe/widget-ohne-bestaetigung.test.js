@@ -20,7 +20,6 @@ const BESTAETIGUNGS_SPUREN = [
 
 const LAUFENDER_ANRUF_SPUREN = [
   /data-cancel/,
-  /data-status-pill/,
   /get_call_status/,
   /get_call_result/,
   /cancel_call/,

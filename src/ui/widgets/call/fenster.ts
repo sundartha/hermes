@@ -23,6 +23,7 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   style?: { display: string; width: string; transform: string; opacity: string };
   readonly clientWidth?: number;
   readonly clientHeight?: number;
+  readonly scrollHeight?: number;
   readonly offsetTop?: number;
   readonly offsetHeight?: number;
   scrollTop?: number;
@@ -33,7 +34,6 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   setAttribute?(name: string, wert: string): void;
   removeAttribute?(name: string): void;
   toggleAttribute?(name: string, an: boolean): unknown;
-  animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 
 type FluegelWirt = Parameters<typeof baueBuehne>[0];

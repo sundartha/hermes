@@ -11,8 +11,9 @@ import {
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
+  WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "./erfundene-geheimnisse.js";
-import { starteNachbau } from "./nachbau.js";
+import { einrichtungPfad, starteNachbau } from "./nachbau.js";
 import { PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
 import request from "./testserver-anfrage.mjs";
 import { importNachUmgebung } from "./umgebung-import.js";
@@ -21,7 +22,9 @@ const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
-const NUMMER_IN_ARBEIT = async () => ({ ok: true, wert: { reason: "queued" } });
+export const NUMMER_BESTELLT = Object.freeze({ ok: true, wert: { reason: "queued" } });
+const NUMMER_IN_ARBEIT = async () => NUMMER_BESTELLT;
+export const mandantVon = (name) => `t_sub-${name}`;
 
 const umgebung = (nachbau) => ({
   ...nachbau.umgebungFuerHermes,
@@ -31,6 +34,9 @@ const umgebung = (nachbau) => ({
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
   OIDC_CLIENT_ID: "client_abo_kunde",
   OIDC_CLIENT_SECRET: ERSATZ_OIDC_CLIENT_GEHEIMNIS,
+  WORKOS_MANAGEMENT_API_KEY: WORKOS_VERWALTUNG_SCHLUESSEL,
+  PROVISIONING_COUNTRY: "DE",
+  BETTERSTACK_ALERT_URL: "",
   STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: STARTER.id,
@@ -42,7 +48,7 @@ const umgebung = (nachbau) => ({
   STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_nachbau",
 });
 
-async function starteHermes(t, { config, wireWebLogin, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
+async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
   const laeufe = new Map();
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
@@ -52,7 +58,7 @@ async function starteHermes(t, { config, wireWebLogin, store, runner, protokoll,
     store,
     audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
     provision,
-    sendeAlarm: () => {},
+    sendeAlarm,
     createPortalRunner: () => runner,
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
@@ -66,19 +72,21 @@ async function starteHermes(t, { config, wireWebLogin, store, runner, protokoll,
   return { adresse: `http://${LOKAL}:${server.address().port}`, versendeKundenmails: () => laeufe.get("kundenmail")() };
 }
 
-export async function starteHermesMitNachbau(t) {
+export async function starteHermesMitNachbau(t, { provision: ersteProvision } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgTestStore }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm }, { nummerEinfuegen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
+    () => import("../../src/anrufe/eingang.ts"),
+    () => import("../helpers/nummern-in-datenbank.js"),
   );
-  const { store, runner } = await makePgTestStore();
+  const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
-  const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, store, runner, protokoll, provision });
-  const { adresse, versendeKundenmails } = await starte();
+  const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, sendeAlarm, store, runner, protokoll, provision });
+  const { adresse, versendeKundenmails } = await starte({}, ersteProvision);
   let meldungen = 0;
 
   const frage = async (methode, pfad, { cookie, body, bei = adresse } = {}) => {
@@ -99,27 +107,50 @@ export async function starteHermesMitNachbau(t) {
 
   const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
 
+  const neueSitzung = async (name) => {
+    const { id } = await webAuth.makeSessions(runner).create({ sub: `sub-${name}`, tenantId: mandantVon(name), ttlSeconds: SITZUNG_DAUER_S });
+    return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
+  };
+
   const meldeAn = async (name, { kontoStatus, beiStripe, kopie }) => {
-    const [sub, tenant] = [`sub-${name}`, `t_sub-${name}`];
+    const [sub, tenant] = [`sub-${name}`, mandantVon(name)];
     await legeMandantAn(store, tenant, { idpSubject: sub });
     if (beiStripe) await store.setTenantStripe(tenant, { customerId: kennungenVon(name).kunde });
     if (kopie) await store.setTenantSubscription(tenant, kopie);
     const konten = webAuth.makeAccounts(runner);
     await konten.upsertOnFirstLogin({ sub, email: mailadresseVon(name) });
     await konten.setStatus(tenant, kontoStatus);
-    const { id } = await webAuth.makeSessions(runner).create({ sub, tenantId: tenant, ttlSeconds: SITZUNG_DAUER_S });
-    return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
+    return neueSitzung(name);
   };
+
+  const legeKundenAn = async (name, { bestand, kopie, kontoStatus }) => {
+    await nachbau.legeStripeBestandAn(bestand);
+    return alsAngemeldet(await meldeAn(name, { kontoStatus, beiStripe: true, kopie }));
+  };
+
+  const stripeEreignis = (type, objekt) => {
+    meldungen += 1;
+    return { id: `evt_abo_kunde_${meldungen}`, type, created: Math.floor(jetztMs() / 1000), data: { object: objekt } };
+  };
+  const stelleZu = (ereignis, { bei = adresse, geheimnis = ERSATZ_STRIPE_TESTGEHEIMNIS, verspaetungMs = 0 } = {}) =>
+    signiertSenden({ basis: bei, pfad: WEBHOOK_PFAD, geheimnis, jetztMs: jetztMs() - verspaetungMs }, ereignis);
 
   return {
     nachbau,
     protokoll,
+    liesBeiStripe,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
     weiteresHermes: async (abrechnung, provision) => (await starte(abrechnung, provision)).adresse,
-    async angemeldeterKunde(name, bestand, kopie) {
-      await nachbau.legeStripeBestandAn(bestand);
-      const cookie = await meldeAn(name, { kontoStatus: "active", beiStripe: true, kopie });
-      return alsAngemeldet(cookie);
+    sql: (text, werte) => db.query(text, werte),
+    legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
+    angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),
+    gesperrterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "suspended" }),
+    meldetSichNeuAn: async (name) => alsAngemeldet(await neueSitzung(name)),
+    stripeEreignis,
+    stelleZu,
+    async landVon(mandant) {
+      const { rows } = await db.query("SELECT country, timezone FROM tenant WHERE id = $1", [mandant]);
+      return { ...rows[0] };
     },
     async angemeldeterBesucher(name) {
       const cookie = await meldeAn(name, { kontoStatus: "suspended", beiStripe: false });
@@ -136,12 +167,11 @@ export async function starteHermesMitNachbau(t) {
       const [{ payment }] = payments.data;
       return payment.payment_intent;
     },
+    einrichtungZu: (clientSecret) => liesBeiStripe(einrichtungPfad(clientSecret)),
     async meldeAboAenderung(name) {
       const { kunde, abo } = kennungenVon(name);
       const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all`);
-      meldungen += 1;
-      const ereignis = { id: `evt_${name}_${meldungen}`, type: "customer.subscription.updated", created: Math.floor(jetztMs() / 1000), data: { object: abos.find(({ id }) => id === abo) } };
-      return signiertSenden({ basis: adresse, pfad: WEBHOOK_PFAD, geheimnis: ERSATZ_STRIPE_TESTGEHEIMNIS, jetztMs: jetztMs() }, ereignis);
+      return stelleZu(stripeEreignis("customer.subscription.updated", abos.find(({ id }) => id === abo)));
     },
     async mailsAn(name) {
       await versendeKundenmails();

@@ -117,3 +117,8 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
     scroll-margin-bottom: 100lvh;
   }
 }
+
+/* Was nicht im Fenster ist, bewegt sich nicht. Sonst malt der Browser es bei jedem Bild neu, und das Sichtbare ruckelt. */
+[data-fern] :is(*, *::before, *::after) {
+  animation-play-state: paused !important;
+}

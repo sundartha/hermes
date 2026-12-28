@@ -114,7 +114,7 @@ const rolleAnlegen = (befehl, rolle) => {
 const eigeneLeserolle = (datenbank) => datenbank.replace(/^hermes_pg_/, "hermes_test_");
 const eigenerSystemLeser = (datenbank) => `${eigeneLeserolle(datenbank)}_leser`;
 
-const mitEigenenRollen = (text, datenbank) => text.replace(new RegExp(SYSTEM_LESER, "gi"), eigenerSystemLeser(datenbank)).replace(new RegExp(LESEROLLE, "gi"), eigeneLeserolle(datenbank));
+export const mitEigenenRollen = (text, datenbank) => text.replace(new RegExp(SYSTEM_LESER, "gi"), eigenerSystemLeser(datenbank)).replace(new RegExp(LESEROLLE, "gi"), eigeneLeserolle(datenbank));
 const mitProduktionsnamen = (text, datenbank) => text.replaceAll(eigenerSystemLeser(datenbank), SYSTEM_LESER).replaceAll(eigeneLeserolle(datenbank), LESEROLLE);
 
 function werteFuerServer(wert, datenbank) {
@@ -129,14 +129,17 @@ const leserMitProduktionsnamen = (verbindung) => ({
   },
 });
 
-const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; mitglied regrole;
+const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; spalten text; mitglied regrole;
 BEGIN
   SELECT DISTINCT polroles[1] INTO STRICT vorher FROM pg_policy WHERE polname = 'system_leser';
   CREATE ROLE ${SYSTEM_LESER} NOLOGIN;
   GRANT USAGE ON SCHEMA public TO ${SYSTEM_LESER};
-  FOR tabelle IN SELECT polrelid FROM pg_policy WHERE polname = 'system_leser' LOOP
-    EXECUTE format('GRANT SELECT ON %s TO ${SYSTEM_LESER}', tabelle);
+  FOR tabelle, spalten IN SELECT p.polrelid, (SELECT '(' || string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) || ')'
+      FROM pg_attribute a, aclexplode(a.attacl) recht WHERE a.attrelid = p.polrelid AND recht.grantee = vorher)
+    FROM pg_policy p WHERE p.polname = 'system_leser' LOOP
+    EXECUTE format('GRANT SELECT %s ON %s TO ${SYSTEM_LESER}', spalten, tabelle);
     EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
+    IF spalten IS NOT NULL THEN EXECUTE format('REVOKE SELECT %s ON %s FROM %s', spalten, tabelle, vorher::regrole); END IF;
   END LOOP;
   FOR mitglied IN SELECT DISTINCT member FROM pg_auth_members WHERE roleid = vorher LOOP
     EXECUTE format('GRANT ${SYSTEM_LESER} TO %s WITH INHERIT FALSE, SET TRUE', mitglied);
@@ -182,13 +185,10 @@ const GEHALTENE_SPERREN_SQL = "SELECT FROM pg_locks WHERE locktype = 'advisory' 
 const SITZUNG_SQL = `SELECT name, current_setting(name) AS wert FROM pg_settings WHERE source = 'session'
   UNION ALL SELECT name, current_setting(name, true) FROM unnest(ARRAY['app.current_tenant', 'role']) AS name`;
 
-export const SITZUNG_BELEGT = "SITZUNG_BELEGT";
-const belegt = (meldung) => Object.assign(new Error(meldung), { code: SITZUNG_BELEGT });
-
 async function sitzungMerken(verbindung, funktion) {
-  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw belegt(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw new Error(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rowCount } = await verbindung.query(GEHALTENE_SPERREN_SQL);
-  if (rowCount > 0) throw belegt(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  if (rowCount > 0) throw new Error(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rows } = await verbindung.query(SITZUNG_SQL);
   return rows.filter(({ wert }) => wert !== null);
 }

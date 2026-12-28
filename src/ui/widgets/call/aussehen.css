@@ -45,7 +45,8 @@
     .inhalt .schritt{grid-template-columns:minmax(0,1fr) fit-content(60%)}
     .inhalt .schritt .was{grid-area:2/1/auto/-1}
     .inhalt .schritt .wann{grid-area:1/2}
-    button.quiet{padding:0 14px}
+    .fuss{gap:4px}
+    button.quiet{padding:0 8px;font-size:13px}
     [data-number-display]:has(+[data-duration-display]:not(:empty)){display:none}
   }
   button.quiet:hover{filter:brightness(1.18)}

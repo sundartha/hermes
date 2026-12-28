@@ -1,9 +1,9 @@
-import { blasenBei, haltBei, standBei } from "./halte.js";
+import { blasenBei, haltBei, nachbarn, standBei } from "./halte.js";
 import { neuesGespraech } from "./gespraech.js";
 import { neueStimmen } from "./stimmen.js";
 import { neueWiedergabe } from "./wiedergabe.js";
 
-export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
+export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstellen }) {
   let wo = 0;
   let ruhig = false;
   let halt = null;
@@ -41,6 +41,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
       wo = neuesWo;
       ruhig = ohneBewegung;
       const neuerHalt = ruhig ? Math.round(wo) : haltBei(wo);
+      if (neuerHalt === null) fahrt.fahre(...nachbarn(wo, gespraeche.map((gespraech) => gespraech.stand())));
       if (neuerHalt === halt) return;
       wiederholeSatz();
       halt = neuerHalt;

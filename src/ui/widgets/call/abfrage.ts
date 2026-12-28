@@ -42,6 +42,8 @@ export class Abfrage {
   private beantwortet = false;
   private standGefragt = false;
   private ergebnisGeholt = false;
+  private gefragt = 0;
+  private uebernommen = 0;
 
   constructor(fenster: KartenFenster, anzeige: Anzeige, ziel: Ziel) {
     this.werkzeuge = new Werkzeuge(fenster);
@@ -106,16 +108,23 @@ export class Abfrage {
     this.werkzeuge.empfange(nachricht);
   }
 
-  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort): void {
+  private verbuche(werkzeug: string, { fehler, umlaufMs }: Antwort): boolean {
     this.umlaufMs = umlaufMs;
     if (fehler) {
       this.verbucheFehler(werkzeug);
-      return;
+      return false;
     }
     this.nachfrage.gelungen();
     this.beantwortet = true;
+    return true;
+  }
+
+  private uebernimm(werkzeug: string, daten: unknown, nummer: number): void {
     if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
-    else if (!this.veraltet(daten)) this.ziel.anrufStatus(daten);
+    else if (nummer > this.uebernommen && !this.veraltet(daten)) {
+      this.uebernommen = nummer;
+      this.ziel.anrufStatus(daten);
+    }
   }
 
   private veraltet(daten: unknown): boolean {
@@ -141,8 +150,10 @@ export class Abfrage {
   private frage(werkzeug: string): boolean {
     const callId = this.callId();
     if (!callId) return false;
+    this.gefragt += 1;
+    const nummer = this.gefragt;
     return this.werkzeuge.rufeZuAnruf(werkzeug, callId, (antwort) => {
-      this.verbuche(werkzeug, antwort);
+      if (this.verbuche(werkzeug, antwort)) this.uebernimm(werkzeug, antwort.daten, nummer);
     });
   }
 

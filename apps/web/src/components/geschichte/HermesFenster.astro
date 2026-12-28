@@ -3,9 +3,9 @@
 // Wo sie steht, steht in styles/geschichte/desktop.css, wann sie zu sehen ist, in einblendungen.js.
 import aussehen from "../../../../../src/ui/widgets/call/aussehen.css?raw";
 import geruest from "../../../../../src/ui/widgets/call/geruest.html?raw";
-import { schattenInhalt, WING_DARK_LIVE } from "../../../../../src/ui/karte-zusammensetzen.ts";
+import { schattenInhalt } from "../../../../../src/ui/karte-zusammensetzen.ts";
 
-const inhalt = schattenInhalt({ geruest, aussehen, fluegel: WING_DARK_LIVE });
+const inhalt = schattenInhalt({ geruest, aussehen });
 ---
 
 <div class="ff" data-teil="hermes-fenster" inert>

@@ -2,17 +2,16 @@
   "zeichnung": {
     "rand": 170,
     "fuss": [0.5, 0.96],
-    "spalten": 8,
-    "zeilen": 12,
+    "saum": 32,
+    "spalten": 16,
+    "zeilen": 24,
     "wurzel": [0.23, 0.88],
     "reichweite": 0.85,
     "steife": 1.7,
     "spitzeAb": 0.45,
     "winkel": { "schlag": 0.26, "biegung": 0.24, "spitzen": 0.22 },
     "stauchung": 0.28,
-    "stauchungMin": 0.55,
-    "naht": 1.6,
-    "bildrand": 3
+    "stauchungMin": 0.55
   },
   "schlag": {
     "takt": [
@@ -95,13 +94,13 @@
       "nachDemFesten": 0.7,
       "dahinter": 1.1,
       "amRandZuSehen": -0.4,
+      "taucht": 0.18,
       "bildBis": 0.93,
       "abstand": 0.2,
       "fuellt": 0.75,
       "mindestens": 0.6,
       "untenAb": 2,
-      "ueberHindernis": { "an": ".fragen details", "abstand": 0.35, "breiteJeHoehe": 0.5 },
-      "rundung": { "weite": 0.04, "proben": [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] }
+      "ueberHindernis": { "an": ".fragen details", "abstand": 0.35, "breiteJeHoehe": 0.5 }
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "abstand": [5, 3], "breite": 0.8, "links": 24, "uebergang": 14 },
@@ -109,6 +108,7 @@
   },
   "flug": {
     "maxDt": 0.05,
+    "nachlauf": 14,
     "traegheit": 8,
     "tempoMax": 1600,
     "querMax": 1200,
@@ -118,7 +118,6 @@
     "schweben": { "dauer": 520, "hoehe": 3.5 },
     "groesser": 0.2,
     "auftrieb": 0.11,
-    "ruheBilder": 4,
     "schatten": {
       "quer": [5, 12],
       "tief": [6, 22],

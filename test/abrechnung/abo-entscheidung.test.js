@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  betragAngekuendigt,
+  eingerichtetesMittel,
   felderZumZuruecknehmen,
   hindernisFuerStarter,
   mussGekuendigtWerden,
   proVorschauWeg,
+  schrittBeiLaufendemPro,
   starterVorgemerkt,
   starterVormerkungZuLoesen,
   starterZeitplan,
   vorschauGilt,
   wechselbetragAus,
+  zeitplanZuErneuern,
 } from "../../src/billing/abo-entscheidung.ts";
 import { UNBEKANNTER_PREIS, VORPERIODE, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
@@ -185,6 +189,40 @@ for (const { fall, felder, erwartet } of [
   });
 }
 
+const gemerkt = (zeitpunkt, kuendigung) => ({ metadata: { pro_auftrag: `${zeitpunkt}:${kuendigung}` } });
+const schrittFuer = ({ felder, hebtKuendigungAuf }) =>
+  schrittBeiLaufendemPro({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
+const schritt = (wert) => ({ ok: true, wert });
+const UNGESEHEN = Object.freeze({ ok: false, fehler: "cancellation_pending" });
+
+for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
+  { fall: "nichts ist vorgemerkt: nichts zu tun", felder: {}, erwartet: schritt("nichts") },
+  { fall: "der Zeitplan bleibt bei Pro: nichts zu tun", felder: DANACH_PRO, erwartet: schritt("nichts") },
+  { fall: "Starter ist vorgemerkt: aufheben", felder: DANACH_STARTER, erwartet: schritt("aufheben") },
+  { fall: "zum Monatsende gekündigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: ZUM_PERIODENENDE, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "zu einem festen Datum gekündigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { cancel_at: FOLGEPERIODE.ende }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "gekündigt und Starter vorgemerkt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "zum Monatsende gekündigt, der Kunde weiß nichts davon: erst bestätigen", felder: ZUM_PERIODENENDE, erwartet: UNGESEHEN },
+  { fall: "zu einem festen Datum gekündigt, der Kunde weiß nichts davon: erst bestätigen", felder: { cancel_at: FOLGEPERIODE.ende }, erwartet: UNGESEHEN },
+  { fall: "gekündigt und Starter vorgemerkt, der Kunde weiß nichts von der Kündigung: erst bestätigen", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: UNGESEHEN },
+  { fall: "gekündigt, ein früherer Auftrag mit anderem Zeitpunkt hob schon einmal eine Kündigung auf: die neue erst bestätigen", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT - 1, "gekuendigt") }, erwartet: UNGESEHEN },
+  { fall: "gekündigt, ein früherer Auftrag mit anderem Zeitpunkt ist erledigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT - 1, "laufend") }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals steht noch: aufheben", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "gekuendigt") }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals ist schon weg: nur merken, damit er keine spätere aufhebt", felder: gemerkt(JETZT, "gekuendigt"), hebtKuendigungAuf: true, erwartet: schritt("merken") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals ist weg und Starter seitdem vorgemerkt: Starter bleibt", felder: { ...DANACH_STARTER, ...gemerkt(JETZT, "gekuendigt") }, hebtKuendigungAuf: true, erwartet: schritt("merken") },
+  { fall: "derselbe Auftrag noch einmal, gekündigt wurde erst danach: die Kündigung bleibt", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "laufend") }, hebtKuendigungAuf: true, erwartet: schritt("nichts") },
+  { fall: "derselbe Auftrag noch einmal ohne Angabe zur Kündigung, gekündigt wurde erst danach: Erfolg, und die Kündigung bleibt", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "laufend") }, erwartet: schritt("nichts") },
+  { fall: "derselbe Auftrag noch einmal, Starter wurde erst danach vorgemerkt: Starter bleibt", felder: { ...DANACH_STARTER, ...gemerkt(JETZT, "laufend") }, erwartet: schritt("nichts") },
+  { fall: "eine Zahlung ist überfällig: erst bezahlen", felder: { status: "past_due" }, erwartet: NICHT_MOEGLICH },
+  { fall: "gekündigt, und eine Rechnung ist unbezahlt: erst bezahlen", felder: { status: "unpaid", ...ZUM_PERIODENENDE }, hebtKuendigungAuf: true, erwartet: NICHT_MOEGLICH },
+  { fall: "Starter ist vorgemerkt, und eine Zahlung ist überfällig: erst bezahlen", felder: { status: "past_due", ...DANACH_STARTER }, erwartet: NICHT_MOEGLICH },
+  { fall: "danach kommt ein unbekannter Preis: unklar statt einer Erfolgsmeldung", felder: DANACH_UNBEKANNT, erwartet: UNKLAR },
+]) {
+  test(`Auftrag Pro, während Pro schon läuft, ${fall}`, () => {
+    assert.deepEqual(schrittFuer({ felder, hebtKuendigungAuf }), erwartet);
+  });
+}
+
 const vorhanden = (laufende, ...phases) => ({ id: "sub_sched_1", current_phase: { start_date: laufende.start_date, end_date: laufende.end_date }, phases });
 const PRO_JETZT = phase(PRO, PERIODE);
 const FRISCH_ANGELEGT = vorhanden(PRO_JETZT, PRO_JETZT);
@@ -245,3 +283,61 @@ for (const { art, kennung } of [
 test("Zeitplan für den Wechsel zu Starter, während kein Starter-Preis eingestellt ist: ein Fehler statt einer Phase ohne Preis", () => {
   assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, {}, { billing: { ...CONFIG.billing, stripeStarterPriceId: "" } }), /nicht schreibbar/);
 });
+
+const einrichtung = (felder) => ({ id: "seti_1", object: "setup_intent", customer: "cus_1", status: "succeeded", payment_method: "pm_neu", ...felder });
+const NICHT_GEFUNDEN = Object.freeze({ ok: false, fehler: "setup_not_found" });
+const UNVOLLSTAENDIG = Object.freeze({ ok: false, fehler: "setup_incomplete" });
+
+for (const { fall, beiStripe, erwartet } of [
+  { fall: "der Kunde hat es fertig eingerichtet: dieses", beiStripe: einrichtung(), erwartet: { ok: true, wert: "pm_neu" } },
+  { fall: "Stripe kennt die Einrichtung nicht: nicht gefunden", beiStripe: null, erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört einem anderen Kunden: nicht gefunden", beiStripe: einrichtung({ customer: "cus_fremd" }), erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört niemandem: nicht gefunden", beiStripe: einrichtung({ customer: null }), erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört einem anderen und ist nicht fertig: nicht gefunden, denn ihr Stand geht den Kunden nichts an", beiStripe: einrichtung({ customer: "cus_fremd", status: "requires_action" }), erwartet: NICHT_GEFUNDEN },
+  { fall: "noch nichts eingegeben: unvollständig", beiStripe: einrichtung({ status: "requires_payment_method", payment_method: null }), erwartet: UNVOLLSTAENDIG },
+  { fall: "eingegeben, aber nicht bestätigt: unvollständig", beiStripe: einrichtung({ status: "requires_confirmation" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "die Bank wartet auf eine Freigabe: unvollständig", beiStripe: einrichtung({ status: "requires_action" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "Stripe prüft noch: unvollständig", beiStripe: einrichtung({ status: "processing" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "abgebrochen: unvollständig", beiStripe: einrichtung({ status: "canceled" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "gelungen, aber ohne Zahlungsmittel: unvollständig", beiStripe: einrichtung({ payment_method: null }), erwartet: UNVOLLSTAENDIG },
+]) {
+  test(`Welches neue Zahlungsmittel gilt für den Kunden? ${fall}`, () => {
+    assert.deepEqual(eingerichtetesMittel(beiStripe, "cus_1"), erwartet);
+  });
+}
+
+const PRO_MIT_ZUSATZ = Object.freeze({ data: [...posten(PRO).data, { ...posten(STARTER).data[0], id: "si_zusatz" }] });
+
+for (const { fall, felder, erwartet } of [
+  { fall: "kein Zeitplan am Abo: nein", felder: { preis: PRO }, erwartet: NEIN },
+  { fall: "erster Monat nach dem Wechsel zu Starter, der Zeitplan hängt noch am Abo: nein, es folgt keine Phase mehr", felder: ALTER_ZEITPLAN, erwartet: NEIN },
+  { fall: "die letzte Phase beginnt genau jetzt: nein, sie läuft schon", felder: { schedule: zeitplan(phase(STARTER, { beginn: JETZT, ende: PERIODE.ende })) }, erwartet: NEIN },
+  { fall: "Starter ist vorgemerkt: ja, sonst zahlt die alte Karte den ersten Starter-Monat", felder: { preis: PRO, ...DANACH_STARTER }, erwartet: JA },
+  { fall: "Starter ist vorgemerkt, und davor liegt eine vergangene Phase: ja", felder: { preis: PRO, schedule: zeitplan(phase(STARTER, VORPERIODE), phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)) }, erwartet: JA },
+  { fall: "am Abo hängt ein zweiter Posten, der verloren ginge: unklar", felder: { preis: PRO, items: PRO_MIT_ZUSATZ, ...DANACH_STARTER }, erwartet: UNKLAR },
+  { fall: "das Abo ist gekündigt, neue Phasen würden die Kündigung löschen: unklar", felder: { preis: PRO, ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: UNKLAR },
+  { fall: "danach geht Pro weiter, nicht Starter: unklar", felder: { preis: PRO, ...DANACH_PRO }, erwartet: UNKLAR },
+  { fall: "danach kommt ein unbekannter Preis: unklar", felder: { preis: PRO, ...DANACH_UNBEKANNT }, erwartet: UNKLAR },
+]) {
+  test(`Neues Zahlungsmittel, muss Hermes auch den Zeitplan darauf umschreiben? ${fall}`, () => {
+    assert.deepEqual(zeitplanZuErneuern(laufendVon(felder), CONFIG, JETZT), erwartet);
+  });
+}
+
+const faellig = (offen) => ({ id: "in_1", created: PERIODE.beginn, currency: "eur", status: "open", total: 594, amount_due: 594, amount_remaining: offen });
+
+for (const { fall, rechnungen, angekuendigt, erwartet } of [
+  { fall: "genau der fällige Betrag: ja", rechnungen: [faellig(594)], angekuendigt: 594, erwartet: true },
+  { fall: "ein Cent weniger: nein", rechnungen: [faellig(594)], angekuendigt: 593, erwartet: false },
+  { fall: "nichts angekündigt: nein", rechnungen: [faellig(594)], angekuendigt: 0, erwartet: false },
+  { fall: "zwei Rechnungen, beide angekündigt: ja", rechnungen: [faellig(594), faellig(594)], angekuendigt: 1188, erwartet: true },
+  { fall: "zwei Rechnungen, nur eine angekündigt: nein", rechnungen: [faellig(594), faellig(594)], angekuendigt: 594, erwartet: false },
+  { fall: "beide angekündigt, eine ist inzwischen bezahlt: ja", rechnungen: [faellig(594)], angekuendigt: 1188, erwartet: true },
+  { fall: "der Rest, den ein Guthaben nicht deckt: ja", rechnungen: [faellig(200)], angekuendigt: 200, erwartet: true },
+  { fall: "ein Cent weniger als dieser Rest: nein", rechnungen: [faellig(200)], angekuendigt: 199, erwartet: false },
+  { fall: "nichts fällig und nichts angekündigt: ja", rechnungen: [], angekuendigt: 0, erwartet: true },
+]) {
+  test(`Darf Hermes die offenen Rechnungen abbuchen, weil der Kunde den Betrag kennt? ${fall}`, () => {
+    assert.equal(betragAngekuendigt(rechnungen, angekuendigt), erwartet);
+  });
+}

@@ -88,7 +88,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     const nebenDemKopf = halteUnterAnmelden(amNamen, hoeheJeBreite);
     if (!fuehrung || (etappe === 0 && anteil < HALB && nebenDemKopf.oben > 0)) return nebenDemKopf;
     const inDerGeschichte = platzInDerGeschichte(fuehrung);
-    if (etappe === 0) return hereingeflogen(inDerGeschichte, strecke(anteil, HALB, 1));
+    if (etappe === 0) return hereingeflogen(inDerGeschichte, strecke(anteil, HALB, 1), -nebenDemKopf.oben);
     return amRandEntlang({ lage: inDerGeschichte, abschnitt: geschichte }, station(0), hebtFruehAb(anteil, gescrollt));
   };
 }

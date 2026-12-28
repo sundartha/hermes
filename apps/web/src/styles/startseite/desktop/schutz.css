@@ -114,6 +114,39 @@
   }
 }
 
+/* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite, und Hermes steht groß darunter. Die
+   Zeichnung reicht dafür unter die Knöpfe; ihre leere obere Kante (185 von 980) liegt hinter dem Text. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .schutz {
+    padding-top: calc(2.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schutz h2 {
+    font-size: min(8.7vw, 3.75 * var(--e));
+    line-height: 0.98;
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    --breite: calc(6.5 * var(--e));
+    top: auto;
+    bottom: calc(-0.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .sw-szene {
+    --bild: min(100%, (100vh - 20 * var(--e)) / 0.9938);
+    width: var(--bild);
+    margin-top: calc(min(100vw, (100vh - 20 * var(--e)) / 0.9938) * -0.2313);
+  }
+
+  [data-fassung="desktop"] .sw-frage {
+    transform: translate(-20px, 345px);
+  }
+
+  [data-fassung="desktop"] .sw-antwort {
+    transform: translate(0, 40px);
+  }
+}
+
 /* Ist das Handy niedrig, wird der Kopf knapper: So steht Hermes ganz im Fenster. */
 @media (max-width: 700px) and (max-height: 760px), (max-width: 480px) and (min-aspect-ratio: 12/25) {
   [data-fassung="desktop"] .schutz {

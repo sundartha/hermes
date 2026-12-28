@@ -16,6 +16,7 @@ import {
   sperreLoeschen,
   starteMinutenlauf,
   ueberfaelligImNaechstenExport,
+  ueberfaelligWerte,
   zeilenMit,
 } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
@@ -25,10 +26,11 @@ const UEBER_24_STUNDEN_MS = 24 * STUNDE_MS + MINUTE_MS;
 const UEBER_WARTE_MELDUNG_MS = 6000;
 
 const callId = (name) => `call_8794_meldung_${name}`;
-const ohneSchliessen = (srv, name) =>
+const ZWEITER_KUNDE = "kunde_8794_zwei";
+const ohneSchliessen = (srv, name, tenantId = BOOTSTRAP_TENANT_ID) =>
   beendetOhneSchliessen(srv.sql, {
     callId: callId(name),
-    tenantId: BOOTSTRAP_TENANT_ID,
+    tenantId,
     endeVorMs: UEBER_24_STUNDEN_MS,
   });
 const fehlzeilen = (srv) => zeilenMit(srv.stdout, LOESCHEN_GESPERRT_TEXT);
@@ -51,7 +53,7 @@ async function laufBisZurFehlzeile(t, srv, anzahl) {
 }
 
 test(
-  "kann der Minutenlauf die faelligen Transkripte nicht einmal lesen, zaehlt hermes.transcript.overdue den Kunden trotzdem mit 1, und ist die Tabelle wieder lesbar, loescht der naechste Lauf",
+  "kann der Minutenlauf die faelligen Transkripte nicht einmal lesen, steigt hermes.transcript.overdue trotzdem um 1, egal wie viele Kunden warten, und ist die Tabelle wieder lesbar, loescht der naechste Lauf",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const empfaenger = await startEmpfaenger();
@@ -62,13 +64,13 @@ test(
       METRIKEN_INTERVALL_MS: "50",
     };
     await mitHermes(env, async (srv) => {
-      for (const name of ["unlesbar_1", "unlesbar_2"]) await ohneSchliessen(srv, name);
+      await srv.sql("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [ZWEITER_KUNDE]);
+      await ohneSchliessen(srv, "unlesbar_1");
+      await ohneSchliessen(srv, "unlesbar_2", ZWEITER_KUNDE);
       await machTranskripteUnlesbar(srv.sql);
 
       starteMinutenlauf(srv);
-      await srv.warteBis(t, () =>
-        srv.stdout.includes(`[transkript] Lauf fuer Mandant ${BOOTSTRAP_TENANT_ID} fehlgeschlagen`),
-      );
+      await srv.warteBis(t, () => ueberfaelligWerte(empfaenger.exporte).some((wert) => wert > 0), [empfaenger.ereignisse]);
 
       await machTranskripteLesbar(srv.sql);
       starteMinutenlauf(srv);
@@ -82,7 +84,7 @@ test(
       assert.equal(
         await ueberfaelligImNaechstenExport({ t, srv, empfaenger }),
         1,
-        "der Lauf, der nichts lesen konnte, zaehlt den Kunden mit faelliger Arbeit als ein ueberfaelliges Transkript; der Lauf danach loescht und zaehlt nichts",
+        "der Lauf, der nichts lesen konnte, zaehlt genau einmal, auch wenn zwei Kunden faellige Transkripte haben; der Lauf danach loescht und zaehlt nichts",
       );
     });
   },

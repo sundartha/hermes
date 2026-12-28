@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { gemeinsamesSkript, widgetSeite, widgetSkript } from "./widget-bauen.ts";
-import { WING_DARK_LIVE, WING_DARK_STATIC, type WingVariant } from "./karte-zusammensetzen.ts";
 
 export const WIDGET_AGENT_STATUS = "agent-status";
 export const WIDGET_MY_NUMBER = "my-number";
@@ -12,11 +11,6 @@ export type WidgetId =
   | typeof WIDGET_MY_NUMBER
   | typeof WIDGET_CALLS
   | typeof WIDGET_CALL;
-
-interface WidgetDef {
-  title: string;
-  wing: WingVariant;
-}
 
 const WING_ENGINE_PLACEHOLDER = "<!--__WING_ENGINE__-->";
 const WING_ENGINE_SCRIPT = `<script>\n${gemeinsamesSkript("fluegel-animation", "HermesWingCanvas")}\n</script>`;
@@ -43,11 +37,11 @@ function withI18nScript(html: string): string {
   return html.replace(I18N_PLACEHOLDER, () => I18N_SCRIPT);
 }
 
-const WIDGET_DEFS: Record<WidgetId, WidgetDef> = {
-  [WIDGET_AGENT_STATUS]: { title: "Hermes Agent Status", wing: WING_DARK_STATIC },
-  [WIDGET_MY_NUMBER]: { title: "Hermes Agent Number", wing: WING_DARK_STATIC },
-  [WIDGET_CALLS]: { title: "Hermes Call List", wing: WING_DARK_STATIC },
-  [WIDGET_CALL]: { title: "Hermes Call", wing: WING_DARK_LIVE },
+const WIDGET_TITEL: Record<WidgetId, string> = {
+  [WIDGET_AGENT_STATUS]: "Hermes Agent Status",
+  [WIDGET_MY_NUMBER]: "Hermes Agent Number",
+  [WIDGET_CALLS]: "Hermes Call List",
+  [WIDGET_CALL]: "Hermes Call",
 };
 
 const BODY_CLOSE = "</body>";
@@ -60,8 +54,8 @@ function withBindScript(html: string): string {
 }
 
 const WIDGET_BASE_HTML = Object.fromEntries(
-  Object.entries(WIDGET_DEFS).map(([id, def]): [string, string] => {
-    const withEngine = withWingEngine(widgetSeite(id, def.wing));
+  Object.keys(WIDGET_TITEL).map((id): [string, string] => {
+    const withEngine = withWingEngine(widgetSeite(id));
     const withMount = withWingCanvasMount(withEngine);
     const withI18n = withI18nScript(withMount);
     return [id, withBindScript(withI18n)];
@@ -76,4 +70,4 @@ export const widgetKennung = (widgetId: string): string | null => WIDGET_KENNUNG
 
 export const hasWidget = (widgetId: string): boolean => Object.prototype.hasOwnProperty.call(WIDGET_BASE_HTML, widgetId);
 export const widgetHtml = (widgetId: string): string | undefined => WIDGET_BASE_HTML[widgetId];
-export const widgetTitle = (widgetId: WidgetId): string => WIDGET_DEFS[widgetId].title;
+export const widgetTitle = (widgetId: WidgetId): string => WIDGET_TITEL[widgetId];

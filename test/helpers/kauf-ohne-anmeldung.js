@@ -29,7 +29,7 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL, provisioningCountry = config.provisioning.provisioningCountry } = {}) {
+function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
@@ -47,7 +47,6 @@ function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_
       betterstackAlertUrl: ALARM_EINGANG,
     },
     safety: { ...config.safety, ...basis.safety },
-    provisioning: { ...config.provisioning, provisioningCountry },
   };
 }
 
@@ -63,13 +62,10 @@ async function bestandLesen(db, anbieter) {
   return { ...zeilen, workosNutzer: structuredClone(anbieter.workos.nutzer) };
 }
 
-const LAND_DES_MANDANTEN = "SELECT country, timezone FROM tenant WHERE id = $1";
-
 async function starten(t, anbieter, einstellungen) {
   const eigene = konfiguration(einstellungen);
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
-  const landBeimBestellen = [];
   const audits = [];
   const plaene = new Map();
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
@@ -83,7 +79,6 @@ async function starten(t, anbieter, einstellungen) {
     audit: protokollieren,
     provision: async (mandant) => {
       bestellt.push(mandant);
-      landBeimBestellen.push({ mandant, ...(await db.query(LAND_DES_MANDANTEN, [mandant])).rows[0] });
       return { ok: true, wert: { reason: "queued" } };
     },
     createPortalRunner: () => runner,
@@ -111,7 +106,6 @@ async function starten(t, anbieter, einstellungen) {
     store,
     db,
     bestellt,
-    landBeimBestellen,
     audits,
     anbieter,
     bestand: () => bestandLesen(db, anbieter),

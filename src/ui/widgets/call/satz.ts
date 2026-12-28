@@ -15,7 +15,7 @@ interface Wort {
 }
 
 export function woerterVon(satz: string): string[] {
-  return satz.split(/\s+/).filter(Boolean);
+  return satz.split(/\s/).filter(Boolean);
 }
 
 export function sprechtakt(satz: string): Wort[] {
@@ -119,6 +119,7 @@ export class Satzfolge {
     this.wartend = danach;
     this.nummer += 1;
     this.laufend = { beitrag, takt: sprechtakt(beitrag.text), beginnMs: jetztMs(), gesprochen: 0 };
+    this.vortrag.zeigeWoerter(0);
     this.vortrag.zeigeSatz(beitrag, this.nummer);
     this.vortrag.esSpricht(beitrag.role);
     this.sprichWeiter();

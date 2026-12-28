@@ -1,5 +1,5 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
+import { glatt, klemme, ohneHalt, strecke } from "../../geschichte/rechnen.js";
 import { luftBei, mische } from "./start.js";
 
 const { rand: MASS } = daten.bahn;
@@ -16,7 +16,10 @@ function hinausgeflogen(lage, draussen, weite) {
   return { ...lage, links, luft: Math.max(lage.luft, luftBei(draussen * HALB)) };
 }
 
-export const hereingeflogen = (lage, drinnen) => hinausgeflogen(lage, 1 - drinnen, MASS.amRandZuSehen);
+export function hereingeflogen(lage, drinnen, ueberDemFenster) {
+  const amRandZuSehen = mische(MASS.dahinter, MASS.amRandZuSehen, glatt(klemme(ueberDemFenster / (MASS.taucht * innerHeight))));
+  return hinausgeflogen(lage, 1 - drinnen, amRandZuSehen);
+}
 
 export const hebtFruehAb = (anteil, gescrollt) =>
   gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus)) : Math.min(anteil, Math.max(gescrollt, MASS.herein));
@@ -52,17 +55,9 @@ function nachStrecke(punkte, von, bis) {
 }
 
 function lageAuf(weg, stand) {
-  const nummer = Math.max(1, weg.findIndex(({ zeit }) => stand <= zeit));
-  const [von, nach] = [weg[nummer - 1], weg[nummer]];
-  return zwischen(von.lage, nach.lage, strecke(stand, von.zeit, nach.zeit));
-}
-
-function mitRundenEcken(weg, stand) {
-  const { rundung } = MASS;
-  const weite = Math.min(rundung.weite, stand, 1 - stand);
-  const lagen = rundung.proben.map((versatz) => lageAuf(weg, klemme(stand + versatz * weite)));
-  const mittel = (wert) => lagen.reduce((summe, lage) => summe + lage[wert], 0) / lagen.length;
-  return Object.fromEntries(Object.keys(lagen[0]).map((wert) => [wert, mittel(wert)]));
+  const werte = Object.keys(weg[0].lage);
+  const spalten = weg.map(({ lage, zeit }) => [zeit, ...werte.map((wert) => lage[wert])]);
+  return Object.fromEntries(werte.map((wert, nummer) => [wert, ohneHalt(spalten, stand, nummer + 1)]));
 }
 
 export function amRandEntlang(von, nach, anteil) {
@@ -70,6 +65,6 @@ export function amRandEntlang(von, nach, anteil) {
   if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, hinaus));
   if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, nachDemFesten, 1));
   const weg = [...nachStrecke(zumRand(von), 0, hinaus), ...nachStrecke(zumRand(nach).toReversed(), herein, 1)];
-  const lage = mitRundenEcken(weg, anteil);
+  const lage = lageAuf(weg, anteil);
   return { ...lage, luft: Math.max(lage.luft, luftBei(anteil)) };
 }

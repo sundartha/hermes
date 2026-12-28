@@ -6,10 +6,11 @@ export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, cu
 export const STARTER_MIT_STEUER = 594;
 export const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 
+const NEUE_KARTE = Object.freeze({ brand: "mastercard", exp_month: 6, exp_year: 2032, funding: "credit", last4: "5555" });
 const KARTE = Object.freeze({ brand: "visa", exp_month: 12, exp_year: 2031, funding: "credit", last4: "4242" });
 
 export const kennungenVon = (name) =>
-  Object.freeze({ kunde: `cus_${name}`, abo: `sub_${name}`, karte: `pm_${name}`, rechnung: `in_${name}`, zeitplan: `sub_sched_${name}` });
+  Object.freeze({ kunde: `cus_${name}`, abo: `sub_${name}`, karte: `pm_${name}`, rechnung: `in_${name}`, zeitplan: `sub_sched_${name}`, neueKarte: `pm_neu_${name}`, einrichtung: `seti_${name}` });
 
 export const aboVon = (name, felder = {}) => {
   const { kunde, abo, karte } = kennungenVon(name);
@@ -41,6 +42,8 @@ export const rechnungVon = (name, felder = {}) => {
   };
 };
 
+export const offeneRechnungVon = (name, felder) => rechnungVon(name, { status: "open", amount_remaining: STARTER_MIT_STEUER, ...felder });
+
 export const wechselvorschauVon = (name, felder = {}) => ({ id: kennungenVon(name).abo, price: PRO.id, total: 397, amount_due: 297, ...felder });
 
 export const starterBestand = (name, bestand = {}) => {
@@ -56,7 +59,7 @@ export const starterBestand = (name, bestand = {}) => {
   };
 };
 
-export const postenZu = ({ id }) => ({ data: [{ price: id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] });
+export const postenZu = ({ id }, { beginn, ende } = PERIODE) => ({ data: [{ price: id, current_period_start: beginn, current_period_end: ende }] });
 export const phaseZu = ({ id }, { beginn, ende }) => ({ start_date: beginn, end_date: ende, items: [{ price: id }] });
 
 export function bestandMitZeitplan(name, phasen, felder) {
@@ -66,6 +69,19 @@ export function bestandMitZeitplan(name, phasen, felder) {
     zeitplaene: [{ id: zeitplan, customer, subscription, phases: phasen }],
   });
 }
+
+export const mitNeuerKarte = (name, bestand, felder) => ({ ...bestand, zahlungsmittel: [...bestand.zahlungsmittel, { id: kennungenVon(name).neueKarte, type: "card", card: NEUE_KARTE, ...felder }] });
+export function mitEingerichteterKarte(name, bestand, felder) {
+  const { kunde: customer, neueKarte, einrichtung } = kennungenVon(name);
+  return { ...mitNeuerKarte(name, bestand, { customer }), einrichtungen: [{ id: einrichtung, customer, status: "succeeded", payment_method: neueKarte, ...felder }] };
+}
+
+export const ueberfaelligerBestand = (name, { abo: felder, ...bestand } = {}) =>
+  starterBestand(name, {
+    abos: [aboVon(name, { status: "past_due", latest_invoice: kennungenVon(name).rechnung, ...felder })],
+    rechnungen: [offeneRechnungVon(name)],
+    ...bestand,
+  });
 
 export const proBestand = (name, felder) => starterBestand(name, { abos: [aboVon(name, { items: postenZu(PRO), ...felder })] });
 export const proMitVorgemerktemStarter = (name, felder) => bestandMitZeitplan(name, [phaseZu(PRO, PERIODE), phaseZu(STARTER, FOLGEPERIODE)], { items: postenZu(PRO), ...felder });
