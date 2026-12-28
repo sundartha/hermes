@@ -131,7 +131,7 @@ export function makePostgresLeitungsplaetze(runner) {
 
   async function belegteAnrufe(callIds) {
     const { rows } = await runner.withClient((client, verwerfen) =>
-      imSchrittOderTransaktion(client, { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () =>
+      imSchrittOderTransaktion(client, { verwerfen }, () =>
         client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]),
       ),
     );
