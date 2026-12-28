@@ -132,6 +132,19 @@ function cutFurniture() {
   }));
 }
 
+function besideTheMiddle() {
+  const HARDLY_VISIBLE = 0.04;
+  const story = document.querySelector("[data-geschichte]");
+  const parts = { "Überschrift": story.querySelector('[data-teil="titel"] h2'), "Hahn": story.querySelector('[data-titelbild="Hahn"]'), "Geschichte abspielen": story.querySelector(".fa-spiel"), "Mit Ton": story.querySelector(".fa-ton") };
+  const { clientWidth } = document.documentElement;
+  return Object.entries(parts).flatMap(([name, part]) => {
+    const { left, right } = part.getBoundingClientRect();
+    const [spaceLeft, spaceRight] = [left, clientWidth - right];
+    const distance = Math.round(spaceLeft - spaceRight);
+    return Math.abs(distance) > clientWidth * HARDLY_VISIBLE ? [`${name}: links ${distance} px mehr Platz als rechts`] : [];
+  });
+}
+
 function gapBesideTable() {
   const parts = [...document.querySelectorAll('[data-geschichte] [data-teil="ort-garten"] rect')].map((part) => part.getBoundingClientRect());
   const table = parts.reduce((widest, part) => (part.width > widest.width && part.bottom >= innerHeight ? part : widest), new DOMRect());
@@ -345,6 +358,15 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
       await goToScene(tab, TITLE);
       await tab.until("Der Titel steht da", TITLE_IS_READABLE);
       assert.deepEqual(await tab.evaluate(inPage("cutFurniture()", { functions: [cutFurniture] })), { regal: "ganz oder gar nicht", saeule: "ganz oder gar nicht" });
+    });
+  }
+
+  for (const size of [{ width: 390, height: 844 }, { width: 740, height: 990 }, { width: 900, height: 1043 }, { width: 1000, height: 1000 }]) {
+    test(`${size.width}×${size.height}: Auf dem Titelbild stehen Schrift, Hahn und beide Tasten in der Mitte`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, TITLE);
+      await tab.until("Der Titel steht da", TITLE_IS_READABLE);
+      assert.deepEqual(await tab.evaluate(inPage("besideTheMiddle()", { functions: [besideTheMiddle] })), [], "Neben der Mitte stehen");
     });
   }
 

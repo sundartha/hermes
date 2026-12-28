@@ -43,7 +43,7 @@
   "flug": { "zumSatz": [0.983, 3, -5, -8, 0.8] },
   "hoch": {
     "halte": [
-      [0, -70, "titel", 1, 0], [0.03, -70, "titel", 1, 0], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
+      [0, -70, 0.5, 1, 0], [0.03, -70, 0.5, 1, 0], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
       [0.2, 110, "schlafzimmer", "schlafzimmerGanz", 0], [0.214, 110, "schlafzimmer", "schlafzimmerGanz", 0],
       [0.236, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.266, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
       [0.35, 336.4, 0.13, 1, 0], [0.494, 336.4, 0.13, 1, 0], [0.584, 614, "rede", 1, 0],

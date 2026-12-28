@@ -15,13 +15,16 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
+const LOW_WINDOW = Object.freeze({ width: 1440, height: 500 });
+const WIDE_WINDOW = Object.freeze({ width: 1920, height: 800 });
+const HALF_WINDOW = Object.freeze({ width: 900, height: 1043 });
 const LOW_LAPTOP = Object.freeze({ width: 1366, height: 650 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 801, height: 800 });
-const STACKED_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 553 }, { width: 390, height: 664 }, PHONE, { width: 430, height: 932 }, TABLET];
+const STACKED_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 553 }, { width: 390, height: 664 }, PHONE, { width: 430, height: 932 }, TABLET, HALF_WINDOW];
 
 const TOLERANCE_PX = 1;
 const PROBE_STEPS = 6;
@@ -136,6 +139,10 @@ function freezeFadingName(assistant) {
   return true;
 }
 
+function logosShownIn(button) {
+  return [...button.querySelectorAll("img, svg")].filter(isShown).length;
+}
+
 function visibleHeadlines() {
   return [...document.querySelectorAll("h1")].filter(isShown).map(shownText);
 }
@@ -160,7 +167,7 @@ const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX};
 const PROBE_STEPS = ${PROBE_STEPS};`;
 const FUNCTIONS = [
   CONSTANTS, saying, described, partsOf, boxAround, drawnBox, inWindow, isUncovered, seenParts, cutOffWhenScrolledTo,
-  ...CALLER_FUNCTIONS, freezeFadingName, visibleHeadlines, runningAnimations, recordAppearance,
+  ...CALLER_FUNCTIONS, freezeFadingName, logosShownIn, visibleHeadlines, runningAnimations, recordAppearance,
 ];
 
 function onStart(call) {
@@ -206,12 +213,13 @@ function assertNothingInFrontOf(parts, names, where) {
   assert.deepEqual(touching, [], `${where}: Text oder Knopf und Bild überschneiden sich`);
 }
 
+const ASSISTANTS_WITH_LOGO = 4;
 const VOICES = ["Stimme 1", "Stimme 2", "Stimme 3"];
 const COLUMN = ["Kopf", "Überschrift", "Satz", "Knopf", "Telefon"];
 const ALL_PARTS = [...COLUMN, ...VOICES, "Büste", "Schild"];
 
 function layoutTests(inTab) {
-  for (const size of [LAPTOP, LARGE_SCREEN, TABLET_SIDEWAYS]) {
+  for (const size of [LAPTOP, LARGE_SCREEN, TABLET_SIDEWAYS, LOW_WINDOW, WIDE_WINDOW]) {
     test(`${size.width}×${size.height}: Kopf, Überschrift, Satz, Knopf, Telefon, Büste mit Schild und die drei Stimmen passen zusammen in ein Fenster, und nichts verdeckt Satz oder Knopf`, () =>
       inTab(size, async (tab) => {
         await openHome(tab);
@@ -256,11 +264,19 @@ function layoutTests(inTab) {
           assertAllThere(parts, ALL_PARTS, where);
           assertInWindow(parts, [...COLUMN, "Schild", "Stimme 1"], where);
           assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
-          const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Überschrift", "Knopf"], ["Satz", "Telefon"], ["Knopf", "Telefon"], ["Telefon", "Stimme 1"]];
+          const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Satz", "Knopf"], ["Knopf", "Telefon"], ["Telefon", "Stimme 1"]];
           const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
           assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
           assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: nie ganz zu sehen`);
         }
+      }));
+  }
+
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Im Knopf „Nummer holen“ sind die Logos aller vier Assistenten zu sehen`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        assert.equal(await ask(tab, `logosShownIn(partsOf(${JSON.stringify(WORDS.en)}).Knopf)`), ASSISTANTS_WITH_LOGO);
       }));
   }
 
