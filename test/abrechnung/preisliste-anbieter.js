@@ -16,6 +16,22 @@ IT,Italy,49,393,Italy - Mobile (EEA),60,60,0.0301,,NO
 DE,Germany,local,49,Germany,60,60,0.0100,,NO
 `;
 
+export const ZWEI_FASSUNGEN = Object.freeze({
+  alt: `${KOPFZEILE}IT,Italy,,39,Italy,60,60,0.2501,,NO\nFR,France,,33,France,60,60,0.1000,,NO\n`,
+  neu: `${KOPFZEILE}IT,Italy,,39,Italy,60,60,0.2600,,NO\nDE,Germany,,49,Germany,60,60,0.0400,,NO\n`,
+});
+export const PREISE_ALT = Object.freeze({ italien: 250_100, frankreich: 100_000, deutschland: null });
+export const PREISE_NEU = Object.freeze({ italien: 260_000, frankreich: null, deutschland: 40_000 });
+
+export async function preiseAusDenUsa(preisJeMinute) {
+  const von = "+14155550100";
+  return {
+    italien: await preisJeMinute({ von, nach: "+393331234567" }),
+    frankreich: await preisJeMinute({ von, nach: "+33612345678" }),
+    deutschland: await preisJeMinute({ von, nach: "+4915112345678" }),
+  };
+}
+
 export const sendeGanz = (inhalt) => (antwort) => {
   antwort.end(inhalt);
 };
@@ -30,6 +46,11 @@ export const sendeAnfangUndBrichAb = (anfang) => (antwort) => {
 
 export const sendeAnfangUndBleibHaengen = (anfang) => (antwort) => {
   antwort.write(anfang);
+};
+
+export const sendeNacheinander = (...antwortweisen) => {
+  const uebrig = [...antwortweisen];
+  return (antwort) => uebrig.shift()(antwort);
 };
 
 async function starteDateiserver(t, sende) {
@@ -58,14 +79,24 @@ async function starteDateiserver(t, sende) {
 
 export async function telnyxNenntPreisliste(t, nachbau, sende) {
   const datei = await starteDateiserver(t, sende);
-  await nachbau.bestelle({
+  const bestellung = await nachbau.bestelle({
     ...PREISLISTE_ERFRAGEN,
     status: HTTP_OK,
     inhalt: JSON.stringify({ data: { global_conversational: { tariff_link: datei.link } } }),
     anzahl: "alle",
   });
   const { TELNYX_API_BASE, TELNYX_API_KEY } = nachbau.umgebungFuerHermes;
-  return { nachbau, datei, umgebung: { TELNYX_API_BASE, TELNYX_API_KEY } };
+  const zurueckziehen = () => nachbau.nimmZurueck(bestellung);
+  return {
+    nachbau,
+    datei,
+    zurueckziehen,
+    umgebung: { TELNYX_API_BASE, TELNYX_API_KEY },
+    async nenneNeueFassung(sendeNeue) {
+      await zurueckziehen();
+      return telnyxNenntPreisliste(t, nachbau, sendeNeue);
+    },
+  };
 }
 
 export const starteTelnyxMitPreisliste = async (t, sende) => telnyxNenntPreisliste(t, await starteNachbau(t), sende);
