@@ -126,7 +126,7 @@ export const anrufstartMarker = {
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
-export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
+export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
 const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 

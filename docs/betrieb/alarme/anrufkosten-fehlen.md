@@ -9,7 +9,7 @@ Für mindestens einen beendeten Anruf fehlt ein Betrag, die Summe in `anruf_kost
 - `quelle="elevenlabs"`: ElevenLabs lieferte keinen brauchbaren Betrag (`cost_fiat`), oder das Gespräch ist noch nicht fertig (`gespraech_nicht_fertig`: Status weder `done` noch `failed`). Oder das Löschen des Gesprächs scheiterte (`loeschen_gescheitert:<Status>`, ohne Antwort `ohne_antwort`): Die Kosten stehen dann schon, das Transkript liegt noch bei ElevenLabs.
 - `quelle="telnyx"`: Telnyx meldete die Kosten einer Leitung ohne brauchbaren Betrag (`[telnyx-kosten] Betrag unbrauchbar`). Dann fehlt eine Zeile in `anruf_telnyx_kosten`. Die übrigen Beträge des Anrufs stehen trotzdem da. Bleibt die Meldung ganz aus, löst das keinen Alarm aus; der Anruf ist in `anruf_kosten_gesamt` als unvollständig zu sehen.
 - `quelle="ki"`: Eine KI-Antwort (Zusammenfassung, Übersetzung, Vorab-Briefing) ließ sich nicht ablegen, oder ein Vermerk in `anruf_ki_offen` ist noch offen (bis 72 Stunden alt).
-- `quelle="suche"`: Exa nannte keinen Betrag, die Suche scheiterte oder das Ablegen scheiterte; nichts nachzuholen.
+- `quelle="suche"`: Exa nannte keinen Betrag, die Suche scheiterte oder das Ablegen scheiterte; nichts nachzuholen. Die Sicht erkennt eine fehlende Suche nicht, `vollstaendig` kann trotzdem `true` sein.
 - `quelle="speicher"`: Lesen oder Schreiben der Datenbank im Lauf scheiterte.
 
 ## Prüfen
