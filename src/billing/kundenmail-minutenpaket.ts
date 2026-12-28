@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
-import { rechtsteil } from "./kundenmail-rechtsteil.ts";
+import { hinweisAufRechtsanhang, rechtsanhang } from "./kundenmail-rechtsanhang.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 const PAKET_DATEN = z.object({
@@ -69,7 +69,8 @@ export function minutenpaket({ sprache, vertragsschlussAt, daten }: OffeneKunden
       },
       absatz(worte.schluss),
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
-      ...rechtsteil(sprache),
+      hinweisAufRechtsanhang(sprache),
     ],
+    anhang: rechtsanhang(sprache),
   });
 }

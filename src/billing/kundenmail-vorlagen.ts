@@ -3,7 +3,7 @@ import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, preiszeile, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import { minutenpaket } from "./kundenmail-minutenpaket.ts";
-import { rechtsteil } from "./kundenmail-rechtsteil.ts";
+import { hinweisAufRechtsanhang, rechtsanhang } from "./kundenmail-rechtsanhang.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 interface VertragsDaten {
@@ -78,8 +78,9 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
       },
       absatz(worte.gutschein),
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
-      ...rechtsteil(sprache),
+      hinweisAufRechtsanhang(sprache),
     ],
+    anhang: rechtsanhang(sprache),
   });
 }
 

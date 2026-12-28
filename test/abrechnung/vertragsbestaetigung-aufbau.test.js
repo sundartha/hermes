@@ -2,21 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
-import { pruefeAgb, pruefeBelehrung, pruefeFusszeile, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
+import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
 
 const MITTAG = "2026-12-24T12:00:00Z";
-const ZUSTIMMUNG = Object.freeze({
-  de: "„Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.“",
-  en: "“I expressly request that Sundartha begins providing the service before the withdrawal period expires. I understand that if I withdraw, I must pay a proportionate amount for the service provided up to that point, and that my right of withdrawal expires once the service has been fully performed.”",
+const HINWEIS_AUF_PDF = Object.freeze({
+  de: "Die Widerrufsbelehrung und unsere AGB hängen als PDF an dieser E-Mail. Darin steht auch, dass wir auf deinen Wunsch sofort loslegen.",
+  en: "The instructions on withdrawal and our terms are attached to this email as a PDF. It also records that we start right away at your request.",
 });
-const BELEHRUNG_AB = Object.freeze({ de: "WIDERRUFSBELEHRUNG", en: "INSTRUCTIONS ON WITHDRAWAL" });
 
 const vertragsmail = ({ sprache = "de", planSlug = "starter", preisCents = 499, abgeschlossen = MITTAG }) =>
   VORLAGEN.vertrag({ sprache, planSlug, vertragsschlussAt: new Date(abgeschlossen), daten: { preisCents } });
 
-const zeilenVorDerBelehrung = ({ text }, sprache) => {
+const zeilenVorDerFusszeile = ({ text }) => {
   const zeilen = text.split("\n").filter(Boolean);
-  return zeilen.slice(0, zeilen.indexOf(BELEHRUNG_AB[sprache]));
+  return zeilen.slice(0, zeilen.indexOf("--"));
 };
 
 for (const { fall, kauf, betreff, zeilen } of [
@@ -38,9 +37,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
       "Zum Kundenbereich:",
       "https://app.sundartha.com/app",
-      "BEGINN VOR ENDE DER WIDERRUFSFRIST",
-      "Beim Kauf hast du erklärt:",
-      ZUSTIMMUNG.de,
+      HINWEIS_AUF_PDF.de,
     ],
   },
   {
@@ -61,9 +58,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
       "Zum Kundenbereich:",
       "https://app.sundartha.com/app",
-      "BEGINN VOR ENDE DER WIDERRUFSFRIST",
-      "Beim Kauf hast du erklärt:",
-      ZUSTIMMUNG.de,
+      HINWEIS_AUF_PDF.de,
     ],
   },
   {
@@ -84,9 +79,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
       "Go to your account:",
       "https://app.sundartha.com/app",
-      "START BEFORE THE WITHDRAWAL PERIOD ENDS",
-      "When purchasing you declared:",
-      ZUSTIMMUNG.en,
+      HINWEIS_AUF_PDF.en,
     ],
   },
   {
@@ -107,16 +100,14 @@ for (const { fall, kauf, betreff, zeilen } of [
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
       "Go to your account:",
       "https://app.sundartha.com/app",
-      "START BEFORE THE WITHDRAWAL PERIOD ENDS",
-      "When purchasing you declared:",
-      ZUSTIMMUNG.en,
+      HINWEIS_AUF_PDF.en,
     ],
   },
 ]) {
-  test(`Die Vertragsbestätigung für ${fall} nennt vor der Widerrufsbelehrung genau die Vertragsdaten, den Gutscheinhinweis und die Zustimmung vom Kauf`, () => {
+  test(`Die Vertragsbestätigung für ${fall} nennt genau die Vertragsdaten, den Gutscheinhinweis und den Anhang mit Widerrufsbelehrung und AGB`, () => {
     const mail = vertragsmail(kauf);
     assert.equal(mail.subject, betreff);
-    assert.deepEqual(zeilenVorDerBelehrung(mail, kauf.sprache), zeilen);
+    assert.deepEqual(zeilenVorDerFusszeile(mail), zeilen);
   });
 }
 
@@ -133,15 +124,7 @@ for (const { fall, sprache, abgeschlossen, zeile } of [
 }
 
 for (const sprache of ["de", "en"]) {
-  test(`Die Vertragsbestätigung (${sprache}) enthält die ganze Widerrufsbelehrung der Website genau einmal, in drei Teilen und vor den AGB`, () => {
-    pruefeBelehrung(teileDerMail(vertragsmail({ sprache }).text, sprache).belehrung, sprache);
-  });
-
-  test(`Die Vertragsbestätigung (${sprache}) enthält jeden übrigen AGB-Abschnitt der Website wörtlich mit Überschrift`, () => {
-    pruefeAgb(teileDerMail(vertragsmail({ sprache }).text, sprache).agb, sprache);
-  });
-
-  test(`Nach den AGB folgt in der Vertragsbestätigung (${sprache}) nur die Fußzeile mit Firma, Anschrift, Kontakt, Impressum und Datenschutz`, () => {
-    pruefeFusszeile(teileDerMail(vertragsmail({ sprache }).text, sprache).fuss, sprache);
+  test(`Die Vertragsbestätigung (${sprache}) endet mit Firma, Anschrift, Kontakt, Impressum und Datenschutz`, () => {
+    pruefeFusszeile(vertragsmail({ sprache }).text.split("\n\n--\n")[1], sprache);
   });
 }

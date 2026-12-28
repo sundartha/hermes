@@ -4,10 +4,16 @@ import { escapeXml } from "../utils/eingang.ts";
 
 export type Sprache = "de" | "en";
 
+export interface Anhang {
+  name: string;
+  inhalt: string;
+}
+
 export interface Mailtext {
   subject: string;
   text: string;
   html: string;
+  anhang: Anhang | null;
 }
 
 export type Bueste = "alexander" | "aphrodite" | "caesar" | "marcus" | "napoleon" | "socrates";
@@ -15,9 +21,7 @@ export type Bueste = "alexander" | "aphrodite" | "caesar" | "marcus" | "napoleon
 export type Baustein =
   | { art: "absatz"; text: string }
   | { art: "daten"; zeilen: readonly (readonly [string, string])[] }
-  | { art: "knopf"; text: string; ziel: string }
-  | { art: "ueberschrift"; text: string }
-  | { art: "abschnitt"; heading: string; text: string };
+  | { art: "knopf"; text: string; ziel: string };
 
 export interface Mailbeschreibung {
   sprache: Sprache;
@@ -27,6 +31,7 @@ export interface Mailbeschreibung {
   bueste: Bueste;
   schild?: readonly [name: string, satz: string];
   inhalt: readonly Baustein[];
+  anhang?: Anhang;
 }
 
 const CENT_JE_EURO = 100;
@@ -54,14 +59,14 @@ export function preiszeile(daten: Record<string, unknown>, sprache: Sprache): re
 
 export const absatz = (text: string): Baustein => ({ art: "absatz", text });
 
-const FIRMA = "Sundartha UG (haftungsbeschränkt)";
+export const FIRMA = "Sundartha UG (haftungsbeschränkt)";
 
 interface Fuss {
   anschrift: string;
   links: readonly (readonly [name: string, ziel: string])[];
 }
 
-const FUSS: Readonly<Record<Sprache, Fuss>> = Object.freeze({
+export const FUSS: Readonly<Record<Sprache, Fuss>> = Object.freeze({
   de: {
     anschrift: "Poststraße 3, 40667 Meerbusch, Deutschland",
     links: [
@@ -105,10 +110,6 @@ function alsHtml(baustein: Baustein): string {
     }
     case "knopf":
       return `<table role="presentation" class="knopf" cellpadding="0" cellspacing="0" style="margin:6px 0 26px"><tr><td style="background:#55222e;border-right:4px solid #c9993f;border-bottom:4px solid #c9993f"><a href="${escapeXml(baustein.ziel)}" style="display:inline-block;padding:15px 26px;font:600 16px/1.2 ${SANS};color:#efe7d8;text-decoration:none">${alsSichtbarerText(baustein.text)}</a></td></tr></table>`;
-    case "ueberschrift":
-      return `<h2 style="margin:34px 0 12px;font:400 26px/1.2 ${SERIF};color:#1e1b17">${alsSichtbarerText(baustein.text)}</h2>`;
-    case "abschnitt":
-      return `<h3 style="margin:20px 0 4px;font:600 14px/1.4 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.heading)}</h3><p style="margin:0;font:400 14px/1.6 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.text)}</p>`;
   }
 }
 
@@ -148,17 +149,13 @@ function alsText(baustein: Baustein): string {
       return baustein.zeilen.map(([name, wert]) => `${name}: ${wert}`).join("\n");
     case "knopf":
       return `${baustein.text}:\n${baustein.ziel}`;
-    case "ueberschrift":
-      return `\n${baustein.text.toUpperCase()}`;
-    case "abschnitt":
-      return `${baustein.heading}\n${baustein.text}`;
   }
 }
 
 export function gestalteKundenmail(beschreibung: Mailbeschreibung): Mailtext {
-  const { sprache, betreff, titel, inhalt } = beschreibung;
+  const { sprache, betreff, titel, inhalt, anhang = null } = beschreibung;
   const { anschrift, links } = FUSS[sprache];
   const fuss = ["--", FIRMA, anschrift, KONTAKT_ADRESSE, ...links.map((link) => link.join(": "))];
   const text = [titel, ...inhalt.map(alsText), fuss.join("\n")].join("\n\n");
-  return { subject: betreff, text, html: dokument(beschreibung) };
+  return { subject: betreff, text, html: dokument(beschreibung), anhang };
 }
