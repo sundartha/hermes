@@ -150,6 +150,7 @@
       "zweck": "Rückfragen während des Anrufs.",
       "quellen": ["src/consult/", "src/conversation/consult-raised.ts"],
       "eingaenge": [
+        "src/consult/eingang.ts",
         "src/consult/delivery.ts",
         "src/consult/gate.ts",
         "src/consult/in-call.ts",
@@ -310,6 +311,7 @@
     "^src/config\\.[jt]s$",
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
+    "^src/consult/eingang\\.ts$",
     "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
