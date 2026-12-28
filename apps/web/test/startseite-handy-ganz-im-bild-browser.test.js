@@ -16,6 +16,8 @@ const PHONES = [
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
+const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
+const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
@@ -45,7 +47,23 @@ function closingWithFooterIsTallerThanWindowBy() {
   return Math.max(0, Math.round(document.documentElement.scrollHeight - scrollY - closing.getBoundingClientRect().top - innerHeight));
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy].map(String).join("\n")} return ${call}; })()`;
+function wrongAboutWingInClosing() {
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  closing.scrollIntoView({ block: "start", behavior: "instant" });
+  const [area, wing] = [closing, closing.querySelector(".schluss-fluegel")].map((element) => element.getBoundingClientRect());
+  const isUnderWing = ({ left, top, right, bottom }) => left < wing.right && right > wing.left && top < wing.bottom && bottom > wing.top;
+  const isCovered = (element) => {
+    const content = document.createRange();
+    content.selectNodeContents(element);
+    return [...content.getClientRects()].some(isUnderWing);
+  };
+  return {
+    outsidePx: Math.max(0, Math.round(Math.max(area.top - wing.top, wing.bottom - area.bottom, -wing.left, wing.right - innerWidth))),
+    covered: [...closing.querySelectorAll("a, h2, p")].filter((element) => isShown(element) && (isCovered(element) || (element.matches("a") && isUnderWing(element.getBoundingClientRect())))).map((element) => element.innerText),
+  };
+}
+
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -115,6 +133,22 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
         onHome({ ...size, browserLanguage }, async (tab) => {
           const tooTall = await tab.evaluate(inPage("closingWithFooterIsTallerThanWindowBy()"));
           assert.ok(tooTall <= ROUNDING_PX, `Schluss und Fuß sind zusammen ${tooTall} px höher als das Fenster`);
+        }));
+    }
+  }
+
+  for (const browserLanguage of LANGUAGES) {
+    test(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, () =>
+      onHome({ ...SMALLEST_PHONE, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Ablauf: SECTIONS.Ablauf })}, ${ROUNDING_PX})`)), []);
+      }));
+  }
+
+  for (const size of PHONES_AND_COMPUTERS) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Der Flügel im Schluss ist ganz zu sehen und liegt weder auf Knopf noch Text`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual(await tab.evaluate(inPage("wrongAboutWingInClosing()")), { outsidePx: 0, covered: [] });
         }));
     }
   }
