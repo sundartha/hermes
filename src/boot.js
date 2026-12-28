@@ -298,11 +298,6 @@ export function inCallConsultBannerLine(tenancy) {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
 }
 
-export function inboundOwnerGreetingBannerLine(voice) {
-  if (!voice.inboundOwnerGreetingEnabled) return "";
-  return `Inbound-Owner-Ton: AKTIV (INBOUND_OWNER_GREETING_ENABLED=true, ${voice.inboundOwnerGreetingTenantIds.length} Tenants)`;
-}
-
 function envState(envKey, value, active) {
   return `${active ? "AKTIV" : "aus"} (${envKey}=${value})`;
 }
@@ -378,8 +373,6 @@ function logBootBanner(config, port) {
   console.log(`  ${inboundSprechpfadBannerLine(config.voice)}`);
   const inCallConsult = inCallConsultBannerLine(config.tenancy);
   if (inCallConsult) console.log(`  ${inCallConsult}`);
-  const inboundOwnerGreeting = inboundOwnerGreetingBannerLine(config.voice);
-  if (inboundOwnerGreeting) console.log(`  ${inboundOwnerGreeting}`);
   for (const line of capabilityProbeLines(config)) console.log(`  ${line}`);
   console.log(
     `  MCP (HTTP):     ${publicUrlOrHint(config.server)}/mcp  <- als Custom Connector in Claude eintragen`,
