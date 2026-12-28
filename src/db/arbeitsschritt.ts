@@ -8,8 +8,13 @@ const BEENDET = "Der Arbeitsschritt dieser Verbindung ist schon beendet";
 
 type Arbeit<Ergebnis> = () => Promise<Ergebnis>;
 
+interface Antwort {
+  rows: unknown[];
+  command?: string;
+}
+
 export interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[]; command?: string }>;
+  query: (sql: string, werte?: unknown[]) => Promise<Antwort>;
   [ZUGANG]?: Zugang;
 }
 
@@ -116,7 +121,7 @@ export function mitSchritten(runner: Laeufer): Laeufer {
     return darueber.einreihen(() => ausfuehren(neueEbene(darueber.schritt, darueber), arbeit));
   }
 
-  async function abfragen(ebene: Ebene, sql: string, werte?: unknown[]): Promise<unknown> {
+  async function abfragen(ebene: Ebene, sql: string, werte?: unknown[]): Promise<Antwort> {
     return aktuelleEbene(ebene).einreihen(() => ebene.schritt.verbindung.query(sql, werte));
   }
 
