@@ -1,4 +1,4 @@
-import { PLATZHALTER_ZIFFER, vorwahlenVon, waehlePreis, type Preiszeile } from "../begriffe/eingang.ts";
+import { istKurzwahl, vorwahlenVon, waehlePreis, type Preiszeile } from "../begriffe/eingang.ts";
 import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { inPaketen } from "../utils/eingang.ts";
 
@@ -69,7 +69,7 @@ async function schreibePreise(client: Client, preiszeilen: AsyncIterable<Preisze
   let gelesen = 0;
   for await (const paket of inPaketen(preiszeilen, PAKET_ZEILEN)) {
     gelesen += paket.length;
-    const preise = paket.filter(({ zielvorwahl }) => !zielvorwahl.includes(PLATZHALTER_ZIFFER));
+    const preise = paket.filter((zeile) => !istKurzwahl(zeile));
     await client.query(PREISE_SQL, [JSON.stringify(preise)]);
   }
   return gelesen;

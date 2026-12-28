@@ -10,7 +10,11 @@ export interface Preiszeile {
 
 export const HERKUNFT_LOCAL = "local";
 
-export const PLATZHALTER_ZIFFER = "X";
+const PLATZHALTER_ZIFFER = "X";
+
+export function istKurzwahl({ zielvorwahl }: Preiszeile): boolean {
+  return zielvorwahl.includes(PLATZHALTER_ZIFFER);
+}
 
 const RANG_LOCAL = Number.MAX_SAFE_INTEGER;
 const RANG_ALLE = 0;

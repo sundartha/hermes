@@ -14,7 +14,7 @@ import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
 import { makeOutageWatch } from "./anrufe/outage-report.ts";
-import { meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
+import { entwarne, meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
@@ -109,6 +109,8 @@ const anrufkostenLauf = macheAnrufkostenLauf({
 const preislisteLauf = machePreislisteLauf({
   speicher: store.preisliste,
   anbieter: preisliste(),
+  melde: (vorfall) => meldeVollBefund({ store, config, audit: durableAudit, messaging, mailer, ...vorfall }),
+  entwarne: (vorfall) => entwarne({ store, config, audit: durableAudit, ...vorfall }),
   schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
   jetzt: jetztMs,
 });
