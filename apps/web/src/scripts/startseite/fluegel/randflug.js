@@ -1,5 +1,5 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, klemme, ohneHalt, strecke } from "../../geschichte/rechnen.js";
+import { glatt, ohneHalt, strecke } from "../../geschichte/rechnen.js";
 import { luftBei, mische } from "./start.js";
 
 const { rand: MASS } = daten.bahn;
@@ -14,11 +14,6 @@ const zwischen = (von, nach, anteil) => Object.fromEntries(Object.keys(von).map(
 function hinausgeflogen(lage, draussen, weite) {
   const { links } = zwischen(lage, { links: hinterDemRand(lage.breite, weite) }, glatt(draussen));
   return { ...lage, links, luft: Math.max(lage.luft, luftBei(draussen * HALB)) };
-}
-
-export function hereingeflogen(lage, drinnen, ueberDemFenster) {
-  const amRandZuSehen = mische(MASS.dahinter, MASS.amRandZuSehen, glatt(klemme(ueberDemFenster / (MASS.taucht * innerHeight))));
-  return hinausgeflogen(lage, 1 - drinnen, amRandZuSehen);
 }
 
 export const hebtFruehAb = (anteil, gescrollt) =>
@@ -61,7 +56,7 @@ export function amRandEntlang(von, nach, anteil) {
   const obenAn = nach.lage.oben - rest;
   const { hinaus, herein } = teileEin(ab.links - von.lage.links, Math.abs(obenAn - obenAb), an.links - nach.lage.links);
   const weg = [
-    { zeit: 0, lage: von.lage },
+    { zeit: 0, lage: { ...von.lage, oben: mische(von.lage.oben, imFenster(von.lage).oben, glatt(strecke(anteil, 0, HALB * hinaus))) } },
     { zeit: hinaus, lage: imFenster({ ...ab, oben: obenAb - hinaus * ganz }) },
     { zeit: herein, lage: imFenster({ ...an, oben: obenAn + MASS.vonUnten * (1 - herein) * ganz }) },
     { zeit: 1, lage: nach.lage },

@@ -1,8 +1,8 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { klemme, strecke } from "../../geschichte/rechnen.js";
+import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, hebtFruehAb, hereingeflogen, hinterDemRand, wechselZu } from "./randflug.js";
+import { amRandEntlang, hebtFruehAb, hinterDemRand, wechselZu } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -73,6 +73,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
   const abschnitte = MASS.stationen.map((stellen) => abschnittVon(fassung, stellen));
   const geschichte = fassung.querySelector("[data-geschichte]");
+  const start = fassung.querySelector("[data-anrufer]").closest("section");
   const weiter = neuerWeg([geschichte, ...abschnitte]);
   const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer]), abschnitt: abschnitte[nummer] });
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
@@ -84,9 +85,9 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
     if (etappe >= VOR_DEN_STATIONEN) return amRandEntlang(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), hebtFruehAb(anteil, gescrollt));
     const nebenDemKopf = halteUnterAnmelden(amNamen, hoeheJeBreite);
-    if (!fuehrung || (etappe === 0 && anteil < HALB && nebenDemKopf.oben > 0)) return nebenDemKopf;
-    const inDerGeschichte = platzInDerGeschichte(fuehrung);
-    if (etappe === 0) return hereingeflogen(inDerGeschichte, strecke(anteil, HALB, 1), -nebenDemKopf.oben);
-    return amRandEntlang({ lage: inDerGeschichte, abschnitt: geschichte }, station(0), hebtFruehAb(anteil, gescrollt));
+    if (!fuehrung || anteil + gescrollt + etappe === 0) return nebenDemKopf;
+    const inDerGeschichte = { lage: platzInDerGeschichte(fuehrung), abschnitt: geschichte };
+    if (etappe === 0) return amRandEntlang({ lage: nebenDemKopf, abschnitt: start }, inDerGeschichte, hebtFruehAb(anteil, gescrollt));
+    return amRandEntlang(inDerGeschichte, station(0), hebtFruehAb(anteil, gescrollt));
   };
 }
