@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE, CALL_PURPOSE_SHORT_RULE } from "../../src/mcp/mcp-server-info.js";
 import { ROOT } from "../helpers.js";
-import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
+import { commitAll, probeDirectory, probeRepository, runIn } from "./umgebung.mjs";
 import {
   legacySnapshotPglite,
   oauthSnapshotPglite,
@@ -604,6 +605,11 @@ function masterBasis(repo) {
   return gitIn(repo, ["merge-base", "HEAD", ref]).trim();
 }
 
+function letzteFassung(repo = ROOT) {
+  const quelle = masterBasis(repo);
+  return { quelle, vertrag: JSON.parse(gitIn(repo, ["show", `${quelle}:${VERTRAG_RELATIV}`])) };
+}
+
 function committeteVertraege(repo = ROOT) {
   const basis = masterBasis(repo);
   const log = gitIn(repo, ["log", "--first-parent", "--format=%H", "--diff-filter=AM", basis, "--", `:/${VERTRAG_RELATIV}`]);
@@ -620,16 +626,13 @@ function echteHistorie(repo = ROOT, vertrag = VERTRAG) {
     const hash = standSha256(frueher);
     if (!staende.has(hash)) staende.set(hash, frueher);
   }
-  return {
-    standZu: (hash) => staende.get(hash),
-    fruehereKetten: committet.map(({ commit, vertrag: frueher }) => ({ quelle: commit, aenderungen: frueher.aenderungen ?? [] })),
-  };
+  return { standZu: (hash) => staende.get(hash) };
 }
 const standAus =
   (...staende) =>
   (hash) =>
     staende.find((stand) => standSha256(stand) === hash);
-const synthetisch = (staende, fruehereKetten = []) => ({ standZu: standAus(...staende), fruehereKetten });
+const aufMaster = (vertrag) => ({ quelle: "synthetischer-commit", vertrag });
 
 const ERSTFASSUNG = {
   datum: "2026-01-01",
@@ -640,11 +643,11 @@ const ERSTFASSUNG = {
 const SYNTHETISCHER_VERTRAG = { ...BASIS, aenderungen: [ERSTFASSUNG] };
 
 test("Kompatibilitaetsvertrag U2: die committete Vertragsdatei hat eine gueltige Kette", () => {
-  assert.deepEqual(pruefeKette(VERTRAG, echteHistorie()), []);
+  assert.deepEqual(pruefeKette(VERTRAG, letzteFassung()), []);
 });
 
 test("Kompatibilitaetsvertrag U2: synthetische Kette ist gueltig (Gegenprobe der Kontrollen)", () => {
-  assert.deepEqual(pruefeKette(SYNTHETISCHER_VERTRAG, synthetisch([BASIS])), []);
+  assert.deepEqual(pruefeKette(SYNTHETISCHER_VERTRAG, aufMaster(SYNTHETISCHER_VERTRAG)), []);
 });
 
 const KETTEN_KONTROLLEN = [
@@ -659,7 +662,7 @@ const KETTEN_KONTROLLEN = [
 
 for (const [name, operationen, muster] of KETTEN_KONTROLLEN) {
   test(`Kompatibilitaetsvertrag U2: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = pruefeKette(abgeleitet(SYNTHETISCHER_VERTRAG, operationen), synthetisch([BASIS]));
+    const befunde = pruefeKette(abgeleitet(SYNTHETISCHER_VERTRAG, operationen), aufMaster(SYNTHETISCHER_VERTRAG));
     assert.ok(befunde.some((zeile) => muster.test(zeile)), `kein Befund ${muster}: ${JSON.stringify(befunde)}`);
   });
 }
@@ -678,52 +681,58 @@ const ART_KONTROLLEN = [
 
 for (const [name, stand, art, muster] of ART_KONTROLLEN) {
   test(`Kompatibilitaetsvertrag U2: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = pruefeKette(vertragMitZweitemEintrag(stand, art), synthetisch([BASIS, stand]));
+    const befunde = pruefeKette(vertragMitZweitemEintrag(stand, art), aufMaster(SYNTHETISCHER_VERTRAG));
     assert.ok(befunde.some((zeile) => muster.test(zeile)), `kein Befund ${muster}: ${JSON.stringify(befunde)}`);
   });
 }
 
 test("Kompatibilitaetsvertrag U2: art passend zur Klassifikation ist gueltig (Gegenprobe)", () => {
-  assert.deepEqual(pruefeKette(vertragMitZweitemEintrag(STAND_BRUCH, "bruch"), synthetisch([BASIS, STAND_BRUCH])), []);
-  assert.deepEqual(pruefeKette(vertragMitZweitemEintrag(STAND_ADDITIV, "additiv"), synthetisch([BASIS, STAND_ADDITIV])), []);
+  assert.deepEqual(pruefeKette(vertragMitZweitemEintrag(STAND_BRUCH, "bruch"), aufMaster(SYNTHETISCHER_VERTRAG)), []);
+  assert.deepEqual(pruefeKette(vertragMitZweitemEintrag(STAND_ADDITIV, "additiv"), aufMaster(SYNTHETISCHER_VERTRAG)), []);
 });
 
-test("Kompatibilitaetsvertrag U2: Kontrolle Vorgaengerstand nicht auffindbar liefert einen Befund", () => {
-  const befunde = pruefeKette(vertragMitZweitemEintrag(STAND_BRUCH, "bruch"), synthetisch([STAND_BRUCH]));
-  assert.ok(befunde.some((zeile) => /nicht auffindbar/.test(zeile)), JSON.stringify(befunde));
+const STAND_UMSORTIERT = abgeleitet(BASIS, [setze([...PROFIL_P, "werkzeuge"], ["werkzeug_b", "werkzeug_a"])]);
+
+test("Kompatibilitaetsvertrag U2: ein neuer Eintrag ohne geaendertes Vertragsmerkmal liefert einen Befund", () => {
+  assert.deepEqual(pruefeKette(vertragMitZweitemEintrag(STAND_UMSORTIERT, "additiv"), aufMaster(SYNTHETISCHER_VERTRAG)), [
+    "aenderungen[1]: keine Aenderung eines Vertragsmerkmals gegenueber dem Vorgaenger",
+  ]);
 });
 
-const COMMITTETE_ERSTFASSUNG = Object.freeze([{ quelle: "synthetischer-commit", aenderungen: [ERSTFASSUNG] }]);
-const alsVertrag = (stand, aenderungen) => ({ ...stand, aenderungen });
+test("Kompatibilitaetsvertrag U2: zwei neue Eintraege in einem PR liefern einen Befund", () => {
+  const stand = abgeleitet(STAND_ADDITIV, [setze([...A_EIN, "properties", "zweites_extra"], { type: "string" })]);
+  const eintraege = [STAND_ADDITIV, stand].map((neu) => ({ ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(neu) }));
+  assert.deepEqual(pruefeKette({ ...stand, aenderungen: [ERSTFASSUNG, ...eintraege] }, aufMaster(SYNTHETISCHER_VERTRAG)), [
+    "aenderungen: 2 neue Eintraege gegenueber synthetischer-commit - je PR nur einer, oder master-Ref veraltet: git fetch",
+  ]);
+});
+
 const NEUE_ERSTFASSUNG = {
   datum: "2026-02-02",
   art: "erstfassung",
   begruendung: "Neue Erstfassung, die die bisherige Kette samt allen Eintraegen ersetzt.",
   stand_sha256: standSha256(STAND_BRUCH),
 };
+const MIT_BRUCH = vertragMitZweitemEintrag(STAND_BRUCH, "bruch");
+const ERSTFASSUNG_UMFORMULIERT = { ...ERSTFASSUNG, begruendung: `${ERSTFASSUNG.begruendung} Nachtraeglich geaendert.` };
 const ANHAENGE_KONTROLLEN = [
-  ["Bruch mit ueberschriebenem Hash der Erstfassung", [{ ...ERSTFASSUNG, stand_sha256: standSha256(STAND_BRUCH) }]],
-  ["Kette durch eine neue Erstfassung ersetzt", [NEUE_ERSTFASSUNG]],
+  ["Bruch mit ueberschriebenem Hash der Erstfassung", SYNTHETISCHER_VERTRAG, [{ ...ERSTFASSUNG, stand_sha256: standSha256(STAND_BRUCH) }]],
+  ["Kette durch eine neue Erstfassung ersetzt", SYNTHETISCHER_VERTRAG, [NEUE_ERSTFASSUNG]],
+  ["nur die Begruendung eines alten Eintrags geaendert", MIT_BRUCH, [ERSTFASSUNG_UMFORMULIERT, MIT_BRUCH.aenderungen[1]]],
 ];
 
-for (const [name, aenderungen] of ANHAENGE_KONTROLLEN) {
+for (const [name, master, aenderungen] of ANHAENGE_KONTROLLEN) {
   test(`Kompatibilitaetsvertrag U2: Kontrolle ${name} liefert einen Befund`, () => {
-    const vertrag = alsVertrag(STAND_BRUCH, aenderungen);
-    const befunde = pruefeKette(vertrag, synthetisch([BASIS, STAND_BRUCH], COMMITTETE_ERSTFASSUNG));
-    assert.ok(befunde.some((zeile) => /nie aendern, nur anhaengen/.test(zeile)), JSON.stringify(befunde));
-    assert.deepEqual(pruefeKette(vertrag, synthetisch([BASIS, STAND_BRUCH])), [], "Gegenprobe ohne Historie");
+    assert.deepEqual(pruefeKette({ ...STAND_BRUCH, aenderungen }, aufMaster(master)), [
+      "aenderungen[0]: weicht vom committeten Stand synthetischer-commit ab - bestehende Eintraege nie aendern, nur anhaengen",
+    ]);
   });
 }
 
 test("Kompatibilitaetsvertrag U2: Kontrolle Kette gekuerzt liefert einen Befund", () => {
-  const committet = [{ quelle: "synthetischer-commit", aenderungen: vertragMitZweitemEintrag(STAND_BRUCH, "bruch").aenderungen }];
-  const befunde = pruefeKette(SYNTHETISCHER_VERTRAG, synthetisch([BASIS, STAND_BRUCH], committet));
-  assert.ok(befunde.some((zeile) => /nie entfernen/.test(zeile)), JSON.stringify(befunde));
-});
-
-test("Kompatibilitaetsvertrag U2: angehaengter Eintrag nach committeter Erstfassung ist gueltig (Gegenprobe)", () => {
-  const vertrag = vertragMitZweitemEintrag(STAND_BRUCH, "bruch");
-  assert.deepEqual(pruefeKette(vertrag, synthetisch([BASIS, STAND_BRUCH], COMMITTETE_ERSTFASSUNG)), []);
+  assert.deepEqual(pruefeKette(SYNTHETISCHER_VERTRAG, aufMaster(MIT_BRUCH)), [
+    "aenderungen: kuerzer als im committeten Stand synthetischer-commit - bestehende Eintraege nie entfernen",
+  ]);
 });
 
 const FREMDER_HASH = sha256Hex("kein Stand der Kette");
@@ -985,13 +994,14 @@ function schreibeVertrag(repo, { stand, aenderungen, marke }) {
   fs.writeFileSync(path.join(repo, VERTRAG_RELATIV), vertragsDatei(stand, aenderungen, marke));
 }
 
+const leseVertrag = (repo) => JSON.parse(fs.readFileSync(path.join(repo, VERTRAG_RELATIV), "utf8"));
+
 function zweigMitHereingeholtemMaster(kontext, { markeAufM2 = MARKE_BASIS, endfassung = ENDFASSUNG } = {}) {
   const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
   gitProbe(repo, "branch", "-M", "master");
   gitProbe(repo, "checkout", "-q", "-b", "zweig");
   schreibeVertrag(repo, { stand: STAND_ZWEIG_VOR_MERGE, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE], marke: MARKE_BASIS });
   commitAll(repo, "Zweig haengt seinen Eintrag an");
-  const zweigCommit = gitProbe(repo, "rev-parse", "HEAD");
   gitProbe(repo, "checkout", "-q", "master");
   schreibeVertrag(repo, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1], marke: MARKE_BASIS });
   commitAll(repo, "master haengt M1 an");
@@ -1003,7 +1013,7 @@ function zweigMitHereingeholtemMaster(kontext, { markeAufM2 = MARKE_BASIS, endfa
   schreibeVertrag(repo, endfassung);
   commitAll(repo, "master hereingeholt");
   const masterCommits = gitProbe(repo, "log", "--format=%H", "hermes/master").split("\n");
-  return { repo, zweigCommit, masterCommits, vertrag: JSON.parse(fs.readFileSync(path.join(repo, VERTRAG_RELATIV), "utf8")) };
+  return { repo, masterCommits, vertrag: leseVertrag(repo) };
 }
 
 const veroeffentlichungIm = ({ repo, vertrag }) =>
@@ -1011,41 +1021,39 @@ const veroeffentlichungIm = ({ repo, vertrag }) =>
 
 test("Kompatibilitaetsvertrag U2/U5: Zweig mit hereingeholtem master und eigenem Eintrag am Ende ist gueltig", (kontext) => {
   const probe = zweigMitHereingeholtemMaster(kontext);
-  const kette = pruefeKette(probe.vertrag, echteHistorie(probe.repo, probe.vertrag));
+  const kette = pruefeKette(probe.vertrag, letzteFassung(probe.repo));
   assert.deepEqual(kette, [], `U2 muss nach dem Hereinholen von master gruen sein: ${kette.join("\n")}`);
   const sperrBefunde = veroeffentlichungIm(probe);
   assert.deepEqual(sperrBefunde, [], `U5 muss die Marke der Erstfassung gegen master gelten lassen: ${sperrBefunde.join("\n")}`);
 });
 
-test("Kompatibilitaetsvertrag U2: ein frueherer Zweig-Commit zaehlt nicht als committeter Stand", (kontext) => {
-  const probe = zweigMitHereingeholtemMaster(kontext);
-  const ganzerVerlauf = gitProbe(probe.repo, "log", "--format=%H", "--", VERTRAG_RELATIV).split("\n");
-  assert.ok(ganzerVerlauf.includes(probe.zweigCommit), "das Repo muss den Zweig-Commit im Verlauf ab HEAD fuehren");
-  const alteQuelle = [{ quelle: probe.zweigCommit, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE] }];
-  const alterBefund = pruefeKette(probe.vertrag, { ...echteHistorie(probe.repo, probe.vertrag), fruehereKetten: alteQuelle });
-  assert.ok(alterBefund.some((zeile) => zeile.includes(probe.zweigCommit)), "Gegenprobe: der Zweig-Commit stellt den Fehler nach");
-  const quellen = committeteVertraege(probe.repo).map(({ commit }) => commit);
-  assert.ok(!quellen.includes(probe.zweigCommit), `der Zweig-Commit darf kein frueherer Stand sein: ${quellen.join(", ")}`);
-  assert.ok(quellen.every((commit) => probe.masterCommits.includes(commit)), "fruehere Staende kommen nur von master");
+function klonMitZweiCommits(kontext) {
+  const quelle = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+  schreibeVertrag(quelle, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1] });
+  commitAll(quelle, "master haengt M1 an");
+  schreibeVertrag(quelle, { stand: STAND_M2, aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2] });
+  commitAll(quelle, "master haengt M2 an");
+  schreibeVertrag(quelle, ENDFASSUNG);
+  commitAll(quelle, "PR haengt seinen Eintrag an");
+  const repo = path.join(probeDirectory(kontext, {}), "klon");
+  gitIn(quelle, ["clone", "-q", "--depth", "2", pathToFileURL(quelle).href, repo]);
+  gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD^1"]);
+  assert.equal(gitProbe(repo, "rev-list", "--count", "HEAD"), "2", "der Klon darf nur zwei Commits haben");
+  return { repo, master: gitProbe(repo, "rev-parse", "origin/master"), vertrag: leseVertrag(repo) };
+}
+
+test("Kompatibilitaetsvertrag U2: im Klon mit zwei Commits ist ein richtig angehaengter Eintrag gueltig", (kontext) => {
+  const { repo, vertrag } = klonMitZweiCommits(kontext);
+  assert.deepEqual(pruefeKette(vertrag, letzteFassung(repo)), []);
 });
 
-const KETTEN_BRUECHE_NACH_MERGE = [
-  [
-    "Eintrag von master geaendert",
-    { ...ENDFASSUNG, aenderungen: [ERSTFASSUNG, { ...EINTRAG_M1, begruendung: `${EINTRAG_M1.begruendung} Nachtraeglich geaendert.` }, EINTRAG_M2, EINTRAG_ZWEIG_NACH_MERGE] },
-    "nie aendern, nur anhaengen",
-  ],
-  ["Eintrag von master entfernt", { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1], marke: MARKE_BASIS }, "nie entfernen"],
-];
-
-for (const [name, endfassung, merkmal] of KETTEN_BRUECHE_NACH_MERGE) {
-  test(`Kompatibilitaetsvertrag U2: Kontrolle ${name} nach hereingeholtem master liefert einen Befund`, (kontext) => {
-    const probe = zweigMitHereingeholtemMaster(kontext, { endfassung });
-    const befunde = pruefeKette(probe.vertrag, echteHistorie(probe.repo, probe.vertrag));
-    const vonMaster = befunde.filter((zeile) => zeile.includes(merkmal) && probe.masterCommits.some((commit) => zeile.includes(commit)));
-    assert.ok(vonMaster.length > 0, `U2 muss "${merkmal}" mit einem master-Commit melden: ${JSON.stringify(befunde)}`);
-  });
-}
+test("Kompatibilitaetsvertrag U2: im Klon mit zwei Commits liefert ein geaenderter alter Eintrag einen Befund mit dem master-Commit", (kontext) => {
+  const { repo, master, vertrag } = klonMitZweiCommits(kontext);
+  const geaendert = abgeleitet(vertrag, [setze(["aenderungen", 0], ERSTFASSUNG_UMFORMULIERT)]);
+  assert.deepEqual(pruefeKette(geaendert, letzteFassung(repo)), [
+    `aenderungen[0]: weicht vom committeten Stand ${master} ab - bestehende Eintraege nie aendern, nur anhaengen`,
+  ]);
+});
 
 const MARKEN_BRUECHE_NACH_MERGE = [
   ["Marke von master entfernt", { endfassung: { ...ENDFASSUNG, marke: null } }, "veroeffentlichung: entfernt, stand in "],
@@ -1067,8 +1075,14 @@ for (const [name, aufbau, praefix] of MARKEN_BRUECHE_NACH_MERGE) {
 
 test("Kompatibilitaetsvertrag U2/U5: ohne master-Ref wirft das Lesen der Historie statt still auf HEAD zu pruefen", (kontext) => {
   const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
-  assert.throws(() => committeteVertraege(repo), (fehler) => MASTER_REFS.every((ref) => fehler.message.includes(ref)));
+  assert.throws(() => letzteFassung(repo), { message: /hermes\/master, upstream\/master, origin\/master/ });
   assert.throws(() => echteHistorie(repo), /hermes\/master/);
+});
+
+test("Kompatibilitaetsvertrag U2: fehlt die Vertragsdatei auf master, wirft das Lesen statt still gruen zu sein", (kontext) => {
+  const repo = probeRepository(kontext, { "README.md": "ohne Vertrag\n" });
+  gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD"]);
+  assert.throws(() => letzteFassung(repo), { message: /git show .*docs\/mcp-vertrag\.json/ });
 });
 
 const PAKET = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
