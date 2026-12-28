@@ -27,7 +27,6 @@ function zeichneteBilder(zeitschritte, optionen) {
     cancelAnimationFrame() { pendingFrame = null; },
   };
   sandbox.window = sandbox;
-  sandbox.process = process;
   vm.createContext(sandbox);
   sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };

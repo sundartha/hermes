@@ -6,10 +6,11 @@ import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand 
 import { tenantGeoForCountry } from "../begriffe/eingang.ts";
 import { tenantHasLiveNumber } from "../store/eingang.js";
 import { tarifZuPreis } from "./subscribe.ts";
-import { mitEinzelheiten, vorgemerkterWechsel } from "./abo-stand.ts";
+import { vorgemerkterWechsel } from "./abo-lage.ts";
+import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
-import { MS_PER_SECOND, jetztDatum, zaehleAboKonflikt } from "../utils/eingang.ts";
+import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
@@ -260,7 +261,7 @@ async function laeuftWieBisher(
   const { aboKennung, zeitplanKennung } = zustand;
   if (aboKennung == null || zeitplanKennung == null) return true;
   const laufend = await mitEinzelheiten(deps.billing, { ...zustand, aboKennung });
-  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(deps.config));
+  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(deps.config), jetztMs() / MS_PER_SECOND);
   return wechsel.ok && wechsel.wert === null;
 }
 

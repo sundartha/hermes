@@ -1,43 +1,27 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { gemerkt, IM_TESTLAUF, mitProbe, mutationMitGestellterUhr, TESTLAUF, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
-const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
-const GESTELLTE_UHR = resolve(import.meta.dirname, "gestellte-uhr.mjs");
-const ZEITGRENZE_MS = 120_000;
-const FRIST_MS = 60_000;
+const FRIST_JE_TESTDATEI_MS = 180_000;
+const REST_BIS_ZUR_FRIST_JE_FEHLER_MS = 1_320_000;
 const DATEIEN = Array.from({ length: 12 }, (_, nummer) => `test/haengt-${nummer}.test.js`);
-const TESTLAUF = [
-  'import { mkdirSync, renameSync, writeFileSync } from "node:fs";',
-  'import { connect } from "node:net";',
-  "const datei = process.argv[3];",
-  "function alsErste() {",
-  "  try {",
-  '    mkdirSync("schon-gemeldet");',
-  "    return true;",
-  "  } catch {",
-  "    return false;",
-  "  }",
-  "}",
-  'if (process.env.__STRYKER_ACTIVE_MUTANT__ === "1") {',
-  "  const unfertig = `unfertig-${process.pid}.txt`;",
-  "  writeFileSync(unfertig, String(process.pid));",
-  '  renameSync(unfertig, `pid-${datei.replaceAll("/", "_")}.txt`);',
-  "  setInterval(() => {}, 1000);",
-  "  if (alsErste()) {",
-  `    connect("uhr").on("error", () => {}).write("${FRIST_MS}");`,
-  "  }",
-  "} else {",
-  "  process.exitCode = 0;",
-  "}",
-  "",
-].join("\n");
-
-const pidDateien = (ordner) => readdirSync(ordner).filter((name) => name.startsWith("pid-"));
+const HAENGT_MIT_UND_OHNE_FEHLER = `import { mkdirSync } from "node:fs";
+import { connect } from "node:net";
+import { merke, mitFehler, testdatei } from ${JSON.stringify(IM_TESTLAUF)};
+const art = mitFehler() ? "mit-fehler" : "kontrolle";
+function alsErste() {
+  try {
+    mkdirSync(process.env.PROBE_MERK + "/uhr-vorgestellt-" + art);
+    return true;
+  } catch {
+    return false;
+  }
+}
+merke(art + ".jsonl", JSON.stringify({ datei: testdatei, pid: process.pid }));
+setInterval(() => {}, 1000);
+if (alsErste()) connect(process.env.PROBE_UHR).on("error", () => {}).write(mitFehler() ? "${FRIST_JE_TESTDATEI_MS}" : "${REST_BIS_ZUR_FRIST_JE_FEHLER_MS}");
+`;
 
 function lebt(pid) {
   try {
@@ -48,31 +32,34 @@ function lebt(pid) {
   }
 }
 
-test("Gibt es mehr Testdateien als Arbeiter und hängen alle, nennt der Aufruf an der Frist jede gerade laufende Datei in liefNoch", { timeout: ZEITGRENZE_MS }, async () => {
-  const ordner = mkdtempSync(join(tmpdir(), "mutation-frist-alle-"));
-  try {
-    mkdirSync(join(ordner, "test"));
-    writeFileSync(join(ordner, "test/testbaenke-run.mjs"), TESTLAUF);
-    const protokoll = join(ordner, "protokoll.jsonl");
-    const plan = { frist: FRIST_MS, tests: DATEIEN, dateien: [], eingebettete: {}, abdeckung: {}, protokoll, basisRot: join(ordner, "basis-rot.json") };
-    writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
-    const { ausgabe } = await skriptLauf("pruefen.mjs mutant", [process.execPath, "--import", GESTELLTE_UHR, PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: join(ordner, "plan.json") } });
-    assert.equal(existsSync(protokoll), true, `der Aufruf endet nicht von selbst an der Frist: ${ausgabe}`);
-    const zeilen = readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
-    assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 12 Tests, Frist abgelaufen");
-    const gestartet = DATEIEN.filter((datei) => existsSync(join(ordner, `pid-${datei.replaceAll("/", "_")}.txt`)));
-    assert.ok(gestartet.length > 0, "es lief keine Datei");
-    const genannt = zeilen[0].liefNoch.map(({ datei }) => datei);
-    assert.equal(new Set(genannt).size, genannt.length);
-    assert.ok(genannt.length > 1 && genannt.length < DATEIEN.length, `mehrere Dateien laufen gleichzeitig, aber nicht alle: ${genannt.join(", ")}`);
-    assert.deepEqual(gestartet.filter((datei) => !genannt.includes(datei)), [], "eine laufende Datei fehlt in liefNoch");
-    for (const name of pidDateien(ordner)) assert.equal(lebt(Number(readFileSync(join(ordner, name), "utf8"))), false);
-  } finally {
-    for (const name of pidDateien(ordner)) {
-      const pid = Number(readFileSync(join(ordner, name), "utf8"));
-      if (pid > 0 && lebt(pid)) process.kill(pid, "SIGKILL");
+const gestartete = (probe, art) => gemerkt(probe, `${art}.jsonl`).map((zeile) => JSON.parse(zeile));
+const alleGestarteten = (probe) => [...gestartete(probe, "mit-fehler"), ...gestartete(probe, "kontrolle")];
+
+async function anDerFrist(umgebung, pruefe) {
+  const vorher = { "src/quelle.mjs": "export {};\n", [TESTLAUF]: HAENGT_MIT_UND_OHNE_FEHLER, ...Object.fromEntries(DATEIEN.map((datei) => [datei, ""])) };
+  await mitProbe({ vorher, nachher: { "src/quelle.mjs": "export const wert = true;\n" } }, async (probe) => {
+    try {
+      const { ergebnisse, stdout } = await mutationMitGestellterUhr(probe, umgebung);
+      assert.equal(ergebnisse[0].ergebnis, "nicht zu Ende geprüft, 0 von 12 Tests, Frist abgelaufen");
+      const [, liefNoch] = /Frist abgelaufen, lief noch: (.+) \|$/m.exec(stdout) ?? [];
+      assert.ok(liefNoch !== undefined, `Die Tabelle nennt, was an der Frist noch lief: ${stdout}`);
+      pruefe({ genannt: liefNoch.split(", ").map((eintrag) => eintrag.replace(/ \d+ s$/, "")), kontrollen: gestartete(probe, "kontrolle"), prozesse: alleGestarteten(probe) });
+    } finally {
+      for (const { pid } of alleGestarteten(probe)) if (lebt(pid)) process.kill(pid, "SIGTERM");
     }
-    rmSync(ordner, { recursive: true, force: true });
-  }
-});
+  });
+}
+
+for (const { fall, umgebung, gleichzeitig } of [
+  { fall: "in der CI vier", umgebung: { GITHUB_ACTIONS: "true", TEST_TIEFE: undefined }, gleichzeitig: 4 },
+  { fall: "innerhalb eines Tests vier", umgebung: { GITHUB_ACTIONS: undefined, TEST_TIEFE: "1" }, gleichzeitig: 4 },
+  { fall: "lokal nur eine, weil dort höchstens ein Testlauf je Ordner erlaubt ist", umgebung: { GITHUB_ACTIONS: undefined, TEST_TIEFE: undefined }, gleichzeitig: 1 },
+]) {
+  test(`Hängen mehr Testdateien, als gleichzeitig laufen dürfen, nennt der Lauf an der Frist jede gerade laufende und beendet sie: ${fall}`, ZEITGRENZE, async () => {
+    await anDerFrist({ HERMES_LOKAL_SCHWER: undefined, ...umgebung }, ({ genannt, kontrollen, prozesse }) => {
+      assert.equal(new Set(genannt).size, gleichzeitig, `lief noch: ${genannt.join(", ")}`);
+      assert.deepEqual(kontrollen.map(({ datei }) => datei).filter((datei) => !genannt.includes(datei)), [], "eine laufende Datei fehlt in „lief noch“");
+      assert.deepEqual(prozesse.filter(({ pid }) => lebt(pid)), []);
+    });
+  });
+}

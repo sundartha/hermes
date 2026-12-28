@@ -33,12 +33,12 @@ const SERVER_FAELLE = [
     kennung: "no_tenant_linked",
   },
   {
-    ausloeser: "negatives offset an /api/inbox/poll",
+    ausloeser: "formfalsche Sprache an /api/inbox/poll",
     pfad: "/api/inbox/poll",
     kopfzeilen: { "content-type": "application/json" },
-    koerper: JSON.stringify({ include_seen: true, offset: -1 }),
+    koerper: JSON.stringify({ language: "x!" }),
     status: HTTP_BAD_REQUEST,
-    kennung: "invalid_offset",
+    kennung: "invalid_body",
   },
   {
     ausloeser: "kaputtes JSON an /api/calls",
@@ -219,13 +219,8 @@ async function mitAntwortendemGateway(koerper, lauf) {
 
 const MCP_FAELLE = [
   {
-    ausloeser: "400 invalid_offset",
-    koerper: { error: "invalid_offset" },
-    mcpText: "offset must be a whole number of 0 or more",
-  },
-  {
     ausloeser: "400 mit einem Satz statt einer Kennung",
-    koerper: { error: "offset muss eine ganze Zahl ab 0 sein" },
+    koerper: { error: "language muss ein Sprachcode sein" },
     mcpText: MCP_ANFRAGE_ABGELEHNT,
   },
   {
@@ -235,7 +230,7 @@ const MCP_FAELLE = [
   },
 ];
 
-test("MCP check_inbox: ein 400 zeigt den Text der MCP-Tabelle oder request_rejected, nie den Satz oder die rohe Kennung", async () => {
+test("MCP check_inbox: ein 400 ohne bekannte Kennung zeigt den allgemeinen Text, nie den Satz oder die rohe Kennung", async () => {
   for (const fall of MCP_FAELLE) {
     await mitAntwortendemGateway(fall.koerper, async (handlers) => {
       const ergebnis = await handlers.get("check_inbox")({ include_seen: true });

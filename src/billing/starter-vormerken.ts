@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ok, type Ergebnis } from "../utils/eingang.ts";
-import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-stand.ts";
+import { MS_PER_SECOND, jetztMs, ok, type Ergebnis } from "../utils/eingang.ts";
+import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
 const RABATT = z.object({
@@ -25,7 +25,7 @@ export interface ZeitplanSchreiber {
 }
 
 export function starterVorgemerkt(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {
-  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config));
+  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetztMs() / MS_PER_SECOND);
   if (!wechsel.ok) return wechsel;
   const { kuendigungVorgemerkt, currentPeriodEnd } = laufend.stand;
   const zumPeriodenende = wechsel.wert?.planSlug === "starter" && wechsel.wert.at === currentPeriodEnd;

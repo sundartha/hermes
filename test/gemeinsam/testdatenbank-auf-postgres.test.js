@@ -21,7 +21,7 @@ const LESEROLLE = "kennzahlen_leser";
 const GRENZE_SQL = `SELECT rolconnlimit AS grenze FROM pg_roles WHERE rolname = '${LESEROLLE}'`;
 
 function umgebungMit(zusatz) {
-  const ungeerbt = { NODE_TEST_CONTEXT: undefined, __STRYKER_ACTIVE_MUTANT__: undefined, [PROZESS]: undefined };
+  const ungeerbt = { NODE_TEST_CONTEXT: undefined, [PROZESS]: undefined };
   const umgebung = { ...process.env, NODE_ENV: "test", ...ungeerbt, ...zusatz };
   return Object.fromEntries(Object.entries(umgebung).filter(([, wert]) => wert !== undefined));
 }

@@ -6,7 +6,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
 const SEITENGROESSE = 20;
 const EINTRAEGE_GESAMT = 25;
 const REST = EINTRAEGE_GESAMT - SEITENGROESSE;
@@ -34,31 +33,15 @@ function neuerMandant({ gesehen }) {
   return mandant;
 }
 
-const UNGUELTIGE_OFFSETS = [null, "0", "5", "20", 1.5, -1, [1], {}].map((offset) => ({
-  offset,
-  mandant: neuerMandant({ gesehen: false }),
-}));
-
 const RUECKSCHAU = [
-  { koerper: { include_seen: true }, seite: ERSTE_SEITE },
-  { koerper: { include_seen: true, offset: 0 }, seite: ERSTE_SEITE },
-  { koerper: { include_seen: true, offset: 3 }, seite: { von: 3, bis: 23, remaining: 2 } },
-  { koerper: { include_seen: true, offset: 20 }, seite: ZWEITE_SEITE },
-  { koerper: { include_seen: true, limit: 50 }, seite: ERSTE_SEITE },
-  { koerper: { include_seen: true, cursor: "x" }, seite: ERSTE_SEITE },
-  { koerper: { include_seen: true, offset: 20, limit: 50, cursor: "x" }, seite: ZWEITE_SEITE },
-].map((fall) => ({ ...fall, gesehen: neuerMandant({ gesehen: true }), ungesehen: neuerMandant({ gesehen: false }) }));
-
-const HINTER_DEM_ENDE = [25, 45, 1_000_000].map((offset) => ({ offset, mandant: neuerMandant({ gesehen: true }) }));
+  { include_seen: true },
+  { include_seen: true, offset: 20, limit: 50, cursor: "x" },
+].map((koerper) => ({ koerper, gesehen: neuerMandant({ gesehen: true }), ungesehen: neuerMandant({ gesehen: false }) }));
 
 const VERBRAUCH = [
   {},
-  { offset: 20 },
-  { offset: -1 },
-  { include_seen: "true", offset: 20 },
-  { include_seen: "true", offset: "20" },
-  { limit: 50 },
-  { cursor: "x" },
+  { include_seen: "true" },
+  { offset: 20, limit: 50, cursor: "x" },
 ].map((koerper) => ({ koerper, mandant: neuerMandant({ gesehen: false }) }));
 
 const IM_LOG = neuerMandant({ gesehen: true });
@@ -114,32 +97,13 @@ function pruefeSeite({ status, body }, mandant, { von, bis, remaining }) {
   assert.equal(body.remaining, remaining, "remaining");
 }
 
-for (const { offset, mandant } of UNGUELTIGE_OFFSETS) {
-  test(`Rückschau mit ungültigem offset ${JSON.stringify(offset)}: 400 invalid_offset, kein Eintrag gilt danach als gesehen`, { timeout: ZEITGRENZE_MS }, async () => {
-    assert.deepEqual(await poll(mandant, { include_seen: true, offset }), {
-      status: HTTP_BAD_REQUEST,
-      body: { error: "invalid_offset" },
-    });
-    pruefeSeite(await poll(mandant, {}), mandant, ERSTE_SEITE);
-  });
-}
-
-for (const { koerper, seite, gesehen, ungesehen } of RUECKSCHAU) {
-  test(`Rückschau ${JSON.stringify(koerper)}: Einträge ab Stelle ${seite.von}, Rest ${seite.remaining}, gesehen bleibt gesehen und neu bleibt neu`, { timeout: ZEITGRENZE_MS }, async () => {
-    pruefeSeite(await poll(gesehen, koerper), gesehen, seite);
+for (const { koerper, gesehen, ungesehen } of RUECKSCHAU) {
+  test(`Rückschau ${JSON.stringify(koerper)}: die ersten 20 Einträge, Rest 5, gesehen bleibt gesehen und neu bleibt neu`, { timeout: ZEITGRENZE_MS }, async () => {
+    pruefeSeite(await poll(gesehen, koerper), gesehen, ERSTE_SEITE);
     assert.deepEqual((await poll(gesehen, {})).body, { entries: [], remaining: 0 }, "Gesehenes kommt nicht als neu wieder");
 
-    pruefeSeite(await poll(ungesehen, koerper), ungesehen, seite);
+    pruefeSeite(await poll(ungesehen, koerper), ungesehen, ERSTE_SEITE);
     pruefeSeite(await poll(ungesehen, {}), ungesehen, ERSTE_SEITE);
-  });
-}
-
-for (const { offset, mandant } of HINTER_DEM_ENDE) {
-  test(`Rückschau mit offset ${offset} hinter dem Ende: 200, keine Einträge, Rest 0`, { timeout: ZEITGRENZE_MS }, async () => {
-    assert.deepEqual(await poll(mandant, { include_seen: true, offset }), {
-      status: HTTP_OK,
-      body: { entries: [], remaining: 0 },
-    });
   });
 }
 
@@ -151,10 +115,10 @@ for (const { koerper, mandant } of VERBRAUCH) {
   });
 }
 
-test("Rückschau mit offset: weder Zusammenfassung noch Rufnummer des Anrufers stehen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Rückschau: weder Zusammenfassung noch Rufnummer des Anrufers stehen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const auditZeilen = () => srv.stdout.match(AUDIT_ZEILE)?.length ?? 0;
   const vorher = auditZeilen();
-  const { body } = await poll(IM_LOG, { include_seen: true, offset: 7 });
+  const { body } = await poll(IM_LOG, { include_seen: true });
   assert.equal(body.entries[0].result_summary, IM_LOG.anliegen);
   assert.equal(body.entries[0].caller, IM_LOG.anrufer);
 
