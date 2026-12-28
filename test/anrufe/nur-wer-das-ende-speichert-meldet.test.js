@@ -13,6 +13,7 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_KONFLIKT = 409;
+const HTTP_NOCH_EINMAL = 503;
 const ENDE_VOR_MS = 20_000;
 const ANDERES_ENDE = Object.freeze({ status: "failed", grund: "busy" });
 const ZIEL = "+4915112392777";
@@ -60,8 +61,10 @@ async function eingehendOhneGespraech(callId) {
   return callId;
 }
 
-const legtAuf = (leitungVon) => async (callId) =>
-  assert.equal(await meldeLeitungAufgelegt(welt.srv, { callId, leitung: leitungVon(callId), signer: welt.signer, jetztMs: welt.jetztMs }), HTTP_OK);
+const meldeAufgelegt = (callId, leitungVon) =>
+  meldeLeitungAufgelegt(welt.srv, { callId, leitung: leitungVon(callId), signer: welt.signer, jetztMs: welt.jetztMs });
+
+const legtAuf = (leitungVon) => async (callId) => assert.equal(await meldeAufgelegt(callId, leitungVon), HTTP_OK);
 
 const brichAb = (callId) => werkzeug(welt.srv, "cancel_call", { call_id: callId });
 
@@ -168,15 +171,21 @@ test("legt ElevenLabs vor der Verbindung auf und hat eine andere Instanz das End
 });
 
 const ZWEIMAL = [
-  { fall: "meldet Telnyx beide Leitungen gleichzeitig als aufgelegt", id: "call_zweimal_leitungen", beende: (id) => Promise.all([legtAuf(calleeVon)(id), legtAuf(elVon)(id)]) },
-  { fall: "meldet Telnyx dieselbe Leitung zweimal gleichzeitig als aufgelegt", id: "call_zweimal_gleich", beende: (id) => Promise.all([legtAuf(calleeVon)(id), legtAuf(calleeVon)(id)]) },
-  { fall: "bricht der Kunde ab, während der Angerufene auflegt", id: "call_zweimal_abbruch", beende: (id) => Promise.all([brichAb(id), legtAuf(calleeVon)(id)]) },
+  { fall: "meldet Telnyx beide Leitungen gleichzeitig als aufgelegt", id: "call_zweimal_leitungen", leitungen: [calleeVon, elVon] },
+  { fall: "meldet Telnyx dieselbe Leitung zweimal gleichzeitig als aufgelegt", id: "call_zweimal_gleich", leitungen: [calleeVon, calleeVon] },
+  { fall: "bricht der Kunde ab, während der Angerufene auflegt", id: "call_zweimal_abbruch", leitungen: [calleeVon], zugleich: brichAb },
 ];
 
 const MIT_ODER_OHNE_VORSPANN = [
   { stand: "", anlegen: mitVorspann, endung: "" },
   { stand: " und fehlt der Vorspann-Zustand", anlegen: nichtVerbunden, endung: "_ohne_zustand" },
 ];
+
+async function telnyxMeldetGleichzeitig(callId, { leitungen, zugleich }) {
+  const [erste] = await Promise.all([Promise.all(leitungen.map((leitungVon) => meldeAufgelegt(callId, leitungVon))), zugleich?.(callId)]);
+  const letzte = await Promise.all(erste.map((status, i) => (status === HTTP_NOCH_EINMAL ? meldeAufgelegt(callId, leitungen[i]) : status)));
+  assert.deepEqual(letzte, leitungen.map(() => HTTP_OK), `Hermes bestätigt jede Meldung spätestens bei der zweiten Zustellung mit 200; erste Antworten ${erste}, letzte ${letzte}`);
+}
 
 async function erwarteEinmalAbgeschlossen(t, callId) {
   await abgeschlossen(t, callId);
@@ -187,12 +196,12 @@ async function erwarteEinmalAbgeschlossen(t, callId) {
   assert.equal((await endeVon(welt, callId)).buchungen, 1);
 }
 
-for (const { fall, id, beende } of ZWEIMAL)
+for (const { fall, id, leitungen, zugleich } of ZWEIMAL)
   for (const { stand, anlegen, endung } of MIT_ODER_OHNE_VORSPANN)
     test(`${fall}${stand}, bekommt der Kunde genau eine Meldung und eine Buchung`, GRENZE, async (t) => {
       const callId = `${id}${endung}`;
       await anlegen(callId);
-      await beende(callId);
+      await telnyxMeldetGleichzeitig(callId, { leitungen, zugleich });
       await erwarteEinmalAbgeschlossen(t, callId);
     });
 

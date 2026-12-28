@@ -37,7 +37,8 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { offenerSchritt } from "../db/arbeitsschritt.ts";
+import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
@@ -76,10 +77,12 @@ const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 
 function mitLesefrist(runner) {
-  const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
+  const fristMs = Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL);
+  const frist = String(fristMs);
   return {
     withClient: (fn) =>
       runner.withClient(async (client, verwerfen) => {
+        if (offenerSchritt(client)) return inTransaktion(client, { verwerfen, fristMs }, () => fn(client, verwerfen));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
         try {
