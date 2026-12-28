@@ -245,6 +245,32 @@ test(
     }),
 );
 
+const GEMEINSAME_ABFRAGE = /\bxmin\b/;
+
+test(
+  "Warten ein Assistent und der Telefon-Agent auf zwei Anrufe, fragt die Instanz fuer beide in derselben Abfrage",
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
+    mitServer(GLEICHE_ANTWORTFRIST_ENV, 2, async (srv) => {
+      await uhrAnhalten(srv);
+      const mindestens = (kennung, anzahl) => srv.warteBis(t, async () => (await srv.anfragen.gezaehlt(kennung)) >= anzahl);
+      rueckfrageStellen(srv, 0).catch(() => {});
+      await gestelltAbwarten(t, srv, 0);
+      const anlauf = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, anrufId(1));
+      rueckfrageAbholen(srv, 1).catch(() => {});
+      await mindestens(anlauf, 2);
+
+      const fuerAgent = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, anrufId(0));
+      const fuerAssistent = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, anrufId(1));
+      const alle = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE);
+      await mindestens(alle, 6);
+      const abfragen = await srv.anfragen.gezaehlt(alle);
+      const ohneAgent = Math.max(0, abfragen - (await srv.anfragen.gezaehlt(fuerAgent)));
+      const ohneAssistent = Math.max(0, abfragen - (await srv.anfragen.gezaehlt(fuerAssistent)));
+      assert.deepEqual({ ohneAgent, ohneAssistent }, { ohneAgent: 0, ohneAssistent: 0 }, "gemeinsame Abfragen, in denen einer der beiden fehlt");
+    }),
+);
+
 const ABFRAGE_ZEITSTEMPEL_SQL = "SELECT consult_polled_at_ms FROM call WHERE id = $1";
 
 function notierteAbfrage(t, srv, nr) {

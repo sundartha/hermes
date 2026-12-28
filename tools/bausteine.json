@@ -148,13 +148,12 @@
     {
       "baustein": "rueckfrage",
       "zweck": "Rückfragen während des Anrufs.",
-      "quellen": ["src/consult/", "src/conversation/consult-raised.ts"],
+      "quellen": ["src/consult/"],
       "eingaenge": [
         "src/consult/eingang.ts",
         "src/consult/delivery.ts",
         "src/consult/gate.ts",
-        "src/consult/in-call.ts",
-        "src/conversation/consult-raised.ts"
+        "src/consult/in-call.ts"
       ],
       "nutzt": [],
       "fachlogik": [

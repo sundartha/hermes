@@ -1,7 +1,8 @@
 import { config } from "../config.ts";
 import { jetztMs, schlafe, fehlerText, type TranscriptLine } from "../utils/eingang.ts";
-import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
-import { sanitizeConsultQuestion } from "../consult/question.ts";
+import { CONSULT_POLL_TICK_MS } from "./delivery.ts";
+import type { AnrufAenderungen } from "./aenderungen.ts";
+import { sanitizeConsultQuestion } from "./question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store/eingang.js";
 
@@ -12,12 +13,10 @@ interface Rueckfrage {
   askDeliveredAt?: string | null | undefined;
   ackedAt?: string | null | undefined;
   answeredFacts: number;
-  answeredFactsFrom: number;
+  answeredFactsFrom?: number;
 }
 
 interface Anruf {
-  id: string;
-  tenantId: string;
   status?: unknown;
   consults?: Rueckfrage[] | null | undefined;
   context?: { key_facts?: string[] | null | undefined } | null | undefined;
@@ -56,11 +55,30 @@ interface Bereiche {
     ) => Promise<unknown>;
   };
   rueckfrageAbschluss: {
-    zustellzeitGelesen: (callId: string, tenantId: string, eventId: string) => Promise<string | null | undefined>;
     verwaisteSchliessen: (callId: string) => Promise<unknown>;
   };
   gespraech: { getCall: (callId: string) => Promise<Anruf | null | undefined> };
 }
+
+interface WarteOptionen {
+  store: Speicher;
+  aenderungen: AnrufAenderungen;
+  isDraining: () => boolean;
+  stages: Stufen;
+  tickMs: number;
+}
+
+type WarteEingabe = Pick<WarteOptionen, "store" | "aenderungen"> & Partial<WarteOptionen>;
+
+interface Lesung {
+  call: Anruf | null | undefined;
+}
+
+type Ausgang =
+  | { art: "beantwortet"; facts: string[] }
+  | { art: "beendet"; reason: string }
+  | { art: "drain" }
+  | { art: "frist"; reason: string; stageMs: number; consult: Rueckfrage; ageMs: number };
 
 export const CONSULT_RESULT = Object.freeze({
   ANSWERED: "answered",
@@ -75,7 +93,6 @@ const EL_CONSULT_STAGES = Object.freeze({
 });
 
 const ABLAUF_SCHREIBEN_FEHLER = "[consult-raised] Ablauf der Rueckfrage schreiben fehlgeschlagen:";
-const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
 
 const rejected = (reason: string): Konsultergebnis => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
 const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsultergebnis => ({
@@ -132,39 +149,58 @@ function consultById(call: Anruf, consultId: string): Rueckfrage | null {
   return chain.find((consult) => consult.id === consultId) ?? null;
 }
 
+function answeredFacts(call: Anruf, consult: Rueckfrage): string[] {
+  const from = consult.answeredFactsFrom;
+  if (from === undefined || !Number.isSafeInteger(from) || from < 0) return [];
+  return keyFactsOf(call).slice(from, from + consult.answeredFacts);
+}
+
+function beurteile({ call }: Lesung, consultId: string, { ageMs, stages }: { ageMs: number; stages: Stufen }): Ausgang | null {
+  if (call?.status !== ANRUF_AKTIV) return { art: "beendet", reason: "anruf_beendet" };
+  const consult = consultById(call, consultId);
+  if (!consult) return { art: "beendet", reason: "consult_verschwunden" };
+  if (consult.status === CONSULT_STATUS.ANSWERED) return { art: "beantwortet", facts: answeredFacts(call, consult) };
+  if (consult.status !== CONSULT_STATUS.OPEN) return { art: "beendet", reason: consult.status };
+  const stage = expiredStage(consult, ageMs, stages);
+  return stage && { art: "frist", ...stage, consult, ageMs };
+}
+
+function makeWarten({ bereiche, aenderungen, isDraining, tickMs }: Omit<WarteOptionen, "store" | "stages"> & { bereiche: Bereiche }) {
+  return async function warteAufAntwort(callId: string, gestellt: Rueckfrage, stages: Stufen): Promise<Ausgang> {
+    const startedAtMs = jetztMs();
+    const angenommen: Lesung = { call: { status: ANRUF_AKTIV, consults: [gestellt] } };
+    const anmeldung = aenderungen.anmelden<Lesung>(callId, async () => ({ call: await bereiche.gespraech.getCall(callId) }));
+    const stand = (gelesen: Lesung | null) =>
+      beurteile(gelesen ?? angenommen, gestellt.id, { ageMs: jetztMs() - startedAtMs, stages });
+    try {
+      for (;;) {
+        let ausgang = stand(await anmeldung.liesBeiAenderung());
+        const drain = isDraining();
+        if (ausgang?.art === "frist" || (!ausgang && drain)) ausgang = stand(await anmeldung.liesFrisch());
+        if (ausgang) return ausgang;
+        if (drain) return { art: "drain" };
+        await schlafe(tickMs);
+      }
+    } finally {
+      anmeldung.abmelden();
+    }
+  };
+}
+
 export function makeConsultRaised({
   store,
+  aenderungen,
   isDraining = () => false,
   stages = EL_CONSULT_STAGES,
   tickMs = CONSULT_POLL_TICK_MS,
-}: {
-  store: Speicher;
-  isDraining?: () => boolean;
-  stages?: Stufen;
-  tickMs?: number;
-}) {
+}: WarteEingabe) {
   const bereiche: Bereiche = speicherBereiche(store);
+  const warteAufAntwort = makeWarten({ bereiche, aenderungen, isDraining, tickMs });
 
   async function raise(callId: string, question: string): Promise<Rueckfrage | null> {
     const call = await bereiche.rueckfrage.emitConsult(callId, [question]);
     const chain = Array.isArray(call?.consults) ? call.consults : [];
     return chain.at(-1) ?? null;
-  }
-
-  function answeredFacts(call: Anruf, consult: Rueckfrage): string[] {
-    const from = consult.answeredFactsFrom;
-    if (!Number.isSafeInteger(from) || from < 0) return [];
-    return keyFactsOf(call).slice(from, from + consult.answeredFacts);
-  }
-
-  async function zustellzeitLesen(call: Anruf, consult: Rueckfrage): Promise<string | null | undefined> {
-    if (consult.askDeliveredAt) return null;
-    try {
-      return await bereiche.rueckfrageAbschluss.zustellzeitGelesen(call.id, call.tenantId, consult.id);
-    } catch (fehler) {
-      console.error(ZUSTELLZEIT_FEHLER, fehlerText(fehler));
-      return null;
-    }
   }
 
   async function ablaufSchreiben(
@@ -178,35 +214,21 @@ export function makeConsultRaised({
     }
   }
 
-  async function awaitAnswer({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
-    const startedAtMs = jetztMs();
-    for (;;) {
-      const call = await bereiche.gespraech.getCall(callId);
-      if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
-      const consult = consultById(call, consultId);
-      if (!consult) return timedOut("consult_verschwunden");
-      if (consult.status === CONSULT_STATUS.ANSWERED)
-        return { kind: CONSULT_RESULT.ANSWERED, facts: answeredFacts(call, consult) };
-      if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
-      const gelesen = await zustellzeitLesen(call, consult);
-      if (gelesen) consult.askDeliveredAt = gelesen;
-      const nowMs = jetztMs();
-      const ageMs = nowMs - startedAtMs;
-      const stage = expiredStage(consult, ageMs, stages);
-      if (stage) {
-        await ablaufSchreiben(callId, {
-          consultId,
-          reason: stage.reason,
-          nowMs,
-          stageMs: stage.stageMs,
-        });
-        return timedOut(stage.reason, makeAbortTrace(consult, ageMs));
-      }
-      if (isDraining()) {
+  async function awaitAnswer(callId: string, gestellt: Rueckfrage): Promise<Konsultergebnis> {
+    const ausgang = await warteAufAntwort(callId, gestellt, stages);
+    switch (ausgang.art) {
+      case "beantwortet":
+        return { kind: CONSULT_RESULT.ANSWERED, facts: ausgang.facts };
+      case "beendet":
+        return timedOut(ausgang.reason);
+      case "drain":
         await bereiche.rueckfrageAbschluss.verwaisteSchliessen(callId);
         return timedOut("drain");
+      case "frist": {
+        const { consult, reason, stageMs, ageMs } = ausgang;
+        await ablaufSchreiben(callId, { consultId: consult.id, reason, nowMs: jetztMs(), stageMs });
+        return timedOut(reason, makeAbortTrace(consult, ageMs));
       }
-      await schlafe(tickMs);
     }
   }
 
@@ -218,38 +240,27 @@ export function makeConsultRaised({
     const consult = await raise(callId, asked);
     if (!consult) return rejected("nicht_emittiert");
     logConsultRaised(callId, consult.id, stages);
-    return awaitAnswer({ callId, consultId: consult.id });
+    return awaitAnswer(callId, consult);
   };
 }
 
 export function makeOpeningWait({
   store,
+  aenderungen,
   isDraining = () => false,
   stages = EL_CONSULT_STAGES,
   tickMs = CONSULT_POLL_TICK_MS,
-}: {
-  store: Speicher;
-  isDraining?: () => boolean;
-  stages?: Stufen;
-  tickMs?: number;
-}) {
+}: WarteEingabe) {
   const bereiche: Bereiche = speicherBereiche(store);
+  const warteAufAntwort = makeWarten({ bereiche, aenderungen, isDraining, tickMs });
+  const nurAntwortfrist = { ...stages, deliveryDeadlineMs: Infinity, ackDeadlineMs: Infinity };
 
   return async function awaitOpening({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
-    const startedAtMs = jetztMs();
-    for (;;) {
-      const call = await bereiche.gespraech.getCall(callId);
-      if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
-      const consult = consultById(call, consultId);
-      if (!consult) return timedOut("consult_verschwunden");
-      if (consult.status === CONSULT_STATUS.ANSWERED) {
-        const { facts } = await bereiche.rueckfrage.takeLateOpeningAnswer(callId);
-        return facts.length ? { kind: CONSULT_RESULT.ANSWERED, facts } : timedOut("bereits_zugestellt");
-      }
-      if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
-      if (jetztMs() - startedAtMs >= stages.answerDeadlineMs) return timedOut(CONSULT_TIMEOUT_REASON.TIMEOUT);
-      if (isDraining()) return timedOut("drain");
-      await schlafe(tickMs);
-    }
+    const gestellt = { id: consultId, status: CONSULT_STATUS.OPEN, answeredFacts: 0 };
+    const ausgang = await warteAufAntwort(callId, gestellt, nurAntwortfrist);
+    if (ausgang.art === "drain") return timedOut("drain");
+    if (ausgang.art !== "beantwortet") return timedOut(ausgang.reason);
+    const { facts } = await bereiche.rueckfrage.takeLateOpeningAnswer(callId);
+    return facts.length ? { kind: CONSULT_RESULT.ANSWERED, facts } : timedOut("bereits_zugestellt");
   };
 }

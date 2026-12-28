@@ -72,7 +72,8 @@ import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
-import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
+import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
+import type { Kostenmeldung } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
@@ -151,6 +152,7 @@ interface Ereignisse {
   parseSpeakOutcome: (body: unknown) => { outcome: string; reason: unknown };
   parseCallControlEvent: (body: unknown) => { ereignis?: string; callControlId?: string; gemeldetUm?: string };
   parseWiedergabeStatus: (body: unknown) => unknown;
+  parseKostenmeldung: (body: unknown) => Kostenmeldung | null;
 }
 
 interface Bruecken {
@@ -301,6 +303,7 @@ function statusLifecycleFuer(lifecycle: Lebenszyklus): Pick<Lebenszyklus, "reatt
 const ANGENOMMEN_STATUS = Object.freeze(["in-progress", "answered"]);
 const EL_RUECKFALL_LOG_PREFIX = "[el-rueckfall]";
 const EL_BEIN_LOG_PREFIX = "[el-bein]";
+const TELNYX_KOSTEN_LOG_PREFIX = "[telnyx-kosten]";
 const VORSPANN_LOG_PREFIX = "[vorspann]";
 const INBOUND_LOG_PREFIX = "[inbound]";
 const ABHEBEN_LOG_PREFIX = "[voice] abheben schreiben fehlgeschlagen";
@@ -636,6 +639,35 @@ async function bestaetigeEnde(leitung: string | undefined, antworte: MeldeErledi
   }
 }
 
+type GelesenerAnruf = Awaited<ReturnType<typeof lesenMitFehler>>;
+
+async function beantworteKostenmeldung(
+  req: Aufruf,
+  { meldung, gelesen: { call, fehler: unlesbar }, antworte }: { meldung: Kostenmeldung; gelesen: GelesenerAnruf; antworte: MeldeErledigt },
+): Promise<Anruf | null> {
+  if (!call) {
+    if (!unlesbar) {
+      const gesucht = { callId: queryText(req.query.callId), CallSid: VOICE_KOERPER.safeParse(req.body).data?.CallSid };
+      console.warn(TELNYX_KOSTEN_LOG_PREFIX, "Anruf unbekannt", JSON.stringify(gesucht));
+    }
+    antworte(!unlesbar);
+    return null;
+  }
+  try {
+    await telnyxKostenErfassen({ tenantId: call.tenantId, callId: call.id, meldung });
+  } catch (fehler) {
+    console.error(TELNYX_KOSTEN_LOG_PREFIX, `ablegen fehlgeschlagen call=${call.id}: ${fehlerText(fehler)}`);
+    antworte(false);
+    return null;
+  }
+  antworte(true);
+  return call;
+}
+
+const vorspannVerarbeitet = (call: Anruf, ereignis: string | null | undefined): void => {
+  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis }));
+};
+
 async function antworteAufVorspannEreignis(
   req: Aufruf,
   res: Antwort,
@@ -644,9 +676,16 @@ async function antworteAufVorspannEreignis(
   if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
   const antworte = einmalAntworten(res);
   const ereignisse = webhookEvents(DEFAULT_PROVIDER);
+  const gelesen = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
+  const meldung = ereignisse.parseKostenmeldung(req.body);
+  if (meldung) {
+    const abgerechnet = await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
+    if (abgerechnet) vorspannVerarbeitet(abgerechnet, null);
+    return;
+  }
   const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
   const beendeteLeitung = ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT ? ereignis.callControlId : undefined;
-  const { call, fehler: unlesbar } = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
+  const { call, fehler: unlesbar } = gelesen;
   if (!call) {
     antworte(!unlesbar);
     return;
@@ -660,7 +699,7 @@ async function antworteAufVorspannEreignis(
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
     return;
   }
-  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
+  vorspannVerarbeitet(call, ereignis.ereignis);
 }
 
 async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {

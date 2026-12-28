@@ -3,7 +3,7 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
-import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
+import { CONSULT_RESULT } from "../../consult/eingang.ts";
 import {
   TENANT_TOKEN_VERDICT,
   tenantTokenVerdict,

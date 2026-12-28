@@ -12,14 +12,8 @@ const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality))
   WHERE id = $1 AND jsonb_typeof(consults) = 'array'`;
 
-function zustellzeitAusZustand(zustand, callId, eventId) {
-  const call = zustand.calls.find((eintrag) => eintrag.id === callId);
-  return call?.consults?.find((consult) => consult.id === eventId)?.askDeliveredAt ?? null;
-}
-
 export const rueckfrageLeser = (sql) => ({
   rueckfrageGelesen: sql.lesen,
-  zustellzeitGelesen: sql.zustellzeitLesen,
   zustellungSchreiben: sql.zustellungSetzen,
 });
 
@@ -41,11 +35,5 @@ export function macheRueckfrageSql({ runner, schreiber = runner }) {
       }),
     zustellungSetzen: (callId, tenantId, eventId) =>
       imMandanten(tenantId, (client) => client.query(ZUSTELLUNG_SETZEN_SQL, [callId, eventId]), schreiber),
-    zustellzeitLesen: (callId, tenantId, eventId) =>
-      imMandanten(tenantId, async (client) => {
-        const { rows } = await client.query(LESEN_SQL, [callId]);
-        const zustand = { calls: [{ id: callId, consults: rows[0]?.consults }] };
-        return zustellzeitAusZustand(zustand, callId, eventId);
-      }),
   };
 }
