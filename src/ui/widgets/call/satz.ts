@@ -15,7 +15,7 @@ interface Wort {
 }
 
 export function woerterVon(satz: string): string[] {
-  return satz.split(/\s+/).filter(Boolean);
+  return satz.split(/\s/).filter(Boolean);
 }
 
 export function sprechtakt(satz: string): Wort[] {
