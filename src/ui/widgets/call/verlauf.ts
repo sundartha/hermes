@@ -12,6 +12,6 @@ function alsBeitrag(wert: unknown): Beitrag[] {
   return typeof text === "string" && text.trim().length > 0 ? [{ role, text }] : [];
 }
 
-export function neuesterBeitrag(zeilen: readonly unknown[]): Beitrag | null {
-  return zeilen.flatMap(alsBeitrag).at(-1) ?? null;
+export function alsBeitraege(zeilen: readonly unknown[]): Beitrag[] {
+  return zeilen.flatMap(alsBeitrag);
 }

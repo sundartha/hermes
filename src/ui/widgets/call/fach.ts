@@ -6,6 +6,7 @@ import type { Anzeige } from "./anzeige.ts";
 import { failureReasonKey, resultLine, type Texte } from "./ergebnis.ts";
 import type { Knoten } from "./fenster.ts";
 import { isTerminalStatus } from "./konstanten.ts";
+import { woerterVon } from "./satz.ts";
 import type { Beitrag } from "./verlauf.ts";
 
 const FACH = "[data-fach]";
@@ -13,12 +14,14 @@ export const SCHRITTE_KNOPF = "[data-steps-toggle]";
 const ROLLT = ".inhalt";
 const WECHSEL = "data-wechsel";
 const AUSBLENDEN_MS = 160;
+const ABSTAND_UNTEN_PX = 12;
 
 export interface Stand {
   status: string;
   name: string;
   auftrag: string;
   beitrag: Beitrag | null;
+  satz: number | null;
   grund: unknown;
   ergebnis: object | null;
   wirdAusgewertet: boolean;
@@ -30,6 +33,7 @@ interface Zeile {
   art: "wer" | "text" | "zitat";
   schluessel?: string;
   text?: string;
+  satz?: number | null;
 }
 
 interface FussRechts {
@@ -65,10 +69,10 @@ function ergebnisZeilen({ status, name }: Stand, ergebnis: object, texte: Texte)
   ];
 }
 
-function gespraechsZeilen({ name, auftrag, beitrag }: Stand): Zeile[] {
+function gespraechsZeilen({ name, auftrag, beitrag, satz }: Stand): Zeile[] {
   if (!beitrag) return auftrag ? [{ art: "wer", schluessel: "Assignment" }, { art: "text", text: auftrag }] : [];
   const sprecher = beitrag.role === "agent" ? "Hermes" : name;
-  return [sprecher ? { art: "wer", text: sprecher } : { art: "wer", schluessel: "Other party" }, { art: "text", text: beitrag.text }];
+  return [sprecher ? { art: "wer", text: sprecher } : { art: "wer", schluessel: "Other party" }, { art: "text", text: beitrag.text, satz }];
 }
 
 export function fachInhalt(stand: Stand, texte: Texte): Inhalt {
@@ -91,6 +95,8 @@ export class Fach {
   private readonly anzeige: Anzeige;
   private inhalt: Inhalt = { zeilen: [], offeneSchritte: null, fussRechts: FUSS_LEER };
   private kennung = "";
+  private woerter: Knoten[] = [];
+  private gesprochen = 0;
   private wecker: ReturnType<typeof stelleWecker> | null = null;
 
   constructor(anzeige: Anzeige) {
@@ -115,6 +121,21 @@ export class Fach {
     }
   }
 
+  zeigeWoerter(anzahl: number): void {
+    this.gesprochen = anzahl;
+    if (this.wecker !== null) return;
+    const gesagt = this.woerter.slice(0, anzahl);
+    this.rolleZu(gesagt.at(-1));
+    for (const wort of gesagt) wort.className = "wort gesagt";
+  }
+
+  private rolleZu(wort: Knoten | undefined): void {
+    const rollt = this.anzeige.element(ROLLT);
+    if (!wort || !rollt) return;
+    const unten = (wort.offsetTop ?? 0) + (wort.offsetHeight ?? 0) + ABSTAND_UNTEN_PX - (rollt.clientHeight ?? 0);
+    if (unten > (rollt.scrollTop ?? 0)) rollt.scrollTop = unten;
+  }
+
   private setzeSofort(neu: boolean): void {
     const offen = this.wecker !== null;
     if (this.wecker !== null) loescheWecker(this.wecker);
@@ -132,16 +153,31 @@ export class Fach {
     const fach = anzeige.element(FACH);
     if (!fach) return;
     while (fach.firstChild) fach.removeChild(fach.firstChild);
-    for (const { art, schluessel, text } of inhalt.zeilen) {
-      const zeile = anzeige.doc.createElement("div");
-      zeile.className = art;
-      anzeige.feldVon(zeile).schreibe(schluessel, text);
-      fach.appendChild(zeile);
-    }
+    this.woerter = [];
+    for (const zeile of inhalt.zeilen) fach.appendChild(this.baue(zeile));
     anzeige.setVisible(FACH, inhalt.offeneSchritte === null);
     this.fuelleSchritte();
     const rollt = anzeige.element(ROLLT);
     if (rollt) rollt.scrollTop = 0;
+    this.zeigeWoerter(this.gesprochen);
+  }
+
+  private baue({ art, schluessel, text, satz }: Zeile): Knoten {
+    const { doc } = this.anzeige;
+    const zeile = doc.createElement("div");
+    zeile.className = art;
+    if (typeof satz !== "number") {
+      this.anzeige.feldVon(zeile).schreibe(schluessel, text);
+      return zeile;
+    }
+    this.woerter = woerterVon(text ?? "").map((wort) => {
+      const knoten = doc.createElement("span");
+      knoten.className = "wort";
+      knoten.textContent = `${wort} `;
+      zeile.appendChild(knoten);
+      return knoten;
+    });
+    return zeile;
   }
 
   private fuelleSchritte(): void {
@@ -162,7 +198,7 @@ export class Fach {
     const { offeneSchritte, fussRechts: { anzahl, keine } } = this.inhalt;
     const knopf = anzeige.element(SCHRITTE_KNOPF);
     const aufschrift = anzeige.uebersetze(anzahl === 1 ? "{n} next step" : "{n} next steps").replace("{n}", String(anzahl));
-    anzeige.feldVon(knopf).schreibe(null, anzahl > 0 ? aufschrift : "");
+    anzeige.feldVon(knopf).schreibe(null, aufschrift);
     knopf?.setAttribute?.("aria-expanded", String(offeneSchritte !== null));
     anzeige.setVisible(SCHRITTE_KNOPF, anzahl > 0);
     anzeige.feldVon(anzeige.element("[data-no-steps]")).schreibe(keine ? "No next steps" : null, "");

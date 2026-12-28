@@ -69,14 +69,17 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   const karte = new Karte(fenster);
   karte.init();
   let gezeigt = "";
+  let zuletzt = getLang();
   let weiter = 0;
 
+  function haltStillBisRuhe() {
+    clearTimeout(weiter);
+    karte.haltStill(true);
+    weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
+  }
+
   return {
-    haltStillBisRuhe() {
-      clearTimeout(weiter);
-      karte.haltStill(true);
-      weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
-    },
+    haltStillBisRuhe,
     messe() {
       halter.style.setProperty("transform", `scale(${parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT})`);
     },
@@ -87,6 +90,8 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
       const neu = [sprache, phase, gesagt.length].join();
       if (neu === gezeigt) return;
       gezeigt = neu;
+      if (sprache !== zuletzt) haltStillBisRuhe();
+      zuletzt = sprache;
       fenster.HermesI18n.observe({ [WIDGET_LOCALE_META_KEY]: sprache, [WIDGET_LABELS_META_KEY]: BESCHRIFTUNGEN[sprache] });
       speiseKarte(karte, phase, gesagt);
     },

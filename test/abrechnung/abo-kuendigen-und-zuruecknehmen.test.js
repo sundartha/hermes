@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { format } from "node:util";
 
 import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
@@ -32,7 +33,7 @@ const FEHLER_VON_STRIPE = Object.freeze({ status: 500, inhalt: JSON.stringify({ 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const STRIPE_SCHREIBFRIST_MS = 15_000;
 
-const { nachbau, angemeldeterKunde, angemeldeterBesucher, beiStripe, mailsAn, meldeAboAenderung, weiteresHermes } = await starteHermesMitNachbau({ after });
+const { nachbau, angemeldeterKunde, angemeldeterBesucher, beiStripe, mailsAn, meldeAboAenderung, protokoll, weiteresHermes } = await starteHermesMitNachbau({ after });
 
 const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
 const aboAendern = (name) => ({ methode: "POST", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
@@ -309,4 +310,16 @@ test("Kündigen, Stripe antwortet nicht: nach 15 Sekunden bekommt der Kunde 502 
   assert.deepEqual(antwort, NICHT_VERFUEGBAR);
   assert.deepEqual(await kunde.sende(KUENDIGEN), ERLEDIGT);
   assert.deepEqual(await standVon(kunde), ENDET_MIT_DEM_BEZAHLTEN_MONAT);
+});
+
+test("Stripe beantwortet die Kündigung mit einem Kartenfehler: 502 billing_unavailable, und die Freigabekennung aus dem Fehler steht in keinem Protokoll", async (t) => {
+  const kunde = await angemeldeterKunde("kartenfehler", starterBestand("kartenfehler"), kopieVon("kartenfehler"));
+  const freigabe = "pi_im_fehler_secret_erfunden";
+  const kartenfehler = { type: "card_error", code: "card_declined", message: "Your card was declined.", payment_intent: { id: "pi_im_fehler", client_secret: freigabe } };
+  await nachbau.bestelle({ ...aboAendern("kartenfehler"), status: 402, inhalt: JSON.stringify({ error: kartenfehler }) });
+  const zeilen = [];
+  for (const art of ["log", "info", "warn", "error", "debug"]) t.mock.method(console, art, (...teile) => zeilen.push(format(...teile)));
+
+  assert.deepEqual(await kunde.sende(KUENDIGEN), NICHT_VERFUEGBAR);
+  assert.deepEqual([...zeilen, ...protokoll].filter((zeile) => zeile.includes(freigabe)), []);
 });

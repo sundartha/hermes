@@ -58,6 +58,7 @@ const [HERMES_DIALS] = CARD.en.dialing.shows;
 const [HERMES_TALKS] = CARD.en.talking.shows;
 const [CALL_HAS_ENDED] = CARD.en.done.shows;
 const [FIRST_SENTENCE] = CARD.en.inTray.first;
+const [, SECOND_SENTENCE] = CARD.en.inTray.second;
 const [, THIRD_SENTENCE] = CARD.en.inTray.third;
 const talkingWith = ({ talking, inTray }, latest) => ({
   shows: [...talking.shows, ...inTray[latest]],
@@ -337,6 +338,18 @@ function stillWhileScrolling() {
     await startScrolling(tab, FAST);
     await fastForwardUntilCardReads(tab, "Das Ergebnis beim Scrollen", CALL_HAS_ENDED);
     await untilCard(tab, "Das Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");
+  });
+
+  test("Kommt der nächste Satz, während der Besucher scrollt, steht er sofort ganz da und wird danach nicht noch einmal nachgespielt", async (context) => {
+    const tab = await openWithSteadyFrames(context, DESKTOP);
+    await fastForwardUntilCardReads(tab, "Der erste Satz des Gesprächs", FIRST_SENTENCE);
+    await untilCardReads(tab, "Der zweite Satz des Gesprächs", SECOND_SENTENCE);
+    await startScrolling(tab, SLOW);
+    await askMotion(tab, "recordTray()");
+    await fastForwardUntilCardReads(tab, "Der dritte Satz beim Scrollen", THIRD_SENTENCE);
+    await stopScrolling(tab);
+    await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+    assert.deepEqual(await tab.evaluate("window.trayWay"), ["The Laurel Tavern: 40 guests? Tonight?", "The Laurel Tavern: For Caesar: yes. I’ll be there at 6 pm."], "Texte im Fach der Reihe nach");
   });
 
   test("Nimmt die Taverne ab, während der Besucher scrollt, bleibt der Flügel stehen und schlägt erst weiter, wenn das Scrollen ruht", async (context) => {

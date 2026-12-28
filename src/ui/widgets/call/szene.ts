@@ -1,10 +1,11 @@
-import { baueBuehne, type Buehne, type Kontext, ladeBild, zeichne } from "../gemeinsam/fluegel-animation.ts";
+import { baueBuehne, type Buehne, FRAME_BUDGET_TOLERANCE, type Kontext, ladeBild, zeichne } from "../gemeinsam/fluegel-animation.ts";
 import { buildDeformContext, defaultGrid, deform } from "../gemeinsam/fluegel-netz.ts";
 import { jetztMs, MS_PER_SECOND } from "../gemeinsam/zeitquelle.ts";
 import type { Anzeige } from "./anzeige.ts";
-import { haltung, schritt, sprung, type Stand, ziel, type Zustand } from "./bewegung.ts";
+import { haltung, schritt, sprung, type Stand, wortStoss, ziel, type Zustand } from "./bewegung.ts";
 import { BUESTE } from "./buesten.ts";
 import type { KartenFenster, Knoten } from "./fenster.ts";
+import type { Beitrag } from "./verlauf.ts";
 
 const REIHE = ".verbindung";
 const REIHE_BREIT_PX = 392;
@@ -13,6 +14,8 @@ const RAND_PX = 22.5;
 const RAENDER = 2;
 const WURZEL = { anteilX: 0.26, anteilY: 0.86 };
 const LAENGSTER_SCHRITT_S = 0.05;
+const BILDER_JE_SEKUNDE = 60;
+const BILD_FRUEHESTENS_MS = (FRAME_BUDGET_TOLERANCE * MS_PER_SECOND) / BILDER_JE_SEKUNDE;
 
 declare const ResizeObserver: new (melde: () => void) => { observe(ziel: object): void };
 
@@ -75,9 +78,17 @@ export class Szene {
   setzeStand(status: string, verbunden: boolean): void {
     const spaetGeoeffnet = this.stand.status === null && status !== "queued" && status !== "dialing";
     const gewaehlt = status === "dialing" || status === "in_progress";
-    this.stand = { status, verbunden, ausWarteschlange: status === "queued" || (this.stand.ausWarteschlange && !gewaehlt) };
+    this.stand = { ...this.stand, status, verbunden, ausWarteschlange: status === "queued" || (this.stand.ausWarteschlange && !gewaehlt) };
     this.springt ||= spaetGeoeffnet || (!this.still && !this.sichtbar);
     this.uebernimm();
+  }
+
+  setzeSprecher(spricht: Beitrag["role"] | null): void {
+    this.stand = { ...this.stand, spricht };
+  }
+
+  wortGesagt(sprecher: Beitrag["role"], zeichen: number): void {
+    if (sprecher === "counterparty" && this.bildId !== null) this.zustand = wortStoss(this.zustand, zeichen);
   }
 
   setzeSichtbar(sichtbar: boolean): void {
@@ -143,14 +154,15 @@ export class Szene {
   }
 
   private readonly bild = (): void => {
+    this.bildId = this.fenster.requestAnimationFrame(this.bild);
     const jetzt = jetztMs();
+    if (jetzt - this.zuletztMs < BILD_FRUEHESTENS_MS) return;
     const dt = Math.min((jetzt - this.zuletztMs) / MS_PER_SECOND, LAENGSTER_SCHRITT_S);
     this.zuletztMs = jetzt;
     const flog = this.zustand.flug !== null;
     this.zustand = schritt(this.zustand, this.ziel(), dt);
     this.zeige();
     if (flog && this.zustand.flug === null) this.beiRuhe();
-    this.bildId = this.fenster.requestAnimationFrame(this.bild);
   };
 
   private beobachteBreite(): void {

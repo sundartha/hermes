@@ -1,4 +1,5 @@
-import { ABRECHNUNGSART, AUSSTELLER, fehltBeiStripe, istGefuellt, jetztS, kennung, lehneAb, liste, nenntPreis, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
+import { ABRECHNUNGSART, AUSSTELLER, fehltBeiStripe, istGefuellt, jetztS, kennung, lehneAb, liste, nenntPreis, stempel, unterfelder, vollBeiStripe, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
+import { istTarifwechsel } from "./stripe-tarifwechsel.mjs";
 
 const ABOS = "/v1/subscriptions";
 const ALLE = "all";
@@ -78,7 +79,17 @@ function merkmaleNach(abo, roh) {
   return Object.fromEntries(merkmale.filter(([, wert]) => wert !== ""));
 }
 
-export function erzeugeAbos({ abos, verweise }) {
+const mitLetzterAenderung = (abo) => (abo.cancel_at_period_end && abo.status !== BEENDET ? { ...abo, canceled_at: jetztS() } : abo);
+
+function aenderungOhneTarif(abo, form, roh) {
+  const namen = [...form.keys()].filter((name) => name !== EXPAND && !name.startsWith(MERKMAL_VORSATZ));
+  const hindernis = namen.length > 0 && hindernisFuerKuendigung(abo, form, namen);
+  return hindernis ? { hindernis } : { danach: { ...abo, ...kuendigungNach(abo, form), metadata: merkmaleNach(abo, roh) } };
+}
+
+export function erzeugeAbos({ abos, verweise, wechsleTarif }) {
+  const tarifwechsel = (abo, form) => (abo.status === BEENDET ? { hindernis: "ein beendetes Abo wechselt den Tarif nicht" } : wechsleTarif(abo, form));
+
   return {
     liste(antwort, abfrage) {
       const kundeId = abfrage.get("customer");
@@ -93,10 +104,10 @@ export function erzeugeAbos({ abos, verweise }) {
       const abo = abos.get(id);
       if (!abo) return fehltBeiStripe(antwort);
       const form = new URLSearchParams(roh);
-      const namen = [...form.keys()].filter((name) => name !== EXPAND && !name.startsWith(MERKMAL_VORSATZ));
-      const hindernis = namen.length > 0 && hindernisFuerKuendigung(abo, form, namen);
+      const { hindernis, voll, danach } = istTarifwechsel(form) ? tarifwechsel(abo, form) : aenderungOhneTarif(abo, form, roh);
       if (hindernis) return lehneAb(antwort, hindernis);
-      const geaendert = { ...abo, ...kuendigungNach(abo, form), metadata: merkmaleNach(abo, roh) };
+      if (voll) return vollBeiStripe(antwort, voll);
+      const geaendert = mitLetzterAenderung(danach);
       abos.set(id, geaendert);
       return zeigeAufgeklappt(antwort, { verweise, abfrage: form, objekt: geaendert });
     },

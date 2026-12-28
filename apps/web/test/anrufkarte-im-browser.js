@@ -14,7 +14,7 @@ export const STORY_CLOCK = `(() => {
   const FRAME_MS = 33;
   const STORY_FRAMES_PER_FRAME = 12;
   const nextFrame = requestAnimationFrame.bind(window);
-  const waiting = new Map();
+  const [waiting, timers] = [new Map(), new Map()];
   let [time, card, ticket] = [0, "", 0];
   window.storyHoldsWhen = () => false;
   window.storyHolds = false;
@@ -25,8 +25,15 @@ export const STORY_CLOCK = `(() => {
     return ticket;
   };
   window.cancelAnimationFrame = (cancelled) => waiting.delete(cancelled);
+  window.setTimeout = (run, delay = 0, ...values) => {
+    ticket += 1;
+    timers.set(ticket, { due: time + delay, run: () => run(...values) });
+    return ticket;
+  };
+  window.clearTimeout = (cancelled) => { timers.delete(cancelled); };
   const drawStory = () => {
     if (!window.storyHolds) time += FRAME_MS;
+    for (const [id, { due, run }] of [...timers]) if (due <= time && timers.delete(id)) run();
     const draws = [...waiting.values()];
     waiting.clear();
     for (const draw of draws) draw(time);
@@ -45,15 +52,23 @@ export function shownCard() {
   return [...document.querySelectorAll("[data-geschichte] *")].map((element) => element.shadowRoot?.querySelector(".w")).find((card) => card && isShown(card)) ?? null;
 }
 
+function spokenText(line) {
+  const nodes = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let text = "";
+  while (nodes.nextNode()) if (isShown(nodes.currentNode.parentElement)) text += nodes.currentNode.data;
+  return text.replace(/\s+/gu, " ").trim();
+}
+
 function textsOnCard() {
   const card = shownCard();
   if (!card) return null;
+  const lines = [...card.querySelectorAll("[data-fach] > *")];
+  const texts = lines.map(spokenText).filter(Boolean);
   const nodes = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-  const texts = [];
   while (nodes.nextNode()) {
     const { data, parentElement } = nodes.currentNode;
     const text = data.replace(/\s+/gu, " ").trim();
-    if (text && isShown(parentElement)) texts.push(text);
+    if (text && isShown(parentElement) && !lines.some((line) => line.contains(parentElement))) texts.push(text);
   }
   return texts;
 }
@@ -65,7 +80,7 @@ function scrollStoryTo(share) {
   scrollTo({ top: start + share * (story.offsetHeight - stage.offsetHeight), behavior: "instant" });
 }
 
-export const askCard = (tab, call, functions = []) => tab.evaluate(inPage(call, { functions: [shownCard, textsOnCard, scrollStoryTo, ...functions] }));
+export const askCard = (tab, call, functions = []) => tab.evaluate(inPage(call, { functions: [shownCard, spokenText, textsOnCard, scrollStoryTo, ...functions] }));
 export const cardExpression = inPage("shownCard()", { functions: [shownCard] });
 export const readCard = (tab) => askCard(tab, "textsOnCard()");
 
@@ -75,7 +90,7 @@ export const letStoryRun = (tab) => tab.evaluate("window.storyHoldsWhen = () => 
 
 export async function assertCardShows(tab, { shows, hides = [] }, situation) {
   const asExpected = `((texts) => texts && ${JSON.stringify(shows)}.every((text) => texts.includes(text)) && !${JSON.stringify(hides)}.some((text) => texts.includes(text)))(textsOnCard())`;
-  await tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${inPage(asExpected, { functions: [shownCard, textsOnCard] })};`);
+  await tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${inPage(asExpected, { functions: [shownCard, spokenText, textsOnCard] })};`);
   await tab.until(situation, "window.storyHolds").catch(() => null);
   const texts = await readCard(tab);
   assert.ok(texts, `${situation}: ${NO_CARD}`);
@@ -229,6 +244,17 @@ function recordWingWay() {
   look();
 }
 
+function recordTray() {
+  window.trayWay = [];
+  const look = () => {
+    const lines = [...shownCard().querySelectorAll("[data-fach] > *")];
+    const text = lines.map(spokenText).filter(Boolean).join(": ");
+    if (window.trayWay.at(-1) !== text) window.trayWay.push(text);
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
 function wingPicture() {
   const card = shownCard();
   const parts = [...card.querySelectorAll("[data-wing], [data-wing] *")].map((part) => getComputedStyle(part).transform);
@@ -267,11 +293,11 @@ function resultIsOpaque() {
   return true;
 }
 
-const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, recordTray, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
 export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
-export const untilCardReads = (tab, what, text) => tab.until(what, inPage(`textsOnCard()?.includes(${JSON.stringify(text)}) ?? false`, { functions: [shownCard, textsOnCard] }));
+export const untilCardReads = (tab, what, text) => tab.until(what, inPage(`textsOnCard()?.includes(${JSON.stringify(text)}) ?? false`, { functions: [shownCard, spokenText, textsOnCard] }));
 export async function fastForwardUntilCardReads(tab, what, text) {
   await tab.evaluate("window.fastForward = true");
   await untilCardReads(tab, what, text);

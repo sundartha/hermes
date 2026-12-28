@@ -42,7 +42,7 @@ const umgebung = (nachbau) => ({
   STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_nachbau",
 });
 
-async function starteHermes(t, { config, wireWebLogin, store, runner, provision = NUMMER_IN_ARBEIT }) {
+async function starteHermes(t, { config, wireWebLogin, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
   const laeufe = new Map();
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
@@ -50,7 +50,7 @@ async function starteHermes(t, { config, wireWebLogin, store, runner, provision 
     app,
     config,
     store,
-    audit: () => {},
+    audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
     provision,
     sendeAlarm: () => {},
     createPortalRunner: () => runner,
@@ -76,7 +76,8 @@ export async function starteHermesMitNachbau(t) {
     () => import("../pg-helpers.js"),
   );
   const { store, runner } = await makePgTestStore();
-  const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, store, runner, provision });
+  const protokoll = [];
+  const starte = (abrechnung = {}, provision) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, store, runner, protokoll, provision });
   const { adresse, versendeKundenmails } = await starte();
   let meldungen = 0;
 
@@ -112,6 +113,7 @@ export async function starteHermesMitNachbau(t) {
 
   return {
     nachbau,
+    protokoll,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
     weiteresHermes: async (abrechnung, provision) => (await starte(abrechnung, provision)).adresse,
     async angemeldeterKunde(name, bestand, kopie) {
@@ -128,6 +130,11 @@ export async function starteHermesMitNachbau(t) {
       const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all&expand[]=data.customer&expand[]=data.schedule`);
       const { data: rechnungen } = await liesBeiStripe(`/v1/invoices?customer=${kunde}`);
       return { abos, rechnungen };
+    },
+    async zahlungZu(rechnung) {
+      const { payments } = await liesBeiStripe(`/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent`);
+      const [{ payment }] = payments.data;
+      return payment.payment_intent;
     },
     async meldeAboAenderung(name) {
       const { kunde, abo } = kennungenVon(name);
