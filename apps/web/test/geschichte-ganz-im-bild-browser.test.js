@@ -56,6 +56,11 @@ function hiddenPartOfPhone(name) {
   return right <= 0 ? 0 : Math.max(0, Math.round(-left));
 }
 
+function placeOfPhone() {
+  const { left, right } = document.querySelector('[data-geschichte] [data-teil="telefon-koch"]').getBoundingClientRect();
+  return { "left": Math.round(left), "inPicture": left >= 0 && right <= innerWidth };
+}
+
 async function loadFigures() {
   const pictures = [...document.querySelectorAll("[data-geschichte] .f-fig img")];
   for (const picture of pictures) picture.loading = "eager";
@@ -259,13 +264,25 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     }
   }
 
-  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 664 }, { width: 500, height: 860 }]) {
+  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 664 }, { width: 500, height: 860 }, { width: 740, height: 990 }]) {
     test(`${size.width}×${size.height}: Die Karte des Anrufs liegt bis zum ersten Satz nie auf dem Telefon des Kochs`, async (context) => {
       const tab = await openStory(context, size);
-      await tab.evaluate(inPage(`watchPhone("telefon-koch", "hermes-fenster")`, { functions: [isShown, watchPhone] }));
+      await tab.evaluate(inPage(`watchPhone("telefon-koch", "anrufkarte")`, { functions: [isShown, watchPhone] }));
       await goToScene(tab, TAVERN);
       await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
       assert.deepEqual(await tab.evaluate("[...window.cutPhone]"), [], "So weit lag die Karte auf dem Telefon");
+    });
+  }
+
+  for (const size of [{ width: 390, height: 664 }, { width: 740, height: 990 }]) {
+    test(`${size.width}×${size.height}: Das Telefon des Kochs klingelt im Bild, und das Bild steht bis zum Gespräch still`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, TAVERN);
+      await tab.until("Die Karte des Anrufs ist zu sehen", `(${isShown})(document.querySelector('[data-geschichte] [data-teil="hermes-fenster"]'))`);
+      const ringing = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
+      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
+      const talking = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
+      assert.deepEqual({ ringing, talking }, { "ringing": { ...talking, "inPicture": true }, talking });
     });
   }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerBeimKlingeln, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
 import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
 import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
@@ -15,14 +15,6 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
     { name: "Das Telefon ist auf dem Titelbild ganz zu sehen: Die Terrasse steht in der Mitte", window: 100, distance: 30, middleOfTerrace: 0.5 },
   ]) {
     test(name, () => assert.equal(rounded(ankerAmTitel({ breite: 100, fensterBreite: window, vonDerMitteZumTelefon: distance, telefonBreite: 16 })), middleOfTerrace));
-  }
-
-  for (const { name, card, phone, middleOfPhone } of [
-    { name: "Neben der Karte ist viel Platz: Das Telefon des Kochs klingelt an seinem gewohnten Platz", card: 60, phone: 10, middleOfPhone: 0.87 },
-    { name: "Neben die Karte passt das Telefon gerade noch: Es klingelt in der Mitte der freien Fläche", card: 84, phone: 10, middleOfPhone: 0.92 },
-    { name: "Neben die Karte passt das Telefon nicht: Es wartet rechts außerhalb des Bildes", card: 90, phone: 10, middleOfPhone: 1.07 },
-  ]) {
-    test(name, () => assert.equal(rounded(ankerBeimKlingeln({ breite: 100, karteRechts: card, telefonBreite: phone })), middleOfPhone));
   }
 
   for (const { name, distance, phone, middleOfHead } of [

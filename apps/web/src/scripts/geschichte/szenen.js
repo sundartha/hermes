@@ -40,7 +40,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
     geheZu(neuesWo, ohneBewegung) {
       wo = neuesWo;
       ruhig = ohneBewegung;
-      const neuerHalt = ruhig ? Math.round(wo) : haltBei(wo);
+      const neuerHalt = ruhig ? Math.round(wo) : haltBei(wo, halt);
       if (neuerHalt === halt) return;
       wiederholeSatz();
       halt = neuerHalt;

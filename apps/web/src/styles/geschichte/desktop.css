@@ -531,7 +531,7 @@
   }
 
   [data-fassung="desktop"] .ff {
-    top: calc(18 * var(--o));
+    top: calc(16 * var(--o));
     font-size: calc(0.76 * var(--o));
   }
 

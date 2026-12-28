@@ -1,6 +1,6 @@
 import { starte } from "./ablauf.js";
 
-const SZENENWECHSEL_MS = 1400;
+const SZENENWECHSEL_MS = 2400;
 const geschichte = starte("desktop");
 
 export const fuehrung = () => geschichte?.fuehrung() ?? null;
