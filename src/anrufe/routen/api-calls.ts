@@ -4,6 +4,7 @@ import {
   pruefeAbfrage,
   pruefeKoerper,
   fehlerText,
+  istFristfehler,
   zaehleAnrufAbgelehnt,
   zaehleAnrufGestartet,
   anrufpauseGilt,
@@ -49,7 +50,7 @@ import {
 } from "../../i18n/eingang.ts";
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
-import { CONSULT_EVENT } from "../../consult/delivery.ts";
+import { CONSULT_EVENT, NO_EVENT } from "../../consult/delivery.ts";
 import { isConsultEventId, newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,
@@ -1102,7 +1103,10 @@ export function makeCallRoutes(deps: Abhaengigkeiten): Router {
     legeAnrufAn(req, res).catch(next);
   });
   router.get("/api/calls/:id/consult", internalOnly, (req, res, next) => {
-    liefereConsultEreignis(werk, req, res).catch(next);
+    liefereConsultEreignis(werk, req, res).catch((err: unknown) => {
+      if (istFristfehler(err)) res.json(NO_EVENT);
+      else next(err);
+    });
   });
   router.post("/api/calls/:id/consult/answer", internalOnly, (req, res, next) => {
     beantworteConsult(werk, req, res).catch(next);

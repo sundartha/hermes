@@ -12,7 +12,7 @@ import {
 import { antwortVon, signierteZustellung } from "./zwei-instanzen-postgres.js";
 
 const HTTP_OK = 200;
-const HTTP_FEHLER = 500;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const HTTP_NICHT_GEFUNDEN = 404;
 const ZEITGRENZE_MS = 120_000;
 const EINE_ZEILE = 1;
@@ -80,12 +80,12 @@ test("H7c2a-3: auf einer Instanz liefert GET /api/calls/:id einen eigenen Anruf 
   });
 });
 
-test("H7c2a-4: hängt die Datenbank, antwortet GET /api/calls/:id auf Instanz B mit 500 statt 404", async (t) => {
+test("H7c2a-4: hängt die Datenbank, antwortet GET /api/calls/:id auf Instanz B mit 503 statt 404", async (t) => {
   await mitInstanzHinterDatenbankRelais(t, { anrufe: [ANRUF] }, async ({ a: b, relais }) => {
     relais.anhalten();
     try {
       const antwort = await lies(b, ANRUF);
-      assert.equal(antwort.status, HTTP_FEHLER);
+      assert.equal(antwort.status, HTTP_NICHT_VERFUEGBAR);
     } finally {
       relais.fortsetzen();
     }
