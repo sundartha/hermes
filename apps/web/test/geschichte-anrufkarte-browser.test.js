@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
-  fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
+  fastForwardUntilCardReads, fastForwardWhile, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -124,7 +124,7 @@ async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STOR
 async function visitSenateAndReturn(tab) {
   await goToScene(tab, SENATE);
   await letStoryRun(tab);
-  await tab.until("Im Senat steht die Rede auf der Bühne", `${SPEECH}.hidden === false`);
+  await fastForwardWhile(tab, () => tab.until("Im Senat steht die Rede auf der Bühne", `${SPEECH}.hidden === false`));
   await goToScene(tab, TAVERN);
 }
 

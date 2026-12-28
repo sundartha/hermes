@@ -256,11 +256,12 @@ export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
 export const untilCardReads = (tab, what, text) => tab.until(what, inPage(`textsOnCard()?.includes(${JSON.stringify(text)}) ?? false`, { functions: [shownCard, textsOnCard] }));
-export async function fastForwardUntilCardReads(tab, what, text) {
+export async function fastForwardWhile(tab, waiting) {
   await tab.evaluate("window.fastForward = true");
-  await untilCardReads(tab, what, text);
+  await waiting();
   await tab.evaluate("window.fastForward = false");
 }
+export const fastForwardUntilCardReads = (tab, what, text) => fastForwardWhile(tab, () => untilCardReads(tab, what, text));
 export const untilCardMoves = (tab, situation) =>
   untilCard(tab, `${situation} bewegen sich Flügel und Lichter der Karte`, `differentPictures(10).then((seen) => seen["Flügel"] > 1 && seen["Lichter"] > 1)`);
 
