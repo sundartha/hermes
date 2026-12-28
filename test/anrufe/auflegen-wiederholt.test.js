@@ -202,7 +202,7 @@ async function anrufStarten(to) {
   return (await antwort.json()).callId;
 }
 
-test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500, legt Hermes jede ohne weiteres Ereignis ein zweites Mal auf; nach 200 und call.hangup folgt kein dritter Befehl", GRENZE, async (t) => {
+test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500, legt Hermes jede ohne weiteres Ereignis ein zweites Mal auf; nach call.hangup folgt kein weiterer Befehl", GRENZE, async (t) => {
   const callId = await anrufStarten("+4915112389010");
   const angerufener = `cc_vorspann-${callId}`;
   const elevenLabs = `cc_vorspann-${callId}-el`;
@@ -221,9 +221,10 @@ test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500
 
   await melde(t, { callId, typ: "call.hangup", leitung: angerufener });
   await melde(t, { callId, typ: "call.hangup", leitung: elevenLabs });
-  await verstrichen(STILLE_MS);
-  assert.equal(auflegeBefehle(angerufener), 2, "nach call.hangup geht fuer die Leitung zum Angerufenen kein Befehl mehr hinaus");
-  assert.equal(auflegeBefehle(elevenLabs), 2, "nach call.hangup geht fuer die Leitung zu ElevenLabs kein Befehl mehr hinaus");
+  await umgebung.srv.hintergrund.abwarten();
+  const [weitereAnAngerufenen, weitereAnElevenLabs] = await Promise.all([bleibtStill(angerufener), bleibtStill(elevenLabs)]);
+  assert.equal(weitereAnAngerufenen, 0, "nach call.hangup geht fuer die Leitung zum Angerufenen kein Befehl mehr hinaus");
+  assert.equal(weitereAnElevenLabs, 0, "nach call.hangup geht fuer die Leitung zu ElevenLabs kein Befehl mehr hinaus");
 });
 
 test("9010 K2: startet Hermes nach einem gescheiterten ersten Auflegen neu, legt die neue Instanz die Leitung auf", GRENZE, async (t) => {
@@ -288,6 +289,11 @@ test("9010 K6: scheitert das Auflegen einer spaet gemeldeten Leitung zu einem be
   assert.equal(await bleibtStill(leitung), 0, "nach 90018 auf den zweiten Befehl folgt kein dritter");
 });
 
+async function uhrzeitVonHermes(srv) {
+  const [[{ jetzt }]] = await srv.ueberHermesVerbindung(["SELECT now()::text AS jetzt"]);
+  return jetzt;
+}
+
 test("9029: scheitert das Auflegen, ist die Leitung sofort wieder frei und nach genau der eingestellten Wartezeit AUFLEGEN_ERNEUT_MS erneut faellig", GRENZE, async (t) => {
   const leitung = "cc_9029_wartezeit";
   telnyx.antworten.set(leitung, [SCHEITERT]);
@@ -296,17 +302,18 @@ test("9029: scheitert das Auflegen, ist die Leitung sofort wieder frei und nach 
     seed: seedState({ tenants: [MANDANT], calls: [WARTEZEIT] }),
   });
   t.after(() => srv.stop());
-  const [{ vorher }] = (await srv.sql("SELECT now()::text AS vorher")).rows;
+  const vorher = await uhrzeitVonHermes(srv);
 
   assert.equal((await sende({ callId: WARTEZEIT.id, typ: "call.answered", leitung, srv })).status, HTTP_OK);
   await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${WARTEZEIT.id}:`));
+  const nachher = await uhrzeitVonHermes(srv);
 
   const { rows } = await srv.sql(
     `SELECT lease_bis IS NULL AS frei,
        faellig_um >= $2::timestamptz + $3 * interval '1 millisecond' AS nicht_zu_frueh,
-       faellig_um <= now() + $3 * interval '1 millisecond' AS nicht_zu_spaet
+       faellig_um <= $4::timestamptz + $3 * interval '1 millisecond' AS nicht_zu_spaet
      FROM leitung_auflegen WHERE leitung = $1`,
-    [leitung, vorher, LANGE_WARTEZEIT_MS],
+    [leitung, vorher, LANGE_WARTEZEIT_MS, nachher],
   );
   assert.deepEqual(
     rows,

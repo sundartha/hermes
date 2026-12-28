@@ -1,4 +1,4 @@
-import { fehlercode } from "../anruf-probe/wiederholung.mjs";
+import { fehlercode } from "./fehlercode.mjs";
 import { abbruch, STAGING_DIENST } from "./ziel.mjs";
 
 const ABFRAGE_FRIST_MS = 10_000;
