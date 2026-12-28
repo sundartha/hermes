@@ -29,6 +29,7 @@ const SWEEP_TAKT_MS = "7200000";
 const SWEEP_TAKT_CRON = "0 */2 * * *";
 const ANRUFKOSTEN_CRON = "*/1 * * * *";
 const TRANSKRIPT_CRON = "*/1 * * * *";
+const PREISLISTE_CRON = "0 */1 * * *";
 
 const SWEEP_NAMEN = [
   "number-month",
@@ -41,7 +42,7 @@ const SWEEP_NAMEN = [
 ];
 
 test(
-  "Zeitplan-Sweep-Takt: der Boot mit pgboss legt die Sweep-Zeitpläne mit dem Takt der Konfiguration und die Zeitpläne anrufkosten und transkript mit Takt jede Minute an",
+  "Zeitplan-Sweep-Takt: der Boot mit pgboss legt die Sweep-Zeitpläne mit dem Takt der Konfiguration und die Zeitpläne anrufkosten und transkript mit Takt jede Minute und preisliste mit Takt jede Stunde an",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
@@ -60,6 +61,7 @@ test(
     erwartet.push({ name: "zeitplan_webhook-zustellung", cron: LOESCHTAKT_CRON });
     erwartet.push({ name: "zeitplan_anrufkosten", cron: ANRUFKOSTEN_CRON });
     erwartet.push({ name: "zeitplan_transkript", cron: TRANSKRIPT_CRON });
+    erwartet.push({ name: "zeitplan_preisliste", cron: PREISLISTE_CRON });
     assert.deepEqual(
       rows.filter((zeile) => zeile.name !== "zeitplan_aufbewahrung"),
       erwartet.sort((a, b) => a.name.localeCompare(b.name)),

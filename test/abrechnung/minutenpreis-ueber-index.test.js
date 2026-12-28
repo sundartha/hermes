@@ -8,13 +8,8 @@ import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 180_000 });
-const PREISE = 200_000;
-
-async function* vielePreiszeilen() {
-  for (let nummer = 0; nummer < PREISE; nummer += 1) {
-    yield { land: "DE", zielvorwahl: String(49_000_000 + nummer), herkunft: [], mikroUsd: 10_000, genau: false };
-  }
-}
+const VIELE_PREISE_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau)
+  SELECT 'DE', (49000000 + nummer)::text, '{}', 10000, false FROM generate_series(0, 199999) AS nummer`;
 
 test("Bei 200.000 Preisen findet Hermes den Minutenpreis über den Index, ohne die ganze Tabelle zu lesen", ZEITGRENZE, async (t) => {
   const db = await echteDatenbankMitRolle(t);
@@ -23,7 +18,7 @@ test("Bei 200.000 Preisen findet Hermes den Minutenpreis über den Index, ohne d
   await mitVerbindung(db.adresse, async (verbindung) => {
     const { runner, gesendeteAbfragen } = mitschreibenderRunner(verbindung);
     const preisliste = makePostgresPreisliste(runner);
-    await preisliste.ladeInLeere({ link: "https://preise.example/liste.csv", preiszeilen: vielePreiszeilen() });
+    await verbindung.query(VIELE_PREISE_SQL);
     await verbindung.query("ANALYZE telnyx_preis");
 
     const { ergebnis, abfragen } = await gesendeteAbfragen(() => preisliste.preisJeMinute({ von: "+14155550100", nach: "+4900012345" }));
