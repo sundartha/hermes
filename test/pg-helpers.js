@@ -8,6 +8,7 @@ import path from "node:path";
 import * as pgSpeicher from "../src/store/pg.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
+import { mitSchritten } from "../src/db/arbeitsschritt.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
@@ -129,7 +130,7 @@ export async function makePgTestStore() {
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
   const offen = new Set();
-  const runner = {
+  const runner = mitSchritten({
     withClient: (fn) => {
       const lauf = Promise.resolve(fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
       offen.add(lauf);
@@ -137,7 +138,7 @@ export async function makePgTestStore() {
       lauf.then(fertig, fertig);
       return lauf;
     },
-  };
+  });
   offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
