@@ -13,7 +13,7 @@ interface Rueckfrage {
   askDeliveredAt?: string | null | undefined;
   ackedAt?: string | null | undefined;
   answeredFacts: number;
-  answeredFactsFrom?: number;
+  answeredFactsFrom: number;
 }
 
 interface Anruf {
@@ -151,7 +151,6 @@ function consultById(call: Anruf, consultId: string): Rueckfrage | null {
 
 function answeredFacts(call: Anruf, consult: Rueckfrage): string[] {
   const from = consult.answeredFactsFrom;
-  if (from === undefined || !Number.isSafeInteger(from) || from < 0) return [];
   return keyFactsOf(call).slice(from, from + consult.answeredFacts);
 }
 
@@ -256,7 +255,7 @@ export function makeOpeningWait({
   const nurAntwortfrist = { ...stages, deliveryDeadlineMs: Infinity, ackDeadlineMs: Infinity };
 
   return async function awaitOpening({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
-    const gestellt = { id: consultId, status: CONSULT_STATUS.OPEN, answeredFacts: 0 };
+    const gestellt = { id: consultId, status: CONSULT_STATUS.OPEN, answeredFacts: 0, answeredFactsFrom: 0 };
     const ausgang = await warteAufAntwort(callId, gestellt, nurAntwortfrist);
     if (ausgang.art === "drain") return timedOut("drain");
     if (ausgang.art !== "beantwortet") return timedOut(ausgang.reason);
