@@ -221,6 +221,10 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     const { preisliste } = await import("../../src/store/eingang.js");
     return preisliste.stand();
   },
+  async preisJeMinute(_datenbank, { von, nach }) {
+    const { preisliste } = await import("../../src/store/eingang.js");
+    return preisliste.preisJeMinute({ von, nach });
+  },
   haltAnzahl: async (_datenbank, { name }) => haltAnzahl(name),
   async haltFreigeben(_datenbank, { name }) {
     haltFreigeben(name);
