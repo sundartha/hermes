@@ -67,6 +67,7 @@ concurrency:
 env:
   BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
   HERMES_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
+  HERMES_TESTDATENBANK: postgres
 
 jobs:
   pruefungen:
