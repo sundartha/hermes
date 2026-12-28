@@ -70,10 +70,26 @@ export { macheSpeicherSperre } from "./sperre.js";
 
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
+const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
+const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 
-const leseFristMs = () => Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL);
+function mitLesefrist(runner) {
+  const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
+  return {
+    withClient: (fn) =>
+      runner.withClient(async (client, verwerfen) => {
+        const { rows } = await client.query(FRISTEN_LESEN_SQL);
+        await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
+        try {
+          return await fn(client, verwerfen);
+        } finally {
+          await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
+        }
+      }),
+  };
+}
 
 async function schluesselZu(client, id) {
   const nachId = (await client.query(SCHLUESSEL_MANDANT_SQL, [id])).rows;
@@ -281,10 +297,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     }
   }
 
-  async function anrufLesen(client, id, rahmen = {}) {
+  async function anrufLesen(client, id, verwerfen) {
     const schluessel = await schluesselZu(client, id);
     if (!schluessel) return null;
-    return imMandantenArbeit(client, { tenantId: schluessel.tenantId, ...rahmen }, async () => {
+    return imMandantenArbeit(client, { tenantId: schluessel.tenantId, verwerfen }, async () => {
       const rows = (await client.query(CALL_ZEILE_SQL, [schluessel.callId])).rows;
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
@@ -295,7 +311,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
       if (!client && !inReihe) await mitLeseFristWarten(anrufAnlegen.abwarten(id), "anruf: Lesefrist beim Anlegen abgelaufen");
       const gelesen = client
         ? await anrufLesen(client, id)
-        : await mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, { verwerfen, fristMs: leseFristMs() }), nurFrist: true });
+        : await mitZeitgrenze(mitLesefrist(runner), { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
         return null;
@@ -312,7 +328,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
   const leseAnrufInReihe = (id) => leseAusDatenbank(id, { inReihe: true });
   const leseAnruf = (id) => leseAusDatenbank(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id);
-  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, { verwerfen }), nurFrist: true });
+  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
   const leseAnrufAusDatenbank = async (id) => {
     try {
       return await leseAnrufOhneMeldung(id);

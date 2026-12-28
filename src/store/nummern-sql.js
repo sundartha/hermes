@@ -319,8 +319,6 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
       const zeile = (await nummerAendern(tenantId, freigabeSql, [tenantId, numberId]));
       return zeile;
     },
-    auftragEntfernen: ({ tenantId, jobId }) =>
-      schreiben((client, verwerfen) => imMandanten(client, { tenantId, verwerfen }, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
     trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {
       if (!nowIso || !zugangFp) throw new Error("trunkBelegSetzen: nowIso und zugangFp sind Pflicht");
       return nummerAendern(tenantId, belegSql.setzen, [tenantId, numberId, nowIso, zugangFp]);
