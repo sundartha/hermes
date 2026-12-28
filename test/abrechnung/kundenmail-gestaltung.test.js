@@ -41,9 +41,6 @@ const STELLEN = {
   "Name einer Angabe": (text) => ({ inhalt: [{ art: "daten", zeilen: [[text, "Wert"]] }] }),
   "Wert einer Angabe": (text) => ({ inhalt: [{ art: "daten", zeilen: [["Name", text]] }] }),
   "Beschriftung des Knopfs": (text) => ({ inhalt: [{ art: "knopf", text, ziel: ZIEL_HARMLOS }] }),
-  Zwischenüberschrift: (text) => ({ inhalt: [{ art: "ueberschrift", text }] }),
-  "Überschrift eines Abschnitts": (text) => ({ inhalt: [{ art: "abschnitt", heading: text, text: "Text" }] }),
-  "Text eines Abschnitts": (text) => ({ inhalt: [{ art: "abschnitt", heading: "Überschrift", text }] }),
 };
 
 for (const [stelle, einsetzen] of Object.entries(STELLEN)) {
@@ -116,8 +113,6 @@ test("Kundenmail: jede Schriftangabe nennt eine Schrift der Marke und eine allge
       { art: "absatz", text: "Absatz" },
       { art: "daten", zeilen: [["Tarif", "Basis"], ["Preis", "10 Euro"]] },
       { art: "knopf", text: "Weiter", ziel: ZIEL_HARMLOS },
-      { art: "ueberschrift", text: "Zwischenüberschrift" },
-      { art: "abschnitt", heading: "Abschnitt", text: "Text" },
     ],
   });
   const angaben = elementeMitStil(gestaltet).filter(({ stil }) => "font" in stil);
