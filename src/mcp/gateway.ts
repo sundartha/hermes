@@ -1,4 +1,4 @@
-import { CONSULT_EVENT, CONSULT_POLL_ABORT_MS } from "../consult/delivery.ts";
+import { CONSULT_POLL_ABORT_MS, NO_EVENT } from "../consult/delivery.ts";
 import { resolveGatewayUrl, config } from "../config.ts";
 import { placeCallHopFristMs } from "../anrufe/eingang.ts";
 import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
@@ -135,12 +135,6 @@ export async function placeCallHop({ identity, scopedTenant, body }: Omit<HopAnf
   }
 }
 
-const NO_CONSULT_EVENT = Object.freeze({
-  event: CONSULT_EVENT.NONE,
-  eventId: null,
-  questions: [],
-});
-
 export async function pollConsultHop({ identity, scopedTenant, path }: Omit<HopAnfrage, "method" | "body">): Promise<unknown> {
   try {
     return await api({
@@ -151,7 +145,7 @@ export async function pollConsultHop({ identity, scopedTenant, path }: Omit<HopA
       timeoutMs: CONSULT_POLL_ABORT_MS,
     });
   } catch (err) {
-    if (isAbortError(err)) return NO_CONSULT_EVENT;
+    if (isAbortError(err)) return NO_EVENT;
     throw err;
   }
 }
