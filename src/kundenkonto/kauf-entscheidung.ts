@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isKnownPlanSlug, KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
-import { HTTP_BAD_REQUEST, HTTP_CONFLICT } from "../utils/eingang.ts";
+import { HTTP_BAD_REQUEST, HTTP_CONFLICT, normalizeEmail } from "../utils/eingang.ts";
 
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 export const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
@@ -16,6 +16,9 @@ const BEREIT_FELDER = z.object({
   zustimmung: GEGEBENE_ZUSTIMMUNG.nullable().catch(null),
 });
 export const BEREIT_KOERPER = BEREIT_FELDER.catch({ zustimmung: null });
+
+const EMAIL_ADRESSE = z.string().email();
+export const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(EMAIL_ADRESSE);
 
 interface Zustimmung {
   text: string;

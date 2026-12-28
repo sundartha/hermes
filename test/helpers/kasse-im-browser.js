@@ -8,7 +8,7 @@ const HTTP_OK = 200;
 const OEFFNEN = "/api/self-service/billing/checkout-session";
 const KNOPF = "/api/self-service/billing/checkout-bereit";
 
-export const NEUE_EMAIL = "neu@kunde.de";
+const NEUE_EMAIL = "neu@kunde.de";
 
 export function neuerBrowser({ basis, publicUrl, danachRuhig }, { von } = {}) {
   let cookies = [];
