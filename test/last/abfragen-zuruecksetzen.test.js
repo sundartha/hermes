@@ -8,7 +8,7 @@ import { K6_GESTARTET, maengel, starteLauf } from "./staging-welt.js";
 
 const NORMALE = "hermes_staging";
 const LASTDATENBANK = "hermes_last";
-const RUECKSETZEN = "FUNCTION pg_stat_statements_reset(oid, oid, bigint)";
+const RUECKSETZEN = "FUNCTION pg_stat_statements_reset";
 
 const ohneServer = ohnePostgresServer();
 const aufStaging = (name, arbeit) => test(name, { skip: ohneServer }, arbeit);
