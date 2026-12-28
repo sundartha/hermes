@@ -5,6 +5,8 @@ import Start from "./desktop/Start.astro";
 import Schutz from "./desktop/Schutz.astro";
 import Geschichte from "./Geschichte.astro";
 import Tarife from "./desktop/Tarife.astro";
+import TarifeDrei from "./desktop/TarifeDrei.astro";
+import { DREI_TARIFE } from "../../lib/startseite/tarife.js";
 import Ablauf from "./desktop/Ablauf.astro";
 import Fragen from "./desktop/Fragen.astro";
 import Schluss from "./desktop/Schluss.astro";
@@ -20,7 +22,7 @@ import "../../styles/startseite/desktop/fluegel.css";
   <Geschichte fassung="desktop" />
   <Ablauf />
   <Schutz />
-  <Tarife />
+  {DREI_TARIFE ? <TarifeDrei /> : <Tarife />}
   <Fragen />
   <Schluss />
 </div>
