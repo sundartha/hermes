@@ -8,6 +8,7 @@ const GROESSE_STELLEN = 3;
 const SICHTBAR_AB = 0.01;
 const SPALTEN_ANZAHL = 4;
 const HALBE_FLUEGELBREITE = 6;
+const HALBE_FLUEGELHOEHE = 8;
 const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
@@ -110,8 +111,9 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
     return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => ohneHalt(bahn, stand, spalte));
   };
   const lageBei = (stand) => {
-    const [links, oben, ...rest] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1]));
-    return [links, oben - bogenBei(fahrt.anteilBei(stand)) * daten.bote.bogen, ...rest];
+    const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1]));
+    const luftNachOben = Math.max(0, oben - HALBE_FLUEGELHOEHE * groesse);
+    return [links, oben - bogenBei(fahrt.anteilBei(stand)) * Math.min(daten.bote.bogen, luftNachOben), dreh, groesse];
   };
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
