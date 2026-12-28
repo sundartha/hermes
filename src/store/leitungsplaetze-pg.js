@@ -11,9 +11,11 @@ import {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.js";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const GRUND = "Eine Sperre fuer alle Kunden darf nur kurz gehalten werden";
+export const PLATZ_FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(2665, 1)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE ablauf_um <= now()`;
 const ZEILEN_SQL = `SELECT anbieter, call_id AS "callId", tenant_id AS "tenantId", richtung FROM leitungsplatz`;
@@ -60,23 +62,16 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
   return entscheidung;
 }
 
-export const PLATZ_FRIST_SQL = FRIST_SQL;
-
 function macheInTransaktion(runner) {
   const transaktion = (arbeit, abbruch, callId) =>
-    runner.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS)]);
-        const ergebnis = await arbeit(client);
+    runner.withClient(async (client, verwerfen) => {
+      const ergebnis = await inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, async () => {
+        const vorlaeufig = await arbeit(client);
         if (abbruch.abgelaufen) throw new Error("Frist abgelaufen, Transaktion zurueckgerollt");
-        await client.query("COMMIT");
-        if (abbruch.abgelaufen && callId) await spaetFreigeben(client, callId);
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw fehler;
-      }
+        return vorlaeufig;
+      });
+      if (abbruch.abgelaufen && callId) await spaetFreigeben(client, callId);
+      return ergebnis;
     });
 
   const spaetFreigeben = (client, callId) =>
