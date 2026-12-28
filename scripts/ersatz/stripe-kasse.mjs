@@ -32,7 +32,7 @@ function offeneKasse(form, roh) {
   };
 }
 
-const kaeuferAngaben = ({ email, name = null, address = null }) => ({ email, name, address });
+const kaeuferAngaben = ({ email, name = null, individual_name = null, address = null }) => ({ email, name, individual_name, address });
 
 const uebernimmtAdresse = (anfrage) => new URLSearchParams(anfrage).get("customer_update[address]") === "auto";
 
@@ -55,7 +55,7 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
       return antworteJson(antwort, HTTP_OK, sitzung);
     },
     bezahle(antwort, { kasse, ...kaeufer }) {
-      const { email, name, address } = kaeuferAngaben(kaeufer);
+      const { email, address, ...namen } = kaeuferAngaben(kaeufer);
       const sitzung = sitzungen.get(kasse);
       if (sitzung?.status !== "open") return lehneAb(antwort, "Kasse unbekannt oder nicht offen");
       if (!sitzung.customer && !email) return lehneAb(antwort, "email fehlt");
@@ -65,7 +65,7 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
       anfragen.delete(kasse);
       Object.assign(sitzung, {
         customer: kundeId,
-        customer_details: { email: email ?? kunden.emailVon(kundeId), name, address },
+        customer_details: { email: email ?? kunden.emailVon(kundeId), ...namen, address },
         subscription: abo.id,
         status: "complete",
         payment_status: "paid",

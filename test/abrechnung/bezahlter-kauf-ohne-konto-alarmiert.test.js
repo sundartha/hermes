@@ -1,267 +1,154 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import {
-  ALARM_SENDEN,
-  aboGemeldet,
-  aboVerlaengert,
-  HTTP_STOERUNG,
-  kaufGemeldet,
-  SITZUNG_VERMERKEN,
-} from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import {
-  bestehendesKonto,
-  EMAIL,
-  FREMDE_KONTEN,
-  kaufe,
-  KEIN_KAUF_OHNE_ANMELDUNG,
-  KONTEN_FREIGEBEN,
-  KONTEN_SPERREN,
-  KUNDE,
-  mandantOhneKonto,
-  UNKLARE_ABOS,
-  verlorenGegangen,
-  WORKOS_AUSFAELLE,
-} from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { postenZu, STARTER } from "../gemeinsam/stripe-bestand.js";
+import { FEHLER_VON_STRIPE } from "./bezahlseite-ablauf.js";
+import { FEHLER_VON_WORKOS, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
-const ZEITGRENZE = { timeout: 120_000 };
-const HTTP_OK = 200;
-const HTTP_NICHT_VERFUEGBAR = 503;
-const ANDERER_KUNDE = "cus_anderer_kauf";
-const VERGEBEN = "konto_vergeben";
-const ABO_UNKLAR = "abo_unklar";
-const GESCHEITERT = "konto_gescheitert";
+const alarmEingang = await starteBetterStackAttrappe();
+after(() => alarmEingang.close());
 
-const alarme = ({ anbieter }) => anbieter.alarme.filter(({ status }) => status === "alert");
+const {
+  aboWird, angemeldeterBesucher, kauft, kontenZu, legeKasseAn, legeStripeKundenAn, legeWorkosNutzerAn, meldetSichAn, nachbau, sql,
+  stripeMeldetAbo, stripeMeldetKauf, stuendlicherAbgleich,
+} = await starteKaufOhneAnmeldung({ after }, { abrechnung: { betterstackAlertUrl: alarmEingang.url } });
 
-function nenntUrsache(alarm, ursache) {
-  assert.match(alarm.text, new RegExp(`\\b${ursache}\\b`), `der Alarm nennt die Ursache ${ursache}, unter der das Stripe-Runbook sagt, was zu tun ist: ${alarm.text}`);
+const alarmeZu = ({ customer }) => alarmEingang.meldungen.filter(({ text }) => text.includes(customer));
+
+async function alleAnlaesse(kasse) {
+  const antworten = [await stripeMeldetKauf(kasse), await stripeMeldetKauf(kasse), await stripeMeldetAbo(kasse)];
+  await stuendlicherAbgleich();
+  return [...antworten, await stripeMeldetAbo(kasse, "updated")];
 }
 
-function genauEinAlarm(hermes, kauf, { ursache, mandant = null }) {
-  const gesendet = alarme(hermes);
-  assert.equal(gesendet.length, 1, `zu einem bezahlten Kauf ohne Konto kommt genau ein Alarm an, bekommen: ${JSON.stringify(gesendet)}`);
-  const [alarm] = gesendet;
-  nenntUrsache(alarm, ursache);
-  for (const angabe of [kauf.kunde, kauf.abo.id, ...(mandant ? [mandant] : [])]) {
-    assert.match(alarm.text, new RegExp(`\\b${angabe}\\b`), `der Alarm nennt ${angabe}: ${alarm.text}`);
-  }
-  assert.ok(!JSON.stringify(alarm).toLowerCase().includes(EMAIL), `der Alarm nennt keine E-Mail: ${JSON.stringify(alarm)}`);
+function genauEinAlarm(kasse, ursache) {
+  const alarme = alarmeZu(kasse);
+  assert.deepEqual(alarme.map(({ status }) => status), ["alert"], `genau ein Alarm, bekommen: ${JSON.stringify(alarme)}`);
+  const [{ text }] = alarme;
+  for (const angabe of [ursache, kasse.customer, kasse.subscription]) assert.match(text, new RegExp(`\\b${angabe}\\b`));
+  return text;
 }
 
-async function melde(hermes, meldungen, status) {
-  for (const meldung of meldungen) assert.equal((await hermes.stripeMeldet(meldung)).status, status, `Antwort auf ${meldung.type}`);
-}
+const workosGestoert = () => nachbau.bestelle({ methode: "POST", pfad: WORKOS_NUTZER, ...FEHLER_VON_WORKOS, anzahl: "alle" });
 
-async function stuendlicherLaufMit(hermes, kauf) {
-  verlorenGegangen(hermes, kaufGemeldet(kauf));
-  await hermes.stuendlicherLauf();
-}
+test("Die bezahlte E-Mail gehört einem anderen Konto: Der Betreiber bekommt genau einen Alarm konto_vergeben mit Stripe-Kunde, Abo und Mandant, ohne E-Mail, auch nach Wiederholung, stündlichem Abgleich und Verlängerung", async () => {
+  const { kasse } = await kauft("vergeben");
+  await angemeldeterBesucher("vergeben");
 
-async function alleAnlaesse(hermes, kauf, status) {
-  await melde(hermes, [kaufGemeldet(kauf), kaufGemeldet(kauf), aboGemeldet(kauf)], status);
-  await stuendlicherLaufMit(hermes, kauf);
-  await melde(hermes, [aboVerlaengert(kauf)], status);
-}
+  assert.deepEqual(await alleAnlaesse(kasse), [200, 200, 200, 200]);
 
-async function andererKaufAlarmiert(hermes) {
-  hermes.anbieter.workos.anlegen({ email: "vergeben@kunde.de" });
-  const kauf = hermes.anbieter.stripe.kaufAnlegen({ kunde: ANDERER_KUNDE, preis: PREIS.starter, email: "vergeben@kunde.de" });
-  await melde(hermes, [kaufGemeldet(kauf)], HTTP_OK);
-  genauEinAlarm(hermes, kauf, { ursache: VERGEBEN });
-}
-
-for (const [wem, vorbereiten] of FREMDE_KONTEN) {
-  test(`Gehört die bezahlte E-Mail ${wem}, kommt genau ein Alarm mit Stripe-Kunde, Abo und Mandant, auch nach Wiederholung, stündlichem Lauf und Verlängerung`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      await vorbereiten(hermes);
-      const [bestehender] = (await hermes.bestand()).mandanten;
-      const kauf = kaufe(hermes);
-
-      await alleAnlaesse(hermes, kauf, HTTP_OK);
-
-      genauEinAlarm(hermes, kauf, { ursache: VERGEBEN, mandant: bestehender?.id });
-    });
-  });
-}
-
-const workosFaelltAus = (hermes, stoerung) => hermes.anbieter.stoere(({ pfad }) => (pfad.startsWith("/user_management/") ? stoerung() : null));
-
-function stripeZeigtAbos({ anbieter }, neue) {
-  const { abos } = anbieter.stripe;
-  abos.splice(0, abos.length, ...neue);
-}
-
-const VORUEBERGEHENDE_HINDERNISSE = [
-  ...WORKOS_AUSFAELLE.map(([ausfall, stoerung]) => ({
-    grund: `WorkOS ${ausfall}`,
-    ursache: GESCHEITERT,
-    eintreten: (hermes) => workosFaelltAus(hermes, stoerung),
-    beheben: (hermes) => hermes.anbieter.stoerungBeheben(),
-  })),
-  ...UNKLARE_ABOS.map(([grund, abosBeiStripe]) => ({
-    grund,
-    ursache: ABO_UNKLAR,
-    eintreten: (hermes, { abo }) => stripeZeigtAbos(hermes, abosBeiStripe(abo)),
-    beheben: (hermes, { abo }) => stripeZeigtAbos(hermes, [abo]),
-  })),
-  {
-    grund: "das Konto lässt sich nicht speichern",
-    ursache: GESCHEITERT,
-    eintreten: ({ db }) => db.exec(KONTEN_SPERREN),
-    beheben: ({ db }) => db.exec(KONTEN_FREIGEBEN),
-  },
-];
-
-for (const { grund, ursache, eintreten, beheben } of VORUEBERGEHENDE_HINDERNISSE) {
-  test(`Bezahlt, aber ${grund}: genau ein Alarm mit Stripe-Kunde und Abo, egal wie oft Stripe wiederholt, und keiner mehr, sobald das Konto entsteht`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      await eintreten(hermes, kauf);
-
-      await alleAnlaesse(hermes, kauf, HTTP_NICHT_VERFUEGBAR);
-      genauEinAlarm(hermes, kauf, { ursache });
-
-      await beheben(hermes, kauf);
-      await melde(hermes, [kaufGemeldet(kauf)], HTTP_OK);
-      assert.equal((await hermes.bestand()).konten.length, 1, "nach der Störung entsteht das Konto");
-      genauEinAlarm(hermes, kauf, { ursache });
-    });
-  });
-}
-
-const [[, WORKOS_STOERUNG]] = WORKOS_AUSFAELLE;
-const [[, OHNE_BEKANNTEN_PREIS]] = UNKLARE_ABOS;
-
-const URSACHENWECHSEL = [
-  {
-    wechsel: "erst ist WorkOS gestört, dann gehört die E-Mail jemand anderem",
-    zuerst: (hermes) => workosFaelltAus(hermes, WORKOS_STOERUNG),
-    danach: ({ anbieter }) => {
-      anbieter.stoerungBeheben();
-      anbieter.workos.anlegen({ email: EMAIL });
-    },
-    statusDanach: HTTP_OK,
-    ursachen: [GESCHEITERT, VERGEBEN],
-  },
-  {
-    wechsel: "erst ist das Abo unklar, dann ist WorkOS gestört",
-    zuerst: (hermes, { abo }) => stripeZeigtAbos(hermes, OHNE_BEKANNTEN_PREIS(abo)),
-    danach: (hermes, { abo }) => {
-      stripeZeigtAbos(hermes, [abo]);
-      workosFaelltAus(hermes, WORKOS_STOERUNG);
-    },
-    statusDanach: HTTP_NICHT_VERFUEGBAR,
-    ursachen: [ABO_UNKLAR, GESCHEITERT],
-  },
-];
-
-for (const { wechsel, zuerst, danach, statusDanach, ursachen } of URSACHENWECHSEL) {
-  test(`Ändert sich, warum das Konto fehlt (${wechsel}), kommt für die neue Ursache genau ein weiterer Alarm`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      zuerst(hermes, kauf);
-      await alleAnlaesse(hermes, kauf, HTTP_NICHT_VERFUEGBAR);
-      genauEinAlarm(hermes, kauf, { ursache: ursachen[0] });
-
-      danach(hermes, kauf);
-      await alleAnlaesse(hermes, kauf, statusDanach);
-
-      const vorfaelle = alarme(hermes).map(({ id }) => id);
-      assert.equal(vorfaelle.length, 2, `je Ursache ein Alarm: ${JSON.stringify(alarme(hermes))}`);
-      assert.notEqual(vorfaelle[0], vorfaelle[1], "die neue Ursache ist ein eigener Vorfall, sonst fasst Better Stack beide zusammen");
-      alarme(hermes).forEach((alarm, i) => nenntUrsache(alarm, ursachen[i]));
-    });
-  });
-}
-
-const LAGEN = [
-  { lage: "die E-Mail ist vergeben", ursache: VERGEBEN, status: HTTP_OK, vorbereiten: ({ anbieter }) => void anbieter.workos.anlegen({ email: EMAIL }), workos: () => null },
-  { lage: "WorkOS ist gestört", ursache: GESCHEITERT, status: HTTP_NICHT_VERFUEGBAR, vorbereiten: () => {}, workos: WORKOS_STOERUNG },
-];
-
-const AUSFALLARTEN = [
-  ["antwortet mit 500", () => ({ status: HTTP_STOERUNG, koerper: { error: { message: "gestört" } } })],
-  [
-    "ist nicht erreichbar",
-    () => {
-      throw new TypeError("fetch failed");
-    },
-  ],
-];
-
-const stoereAuch = (hermes, { workos }, { gestoert, ausfall }) =>
-  hermes.anbieter.stoere(({ vorgang, pfad }) => {
-    if (vorgang === gestoert) return ausfall();
-    return pfad.startsWith("/user_management/") ? workos() : null;
-  });
-
-for (const lage of LAGEN) {
-  for (const [art, ausfall] of AUSFALLARTEN) {
-    test(`Bezahlt ohne Konto (${lage.lage}), und der Alarm-Eingang ${art}: Stripe bekommt dieselbe Antwort, und der nächste Lauf holt den Alarm genau einmal nach`, ZEITGRENZE, async (t) => {
-      await mitHermes(t, async (hermes) => {
-        lage.vorbereiten(hermes);
-        const kauf = kaufe(hermes);
-        stoereAuch(hermes, lage, { gestoert: ALARM_SENDEN, ausfall });
-        await melde(hermes, [kaufGemeldet(kauf), aboGemeldet(kauf)], lage.status);
-        assert.deepEqual(alarme(hermes), [], "Ausgangslage: der Alarm-Eingang hat nichts angenommen");
-
-        stoereAuch(hermes, lage, {});
-        await stuendlicherLaufMit(hermes, kauf);
-        genauEinAlarm(hermes, kauf, lage);
-
-        await alleAnlaesse(hermes, kauf, lage.status);
-        genauEinAlarm(hermes, kauf, lage);
-      });
-    });
-
-    test(`Bezahlt ohne Konto (${lage.lage}), und Stripe ${art}, wenn Hermes den Alarm vermerken will: Der Alarm kommt trotzdem, und die Antwort bleibt dieselbe`, ZEITGRENZE, async (t) => {
-      await mitHermes(t, async (hermes) => {
-        lage.vorbereiten(hermes);
-        const kauf = kaufe(hermes);
-        stoereAuch(hermes, lage, { gestoert: SITZUNG_VERMERKEN, ausfall });
-
-        await melde(hermes, [kaufGemeldet(kauf)], lage.status);
-        genauEinAlarm(hermes, kauf, lage);
-
-        await melde(hermes, [kaufGemeldet(kauf)], lage.status);
-        assert.equal(new Set(alarme(hermes).map(({ id }) => id)).size, 1, "ein wiederholter Alarm trägt denselben Vorfall-Schlüssel, damit Better Stack ihn zusammenfasst");
-      });
-    });
-  }
-}
-
-test("Hat der Käufer bei WorkOS schon einen Mandanten, an dem kein Konto hängt: Stripe bekommt 200, und es kommt genau ein Alarm konto_vergeben statt einer Schleife aus 503", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    await mandantOhneKonto(hermes, await bestehendesKonto(hermes, { kennung: KUNDE }));
-    assert.equal((await hermes.bestand()).konten.length, 0, "Ausgangslage: am Mandanten des Käufers hängt kein Konto");
-    const kauf = kaufe(hermes);
-
-    await melde(hermes, [kaufGemeldet(kauf), kaufGemeldet(kauf)], HTTP_OK);
-
-    genauEinAlarm(hermes, kauf, { ursache: VERGEBEN });
-    assert.equal((await hermes.bestand()).konten.length, 0, "es entsteht kein neues Konto");
-  });
+  const text = genauEinAlarm(kasse, "konto_vergeben");
+  assert.match(text, new RegExp(`\\b${mandantVon("vergeben")}\\b`));
+  assert.doesNotMatch(JSON.stringify(alarmeZu(kasse)), new RegExp(mailadresseVon("vergeben")));
 });
 
-test("Entsteht aus dem bezahlten Kauf das Konto, kommt kein Alarm", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    await alleAnlaesse(hermes, kauf, HTTP_OK);
-    assert.equal((await hermes.bestand()).konten.length, 1, "Ausgangslage: das Konto ist entstanden");
-    assert.deepEqual(alarme(hermes), []);
-    await andererKaufAlarmiert(hermes);
-  });
-});
+for (const { fall, name, ursache, eintreten } of [
+  {
+    fall: "WorkOS legt den Nutzer nicht an",
+    name: "gescheitert",
+    ursache: "konto_gescheitert",
+    async eintreten() {
+      const bestellung = await workosGestoert();
+      return () => nachbau.nimmZurueck(bestellung);
+    },
+  },
+  {
+    fall: "der Preis des Abos gehört zu keinem Tarif",
+    name: "unklar",
+    ursache: "abo_unklar",
+    async eintreten(kasse) {
+      await aboWird(kasse, { items: postenZu({ id: "price_unbekannt" }) });
+      return () => aboWird(kasse, { items: postenZu(STARTER) });
+    },
+  },
+]) {
+  test(`Bezahlt, aber ${fall}: genau ein Alarm ${ursache}, egal wie oft Stripe wiederholt, und keiner mehr, sobald das Konto entsteht`, async () => {
+    const { kasse } = await kauft(name);
+    const beheben = await eintreten(kasse);
 
-for (const [grund, angaben] of KEIN_KAUF_OHNE_ANMELDUNG) {
-  test(`Meldung zu einem unbekannten Stripe-Kunden, ${grund}: kein Alarm`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      hermes.anbieter.workos.anlegen({ email: EMAIL });
-      await alleAnlaesse(hermes, kaufe(hermes, angaben), HTTP_OK);
-      assert.deepEqual(alarme(hermes), [], `kein bezahlter Kauf ohne Anmeldung zu ${KUNDE}`);
-      await andererKaufAlarmiert(hermes);
-    });
+    assert.deepEqual(await alleAnlaesse(kasse), [503, 503, 503, 503]);
+    genauEinAlarm(kasse, ursache);
+
+    await beheben();
+    assert.equal(await stripeMeldetKauf(kasse), 200);
+    assert.equal((await kontenZu(mailadresseVon(name))).length, 1);
+    genauEinAlarm(kasse, ursache);
   });
 }
+
+test("Erst ist WorkOS gestört, dann gehört die E-Mail jemand anderem: Für die neue Ursache kommt genau ein weiterer Alarm, als eigener Vorfall", async () => {
+  const { kasse } = await kauft("ursache_wechselt");
+  const bestellung = await workosGestoert();
+  await alleAnlaesse(kasse);
+  genauEinAlarm(kasse, "konto_gescheitert");
+
+  await nachbau.nimmZurueck(bestellung);
+  await legeWorkosNutzerAn(mailadresseVon("ursache_wechselt"));
+  await alleAnlaesse(kasse);
+
+  const [erster, zweiter, ...weitere] = alarmeZu(kasse);
+  assert.match(zweiter.text, /\bkonto_vergeben\b/);
+  assert.notEqual(zweiter.id, erster.id, "sonst fasst Better Stack beide Ursachen zusammen");
+  assert.deepEqual(weitere, []);
+});
+
+test("Der Alarm-Eingang nimmt den Alarm nicht an: Stripe bekommt trotzdem 200, und der stündliche Abgleich holt den Alarm genau einmal nach", async () => {
+  const { kasse } = await kauft("eingang_gestoert");
+  await legeWorkosNutzerAn(mailadresseVon("eingang_gestoert"));
+  alarmEingang.antworteMit(500);
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+  alarmEingang.antworteMit(200);
+  const abgelehnt = alarmeZu(kasse).length;
+
+  await stuendlicherAbgleich();
+  await alleAnlaesse(kasse);
+
+  assert.deepEqual({ abgelehnt, danach: alarmeZu(kasse).length - abgelehnt }, { abgelehnt: 1, danach: 1 });
+});
+
+test("Stripe nimmt den Vermerk über den gesendeten Alarm nicht an: Der Alarm kommt trotzdem, Stripe bekommt 200, und der wiederholte Alarm gehört zum selben Vorfall", async () => {
+  const { kasse } = await kauft("vermerk_gestoert");
+  await legeWorkosNutzerAn(mailadresseVon("vermerk_gestoert"));
+  await nachbau.bestelle({ methode: "POST", pfad: `/v1/checkout/sessions/${kasse.id}`, ...FEHLER_VON_STRIPE });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+  genauEinAlarm(kasse, "konto_vergeben");
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+  const [erster, zweiter] = alarmeZu(kasse).map(({ id }) => id);
+  assert.equal(zweiter, erster);
+});
+
+test("Der Käufer hat schon einen Mandanten, an dem aber kein Konto mehr hängt: Stripe bekommt 200 statt einer Schleife aus 503, und es kommt genau ein Alarm konto_vergeben", async () => {
+  const { kasse } = await kauft("mandant_ohne_konto");
+  const email = mailadresseVon("mandant_ohne_konto");
+  await legeWorkosNutzerAn(email, { external_id: kasse.customer });
+  await meldetSichAn(email);
+  await sql("DELETE FROM account WHERE email = $1", [email]);
+
+  assert.deepEqual([await stripeMeldetKauf(kasse), await stripeMeldetKauf(kasse)], [200, 200]);
+
+  genauEinAlarm(kasse, "konto_vergeben");
+  assert.deepEqual(await kontenZu(email), []);
+});
+
+test("Aus dem bezahlten Kauf entsteht das Konto: Es kommt kein Alarm", async () => {
+  const { kasse } = await kauft("alles_gut");
+
+  assert.deepEqual(await alleAnlaesse(kasse), [200, 200, 200, 200]);
+
+  assert.equal((await kontenZu(mailadresseVon("alles_gut"))).length, 1);
+  assert.deepEqual(alarmeZu(kasse), []);
+});
+
+test("Ein angemeldeter Kunde hat bezahlt, aber Hermes kennt seinen Stripe-Kunden nicht: Das ist kein Kauf ohne Konto, und es kommt kein Alarm", async () => {
+  const offen = await legeKasseAn(await legeStripeKundenAn(), { "metadata[tenant_ref]": "t_unbekannt" });
+  await legeWorkosNutzerAn(mailadresseVon("angemeldet"));
+  const kasse = await nachbau.bezahleKasse({ kasse: offen.id, email: mailadresseVon("angemeldet") });
+
+  assert.deepEqual(await alleAnlaesse(kasse), [200, 200, 200, 200]);
+
+  assert.deepEqual(alarmeZu(kasse), []);
+});

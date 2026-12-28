@@ -353,6 +353,17 @@ test("Beim Bezahlen nennt ein neuer Käufer seine Rechnungsadresse: sie steht am
   assert.deepEqual(sitzung.customer_details.address, TORONTO);
 });
 
+test("Beim Bezahlen steht im Namensfeld der Kasse ein anderer Name als auf der Karte: die bezahlte Kasse nennt beide, wie bei Stripe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const kasse = await oeffneKasse(ersatz);
+
+  const { status, sitzung } = await bezahle(ersatz, { kasse: kasse.id, email: KAEUFER.email, name: "Erika Beispiel", individual_name: "Max Muster" });
+
+  assert.equal(status, HTTP_OK);
+  const { name, individual_name: imNamensfeld } = sitzung.customer_details;
+  assert.deepEqual({ name, imNamensfeld }, { name: "Erika Beispiel", imNamensfeld: "Max Muster" });
+});
+
 const oeffneKasseMitAdressuebernahme = (ersatz, kunde) =>
   stripeJson(ersatz, { methode: "POST", pfad: CHECKOUT_PFAD, felder: { ...kassenFelder(kunde), "customer_update[address]": "auto" } });
 

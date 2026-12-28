@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 
 import { mailadresseVon, OEFFENTLICHE_ADRESSE, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { meldeAnUeberNachbau } from "../gemeinsam/anmeldung-am-nachbau.js";
+import { STARTER } from "../gemeinsam/stripe-bestand.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const KASSEN = "/v1/checkout/sessions";
-const WORKOS_NUTZER = "/user_management/users";
+export const WORKOS_NUTZER = "/user_management/users";
 const ANSCHLUESSE_JE_NETZ = 250;
 
 export const BEREIT = Object.freeze({ status: 200, koerper: { bereit: true } });
@@ -17,18 +19,21 @@ export const STRIPE_GESTOERT = Object.freeze({ status: 502, koerper: { error: "b
 export const SUCHE_BEI_WORKOS = Object.freeze({ methode: "GET", pfad: WORKOS_NUTZER });
 export const FEHLER_VON_WORKOS = Object.freeze({ status: 500, inhalt: JSON.stringify({ message: "Internal Server Error" }) });
 
+export const KEINE_ABOS = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions", status: 200, inhalt: JSON.stringify({ object: "list", data: [], has_more: false }) });
+export const MERKMAL_OHNE_KONTO = Object.freeze({ "metadata[kauf_ohne_konto]": "1" });
+
 export const kurz = ({ status, koerper }) => ({ status, koerper });
 
-export async function starteKaufOhneAnmeldung(t) {
+export async function starteKaufOhneAnmeldung(t, { abrechnung } = {}) {
   const nummerBestelltFuer = [];
   const provision = async (mandant) => {
     nummerBestelltFuer.push(mandant);
     return { ok: true, wert: { reason: "queued" } };
   };
-  const hermes = await starteHermesMitNachbau(t, { provision });
+  const hermes = await starteHermesMitNachbau(t, { provision, abrechnung });
   const { neuerBrowser } = await import("../helpers/kasse-im-browser.js");
-  const { meldetAn, ZUSTAND } = await import("../helpers/rueckkehr-nach-kauf.js");
-  const { adresse, liesBeiStripe, nachbau, sql } = hermes;
+  const { kaufCookie, meldetAn, meldetNichtAn, ZUSTAND } = await import("../helpers/rueckkehr-nach-kauf.js");
+  const { adresse, liesBeiStripe, nachbau, sql, stelleZu, stripeEreignis } = hermes;
   let anschluesse = 0;
 
   const browserBei = (basis) => {
@@ -47,11 +52,11 @@ export async function starteKaufOhneAnmeldung(t) {
 
   const kasseBeiStripe = (kasse) => liesBeiStripe(`${KASSEN}/${kasse}`);
 
-  async function kauft(name, { bei = adresse, plan = "starter", sprache = "de" } = {}) {
+  async function kauft(name, { bei = adresse, plan = "starter", sprache = "de", ...zahlung } = {}) {
     const browser = browserBei(bei);
     const { koerper } = await browser.oeffneKasse(plan, { sprache });
     assert.deepEqual(kurz(await browser.drueckeKnopf({ email: mailadresseVon(name) })), BEREIT);
-    const kasse = await nachbau.bezahleKasse({ kasse: koerper.kasse, email: mailadresseVon(name), name: "Max Muster" });
+    const kasse = await nachbau.bezahleKasse({ kasse: koerper.kasse, email: mailadresseVon(name), name: "Max Muster", ...zahlung });
     return { browser, kasse };
   }
 
@@ -73,7 +78,23 @@ export async function starteKaufOhneAnmeldung(t) {
     kauft,
     kehrtZurueck,
     meldetAn,
+    meldetNichtAn,
     aboWird,
+
+    stripeMeldetKauf: async (kasse) => (await stelleZu(stripeEreignis("checkout.session.completed", kasse))).status,
+    stripeMeldetAbo: async ({ subscription, customer }, art = "created") =>
+      (await stelleZu(stripeEreignis(`customer.subscription.${art}`, { object: "subscription", id: subscription, customer }))).status,
+
+    kaufCookieFuer: (kasse) => kaufCookie({ sitzung: { id: kasse } }, WEB_SITZUNGS_GEHEIMNIS),
+
+    legeStripeKundenAn: async () => (await nachbau.beauftrageStripe("/v1/customers")).id,
+    legeKasseAn: (stripeKunde, merkmale = {}) =>
+      nachbau.beauftrageStripe(KASSEN, { mode: "subscription", ui_mode: "elements", customer: stripeKunde, "line_items[0][price]": STARTER.id, ...merkmale }),
+
+    async mandantenZu(stripeKunde) {
+      const { rows } = await sql("SELECT * FROM tenant WHERE stripe_customer_id = $1", [stripeKunde]);
+      return rows.map((zeile) => ({ ...zeile }));
+    },
 
     async kauftUndKehrtZurueck(name, { zahlungOffen = false, ...angaben } = {}) {
       const kauf = await kauft(name, angaben);

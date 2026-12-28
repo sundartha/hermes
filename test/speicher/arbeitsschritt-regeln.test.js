@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { anschluss } from "../../src/db/arbeitsschritt-regeln.ts";
+import { anschluss, engereFrist } from "../../src/db/arbeitsschritt-regeln.ts";
 
 const FAELLE = [
   { fall: "ohne offenen Schritt beginnt ein Aufruf fuer Kunde A eine neue Transaktion", offen: null, kunde: "A", ergebnis: { art: "neu", kunde: "A" } },
@@ -15,5 +15,18 @@ const FAELLE = [
 for (const { fall, offen, kunde, ergebnis } of FAELLE) {
   test(fall, () => {
     assert.deepEqual(anschluss({ offen, kunde }), ergebnis);
+  });
+}
+
+const KEINE_FRIST = 0;
+const FRISTEN = [
+  { fall: "ohne bestehende Grenze gilt die gewuenschte", bestehend: KEINE_FRIST, gewuenscht: 5000, ergebnis: 5000 },
+  { fall: "eine engere bestehende Grenze wird nicht gelockert", bestehend: 2000, gewuenscht: 5000, ergebnis: 2000 },
+  { fall: "eine weitere bestehende Grenze wird enger", bestehend: 5000, gewuenscht: 2000, ergebnis: 2000 },
+];
+
+for (const { fall, bestehend, gewuenscht, ergebnis } of FRISTEN) {
+  test(`Zeitgrenze im Arbeitsschritt: ${fall}`, () => {
+    assert.equal(engereFrist(bestehend, gewuenscht), ergebnis);
   });
 }
