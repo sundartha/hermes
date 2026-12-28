@@ -253,7 +253,7 @@ Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört k
 
 ## Teuerste Datenbankabfragen
 
-Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle wie `DATABASE_URL` am Dienst `hermes-staging`.
+Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Das Zurücksetzen läuft über die normale Staging-Datenbank, weil die Rolle nur dort das Recht dazu hat, und leert nur die Statistik von `hermes_last`. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle wie `DATABASE_URL` am Dienst `hermes-staging`.
 
 Lässt sich nicht messen, startet der Lauf nicht:
 
@@ -261,7 +261,7 @@ Lässt sich nicht messen, startet der Lauf nicht:
 |---|---|
 | `abfragen_leserecht_fehlt` | Die Rolle des Secrets sieht die Texte von Hermes nicht. Das Secret auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft. |
 | `abfragen_erweiterung_fehlt` | Auf der Staging-Datenbank `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` ausführen. Scheitert das, bietet die Datenbank die Erweiterung nicht an oder lädt sie nicht vor; dann an Render wenden. |
-| `abfragen_ruecksetzrecht_fehlt` | Render um `GRANT EXECUTE ON FUNCTION pg_stat_statements_reset TO <rolle>;` bitten. |
+| `abfragen_ruecksetzrecht_fehlt` | Render bitten, in der normalen Staging-Datenbank `GRANT EXECUTE ON FUNCTION pg_stat_statements_reset TO <rolle>;` auszuführen. In `hermes_last` ginge das Recht mit der nächsten Reihe verloren. |
 
 Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen: <grund>` da, und der Lauf behält seine Farbe.
 

@@ -23,7 +23,11 @@ const RECHT_FEHLT = "42501";
 const ERWEITERUNG_FEHLT = Object.freeze(
   Object.fromEntries([RECHT_FEHLT, "55000", "0A000", "58P01"].map((code) => [code, "abfragen_erweiterung_fehlt"])),
 );
-const RUECKSETZRECHT_FEHLT = Object.freeze({ [RECHT_FEHLT]: "abfragen_ruecksetzrecht_fehlt" });
+const FUNKTION_FEHLT = "42883";
+const RUECKSETZEN_FEHLT = Object.freeze({
+  [RECHT_FEHLT]: "abfragen_ruecksetzrecht_fehlt",
+  [FUNKTION_FEHLT]: "abfragen_erweiterung_fehlt",
+});
 
 const DIESE_DATENBANK = "(SELECT oid FROM pg_database WHERE datname = current_database())";
 const LESERECHT_SQL = `SELECT pg_has_role('pg_read_all_stats', 'USAGE') OR EXISTS (
@@ -32,7 +36,8 @@ const LESERECHT_SQL = `SELECT pg_has_role('pg_read_all_stats', 'USAGE') OR EXIST
     AND datid = ${DIESE_DATENBANK} AND pid <> pg_backend_pid()) AS darf`;
 const ANLEGEN_SQL = "CREATE EXTENSION IF NOT EXISTS pg_stat_statements";
 const PROBE_SQL = "SELECT 1 FROM pg_stat_statements LIMIT 1";
-const RUECKSETZEN_SQL = `SELECT pg_stat_statements_reset(0, ${DIESE_DATENBANK}, 0)`;
+const KENNUNG_SQL = `SELECT ${DIESE_DATENBANK} AS kennung`;
+const ruecksetzenSql = (kennung) => `SELECT pg_stat_statements_reset(0, ${kennung}, 0)`;
 const LESEN_SQL = `SELECT query, calls::float8 AS aufrufe, total_exec_time AS gesamt, max_exec_time AS hoechste
   FROM pg_stat_statements
   WHERE dbid = ${DIESE_DATENBANK} AND (query IS NULL OR query NOT LIKE '%pg_stat_statements%')`;
@@ -197,12 +202,16 @@ export async function richteAbfragestatistikEin(datenbank) {
   await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
 }
 
-export function setzeAbfragenZurueck({ oeffneDatenbank, adresse, warte }) {
-  return mitDatenbank(oeffneDatenbank, adresse, async (datenbank) => {
+export async function setzeAbfragenZurueck({ oeffneDatenbank, adresse, normaleAdresse, warte }) {
+  const kennung = await mitDatenbank(oeffneDatenbank, adresse, async (datenbank) => {
     await pruefeLeserecht(datenbank, warte);
     await richteAbfragestatistikEin(datenbank);
-    await frageOhneTreibertext(datenbank, RUECKSETZEN_SQL, RUECKSETZRECHT_FEHLT);
+    const [zeile] = await frageOhneTreibertext(datenbank, KENNUNG_SQL);
+    return zeile.kennung;
   });
+  await mitDatenbank(oeffneDatenbank, normaleAdresse, (datenbank) =>
+    frageOhneTreibertext(datenbank, ruecksetzenSql(kennung), RUECKSETZEN_FEHLT),
+  );
 }
 
 function gemesseneAbfragen(kontext) {

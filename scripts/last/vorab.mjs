@@ -80,7 +80,7 @@ const DATENBANK_ABHILFE = Object.freeze({
   lastdatenbank_recht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL erlauben, die Datenbank für Lasttests anzulegen und zu löschen (CREATEDB).",
   abfragen_leserecht_fehlt: "STAGING_DATENBANK_URL auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft.",
   abfragen_erweiterung_fehlt: "Auf der Staging-Datenbank die Erweiterung pg_stat_statements anlegen oder bei Render vorladen lassen.",
-  abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL das Ausführen von pg_stat_statements_reset erlauben.",
+  abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL in der normalen Staging-Datenbank das Ausführen von pg_stat_statements_reset erlauben.",
 });
 
 export function leseZugaenge(umgebung, verlangt = ZUGAENGE) {
@@ -333,7 +333,7 @@ export function leseVorabKontext({ art, umgebung, abfrage, oeffneDatenbank, uhr 
     ersatz: leseErsatzUrsprung(werte.ersatzAdresse),
     zugangRender: leseRenderZugang(umgebung, werte.renderSchluessel),
     metrik: { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken },
-    datenbank: { oeffneDatenbank, adresse: werte.datenbank, warte: uhr.warten },
+    datenbank: { oeffneDatenbank, adresse: werte.datenbank, normaleAdresse: zugaenge.datenbank, warte: uhr.warten },
   };
 }
 
