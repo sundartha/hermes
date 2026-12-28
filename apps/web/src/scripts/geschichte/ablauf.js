@@ -10,7 +10,7 @@ import { neueFiguren } from "./figuren.js";
 import { kartenOffenBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
-import { schlussBei } from "./schluss.js";
+import { schlussBei, schlusssatzBei } from "./schluss.js";
 import { neuerHimmel } from "./himmel.js";
 import { zeigeNurGanze } from "./statisten.js";
 import { neueSzenen } from "./szenen.js";
@@ -217,7 +217,7 @@ class Geschichte {
     this.bote.zeige(stand);
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
-    setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
+    setzeDeckkraft(this.teile.schluss, schlusssatzBei(daten, stand, this.fahrt));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
     klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
     const { spiel } = this.teile;

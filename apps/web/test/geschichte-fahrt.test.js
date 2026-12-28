@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { neueFahrt } from "../src/scripts/geschichte/fahrt.js";
 import { imTaktDerFahrt, ohneHalt } from "../src/scripts/geschichte/rechnen.js";
-import { schlussBei } from "../src/scripts/geschichte/schluss.js";
+import { schlussBei, schlusssatzBei } from "../src/scripts/geschichte/schluss.js";
 
 const START = 100;
 const STATION = 500;
@@ -33,6 +33,10 @@ const CONVERSATION_ALREADY_FAR_AHEAD = 0.99;
 const CLOSING_SENTENCE = 1;
 const JUST_LEFT = 0.1;
 const NEARLY_THERE = 0.7;
+
+const TIMES = JSON.parse(readFileSync(new URL("../src/lib/geschichte/ablauf.json", import.meta.url), "utf8"));
+const CONVERSATION_NEARLY_OVER = 0.999;
+const WING_STILL_ABOVE_THE_SENTENCE = 0.96;
 
 const STRAIGHT = [[0, START], [HALF, STATION], [1, FINISH]];
 const THERE_AND_BACK = [[0, START], [HALF, FINISH], [1, STATION]];
@@ -87,5 +91,15 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
       return sunkAt(CONVERSATION_ALREADY_FAR_AHEAD);
     };
     assert.deepEqual([sunkAt(IN_THE_GARDEN), sunkOnTheWay(JUST_LEFT), sunkOnTheWay(NEARLY_THERE), sunkAt(CLOSING_SENTENCE)], [0, 0, 1, 1]);
+  });
+
+  test("Der Schlusssatz erscheint erst, wenn der Flügel an ihm vorbei ist, und ist auf dem Rückweg weg, bevor der Flügel wieder darüberfliegt", () => {
+    const ride = neueFahrt();
+    const visibleAt = (stand) => schlusssatzBei(TIMES, stand, ride);
+    const visibleOnTheWay = (part) => {
+      ride.fahre([IN_THE_GARDEN, CLOSING_SENTENCE], part, TO_THE_CLOSING_SENTENCE);
+      return visibleAt(CONVERSATION_NEARLY_OVER);
+    };
+    assert.deepEqual([visibleAt(IN_THE_GARDEN), visibleOnTheWay(WING_STILL_ABOVE_THE_SENTENCE), visibleAt(CLOSING_SENTENCE)], [0, 0, 1]);
   });
 });

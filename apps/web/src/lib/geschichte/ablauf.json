@@ -8,6 +8,7 @@
   "uhrAus": [0.955, 0.96],
   "uhrAusInDerFahrt": [0.02, 0.3],
   "schluss": [0.992, 0.9995],
+  "schlussInDerFahrt": [0.97, 1],
   "skip": [0.004, 0.952],
   "tag": [0.1, 0.3],
   "tagAus": [0.72, 0.8],
