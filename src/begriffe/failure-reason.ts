@@ -159,6 +159,22 @@ function sipFaultBase(sip: number): string {
 
 export const BUSY_INVITE_REASON = reasonOf(UNREACHABLE, detailOf(SOURCE_INVITE, SIP_BUSY_HERE));
 
+export function busyAware(reason: string | null): string | null {
+  return reasonWithoutCarrier(reason) === BUSY_INVITE_REASON ? "busy" : reason;
+}
+
+const ANRUFSTART_FEHLER = Object.freeze(["busy", "no-answer"]);
+
+export function anrufstartFehlerGrund({
+  failureReason,
+  sipStatus,
+  fehlertext,
+}: { failureReason?: string | undefined; sipStatus?: Zahlenwert; fehlertext?: string | undefined }): string {
+  const status = failureReason && ANRUFSTART_FEHLER.includes(failureReason) ? failureReason : GENERIC_FAILURE_STATUS;
+  const diagnostics = { sipHangupCause: statusNumber(sipStatus, SIP_STATUS_MAX), hangupCause: fehlertext };
+  return busyAware(callFailureReason({ status, diagnostics })) ?? GENERIC_FAILURE_STATUS;
+}
+
 export const POLL_TIMEOUT_REASON = reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_POLL, POLL_TIMEOUT_DETAIL));
 
 export const START_UNKLAR_REASON = reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_START, "unclear"));
