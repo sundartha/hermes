@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
@@ -32,6 +33,7 @@ const FRIST_UMGEBUNG = Object.freeze({
 const FRAGE_GESTELLT = "[consult-raised] gestellt";
 const abfrageMeldung = (anrufId) => `[el-outbound] Ergebnisabruf fehlgeschlagen (call=${anrufId})`;
 const SCHNELLER_TAKT = Object.freeze({ FRISTEN_TAKT_MS: "40", ...FRIST_UMGEBUNG });
+const RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN = 3;
 const FRAGE = "Darf ich zusagen?";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
     elevenlabs_conversation_id, max_duration_s, answered_at)
@@ -114,9 +116,17 @@ async function mitInstanzen(t, anrufId, lauf) {
       return (await fragenBis((fragen) => Array.isArray(fragen) && fragen.length === 1))[0];
     };
     const nichtMehrOffen = async () => (await fragenBis((fragen) => fragen[0].status !== "open"))[0];
+    const wartetNurNochAufAenderungen = async (instanz) => {
+      const runden = await gemeinsameAbfragenMelden(verwaltung, anrufId);
+      await warteBis(
+        t,
+        { quellen: [runden], kind: instanz.child, ausgabe: () => instanz.stdout },
+        () => runden.anzahl >= RUNDEN_BIS_NUR_NOCH_AENDERUNGEN_ZAEHLEN,
+      );
+    };
     await uhrAnhalten(a);
     await uhrAnhalten(b);
-    return await lauf({ a, b, sql, sperren, hole, frageAuf, antworteAuf, gestellt, nichtMehrOffen });
+    return await lauf({ wartetNurNochAufAenderungen, a, b, sql, sperren, hole, frageAuf, antworteAuf, gestellt, nichtMehrOffen });
   } finally {
     await sql(ALLE_TORE_AUF_SQL);
     for (const abbruch of offene) abbruch.abort();
@@ -166,6 +176,23 @@ test(
 );
 
 test(
+  "Antwortet der Auftraggeber ueber Instanz B, waehrend der Telefon-Agent auf Instanz A wartet, bekommt der Anbieter die Antwort",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitInstanzen(t, "call_kz_antwort_b", async ({ a, b, frageAuf, antworteAuf, gestellt, wartetNurNochAufAenderungen }) => {
+      const frage = frageAuf(a);
+      const gestelltFrage = await gestellt(a);
+      await wartetNurNochAufAenderungen(a);
+      assert.equal((await antworteAuf(b, gestelltFrage.id)).status, 200);
+      const { status, answer } = await frage;
+      assert.equal(status, "answered");
+      assert.match(answer, /Ja/);
+    });
+  },
+);
+
+test(
   "Holt niemand die Rueckfrage ab, bricht A sie nach der Zustellfrist mit not_delivered ab und die Zustellzeit bleibt leer",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
@@ -205,13 +232,12 @@ test(
   },
 );
 
-const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
-const UNLESBAR_SQL = `CREATE FUNCTION zustellzeit_unlesbar() RETURNS boolean LANGUAGE plpgsql AS $$
-  BEGIN IF current_query() LIKE 'SELECT status, consults%' THEN RAISE EXCEPTION 'Zustellzeit unlesbar'; END IF; RETURN true; END $$;
-  CREATE POLICY zustellzeit_unlesbar ON call AS RESTRICTIVE FOR SELECT USING (zustellzeit_unlesbar())`;
+const UNLESBAR_SQL = `CREATE FUNCTION anruf_unlesbar() RETURNS boolean LANGUAGE plpgsql AS $$
+  BEGIN IF current_query() = 'SELECT * FROM call WHERE id = $1' THEN RAISE EXCEPTION 'Anruf unlesbar'; END IF; RETURN true; END $$;
+  CREATE POLICY anruf_unlesbar ON call AS RESTRICTIVE FOR SELECT USING (anruf_unlesbar())`;
 
 test(
-  "Laesst sich die Zustellzeit in der Datenbank nicht lesen, gilt die Rueckfrage nach der Zustellfrist als nicht zugestellt",
+  "Laesst sich der Anruf waehrend des Wartens nicht lesen, endet es nach der Zustellfrist mit not_delivered statt mit einem Fehler",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
@@ -220,11 +246,9 @@ test(
       await gestellt(a);
       await sql(UNLESBAR_SQL);
       await uhrVorstellen(a, ZUSTELLFRIST_MS);
-      const abgebrochen = await nichtMehrOffen();
-      assert.equal(abgebrochen.status, "timed_out");
-      assert.equal(abgebrochen.timeoutReason, "not_delivered");
-      await frage;
-      assert.ok(a.stdout.includes(ZUSTELLZEIT_FEHLER), `Testaufbau: die Zustellzeit war lesbar\n${a.stdout}`);
+      const { status, reason } = await frage;
+      assert.deepEqual({ status, reason }, { status: "timeout", reason: "not_delivered" });
+      assert.equal((await nichtMehrOffen()).timeoutReason, "not_delivered");
     });
   },
 );
