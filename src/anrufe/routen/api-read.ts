@@ -32,12 +32,12 @@ interface AboLesung {
 }
 
 interface Speicher {
-  imArbeitsschritt: <T>(kunde: { tenantId: string }, arbeit: () => Promise<T>) => Promise<T>;
+  imArbeitsschritt: <T>(zu: { tenantId: string } | { callId: string }, arbeit: () => Promise<T>) => Promise<T>;
   kundeMitAbo: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown; aboLesung: AboLesung }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  leseCallUngebunden: (id: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null | undefined>;
+  anrufFuerAnsicht: (callId: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -178,31 +178,32 @@ const SPRACHANGABE = z.string().min(1).max(SPRACHANGABE_HOECHSTENS);
 const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
 const ZUSTAND_ABFRAGE = ANRUF_ABFRAGE.extend({ result_language: SPRACHANGABE.optional() });
 
-async function zeigeAnruf({
-  store,
-  ergebnisseIn,
-  tenant,
-  callId,
-  tenantId,
-  language,
-  res,
-}: {
+interface AnrufAnfrage {
   store: Speicher;
-  ergebnisseIn: ErgebnisseIn;
   tenant: Mandant;
   callId: string;
   tenantId: string;
-  language: string | undefined;
-  res: Response;
-}): Promise<void> {
-  const call = await store.leseCallUngebunden(callId);
-  if (!call || !tenant.tenantOwnsCall(call, tenantId)) {
+  sprache: string | undefined;
+}
+
+async function leseAnruf({ store, tenant, callId, tenantId, sprache }: AnrufAnfrage) {
+  const anruf = await store.anrufFuerAnsicht(callId);
+  if (!anruf || !tenant.tenantOwnsCall(anruf, tenantId)) return null;
+  const anrufe = await markiereWartende(store, [anruf]);
+  if (!sprache) return { anrufe, gespeichert: null };
+  const { settings } = await store.kundeMitAbo(tenantId);
+  return { anrufe, gespeichert: await leseUebersetzungen({ tenantId, sprache, anrufe }, settings) };
+}
+
+async function zeigeAnruf(anfrage: AnrufAnfrage, ergebnisseIn: ErgebnisseIn, res: Response): Promise<void> {
+  const { store, callId, tenantId, sprache } = anfrage;
+  const gelesen = await store.imArbeitsschritt({ callId }, () => leseAnruf(anfrage));
+  if (!gelesen) {
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const anrufe = language ? await ergebnisseIn({ tenantId, sprache: language, anrufe: [call] }) : [call];
-  const [antwort] = await markiereWartende(store, anrufe.map(publicCall));
-  res.json(antwort);
+  const [anruf] = sprache ? await ergebnisseIn({ tenantId, sprache, ...gelesen }) : gelesen.anrufe;
+  res.json(anruf && publicCall(anruf));
 }
 
 async function zeigeExport({
@@ -266,7 +267,7 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, tenant, callId: req.params.id, tenantId, sprache: abfrage.language }, ergebnisseIn, res).catch(next);
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {

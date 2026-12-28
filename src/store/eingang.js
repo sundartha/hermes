@@ -334,6 +334,7 @@ export const {
   kontoLoeschen,
   exportTenantDataGelesen,
   anrufeFuerAnsicht,
+  anrufFuerAnsicht,
   zaehleAnrufeSeit,
   updateSettings,
   resolveProfile,
