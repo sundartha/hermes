@@ -264,6 +264,14 @@ function headTests() {
       assert.notEqual(other, first, "Eine andere Nummer zeigt denselben Kopf");
     });
   });
+
+  test("Auf einem kleinen Notebook steht jede Nummer in der Liste ganz da", async () => {
+    await withCalls({ size: DESKTOP, calls: [{ ...INBOUND, recipientName: null, callerName: null }] }, async (tab) => {
+      await seeRow(tab, INBOUND.from);
+      const { needed, given } = await tab.evaluate(inPage(`(({ scrollWidth, clientWidth }) => ({ needed: scrollWidth, given: clientWidth }))(${row(INBOUND.from)}.querySelector("b"))`));
+      assert.ok(needed <= given, `Die Nummer braucht ${needed} px, die Zeile gibt ihr ${given} px`);
+    });
+  });
 }
 
 function rowTests() {
