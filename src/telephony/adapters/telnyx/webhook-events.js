@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseSpeakEvent } from "./speak-events.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../call-control-ereignis.ts";
+import { MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents } from "../../../begriffe/eingang.ts";
 
 const EREIGNIS_VON_TYP = Object.freeze({
   "call.initiated": CALL_CONTROL_EREIGNIS.ANGELEGT,
@@ -44,6 +45,29 @@ export function parseWiedergabeStatus(body) {
   return body?.data?.payload?.status ?? null;
 }
 
+const KOSTEN_EREIGNIS = "call.cost";
+const KOSTEN_GESCHEITERT = "error";
+const KOSTEN_WAEHRUNG = "USD";
+const KOSTEN_NUTZLAST = z.object({
+  call_control_id: z.string().min(1),
+  status: z.string().optional().refine((status) => status !== KOSTEN_GESCHEITERT),
+  total_cost: z.union([z.string(), z.number()]),
+  cost_parts: z.array(z.object({ currency: z.literal(KOSTEN_WAEHRUNG).nullish() })).nullish(),
+});
+
+function mikroUsdAus(betrag) {
+  const mikroCent = parseDecimalToMicroCents(String(betrag));
+  return mikroCent === null ? null : Math.round(mikroCent / MIKRO_CENT_JE_MIKRO_USD);
+}
+
+export function parseKostenmeldung(body) {
+  if (body?.data?.event_type !== KOSTEN_EREIGNIS) return null;
+  const nutzlast = KOSTEN_NUTZLAST.safeParse(body.data.payload);
+  const kostenMikroUsd = nutzlast.success ? mikroUsdAus(nutzlast.data.total_cost) : null;
+  if (kostenMikroUsd === null) return { betraege: [], fehlend: 1 };
+  return { betraege: [{ bein: nutzlast.data.call_control_id, kostenMikroUsd }], fehlend: 0 };
+}
+
 const SAFE_CAUSE_TOKEN = /^[A-Za-z0-9_.:-]{1,48}$/;
 function safeCauseToken(value) {
   const text = z.string().safeParse(value);
@@ -75,4 +99,5 @@ export const telnyxWebhookEvents = {
   parseSpeakOutcome,
   parseCallControlEvent,
   parseWiedergabeStatus,
+  parseKostenmeldung,
 };

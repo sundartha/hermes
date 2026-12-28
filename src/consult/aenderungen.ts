@@ -22,6 +22,7 @@ interface Quelle {
 
 interface Anmeldung<Inhalt> {
   liesBeiAenderung(): Promise<Inhalt | null>;
+  liesFrisch(): Promise<Inhalt | null>;
   abmelden(): void;
 }
 
@@ -61,17 +62,18 @@ export function makeAnrufAenderungen({ liesStaende, tickMs }: Quelle): AnrufAend
     angemeldet.set(callId, eintrag);
     ausserhalbDerAnfrage(frageSolangeJemandWartet).catch(meldeScheitern);
     let gelesen: { stand: Stand; inhalt: Inhalt } | null = null;
+    async function liesFrisch(): Promise<Inhalt | null> {
+      const { stand } = eintrag;
+      try {
+        gelesen = { stand, inhalt: await lesen() };
+      } catch (fehler) {
+        console.error(`[consult] Lesen gescheitert, naechster Takt versucht es erneut (anruf=${callId}):`, fehlerText(fehler));
+      }
+      return gelesen?.inhalt ?? null;
+    }
     return {
-      async liesBeiAenderung() {
-        const { stand } = eintrag;
-        if (gelesen?.stand === stand) return gelesen.inhalt;
-        try {
-          gelesen = { stand, inhalt: await lesen() };
-        } catch (fehler) {
-          console.error(`[consult] Lesen gescheitert, naechster Takt versucht es erneut (anruf=${callId}):`, fehlerText(fehler));
-        }
-        return gelesen?.inhalt ?? null;
-      },
+      liesFrisch,
+      liesBeiAenderung: async () => (gelesen?.stand === eintrag.stand ? gelesen.inhalt : liesFrisch()),
       abmelden() {
         eintrag.wartende -= 1;
         if (eintrag.wartende === 0) angemeldet.delete(callId);

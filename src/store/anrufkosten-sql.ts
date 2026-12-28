@@ -28,6 +28,8 @@ const KI_VORMERKEN_SQL = `INSERT INTO anruf_ki_offen (${KI_FELDER}, grund)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`;
 const SUCHE_ABLEGEN_SQL = `INSERT INTO anruf_suche_kosten (id, tenant_id, call_id, kosten_mikro_usd)
   VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
+const TELNYX_ABLEGEN_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bein, tenant_id, kosten_mikro_usd)
+  VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen ORDER BY tenant_id, erfasst_am`;
 
 interface KiZeile {
@@ -124,7 +126,19 @@ export interface SucheKosten {
   kostenMikroUsd: number;
 }
 
+export interface TelnyxBetrag {
+  bein: string;
+  kostenMikroUsd: number;
+}
+
+export interface TelnyxKosten {
+  tenantId: string;
+  callId: string;
+  betraege: TelnyxBetrag[];
+}
+
 export interface Anrufkosten {
+  telnyxAblegen: (kosten: TelnyxKosten) => Promise<void>;
   sucheAblegen: (suche: SucheKosten) => Promise<void>;
   kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
   kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
@@ -178,6 +192,8 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
       }),
     );
   return {
+    telnyxAblegen: ({ tenantId, callId, betraege }) =>
+      inTransaktion(tenantId, betraege.map(({ bein, kostenMikroUsd }) => [TELNYX_ABLEGEN_SQL, [callId, bein, tenantId, kostenMikroUsd]])),
     sucheAblegen: (suche) =>
       imKontext(suche.tenantId, SUCHE_ABLEGEN_SQL, [suche.id, suche.tenantId, suche.callId, suche.kostenMikroUsd]),
     kiAntwortAblegen: (antwort, kostenMikroUsd) =>
@@ -208,6 +224,7 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
 
 export function macheAnrufkostenFassade(offenes: () => Anrufkosten | null | undefined): Anrufkosten {
   return {
+    telnyxAblegen: (kosten) => offenes()?.telnyxAblegen(kosten) ?? Promise.resolve(),
     sucheAblegen: (suche) => offenes()?.sucheAblegen(suche) ?? Promise.resolve(),
     kiAntwortAblegen: (antwort, kosten) => offenes()?.kiAntwortAblegen(antwort, kosten) ?? Promise.resolve(),
     kiAntwortVormerken: (antwort, grund) => offenes()?.kiAntwortVormerken(antwort, grund) ?? Promise.resolve(),

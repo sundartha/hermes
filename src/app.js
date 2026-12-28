@@ -36,7 +36,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./anrufe/routen/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
+import { makeConsultRaised, makeOpeningWait } from "./consult/eingang.ts";
 import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
@@ -350,6 +350,7 @@ export async function buildApp(deps) {
     elevenLabsOutbound,
     inboundBridges,
     vorspannAblauf,
+    anrufAenderungen,
     consultDelivery,
     durableAuditFor,
     telemetrie,
@@ -423,8 +424,8 @@ export async function buildApp(deps) {
       store,
       config,
       consultSlots: consultDelivery,
-      onConsultRaised: makeConsultRaised({ store, isDraining: consultDelivery.isDraining }),
-      onOpeningAwaited: makeOpeningWait({ store, isDraining: consultDelivery.isDraining }),
+      onConsultRaised: makeConsultRaised({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
+      onOpeningAwaited: makeOpeningWait({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
       auditFor: durableAuditFor,
     }),
   );
