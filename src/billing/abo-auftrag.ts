@@ -12,6 +12,7 @@ import {
   felderZumZuruecknehmen,
   gemerkterAuftrag,
   hindernisFuerHerabstufung,
+  istVorgemerkt,
   hochstufungAus,
   kuendigungUngesehen,
   KUENDIGUNG_UNGESEHEN,
@@ -257,8 +258,7 @@ async function herabstufen(lage: Lage, auftrag: Herabstufung): Promise<AuftragsE
   if (schon.wert === plan) return ERLEDIGT;
   await schreibeHerabstufung({ billing, config, laufend, plan });
   const frisch = await lage.neuLesen();
-  const gilt = frisch && vorgemerkteHerabstufung(frisch, config, jetztMs() / MS_PER_SECOND);
-  if (!gilt?.ok || gilt.wert !== plan)
+  if (!istVorgemerkt({ laufend: frisch, plan, config, jetzt: jetztMs() / MS_PER_SECOND }))
     throw new Error(`Tarif ${plan} nach dem Zeitplan nicht vorgemerkt tenant=${tenant}`);
   return ERLEDIGT;
 }

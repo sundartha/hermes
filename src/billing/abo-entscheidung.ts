@@ -182,7 +182,7 @@ export function schrittImLaufendenTarif({
 export function hindernisFuerHerabstufung(laufend: LaufendesAbo, { plan, liftsCancellation }: Herabstufung): string | null {
   const { ergebnis, planSlug, postenKennung } = laufend.stand;
   if (planSlug === plan) return SCHON_IM_TARIF;
-  const nachUnten = planSlug !== null && istHoehererTarif(planSlug, plan);
+  const nachUnten = istHoehererTarif(planSlug, plan);
   if (!nachUnten || ergebnis !== KUNDENZUSTAND.AKTIV || !postenKennung) return HERABSTUFEN_NICHT_MOEGLICH;
   return kuendigungUngesehen(laufend, liftsCancellation) ? KUENDIGUNG_UNGESEHEN : null;
 }
@@ -191,9 +191,14 @@ export function vorgemerkteHerabstufung(laufend: LaufendesAbo, config: Config, j
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetzt);
   if (!wechsel.ok) return wechsel;
   const { planSlug, kuendigungVorgemerkt, currentPeriodEnd } = laufend.stand;
-  if (!wechsel.wert || planSlug === null || kuendigungVorgemerkt || endetMitDerPeriode(laufend.stand)) return ok(null);
+  if (!wechsel.wert || kuendigungVorgemerkt || endetMitDerPeriode(laufend.stand)) return ok(null);
   const { planSlug: danach, at } = wechsel.wert;
   return ok(istHoehererTarif(planSlug, danach) && at === currentPeriodEnd ? danach : null);
+}
+
+export function istVorgemerkt({ laufend, plan, config, jetzt }: Omit<Tariffrage, "laufend"> & { laufend: LaufendesAbo | null }): boolean {
+  const vorgemerkt = laufend ? vorgemerkteHerabstufung(laufend, config, jetzt) : ok(null);
+  return vorgemerkt.ok && vorgemerkt.wert === plan;
 }
 
 export function vormerkungZuLoesen({ laufend, plan, config, jetzt }: Tariffrage): Ergebnis<boolean> {

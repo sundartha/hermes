@@ -7,6 +7,7 @@ import {
   felderZumZuruecknehmen,
   herabstufungsZeitplan,
   hindernisFuerHerabstufung,
+  istVorgemerkt,
   mussGekuendigtWerden,
   schrittImLaufendenTarif,
   vertragsdatum,
@@ -219,6 +220,18 @@ for (const { fall, felder, erwartet } of [
   });
 }
 
+for (const { fall, laufend, erwartet } of [
+  { fall: "Starter ist vorgemerkt: ja", laufend: laufendVon({ preis: PRO, ...DANACH_STARTER }), erwartet: true },
+  { fall: "stattdessen ist Plus vorgemerkt: nein", laufend: laufendVon({ preis: PRO, ...PRO_DANACH_PLUS }), erwartet: false },
+  { fall: "nichts ist vorgemerkt: nein", laufend: laufendVon({ preis: PRO }), erwartet: false },
+  { fall: "danach kommt ein unbekannter Preis: nein", laufend: laufendVon({ preis: PRO, ...DANACH_UNBEKANNT }), erwartet: false },
+  { fall: "bei Stripe läuft kein Abo mehr: nein", laufend: null, erwartet: false },
+]) {
+  test(`Hat Stripe den Wechsel zu Starter angenommen? ${fall}`, () => {
+    assert.equal(istVorgemerkt({ laufend, plan: "starter", config: CONFIG, jetzt: JETZT }), erwartet);
+  });
+}
+
 for (const { fall, felder, erwartet } of [
   { fall: "Starter ist vorgemerkt: die Vormerkung muss weg", felder: { preis: PRO, ...DANACH_STARTER }, erwartet: JA },
   { fall: "Starter ist vorgemerkt und Pro gekündigt: die Vormerkung muss weg", felder: { preis: PRO, ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: JA },
@@ -350,6 +363,10 @@ for (const { art, kennung } of [
 
 test("Zeitplan für den Wechsel zu Starter, während kein Starter-Preis eingestellt ist: ein Fehler statt einer Phase ohne Preis", () => {
   assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, {}, { config: { billing: { ...CONFIG.billing, stripeStarterPriceId: "" } } }), /nicht schreibbar/);
+});
+
+test("Zeitplan für den Wechsel zu Starter, Stripe nennt kein Ende des bezahlten Monats: ein Fehler statt eines Zeitplans ohne Ende", () => {
+  assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, { items: posten(PRO, null) }), /nicht schreibbar/);
 });
 
 const einrichtung = (felder) => ({ id: "seti_1", object: "setup_intent", customer: "cus_1", status: "succeeded", payment_method: "pm_neu", ...felder });

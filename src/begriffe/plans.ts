@@ -43,9 +43,11 @@ export function findPlan(slug: string): (typeof PLAN_CATALOG)[number] | null {
   return PLAN_CATALOG.find((plan) => plan.slug === slug) ?? null;
 }
 
-export function istHoehererTarif(ziel: string, laufend: string | null): boolean {
-  const stufe = laufend === null ? -1 : CATALOG_SLUGS.indexOf(laufend);
-  return stufe >= 0 && CATALOG_SLUGS.indexOf(ziel) > stufe;
+const stufeVon = (slug: string | null): number => CATALOG_SLUGS.findIndex((bekannt) => bekannt === slug);
+
+export function istHoehererTarif(ziel: string | null, laufend: string | null): boolean {
+  const stufe = stufeVon(laufend);
+  return stufe >= 0 && stufeVon(ziel) > stufe;
 }
 
 const PAID_PLAN_PROFILE = Object.freeze({
