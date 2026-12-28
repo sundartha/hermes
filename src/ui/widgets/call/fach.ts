@@ -1,7 +1,7 @@
 import { eintrag, feld } from "../gemeinsam/ist-objekt.ts";
 import { anzahlSchritte, ohneSchritte, zeigeNaechsteSchritte } from "../gemeinsam/naechste-schritte.ts";
 import { loescheWecker, stelleWecker } from "../gemeinsam/zeitquelle.ts";
-import { nenntPerson } from "./ansichten.ts";
+import { gespraechGefuehrt, nenntPerson } from "./ansichten.ts";
 import type { Anzeige } from "./anzeige.ts";
 import { failureReasonKey, resultLine, type Texte } from "./ergebnis.ts";
 import type { Knoten } from "./fenster.ts";
@@ -15,6 +15,7 @@ const ROLLT = ".inhalt";
 const WECHSEL = "data-wechsel";
 const AUSBLENDEN_MS = 160;
 const ABSTAND_UNTEN_PX = 12;
+const GERUNDET_PX = 1;
 
 export interface Stand {
   status: string;
@@ -53,15 +54,21 @@ function zeilenMitText(art: Zeile["art"], text: unknown): Zeile[] {
   return typeof text === "string" && text.trim() ? [{ art, text }] : [];
 }
 
-function grundZeilen({ status, grund }: Stand): Zeile[] {
-  if (status !== "failed" && status !== "cancelled") return [];
+function ueberschriftNenntGrund({ status, grund, ergebnis }: Stand): boolean {
+  return status === "failed" && failureReasonKey(grund) === "No answer" && !gespraechGefuehrt(feld(ergebnis, "reached"));
+}
+
+function grundZeilen(stand: Stand): Zeile[] {
+  const { status, grund } = stand;
+  if ((status !== "failed" && status !== "cancelled") || ueberschriftNenntGrund(stand)) return [];
   const schluessel = failureReasonKey(grund) ?? (status === "cancelled" ? "Cancelled" : null);
   return schluessel ? [{ art: "wer", schluessel: "Reason" }, { art: "text", schluessel }] : [];
 }
 
-function ergebnisZeilen({ status, name }: Stand, ergebnis: object, texte: Texte): Zeile[] {
+function ergebnisZeilen(stand: Stand, ergebnis: object, texte: Texte): Zeile[] {
+  const { status, name } = stand;
   const erreicht = feld(ergebnis, "reached");
-  const wer = nenntPerson({ status, name, erreicht }) ? undefined : eintrag(texte.saetze, erreicht);
+  const wer = nenntPerson({ status, name, erreicht }) || ueberschriftNenntGrund(stand) ? undefined : eintrag(texte.saetze, erreicht);
   return [
     ...(wer ? [{ art: "wer" as const, schluessel: wer }] : []),
     ...zeilenMitText("text", resultLine(ergebnis, texte)),
@@ -134,8 +141,10 @@ export class Fach {
     const rollt = this.anzeige.element(ROLLT);
     if (!wort || !rollt) return;
     const standPx = rollt.scrollTop ?? 0;
-    if (standPx < this.gerolltPx) return;
-    const unten = (wort.offsetTop ?? 0) + (wort.offsetHeight ?? 0) + ABSTAND_UNTEN_PX - (rollt.clientHeight ?? 0);
+    const hoehePx = rollt.clientHeight ?? 0;
+    this.gerolltPx = Math.min(this.gerolltPx, (rollt.scrollHeight ?? 0) - hoehePx);
+    if (standPx < this.gerolltPx - GERUNDET_PX) return;
+    const unten = (wort.offsetTop ?? 0) + (wort.offsetHeight ?? 0) + ABSTAND_UNTEN_PX - hoehePx;
     if (unten <= standPx) return;
     rollt.scrollTop = unten;
     this.gerolltPx = rollt.scrollTop;
