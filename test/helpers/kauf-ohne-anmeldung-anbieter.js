@@ -25,8 +25,8 @@ export const ALARM_PFAD = "/alarm-eingang";
 
 export const ALARM_SENDEN = "Alarm senden";
 export const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
-export const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
-export const KASSE_SCHLIESSEN = "Checkout-Sitzung ungültig machen";
+const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
+const KASSE_SCHLIESSEN = "Checkout-Sitzung ungültig machen";
 export const ABOS_LESEN = "Abos";
 export const SITZUNG_LESEN = "Checkout-Sitzung";
 export const ANLEGEN = "WorkOS-Nutzer anlegen";
@@ -46,7 +46,7 @@ const wieWorkos = (email) => email.trim().toLowerCase();
 const antwort = (status, koerper) => ({ status, koerper });
 const liste = (data) => antwort(HTTP_OK, { object: "list", data, has_more: false, list_metadata: { before: null, after: null } });
 const nichtDa = () => antwort(HTTP_NICHT_DA, { code: "entity_not_found", error: { code: "resource_missing", message: "nicht da" } });
-export const workosLehntAb = (code) => antwort(HTTP_UNGUELTIG, { code, message: code });
+const workosLehntAb = (code) => antwort(HTTP_UNGUELTIG, { code, message: code });
 const alsJson = (kopf) => /^application\/json\b/i.test(kopf.get("content-type") ?? "");
 const keinJson = () => antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
 const einesOder404 = (eintrag) => (eintrag ? antwort(HTTP_OK, eintrag) : nichtDa());
@@ -134,13 +134,12 @@ function felderUnter(felder, vorsatz) {
 
 const stripeLehntAb = (code) => antwort(HTTP_UNGUELTIG, { error: { type: "invalid_request_error", code, message: code } });
 
-function kassen({ sitzungen, abos, kunden }) {
-  const offen = new Map();
-  const kundeAnlegen = (email = null) => {
-    const kunde = { id: `cus_vom_double_${kunden.length + 1}`, object: "customer", email };
+function kassen({ sitzungen, kunden }) {
+  function kundeAnlegen() {
+    const kunde = { id: `cus_vom_double_${kunden.length + 1}`, object: "customer", email: null };
     kunden.push(kunde);
-    return kunde;
-  };
+    return antwort(HTTP_OK, kunde);
+  }
 
   function anlegen(rumpf) {
     const felder = new URLSearchParams(rumpf);
@@ -164,23 +163,7 @@ function kassen({ sitzungen, abos, kunden }) {
       metadata: felderUnter(felder, "metadata"),
     };
     sitzungen.push(kasse);
-    offen.set(id, { preis: felder.get("line_items[0][price]"), aboMetadata: felderUnter(felder, "subscription_data[metadata]") });
     return antwort(HTTP_OK, kasse);
-  }
-
-  function bezahlen(kasse, { email, name = "Max Muster", aboStatus = "active" }) {
-    const { preis, aboMetadata } = offen.get(kasse.id);
-    const kunde = kasse.customer ?? kundeAnlegen(email).id;
-    const abo = { ...aboBeiStripe({ id: `sub_${kasse.id}`, kunde, preis, status: aboStatus }), metadata: aboMetadata };
-    abos.push(abo);
-    Object.assign(kasse, {
-      customer: kunde,
-      customer_details: { email, name, phone: null, address: { country: "DE" } },
-      status: "complete",
-      payment_status: "paid",
-      subscription: abo.id,
-    });
-    return { kunde, abo, sitzung: kasse };
   }
 
   function schliessen(kasse) {
@@ -190,7 +173,7 @@ function kassen({ sitzungen, abos, kunden }) {
     return antwort(HTTP_OK, kasse);
   }
 
-  return { anlegen, bezahlen, schliessen, kundeAnlegen: () => antwort(HTTP_OK, kundeAnlegen()) };
+  return { anlegen, schliessen, kundeAnlegen };
 }
 
 function stripeBestand() {
@@ -232,7 +215,7 @@ function stripeBestand() {
     return { kunde, abo, sitzung: bezahlt };
   }
 
-  return { sitzungen, abos, kunden, ereignisse, kaufAnlegen, kassen: kassen({ sitzungen, abos, kunden }) };
+  return { sitzungen, abos, kunden, ereignisse, kaufAnlegen, kassen: kassen({ sitzungen, kunden }) };
 }
 
 const desKunden = (eintraege, { searchParams }) => eintraege.filter(({ customer }) => customer === searchParams.get("customer"));
