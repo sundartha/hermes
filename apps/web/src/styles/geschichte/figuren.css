@@ -575,6 +575,7 @@
   font: 700 max(var(--klein), 1.35em)/1 var(--sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
 .zt-kopf .fa-kis {
