@@ -489,6 +489,22 @@
   }
 }
 
+/* Ab hier passen alle drei Stimmen ganz ins Fenster, jede in zwei Zeilen. Nur solange die Cookie-Frage die Breite füllt, warten sie
+   daneben. */
+@media (min-width: 680px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .stimmen {
+    --e: max(min(0.9 * var(--s), 1.95vw), 0.75rem);
+  }
+
+  [data-fassung="desktop"] .stimme-cookie:not(:has(> :not([hidden]))) ~ .stimme {
+    flex: 0 1 auto;
+  }
+
+  [data-fassung="desktop"] .stimmen-reihe.wrap {
+    justify-content: space-between;
+  }
+}
+
 /* Hinter der Leiste von Safari (grund.css) gehen die Stimmen weiter. */
 @media (max-aspect-ratio: 1/1) and (pointer: coarse) {
   [data-fassung="desktop"] .start {
