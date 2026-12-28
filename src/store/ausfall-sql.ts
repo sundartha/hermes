@@ -169,7 +169,7 @@ export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten)
   const lesen = (sql: string, parameter?: unknown[]) => runner.withClient((client) => client.query(sql, parameter));
   const anrufeImFenster = async ({ nowMs, windowMs }: Fenster): Promise<AnrufImFenster[]> => {
     const grenzen = [nowMs - windowMs, nowMs + windowMs].map((ms) => new Date(ms).toISOString());
-    return liesUeberAlleKunden(runner, ANRUFE_IM_FENSTER_SQL, grenzen);
+    return liesUeberAlleKunden(runner, ANRUFE_IM_FENSTER_SQL, { werte: grenzen });
   };
 
   return {

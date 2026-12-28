@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import net from "node:net";
 import { spawn } from "node:child_process";
 import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { mitVerbindung } from "./echtes-postgres.js";
+import { starteWeiche } from "./einfrierbare-leitung.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
@@ -43,33 +43,6 @@ if (process.argv[3] === "erschoepft") {
 process.stdout.write(JSON.stringify({ ergebnis, dauerMs }) + "\\n");
 process.exit(0);
 `;
-
-async function starteWeiche(ziel) {
-  const sockets = new Set();
-  const zustand = { eingefroren: false };
-  const server = net.createServer((vorn) => {
-    sockets.add(vorn);
-    if (zustand.eingefroren) return;
-    const hinten = net.connect(Number(ziel.port), ziel.hostname);
-    sockets.add(hinten);
-    const leite = (von, nach) => von.on("data", (daten) => !zustand.eingefroren && nach.write(daten));
-    leite(vorn, hinten);
-    leite(hinten, vorn);
-    for (const socket of [vorn, hinten]) socket.on("error", () => socket.destroy());
-  });
-  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
-  return {
-    port: server.address().port,
-    einfrieren: () => {
-      zustand.eingefroren = true;
-    },
-    abreissen: () => sockets.forEach((socket) => socket.destroy()),
-    schliessen: () => {
-      sockets.forEach((socket) => socket.destroy());
-      server.close();
-    },
-  };
-}
 
 async function frageBeiEingefrorenerDatenbank(t, { aktion, anfrage, abreissen }) {
   const db = await echteDatenbankMitRolle(t);
