@@ -2,7 +2,7 @@ import daten from "../../../lib/startseite/fluegel.json";
 import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { hinterDemRand, neuerWechselflug, wechselZu } from "./randflug.js";
+import { hinterDemRand, neuerWechselflug, wechselVon } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -57,19 +57,20 @@ function platzAn(fassung, stellen, abschnitt) {
 
 const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot, luft: fuehrung.luft });
 
-function anteilImFenster(abschnitt) {
-  const { top } = abschnitt.getBoundingClientRect();
-  return klemme((innerHeight - top) / wechselZu(abschnitt).weg);
+function anteilImFenster(vorher, abschnitt) {
+  const { weg, rest } = wechselVon(vorher, abschnitt);
+  return klemme(1 - rest / weg);
 }
 
 function neuerWeg(abschnitte) {
+  const letzteEtappe = abschnitte.slice(1).length - 1;
   let weg = null;
   return (dt) => {
-    const ziel = abschnitte.reduce((summe, abschnitt) => summe + anteilImFenster(abschnitt), 0);
+    const ziel = abschnitte.slice(1).reduce((summe, abschnitt, davor) => summe + anteilImFenster(abschnitte[davor], abschnitt), 0);
     weg = mische(weg ?? ziel, ziel, naehere(dt, MASS.gleiten));
     if (Math.abs(ziel - weg) < MASS.gleich) weg = ziel;
     const stand = weg + Math.max(-MASS.vorlauf, Math.min(MASS.vorlauf, ziel - weg));
-    const etappe = Math.min(abschnitte.length - 1, Math.floor(stand));
+    const etappe = Math.min(letzteEtappe, Math.floor(stand));
     return { etappe, anteil: stand - etappe };
   };
 }
@@ -80,7 +81,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   const geschichte = fassung.querySelector("[data-geschichte]");
   const titel = geschichte.querySelector('[data-teil="titel"]');
   const start = fassung.querySelector("[data-anrufer]").closest("section");
-  const weiter = neuerWeg([geschichte, ...abschnitte]);
+  const weiter = neuerWeg([start, geschichte, ...abschnitte]);
   const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer], abschnitte[nummer]), abschnitt: abschnitte[nummer] });
   const wechsle = neuerWechselflug();
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });

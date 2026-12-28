@@ -1,7 +1,7 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { hindernisseIn } from "./hindernisse.js";
 import { luftBei, mische } from "./start.js";
-import { geradeausBei, planeUmweg } from "./umweg.js";
+import { geradeausBei, planeUmweg, randBei } from "./umweg.js";
 
 const { umweg: MASS } = daten.bahn;
 
@@ -9,23 +9,18 @@ const rechterRand = () => document.documentElement.clientWidth;
 
 export const hinterDemRand = (breite) => rechterRand() + breite;
 
-function imFenster(links, breite, { ab, an, fenster }) {
-  const { spannweite } = MASS;
-  const fliegtHinaus = Math.max(ab.links, an.links) > fenster;
-  return fliegtHinaus ? links : Math.max(spannweite.links * breite, Math.min(fenster - spannweite.rechts * breite, links));
-}
-
-export function wechselZu(abschnitt) {
+export function wechselVon(vorher, abschnitt) {
   const { top } = abschnitt.getBoundingClientRect();
+  const zierstreifen = Math.max(0, top - vorher.getBoundingClientRect().bottom);
   const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
-  return { weg: Math.max(1, innerHeight - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
+  return { weg: Math.max(1, innerHeight + zierstreifen - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
 export function neuerWechselflug() {
   let plan = null;
   let gilt = "";
   return (von, nach, anteil) => {
-    const { weg: ganz, rest } = wechselZu(nach.abschnitt);
+    const { weg: ganz, rest } = wechselVon(von.abschnitt, nach.abschnitt);
     const fenster = rechterRand();
     const [ab, an] = [
       { ...von.lage, oben: von.lage.oben - rest + ganz },
@@ -42,8 +37,9 @@ export function neuerWechselflug() {
     const [versatz, groesse] = plan(anteil);
     const gerade = geradeausBei(ab, an, anteil);
     const breite = gerade.breite * groesse;
+    const [linkerRand, rechterRandDort] = randBei(anteil, breite, { ab, an, fenster });
     return {
-      links: imFenster(gerade.links + versatz, breite, { ab, an, fenster }),
+      links: Math.max(linkerRand, Math.min(rechterRandDort, gerade.links + versatz)),
       oben: Math.max(gerade.oben, Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
       breite,
       dreh: mische(ab.dreh, an.dreh, anteil),

@@ -241,10 +241,24 @@ export async function assertWingFollowsDownAndUp(tab, { wingless }) {
   await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", wingless });
 }
 
-async function pressSpaceTo(tab, stop) {
-  await tab.press("Space");
+async function pressTo(tab, stop, key) {
+  await tab.press(key);
   await tab.until(`Die Leertaste führt zu #${stop}`, inPage(`isAtStop(${JSON.stringify(stop)})`, { functions: FUNCTIONS }));
   await ask(tab, "wingComesToRest()");
+}
+
+const pressSpaceTo = (tab, stop) => pressTo(tab, stop, "Space");
+
+export async function assertWingStaysWholeOnTheWayBack(tab, { narrowestPx }) {
+  const [start, ...upwards] = Object.keys(SEATS).toReversed();
+  await ask(tab, `wingAt(${JSON.stringify(start)})`);
+  await ask(tab, `watchWay(${narrowestPx})`);
+  for (const stop of upwards) {
+    await pressTo(tab, stop, "PageUp");
+    const lasting = await tab.evaluate("window.way.lasting.splice(0)");
+    assert.deepEqual(lasting.filter((what) => [NOT_SEEN, CUT_OFF].includes(what)), [], `Auf dem Rückweg zu #${stop}`);
+  }
+  await tab.evaluate("window.way.stop = true");
 }
 
 export async function assertWingTravelsInSight(tab, { narrowestPx, wingless }) {
@@ -291,6 +305,19 @@ export async function assertWingKeepsPlaceBetweenPlansAndQuestions(tab) {
   const [atPlans, atList] = [await ask(tab, `wingPlaceIn("preise")`), await ask(tab, `wingPlaceIn("fragen")`)];
   const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - atList[side]) > HOVERS_PX);
   assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als bei den Fragen: ${JSON.stringify({ atPlans, atList })}`);
+}
+
+export async function assertWingStaysWhenPageMovesOnePx(tab, stops) {
+  const HOVERS_PX = 8;
+  for (const stop of stops) {
+    await ask(tab, `wingAt(${JSON.stringify(stop)})`);
+    const before = await ask(tab, "middleOf(flyingWingInWindow())");
+    await tab.evaluate(`scrollBy({ top: -1, behavior: "instant" })`);
+    await ask(tab, "wingComesToRest()");
+    const after = await ask(tab, "middleOf(flyingWingInWindow())");
+    const jumpedPx = Math.round(Math.hypot(after.left - before.left, after.top - before.top));
+    assert.ok(jumpedPx <= HOVERS_PX, `#${stop}: Der Flügel springt um ${jumpedPx} px, erwartet sind höchstens ${HOVERS_PX} px`);
+  }
 }
 
 export async function assertOnlyFixedWings(tab) {
