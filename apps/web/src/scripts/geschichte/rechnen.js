@@ -7,6 +7,7 @@ export const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
 export const imRahmen = ([anteil, versatz], rahmenBreite) => anteil * rahmenBreite + versatz;
 export const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
 export const glatt = (wert) => wert * wert * (DREI - ZWEI * wert);
+export const imTaktDerFahrt = (spanne) => (anteil) => glatt(strecke(Math.sqrt(anteil), ...spanne));
 
 function gefaelleBei(liste, nummer, spalte) {
   if (nummer === 0 || nummer === liste.length - 1) return 0;

@@ -1,7 +1,7 @@
 import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
 import { neueFracht } from "./fracht.js";
-import { klemme, glatt, ohneHalt, strecke } from "./rechnen.js";
+import { glatt, imTaktDerFahrt, klemme, ohneHalt, strecke } from "./rechnen.js";
 
 const HALB = 2;
 const ZIFFERN = 2;
@@ -13,7 +13,6 @@ const HALBE_FLUEGELHOEHE = 8;
 const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 const ORT_HOEHE = 100;
 const zwischen = (spanne) => spanne && ((anteil) => glatt(strecke(anteil, ...spanne)));
-const imTaktDerFahrt = (spanne) => (anteil) => glatt(strecke(Math.sqrt(anteil), ...spanne));
 const nochOben = ({ hinunter, landung }, anteil) => (landung ? imTaktDerFahrt(landung)(1 - anteil) : 1 - zwischen(hinunter)(anteil));
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 

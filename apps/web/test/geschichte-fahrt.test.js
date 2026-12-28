@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { neueFahrt } from "../src/scripts/geschichte/fahrt.js";
-import { ohneHalt } from "../src/scripts/geschichte/rechnen.js";
+import { imTaktDerFahrt, ohneHalt } from "../src/scripts/geschichte/rechnen.js";
 
 const START = 100;
 const STATION = 500;
@@ -19,6 +20,11 @@ const AT_FIRST_SCENE_PX = 10;
 const HALFWAY_PX = 20;
 const AT_NEXT_SCENE_PX = 30;
 const DETOUR_PX = 500;
+
+const LAYOUTS = JSON.parse(readFileSync(new URL("../src/lib/geschichte/desktop.json", import.meta.url), "utf8"));
+const TO_THE_SENATE = 2;
+const LAST_BIT_OF_THE_RIDE = 0.002;
+const REST_OF_THE_RIDE_ABOVE_THE_HEAD = 0.15;
 
 const STRAIGHT = [[0, START], [HALF, STATION], [1, FINISH]];
 const THERE_AND_BACK = [[0, START], [HALF, FINISH], [1, STATION]];
@@ -57,4 +63,11 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
     ride.vergiss();
     assert.equal(ride.direkt(ON_THE_WAY, placeOnUsualWay), DETOUR_PX);
   });
+
+  for (const [name, { wege }] of [["Vollbild", LAYOUTS.quer ?? LAYOUTS], ["halben Bildschirm und am Handy", LAYOUTS.hoch]]) {
+    test(`Im ${name} schwebt der Flügel im Senat erst über Caesars Kopf und sitzt schon, bevor die Fahrt endet, statt am Ende hinunterzurucken`, () => {
+      const heightWith = imTaktDerFahrt(wege[TO_THE_SENATE].landung);
+      assert.deepEqual([heightWith(REST_OF_THE_RIDE_ABOVE_THE_HEAD), heightWith(LAST_BIT_OF_THE_RIDE)], [1, 0]);
+    });
+  }
 });
