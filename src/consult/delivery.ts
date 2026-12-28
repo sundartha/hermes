@@ -72,7 +72,7 @@ export const CONSULT_EVENT = Object.freeze({
   NONE: "none",
 });
 
-const NO_EVENT = Object.freeze({ event: CONSULT_EVENT.NONE, eventId: null, questions: [] });
+export const NO_EVENT = Object.freeze({ event: CONSULT_EVENT.NONE, eventId: null, questions: [] });
 const EVALUATING_EVENT = Object.freeze({ event: CONSULT_EVENT.EVALUATING, eventId: null, questions: [] });
 const DONE_EVENT = Object.freeze({ event: CONSULT_EVENT.DONE, eventId: null, questions: [] });
 
