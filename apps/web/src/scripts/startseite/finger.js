@@ -1,4 +1,3 @@
-import { klemme } from "../geschichte/rechnen.js";
 import { rolltSelbst } from "./rollt-selbst.js";
 
 const FLINK_PX_JE_MS = 0.2;
@@ -12,6 +11,15 @@ function gehoertAnderen(ereignis, quer, hoch) {
 export function zielNachDemLoslassen({ weg, tempo, hoehe }) {
   if (Math.abs(tempo) >= FLINK_PX_JE_MS) return Math.sign(tempo) === Math.sign(weg) ? Math.sign(weg) : 0;
   return Math.abs(weg) > WEIT_GENUG * hoehe ? Math.sign(weg) : 0;
+}
+
+export function zielImFreien({ zurueck, vor }, { tempo, stelle }) {
+  if (Math.abs(tempo) < FLINK_PX_JE_MS) return Math.max(zurueck, Math.min(vor, stelle));
+  return tempo > 0 ? vor : zurueck;
+}
+
+export function stelleUnterDemFinger({ ab, zurueck, vor }, gezogen) {
+  return Math.max(Math.min(zurueck, ab), Math.min(Math.max(vor, ab), ab + gezogen));
 }
 
 function tempoAus(spur) {
@@ -44,18 +52,18 @@ export function lassMitFingerWischen(seite) {
     if (finger.art !== "fuehrt") return;
     ereignis.preventDefault();
     finger.spur.push({ hoch: beruehrung.clientY, zeit: ereignis.timeStamp });
-    const { zurueck, vor, hier } = finger.grenzen;
-    const anteil = klemme((hier + finger.hoch - beruehrung.clientY - zurueck) / Math.max(1, vor - zurueck));
-    seite.zieheZu(zurueck + anteil * (vor - zurueck));
+    seite.zieheZu(stelleUnterDemFinger(finger.grenzen, finger.hoch - beruehrung.clientY));
+  };
+
+  const zielVon = ({ grenzen, hoch, spur }) => {
+    const tempo = tempoAus(spur);
+    if (grenzen.frei) return zielImFreien(grenzen, { tempo, stelle: scrollY });
+    const richtung = zielNachDemLoslassen({ weg: hoch - spur.at(-1).hoch, tempo, hoehe: innerHeight });
+    return { "-1": grenzen.zurueck, "0": grenzen.hier, "1": grenzen.vor }[richtung];
   };
 
   const lasseLos = () => {
-    if (finger?.art === "fuehrt") {
-      const { zurueck, vor, hier } = finger.grenzen;
-      const weg = finger.hoch - finger.spur.at(-1).hoch;
-      const richtung = zielNachDemLoslassen({ weg, tempo: tempoAus(finger.spur), hoehe: innerHeight });
-      seite.gleite({ "-1": zurueck, "0": hier, "1": vor }[richtung]);
-    }
+    if (finger?.art === "fuehrt") seite.gleite(zielVon(finger));
     finger = null;
   };
 

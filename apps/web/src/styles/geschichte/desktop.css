@@ -659,9 +659,9 @@
 }
 
 /* Hochkant bei Touch ist die Bühne nicht sticky: Safari auf dem iPhone legt sonst oben und unten einfarbige Streifen hinter Uhrzeit
-   und Adressleiste. Eine Animation am Scrollstand schiebt sie genau so weit nach unten, wie die Seite nach oben läuft. ablauf.js
-   liefert --pa (ab welchem Scrollstand) und --pl (wie lange). Oben und unten hat sie einen Rand (--bl, --bu), in dem das Bild
-   weitergeht; Rahmen, Welt und Uhr bleiben so hoch wie das Fenster (100lvh). */
+   und Adressleiste. ablauf.js schiebt sie genau so weit nach unten, wie die Seite nach oben läuft, und zwar im selben Bild, in dem
+   haltepunkte.js scrollt. Eine CSS-Animation am Scrollstand käme ein Bild zu spät, das Bild zitterte dann senkrecht. Oben und unten
+   hat die Bühne einen Rand (--bl, --bu), in dem das Bild weitergeht; Rahmen, Welt und Uhr bleiben so hoch wie das Fenster (100lvh). */
 @media (max-aspect-ratio: 1/1) and (pointer: coarse) {
   [data-fassung="desktop"] .fahrt {
     --voll: 100lvh;
@@ -679,20 +679,6 @@
     height: calc(var(--bl) + var(--voll) + var(--bu));
     overflow-anchor: none;
     will-change: transform;
-    animation-name: fa-fest;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(root);
-    animation-range: var(--pa, 0px) calc(var(--pa, 0px) + var(--pl, 0px));
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    [data-fassung="desktop"] .fa-stage {
-      position: sticky;
-      top: calc(var(--bl) * -1);
-      margin-bottom: calc(var(--bu) * -1);
-      animation-name: none;
-    }
   }
 
   [data-fassung="desktop"] :is(.fa-vorn, .fa-welt) {
@@ -701,12 +687,6 @@
 
   [data-fassung="desktop"] .f-himmel {
     inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
-  }
-}
-
-@keyframes fa-fest {
-  to {
-    transform: translateY(var(--pl, 0px));
   }
 }
 
