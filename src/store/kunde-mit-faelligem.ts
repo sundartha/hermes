@@ -35,31 +35,43 @@ function jeKunde(zeilen: Zeile[]): Map<string, string[]> {
   return kunden;
 }
 
+export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte: unknown[] = []): AsyncGenerator<Zeile[]> {
+  const portionSql = `SELECT id, tenant_id FROM (${suche}) faellig WHERE id > $1 ORDER BY id LIMIT $2`;
+  let zeilen: Zeile[];
+  let nach = "";
+  do {
+    zeilen = await liesUeberAlleKunden(runner, portionSql, [nach, PORTION, ...werte]);
+    yield zeilen;
+    nach = zeilen.at(-1)?.id ?? nach;
+  } while (zeilen.length === PORTION);
+}
+
 export async function jeKundeMitFaelligem(
   { runner, schreiber }: { runner: Laeufer; schreiber: Laeufer },
   { name, suche, schreiben, werte = [] }: Auftrag,
 ): Promise<Ergebnis> {
-  const portionSql = `SELECT id, tenant_id FROM (${suche}) faellig WHERE id > $1 ORDER BY id LIMIT $2`;
   const ergebnis: Ergebnis = { kennungen: [], fehler: [] };
-  const scheitert = (wobei: string) => (fehler: unknown): Zeile[] => {
+  const scheitert = (wobei: string, fehler: unknown) => {
     console.error(`[${name}] ${wobei} fehlgeschlagen:`, fehlerText(fehler));
     ergebnis.fehler.push(fehler);
-    return [];
   };
-  let zeilen: Zeile[];
-  let nach = "";
-  do {
-    zeilen = await liesUeberAlleKunden(runner, portionSql, [nach, PORTION, ...werte]).catch(scheitert("Suche"));
-    for (const [tenantId, ids] of jeKunde(zeilen)) {
-      const geschrieben = await schreiber
-        .withClient((client, verwerfen) =>
-          imMandantenArbeit(client, { tenantId, verwerfen }, async () => (await client.query(schreiben, [tenantId, ids, ...werte])).rows),
-        )
-        .catch(scheitert(`Kunde ${tenantId}`));
-      for (const { id } of geschrieben) ergebnis.kennungen.push(id);
+  const schreibe = async (tenantId: string, ids: string[]) => {
+    try {
+      const { rows } = await schreiber.withClient((client, verwerfen) =>
+        imMandantenArbeit(client, { tenantId, verwerfen }, () => client.query(schreiben, [tenantId, ids, ...werte])),
+      );
+      for (const { id } of rows) ergebnis.kennungen.push(id);
+    } catch (fehler) {
+      scheitert(`Kunde ${tenantId}`, fehler);
     }
-    nach = zeilen.at(-1)?.id ?? nach;
-  } while (zeilen.length === PORTION);
+  };
+  try {
+    for await (const zeilen of faelligeInPortionen(runner, suche, werte)) {
+      for (const [tenantId, ids] of jeKunde(zeilen)) await schreibe(tenantId, ids);
+    }
+  } catch (fehler) {
+    scheitert("Suche", fehler);
+  }
   return ergebnis;
 }
 
