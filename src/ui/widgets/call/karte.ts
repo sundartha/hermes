@@ -107,7 +107,6 @@ export class Karte implements Ziel {
       this.bestaetigt = true;
       this.szene.setzeStand(status, verbunden(status, feld(objekt, "answered_at")));
     }
-    this.merke({ gestoppt: false });
     this.zeigeFach();
   }
 

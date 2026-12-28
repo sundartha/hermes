@@ -65,12 +65,10 @@ export function fachInhalt(stand: Stand, texte: Texte): Inhalt {
   const { ergebnis } = stand;
   const grund = grundZeilen(stand);
   if (stand.gestoppt) return { zeilen: [...grund, { art: "text", schluessel: "No longer updating" }], schritte: null };
-  if (isTerminalStatus(stand.status)) {
-    if (stand.wirdAusgewertet) return { zeilen: [...grund, { art: "text", schluessel: "Result being evaluated" }], schritte: null };
-    if (ergebnis) return { zeilen: [...grund, ...ergebnisZeilen(stand, ergebnis, texte)], schritte: ergebnis };
-    if (grund.length > 0) return { zeilen: grund, schritte: null };
-  }
-  return { zeilen: gespraechsZeilen(stand), schritte: null };
+  if (!isTerminalStatus(stand.status)) return { zeilen: gespraechsZeilen(stand), schritte: null };
+  if (stand.wirdAusgewertet) return { zeilen: [...grund, { art: "text", schluessel: "Result being evaluated" }], schritte: null };
+  const zeilen = ergebnis ? [...grund, ...ergebnisZeilen(stand, ergebnis, texte)] : grund;
+  return { zeilen: zeilen.length > 0 ? zeilen : gespraechsZeilen(stand), schritte: ergebnis };
 }
 
 export class Fach {
