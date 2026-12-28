@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const MODI_FUNKTIONEN = ["mutationNachMerge", "wacklerAuswerten", "wacklerErfassen", "stabilAuswerten", "stabileWacklerSchliessen"];
+const MODI_FUNKTIONEN = ["mutationNachMerge", "ursprungsNummer", "wartetAuf", "wacklerAuswerten", "wacklerErfassen", "stabilAuswerten", "stabileWacklerSchliessen"];
 
 export async function ladeCiIssues() {
   try {

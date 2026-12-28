@@ -55,7 +55,7 @@ const QUELLE_MIT_SONDERZEICHEN = ["export const oder = (a, b) => a || b;", "expo
 async function issueNachMerge(log) {
   const angelegt = [];
   const antworten = {
-    "/pulls/101": { number: 101, merged_at: "2026-12-10T12:00:00Z", base: { ref: "master" }, head: { sha: "a1" }, html_url: "https://github.com/sundartha/hermes/pull/101" },
+    "/pulls/101": { number: 101, body: null, merged_at: "2026-12-10T12:00:00Z", base: { ref: "master" }, head: { sha: "a1" }, html_url: "https://github.com/sundartha/hermes/pull/101" },
     "/actions/workflows/ci.yml/runs": { workflow_runs: [{ id: 201, created_at: "2026-12-10T10:00:00Z", html_url: "https://github.com/sundartha/hermes/actions/runs/201" }] },
     "/actions/runs/201/jobs": { jobs: [{ id: 1, name: "Mutation 1/1", status: "completed", conclusion: "failure" }] },
   };
@@ -64,7 +64,7 @@ async function issueNachMerge(log) {
     alleSeiten: async () => [],
     log: async () => log,
     senden: async (pfad, methode, koerper) => {
-      angelegt.push(koerper);
+      if (pfad === "/issues" && methode === "POST") angelegt.push(koerper);
       return { number: 901 };
     },
   };
