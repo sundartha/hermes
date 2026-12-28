@@ -73,17 +73,21 @@ export function aboLesungAus(tenantId, zeile) {
   };
 }
 
+async function mandantAendern(client, setzen, werte) {
+  const { rows } = await client.query(
+    `UPDATE tenant SET ${setzen} WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
+    werte,
+  );
+  if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
+  return rows[0];
+}
+
 const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   const schluessel = Object.keys(werte);
   const setzen = schluessel.map(
     (key, index) => `${spalten[key]} = $${index + ERSTER_WERT_PLATZHALTER}`,
   );
-  const { rows } = await client.query(
-    `UPDATE tenant SET ${setzen.join(", ")} WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
-    [tenantId, ...schluessel.map((key) => werte[key])],
-  );
-  if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
-  return rows[0];
+  return mandantAendern(client, setzen.join(", "), [tenantId, ...schluessel.map((key) => werte[key])]);
 };
 
 const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
@@ -158,33 +162,25 @@ function macheAboSql({ runner, schreiber }) {
   }
 
   async function stripeKundeSetzenFallsLeer(tenantId, customerId) {
-    return schreiben(tenantId, async (client) => {
-      const gesetzt = await client.query(
-        `UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL RETURNING ${SPERRE_SPALTEN}`,
-        [tenantId, customerId],
-      );
-      const zeile = gesetzt.rows[0] ?? (await sperreZeile(client, tenantId));
-      if (!zeile) throw new Error("Mandant nicht in der Datenbank");
-      return aboAusZeile(zeile);
-    });
+    const setzen = "stripe_customer_id = COALESCE(stripe_customer_id, $2)";
+    return schreiben(tenantId, async (client) =>
+      aboAusZeile(await mandantAendern(client, setzen, [tenantId, customerId])),
+    );
   }
 
   async function sperreSetzen(tenantId, sql, werte) {
-    return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(sql, [tenantId, ...werte]);
-      return rows[0] ?? null;
-    });
+    await schreiben(tenantId, (client) => client.query(sql, [tenantId, ...werte]));
   }
 
   const suspendierungSetzenFallsLeer = (tenantId, jetztIso) =>
     sperreSetzen(
       tenantId,
-      `UPDATE tenant SET suspended_at = COALESCE(suspended_at, $2) WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
+      "UPDATE tenant SET suspended_at = COALESCE(suspended_at, $2) WHERE id = $1",
       [jetztIso],
     );
 
   const suspendierungAufheben = (tenantId) =>
-    sperreSetzen(tenantId, `UPDATE tenant SET suspended_at = NULL WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`, []);
+    sperreSetzen(tenantId, "UPDATE tenant SET suspended_at = NULL WHERE id = $1", []);
 
   return {
     aboLesen,

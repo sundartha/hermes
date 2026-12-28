@@ -3,10 +3,11 @@ import {
   STRIPE_EREIGNIS_ABFRAGE_FRIST_MS,
   STRIPE_EREIGNIS_SPERRE_ABLAUF_MS,
 } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { wartenBisFrei } from "./stripe-ereignis-regeln.js";
 import { jetztMs, schlafe } from "../utils/eingang.ts";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
+const GRUND = "Die Sperre muss für andere Instanzen sofort sichtbar sein";
 const NEHMEN_SQL = `
   INSERT INTO stripe_ereignis_register AS r (schluessel, sperre_inhaber, sperre_bis)
   VALUES ($1, $2, now() + ($3::int * interval '1 millisecond'))
@@ -21,18 +22,11 @@ const GEBEN_SQL = `
 
 export function makeStripeEreignisRegister(runner) {
   const abfrage = (sql, werte) =>
-    runner.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(STRIPE_EREIGNIS_ABFRAGE_FRIST_MS)]);
-        const ergebnis = await client.query(sql, werte);
-        await client.query("COMMIT");
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw fehler;
-      }
-    });
+    runner.withClient((client, verwerfen) =>
+      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: STRIPE_EREIGNIS_ABFRAGE_FRIST_MS }, () =>
+        client.query(sql, werte),
+      ),
+    );
 
   async function nehmen(schluessel, inhaber) {
     const versuch = async () =>

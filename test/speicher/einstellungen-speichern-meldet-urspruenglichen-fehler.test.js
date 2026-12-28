@@ -1,24 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { runnerMitAbrissBeimZuruecknehmen } from "../helpers/abriss-beim-zuruecknehmen.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_einstellungen_abriss";
 const SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION einstellungen_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Einstellungen nicht gespeichert'; END $$;
   CREATE TRIGGER einstellungen_gesperrt BEFORE INSERT OR UPDATE ON settings FOR EACH ROW EXECUTE FUNCTION einstellungen_gesperrt()`;
-
-function runnerMitAbrissBeimZuruecknehmen(db, verworfen) {
-  const client = {
-    query: async (text, werte) => {
-      const antwort = await db.query(text, werte);
-      if (text === "ROLLBACK") throw new Error("Verbindung beim Zuruecknehmen abgerissen");
-      return antwort;
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (arbeit) => arbeit(client, (fehler) => verworfen.push(fehler.message)) };
-}
 
 async function kundeMitGestoerterDatenbank() {
   const db = await pgliteAlsRolleOhneSuperuser();
