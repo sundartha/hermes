@@ -198,6 +198,7 @@
 
 #kb-verbrauch > .kb-wert {
   grid-row: 3;
+  white-space: nowrap;
   font-size: 4.25rem;
   line-height: 0.95;
   letter-spacing: -0.02em;
@@ -319,6 +320,60 @@
 
 .kb-uhr-sand.ist-unten {
   transform: translateY(var(--anteil, 0%));
+}
+
+/* Vollbild: Beschriftung, Prozent und Knopf stehen an einer Kante. Der Knopf ist ein goldenes Feld im Boden, links davon steht, bis wann die Zeit reicht. */
+@media (min-width: 1000px) {
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) {
+    --feld: 1.125rem;
+    --luft: 1.25rem;
+    column-gap: calc(var(--luft) + var(--feld));
+  }
+
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-mass {
+    width: 4.5rem;
+    margin-inline: 1.75rem;
+  }
+
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > :is(.kb-bis, .kb-dazu:not(:empty)) {
+    grid-column: 1;
+    display: grid;
+    align-items: center;
+    width: 0;
+    min-width: calc(100% + var(--seite) + var(--luft));
+    min-height: 3rem;
+    margin-right: 0;
+    padding: 0 0.25rem 0 var(--seite);
+    background: var(--aubergine-tief);
+    line-height: 1.25;
+    color: #e6d3c4;
+  }
+
+  #kb-verbrauch > .kb-minuten-dazu {
+    grid-area: 6 / 2 / 7 / 3;
+    place-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-inline: calc(-1 * var(--feld)) calc(-1 * var(--seite));
+    padding: 0 1rem 0 var(--feld);
+    border-top: 2px solid var(--ocker);
+    background: var(--gold);
+    color: var(--aubergine-tief);
+    font-size: 1rem;
+    text-decoration: none;
+  }
+
+  #kb-verbrauch > .kb-minuten-dazu::before {
+    content: "";
+    order: 1;
+    width: 0.5rem;
+    aspect-ratio: 1;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -444,6 +499,21 @@
 
   .kb #kb-assistent ~ .kb-posten > .kb-tun {
     font-size: 0.875rem;
+  }
+}
+
+/* Ganz schmale Handys: die Prozentzahl bleibt in einer Zeile. */
+@media (max-width: 359.98px) {
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) {
+    column-gap: 0.5rem;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-mass {
+    width: 3rem;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-wert {
+    font-size: 1.875rem;
   }
 }
 

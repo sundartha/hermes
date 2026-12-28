@@ -36,6 +36,7 @@ const PUNKTE = ["minuten.punktSofort", "minuten.punktEinmal"];
         <input type="checkbox" name="zustimmung" required />
         <span id="kb-minuten-zustimmung"></span>
       </label>
+      <p class="mp-meldung" id="kb-minuten-meldung" role="status" tabindex="-1" hidden></p>
       <button class="kb-knopf kb-knopf-dunkel" id="kb-minuten-kaufen" type="submit"></button>
       <p class="mp-klein" id="kb-minuten-klein"></p>
     </div>
@@ -44,6 +45,16 @@ const PUNKTE = ["minuten.punktSofort", "minuten.punktEinmal"];
       <button class="kb-textknopf" id="kb-minuten-tarif-ansehen" type="button" data-i18n="minuten.tarifAnsehen">{t("minuten.tarifAnsehen", "en")}</button>
     </div>
   </form>
+  <div class="mp mp-fertig" id="kb-minuten-fertig" hidden>
+    <div class="mp-buehne" role="status" tabindex="-1">
+      <PaketUhr kennung="mp-uhr-fertig" />
+      <p><b id="kb-minuten-fertig-menge"></b> <Text tag="span" schluessel="minuten.fertigDa" /></p>
+    </div>
+    <div class="mp-kasse">
+      <p id="kb-minuten-fertig-text"></p>
+      <button class="kb-knopf kb-knopf-dunkel" id="kb-minuten-fertig-zu" type="button" data-i18n="minuten.fertigZu">{t("minuten.fertigZu", "en")}</button>
+    </div>
+  </div>
 </Fenster>
 
 <script>

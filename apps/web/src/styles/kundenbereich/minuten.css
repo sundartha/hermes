@@ -254,6 +254,62 @@
   font-size: 17px;
 }
 
+/* Was aus der Bestellung geworden ist, steht über dem Knopf. */
+.mp .mp-meldung {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--gold);
+  background: rgba(227, 185, 106, 0.2);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  outline: none;
+}
+
+.mp .mp-meldung.ist-fehler {
+  border-left-color: var(--rot);
+  background: rgba(143, 56, 43, 0.1);
+}
+
+.kb .mp-kasse .kb-knopf.ist-am-zahlen {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+.mp :is([hidden], .kb-knopf[hidden]),
+.mp[hidden] {
+  display: none !important;
+}
+
+/* Bezahlt: die volle Sanduhr, daneben die neuen Minuten. */
+.mp-fertig .mp-buehne {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+  padding-block: 20px 28px;
+  outline: none;
+}
+
+.mp-fertig .mp-buehne p {
+  display: grid;
+  gap: 4px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--still);
+}
+
+.mp-fertig .mp-buehne b {
+  font: 400 clamp(36px, 10vw, 56px) / 1 var(--serif);
+  color: var(--gold);
+}
+
+.mp-fertig .mp-kasse > p {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
 .mp-klein {
   margin-top: 12px !important;
   font-size: 13px;
@@ -334,6 +390,16 @@
     padding: 0 4px;
     font-size: 12.5px;
     text-wrap: balance;
+  }
+}
+
+/* Ganz schmale Handys: „Recommended“ bleibt ein Wort. */
+@media (max-width: 359.98px) {
+  .mp .mp-schild {
+    padding-inline: 5px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 }
 

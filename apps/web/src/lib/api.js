@@ -91,6 +91,11 @@ export function keepPro() {
   return apiRequest(`${SUBSCRIPTION_PATH}/keep-pro`, { method: "POST" });
 }
 
+export function buyMinutePack({ paket, auftrag, fassung }) {
+  const body = { paket, auftrag, sprache: getLang(), zustimmung: { fassung } };
+  return apiRequest("/api/self-service/billing/minute-packs", { method: "POST", body });
+}
+
 const PAYMENT_METHOD_PATH = "/api/self-service/billing/payment-method";
 
 export function startPaymentMethodSetup() {

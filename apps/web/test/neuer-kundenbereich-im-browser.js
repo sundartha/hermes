@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { answerAsStripe } from "./stripe-attrappe.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 export const GATEWAY = "https://app.sundartha.com";
@@ -13,6 +14,7 @@ export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
 const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
 const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
+const MINUTE_PACKS_PATH = "/api/self-service/billing/minute-packs";
 const PHONE_ACTIONS = Object.freeze({
   [`${PRIVATE_NUMBER_PATH}/connect`]: "connect",
   [`${PRIVATE_NUMBER_PATH}/confirm`]: "confirm",
@@ -315,6 +317,23 @@ let logouts = 0;
 let phoneAnswers = {};
 let sentPhoneRequests = [];
 let answerLogin;
+let minutePackAnswers = [];
+let orders = [];
+
+function answerOrder(sent) {
+  orders.push(sent);
+  return minutePackAnswers.length > 1 ? minutePackAnswers.shift() : minutePackAnswers[0];
+}
+
+function postAnswer(path) {
+  if (path === MINUTE_PACKS_PATH) return answerOrder;
+  const action = PHONE_ACTIONS[path];
+  if (!action) return null;
+  return (sent) => {
+    sentPhoneRequests.push({ action, sent });
+    return phoneAnswers[action](sent);
+  };
+}
 
 function respond({ method, path, query, body }) {
   if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
@@ -322,12 +341,8 @@ function respond({ method, path, query, body }) {
     logouts += 1;
     return answerLogout();
   }
-  const phoneAction = method === "POST" ? PHONE_ACTIONS[path] : undefined;
-  if (phoneAction) {
-    const sent = body ? JSON.parse(body) : null;
-    sentPhoneRequests.push({ action: phoneAction, sent });
-    return phoneAnswers[phoneAction](sent);
-  }
+  const answerPost = method === "POST" ? postAnswer(path) : null;
+  if (answerPost) return answerPost(body ? JSON.parse(body) : null);
   if (PAGES[path]) return PAGES[path];
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
 }
@@ -344,8 +359,8 @@ export async function stopAccountSite() {
   removeBuild(site?.workDir);
 }
 
-function answerAsLogin({ url }) {
-  return url === LOGIN_TARGET ? answerLogin() : null;
+function answerAsLoginOrStripe(request) {
+  return request.url === LOGIN_TARGET ? answerLogin() : answerAsStripe(request);
 }
 
 function answerAsWebsiteOrGateway({ url }) {
@@ -362,6 +377,7 @@ function answerAsWebsiteOrGateway({ url }) {
 
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
+export const minutePackOrders = () => orders;
 export const phoneRequests = () => sentPhoneRequests;
 
 export function answerStateWith(reply) {
@@ -378,6 +394,10 @@ export function answerLoginWith(reply) {
 
 export function backToAccountAfterLogin() {
   return { status: HTTP_FOUND, headers: { Location: `${server.origin}${PAGE}` } };
+}
+
+export function answerMinutePackOrdersWith(...answers) {
+  minutePackAnswers = answers;
 }
 
 export function answerPhoneWith(replies) {
@@ -401,7 +421,9 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerPhoneWith({ connect: notFound, confirm: notFound, remove: notFound });
   answerLoginWith(loginPage);
   sentPhoneRequests = [];
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLogin });
+  answerMinutePackOrdersWith(notFound());
+  orders = [];
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLoginOrStripe });
   try {
     await check(tab);
   } finally {

@@ -86,6 +86,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!); mehrere durch Komma getrennt, die erste wird verkauft, alle werden erkannt (Abschnitt 14) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!); mehrere wie bei Starter |
 | `STRIPE_NUMBER_SETUP_PRICE_ID` | `price_...` einmaliger Preis „Einrichtung Rufnummer“ (Schritt 2, Live!) |
+| `STRIPE_MINUTES_SMALL_PRICE_ID`, `STRIPE_MINUTES_MEDIUM_PRICE_ID`, `STRIPE_MINUTES_LARGE_PRICE_ID` | `price_...` der drei Minutenpakete (Live!). Erst setzen, wenn die Pakete verkauft werden sollen (Abschnitt 16) |
 | `PAYMENT_CURRENCY` | `eur` (E1; steht schon so in render.yaml) |
 | `PROVISIONING_ENABLED` | `true` (sonst kein Kauf -> kein Capture) |
 | `STRIPE_API_BASE` | bleibt `https://api.stripe.com` |
@@ -332,3 +333,26 @@ Danach gilt:
   Wert, es ist nichts zu setzen. Vor einem „Manual Deploy“ muss je Tarif genau eine
   Kennung gespeichert sein, die mit dem Betrag dieses Standes. Abos auf dem anderen Preis
   gelten auf beiden Wegen als unklar.
+
+## 16. Minutenpakete verkaufen
+
+Kunden mit laufendem Abo buchen im Dashboard Minuten dazu: 10 für 5,99 €, 30 für 12,99 €,
+60 für 22,99 €, je einmalig. Die Minuten gelten bis zum Ende des laufenden Abrechnungszeitraums.
+
+Einschalten, in dieser Reihenfolge:
+
+1. Bei Stripe je Paket ein Preis: einmalig, EUR, Steuerverhalten „Inklusive“. Weicht der Betrag vom
+   Katalog in `src/begriffe/minuten-pakete.ts` ab, bricht der Kauf mit `price_mismatch` ab, bevor
+   etwas abgebucht wird, und im Log steht `[minutenpaket] Preis bei Stripe weicht vom Katalog ab`.
+2. Die AGB nennen die Pakete, und die Bestätigungsmail für `minutenpaket` ist ausgeliefert.
+3. Bei Render alle drei Werte setzen. Fehlt einer, liefert `/api/self-service/state` für
+   `minutePacks` den Wert `null`, und im Dashboard gibt es keinen Knopf.
+
+Ausschalten: einen der drei Werte löschen. Schon bezahlte Pakete gelten weiter.
+
+Bezahlt wird eine eigene Stripe-Rechnung mit dem Zahlungsmittel des Abos. Gutgeschrieben wird genau
+einmal je Rechnung: sofort nach dem Kauf, sonst über den Webhook oder den stündlichen Abgleich. Der
+bricht auch Rechnungen ab, deren Freigabe bei der Bank liegen geblieben ist.
+
+Widerruft ein Kunde ein Paket, erstattet es ein Mensch im Stripe-Dashboard; einen Knopf dafür gibt es
+noch nicht. Die Minuten nimmt Hermes nach einer Erstattung nicht von selbst zurück.
