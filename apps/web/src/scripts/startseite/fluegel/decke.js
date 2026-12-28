@@ -20,9 +20,10 @@ export function halteUnterDemKopf(lage, hoeheJeBreite) {
   const nah = glatt(klemme((lage.links + MASS.breite * lage.breite - tasten.links + MASS.links) / MASS.uebergang));
   if (nah === 0) return lage;
   const groesserImFlug = 1 + daten.flug.groesser * lage.luft;
-  const breite = lage.breite / mische(1, groesserImFlug, nah);
-  const hoehe = breite * groesserImFlug * hoeheJeBreite * MASS.hoeheUeberFuss;
   const [sitzend, dazu] = MASS.abstand;
-  const unterDenTasten = Math.max(lage.oben, tasten.unten + sitzend + dazu * lage.luft + hoehe);
-  return { ...lage, breite, oben: mische(lage.oben, unterDenTasten, nah) };
+  const decke = tasten.unten + sitzend + dazu * lage.luft;
+  const volleHoehe = lage.breite * hoeheJeBreite * MASS.hoeheUeberFuss;
+  const passt = Math.max(MASS.kleinstens, Math.min(1, (lage.oben - decke) / volleHoehe));
+  const unterDenTasten = Math.max(lage.oben, decke + passt * volleHoehe);
+  return { ...lage, breite: lage.breite * mische(1, passt / groesserImFlug, nah), oben: mische(lage.oben, unterDenTasten, nah) };
 }

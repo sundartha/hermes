@@ -96,6 +96,6 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     if (!fuehrung || anteil + etappe === 0) return nebenDemKopf;
     const inDerGeschichte = { lage: platzInDerGeschichte(fuehrung), abschnitt: geschichte };
     if (etappe === 0) return wechsle({ lage: nebenDemKopf, abschnitt: start }, { ...inDerGeschichte, zuSehen: titel }, anteil);
-    return wechsle(inDerGeschichte, station(0), anteil);
+    return wechsle({ ...inDerGeschichte, darfHinaus: true }, station(0), anteil);
   };
 }
