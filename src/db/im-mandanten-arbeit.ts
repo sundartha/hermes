@@ -25,6 +25,17 @@ export async function kundeFestlegen(client: Verbindung, tenantId: string): Prom
   await client.query(KONTEXT_SQL, [tenantId]);
 }
 
+const grundZusatz = (grund: string | undefined): string => (grund ? ` (eigene Transaktion: ${grund})` : "");
+
+const istZurueckgerollt = (antwort: unknown): boolean =>
+  typeof antwort === "object" && antwort !== null && "command" in antwort && antwort.command === "ROLLBACK";
+
+async function festschreiben(client: Verbindung, grund: string | undefined): Promise<void> {
+  if (istZurueckgerollt(await client.query("COMMIT"))) {
+    throw new Error(`Transaktion nicht gespeichert, ein Datenbankfehler darin wurde abgefangen${grundZusatz(grund)}`);
+  }
+}
+
 async function ausfuehren<Ergebnis>(
   client: Verbindung,
   { verwerfen, fristMs, grund, speichern = () => true }: Rahmen & Partial<EigenerRahmen<Ergebnis>>,
@@ -34,12 +45,12 @@ async function ausfuehren<Ergebnis>(
   try {
     if (fristMs !== undefined) await client.query(FRIST_SQL, [String(fristMs)]);
     const ergebnis = await arbeit();
-    await client.query(speichern(ergebnis) ? "COMMIT" : "ROLLBACK");
+    if (speichern(ergebnis)) await festschreiben(client, grund);
+    else await client.query("ROLLBACK");
     return ergebnis;
   } catch (fehler) {
     await client.query("ROLLBACK").catch((rueckFehler: unknown) => {
-      const zusatz = grund ? ` (eigene Transaktion: ${grund})` : "";
-      console.error(`[im-mandanten-arbeit] ROLLBACK fehlgeschlagen, Verbindung wird verworfen${zusatz}:`, rueckFehler instanceof Error ? rueckFehler.message : rueckFehler);
+      console.error(`[im-mandanten-arbeit] ROLLBACK fehlgeschlagen, Verbindung wird verworfen${grundZusatz(grund)}:`, rueckFehler instanceof Error ? rueckFehler.message : rueckFehler);
       verwerfen?.(rueckFehler);
     });
     throw fehler;
