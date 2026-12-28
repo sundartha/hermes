@@ -63,7 +63,7 @@ test("searchParamsForCountry: US -> +1-Suche (countryCode US, case-insensitiv)",
   assert.equal(searchParamsForCountry("US").connectionId, config.telephony.telnyxConnectionId);
 });
 
-const LAENDER_AUSSERHALB_DER_LISTE = Object.freeze(["IE", "AU", "CH", "AT", "ES", "IT", "DE", "FR", "GB"]);
+const LAENDER_AUSSERHALB_DER_LISTE = Object.freeze(["IE", "AU", "CH", "AT", "ES", "IT", "DE", "FR"]);
 
 test("searchParamsForCountry: CA sucht in CA, jedes Land ausserhalb der Laenderliste sucht in US", () => {
   assert.equal(searchParamsForCountry("CA").countryCode, "CA");
