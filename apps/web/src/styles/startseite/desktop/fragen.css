@@ -234,7 +234,7 @@
 
   /* Das Schild lehnt links unten an der Büste, aber nie über den Fensterrand hinaus. */
   [data-fassung="desktop"] .fr-schilder {
-    left: max(calc(0.45 * var(--rand) - var(--buehne) + 46 * var(--m) + var(--bueste)), calc(78 * var(--m) - 16.5 * var(--schild)));
+    left: max(calc(max(0.45 * var(--rand), env(safe-area-inset-left)) - var(--buehne) + 46 * var(--m) + var(--bueste)), calc(78 * var(--m) - 16.5 * var(--schild)));
     bottom: calc(28 * var(--m));
   }
 
