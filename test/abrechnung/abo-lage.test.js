@@ -1,42 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { abbuchungsplan, aboStandAus, laufenderStandAus, laufendesAboAus } from "../../src/billing/abo-lage.ts";
+import { abbuchungsplan, aboStandAus, laufenderStandAus } from "../../src/billing/abo-lage.ts";
+import { TARIFE, UNBEKANNTER_PREIS, VISA, VORPERIODE, abo, kunde, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
 
-const VORPERIODE = Object.freeze({ beginn: 1764547200, ende: PERIODE.beginn });
 const UEBERNAECHSTE_PERIODE = Object.freeze({ beginn: FOLGEPERIODE.ende, ende: 1898812800 });
 const JETZT = PERIODE.beginn + 86_400;
-const TARIFE = new Map([[STARTER.id, "starter"], [PRO.id, "business"]]);
-const UNBEKANNTER_PREIS = Object.freeze({ id: "price_unbekannt", unit_amount: 499, currency: "eur" });
 const UNKLAR = Object.freeze({ ok: false, fehler: "subscription_unclear" });
 
-const VISA = Object.freeze({ id: "pm_visa", type: "card", card: { last4: "4242" } });
 const MASTERCARD = Object.freeze({ id: "pm_mastercard", type: "card", card: { last4: "5555" } });
 const LASTSCHRIFT = Object.freeze({ id: "pm_sepa", type: "sepa_debit", sepa_debit: { last4: "3000" } });
 const PAYPAL = Object.freeze({ id: "pm_paypal", type: "paypal", paypal: { payer_email: "kunde@paypal.invalid" } });
 const LINK = Object.freeze({ id: "pm_link", type: "link", link: {} });
-
-const kunde = (karte = null) => ({ id: "cus_1", invoice_settings: { default_payment_method: karte } });
-const posten = (preis, ende = PERIODE.ende) => ({ data: [{ id: "si_1", price: preis, current_period_start: PERIODE.beginn, current_period_end: ende }] });
-const phase = (preis, { beginn, ende }) => ({ start_date: beginn, end_date: ende, items: [{ price: preis.id }] });
-const zeitplan = (...phases) => ({ id: "sub_sched_1", phases });
-
-const abo = ({ preis = STARTER, ...felder } = {}) => ({
-  id: "sub_1",
-  status: "active",
-  customer: kunde(),
-  items: posten(preis),
-  schedule: null,
-  cancel_at_period_end: false,
-  cancel_at: null,
-  pending_update: null,
-  latest_invoice: null,
-  automatic_tax: { enabled: true },
-  metadata: {},
-  default_payment_method: VISA,
-  ...felder,
-});
 
 const rechnung = (felder = {}) => ({
   id: "in_1",
@@ -49,13 +25,6 @@ const rechnung = (felder = {}) => ({
   parent: { subscription_details: { subscription: "sub_1" } },
   ...felder,
 });
-
-function laufendVon(felder) {
-  const beiStripe = abo(felder);
-  const stand = laufenderStandAus([beiStripe], TARIFE);
-  assert.equal(stand.ok, true, `Testaufbau: das Abo läuft, bekam: ${JSON.stringify(stand)}`);
-  return laufendesAboAus(stand.wert, beiStripe);
-}
 
 const angezeigt = (felder, { wechsel = null, vorschau = null, rechnungen = [] } = {}) => aboStandAus({ laufend: laufendVon(felder), wechsel, vorschau, rechnungen });
 

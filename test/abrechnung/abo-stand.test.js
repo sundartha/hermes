@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
-import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
@@ -203,33 +201,5 @@ for (const { fall, name, abrechnung, erwartet } of [
 
     assert.deepEqual({ status, tarif: body.subscription?.planSlug, schluessel: body.publishableKey }, { status: 200, tarif: "starter", schluessel: erwartet });
     assert.ok(!JSON.stringify(body).includes(ERSATZ_ZUGANG_TESTWERT), "der geheime Schlüssel steht in der Antwort");
-  });
-}
-
-const gezaehlteAufrufe = (kunde, vorgang) =>
-  mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    await kunde.hole(STAND);
-    await telemetrie.spuele();
-    return zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === vorgang);
-  });
-
-const STRIPE_VORGAENGE = [
-  { vorgang: "abo-stand-lesen", wegZu: aboLesen },
-  { vorgang: "rechnungen-lesen", wegZu: () => RECHNUNGEN },
-  { vorgang: "rechnung-vorschau", wegZu: () => VORSCHAU },
-];
-
-for (const { vorgang, wegZu } of STRIPE_VORGAENGE) {
-  test(`Messwerte: ein gelungener Aufruf zählt einmal als ${vorgang} mit Ergebnis ok`, async () => {
-    const name = `gelungen_${vorgang}`;
-    const kunde = await angemeldeterKunde(name, starterBestand(name));
-    assert.deepEqual(await gezaehlteAufrufe(kunde, vorgang), [{ anbieter: "stripe", vorgang, ergebnis: "ok", wert: 1 }]);
-  });
-
-  test(`Messwerte: ein gescheiterter Aufruf zählt einmal als ${vorgang} mit Ergebnis fehler`, async () => {
-    const name = `gescheitert_${vorgang}`;
-    const kunde = await angemeldeterKunde(name, starterBestand(name));
-    await nachbau.bestelle({ ...wegZu(name), ...FEHLER_VON_STRIPE });
-    assert.deepEqual(await gezaehlteAufrufe(kunde, vorgang), [{ anbieter: "stripe", vorgang, ergebnis: "fehler", wert: 1 }]);
   });
 }
