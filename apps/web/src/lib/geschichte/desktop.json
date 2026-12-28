@@ -42,8 +42,8 @@
   ],
   "wege": [
     {},
-    { "ueber": 19, "hoch": [0, 0.75], "hinauf": [0, 0.2], "hinunter": [0.45, 0.75] },
-    { "ueber": 19, "quer": [0.04, 0.86], "hinauf": [0.06, 0.2], "hinunter": [0.86, 1] },
+    { "ueber": 19, "hoch": [0, 0.84], "hinauf": [0, 0.24], "hinunter": [0.45, 0.84] },
+    { "ueber": 19, "quer": [0.1, 0.9], "hinauf": [0.04, 0.32], "hinunter": [0.86, 1] },
     { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
     { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
   ],
@@ -86,8 +86,8 @@
     ],
     "wege": [
       {},
-      { "ueber": 8, "hoch": [0, 0.75], "hinauf": [0, 0.2], "hinunter": [0.45, 0.75] },
-      { "ueber": 8, "quer": [0.04, 0.86], "hinauf": [0.06, 0.2], "hinunter": [0.86, 1] },
+      { "ueber": 8, "hoch": [0, 0.84], "hinauf": [0, 0.24], "hinunter": [0.45, 0.84] },
+      { "ueber": 8, "quer": [0.1, 0.9], "hinauf": [0.04, 0.32], "hinunter": [0.86, 1] },
       { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
       { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
     ]
