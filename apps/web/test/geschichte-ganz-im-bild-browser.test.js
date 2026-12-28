@@ -16,7 +16,8 @@ const SENATE = 3;
 const BANQUET = 4;
 const LAST_SENTENCE = 5;
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
-const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes.", senate: "Gaul is conquered" });
+const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes." });
+const SPEECH_WHILE_PHONE_RINGS = "Gaul is … uh …";
 const HERMES_ANSWERS = "Caesar is speaking in the Senate right now.";
 const LAST_REPLY = "Ever since it got Hermes.";
 
@@ -163,7 +164,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
 
   for (const size of [{ width: 390, height: 844 }, { width: 740, height: 1000 }, { width: 1024, height: 768 }]) {
     for (const [scene, situation, arrived] of [
-      [SENATE, "Bei Caesars Rede", bubbleWith(FIRST_SENTENCE.senate)],
+      [SENATE, "Wenn Caesars Telefon während der Rede klingelt", bubbleWith(SPEECH_WHILE_PHONE_RINGS)],
       [SENATE, "Bei Kleopatras Anruf", bubbleWith(HERMES_ANSWERS)],
       [BANQUET, "Beim letzten Satz des Gastmahls", bubbleWith(LAST_REPLY)],
       [LAST_SENTENCE, "Beim Schlusssatz", CLOSING_IS_READABLE],

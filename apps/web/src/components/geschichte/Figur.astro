@@ -1,6 +1,6 @@
 ---
 // Eine Büste aus Papier. cx ist die Mitte, unten die Unterkante und h die Höhe in em des Ortes.
-// data-von und data-bis sind die sichtbaren Kanten eines Statisten. statisten.js zeigt ihn nur, wo er nie angeschnitten wäre.
+// data-von und data-bis sind die sichtbaren Kanten eines Statisten, auch wenn er sich vorlehnt. statisten.js zeigt ihn nur, wo er nie angeschnitten wäre.
 import daten from "../../lib/geschichte/figuren.json";
 
 const { figur } = Astro.props;
@@ -8,7 +8,9 @@ const { teil, bild, cx, unten, h, spiegel, hut, klasse, neigung } = figur;
 const breite = h * 0.816;
 const links = cx - h * 0.408;
 const [von, bis] = daten.umrisse[bild] ?? [0, 1];
-const umriss = teil === "statist" ? (spiegel ? [1 - bis, 1 - von] : [von, bis]).map((anteil) => (links + anteil * breite).toFixed(2)) : [];
+const lehntSichVor = h * Math.sin(((neigung ?? 0) * Math.PI) / 180);
+const [linkeKante, rechteKante] = (spiegel ? [1 - bis, 1 - von] : [von, bis]).map((anteil) => links + anteil * breite);
+const umriss = teil === "statist" ? [linkeKante + Math.min(0, lehntSichVor), rechteKante + Math.max(0, lehntSichVor)].map((kante) => kante.toFixed(2)) : [];
 const stil = `left:${links.toFixed(2)}em;top:${unten - h}em;width:${breite.toFixed(2)}em;height:${h}em`;
 ---
 
