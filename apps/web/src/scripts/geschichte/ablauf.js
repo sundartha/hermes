@@ -337,6 +337,7 @@ class Geschichte {
     document.fonts?.ready.then(neuMessen);
     document.addEventListener(LANG_EVENT, () => {
       this.messe();
+      this.anrufkarte.haltStillBisRuhe();
       this.zeige(this.stand);
     });
     this.medium.addEventListener("change", () => {

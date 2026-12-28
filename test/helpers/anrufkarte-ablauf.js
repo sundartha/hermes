@@ -278,8 +278,10 @@ function nachrichtenweg(karte, host, _meta) {
     await abfragenAngekommen();
   };
   const alsErgebnis = (inhalt) => ({ structuredContent: { call_id: "c1", ...inhalt }, _meta });
-  const antworte = (werkzeug) => async (inhalt) => {
-    const id = offen[werkzeug].shift();
+  const aelteste = (abfragen) => abfragen.shift();
+  const neueste = (abfragen) => abfragen.pop();
+  const antworte = (werkzeug, auf = aelteste) => async (inhalt) => {
+    const id = auf(offen[werkzeug]);
     if (id === undefined) throw new Error(`Testaufbau: Keine Abfrage ${werkzeug} offen, auf die ${JSON.stringify(inhalt)} antworten könnte`);
     await sende(inhalt === "fehler" ? { id, error: { code: -32000, message: "denied" } } : { id, result: alsErgebnis(inhalt) });
   };
@@ -287,6 +289,7 @@ function nachrichtenweg(karte, host, _meta) {
     abfragenAngekommen,
     placeCall: (inhalt) => sende({ method: "ui/notifications/tool-result", params: alsErgebnis(inhalt) }),
     antwort: antworte("get_call_status"),
+    antwortAufNeuesteAbfrage: antworte("get_call_status", neueste),
     ergebnis: antworte("get_call_result"),
   };
 }
@@ -378,7 +381,7 @@ async function spieleAb(doc) {
   const lese = lesegeraet(doc);
   const messe = messgeraet(doc);
   const spur = wegschreiber(messe, lese);
-  const { abfragenAngekommen, placeCall, antwort, ergebnis } = nachrichtenweg(karte, host, meta);
+  const { abfragenAngekommen, placeCall, antwort, antwortAufNeuesteAbfrage, ergebnis } = nachrichtenweg(karte, host, meta);
   const text = (auswahl) => {
     const { textContent } = doc.querySelector(auswahl);
     return textContent.replace(/\s+/g, " ").trim();
@@ -387,6 +390,7 @@ async function spieleAb(doc) {
   const tu = {
     placeCall,
     antwort,
+    antwortAufNeuesteAbfrage,
     ergebnis,
     ...sichtbarkeit(doc, host),
     ...eingaben(doc, host),

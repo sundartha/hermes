@@ -15,6 +15,7 @@ const FLUEGEL_JE_VARIANTE = {
 
 const MARKE_AUSSEHEN = "/*__AUSSEHEN__*/";
 const MARKE_CODE = "<!--__CODE__-->";
+const MARKE_SCHRIFT = "/*__SCHRIFT__*/";
 const MARKE_KARTEN_CSS = "/*__HUD_CARD_CSS__*/";
 const MARKE_FLUEGEL_CSS = "/*__WING_CSS__*/";
 const MARKE_FLUEGEL_MARKUP = "<!--__WING_MARKUP__-->";
@@ -31,9 +32,10 @@ interface Karte {
   fluegel: WingVariant;
 }
 
-export function geruestFuellen({ geruest, aussehen, fluegel }: Karte): string {
+export function geruestFuellen({ geruest, aussehen, fluegel }: Karte, schrift: () => string): string {
   const { css, markup } = FLUEGEL_JE_VARIANTE[fluegel];
-  return einsetzen(geruest, MARKE_AUSSEHEN, aussehen)
+  const mitSchrift = geruest.replace(MARKE_SCHRIFT, schrift);
+  return einsetzen(mitSchrift, MARKE_AUSSEHEN, aussehen)
     .replace(MARKE_KARTEN_CSS, () => HUD_CARD_CSS)
     .replace(MARKE_FLUEGEL_CSS, () => css)
     .replace(MARKE_FLUEGEL_MARKUP, () => markup);
@@ -51,7 +53,7 @@ function zwischen(seite: string, anfang: string, ende: string): string {
 }
 
 export function schattenInhalt(karte: Karte): string {
-  const seite = codeEinsetzen(geruestFuellen(karte), "");
+  const seite = codeEinsetzen(geruestFuellen(karte, () => ""), "");
   const stile = zwischen(seite, "<style>", "</style>").replaceAll(":root", ":host");
   return `<style>${EIGENE_VORGABEN}${stile}</style>${zwischen(seite, "<body>", "</body>")}`;
 }

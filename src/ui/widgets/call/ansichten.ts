@@ -114,11 +114,14 @@ export function nenntPerson({ status, name, erreicht }: Lage): boolean {
   return erreicht === "person" && name !== "" && (status === "completed" || status === "failed");
 }
 
+export function gespraechGefuehrt(erreicht: unknown): boolean {
+  return erreicht === "person" || erreicht === "mailbox";
+}
+
 export function ueberschrift(lage: Lage): Ueberschrift {
   const { status, name, erreicht } = lage;
   if (nenntPerson(lage)) return { satz: "Hermes was with {name}.", mitName: true, betont: undefined };
-  const gespraechGefuehrt = erreicht === "person" || erreicht === "mailbox";
-  const ansicht = ansichtFuer(status === "failed" && gespraechGefuehrt ? "completed" : status);
+  const ansicht = ansichtFuer(status === "failed" && gespraechGefuehrt(erreicht) ? "completed" : status);
   const mitName = name !== "" && ansicht?.hudNamed !== undefined;
   return { satz: mitName ? ansicht.hudNamed : ansicht?.hudPhase, mitName, betont: ansicht?.hudEm };
 }

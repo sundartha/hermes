@@ -54,6 +54,7 @@ const BUESTE_BLASS = 0.5;
 const FEDER = 150;
 const FEDER_DAEMPFUNG = 9;
 const ABHEBEN_STOSS = 70;
+const ABSCHIED_STOSS = 46;
 const DECKKRAFT_TEMPO = 7;
 const SCHLAF_S = 4.2;
 const SCHLAF_HUB = 0.012;
@@ -68,6 +69,7 @@ export interface Stand {
   status: string | null;
   verbunden: boolean;
   ausWarteschlange: boolean;
+  gestoppt?: boolean;
   spricht?: "agent" | "counterparty" | null;
 }
 
@@ -151,7 +153,7 @@ function linieInRuhe({ status, ausWarteschlange }: Stand, breite: number): numbe
 }
 
 export function ziel(stand: Stand, breite: number): Ziel {
-  const { status, verbunden, spricht } = stand;
+  const { status, verbunden, gestoppt = false, spricht } = stand;
   const beiDerBueste = status === "dialing" || status === "in_progress";
   return {
     ort: beiDerBueste ? "bueste" : "links",
@@ -159,7 +161,7 @@ export function ziel(stand: Stand, breite: number): Ziel {
     liniePx: linieInRuhe(stand, breite),
     haengenGrad: status === "failed" || status === "cancelled" ? HAENGEN_GRAD : 0,
     verbunden,
-    klopft: status === "dialing",
+    klopft: status === "dialing" && !gestoppt,
     spricht,
   };
 }
@@ -248,7 +250,8 @@ function buesteZielGrad({ verbunden, spricht }: Ziel): number {
 function bewegeBueste(vorher: Zustand, dorthin: Ziel, { stoss, dt }: { stoss: number; dt: number }): Bueste {
   const { verbunden } = dorthin;
   const abgehoben = verbunden && !vorher.verbunden ? ABHEBEN_STOSS : 0;
-  const schwung = vorher.schwungGrad - abgehoben - stoss;
+  const verabschiedet = verbunden && vorher.ort === "bueste" && dorthin.ort === "links" ? ABSCHIED_STOSS : 0;
+  const schwung = vorher.schwungGrad - abgehoben - stoss + verabschiedet;
   const kraft = -FEDER * (vorher.neigungGrad - buesteZielGrad(dorthin)) - FEDER_DAEMPFUNG * schwung;
   const schwungGrad = schwung + kraft * dt;
   return {

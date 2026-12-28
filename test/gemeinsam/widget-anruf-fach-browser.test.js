@@ -93,13 +93,13 @@ test("Die Beschriftung im Fach ist kleiner als der Text darunter", IM_BROWSER, a
     nach(["placeCall", GESTARTET]),
     nach(["placeCall", GESTARTET], ["antwort", SPRICHT]),
     nach(["placeCall", { ...GESTARTET, recipient_name: null }], ["antwort", SPRICHT]),
-    nach(["placeCall", GESTARTET], ["antwort", { ...BEENDET, status: "failed", failure_reason: "no-answer" }]),
+    nach(["placeCall", GESTARTET], ["antwort", { ...BEENDET, status: "failed", failure_reason: "busy" }]),
   ]);
   assert.deepEqual(karten.map(({ karte }) => ({ fach: karte.fach, kleiner: karte.kleinereZeilen })), [
     { fach: ["Assignment", "Termin am Freitag"], kleiner: ["Assignment"] },
     { fach: ["Praxis Weber", "Ja, um zehn."], kleiner: ["Praxis Weber"] },
     { fach: ["Other party", "Ja, um zehn."], kleiner: ["Other party"] },
-    { fach: ["Reason", "No answer"], kleiner: ["Reason"] },
+    { fach: ["Reason", "Busy"], kleiner: ["Reason"] },
   ]);
 });
 

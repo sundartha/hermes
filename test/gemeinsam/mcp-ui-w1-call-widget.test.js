@@ -467,12 +467,12 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
         status: "failed",
         duration_s: 12,
         last_transcript_lines: [],
-        failure_reason: "no-answer",
+        failure_reason: "busy",
       },
     },
   });
 
-  assert.deepEqual(doc.fach(), ["Reason", "No answer"]);
+  assert.deepEqual(doc.fach(), ["Reason", "Busy"]);
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
   assert.equal(doc.cancelButton().disabled, true);
 
