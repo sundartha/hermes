@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { makeChainMutex } from "../utils/eingang.ts";
-import type { OffenerSchritt } from "./arbeitsschritt-regeln.ts";
+import type { Fristen, OffenerSchritt } from "./arbeitsschritt-regeln.ts";
 
 const ZUGANG = Symbol("Zugang zum Arbeitsschritt");
 const OHNE_HILFE = "Im offenen Arbeitsschritt sind Abfragen nur ueber imMandantenArbeit oder inTransaktion erlaubt";
@@ -41,7 +41,7 @@ export interface Offen {
 
 interface Zugang {
   readonly offen: Offen | null;
-  oeffnen?: <Ergebnis>(arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
+  oeffnen?: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
 }
 
 interface Laeufer {
@@ -84,9 +84,9 @@ export function offenerSchritt(client: Verbindung): Offen | null {
   return client[ZUGANG]?.offen ?? null;
 }
 
-export function alsSchritt<Ergebnis>(client: Verbindung, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
+export function alsSchritt<Ergebnis>(client: Verbindung, fristen: Fristen | null, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
   const oeffnen = client[ZUGANG]?.oeffnen;
-  return oeffnen ? oeffnen(arbeit) : arbeit();
+  return oeffnen ? oeffnen(fristen, arbeit) : arbeit();
 }
 
 export function mitSchritten(runner: Laeufer): Laeufer {
@@ -158,8 +158,8 @@ export function mitSchritten(runner: Laeufer): Laeufer {
           const ebene = eigene;
           return ebene && { schritt: ebene.schritt, anschliessen: (arbeit) => anschliessen(ebene, arbeit) };
         },
-        async oeffnen(arbeit) {
-          const ebene = neueEbene({ kunde: null, verbindung, verwerfen, gescheitert: null }, null);
+        async oeffnen(fristen, arbeit) {
+          const ebene = neueEbene({ kunde: null, bekannteFristen: fristen, verbindung, verwerfen, gescheitert: null }, null);
           eigene = ebene;
           try {
             return await ausfuehren(ebene, arbeit);
