@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { isInSight, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { isShown } from "./neue-seite-im-browser.js";
-import { chooseLanguage, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
+import { chooseLanguage, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
 const FLYING = "der fliegende";
 const FIXED = "ein fester";
@@ -10,10 +10,10 @@ const STORY = "geschichte";
 const NOT_SEEN = "Flügel nicht zu sehen";
 
 const SEATS = Object.freeze({
-  loslegen: "im Ablauf oben rechts, am Handy über Hermes",
-  schutz: "im Schutz oben rechts, am Handy neben Hermes",
+  loslegen: "im Ablauf oben rechts",
+  schutz: "im Schutz oben rechts",
   preise: "frei über der Karte Pro, am Handy neben der Überschrift",
-  fragen: "neben der Überschrift der Fragen, am breiten Computer rechts darüber",
+  fragen: "rechts über den Fragen, am Handy neben der Überschrift",
   schluss: "groß im Schluss",
 });
 const SECTIONS_WITH_FIXED_WING = ["loslegen", "schutz", "schluss"];
@@ -29,11 +29,9 @@ function isAtMiddleOfWindow(stop) {
   return top <= innerHeight / HALF && bottom >= innerHeight / HALF;
 }
 
-function sitsBesideHeadingOrHermes(stop) {
-  const NARROWEST_WITH_ROOM_BESIDE_HEADING = { loslegen: 560, schutz: 700 };
+function sitsInCorner(stop) {
   window.scopeUnderTest = `[data-fassung="desktop"] [data-anker="${stop}"]`;
-  if (!isAtMiddleOfWindow(stop)) return false;
-  return innerWidth < NARROWEST_WITH_ROOM_BESIDE_HEADING[stop] ? wingFloatsBesideHermes() : wrongAboutWingInCorner().length === 0;
+  return isAtMiddleOfWindow(stop) && wrongAboutWingInCorner().length === 0;
 }
 
 function besidePlansHeadingOrAboveProCard(wing) {
@@ -49,10 +47,10 @@ function besidePlansHeadingOrAboveProCard(wing) {
 
 function atQuestions(wing) {
   const list = sectionOf("fragen").querySelector("details").parentElement.getBoundingClientRect();
-  const heading = sectionOf("fragen").querySelector("h2").getBoundingClientRect();
   const { left } = middleOf(wing);
+  const WIDEST_PHONE = 559;
   const isAboveList = left > (list.left + list.right) / HALF && wing.right < innerWidth && wing.bottom < list.top;
-  return heading.right <= list.left ? isAboveList : besideQuestionsHeading(wing);
+  return innerWidth > WIDEST_PHONE ? isAboveList : besideQuestionsHeading(wing);
 }
 
 function besideQuestionsHeading(wing) {
@@ -74,8 +72,8 @@ function largeInClosing(wing) {
 function seatNameOf(wing) {
   if (!wing) return "kein Flügel zu sehen";
   const sits = {
-    loslegen: () => sitsBesideHeadingOrHermes("loslegen"),
-    schutz: () => sitsBesideHeadingOrHermes("schutz"),
+    loslegen: () => sitsInCorner("loslegen"),
+    schutz: () => sitsInCorner("schutz"),
     preise: () => besidePlansHeadingOrAboveProCard(wing),
     fragen: () => atQuestions(wing),
     schluss: () => largeInClosing(wing),
@@ -189,23 +187,23 @@ function isAtStop(stop) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsBesideHeadingOrHermes, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, besideQuestionsHeading, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, watchWay, goToEndOfStory, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
 
-export async function assertWingSitsAt(tab, stops, { when, fixedAt = null }) {
+export async function assertWingSitsAt(tab, stops, { when }) {
   const seen = [];
   for (const stop of stops) seen.push(await ask(tab, `wingAt(${JSON.stringify(stop)})`));
-  assert.deepEqual(seen, stops.map((stop) => describeWing({ stop, seat: SEATS[stop], wings: [stop === fixedAt ? FIXED : FLYING] })), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
+  assert.deepEqual(seen, stops.map((stop) => describeWing({ stop, seat: SEATS[stop], wings: [FLYING] })), `${when}: Der Flügel sitzt nicht an seinem Platz, ist nicht der einzige oder verdeckt Text`);
 }
 
-export async function assertWingFollowsDownAndUp(tab, { fixedAt = null } = {}) {
+export async function assertWingFollowsDownAndUp(tab) {
   const down = Object.keys(SEATS);
-  await assertWingSitsAt(tab, down, { when: "Hinunter, auf Englisch", fixedAt });
+  await assertWingSitsAt(tab, down, { when: "Hinunter, auf Englisch" });
   await chooseLanguage(tab, "de");
-  await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch", fixedAt });
+  await assertWingSitsAt(tab, down.toReversed(), { when: "Hinauf, auf Deutsch" });
 }
 
 async function pressSpaceTo(tab, stop) {

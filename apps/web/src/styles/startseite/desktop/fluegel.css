@@ -5,7 +5,7 @@ body > .flug {
   z-index: 20;
 }
 
-.flug-an [data-fassung="desktop"] :is(.ab-quer .ab-fluegel, .ab-hoch .ab-fluegel, .sw-fluegel, .schutz-fluegel, .schluss-fluegel) {
+.flug-an [data-fassung="desktop"] :is(.ab-fluegel, .schutz-fluegel, .schluss-fluegel) {
   visibility: hidden;
 }
 

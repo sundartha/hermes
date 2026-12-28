@@ -7,7 +7,7 @@ import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName
 import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
-import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -72,7 +72,7 @@ async function wingsOnTheWay(places, framesPerStop) {
 }
 
 const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, seatOf, noteWing, watchWing, wingsOnTheWay];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, seatOf, noteWing, watchWing, wingsOnTheWay];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -145,11 +145,11 @@ function storyTests(inTab) {
 
 function wayTests(inTab) {
   for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, neben den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, bei den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingFollowsDownAndUp(tab, { fixedAt: size === PHONE ? "loslegen" : null });
+        await assertWingFollowsDownAndUp(tab);
       }));
   }
 
@@ -171,7 +171,7 @@ function wayTests(inTab) {
       }));
   }
 
-  test("Im halb breiten Fenster sitzt der Flügel nach „DE“ und „EN“ neben der neuen Überschrift der Fragen", () =>
+  test("Im halb breiten Fenster sitzt der Flügel nach „DE“ und „EN“ wieder frei rechts über den Fragen", () =>
     inTab({}, async (tab) => {
       await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
@@ -180,15 +180,15 @@ function wayTests(inTab) {
 }
 
 function fixedWingTests(inTab) {
-  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz sitzt genau einer oben rechts, am Handy neben Hermes", () =>
+  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz sitzt genau einer oben rechts", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Bei 1280 px");
-      for (const [size, isInPlace] of [[PHONE, "wingFloatsBesideHermes()"], [LAPTOP, "wrongAboutWingInCorner().length === 0"]]) {
+      for (const size of [PHONE, LAPTOP]) {
         await tab.resize(size);
         await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
         await untilWingSitsOn(tab, NAME, `Auf ${size.width} px gezogen`);
         await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-        await tab.until(`Bei ${size.width} px ist beim Schutz genau ein Flügel an seinem Platz`, inPage(`${isInPlace} && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1`, { scope: SHIELD, functions: FUNCTIONS }));
+        await tab.until(`Bei ${size.width} px ist beim Schutz genau ein Flügel an seinem Platz`, inPage(`wrongAboutWingInCorner().length === 0 && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1`, { scope: SHIELD, functions: FUNCTIONS }));
       }
     }));
 

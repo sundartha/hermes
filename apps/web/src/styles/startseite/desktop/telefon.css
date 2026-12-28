@@ -170,7 +170,7 @@
   text-align: center;
 }
 
-[data-fassung="desktop"] .hy-kurz {
+[data-fassung="desktop"] :is(.hy-kurz, .hy-knapp) {
   display: none;
 }
 
@@ -197,6 +197,17 @@
 
   [data-fassung="desktop"] .hy-kurz {
     display: block;
+  }
+}
+
+/* Auf einem schmalen Telefon bräche der Name des Anrufers um. Das Logo darüber zeigt schon den Assistenten. */
+@container buehne (max-height: 330px) or (max-width: 340px) {
+  [data-fassung="desktop"] .hy-ganz {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .hy-knapp {
+    display: inline;
   }
 }
 

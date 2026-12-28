@@ -2,7 +2,7 @@ import daten from "../../../lib/startseite/fluegel.json";
 import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, hebtFruehAb, hinterDemRand, wechselZu } from "./randflug.js";
+import { amRandEntlang, hebtFruehAb, wechselZu } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -23,8 +23,6 @@ const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ 
 const sichtbareStelle = (fassung, stellen) =>
   stellen.filter(({ fenster }) => !fenster || matchMedia(fenster).matches).map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).find(({ element }) => element?.getClientRects().length > 0);
 
-const ohnePlatz = (abschnitt) => ({ links: hinterDemRand(1), oben: abschnitt.getBoundingClientRect().top, breite: 1, dreh: 0, luft: 0 });
-
 function platzDesBildes(bild, dreh) {
   const { left, right, top, bottom } = bild.getBoundingClientRect();
   const bisZumFuss = (FUSS_HOEHE - HALB) * bild.offsetHeight;
@@ -39,9 +37,7 @@ function platzDesBildes(bild, dreh) {
 }
 
 function platzAn(fassung, stellen) {
-  const stelle = sichtbareStelle(fassung, stellen);
-  if (!stelle) return ohnePlatz(abschnittVon(fassung, stellen));
-  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = stelle;
+  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = sichtbareStelle(fassung, stellen);
   if (wieBild) return platzDesBildes(element, drehDesBildes);
   const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
   const box = element.getBoundingClientRect();

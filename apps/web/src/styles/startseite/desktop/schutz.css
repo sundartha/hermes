@@ -42,8 +42,7 @@
   color: #d8c6bb;
 }
 
-/* Der Flügel füllt groß die freie Fläche oben rechts, wie beim Ablauf und bei den Tarifen. Am Handy ist dort kein
-   Platz, da schwebt er neben Hermes (styles/startseite/schutz.css). */
+/* Der Flügel füllt groß die freie Fläche oben rechts, wie beim Ablauf und bei den Tarifen. */
 [data-fassung="desktop"] .schutz-fluegel {
   --breite: clamp(5.5 * var(--e), 8.6vw, 13 * var(--e));
   position: absolute;
@@ -52,18 +51,6 @@
   width: var(--breite);
   height: auto;
   transform: rotate(10deg);
-}
-
-@media (min-width: 700px) {
-  [data-fassung="desktop"] .schutz .sw-fluegel {
-    display: none;
-  }
-}
-
-@media (max-width: 699.98px) {
-  [data-fassung="desktop"] .schutz-fluegel {
-    display: none;
-  }
 }
 
 [data-fassung="desktop"] .sw-szene {
@@ -147,30 +134,49 @@
   }
 }
 
-/* Ist das Handy niedrig, wird der Kopf knapper: So steht Hermes ganz im Fenster. */
-@media (max-width: 700px) and (max-height: 760px), (max-width: 480px) and (min-aspect-ratio: 12/25) {
+/* Am Handy steht derselbe Aufbau: Der Flügel sitzt rechts neben Satz und Fragen, die Zeichnung füllt die ganze Breite und reicht mit
+   ihrer leeren oberen Kante hinter den Text. Auf hohen Handys verteilt sich die freie Höhe (--luft) zwischen den Teilen. */
+@media (max-width: 559.98px) {
   [data-fassung="desktop"] .schutz {
-    padding-top: calc(1.5 * var(--e));
+    --kopf: calc(16.5 * var(--e));
+    --bild: min(100vw, max(17rem, (100svh - var(--kopf)) / 0.9938));
+    --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.9938);
+    padding-top: calc(1.125 * var(--e) + 0.24 * var(--luft));
   }
 
   [data-fassung="desktop"] .schutz h2 {
-    font-size: min(7.4vw, 2.5 * var(--e));
+    font-size: min(2.375 * var(--e), 8.5vw);
+    line-height: 1.02;
   }
 
   [data-fassung="desktop"] .schutz-lede {
-    margin-top: calc(0.5 * var(--e));
+    max-width: calc(100% - 4.5 * var(--e));
+    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
     font-size: var(--e);
     line-height: 1.4;
   }
 
   [data-fassung="desktop"] .schutz .auswahl {
-    gap: calc(0.375 * var(--e));
-    margin-top: calc(0.625 * var(--e));
+    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    --breite: calc(4.5 * var(--e));
+    top: auto;
+    bottom: calc(0.25 * var(--e) + 0.06 * var(--luft));
   }
 
   [data-fassung="desktop"] .sw-szene {
-    width: min(100%, max(17rem, (100svh - 15.5 * var(--e)) * 800 / 980));
-    margin-top: calc(0.5 * var(--e));
+    width: var(--bild);
+    margin-top: calc(var(--bild) * -0.2313 + 0.5 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .sw-frage {
+    transform: translate(-10px, 345px);
+  }
+
+  [data-fassung="desktop"] .sw-antwort {
+    transform: translate(0, 40px);
   }
 }
 

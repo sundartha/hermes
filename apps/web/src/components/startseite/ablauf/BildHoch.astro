@@ -1,7 +1,7 @@
 ---
 // Der Ablauf im Hochformat: das quere Bild in zwei Bühnen untereinander, jede mit eigenem Boden und Bildunterschrift.
 // Oben Caesar und der Chat, unten Hermes und die Taverne. Eine Schnur bringt den Auftrag vom Chat zu Hermes.
-// Es steht in halb breiten Fenstern und auf Tablets, am Handy steht BildHandy.astro.
+// Es steht am Handy, in halb breiten Fenstern und auf Tablets; FORMEN nennt je Form die Maße (handy: unter 560 px).
 // Die Zeichnung zeigt im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS
 // (scripts/startseite/einmal-sichtbar.js). Vorgelesen wird nur die Bildbeschreibung.
 // Inhalt des Slots sind die Logos im Kopf des Chats.
@@ -12,23 +12,45 @@ import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
+import "../../../styles/startseite/ablauf-handy.css";
 
-const BREITE = 600;
-const boden = [222, 578];
-const band = 42;
-const karte = { x: 152, breite: 448, hoehe: 206, rand: 24, kopf: 52, name: [62, 33], auftrag: [118, 64, 306, 44], zeilen: [138, 164, 190] };
-const taverne = { x: 366, mass: 0.9 };
-const schild = { x: 478.5, y: 304.5, breite: 132, hoehe: 34 };
-const hermes = { x: 142, mass: 0.96 };
-const zettel = [64, 480];
-const hinweg = "M186 206C186 262 128 252 88 284C44 320 40 410 66 470";
-const rueckweg = "M404 490C380 540 206 540 200 450C194 380 184 290 186 206";
-const schnur = "M168.900 399.900C180 474 214 522 270 520C340 516 356 494 386 493";
-const blase = { pfad: "M202 274h158v66H346l14 24-38-24H202z", x: 281, zeilen: [301, 327] };
-const unterschriften = [376, 142, 478];
-const HOEHE = 622;
+const FORMEN = {
+  hoch: {
+    breite: 600,
+    hoehe: 622,
+    boden: [222, 578],
+    band: 42,
+    karte: { x: 152, breite: 448, hoehe: 206, rand: 24, kopf: 52, name: [62, 33], auftrag: [118, 64, 306, 44], grundlinie: 28, zeilen: [138, 164, 190] },
+    taverne: { x: 366, mass: 0.9 },
+    schild: { x: 478.5, y: 304.5, breite: 132, hoehe: 34 },
+    hermes: { x: 142, mass: 0.96 },
+    zettel: [64, 480],
+    hinweg: "M186 206C186 262 128 252 88 284C44 320 40 410 66 470",
+    rueckweg: "M404 490C380 540 206 540 200 450C194 380 184 290 186 206",
+    schnur: "M168.900 399.900C180 474 214 522 270 520C340 516 356 494 386 493",
+    blase: { pfad: "M202 274h158v66H346l14 24-38-24H202z", x: 281, zeilen: [301, 327] },
+    unterschriften: { x: [376, 142, 478], grundlinie: 28 },
+  },
+  handy: {
+    breite: 390,
+    hoehe: 545,
+    boden: [196, 500],
+    band: 34,
+    karte: { x: 114, breite: 268, hoehe: 180, rand: 16, kopf: 42, name: [46, 27], auftrag: [16, 52, 240, 36], grundlinie: 23.5, zeilen: [114, 137, 160] },
+    taverne: { x: 192, mass: 0.76 },
+    schild: { x: 287, y: 270, breite: 118, hoehe: 30 },
+    hermes: { x: 104, mass: 0.84 },
+    zettel: [36, 414],
+    hinweg: "M134 180C134 232 60 212 34 250C10 286 6 350 36 406",
+    rueckweg: "M222 428C210 466 120 466 116 396C108 330 134 240 134 180",
+    schnur: "M127.5 344.2C138 412 150 460 178 458C198 456 194 430 209 428.5",
+    blase: { pfad: "M46 238h142v50H172l14 20-36-20H46z", x: 117, zeilen: [259, 280] },
+    unterschriften: { x: [248, 98, 290], grundlinie: 26 },
+  },
+};
 
-const { vorsilbe, ...rest } = Astro.props;
+const { vorsilbe, form = "hoch", ...rest } = Astro.props;
+const { breite: BREITE, hoehe: HOEHE, boden, band, karte, taverne, schild, hermes, zettel, hinweg, rueckweg, schnur, blase, unterschriften } = FORMEN[form];
 const [ax, ay, ab, ah] = karte.auftrag;
 const [ersteZeile] = karte.zeilen;
 const bilder = "/assets/gestaltung/geschichte";
@@ -36,7 +58,7 @@ const platzDerTaverne = `translate(${taverne.x} ${boden[1]}) scale(${taverne.mas
 const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
 ---
 
-<div class="ab-hoch" role="img" aria-label={t("ablauf.bildAriaHoch", "en")} data-i18n-attr="aria-label:ablauf.bildAriaHoch" {...rest}>
+<div class={form === "handy" ? "ab-handy" : "ab-hoch"} role="img" aria-label={t("ablauf.bildAriaHoch", "en")} data-i18n-attr="aria-label:ablauf.bildAriaHoch" {...rest}>
   <svg class="ab-l" viewBox={`0 0 ${BREITE} ${HOEHE}`} aria-hidden="true" focusable="false">
     <Grundlage vorsilbe={vorsilbe} />
     <rect x="-3000" y={boden[0]} width="7000" height={band} fill="#2c1118"/><rect x="-3000" y={boden[0]} width="7000" height="2" fill="#e3b96a" opacity=".45"/>
@@ -53,7 +75,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
       <path d={`M0 ${karte.kopf}H${karte.breite}`} stroke="#1e1b17" stroke-opacity=".14"/>
       <g class="ab-s1">
         <rect x={ax} y={ay} width={ab} height={ah} rx="16" fill="#55222e"/>
-        <Text tag="text" class="ab-c-du" x={ax + ab / 2} y={ay + 28} text-anchor="middle" schluessel="ablauf.auftrag" />
+        <Text tag="text" class="ab-c-du" x={ax + ab / 2} y={ay + karte.grundlinie} text-anchor="middle" schluessel="ablauf.auftrag" />
       </g>
       <g class="ab-tippt" fill="#a57a4b">{[6, 22, 38].map((x) => <circle cx={karte.rand + x} cy={ersteZeile - 4} r="4.5"/>)}</g>
       <g class="ab-s6">{karte.zeilen.map((y, zeile) => <Text tag="text" class="ab-c-ki" x={karte.rand} y={y} schluessel={`ablauf.fazit${zeile + 1}`} />)}</g>
@@ -72,7 +94,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
       {blase.zeilen.map((y, zeile) => <Text tag="text" class="ab-b-text" x={blase.x} y={y} text-anchor="middle" schluessel={`ablauf.wirt${zeile + 1}`} />)}
     </g>
     <g class="ab-zeilen" text-anchor="middle">
-      {satz.map((schluessel, stelle) => <Text tag="text" x={unterschriften[stelle]} y={boden[stelle === 0 ? 0 : 1] + 28} schluessel={`ablauf.${schluessel}`} />)}
+      {satz.map((schluessel, stelle) => <Text tag="text" x={unterschriften.x[stelle]} y={boden[stelle === 0 ? 0 : 1] + unterschriften.grundlinie} schluessel={`ablauf.${schluessel}`} />)}
     </g>
     <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-hin" style={`offset-path:path("${hinweg}")`} />
     <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-her" style={`offset-path:path("${rueckweg}")`} abgehakt />

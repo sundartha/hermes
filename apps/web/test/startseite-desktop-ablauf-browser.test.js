@@ -33,15 +33,9 @@ const SAME_IN_BOTH_LANGUAGES = ["Hermes"];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
 const FINISHED = Object.freeze({ task: true, call: false, promise: true, summary: true });
 
-const DESKTOP_WORDS = Object.freeze({
-  en: {
-    captions: ["You say what you need.", "Hermes makes the call.", "The tavern says yes."],
-    direction: { [TALL]: "From top to bottom", [WIDE]: "From left to right" },
-  },
-  de: {
-    captions: ["Du sagst, was ansteht.", "Hermes ruft an.", "Die Taverne sagt zu."],
-    direction: { [TALL]: "Von oben nach unten", [WIDE]: "Von links nach rechts" },
-  },
+const READING_DIRECTION = Object.freeze({
+  en: { [TALL]: "From top to bottom", [WIDE]: "From left to right" },
+  de: { [TALL]: "Von oben nach unten", [WIDE]: "Von links nach rechts" },
 });
 
 function sentencesOf(lang) {
@@ -168,7 +162,7 @@ async function loadPictureAndReturnToCaller(tab) {
 }
 
 function everySentence(lang) {
-  return [...Object.values(sentencesOf(lang)), ...DESKTOP_WORDS[lang].captions];
+  return [...Object.values(sentencesOf(lang)), ...WORDS[lang].captions];
 }
 
 async function waitForFinishedPicture(tab, lang = "en") {
@@ -276,7 +270,7 @@ function lookTests(onDesktop) {
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
-        await assertOnlyTheThreeSteps(tab, ask, { lang, captions: DESKTOP_WORDS[lang].captions });
+        await assertOnlyTheThreeSteps(tab, ask, { lang });
       }
     }));
 
@@ -325,7 +319,6 @@ function lookTests(onDesktop) {
 
 async function assertReadOnce(tab, { lang, shown, where }) {
   const { heading, choice, described, next } = WORDS[lang];
-  const { direction } = DESKTOP_WORDS[lang];
   const order = [heading, next];
   const page = await tab.readAloud("document.body");
   const headings = page.filter(({ role, name }) => role === "heading" && order.includes(name)).map(({ name }) => name);
@@ -333,7 +326,7 @@ async function assertReadOnce(tab, { lang, shown, where }) {
   const section = await tab.readAloud(`document.querySelector(${JSON.stringify(SECTION)})`);
   const pictures = section.filter(({ role, name }) => /^(image|img|graphics)/i.test(role) || (role === "figure" && name)).map(({ name }) => name);
   assert.equal(pictures.length, 1, `${where}: Vorgelesen wird nicht genau ein Bild: ${pictures.join(" | ")}`);
-  assert.deepEqual([direction[shown], ...described].filter((words) => !pictures[0].includes(words)), [], `${where}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
+  assert.deepEqual([READING_DIRECTION[lang][shown], ...described].filter((words) => !pictures[0].includes(words)), [], `${where}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
   const besides = section.filter(({ role, name }) => role === "StaticText" && ![heading, choice.asked, ...choice.tasks].some((words) => words.includes(name.trim()))).map(({ name }) => name);
   assert.deepEqual(besides, [], `${where}: Außer Überschrift, Auswahl und Bildbeschreibung wird noch etwas vorgelesen`);
 }
