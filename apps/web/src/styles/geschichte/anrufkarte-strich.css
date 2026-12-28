@@ -4,6 +4,7 @@
 .verbindung .track {
   left: 62px;
   width: 0 !important;
+  transform-origin: left;
   transition: left 1.1s cubic-bezier(0.37, 0, 0.63, 1) 0.18s, width 1.1s cubic-bezier(0.37, 0, 0.63, 1) 0.18s;
 }
 
@@ -12,12 +13,23 @@
   width: calc(100% - 136px) !important;
 }
 
+/* Nach dem Gespräch fliegt der Flügel zurück, der Strich wächst erst hinter ihm. */
 :host([data-strich="ergebnis"]) .track {
   width: calc(100% - 117px) !important;
+  transition: none;
+  animation: strich-hinter-dem-fluegel 1.1s cubic-bezier(0.37, 0, 0.63, 1) 0.18s backwards;
+}
+
+@keyframes strich-hinter-dem-fluegel {
+  from {
+    left: calc(100% - 55px);
+    transform: scaleX(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .verbindung .track {
+  :host .verbindung .track {
     transition: none;
+    animation: none;
   }
 }

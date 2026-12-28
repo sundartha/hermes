@@ -569,6 +569,22 @@
   }
 }
 
+/* Im Senat stehen die vorderen Zuhörer höher, sonst liegen die Tasten auf ihren Gesichtern. Das „z“ des Schlafenden ragt sonst hinter
+   Caesars Sprechblase hervor. */
+@media (min-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-zk {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .f-sen {
+    translate: 0 -5em;
+  }
+
+  [data-fassung="desktop"] .f-sen.f-sp {
+    translate: 0 -9em;
+  }
+}
+
 /* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene. */
 @media (min-aspect-ratio: 9/10) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {

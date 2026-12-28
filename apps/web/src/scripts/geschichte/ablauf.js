@@ -1,11 +1,12 @@
 import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import desktop from "../../lib/geschichte/desktop.json";
-import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
+import { ausklang, klemme, spur, strecke } from "./rechnen.js";
 import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { neueFahrt } from "./fahrt.js";
+import { neueFiguren } from "./figuren.js";
 import { kartenOffenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
@@ -32,7 +33,6 @@ const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const IM_SCHLAFZIMMER = 0.18;
-const MUNTER_AB = 0.2;
 const SZENE_BEIM_KOCH = 2;
 const KOCH_IN_DER_NAEHE = 0.03;
 const ZOOM_STELLEN = 4;
@@ -140,30 +140,6 @@ function zeigeStaende(liste, standVon) {
   });
 }
 
-function nicke(nick, stand) {
-  const { nick: winkel, wellen } = daten.wachen;
-  return nick.reduce((summe, [von, bis]) => {
-    const lauf = strecke(stand, von, bis);
-    return summe + (lauf > 0 && lauf < 1 ? Math.sin(lauf * Math.PI * wellen) * winkel : 0);
-  }, 0);
-}
-
-function zeigeFiguren(figuren, stand) {
-  const { seite, tiefe, dreh } = daten.wachen;
-  figuren.forEach(({ element, wach, nick }) => {
-    const munter = wach ? glatt(strecke(stand, wach[0], wach[1])) * (1 - glatt(strecke(stand, wach[2], wach[3]))) : 1;
-    const lage = `translate(${(seite * (1 - munter)).toFixed(ZIFFERN)}em,${(tiefe * (1 - munter)).toFixed(ZIFFERN)}em)`;
-    element.style.setProperty("transform", `${lage} rotate(${(dreh * (1 - munter) + nicke(nick, stand)).toFixed(ZIFFERN)}deg)`);
-    element.classList.toggle("ist-wach", munter > MUNTER_AB);
-  });
-}
-
-function zeigeStatisten(statisten, stand) {
-  const [ein, voll, halb, aus2] = daten.hoert;
-  const hoert = glatt(strecke(stand, ein, voll)) * (1 - glatt(strecke(stand, halb, aus2)));
-  statisten.forEach((element) => element.style.setProperty("transform", `rotate(${(Number(element.dataset.neigung) * hoert).toFixed(ZIFFERN)}deg)`));
-}
-
 function lageFuerDasFenster() {
   const { hoch, ...lage } = desktop;
   return matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
@@ -186,21 +162,12 @@ function dieStaende(section) {
   return daten.staende.map((eintrag) => ({ ...eintrag, element: section.querySelector(`[data-teil="${eintrag.teil}"]`) }));
 }
 
-function dieFiguren(section) {
-  return daten.figuren.map((eintrag) => ({
-    ...eintrag,
-    nick: eintrag.nick ?? [],
-    element: section.querySelector(`[data-teil="${eintrag.ort}"] [data-teil="${eintrag.teil}"]`),
-  }));
-}
-
 class Geschichte {
   constructor(section, fassung) {
     this.section = section;
     this.fassung = fassung;
     this.staende = dieStaende(section);
-    this.figuren = dieFiguren(section);
-    this.statisten = [...section.querySelectorAll("[data-neigung]")];
+    this.figuren = neueFiguren(section);
     this.teile = teileDerSection(section);
     this.vorn = this.teile.vorn;
     this.telefonuhren = [...section.querySelectorAll("[data-uhr]")];
@@ -237,10 +204,11 @@ class Geschichte {
     zeigeUhr(this, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
-    zeigeStaende(this.staende, ({ teil }) => (teil === "hermes-fenster" ? beimKoch : stand));
+    zeigeStaende(this.staende, ({ teil, szene }) => {
+      if (teil === "hermes-fenster") return beimKoch;
+      return szene ? this.szenen.standDerSzene(szene) : stand;
+    });
     this.anrufkarte.zeige(beimKoch, karteOffen);
-    zeigeFiguren(this.figuren, stand);
-    zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile, this.lage.fenster, karteOffen);
     zeigeZettel(this.teile, this.lage.zettel, stand);
     this.bote.zeige(stand);
@@ -269,7 +237,8 @@ class Geschichte {
     this.ziel = this.szenen.stand();
     const stand = this.gleite(anteil);
     if (this.veraltet || stand !== this.stand) this.zeige(stand);
-    this.laeuft = stand !== this.ziel || this.szenen.laeuft();
+    this.figuren.weiter(ms, this.szenen.standDerSzene, this.ruhig);
+    this.laeuft = stand !== this.ziel || this.szenen.laeuft() || this.figuren.bewegtSich();
     if (this.laeuft) this.naechstesBild();
   }
 

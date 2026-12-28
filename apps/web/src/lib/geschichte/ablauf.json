@@ -38,7 +38,7 @@
       { "bis": 0.385, "ms": 450 }, { "bis": 0.408, "ms": 350 }, { "satz": "b1", "bis": 0.431 },
       { "bis": 0.44, "ms": 250 }, { "satz": "b2", "bis": 0.454 },
       { "bis": 0.459, "ms": 250 }, { "satz": "b3", "bis": 0.467 },
-      { "bis": 0.468, "ms": 300 }, { "bis": 0.486, "ms": 500 }
+      { "bis": 0.468, "ms": 300 }, { "bis": 0.486, "ms": 2000 }
     ] },
     { "ab": 0.584, "schritte": [
       { "bis": 0.6, "ms": 800 }, { "satz": "c1", "bis": 0.64 },
@@ -86,9 +86,9 @@
   ],
   "staende": [
     {"teil": "tagesplan", "zeiten": {"da": [0.112, 1.1], "mahl": [0.216, 1.1], "erledigt": [0.216, 0.256], "ruft": [0.256, 1.1]}},
-    {"teil": "telefon-koch", "zeiten": {"tipp": [0.39, 0.397], "klingelt": [0.366, 0.397], "verbunden": [0.397, 0.478]}},
+    {"teil": "telefon-koch", "szene": 2, "zeiten": {"tipp": [0.39, 0.397], "klingelt": [0.366, 0.397], "verbunden": [0.397, 0.478]}},
     {"teil": "hermes-fenster", "zeiten": {"waehlt": [0.3249, 0.397], "gespraech": [0.397, 0.47], "ergebnis": [0.47, 1.1]}},
-    {"teil": "telefon-kleopatra", "zeiten": {"tipp": [0.676, 0.686], "klingelt": [0.644, 0.686], "verbunden": [0.686, 0.772]}},
+    {"teil": "telefon-kleopatra", "szene": 3, "zeiten": {"tipp": [0.676, 0.686], "klingelt": [0.644, 0.686], "verbunden": [0.686, 0.772]}},
     {"teil": "gastmahl", "zeiten": {"um40": [0, 0.764], "um52": [0.764, 0.862], "fertig": [0.862, 1.1]}},
     {"teil": "zeile-koch", "zeiten": {"lf": [0.364, 0.478], "ok": [0.478, 1.1]}},
     {"teil": "zeile-wein", "zeiten": {"lf": [0.505, 0.546], "ok": [0.546, 1.1]}},
@@ -97,14 +97,14 @@
   "fenster": {"weg": 160},
   "zettel": {"dreh": 1.2},
   "figuren": [
-    {"ort": "ort-zimmer", "teil": "figur-caesar", "wach": [0.128, 0.146, 0.264, 0.278], "nick": [[0.194, 0.21]]},
-    {"ort": "ort-taverne", "teil": "figur-koch", "nick": [[0.442, 0.456], [0.462, 0.476]]},
-    {"ort": "ort-senat", "teil": "figur-caesar", "nick": [[0.598, 0.614], [0.688, 0.704]]},
-    {"ort": "ort-garten", "teil": "figur-kleopatra", "nick": [[0.887, 0.899], [0.921, 0.933]]},
-    {"ort": "ort-garten", "teil": "figur-caesar", "nick": [[0.902, 0.912], [0.936, 0.946]]}
+    {"ort": "ort-zimmer", "teil": "figur-caesar", "szene": 1, "wach": [0.128, 1], "nick": [0.194]},
+    {"ort": "ort-taverne", "teil": "figur-koch", "szene": 2, "nick": [0.442, 0.459]},
+    {"ort": "ort-senat", "teil": "figur-caesar", "szene": 3, "nick": [0.6, 0.688]},
+    {"ort": "ort-garten", "teil": "figur-kleopatra", "szene": 4, "nick": [0.887, 0.921]},
+    {"ort": "ort-garten", "teil": "figur-caesar", "szene": 4, "nick": [0.902, 0.936]}
   ],
-  "hoert": [0.642, 0.66, 0.684, 0.702],
-  "wachen": {"seite": -9, "tiefe": 3, "dreh": 30, "nick": -2.2, "wellen": 3},
+  "hoert": {"szene": 3, "wann": [0.642, 0.693]},
+  "wachen": {"seite": -9, "tiefe": 3, "dreh": 30, "nick": -2.2, "nickMs": 1600, "dauerMs": 1800},
   "bote": {
     "fuss": 0.8,
     "an": [0.055, 0.08],
