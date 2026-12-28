@@ -258,7 +258,7 @@ body > [data-consent-platz] .consent {
   border-top: 1px solid rgba(242, 236, 227, 0.12);
 }
 
-.fu-cookie-platz:not(:has(> :not([hidden]))) {
+.fu-cookie-platz:not(:has(> .consent:not([hidden]))) {
   display: none;
 }
 
