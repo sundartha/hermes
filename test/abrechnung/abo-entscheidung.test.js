@@ -6,6 +6,7 @@ import {
   hindernisFuerStarter,
   mussGekuendigtWerden,
   proVorschauWeg,
+  schrittBeiLaufendemPro,
   starterVorgemerkt,
   starterVormerkungZuLoesen,
   starterZeitplan,
@@ -182,6 +183,40 @@ for (const { fall, felder, erwartet } of [
 ]) {
   test(`Bei Pro bleiben, ${fall}`, () => {
     assert.deepEqual(starterVormerkungZuLoesen(laufendVon(felder), CONFIG, JETZT), erwartet);
+  });
+}
+
+const gemerkt = (zeitpunkt, kuendigung) => ({ metadata: { pro_auftrag: `${zeitpunkt}:${kuendigung}` } });
+const schrittFuer = ({ felder, hebtKuendigungAuf }) =>
+  schrittBeiLaufendemPro({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
+const schritt = (wert) => ({ ok: true, wert });
+const UNGESEHEN = Object.freeze({ ok: false, fehler: "cancellation_pending" });
+
+for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
+  { fall: "nichts ist vorgemerkt: nichts zu tun", felder: {}, erwartet: schritt("nichts") },
+  { fall: "der Zeitplan bleibt bei Pro: nichts zu tun", felder: DANACH_PRO, erwartet: schritt("nichts") },
+  { fall: "Starter ist vorgemerkt: aufheben", felder: DANACH_STARTER, erwartet: schritt("aufheben") },
+  { fall: "zum Monatsende gekündigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: ZUM_PERIODENENDE, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "zu einem festen Datum gekündigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { cancel_at: FOLGEPERIODE.ende }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "gekündigt und Starter vorgemerkt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "zum Monatsende gekündigt, der Kunde weiß nichts davon: erst bestätigen", felder: ZUM_PERIODENENDE, erwartet: UNGESEHEN },
+  { fall: "zu einem festen Datum gekündigt, der Kunde weiß nichts davon: erst bestätigen", felder: { cancel_at: FOLGEPERIODE.ende }, erwartet: UNGESEHEN },
+  { fall: "gekündigt und Starter vorgemerkt, der Kunde weiß nichts von der Kündigung: erst bestätigen", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: UNGESEHEN },
+  { fall: "gekündigt, ein früherer Auftrag mit anderem Zeitpunkt hob schon einmal eine Kündigung auf: die neue erst bestätigen", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT - 1, "gekuendigt") }, erwartet: UNGESEHEN },
+  { fall: "gekündigt, ein früherer Auftrag mit anderem Zeitpunkt ist erledigt, der Kunde weiß, dass die Kündigung entfällt: aufheben", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT - 1, "laufend") }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals steht noch: aufheben", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "gekuendigt") }, hebtKuendigungAuf: true, erwartet: schritt("aufheben") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals ist schon weg: nur merken, damit er keine spätere aufhebt", felder: gemerkt(JETZT, "gekuendigt"), hebtKuendigungAuf: true, erwartet: schritt("merken") },
+  { fall: "derselbe Auftrag noch einmal, die Kündigung von damals ist weg und Starter seitdem vorgemerkt: Starter bleibt", felder: { ...DANACH_STARTER, ...gemerkt(JETZT, "gekuendigt") }, hebtKuendigungAuf: true, erwartet: schritt("merken") },
+  { fall: "derselbe Auftrag noch einmal, gekündigt wurde erst danach: die Kündigung bleibt", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "laufend") }, hebtKuendigungAuf: true, erwartet: schritt("nichts") },
+  { fall: "derselbe Auftrag noch einmal ohne Angabe zur Kündigung, gekündigt wurde erst danach: Erfolg, und die Kündigung bleibt", felder: { ...ZUM_PERIODENENDE, ...gemerkt(JETZT, "laufend") }, erwartet: schritt("nichts") },
+  { fall: "derselbe Auftrag noch einmal, Starter wurde erst danach vorgemerkt: Starter bleibt", felder: { ...DANACH_STARTER, ...gemerkt(JETZT, "laufend") }, erwartet: schritt("nichts") },
+  { fall: "eine Zahlung ist überfällig: erst bezahlen", felder: { status: "past_due" }, erwartet: NICHT_MOEGLICH },
+  { fall: "gekündigt, und eine Rechnung ist unbezahlt: erst bezahlen", felder: { status: "unpaid", ...ZUM_PERIODENENDE }, hebtKuendigungAuf: true, erwartet: NICHT_MOEGLICH },
+  { fall: "Starter ist vorgemerkt, und eine Zahlung ist überfällig: erst bezahlen", felder: { status: "past_due", ...DANACH_STARTER }, erwartet: NICHT_MOEGLICH },
+  { fall: "danach kommt ein unbekannter Preis: unklar statt einer Erfolgsmeldung", felder: DANACH_UNBEKANNT, erwartet: UNKLAR },
+]) {
+  test(`Auftrag Pro, während Pro schon läuft, ${fall}`, () => {
+    assert.deepEqual(schrittFuer({ felder, hebtKuendigungAuf }), erwartet);
   });
 }
 
