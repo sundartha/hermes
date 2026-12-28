@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
-  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
+  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -157,8 +157,17 @@ function wayTests(inTab) {
       }));
   }
 
-  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }]) {
-    test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel ganz im Bild mit und liegt unterwegs auf keinem Text`, () =>
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Vom Ende der Geschichte zum Ablauf und zurück fliegt der Flügel vor keinem Gesicht vorbei`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingPassesNoFaceAfterStory(tab);
+      }));
+  }
+
+  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: ["geschichte", ...NO_ROOM_IN_HALF_WINDOW] }]) {
+    test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel ganz im Bild mit, außer wo im halben Fenster neben Gesichtern oder beim Schutz kein Platz ist, und liegt unterwegs auf keinem Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");

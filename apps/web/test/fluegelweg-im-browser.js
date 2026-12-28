@@ -186,6 +186,33 @@ function watchWay(narrowestPx) {
   afterPageHasMovedWing();
 }
 
+function facesUnder(wing) {
+  const FACE = { left: 0.35, right: 0.62, top: 0.2, bottom: 0.7 };
+  const isSilhouette = (bust) => getComputedStyle(bust).filter.includes("brightness(0)") || getComputedStyle(bust.parentElement).filter.includes("brightness(0)");
+  const busts = [...sectionOf(STORY).querySelectorAll('img[src*="bueste"]')].filter((bust) => isShown(bust) && !isSilhouette(bust));
+  return busts.filter((bust) => {
+    const { left, top, width, height } = bust.getBoundingClientRect();
+    const face = { left: left + FACE.left * width, right: left + FACE.right * width, top: top + FACE.top * height, bottom: top + FACE.bottom * height };
+    return wing.left < face.right && wing.right > face.left && wing.top < face.bottom && wing.bottom > face.top && flyingWing({ inside: face });
+  }).map((bust) => bust.src.split("bueste-").at(-1));
+}
+
+function watchFaces() {
+  const way = { frames: 0, stop: false, covered: [] };
+  const look = () => {
+    const wing = flyingWingInWindow();
+    if (wing) way.covered.push(...facesUnder(wing));
+    way.frames += 1;
+    if (!way.stop) requestAnimationFrame(look);
+  };
+  window.faces = way;
+  look();
+}
+
+function isAtEndOfStory() {
+  return Math.abs(sectionOf(STORY).getBoundingClientRect().bottom - innerHeight) <= 1;
+}
+
 async function goToEndOfStory() {
   const story = sectionOf(STORY).getBoundingClientRect();
   scrollTo({ top: scrollY + story.bottom - innerHeight, behavior: "instant" });
@@ -221,7 +248,7 @@ const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -262,6 +289,19 @@ export async function assertWingStaysWholeOnTheWayBack(tab, { narrowestPx, swipe
     assert.deepEqual(lasting.filter((what) => [NOT_SEEN, CUT_OFF].includes(what)), [], `Auf dem Rückweg zu #${stop}`);
   }
   await tab.evaluate("window.way.stop = true");
+}
+
+export async function assertWingPassesNoFaceAfterStory(tab) {
+  await ask(tab, "goToEndOfStory()");
+  await ask(tab, "watchFaces()");
+  await pressSpaceTo(tab, "loslegen");
+  assert.deepEqual(await tab.evaluate("[...new Set(window.faces.covered.splice(0))]"), [], "Auf dem Weg von der Geschichte zum Ablauf liegt der Flügel auf diesen Gesichtern");
+  await tab.press("BackSpace");
+  await tab.until("Es geht zurück ans Ende der Geschichte", inPage("isAtEndOfStory()", { functions: FUNCTIONS }));
+  await ask(tab, "wingComesToRest()");
+  const { covered, frames } = await tab.evaluate("window.faces.stop = true, window.faces");
+  assert.ok(frames > 1, "Es wurde kein Bild angesehen");
+  assert.deepEqual([...new Set(covered)], [], "Auf dem Rückweg liegt der Flügel auf diesen Gesichtern");
 }
 
 export async function assertWingTravelsInSight(tab, { narrowestPx, wingless }) {

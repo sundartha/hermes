@@ -92,7 +92,6 @@
       "hoechstensHoeher": 0.25,
       "schritte": 24,
       "spalten": 32,
-      "hinaus": [0.5, 1],
       "mindestens": 24,
       "groessen": [1, 0.8, 0.62, 0.48, 0.36, 0.28],
       "glaetten": 2,

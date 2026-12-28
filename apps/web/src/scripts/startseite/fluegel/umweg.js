@@ -67,8 +67,8 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster, darfHinaus }) {
     const breite = mitte.breite * groesse;
     const [von, bis] = randBei(anteil, breite, { ab, an, fenster });
     const drinnen = schritteBis(MASS.spalten).map((spalte) => [mische(von, bis, spalte), 0]);
-    const amRand = (darfHinaus ? MASS.hinaus : []).map((hinaus) => [bis + nachDraussen(breite, dreh, hinaus), hinaus]);
-    return [...drinnen, ...amRand].map(([links, hinaus]) => {
+    const draussen = darfHinaus ? [[bis + nachDraussen(breite, dreh, 1), 1]] : [];
+    return [...drinnen, ...draussen].map(([links, hinaus]) => {
       const oben = Math.max(mitte.oben, SPANNE.oben * breite);
       const kosten = verdeckt({ links, oben: oben - hochgerollt, breite, dreh }, hindernisse) + GEWICHT.hinaus * hinaus + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
       return { links, groesse, hinaus, kosten };

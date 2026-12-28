@@ -22,6 +22,7 @@ const KEYS = Object.freeze({
   BackTab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
+  BackSpace: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " ", modifiers: 8 },
   End: { key: "End", code: "End", windowsVirtualKeyCode: 35 },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
