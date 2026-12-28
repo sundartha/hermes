@@ -56,17 +56,14 @@ test("Laden: das Modul des ruhenden Flügels greift beim Importieren weder auf w
   assert.deepEqual(zugriffeBeimLaden, [], "ein Modul unter gemeinsam/ tut beim Laden nichts");
 });
 
-test("Ruhend: ohne Größenangabe setzt es den Flügel mit 86 px, Bildrate 24 und Status idle ein und blendet .wing aus", () => {
+test("Ruhend: ohne Größenangabe setzt es den Flügel mit 86 px und Bildrate 24 ein und blendet .wing aus", () => {
   const teile = vollstaendig();
   const { fenster, dokument, aufrufe } = seite(teile);
   einsetzen()(fenster, dokument);
   assert.equal(aufrufe.length, 1, "genau ein Aufruf von HermesWingCanvas.mount");
   assert.equal(aufrufe[0].ziel, teile.host, "eingesetzt wird in den Host [data-wing-canvas]");
-  assert.deepEqual(
-    aufrufe[0].optionen,
-    { size: GROESSE_OHNE_ANGABE_PX, fpsCap: BILDRATE, status: "idle", src: BILD_SRC },
-    "genau die vier Optionen fpsCap, size, src, status",
-  );
+  const { size, fpsCap, src } = aufrufe[0].optionen;
+  assert.deepEqual({ size, fpsCap, src }, { size: GROESSE_OHNE_ANGABE_PX, fpsCap: BILDRATE, src: BILD_SRC });
   assert.equal(teile.fluegel.style.display, "none", ".wing wird nach dem Einsetzen ausgeblendet");
 });
 

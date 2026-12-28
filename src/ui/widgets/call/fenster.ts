@@ -34,7 +34,6 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   setAttribute?(name: string, wert: string): void;
   removeAttribute?(name: string): void;
   toggleAttribute?(name: string, an: boolean): unknown;
-  animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 
 type FluegelWirt = Parameters<typeof baueBuehne>[0];

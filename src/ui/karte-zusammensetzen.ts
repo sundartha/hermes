@@ -1,16 +1,13 @@
 import { HUD_CARD_CSS } from "./hud-card-css.ts";
-import {
-  WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
-  WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
-} from "./wing-markup.ts";
+import { WING_CSS_DARK, WING_MARKUP_DARK_LIVE, WING_MARKUP_DARK_STATIC } from "./wing-markup.ts";
 
 export const WING_DARK_STATIC = "dark-static";
 export const WING_DARK_LIVE = "dark-live";
 export type WingVariant = typeof WING_DARK_STATIC | typeof WING_DARK_LIVE;
 
 const FLUEGEL_JE_VARIANTE = {
-  [WING_DARK_STATIC]: { css: WING_CSS_DARK_STATIC, markup: WING_MARKUP_DARK_STATIC },
-  [WING_DARK_LIVE]: { css: WING_CSS_DARK_LIVE, markup: WING_MARKUP_DARK_LIVE },
+  [WING_DARK_STATIC]: WING_MARKUP_DARK_STATIC,
+  [WING_DARK_LIVE]: WING_MARKUP_DARK_LIVE,
 };
 
 const MARKE_AUSSEHEN = "/*__AUSSEHEN__*/";
@@ -33,12 +30,11 @@ interface Karte {
 }
 
 export function geruestFuellen({ geruest, aussehen, fluegel }: Karte, schrift: () => string): string {
-  const { css, markup } = FLUEGEL_JE_VARIANTE[fluegel];
   const mitSchrift = geruest.replace(MARKE_SCHRIFT, schrift);
   return einsetzen(mitSchrift, MARKE_AUSSEHEN, aussehen)
     .replace(MARKE_KARTEN_CSS, () => HUD_CARD_CSS)
-    .replace(MARKE_FLUEGEL_CSS, () => css)
-    .replace(MARKE_FLUEGEL_MARKUP, () => markup);
+    .replace(MARKE_FLUEGEL_CSS, () => WING_CSS_DARK)
+    .replace(MARKE_FLUEGEL_MARKUP, () => FLUEGEL_JE_VARIANTE[fluegel]);
 }
 
 export const codeEinsetzen = (geruest: string, skript: string): string => einsetzen(geruest, MARKE_CODE, skript);
