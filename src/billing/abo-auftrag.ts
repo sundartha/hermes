@@ -9,12 +9,11 @@ import {
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
 import {
   endetMitDerPeriode,
-  gebuchtesAbo,
   unbezahlteWechselrechnung,
   vorgemerkterWechsel,
-  type AboLeser,
   type LaufendesAbo,
-} from "./abo-stand.ts";
+} from "./abo-lage.ts";
+import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 import { KUNDENZUSTAND } from "./kundenzustand.ts";
 import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./pro-wechsel.ts";
@@ -283,7 +282,7 @@ async function proWechselAbbrechen({ billing, laufend }: Lage): Promise<Auftrags
 
 async function starterVormerkungLoesen(lage: Lage): Promise<AuftragsErgebnis> {
   if (lage.laufend.stand.planSlug !== "business") return fehler(SCHON_IM_TARIF);
-  const wechsel = vorgemerkterWechsel(lage.laufend, tarifZuPreis(lage.config));
+  const wechsel = vorgemerkterWechsel(lage.laufend, tarifZuPreis(lage.config), jetztMs() / MS_PER_SECOND);
   if (!wechsel.ok) return wechsel;
   if (wechsel.wert) await ohneZeitplan(lage);
   return ERLEDIGT;
