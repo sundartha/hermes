@@ -1,4 +1,5 @@
-import { imMandantenArbeit, inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import {
   NUMBER_STATUS,
   TENANT_STATUS,
@@ -36,7 +37,7 @@ const UEBERNEHMEN_SQL = `UPDATE provisioning_job SET instanz = $1
 const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
-const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
+const KUNDE_ZUR_NUMMER_SQL = `SELECT tenant_id FROM number WHERE e164 = $1`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
 const ALLE_AUFTRAEGE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 ORDER BY created_at, id`;
@@ -197,14 +198,21 @@ const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNumm
     return { job: alsAuftrag(rows[0]), nummer: nummern[0] ? zeileZuNummer(nummern[0]) : null };
   });
 
-const nummerLesen = (client, e164, rahmen) =>
-  inTransaktion(client, rahmen, async () => {
-    const { rows: schluessel } = await client.query(SCHLUESSEL_SQL, [e164]);
-    if (schluessel.length === 0) return null;
-    await kundeFestlegen(client, schluessel[0].tenant_id);
-    const { rows } = await client.query(NUMMER_LESEN_SQL, [schluessel[0].tenant_id, e164]);
-    return rows[0] ?? null;
-  });
+async function kundeZurNummer(runner, e164, fristMs) {
+  const [zeile] = await liesUeberAlleKunden(runner, KUNDE_ZUR_NUMMER_SQL, { werte: [e164], fristMs });
+  return zeile?.tenant_id;
+}
+
+async function nummerLesen(runner, { e164, nurUnter, fristMs }) {
+  const tenantId = nurUnter ? nurUnter.mandant : await kundeZurNummer(runner, e164, fristMs);
+  if (!tenantId) return null;
+  return runner.withClient((client, verwerfen) =>
+    imMandantenArbeit(client, { tenantId, verwerfen, fristMs }, async () => {
+      const { rows } = await client.query(NUMMER_LESEN_SQL, [tenantId, e164]);
+      return rows[0] ?? null;
+    }),
+  );
+}
 
 const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
   runner.withClient((client, verwerfen) =>
@@ -220,16 +228,14 @@ const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
 
 function macheNachladen({ runner, zeileZuNummer, fristMs }) {
   const bei = (meldung) => console.error(NACHLADEN_FEHLER, meldung);
-  return async (e164) => {
-    const lesen = runner
-      .withClient((client, verwerfen) => nummerLesen(client, e164, { verwerfen, fristMs }))
-      .then(
-        (zeile) => (zeile ? zeileZuNummer(zeile) : null),
-        (fehler) => {
-          bei(fehler.message);
-          return null;
-        },
-      );
+  return async (e164, nurUnter) => {
+    const lesen = nummerLesen(runner, { e164, nurUnter, fristMs }).then(
+      (zeile) => (zeile ? zeileZuNummer(zeile) : null),
+      (fehler) => {
+        bei(fehler.message);
+        return null;
+      },
+    );
     return (await innerhalbFrist(lesen, fristMs, () => bei("Frist abgelaufen"))) || null;
   };
 }

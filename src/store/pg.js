@@ -367,10 +367,10 @@ function nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
-    async numberRecordByE164(e164) {
+    async numberRecordByE164(e164, nurUnter) {
       if (!e164) return null;
       const suche = async () => {
-        const nummer = await nummernSql.nummerZurRufnummer(e164);
+        const nummer = await nummernSql.nummerZurRufnummer(e164, nurUnter);
         if (!nummer) return null;
         return (await kundeVorhanden(runner, nummer.tenantId)) ? nummer : null;
       };
