@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { config } from "../../src/config.ts";
 import { gegenproben } from "../helpers/anruf-lesen-speicher.js";
 import { warteBis } from "../pg-helpers.js";
@@ -21,6 +22,7 @@ const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_SERVER_FEHLER = 500;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const HOECHSTENS_BEENDET = 6;
 const HOECHSTENS = 10;
 const VERBINDUNGEN_DES_SPEICHERS = 6;
@@ -30,14 +32,45 @@ const ZUGRIFFSFRIST_MS = 5000;
 const einzeln = (id) => `/api/calls/${id}`;
 const aufDeutsch = (id) => `/api/calls/${id}?language=de`;
 
+const EINSTELLUNGEN_LESEN = /\bJOIN settings\b/;
+
 const NICHT_LESBAR = [
   { lage: "Ist der Kunde des Anrufs nicht lesbar", anweisung: /\bFROM anruf_schluessel\b/, kunde: "t_ohne_schluessel", nummer: "+4930555000709" },
   { lage: "Ist der Anruf nicht lesbar", anweisung: /\bFROM call\b/, kunde: "t_ohne_anruf", nummer: "+4930555000710" },
   { lage: "Sind die Leitungsplätze nicht lesbar", anweisung: /\bFROM leitungsplatz\b/, kunde: "t_ohne_plaetze", nummer: "+4930555000711", felder: laufend({}) },
-  { lage: "Sind die Einstellungen des Kunden nicht lesbar", anweisung: /\bJOIN settings\b/, kunde: "t_ohne_einstellungen", nummer: "+4930555000712" },
+  { lage: "Sind die Einstellungen des Kunden nicht lesbar", anweisung: EINSTELLUNGEN_LESEN, kunde: "t_ohne_einstellungen", nummer: "+4930555000712" },
   { lage: "Sind die gespeicherten Übersetzungen nicht lesbar", anweisung: /\bFROM zusammenfassung_uebersetzt\b/, kunde: "t_ohne_uebersetzung", nummer: "+4930555000713" },
   { lage: "Lässt sich die Transaktion nicht abschließen", anweisung: /^COMMIT$/, kunde: "t_ohne_abschluss", nummer: "+4930555000714" },
 ];
+
+function mitZugriffsfrist(t, ms) {
+  const { webhookZustellungZugriffFristMs: frueher } = config.store;
+  config.store.webhookZustellungZugriffFristMs = ms;
+  t.after(() => {
+    config.store.webhookZustellungZugriffFristMs = frueher;
+  });
+}
+
+async function langsameEinstellungenHeissenLesefrist(t, hermes) {
+  const { datenbank, verwaltung } = hermes;
+  await t.test("Dauert nur das Lesen der Kundeneinstellungen zu lange, meldet Hermes eine abgelaufene Lesefrist statt eines Serverfehlers", GRENZE, async (t) => {
+    const abrufen = await kundeMit(hermes, { kunde: "t_langsam", nummer: "+4930555000715", anrufe: [eingehenderAnruf("anruf_langsam")] });
+    mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
+    t.mock.method(console, "error", () => {});
+    await verwaltung.query("BEGIN");
+    t.after(() => verwaltung.query("ROLLBACK"));
+    await verwaltung.query("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
+    datenbank.anweisungen = [];
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const abruf = abrufen(aufDeutsch("anruf_langsam"));
+    await warteBis(t, { quellen: [datenbank] }, () => datenbank.anweisungen.some((sql) => EINSTELLUNGEN_LESEN.test(sql)));
+    t.mock.timers.tick(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
+    await verwaltung.query("ROLLBACK");
+
+    const { status, text } = await abruf;
+    assert.deepEqual({ status, text }, { status: HTTP_NICHT_VERFUEGBAR, text: '{"error":"read_timeout"}' });
+  });
+}
 
 async function lesefehlerWerdenGemeldet(t, hermes) {
   const { datenbank } = hermes;
@@ -154,11 +187,9 @@ test("Status und Ergebnis eines Anrufs lesen in einer kurzen Transaktion", START
 
   await t.test("Schon die Suche nach dem Kunden eines Anrufs bricht die Datenbank nach 4 Sekunden ab, wie das Lesen des Anrufs", GRENZE, async (t) => {
     const abrufen = await kundeMit(hermes, { kunde: "t_frist", nummer: "+4930555000708", anrufe: [eingehenderAnruf("anruf_frist")] });
-    const { webhookZustellungZugriffFristMs: frueher } = config.store;
-    config.store.webhookZustellungZugriffFristMs = ZUGRIFFSFRIST_MS;
+    mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
     Object.assign(datenbank, { fristenBei: /\bFROM (anruf_schluessel|call)\b/, fristen: [] });
     t.after(() => {
-      config.store.webhookZustellungZugriffFristMs = frueher;
       datenbank.fristenBei = null;
     });
     const { status, text } = await abrufen(einzeln("anruf_frist"));
@@ -168,5 +199,6 @@ test("Status und Ergebnis eines Anrufs lesen in einer kurzen Transaktion", START
     assert.deepEqual(fristen, fristen.map(() => ({ anweisung: "4s", sperre: "4s" })));
   });
 
+  await langsameEinstellungenHeissenLesefrist(t, hermes);
   await lesefehlerWerdenGemeldet(t, hermes);
 });

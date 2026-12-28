@@ -26,7 +26,7 @@ const OFFENE_TRANSAKTIONEN_SQL = `SELECT query FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'`;
 
 function beobachteDatenbank(t) {
-  const lage = { anweisungen: [], verbindungen: 0, stoerung: null, fristenBei: null, fristen: [] };
+  const lage = Object.assign(new EventEmitter(), { anweisungen: [], verbindungen: 0, stoerung: null, fristenBei: null, fristen: [] });
   let halt = null;
   lage.halteNaechsteVerbindungAn = () => {
     halt = { angekommen: Promise.withResolvers(), weiter: Promise.withResolvers() };
@@ -37,6 +37,7 @@ function beobachteDatenbank(t) {
   t.mock.method(pg.Client.prototype, "query", function beobachtet(...angaben) {
     const [sql] = angaben;
     lage.anweisungen.push(sql);
+    lage.emit("aenderung");
     if (lage.stoerung?.test(sql)) return Promise.reject(new Error(STOERUNG));
     if (lage.fristenBei?.test(sql)) lage.fristen.push(query.call(this, FRISTEN_SQL).then(({ rows }) => rows[0]));
     return query.apply(this, angaben);
