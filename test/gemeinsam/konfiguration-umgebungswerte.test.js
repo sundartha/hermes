@@ -1601,10 +1601,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
   assert.equal(ist.voice.sttSpeechTimeoutSec, 2);
   assert.equal(ist.voice.callerSubstanceMinLen, 2);
   assert.equal(ist.voice.toolFollowUpEnabled, false);
-  assert.equal(ist.voice.ownerSelfCallEnabled, false);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, []);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, false);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, []);
   assert.equal(ist.voice.sttProfile, "accurate");
 });
 
@@ -1644,10 +1640,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   STT_SPEECH_TIMEOUT_SEC: "5",
   CALLER_SUBSTANCE_MIN_LEN: "3",
   TOOL_FOLLOW_UP_ENABLED: "true",
-  OWNER_SELF_CALL_ENABLED: "true",
-  OWNER_SELF_CALL_TENANT_IDS: "t1,t2",
-  INBOUND_OWNER_GREETING_ENABLED: "true",
-  INBOUND_OWNER_GREETING_TENANT_IDS: "t3",
   STT_PROFILE: " schnell ",
 };
 
@@ -1696,10 +1688,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
   assert.equal(ist.voice.toolFollowUpEnabled, true);
-  assert.equal(ist.voice.ownerSelfCallEnabled, true);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, ["t1", "t2"]);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, true);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, ["t3"]);
   assert.equal(ist.voice.sttProfile, "schnell");
 });
 
@@ -1777,8 +1765,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
     "TOOL_FOLLOW_UP_ENABLED",
-    "OWNER_SELF_CALL_ENABLED",
-    "INBOUND_OWNER_GREETING_ENABLED",
     "ELEVENLABS_ENVIRONMENT",
     "ELEVENLABS_ERWARTETER_MEDIENWEG",
   ];

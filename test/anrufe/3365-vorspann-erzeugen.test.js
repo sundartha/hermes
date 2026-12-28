@@ -231,12 +231,7 @@ test("3365-K3: leerer Auftraggebername -> Offenlegung mit Ersatzname, nie leer",
 });
 
 test("3365-K3: Anruf an die eigene Nummer -> Vorspann ist die Owner-Eroeffnung, nicht der Dritt-Satz", async () => {
-  const env = {
-    ...VORSPANN_AN,
-    OWNER_SELF_CALL_ENABLED: "true",
-    OWNER_SELF_CALL_TENANT_IDS: TENANT_ID,
-  };
-  await mitServer({ env, seed: mitEigentuemer({ privateNumber: TELNYX_TEST_PEER_NUMBER }) }, async ({ srv, attrappe }) => {
+  await mitServer({ env: VORSPANN_AN, seed: mitEigentuemer({ privateNumber: TELNYX_TEST_PEER_NUMBER }) }, async ({ srv, attrappe }) => {
     const { callId } = await (await anrufStarten(srv)).json();
     const call = await anrufIn(srv, callId);
     assert.equal(call.calleeIsOwner, true);
