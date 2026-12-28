@@ -57,6 +57,7 @@ export type { Ergebnis } from "./ergebnis.ts";
 export { fehlerText } from "./fehler-text.ts";
 export { makeHealthzRoutes } from "./healthz-route.js";
 export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
+export { hmacSignaturGueltig } from "./hmac-signatur.ts";
 export { hoechstensGleichzeitig } from "./hoechstens-gleichzeitig.ts";
 export {
   HTTP_BAD_GATEWAY,
