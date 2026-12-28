@@ -1060,13 +1060,15 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
   const { store, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
-  const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
+  const leseSichtbaren = async () => sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
+  const call = await leseSichtbaren();
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
   audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
   const { auflegen, gewaehlterWeg } = abbruchAuflegen(werk, call);
   const politik = nachlaufPolitikFuer(call);
   const nowMs = jetztMs();
+  const ausgang = { gewonnen: false };
   await beendeAnruf(
     call,
     {
@@ -1075,6 +1077,9 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
         fehlergrund: null,
         auflegenAusser: [],
         zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
+        beiGewonnen: () => {
+          ausgang.gewonnen = true;
+        },
       },
       auflegen,
       beiAuflegefehler: (fehler) => {
@@ -1083,6 +1088,11 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
     },
     abschlusswege,
   );
+  if (!ausgang.gewonnen) {
+    const beendet = await leseSichtbaren();
+    if (!beendet) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
+    return res.json({ status: beendet.status });
+  }
   const { providerHangUp, elHangUp } = gewaehlterWeg();
   if (!providerHangUp)
     return res.json({

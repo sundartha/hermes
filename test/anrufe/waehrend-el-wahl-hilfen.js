@@ -84,7 +84,7 @@ export async function mitLaufenderElWahl(t, optionen, lauf) {
   });
 }
 
-async function bisAnZeileWarten(t, sperren, mindestens) {
+export async function bisAnZeileWarten(t, sperren, mindestens) {
   await warteBis(t, { quellen: [sperren] }, async () => {
     const wartende = (await sperren.lesen()).sperren.filter(({ locktype }) => ZEILENSPERREN.has(locktype));
     return new Set(wartende.map(({ pid }) => pid)).size >= mindestens;

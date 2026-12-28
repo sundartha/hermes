@@ -359,7 +359,7 @@ test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Lei
   const call = { ...elShapedCall("call_cancel_el"), maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
-    endCallRecord: (id, status) => {
+    beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
     },
@@ -381,7 +381,7 @@ test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueb
     const call = { ...elShapedCall(`call_cancel_el_${maxDurationS}`), maxDurationS };
     const store = {
       getCall: (id) => (id === call.id ? call : null),
-      endCallRecord: (id, status) => {
+      beendeAnrufEinmal: async (id, { status }) => {
         call.status = status;
         return call;
       },
@@ -395,7 +395,7 @@ test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, 
   const call = { id: "call_cancel_tx", status: "active", provider: "telnyx", twilioSid: "CA_1" };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
-    endCallRecord: (id, status) => {
+    beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
     },
@@ -413,7 +413,7 @@ test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem di
   const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null, maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
-    endCallRecord: (id, status) => {
+    beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
     },
@@ -439,7 +439,7 @@ test("S1-4: hangUpAction() wird GENAU EINMAL ausgewertet (vorher zweimal identis
   const call = { id: "call_cancel_tx2", status: "active", provider: "telnyx", twilioSid: "CA_2" };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
-    endCallRecord: (id, status) => {
+    beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
     },
@@ -457,7 +457,7 @@ test("S1-5: fehlt elevenLabsHangUpAction in der Verdrahtung, wird der Fallback L
   const call = elShapedCall("call_cancel_el_not_wired");
   const store = {
     getCall: (id) => (id === call.id ? call : null),
-    endCallRecord: (id, status) => {
+    beendeAnrufEinmal: async (id, { status }) => {
       call.status = status;
       return call;
     },
