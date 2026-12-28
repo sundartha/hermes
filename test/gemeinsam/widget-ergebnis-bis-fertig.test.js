@@ -31,6 +31,7 @@ const KOPF_NACH = { completed: "Der Anruf ist beendet.", failed: "Niemand hat ab
 const GRUND_NACH = { completed: [], failed: ["Grund", "Nicht erreicht"], cancelled: ["Grund", "Abgebrochen"] };
 const NUR_AUSGEWERTET = [WIRD_AUSGEWERTET];
 const NUR_NICHT_AKTUALISIERT = [NICHT_MEHR_AKTUALISIERT];
+const OHNE_AUSWERTUNG = { completed: ["Niemand"], failed: ["Auftrag", "Termin vereinbaren"], cancelled: ["Niemand"] };
 const ERGEBNIS_IM_FACH = ["Eine Person", "Der Salon ruft wegen des Termins zurück."];
 
 const FEHLERANTWORTEN = [
@@ -47,7 +48,7 @@ function karteMitAnruf(status, felder = {}) {
   });
   const melde = (inhalt) => karte.melde({ _meta: anrufMeta("de"), structuredContent: { call_id: ANRUF, ...inhalt } });
   const anfragen = (werkzeug) => gesendet.filter(({ params }) => params?.name === werkzeug);
-  melde({ status, failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [], ...felder });
+  melde({ status, objective: "Termin vereinbaren", failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [], ...felder });
   return {
     karte,
     melde,
@@ -118,13 +119,13 @@ for (const status of ENDZUSTAENDE) {
     assert.equal(karte.abrufe(), 1);
   });
 
-  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, steht statt „Wird ausgewertet“ da, wer erreicht wurde`, () => {
+  test(`Scheitert die Auswertung eines Anrufs mit Ende ${status} endgültig, steht statt „Wird ausgewertet“ „${OHNE_AUSWERTUNG[status][0]}“ da`, () => {
     const karte = beendeterAnruf(status);
     karte.liefere(WIRD_NOCH_AUSGEWERTET);
     assert.deepEqual(karte.fach(), NUR_AUSGEWERTET);
     karte.warte(ABSTAND_S);
     karte.liefere(NIE_AUSGEWERTET);
-    assert.deepEqual(karte.fach(), ["Niemand"]);
+    assert.deepEqual(karte.fach(), OHNE_AUSWERTUNG[status]);
   });
 
   for (const { art, antwort } of FEHLERANTWORTEN) {
@@ -145,11 +146,11 @@ for (const status of ENDZUSTAENDE) {
 }
 
 for (const status of OHNE_GESPRAECH) {
-  test(`Wurde ein Anruf mit Ende ${status} nie ausgewertet, steht im Fach nur, dass niemand erreicht wurde, und die Karte fragt nicht weiter`, () => {
+  test(`Wurde ein Anruf mit Ende ${status} nie ausgewertet, steht im Fach nur „${OHNE_AUSWERTUNG[status][0]}“, und die Karte fragt nicht weiter`, () => {
     const karte = beendeterAnruf(status);
     karte.liefere(NIE_AUSGEWERTET);
     karte.warte(EINE_MINUTE_S);
-    assert.deepEqual(karte.fach(), ["Niemand"]);
+    assert.deepEqual(karte.fach(), OHNE_AUSWERTUNG[status]);
     assert.deepEqual(karte.schritteKnopf(), []);
     assert.equal(karte.abrufe(), 1);
   });
@@ -163,7 +164,7 @@ for (const status of OHNE_GESPRAECH) {
   });
 }
 
-test("Hat niemand abgenommen und das Ergebnis lässt sich dreimal in Folge nicht laden, steht neben „Nicht mehr aktualisiert“ weiter die Uhrzeit des Anrufs", () => {
+test("Hat niemand abgenommen und das Ergebnis lässt sich dreimal in Folge nicht laden, steht im Fach nur „Nicht mehr aktualisiert“ und im Fuß weiter die Uhrzeit des Anrufs", () => {
   const UM_16_07 = new Date(2026, 11, 24, 16, 7).toISOString();
   const { karte, warte, antworte } = karteMitAnruf("failed", { answered_at: null, duration_s: 0, started_at: UM_16_07 });
   antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
@@ -171,7 +172,7 @@ test("Hat niemand abgenommen und das Ergebnis lässt sich dreimal in Folge nicht
   antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
   warte(ABSTAND_S);
   antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
-  assert.deepEqual(karte.fach(), ["Grund", "Nicht erreicht", "Nicht mehr aktualisiert"]);
+  assert.deepEqual(karte.fach(), ["Nicht mehr aktualisiert"]);
   assert.deepEqual(karte.fussRechts().text, ["16:07"]);
 });
 

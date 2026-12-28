@@ -13,8 +13,8 @@ const SPRACHEN = ["de", "fr", "en"];
 const TEMPO = 0.05;
 const RAND_TOLERANZ = 0.5;
 const GRUND = { de: "Grund", fr: "Motif", en: "Reason" };
-const NICHT_ERREICHT = { de: "Nicht erreicht", fr: "Pas de réponse", en: "No answer" };
-const LANGER_GRUND = `no-answer:${"Haftpflichtversicherungsvertragsänderung".repeat(8)}`;
+const BESETZT = { de: "Besetzt", fr: "Occupé", en: "Busy" };
+const LANGER_GRUND = `busy:${"Haftpflichtversicherungsvertragsänderung".repeat(8)}`;
 
 function szenario(sprache, breite, ergebnis) {
   return {
@@ -86,7 +86,7 @@ test("Fehlgeschlagener Anruf: der Grund steht in jeder Sprache und Breite im Fac
         const messung = await messe(call, szenario(sprache, breite, { status: "failed", failure_reason: LANGER_GRUND, objective_achieved: false, result_summary: null }), sitzung);
         const wo = `${sprache} ${breite}px`;
         const { fach, karte } = messung;
-        if (!fach.text.includes(`${GRUND[sprache]}${NICHT_ERREICHT[sprache]}`)) befunde.push(`${wo}: Grund steht nicht da, sondern „${fach.text}“`);
+        if (!fach.text.includes(`${GRUND[sprache]}${BESETZT[sprache]}`)) befunde.push(`${wo}: Grund steht nicht da, sondern „${fach.text}“`);
         if (fach.rechts > karte.rechts + RAND_TOLERANZ) befunde.push(`${wo}: Grund ragt rechts über die Karte`);
         if (fach.abgeschnitten) befunde.push(`${wo}: Grund ist abgeschnitten`);
       }

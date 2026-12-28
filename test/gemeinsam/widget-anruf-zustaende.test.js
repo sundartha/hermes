@@ -112,8 +112,8 @@ test("widget-anruf K4: die Überschriften stehen im englischen Schlüsselbestand
 
 test("widget-anruf K4: nach Fehlschlag und Abbruch steht der Grund im Fach, nach Abbruch ohne Grundwort steht Abgebrochen", () => {
   const s = karte();
-  s.schicke({ status: "failed", failure_reason: "no-answer" });
-  assert.deepEqual(s.fach(), ["Reason", "No answer"]);
+  s.schicke({ status: "failed", failure_reason: "busy" });
+  assert.deepEqual(s.fach(), ["Reason", "Busy"]);
   s.schicke({ status: "cancelled", failure_reason: null });
   assert.deepEqual(s.fach(), ["Reason", "Cancelled"]);
   s.schicke({ status: "cancelled", failure_reason: "canceled" });
@@ -125,7 +125,7 @@ test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geh
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
   s.schicke({ result_summary: "Nobody answered.", result_pending: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
-  assert.deepEqual(s.fach(), ["Reason", "No answer", "Nobody answered."]);
+  assert.deepEqual(s.fach(), ["Nobody answered."]);
   s.hole("[data-steps-toggle]").click();
   assert.equal(s.zeile("next_steps"), "sichtbar");
   assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later. Your assistant");

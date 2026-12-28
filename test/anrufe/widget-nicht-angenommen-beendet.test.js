@@ -112,16 +112,16 @@ test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfris
   const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "en");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Nobody picked up.");
-  assert.deepEqual(widget.fach(), ["Reason", "No answer"]);
+  assert.deepEqual(widget.fach(), ["Assignment", "Termin am Donnerstag vereinbaren"]);
   assert.equal(widget.laufendeTakte(), 0);
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });
 
-test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen und Nicht erreicht", GRENZE, async (t) => {
+test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen, darunter den Auftrag", GRENZE, async (t) => {
   const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "de");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Niemand hat abgenommen.");
-  assert.deepEqual(widget.fach(), ["Grund", "Nicht erreicht"]);
+  assert.deepEqual(widget.fach(), ["Auftrag", "Termin am Donnerstag vereinbaren"]);
   assert.equal(widget.laufendeTakte(), 0);
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });

@@ -105,6 +105,19 @@ test("Wer während eines langen Satzes nach oben scrollt, kann den Anfang in Ruh
   assert.equal(danach.scrollstandPx, 0, "Scrollstand 2 s nach dem Hochscrollen in px");
 });
 
+test("Wird die Karte während eines langen Satzes breiter und wieder schmal, etwa beim Drehen des Handys, bleibt das gerade gesprochene Wort zu sehen", IM_BROWSER, async () => {
+  const { schmal, breit, wiederSchmal } = await spieleAb(
+    [
+      ...GEWAEHLT, ["antwort", spricht(hermes(`${LANGER_SATZ} ${LANGER_SATZ}`))], ["warte", 11500], ["schau", "schmal"],
+      ["breite", 440], ["warte", 500], ["schau", "breit"], ["breite", 304], ["warte", 2000], ["schau", "wiederSchmal"],
+    ],
+    { breite: 304 },
+  );
+  assert.ok(breit.scrollstandPx < schmal.scrollstandPx, `Testaufbau: Auf der breiten Karte ist der Text kürzer, der Browser rollt selbst zurück (${schmal.scrollstandPx} px, danach ${breit.scrollstandPx} px)`);
+  assert.notDeepEqual(wiederSchmal.fach, breit.fach, "Testaufbau: Nach dem Zurückdrehen kommen weitere Wörter");
+  assert.equal(wiederSchmal.neuestesWortZuSehen, true, "neuestes Wort zu sehen, 2 s nachdem die Karte wieder schmal ist");
+});
+
 test("Überholt eine Antwort die vorige, gilt die neuere: Kein Satz wird ein zweites Mal gesprochen", IM_BROWSER, async () => {
   const [frage, zusage, dank] = [hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn."), hermes("Das passt.")];
   const { vorher, danach } = await spieleAb([

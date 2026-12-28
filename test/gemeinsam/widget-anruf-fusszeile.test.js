@@ -10,6 +10,7 @@ const chrome = findChrome();
 const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const KARTE = (await ausgelieferteWidgets()).call;
 const KENNUNG = { call_id: "c1", to: "+492115550142" };
+const MOBILNUMMER = { call_id: "c1", to: "+4915123456789" };
 const LANGE_NUMMER = { call_id: "c1", to: "+491512345678939" };
 
 const WAEHLT = { status: "dialing", answered_at: null, duration_s: 0 };
@@ -109,17 +110,19 @@ const ABBRECHEN_KNOPF = `(doc) => {
   };
 }`;
 
-const FUSS_HOEHE_PX = 44;
-const NUMMERN = [
-  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
-  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
-];
-
-for (const { sprache, knopf } of [
+const ABBRECHEN_JE_SPRACHE = [
   { sprache: "en", knopf: "Cancel call" },
   { sprache: "de", knopf: "Anruf abbrechen" },
   { sprache: "fr", knopf: "Annuler l'appel" },
-]) {
+];
+const FUSS_HOEHE_PX = 44;
+const NUMMERN = [
+  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
+  { kennung: MOBILNUMMER, nummer: "+49 151 234 567 89" },
+  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
+];
+
+for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
   for (const { wann, anruf, dauer, breiten } of [
     { wann: "Beim Wählen", anruf: WAEHLT, dauer: "", breiten: [304, 320] },
     { wann: "Im Gespräch", anruf: LANGE_IM_GESPRAECH, dauer: "12:34", breiten: [380, 400] },
@@ -133,6 +136,22 @@ for (const { sprache, knopf } of [
       );
     });
   }
+}
+
+for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
+  test(`Anrufkarte: Beim Wählen stehen Festnetz- und Mobilnummer bei 304 und 320 px in einer Zeile links neben „${knopf}“`, IM_BROWSER, async () => {
+    const faelle = [
+      { breite: 304, kennung: KENNUNG, unten: "+49 211 555 01 42" },
+      { breite: 320, kennung: KENNUNG, unten: "+49 211 555 01 42" },
+      { breite: 304, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
+      { breite: 320, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
+    ];
+    const gesehen = await zeigeKarten(chrome, faelle.map(({ breite, kennung }) => karte(breite, WAEHLT, { kennung, sprache })), WAS_MAN_SIEHT);
+    assert.deepEqual(
+      gesehen.map(({ unten, zeilen, verdeckt, linksVomKnopf }, i) => ({ breite: faelle[i].breite, unten, zeilen, verdeckt, linksVomKnopf })),
+      faelle.map(({ breite, unten }) => ({ breite, unten, zeilen: 1, verdeckt: [], linksVomKnopf: true })),
+    );
+  });
 }
 
 const ANGERUFEN = { started_at: "2026-12-24T15:07:30.000Z" };
