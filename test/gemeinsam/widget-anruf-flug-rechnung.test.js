@@ -34,15 +34,19 @@ async function rechnung() {
     sprung: await ausKarte("bewegung", "sprung"),
     schritt: await ausKarte("bewegung", "schritt"),
     haltung: await ausKarte("bewegung", "haltung"),
+    wortStoss: await ausKarte("bewegung", "wortStoss"),
   };
 }
 
 async function karteIn(stand, breite = REIHE_BREIT_PX) {
-  const { ziel, sprung, schritt, haltung } = await rechnung();
+  const { ziel, sprung, schritt, haltung, wortStoss } = await rechnung();
   let zustand = sprung(ziel(stand, breite));
   return {
     zustand: () => zustand,
     haltung: () => haltung(zustand),
+    wortGesagt(zeichen) {
+      zustand = wortStoss(zustand, zeichen);
+    },
     nach(neuerStand, sekunden, jeSekunde = SCHRITTE_JE_SEKUNDE) {
       const dorthin = ziel(neuerStand, breite);
       const folge = [zustand];
@@ -108,6 +112,7 @@ for (const { fall, von, nach, zeiten } of [
 
 for (const { fall, von, nach, s, soll } of [
   { fall: "Beim Ausholen zum Hinflug duckt sich der Flügel und dreht sich nach links", von: WARTET, nach: WAEHLT, s: 0.1, soll: { flap: -0.245, bend: 0.077, compression: 0, tipLag: 0, hoehePx: 2.3, drehungGrad: -6.1 } },
+  { fall: "Beim Losfliegen schlägt der Flügel erst sanft", von: WARTET, nach: WAEHLT, s: 0.283, soll: { flap: 0.268, bend: 0.209, compression: 0.153, tipLag: 0.061, hoehePx: 0, drehungGrad: 0.5 } },
   { fall: "Am Anfang des Hinflugs neigt sich der Flügel in Flugrichtung", von: WARTET, nach: WAEHLT, s: 0.4, soll: { flap: -0.056, bend: 0.122, compression: 0.05, tipLag: -0.055, hoehePx: -0.84, drehungGrad: 2.3 } },
   { fall: "Mitten im Hinflug schlägt der Flügel", von: WARTET, nach: WAEHLT, s: 0.7, soll: { flap: 0.248, bend: 0.243, compression: 0.171, tipLag: 0.304, hoehePx: -0.5, drehungGrad: 4.2 } },
   { fall: "Beim Ausholen zum Rückflug duckt sich der Flügel und dreht sich nach rechts", von: SPRICHT, nach: BEENDET, s: 0.1, soll: { flap: -0.245, bend: 0.077, compression: 0, tipLag: 0, hoehePx: 2.3, drehungGrad: 6.1 } },
@@ -221,6 +226,7 @@ for (const { fall, von, fluegelNachS, buesteNachS } of [
       const gekippt = dabei.reduce((bisher, bild) => (bild.neigungGrad < bisher.neigungGrad ? bild : bisher));
       const was = `Klopfen ${i + 1}`;
       nahe(vorn.fluegelPx, 267, { toleranz: 0.3, was: `${was}: Flügel am weitesten vorn in px` });
+      nahe(vorn.hoehePx, -3.65, { toleranz: 0.3, was: `${was}: Höhe des Flügels am weitesten vorn in px, negativ ist höher als in Ruhe` });
       nahe(vorn.s, mitteS, { toleranz: 0.06, was: `${was}: Flügel am weitesten vorn nach s` });
       nahe(gekippt.neigungGrad, 1.9, { toleranz: 0.2, was: `${was}: Büste am weitesten gekippt in Grad` });
       nahe(gekippt.s, buesteNachS[i], { toleranz: 0.06, was: `${was}: Büste am weitesten gekippt nach s` });
@@ -228,6 +234,14 @@ for (const { fall, von, fluegelNachS, buesteNachS } of [
     }
   });
 }
+
+test("Nach dem Anklopfen wippt der Flügel nach: erst dreht er sich nach links, dann nach rechts", async () => {
+  const drehungen = (await verlaufVon(await karteIn(WAEHLT), WAEHLT, 2.3)).filter(({ s }) => s >= 1.2).map(({ drehungGrad }) => drehungGrad);
+  const links = kleinster(drehungen);
+  const danach = drehungen.slice(drehungen.indexOf(links));
+  nahe(links, -1.65, { toleranz: 0.3, was: "Drehung nach links in Grad" });
+  nahe(groesster(danach), 1.13, { toleranz: 0.3, was: "Drehung danach nach rechts in Grad" });
+});
 
 for (const { fall, danach, fluegel } of [
   { fall: "Hebt jemand mitten im Klopfen ab, kommt der Flügel ohne zu springen zur Ruhe und klopft nicht weiter", danach: SPRICHT, fluegel: 260 },
@@ -253,6 +267,24 @@ test("Spricht Hermes, schlägt der Flügel leicht wie in der freigegebenen Vorla
   nahe(kleinster(verlauf.map(({ hoehePx }) => hoehePx)), -0.76, { toleranz: 0.1, was: "Flügel hebt sich in px" });
   nahe(groesster(verlauf.map(({ neigungGrad }) => Math.abs(neigungGrad))), 0, { toleranz: GENAU_GRAD, was: "Neigung der Büste in Grad" });
 });
+
+test("Spricht Hermes, schlägt der Flügel in 10 s 23-mal", async () => {
+  const schlaege = (await verlaufVon(await karteIn(SPRICHT), HERMES_SPRICHT, 11)).filter(({ s }) => s > 1).map(({ flap }) => flap);
+  const anstiege = schlaege.slice(1).filter((flap, i) => schlaege[i] <= 0.2 && flap > 0.2);
+  nahe(anstiege.length, 23, { toleranz: 1, was: "Flügelschläge in 10 s" });
+});
+
+for (const { zeichen, neigung } of [
+  { zeichen: 2, neigung: 1.31 },
+  { zeichen: 8, neigung: 2.83 },
+  { zeichen: 24, neigung: 2.83 },
+]) {
+  test(`Sagt die Gegenstelle ein Wort mit ${zeichen} Zeichen, kippt die Büste bis ${neigung}°; ab 8 Zeichen kippt sie nicht weiter`, async () => {
+    const karte = await karteIn(SPRICHT);
+    karte.wortGesagt(zeichen);
+    nahe(groesster(karte.nach(SPRICHT, 1).map(({ neigungGrad }) => neigungGrad)), neigung, { toleranz: GENAU_GRAD, was: "Größte Neigung der Büste in Grad" });
+  });
+}
 
 test("Spricht die Gegenstelle, neigt sich die Büste um 2,5°, und der Flügel schlägt nicht; danach richtet sie sich wieder auf", async () => {
   const karte = await karteIn(SPRICHT);

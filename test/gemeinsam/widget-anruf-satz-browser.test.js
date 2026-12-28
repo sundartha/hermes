@@ -71,6 +71,16 @@ test("Kommt ein weiterer Satz, während noch alte laufen und warten, springt die
   assert.ok(!danach.fachweg.some((text) => text.includes("Das")), `Der überholte Satz „Das passt.“ erscheint noch: ${JSON.stringify(danach.fachweg)}`);
 });
 
+test("Kommt ein neuer Satz, während der alte noch läuft, beginnt der neue sofort und erscheint Wort für Wort", IM_BROWSER, async () => {
+  const { vorher, danach } = await spieleAb([
+    ...GEWAEHLT, ["antwort", spricht(hermes(LANGER_SATZ))], ["warte", NAECHSTE_ABFRAGE_MS], ["schau", "vorher"],
+    ["abHier"], ["antwort", spricht(hermes(LANGER_SATZ), praxis("Ja, um zehn."))], ["warte", 2000], ["schau", "danach"],
+  ]);
+  assert.equal(vorher.fach[0], "Hermes", "Testaufbau: Der lange Satz ist zu sehen");
+  assert.notDeepEqual(vorher.fach, ["Hermes", LANGER_SATZ], "Testaufbau: Der lange Satz läuft noch");
+  assert.deepEqual(danach.fachweg.slice(-4), ["Praxis Weber", "Praxis Weber: Ja,", "Praxis Weber: Ja, um", "Praxis Weber: Ja, um zehn."]);
+});
+
 test("Wer die Karte mitten im Gespräch öffnet, sieht den neuesten Satz sofort ganz; frühere werden nicht nachgespielt", IM_BROWSER, async () => {
   const { danach } = await spieleAb([["placeCall", GESTARTET], ["warte", TEXTWECHSEL_MS], ["abHier"], ["antwort", spricht(BEGRUESSUNG, hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn."))], ["warte", 4000], ["schau", "danach"]]);
   assert.deepEqual(danach.fachweg, ["Assignment: Termin am Freitag", "Praxis Weber: Ja, um zehn."]);
@@ -105,6 +115,24 @@ test("Endet der Anruf mitten im Satz, steht dieser Satz ganz da, bis der Flügel
   assert.ok(!zurueck.fachweg.some((text) => text.startsWith("Praxis Weber")), `Der wartende Satz erscheint nach dem Ende: ${JSON.stringify(zurueck.fachweg)}`);
 });
 
+test("Endet der Anruf mitten im Satz und das Ergebnis fehlt noch, bleibt dieser Satz ganz stehen; der wartende erscheint nicht", IM_BROWSER, async () => {
+  const { mitten, danach } = await spieleAb([
+    ...GEWAEHLT, ["antwort", spricht(hermes(LANGER_SATZ), praxis("Ja, um zehn."))], ["warte", NAECHSTE_ABFRAGE_MS], ["schau", "mitten"],
+    ["abHier"], ["antwort", BEENDET], ["warte", LANGER_SATZ_DAUERT_MS], ["schau", "danach"],
+  ]);
+  assert.notDeepEqual(mitten.fach, ["Hermes", LANGER_SATZ], "Testaufbau: Der Anruf endet mitten im Satz");
+  assert.deepEqual(danach.fachweg, [`Hermes: ${LANGER_SATZ}`]);
+});
+
+test("Wer im laufenden Satz nach unten vorausscrollt, wird beim nächsten Wort nicht zurückgezogen", IM_BROWSER, async () => {
+  const { gescrollt, spaeter } = await spieleAb(
+    [...GEWAEHLT, ["antwort", spricht(hermes(LANGER_SATZ))], ["warte", 800], ["scrolle", 30], ["schau", "gescrollt"], ["warte", 1000], ["schau", "spaeter"]],
+    { breite: 304 },
+  );
+  assert.notDeepEqual(spaeter.fach, gescrollt.fach, "Testaufbau: Nach dem Scrollen kommen weitere Wörter");
+  assert.equal(spaeter.scrollstandPx, 30, "Scrollstand 1 s nach dem Scrollen in px");
+});
+
 for (const { fall, wer, fluegelPx, buesteGrad } of [
   { fall: "Spricht Hermes, bewegt sich nur der Flügel, die Büste steht still", wer: hermes, fluegelPx: [0.5, 1.5], buesteGrad: [0, 0.1] },
   { fall: "Spricht die Gegenstelle, bewegt sich nur die Büste, mit einem Stoß je Wort; der Flügel schlägt nicht", wer: praxis, fluegelPx: [0, 0.1], buesteGrad: [4, 9] },
@@ -132,6 +160,7 @@ test("Bei „Bewegung reduzieren“ steht der neueste Satz sofort ganz da, früh
 
 for (const { fall, ablauf, fach } of [
   { fall: "Wird die Karte mitten im Satz weggescrollt, steht er beim Zurückkommen ganz da", ablauf: [["antwort", spricht(hermes(LANGER_SATZ))], ["warte", 1000], ["ausDemBild"]], fach: ["Hermes", LANGER_SATZ] },
+  { fall: "Wird die Karte in der Pause zwischen zwei Sätzen weggescrollt, steht beim Zurückkommen der wartende ganz da", ablauf: [["antwort", spricht(hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn."))], ["warte", 2000], ["ausDemBild"]], fach: ["Praxis Weber", "Ja, um zehn."] },
   { fall: "Kommen Sätze, während die Karte weggescrollt ist, steht beim Zurückkommen der neueste ganz da", ablauf: [["ausDemBild"], ["antwort", spricht(hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn."))]], fach: ["Praxis Weber", "Ja, um zehn."] },
 ]) {
   test(`${fall}, und nichts wird nachgespielt`, IM_BROWSER, async () => {
