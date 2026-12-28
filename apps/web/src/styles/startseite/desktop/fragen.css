@@ -166,7 +166,7 @@
 }
 
 [data-fassung="desktop"] .fr-liste details[open] summary {
-  padding-top: calc(0.3 * var(--innen));
+  padding-block: calc(0.3 * var(--innen)) calc(0.45 * var(--innen));
 }
 
 [data-fassung="desktop"] .fragen summary:focus-visible {
@@ -292,12 +292,12 @@
     --boden: calc(27 * var(--m));
     --bueste: calc(136 * var(--m));
     --scheibe: 94%;
-    --schild: max(0.5625rem, calc(11 * var(--m)));
+    --schild: min(calc(100vw / 32), max(0.6875rem, calc(12.5 * var(--m))));
     --muenze: calc(42 * var(--m));
     --luecke: calc(13 * var(--m));
     --innen: calc(10 * var(--m));
     --zeile: calc(70 * var(--m));
-    --eng: calc(51 * var(--m));
+    --eng: calc(46 * var(--m) + min(7 * var(--m), (100svh - 714 * var(--m)) / 8));
     --frage: calc(20.5 * var(--m));
     --antwort: max(0.8125rem, calc(14.5 * var(--m)));
   }
