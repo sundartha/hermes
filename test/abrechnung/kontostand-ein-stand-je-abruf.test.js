@@ -21,7 +21,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / 1000;
 const PERIODENENDE = Date.UTC(2099, 0, 31) / 1000;
 const IN_DER_PERIODE = "2026-01-02T00:00:00.000Z";
 const GEBUCHTE_MINUTEN = 10;
-const HOECHSTENS_ANWEISUNGEN = 15;
+const HOECHSTENS_ANWEISUNGEN = 12;
 
 const STARTER = Object.freeze({
   subscriptionId: "sub_kontostand",
@@ -35,6 +35,15 @@ const STARTER = Object.freeze({
 const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_kontostand', $1, $2, 'telnyx', 'active', 'DE')";
 const MINUTEN_SQL =
   "INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at) VALUES ('ue_kontostand', $1, NULL, $2, $3, 0, $4)";
+const LAUFENDER_ANRUF_MIT_ALLEM_SQL = [
+  `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at)
+     VALUES ('anruf_kontostand', $1, 'strom_kontostand', 'outbound', 'active', '${IN_DER_PERIODE}', '${IN_DER_PERIODE}')`,
+  `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ('anruf_kontostand', $1, 'agent', 'Guten Tag', '${IN_DER_PERIODE}')`,
+  `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
+     VALUES ('aufgabe_kontostand', $1, 'anruf_kontostand', 'Rückruf', 'todo', false, '${IN_DER_PERIODE}')`,
+  `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
+     VALUES ('meldung_kontostand', $1, 'Anruf läuft', 'Inhalt', 'anruf_kontostand', '${IN_DER_PERIODE}')`,
+];
 const TARIF_WECHSELN_SQL =
   "UPDATE tenant SET stripe_plan_slug = CASE stripe_plan_slug WHEN 'starter' THEN 'business' ELSE 'starter' END WHERE id = $1";
 
@@ -163,10 +172,16 @@ test("Wechselt der Tarif während des Abrufs, nennen Abo, Kontingent und Statusz
   );
 });
 
-test(`Ein Abruf des Kontostands stellt mit laufendem Abo höchstens ${HOECHSTENS_ANWEISUNGEN} Anweisungen an die Datenbank`, async (t) => {
-  const konto = await kontostand(t);
+test(`Ein Abruf des Kontostands stellt mit laufendem Abo und laufendem Anruf samt Verlauf, Aufgabe und Meldung höchstens ${HOECHSTENS_ANWEISUNGEN} Anweisungen an die Datenbank`, async (t) => {
+  const konto = await kontostand(t, { sql: LAUFENDER_ANRUF_MIT_ALLEM_SQL });
   const { abfragen, ergebnis } = await abfragenWaehrend(konto.zaehler, konto.abrufen);
   assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
+  const { calls, actionItems, notifications } = ergebnis.body;
+  assert.deepEqual(
+    { verlauf: calls.map((anruf) => anruf.transcript.length), aufgaben: actionItems.length, meldungen: notifications.length },
+    { verlauf: [1], aufgaben: 1, meldungen: 1 },
+    "Ausgangslage: der Kontostand zeigt den laufenden Anruf mit Verlauf, Aufgabe und Meldung",
+  );
   assert.ok(abfragen > 0, "der Abruf muss die Datenbank gefragt haben");
   assert.ok(abfragen <= HOECHSTENS_ANWEISUNGEN, `${abfragen} Anweisungen, erlaubt sind ${HOECHSTENS_ANWEISUNGEN}`);
 });

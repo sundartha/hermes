@@ -87,7 +87,7 @@ const abfrage = (adresse, text, werte) => mitVerbindung(adresse, async (verbindu
 const vorhandeneRollen = (adresse, rolle) => abfrage(adresse, "SELECT rolname FROM pg_roles WHERE rolname = $1", [rolle]);
 
 async function eigeneRollen(adresse, { nummer }) {
-  const zeilen = await abfrage(adresse, "SELECT rolname FROM pg_roles WHERE starts_with(rolname, $1)", [`hermes_test_${nummer}_`]);
+  const zeilen = await abfrage(adresse, "SELECT rolname FROM pg_roles WHERE starts_with(rolname, $1)", [`hermes_test_p${nummer}_`]);
   return zeilen.map(({ rolname }) => rolname);
 }
 
