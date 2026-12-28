@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MS_PER_SECOND, fehler, ok, type Ergebnis, jetztMs } from "../utils/eingang.ts";
-import { gebuchtesAbo, vorgemerkterWechsel, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
+import { vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
+import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
@@ -41,7 +42,7 @@ export function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config):
   const { ergebnis, planSlug, kuendigungVorgemerkt } = laufend.stand;
   if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== "business") return fehler(WECHSEL_NICHT_MOEGLICH);
   if (kuendigungVorgemerkt) return ok(true);
-  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config));
+  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetztMs() / MS_PER_SECOND);
   return wechsel.ok ? ok(wechsel.wert !== null) : wechsel;
 }
 
