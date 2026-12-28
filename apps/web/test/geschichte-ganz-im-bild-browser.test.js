@@ -23,6 +23,8 @@ const LAST_REPLY = "Ever since it got Hermes.";
 
 const bubbleWith = (sentence) => `[...document.querySelectorAll("[data-geschichte] [data-blase]")].some((bubble) => (${isShown})(bubble) && bubble.innerText.replace(/\\s+/gu, " ").includes("${sentence}"))`;
 
+const BOTH_SPEAK_IN_TAVERN = `[...document.querySelectorAll("[data-geschichte] [data-blase]")].filter((bubble) => (${isShown})(bubble) && getComputedStyle(bubble).opacity === "1").length === 2`;
+
 const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
 
 const TITLE_IS_READABLE = `(${isShown})(document.querySelector('[data-geschichte] [data-teil="titel"] h2'))`;
@@ -141,6 +143,41 @@ function wordsInLastLineOfHeading() {
   return words.filter((top) => top === words.at(-1)).length;
 }
 
+function overlapsAtTheTop() {
+  const parts = { Uhr: ".fa-uhr", Satz: ".fa-satz", Zettel: ".zt", Sprechblase: "[data-blase]" };
+  const boxes = Object.entries(parts).flatMap(([name, selector]) => {
+    const shown = [...document.querySelectorAll(`[data-geschichte] ${selector}`)].filter(isShown);
+    return shown.map((element) => ({ name, box: element.getBoundingClientRect() }));
+  });
+  const isOn = (one, other) => Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 && Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
+  return boxes.flatMap(({ name, box }, place) => boxes.slice(place + 1).filter((other) => isOn(box, other.box)).map((other) => `${name} auf ${other.name}`));
+}
+
+function phoneBesideBed() {
+  const { left, right } = document.querySelector('[data-geschichte] [data-teil="tagesplan"]').getBoundingClientRect();
+  return left >= 0 && right <= innerWidth ? "ganz zu sehen" : `von ${Math.round(left)} bis ${Math.round(right)} px`;
+}
+
+function testHalfWindow(openStory) {
+  for (const size of [{ width: 560, height: 800 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
+    for (const lang of ["en", "de"]) {
+      test(`${size.width}×${size.height}: Uhr, Satz, Zettel und Sprechblasen liegen in der Taverne nebeneinander, nichts verdeckt etwas anderes (${lang})`, async (context) => {
+        const tab = await openStory(context, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] });
+        await goToScene(tab, TAVERN);
+        await tab.until("Der Koch antwortet Hermes", BOTH_SPEAK_IN_TAVERN);
+        assert.deepEqual(await tab.evaluate(inPage("overlapsAtTheTop()", { functions: [isShown, overlapsAtTheTop] })), []);
+      });
+    }
+
+    test(`${size.width}×${size.height}: Im Schlafzimmer ist das Telefon neben Caesar ganz zu sehen`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, BEDROOM);
+      await tab.until("Der Assistent sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.bedroom));
+      assert.equal(await tab.evaluate(inPage("phoneBesideBed()", { functions: [phoneBesideBed] })), "ganz zu sehen");
+    });
+  }
+}
+
 function testCleopatrasCall(openStory) {
   for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
     test(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, async (context) => {
@@ -234,6 +271,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
   }
 
   testCleopatrasCall(openStory);
+  testHalfWindow(openStory);
 
   for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {
     test(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, async (context) => {
