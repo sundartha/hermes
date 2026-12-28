@@ -26,56 +26,38 @@ const SIZES = [
 const AMOUNTS = { "en-US": ["€7.99", "€14.99", "€24.99"], "de-DE": ["7,99 €", "14,99 €", "24,99 €"] };
 
 const IN_EVERY_PLAN = {
-  "en-US": "A phone number of its own for your assistant Makes calls on your assistant’s behalf Answers your calls A summary of every call",
-  "de-DE": "Eigene Telefonnummer für deinen Assistenten Ruft im Auftrag deines Assistenten an Nimmt deine Anrufe an Zusammenfassung zu jedem Anruf",
+  "en-US": ["A phone number of its own for your assistant", "Makes calls on your assistant’s behalf", "Answers your calls", "A summary of every call"],
+  "de-DE": ["Eigene Telefonnummer für deinen Assistenten", "Ruft im Auftrag deines Assistenten an", "Nimmt deine Anrufe an", "Zusammenfassung zu jedem Anruf"],
 };
-const CARDS = {
-  "en-US": [
-    `Starter For a few calls a month. €7.99 a month + €2 one-time setup fee 30 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} Choose Starter`,
-    `Plus RECOMMENDED For regular calls. €14.99 a month · that’s 50 cents a day + €2 one-time setup fee 60 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} Choose Plus`,
-    `Pro For people with a lot of calls to make. €24.99 a month + €2 one-time setup fee 120 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} Choose Pro`,
-  ],
-  "de-DE": [
-    `Starter Für ein paar Anrufe im Monat. 7,99 € im Monat + 2 € einmalige Setup-Gebühr 30 Minuten GESPRÄCHSZEIT IM MONAT ${IN_EVERY_PLAN["de-DE"]} Starter wählen`,
-    `Plus EMPFOHLEN Für alle, die regelmäßig anrufen lassen. 14,99 € im Monat · das sind 50 Cent am Tag + 2 € einmalige Setup-Gebühr 60 Minuten GESPRÄCHSZEIT IM MONAT ${IN_EVERY_PLAN["de-DE"]} Plus wählen`,
-    `Pro Für alle, die viel zu telefonieren haben. 24,99 € im Monat + 2 € einmalige Setup-Gebühr 120 Minuten GESPRÄCHSZEIT IM MONAT ${IN_EVERY_PLAN["de-DE"]} Pro wählen`,
-  ],
+const HOURGLASS = {
+  "en-US": { starter: "30 minutes STARTER €7.99 a month", plus: "60 minutes PLUS RECOMMENDED €14.99 a month", pro: "120 minutes PRO €24.99 a month" },
+  "de-DE": { starter: "30 Minuten STARTER 7,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 14,99 € im Monat", pro: "120 Minuten PRO 24,99 € im Monat" },
+};
+const BUYING = {
+  "en-US": { starter: "Choose Starter + €2 one-time setup fee", plus: "Choose Plus + €2 one-time setup fee That’s 50 cents a day.", pro: "Choose Pro + €2 one-time setup fee" },
+  "de-DE": { starter: "Starter wählen + 2 € einmalige Setup-Gebühr", plus: "Plus wählen + 2 € einmalige Setup-Gebühr Das sind 50 Cent am Tag.", pro: "Pro wählen + 2 € einmalige Setup-Gebühr" },
+};
+const withButton = (lang, plan) => `${HOURGLASS[lang][plan]} ${BUYING[lang][plan]}`;
+const ALL_WITH_BUTTON = {
+  "en-US": [withButton("en-US", "starter"), withButton("en-US", "plus"), withButton("en-US", "pro")],
+  "de-DE": [withButton("de-DE", "starter"), withButton("de-DE", "plus"), withButton("de-DE", "pro")],
 };
 const TO_STARTER = Object.freeze({ text: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter` });
 const TO_PLUS = Object.freeze({ text: "Choose Plus", href: `${APP}/app/bezahlen?tarif=plus` });
 const TO_PRO = Object.freeze({ text: "Choose Pro", href: `${APP}/app/bezahlen?tarif=business` });
 
-const NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND = {
-  "en-US": { starter: "Starter 30 minutes €7.99 a month", plus: "Plus RECOMMENDED 60 minutes €14.99 a month", pro: "Pro 120 minutes €24.99 a month" },
-  "de-DE": { starter: "Starter 30 Minuten 7,99 € im Monat", plus: "Plus EMPFOHLEN 60 Minuten 14,99 € im Monat", pro: "Pro 120 Minuten 24,99 € im Monat" },
+const PLUS_CHOSEN = {
+  "en-US": [HOURGLASS["en-US"].starter, withButton("en-US", "plus"), HOURGLASS["en-US"].pro],
+  "de-DE": [HOURGLASS["de-DE"].starter, withButton("de-DE", "plus"), HOURGLASS["de-DE"].pro],
 };
-const PLUS_IN_FRONT = {
-  "en-US": [
-    NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].starter,
-    `Plus RECOMMENDED €14.99 a month 60 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} + €2 one-time setup fee Choose Plus`,
-    NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].pro,
-  ],
-  "de-DE": [
-    NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["de-DE"].starter,
-    `Plus EMPFOHLEN 14,99 € im Monat 60 Minuten GESPRÄCHSZEIT IM MONAT ${IN_EVERY_PLAN["de-DE"]} + 2 € einmalige Setup-Gebühr Plus wählen`,
-    NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["de-DE"].pro,
-  ],
-};
-const STARTER_IN_FRONT = [
-  `Starter €7.99 a month 30 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} + €2 one-time setup fee Choose Starter`,
-  NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].plus,
-  NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].pro,
-];
-const PRO_IN_FRONT = [
-  NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].starter,
-  NAME_MINUTES_AND_PRICE_OF_A_CARD_BEHIND["en-US"].plus,
-  `Pro €24.99 a month 120 minutes OF CALLS A MONTH ${IN_EVERY_PLAN["en-US"]} + €2 one-time setup fee Choose Pro`,
-];
+const STARTER_CHOSEN = [withButton("en-US", "starter"), HOURGLASS["en-US"].plus, HOURGLASS["en-US"].pro];
+const PRO_CHOSEN = [HOURGLASS["en-US"].starter, HOURGLASS["en-US"].plus, withButton("en-US", "pro")];
 const MAIN_BUTTON = { "en-US": "Get a number, from €7.99", "de-DE": "Nummer holen, ab 7,99 €" };
 
 function plans() {
   return {
-    cards: inScope("article").map(shownText),
+    hourglasses: inScope("label").map((label) => `${shownText(label)} ${shownText(label.nextElementSibling)}`.trim()),
+    inEveryPlan: inScope("li").map(shownText),
     links: inScope("a").map((link) => ({ text: shownText(link), href: link.href })),
   };
 }
@@ -86,14 +68,21 @@ function reachableLinks() {
     .map((link) => ({ text: shownText(link), href: link.href }));
 }
 
-function tapPlan(name) {
-  const strip = inScope("label").find((label) => shownText(label).startsWith(name));
-  const box = strip.getBoundingClientRect();
-  const fromTop = 14;
-  document.elementFromPoint(box.left + box.width / HALF, box.top + fromTop).click();
+function tapHourglass(name) {
+  const hourglass = inScope("label").find((label) => shownText(label).includes(name));
+  const box = hourglass.getBoundingClientRect();
+  document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF).dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [plans, reachableLinks, tapPlan] }));
+const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [plans, reachableLinks, tapHourglass] }));
+
+async function afterTapping(tab, names) {
+  for (const name of names) {
+    await ask(tab, `tapHourglass(${JSON.stringify(name)})`);
+    await tab.settle();
+  }
+  return { hourglasses: (await ask(tab, "plans()")).hourglasses, links: await ask(tab, "reachableLinks()") };
+}
 
 describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, () => {
   let site;
@@ -135,15 +124,21 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
     });
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`Computer, ${browserLanguage}: Jede der drei Karten nennt für wen, Preis, Setup-Gebühr, Minuten und was drin ist`, () =>
+    test(`Computer, ${browserLanguage}: Unter jeder der drei Sanduhren stehen Minuten, Name, Preis, Knopf und Setup-Gebühr`, () =>
       onHome({ browserLanguage }, async (tab) => {
-        const { cards } = await ask(tab, "plans()");
-        assert.deepEqual(cards, CARDS[browserLanguage]);
+        const { hourglasses } = await ask(tab, "plans()");
+        assert.deepEqual(hourglasses, ALL_WITH_BUTTON[browserLanguage]);
+      }));
+
+    test(`Computer, ${browserLanguage}: Was in allen drei Tarifen steckt, steht genau einmal da`, () =>
+      onHome({ browserLanguage }, async (tab) => {
+        const { inEveryPlan } = await ask(tab, "plans()");
+        assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
       }));
   }
 
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Computer: Jede Karte hat ihren eigenen Knopf, der mit ihrem Tarif zum Bezahlen führt`, () =>
+    test(`${visitor}Computer: Jede Sanduhr hat ihren eigenen Knopf, der mit ihrem Tarif zum Bezahlen führt`, () =>
       onHome(options, async (tab) => {
         const { links } = await ask(tab, "plans()");
         assert.deepEqual(links, [TO_STARTER, TO_PLUS, TO_PRO]);
@@ -151,41 +146,39 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
   }
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus liegt vorn und zeigt alles, von Starter und Pro sieht man Name und Preis`, () =>
+    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus ist gewählt und zeigt seinen Knopf, bei Starter und Pro stehen Minuten, Name und Preis`, () =>
       onHome({ ...PHONE, browserLanguage }, async (tab) => {
-        const { cards } = await ask(tab, "plans()");
-        assert.deepEqual(cards, PLUS_IN_FRONT[browserLanguage]);
+        const { hourglasses } = await ask(tab, "plans()");
+        assert.deepEqual(hourglasses, PLUS_CHOSEN[browserLanguage]);
+      }));
+
+    test(`Handy, ${browserLanguage}: Was in allen drei Tarifen steckt, steht genau einmal da`, () =>
+      onHome({ ...PHONE, browserLanguage }, async (tab) => {
+        const { inEveryPlan } = await ask(tab, "plans()");
+        assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
       }));
   }
 
-  test("Handy: Vorn liegt Plus, und nur sein Knopf zum Bezahlen ist zu erreichen", () =>
+  test("Handy: Gewählt ist Plus, und nur sein Knopf zum Bezahlen ist zu erreichen", () =>
     onPlansOnPhone({}, async (tab) => {
       assert.deepEqual(await ask(tab, "reachableLinks()"), [TO_PLUS]);
     }));
 
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Handy: Wer Starter antippt, holt Starter nach vorn und kann ihn wählen`, () =>
+    test(`${visitor}Handy: Wer die Sanduhr von Starter antippt, bekommt den Knopf für Starter`, () =>
       onPlansOnPhone(options, async (tab) => {
-        await ask(tab, 'tapPlan("Starter")');
-        await tab.settle();
-        assert.deepEqual({ cards: (await ask(tab, "plans()")).cards, links: await ask(tab, "reachableLinks()") }, { cards: STARTER_IN_FRONT, links: [TO_STARTER] });
+        assert.deepEqual(await afterTapping(tab, ["STARTER"]), { hourglasses: STARTER_CHOSEN, links: [TO_STARTER] });
       }));
   }
 
-  test("Handy: Wer Pro antippt, holt Pro nach vorn und kann ihn wählen", () =>
+  test("Handy: Wer die Sanduhr von Pro antippt, bekommt den Knopf für Pro", () =>
     onPlansOnPhone({}, async (tab) => {
-      await ask(tab, 'tapPlan("Pro")');
-      await tab.settle();
-      assert.deepEqual({ cards: (await ask(tab, "plans()")).cards, links: await ask(tab, "reachableLinks()") }, { cards: PRO_IN_FRONT, links: [TO_PRO] });
+      assert.deepEqual(await afterTapping(tab, ["PRO"]), { hourglasses: PRO_CHOSEN, links: [TO_PRO] });
     }));
 
-  test("Handy: Wer nach Starter wieder Plus antippt, hat Plus wieder vorn", () =>
+  test("Handy: Wer nach Starter wieder Plus antippt, bekommt wieder den Knopf für Plus", () =>
     onPlansOnPhone({}, async (tab) => {
-      await ask(tab, 'tapPlan("Starter")');
-      await tab.settle();
-      await ask(tab, 'tapPlan("Plus")');
-      await tab.settle();
-      assert.deepEqual({ cards: (await ask(tab, "plans()")).cards, links: await ask(tab, "reachableLinks()") }, { cards: PLUS_IN_FRONT["en-US"], links: [TO_PLUS] });
+      assert.deepEqual(await afterTapping(tab, ["STARTER", "PLUS"]), { hourglasses: PLUS_CHOSEN["en-US"], links: [TO_PLUS] });
     }));
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
@@ -201,9 +194,9 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
       test(`${size.width}×${size.height}, ${browserLanguage}: Alle Texte der drei Tarife sind vollständig lesbar`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => assertReadable(await ask(tab, "whatIsShown()"), "Tarife")));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Der Betrag jedes Tarifs steht auf einer Zeile unter seiner Sanduhr`, () =>
         onHome({ ...size, browserLanguage }, (tab) =>
-          assertAmountsFit(tab, { cards: `${PLANS} article`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` })));
+          assertAmountsFit(tab, { cards: `${PLANS} label`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` })));
     }
   }
 });

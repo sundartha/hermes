@@ -1,0 +1,50 @@
+---
+// Drei Tarife als drei Sanduhren auf einem Regal: klein, mittel und groß, je nach Gesprächszeit. Die Tarife
+// unterscheiden sich nur in Minuten und Preis, deshalb steht alles Übrige einmal daneben. Die Wahl läuft über
+// Radioknöpfe und CSS (:has), also auch ohne JavaScript. Am Handy zeigt nur die gewählte Uhr ihren Knopf.
+import Text from "../../geschichte/Text.astro";
+import Sanduhr from "./Sanduhr.astro";
+import { t } from "../../../lib/i18n.js";
+import { planCheckoutUrl } from "../../../lib/routes.js";
+import { TARIFE, anteilDerMeistenMinuten } from "../../../lib/startseite/tarife.js";
+import "../../../styles/startseite/knoepfe.css";
+import "../../../styles/startseite/desktop/tarife.css";
+import "../../../styles/startseite/desktop/drei-uhren.css";
+
+const points = ["tarif.punkt1", "tarif.punkt2", "tarif.punkt3", "tarif.punkt4"];
+const KLEINER_JE_HALBIERUNG = 0.17;
+const SAND_OBEN = 0.86;
+const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeistenMinuten(tarif))).toFixed(3);
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="preise uhren" id="preise" data-anker="preise">
+  <div class="wrap">
+    <Text tag="h2" schluessel="drei.titel" />
+    <span class="tarif-flugplatz" aria-hidden="true"></span>
+    <Text tag="p" class="uhr-frage" schluessel="drei.frage" />
+    <div class="regal" role="radiogroup" aria-label={t("drei.wahlAria", "en")} data-i18n-attr="aria-label:drei.wahlAria">
+      {TARIFE.map((tarif, index) => (
+        <article class={`uhr u-${index}`} style={`--gr:${groesse(tarif)}`}>
+          <label class="uhr-wahl">
+            <input type="radio" name="tarif-uhr" value={tarif.slug} checked={tarif.featured} />
+            <span class="uhr-glas"><Sanduhr kennung={`sanduhr-regal-${tarif.slug}`} anteil={SAND_OBEN} /></span>
+            <Text class="minuten" schluessel={`drei.minuten.${tarif.slug}`} />
+            <Text class="uhr-name" schluessel={`drei.name.${tarif.slug}`} />
+            <span class="uhr-preis"><Text tag="b" schluessel={`drei.preis.${tarif.slug}`} /><Text schluessel="tarif.imMonat" /></span>
+          </label>
+          <div class="uhr-kauf">
+            <Text tag="a" class="k" href={planCheckoutUrl(tarif.slug)} schluessel={`drei.knopf.${tarif.slug}`} />
+            <p class="uhr-klein"><Text schluessel="drei.setupEinmal" />{" "}{tarif.featured && <Text schluessel={`drei.tag.${tarif.slug}`} />}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+    <div class="uhr-alle">
+      <Text tag="h3" schluessel="drei.inAllen" />
+      <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
+    </div>
+    <Text tag="p" class="tarif-aufgebraucht" schluessel="tarif.aufgebraucht" />
+    <Text tag="p" class="sub" schluessel="tarif.mwst" />
+  </div>
+</section>
