@@ -211,7 +211,7 @@ class Geschichte {
     this.anrufkarte.zeige(beimKoch, karteOffen);
     zeigeFenster(this.teile, this.lage.fenster, karteOffen);
     zeigeZettel(this.teile, this.lage.zettel, stand);
-    this.bote.zeige(stand);
+    this.bote.zeige(stand, this.szenen.ort());
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
@@ -325,7 +325,7 @@ class Geschichte {
     const hoehe = innerHeight;
     const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
     const bis = klemme((section.bottom - FUEHRUNG.aus[0] * hoehe) / (FUEHRUNG.aus[1] * hoehe));
-    const fracht = this.bote.frachtBei(this.stand);
+    const fracht = this.bote.traegtBei(this.szenen.ort());
     const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand) });
     ergebnis.nach = (...ziel) => {
       if (fracht <= FRACHT_MIN) return;

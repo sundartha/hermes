@@ -1,5 +1,6 @@
 import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
+import { neueFracht } from "./fracht.js";
 import { klemme, glatt, ohneHalt, strecke } from "./rechnen.js";
 
 const HALB = 2;
@@ -76,13 +77,9 @@ function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
   return [[-Infinity, fluegelAmTitel.bis], ...bote.map(({ von, bis }) => [von, bis]), [staende[0], staende.at(-1)], [fluegelAmSatz.ab, Infinity]];
 }
 
-function frachtBei(stand) {
-  const [auf, ab] = daten.bote.frachtRampe;
-  return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
-}
-
 export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
+  const fracht = neueFracht(daten.bote.fracht);
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
@@ -106,17 +103,18 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
   };
-  const zeige = (stand) => {
+  const zeige = (stand, ort) => {
     const [links, oben, dreh, groesse] = lageBei(stand);
     const sicht = strecke(stand, ...daten.bote.an);
     element.style.setProperty("visibility", sicht > SICHTBAR_AB ? "inherit" : "hidden");
     if (!document.documentElement.classList.contains("flug-an")) setze([links, oben, dreh, groesse * klemme(sicht)]);
-    element.style.setProperty("--fr", frachtBei(stand).toFixed(ZIFFERN));
-    element.classList.toggle("leer", stand > daten.bote.leerAb);
+    const { muenze, rolle } = fracht.bei(ort);
+    element.style.setProperty("--muenze", muenze.toFixed(GROESSE_STELLEN));
+    element.style.setProperty("--rolle", rolle.toFixed(GROESSE_STELLEN));
   };
   const luftBei = (stand) => {
     const abstand = Math.min(1, ...ruhezeiten(welt.lage).map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(Math.max(fahrt.anteilBei(stand) > 0 ? 0 : abstand / daten.bote.teiler, bogenBei(fahrt.anteilBei(stand)) * daten.bote.luftJeBogen));
   };
-  return { frachtBei, lageBei, luftBei, messe, setze, zeige };
+  return { "traegtBei": (ort) => fracht.bei(ort).muenze, lageBei, luftBei, messe, setze, zeige };
 }
