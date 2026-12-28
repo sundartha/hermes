@@ -20,11 +20,11 @@ const ORDNER = new URL("../../apps/web/src/data/legal/", import.meta.url);
 const BELEHRUNG: Readonly<Record<Sprache, { abschnitt: string; teile: RegExp }>> = Object.freeze({
   de: {
     abschnitt: "Widerrufsrecht für Verbraucher",
-    teile: /^Widerrufsbelehrung\n(Widerrufsrecht): (.+)\n(Folgen des Widerrufs): (.+)\n(Muster-Widerrufsformular) (\(.+)$/s,
+    teile: /^Widerrufsbelehrung\n(Widerrufsrecht): (.+)\n(Folgen des Widerrufs): (.+)\n(Muster-Widerrufsformular) (\(.+)/s,
   },
   en: {
     abschnitt: "Right of withdrawal for consumers",
-    teile: /^Instructions on withdrawal\n(Right of withdrawal): (.+)\n(Effects of withdrawal): (.+)\n(Model withdrawal form) (\(.+)$/s,
+    teile: /^Instructions on withdrawal\n(Right of withdrawal): (.+)\n(Effects of withdrawal): (.+)\n(Model withdrawal form) (\(.+)/s,
   },
 });
 
