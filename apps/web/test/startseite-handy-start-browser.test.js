@@ -277,14 +277,14 @@ function wordingTests(onPhone) {
       }
     }));
 
-  test("„Connect your assistant“ auf dem Startbildschirm öffnet die Karte mit Claude und ChatGPT", () =>
+  test("„Connect your assistant“ auf dem Startbildschirm öffnet die Karte mit Claude und dem Auftrag für eine andere KI", () =>
     onPhone({}, async (tab) => {
       const parts = await ask(tab, withWords("seenParts", "en"));
       assert.ok(parts.Knopf, "Auf dem Startbildschirm fehlt der Knopf „Connect your assistant“");
       const { left, right, top, bottom } = parts.Knopf.box;
       await tab.clickAt((left + right) / HALF, (top + bottom) / HALF);
       const card = await tab.evaluate(`document.querySelector("dialog[open]")?.innerText ?? ""`);
-      for (const name of ["Claude", "ChatGPT"]) assert.ok(card.includes(name), `Nach dem Antippen steht keine Karte mit „${name}“ da`);
+      for (const offered of ["Claude", "Copy prompt"]) assert.ok(card.includes(offered), `Nach dem Antippen steht keine Karte mit „${offered}“ da (gesehen: ${card})`);
     }));
 }
 
