@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { neueFahrt } from "../src/scripts/geschichte/fahrt.js";
 import { imTaktDerFahrt, ohneHalt } from "../src/scripts/geschichte/rechnen.js";
+import { schlussBei } from "../src/scripts/geschichte/schluss.js";
 
 const START = 100;
 const STATION = 500;
@@ -23,8 +24,15 @@ const DETOUR_PX = 500;
 
 const LAYOUTS = JSON.parse(readFileSync(new URL("../src/lib/geschichte/desktop.json", import.meta.url), "utf8"));
 const TO_THE_SENATE = 2;
+const TO_THE_CLOSING_SENTENCE = 4;
 const LAST_BIT_OF_THE_RIDE = 0.002;
 const REST_OF_THE_RIDE_ABOVE_THE_HEAD = 0.15;
+
+const IN_THE_GARDEN = 0.949;
+const CONVERSATION_ALREADY_FAR_AHEAD = 0.99;
+const CLOSING_SENTENCE = 1;
+const JUST_LEFT = 0.1;
+const NEARLY_THERE = 0.7;
 
 const STRAIGHT = [[0, START], [HALF, STATION], [1, FINISH]];
 const THERE_AND_BACK = [[0, START], [HALF, FINISH], [1, STATION]];
@@ -70,4 +78,14 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
       assert.deepEqual([heightWith(REST_OF_THE_RIDE_ABOVE_THE_HEAD), heightWith(LAST_BIT_OF_THE_RIDE)], [1, 0]);
     });
   }
+
+  test("Der Zettel sinkt vor dem Schlusssatz mit der Fahrt und steigt auf dem Rückweg genauso, statt dem Flügel vorauszueilen", () => {
+    const ride = neueFahrt();
+    const sunkAt = (stand) => schlussBei(LAYOUTS.hoch.zettel, stand, ride);
+    const sunkOnTheWay = (part) => {
+      ride.fahre([IN_THE_GARDEN, CLOSING_SENTENCE], part, TO_THE_CLOSING_SENTENCE);
+      return sunkAt(CONVERSATION_ALREADY_FAR_AHEAD);
+    };
+    assert.deepEqual([sunkAt(IN_THE_GARDEN), sunkOnTheWay(JUST_LEFT), sunkOnTheWay(NEARLY_THERE), sunkAt(CLOSING_SENTENCE)], [0, 0, 1, 1]);
+  });
 });

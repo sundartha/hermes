@@ -7,9 +7,10 @@ import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { neueFahrt } from "./fahrt.js";
 import { neueFiguren } from "./figuren.js";
-import { kartenOffenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
+import { kartenOffenBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
+import { schlussBei } from "./schluss.js";
 import { neuerHimmel } from "./himmel.js";
 import { zeigeNurGanze } from "./statisten.js";
 import { neueSzenen } from "./szenen.js";
@@ -70,12 +71,13 @@ function setzeDeckkraft(element, wert) {
   element.style.setProperty("visibility", wert > SICHTBAR_AB ? "visible" : "hidden");
 }
 
-function zeigeUhr({ teile, telefonuhren }, stand) {
+function zeigeUhr({ teile, telefonuhren, fahrt }, stand) {
   const minuten = Math.round(spur(daten.uhr, stand) * FUENFERSCHRITTE_JE_STUNDE) * FUENF;
   const ziffern = (zahl) => String(zahl).padStart(ZIFFERN, "0");
   const uhrzeit = `${ziffern(Math.floor(minuten / MINUTEN_JE_STUNDE))}:${ziffern(minuten % MINUTEN_JE_STUNDE)}`;
   [teile.uhrzeit, ...telefonuhren].forEach((uhr) => uhr.textContent === uhrzeit || uhr.replaceChildren(uhrzeit));
-  setzeDeckkraft(teile.uhr, strecke(stand, ...daten.uhrEin) * (1 - strecke(stand, ...daten.uhrAus)));
+  const aus = fahrt.direkt(stand, (halt) => strecke(halt, ...daten.uhrAus), (anteil) => strecke(anteil, ...daten.uhrAusInDerFahrt));
+  setzeDeckkraft(teile.uhr, strecke(stand, ...daten.uhrEin) * (1 - aus));
 }
 
 function zeigeOrt(teile, stand) {
@@ -91,7 +93,7 @@ function zeigeOrt(teile, stand) {
 
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
-function zeigeHimmel({ teile, himmel, lage }, stand) {
+function zeigeHimmel({ teile, himmel }, stand, schluss) {
   blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
   blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
   blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
@@ -99,13 +101,13 @@ function zeigeHimmel({ teile, himmel, lage }, stand) {
   const { sonne, mond } = daten;
   const [sonneX, sonneY] = himmel.sonneBei(strecke(stand, ...sonne.lauf));
   teile.sonne.style.setProperty("transform", `translate(${sonneX.toFixed(ZIFFERN)}em,${sonneY.toFixed(ZIFFERN)}em)`);
-  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)), schlussBei(lage.zettel, stand));
+  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)), schluss);
   teile.mond.style.setProperty("transform", `translate(${mondX.toFixed(ZIFFERN)}em,${mondY.toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
   blende(teile.sonne, 1 - strecke(stand, ...sonne.aus));
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt({ teile, orte, kamera, himmel, lage }, stand) {
+function zeigeWelt({ teile, orte, kamera, himmel }, stand, schluss) {
   const { quer, tief, zoom } = kamera.weltBei(stand);
   teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
@@ -115,7 +117,7 @@ function zeigeWelt({ teile, orte, kamera, himmel, lage }, stand) {
   });
   const links = kamera.linksBei(stand);
   orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  zeigeHimmel({ teile, himmel, lage }, stand);
+  zeigeHimmel({ teile, himmel }, stand, schluss);
 }
 
 function standNamen(zeiten, stand) {
@@ -200,17 +202,18 @@ class Geschichte {
     const bildFaehrt = strecke(Math.abs(stand - this.ziel), BILD_STEHT_BIS, BILD_FAEHRT_AB);
     const beimKoch = standBeimKoch(this.szenen, stand);
     const karteOffen = kartenOffenBei(this.lage.fenster, stand, this.fahrt);
+    const schluss = schlussBei(this.lage.zettel, stand, this.fahrt);
     this.blasen.zeige(this.szenen.gesagtBis(stand), this.szenen.blasen() * (1 - bildFaehrt));
     zeigeUhr(this, stand);
     zeigeOrt(this.teile, stand);
-    zeigeWelt(this, stand);
+    zeigeWelt(this, stand, schluss);
     zeigeStaende(this.staende, ({ teil, szene }) => {
       if (teil === "hermes-fenster") return beimKoch;
       return szene ? this.szenen.standDerSzene(szene) : stand;
     });
     this.anrufkarte.zeige(beimKoch, karteOffen);
     zeigeFenster(this.teile, this.lage.fenster, karteOffen);
-    zeigeZettel(this.teile, this.lage.zettel, stand);
+    zeigeZettel(this.teile, this.lage.zettel, { stand, schluss });
     this.bote.zeige(stand);
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));

@@ -26,15 +26,10 @@ export function zeigeFenster({ "hermes-fenster": element, topfleiste }, { raeumt
   blende(topfleiste, raeumt ? zu : 1);
 }
 
-export const schlussBei = ({ senkt }, stand) => (senkt ? glatt(strecke(stand, senkt[0], senkt[1])) : 0);
-
-export const senkungBei = (zettel, stand) => (zettel.senkt?.at(-1) ?? 0) * schlussBei(zettel, stand);
-
-export function zeigeZettel({ buehne, gastmahl }, zettel, stand) {
-  const { hoch, kipp, zeigt } = zettel;
+export function zeigeZettel({ buehne, gastmahl }, { hoch, kipp, zeigt, senkt }, { stand, schluss }) {
   const offen = offenBei(zeigt, stand);
   const zu = 1 - offen;
   setzeSichtbar(gastmahl, offen);
-  if (zettel.senkt) [buehne, gastmahl].forEach((element) => element.style.setProperty("--schluss", schlussBei(zettel, stand).toFixed(DECKKRAFT_STELLEN)));
-  gastmahl.style.setProperty("transform", `translateY(${(senkungBei(zettel, stand) - zu * hoch).toFixed(ZIFFERN)}em) rotate(${(daten.zettel.dreh + zu * kipp).toFixed(ZIFFERN)}deg)`);
+  if (senkt) [buehne, gastmahl].forEach((element) => element.style.setProperty("--schluss", schluss.toFixed(DECKKRAFT_STELLEN)));
+  gastmahl.style.setProperty("transform", `translateY(${((senkt?.em ?? 0) * schluss - zu * hoch).toFixed(ZIFFERN)}em) rotate(${(daten.zettel.dreh + zu * kipp).toFixed(ZIFFERN)}deg)`);
 }
