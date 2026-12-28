@@ -1,14 +1,11 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
-import { callerIsOwnerGranted } from "../../src/anrufe/callee-is-owner.ts";
 import { buildInitiationResponse } from "../../src/elevenlabs/registry.ts";
 import { hasInboundNotice, EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { normNum } from "../../src/begriffe/rufnummern.ts";
 import {
   postTelnyxIncoming,
   seedWithTelnyxNumber,
@@ -19,72 +16,18 @@ import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.
 import { oeffneFassadeAufPglite, starteHermesAufPglite } from ".././pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
-const FREMDER_TENANT = "t_fremd";
 const EIGENE_NUMMER = "+491713920012";
-const FREMDE_NUMMER = "+491729999001";
 const OWNER_NAME = "Jonas Beispiel";
 const OWNER_VORNAME = "Jonas";
 const SPRACHEN = Object.freeze(["de", "en", "fr"]);
 const DE = LOCALES.de;
 const { gespraechslage: TEXTE } = LOCALES.en.prompt;
-const EIGENE_NUMMER_ALS_ZAHL = 491713920012;
 const KEIN_STRING = 42;
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
 before(async () => {
   await oeffneFassadeAufPglite();
-});
-
-const granted = (over = {}) =>
-  callerIsOwnerGranted({
-    from: EIGENE_NUMMER,
-    ownNumber: EIGENE_NUMMER,
-    tenantId: TENANT,
-    enabled: true,
-    allowedTenantIds: [TENANT],
-    ...over,
-  });
-
-test("IEP-P6-01: Schalter an, Tenant gepinnt, exakter Treffer -> true (strikt Boolean)", () => {
-  assert.strictEqual(granted(), true);
-});
-
-test("IEP-P6-02: jeder Beinahe-Treffer der Nummer -> false", () => {
-  const daneben = [
-    "+491713920013",
-    "00491713920012",
-    "491713920012",
-    "01713920012",
-    `${EIGENE_NUMMER} `,
-    FREMDE_NUMMER,
-    "unbekannt",
-    "anonymous",
-    "",
-  ];
-  for (const from of daneben) assert.strictEqual(granted({ from }), false, JSON.stringify(from));
-});
-
-test("IEP-P6-03: from/ownNumber fehlend oder kein String -> false", () => {
-  for (const from of [null, undefined, EIGENE_NUMMER_ALS_ZAHL, {}]) assert.strictEqual(granted({ from }), false);
-  for (const ownNumber of [null, undefined, "", EIGENE_NUMMER_ALS_ZAHL])
-    assert.strictEqual(granted({ ownNumber }), false);
-});
-
-test("IEP-P6-04: bereits normalisierte Eingabe - Leerzeichen/Bindestriche treffen ueber normNum", () => {
-  assert.strictEqual(granted({ from: normNum("+49 171 392-0012") }), true);
-  assert.strictEqual(granted({ from: "+49 171 392-0012" }), false);
-});
-
-test("IEP-P6-05: Schalter aus/fehlend/als String -> false (kein Truthiness-Vergleich)", () => {
-  for (const enabled of [false, undefined, null, "true", 1]) assert.strictEqual(granted({ enabled }), false);
-});
-
-test("IEP-P6-06: Allowlist leer heisst NIEMAND, nie JEDER", () => {
-  for (const allowedTenantIds of [[], undefined, null, "owner", [FREMDER_TENANT]])
-    assert.strictEqual(granted({ allowedTenantIds }), false, JSON.stringify(allowedTenantIds));
-  assert.strictEqual(granted({ tenantId: FREMDER_TENANT }), false);
-  assert.strictEqual(granted({ tenantId: undefined }), false);
 });
 
 const inboundInput = (over = {}) => ({
@@ -108,22 +51,6 @@ test("IEP-P6-11: Geldpfad-Gegenprobe - das gespeicherte call.from bleibt ROH", (
   const call = ops.createCall(state, inboundInput({ from: roh }));
   assert.strictEqual(call.from, roh);
   assert.ok(DE.postCall.subjectInbound(call.from).includes(roh));
-});
-
-test("IEP-P6-12: Boot-Banner - aus keine Zeile, an genau eine ohne Tenant-ID", () => {
-  assert.equal(
-    inboundOwnerGreetingBannerLine({ inboundOwnerGreetingEnabled: false, inboundOwnerGreetingTenantIds: [TENANT] }),
-    "",
-    "aus -> Banner byte-identisch zum Bestand",
-  );
-  const zeile = inboundOwnerGreetingBannerLine({
-    inboundOwnerGreetingEnabled: true,
-    inboundOwnerGreetingTenantIds: [TENANT, FREMDER_TENANT],
-  });
-  assert.match(zeile, /AKTIV/);
-  assert.match(zeile, /2 Tenants/);
-  assert.ok(!zeile.includes(TENANT), "Regel 4/PII: nie eine Tenant-ID im Log");
-  assert.ok(!zeile.includes(FREMDER_TENANT));
 });
 
 const EROEFFNUNG_FREMD = Object.freeze({
@@ -366,11 +293,6 @@ test("IEP-P6-64: der Owner-Prompt-Baustein traegt den Pflicht-Rueckfall FERTIG u
   assert.ok(!/[0-9]/.test(block), "Datenminimierung: keine Ziffer, also auch keine Rufnummer");
 });
 
-const SPAWN_ENV_AN = Object.freeze({
-  INBOUND_OWNER_GREETING_ENABLED: "true",
-  INBOUND_OWNER_GREETING_TENANT_IDS: TENANT,
-});
-
 function spawnSeed() {
   const seed = seedWithTelnyxNumber();
   seed.tenants[0].ownerName = OWNER_NAME;
@@ -393,8 +315,8 @@ async function anrufEndet(srv, callSid) {
   assert.equal(antwort.status, HTTP_OK, `/voice/status -> ${antwort.status}`);
 }
 
-test("IEP-P6-70: Schalter an + Tenant gepinnt - nur die exakte eigene Nummer setzt callerIsOwner", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: SPAWN_ENV_AN, seed: spawnSeed() });
+test("IEP-P6-70: nur ein Anruf von der gespeicherten eigenen Nummer gilt als Anruf des Kunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ seed: spawnSeed() });
   try {
     const faelle = [
       ["CAowner1", EIGENE_NUMMER, true],
@@ -412,23 +334,6 @@ test("IEP-P6-70: Schalter an + Tenant gepinnt - nur die exakte eigene Nummer set
     }
   } finally {
     await srv.stop();
-  }
-});
-
-test("IEP-P6-71: Schalter aus bzw. Tenant nicht gepinnt -> callerIsOwner bleibt false", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const faelle = [
-    ["aus", { INBOUND_OWNER_GREETING_ENABLED: "false", INBOUND_OWNER_GREETING_TENANT_IDS: TENANT }],
-    ["nicht gepinnt", { INBOUND_OWNER_GREETING_ENABLED: "true", INBOUND_OWNER_GREETING_TENANT_IDS: FREMDER_TENANT }],
-    ["Liste leer", { INBOUND_OWNER_GREETING_ENABLED: "true", INBOUND_OWNER_GREETING_TENANT_IDS: "" }],
-  ];
-  for (const [name, env] of faelle) {
-    const srv = await starteHermesAufPglite({ env, seed: spawnSeed() });
-    try {
-      const call = await eingehenderAnruf(t, srv, { from: EIGENE_NUMMER, callSid: "CArueckweg" });
-      assert.strictEqual(call.callerIsOwner, false, name);
-    } finally {
-      await srv.stop();
-    }
   }
 });
 
