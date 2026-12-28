@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -126,7 +126,17 @@ const vorgegebenerBestand = () =>
         ],
       },
     ],
+    rechnungen: [rechnungVon("vorgegeben", { status: "open", amount_remaining: 594 })],
   });
+
+async function zeitplanAnlegen(ersatz, name) {
+  await legeStripeBestandAn(ersatz, starterBestand(name));
+  return stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/subscription_schedules",
+    felder: { from_subscription: kennungenVon(name).abo },
+  });
+}
 
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
@@ -161,6 +171,37 @@ const AUFRUFE = Object.freeze({
   "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
   "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
     stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
+  "POST /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscriptions/${encodeURIComponent(abo)}`,
+      felder: { cancel_at_period_end: "true" },
+    }),
+  "POST /v1/subscription_schedules": (ersatz) => zeitplanAnlegen(ersatz, "zeitplan_anlegen"),
+  "POST /v1/subscription_schedules/{schedule}": async (ersatz) => {
+    const { id } = await (await zeitplanAnlegen(ersatz, "zeitplan_aendern")).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${encodeURIComponent(id)}`,
+      felder: {
+        end_behavior: "release",
+        proration_behavior: "none",
+        "default_settings[automatic_tax][enabled]": "true",
+        "phases[0][start_date]": String(PERIODE.beginn),
+        "phases[0][end_date]": String(PERIODE.ende),
+        "phases[0][items][0][price]": STARTER.id,
+        "phases[1][duration][interval]": "month",
+        "phases[1][proration_behavior]": "none",
+        "phases[1][items][0][price]": PRO.id,
+      },
+    });
+  },
+  "POST /v1/subscription_schedules/{schedule}/release": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${VORGEGEBEN.zeitplan}/release`,
+      felder: {},
+    }),
   "GET /v1/invoices": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/invoices?customer=${VORGEGEBEN.kunde}&limit=100` }),
   "POST /v1/invoices/create_preview": (ersatz) =>
@@ -168,6 +209,12 @@ const AUFRUFE = Object.freeze({
       methode: "POST",
       pfad: "/v1/invoices/create_preview",
       felder: { subscription: VORGEGEBEN.abo },
+    }),
+  "POST /v1/invoices/{invoice}/void": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/invoices/${VORGEGEBEN.rechnung}/void`,
+      felder: {},
     }),
   "GET /v1/events": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),

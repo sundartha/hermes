@@ -148,6 +148,16 @@ export function erzeugeRechnungen({ abos, zeitplaene, preisZu }) {
         .sort((eine, andere) => andere.created - eine.created);
       return antworteJson(antwort, HTTP_OK, liste(RECHNUNGEN, treffer));
     },
+    storniere(antwort, id) {
+      const rechnung = rechnungen.get(id);
+      if (!rechnung) return fehltBeiStripe(antwort);
+      if (rechnung.status !== "open") return lehneAb(antwort, `nur eine offene Rechnung laesst sich stornieren, diese ist ${rechnung.status}`);
+      const storniert = { ...rechnung, status: "void" };
+      const abo = abos.get(aboDer(rechnung));
+      if (abo?.latest_invoice === id) abos.set(abo.id, { ...abo, pending_update: null });
+      rechnungen.set(id, storniert);
+      return antworteJson(antwort, HTTP_OK, storniert);
+    },
     vorschau(antwort, roh) {
       const form = new URLSearchParams(roh);
       const zeitplan = zeitplaene.get(form.get("schedule"));

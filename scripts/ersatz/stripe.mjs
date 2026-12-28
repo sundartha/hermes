@@ -1,12 +1,14 @@
 import { createHmac } from "node:crypto";
 
 import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
-import { aboNeu, erzeugeAbos, istAboVollstaendig, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-abos.mjs";
+import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
+import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
 import { erzeugeRechnungen } from "./stripe-rechnungen.mjs";
+import { erzeugeZeitplaene, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-zeitplaene.mjs";
 
 const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
@@ -32,7 +34,8 @@ const KUNDE_VORLAGE = "/v1/customers/{customer}";
 const KUNDE_MUSTER = musterVon(KUNDE_VORLAGE);
 const BEZAHLEN = "/ersatz/kasse-bezahlen";
 const BESTAND = "/ersatz/stripe-bestand";
-const EIGENE_WEGE = new Set([BEZAHLEN, BESTAND]);
+const MONATSWECHSEL = "/ersatz/stripe-monatswechsel";
+const EIGENE_WEGE = new Set([BEZAHLEN, BESTAND, MONATSWECHSEL]);
 const CHECKOUT = "/v1/checkout/sessions";
 const SITZUNG_VORLAGE = "/v1/checkout/sessions/{session}";
 const SITZUNG_MUSTER = musterVon(SITZUNG_VORLAGE);
@@ -46,7 +49,14 @@ const PREIS_VORLAGE = "/v1/prices/{price}";
 const PREIS_MUSTER = musterVon(PREIS_VORLAGE);
 const ABO_VORLAGE = "/v1/subscriptions/{subscription_exposed_id}";
 const ABO_MUSTER = musterVon(ABO_VORLAGE);
+const ZEITPLAENE = "/v1/subscription_schedules";
+const ZEITPLAN_VORLAGE = "/v1/subscription_schedules/{schedule}";
+const ZEITPLAN_MUSTER = musterVon(ZEITPLAN_VORLAGE);
+const ZEITPLAN_LOESEN_VORLAGE = "/v1/subscription_schedules/{schedule}/release";
+const ZEITPLAN_LOESEN_MUSTER = musterVon(ZEITPLAN_LOESEN_VORLAGE);
 const RECHNUNGEN = "/v1/invoices";
+const STORNO_VORLAGE = "/v1/invoices/{invoice}/void";
+const STORNO_MUSTER = musterVon(STORNO_VORLAGE);
 const VORSCHAU = "/v1/invoices/create_preview";
 
 const preisNeu = (angaben) => ({
@@ -90,6 +100,16 @@ function meldungsZusteller(hermes, geheimnis) {
   };
   return meldeAnHermes;
 }
+
+const zeigeEinzeln = (antwort, speicher, id) => {
+  const eintrag = speicher.get(id);
+  return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
+};
+
+const zeigeEreignisse = (antwort, ereignisse, abfrage) => {
+  const seit = Number(abfrage.get("created[gte]") ?? 0);
+  return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
+};
 
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
@@ -136,6 +156,8 @@ export function erzeugeStripe(umgebung) {
   const kasse = erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf });
 
   const aboWege = erzeugeAbos({ abos, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
+  const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
+  const wechsleMonat = erzeugeMonatswechsel({ abos, zeitplaene, preisZu, loeseZeitplan: zeitplanWege.loeseZeitplan });
   const rechnungsWege = erzeugeRechnungen({ abos, zeitplaene, preisZu });
   const legeBestandAn = erzeugeAnfangsbestand({
     preise: { speicher: preise, neu: preisNeu },
@@ -161,21 +183,12 @@ export function erzeugeStripe(umgebung) {
     return antworteJson(antwort, HTTP_OK, sitzung);
   };
 
-  const zeigeEinzeln = (antwort, speicher, id) => {
-    const eintrag = speicher.get(id);
-    return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
-  };
-
-  const zeigeEreignisse = (antwort, abfrage) => {
-    const seit = Number(abfrage.get("created[gte]") ?? 0);
-    return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
-  };
-
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => kunden.lege(antwort, roh)],
     [weg("POST", KUNDE_VORLAGE), ({ antwort, pfad, roh }) => kunden.aendere(antwort, decodeURIComponent(KUNDE_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", BEZAHLEN), ({ antwort, roh }) => kasse.bezahle(antwort, jsonVon(roh))],
     [weg("POST", BESTAND), ({ antwort, roh }) => legeBestandAn(antwort, jsonVon(roh))],
+    [weg("POST", MONATSWECHSEL), ({ antwort, roh }) => wechsleMonat(antwort, jsonVon(roh))],
     [weg("POST", CHECKOUT), ({ antwort, roh }) => kasse.oeffne(antwort, roh)],
     [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
     [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
@@ -183,9 +196,14 @@ export function erzeugeStripe(umgebung) {
     [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
     [weg("GET", ABOS), ({ antwort, abfrage }) => aboWege.liste(antwort, abfrage)],
     [weg("GET", ABO_VORLAGE), ({ antwort, pfad, abfrage }) => aboWege.zeige(antwort, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]), abfrage)],
+    [weg("POST", ABO_VORLAGE), ({ antwort, pfad, roh }) => aboWege.aendere(antwort, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", ZEITPLAENE), ({ antwort, roh }) => zeitplanWege.legeAn(antwort, roh)],
+    [weg("POST", ZEITPLAN_VORLAGE), ({ antwort, pfad, roh }) => zeitplanWege.aendere(antwort, decodeURIComponent(ZEITPLAN_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", ZEITPLAN_LOESEN_VORLAGE), ({ antwort, pfad }) => zeitplanWege.loese(antwort, decodeURIComponent(ZEITPLAN_LOESEN_MUSTER.exec(pfad)[1]))],
     [weg("GET", RECHNUNGEN), ({ antwort, abfrage }) => rechnungsWege.liste(antwort, abfrage)],
     [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
-    [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],
+    [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],
+    [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, ereignisse, abfrage)],
     [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
     [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => antworteJson(antwort, HTTP_OK, preisZu(decodeURIComponent(PREIS_MUSTER.exec(pfad)[1])))],
   ];

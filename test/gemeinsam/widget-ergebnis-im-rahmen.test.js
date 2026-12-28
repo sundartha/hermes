@@ -51,19 +51,22 @@ function langesErgebnis(sprache) {
 const MESSUNG = `(() => {
   const doc = document.getElementById("f").contentDocument;
   const kasten = (el) => { const r = el.getBoundingClientRect(); return { links: r.left, rechts: r.right, oben: r.top, unten: r.bottom }; };
-  const sichtbar = (el) => el.style.display !== "none";
   const zeilen = {};
+  const texte = {};
   const fach = doc.querySelector("[data-fach]");
   if (!fach) throw new Error("Die Karte hat kein Element [data-fach]");
   const schritte = doc.querySelector('[data-row="next_steps"]');
-  for (const [key, el, wert, beschriftung] of [["ergebnis", fach, fach, null], ["next_steps", schritte, schritte.querySelector("[data-next-steps]"), schritte.firstElementChild]]) {
-    zeilen[key] = { sichtbar: sichtbar(el), zeile: kasten(el), wert: wert ? kasten(wert) : null, beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert ? wert.scrollWidth > wert.clientWidth : false };
-  }
+  const miss = (key, el, wert, beschriftung) => {
+    zeilen[key] = { sichtbar: el.checkVisibility(), wert: kasten(wert), beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert.scrollWidth > wert.clientWidth };
+    texte[key] = wert.textContent;
+  };
+  miss("ergebnis", fach, fach, null);
+  const knopf = doc.querySelector(".fuss button[aria-expanded]");
+  if (!knopf) throw new Error("Unten rechts steht kein Knopf für die nächsten Schritte");
+  knopf.click();
+  miss("next_steps", schritte, schritte.querySelector("[data-next-steps]"), schritte.firstElementChild);
   const dauerEl = doc.querySelector("[data-duration-display]");
   const dauer = { wert: kasten(dauerEl), fuss: kasten(doc.querySelector(".fuss")), abgeschnitten: dauerEl.scrollWidth > dauerEl.clientWidth };
-  const texte = {};
-  texte.ergebnis = fach.textContent;
-  texte.next_steps = doc.querySelector("[data-next-steps]").textContent;
   return JSON.stringify({ dauer, texte, karte: kasten(doc.querySelector(".w") || doc.querySelector(".card")), seitenbreite: doc.documentElement.scrollWidth, rahmenbreite: document.getElementById("f").getBoundingClientRect().width, zeilen });
 })()`;
 
@@ -99,7 +102,7 @@ function randBefunde(messung, wo) {
   const befunde = [];
   if (messung.seitenbreite > messung.rahmenbreite) befunde.push(`${wo}: Seite ${messung.seitenbreite} breiter als Rahmen ${messung.rahmenbreite}`);
   for (const [key, zeile] of Object.entries(messung.zeilen)) {
-    if (!zeile.sichtbar || !zeile.wert) continue;
+    if (!zeile.sichtbar) befunde.push(`${wo}: ${key} ist nicht zu sehen`);
     if (zeile.wert.rechts > messung.karte.rechts + RAND_TOLERANZ) befunde.push(`${wo}: ${key} ragt rechts über die Karte`);
     if (zeile.abgeschnitten) befunde.push(`${wo}: ${key} ist abgeschnitten`);
   }
@@ -131,7 +134,7 @@ function lageBefunde(messung, wo) {
   return befunde;
 }
 
-test("Lange Ergebnistexte bleiben in jeder Sprache und Breite im Rahmen, die nächsten Schritte stehen unter ihrer Beschriftung", OPTIONS, async () => {
+test("Lange Ergebnistexte bleiben in jeder Sprache und Breite im Rahmen, die nächsten Schritte stehen nach dem Aufklappen unter ihrer Beschriftung", OPTIONS, async () => {
   const { call } = await ausgelieferteWidgets();
   const befunde = [];
   for (const sprache of SPRACHEN) {
@@ -142,15 +145,4 @@ test("Lange Ergebnistexte bleiben in jeder Sprache und Breite im Rahmen, die nä
     }
   }
   assert.deepEqual(befunde, []);
-});
-
-test("Ergebnis des Anrufs steht über den nächsten Schritten", OPTIONS, async () => {
-  const { call } = await ausgelieferteWidgets();
-  for (const sprache of SPRACHEN) {
-    const messung = await messeErgebnis(call, szenario(sprache, BREITEN[1], { result_summary: "Zusammenfassung", outcome: "Ergebnis", next_steps: [{ who: "assistant", what: "Rückruf", until: null }] }));
-    assert.ok(messung.zeilen.ergebnis.sichtbar, `${sprache}: Ergebnis sichtbar`);
-    assert.ok(messung.zeilen.next_steps.sichtbar, `${sprache}: Nächste Schritte sichtbar`);
-    const { next_steps: schritte, ergebnis } = messung.zeilen;
-    assert.ok(ergebnis.zeile.oben < schritte.zeile.oben, `${sprache}: Ergebnis zuerst`);
-  }
 });

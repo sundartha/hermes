@@ -18,24 +18,36 @@
   .fach{padding:12px 0;font-size:15px;line-height:21px;overflow-wrap:anywhere}
   .fach .wer{font-size:13px;color:var(--fg2)}
   .fach .zitat{color:var(--fg2)}
-  .fach[data-wechsel="aus"]{animation:fach-aus .15s ease-in both}
-  .fach[data-wechsel="ein"]{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
+  .inhalt[data-wechsel="aus"]>*{animation:fach-aus .15s ease-in both}
+  .inhalt[data-wechsel="ein"]>*{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
   @keyframes fach-aus{to{opacity:0;transform:translateY(-4px)}}
   @keyframes fach-ein{from{opacity:0;transform:translateY(6px)}}
+  .inhalt .chatblock{padding-bottom:12px}
+  .inhalt .schritt{display:grid;grid-template-columns:88px minmax(0,1fr) fit-content(104px);gap:0 10px;font-size:15px;line-height:21px}
+  .inhalt .schritt .was{grid-area:1/2}
+  .inhalt .schritt .wer{grid-area:1/1;font-weight:600;color:var(--fg)}
+  .inhalt .schritt .wann{grid-area:1/3;text-align:right}
+  .inhalt .schritt .wer+.wann::before{content:none}
   .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
   .w{container-type:inline-size}
   @container (width >= 332px){[data-number-display]:not(:empty)+[data-duration-display]:not(:empty)::before{content:" · "}}
   button.quiet{height:44px;flex-shrink:0;white-space:nowrap;padding:0 20px;margin-left:auto;border:0;border-radius:999px;color:var(--fg);font:500 14px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
-  [data-start-display]:empty{display:none}
+  :is([data-start-display],[data-no-steps]){flex-shrink:0;white-space:nowrap}
+  :is([data-start-display],[data-no-steps]):empty{display:none}
+  button.quiet[aria-expanded="true"]{background:var(--fg);color:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
   @container (width < 332px){
     .w h1{font-size:36px;line-height:38px}
     .kopf{height:114px}
     .inhalt{height:109px}
+    .inhalt .schritt{grid-template-columns:minmax(0,1fr) fit-content(60%)}
+    .inhalt .schritt .was{grid-area:2/1/auto/-1}
+    .inhalt .schritt .wann{grid-area:1/2}
     button.quiet{padding:0 14px}
     [data-number-display]:has(+[data-duration-display]:not(:empty)){display:none}
   }
   button.quiet:hover{filter:brightness(1.18)}
-  .hud-cancel:focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
+  button.quiet:active{transform:scale(.97)}
+  button.quiet:focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
   .hud-cancel:disabled{opacity:.6;cursor:default}
   .w[data-still] :is(.glow,.wing,.wing-inner){animation-play-state:paused}
   .w[data-still] :is(.sheet,.lens){-webkit-backdrop-filter:none;backdrop-filter:none}

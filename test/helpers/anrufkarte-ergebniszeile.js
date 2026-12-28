@@ -5,6 +5,9 @@ import { seiteKenntSchluessel, woerterbuch } from "./widget-uebersetzung.js";
 
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
 const FACH = "[data-fach]";
+const SCHRITTE_KNOPF = "[data-steps-toggle]";
+const KEINE_SCHRITTE = "[data-no-steps]";
+const UHRZEIT = "[data-start-display]";
 const LEERRAUM = /\s+/g;
 
 export function ergebnisbestandAus(html) {
@@ -22,6 +25,7 @@ export function zeilenIm(knoten) {
 
 export function kartenKnoten() {
   const attribute = new Map();
+  const beimKlick = [];
   const knoten = {
     eigenerText: "",
     kinder: [],
@@ -51,7 +55,10 @@ export function kartenKnoten() {
       knoten.kinder.splice(knoten.kinder.indexOf(kind), 1);
       return kind;
     },
-    addEventListener() {},
+    addEventListener: (art, fn) => {
+      if (art === "click") beimKlick.push(fn);
+    },
+    click: () => beimKlick.forEach((fn) => fn()),
   };
   return knoten;
 }
@@ -85,11 +92,14 @@ export function anrufkarte(html, browser = {}) {
   const melde = ({ _meta, structuredContent }) => {
     for (const fn of hoerer) fn({ data: { method: WERKZEUGERGEBNIS, params: { _meta, structuredContent } } });
   };
+  const lesbar = (selektor) => (hole(selektor).style.display === "none" ? [] : zeilenIm(hole(selektor)));
   return {
     melde,
     empfange: (nachricht) => hoerer.forEach((fn) => fn({ data: nachricht })),
     text: (selektor) => hole(selektor).textContent,
     fach: () => zeilenIm(hole(FACH)),
+    fussRechts: () => ({ knopf: lesbar(SCHRITTE_KNOPF), text: [KEINE_SCHRITTE, UHRZEIT].flatMap(lesbar) }),
+    schalteSchritteUm: () => hole(SCHRITTE_KNOPF).click(),
     sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
   };
 }

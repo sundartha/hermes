@@ -104,6 +104,12 @@ function lesegeraet(doc) {
       const fach = doc.querySelector("[data-fach]");
       return fach ? blaetter(fach).map((el) => einzeilig(el.textContent)) : KEIN_FACH;
     },
+    inhalt: () => blaetter(doc.querySelector(".inhalt")).map((el) => einzeilig(el.textContent)),
+    fussRechts() {
+      const links = "[data-number-display], [data-duration-display]";
+      return blaetter(doc.querySelector(".fuss")).filter((el) => !el.matches(links)).map((el) => `${el.closest("button") ? "Knopf" : "Text"}: ${einzeilig(el.textContent)}`);
+    },
+    schritteOffen: () => [...doc.querySelectorAll(".fuss button[aria-expanded]")].filter((el) => el.checkVisibility()).map((el) => el.getAttribute("aria-expanded")),
     nichtZuEndeLesbar() {
       if (!doc.querySelector("[data-fach]")) return KEIN_FACH;
       const verborgen = blaetter(doc.querySelector(".inhalt")).filter((el) => !laesstSichZuEndeLesen(el));
@@ -112,6 +118,26 @@ function lesegeraet(doc) {
     ueberschriftGanzZuSehen() {
       const zeichen = letztesZeichen(doc.querySelector("h1"));
       return [doc.querySelector("h1"), doc.querySelector(".kopf")].every((el) => innerhalb(zeichen, el));
+    },
+    scrollstandPx: () => Math.round(doc.querySelector(".inhalt").scrollTop),
+    kleinereZeilen() {
+      const zeilen = blaetter(doc.querySelector("[data-fach]")).map((el) => ({ text: einzeilig(el.textContent), px: Number.parseFloat(doc.defaultView.getComputedStyle(el).fontSize) }));
+      const groesste = Math.max(...zeilen.map(({ px }) => px));
+      return zeilen.filter(({ px }) => px < groesste).map(({ text }) => text);
+    },
+    textwechsel() {
+      const fach = doc.querySelector("[data-fach]");
+      const [animation] = fach.getAnimations();
+      if (!animation) return "keiner";
+      const { currentTime } = animation;
+      const deckkraftBei = (ms) => {
+        animation.currentTime = ms;
+        return Number(doc.defaultView.getComputedStyle(fach).opacity);
+      };
+      const [anfang, ende] = [deckkraftBei(0), deckkraftBei(animation.effect.getComputedTiming().endTime)];
+      animation.currentTime = currentTime;
+      if (anfang === ende) return "keiner";
+      return ende < anfang ? "blendet aus" : "blendet ein";
     },
     hoehe: () => Math.round(doc.querySelector(".w").getBoundingClientRect().height),
     fussGanzZuSehen: () => innerhalb(doc.querySelector(".fuss").getBoundingClientRect(), doc.querySelector(".w")),
@@ -231,6 +257,46 @@ function nachrichtenweg(karte, host, _meta) {
   };
 }
 
+function eingaben(doc, host) {
+  const TASTEN = {
+    Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+    Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+    Leertaste: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
+  };
+  const HOECHSTENS_TABS = 10;
+  const sende = (eingabe) => new Promise((angekommen) => {
+    Object.assign(host, { eingabeAngekommen: angekommen });
+    host.hermesKarteGemessen(JSON.stringify({ eingabe }));
+  });
+  const taste = (name) => sende(["keyDown", "keyUp"].map((type) => ["Input.dispatchKeyEvent", { type, ...TASTEN[name] }]));
+  const knopf = (aufschrift) => {
+    const gefunden = [...doc.querySelectorAll("button")].find((el) => el.checkVisibility() && el.textContent.trim() === aufschrift);
+    if (!gefunden) throw new Error(`Auf der Karte ist kein Knopf „${aufschrift}“ zu sehen`);
+    return gefunden;
+  };
+  const mitte = (el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+  };
+  const mitTaste = (name) => async (aufschrift) => {
+    const ziel = knopf(aufschrift);
+    for (let i = 0; i < HOECHSTENS_TABS && doc.activeElement !== ziel; i += 1) await taste("Tab");
+    if (doc.activeElement !== ziel) throw new Error(`Der Knopf „${aufschrift}“ ist mit der Tabulatortaste nicht zu erreichen`);
+    await taste(name);
+  };
+  return {
+    async mausklick(aufschrift) {
+      const ort = { ...mitte(knopf(aufschrift)), button: "left", clickCount: 1 };
+      await sende(["mousePressed", "mouseReleased"].map((type) => ["Input.dispatchMouseEvent", { type, ...ort }]));
+    },
+    async fingertipp(aufschrift) {
+      await sende([["Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [mitte(knopf(aufschrift))] }], ["Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }]]);
+    },
+    enter: mitTaste("Enter"),
+    leertaste: mitTaste("Leertaste"),
+  };
+}
+
 function sichtbarkeit(doc, host) {
   const HOECHSTENS_BILDER = 300;
   const karte = doc.defaultView;
@@ -289,7 +355,13 @@ async function spieleAb(doc, bildMs) {
     antwort,
     ergebnis,
     ...sichtbarkeit(doc, host),
+    ...eingaben(doc, host),
     abHier: spur.beginne,
+    scrolle(px) {
+      const scrollt = doc.querySelector(".inhalt");
+      scrollt.scrollTop = px;
+      if (Math.round(scrollt.scrollTop) !== px) throw new Error(`Testaufbau: Der Text lässt sich nicht um ${px} px scrollen, nur um ${scrollt.scrollTop} px`);
+    },
     async warte(ms) {
       for (let vergangen = 0; vergangen < ms; vergangen += bildMs) {
         uhr.naechstesBild();
@@ -311,6 +383,12 @@ async function spieleAb(doc, bildMs) {
         dauer: text("[data-duration-display]"),
         angeforderteBilder: uhr.offeneBilder(),
         fach: lese.fach(),
+        scrollstandPx: lese.scrollstandPx(),
+        kleinereZeilen: lese.kleinereZeilen(),
+        textwechsel: lese.textwechsel(),
+        inhalt: lese.inhalt(),
+        fussRechts: lese.fussRechts(),
+        schritteOffen: lese.schritteOffen(),
         nichtZuEndeLesbar: lese.nichtZuEndeLesbar(),
         ueberschriftGanzZuSehen: lese.ueberschriftGanzZuSehen(),
         hoehe: lese.hoehe(),
@@ -323,14 +401,14 @@ async function spieleAb(doc, bildMs) {
   return gesehen;
 }
 
-const IM_BROWSER = [messgeraet, lesegeraet, wegschreiber, nachrichtenweg, sichtbarkeit, spieleAb].join("\n");
+const IM_BROWSER = [messgeraet, lesegeraet, wegschreiber, nachrichtenweg, eingaben, sichtbarkeit, spieleAb].join("\n");
 const REITER = (stand) => `Object.defineProperty(document, "visibilityState", { configurable: true, value: ${JSON.stringify(stand)} });`;
 const OHNE_ZEICHENFLAECHE = "HTMLCanvasElement.prototype.getContext = () => null;";
 
 export async function spieleAnrufeAb(chrome, html, anrufe) {
-  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, meta = {}, reiter = "visible", zeichenflaeche = true }) => {
+  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, finger, meta = {}, reiter = "visible", zeichenflaeche = true }) => {
     const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});(${meldetSichtbarkeitGesammelt})();globalThis.ablauf=${JSON.stringify(ablauf)};globalThis.meta=${JSON.stringify(meta)};${REITER(reiter)}${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
-    return { html: html.replace("<head>", () => `<head>${vorab}`), breite, bewegung };
+    return { html: html.replace("<head>", () => `<head>${vorab}`), breite, bewegung, finger };
   });
   return zeigeKarten(chrome, faelle, `(doc) => {
 ${IM_BROWSER}

@@ -333,6 +333,7 @@ function stillWhileScrolling() {
   test("Kommt das Ergebnis, während der Besucher scrollt, steht es sofort und voll sichtbar auf der Karte", async (context) => {
     const tab = await openWithSteadyFrames(context, DESKTOP);
     await fastForwardUntilCardReads(tab, "Der dritte Satz des Gesprächs", THIRD_SENTENCE);
+    await assertWingRests(tab, "bei der Büste", "Im Gespräch");
     await startScrolling(tab, FAST);
     await fastForwardUntilCardReads(tab, "Das Ergebnis beim Scrollen", CALL_HAS_ENDED);
     await untilCard(tab, "Das Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");

@@ -7,16 +7,23 @@ import {
   jetztMs,
 } from "../utils/eingang.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./abo-entscheidung.ts";
 import {
-  endetMitDerPeriode,
-  unbezahlteWechselrechnung,
-  vorgemerkterWechsel,
-  type LaufendesAbo,
-} from "./abo-lage.ts";
+  felderZumZuruecknehmen,
+  hindernisFuerStarter,
+  kuendigungUngesehen,
+  KUENDIGUNG_UNGESEHEN,
+  mussGekuendigtWerden,
+  proWechselAus,
+  SCHON_IM_TARIF,
+  starterVorgemerkt,
+  starterVormerkungZuLoesen,
+  vormerkungAmLaufendenPro,
+  type Kuendigungsfelder,
+  type ProWechsel,
+} from "./abo-entscheidung.ts";
+import { unbezahlteWechselrechnung, type LaufendesAbo } from "./abo-lage.ts";
 import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
-import { KUNDENZUSTAND } from "./kundenzustand.ts";
 import {
   antwortZurZahlung,
   rechnungsBefund,
@@ -25,12 +32,7 @@ import {
   type RechnungsBefund,
   type RechnungsLeser,
 } from "./rechnung-ergebnis.ts";
-import { tarifZuPreis } from "./subscribe.ts";
-import {
-  schreibeStarterZeitplan,
-  starterVorgemerkt,
-  type ZeitplanSchreiber,
-} from "./starter-vormerken.ts";
+import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
 import {
   zahlungsmittelUebernehmen,
   type ZahlungsmittelSchreiber,
@@ -40,18 +42,12 @@ const NICHT_VERFUEGBAR = "billing_unavailable";
 const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
 const WECHSEL_ABGELEHNT = "upgrade_rejected";
 const VORSCHAU_ABGELAUFEN = "preview_expired";
-const SCHON_IM_TARIF = "already_on_plan";
-const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
-const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
 
 const VORSCHAU_GILT_S = 900;
 
 const PRO_AUFTRAG_MERKMAL = "pro_auftrag";
 const MIT_KUENDIGUNG = "gekuendigt";
 const OHNE_KUENDIGUNG = "laufend";
-
-type Kuendigungsfelder =
-  { cancel_at_period_end: "true" | "false" } | { cancel_at: ""; proration_behavior: "none" };
 
 export interface AboSchreiber
   extends AboLeser, RechnungsLeser, ZeitplanSchreiber, ZahlungsmittelSchreiber {
@@ -121,7 +117,7 @@ const LAEUFT_NOCH = ok({ status: "processing" } as const);
 
 async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
   let { laufend } = lage;
-  if (laufend.abo.schedule || !endetMitDerPeriode(laufend.stand)) {
+  if (mussGekuendigtWerden(laufend)) {
     laufend = await ohneZeitplan(lage);
     await lage.billing.setSubscriptionCancellation(laufend.stand.aboKennung, {
       cancel_at_period_end: "true",
@@ -133,13 +129,11 @@ async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
 }
 
 async function vormerkungenAufheben(lage: Lage): Promise<AuftragsErgebnis> {
-  const { stand, abo } = await ohneZeitplan(lage);
+  const laufend = await ohneZeitplan(lage);
   if (!lage.laufend.stand.kuendigungVorgemerkt) return ERLEDIGT;
   await lage.billing.setSubscriptionCancellation(
-    stand.aboKennung,
-    abo.cancel_at_period_end
-      ? { cancel_at_period_end: "false" }
-      : { cancel_at: "", proration_behavior: "none" },
+    laufend.stand.aboKennung,
+    felderZumZuruecknehmen(laufend),
   );
   return ERLEDIGT;
 }
@@ -185,9 +179,6 @@ async function alteKuendigungAufheben(
   await proAuftragMerken(lage, prorationDate, false);
   return ERLEDIGT;
 }
-
-const kuendigungUngesehen = ({ stand }: LaufendesAbo, hebtKuendigungAuf: boolean): boolean =>
-  stand.kuendigungVorgemerkt && !hebtKuendigungAuf;
 
 async function proBleibt(
   lage: Lage,
@@ -281,19 +272,10 @@ async function proWechselAbbrechen({ billing, laufend }: Lage): Promise<Auftrags
 }
 
 async function starterVormerkungLoesen(lage: Lage): Promise<AuftragsErgebnis> {
-  if (lage.laufend.stand.planSlug !== "business") return fehler(SCHON_IM_TARIF);
-  const wechsel = vorgemerkterWechsel(lage.laufend, tarifZuPreis(lage.config), jetztMs() / MS_PER_SECOND);
-  if (!wechsel.ok) return wechsel;
-  if (wechsel.wert) await ohneZeitplan(lage);
+  const zuLoesen = starterVormerkungZuLoesen(lage.laufend, lage.config, jetztMs() / MS_PER_SECOND);
+  if (!zuLoesen.ok) return zuLoesen;
+  if (zuLoesen.wert) await ohneZeitplan(lage);
   return ERLEDIGT;
-}
-
-function hindernisFuerStarter(laufend: LaufendesAbo, hebtKuendigungAuf: boolean): string | null {
-  const { stand } = laufend;
-  if (stand.planSlug === "starter") return SCHON_IM_TARIF;
-  if (stand.ergebnis !== KUNDENZUSTAND.AKTIV || !stand.postenKennung)
-    return HERABSTUFEN_NICHT_MOEGLICH;
-  return kuendigungUngesehen(laufend, hebtKuendigungAuf) ? KUENDIGUNG_UNGESEHEN : null;
 }
 
 async function wechselnZuStarter(
@@ -303,12 +285,12 @@ async function wechselnZuStarter(
   const { billing, config, laufend, tenant } = lage;
   const hindernis = hindernisFuerStarter(laufend, hebtKuendigungAuf);
   if (hindernis) return fehler(hindernis);
-  const schon = starterVorgemerkt(laufend, config);
+  const schon = starterVorgemerkt(laufend, config, jetztMs() / MS_PER_SECOND);
   if (!schon.ok) return schon;
   if (schon.wert) return ERLEDIGT;
   await schreibeStarterZeitplan({ billing, config, laufend });
   const frisch = await lage.neuLesen();
-  const gilt = frisch && starterVorgemerkt(frisch, config);
+  const gilt = frisch && starterVorgemerkt(frisch, config, jetztMs() / MS_PER_SECOND);
   if (!gilt?.ok || !gilt.wert)
     throw new Error(`Starter nach dem Zeitplan nicht vorgemerkt tenant=${tenant}`);
   return ERLEDIGT;

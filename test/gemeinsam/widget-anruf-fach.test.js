@@ -30,6 +30,7 @@ for (const { fall, meldungen, fach } of [
   { fall: "Ging nur eine Mailbox dran, steht das klein beim Ergebnis", meldungen: [GESPRAECH, ENDE, { ...ERGEBNIS, reached: "mailbox", counterparty_answer: null }], fach: ["Only a voicemail box", "Freitag um zehn ist gebucht."] },
   { fall: "Nennt die Überschrift keinen Namen, steht beim Ergebnis, dass eine Person erreicht wurde", meldungen: [{ ...OHNE_NAMEN, status: "completed" }, { ...ERGEBNIS, counterparty_answer: null }], fach: ["A person", "Freitag um zehn ist gebucht."] },
   { fall: "Nimmt niemand ab, steht der Grund statt des Auftrags im Fach", meldungen: [{ ...ANRUF, status: "dialing" }, NICHT_ERREICHT], fach: ["Reason", "No answer"] },
+  { fall: "Beendet die Höchstdauer das Gespräch, steht nur das Ergebnis im Fach", meldungen: [GESPRAECH, { ...ENDE, failure_reason: "max-duration-cap" }, { ...ERGEBNIS, counterparty_answer: null, failure_reason: "max-duration-cap" }], fach: ["Freitag um zehn ist gebucht."] },
   { fall: "Hat das Ergebnis nach einem Gespräch nichts zu zeigen, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, OHNE_INHALT], fach: ["Praxis Weber", "Ja, um zehn."] },
   { fall: "Hat das Ergebnis nichts zu zeigen und ist nicht bekannt, wer erreicht wurde, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, { ...OHNE_INHALT, reached: null }], fach: ["Praxis Weber", "Ja, um zehn."] },
   { fall: "Endet die Auswertung ohne Inhalt, kommt der letzte Satz zurück", meldungen: [GESPRAECH, ENDE, WIRD_AUSGEWERTET, OHNE_INHALT], fach: ["Praxis Weber", "Ja, um zehn."] },
@@ -43,11 +44,13 @@ for (const { fall, meldungen, fach } of [
   });
 }
 
-test("Anrufkarte: Bringt das Ergebnis nur nächste Schritte, stehen sie unter dem letzten Satz", () => {
+test("Anrufkarte: Bringt das Ergebnis nur nächste Schritte, bleibt der letzte Satz stehen, und der Knopf zeigt die Schritte", () => {
   const karte = anrufkarte(KARTE);
   const schritt = { who: "counterparty", what: "Bestätigung schicken", until: null };
   for (const structuredContent of [GESPRAECH, ENDE, { ...OHNE_INHALT, next_steps: [schritt] }]) karte.melde({ structuredContent });
   assert.deepEqual(karte.fach(), ["Praxis Weber", "Ja, um zehn."]);
+  assert.deepEqual(karte.fussRechts().knopf, ["1 next step"]);
+  karte.schalteSchritteUm();
   assert.equal(karte.sichtbar("next_steps"), true, "Die nächsten Schritte sind ausgeblendet");
   assert.match(karte.text("[data-next-steps]"), /Bestätigung schicken/);
 });

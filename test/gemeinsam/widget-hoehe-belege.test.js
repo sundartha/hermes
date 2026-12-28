@@ -36,6 +36,9 @@ const LANGES_ERGEBNIS = {
   next_steps: Array.from({ length: 5 }, () => ({ who: "customer", what: SATZ.trim(), until: null })),
 };
 
+const EIN_SCHRITT = { ...ERGEBNIS, next_steps: [{ who: "customer", what: "Karte mitbringen", until: null }] };
+const KEINE_SCHRITTE = { ...ERGEBNIS, no_next_steps: true };
+
 const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   direction: i % 2 ? "inbound" : "outbound",
   counterparty: `+49 30 5550${String(i).padStart(4, "0")}`,
@@ -56,6 +59,9 @@ const STAENDE = Object.freeze({
   beendet: [["placeCall", GESTARTET], ["antwort", BEENDET]],
   wirdAusgewertet: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", { result_summary: null, result_pending: true }]],
   kurzesErgebnis: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", ERGEBNIS]],
+  keineSchritte: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", KEINE_SCHRITTE]],
+  einSchrittOffen: [["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", EIN_SCHRITT], ["warte", 2500], ["mausklick", "1 next step"]],
+  langeSchritteOffen: [["placeCall", LANG_GESTARTET], ["antwort", BEENDET], ["ergebnis", LANGES_ERGEBNIS], ["warte", 2500], ["mausklick", "5 next steps"]],
   nichtErreicht: [["placeCall", GESTARTET], ["antwort", NICHT_ERREICHT]],
   abgebrochen: [["placeCall", GESTARTET], ["antwort", { ...NICHT_ERREICHT, status: "cancelled", failure_reason: null }]],
   langerAuftrag: [["placeCall", LANG_GESTARTET], ["antwort", { status: "dialing" }]],
@@ -65,7 +71,7 @@ const STAENDE = Object.freeze({
 });
 
 for (const breite of [304, 440]) {
-  test(`Die ${breite} px breite Anrufkarte ist in jedem Stand gleich hoch, auch mit sehr langem Namen, Auftrag, Satz und Ergebnis; jeder Text im Fach lässt sich zu Ende lesen`, OPTIONS, async () => {
+  test(`Die ${breite} px breite Anrufkarte ist in jedem Stand gleich hoch, auch mit sehr langem Namen, Auftrag, Satz, Ergebnis und offenen nächsten Schritten; jeder Text im Fach lässt sich zu Ende lesen`, OPTIONS, async () => {
     const namen = Object.keys(STAENDE);
     const gesehen = await spieleAnrufeAb(chrome, (await ausgelieferteWidgets()).call, namen.map((stand) => ({ breite, ablauf: [...STAENDE[stand], ["warte", BIS_ALLES_STEHT_MS], ["schau", stand]] })));
     const jeStand = Object.fromEntries(namen.map((stand, i) => {

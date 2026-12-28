@@ -374,9 +374,24 @@ Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon g
 Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
 
 - **Abos** nennen Kunde, Zahlungsmittel und Zeitplan als Kennung. Mit `expand[]` zeigt der Ersatz sie ganz; eine Kennung, die er nicht kennt, bleibt stehen. Ein Feld, das sich nicht aufklappen lässt: `400`. Die Liste lässt beendete Abos weg, außer mit `status=all` oder `status=canceled`.
+- **Ein Abo ändern** (`POST /v1/subscriptions/{id}`) kann kündigen, zurücknehmen und Merkmale setzen. `cancel_at_period_end=true` beendet es mit der laufenden Periode, `false` hebt nur diese Kündigung auf, ein leeres `cancel_at` jedes Ende. `metadata[…]` ergänzt, ein leerer Wert löscht. `400` ohne Änderung gibt es, wenn ein Zeitplan am Abo hängt oder das Abo beendet ist (Merkmale gehen in beiden Fällen), bei beiden Kündigungsarten zugleich, einem neuen festen Enddatum oder einem anderen Feld.
+- **Einen Zeitplan anlegen** (`POST /v1/subscription_schedules`) geht nur mit `from_subscription`. Er hat eine Phase zum laufenden Preis, vom Beginn der Periode bis zu ihrem Ende oder bis zum gekündigten Datum. Eine Kündigung am Abo bleibt stehen. Hängt schon ein Zeitplan am Abo, ist es beendet oder ist ein weiteres Feld dabei: `400`.
+- **Phasen setzen** (`POST /v1/subscription_schedules/{id}`) ersetzt alle Phasen, die erste ist die laufende. Jede hat einen Posten und entweder `end_date` oder `duration` in Kalendermonaten; ohne `start_date` schließt sie an die vorige an. Folgt der laufenden Phase eine weitere, ist eine Kündigung am Abo aufgehoben. `400` ohne Änderung gibt es bei einem verschobenen Beginn, einer Lücke, einer Phase ohne Preis, einem gelösten Zeitplan, einem anderen Feld (auch Rabatten) und wenn `proration_behavior` oben oder an einer Folgephase nicht `none` ist.
+- **Einen Zeitplan lösen** (`POST /v1/subscription_schedules/{id}/release`) nimmt ihn vom Abo. Ein zweites Mal: `400`.
+- **Eine Rechnung stornieren** (`POST /v1/invoices/{id}/void`) geht nur, solange sie offen ist, sonst `400`. Ist sie die letzte Rechnung des Abos, wartet dort danach kein Tarifwechsel mehr.
 - **Rechnungen** filtert die Liste nach `customer`, `subscription` und `status`, die neueste steht vorn. Ein Kauf legt keine Rechnung an.
 - **Die nächste Rechnung** (`create_preview`) rechnet der Ersatz aus dem Preis, mit `automatic_tax` kommen 19 % Steuer dazu. Mit `schedule` gilt der Preis der Phase, die nach der laufenden Periode dran ist. Rechnungszeilen nennt er nicht.
 - **Die Vorschau eines Tarifwechsels** (`create_preview` mit `subscription_details`) rechnet der Ersatz nicht selbst. Er antwortet mit dem Betrag aus `wechselvorschauen`: `{"id": <Abo>, "price": <Zielpreis>, "total", "amount_due"}`, höchstens eine je Abo. Die Zeilen sind Teilbeträge des Wechsels und ergeben zusammen `total`. Ist für den Preis nichts vorgegeben, gehört der Posten nicht zum Abo, liegt `proration_date` außerhalb der laufenden Periode oder ist `proration_behavior` nicht `always_invoice`: `400`.
+
+## `POST /ersatz/stripe-monatswechsel`
+
+Lässt mit `Authorization: Bearer <ERSATZ_ZUGANG>` für ein Abo den nächsten Monat beginnen: `{"abo": <Kennung>, "jetzt": <Sekunden>}`. Jeder Aufruf ist genau ein Monat und antwortet mit dem Abo danach.
+
+- **Gekündigtes Abo:** Es ist beendet.
+- **Ohne Zeitplan:** Derselbe Preis läuft einen Kalendermonat weiter.
+- **Mit Zeitplan:** Es gilt die Phase, die jetzt dran ist. Preis, Steuer und Zahlungsmittel kommen aus dem Zeitplan; was er nicht nennt, entfällt. Nach der letzten Phase löst sich der Zeitplan (`end_behavior=release`), oder das Abo ist beendet (`cancel`).
+
+Eine Rechnung oder eine Meldung an Hermes entsteht dabei nicht, und die Uhr von Hermes bleibt stehen. Liegt `jetzt` vor dem Ende der Periode, fehlt es oder ist das Abo schon beendet: `400`. Unbekanntes Abo: `404`. Im Test: `wechsleMonat({ abo, jetzt })`.
 
 ## `GET /ersatz/pfade`
 

@@ -8,6 +8,7 @@ const HTTP_OK = 200;
 const BESTELLUNGEN_PFAD = "/ersatz/bestellungen";
 const ANFRAGEN_PFAD = "/ersatz/anfragen";
 const STRIPE_BESTAND_PFAD = "/ersatz/stripe-bestand";
+const MONATSWECHSEL_PFAD = "/ersatz/stripe-monatswechsel";
 
 export const sendeBestellung = (ersatz, bestellung, kopf = ZUGANGS_KOPF) =>
   ersatz.hole(BESTELLUNGEN_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(bestellung) });
@@ -35,6 +36,14 @@ export const sendeStripeBestand = (ersatz, bestand, kopf = ZUGANGS_KOPF) =>
 export async function legeStripeBestandAn(ersatz, bestand) {
   const antwort = await sendeStripeBestand(ersatz, bestand);
   assert.equal(antwort.status, HTTP_OK, `der Nachbau legt den Stripe-Bestand an, bekam: ${await antwort.text()}`);
+}
+
+export const sendeMonatswechsel = (ersatz, auftrag, kopf = ZUGANGS_KOPF) =>
+  ersatz.hole(MONATSWECHSEL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(auftrag) });
+
+export async function wechsleMonat(ersatz, auftrag) {
+  const antwort = await sendeMonatswechsel(ersatz, auftrag);
+  assert.equal(antwort.status, HTTP_OK, `bei Stripe beginnt der naechste Monat des Abos ${auftrag.abo}, bekam: ${await antwort.text()}`);
 }
 
 export async function leseAnfragen(ersatz, abfrage, signal) {
@@ -85,6 +94,7 @@ export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
     umgebungFuerHermes: umgebungFuerHermes(ersatz.url),
     bestelle: (bestellung) => bestelle(ersatz, bestellung),
     legeStripeBestandAn: (bestand) => legeStripeBestandAn(ersatz, bestand),
+    wechsleMonat: (auftrag) => wechsleMonat(ersatz, auftrag),
     nimmZurueck: (id) => nimmZurueck(ersatz, id),
     anfragen: (weg) => leseAnfragen(ersatz, weg),
     warteAufAnfragen: (t, weg, mindestens = 1) => leseAnfragen(ersatz, { ...weg, mindestens }, t.signal),
