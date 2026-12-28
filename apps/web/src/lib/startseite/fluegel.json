@@ -83,6 +83,7 @@
     "rand": {
       "hinaus": [0.16, 0.5],
       "herein": [0.18, 0.48],
+      "entlangMindestens": 0.35,
       "bildBis": 0.952,
       "textBis": 0.945,
       "abstand": 0.04,
