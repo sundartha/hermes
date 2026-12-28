@@ -11,8 +11,12 @@ const alsKunde = (db, arbeit) => makePortalStore({ withClient: (lauf) => lauf(db
 const alsEigeneTransaktion = (db, arbeit) => inEigenerTransaktion(db, { grund: GRUND }, () => arbeit(db));
 
 const WEGE = [
-  ["die Arbeit fuer einen Kunden", alsKunde, /nicht gespeichert/],
-  ["eine eigene Transaktion", alsEigeneTransaktion, new RegExp(`nicht gespeichert.*${GRUND}|${GRUND}.*nicht gespeichert`)],
+  ["die Arbeit fuer einen Kunden", alsKunde, "Transaktion nicht gespeichert, ein Datenbankfehler darin wurde abgefangen"],
+  [
+    "eine eigene Transaktion",
+    alsEigeneTransaktion,
+    "Transaktion nicht gespeichert, ein Datenbankfehler darin wurde abgefangen (eigene Transaktion: Die Testnotiz muss sofort sichtbar sein)",
+  ],
 ];
 
 async function datenbankMitNotizen() {

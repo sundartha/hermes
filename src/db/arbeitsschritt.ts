@@ -9,7 +9,7 @@ const BEENDET = "Der Arbeitsschritt dieser Verbindung ist schon beendet";
 type Arbeit<Ergebnis> = () => Promise<Ergebnis>;
 
 export interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[]; command?: string }>;
   [ZUGANG]?: Zugang;
 }
 

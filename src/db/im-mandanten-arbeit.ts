@@ -59,11 +59,9 @@ async function mitEngererFrist<Ergebnis>(client: Verbindung, fristMs: number, ar
 
 const grundZusatz = (grund: string | undefined): string => (grund ? ` (eigene Transaktion: ${grund})` : "");
 
-const istZurueckgerollt = (antwort: unknown): boolean =>
-  typeof antwort === "object" && antwort !== null && "command" in antwort && antwort.command === "ROLLBACK";
-
 async function festschreiben(client: Verbindung, grund: string | undefined): Promise<void> {
-  if (istZurueckgerollt(await client.query("COMMIT"))) {
+  const { command } = await client.query("COMMIT");
+  if (command === "ROLLBACK") {
     throw new Error(`Transaktion nicht gespeichert, ein Datenbankfehler darin wurde abgefangen${grundZusatz(grund)}`);
   }
 }
