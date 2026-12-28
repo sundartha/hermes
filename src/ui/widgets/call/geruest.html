@@ -32,19 +32,7 @@
     </div>
     <div class="sheet">
       <div class="inhalt">
-      <div class="zeile lines" data-row="lines" data-mcp="last_transcript_lines"></div>
-      <div class="zeile rise" data-row="assignment" style="display:none">
-        <span data-i18n="Assignment">Assignment</span><span data-assignment-display></span>
-      </div>
-      <div class="zeile rise" data-row="failure" style="display:none">
-        <span data-i18n="Reason">Reason</span><span data-failure-display>—</span>
-      </div>
-      <div class="zeile rise" data-row="reached" style="display:none">
-        <span data-i18n="Reached">Reached</span><span data-reached-display></span>
-      </div>
-      <div class="zeile rise" data-row="summary" style="display:none">
-        <span data-i18n="Result">Result</span><span data-mcp="result_summary">—</span>
-      </div>
+      <div class="fach" data-fach></div>
       <div class="chatblock" data-row="next_steps" style="display:none">
         <div class="chat-titel" data-i18n="Next steps">Next steps</div>
         <div data-next-steps></div>
@@ -52,6 +40,7 @@
       </div>
       <div class="fuss">
         <span><span data-number-display></span><span data-duration-display></span></span>
+        <span data-start-display></span>
         <button type="button" class="quiet lens hud-cancel" data-cancel data-i18n="Cancel call">Cancel call</button>
       </div>
     </div>

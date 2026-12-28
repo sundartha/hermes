@@ -44,6 +44,7 @@ class Flugbild {
 export class Szene {
   private readonly fenster: KartenFenster;
   private readonly anzeige: Anzeige;
+  private readonly beiRuhe: () => void;
   private readonly ruhig: boolean;
   private stand: Stand = { status: null, verbunden: false, ausWarteschlange: false };
   private zustand: Zustand;
@@ -55,7 +56,8 @@ export class Szene {
   private bildId: number | null = null;
   private zuletztMs = 0;
 
-  constructor(fenster: KartenFenster, anzeige: Anzeige) {
+  constructor(fenster: KartenFenster, anzeige: Anzeige, beiRuhe: () => void) {
+    this.beiRuhe = beiRuhe;
     this.fenster = fenster;
     this.anzeige = anzeige;
     const wenigerBewegung = fenster.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -81,11 +83,22 @@ export class Szene {
   setzeSichtbar(sichtbar: boolean): void {
     this.sichtbar = sichtbar;
     this.uebernimm();
+    this.beiRuhe();
   }
 
   haltStill(still: boolean): void {
     this.still = still;
     this.uebernimm();
+    this.beiRuhe();
+  }
+
+  ohneUebergang(): boolean {
+    return this.ruhig || this.still || !this.sichtbar;
+  }
+
+  unterwegs(): boolean {
+    if (this.ohneUebergang()) return false;
+    return this.zustand.flug !== null || this.zustand.ort !== this.ziel().ort;
   }
 
   private ziel(): ReturnType<typeof ziel> {
@@ -133,8 +146,10 @@ export class Szene {
     const jetzt = jetztMs();
     const dt = Math.min((jetzt - this.zuletztMs) / MS_PER_SECOND, LAENGSTER_SCHRITT_S);
     this.zuletztMs = jetzt;
+    const flog = this.zustand.flug !== null;
     this.zustand = schritt(this.zustand, this.ziel(), dt);
     this.zeige();
+    if (flog && this.zustand.flug === null) this.beiRuhe();
     this.bildId = this.fenster.requestAnimationFrame(this.bild);
   };
 

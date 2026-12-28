@@ -1,19 +1,21 @@
 import { UI_READY_EVENT, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
-import { alsObjekt, eintrag, feld } from "../gemeinsam/ist-objekt.ts";
+import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
 import { beobachte } from "../gemeinsam/fluegel-animation.ts";
 import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
 import { Anzeige } from "./anzeige.ts";
 import { verbunden, zeigeBueste } from "./buesten.ts";
-import { failureReasonKey, isAwaitPlaceholder, nenntErgebnisOderGrund, resultLine, type Texte } from "./ergebnis.ts";
-import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
+import { ansichtFuer, type Lage } from "./ansichten.ts";
+import { isAwaitPlaceholder, type Texte } from "./ergebnis.ts";
+import { Fach, fachInhalt, type Stand } from "./fach.ts";
+import type { KartenFenster, Uebersetzen } from "./fenster.ts";
 import { isTerminalStatus } from "./konstanten.ts";
-import { ansichtFuer, updateHudPhase, zeigeKopf } from "./kopf.ts";
+import { zeigeKopf, zeigeUeberschrift } from "./kopf.ts";
 import { Laufzeit } from "./laufzeit.ts";
 import { Szene } from "./szene.ts";
 import { alsText } from "./textfeld.ts";
-import { applyNextSteps, renderTranscriptLines } from "./verlauf.ts";
+import { neuesterBeitrag } from "./verlauf.ts";
 
 function uebersetzerVon(fenster: KartenFenster): Uebersetzen {
   const uebersetze = fenster.HermesI18n?.uebersetze;
@@ -26,23 +28,26 @@ export class Karte implements Ziel {
   private readonly abfrage: Abfrage;
   private readonly laufzeit: Laufzeit;
   private readonly szene: Szene;
-  private readonly saetze: ErgebnisSaetze;
-  private aktuell = "dialing";
+  private readonly fach: Fach;
+  private readonly texte: Texte;
+  private stand: Stand = {
+    status: "dialing", name: "", auftrag: "", beitrag: null, grund: null, ergebnis: null, wirdAusgewertet: false, gestoppt: false,
+  };
   private bestaetigt = false;
   private gezeigt: string | null = null;
-  private name = "";
   private nummer: string | null = null;
-  private gespraechGefuehrt = false;
   private ergebnisFertig = false;
-  private ergebniszeileGefuellt = false;
 
   constructor(fenster: KartenFenster) {
     this.fenster = fenster;
     this.anzeige = new Anzeige(fenster.document, uebersetzerVon(fenster));
     this.abfrage = new Abfrage(fenster, this.anzeige, this);
     this.laufzeit = new Laufzeit(fenster, this.anzeige);
-    this.szene = new Szene(fenster, this.anzeige);
-    this.saetze = fenster.HermesI18n?.ERGEBNIS_SAETZE ?? {};
+    this.fach = new Fach(this.anzeige);
+    this.texte = { uebersetze: this.anzeige.uebersetze, saetze: fenster.HermesI18n?.ERGEBNIS_SAETZE ?? {} };
+    this.szene = new Szene(fenster, this.anzeige, () => {
+      this.zeigeFach();
+    });
   }
 
   init(): void {
@@ -69,7 +74,7 @@ export class Karte implements Ziel {
   }
 
   status(): string {
-    return this.aktuell;
+    return this.stand.status;
   }
 
   ergebnisSteht(): boolean {
@@ -78,15 +83,15 @@ export class Karte implements Ziel {
 
   aktualisierungGestoppt(): void {
     if (this.ergebnisFertig) return;
-    this.ergebniszeileGefuellt = isTerminalStatus(this.aktuell);
-    this.anzeige.feldVon(this.anzeige.slot("result_summary")).schreibe("No longer updating");
-    this.anzeige.setRowVisible("summary", true);
+    this.merke({ gestoppt: true });
+    this.zeigeFach();
   }
 
   anrufGemeldet(daten: object): void {
     this.zeigeAuftrag(daten);
     this.zeigeKennung(daten);
     if (!this.bestaetigt) this.zeigeVerlauf(daten);
+    this.zeigeFach();
   }
 
   anrufStatus(daten: unknown): void {
@@ -96,9 +101,11 @@ export class Karte implements Ziel {
     this.zeigeKennung(objekt);
     this.zeigeVerlauf(objekt);
     const status = alsText(feld(objekt, "status"));
-    if (!ansichtFuer(status)) return;
-    this.bestaetigt = true;
-    this.szene.setzeStand(status, verbunden(status, feld(objekt, "answered_at")));
+    if (ansichtFuer(status)) {
+      this.bestaetigt = true;
+      this.szene.setzeStand(status, verbunden(status, feld(objekt, "answered_at")));
+    }
+    this.zeigeFach();
   }
 
   anrufErgebnis(daten: unknown): void {
@@ -108,27 +115,40 @@ export class Karte implements Ziel {
     if (wartet && this.ergebnisFertig) return;
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
-    this.ergebnisFertig = !wartet && isTerminalStatus(this.aktuell);
-    this.zeigeErreicht(wartet ? null : feld(objekt, "reached"));
-    this.zeigeZusammenfassung(objekt, wartet);
+    this.ergebnisFertig = !wartet && isTerminalStatus(this.stand.status);
+    this.merke({ ergebnis: wartet ? null : { ...this.stand.ergebnis, ...objekt }, wirdAusgewertet: wartet, gestoppt: false });
+    zeigeUeberschrift(this.anzeige, this.lage());
     if (wartet) this.abfrage.planeNachfrage();
     else this.abfrage.beendeNachfrage();
-    applyNextSteps(this.anzeige, objekt);
+    this.zeigeFach();
   }
 
   private zeigeVerlauf(objekt: object): void {
     this.laufzeit.apply(objekt, this.abfrage.umlaufMs);
     const zeilen = feld(objekt, "last_transcript_lines");
-    if (Array.isArray(zeilen)) renderTranscriptLines(this.anzeige, zeilen);
-    if ("failure_reason" in objekt) this.zeigeFehlergrund(objekt);
     const status = feld(objekt, "status");
+    if (Array.isArray(zeilen)) {
+      const beitrag = neuesterBeitrag(zeilen);
+      if (beitrag || !isTerminalStatus(status)) this.merke({ beitrag });
+    }
+    if ("failure_reason" in objekt) this.merke({ grund: objekt.failure_reason });
     if (!status) return;
     this.anzeige.setSlotText("status", status);
     this.zeigeStatus(alsText(status));
   }
 
-  private texte(): Texte {
-    return { uebersetze: this.anzeige.uebersetze, saetze: this.saetze };
+  private merke(neu: Partial<Stand>): void {
+    this.stand = { ...this.stand, ...neu };
+  }
+
+  private lage(): Lage {
+    const { status, name, ergebnis } = this.stand;
+    return { status, name, erreicht: feld(ergebnis, "reached") };
+  }
+
+  private zeigeFach(): void {
+    if (isTerminalStatus(this.stand.status) && this.szene.unterwegs()) return;
+    this.fach.zeige(fachInhalt(this.stand, this.texte), this.szene.ohneUebergang());
   }
 
   private zeigeKennung(daten: object): void {
@@ -139,10 +159,7 @@ export class Karte implements Ziel {
   private zeigeAuftrag(daten: object): void {
     const roh = feld(daten, "objective");
     const auftrag = typeof roh === "string" ? roh.trim() : "";
-    if (auftrag.length > 0) {
-      this.anzeige.setDisplayText("[data-assignment-display]", auftrag);
-      this.anzeige.setRowVisible("assignment", true);
-    }
+    if (auftrag.length > 0) this.merke({ auftrag });
     const nummer = feld(daten, "to");
     if (typeof nummer === "string" && nummer.length > 0) {
       this.nummer = nummer;
@@ -151,53 +168,17 @@ export class Karte implements Ziel {
     zeigeBueste(this.anzeige, this.nummer);
     const empfaenger = feld(daten, "recipient_name");
     const name = typeof empfaenger === "string" ? empfaenger.trim() : "";
-    if (name.length > 0) this.name = name;
-    if (this.name) this.zeigeUeberschrift();
-  }
-
-  private zeigeUeberschrift(): void {
-    if (!this.gezeigt) return;
-    const beendet = this.gezeigt === "failed" && this.gespraechGefuehrt;
-    updateHudPhase(this.anzeige, beendet ? "completed" : this.gezeigt, this.name);
-  }
-
-  private zeigeErreicht(reached: unknown): void {
-    const text = eintrag(this.saetze, reached);
-    if (text) this.anzeige.feldVon(this.anzeige.element("[data-reached-display]")).schreibe(text);
-    this.anzeige.setRowVisible("reached", text !== undefined);
-    this.gespraechGefuehrt = reached === "person" || reached === "mailbox";
-    this.zeigeUeberschrift();
-  }
-
-  private zeigeFehlergrund(daten: object): void {
-    const abgebrochen = feld(daten, "status") === "cancelled" ? "Cancelled" : null;
-    const schluessel = failureReasonKey(feld(daten, "failure_reason")) ?? abgebrochen;
-    this.anzeige.feldVon(this.anzeige.element("[data-failure-display]")).schreibe(schluessel);
-  }
-
-  private zeigeZusammenfassung(daten: object, wartet: boolean): void {
-    const zeile = this.anzeige.feldVon(this.anzeige.slot("result_summary"));
-    if (wartet) zeile.schreibe("Result being evaluated");
-    else if ("result_summary" in daten) zeile.schreibe(null, resultLine(daten, this.texte()));
-    this.ergebniszeileGefuellt = wartet || nenntErgebnisOderGrund(daten, this.saetze);
-    this.zeigeErgebniszeile();
-  }
-
-  private zeigeErgebniszeile(): void {
-    const sichtbar = isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt;
-    this.anzeige.setRowVisible("summary", sichtbar);
+    if (name.length > 0) this.merke({ name });
+    if (this.stand.name) zeigeUeberschrift(this.anzeige, this.lage());
   }
 
   private zeigeStatus(status: string): void {
     const endzustand = isTerminalStatus(status);
-    this.aktuell = status;
+    this.merke({ status });
     if (status !== this.gezeigt) {
       this.gezeigt = status;
-      zeigeKopf(this.anzeige, this.fenster, { status, name: this.name });
+      zeigeKopf(this.anzeige, this.fenster, this.lage());
     }
-    this.anzeige.setRowVisible("lines", !endzustand);
-    this.anzeige.setRowVisible("failure", status === "failed" || status === "cancelled");
-    this.zeigeErgebniszeile();
     this.anzeige.setCancelDisabled(endzustand);
     if (endzustand) {
       this.abfrage.stoppe();

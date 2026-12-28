@@ -179,7 +179,11 @@ test("Anrufliste: bittet ein Anrufer um Rückruf, stehen unter der Zusammenfassu
 });
 
 test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenfassung und dieselben nächsten Schritte", OPTIONS, async () => {
-  const aufDerKarte = `(doc) => ["summary", "next_steps"].flatMap((name) => doc.querySelector('[data-row="' + name + '"]').innerText.split("\\n").map((text) => text.trim()).filter(Boolean))`;
+  const aufDerKarte = `(doc) => ["[data-fach]", '[data-row="next_steps"]'].flatMap((ort) => {
+    const teil = doc.querySelector(ort);
+    if (!teil) throw new Error("Die Karte hat kein Element " + ort);
+    return teil.innerText.split("\\n").map((text) => text.trim()).filter(Boolean);
+  })`;
   const ergebnisse = [EINGEHEND_MIT_RUECKRUF, NICHTS_ZU_TUN];
   const karten = ergebnisse.map((felder) => ({
     ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
@@ -188,8 +192,8 @@ test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenf
   }));
   const [zeilen] = await zeigeKarten(chrome, [karte(ergebnis(ergebnisse.map(anruf), "de"))], UNTER_NAME_UND_ZEIT);
   const gezeigt = await zeigeKarten(chrome, karten, aufDerKarte);
-  assert.deepEqual(texteJeAnruf(zeilen), gezeigt.map(([titel, ...texte]) => {
-    assert.equal(titel, "Ergebnis");
+  assert.deepEqual(texteJeAnruf(zeilen), gezeigt.map(([erreicht, ...texte]) => {
+    assert.equal(erreicht, "Eine Person");
     return texte;
   }));
 });
