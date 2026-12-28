@@ -89,9 +89,10 @@
       "senke": 0.03,
       "schritte": 24,
       "spalten": 32,
+      "mindestens": 24,
       "groessen": [1, 0.8, 0.62, 0.48, 0.36, 0.28],
-      "glaetten": 4,
-      "gewicht": { "schrift": 20, "figur": 2.5, "kleiner": 1.2, "abseits": 0.5, "weg": 0.25, "wachsen": 0.02 }
+      "glaetten": 2,
+      "gewicht": { "schrift": 20, "figur": 0.5, "kleiner": 1.2, "abseits": 0.5, "weg": 0.25, "wachsen": 0.006 }
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "abstand": [5, 3], "breite": 0.8, "links": 24, "uebergang": 14 },

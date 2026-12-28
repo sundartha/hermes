@@ -29,7 +29,9 @@ function verdeckt({ links, oben, breite }, hindernisse, hochgerollt) {
 function orteBei(anteil, { ab, an, hindernisse, ganz, fenster }) {
   const mitte = geradeausBei(ab, an, anteil);
   if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, kosten: 0 }];
-  return MASS.groessen.flatMap((groesse) => {
+  const kleinste = Math.min(1, MASS.mindestens / mitte.breite);
+  return MASS.groessen.flatMap((stufe) => {
+    const groesse = Math.max(kleinste, stufe);
     const breite = mitte.breite * groesse;
     const [von, bis] = [SPANNE.links * breite, fenster - SPANNE.rechts * breite];
     return schritteBis(MASS.spalten).map((spalte) => {
