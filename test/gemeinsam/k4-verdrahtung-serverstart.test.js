@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { makeConfigOverrides } from "../helpers.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { prodEnv, warteschlangeAus } from "../prod-env.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
@@ -19,10 +20,10 @@ const ZEITGRENZE_MS = 120_000;
 async function mitServer(starte, umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
   const srv = await starte({
+    ...umgebung,
     METRIKEN_OTLP_URL: empfaenger.url,
     METRIKEN_OTLP_TOKEN: TOKEN,
     METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS,
-    ...umgebung,
   });
   try {
     const exportMit = (t, pruefung) =>
@@ -47,18 +48,32 @@ test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbiet
   });
 });
 
-test("Serverstart: der Export enthaelt Laenge und aeltestes Alter der Warteschlange", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  const vorab = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: db.adresse }));
-  await vorab.enqueue({ kind: ART, payload: {}, idempotencyKey: ART });
-  await vorab.stop();
-  await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), { QUEUE_BACKEND: "pgboss" }, async (exportMit) => {
-    const werte = await exportMit(t, (w) => w["hermes.queue.length"] && w["hermes.queue.oldest_age"]);
-    const [laenge] = werte["hermes.queue.length"].punkte;
-    assert.equal(wert([laenge]), 1);
-    const art = laenge.attributes.find((a) => a.key === "art");
-    assert.equal(art.value.stringValue, ART);
-    assert.ok(wert(werte["hermes.queue.oldest_age"].punkte) >= 0);
+function artVon(punkt) {
+  const art = punkt.attributes.find((a) => a.key === "art");
+  return art.value.stringValue;
+}
+
+const AUSGELIEFERT = [
+  { wo: "in der Produktion (render.yaml)", umgebung: () => prodEnv({ BOOTSTRAP_E164: "+15005550006", ...warteschlangeAus("render.yaml", "Hermes") }) },
+  { wo: "auf Staging (render-staging.yaml)", umgebung: () => warteschlangeAus("render-staging.yaml", "hermes-staging") },
+];
+
+for (const { wo, umgebung } of AUSGELIEFERT) {
+  test(`Ein wartender Auftrag übersteht den Neustart ${wo}: Der Betreiber sieht danach Länge und ältestes Alter der Warteschlange`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const vorab = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: db.adresse }));
+    await vorab.enqueue({ kind: ART, payload: {}, idempotencyKey: ART });
+    await vorab.stop();
+    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async (exportMit) => {
+      const werte = await exportMit(t, (w) => w["hermes.lines.capacity"]);
+      const laengen = werte["hermes.queue.length"]?.punkte ?? [];
+      assert.deepEqual(
+        laengen.map((punkt) => ({ art: artVon(punkt), laenge: wert([punkt]) })),
+        [{ art: ART, laenge: 1 }],
+        "hermes.queue.length nennt den wartenden Auftrag nicht: Hermes liest nach dem Neustart nicht die Warteschlange in der Datenbank",
+      );
+      assert.ok(wert(werte["hermes.queue.oldest_age"].punkte) >= 0);
+    });
   });
-});
+}
