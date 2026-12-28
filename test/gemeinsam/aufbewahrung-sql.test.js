@@ -69,6 +69,15 @@ async function abgelaufeneAnrufe(db, anzahl) {
   );
 }
 
+async function nurErstesLoeschenScheitert(db, tenantId) {
+  await db.exec(`CREATE SEQUENCE loeschversuche;
+    CREATE FUNCTION erster_versuch_gesperrt() RETURNS trigger AS $$ BEGIN
+      IF nextval('loeschversuche') = 1 THEN RAISE EXCEPTION 'Loeschen gesperrt'; END IF;
+      RETURN OLD;
+    END $$ LANGUAGE plpgsql;
+    CREATE TRIGGER erster_versuch_gesperrt BEFORE DELETE ON call FOR EACH ROW WHEN (OLD.tenant_id = '${tenantId}') EXECUTE FUNCTION erster_versuch_gesperrt()`);
+}
+
 async function bewachterAbgelaufenerAnruf(store, db) {
   const { id } = store.createCall({ direction: "outbound", from: "+4930555000300", to: "+4915112349921", tenantId: KUNDE });
   await store.persistCall(id);
@@ -211,6 +220,23 @@ test("Fristen: scheitert das Löschen bei einem Kunden, bewacht Hermes den gelö
   assert.deepEqual(await idsDerAnrufe(db, FREMD), ["alt_fremd"], "beim gescheiterten Kunden bleibt der Anruf");
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), [], "beim anderen Kunden ist er gelöscht");
   assert.equal(store.anrufHierBewacht(geloeschter), false, "der gelöschte Anruf hängt noch im Speicher");
+});
+
+test("Fristen: scheitert das Löschen bei einem Kunden mit 500 abgelaufenen Anrufen, endet der Lauf, löscht bei den anderen Kunden weiter und holt den Rest beim nächsten Lauf nach", async () => {
+  const { store, db } = await aufbau();
+  await abgelaufeneAnrufe(db, 500);
+  await anrufEinfuegen(db, { tenantId: FREMD, id: "zuletzt_fremd", endedAt: vorTagen(40) });
+  await nurErstesLoeschenScheitert(db, KUNDE);
+
+  await assert.rejects(() => store.pruneOldData(30, 7), /Loeschen gesperrt/);
+
+  assert.deepEqual(await idsDerAnrufe(db, FREMD), [], "beim anderen Kunden ist der Anruf gelöscht");
+  assert.equal((await idsDerAnrufe(db, KUNDE)).length, 500, "beim gescheiterten Kunden bleiben die Anrufe bis zum nächsten Lauf");
+
+  const naechsterLauf = await store.pruneOldData(30, 7);
+
+  assert.equal(naechsterLauf.calls, 500, "der nächste Lauf löscht die übrigen Anrufe");
+  assert.deepEqual(await idsDerAnrufe(db, KUNDE), []);
 });
 
 test("Fristen: fällt die Datenbank aus, nachdem die ersten Anrufe gelöscht sind, meldet der Lauf den Fehler und bewacht die gelöschten nicht weiter", async () => {
