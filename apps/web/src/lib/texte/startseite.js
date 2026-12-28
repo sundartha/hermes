@@ -34,7 +34,7 @@ const dreiTarife = (lang) =>
         [`drei.name.${slug}`, featured ? [`${name} `, { tag: "small", text: worte.empfohlen }] : name],
         [`drei.preis.${slug}`, price(amountCents, lang)],
         [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }]],
-        ...(featured ? [[`drei.tag.${slug}`, worte.tag(Math.round(amountCents / DAYS_PER_MONTH))]] : []),
+        [`drei.tag.${slug}`, worte.tag(Math.round(amountCents / DAYS_PER_MONTH))],
         [`drei.knopf.${slug}`, worte.knopf(name)],
       ];
     }),
