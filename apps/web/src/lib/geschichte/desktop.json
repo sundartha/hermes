@@ -33,7 +33,7 @@
   "fenster": { "zeigt": [[0.325, 0.348, 0.494, 0.508]] },
   "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]] },
   "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.4, -0.8, 10, 0.35] },
-  "fluegelAmZettel": { "staende": [0.85, 0.952, 0.966, 0.972], "sitz": [-6.5, 8, 10, 0.6] },
+  "fluegelAmZettel": { "staende": [0.85, 0.952, 0.966, 0.972], "sitz": [-7, 8, 10, 0.6] },
   "fluegelAmSatz": { "ab": 0.994, "sitz": [0.52, 1.17, 10, 0.064] },
   "bote": [
     {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
@@ -43,7 +43,7 @@
   "wege": [
     {},
     { "ueber": 19, "hoch": [0, 0.84], "hinauf": [0.04, 0.5], "hinunter": [0.45, 0.84] },
-    { "ueber": 19, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0, 0.38] },
+    { "ueber": 19, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0.05, 0.36] },
     { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
     { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
   ],
@@ -77,7 +77,7 @@
     "fenster": { "zeigt": [[0.325, 0.348, 0.494, 0.508]] },
     "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]], "senkt": [0.952, 0.966, 6.6] },
     "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.35, -0.6, 10, 0.3] },
-    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-6.5, 8, 10, 0.6] },
+    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-7, 8, 10, 0.6] },
     "fluegelAmSatz": { "ab": 0.956, "sitz": [0.5, 1.12, 10, 0.064] },
     "bote": [
       {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
@@ -87,7 +87,7 @@
     "wege": [
       {},
       { "ueber": 8, "hoch": [0, 0.84], "hinauf": [0.04, 0.5], "hinunter": [0.45, 0.84] },
-      { "ueber": 8, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0, 0.38] },
+      { "ueber": 8, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0.05, 0.36] },
       { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
       { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
     ]

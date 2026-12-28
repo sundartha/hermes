@@ -284,7 +284,7 @@
     transition: opacity 0.3s, transform 0.3s, box-shadow 0.15s;
   }
 
-  .fa-skip svg {
+  .fa-skip.da svg {
     transition: transform 0.25s;
   }
 }
