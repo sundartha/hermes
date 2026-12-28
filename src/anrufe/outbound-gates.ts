@@ -13,7 +13,7 @@ import {
   deniedPrefix,
   isDenied,
 } from "../begriffe/eingang.ts";
-import { ownerSelfCallGranted } from "./callee-is-owner.ts";
+import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
 import { liesRestminuten } from "../billing/eingang.ts";
 import {
@@ -269,18 +269,9 @@ function makeKontingentpruefung(config: Konfiguration): Kontingentpruefung {
         : Math.min(config.safety.maxCallsPerHour, profile.maxCallsPerHour);
     return (await zaehle(hourWindowStart(), { tenantId })) >= limit;
   }
-  function ownNumberExempt(tenantId: string, to: string, kunde: KundeLesung) {
-    return ownerSelfCallGranted({
-      to,
-      ownNumber: () => kunde.privateNumber,
-      tenantId,
-      enabled: config.voice.ownerSelfCallEnabled,
-      allowedTenantIds: config.voice.ownerSelfCallTenantIds,
-    });
-  }
   async function perTargetCapReached(ziel: { tenantId: string; to: string; kunde: KundeLesung }, zaehle: Zaehlfunktion) {
     const { tenantId, to, kunde } = ziel;
-    if (ownNumberExempt(tenantId, to, kunde)) return false;
+    if (calleeIsOwner({ to, ownNumber: kunde.privateNumber })) return false;
     return (
       (await zaehle(perTargetWindowStart(), { tenantId, to })) >=
       config.safety.perTargetCallCap

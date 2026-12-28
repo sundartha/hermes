@@ -3,7 +3,7 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
-import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
+import { CONSULT_RESULT } from "../../consult/eingang.ts";
 import {
   TENANT_TOKEN_VERDICT,
   tenantTokenVerdict,
@@ -112,14 +112,6 @@ interface Suchergebnis {
 
 interface Suchanbieter {
   searchFacts(anfrage: { query: string; timeoutMs: number }): Promise<Suchergebnis>;
-}
-
-interface KonsultPlaetze {
-  withOpenSlot(
-    callId: string,
-    tenantId: string,
-    run: () => Promise<KonsultErgebnis>,
-  ): Promise<{ granted: false } | { granted: true; value: KonsultErgebnis }>;
 }
 
 type AuditFuer = (tenantId: string) => (aktion: string, ziel: null, detail: string) => unknown;
@@ -472,14 +464,12 @@ export function makeElevenLabsWebhookRoutes({
   config,
   onConsultRaised,
   onOpeningAwaited,
-  consultSlots,
   auditFor,
 }: {
   store: Speicher;
   config: Konfiguration;
   onConsultRaised: (anfrage: { callId: string; question: string }) => Promise<KonsultErgebnis>;
   onOpeningAwaited: KlingelWarten;
-  consultSlots: KonsultPlaetze;
   auditFor: AuditFuer;
 }): Router {
   const router = Router();
@@ -531,17 +521,7 @@ export function makeElevenLabsWebhookRoutes({
         logGrund: "keine_frage",
       });
 
-    const held = await consultSlots.withOpenSlot(call.id, call.tenantId, () =>
-      onConsultRaised({ callId: call.id, question }),
-    );
-    if (!held.granted)
-      return toolDenied({
-        res,
-        tag: CONSULT_LOG_TAG,
-        status: HTTP_NOT_FOUND,
-        logGrund: "kein_freier_platz",
-      });
-    const outcome = held.value;
+    const outcome = await onConsultRaised({ callId: call.id, question });
     console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=${outcome.kind}`);
     traceConsultAbort({ call, outcome, auditFor });
     return res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));

@@ -1,26 +1,28 @@
 ---
-// Rufumleitung auf die Nummer des Assistenten (vorlage/handy/dashboard.html). Den Code setzt rufumleitung.js ein.
+// Das Fenster mit dem Code für die Rufumleitung auf Hermes. Die Zeile in der Karte öffnet es, den Code setzt rufumleitung.js ein.
 import "../../styles/kundenbereich/felder.css";
 import { t } from "../../lib/i18n.js";
+import Fenster from "./Fenster.astro";
 ---
 
-<section class="kb-feld" id="kb-umleitung" aria-labelledby="kb-umleitung-titel" hidden>
-  <div class="kb-feld-text">
-    <h3 id="kb-umleitung-titel" data-i18n="konto.umTitel">{t("konto.umTitel", "en")}</h3>
-    <p id="kb-umleitung-text" data-i18n="konto.umText">{t("konto.umText", "en")}</p>
-  </div>
-  <div>
-    <div class="kb-code">
-      <code id="kb-code"></code>
-      <button class="kb-knopf kb-knopf-dunkel" id="kb-code-kopieren" type="button"></button>
+<Fenster id="kb-umleitung" titel="konto.umTitel">
+  <div class="kb-feld">
+    <div class="kb-feld-text">
+      <p id="kb-umleitung-text" data-i18n="konto.umText">{t("konto.umText", "en")}</p>
     </div>
-    <p class="kb-notiz" id="kb-code-hinweis" aria-live="polite"></p>
-    <a class="kb-knopf kb-knopf-dunkel kb-waehlen" id="kb-code-waehlen" data-i18n="konto.umEinrichten" hidden>{t("konto.umEinrichten", "en")}</a>
-    <p class="kb-notiz" id="kb-code-iphone" data-i18n="konto.umIphone" hidden>{t("konto.umIphone", "en")}</p>
-    <p class="kb-notiz" data-i18n="konto.umAus">{t("konto.umAus", "en")}</p>
-    <p class="kb-notiz" data-i18n="konto.umGebuehr">{t("konto.umGebuehr", "en")}</p>
+    <div>
+      <div class="kb-code">
+        <code id="kb-code"></code>
+        <button class="kb-knopf kb-knopf-dunkel" id="kb-code-kopieren" type="button"></button>
+      </div>
+      <p class="kb-notiz" id="kb-code-hinweis" aria-live="polite"></p>
+      <a class="kb-knopf kb-knopf-dunkel kb-waehlen" id="kb-code-waehlen" data-i18n="konto.umEinrichten" hidden>{t("konto.umEinrichten", "en")}</a>
+      <p class="kb-notiz" id="kb-code-iphone" data-i18n="konto.umIphone" hidden>{t("konto.umIphone", "en")}</p>
+      <p class="kb-notiz" data-i18n="konto.umAus">{t("konto.umAus", "en")}</p>
+      <p class="kb-notiz" data-i18n="konto.umGebuehr">{t("konto.umGebuehr", "en")}</p>
+    </div>
   </div>
-</section>
+</Fenster>
 
 <script>
   import "../../scripts/kundenbereich/rufumleitung.js";

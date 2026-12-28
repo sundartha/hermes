@@ -194,6 +194,17 @@ function warnApiSchluesselLeer(config) {
   }
 }
 
+function warnTrunkZugangLeer(config) {
+  const zugang = {
+    TELNYX_SIP_TRUNK_USERNAME: config.voice.elevenLabsOutbound.trunkBenutzer,
+    TELNYX_SIP_TRUNK_PASSWORD: config.voice.elevenLabsOutbound.trunkPasswort,
+  };
+  for (const [name, wert] of Object.entries(zugang)) {
+    if (wert) continue;
+    console.warn(`[boot] Konfig-Warnung: ${name} ist leer - Nummern bleiben bei ElevenLabs ohne Ausgang.`);
+  }
+}
+
 function meldeElNummernregistrierung(config) {
   if (!elevenlabsNummern().sipRegistrarWennAktiv(config)) {
     console.warn(
@@ -272,6 +283,7 @@ async function assertBootGates(config, store, durableAudit) {
   warnMissingProvisioningConnection(config);
   warnTelnyxSignaturSchluessel(config);
   warnApiSchluesselLeer(config);
+  warnTrunkZugangLeer(config);
   assertLatentCostPaths(config);
   assertElInboundAccess(config);
   meldeElNummernregistrierung(config);
@@ -296,11 +308,6 @@ export function inboundSprechpfadBannerLine(voice) {
 
 export function inCallConsultBannerLine(tenancy) {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
-}
-
-export function inboundOwnerGreetingBannerLine(voice) {
-  if (!voice.inboundOwnerGreetingEnabled) return "";
-  return `Inbound-Owner-Ton: AKTIV (INBOUND_OWNER_GREETING_ENABLED=true, ${voice.inboundOwnerGreetingTenantIds.length} Tenants)`;
 }
 
 function envState(envKey, value, active) {
@@ -378,8 +385,6 @@ function logBootBanner(config, port) {
   console.log(`  ${inboundSprechpfadBannerLine(config.voice)}`);
   const inCallConsult = inCallConsultBannerLine(config.tenancy);
   if (inCallConsult) console.log(`  ${inCallConsult}`);
-  const inboundOwnerGreeting = inboundOwnerGreetingBannerLine(config.voice);
-  if (inboundOwnerGreeting) console.log(`  ${inboundOwnerGreeting}`);
   for (const line of capabilityProbeLines(config)) console.log(`  ${line}`);
   console.log(
     `  MCP (HTTP):     ${publicUrlOrHint(config.server)}/mcp  <- als Custom Connector in Claude eintragen`,

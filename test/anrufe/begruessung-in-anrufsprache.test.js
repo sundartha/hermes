@@ -24,8 +24,6 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
-const BESITZER_ENV = Object.freeze({ OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID });
-
 const PT_DRITT_SATZ = `${PORTUGIESISCH.kopf} ${ANLASS_PT} – ${PORTUGIESISCH.kiSatzMitName.replace("{owner}", OWNER).replace("{name}", OWNER_TEST_FIRST_NAME)}`;
 const PT_MAILBOX = `${PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)} ${PORTUGIESISCH.mailbox.replace("{reason}", GRUND_PT)}`;
 const EN_DRITT_SATZ_PT_ANLASS = `Hello, this is Hermes. ${ANLASS_PT} – I am the AI assistant of ${OWNER}, and I will summarise this conversation for ${OWNER_TEST_FIRST_NAME}.`;
@@ -136,7 +134,7 @@ describe("Ausgehende Begruessung auf Portugiesisch (language: pt)", () => {
   });
 
   it("an die eigene Nummer des Besitzers: portugiesischer Gruss an den Besitzer und Grund; nimmt jemand anderes ab, kennt der Agent den vollen Satz auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async () => {
-    await mitServer({ env: BESITZER_ENV, seed: seedState({ tenants: [mandant({ privateNumber: EIGENE_NUMMER })] }) }, async ({ srv }) => {
+    await mitServer({ seed: seedState({ tenants: [mandant({ privateNumber: EIGENE_NUMMER })] }) }, async ({ srv }) => {
       const inhalt = await anrufInhalt(srv, { to: EIGENE_NUMMER, language: "pt", grund: GRUND_PT });
       const { eroeffnung_gesagt: gesagt, callee_relation: beziehung, situation } = inhalt.dynamic_variables;
       assert.equal(gesagt, `${PORTUGIESISCH.besitzer} ${GRUND_PT}`);

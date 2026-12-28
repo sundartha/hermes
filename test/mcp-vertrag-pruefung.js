@@ -395,19 +395,15 @@ function sollArt(abweichungen) {
   return abweichungen.some((eintrag) => eintrag.art === "bruch") ? "bruch" : "additiv";
 }
 
-function artBefunde(kette, index, standZu) {
-  const wo = `aenderungen[${index}]`;
-  const alt = standZu(kette[index - 1].stand_sha256);
-  const neu = standZu(kette[index].stand_sha256);
-  if (!alt || !neu) {
-    return [`${wo}: Stand des Eintrags oder seines Vorgaengers nicht auffindbar - je Ketteneintrag ein Commit`];
-  }
+function artBefunde(alt, neu) {
+  const wo = `aenderungen[${neu.aenderungen.length - 1}]`;
+  const { art } = neu.aenderungen.at(-1);
   const abweichungen = klassifiziere(alt, neu);
   const soll = sollArt(abweichungen);
   if (soll === null) return [`${wo}: keine Aenderung eines Vertragsmerkmals gegenueber dem Vorgaenger`];
-  if (kette[index].art === soll) return [];
+  if (art === soll) return [];
   const brueche = abweichungen.filter((eintrag) => eintrag.art === "bruch").map(befundZeile);
-  return [`${wo}: art "${kette[index].art}", die Klassifikation ergibt "${soll}"`, ...brueche];
+  return [`${wo}: art "${art}", die Klassifikation ergibt "${soll}"`, ...brueche];
 }
 
 function praefixBefunde(kette, { quelle, aenderungen }) {
@@ -419,12 +415,19 @@ function praefixBefunde(kette, { quelle, aenderungen }) {
   return [`aenderungen[${index}]: weicht vom committeten Stand ${quelle} ab - bestehende Eintraege nie aendern, nur anhaengen`];
 }
 
-export function pruefeKette(vertrag, { standZu, fruehereKetten }) {
+function anhangBefunde(vertrag, { quelle, vertrag: alt }) {
+  const geaendert = praefixBefunde(vertrag.aenderungen, { quelle, aenderungen: alt.aenderungen });
+  if (geaendert.length > 0) return geaendert;
+  const neue = vertrag.aenderungen.length - alt.aenderungen.length;
+  if (neue === 0) return [];
+  if (neue === 1) return artBefunde(alt, vertrag);
+  return [`aenderungen: ${neue} neue Eintraege gegenueber ${quelle} - je PR nur einer, oder master-Ref veraltet: git fetch`];
+}
+
+export function pruefeKette(vertrag, frueher) {
   const kette = vertrag.aenderungen ?? [];
   if (kette.length === 0) return ["aenderungen: leer - mindestens die Erstfassung gehoert hinein"];
-  const befunde = [...kette.flatMap(eintragBefunde), ...katalogBefunde(vertrag)];
-  befunde.push(...fruehereKetten.flatMap((frueher) => praefixBefunde(kette, frueher)));
-  for (let i = 1; i < kette.length; i++) befunde.push(...artBefunde(kette, i, standZu));
+  const befunde = [...kette.flatMap(eintragBefunde), ...katalogBefunde(vertrag), ...anhangBefunde(vertrag, frueher)];
   for (let i = 1; i < kette.length; i++) {
     if (kette[i].stand_sha256 === kette[i - 1].stand_sha256) {
       befunde.push(`aenderungen[${i}]: gleicher stand_sha256 wie der Vorgaenger - Eintrag ohne Aenderung`);

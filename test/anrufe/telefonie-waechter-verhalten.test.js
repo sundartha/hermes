@@ -133,13 +133,14 @@ async function starteEingang(optionen) {
   return eingang;
 }
 const eigeneMails = (mail) => mailsMit(mail, KOPF);
-const ohneKosten = (eingang) => eingang.meldungen.filter(({ id }) => !id.startsWith("kosten:"));
+const VON_ANDEREN_LAEUFEN = /^(?:kosten|preisliste):/;
+const ohneAndereLaeufe = (eingang) => eingang.meldungen.filter(({ id }) => !VON_ANDEREN_LAEUFEN.test(id));
 
 test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingang, der Sendeplatz ist vor der Zustellung gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [telnyx, mail, eingang] = await Promise.all([starteTelnyx(), starteMail(), starteEingang({ halten: true })]);
   const env = serverUmgebung({ telnyx, mail, eingang });
   await mitServer({ env, ...haltStand() }, async (srv) => {
-    await standBis(t, { srv, eingang }, () => ohneKosten(eingang).length === 2);
+    await standBis(t, { srv, eingang }, () => ohneAndereLaeufe(eingang).length === 2);
     const codes = [EIMER_SELBSTTEST, EIMER_HALT];
     const vorZustellung = await standBis(t, { srv, eingang }, async () => {
       const { outageAlerts } = await srv.leseSpeicher();
@@ -154,7 +155,7 @@ test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingan
     for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await standBis(t, { srv, eingang }, async () => (await marker(srv, code)).deliveredChannels === "better-stack");
     for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await standBis(t, { srv, eingang }, async () => (await marker(srv, code)).reportedAt);
     await standBis(t, { srv, eingang }, () => ["[outage] alert_channel_self_test", "[outage] platform_hold_escalation klasse=" + EIMER_HALT].every((zeile) => srv.stdout.includes(zeile)));
-    gleich(ohneKosten(eingang).map(({ id, status, text }) => [id, status, text]).sort(), [
+    gleich(ohneAndereLaeufe(eingang).map(({ id, status, text }) => [id, status, text]).sort(), [
       [EIMER_HALT, "alert", HALT_TEXT],
       [EIMER_SELBSTTEST, "alert", SELBSTTEST_TEXT],
     ]);
@@ -172,7 +173,7 @@ test("Wachtakt: ohne gebundene Absendernummer meldet die Halte-Eskalation trotzd
   await mitServer({ env, ...haltStand({ selbsttestMarker: gesetzt }), ownerNumber: null }, async (srv) => {
     await standBis(t, { srv, eingang }, async () => (await marker(srv, EIMER_HALT))?.reportedAt);
     await eingang.schranke();
-    gleich(ohneKosten(eingang).map(({ id, text }) => [id, text]), [[EIMER_HALT, HALT_TEXT]]);
+    gleich(ohneAndereLaeufe(eingang).map(({ id, text }) => [id, text]), [[EIMER_HALT, HALT_TEXT]]);
     assert.ok(!srv.stdout.includes(WARNUNG_OHNE_ABSENDER), srv.stdout);
     gleich(eigeneMails(mail), [], "keine Mail");
     assert.deepEqual(smsKoerper(telnyx), []);
@@ -221,7 +222,7 @@ test("Anrufende: nicht gestartete Anrufe melden genau einmal als Vorfall, andere
     gleich(eigeneMails(mail), [], "keine Mail");
     gleich(alarmSms(telnyx), [], "keine SMS");
     const codes = (await srv.leseSpeicher()).outageAlerts.map((alert) => alert.code);
-    gleich(codes.filter((code) => !code.startsWith("kosten:")), ["not-placed:invite-403"]);
+    gleich(codes.filter((code) => !VON_ANDEREN_LAEUFEN.test(code)), ["not-placed:invite-403"]);
     assert.ok(!srv.stdout.includes(MELDER_FEHLER), srv.stdout);
   });
 });

@@ -7,6 +7,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LEBENSZEICHEN_FRIST_S } from "../../src/begriffe/speicher.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -77,7 +78,6 @@ const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, dire
     'Testziel', $4, $4, $5, $6)`;
 const ANRUF_SQL = "SELECT status, consults, instanz FROM call WHERE id = $1";
 const ABFRAGE_NOTIERT_SQL = "SELECT consult_polled_at_ms > 0 AS notiert FROM call WHERE id = $1";
-const PLAETZE_SQL = "SELECT platz_id::text AS platz FROM konsult_platz";
 const LEBENSZEICHEN_SQL = `SELECT kennung, gemeldet_um > now() - make_interval(secs => $2) AS lebt
   FROM instanz_lebenszeichen WHERE kennung = $1`;
 const ZURUECKDATIEREN_SQL = `UPDATE instanz_lebenszeichen SET gemeldet_um = now() - make_interval(secs => $2)
@@ -106,6 +106,7 @@ async function mitDatenbank(t, anrufe, lauf) {
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const aenderungen = await postgresAenderungen(t, db.adresse);
+  const gemeinsameAbfragen = await gemeinsameAbfragenMelden(verwaltung);
   try {
     const beantwortetAm = new Date().toISOString();
     for (const anruf of anrufe) {
@@ -123,7 +124,7 @@ async function mitDatenbank(t, anrufe, lauf) {
       await uhrAnhalten(srv);
       return srv;
     };
-    await lauf({ sql, aenderungen, starte: starteMitStehenderUhr });
+    await lauf({ sql, aenderungen, gemeinsameAbfragen, starte: starteMitStehenderUhr });
   } finally {
     await aenderungen.schliessen();
     await verwaltung.end();
@@ -249,22 +250,11 @@ function meldetAntwort(versuch) {
   return antwort;
 }
 
-async function plaetze(db) {
-  return (await db.sql(PLAETZE_SQL)).rows.map((zeile) => zeile.platz);
-}
-
 async function haltendeAbfrage(t, db, srv) {
-  const vorher = await plaetze(db);
-  const abfrage = pollNextConsult(srv);
-  const antwort = meldetAntwort(abfrage);
-  await warteBis(
-    t,
-    { quellen: [db.aenderungen, antwort], kind: srv.child, ausgabe: () => srv.stdout },
-    async () => antwort.da || (await plaetze(db)).some((platz) => !vorher.includes(platz)),
-  );
+  const { abruf } = await db.gemeinsameAbfragen.bisGewartetWird(t, { instanz: srv, anrufId: CALL_ID }, () => pollNextConsult(srv));
   return async function nachAblaufDerHaltefrist() {
     await uhrVorstellen(srv, HALTEFRIST_MS);
-    return abfrage;
+    return abruf;
   };
 }
 

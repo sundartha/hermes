@@ -228,6 +228,7 @@ const GESPEICHERTES_SQL = `SELECT count(*) FILTER (WHERE art = 'ziel')::int AS z
   count(DISTINCT transaktion)::int AS transaktionen FROM (
     SELECT 'ziel' AS art, xmin::text AS transaktion FROM call WHERE goal = 'Tisch fuer vier'
     UNION ALL SELECT 'land', xmin::text FROM tenant WHERE id = '${A}' AND country = 'FR') AS gespeichert`;
+const landAufFrankreich = (client) => client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]);
 const zielSpeichern = (client, anruf) => client.query("UPDATE call SET goal = 'Tisch fuer vier' WHERE id = $1", [anruf]);
 
 mitZweiKunden("laufen in einem Arbeitsschritt zehn Speicherfunktionen gleichzeitig und ruft eine davon selbst eine weitere auf, werden alle fertig und speichern in einer einzigen Transaktion", async ({ store, imSchrittVonA, sql }) => {
@@ -247,7 +248,7 @@ mitZweiKunden("laufen in einem Arbeitsschritt zehn Speicherfunktionen gleichzeit
 });
 
 const ZWEITE_HAELFTEN = [
-  { weg: "einer eigenen Abfrage", speichern: ({ client }) => client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]) },
+  { weg: "einer eigenen Abfrage", speichern: ({ client }) => landAufFrankreich(client) },
   { weg: "einer weiteren Speicherfunktion", speichern: ({ store }) => store.setTenantGeo(A, FRANKREICH) },
 ];
 
@@ -283,6 +284,25 @@ for (const { weg, speichern } of ZWEITE_HAELFTEN) {
     assert.deepEqual(await welt.sql(ZIEL_UND_LAND_SQL), [{ ziel: "Tisch fuer vier", land: "FR", eineTransaktion: true }]);
   });
 }
+
+mitZweiKunden("speichern zwei Funktionen gleichzeitig ueber dieselbe Datenbankverbindung, ist danach beides gespeichert und stammt aus einer einzigen Transaktion", async ({ runner, sql }) => {
+  const ersteLaeuft = Promise.withResolvers();
+  const weiter = Promise.withResolvers();
+
+  await runner.withClient(async (client) => {
+    const erste = imMandantenArbeit(client, { tenantId: A }, async () => {
+      ersteLaeuft.resolve();
+      await weiter.promise;
+      await zielSpeichern(client, ANRUF_VON_A);
+    });
+    await ersteLaeuft.promise;
+    const zweite = imMandantenArbeit(client, { tenantId: A }, () => landAufFrankreich(client));
+    setImmediate(weiter.resolve);
+    await Promise.all([erste, zweite]);
+  });
+
+  assert.deepEqual(await sql(ZIEL_UND_LAND_SQL), [{ ziel: "Tisch fuer vier", land: "FR", eineTransaktion: true }]);
+});
 
 mitZweiKunden("scheitert eine Speicherfunktion, auf die der Code im Arbeitsschritt nicht wartet, meldet der Schritt ihren Fehler und speichert nichts", async (welt) => {
   const schritt = welt.imSchrittVonA(async () => {
@@ -376,16 +396,31 @@ mitZweiKunden("liest ein Arbeitsschritt einen Anruf, hat die Datenbank dafuer 80
   await assert.rejects(schritt, { message: "Frist 800ms 800ms" });
 });
 
-mitZweiKunden("das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze verkuerzt im Arbeitsschritt eine laengere Grenze und laesst eine kuerzere stehen", async ({ store, imSchrittVonA, sql }) => {
-  await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
+const GRENZEN_BEIM_BUCHEN = [
+  {
+    wirkung: "verkuerzt im Arbeitsschritt eine laengere Grenze je Anweisung und laesst eine kuerzere fuer Sperren stehen",
+    vorher: { anweisung: "2min", sperre: "2s" },
+    beimBuchen: { anweisung: "5s", sperre: "2s" },
+  },
+  {
+    wirkung: "verkuerzt im Arbeitsschritt eine laengere Grenze fuer Sperren und laesst eine kuerzere je Anweisung stehen",
+    vorher: { anweisung: "2s", sperre: "2min" },
+    beimBuchen: { anweisung: "2s", sperre: "5s" },
+  },
+];
 
-  await imSchrittVonA(async (client) => {
-    await fristenSetzen(client, { anweisung: "2min", sperre: "2s" });
-    await gebuehrMitFuenfSekunden(store);
+for (const { wirkung, vorher, beimBuchen } of GRENZEN_BEIM_BUCHEN) {
+  mitZweiKunden(`das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze ${wirkung}`, async ({ store, imSchrittVonA, sql }) => {
+    await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
+
+    await imSchrittVonA(async (client) => {
+      await fristenSetzen(client, vorher);
+      await gebuehrMitFuenfSekunden(store);
+    });
+
+    assert.deepEqual(await sql(BEOBACHTET_SQL), [{ tabelle: "usage", ...beimBuchen }]);
   });
-
-  assert.deepEqual(await sql(BEOBACHTET_SQL), [{ tabelle: "usage", anweisung: "5s", sperre: "2s" }]);
-});
+}
 
 mitZweiKunden("laeuft im Arbeitsschritt das Buchen einer Gebuehr mit 5 Sekunden Zeitgrenze gleichzeitig mit dem Speichern des Landes, gilt die Grenze nur fuer die Gebuehr", async ({ store, imSchrittVonA, sql }) => {
   await sql(FRISTEN_BEIM_SCHREIBEN_SQL);
@@ -400,6 +435,42 @@ mitZweiKunden("laeuft im Arbeitsschritt das Buchen einer Gebuehr mit 5 Sekunden 
     { tabelle: "tenant", anweisung: "20s", sperre: "7s" },
   ]);
 });
+
+async function landSpeichernNebenFunktionMitFuenfSekunden(runner, client) {
+  const engereLaeuft = Promise.withResolvers();
+  const weiter = Promise.withResolvers();
+  const engere = runner.withClient((eigener) =>
+    imMandantenArbeit(eigener, { tenantId: A, fristMs: 5000 }, () => {
+      engereLaeuft.resolve();
+      return weiter.promise;
+    }),
+  );
+  await engereLaeuft.promise;
+  const land = landAufFrankreich(client);
+  setImmediate(weiter.resolve);
+  await Promise.all([engere, land]);
+}
+
+const DIREKTE_ABFRAGEN = [
+  { absender: "der Code des Arbeitsschritts selbst", ausfuehren: ({ runner }, client) => landSpeichernNebenFunktionMitFuenfSekunden(runner, client) },
+  {
+    absender: "eine Speicherfunktion im Arbeitsschritt",
+    ausfuehren: ({ runner, imSchrittVonA }) => imSchrittVonA((client) => landSpeichernNebenFunktionMitFuenfSekunden(runner, client)),
+  },
+];
+
+for (const { absender, ausfuehren } of DIREKTE_ABFRAGEN) {
+  mitZweiKunden(`speichert ${absender} das Land mit einer direkten Abfrage, waehrend eine Funktion mit 5 Sekunden Zeitgrenze laeuft, gelten dafuer weiter die Zeitgrenzen des Schritts`, async (welt) => {
+    await welt.sql(FRISTEN_BEIM_SCHREIBEN_SQL);
+
+    await welt.imSchrittVonA(async (client) => {
+      await fristenSetzen(client, { anweisung: "20s", sperre: "7s" });
+      await ausfuehren(welt, client);
+    });
+
+    assert.deepEqual(await welt.sql(BEOBACHTET_SQL), [{ tabelle: "tenant", anweisung: "20s", sperre: "7s" }]);
+  });
+}
 
 mitZweiKunden("scheitert im Arbeitsschritt eine Speicherfunktion mit engerer Zeitgrenze an der Datenbank, meldet der Schritt deren Grund", async ({ store, imSchrittVonA, sql }) => {
   await sql("ALTER TABLE usage ADD CONSTRAINT keine_gebuehr CHECK (cost_eur = 0)");

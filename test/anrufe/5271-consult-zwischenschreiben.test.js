@@ -92,7 +92,6 @@ test("5271-4: der Consult-Webhook antwortet 404, wenn der Anruf beim Lesen der l
   const router = makeElevenLabsWebhookRoutes({
     store,
     config,
-    consultSlots: { withOpenSlot: async (_id, _mandant, run) => ({ granted: true, value: await run() }) },
     onConsultRaised: async (anfrage) => {
       gefragt.push(anfrage.callId);
       return { kind: "answered", facts: ["Ja, passt."] };

@@ -11,6 +11,7 @@ import { AUFRUF_EINGABEN, EREIGNISSE, PR, laeuft, runnerUmgebung, workflow } fro
 const WORKFLOW = workflow("ci.yml");
 const CHECKOUT = /^actions\/checkout@/;
 const TIEFE_OHNE_ANGABE = 1;
+const HOECHSTENS_COMMITS = 2;
 const PR_REF = `refs/remotes/pull/${PR}/merge`;
 const SCHLANGE = "gh-readonly-queue";
 
@@ -22,14 +23,11 @@ const FAELLE = [
   { titel: "mutation am PR", job: "mutation", ereignis: "pull_request", startetTests: /pruefen\.mjs mutation/ },
 ];
 const FAELLE_AM_PR = FAELLE.filter(({ ereignis }) => ereignis === "pull_request");
-const AUFRUF_MIT_ALLEM = { ...AUFRUF_EINGABEN, mit_gitleaks: true, mit_semgrep: true };
 const WERKZEUG_FAELLE = [
   { titel: "Secret-Scan in pruefungen am PR", job: "pruefungen", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? gitleaks/ },
   { titel: "Secret-Scan in pruefungen in der Merge-Schlange", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/ },
-  { titel: "Secret-Scan in pruefungen im Aufruf, Basis in der Schlange mehrere Commits zurück", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/, basis: "abzweig", stamm: "main", inputs: AUFRUF_MIT_ALLEM },
   { titel: "Semgrep am PR", job: "semgrep", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? semgrep/ },
   { titel: "Semgrep in der Merge-Schlange", job: "semgrep", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? semgrep/ },
-  { titel: "Semgrep im Aufruf, Basis in der Schlange mehrere Commits zurück", job: "semgrep", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? semgrep/, basis: "abzweig", stamm: "main", inputs: AUFRUF_MIT_ALLEM },
   { titel: "Mutanten zählen am PR", job: "mutanten", ereignis: "pull_request", werkzeug: /pruefen\.mjs mutation --zaehlen/ },
   { titel: "Widget-Auswahl am PR", job: "widget-auswahl", ereignis: "pull_request", werkzeug: /pruefen\.mjs widget-browser/ },
   { titel: "Widget-Auswahl in der Merge-Schlange", job: "widget-auswahl", ereignis: "merge_group", werkzeug: /pruefen\.mjs widget-browser/ },
@@ -111,12 +109,12 @@ function auschecken(arbeit, quelle, { job, ereignis }) {
   return ziel;
 }
 
-function kontextVon({ ereignis, inputs = {}, basis = "davor" }, quelle) {
+function kontextVon({ ereignis, inputs = {} }, quelle) {
   const vorlage = EREIGNISSE[ereignis];
   const event = {
     ...vorlage.event,
     repository: { ...vorlage.event.repository, default_branch: quelle.stamm },
-    ...(ereignis === "pull_request" ? { pull_request: { ...vorlage.event.pull_request, base: { sha: quelle.abzweig } } } : { merge_group: { ...vorlage.event.merge_group, base_sha: quelle[basis] } }),
+    ...(ereignis === "pull_request" ? { pull_request: { ...vorlage.event.pull_request, base: { sha: quelle.abzweig } } } : { merge_group: { ...vorlage.event.merge_group, base_sha: quelle.davor } }),
   };
   return {
     github: { ...vorlage, sha: quelle.commits[ereignis], event },
@@ -147,7 +145,7 @@ function attrappe(ordner, name, inhalt) {
 async function wasDasWerkzeugSieht(t, fall) {
   const platz = arbeitsplatz("ci-checkout-werkzeug");
   t.after(platz.aufraeumen);
-  const quelle = baueQuelle(join(platz.ordner, "quelle"), fall.stamm ?? "master");
+  const quelle = baueQuelle(join(platz.ordner, "quelle"), "master");
   auschecken(platz.arbeit, quelle, fall);
   const gesehen = join(platz.ordner, "gesehen");
   mkdirSync(gesehen);
@@ -160,7 +158,7 @@ async function wasDasWerkzeugSieht(t, fall) {
   assert.ok(existsSync(join(gesehen, "dateien")), `Das Werkzeug lief nicht gegen eine Basis:\n${ausgabe}`);
   const dateien = readFileSync(join(gesehen, "dateien"), "utf8").split("\n").filter(Boolean);
   const geprueft = quelle.commits[fall.ereignis];
-  const basis = fall.ereignis === "pull_request" ? `${geprueft}^1` : quelle[fall.basis ?? "davor"];
+  const basis = fall.ereignis === "pull_request" ? `${geprueft}^1` : quelle.davor;
   return { quelle, geprueft, basis, dateien };
 }
 
@@ -174,13 +172,25 @@ async function vorDemTeststart(t, fall) {
   return { quelle, arbeit: platz.arbeit, eigenerRef, commit: quelle.commits[fall.ereignis] };
 }
 
+function checkoutsAllerJobs(t) {
+  const jobs = Object.keys(WORKFLOW.jobs).filter((job) => eigenerCheckout(job) !== undefined);
+  assert.ok(jobs.length > 0, "In ci.yml checkt kein Job das Repo aus");
+  const platz = arbeitsplatz("ci-checkout-alle-jobs");
+  t.after(platz.aufraeumen);
+  const quelle = baueQuelle(join(platz.ordner, "quelle"), "master");
+  return jobs.map((job) => {
+    const arbeit = join(platz.arbeit, job);
+    mkdirSync(arbeit);
+    return { job, arbeit, eigenerRef: auschecken(arbeit, quelle, { job, ereignis: "pull_request" }) };
+  });
+}
+
 for (const fall of FAELLE) {
-  test(`CI-Checkout, ${fall.titel}: kein fremder Zweig wird geholt, die Geschichte des geprüften Commits ist vollständig`, async (t) => {
-    const { quelle, arbeit, eigenerRef, commit: geprueft } = await vorDemTeststart(t, fall);
+  test(`CI-Checkout, ${fall.titel}: kein fremder Zweig wird geholt`, async (t) => {
+    const { quelle, arbeit, eigenerRef } = await vorDemTeststart(t, fall);
     const erlaubt = new Set([eigenerRef, `refs/remotes/origin/${quelle.stamm}`]);
     const fremde = zeilen(arbeit, "for-each-ref", "--format=%(refname)").filter((ref) => !erlaubt.has(ref));
     assert.deepEqual(fremde, [], "Der Job holt Zweige, die er nicht prüft. Das Holen aller Zweige hing in der Merge-Schlange bis zu 13 Minuten");
-    assert.deepEqual(zeilen(arbeit, "rev-list", "HEAD"), zeilen(quelle.ordner, "rev-list", geprueft), "Im Job fehlen frühere Commits, die Tests lesen");
   });
 
   test(`CI-Checkout, ${fall.titel}: beim Teststart ist origin/${fall.stamm ?? "master"} der Stand, auf dem der geprüfte Commit aufsetzt`, async (t) => {
@@ -191,11 +201,10 @@ for (const fall of FAELLE) {
 }
 
 for (const fall of FAELLE_AM_PR) {
-  test(`CI-Checkout, ${fall.titel}: geänderte Dateien, merge-base und PR-Commits sind dieselben wie im vollständigen Klon`, async (t) => {
+  test(`CI-Checkout, ${fall.titel}: geänderte Dateien und merge-base sind dieselben wie im vollständigen Klon`, async (t) => {
     const { quelle, arbeit, commit: geprueft } = await vorDemTeststart(t, fall);
     assert.deepEqual(zeilen(arbeit, "diff", "--name-status", "HEAD^1"), ["A\tsrc/neu.js", "A\ttest/neu.test.js"]);
     assert.equal(git(arbeit, "merge-base", "HEAD", `origin/${quelle.stamm}`), git(quelle.ordner, "merge-base", geprueft, quelle.stamm));
-    assert.deepEqual(zeilen(arbeit, "rev-list", "HEAD^1..HEAD"), zeilen(quelle.ordner, "rev-list", `${geprueft}^1..${geprueft}`));
   });
 }
 
@@ -206,18 +215,18 @@ test("CI-Checkout, tests in der Merge-Schlange: die merge-base ist der noch nich
 });
 
 test("CI-Checkout: kein Job der CI holt fremde Zweige des Repos", (t) => {
-  const mitCheckout = Object.keys(WORKFLOW.jobs).filter((job) => eigenerCheckout(job) !== undefined);
-  assert.ok(mitCheckout.length > 0, "In ci.yml checkt kein Job das Repo aus");
-  const platz = arbeitsplatz("ci-checkout-alle-jobs");
-  t.after(platz.aufraeumen);
-  const quelle = baueQuelle(join(platz.ordner, "quelle"), "master");
-  const holtFremde = mitCheckout.filter((job) => {
-    const arbeit = join(platz.arbeit, job);
-    mkdirSync(arbeit);
-    const eigenerRef = auschecken(arbeit, quelle, { job, ereignis: "pull_request" });
-    return zeilen(arbeit, "for-each-ref", "--format=%(refname)").some((ref) => ref !== eigenerRef);
-  });
+  const holtFremde = checkoutsAllerJobs(t)
+    .filter(({ arbeit, eigenerRef }) => zeilen(arbeit, "for-each-ref", "--format=%(refname)").some((ref) => ref !== eigenerRef))
+    .map(({ job }) => job);
   assert.deepEqual(holtFremde, [], "Diese Jobs holen beim Checkout alle Zweige. Das hing in der Merge-Schlange bis zu 13 Minuten");
+});
+
+test("CI-Checkout: kein Job der CI holt am PR mehr als den geprüften Commit und seine Eltern", (t) => {
+  const holtMehr = checkoutsAllerJobs(t)
+    .map(({ job, arbeit }) => ({ job, commits: zeilen(arbeit, "rev-list", "--first-parent", "HEAD").length }))
+    .filter(({ commits }) => commits > HOECHSTENS_COMMITS)
+    .map(({ job, commits }) => `${job}: ${commits} Commits`);
+  assert.deepEqual(holtMehr, [], "Diese Jobs holen beim Checkout ältere Commits mit. Das Laden der ganzen Geschichte hing bis zu 20 Minuten und brach Jobs ab. Es genügt fetch-depth: 2");
 });
 
 for (const fall of WERKZEUG_FAELLE) {

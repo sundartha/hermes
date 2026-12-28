@@ -16,7 +16,15 @@ const ANTWORT = z.array(z.object({ translation: z.string().max(TEXT_HOECHSTENS_Z
 
 export type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
 
-export type ErgebnisseIn = <T extends UebersetzbarerAnruf>(anfrage: { tenantId: string; sprache: unknown; anrufe: T[] }) => Promise<T[]>;
+interface Anfrage<T extends UebersetzbarerAnruf> {
+  tenantId: string;
+  sprache: unknown;
+  anrufe: T[];
+}
+
+type GespeicherteUebersetzungen = ReadonlyMap<string, Texte> | null;
+
+export type ErgebnisseIn = <T extends UebersetzbarerAnruf>(anfrage: Anfrage<T> & { gespeichert?: GespeicherteUebersetzungen }) => Promise<T[]>;
 
 interface Auftrag {
   tenantId: string;
@@ -103,11 +111,27 @@ function eingesetzt<T extends UebersetzbarerAnruf>(anruf: T, uebersetzung: Texte
   return ergebnisMitTexten(anruf, jeOriginal);
 }
 
-async function gespeicherteFuer(auftraege: Auftrag[], tenantId: string, sprache: string): Promise<Map<string, Texte> | null> {
+function auftraegeFuer<T extends UebersetzbarerAnruf>({ tenantId, sprache, anrufe }: Anfrage<T>): Map<T, Auftrag> {
+  const nach = spracheVon(sprache);
+  const auftraege = new Map<T, Auftrag>();
+  if (!spracheBekannt(nach)) return auftraege;
+  for (const anruf of anrufe) {
+    const auftrag = auftragFuer(anruf, tenantId, nach);
+    if (auftrag) auftraege.set(anruf, auftrag);
+  }
+  return auftraege;
+}
+
+export async function leseUebersetzungen(anfrage: Anfrage<UebersetzbarerAnruf>, settings: unknown): Promise<GespeicherteUebersetzungen> {
+  const callIds = [...auftraegeFuer(anfrage).values()].map(({ callId }) => callId);
+  if (callIds.length === 0 || !UEBERSETZUNG_ERLAUBT.safeParse(settings).success) return null;
+  return store.ergebnisUebersetzt.lesen({ tenantId: anfrage.tenantId, callIds, sprache: spracheVon(anfrage.sprache) });
+}
+
+async function gespeicherteFuer(anfrage: Anfrage<UebersetzbarerAnruf>): Promise<GespeicherteUebersetzungen> {
   try {
-    const { settings } = await store.speicherBereiche(store).mandant.tenantContext(tenantId);
-    if (!UEBERSETZUNG_ERLAUBT.safeParse(settings).success) return null;
-    return await store.ergebnisUebersetzt.lesen({ tenantId, callIds: auftraege.map(({ callId }) => callId), sprache });
+    const { settings } = await store.speicherBereiche(store).mandant.tenantContext(anfrage.tenantId);
+    return await leseUebersetzungen(anfrage, settings);
   } catch (err) {
     console.warn(`[ergebnis-uebersetzen] Lesen fehlgeschlagen: ${fehlerText(err)}`);
     return null;
@@ -133,14 +157,12 @@ export function macheErgebnisUebersetzung(sperre: Sperre): ErgebnisseIn {
     return ergebnis;
   }
 
-  return async ({ tenantId, sprache, anrufe }) => {
+  return async ({ gespeichert: schonGelesen, ...anfrage }) => {
+    const { anrufe } = anfrage;
     const bisMs = jetztMs() + config.llm.ergebnisFristMs;
-    const nach = spracheVon(sprache);
-    if (!spracheBekannt(nach)) return anrufe;
-    const auftraege = new Map(anrufe.map((anruf) => [anruf, auftragFuer(anruf, tenantId, nach)]));
-    const offen = [...auftraege.values()].filter((auftrag) => auftrag !== null);
-    if (offen.length === 0) return anrufe;
-    const gespeichert = await gespeicherteFuer(offen, tenantId, nach);
+    const auftraege = auftraegeFuer(anfrage);
+    if (auftraege.size === 0) return anrufe;
+    const gespeichert = schonGelesen === undefined ? await gespeicherteFuer(anfrage) : schonGelesen;
     if (!gespeichert) return anrufe;
     return Promise.all(
       anrufe.map(async (anruf) => {

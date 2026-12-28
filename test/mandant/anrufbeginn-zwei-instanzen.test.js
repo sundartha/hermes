@@ -101,11 +101,6 @@ test("ist die Kundenzeile auf B nicht lesbar, nimmt B den eingehenden Anruf trot
   });
 });
 
-const EIGENTUEMER_BEGRUESSUNG = Object.freeze({
-  INBOUND_OWNER_GREETING_ENABLED: "true",
-  INBOUND_OWNER_GREETING_TENANT_IDS: TENANT,
-});
-
 let anrufNr = 0;
 async function eingehenderAnrufVon(t, srv, from) {
   anrufNr += 1;
@@ -115,7 +110,7 @@ async function eingehenderAnrufVon(t, srv, from) {
   return srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
 }
 
-const eingangUeberTelnyx = (lauf) => mitInstanzB({ env: EIGENTUEMER_BEGRUESSUNG, seed: seedWithTelnyxNumber() }, lauf);
+const eingangUeberTelnyx = (lauf) => mitInstanzB({ seed: seedWithTelnyxNumber() }, lauf);
 
 test("aendert A die eigene Nummer des Kunden, erkennt B beim naechsten eingehenden Anruf die neue Nummer als Kunden und die alte nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   await eingangUeberTelnyx(async (srv) => {

@@ -232,10 +232,7 @@ function nummernkaufBereich(speicher) {
 }
 
 function auszugFuerZustandVon(speicher) {
-  return async (tenantId, limit) => {
-    const auszug = await speicher.exportTenantDataGelesen(tenantId, { anrufe: limit });
-    return { ...auszug, calls: auszug.calls.slice(0, limit) };
-  };
+  return async (tenantId, limit) => speicher.anrufeFuerAnsicht(tenantId, { hoechstens: limit });
 }
 
 function anzahlAnrufeSeitVon(speicher) {
@@ -265,7 +262,6 @@ export function speicherBereiche(speicher) {
         speicher.timeOutStagedConsult(callId, eingabe),
     },
     rueckfrageAbschluss: {
-      zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
       verwaisteSchliessen: async (callId) => speicher.expireOpenConsults(callId),
     },

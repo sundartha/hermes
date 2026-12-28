@@ -123,7 +123,7 @@ async function kalenderAmZustand(t, termine) {
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
-    exportTenantDataGelesen: () => ({ calls: [], actionItems: [], notifications: [] }),
+    anrufeFuerAnsicht: () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 0, outputTokens: 0, costCents: 0, calls: 0 }),
     tenantSubscription: () => ({

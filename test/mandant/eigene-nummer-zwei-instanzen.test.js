@@ -25,7 +25,7 @@ const INHABER = "Alice Beispiel";
 const SICHTBARE_ENDZIFFERN = 4;
 const KUNDE_LESEN = /FROM tenant t\s/;
 
-const ANZAHL_FAELLE = 8;
+const ANZAHL_FAELLE = 7;
 const mandanten = vorspannMandanten({
   kennung: "eigene_nummer",
   anzahl: ANZAHL_FAELLE,
@@ -47,11 +47,7 @@ const FALL = Object.freeze({
   land: neuerMandant(),
   nichtLesbar: neuerMandant({ privateNumber: NUMMER_NICHT_LESBAR }),
   haengt: neuerMandant({ privateNumber: NUMMER_HAENGT }),
-  nichtErlaubt: neuerMandant(),
 });
-const ERLAUBTE_IDS = Object.values(FALL)
-  .filter((mandant) => mandant !== FALL.nichtErlaubt)
-  .map((mandant) => mandant.id);
 
 const starteInstanzB = (env = {}) =>
   starteHermesAufPglite({
@@ -59,8 +55,6 @@ const starteInstanzB = (env = {}) =>
       ...mandanten.env,
       MULTI_TENANT: "true",
       ALLOWED_COUNTRY_CODES: "+1,+49",
-      OWNER_SELF_CALL_ENABLED: "true",
-      OWNER_SELF_CALL_TENANT_IDS: ERLAUBTE_IDS.join(","),
       ...env,
     },
     seed: seedState({
@@ -220,14 +214,6 @@ test("antwortet die Kundenzeile auf B nicht innerhalb der Frist, wird nicht gewa
   }
 
   await pruefeGateError(t, instanzB, { mandant: FALL.haengt, nummer: NUMMER_HAENGT, ergebnis });
-});
-
-test("ein Mandant ausserhalb der Allowlist bleibt kein Eigentuemer, auch mit gleicher Nummer", async () => {
-  const mandant = FALL.nichtErlaubt;
-  await bLiestDenKundenVorDerAenderung(mandant);
-  await nummerAufA(instanzB, mandant, NUMMER_ALT);
-
-  pruefeVolleOffenlegung(instanzB, await rufeAn(instanzB, mandant, NUMMER_ALT));
 });
 
 async function speicherInstanz(db) {
