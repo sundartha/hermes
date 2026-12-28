@@ -93,6 +93,7 @@ export function scheduleCookieConsentRetention(consentLog) {
 export function makeCookieConsentRoutes({ consentLog }) {
   const router = express.Router();
   async function recordCookieConsent(req, res) {
+    res.set("Access-Control-Allow-Origin", "*");
     const site = siteFromOrigin(req.get("origin"));
     const record = parseConsentRecord(req.body);
     if (!site || !record)
