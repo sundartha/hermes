@@ -229,6 +229,30 @@ function wingPlace(card) {
   return Math.abs(offset - bust) <= NEAR_PX ? "bei der Büste" : "unterwegs";
 }
 
+function edgesOfPicture(picture) {
+  const VISIBLE_FROM = 60;
+  const RGBA = 4;
+  const [width, height] = [picture.naturalWidth ?? picture.width, picture.naturalHeight ?? picture.height];
+  const pen = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d");
+  pen.drawImage(picture, 0, 0);
+  const { data } = pen.getImageData(0, 0, width, height);
+  const columns = [...data].flatMap((value, place) => (place % RGBA === RGBA - 1 && value > VISIBLE_FROM ? [Math.floor(place / RGBA) % width] : []));
+  const [from, to] = columns.reduce(([least, most], column) => [Math.min(least, column), Math.max(most, column)], [width, 0]);
+  const box = picture.getBoundingClientRect();
+  return { left: box.left + (from / width) * box.width, right: box.left + (to / width) * box.width };
+}
+
+function gapsOfLine() {
+  const card = cardOfStory();
+  const row = card.querySelector(".verbindung");
+  const pxOfCard = (px) => Math.round(px / (row.getBoundingClientRect().width / row.clientWidth));
+  const [line, wing, bust] = [card.querySelector(".track").getBoundingClientRect(), edgesOfPicture(card.querySelector("canvas")), card.querySelector("[data-bueste]").getBoundingClientRect()];
+  const isBesideBust = wingPlace(card) === "bei der Büste";
+  return isBesideBust
+    ? { "Rand bis Strich": pxOfCard(line.left - row.getBoundingClientRect().left), "Strich bis Flügel": pxOfCard(wing.left - line.right) }
+    : { "Flügel bis Strich": pxOfCard(line.left - wing.right), "Strich bis Büste": pxOfCard(bust.left - line.right) };
+}
+
 function cardOfStory() {
   const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
   return [...story.querySelectorAll("*")].map((element) => element.shadowRoot?.querySelector(".w")).find(Boolean);
@@ -293,7 +317,7 @@ function resultIsOpaque() {
   return true;
 }
 
-const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, recordTray, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+const MOTION = [edgesOfPicture, gapsOfLine, keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, recordTray, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
 export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));

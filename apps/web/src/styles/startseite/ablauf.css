@@ -32,7 +32,7 @@
   transform: scaleX(-1);
 }
 
-/* Der Flügel sitzt groß oben rechts neben der Überschrift, am Handy über Hermes’ Hut (ablauf-handy.css). */
+/* Der Flügel sitzt groß oben rechts neben der Überschrift. */
 .ab-fluegel {
   height: auto;
   transform: rotate(10deg);

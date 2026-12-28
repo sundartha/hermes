@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { TTS_ABLAGE_DB_FRIST_MS, TTS_ABLAGE_TAKT_MS } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND, imHintergrund, sleep } from "../utils/eingang.ts";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const GRUND = "Die Reservierung muss vor dem Abruf durch den Anbieter sichtbar sein";
 const RESERVIEREN_SQL = `INSERT INTO tts_ablage (token_hash, expires_at) VALUES ($1, now() + make_interval(secs => $2))`;
 const FUELLEN_SQL = `UPDATE tts_ablage SET content_type = $2, bytes = $3 WHERE token_hash = $1 AND expires_at > now()`;
 const VERWERFEN_SQL = `DELETE FROM tts_ablage WHERE token_hash = $1`;
@@ -18,18 +19,9 @@ const hashVon = (token) => createHash("sha256").update(token).digest("hex");
 
 export function makePostgresTtsAblage(runner, { ttlMs }) {
   const inTransaktion = (arbeit) =>
-    runner.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(TTS_ABLAGE_DB_FRIST_MS)]);
-        const ergebnis = await arbeit(client);
-        await client.query("COMMIT");
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw fehler;
-      }
-    });
+    runner.withClient((client, verwerfen) =>
+      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: TTS_ABLAGE_DB_FRIST_MS }, () => arbeit(client)),
+    );
 
   async function fuellen(token, { bytes, contentType }) {
     const { rowCount } = await inTransaktion((client) =>

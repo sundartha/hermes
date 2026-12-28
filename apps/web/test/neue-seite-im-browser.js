@@ -293,7 +293,14 @@ function pageTools(send, sessionId, isClockStopped) {
   }
 
   async function settle() {
-    await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.playState !== "paused" && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => { const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame; nextFrame(() => nextFrame(r)); }))`);
+    await onFinalPage(`(async () => {
+      const nextFrame = () => new Promise((done) => (window.__testuhr?.requestRealFrame ?? requestAnimationFrame)(done));
+      const isMoving = ({ timeline, playState, effect }) => timeline === document.timeline && playState === "running" && effect?.getTiming().iterations !== Infinity;
+      await document.fonts.ready;
+      while (document.getAnimations().some(isMoving)) await nextFrame();
+      await nextFrame();
+      await nextFrame();
+    })()`);
   }
 
   async function holdKey(name) {

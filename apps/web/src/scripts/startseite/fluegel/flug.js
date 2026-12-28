@@ -116,7 +116,7 @@ export function lassFliegen(fassung, { fliegt, starte }) {
     beende?.();
     beende = null;
     if (!medium.matches) return;
-    bild.src ||= fassung.querySelector(".sw-fluegel").src;
+    bild.src ||= fassung.querySelector(".schutz-fluegel").src;
     if (bild.naturalWidth > 0) beende = starte(bild);
   };
   bild.addEventListener("load", stelleUm);

@@ -57,10 +57,13 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
   return {
     withClient: async (fn) => {
       const verbindung = await pool.connect();
+      let verworfen;
       try {
-        return await fn({ query: (text, params) => verbindung.query(text, params) });
+        return await fn({ query: (text, params) => verbindung.query(text, params) }, (fehler) => {
+          verworfen = fehler;
+        });
       } finally {
-        verbindung.release();
+        verbindung.release(verworfen);
       }
     },
     _pool: pool,

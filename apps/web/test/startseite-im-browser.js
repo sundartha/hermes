@@ -278,20 +278,6 @@ export function watchTurning() {
 
 export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
 
-export function wingFloatsBesideHermes() {
-  const LOWEST_AT = 0.7;
-  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const isShownPicture = (picture) => picture.naturalWidth > 0 && picture.checkVisibility({ visibilityProperty: true });
-  const fixedWings = inScope('img[src*="reel-fluegel"]').filter(isShownPicture).map((picture) => picture.getBoundingClientRect());
-  const touches = (wing, box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
-  const words = inScope("text").map((text) => text.getBoundingClientRect());
-  return [...fixedWings, flyingWing()].filter(Boolean).some((wing) => {
-    const isFree = wing.left >= 0 && wing.right <= innerWidth && ![hermes, ...words].some((box) => touches(wing, box));
-    const isClose = wing.left - hermes.right < hermes.width / HALF && hermes.left - wing.right < hermes.width && hermes.top - wing.bottom < hermes.height / HALF;
-    return isFree && isClose && wing.bottom < hermes.top + hermes.height * LOWEST_AT;
-  });
-}
-
 export function wrongAboutWingInCorner() {
   const RIGHT_PART = 0.67;
   const isShownPicture = (candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility({ visibilityProperty: true });

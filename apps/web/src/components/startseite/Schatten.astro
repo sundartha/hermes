@@ -1,0 +1,10 @@
+---
+// Zeichnet einen SVG-Baustein mit hartem Schatten. Der Schatten ist eine versetzte schwarze Kopie, kein SVG-Filter: Safari rechnet
+// Filter beim Scrollen neu und stockt dabei. Mit nurRiss entsteht nur die schwarze Kopie, für Bausteine in <defs>.
+import { schattenriss } from "../../lib/startseite/schattenriss.js";
+
+const { quer = 8, nurRiss = false } = Astro.props;
+const zeichnung = await Astro.slots.render("default");
+---
+
+{nurRiss ? <Fragment set:html={schattenriss(zeichnung)} /> : <><g opacity=".34" transform={`translate(${quer} 8)`} set:html={schattenriss(zeichnung)} /><Fragment set:html={zeichnung} /></>}

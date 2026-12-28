@@ -255,7 +255,7 @@
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 740), calc(100vh / 990));
     --hoehe: calc(352 * var(--m));
-    --flug: calc(100 * var(--m));
+    --flug: min(14vw, 13vh);
     --flug-oben: calc(16 * var(--m));
     --flug-rechts: 5.5vw;
     --boden: calc(40 * var(--m));

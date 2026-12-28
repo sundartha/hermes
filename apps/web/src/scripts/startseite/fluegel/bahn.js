@@ -23,8 +23,6 @@ const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ 
 const sichtbareStelle = (fassung, stellen) =>
   stellen.filter(({ fenster }) => !fenster || matchMedia(fenster).matches).map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).find(({ element }) => element?.getClientRects().length > 0);
 
-const ohnePlatz = (abschnitt) => ({ links: hinterDemRand(1), oben: abschnitt.getBoundingClientRect().top, breite: 1, dreh: 0, luft: 0 });
-
 function platzDesBildes(bild, dreh) {
   const { left, right, top, bottom } = bild.getBoundingClientRect();
   const bisZumFuss = (FUSS_HOEHE - HALB) * bild.offsetHeight;
@@ -38,9 +36,15 @@ function platzDesBildes(bild, dreh) {
   };
 }
 
-function platzAn(fassung, stellen) {
+function platzDraussen(abschnitt) {
+  const { breite, hoehe, dreh } = MASS.draussen;
+  const eigene = breite * innerWidth;
+  return { links: hinterDemRand(eigene), oben: abschnitt.getBoundingClientRect().top + hoehe * innerHeight, breite: eigene, dreh, luft: 0 };
+}
+
+function platzAn(fassung, stellen, abschnitt) {
   const stelle = sichtbareStelle(fassung, stellen);
-  if (!stelle) return ohnePlatz(abschnittVon(fassung, stellen));
+  if (!stelle) return platzDraussen(abschnitt);
   const { element, quer, hoch, wieBild, dreh: drehDesBildes } = stelle;
   if (wieBild) return platzDesBildes(element, drehDesBildes);
   const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
@@ -75,7 +79,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   const geschichte = fassung.querySelector("[data-geschichte]");
   const start = fassung.querySelector("[data-anrufer]").closest("section");
   const weiter = neuerWeg([geschichte, ...abschnitte]);
-  const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer]), abschnitt: abschnitte[nummer] });
+  const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer], abschnitte[nummer]), abschnitt: abschnitte[nummer] });
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
 

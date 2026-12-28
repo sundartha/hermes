@@ -8,8 +8,9 @@
   clip-path: inset(9% -300% -300%);
 }
 
+/* Über der Schrift sitzt der Flügel, mittig (fluegelAmTitel in desktop.json). */
 [data-fassung="desktop"] .fa-titel {
-  top: 20em;
+  top: 22em;
 }
 
 [data-fassung="desktop"] .fa-titel p {
@@ -30,8 +31,20 @@
   margin-top: 1.7em;
   font: 600 max(12px, 1.5em)/1 var(--sans);
   letter-spacing: 0.22em;
+  text-indent: 0.22em;
   text-transform: uppercase;
   color: #5e574f;
+}
+
+.fa-scrollen::after {
+  content: "";
+  display: block;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0.5em auto 0;
+  border: solid currentcolor;
+  border-width: 0 0.14em 0.14em 0;
+  transform: rotate(45deg);
 }
 
 /* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. In niedrigen Fenstern ist seine
@@ -182,7 +195,7 @@
 @media (max-aspect-ratio: 1/1) {
   /* Passen nicht alle Gäste ins Fenster, wird das Gastmahl kleiner (tafel.js). Die Lichterkette bleibt dabei auf ihrer Höhe unter dem Zettel. */
   [data-fassung="desktop"] .f-kette {
-    transform: translateY(calc(-92px * (1 / var(--tafel-zoom, 1) - 1)));
+    transform: translateY(calc(30px - 60px * (1 / var(--tafel-zoom, 1) - 1)));
   }
 
   [data-fassung="desktop"] .fahrt {
@@ -202,6 +215,24 @@
     margin: 0;
   }
 
+  /* Wie am Computer füllt der Raum das ganze Bild: Die Wände reichen bis zum oberen Rand, dort sitzt das Dach. */
+  [data-fassung="desktop"] .f-dach {
+    top: calc(98em - var(--voll));
+  }
+
+  [data-fassung="desktop"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll)) -300% -300%);
+  }
+
+  /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-dach {
+    top: calc(98em - var(--voll) / var(--zimmer-zoom, 1));
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll) / var(--zimmer-zoom, 1)) -300% -300%);
+  }
+
   /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
     top: -165.6em;
@@ -210,7 +241,7 @@
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -147.2em;
+    top: -132em;
     width: 416em;
     height: 260em;
   }
@@ -223,7 +254,7 @@
 
   /* Titel, Schild, Satz und Schlusssatz haben hochkant eine eigene Einheit: --o ist 10 px eines 390 px breiten Entwurfs. */
   [data-fassung="desktop"] .fa-titel {
-    top: 5em;
+    top: 9.3em;
     font-size: var(--o);
   }
 
@@ -240,8 +271,8 @@
   }
 
   [data-fassung="desktop"] .fa-scrollen {
-    margin-top: 1.1em;
-    font-size: 1.3em;
+    margin-top: 1.4em;
+    font-size: 1.45em;
   }
 
   [data-fassung="desktop"] .fa-uhr {
@@ -271,7 +302,7 @@
 
   [data-fassung="desktop"] .fa-schluss {
     left: 0.42em;
-    top: 0.38em;
+    top: 0.8em;
     font-size: calc(var(--o) * 3.3);
     line-height: 1;
   }
@@ -339,7 +370,7 @@
   [data-fassung="desktop"] .zt {
     left: auto;
     right: 1.2em;
-    top: 9.7em;
+    top: calc(9.7em + 4em * var(--schluss, 0));
     width: max-content;
     min-width: 29.6em;
     padding: 1.3em 1.5em 0.3em;
@@ -467,11 +498,11 @@
   }
 
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
-    top: -145em;
+    top: -138em;
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -114em;
+    top: -98em;
   }
 
   [data-fassung="desktop"] .fa-uhr {

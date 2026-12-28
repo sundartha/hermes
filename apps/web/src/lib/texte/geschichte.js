@@ -102,7 +102,7 @@ export default {
     "tag.wein": "Wein bestellen",
     "tag.wirdErledigt": "wird erledigt",
     "tag.hermesRuft": "Hermes ruft an …",
-    "tag.a1": "Guten Morgen, Caesar. Um 14 Uhr sprichst du im Senat. Und heute Abend kommt Kleopatra.",
+    "tag.a1": "Guten Morgen, Caesar. Um 14 Uhr sprichst du im Senat. Und heute Abend kommt Kleopatra.",
     "tag.a2": "Heute schon?! Dann gebe ich ein Gastmahl. 40 Gäste.",
     "tag.a3": "Ich kümmere mich: Koch, Wein, alles. Du musst nur in den Senat.",
     "tag.b1": "Guten Tag, hier ist Hermes. Ich rufe für Julius Caesar an. Kochen Sie heute Abend für 40 Gäste?",

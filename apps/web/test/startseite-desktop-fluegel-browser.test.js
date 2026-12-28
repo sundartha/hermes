@@ -4,10 +4,10 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
-import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
+import { assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingSitsAboveTitle, assertWingTravelsInSight } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
-import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes, wrongAboutWingInCorner } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -19,6 +19,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const NO_ROOM_IN_HALF_WINDOW = ["schutz"];
 const WIDER_THAN_SCROLLBAR_PX = 16;
 const WELL_VISIBLE_PX = 30;
 const WELL_VISIBLE_ON_PHONE_PX = 10;
@@ -72,7 +73,7 @@ async function wingsOnTheWay(places, framesPerStop) {
 }
 
 const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingFloatsBesideHermes, wrongAboutWingInCorner, seatOf, noteWing, watchWing, wingsOnTheWay];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, seatOf, noteWing, watchWing, wingsOnTheWay];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -144,21 +145,21 @@ function storyTests(inTab) {
 }
 
 function wayTests(inTab) {
-  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
+  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingFollowsDownAndUp(tab, { fixedAt: size === PHONE ? "loslegen" : null });
+        await assertWingFollowsDownAndUp(tab, { wingless });
       }));
   }
 
-  for (const size of [LAPTOP, HALF_WINDOW]) {
+  for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }]) {
     test(`${size.width}×${size.height}: Drückt man sich mit der Leertaste vom Ende der Geschichte bis zum Schluss, fliegt der Flügel sichtbar mit und liegt unterwegs auf keinem Text`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-        await assertWingTravelsInSight(tab, { narrowestPx: WIDER_THAN_SCROLLBAR_PX });
+        await assertWingTravelsInSight(tab, { narrowestPx: WIDER_THAN_SCROLLBAR_PX, wingless });
       }));
   }
 
@@ -168,6 +169,15 @@ function wayTests(inTab) {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
         await assertWingEntersStoryInSight(tab, { narrowestPx });
+      }));
+  }
+
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Auf dem Titelbild „Julius Caesar“ sitzt der Flügel groß in der Mitte über der Schrift und berührt sie nicht, in beiden Sprachen`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingSitsAboveTitle(tab, ["de", "en"]);
       }));
   }
 
@@ -187,15 +197,15 @@ function wayTests(inTab) {
 }
 
 function fixedWingTests(inTab) {
-  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz sitzt genau einer oben rechts, am Handy neben Hermes", () =>
+  test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz sitzt genau einer oben rechts", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Bei 1280 px");
-      for (const [size, isInPlace] of [[PHONE, "wingFloatsBesideHermes()"], [LAPTOP, "wrongAboutWingInCorner().length === 0"]]) {
+      for (const size of [PHONE, LAPTOP]) {
         await tab.resize(size);
         await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
         await untilWingSitsOn(tab, NAME, `Auf ${size.width} px gezogen`);
         await tab.evaluate(`document.querySelector('${SHIELD}').scrollIntoView({ behavior: "instant", block: "start" })`);
-        await tab.until(`Bei ${size.width} px ist beim Schutz genau ein Flügel an seinem Platz`, inPage(`${isInPlace} && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1`, { scope: SHIELD, functions: FUNCTIONS }));
+        await tab.until(`Bei ${size.width} px ist beim Schutz genau ein Flügel an seinem Platz`, inPage(`wrongAboutWingInCorner().length === 0 && fixedWingsInSight().length + (flyingWing() ? 1 : 0) === 1`, { scope: SHIELD, functions: FUNCTIONS }));
       }
     }));
 

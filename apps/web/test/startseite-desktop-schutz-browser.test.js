@@ -4,8 +4,9 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wingFloatsBesideHermes, wrongAboutWingInCorner,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
+import { flyingWing } from "./fluegel-im-browser.js";
 import { assertInOrder, assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -24,18 +25,16 @@ const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const TALL = "hoher Ausschnitt: Frage und Antwort stehen auf verschiedener Höhe";
 const WIDE = "breiter Ausschnitt: Antwort rechts neben der Frage";
-const SIZES = [
+const SIZES_WITH_WING = [
   { width: 320, height: 568 },
   PHONE,
   { width: 430, height: 932 },
-  { width: 560, height: 800 },
-  NARROW_WINDOW,
-  { width: 768, height: 1024 },
   { width: 1024, height: 768 },
   LAPTOP,
   { width: 1366, height: 650 },
   { width: 1920, height: 1080 },
 ];
+const HALF_WINDOWS = [{ width: 560, height: 800 }, NARROW_WINDOW, { width: 768, height: 1024 }, { width: 900, height: 1043 }];
 
 const SAFARI_BEFORE_17_4 = `window.checkVisibilityForTest = Element.prototype.checkVisibility;
 delete Element.prototype.checkVisibility;`;
@@ -73,14 +72,13 @@ function hermesShown() {
   return [hermes.left >= 0, hermes.right <= innerWidth, hermes.top >= section.top, hermes.bottom <= section.bottom].every(Boolean);
 }
 
-function wrongAboutWing() {
-  const NARROWEST_WITH_ROOM_BESIDE_HEADING = 700;
-  if (innerWidth >= NARROWEST_WITH_ROOM_BESIDE_HEADING) return wrongAboutWingInCorner();
-  return wingFloatsBesideHermes() ? [] : ["schwebt nicht frei neben Hermes"];
+const CROPS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)};`;
+function isWingOutOfWindow() {
+  const fixed = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.checkVisibility());
+  return fixed.length === 0 && !flyingWing({ inside: { left: 0, top: 0, right: innerWidth, bottom: innerHeight } });
 }
 
-const CROPS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)};`;
-const FUNCTIONS = [CROPS, ...SCENE_FUNCTIONS, headingInWindow, placeOf, cropShown, timesShown, hermesShown, wingFloatsBesideHermes, wrongAboutWingInCorner, wrongAboutWing];
+const FUNCTIONS = [CROPS, ...SCENE_FUNCTIONS, headingInWindow, placeOf, cropShown, timesShown, hermesShown, wrongAboutWingInCorner, isWingOutOfWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -114,9 +112,16 @@ async function assertCrop(tab, { lang = "en", crop, where }) {
   assert.deepEqual(await ask(tab, withWords("timesShown", lang)), lines.map((line) => `1× ${line}`), `${where}: Nicht jede Zeile von Frage und Antwort steht genau einmal da`);
 }
 
-async function assertHermesAndWing(tab, where) {
+async function assertHermesShown(tab, where) {
   assert.ok(await ask(tab, "hermesShown()"), `${where}: Hermes ist nicht ganz zu sehen`);
-  await tab.until(`${where}: Der Flügel sitzt frei oben rechts, am Handy neben Hermes`, condition("wrongAboutWing().length === 0"));
+}
+
+async function untilWingInCorner(tab, where) {
+  await tab.until(`${where}: Der Flügel sitzt frei oben rechts`, condition("wrongAboutWingInCorner().length === 0"));
+}
+
+async function untilWingIsGone(tab, where) {
+  await tab.until(`${where}: Der Flügel ist aus dem Fenster geflogen`, condition("isWingOutOfWindow()"));
 }
 
 function sceneTests(onDesktop) {
@@ -163,12 +168,13 @@ function cropTests(onDesktop) {
       await waitForAnswer(tab);
       await assertCrop(tab, { crop: WIDE, where: "1280 px" });
       await ask(tab, "watchTurning()");
-      for (const [size, crop] of [[WIDEST_WITH_TALL_PICTURE, TALL], [NARROWEST_WITH_WIDE_PICTURE, WIDE], [NARROW_WINDOW, TALL], [LAPTOP, WIDE]]) {
+      for (const [size, crop, untilWing] of [[WIDEST_WITH_TALL_PICTURE, TALL, untilWingIsGone], [NARROWEST_WITH_WIDE_PICTURE, WIDE, untilWingInCorner], [NARROW_WINDOW, TALL, untilWingIsGone], [LAPTOP, WIDE, untilWingInCorner]]) {
         await tab.resize(size);
         const where = `Auf ${size.width} px gezogen`;
         await assertCrop(tab, { crop, where });
         await bringIntoView(tab);
-        await assertHermesAndWing(tab, where);
+        await assertHermesShown(tab, where);
+        await untilWing(tab, where);
       }
       const { framesAfterwards, differences } = await tab.evaluate("window.turning");
       assert.ok(framesAfterwards > 0, "Nach dem Zurückziehen wurde kein Bild aufgezeichnet");
@@ -195,9 +201,13 @@ function cropTests(onDesktop) {
 }
 
 function lookTests(onDesktop) {
-  for (const size of SIZES) {
+  const looks = [
+    ...SIZES_WITH_WING.map((size) => ({ size, wing: "der Flügel sitzt frei oben rechts", untilWing: untilWingInCorner })),
+    ...HALF_WINDOWS.map((size) => ({ size, wing: "im halben Fenster ist kein Flügel zu sehen", untilWing: untilWingIsGone })),
+  ];
+  for (const { size, wing, untilWing } of looks) {
     const crop = size.width <= size.height ? TALL : WIDE;
-    test(`${size.width}×${size.height}: Überschrift, Satz, Frage und Antwort sind auf Englisch und Deutsch vollständig lesbar, der Flügel sitzt frei oben rechts, am Handy neben Hermes`, () =>
+    test(`${size.width}×${size.height}: Überschrift, Satz, Frage und Antwort sind auf Englisch und Deutsch vollständig lesbar, ${wing}`, () =>
       onDesktop(size, async (tab) => {
         for (const lang of ["en", "de"]) {
           const where = `${size.width}×${size.height}, ${lang}`;
@@ -205,7 +215,8 @@ function lookTests(onDesktop) {
           await showSection(tab);
           await waitForAnswer(tab, lang);
           await assertCrop(tab, { lang, crop, where });
-          await assertHermesAndWing(tab, where);
+          await assertHermesShown(tab, where);
+          await untilWing(tab, where);
           const seen = await ask(tab, "whatIsShown()");
           assertReadable(seen, where);
           assertOnlyLanguage(seen, lang, []);

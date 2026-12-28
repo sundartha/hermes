@@ -60,3 +60,12 @@ test("Transkript und Zusammenfassung speichern keine Klammer-Tags, ein Eintrag o
   speicher.recordProviderCallResult("c1", { summary: "" });
   assert.equal(anruf.summary, "");
 });
+
+const ERGEBNISFELDER = ["summary", "reached", "counterparty_answer", "kind", "text", "quote", "next_steps", "who", "what", "until"];
+
+for (const sprache of SPRACHEN) {
+  test(`Zusammenfassung ${sprache}: die Anweisung nennt dem Modell alle Felder, aus denen Hermes das Ergebnis liest`, () => {
+    const anweisung = LOCALES[sprache].summarySystem("Jonas Beispiel");
+    assert.deepEqual(ERGEBNISFELDER.filter((feld) => anweisung.includes(`"${feld}"`)), ERGEBNISFELDER);
+  });
+}

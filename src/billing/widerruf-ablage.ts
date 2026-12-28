@@ -1,6 +1,8 @@
+import { inEigenerTransaktion } from "../store/eingang.js";
 import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { Erklaerung, Widerruf } from "./widerruf-erklaerung.ts";
 
+const GRUND = "Widerruf ohne Kunden, Sperre je Adresse";
 const WIDERRUFE_JE_ADRESSE_UND_TAG = 5;
 const RESERVIERUNG_MINUTEN = 10;
 const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;
@@ -23,7 +25,7 @@ interface Client {
 }
 
 export interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client, verwerfen: (fehler: unknown) => void) => Promise<T>) => Promise<T>;
 }
 
 const ADRESSE_SPERREN_SQL = "SELECT pg_advisory_xact_lock(hashtext('widerruf:' || lower($1::text)))";
@@ -101,17 +103,9 @@ function alsOffenerWiderruf(zeile: Zeile): OffenerWiderruf {
 export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
   return {
     anlegen: (erklaerung, jetzt) =>
-      runner.withClient(async (client) => {
-        await client.query("BEGIN");
-        try {
-          const widerruf = await legeAnWennFrei(client, erklaerung, jetzt);
-          await client.query("COMMIT");
-          return widerruf;
-        } catch (err) {
-          await client.query("ROLLBACK");
-          throw err;
-        }
-      }),
+      runner.withClient((client, verwerfen) =>
+        inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => legeAnWennFrei(client, erklaerung, jetzt)),
+      ),
     async alsBestaetigtMerken(id, jetzt) {
       await runner.withClient((client) => client.query(BESTAETIGT_SQL, [id, jetzt]));
     },

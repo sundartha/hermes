@@ -432,8 +432,8 @@
     top: calc(16 * var(--h));
     right: 5.5vw;
     display: block;
-    width: calc(100 * var(--h));
-    height: calc(151 * var(--h));
+    width: min(14vw, 13vh);
+    height: calc(1.51 * min(14vw, 13vh));
   }
 }
 
