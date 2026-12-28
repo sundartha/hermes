@@ -78,3 +78,39 @@ test("Telnyx parseLifecycleEvent: Ursache als Zahl, Array, Objekt, null -> kein 
   const { diagnostics } = telnyxWebhookEvents.parseLifecycleEvent({ HangupCause: " normal_clearing " });
   assert.equal(diagnostics.hangupCause, "normal_clearing");
 });
+
+const kostenmeldung = (felder) => ({
+  data: {
+    event_type: "call.cost",
+    payload: { call_control_id: "cc_a", status: "success", total_cost: "0.0421", cost_parts: [{ currency: "USD" }], ...felder },
+  },
+});
+const betrag = (kostenMikroUsd) => ({ betraege: [{ bein: "cc_a", kostenMikroUsd }], fehlend: 0 });
+const KEIN_BETRAG = { betraege: [], fehlend: 1 };
+
+for (const [fall, meldung, erwartet] of [
+  ["0.0421 USD sind 42.100 Mikro-USD", kostenmeldung({}), betrag(42_100)],
+  ["0 ist ein gültiger Betrag", kostenmeldung({ total_cost: "0" }), betrag(0)],
+  ["ein Betrag als Zahl gilt wie der Text", kostenmeldung({ total_cost: 0.0421 }), betrag(42_100)],
+  ["ohne Kostenteile gilt USD", kostenmeldung({ cost_parts: undefined }), betrag(42_100)],
+  ["mit leeren Kostenteilen gilt USD", kostenmeldung({ cost_parts: [] }), betrag(42_100)],
+  ["ohne Betrag fehlt er", kostenmeldung({ total_cost: undefined }), KEIN_BETRAG],
+  ["der Betrag null fehlt", kostenmeldung({ total_cost: null }), KEIN_BETRAG],
+  ["ein leerer Betrag fehlt", kostenmeldung({ total_cost: "" }), KEIN_BETRAG],
+  ["ein negativer Betrag fehlt", kostenmeldung({ total_cost: "-0.01" }), KEIN_BETRAG],
+  ["ein Betrag, der keine Zahl ist, fehlt", kostenmeldung({ total_cost: "abc" }), KEIN_BETRAG],
+  ["nennt ein Kostenteil EUR, fehlt der Betrag", kostenmeldung({ cost_parts: [{ currency: "USD" }, { currency: "EUR" }] }), KEIN_BETRAG],
+  ["mit Status error fehlt der Betrag, auch wenn einer dabeisteht", kostenmeldung({ status: "error" }), KEIN_BETRAG],
+  ["ohne Leitungskennung fehlt der Betrag", kostenmeldung({ call_control_id: undefined }), KEIN_BETRAG],
+  ["mit leerer Leitungskennung fehlt der Betrag", kostenmeldung({ call_control_id: "" }), KEIN_BETRAG],
+  ["mit Leitungskennung null fehlt der Betrag", kostenmeldung({ call_control_id: null }), KEIN_BETRAG],
+  ["mit einer Zahl als Leitungskennung fehlt der Betrag", kostenmeldung({ call_control_id: 5 }), KEIN_BETRAG],
+  ["mit einem Objekt als Leitungskennung fehlt der Betrag", kostenmeldung({ call_control_id: {} }), KEIN_BETRAG],
+  ["ohne Inhalt fehlt der Betrag", { data: { event_type: "call.cost" } }, KEIN_BETRAG],
+  ["ein Auflegen ist keine Kostenmeldung", { data: { event_type: "call.hangup", payload: { call_control_id: "cc_a" } } }, null],
+  ["ein leerer Rumpf ist keine Kostenmeldung", {}, null],
+  ["ein fehlender Rumpf ist keine Kostenmeldung", undefined, null],
+])
+  test(`Kostenmeldung von Telnyx: ${fall}`, () => {
+    assert.deepEqual(telnyxWebhookEvents.parseKostenmeldung(meldung), erwartet);
+  });
