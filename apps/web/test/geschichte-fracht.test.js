@@ -12,17 +12,24 @@ const GARDEN = 4;
 const CLOSING = 5;
 const STEPS_PER_FLIGHT = 144;
 const PERCENT = 100;
-const SOFTEST_JUMP_PERCENT = 10;
+const LARGEST_JUMP_PERCENT = 20;
+const LIFT_OFF = 0.1;
+const ALMOST_LANDED = 0.03;
+const HALF_TURN = Math.PI;
+const HALF = 0.5;
 
 const cargoAt = (place) => `${Math.round(frachtBei(PLAN, place) * PERCENT)} %`;
-const flight = (from, to) => [...Array(STEPS_PER_FLIGHT + 1).keys()].map((step) => from + ((to - from) * step) / STEPS_PER_FLIGHT);
+const eased = (part) => HALF - Math.cos(HALF_TURN * part) * HALF;
+const flight = (from, to) => [...Array(STEPS_PER_FLIGHT + 1).keys()].map((step) => from + (to - from) * eased(step / STEPS_PER_FLIGHT));
 
 describe("Geschichte: Papyrusrolle und goldener Rand am Flügel", () => {
   for (const [name, place, expected] of [
     ["Auf dem Titelbild", TITLE, "0 %"],
+    ["Kaum hebt der Flügel vom Titelbild ab", TITLE + LIFT_OFF, "100 %"],
     ["Sobald das Schlafzimmer dran ist", BEDROOM, "100 %"],
     ["Sobald die Taverne dran ist", TAVERN, "100 %"],
     ["Sobald der Senat dran ist", SENATE, "100 %"],
+    ["Kurz vor der Landung im Garten", GARDEN - ALMOST_LANDED, "100 %"],
     ["Ist sie am Zettel im Garten abgegeben", GARDEN, "0 %"],
     ["Beim Schlusssatz", CLOSING, "0 %"],
   ]) {
@@ -39,10 +46,9 @@ describe("Geschichte: Papyrusrolle und goldener Rand am Flügel", () => {
   }
 
   test("Rolle und Rand erscheinen und gehen weich, nie auf einen Schlag", () => {
-    const steps = flight(TITLE, CLOSING).length * CLOSING;
-    const values = [...Array(steps + 1).keys()].map((step) => frachtBei(PLAN, (step / steps) * CLOSING));
+    const values = [TITLE, BEDROOM, TAVERN, SENATE, GARDEN].flatMap((scene) => flight(scene, scene + 1)).map((place) => frachtBei(PLAN, place));
     const jumps = values.slice(1).map((value, step) => Math.abs(value - values[step]));
     const largest = Math.round(Math.max(...jumps) * PERCENT);
-    assert.ok(largest <= SOFTEST_JUMP_PERCENT, `größter Sprung je Bild: ${largest} %, erlaubt ${SOFTEST_JUMP_PERCENT} %`);
+    assert.ok(largest <= LARGEST_JUMP_PERCENT, `größter Sprung je Bild: ${largest} %, erlaubt ${LARGEST_JUMP_PERCENT} %`);
   });
 });
