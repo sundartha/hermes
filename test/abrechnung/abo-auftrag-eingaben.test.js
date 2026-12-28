@@ -69,3 +69,20 @@ for (const { fall, koerper } of [
     assert.equal(ZAHLUNGSMITTEL_AUFTRAG.safeParse(koerper).success, false);
   });
 }
+
+for (const announcedCents of [0, 594]) {
+  test(`Zahlungsmittel übernehmen: ${announcedCents} Cent sind ein gültiger angekündigter Betrag`, () => {
+    assert.deepEqual(ZAHLUNGSMITTEL_AUFTRAG.parse({ setupIntentId: "seti_abc", announcedCents }), { setupIntentId: "seti_abc", announcedCents });
+  });
+}
+
+for (const { fall, announcedCents } of [
+  { fall: "negativ", announcedCents: -1 },
+  { fall: "ein halber Cent", announcedCents: 1.5 },
+  { fall: "eine Zahl als Text", announcedCents: "594" },
+  { fall: "leer", announcedCents: null },
+]) {
+  test(`Zahlungsmittel übernehmen, der angekündigte Betrag ist ${fall}: ungültig, denn danach entscheidet sich, was Hermes abbucht`, () => {
+    assert.equal(ZAHLUNGSMITTEL_AUFTRAG.safeParse({ setupIntentId: "seti_abc", announcedCents }).success, false);
+  });
+}
