@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
 
-const HTTP_FEHLER = 500;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const FREMDER_ANRUF = "call_h7c2b5b_fremd";
 const SIGNUP_TENANT_ID = "signup_h7c2b5b";
 const SIGNUP_ANRUF = "call_h7c2b5b_signup";
@@ -35,13 +35,15 @@ test("H7c2b5b-2: ensureTenant uebernimmt keinen laufenden Anruf des Kunden in di
   assert.equal((await db.query(ANRUF_SQL, [SIGNUP_ANRUF])).rows.length, 1);
 });
 
-test("H7c2b5b-3: hängt die Datenbank, antwortet GET /api/calls/:id für einen Anruf von Instanz A mit 500, nie mit 404 oder Anrufkörper", async (t) => {
+test("H7c2b5b-3: hängt die Datenbank, antwortet GET /api/calls/:id für einen Anruf von Instanz A mit 503, nie mit 404 oder Anrufkörper", async (t) => {
   await mitInstanzHinterDatenbankRelais(t, { anrufe: [FREMDER_ANRUF] }, async ({ a: b, relais }) => {
     relais.anhalten();
     try {
       const antwort = await abrufMitFrist(`${b.localUrl}/api/calls/${FREMDER_ANRUF}`);
-      assert.equal(antwort.status, HTTP_FEHLER);
-      assert.equal((await antwort.json()).id, undefined);
+      assert.equal(antwort.status, HTTP_NICHT_VERFUEGBAR);
+      const koerper = await antwort.json();
+      assert.deepEqual(Object.keys(koerper), ["error"]);
+      assert.match(koerper.error, /^[a-z_]+$/);
     } finally {
       relais.fortsetzen();
     }
