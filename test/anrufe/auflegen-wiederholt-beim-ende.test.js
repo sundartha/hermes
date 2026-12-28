@@ -513,6 +513,7 @@ for (const { fall, id, weg, anlegen, beenden } of ENDE_OHNE_AUFLEGEN) {
     await anlegen(id);
     await beenden(id);
     await umgebung.srv.warteBis(t, () => leitungen.every((leitung) => weg.befehle(leitung) >= 1), [umgebung.attrappe.ereignisse]);
+    await umgebung.srv.hintergrund.abwarten();
     assert.notEqual((await anrufende(id)).status, "active", "Vorbedingung: das Ende des Anrufs ist gespeichert");
     for (const { treffer } of stoerungen) assert.ok((await treffer()) >= 1, "Vorbedingung: der Schritt nach dem Ende konnte den Auflegewunsch nicht speichern");
 

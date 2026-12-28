@@ -32,6 +32,8 @@ function legtNurUeberAnrufsteuerungAuf(anfragen, callControlId) {
   );
 }
 
+const auflegefehlerImLog = (srv) => srv.stdout.split("\n").filter((zeile) => /\[cancel\]|\[auflegen\]|endCallViaCallControl fehlgeschlagen/.test(zeile));
+
 const AUFGELEGT = { status: HTTP_OK, koerper: { data: { result: "ok" } } };
 const AUFLEGEN_GESCHEITERT = { status: HTTP_SERVER_FEHLER, koerper: { errors: [{ code: "99", title: "Fehler" }] } };
 const LEITUNG_SCHON_BEENDET = {
@@ -108,6 +110,7 @@ test("T7: cancel_call legt einen Call-Control-Anruf genau einmal ueber die Anruf
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/live_cc/cancel`, { method: "POST" });
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(await antwort.json(), { status: "cancelled" });
+    await srv.hintergrund.abwarten();
     legtNurUeberAnrufsteuerungAuf(anfragen, "cc_live");
     assert.equal(anrufIm(await srv.leseSpeicher(), "live_cc").status, "cancelled");
   });
@@ -132,12 +135,13 @@ for (const [name, gescheitertesBein] of [
       const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/zwei_beine/cancel`, { method: "POST" });
       assert.equal(antwort.status, HTTP_OK);
       assert.deepEqual(await antwort.json(), { status: "cancelled" });
+      await srv.hintergrund.abwarten();
       assert.deepEqual(
         anfragen.map(({ pfad }) => pfad).filter((pfad) => pfad.endsWith("/actions/hangup")).sort(),
         [hangupPfad("cc_zwei_beine"), hangupPfad("cc_zwei_beine_el")],
       );
       assert.equal(anrufIm(await srv.leseSpeicher(), "zwei_beine").status, "cancelled");
-      assert.ok(srv.stdout.includes("[cancel]"), "der Fehler des Anbieters steht im Log");
+      assert.notDeepEqual(auflegefehlerImLog(srv), [], "der Fehler des Anbieters steht im Log");
     }, antwortFuer);
   });
 }
@@ -157,9 +161,10 @@ for (const { fall, antwort, fehlerImLog } of [
       const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/abbruch_422/cancel`, { method: "POST" });
       assert.equal(abbruch.status, HTTP_OK);
       assert.deepEqual(await abbruch.json(), { status: "cancelled" });
+      await srv.hintergrund.abwarten();
       legtNurUeberAnrufsteuerungAuf(anfragen, "cc_abbruch_422");
       assert.equal(anrufIm(await srv.leseSpeicher(), "abbruch_422").status, "cancelled");
-      const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => /\[cancel\]|endCallViaCallControl fehlgeschlagen/.test(zeile));
+      const fehlerzeilen = auflegefehlerImLog(srv);
       assert.equal(fehlerzeilen.length > 0, fehlerImLog, `Zeilen ueber gescheitertes Auflegen: ${JSON.stringify(fehlerzeilen)}`);
     }, () => antwort);
   });
