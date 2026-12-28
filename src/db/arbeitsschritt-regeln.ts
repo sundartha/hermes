@@ -1,5 +1,11 @@
+export interface Fristen {
+  anweisung: number;
+  sperre: number;
+}
+
 export interface OffenerSchritt {
   kunde: string | null;
+  bekannteFristen: Fristen | null;
 }
 
 interface Anschluss {

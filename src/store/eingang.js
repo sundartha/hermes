@@ -259,6 +259,7 @@ export const {
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
+  imArbeitsschritt,
   newId,
   createCall,
   persistCall,
@@ -455,7 +456,7 @@ export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { createPgPoolRunner };
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";

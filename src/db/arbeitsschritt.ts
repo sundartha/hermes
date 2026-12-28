@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { makeChainMutex } from "../utils/eingang.ts";
-import type { OffenerSchritt } from "./arbeitsschritt-regeln.ts";
+import type { Fristen, OffenerSchritt } from "./arbeitsschritt-regeln.ts";
 
 const ZUGANG = Symbol("Zugang zum Arbeitsschritt");
 const OHNE_HILFE = "Im offenen Arbeitsschritt sind Abfragen nur ueber imMandantenArbeit oder inTransaktion erlaubt";
@@ -36,7 +36,7 @@ interface Ebene {
 
 interface Zugang {
   ebene: Ebene | null;
-  oeffnen: <Ergebnis>(arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
+  oeffnen: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
   anschliessen: <Ergebnis>(arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
 }
 
@@ -87,9 +87,9 @@ export function offenerSchritt(client: Verbindung): OffenerSchritt | null {
   return ebene ? offenOderFehler(ebene).schritt : null;
 }
 
-export function alsSchritt<Ergebnis>(client: Verbindung, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
+export function alsSchritt<Ergebnis>(client: Verbindung, fristen: Fristen | null, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
   const zugang = client[ZUGANG];
-  return zugang ? zugang.oeffnen(arbeit) : arbeit();
+  return zugang ? zugang.oeffnen(fristen, arbeit) : arbeit();
 }
 
 export function angeschlossen<Ergebnis>(client: Verbindung, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
@@ -140,7 +140,7 @@ export function mitSchritten(runner: Laeufer): Laeufer {
       },
       [ZUGANG]: {
         ebene,
-        oeffnen: (arbeit) => arbeit(),
+        oeffnen: (_fristen, arbeit) => arbeit(),
         anschliessen: (arbeit) =>
           anschliessen(ebene, async () => {
             angeschlosseneAufrufe += 1;
@@ -157,8 +157,8 @@ export function mitSchritten(runner: Laeufer): Laeufer {
   function sichtMitEigenemSchritt(verbindung: Verbindung, verwerfen: Verwerfen): Verbindung {
     const zugang: Zugang = {
       ebene: null,
-      async oeffnen(arbeit) {
-        const ebene = neueEbene({ kunde: null, verbindung, verwerfen, gescheitert: null }, null);
+      async oeffnen(fristen, arbeit) {
+        const ebene = neueEbene({ kunde: null, bekannteFristen: fristen, verbindung, verwerfen, gescheitert: null }, null);
         zugang.ebene = ebene;
         try {
           return await ausfuehren(ebene, arbeit);
