@@ -36491,6 +36491,78 @@
     }
    }
   },
+  "/v1/setup_intents": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/setup_intent"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/setup_intents/{intent}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/setup_intent"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/setup_intents/{intent}/confirm": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/setup_intent"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/subscription_schedules": {
    "post": {
     "responses": {

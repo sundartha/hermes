@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  eingerichtetesMittel,
   felderZumZuruecknehmen,
   hindernisFuerStarter,
   mussGekuendigtWerden,
@@ -12,6 +13,7 @@ import {
   starterZeitplan,
   vorschauGilt,
   wechselbetragAus,
+  zeitplanZuErneuern,
 } from "../../src/billing/abo-entscheidung.ts";
 import { UNBEKANNTER_PREIS, VORPERIODE, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
@@ -280,3 +282,43 @@ for (const { art, kennung } of [
 test("Zeitplan für den Wechsel zu Starter, während kein Starter-Preis eingestellt ist: ein Fehler statt einer Phase ohne Preis", () => {
   assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, {}, { billing: { ...CONFIG.billing, stripeStarterPriceId: "" } }), /nicht schreibbar/);
 });
+
+const einrichtung = (felder) => ({ id: "seti_1", object: "setup_intent", customer: "cus_1", status: "succeeded", payment_method: "pm_neu", ...felder });
+const NICHT_GEFUNDEN = Object.freeze({ ok: false, fehler: "setup_not_found" });
+const UNVOLLSTAENDIG = Object.freeze({ ok: false, fehler: "setup_incomplete" });
+
+for (const { fall, beiStripe, erwartet } of [
+  { fall: "der Kunde hat es fertig eingerichtet: dieses", beiStripe: einrichtung(), erwartet: { ok: true, wert: "pm_neu" } },
+  { fall: "Stripe kennt die Einrichtung nicht: nicht gefunden", beiStripe: null, erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört einem anderen Kunden: nicht gefunden", beiStripe: einrichtung({ customer: "cus_fremd" }), erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört niemandem: nicht gefunden", beiStripe: einrichtung({ customer: null }), erwartet: NICHT_GEFUNDEN },
+  { fall: "sie gehört einem anderen und ist nicht fertig: nicht gefunden, denn ihr Stand geht den Kunden nichts an", beiStripe: einrichtung({ customer: "cus_fremd", status: "requires_action" }), erwartet: NICHT_GEFUNDEN },
+  { fall: "noch nichts eingegeben: unvollständig", beiStripe: einrichtung({ status: "requires_payment_method", payment_method: null }), erwartet: UNVOLLSTAENDIG },
+  { fall: "eingegeben, aber nicht bestätigt: unvollständig", beiStripe: einrichtung({ status: "requires_confirmation" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "die Bank wartet auf eine Freigabe: unvollständig", beiStripe: einrichtung({ status: "requires_action" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "Stripe prüft noch: unvollständig", beiStripe: einrichtung({ status: "processing" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "abgebrochen: unvollständig", beiStripe: einrichtung({ status: "canceled" }), erwartet: UNVOLLSTAENDIG },
+  { fall: "gelungen, aber ohne Zahlungsmittel: unvollständig", beiStripe: einrichtung({ payment_method: null }), erwartet: UNVOLLSTAENDIG },
+]) {
+  test(`Welches neue Zahlungsmittel gilt für den Kunden? ${fall}`, () => {
+    assert.deepEqual(eingerichtetesMittel(beiStripe, "cus_1"), erwartet);
+  });
+}
+
+const PRO_MIT_ZUSATZ = Object.freeze({ data: [...posten(PRO).data, { ...posten(STARTER).data[0], id: "si_zusatz" }] });
+
+for (const { fall, felder, erwartet } of [
+  { fall: "kein Zeitplan am Abo: nein", felder: { preis: PRO }, erwartet: NEIN },
+  { fall: "erster Monat nach dem Wechsel zu Starter, der Zeitplan hängt noch am Abo: nein, es folgt keine Phase mehr", felder: ALTER_ZEITPLAN, erwartet: NEIN },
+  { fall: "die letzte Phase beginnt genau jetzt: nein, sie läuft schon", felder: { schedule: zeitplan(phase(STARTER, { beginn: JETZT, ende: PERIODE.ende })) }, erwartet: NEIN },
+  { fall: "Starter ist vorgemerkt: ja, sonst zahlt die alte Karte den ersten Starter-Monat", felder: { preis: PRO, ...DANACH_STARTER }, erwartet: JA },
+  { fall: "Starter ist vorgemerkt, und davor liegt eine vergangene Phase: ja", felder: { preis: PRO, schedule: zeitplan(phase(STARTER, VORPERIODE), phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)) }, erwartet: JA },
+  { fall: "am Abo hängt ein zweiter Posten, der verloren ginge: unklar", felder: { preis: PRO, items: PRO_MIT_ZUSATZ, ...DANACH_STARTER }, erwartet: UNKLAR },
+  { fall: "das Abo ist gekündigt, neue Phasen würden die Kündigung löschen: unklar", felder: { preis: PRO, ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: UNKLAR },
+  { fall: "danach geht Pro weiter, nicht Starter: unklar", felder: { preis: PRO, ...DANACH_PRO }, erwartet: UNKLAR },
+  { fall: "danach kommt ein unbekannter Preis: unklar", felder: { preis: PRO, ...DANACH_UNBEKANNT }, erwartet: UNKLAR },
+]) {
+  test(`Neues Zahlungsmittel, muss Hermes auch den Zeitplan darauf umschreiben? ${fall}`, () => {
+    assert.deepEqual(zeitplanZuErneuern(laufendVon(felder), CONFIG, JETZT), erwartet);
+  });
+}

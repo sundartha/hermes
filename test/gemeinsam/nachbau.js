@@ -55,6 +55,15 @@ export async function schliesseZahlungAb(ersatz, clientSecret) {
   assert.equal(antwort.status, HTTP_OK, `bei Stripe geht die Zahlung ein, bekam: ${await antwort.text()}`);
 }
 
+export const einrichtungPfad = (clientSecret) => `/v1/setup_intents/${clientSecret.split("_secret_")[0]}`;
+
+export async function gibZahlungsmittelEin(ersatz, { clientSecret, zahlungsmittel }) {
+  const antwort = await ersatz.hole(`${einrichtungPfad(clientSecret)}/confirm`, { method: "POST", headers: ZUGANGS_KOPF, body: new URLSearchParams({ payment_method: zahlungsmittel }) });
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `bei Stripe laesst sich ${zahlungsmittel} einrichten, bekam: ${text}`);
+  return JSON.parse(text).id;
+}
+
 export async function leseAnfragen(ersatz, abfrage, signal) {
   const antwort = await frageMitschrift(ersatz, abfrage, { signal });
   const text = await antwort.text();
@@ -107,6 +116,7 @@ export async function starteNachbau(t, umgebung = {}, einstellungen = {}) {
     legeStripeBestandAn: (bestand) => legeStripeBestandAn(ersatz, bestand),
     wechsleMonat: (auftrag) => wechsleMonat(ersatz, auftrag),
     schliesseZahlungAb: (clientSecret) => schliesseZahlungAb(ersatz, clientSecret),
+    gibZahlungsmittelEin: (angaben) => gibZahlungsmittelEin(ersatz, angaben),
     nimmZurueck: (id) => nimmZurueck(ersatz, id),
     anfragen: (weg) => leseAnfragen(ersatz, weg),
     warteAufAnfragen: (t, weg, mindestens = 1) => leseAnfragen(ersatz, { ...weg, mindestens }, t.signal),

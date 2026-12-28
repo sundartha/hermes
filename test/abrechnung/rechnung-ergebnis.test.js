@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { antwortZurZahlung, befundAus, mussStorniertWerden, zahlungUnterwegs } from "../../src/billing/rechnung-ergebnis.ts";
+import { antwortZurZahlung, befundAus, koennteNeuesMittelBelasten, mussStorniertWerden, zahlungUnterwegs } from "../../src/billing/rechnung-ergebnis.ts";
 
 const versuch = (zahlung, status = "open") => ({ object: "invoice_payment", status, payment: { type: "payment_intent", payment_intent: { object: "payment_intent", client_secret: "pi_1_secret_erfunden", ...zahlung } } });
 const rechnung = (status, ...versuche) => ({ id: "in_wechsel", object: "invoice", status, payments: { object: "list", has_more: false, data: versuche } });
@@ -57,6 +57,19 @@ for (const { fall, beiStripe, stornieren } of [
 ]) {
   test(`Muss Hermes die Rechnung für den Wechsel stornieren? ${fall}`, () => {
     assert.equal(mussStorniertWerden(befundAus(beiStripe)), stornieren);
+  });
+}
+
+for (const { fall, beiStripe, erwartet } of [
+  { fall: "der Kunde könnte die Zahlung noch freigeben: ja", beiStripe: FREIGABE, erwartet: true },
+  { fall: "die Karte ist abgelehnt, die Rechnung aber offen: ja", beiStripe: ABGELEHNT, erwartet: true },
+  { fall: "die Zahlung ist abgebrochen, die Rechnung aber offen: ja", beiStripe: ABGEBROCHEN, erwartet: true },
+  { fall: "die alte Karte bezahlt sie gerade: nein", beiStripe: LAEUFT, erwartet: false },
+  { fall: "die alte Karte hat sie bezahlt: nein", beiStripe: BEZAHLT, erwartet: false },
+  { fall: "sie ist doch storniert: nein", beiStripe: STORNIERT, erwartet: false },
+]) {
+  test(`Die Rechnung für den Wechsel ließ sich nicht stornieren, könnte ein neues Zahlungsmittel sie noch bezahlen? ${fall}`, () => {
+    assert.equal(koennteNeuesMittelBelasten(befundAus(beiStripe)), erwartet);
   });
 }
 
