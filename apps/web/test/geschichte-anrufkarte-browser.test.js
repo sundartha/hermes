@@ -67,6 +67,11 @@ const talkingWith = ({ talking, inTray }, latest) => ({
   hides: [...talking.hides, ...Object.values(inTray).flat().filter((text) => !inTray[latest].includes(text))],
 });
 
+const lastSentenceAfterHangingUp = ({ done, inTray }) => {
+  const [headline, duration, result] = done.shows;
+  return { shows: [headline, duration, ...inTray.third], hides: [result] };
+};
+
 const FOOTER_TEXT = /^(?:\d+:\d\d|Cancel call|Anruf abbrechen)$/u;
 const onPhone = ({ shows, hides }) => ({ shows: shows.filter((text) => !FOOTER_TEXT.test(text)), hides });
 
@@ -147,12 +152,12 @@ function storyInOrder() {
   for (const lang of ["en", "de"]) {
     const card = CARD[lang];
 
-    test(`Wer am Desktop in der Taverne ankommt, sieht auf der Karte ohne Zutun nacheinander Wählen, immer nur den neuesten Satz des Gesprächs und das Ergebnis (${lang})`, async (context) => {
+    test(`Wer am Desktop in der Taverne ankommt, sieht auf der Karte ohne Zutun nacheinander Wählen, immer nur den neuesten Satz des Gesprächs, die Zusage des Kochs und das Ergebnis (${lang})`, async (context) => {
       const tab = await openTavern(context, { lang });
       await assertCardShows(tab, card.dialing, "nach der Ankunft");
       await assertCardShows(tab, talkingWith(card, "first"), "beim ersten Satz");
       await assertCardShows(tab, talkingWith(card, "second"), "beim zweiten Satz");
-      await assertCardShows(tab, talkingWith(card, "third"), "beim dritten Satz");
+      await assertCardShows(tab, lastSentenceAfterHangingUp(card), "bei der Zusage des Kochs");
       await assertCardShows(tab, card.done, "nach dem Gespräch");
     });
 
@@ -191,9 +196,9 @@ function resultOnPhone() {
 }
 
 function waitingAndLanguage() {
-  test("Dauert der letzte Satz des Gesprächs eine Minute, zeigt die Karte weiter die Dauer 0:06", async (context) => {
+  test("Dauert ein Satz des Gesprächs eine Minute, zeigt die Karte weiter die Dauer 0:06", async (context) => {
     const tab = await openTavern(context, { beforeScripts: [CLOCK_THAT_CAN_JUMP] });
-    await assertCardShows(tab, talkingWith(CARD.en, "third"), "beim dritten Satz");
+    await assertCardShows(tab, talkingWith(CARD.en, "second"), "beim zweiten Satz");
     await tab.evaluate(`window.jumpedMs += ${ONE_MINUTE_MS}`);
     await tab.evaluate(TWO_FRAMES_LATER);
     const durations = (await readCard(tab)).filter((text) => /^\d+:\d\d$/u.test(text));
@@ -202,7 +207,7 @@ function waitingAndLanguage() {
 
   for (const [state, expected] of [
     ["beim Wählen", (card) => card.dialing],
-    ["im Gespräch", (card) => talkingWith(card, "third")],
+    ["im Gespräch", (card) => talkingWith(card, "second")],
     ["beim Ergebnis", (card) => card.done],
   ]) {
     test(`Wer ${state} im Fuß die Sprache umschaltet, liest die Karte ohne Scrollen ganz auf Deutsch und danach wieder auf Englisch`, async (context) => {
