@@ -348,6 +348,28 @@ test("C8-Wiederholung: lehnt der Eingang ab, gilt die Wiederholfrist genau - ein
   assert.equal(abgelehnt[1], abgelehnt[0]);
 });
 
+test("HOLD-Eskalation: lehnt Better Stack die Meldung erst ab und nimmt die Wiederholung an, kommt auch 30 Tage später keine weitere", async () => {
+  const store = await makeStore(seed({ suspendedAt: ALT_SUSPENDED_AT }));
+  const antworten = [500, 200];
+  const erhalten = [];
+  globalThis.fetch = async (adresse, anfrage) => {
+    const { id, status } = JSON.parse(anfrage.body).incident;
+    erhalten.push({ id, status });
+    return new Response(null, { status: antworten[erhalten.length - 1] ?? 200 });
+  };
+  const config = { ...CONFIG, billing: { ...CONFIG.billing, outageAlertRetryMs: 900000, outageAlertDebounceMs: 21600000 } };
+  const lauf = (zeitpunkt) =>
+    runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config, audit: () => {}, nowMs: Date.parse(zeitpunkt) });
+  await lauf("2026-08-27T16:45:00Z");
+  await lauf("2026-08-27T17:45:00Z");
+  await lauf("2026-08-27T18:45:00Z");
+  await lauf("2026-09-26T16:45:00Z");
+  assert.deepEqual(erhalten, [
+    { id: "hold:platform_number_in_use:n1", status: "alert" },
+    { id: "hold:platform_number_in_use:n1", status: "alert" },
+  ]);
+});
+
 const SPEICHER_FEHLER = [
   ["Error", new Error("speicher kaputt"), "speicher kaputt"],
   ["Text", "speicher als text", "speicher als text"],
