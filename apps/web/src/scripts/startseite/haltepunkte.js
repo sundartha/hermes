@@ -12,7 +12,7 @@ const ZEILE_PX = 33;
 const NIMMT_TASTEN_SELBST = 'input, textarea, select, [contenteditable], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"]';
 const DRUECKT_MIT_LEERTASTE = 'button, summary, [role="button"]';
 const RUNDUNG_PX = 2;
-const DAUER_MS = { szene: 2400, abschnitt: 1800, mindestens: 250 };
+const DAUER_MS = { ganz: 2400, mindestens: 250 };
 const ROLLEN_MS = { rad: 180, taste: 600 };
 const RUHE_MS = 250;
 const ERSTES_BILD_MS = 16;
@@ -36,14 +36,8 @@ function deltaInPixeln({ deltaY, deltaMode }) {
   return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
 }
 
-function liegtInDerGeschichte(stelle) {
-  const szenen = haltepunkte();
-  return stelle >= szenen[0] - RUNDUNG_PX && stelle <= szenen.at(-1) + RUNDUNG_PX;
-}
-
 function dauerDerFahrt(von, ziel) {
-  const ganz = liegtInDerGeschichte(von) || liegtInDerGeschichte(ziel) ? DAUER_MS.szene : DAUER_MS.abschnitt;
-  return Math.max(DAUER_MS.mindestens, ganz * Math.sqrt(Math.min(1, Math.abs(ziel - von) / innerHeight)));
+  return Math.max(DAUER_MS.mindestens, DAUER_MS.ganz * Math.sqrt(Math.min(1, Math.abs(ziel - von) / innerHeight)));
 }
 
 function istZuSehen(element) {
