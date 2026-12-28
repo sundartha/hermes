@@ -1,10 +1,11 @@
-/* Wünsche: Hermes mit der Hand am Ohr, dazu der Zettel. Quer steht er links auf dem Boden und der Zettel hängt daneben, hochkant
-   und am Handy steht er hinter dem Zettel. Alles ist in --m gemessen, je Anordnung ein anderes Fenster, wie bei den Fragen.
+/* Wünsche: Hermes mit der Hand am Ohr, dazu der Zettel. Quer steht er links auf dem Boden und der Zettel hängt daneben. Hochkant und
+   am Handy steht er groß hinter dem Zettel und bekommt die ganze Höhe, die Überschrift und Zettel übrig lassen. Alles ist in --m gemessen, je Anordnung ein anderes Fenster, wie bei den Fragen.
    Eingabefelder nie unter 1rem: Darunter vergrößert das iPhone die Seite beim Antippen. */
 [data-fassung="desktop"] .wuensche {
   --rand: max(1.5 * var(--e), 4.5vw, 50vw - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
   position: relative;
   isolation: isolate;
+  overflow: clip;
   background: var(--rot);
   color: var(--wandweiss);
 }
@@ -97,7 +98,7 @@
 [data-fassung="desktop"] .wuensche textarea {
   --linie-hoch: calc(1.75 * var(--schrift));
   flex: 1 1 0;
-  min-height: calc(3 * var(--linie-hoch));
+  min-height: calc(2 * var(--linie-hoch));
   margin: calc(0.5 * var(--innen)) 0 calc(0.7 * var(--innen));
   padding: 0;
   resize: none;
@@ -242,6 +243,10 @@
     max-width: calc(800 * var(--m));
   }
 
+  [data-fassung="desktop"] .wunsch-buehne {
+    display: contents;
+  }
+
   [data-fassung="desktop"] .wunsch-hochkant {
     display: none;
   }
@@ -251,24 +256,31 @@
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 740), calc(100vh / 990));
-    --hoehe: calc(368 * var(--m));
-    --bild: calc(436 * var(--m));
     --flug: min(14vw, 13vh);
     --flug-oben: calc(16 * var(--m));
     --flug-rechts: 5.5vw;
-    --titel-links: calc(0.4 * var(--rand) + 312 * var(--m));
-    --innen: calc(32 * var(--m));
-    --frage: calc(32 * var(--m));
+    --zeilen: 4;
+    --innen: calc(30 * var(--m));
+    --frage: calc(34 * var(--m));
     --schrift: max(1rem, calc(19 * var(--m)));
     --klein: max(0.75rem, calc(14.5 * var(--m)));
   }
 
-  [data-fassung="desktop"] .wuensche h2 {
-    font-size: calc(47 * var(--m));
+  [data-fassung="desktop"] .wunsch-saal {
+    grid-template: "bild titel" minmax(0, 1fr) "zettel zettel" auto / minmax(0, 1fr) auto;
+    column-gap: calc(22 * var(--m));
   }
 
-  [data-fassung="desktop"] .wuensche h2 em {
-    white-space: nowrap;
+  [data-fassung="desktop"] .wuensche h2 {
+    align-self: end;
+    width: 4.9em;
+    margin-bottom: calc(34 * var(--m));
+    font-size: calc(60 * var(--m));
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .wunsch-buehne {
+    margin: calc(30 * var(--m)) 0 0 calc(-0.6 * var(--rand));
   }
 }
 
@@ -276,20 +288,28 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 402), calc(100svh / 714));
-    --hoehe: calc(204 * var(--m) + 0.4 * (100svh - 714 * var(--m)));
-    --bild: calc(218 * var(--m));
     --flug: calc(48 * var(--m));
     --flug-oben: calc(6 * var(--m));
     --flug-rechts: calc(var(--rand) - 10 * var(--m));
-    --titel-links: calc(0.4 * var(--rand) + 156 * var(--m));
+    --zeilen: 2;
     --innen: calc(18 * var(--m));
-    --frage: calc(22 * var(--m));
+    --frage: calc(23 * var(--m));
     --schrift: 1rem;
     --klein: max(0.75rem, calc(13 * var(--m)));
   }
 
+  [data-fassung="desktop"] .wunsch-saal {
+    grid-template: "titel" auto "bild" minmax(0, 1fr) "zettel" auto / minmax(0, 1fr);
+  }
+
+  /* Die zweite Zeile beginnt erst unter dem Flügel. */
   [data-fassung="desktop"] .wuensche h2 {
-    font-size: calc(33 * var(--m));
+    padding-top: calc(46 * var(--m));
+    font-size: calc(44 * var(--m));
+  }
+
+  [data-fassung="desktop"] .wunsch-buehne {
+    margin-top: calc(16 * var(--m));
   }
 
   [data-fassung="desktop"] .wunsch-ende .k {
@@ -299,23 +319,77 @@
 
 @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
   [data-fassung="desktop"] .wunsch-saal {
-    grid-template: "titel" var(--hoehe) "zettel" minmax(0, 1fr) / minmax(0, 1fr);
     padding: 0 var(--rand) calc(100lvh - 100svh + 1.1 * var(--innen));
   }
 
-  [data-fassung="desktop"] .wuensche h2 {
-    align-self: end;
-    margin: 0 0 calc(0.8 * var(--innen)) calc(var(--titel-links) - var(--rand));
+  [data-fassung="desktop"] .wunsch-buehne {
+    position: relative;
+    z-index: -1;
+    grid-area: bild;
+    container-type: size;
+  }
+
+  [data-fassung="desktop"] .wuensche textarea {
+    flex: none;
+    height: calc(var(--zeilen) * var(--linie-hoch));
+  }
+
+  /* Die Meldung nimmt sich ihren Platz von den Linien, damit der Zettel gleich groß bleibt. */
+  [data-fassung="desktop"] .wuensche textarea:has(~ .wunsch-meldung:not(:empty)) {
+    height: calc(max(2, var(--zeilen) - 2) * var(--linie-hoch));
+  }
+
+  /* Vom Gürtel an verdeckt ihn der Zettel: Von 265 Einheiten Höhe stehen 164 darüber, die Scheibe ist 178 breit. */
+  [data-fassung="desktop"] .wunsch-bild {
+    --bild: min(100cqh * 265 / 164, 100cqw * 265 / 178);
+    bottom: calc(-101 / 265 * var(--bild));
+    left: calc(50% - 135 / 265 * var(--bild));
+    height: var(--bild);
   }
 
   [data-fassung="desktop"] .wunsch-quer {
     display: none;
   }
+}
 
-  /* Vom Gürtel an verdeckt ihn der Zettel. */
-  [data-fassung="desktop"] .wunsch-bild {
-    top: calc(var(--hoehe) - 0.62 * var(--bild));
-    left: calc(0.4 * var(--rand) - 0.177 * var(--bild));
-    height: var(--bild);
+@media (max-width: 559.98px) and (min-height: 700px) {
+  [data-fassung="desktop"] .wuensche {
+    --zeilen: 3;
+  }
+}
+
+@media (max-width: 559.98px) and (min-height: 800px) {
+  [data-fassung="desktop"] .wuensche {
+    --zeilen: 4;
+  }
+}
+
+/* Die Bitte um die E-Mail steht auf ihrer Schreiblinie und rückt darüber, sobald dort jemand schreibt. */
+@supports selector(:has(a)) {
+  @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+    [data-fassung="desktop"] .wunsch-absender {
+      --feld: max(2.75rem, 44 * var(--m));
+      height: 0;
+      color: #756b5f;
+      line-height: var(--feld);
+      pointer-events: none;
+      transition: transform 0.2s ease-out;
+    }
+
+    [data-fassung="desktop"] .wunsch-absender:has(+ input:is(:focus, :not(:placeholder-shown))) {
+      transform: translateY(calc(-0.46 * var(--feld)));
+    }
+  }
+}
+
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) and (max-height: 800px) {
+  [data-fassung="desktop"] .wuensche {
+    --zeilen: 3;
+  }
+}
+
+@media (min-width: 560px) and (max-aspect-ratio: 7/10) {
+  [data-fassung="desktop"] .wuensche {
+    --zeilen: 6;
   }
 }
