@@ -20,6 +20,7 @@ import {
   HTTP_OK,
   HTTP_SERVER_ERROR,
   HTTP_UNAUTHORIZED,
+  normalizeEmail,
 } from "../utils/eingang.ts";
 import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
@@ -334,10 +335,6 @@ export function makeOidc(config, { _fetch = anfrage } = {}) {
       return `${config.auth.workosApiBase}/user_management/sessions/logout?${params}`;
     },
   };
-}
-
-export function normalizeEmail(email) {
-  return typeof email === "string" ? email.trim().toLowerCase() : email;
 }
 
 async function offenerMandantZurEmail(client, email) {

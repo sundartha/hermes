@@ -22,6 +22,7 @@ import {
   BEREIT_KOERPER,
   CHECKOUT_KOERPER,
   istKaufOhneKonto,
+  KAEUFER_EMAIL,
   kassenLage,
   zustimmungHindernis,
 } from "../kauf-entscheidung.ts";
@@ -48,7 +49,6 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
-  normalizeEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
@@ -120,7 +120,6 @@ const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
-const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email());
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 

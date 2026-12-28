@@ -1,3 +1,4 @@
+import { mitSchritten } from "../db/arbeitsschritt.ts";
 import { hauptPoolOptionen, poolFehlerZeile, ueberwacheClients } from "../utils/eingang.ts";
 
 const sichtAuf = (client) => ({
@@ -10,7 +11,7 @@ export async function createPgPoolRunner(connectionString) {
   const pool = new pg.Pool(hauptPoolOptionen(connectionString));
   pool.on("error", (err) => console.error(poolFehlerZeile("haupt", err)));
   ueberwacheClients(pool, "haupt");
-  const runner = {
+  const runner = mitSchritten({
     async withClient(fn) {
       const client = await pool.connect();
       let verworfen;
@@ -22,7 +23,7 @@ export async function createPgPoolRunner(connectionString) {
         client.release(verworfen);
       }
     },
-  };
+  });
   return {
     runner,
     close: () => pool.end(),
