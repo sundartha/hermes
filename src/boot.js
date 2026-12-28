@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { starteAnrufkosten, starteAufbewahrung, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { meldePreislisteFehler, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -507,6 +507,15 @@ const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => asyn
   return gestoppt;
 };
 
+async function starteWarteschlange(provisioning) {
+  try {
+    await provisioning.startQueue();
+  } catch (err) {
+    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${err.message}`);
+    process.exit(1);
+  }
+}
+
 export async function bootServer({
   app,
   config,
@@ -540,12 +549,7 @@ export async function bootServer({
 
   assertLoeschtakt(config);
 
-  try {
-    await provisioning.startQueue();
-  } catch (err) {
-    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${err.message}`);
-    process.exit(1);
-  }
+  await starteWarteschlange(provisioning);
 
   try {
     await zeitplaeneAnmelden?.();
@@ -558,6 +562,7 @@ export async function bootServer({
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
   await starteTranskriptLauf(store.transkripteAufraeumen, provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
+  await startePreisliste(preislisteLauf, provisioning);
   await starteKiNachholen();
 
   await starteSweepTakt(
@@ -597,7 +602,7 @@ export async function bootServer({
     );
     void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
     void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
-    imHintergrund(preislisteLauf.laden, (err) => console.error("[preisliste] Laden gescheitert:", err.message));
+    imHintergrund(preislisteLauf.pruefen, meldePreislisteFehler);
     starteLebenszeichen(config.server);
   });
   const beendeBeiFehlerBeimBelegen = (err) => {

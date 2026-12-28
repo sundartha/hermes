@@ -1,28 +1,48 @@
 import type { Preiszeile } from "../begriffe/eingang.ts";
+import { MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
 import { lesePreisliste } from "./preisliste-csv.ts";
+
+export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
+
+interface Fassung {
+  link: string;
+  preiszeilen: AsyncIterable<Preiszeile>;
+  bisherGeprueftAtMs: number | null;
+  geprueftAtMs: number;
+}
 
 interface Abhaengigkeiten {
   speicher: {
-    stand: () => Promise<object | null>;
-    ladeInLeere: (fassung: { link: string; preiszeilen: AsyncIterable<Preiszeile> }) => Promise<void>;
+    stand: () => Promise<{ geprueftAm: string } | null>;
+    uebernimm: (fassung: Fassung) => Promise<void>;
   };
   anbieter: {
     preislisteLink: () => Promise<string>;
     preislisteDatei: (link: string) => AsyncIterable<Uint8Array>;
   };
   schluesselVorhanden: boolean;
+  jetzt: () => number;
 }
 
 export interface PreislisteLauf {
-  laden: () => Promise<void>;
+  pruefen: () => Promise<void>;
 }
 
-export function machePreislisteLauf({ speicher, anbieter, schluesselVorhanden }: Abhaengigkeiten): PreislisteLauf {
+export function pruefungFaellig({ geprueftAtMs, jetztMs }: { geprueftAtMs: number | null; jetztMs: number }): boolean {
+  return geprueftAtMs === null || jetztMs - geprueftAtMs >= MS_PER_DAY;
+}
+
+export function machePreislisteLauf({ speicher, anbieter, schluesselVorhanden, jetzt }: Abhaengigkeiten): PreislisteLauf {
   return {
-    async laden() {
-      if (!schluesselVorhanden || (await speicher.stand())) return;
+    async pruefen() {
+      if (!schluesselVorhanden) return;
+      const stand = await speicher.stand();
+      const bisherGeprueftAtMs = stand && Date.parse(stand.geprueftAm);
+      const jetztMs = jetzt();
+      if (!pruefungFaellig({ geprueftAtMs: bisherGeprueftAtMs, jetztMs })) return;
       const link = await anbieter.preislisteLink();
-      await speicher.ladeInLeere({ link, preiszeilen: lesePreisliste(anbieter.preislisteDatei(link)) });
+      const preiszeilen = lesePreisliste(anbieter.preislisteDatei(link));
+      await speicher.uebernimm({ link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs: jetztMs });
     },
   };
 }

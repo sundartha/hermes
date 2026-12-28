@@ -1,4 +1,5 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
+import { PREISLISTE_TAKT_MS } from "./billing/preisliste-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
 import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
@@ -29,6 +30,12 @@ export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
     lauf: () => anrufkostenLauf.sammeln(),
     beiFehler: (err) => console.error("[anrufkosten]", err.message),
   });
+}
+
+export const meldePreislisteFehler = (err) => console.error("[preisliste] Prüfung gescheitert:", err.message);
+
+export async function startePreisliste(preislisteLauf, zeitplan) {
+  await zeitplan.plane("preisliste", PREISLISTE_TAKT_MS, { lauf: preislisteLauf.pruefen, beiFehler: meldePreislisteFehler });
 }
 
 const TEILLAEUFE = [

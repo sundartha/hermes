@@ -86,7 +86,16 @@ const WEGE = [
     "eine neue Nummer",
     () => speicher.speicherBereiche(speicher).nummernkauf.legeNummerAn({ tenantId: KUNDE, number: { id: "num_abriss", provider: "telnyx", status: "provisioning", country: "DE" }, hoechstens: 1 }),
   ],
-  ["die Preisliste von Telnyx", () => speicher.preisliste.ladeInLeere({ link: "https://preise.test/liste.csv", preiszeilen: einePreiszeile() })],
+  [
+    "die Preisliste von Telnyx",
+    () =>
+      speicher.preisliste.uebernimm({
+        link: "https://preise.test/liste.csv",
+        preiszeilen: einePreiszeile(),
+        bisherGeprueftAtMs: null,
+        geprueftAtMs: Date.UTC(2026, 11, 28),
+      }),
+  ],
 ];
 
 for (const [was, speichern] of WEGE)

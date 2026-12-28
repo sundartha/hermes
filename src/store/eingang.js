@@ -135,7 +135,7 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
   preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
-  ladeInLeere: (fassung) => aktivePreisliste().ladeInLeere(fassung),
+  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
 export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
