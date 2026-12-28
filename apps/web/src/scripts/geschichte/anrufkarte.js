@@ -78,7 +78,7 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
       weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
     },
     messe() {
-      halter.style.setProperty("zoom", parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT);
+      halter.style.setProperty("transform", `scale(${parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT})`);
     },
     zeige(stand) {
       const sprache = getLang();

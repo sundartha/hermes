@@ -10,16 +10,21 @@ const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+const TITLE = 0;
 const BEDROOM = 1;
+const SENATE = 3;
 const BANQUET = 4;
 const LAST_SENTENCE = 5;
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
-const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes." });
+const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes.", senate: "Gaul is conquered" });
+const HERMES_ANSWERS = "Caesar is speaking in the Senate right now.";
 const LAST_REPLY = "Ever since it got Hermes.";
 
 const bubbleWith = (sentence) => `[...document.querySelectorAll("[data-geschichte] [data-blase]")].some((bubble) => (${isShown})(bubble) && bubble.innerText.replace(/\\s+/gu, " ").includes("${sentence}"))`;
 
 const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
+
+const TITLE_IS_READABLE = `(${isShown})(document.querySelector('[data-geschichte] [data-teil="titel"] h2'))`;
 
 function widthOutsideNote() {
   const note = document.querySelector("[data-geschichte] .zt").getBoundingClientRect();
@@ -64,13 +69,22 @@ function outlineOfPicture(picture) {
   return [left + from * shown, left + to * shown];
 }
 
-function cutGuests() {
-  const guests = [...document.querySelectorAll('[data-geschichte] [data-teil="ort-garten"] img')].filter(isShown);
-  const outlines = guests.map((guest) => {
+function cutFigures() {
+  const figures = [...document.querySelectorAll("[data-geschichte] .f-fig img")].filter(isShown);
+  const outlines = figures.map((guest) => {
     const [left, right] = outlineOfPicture(guest);
     return { picture: guest.getAttribute("src"), left: Math.round(left), right: Math.round(right) };
   });
-  return outlines.filter(({ left, right }) => left < 0 || right > innerWidth);
+  const isCutAt = (edge) => ({ left, right }) => left < edge && right > edge;
+  return outlines.filter((outline) => isCutAt(0)(outline) || isCutAt(innerWidth)(outline));
+}
+
+function cutFurniture() {
+  const furniture = [...document.querySelectorAll("[data-geschichte] [data-moebel]")];
+  return Object.fromEntries(furniture.map((piece) => {
+    const { left, right } = piece.getBoundingClientRect();
+    return [piece.dataset.moebel, left < innerWidth && right > innerWidth ? "angeschnitten" : "ganz oder gar nicht"];
+  }));
 }
 
 function gapBesideTable() {
@@ -147,18 +161,29 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     });
   }
 
-  for (const size of [{ width: 1024, height: 768 }, { width: 1180, height: 746 }, { width: 1440, height: 900 }]) {
+  for (const size of [{ width: 390, height: 844 }, { width: 740, height: 1000 }, { width: 1024, height: 768 }]) {
     for (const [scene, situation, arrived] of [
+      [SENATE, "Bei Caesars Rede", bubbleWith(FIRST_SENTENCE.senate)],
+      [SENATE, "Bei Kleopatras Anruf", bubbleWith(HERMES_ANSWERS)],
       [BANQUET, "Beim letzten Satz des Gastmahls", bubbleWith(LAST_REPLY)],
       [LAST_SENTENCE, "Beim Schlusssatz", CLOSING_IS_READABLE],
     ]) {
-      test(`${size.width}×${size.height}: ${situation} sind alle Gäste und der Koch ganz im Bild`, async (context) => {
+      test(`${size.width}×${size.height}: ${situation} ist niemand angeschnitten`, async (context) => {
         const tab = await openStory(context, size);
         await goToScene(tab, scene);
         await tab.until(situation, arrived);
-        assert.deepEqual(await tab.evaluate(inPage("cutGuests()", { functions: [isShown, outlineOfPicture, cutGuests] })), [], "Angeschnitten sind");
+        assert.deepEqual(await tab.evaluate(inPage("cutFigures()", { functions: [isShown, outlineOfPicture, cutFigures] })), [], "Angeschnitten sind");
       });
     }
+  }
+
+  for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {
+    test(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, TITLE);
+      await tab.until("Der Titel steht da", TITLE_IS_READABLE);
+      assert.deepEqual(await tab.evaluate(inPage("cutFurniture()", { functions: [cutFurniture] })), { regal: "ganz oder gar nicht", saeule: "ganz oder gar nicht" });
+    });
   }
 
   for (const size of [{ width: 844, height: 390 }, { width: 1366, height: 600 }, { width: 2560, height: 1080 }]) {

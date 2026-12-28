@@ -180,6 +180,11 @@
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
    Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
 @media (max-aspect-ratio: 1/1) {
+  /* Passen nicht alle Gäste ins Fenster, wird das Gastmahl kleiner (tafel.js). Die Lichterkette bleibt dabei auf ihrer Höhe unter dem Zettel. */
+  [data-fassung="desktop"] .f-kette {
+    transform: translateY(calc(-92px * (1 / var(--tafel-zoom, 1) - 1)));
+  }
+
   [data-fassung="desktop"] .fahrt {
     --o: min(2.564vw, calc(var(--voll) * 0.0133), 14px);
   }
@@ -443,7 +448,7 @@
   }
 
   [data-fassung="desktop"] .f-kette {
-    transform: translateY(24px);
+    transform: translateY(calc(24px - 68px * (1 / var(--tafel-zoom, 1) - 1)));
   }
 }
 

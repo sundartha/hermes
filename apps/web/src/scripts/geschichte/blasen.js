@@ -4,6 +4,9 @@ import { glatt, strecke } from "./rechnen.js";
 const SICHTBAR_AB = 0.002;
 const ZIFFERN = 1;
 const DECKKRAFT_STELLEN = 3;
+const KOEPFE_HOCH = 56;
+const SPITZE_VOM_RAND = 2;
+const SPITZE_BRAUCHT = 4;
 
 const px = (wert) => `${wert.toFixed(ZIFFERN)}px`;
 
@@ -24,7 +27,7 @@ function ortInDerWelt(lage, stand) {
 
 function verschiebung(lage, kamera, stand) {
   const { em } = kamera.mass;
-  if (!stehtInDerWelt(lage)) return [0, (lage.tief ?? 0) * em];
+  if (!stehtInDerWelt(lage)) return [0, ((lage.tief ?? 0) + (1 - kamera.zoomBei(stand)) * KOEPFE_HOCH) * em];
   return kamera.imBild(stand, ...ortInDerWelt(lage, stand)).map((wert) => wert * em);
 }
 
@@ -35,12 +38,23 @@ function setzeLage(element, { seite = "", spitze, ab, breite }) {
   setzeOderLoesche(element, "width", breite);
 }
 
-function hoehenMitAbstand(elemente) {
+function richteSpitzeAus({ element, da }, lage, kamera) {
+  if (lage.zeigtAuf === undefined) return;
+  const schrift = parseFloat(getComputedStyle(element).fontSize);
+  const breite = element.offsetWidth / schrift;
+  const [mund] = kamera.imBild(da, lage.zeigtAuf, 0);
+  const vonLinks = (mund * kamera.mass.em - element.offsetLeft - element.offsetParent.offsetLeft) / schrift;
+  const vomRand = lage.spitze === "l" ? vonLinks : breite - vonLinks;
+  setzeOderLoesche(element, "--spitze-ab", Math.max(SPITZE_VOM_RAND, Math.min(vomRand, breite - SPITZE_BRAUCHT)).toFixed(ZIFFERN));
+}
+
+function hoehenMitAbstand(elemente, solangeAlleStehen) {
   const zu = elemente.map((element) => element.hidden);
   elemente.forEach((element) => element.toggleAttribute("hidden", false));
   const verlauf = getComputedStyle(elemente[0].parentElement);
   const abstand = parseFloat(verlauf.rowGap) || 0;
   const hoehen = elemente.map((element) => element.offsetHeight + abstand);
+  solangeAlleStehen();
   elemente.forEach((element, nummer) => element.toggleAttribute("hidden", zu[nummer]));
   return hoehen;
 }
@@ -69,7 +83,7 @@ export function neueBlasen(section, kamera) {
     messe(lage) {
       lagen = lage.blasen;
       blasen.forEach(({ id, element }) => setzeLage(element, lagen[id]));
-      hoehen = hoehenMitAbstand(blasen.map(({ element }) => element));
+      hoehen = hoehenMitAbstand(blasen.map(({ element }) => element), () => blasen.forEach((blase) => richteSpitzeAus(blase, lagen[blase.id], kamera)));
     },
     zeige: (stand, anteil) => blasen.forEach((blase, nummer) => zeigeBlase(blase, hoehen[nummer], { stand, anteil })),
   };

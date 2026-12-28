@@ -9,6 +9,7 @@ import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
+import { zeigeNurGanze } from "./statisten.js";
 import { neueSzenen } from "./szenen.js";
 
 const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
@@ -278,6 +279,8 @@ class Geschichte {
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.lage = lageFuerDasFenster();
     this.kamera.messe(this.lage, gemesseneAnker(this));
+    section.style.setProperty("--tafel-zoom", this.kamera.zoomBei(1).toFixed(ZOOM_STELLEN));
+    zeigeNurGanze(this.orte, this.kamera.ausschnitte(document.documentElement.clientWidth));
     this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);

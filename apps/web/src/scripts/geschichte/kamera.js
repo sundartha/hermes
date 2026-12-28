@@ -4,6 +4,7 @@ const ORT_HOEHE = 100;
 const QUER = 1;
 const ZOOM = 2;
 const TIEF = 3;
+const HALB = 2;
 
 const schriftgroesse = (element) => parseFloat(getComputedStyle(element).fontSize);
 
@@ -25,7 +26,16 @@ export function neueKamera(rahmen, welt) {
       Object.assign(mass, { em, breite, "hoehe": box.height / em });
       zeichnung = schriftgroesse(welt) / em;
       const anteil = (anker, ortX) => (typeof anker === "string" ? ankerBei[anker](mass, ortX) : anker);
-      weg = halte.map(([stand, ortX, anker, zoom, senkung]) => [stand, anteil(anker, ortX) * breite - ortX * zoom, zoom, senkung * zoom]);
+      const wert = (angabe, name) => (typeof angabe === "string" ? ankerBei[angabe](mass)[name] : angabe);
+      weg = halte.map(([stand, ort, anker, naehe, senkung]) => {
+        const ortX = wert(ort, "mitte");
+        const zoom = wert(naehe, "zoom");
+        return [stand, anteil(anker, ortX) * breite - ortX * zoom, zoom, senkung * zoom];
+      });
+    },
+    ausschnitte(fensterBreite) {
+      const ueberDenRahmen = (fensterBreite / mass.em - mass.breite) / HALB;
+      return weg.map(([, quer, zoom]) => [-ueberDenRahmen - quer, mass.breite + ueberDenRahmen - quer].map((rand) => rand / zoom));
     },
     linksBei: (stand) => -querBei(stand) / zoomBei(stand),
     imBild: (stand, ortX, ortY) => [querBei(stand) + ortX * zoomBei(stand), mass.hoehe + tiefBei(stand) - (ORT_HOEHE - ortY) * zoomBei(stand)],

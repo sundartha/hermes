@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeimKlingeln, ankerImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerBeimKlingeln, ankerImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
+import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
 const TWO_DIGITS = 2;
 const rounded = (value) => Number(value.toFixed(TWO_DIGITS));
@@ -26,9 +28,53 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
   for (const { name, distance, phone, middleOfHead } of [
     { name: "Das Telefon am Bett passt links von Caesar ins Bild: Caesar bleibt an seinem gewohnten Platz", distance: 50, phone: 16, middleOfHead: 0.62 },
     { name: "Das Telefon am Bett wäre angeschnitten: Caesar rückt nach rechts, bis es ganz zu sehen ist", distance: 63, phone: 16, middleOfHead: 0.73 },
-    { name: "Dafür müsste Caesar zu weit an den Rand: Er rückt nach links, bis vom Telefon nichts mehr zu sehen ist", distance: 69, phone: 16, middleOfHead: 0.59 },
+    { name: "Dafür müsste Caesar zu weit an den Rand: Er rückt nach links, bis vom Telefon nichts mehr zu sehen ist", distance: 71, phone: 16, middleOfHead: 0.61 },
     { name: "Das Telefon am Bett ist ohnehin außerhalb des Bildes: Caesar bleibt an seinem gewohnten Platz", distance: 90, phone: 16, middleOfHead: 0.62 },
   ]) {
     test(name, () => assert.equal(rounded(ankerImSchlafzimmer({ breite: 100, vomTelefonZumKopf: distance, telefonBreite: phone })), middleOfHead));
+  }
+});
+
+describe("Geschichte: Im Senat ist jeder ganz zu sehen oder gar nicht", () => {
+  const SENATE = { mitte: 120, mittigBis: 200, linksHoechstens: 90, rechts: Object.values({ bothSenators: 200, oneSenator: 180, phoneOnly: 160 }), caesar: { von: 100, bis: 135 }, telefon: 0.3 };
+
+  for (const { name, width, middleOfCaesar } of [
+    { name: "Der ganze Senat passt ins Fenster: Das Rednerpult steht in der Mitte", width: 200, middleOfCaesar: 0.5 },
+    { name: "Halbes Fenster: Rechts sind beide Senatoren noch ganz zu sehen", width: 125, middleOfCaesar: 0.36 },
+    { name: "Schmales Fenster: Rechts ist ein Senator ganz zu sehen", width: 100, middleOfCaesar: 0.4 },
+    { name: "Handy: Rechts endet das Bild hinter Caesars Telefon", width: 80, middleOfCaesar: 0.5 },
+  ]) {
+    test(name, () => assert.equal(rounded(ankerBeiDerRede({ breite: width, ortX: 120 }, SENATE)), middleOfCaesar));
+  }
+
+  for (const { name, width, middleOfPhone } of [
+    { name: "Kleopatra ruft an und Caesar passt neben das Telefon: Er bleibt ganz im Bild", width: 180, middleOfPhone: 0.3 },
+    { name: "Kleopatra ruft an und Caesar wäre angeschnitten: Das Telefon rückt nach links, bis er nicht mehr zu sehen ist", width: 100, middleOfPhone: 0.15 },
+  ]) {
+    test(name, () => assert.equal(rounded(ankerBeiKleopatrasAnruf({ breite: width, telefonX: 150 }, SENATE)), middleOfPhone));
+  }
+});
+
+describe("Geschichte: Am Tisch des Gastmahls ist kein Gast angeschnitten", () => {
+  const TABLE = [{ von: 0, bis: 200, abZoom: 0.7 }, { von: 20, bis: 120, abZoom: 0 }];
+
+  for (const { name, width, middle, zoom } of [
+    { name: "Das Fenster ist breiter als der Tisch: Alle Gäste sitzen in voller Größe da", width: 220, middle: 100, zoom: 1 },
+    { name: "Halbes Fenster: Das Bild wird kleiner, bis alle Gäste hineinpassen", width: 150, middle: 100, zoom: 0.75 },
+    { name: "Schmales Fenster: Zu sehen sind die Gäste in der Mitte, in voller Größe", width: 130, middle: 70, zoom: 1 },
+    { name: "Handy: Auch die Gäste in der Mitte werden kleiner, bis sie hineinpassen", width: 80, middle: 70, zoom: 0.8 },
+  ]) {
+    test(name, () => assert.deepEqual(tafelImBild(TABLE, width), { mitte: middle, zoom }));
+  }
+
+  const STOPS = [{ from: 0, to: 100 }, { from: 50, to: 150 }].map(Object.values);
+
+  for (const { name, guest, isSeated } of [
+    { name: "Ein Gast, der bei jedem Halt ganz im Bild ist, sitzt da", guest: { von: 60, bis: 80 }, isSeated: true },
+    { name: "Ein Gast, der bei keinem Halt im Bild ist, sitzt da", guest: { von: 200, bis: 220 }, isSeated: true },
+    { name: "Ein Gast, den bei einem Halt der linke Rand schneidet, fehlt", guest: { von: 40, bis: 60 }, isSeated: false },
+    { name: "Ein Gast, den bei einem Halt der rechte Rand schneidet, fehlt", guest: { von: 90, bis: 110 }, isSeated: false },
+  ]) {
+    test(name, () => assert.equal(istNieAngeschnitten(guest, STOPS), isSeated));
   }
 });

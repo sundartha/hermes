@@ -540,6 +540,12 @@
   visibility: hidden;
 }
 
+/* anrufkarte.js verkleinert die Karte über transform. Unter zoom hebt Safari Schrift unter 9px an und rechnet Abfragen der Breite falsch. */
+[data-teil="anrufkarte"] {
+  width: 440px;
+  transform-origin: 0 0;
+}
+
 .zt {
   --klein: min(12px, 1.9em);
   position: absolute;
