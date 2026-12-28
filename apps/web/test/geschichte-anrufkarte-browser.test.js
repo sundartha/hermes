@@ -212,6 +212,18 @@ function waitingAndLanguage() {
   }
 }
 
+function sentenceInOtherLanguage() {
+  test("Schaltet ein Besucher im Gespräch die Sprache um, steht der Satz sofort ganz in der neuen Sprache da und läuft nicht noch einmal Wort für Wort", async (context) => {
+    const tab = await openHome(context, { beforeScripts: [EVERY_FRAME_TAKES_16_MS] });
+    await assertAt(tab, TALKING, talkingWith(CARD.en, "third"));
+    await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+    await askMotion(tab, "recordTray()");
+    await chooseLanguage(tab, "de");
+    await assertCardShows(tab, talkingWith(CARD.de, "third"), "nach dem Umschalten auf DE");
+    assert.deepEqual(await tab.evaluate("window.trayWay"), [CARD.en, CARD.de].map(({ inTray }) => inTray.third.join(": ")), "Texte im Fach der Reihe nach");
+  });
+}
+
 function placeAndPolicy() {
   for (const [name, screen, width] of [["Handy", PHONE, CARD_WIDTH_ON_PHONE_PX], ["Desktop", DESKTOP, CARD_WIDTH_ON_DESKTOP_PX]]) {
     test(`Die Karte ist am ${name} (${screen.width} px) ${width} px breit`, async (context) => {
@@ -426,6 +438,7 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   storyInOrder();
   resultOnPhone();
   waitingAndLanguage();
+  sentenceInOtherLanguage();
   placeAndPolicy();
   ornament();
   stillWhileScrolling();

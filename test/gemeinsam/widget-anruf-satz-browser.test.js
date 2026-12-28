@@ -26,6 +26,7 @@ const EIN_BILD_MS = 10;
 const TEXTWECHSEL_MS = 400;
 const NAECHSTE_ABFRAGE_MS = 5000;
 const LANGER_SATZ_DAUERT_MS = 8000;
+const SATZWECHSEL_NACH_MS = 2600;
 const GEWAEHLT = [["placeCall", GESTARTET], ["antwort", { status: "dialing", last_transcript_lines: [] }], ["warte", 3000]];
 const NACH_DER_BEGRUESSUNG = [...GEWAEHLT, ["antwort", spricht(BEGRUESSUNG)], ["warte", NAECHSTE_ABFRAGE_MS]];
 const IM_GESPRAECH_OHNE_SATZ = [...GEWAEHLT, ["antwort", spricht()], ["warte", NAECHSTE_ABFRAGE_MS]];
@@ -92,6 +93,36 @@ test("Ist ein Satz länger als das Fach, bleibt das gerade gesprochene Wort zu s
   );
   assert.deepEqual(amEnde.fach, ["Hermes", LANGER_SATZ]);
   assert.deepEqual([nach3s, nach5s, amEnde].map(({ neuestesWortZuSehen }) => neuestesWortZuSehen), [true, true, true], "neuestes Wort zu sehen nach 3 s, 5 s und am Ende");
+});
+
+test("Wer während eines langen Satzes nach oben scrollt, kann den Anfang in Ruhe lesen; das nächste Wort zieht den Text nicht wieder nach unten", IM_BROWSER, async () => {
+  const { vorher, danach } = await spieleAb(
+    [...GEWAEHLT, ["antwort", spricht(hermes(LANGER_SATZ))], ["warte", NAECHSTE_ABFRAGE_MS], ["schau", "vorher"], ["scrolle", 0], ["warte", 2000], ["schau", "danach"]],
+    { breite: 304 },
+  );
+  assert.ok(vorher.scrollstandPx > 0, "Testaufbau: Der Satz ist schon länger als das Fach");
+  assert.notDeepEqual(danach.fach, vorher.fach, "Testaufbau: Nach dem Hochscrollen kommen weitere Wörter");
+  assert.equal(danach.scrollstandPx, 0, "Scrollstand 2 s nach dem Hochscrollen in px");
+});
+
+test("Überholt eine Antwort die vorige, gilt die neuere: Kein Satz wird ein zweites Mal gesprochen", IM_BROWSER, async () => {
+  const [frage, zusage, dank] = [hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn."), hermes("Das passt.")];
+  const { vorher, danach } = await spieleAb([
+    ...GEWAEHLT, ["antwort", spricht(frage)], ["warte", 2 * NAECHSTE_ABFRAGE_MS],
+    ["antwortAufNeuesteAbfrage", spricht(frage, zusage, dank)], ["warte", NAECHSTE_ABFRAGE_MS], ["schau", "vorher"],
+    ["abHier"], ["antwort", spricht(frage, zusage)], ["warte", 3000], ["antwort", spricht(frage, zusage, dank)], ["warte", 3000], ["schau", "danach"],
+  ]);
+  assert.deepEqual(vorher.fach, ["Hermes", "Das passt."], "Testaufbau: Der neueste Satz ist fertig gesprochen");
+  assert.deepEqual(danach.fachweg, ["Hermes: Das passt."], "Texte im Fach nach der verspäteten Antwort");
+});
+
+test("Endet der Anruf, während gerade der nächste Satz einblendet, steht dieser Satz ganz da, bis der Flügel zurück ist", IM_BROWSER, async () => {
+  const [frage, zusage] = [hermes("Haben Sie Freitag frei?"), praxis("Ja, um zehn.")];
+  const { unterwegs } = await spieleAb([
+    ...IM_GESPRAECH_OHNE_SATZ, ["warte", NAECHSTE_ABFRAGE_MS], ["antwort", spricht(frage, zusage)], ["warte", SATZWECHSEL_NACH_MS],
+    ["antwort", { ...BEENDET, last_transcript_lines: [frage, zusage, hermes("Das passt.")] }], ["warte", 600], ["schau", "unterwegs"],
+  ]);
+  assert.deepEqual({ fluegel: unterwegs.fluegel, fach: unterwegs.fach }, { fluegel: "unterwegs", fach: ["Praxis Weber", "Ja, um zehn."] });
 });
 
 test("Endet der Anruf mitten im Satz, steht dieser Satz ganz da, bis der Flügel zurück ist; wartende Sätze entfallen", IM_BROWSER, async () => {
