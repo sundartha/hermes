@@ -126,7 +126,7 @@ for (const pfad of [
   "src/kundenkonto/routen/api-onboard.js",
   "src/kundenkonto/request-tenant.js",
   "src/elevenlabs/convai.ts",
-  "src/conversation/turn.ts",
+  "src/consult/consult-raised.ts",
   "src/anrufe/routen/voice.ts",
   "src/begriffe/sip-call-id.ts",
   "src/utils/ergebnis-oder-null.ts",

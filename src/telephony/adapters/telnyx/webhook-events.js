@@ -60,12 +60,34 @@ function mikroUsdAus(betrag) {
   return mikroCent === null ? null : Math.round(mikroCent / MIKRO_CENT_JE_MIKRO_USD);
 }
 
+const KOSTEN_FORMULAR = "call-cost-events";
+const KOSTEN_FORMULARFELD = /^CallCost\[(.*)\]$/;
+
+function postenAusEreignis(nutzlast) {
+  const { success, data } = KOSTEN_NUTZLAST.safeParse(nutzlast);
+  return success ? [{ bein: data.call_control_id, betrag: data.total_cost }] : [];
+}
+
+function postenAusFormular(felder) {
+  return Object.entries(felder).flatMap(([feld, betrag]) => {
+    const treffer = KOSTEN_FORMULARFELD.exec(feld);
+    return treffer ? [{ bein: treffer[1], betrag }] : [];
+  });
+}
+
+function kostenpostenAus(body) {
+  if (body?.data?.event_type === KOSTEN_EREIGNIS) return postenAusEreignis(body.data.payload);
+  if (body?.CallbackSource === KOSTEN_FORMULAR) return postenAusFormular(body);
+  return null;
+}
+
 export function parseKostenmeldung(body) {
-  if (body?.data?.event_type !== KOSTEN_EREIGNIS) return null;
-  const nutzlast = KOSTEN_NUTZLAST.safeParse(body.data.payload);
-  const kostenMikroUsd = nutzlast.success ? mikroUsdAus(nutzlast.data.total_cost) : null;
-  if (kostenMikroUsd === null) return { betraege: [], fehlend: 1 };
-  return { betraege: [{ bein: nutzlast.data.call_control_id, kostenMikroUsd }], fehlend: 0 };
+  const posten = kostenpostenAus(body);
+  if (posten === null) return null;
+  const betraege = posten
+    .map(({ bein, betrag }) => ({ bein, kostenMikroUsd: mikroUsdAus(betrag) }))
+    .filter(({ bein, kostenMikroUsd }) => bein !== "" && kostenMikroUsd !== null);
+  return { betraege, fehlend: Math.max(posten.length, 1) - betraege.length };
 }
 
 const SAFE_CAUSE_TOKEN = /^[A-Za-z0-9_.:-]{1,48}$/;

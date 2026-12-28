@@ -14,10 +14,8 @@ const FRAGE = "Darf ich den Termin am Donnerstag zusagen?";
 const ANTWORT = "Donnerstag ab 15 Uhr passt.";
 
 const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
-const OFFENE_PLAETZE_JE_MANDANT = 4;
 const ZUSTELLFRIST_MS = 1;
 const ANTWORTFRIST_MS = 50_000;
 const VOR_ABLAUF_MS = 25_000;
@@ -100,13 +98,6 @@ async function gespeicherteRueckfrage(srv, nr) {
   return anruf.consults[0];
 }
 
-const PLATZ_VERFAELLT_NICHT_WAEHREND_DES_TESTS_SQL = "UPDATE konsult_platz SET ablauf_um = 'infinity' RETURNING platz_id";
-
-async function belegtePlaetzeBehalten(srv, anzahl) {
-  const { rows } = await srv.sql(PLATZ_VERFAELLT_NICHT_WAEHREND_DES_TESTS_SQL);
-  assert.equal(rows.length, anzahl, "Vorbedingung: jede gestellte Rueckfrage belegt einen Platz");
-}
-
 const quittungGespeichertAbwarten = (t, srv, nr) =>
   srv.warteBis(t, async () => {
     const { askDeliveredAt, ackedAt } = await gespeicherteRueckfrage(srv, nr);
@@ -127,34 +118,26 @@ async function nochOffen(anfragen) {
   return Promise.race([Promise.all(anfragen).then(() => "beantwortet"), naechsteRunde]);
 }
 
-test("bei angehaltener Test-Uhr halten vier Rueckfragen mit 1 ms Zustellfrist ihren Platz, die fuenfte bekommt kein_freier_platz, erst vorstellen beendet die vier mit not_delivered", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitServer(KURZE_ZUSTELLFRIST_ENV, OFFENE_PLAETZE_JE_MANDANT + 1, async (srv) => {
+test("bei angehaltener Test-Uhr warten fuenf Rueckfragen eines Kunden mit 1 ms Zustellfrist, erst vorstellen beendet sie mit not_delivered", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitServer(KURZE_ZUSTELLFRIST_ENV, 5, async (srv) => {
     await uhrAnhalten(srv);
     const gehalten = [];
-    for (let nr = 0; nr < OFFENE_PLAETZE_JE_MANDANT; nr += 1) {
-      gehalten.push(rueckfrageStellen(srv, nr));
-      await gestelltAbwarten(t, srv, nr);
-      await belegtePlaetzeBehalten(srv, gehalten.length);
+    for (let nr = 0; nr < 5; nr += 1) {
+      const anfrage = rueckfrageStellen(srv, nr);
+      gehalten.push(anfrage);
+      const gestellt = gestelltAbwarten(t, srv, nr);
+      gestellt.catch(() => {});
+      await Promise.race([gestellt, anfrage]);
     }
-
-    const fuenfte = await rueckfrageStellen(srv, OFFENE_PLAETZE_JE_MANDANT);
-
     assert.equal(
-      fuenfte.status,
-      HTTP_NOT_FOUND,
-      "die fuenfte Rueckfrage findet keinen Platz, weil die Zustellfrist der vier bei angehaltener Uhr nicht ablaeuft",
-    );
-    assert.deepEqual(await fuenfte.json(), { error: "kein_freier_platz" });
-    assert.equal(
-      await nochOffen(gehalten),
+      await Promise.race([nochOffen(gehalten), ...gehalten.map((anfrage) => anfrage.then((antwort) => `beantwortet mit ${antwort.status}`))]),
       "offen",
-      "die vier Rueckfragen warten, bis der Test die Uhr vorstellt",
+      "alle fuenf Rueckfragen warten, bis der Test die Uhr vorstellt",
     );
 
     await uhrVorstellen(srv, ZUSTELLFRIST_MS);
-    const antworten = await Promise.all(gehalten);
 
-    for (const antwort of antworten) {
+    for (const antwort of await Promise.all(gehalten)) {
       assert.equal(antwort.status, HTTP_OK);
       const koerper = await antwort.json();
       assert.equal(koerper.status, "timeout", "nach dem Vorstellen laeuft die Zustellfrist ab");

@@ -5,6 +5,13 @@ export function mitAboGelesen(speicher) {
       abo: attrappe.tenantSubscription?.(tenantId) ?? {},
       stripe: attrappe.tenantStripe?.(tenantId) ?? {},
     }),
+    kundeMitAbo: async (tenantId) => ({
+      ...(await attrappe.kundeOderRueckfall(tenantId)),
+      aboLesung: await attrappe.aboGelesen(tenantId),
+      handyFenster: null,
+      konten: [],
+    }),
+    imArbeitsschritt: async (_kunde, arbeit) => arbeit(),
   };
   return attrappe;
 }

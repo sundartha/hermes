@@ -47,8 +47,6 @@ const routenKonfig = () =>
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
     telnyxElevenLabs: {},
     telnyxAssistant: { enabled: false },

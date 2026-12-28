@@ -3,8 +3,8 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { warteBis } from "../pg-helpers.js";
-import { postgresAenderungen, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
+import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const ZEITGRENZE_MS = 240_000;
 export const MANDANT = { id: "tenant_klg_0", sub: "sub-klg-0", e164: "+4930555000600" };
@@ -19,8 +19,6 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
     'conv_' || $1, 300, now()::text)`;
 
-const OFFENE_ABFRAGEN_SQL = "SELECT count(*)::int AS anzahl FROM konsult_platz";
-
 export const HALTEFRIST_MS = 22_000;
 export const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
 
@@ -32,7 +30,6 @@ export async function mitInstanzB(t, { anrufIds }, lauf) {
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
-  let aenderungen;
   const starte = async () => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, UMGEBUNG);
     gestartet.push(instanz);
@@ -40,7 +37,7 @@ export async function mitInstanzB(t, { anrufIds }, lauf) {
   };
   try {
     await (await starte()).stop();
-    aenderungen = await postgresAenderungen(t, db.adresse);
+    const gemeinsameAbfragen = await gemeinsameAbfragenMelden(verwaltung);
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte();
@@ -51,16 +48,11 @@ export async function mitInstanzB(t, { anrufIds }, lauf) {
       });
       return antwort.json();
     };
-    const abfragenOffen = (anzahl) =>
-      warteBis(
-        t,
-        { quellen: [aenderungen, b.ereignisse], kind: b.child, ausgabe: () => b.stdout },
-        async () => (await sql(OFFENE_ABFRAGEN_SQL)).rows[0].anzahl === anzahl,
-      );
-    return await lauf({ sql, b, starte, langeAbfrage, abfragenOffen });
+    const wartendeAbfrage = (instanz, anrufId) =>
+      gemeinsameAbfragen.bisGewartetWird(t, { instanz, anrufId }, () => langeAbfrage(instanz, anrufId));
+    return await lauf({ sql, b, starte, wartendeAbfrage });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
-    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }

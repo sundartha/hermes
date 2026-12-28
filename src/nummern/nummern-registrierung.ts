@@ -9,6 +9,23 @@ type ConvaiKonto = Parameters<ReturnType<typeof elevenlabsNummernKonto>["listPho
 
 interface ElZugang extends ConvaiKonto {
   agentId: string;
+  trunkBenutzer?: string | undefined;
+  trunkPasswort?: string | undefined;
+}
+
+interface TrunkZugang {
+  benutzer?: string | undefined;
+  passwort?: string | undefined;
+}
+
+interface AusgangsTrunkKoerper {
+  outbound_trunk_config?: {
+    address: string;
+    transport: string;
+    media_encryption: string;
+    enabled_codecs: string[];
+    credentials: { username: string; password: string };
+  };
 }
 
 interface ElZugangsangaben {
@@ -88,7 +105,30 @@ export const REGISTRIERUNG_KLASSE = Object.freeze({
   OHNE_INBOUND: "ohne_inbound",
 });
 
-export function registrierungsKoerper({ e164, numberId, agentId }: { e164: string | null; numberId: string; agentId: string }): {
+export function ausgangsTrunkKoerper({ benutzer, passwort }: TrunkZugang): AusgangsTrunkKoerper {
+  if (!benutzer || !passwort) return {};
+  return {
+    outbound_trunk_config: {
+      address: "sip.telnyx.com",
+      transport: "tcp",
+      media_encryption: "disabled",
+      enabled_codecs: ["PCMU/8000"],
+      credentials: { username: benutzer, password: passwort },
+    },
+  };
+}
+
+export function registrierungsKoerper({
+  e164,
+  numberId,
+  agentId,
+  trunkZugang = {},
+}: {
+  e164: string | null;
+  numberId: string;
+  agentId: string;
+  trunkZugang?: TrunkZugang;
+}): AusgangsTrunkKoerper & {
   phone_number: string | null;
   label: string;
   provider: string;
@@ -99,6 +139,7 @@ export function registrierungsKoerper({ e164, numberId, agentId }: { e164: strin
     label: `hermes-${numberId}`,
     provider: "sip_trunk",
     agent_id: agentId,
+    ...ausgangsTrunkKoerper(trunkZugang),
   };
 }
 
@@ -132,7 +173,12 @@ export function makeElSipRegistrar({
     const { phoneNumberId } = await elevenlabsNummernKonto().createPhoneNumber({
       fetchImpl,
       account: el,
-      body: registrierungsKoerper({ e164, numberId, agentId: el.agentId }),
+      body: registrierungsKoerper({
+        e164,
+        numberId,
+        agentId: el.agentId,
+        trunkZugang: { benutzer: el.trunkBenutzer, passwort: el.trunkPasswort },
+      }),
     });
     if (!phoneNumberId)
       throw new Error("ElevenLabs-Nummernregistrierung lieferte keine phone_number_id");

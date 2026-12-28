@@ -1,4 +1,4 @@
-import { HERKUNFT_LOCAL, MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents, type Preiszeile } from "../begriffe/eingang.ts";
+import { HERKUNFT_LOCAL, istKurzwahl, MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents, type Preiszeile } from "../begriffe/eingang.ts";
 
 const SPALTE = Object.freeze({
   LAND: "ISO",
@@ -84,10 +84,16 @@ function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => Preisz
 export async function* lesePreisliste(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<Preiszeile> {
   let lies: ReturnType<typeof leserFuer> | null = null;
   let nummer = 0;
+  let preise = 0;
   for await (const zeile of textzeilen(stuecke)) {
     nummer += 1;
-    if (lies) yield lies(zeile, nummer);
-    else lies = leserFuer(zeile);
+    if (!lies) {
+      lies = leserFuer(zeile);
+      continue;
+    }
+    const preiszeile = lies(zeile, nummer);
+    if (!istKurzwahl(preiszeile)) preise += 1;
+    yield preiszeile;
   }
-  if (nummer <= 1) throw new Error("Preisliste: die Datei enthält keine Preise");
+  if (preise === 0) throw new Error("Preisliste: die Datei enthält keine Preise");
 }

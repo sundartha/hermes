@@ -13,12 +13,11 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, { anrufIds: ["call_lp_1"] }, async ({ b, langeAbfrage, abfragenOffen }) => {
+    await mitInstanzB(t, { anrufIds: ["call_lp_1"] }, async ({ b, wartendeAbfrage }) => {
       await uhrAnhalten(b);
-      const abfrage = langeAbfrage(b, "call_lp_1");
-      await abfragenOffen(1);
+      const { abruf } = await wartendeAbfrage(b, "call_lp_1");
       await uhrVorstellen(b, HALTEFRIST_MS);
-      assert.deepEqual(await abfrage, KEIN_EREIGNIS);
+      assert.deepEqual(await abruf, KEIN_EREIGNIS);
     });
   },
 );
@@ -28,27 +27,25 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, { anrufIds: ["call_lp_2", "call_lp_3", "call_lp_4"] }, async ({ sql, b, starte, langeAbfrage, abfragenOffen }) => {
+    await mitInstanzB(t, { anrufIds: ["call_lp_2", "call_lp_3", "call_lp_4"] }, async ({ sql, b, starte, wartendeAbfrage }) => {
       const a = await starte();
       await uhrAnhalten(a);
       await uhrAnhalten(b);
-      const beiA = langeAbfrage(a, "call_lp_2");
-      const ersteBeiB = langeAbfrage(b, "call_lp_3");
-      const zweiteBeiB = langeAbfrage(b, "call_lp_4");
-      await abfragenOffen(3);
+      const beiA = await wartendeAbfrage(a, "call_lp_2");
+      const ersteBeiB = await wartendeAbfrage(b, "call_lp_3");
+      const zweiteBeiB = await wartendeAbfrage(b, "call_lp_4");
 
       await uhrVorstellen(a, HALTEFRIST_MS);
-      assert.deepEqual(await beiA, KEIN_EREIGNIS, "A ist 22 Sekunden weiter, ihre Abfrage ist abgelaufen");
+      assert.deepEqual(await beiA.abruf, KEIN_EREIGNIS, "A ist 22 Sekunden weiter, ihre Abfrage ist abgelaufen");
 
       await sql(BEENDEN_SQL, ["call_lp_4"]);
-      assert.deepEqual(await zweiteBeiB, ENDE_DES_ANRUFS, "B war noch offen und meldet deshalb das spaetere Ende des Anrufs");
+      assert.deepEqual(await zweiteBeiB.abruf, ENDE_DES_ANRUFS, "B war noch offen und meldet deshalb das spaetere Ende des Anrufs");
       await sql(BEENDEN_SQL, ["call_lp_3"]);
-      assert.deepEqual(await ersteBeiB, ENDE_DES_ANRUFS, "B war auch eine Leserunde spaeter noch offen");
+      assert.deepEqual(await ersteBeiB.abruf, ENDE_DES_ANRUFS, "B war auch eine Leserunde spaeter noch offen");
 
-      const letzteBeiB = langeAbfrage(b, "call_lp_2");
-      await abfragenOffen(1);
+      const letzteBeiB = await wartendeAbfrage(b, "call_lp_2");
       await uhrVorstellen(b, HALTEFRIST_MS);
-      assert.deepEqual(await letzteBeiB, KEIN_EREIGNIS, "B ist jetzt selbst 22 Sekunden weiter");
+      assert.deepEqual(await letzteBeiB.abruf, KEIN_EREIGNIS, "B ist jetzt selbst 22 Sekunden weiter");
     });
   },
 );

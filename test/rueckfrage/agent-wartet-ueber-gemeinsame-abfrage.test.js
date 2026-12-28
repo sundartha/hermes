@@ -80,6 +80,7 @@ const andereInstanzHoltAb = ({ callId }) => speicher.markConsultAskDelivered(cal
 const andereInstanzQuittiert = ({ callId }) => speicher.ackConsult(callId, { eventId: "c0" });
 const andereInstanzAntwortet = ({ callId }) =>
   speicher.answerConsult(callId, { eventId: "c0", facts: [ANTWORT], nowMs: 0, openMs: 1 });
+const andereInstanzLaesstVerfallen = ({ callId }) => speicher.expireOpenConsults(callId);
 
 async function anrufMitOffenerKlingelRueckfrage() {
   const anruf = await laufenderAnruf();
@@ -119,6 +120,17 @@ for (const { weg, warte, anrufAnlegen } of WARTEWEGE) {
     await andereInstanzSetzt(anruf, { status: "completed", auswertung: "offen" });
     await takte(2);
     assert.equal(wartender.antwort, "timeout: anruf_beendet");
+  });
+
+  test(`Verfällt ${weg} auf einer anderen Instanz, während der Anruf weiterläuft, endet das Warten spätestens nach zwei Takten ohne Antwort`, GRENZE, async (t) => {
+    const { takte, ...agent } = welt(t);
+    const anruf = await anrufAnlegen();
+    const wartender = await agent[warte](anruf);
+    await takte(ANLAUF_TAKTE);
+    assert.equal(wartender.antwort, WARTET);
+    await andereInstanzLaesstVerfallen(anruf);
+    await takte(2);
+    assert.equal(wartender.antwort, "timeout: expired");
   });
 
   test(`Wartet der Telefon-Agent auf ${weg} und ein Assistent auf denselben Anruf, fragt die Instanz die Datenbank je Takt genau einmal`, GRENZE, async (t) => {
