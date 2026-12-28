@@ -272,6 +272,18 @@ function layoutTests(inTab) {
       }));
   }
 
+  for (const size of [TABLET, HALF_WINDOW]) {
+    test(`${size.width}×${size.height}: Alle drei Stimmen stehen ganz im Fenster, ohne dass man wischt`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          await chooseLanguage(tab, lang);
+          await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+          assertInWindow(await partsIn(tab, lang), VOICES, `${size.width}×${size.height}, ${lang}`);
+        }
+      }));
+  }
+
   for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
     test(`${size.width}×${size.height}: Im Knopf „Nummer holen“ sind die Logos aller vier Assistenten zu sehen`, () =>
       inTab(size, async (tab) => {
