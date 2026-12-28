@@ -167,3 +167,39 @@ test("Anrufkarte: Die Uhrzeit steht nur nach einem nie angenommenen Anruf im Fu�
   const [nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech] = gesehen.map((rechts) => rechts.map(({ text }) => text));
   assert.deepEqual({ nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech }, { nieAngenommen: ["16:07"], beimWaehlen: [], nachDemGespraech: [], nachAbgebrochenemGespraech: [] });
 });
+
+const SCHRITT = { who: "customer", what: "Karte mitbringen", until: null };
+const NACH_DEM_ANRUF_IM_FUSS = `(doc) => {
+  const fuss = doc.querySelector(".fuss").getBoundingClientRect();
+  const teile = [...doc.querySelectorAll(".fuss *")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim());
+  const nichtLesbar = teile.filter((el) => {
+    const text = doc.createRange();
+    text.selectNodeContents(el);
+    return [...text.getClientRects()].filter((k) => k.width > 0).some((k) => {
+      const imFuss = k.left >= fuss.left - 0.5 && k.right <= fuss.right + 0.5 && k.top >= fuss.top - 0.5 && k.bottom <= fuss.bottom + 0.5;
+      const mitte = (k.top + k.bottom) / 2;
+      return !imFuss || [k.left + 1, (k.left + k.right) / 2, k.right - 1].some((x) => doc.elementFromPoint(x, mitte) !== el);
+    });
+  });
+  return { rechts: teile.at(-1).textContent, nichtLesbar: nichtLesbar.map((el) => el.textContent) };
+}`;
+
+for (const { sprache, zwei, keine } of [
+  { sprache: "en", zwei: "2 next steps", keine: "No next steps" },
+  { sprache: "de", zwei: "2 nächste Schritte", keine: "Keine nächsten Schritte" },
+  { sprache: "fr", zwei: "2 prochaines étapes", keine: "Aucune prochaine étape" },
+]) {
+  test(`Anrufkarte: Nach dem Anruf stehen Nummer oder Dauer und „${zwei}“ oder „${keine}“ bei 304 und 440 px ganz lesbar im Fuß`, IM_BROWSER, async () => {
+    const faelle = [304, 440].flatMap((breite) => [BEENDET, NICHT_ANGENOMMEN].flatMap((ende) => [
+      { breite, ende, schritte: { next_steps: [SCHRITT, SCHRITT], no_next_steps: false }, rechts: zwei },
+      { breite, ende, schritte: { next_steps: [], no_next_steps: true }, rechts: keine },
+    ]));
+    const karten = faelle.map(({ breite, ende, schritte }) => {
+      const { antworten, ...rest } = karte(breite, ende, { kennung: LANGE_NUMMER, sprache });
+      return { ...rest, bewegung: "reduce", antworten: { ...antworten, get_call_result: { structuredContent: { call_id: "c1", result_summary: "Gebucht.", result_pending: false, reached: "person", ...schritte } } } };
+    });
+    const gesehen = await zeigeKarten(chrome, karten, NACH_DEM_ANRUF_IM_FUSS);
+    const alsFall = ({ breite, ende }, werte) => ({ breite, ende: ende.status, ...werte });
+    assert.deepEqual(gesehen.map((g, i) => alsFall(faelle[i], g)), faelle.map((fall) => alsFall(fall, { rechts: fall.rechts, nichtLesbar: [] })));
+  });
+}

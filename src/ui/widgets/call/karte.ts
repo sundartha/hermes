@@ -8,7 +8,7 @@ import { Anzeige } from "./anzeige.ts";
 import { verbunden, zeigeBueste } from "./buesten.ts";
 import { ansichtFuer, type Lage } from "./ansichten.ts";
 import { isAwaitPlaceholder, type Texte } from "./ergebnis.ts";
-import { Fach, fachInhalt, type Stand } from "./fach.ts";
+import { Fach, fachInhalt, SCHRITTE_KNOPF, type Stand } from "./fach.ts";
 import type { KartenFenster, Uebersetzen } from "./fenster.ts";
 import { isTerminalStatus } from "./konstanten.ts";
 import { zeigeKopf, zeigeUeberschrift } from "./kopf.ts";
@@ -32,6 +32,7 @@ export class Karte implements Ziel {
   private readonly texte: Texte;
   private stand: Stand = {
     status: "dialing", name: "", auftrag: "", beitrag: null, grund: null, ergebnis: null, wirdAusgewertet: false, gestoppt: false,
+    schritteOffen: false,
   };
   private bestaetigt = false;
   private gezeigt: string | null = null;
@@ -54,6 +55,10 @@ export class Karte implements Ziel {
     const knopf = this.anzeige.element("[data-cancel]");
     if (knopf) knopf.addEventListener("click", () => {
       this.abfrage.brichAb();
+    });
+    this.anzeige.element(SCHRITTE_KNOPF)?.addEventListener("click", () => {
+      this.merke({ schritteOffen: !this.stand.schritteOffen });
+      this.zeigeFach();
     });
     this.zeigeStatus("dialing");
     this.nachErstemBild(() => {
