@@ -12,15 +12,15 @@ import "../../../styles/startseite/desktop/wuensche.css";
 <div class="band" aria-hidden="true"></div>
 <section class="wuensche" id="wuensche" data-anker="wuensche">
   <div class="wunsch-saal">
-    <WunschBild />
+    <div class="wunsch-buehne"><WunschBild /></div>
     <Text tag="h2" schluessel="wunsch.titel" />
     <span class="wunsch-flugplatz" aria-hidden="true"></span>
     <div class="wunsch-zettel">
       <form action={WUNSCH_URL} method="post" data-wunsch>
         <Text tag="label" class="wunsch-frage" for="wunsch-text" schluessel="wunsch.frage" />
         <textarea id="wunsch-text" name="wunsch" maxlength="2000" required placeholder={t("wunsch.platzhalter", "en")} data-i18n-attr="placeholder:wunsch.platzhalter"></textarea>
-        <Text tag="label" class="wunsch-klein" for="wunsch-email" schluessel="wunsch.email" />
-        <input id="wunsch-email" name="email" type="email" maxlength="254" autocomplete="email" />
+        <Text tag="label" class="wunsch-klein wunsch-absender" for="wunsch-email" schluessel="wunsch.email" />
+        <input id="wunsch-email" name="email" type="email" placeholder=" " maxlength="254" autocomplete="email" />
         <input class="wunsch-falle" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <div class="wunsch-ende">
           <button class="k k-dunkel" type="submit"><Text schluessel="wunsch.knopf" /></button>

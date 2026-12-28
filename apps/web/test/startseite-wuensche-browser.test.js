@@ -144,7 +144,7 @@ function writingTests(onHome) {
   test("Das Feld, das nur Spam-Programme ausfüllen, sieht kein Besucher und liest kein Vorleseprogramm vor", () =>
     onHome({ answer: () => null }, async (tab) => {
       const fields = (await tab.readAloud(`document.querySelector("#wuensche form")`)).filter(({ role }) => role === "textbox").map(({ name }) => name);
-      assert.deepEqual(fields, ["Was fehlt dir an Hermes noch? Was können wir besser machen?", "Deine E-Mail, falls du eine Antwort möchtest"]);
+      assert.deepEqual(fields, ["Was fehlt noch? Was geht besser?", "Deine E-Mail, falls du eine Antwort möchtest"]);
       const isSeen = await tab.evaluate(`document.querySelector('#wuensche [name="website"]').checkVisibility({ visibilityProperty: true })`);
       assert.equal(isSeen, false, "Das Feld ist zu sehen");
     }));
