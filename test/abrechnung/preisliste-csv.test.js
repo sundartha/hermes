@@ -25,6 +25,15 @@ const ANDERE_SPALTENFOLGE = [
   "",
 ].join("\n");
 
+const LEERRAUM_UM_DIE_WERTE = [
+  KOPF,
+  " IT ,Italy, , 393 ,Italy - Mobile,60,60, 0.2501 , , ",
+  'IT,Italy," 30,49,4420 ",393,Italy - Mobile (EEA),60,60,0.0301,, NO ',
+  "DE,Germany, local ,49,Germany,60,60,0.0100,,NO",
+  'AT,Österreich,,43720,"Österreich, Dienst ""720""",60,60,0.1250,,YES ',
+  "",
+].join("\n");
+
 const alsBytes = (text) => new TextEncoder().encode(text);
 
 function geteiltBei(text, stelle) {
@@ -46,10 +55,14 @@ const FORMEN = [
   ["ohne Zeilenende nach der letzten Zeile", [alsBytes(DATEI.trimEnd())]],
   ["getrennt mitten in einer Vorwahl", geteiltBei(DATEI, byteStelle(DATEI, "4420") + 2)],
   ["getrennt mitten in einem Umlaut", geteiltBei(DATEI, byteStelle(DATEI, "Österreich") + 1)],
-  ["mit jedem Byte als eigenem Stück", Array.from(alsBytes(DATEI.replaceAll("\n", "\r\n")), (byte) => Uint8Array.of(byte))],
+  [
+    "mit einem BOM am Anfang und jedem Byte als eigenem Stück",
+    Array.from(alsBytes(`\uFEFF${DATEI.replaceAll("\n", "\r\n")}`), (byte) => Uint8Array.of(byte)),
+  ],
   ["mit anderer Reihenfolge der Spalten", [alsBytes(ANDERE_SPALTENFOLGE)]],
   ["mit Semikolon zwischen den Vorwahlen", [alsBytes(DATEI.replace("30,49,4420", "30;49;4420"))]],
   ["mit Leerraum zwischen den Vorwahlen", [alsBytes(DATEI.replace("30,49,4420", "30, 49 4420"))]],
+  ["mit Leerraum um die Werte", [alsBytes(LEERRAUM_UM_DIE_WERTE)]],
 ];
 
 for (const [form, stuecke] of FORMEN) {
@@ -83,21 +96,26 @@ for (const spalte of ["ISO", "Origination Prefixes", "Destination Prefixes", "Ra
     abgewiesen(DATEI.replace(spalte, "Umbenannt"), new RegExp(spalte)));
 }
 
+test("Fehlt in der Kopfzeile ein schließendes Anführungszeichen, weist Hermes die Preisliste ab und nennt Zeile 1", () =>
+  abgewiesen(DATEI.replace("ISO,Country", 'ISO,"Country'), /Zeile 1\b/));
+
 const FEHLERHAFTE_DRITTE_ZEILEN = [
-  ["ein leerer Preis", "DE,Germany,,49,Germany,60,60,,,NO"],
-  ["ein Preis, der keine Zahl ist", "DE,Germany,,49,Germany,60,60,abc,,NO"],
-  ["ein negativer Preis", "DE,Germany,,49,Germany,60,60,-0.0100,,NO"],
-  ["ein Betrag je Anruf, der keine Zahl ist", "DE,Germany,,49,Germany,60,60,0.0100,abc,NO"],
-  ["eine leere Zielvorwahl", "DE,Germany,,,Germany,60,60,0.0100,,NO"],
-  ["eine Zielvorwahl mit Buchstaben", "DE,Germany,,49a,Germany,60,60,0.0100,,NO"],
-  ["ein unbekanntes Trennzeichen zwischen den eigenen Vorwahlen", "DE,Germany,43|49,49,Germany,60,60,0.0100,,NO"],
-  ["ein unbekanntes Wort statt eigener Vorwahlen", "DE,Germany,national,49,Germany,60,60,0.0100,,NO"],
-  ["eine abgeschnittene Zeile", "DE,Germany"],
+  ["ein leerer Preis", "DE,Germany,,49,Germany,60,60,,,NO", "Rate"],
+  ["ein Preis, der keine Zahl ist", "DE,Germany,,49,Germany,60,60,abc,,NO", "Rate"],
+  ["ein negativer Preis", "DE,Germany,,49,Germany,60,60,-0.0100,,NO", "Rate"],
+  ["ein Betrag je Anruf, der keine Zahl ist", "DE,Germany,,49,Germany,60,60,0.0100,abc,NO", "Price Per Call"],
+  ["eine leere Zielvorwahl", "DE,Germany,,,Germany,60,60,0.0100,,NO", "Destination Prefixes"],
+  ["eine Zielvorwahl mit Bindestrich", "DE,Germany,,49-30,Germany,60,60,0.0100,,NO", "Destination Prefixes"],
+  ["ein unbekanntes Trennzeichen zwischen den eigenen Vorwahlen", 'DE,Germany,"30,43|49",49,Germany,60,60,0.0100,,NO', "Origination Prefixes"],
+  ["ein unbekanntes Wort statt eigener Vorwahlen", "DE,Germany,national,49,Germany,60,60,0.0100,,NO", "Origination Prefixes"],
+  ["ein unbekannter Wert für die genaue Nummer", "DE,Germany,,49,Germany,60,60,0.0100,,MAYBE", "Exact Match"],
+  ["eine nach dem Preis abgeschnittene Zeile", "DE,Germany,,49,Germany,60,60,0.0100", "Kopfzeile"],
+  ["ein Anführungszeichen ohne Ende im letzten Feld", 'DE,Germany,,49,Germany,60,60,0.0100,,"YES', "Kopfzeile"],
 ];
 
-for (const [fehler, zeile] of FEHLERHAFTE_DRITTE_ZEILEN) {
-  test(`Steht in der dritten Zeile ${fehler}, weist Hermes die Preisliste ab und nennt Zeile 3`, () =>
-    abgewiesen([KOPF, ZEILEN[0], zeile, ""].join("\n"), /Zeile 3\b/));
+for (const [fehler, zeile, stelle] of FEHLERHAFTE_DRITTE_ZEILEN) {
+  test(`Steht in der dritten Zeile ${fehler}, weist Hermes die Preisliste ab und nennt Zeile 3 und „${stelle}“`, () =>
+    abgewiesen([KOPF, ZEILEN[0], zeile, ""].join("\n"), new RegExp(`Zeile 3\\b.*${stelle}`)));
 }
 
 test("Der Grund für eine abgewiesene Preisliste nennt die Zeile, aber keinen Inhalt der Datei", () =>
