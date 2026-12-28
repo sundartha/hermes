@@ -12,6 +12,7 @@ import Schatten from "../Schatten.astro";
 import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
 import { GROSS, KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
+import { hinterDieKarte } from "../../../lib/startseite/ablauf-weg.js";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
 import "../../../styles/startseite/ablauf-handy.css";
@@ -26,9 +27,8 @@ const FORMEN = {
     taverne: { x: 366, mass: 0.9 },
     schild: { x: 478.5, y: 304.5, breite: 132, hoehe: 34 },
     hermes: { x: 142, mass: 0.96 },
-    zettel: [64, 480],
-    hinweg: "M186 206C186 262 128 252 88 284C44 320 40 410 66 470",
-    rueckweg: "M404 490C380 540 206 540 200 450C194 380 184 290 186 206",
+    imChat: [186, 180],
+    hinweg: "M186 206C186 262 128 252 88 284C44 320 40 410 64 480",
     schnur: "M168.900 399.900C180 474 214 522 270 520C340 516 356 494 386 493",
     blase: { pfad: "M202 274h158v66H346l14 24-38-24H202z", x: 281, zeilen: [301, 327] },
     unterschriften: { x: [376, 142, 478], grundlinie: 28 },
@@ -42,9 +42,8 @@ const FORMEN = {
     taverne: { x: 192, mass: 0.76 },
     schild: { x: 287, y: 270, breite: 118, hoehe: 30 },
     hermes: { x: 104, mass: 0.84 },
-    zettel: [36, 414],
-    hinweg: "M134 180C134 232 60 212 34 250C10 286 6 350 36 406",
-    rueckweg: "M222 428C210 466 120 466 116 396C108 330 134 240 134 180",
+    imChat: [164, 150],
+    hinweg: "M134 180C134 232 62 212 42 250C24 284 22 350 36 414",
     schnur: "M127.5 344.2C138 412 150 460 178 458C198 456 194 430 209 428.5",
     blase: { pfad: "M46 238h142v50H172l14 20-36-20H46z", x: 117, zeilen: [259, 280] },
     unterschriften: { x: [248, 98, 290], grundlinie: 26 },
@@ -52,7 +51,7 @@ const FORMEN = {
 };
 
 const { vorsilbe, form = "hoch", ...rest } = Astro.props;
-const { breite: BREITE, hoehe: HOEHE, boden, band, karte, taverne, schild, hermes, zettel, hinweg, rueckweg, schnur, blase, unterschriften } = FORMEN[form];
+const { breite: BREITE, hoehe: HOEHE, boden, band, karte, taverne, schild, hermes, imChat, hinweg, schnur, blase, unterschriften } = FORMEN[form];
 const [ax, ay, ab, ah] = karte.auftrag;
 const [ersteZeile] = karte.zeilen;
 const bilder = "/assets/gestaltung/geschichte";
@@ -72,6 +71,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
   <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
   <svg class="ab-l" viewBox={`0 0 ${BREITE} ${HOEHE}`} aria-hidden="true" focusable="false">
     <path class="ab-schnur ab-c1" d={hinweg}/>
+    <Zettel class="ab-her" weg={hinterDieKarte(hinweg, imChat)} />
     <g transform={`translate(${karte.x} 0)`}>
       <Schatten {...GROSS}><rect width={karte.breite} height={karte.hoehe} rx="14" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-c-kopf" x={karte.name[0]} y={karte.name[1]} schluessel="ablauf.deinAssistent" />
@@ -91,7 +91,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
     </g>
     <path class="ab-schnur ab-c2" d={schnur}/>
     <Anrufer vorsilbe={vorsilbe} transform={`translate(${hermes.x} ${boden[1]}) scale(${hermes.mass}) translate(-641 -500)`} schnur="M659 321Q668 326 676 318" />
-    <Zettel vorsilbe={vorsilbe} class="ab-zb" transform={`translate(${zettel.join(" ")}) rotate(-12)`} />
+    <Zettel class="ab-hin" weg={hinweg} />
     <g class="ab-s5">
       <Schatten {...GROSS}><path d={blase.pfad} fill="#fbf6ea"/></Schatten>
       {blase.zeilen.map((y, zeile) => <Text tag="text" class="ab-b-text" x={blase.x} y={y} text-anchor="middle" schluessel={`ablauf.wirt${zeile + 1}`} />)}
@@ -99,8 +99,6 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
     <g class="ab-zeilen" text-anchor="middle">
       {satz.map((schluessel, stelle) => <Text tag="text" x={unterschriften.x[stelle]} y={boden[stelle === 0 ? 0 : 1] + unterschriften.grundlinie} schluessel={`ablauf.${schluessel}`} />)}
     </g>
-    <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-hin" style={`offset-path:path("${hinweg}")`} />
-    <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-her" style={`offset-path:path("${rueckweg}")`} abgehakt />
   </svg>
   <img class="ab-fluegel" src={`${bilder}/reel-fluegel.png`} width="434" height="657" alt="" loading="lazy" />
   <slot />

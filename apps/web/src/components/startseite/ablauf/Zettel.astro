@@ -1,19 +1,20 @@
 ---
-// Der Zettel mit dem Auftrag, Mitte bei 0/0. Abgehakt trägt er die Antwort zurück.
+// Der Zettel mit dem Auftrag, Mitte bei 0/0. Er reist auf der Schnur, deren Bahn in weg steht; wohin, sagt ablauf.css.
+// Der Haken kommt dazu, wenn die Taverne zugesagt hat.
 import Schatten from "../Schatten.astro";
 import { KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
 
-const { vorsilbe, abgehakt = false, ...rest } = Astro.props;
+const { class: klasse, weg } = Astro.props;
 ---
 
-<g {...rest}>
-  <Schatten {...KLEIN}><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></Schatten>
-  <rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/>
-  <path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/>
-  {abgehakt && (
-    <Fragment>
+<g class={`ab-zettel ${klasse}`} style={`offset-path:path("${weg}")`}>
+  <g transform="rotate(-12)">
+    <Schatten {...KLEIN}><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></Schatten>
+    <rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/>
+    <path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/>
+    <g class="ab-haken">
       <circle cx="14" cy="8" r="9.5" fill="#55222e"/>
       <path d="M9.4 8.2l3.2 3.2 5.8-6.4" fill="none" stroke="#fbf6ea" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-    </Fragment>
-  )}
+    </g>
+  </g>
 </g>

@@ -21,6 +21,7 @@ const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 999, height: 800 });
 const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1000, height: 800 });
+const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const SIZES = [{ width: 560, height: 800 }, HALF_WINDOW, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
@@ -81,7 +82,7 @@ function taskReachesHermes() {
   const [string] = inScope("svg .ab-c1");
   const [chat] = inScope("svg .ab-s1").map((task) => task.parentElement);
   const card = chat.getBoundingClientRect();
-  const note = inScope("svg .ab-zb")[0].getBoundingClientRect();
+  const note = inScope("svg .ab-hin")[0].getBoundingClientRect();
   const placeAt = (length) => string.getPointAtLength(length).matrixTransform(string.getScreenCTM());
   const [start, end] = [placeAt(0), placeAt(string.getTotalLength())];
   const isNear = ({ x: left, y: top }, box) => left > box.left - REACH_PX && left < box.right + REACH_PX && top > box.top - REACH_PX && top < box.bottom + REACH_PX;
@@ -95,6 +96,34 @@ function unusedWidthPercent() {
   const usable = figure.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const drawn = inScope("svg").find((drawing) => drawing.closest("[role=img]")).getBoundingClientRect().width;
   return Math.round(HUNDRED * (1 - drawn / usable));
+}
+
+function shownNotes() {
+  return inScope("svg .ab-zettel").filter((note) => opacityOf(note) > 0).map((note) => {
+    const { left, top, width, height } = note.getBoundingClientRect();
+    return { left: left + width / HALF, top: top + height / HALF };
+  });
+}
+
+function suddenlyThere() {
+  const BETWEEN_TWO_LOOKS_MS = 40;
+  const NEAR_PX = 30;
+  const running = document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true });
+  const lastsMs = Math.max(...running.map((animation) => animation.effect.getComputedTiming().endTime));
+  for (const animation of running) animation.pause();
+  const found = [];
+  let before = null;
+  for (let moment = 0; moment <= lastsMs; moment += BETWEEN_TWO_LOOKS_MS) {
+    for (const animation of running) animation.currentTime = moment;
+    const notes = shownNotes();
+    const isNew = (note) => before !== null && !before.some((old) => Math.hypot(old.left - note.left, old.top - note.top) < NEAR_PX);
+    if (notes.length === 0) found.push(`${moment} ms: kein Zettel zu sehen`);
+    if (notes.some(isNew)) found.push(`${moment} ms: ein Zettel erscheint aus dem Nichts`);
+    if (!inScope("svg .ab-schnur").every((string) => opacityOf(string) === 1 && getComputedStyle(string).strokeDashoffset === "0px")) found.push(`${moment} ms: Die goldene Schnur fehlt`);
+    before = notes;
+  }
+  for (const animation of running) animation.play();
+  return found;
 }
 
 function watchStory(sentences) {
@@ -140,7 +169,7 @@ function watchAgreement(headText) {
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
   CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
-  phonePlaces, watchStory, assistantInChat, watchAgreement,
+  phonePlaces, shownNotes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
 ];
 
 function condition(call, scope = SECTION) {
@@ -198,6 +227,17 @@ function storyTests(onDesktop) {
       await scrollThrough(tab, "loslegen");
       await waitForFinishedPicture(tab);
     }));
+}
+
+function noteTests(onDesktop) {
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Zettel und goldene Schnur sind vom ersten Augenblick an da, der Zettel reist, und nichts davon erscheint aus dem Nichts`, () =>
+      onDesktop(size, async (tab) => {
+        await bringIntoView(tab);
+        await tab.until("Der Ablauf hat begonnen", `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`);
+        assert.deepEqual(await ask(tab, "suddenlyThere()"), []);
+      }));
+  }
 }
 
 function turningTests(onDesktop) {
@@ -365,6 +405,7 @@ describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () 
   }
 
   storyTests(onDesktop);
+  noteTests(onDesktop);
   turningTests(onDesktop);
   callerTests(onDesktop);
   lookTests(onDesktop);

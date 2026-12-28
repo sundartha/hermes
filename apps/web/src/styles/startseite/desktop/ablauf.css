@@ -108,26 +108,6 @@
   font-size: 25px;
 }
 
-[data-fassung="desktop"] .ab-quer .ab-her {
-  offset-path: path("M972 334C930 336 925 348 880 352C838 356 812 300 801 226L694 310C640 326 652 258 612 262");
-}
-
-/* Im Querformat zeichnet sich die Schnur vom Chat bis zur Taverne. */
-[data-fassung="desktop"] .wartet .ab-quer .ab-schnur {
-  opacity: 1;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-}
-
-[data-fassung="desktop"] .da .ab-quer .ab-schnur {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 0.7s cubic-bezier(0.5, 0, 0.2, 1) 0.9s;
-}
-
-[data-fassung="desktop"] .da .ab-quer .ab-c2 {
-  transition-delay: 1.5s;
-}
-
 /* Hochkant stehen die Bildunterschriften schon auf dem Boden des Bildes, darunter reicht ein schmaler Rand. */
 @media (max-width: 999.98px) {
   [data-fassung="desktop"] .ablauf {

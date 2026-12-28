@@ -23,19 +23,27 @@ const SIZES = [
   { width: 1366, height: 600 },
   { width: 1440, height: 900 },
 ];
-const AMOUNTS = { "en-US": ["€7.99", "€14.99", "€24.99"], "de-DE": ["7,99 €", "14,99 €", "24,99 €"] };
+const AMOUNTS = { "en-US": ["€9.99", "€15.99", "€27.99"], "de-DE": ["9,99 €", "15,99 €", "27,99 €"] };
 
 const IN_EVERY_PLAN = {
   "en-US": ["A phone number of its own for your assistant", "Makes calls on your assistant’s behalf", "Answers your calls", "A summary of every call"],
   "de-DE": ["Eigene Telefonnummer für deinen Assistenten", "Ruft im Auftrag deines Assistenten an", "Nimmt deine Anrufe an", "Zusammenfassung zu jedem Anruf"],
 };
 const HOURGLASS = {
-  "en-US": { starter: "30 minutes STARTER €7.99 a month", plus: "60 minutes PLUS RECOMMENDED €14.99 a month", pro: "120 minutes PRO €24.99 a month" },
-  "de-DE": { starter: "30 Minuten STARTER 7,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 14,99 € im Monat", pro: "120 Minuten PRO 24,99 € im Monat" },
+  "en-US": { starter: "30 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €15.99 a month", pro: "120 minutes PRO €27.99 a month" },
+  "de-DE": { starter: "30 Minuten STARTER 9,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 15,99 € im Monat", pro: "120 Minuten PRO 27,99 € im Monat" },
 };
 const BUYING = {
-  "en-US": { starter: "Choose Starter + €2 one-time setup fee", plus: "Choose Plus + €2 one-time setup fee That’s 50 cents a day.", pro: "Choose Pro + €2 one-time setup fee" },
-  "de-DE": { starter: "Starter wählen + 2 € einmalige Setup-Gebühr", plus: "Plus wählen + 2 € einmalige Setup-Gebühr Das sind 50 Cent am Tag.", pro: "Pro wählen + 2 € einmalige Setup-Gebühr" },
+  "en-US": {
+    starter: "Choose Starter + €2 one-time setup fee That’s 33 cents a day.",
+    plus: "Choose Plus + €2 one-time setup fee That’s 53 cents a day.",
+    pro: "Choose Pro + €2 one-time setup fee That’s 93 cents a day.",
+  },
+  "de-DE": {
+    starter: "Starter wählen + 2 € einmalige Setup-Gebühr Das sind 33 Cent am Tag.",
+    plus: "Plus wählen + 2 € einmalige Setup-Gebühr Das sind 53 Cent am Tag.",
+    pro: "Pro wählen + 2 € einmalige Setup-Gebühr Das sind 93 Cent am Tag.",
+  },
 };
 const withButton = (lang, plan) => `${HOURGLASS[lang][plan]} ${BUYING[lang][plan]}`;
 const ALL_WITH_BUTTON = {
@@ -52,7 +60,7 @@ const PLUS_CHOSEN = {
 };
 const STARTER_CHOSEN = [withButton("en-US", "starter"), HOURGLASS["en-US"].plus, HOURGLASS["en-US"].pro];
 const PRO_CHOSEN = [HOURGLASS["en-US"].starter, HOURGLASS["en-US"].plus, withButton("en-US", "pro")];
-const MAIN_BUTTON = { "en-US": "Get a number, from €7.99", "de-DE": "Nummer holen, ab 7,99 €" };
+const MAIN_BUTTON = { "en-US": "Get a number, from €9.99", "de-DE": "Nummer holen, ab 9,99 €" };
 
 function plans() {
   return {
