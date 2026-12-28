@@ -12,6 +12,8 @@ import { browserClock, isDataRequest, openRequests } from "./uhr-im-browser.js";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
+const COMMAND_DEADLINE_MS = 60_000;
+const COMMAND_SHOWN_CHARS = 300;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -187,15 +189,26 @@ function connect(url) {
   const pending = new Map();
   const listeners = new Set();
   let counter = 0;
+  const settleCommand = (id) => {
+    const waiting = pending.get(id);
+    clearTimeout(waiting?.deadline);
+    pending.delete(id);
+    return waiting;
+  };
+  const giveUp = (id, reason) => {
+    const { reject, method, params } = settleCommand(id);
+    reject(new Error(`${reason}: ${method} ${JSON.stringify(params).slice(0, COMMAND_SHOWN_CHARS)}`));
+  };
+  const reportLostBrowser = () => [...pending.keys()].forEach((id) => giveUp(id, "Der Browser ist weg, bevor er geantwortet hat"));
+  socket.addEventListener("close", reportLostBrowser);
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.method) {
       for (const listener of listeners) listener(message);
       return;
     }
-    const waiting = pending.get(message.id);
+    const waiting = settleCommand(message.id);
     if (!waiting) return;
-    pending.delete(message.id);
     if (message.error) waiting.reject(new Error(`${waiting.method}: ${message.error.message}`));
     else waiting.resolve(message.result);
   });
@@ -206,10 +219,17 @@ function connect(url) {
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       counter += 1;
-      pending.set(counter, { resolve, reject, method });
-      socket.send(JSON.stringify({ id: counter, method, params, sessionId }));
+      const id = counter;
+      const deadline = setTimeout(() => giveUp(id, `Der Browser hat nach ${COMMAND_DEADLINE_MS} ms nicht geantwortet`), COMMAND_DEADLINE_MS);
+      pending.set(id, { resolve, reject, method, params, deadline });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
-  return { opened, send, on: (listener) => listeners.add(listener), close: () => socket.close() };
+  const close = () => {
+    socket.removeEventListener("close", reportLostBrowser);
+    pending.forEach(({ deadline }) => clearTimeout(deadline));
+    socket.close();
+  };
+  return { opened, send, on: (listener) => listeners.add(listener), close };
 }
 
 const RECORD_VIOLATIONS = `
