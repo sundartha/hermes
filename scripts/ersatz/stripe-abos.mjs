@@ -2,11 +2,11 @@ import { ABRECHNUNGSART, AUSSTELLER, fehltBeiStripe, istGefuellt, jetztS, kennun
 
 const ABOS = "/v1/subscriptions";
 const ALLE = "all";
-const BEENDET = "canceled";
+export const BEENDET = "canceled";
 const MERKMAL_VORSATZ = "metadata[";
 const EXPAND = "expand[]";
 const KUENDIGUNGSFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
-const OHNE_KUENDIGUNG = Object.freeze({ cancel_at_period_end: false, cancel_at: null, canceled_at: null });
+export const OHNE_KUENDIGUNG = Object.freeze({ cancel_at_period_end: false, cancel_at: null, canceled_at: null });
 
 const nenntPreisUndPeriode = (posten) => nenntPreis(posten) && Number.isInteger(posten.current_period_start) && Number.isInteger(posten.current_period_end);
 

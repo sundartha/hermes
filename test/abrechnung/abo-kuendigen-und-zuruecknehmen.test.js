@@ -3,7 +3,24 @@ import { after, test } from "node:test";
 
 import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import {
+  GEKUENDIGT,
+  PERIODE,
+  PRO,
+  STARTER,
+  VORPERIODE,
+  aboVon,
+  bestandMitZeitplan,
+  gekuendigteKopieVon,
+  kennungenVon,
+  kopieVon,
+  phaseZu,
+  postenZu,
+  proMitVorgemerktemStarter,
+  rechnungVon,
+  starterBestand,
+  starterMitUnbezahltemWechselZuPro,
+} from "../gemeinsam/stripe-bestand.js";
 
 const STAND = "/api/self-service/billing/subscription";
 const KUENDIGEN = `${STAND}/cancel`;
@@ -14,7 +31,6 @@ const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_un
 const FEHLER_VON_STRIPE = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const STRIPE_SCHREIBFRIST_MS = 15_000;
-const VORPERIODE = Object.freeze({ beginn: 1764547200, ende: PERIODE.beginn });
 
 const { nachbau, angemeldeterKunde, angemeldeterBesucher, beiStripe, mailsAn, meldeAboAenderung, weiteresHermes } = await starteHermesMitNachbau({ after });
 
@@ -23,27 +39,7 @@ const aboAendern = (name) => ({ methode: "POST", pfad: `/v1/subscriptions/${kenn
 const zeitplanLoesen = (name) => ({ methode: "POST", pfad: `/v1/subscription_schedules/${kennungenVon(name).zeitplan}/release` });
 const rechnungStornieren = (name) => ({ methode: "POST", pfad: `/v1/invoices/${kennungenVon(name).rechnung}/void` });
 
-const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
-const kopieVon = (name, felder = {}) => ({ subscriptionId: kennungenVon(name).abo, planSlug: "starter", currentPeriodEnd: PERIODE.ende, cancelAtPeriodEnd: false, zustand: "aktiv", ...felder });
-const gekuendigteKopieVon = (name, felder = {}) => kopieVon(name, { cancelAtPeriodEnd: true, endetAm: PERIODE.ende, ...felder });
-
-const postenZu = ({ id }) => ({ data: [{ price: id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] });
-const phase = ({ id }, { beginn, ende }) => ({ start_date: beginn, end_date: ende, items: [{ price: id }] });
-
-function bestandMitZeitplan(name, phasen, felder) {
-  const { kunde: customer, abo: subscription, zeitplan } = kennungenVon(name);
-  return starterBestand(name, {
-    abos: [aboVon(name, { schedule: zeitplan, ...felder })],
-    zeitplaene: [{ id: zeitplan, customer, subscription, phases: phasen }],
-  });
-}
-
-const proMitVorgemerktemStarter = (name, felder) => bestandMitZeitplan(name, [phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)], { items: postenZu(PRO), ...felder });
-const starterMitAltemZeitplan = (name, felder) => bestandMitZeitplan(name, [phase(PRO, VORPERIODE), phase(STARTER, PERIODE)], felder);
-const starterMitUnbezahltemWechselZuPro = (name, felder) => ({
-  abos: [aboVon(name, { pending_update: { expires_at: FOLGEPERIODE.beginn }, latest_invoice: kennungenVon(name).rechnung, ...felder })],
-  rechnungen: [rechnungVon(name, { status: "open", total: 1189, amount_due: 1189, amount_remaining: 1189 })],
-});
+const starterMitAltemZeitplan = (name, felder) => bestandMitZeitplan(name, [phaseZu(PRO, VORPERIODE), phaseZu(STARTER, PERIODE)], felder);
 
 async function standVon(kunde) {
   const { status, body } = await kunde.hole(STAND);

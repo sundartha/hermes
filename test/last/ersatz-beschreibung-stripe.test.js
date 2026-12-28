@@ -129,6 +129,15 @@ const vorgegebenerBestand = () =>
     rechnungen: [rechnungVon("vorgegeben", { status: "open", amount_remaining: 594 })],
   });
 
+async function zeitplanAnlegen(ersatz, name) {
+  await legeStripeBestandAn(ersatz, starterBestand(name));
+  return stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/subscription_schedules",
+    felder: { from_subscription: kennungenVon(name).abo },
+  });
+}
+
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/customers/{customer}": (ersatz, { kunde }) =>
@@ -168,6 +177,25 @@ const AUFRUFE = Object.freeze({
       pfad: `/v1/subscriptions/${encodeURIComponent(abo)}`,
       felder: { cancel_at_period_end: "true" },
     }),
+  "POST /v1/subscription_schedules": (ersatz) => zeitplanAnlegen(ersatz, "zeitplan_anlegen"),
+  "POST /v1/subscription_schedules/{schedule}": async (ersatz) => {
+    const { id } = await (await zeitplanAnlegen(ersatz, "zeitplan_aendern")).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${encodeURIComponent(id)}`,
+      felder: {
+        end_behavior: "release",
+        proration_behavior: "none",
+        "default_settings[automatic_tax][enabled]": "true",
+        "phases[0][start_date]": String(PERIODE.beginn),
+        "phases[0][end_date]": String(PERIODE.ende),
+        "phases[0][items][0][price]": STARTER.id,
+        "phases[1][duration][interval]": "month",
+        "phases[1][proration_behavior]": "none",
+        "phases[1][items][0][price]": PRO.id,
+      },
+    });
+  },
   "POST /v1/subscription_schedules/{schedule}/release": (ersatz) =>
     stripe(ersatz, {
       methode: "POST",
