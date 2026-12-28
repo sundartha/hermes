@@ -286,9 +286,10 @@
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 402), calc(100svh / 714));
     --hoehe: calc(204 * var(--m));
-    --flug: calc(52 * var(--m));
-    --flug-oben: calc(10 * var(--m));
-    --flug-rechts: var(--rand);
+    /* Derselbe Platz wie bei den Wünschen: Klein und dicht an der Ecke steht er frei neben der Überschrift. */
+    --flug: calc(48 * var(--m));
+    --flug-oben: calc(6 * var(--m));
+    --flug-rechts: calc(var(--rand) - 10 * var(--m));
     --boden: calc(27 * var(--m));
     --bueste: calc(136 * var(--m));
     --scheibe: 94%;
