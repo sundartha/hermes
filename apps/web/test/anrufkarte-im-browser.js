@@ -12,7 +12,7 @@ const LAST_SCENE = 5;
 
 export const STORY_CLOCK = `(() => {
   const FRAME_MS = 33;
-  const STORY_FRAMES_PER_FRAME = 4;
+  const STORY_FRAMES_PER_FRAME = 12;
   const nextFrame = requestAnimationFrame.bind(window);
   const waiting = new Map();
   let [time, card, ticket] = [0, "", 0];
