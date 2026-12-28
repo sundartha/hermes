@@ -54,6 +54,12 @@ function hiddenPartOfPhone(name) {
   return right <= 0 ? 0 : Math.max(0, Math.round(-left));
 }
 
+async function loadFigures() {
+  const pictures = [...document.querySelectorAll("[data-geschichte] .f-fig img")];
+  for (const picture of pictures) picture.loading = "eager";
+  await Promise.all(pictures.map((picture) => picture.decode()));
+}
+
 function outlineOfPicture(picture) {
   const VISIBLE_FROM = 40;
   const RGBA = 4;
@@ -150,6 +156,7 @@ function testCleopatrasCall(openStory) {
       const tab = await openStory(context, size);
       await goToScene(tab, SENATE);
       await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      await tab.evaluate(inPage("loadFigures()", { functions: [loadFigures] }));
       assert.deepEqual(await tab.evaluate(inPage("headsUnderBubbles()", { functions: [isShown, topOfHead, headsUnderBubbles] })), [], "Verdeckt sind");
     });
   }
@@ -220,6 +227,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
         const tab = await openStory(context, size);
         await goToScene(tab, scene);
         await tab.until(situation, arrived);
+        await tab.evaluate(inPage("loadFigures()", { functions: [loadFigures] }));
         assert.deepEqual(await tab.evaluate(inPage("cutFigures()", { functions: [isShown, outlineOfPicture, cutFigures] })), [], "Angeschnitten sind");
       });
     }
