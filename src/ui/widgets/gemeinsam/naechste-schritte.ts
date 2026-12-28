@@ -57,7 +57,7 @@ export function anzahlSchritte(daten: unknown): number {
 }
 
 export function ohneSchritte(daten: unknown): boolean {
-  return anzahlSchritte(daten) === 0 && feld(daten, "no_next_steps") === true;
+  return feld(daten, "no_next_steps") === true;
 }
 
 function neu<Knoten extends SchrittKnoten>({ doc }: SchrittSeite<Knoten>, name: string, klasse: string): Knoten {
