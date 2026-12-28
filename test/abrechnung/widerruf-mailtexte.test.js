@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bestaetigungsMail, meldungAnUns } from "../../src/billing/widerruf-mailtexte.ts";
+import { bestaetigungsMail, meldungAnUns, rueckgaengigMeldung } from "../../src/billing/widerruf-mailtexte.ts";
 import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
 
 const widerruf = (abweichend = {}) => ({
@@ -112,3 +112,30 @@ test("Unsere Meldung nennt als ersten Schritt, nach einer Mail „rückgängig g
   assert.equal(schritte.length, erwartet.length, `Schritte unter „Zu tun“:\n${text}`);
   for (const [stelle, schritt] of erwartet.entries()) assert.match(schritte[stelle], schritt);
 });
+
+test("Unsere Mail „rückgängig gemacht“ sagt im Betreff, dass das Abo weiterläuft und nichts zu erstatten ist", () => {
+  assert.equal(rueckgaengigMeldung(widerruf(), LAGE).subject, "Widerruf 17 rückgängig gemacht, Abo nicht beenden, nichts erstatten");
+});
+
+for (const { fall, lage, konto } of [
+  { fall: "Kunde mit Abo", lage: LAGE, konto: "Konto zu dieser E-Mail-Adresse: t_erika\nTarif: starter, Zustand: aktiv\nStripe-Abo: sub_erika" },
+  { fall: "kein eindeutiges Konto, beim Absender ist nichts mehr nachzufragen", lage: null, konto: "Zu dieser E-Mail-Adresse gibt es kein eindeutiges Konto." },
+]) {
+  test(`Unsere Mail „rückgängig gemacht“ nennt Angaben und Konto und gilt nur für diesen einen Widerruf: ${fall}`, () => {
+    assert.deepEqual(absaetzeVon(rueckgaengigMeldung(widerruf({ sprache: "en" }), lage).text), [
+      "Eingegangen am 23.12.2026, 15:10 Uhr (deutsche Zeit)\nName: Erika Beispiel\nVertrag: Hermes Starter vom 20.12.2026\nE-Mail-Adresse: erika@kunde.example",
+      konto,
+      "Das gilt nur für Widerruf 17. Andere Widerrufe derselben Adresse bleiben bestehen.",
+    ]);
+  });
+}
+
+for (const { fall, mail } of [
+  { fall: "Widerruf eingegangen", mail: meldung() },
+  { fall: "Widerruf rückgängig gemacht", mail: rueckgaengigMeldung(widerruf(), LAGE) },
+]) {
+  test(`Unsere Mail „${fall}“ ist reiner Text und verrät den Schlüssel nicht, mit dem nur der Kunde den Widerruf rückgängig macht`, () => {
+    assert.equal(mail.html, undefined);
+    assert.ok(!mail.text.includes("11111111-2222-4333-8444-555555555555"), `der Schlüssel steht in unserer Mail:\n${mail.text}`);
+  });
+}

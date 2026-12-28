@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, vertragsName } from "../../src/billing/widerruf-eingaben.ts";
+import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, RUECKNAHME, vertragsName, zerlegeSchluessel } from "../../src/billing/widerruf-eingaben.ts";
 
 const ERIKA = Object.freeze({ name: "Erika Beispiel", vertrag: "Hermes Starter vom 20.12.2026", email: "erika@kunde.example", sprache: "de" });
 const DOMAIN = "@lang.example";
@@ -100,5 +100,43 @@ for (const { tarif, vertrag } of [
 ]) {
   test(`Zum Tarif ${tarif ?? "eines Kunden ohne Abo"} steht im Widerrufsformular der Vertrag „${vertrag}“`, () => {
     assert.equal(vertragsName(tarif), vertrag);
+  });
+}
+
+const UUID = "11111111-2222-4333-8444-555555555555";
+
+test("Zum Rückgängigmachen genügt der Schlüssel aus der Mail", () => {
+  assert.deepEqual(RUECKNAHME.parse({ schluessel: `17.${UUID}` }), { schluessel: `17.${UUID}` });
+});
+
+for (const { fall, koerper } of [
+  { fall: "Schlüssel fehlt", koerper: {} },
+  { fall: "Schlüssel leer", koerper: { schluessel: "" } },
+  { fall: "Schlüssel doppelt", koerper: { schluessel: [`17.${UUID}`, `17.${UUID}`] } },
+]) {
+  test(`Eine Anfrage zum Rückgängigmachen ist ungültig: ${fall}`, () => {
+    assert.equal(RUECKNAHME.safeParse(koerper).success, false);
+  });
+}
+
+for (const { fall, nummer } of [
+  { fall: "kurze Nummer", nummer: "17" },
+  { fall: "Nummer mit 18 Stellen, der längsten erlaubten", nummer: "999999999999999999" },
+]) {
+  test(`Ein Schlüssel zum Rückgängigmachen besteht aus der Nummer des Widerrufs und seiner UUID: ${fall}`, () => {
+    assert.deepEqual(zerlegeSchluessel(`${nummer}.${UUID}`), { id: nummer, uuid: UUID });
+  });
+}
+
+for (const { fall, schluessel } of [
+  { fall: "nur die UUID", schluessel: UUID },
+  { fall: "beliebiger Text", schluessel: "' OR 1=1 --" },
+  { fall: "null statt UUID", schluessel: "17.null" },
+  { fall: "Nummer mit 19 Stellen, zu groß für die Datenbank", schluessel: `9999999999999999999.${UUID}` },
+  { fall: "ein Zeichen davor", schluessel: `x17.${UUID}` },
+  { fall: "ein Zeichen danach", schluessel: `17.${UUID}x` },
+]) {
+  test(`Kein Schlüssel zum Rückgängigmachen: ${fall}`, () => {
+    assert.equal(zerlegeSchluessel(schluessel), null);
   });
 }
