@@ -67,6 +67,7 @@
   }
 
   [data-fassung="desktop"] .schluss h2 {
+    width: fit-content;
     max-width: none;
     font-size: min(4.75 * var(--e), 11vh);
   }

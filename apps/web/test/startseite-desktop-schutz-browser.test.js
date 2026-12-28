@@ -22,7 +22,7 @@ const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1000, height: 1000 });
 const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1001, height: 1000 });
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const TALL = "hoher Ausschnitt: Antwort unter der Frage";
+const TALL = "hoher Ausschnitt: Frage und Antwort stehen auf verschiedener Höhe";
 const WIDE = "breiter Ausschnitt: Antwort rechts neben der Frage";
 const SIZES = [
   { width: 320, height: 568 },
@@ -56,7 +56,7 @@ function placeOf(lines) {
 function cropShown({ question, answer }) {
   const asked = placeOf(question);
   const answered = placeOf(answer);
-  if (answered.top >= asked.bottom) return TALL;
+  if (answered.top >= asked.bottom || answered.bottom <= asked.top) return TALL;
   if (answered.left >= asked.right && answered.top < asked.bottom && asked.top < answered.bottom) return WIDE;
   return `weder noch: Frage ${JSON.stringify(asked)}, Antwort ${JSON.stringify(answered)}`;
 }

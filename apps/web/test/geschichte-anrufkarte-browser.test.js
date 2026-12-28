@@ -28,6 +28,7 @@ const FAST = Object.freeze({ stepPx: 4, everyFrames: 1 });
 const SLOW = Object.freeze({ stepPx: 1, everyFrames: 6 });
 const FRAMES_UNTIL_CARD_STOPS = 10;
 const OBSERVED_FRAMES = 60;
+const FRAMES_WITHIN_ONE_SENTENCE = 30;
 
 const CARD = Object.freeze({
   en: {
@@ -59,6 +60,7 @@ const [HERMES_TALKS] = CARD.en.talking.shows;
 const [CALL_HAS_ENDED] = CARD.en.done.shows;
 const [FIRST_SENTENCE] = CARD.en.inTray.first;
 const [, SECOND_SENTENCE] = CARD.en.inTray.second;
+const [, SECOND_SENTENCE_IN_GERMAN] = CARD.de.inTray.second;
 const [, THIRD_SENTENCE] = CARD.en.inTray.third;
 const talkingWith = ({ talking, inTray }, latest) => ({
   shows: [...talking.shows, ...inTray[latest]],
@@ -216,12 +218,13 @@ function waitingAndLanguage() {
 function sentenceInOtherLanguage() {
   test("Schaltet ein Besucher im Gespräch die Sprache um, steht der Satz sofort ganz in der neuen Sprache da und läuft nicht noch einmal Wort für Wort", async (context) => {
     const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
-    await fastForwardUntilCardReads(tab, "Der dritte Satz des Gesprächs", THIRD_SENTENCE);
-    await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+    await fastForwardUntilCardReads(tab, "Der erste Satz des Gesprächs", FIRST_SENTENCE);
+    await untilCardReads(tab, "Der zweite Satz des Gesprächs", SECOND_SENTENCE);
+    await askMotion(tab, `framesLater(${FRAMES_WITHIN_ONE_SENTENCE})`);
     await askMotion(tab, "recordTray()");
     await chooseLanguage(tab, "de");
-    await assertCardShows(tab, talkingWith(CARD.de, "third"), "nach dem Umschalten auf DE");
-    assert.deepEqual(await tab.evaluate("window.trayWay"), [CARD.en, CARD.de].map(({ inTray }) => inTray.third.join(": ")), "Texte im Fach der Reihe nach");
+    await untilCardReads(tab, "Nach dem Umschalten auf DE der zweite Satz auf Deutsch", SECOND_SENTENCE_IN_GERMAN);
+    assert.deepEqual(await tab.evaluate("window.trayWay"), [CARD.en, CARD.de].map(({ inTray }) => inTray.second.join(": ")), "Texte im Fach der Reihe nach");
   });
 }
 

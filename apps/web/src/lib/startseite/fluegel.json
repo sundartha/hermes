@@ -91,7 +91,7 @@
     "breiteJeFreierHoehe": 0.5,
     "rand": {
       "hinaus": [0.16, 0.36],
-      "herein": [0.18, 0.45],
+      "herein": [0.18, 0.34],
       "nachDemFesten": 0.7,
       "dahinter": 1.1,
       "bildBis": 0.93,
@@ -100,7 +100,7 @@
       "mindestens": 0.4,
       "untenAb": 1.35,
       "obenBis": 0.85,
-      "vonUnten": 0.3
+      "vonUnten": 0.15
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "abstand": [5, 3], "breite": 0.8, "links": 24, "uebergang": 14 },
