@@ -140,7 +140,7 @@
   [data-fassung="desktop"] .schluss-fluegel {
     right: 4vw;
     bottom: calc(1.25 * var(--e));
-    width: min(32vw, 9 * var(--e));
+    width: min(32vw, 8 * var(--e));
   }
 
   [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {

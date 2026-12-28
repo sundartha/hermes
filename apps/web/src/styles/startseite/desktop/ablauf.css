@@ -192,7 +192,7 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .ablauf {
     --kopf: calc(11.25 * var(--e));
-    --bild: min(100vw, max(68vw, (100svh - var(--kopf)) * 390 / 545));
+    --bild: min(100vw, max(62vw, (100svh - var(--kopf)) * 390 / 545));
     --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 545 / 390);
     padding: calc(1.125 * var(--e) + 0.24 * var(--luft)) 0 0;
   }
