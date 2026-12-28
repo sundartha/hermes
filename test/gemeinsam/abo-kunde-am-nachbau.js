@@ -57,11 +57,17 @@ const angemeldetUeber = (frage) => (cookie) => ({
   sende: (pfad, { body = {}, bei } = {}) => frage("POST", pfad, { cookie, body, bei }),
 });
 
-const mitEinstellungen = (config, { abrechnung, server }) => ({ ...config, billing: { ...config.billing, ...abrechnung }, server: { ...config.server, ...server } });
+const mitEinstellungen = (config, { abrechnung, anmeldung, server }) => ({
+  ...config,
+  auth: { ...config.auth, ...anmeldung },
+  billing: { ...config.billing, ...abrechnung },
+  server: { ...config.server, ...server },
+});
 
 async function starteHermes(t, { config, wireWebLogin, sendeAlarm, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
   const laeufe = new Map();
+  app.set("trust proxy", 1);
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
   const { zeitplaeneAnmelden } = await wireWebLogin({
     app,
@@ -160,6 +166,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision } = 
     liesBeiStripe,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
     weiteresHermes: async (abrechnung, provision) => (await starte({ abrechnung }, provision)).adresse,
+    hermesMitAnmeldung: async (anmeldung) => (await starte({ anmeldung }, ersteProvision)).adresse,
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),

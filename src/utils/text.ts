@@ -17,6 +17,10 @@ export function csvEnv(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+export function normalizeEmail<T>(email: T): T | string {
+  return typeof email === "string" ? email.trim().toLowerCase() : email;
+}
+
 export const VERBATIM_QUOTE_MIN_WORDS = 6;
 
 const QUOTE_CHAR_CLASS = "\"'„“”«»‚‘’";
