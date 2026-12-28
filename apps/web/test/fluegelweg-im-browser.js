@@ -145,7 +145,7 @@ function watchWay(narrowestPx) {
   const frameDone = new MessageChannel();
   const look = () => {
     const wing = flyingWingInWindow();
-    const seen = wing && wing.right - wing.left >= narrowestPx ? textsUnder(wing).map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
+    const seen = wing && wing.right - wing.left >= narrowestPx ? [...new Set(textsUnder(wing))].map((text) => `verdeckt „${text}“`) : [NOT_SEEN];
     for (const known of [...row.keys()]) if (!seen.includes(known)) row.delete(known);
     for (const what of seen) row.set(what, (row.get(what) ?? 0) + 1);
     way.lasting.push(...seen.filter((what) => row.get(what) === FRAMES_IN_A_ROW));
