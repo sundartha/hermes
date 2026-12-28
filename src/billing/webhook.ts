@@ -20,7 +20,7 @@ export function verifyStripeSignature({
   nowS,
 }: {
   rawBody: Buffer | null | undefined;
-  signatureHeader: string | null | undefined;
+  signatureHeader: unknown;
   secret: string | null | undefined;
   nowS: number;
 }): boolean {

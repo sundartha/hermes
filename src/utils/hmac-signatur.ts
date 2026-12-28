@@ -18,13 +18,13 @@ export function hmacSignaturGueltig({
   jetztS,
 }: {
   rohtext: Buffer | null | undefined;
-  kopf: string | null | undefined;
+  kopf: unknown;
   geheimnis: string | null | undefined;
   schema: "v0" | "v1";
   toleranzS: number;
   jetztS: number;
 }): boolean {
-  if (!geheimnis || !rohtext || !kopf) return false;
+  if (!geheimnis || !rohtext || typeof kopf !== "string") return false;
   const zeitstempel = werteAusKopf(kopf, "t").at(-1);
   if (!zeitstempel) return false;
   const alterS = Math.abs(jetztS - Number(zeitstempel));
