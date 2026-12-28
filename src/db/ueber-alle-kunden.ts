@@ -21,7 +21,7 @@ interface Laeufer<Zeile> {
 
 export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage: string, werte: unknown[] = []): Promise<Zeile[]> {
   return runner.withClient((client, verwerfen) =>
-    inTransaktion(client, verwerfen, async () => {
+    inTransaktion(client, { verwerfen }, async () => {
       await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
       const { rows } = await client.query(festeAbfrage, werte);
       return rows;

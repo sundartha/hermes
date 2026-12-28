@@ -823,10 +823,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
 
     kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
-    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, tenantId)),
+    kontoLoeschStand: (tenantId) => runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschStand(client, { tenantId, verwerfen })),
     kontoLoeschen(tenantId, suspendedAt) {
       return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, tenantId, suspendedAt));
+        const geloescht = await runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschen(client, { tenantId, verwerfen }, suspendedAt));
         if (!geloescht) return false;
         for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
         return true;
