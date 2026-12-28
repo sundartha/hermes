@@ -166,7 +166,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -220,7 +220,6 @@ async function mitLeseFristWarten(vorgang, meldung) {
 function macheAnspruch({ runner, wache, schreibvorgaenge, schreibeJeAnruf }) {
   const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
     runner,
-    wache,
     zeilenZuAnrufen,
     schreibeAnrufZeile,
     baueAnruf: (felder) => ops.neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG }),
@@ -534,10 +533,6 @@ function anrufBelegMethoden({ wache, schreibvorgaenge, bindungSchreiben, anlegen
       };
       return schreibvorgaenge.merke(schreiben(), eingabe.callId);
     },
-    async callCostEvidence(callId) {
-      const call = callId ? await leseAnrufUngebunden(callId) : null;
-      return call ? kostenbelege.lesen(call.tenantId, callId) : [];
-    },
     recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: ops.recordProviderCallResult, werte: [result], callId }),
     recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
     recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
@@ -627,12 +622,11 @@ function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
   };
 }
 
-function kostenBudgetMethoden({ runner, schreiber, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage: (tenantId, tokens, cfg) =>
       turnBuchen(schreiber, { tenantId, tokens, cfg, nowIso: jetztDatum().toISOString() }),
-    activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),

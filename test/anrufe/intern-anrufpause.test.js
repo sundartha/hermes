@@ -354,7 +354,6 @@ const HTTP_SERVER_ERROR = 500;
 const VIELE = 1000;
 const KEINE = 0;
 const MS_JE_SEKUNDE = 1000;
-const NEGATIVER_OFFSET = -1;
 const KEINE_TENANT_ZUORDNUNG = { error: "no_tenant_linked" };
 const UNGUELTIGE_TENANT_ID = { error: "invalid_tenant_id" };
 const PERSISTENZ_FEHLGESCHLAGEN = { error: "persistence_failed" };
@@ -555,7 +554,7 @@ test("[NIE3] die Statuscodes der Abrechnungs-, Posteingangs- und Webhook-Routen 
     tenant: { requireTenant: () => "t_fehlerantwort_posteingang" },
   });
   const posteingangStatus = await mitRoutenServer(posteingang, async (basis) => {
-    const koerper = { include_seen: true, offset: NEGATIVER_OFFSET };
+    const koerper = { language: "x!" };
     return (await postJson(`${basis}/api/inbox/poll`, koerper)).status;
   });
   assert.equal(posteingangStatus, HTTP_BAD_REQUEST);

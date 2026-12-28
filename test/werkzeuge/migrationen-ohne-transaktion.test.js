@@ -54,6 +54,12 @@ test("Fristen bis zur Startfrist, COLLATE \"C\" und ein Teilindex auf einen Stat
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
+test("Ein Teilindex auf Zeilen, deren JSON-Spalte einen Schlüssel enthält, ist ohne Transaktion grün", (context) => {
+  const index = "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_beleg_idx ON t (y COLLATE \"C\") WHERE result ? 'evidence';\n";
+  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}${index}`));
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+});
+
 const NICHT_ERLAUBT = [
   ["Spalte anlegen", "ALTER TABLE t ADD COLUMN z int;\n"],
   ["Zeilen ändern", "UPDATE t SET x = 1;\n"],
@@ -73,6 +79,12 @@ const NICHT_ERLAUBT = [
   ["TABLESPACE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) TABLESPACE fremd;\n"],
   ["WITH-Optionen", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WITH (fillfactor = 10);\n"],
   ["INCLUDE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) INCLUDE (y);\n"],
+  ["Schlüsselbedingung ohne CONCURRENTLY", "CREATE INDEX IF NOT EXISTS t_x_idx ON t (x) WHERE result ? 'evidence';\n"],
+  ["Schlüsselbedingung ohne IF NOT EXISTS", "CREATE INDEX CONCURRENTLY t_x_idx ON t (x) WHERE result ? 'evidence';\n"],
+  ["Schlüssel ohne Anführungszeichen", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE result ? evidence;\n"],
+  ["einer von mehreren Schlüsseln", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE result ?| '{evidence}';\n"],
+  ["Schlüsselbedingung mit weiterer Bedingung", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE result ? 'evidence' AND x = 1;\n"],
+  ["Blockkommentar nach der Schlüsselbedingung", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE result ? 'evidence' /* squawk-ignore */;\n"],
 ];
 
 test("Jede andere Zeile in einer Migration ohne Transaktion ist rot und nennt Datei und Zeile", (context) => {

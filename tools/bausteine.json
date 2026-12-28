@@ -185,7 +185,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -212,7 +212,7 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/kundenkonto/(self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
+        "^src/kundenkonto/(abo-auftrag-eingaben|self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
         "^src/kundenkonto/geo/resolve\\.[jt]s$"
       ]
     },

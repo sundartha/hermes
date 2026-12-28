@@ -1,17 +1,11 @@
-import { eintrag } from "../gemeinsam/ist-objekt.ts";
-import { RING_PRESET_DEFAULT, STATUS_VIEW, WING_STATUS_IDLE, type Ansicht } from "./ansichten.ts";
+import { ansichtFuer, RING_PRESET_DEFAULT, STATUS_VIEW, ueberschrift, WING_STATUS_IDLE, type Ansicht, type Lage } from "./ansichten.ts";
 import type { Anzeige } from "./anzeige.ts";
 import type { KartenFenster } from "./fenster.ts";
-import { I18N_ATTR } from "./konstanten.ts";
 
 const RING_FADE_MS = 500;
 const RING_FADE_EASE = "cubic-bezier(0.22,1,0.36,1)";
 const RING_FADE_START = 0.25;
 const WING_KLASSE = "wing--";
-
-export function ansichtFuer(status: string): Ansicht | undefined {
-  return eintrag(STATUS_VIEW, status);
-}
 
 export function wingStatusFor(status: string): string {
   return ansichtFuer(status)?.wingStatus ?? WING_STATUS_IDLE;
@@ -39,20 +33,14 @@ function updateStatusPill(anzeige: Anzeige, ansicht: Ansicht | undefined): void 
   anzeige.feldVon(anzeige.element("[data-status-label]")).schreibe(ansicht?.pillLabel);
 }
 
-export function updateHudPhase(anzeige: Anzeige, status: string, name: string): void {
-  const ansicht = ansichtFuer(status);
+export function zeigeUeberschrift(anzeige: Anzeige, lage: Lage): void {
+  const { satz, mitName, betont } = ueberschrift(lage);
   const phase = anzeige.element("[data-hud-phase]");
-  if (phase && ansicht?.hudNamed && name) {
-    if (typeof phase.removeAttribute === "function") phase.removeAttribute(I18N_ATTR);
-    phase.textContent = anzeige.uebersetze(ansicht.hudNamed).split("{name}").join(name);
-  } else anzeige.feldVon(phase).schreibe(ansicht?.hudPhase);
-  updateHudBetonung(anzeige, ansicht);
-}
-
-function updateHudBetonung(anzeige: Anzeige, ansicht: Ansicht | undefined): void {
-  const betont = anzeige.element("[data-hud-em]");
-  anzeige.feldVon(betont).schreibe(ansicht?.hudEm);
-  if (betont && !ansicht?.hudEm) betont.textContent = "";
+  if (satz && mitName) anzeige.feldVon(phase).schreibe(null, anzeige.uebersetze(satz).split("{name}").join(lage.name));
+  else anzeige.feldVon(phase).schreibe(satz);
+  const hervorgehoben = anzeige.element("[data-hud-em]");
+  if (betont) anzeige.feldVon(hervorgehoben).schreibe(betont);
+  else anzeige.feldVon(hervorgehoben).schreibe(null, "");
 }
 
 function ringFadeAllowed(fenster: KartenFenster): boolean {
@@ -70,11 +58,12 @@ function updateRing(anzeige: Anzeige, fenster: KartenFenster, ansicht: Ansicht |
   }
 }
 
-export function zeigeKopf(anzeige: Anzeige, fenster: KartenFenster, { status, name }: { status: string; name: string }): void {
+export function zeigeKopf(anzeige: Anzeige, fenster: KartenFenster, lage: Lage): void {
+  const { status } = lage;
   const ansicht = ansichtFuer(status);
   updateWing(anzeige, status);
   updateCardPhase(anzeige, ansicht);
   updateStatusPill(anzeige, ansicht);
-  updateHudPhase(anzeige, status, name);
+  zeigeUeberschrift(anzeige, lage);
   updateRing(anzeige, fenster, ansicht);
 }

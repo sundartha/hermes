@@ -8,6 +8,7 @@ import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { skriptLauf } from "./skript-lauf.js";
 import { BASE_ENV } from "../helpers.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
 import { ANTWORT, platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
@@ -19,7 +20,7 @@ const WIDGETS_IN_SITZUNGSSPRACHE = ["get_agent_status", "get_agent_number"];
 const SCHLUESSEL_DES_STATUS_WIDGETS = Object.freeze(["Hermes · Call", "{n} calls", "Hermes is calling {name}."]);
 const ZIEL_DES_SPANISCHEN_ANRUFS = "+4915112343101";
 
-const gefragteSprache = (modell, nummer) => modell.systemanweisung(nummer).match(/BCP-47 code "([^"]+)"/)?.[1];
+const gefragteSprache = (modell, nummer) => sprachcodeDerAnweisung(modell.systemanweisung(nummer));
 
 async function widgetsOhneAnruf(werkzeug, modell, wo) {
   const ergebnisse = [];

@@ -364,6 +364,11 @@ const PFLICHT_FAELLE = [
     { llmProvider: "openai-kompatibel", llmBaseUrl: "https://anbieter.test/v1" },
     "fehlt/ungueltig: LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
   ],
+  [
+    "openai-kompatibel ohne Modell",
+    { ...OPENAI_KOMPATIBEL, llmModel: "" },
+    "fehlt/ungueltig: LLM_MODEL (weil LLM_PROVIDER=openai-kompatibel)",
+  ],
   ["publicUrl leer", { publicUrl: "" }, "fehlt/ungueltig: PUBLIC_URL"],
   ["publicUrl Platzhalter", { publicUrl: "https://CHANGE-ME.test" }, "fehlt/ungueltig: PUBLIC_URL"],
   [

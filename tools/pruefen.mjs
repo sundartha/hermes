@@ -10,18 +10,20 @@ import { fileURLToPath } from "node:url";
 import { abdeckungZuordnen, ausgefuehrteStellen } from "./abdeckung-zuordnung.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
-import { AUSGENOMMEN, fehlerliste } from "./mutation-fehler.mjs";
-import { codePaar, datenzeile, mutantErgebnis, OHNE_ERGEBNIS } from "./mutation-ergebnis.mjs";
-import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
-import { pruefeTiefe } from "./schwerlauf/sperre.mjs";
+import { fehlerEinsetzen, fehlerliste, kopieAnlegen, merkmalsText, offsetIn, originalAn } from "./mutation-fehler.mjs";
+import { codePaar, datenzeile, mutantErgebnis } from "./mutation-ergebnis.mjs";
+import { beendeRestlaeufe, brichLaeufeAb, neueLaeufe, starteLauf } from "./mutation-laeufe.mjs";
+import { pruefeTiefe, schwerErlaubt, tiefe } from "./schwerlauf/sperre.mjs";
 
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
 export const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 export const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
-const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
+const SEITENABRUF = "resources/read";
+const SEITENREGISTER = "src/ui/registry.ts";
 const AUSGELIEFERT = /^src\/ui\//;
+const GEBUENDELT = /^src\/ui\/widgets\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_REGELN = "test/gemeinsam/widget-designregeln";
 const WIDGET_QUELLEN = ["src/ui/", "src/i18n/"];
@@ -145,18 +147,16 @@ const GRUND_GEAENDERT = "Laufzeitcode nach Entfernen der Typen anders als vorher
 const FELDER_JE_EINTRAG = 2;
 const GELOESCHT = "D";
 const HINZUGEFUEGT = "A";
-const MUTANT = "__STRYKER_ACTIVE_MUTANT__";
-const MUTATION_PLAN = "MUTATION_PLAN";
 const MUTATION_PARALLEL = 4;
+const MUTATION_PARALLEL_LOKAL = 1;
 const MUTANTEN_JE_TEIL = 2;
 const MUTANT_TESTS_HOECHSTENS = 300;
 const MUTANT_ZEITANTEIL = 0.5;
 const TEILE_HOECHSTENS = 20;
-const ZAEHLEN = "MUTANTEN_ZAEHLEN";
 const ABDECKUNG = "MUTATION_ABDECKUNG";
 const STELLEN = "MUTANTEN_STELLEN";
 const VORLAGEN_FRISCH = "TESTVORLAGEN_FRISCH";
-const WERKZEUG_STEUERUNG = [MUTANT, MUTATION_PLAN, ZAEHLEN, ABDECKUNG, STELLEN, VORLAGEN_FRISCH, "TEIL", "TEILE"];
+const WERKZEUG_STEUERUNG = [ABDECKUNG, STELLEN, VORLAGEN_FRISCH, "TEIL", "TEILE"];
 const SEKUNDE_MS = 1000;
 const MINUTE_MS = 60_000;
 const SPERRDATEI = "/tmp/hermes-pruefen.lock";
@@ -164,6 +164,7 @@ const SPERRE_VERMERK = "HERMES_PRUEFEN_SPERRE";
 const SPERRE_WARTEN_MIN = 30;
 const SPERRE_TAKT_MS = 500;
 const EXIT_SIGNAL = 128;
+const LOESCHVERSUCHE = 5;
 const SIGNALE = { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 };
 const FRIST_MINUTEN = 45;
 const MUTATION_FRIST_MS = FRIST_MINUTEN * MINUTE_MS;
@@ -174,15 +175,12 @@ const MUTANT_TESTDATEI_FRIST_MS = MUTANT_TESTDATEI_FRIST_MINUTEN * MINUTE_MS;
 const LANGSAME_TESTDATEI_SEKUNDEN = 60;
 const LANGSAME_TESTDATEI_MS = LANGSAME_TESTDATEI_SEKUNDEN * SEKUNDE_MS;
 const ABDECKUNG_LAUF = /^abdeckung-\d+\.json$/;
-const UMBRUCH = /\r\n|[\n\r\u2028\u2029]/g;
 const DAUER_TEIL = /^dauer-\d+\.json$/;
 const KONTROLLLAEUFE = 2;
 const BASIS_ROT_ZEILEN = 40;
 const BASIS_ROT_ZEICHEN = 4000;
-const SCHUTZ = /stryMutAct_\w+\("(\d+)"\)/g;
 const MUTATION_ANZEIGE = 80;
 const GETOETET = "getötet";
-const TEXT_IGNORIERER = "texte";
 const AUFRUFE = new Set(["CallExpression", "OptionalCallExpression"]);
 const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
 const PROTOKOLL_NAMEN = new Set(["console", "logger"]);
@@ -191,7 +189,9 @@ const TEXT_MUTIERT_UNTER = "src/i18n/";
 const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
 const CODE_DATEI = /\.[cm]?[jt]sx?$/;
 const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
-const STRYKER_AUFRUF = /\bstry\w+(?:\([^()]*\))?|(["'`])\1/g;
+const LEERER_TEXT = /(["'`])\1/g;
+const GENANNTES_JSON = /["'`]([^"'`\s]+\.json)["'`]/g;
+const UMFELD_ZEILEN = 5;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
 const TS_ENDUNG = /(?<=\w)\.ts(?!\w)/g;
 const ORDNER_UMZUG = /(?<![\w/.-])(src|test)\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
@@ -403,27 +403,35 @@ function testTiefen(dateien, nutzer) {
   return tiefen;
 }
 
-function mitWidgetLader(nutzer, dateien) {
-  for (const pfad of dateien.filter((datei) => AUSGELIEFERT.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...WIDGET_LADER]);
-  return nutzer;
+function testsMitText(texte) {
+  const { status, stdout } = spawnSync("git", ["grep", "-l", "-F", "--untracked", ...texte.flatMap((text) => ["-e", text]), "--", "test"], { encoding: "utf8" });
+  if (status === 1) return [];
+  if (status !== 0) throw new Error(`git grep für ${texte[0]} fehlgeschlagen (Status ${status})`);
+  return stdout.split("\n").filter(Boolean);
+}
+
+function widgetLeser(nutzer) {
+  return [...testsMitText([SEITENABRUF]), ...(nutzer.get(SEITENREGISTER) ?? []).filter((pfad) => pfad.startsWith("test/"))];
+}
+
+function mitWidgetLesern(nutzer, dateien) {
+  const ausgeliefert = dateien.filter((datei) => AUSGELIEFERT.test(datei));
+  if (ausgeliefert.length === 0) return nutzer;
+  const leser = widgetLeser(nutzer);
+  return new Map([...nutzer, ...ausgeliefert.map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...leser]])]);
 }
 
 function textLeser(datei) {
   const name = posix.basename(datei);
-  const muster = [datei, `"${name}"`, `'${name}'`, `\`${name}\``].flatMap((text) => ["-e", text]);
-  const { status, stdout } = spawnSync("git", ["grep", "-l", "-F", "--untracked", ...muster, "--", "test"], { encoding: "utf8" });
-  if (status === 1) return [];
-  if (status !== 0) throw new Error(`git grep für ${datei} fehlgeschlagen (Status ${status})`);
-  return stdout.split("\n").filter(Boolean);
+  return testsMitText([datei, `"${name}"`, `'${name}'`, `\`${name}\``]);
 }
 
 function mitTextLesern(nutzer, dateien) {
-  for (const pfad of dateien.filter((datei) => !/\.[cm]?[jt]s$/.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...textLeser(pfad)]);
-  return nutzer;
+  return new Map([...nutzer, ...dateien.filter((datei) => !/\.[cm]?[jt]s$/.test(datei)).map((pfad) => [pfad, [...(nutzer.get(pfad) ?? []), ...textLeser(pfad)]])]);
 }
 
-export function betroffeneTests(dateien) {
-  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLader(graph(), dateien), dateien));
+export function betroffeneTests(dateien, nutzer = graph()) {
+  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLesern(nutzer, dateien), dateien));
   const alle = [...tiefen.keys()].sort();
   return { direkt: alle.filter((pfad) => tiefen.get(pfad) === 0), alle };
 }
@@ -638,11 +646,25 @@ function mutationTests(basis) {
   return { tests, geaendert: tests.filter((pfad) => geaendert.has(pfad)) };
 }
 
-export function mutantReihenfolge({ tests, geaendert = [], dauer = {} }, zeile) {
+const merkmaleIn = (text) => [...new Set([...text.replaceAll(LEERER_TEXT, "").matchAll(MERKMAL)].map(([, zeichenkette, name]) => zeichenkette ?? name))];
+
+function textMitGenanntemJson(testdatei) {
+  if (!existsSync(testdatei)) return "";
+  const text = readFileSync(testdatei, "utf8");
+  const genannt = [...text.matchAll(GENANNTES_JSON)].flatMap(([, pfad]) => [resolve(pfad), resolve(dirname(testdatei), pfad)]);
+  return [text, ...[...new Set(genannt)].filter((pfad) => existsSync(pfad)).map((pfad) => readFileSync(pfad, "utf8"))].join("\n");
+}
+
+export function mutantReihenfolge({ tests, geaendert = [], dauer = {}, umfeld = "" }, zeile) {
   const langsam = (pfad) => (dauer[pfad] ?? 0) >= LANGSAME_TESTDATEI_MS;
-  const merkmale = [...new Set([...zeile.replaceAll(STRYKER_AUFRUF, "").matchAll(MERKMAL)].map(([, text, name]) => text ?? name))];
-  const treffer = new Map(tests.map((pfad) => [pfad, existsSync(pfad) ? readFileSync(pfad, "utf8") : ""]).map(([pfad, text]) => [pfad, merkmale.filter((merkmal) => text.includes(merkmal)).length]));
-  return [...tests].sort((links, rechts) => Number(geaendert.includes(rechts)) - Number(geaendert.includes(links)) || Number(langsam(links)) - Number(langsam(rechts)) || treffer.get(rechts) - treffer.get(links) || links.localeCompare(rechts));
+  const [inZeile, imUmfeld] = [zeile, umfeld].map(merkmaleIn);
+  const treffer = new Map(tests.map((pfad) => {
+    const text = textMitGenanntemJson(pfad);
+    const zaehle = (merkmale) => merkmale.filter((merkmal) => text.includes(merkmal)).length;
+    return [pfad, { zeile: zaehle(inZeile), umfeld: zaehle(imUmfeld) }];
+  }));
+  const mehrTreffer = (links, rechts, bereich) => treffer.get(rechts)[bereich] - treffer.get(links)[bereich];
+  return [...tests].sort((links, rechts) => Number(geaendert.includes(rechts)) - Number(geaendert.includes(links)) || Number(langsam(links)) - Number(langsam(rechts)) || mehrTreffer(links, rechts, "zeile") || mehrTreffer(links, rechts, "umfeld") || links.localeCompare(rechts));
 }
 
 export function mutantKandidaten(plan, zeile, hoechstens) {
@@ -664,9 +686,9 @@ function ohneWerkzeugSteuerung(quelle) {
   return Object.fromEntries(Object.entries(quelle).filter(([name]) => !WERKZEUG_STEUERUNG.includes(name)));
 }
 
-function mitAusgabeDatei(mitAusgabe, ablauf) {
+function mitAusgabeDatei({ mitAusgabe, ablage }, ablauf) {
   if (!mitAusgabe) return ablauf("ignore").then((gruen) => ({ gruen }));
-  const ordner = mkdtempSync(join(tmpdir(), "ausgabe-"));
+  const ordner = mkdtempSync(join(ablage, "ausgabe-"));
   const pfad = join(ordner, "ausgabe.txt");
   const kennung = openSync(pfad, "w");
   return ablauf(["ignore", kennung, kennung]).then((gruen) => {
@@ -675,28 +697,17 @@ function mitAusgabeDatei(mitAusgabe, ablauf) {
   }).finally(() => rmSync(ordner, { recursive: true, force: true }));
 }
 
-function mitMutantVorladen(nodeOptions = "") {
-  const vorladen = new URL("mutant-vorladen.mjs", import.meta.url);
-  vorladen.searchParams.set("repo", process.cwd());
-  return `${nodeOptions} --import=${vorladen}`.trim();
-}
-
 async function testdateiGruen(datei, { mitMutant, fristMs, mitAusgabe } = {}, lauf) {
-  const { laeufe, abdeckung, gestartet, aktiv } = lauf;
+  const { laeufe, kopien, gestartet, aktiv } = lauf;
   gestartet.push(datei);
   const eintrag = { datei, start: Date.now() };
   aktiv.add(eintrag);
-  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, NODE_OPTIONS: mitMutantVorladen(env.NODE_OPTIONS), ...(mitMutant && { [MUTANT]: env[MUTANT], [VORLAGEN_FRISCH]: "1" }) };
-  const ergebnis = await mitAusgabeDatei(mitAusgabe, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
+  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: undefined, ...(mitMutant && { [VORLAGEN_FRISCH]: "1" }) };
+  const ergebnis = await mitAusgabeDatei({ mitAusgabe, ablage: kopien.ablage }, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { cwd: mitMutant ? kopien.mitFehler : kopien.kontrolle, env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
   return { ...ergebnis, zeitueberschritten: !ergebnis.gruen && fristMs !== undefined && Date.now() - eintrag.start >= fristMs };
 }
 
 export { ausgefuehrteStellen };
-
-export function schutzOrte(dateien) {
-  const orte = dateien.flatMap((datei) => [...readFileSync(datei, "utf8").matchAll(SCHUTZ)].map(({ 1: id, index }) => [id, { datei: realpathSync(datei), offset: index }]));
-  return Object.fromEntries(orte.reverse());
-}
 
 const abdeckungDateien = (muster) => (existsSync(env[ABDECKUNG] ?? "") ? readdirSync(env[ABDECKUNG]).filter((name) => muster.test(name)).map((name) => JSON.parse(readFileSync(join(env[ABDECKUNG], name), "utf8"))) : []);
 
@@ -717,14 +728,6 @@ function abdeckungLaden() {
 }
 const dauerLaden = () => Object.assign({}, ...abdeckungDateien(DAUER_TEIL));
 
-function mutantenZeile({ datei, offset }) {
-  const text = `${readFileSync(datei, "utf8")}\n`;
-  const rumpf = /^stryMutAct_\w+\("[^"]*"\)\)\s*\{\s*\}\s*else\s*(?=\{)/.exec(text.slice(offset));
-  let tiefe = 0;
-  const schluss = rumpf && [...text.matchAll(/[{}]/g)].find(({ 0: klammer, index }) => index >= offset + rumpf[0].length && (tiefe += klammer === "{" ? 1 : -1) === 0);
-  return text.slice(text.lastIndexOf("\n", offset) + 1, schluss ? schluss.index + 1 : text.indexOf("\n", offset));
-}
-
 function ausgabeKurz(ausgabe) {
   const zeilen = ausgabe.split("\n").filter((zeile) => zeile.trim() !== "").slice(-BASIS_ROT_ZEILEN);
   return zeilen.map((zeile) => `  ${zeile}`).join("\n").slice(-BASIS_ROT_ZEICHEN);
@@ -744,21 +747,30 @@ async function kontrolleOhneMutant(datei, lauf, beendet) {
   return kontrolllauf;
 }
 
-const stelleUnbekannt = (bekannt) => bekannt !== undefined && Object.keys(bekannt).length > 0 && !(env[MUTANT] in bekannt);
+const stelleUnbekannt = (bekannt, id) => Object.keys(bekannt).length > 0 && !(id in bekannt);
 
-async function mutantGegenTests(plan) {
+const gleichzeitigeTestdateien = () => (schwerErlaubt() || tiefe() !== 0 ? MUTATION_PARALLEL : MUTATION_PARALLEL_LOKAL);
+
+function passendeTests(plan, { datei: quelle, id }) {
+  if (GEBUENDELT.test(quelle)) {
+    const { alle } = betroffeneTests([quelle], plan.nutzer);
+    return plan.tests.filter((datei) => alle.includes(datei));
+  }
+  const unbekannt = stelleUnbekannt(plan.bekannt, id);
+  return plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [id]).includes(id));
+}
+
+async function mutantGegenTests(plan, { datei: quelle, id, merkmale, umfeld }) {
   const start = Date.now();
-  const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
-  const ort = schutzOrte(plan.dateien)[env[MUTANT]];
-  const unbekannt = stelleUnbekannt(plan.bekannt);
-  const passend = plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]));
-  const { auswahl: offen } = mutantKandidaten({ ...plan, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
+  const { basisRot, laeufe, kopien } = plan;
+  const parallel = gleichzeitigeTestdateien();
+  const passend = passendeTests(plan, { datei: quelle, id });
+  const { auswahl: offen } = mutantKandidaten({ ...plan, umfeld, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * parallel * MUTANT_ZEITANTEIL }, merkmale, MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
   const stand = { test: null, frist: false, liefNoch: [], geprueft: 0 };
-  const lauf = { laeufe: new Set(), gestartet: [], aktiv: new Set() };
+  const lauf = { laeufe, kopien, gestartet: [], aktiv: new Set() };
   const ende = Math.min(plan.frist, start + MUTANT_FRIST_MS);
-  const testdateiFristMs = plan.testdateiFrist ?? MUTANT_TESTDATEI_FRIST_MS;
   const beendet = () => stand.test !== null || stand.frist;
   const fristErreicht = () => {
     if (beendet()) return;
@@ -767,7 +779,7 @@ async function mutantGegenTests(plan) {
     beendeRestlaeufe(lauf.laeufe);
   };
   const mitMutantLaufen = async (datei) => {
-    const gelaufen = await testdateiGruen(datei, { mitMutant: true, fristMs: testdateiFristMs }, lauf);
+    const gelaufen = await testdateiGruen(datei, { mitMutant: true, fristMs: MUTANT_TESTDATEI_FRIST_MS }, lauf);
     if (gelaufen.gruen) stand.geprueft += 1;
     return gelaufen;
   };
@@ -802,9 +814,8 @@ async function mutantGegenTests(plan) {
     }
   };
   const fristUhr = setTimeout(fristErreicht, Math.max(0, ende - Date.now()));
-  await Promise.all(Array.from({ length: MUTATION_PARALLEL }, arbeiter));
+  await Promise.all(Array.from({ length: parallel }, arbeiter));
   clearTimeout(fristUhr);
-  writeFileSync(plan.basisRot, JSON.stringify([...basisRot]));
   const { ergebnis, unbemerkt } = mutantErgebnis({ passend: passend.length, geprueft: stand.geprueft, ausgeschlossen: passend.filter((datei) => basisRot.has(datei)).length, frist: stand.frist });
   const urteil = stand.test === null ? { ergebnis, ...(unbemerkt && { unbemerkt }), ...(stand.liefNoch.length > 0 && { liefNoch: stand.liefNoch }) } : { ergebnis: GETOETET, test: stand.test };
   return { ...urteil, ...ausgeschlossenFelder(ausgeschlossen, basisRotAusgabe), dauer: Math.round((Date.now() - start) / SEKUNDE_MS), laeufe: lauf.gestartet.length };
@@ -812,40 +823,24 @@ async function mutantGegenTests(plan) {
 
 const teilNummer = () => Number(env.TEIL ?? 0);
 const teilAnzahl = () => Number(env.TEILE ?? 1);
-const eigenerMutant = (id, alleIds) => alleIds.indexOf(id) % teilAnzahl() === teilNummer();
 
-async function mutantPruefen() {
-  if (env[MUTANT] === undefined) return true;
-  if (env[ZAEHLEN] !== undefined) return true;
-  const plan = JSON.parse(readFileSync(env[MUTATION_PLAN], "utf8"));
-  if (!eigenerMutant(env[MUTANT], Object.keys(schutzOrte(plan.dateien)))) return false;
-  const ergebnis = await mutantGegenTests(plan);
-  appendFileSync(plan.protokoll, `${JSON.stringify({ id: env[MUTANT], ...ergebnis })}\n`);
-  return ergebnis.ergebnis !== GETOETET;
+function eigeneFehler(dateien) {
+  return dateien.flatMap(([datei, { mutants, source }]) => mutants.map((fehler) => ({ datei, source, fehler }))).filter((eintrag, index) => index % teilAnzahl() === teilNummer());
 }
 
-function berichtDateien(bericht) {
-  return Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files).map(([datei, inhalt]) => [datei, { ...inhalt, mutants: inhalt.mutants.filter(({ status }) => status !== AUSGENOMMEN) }]);
-}
-
-function eigeneMutanten(bericht, protokoll) {
-  const zeilen = existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : [];
-  const ergebnisse = new Map(zeilen.map((zeile) => JSON.parse(zeile)).map(({ id, ...ergebnis }) => [id, ergebnis]));
-  const alle = berichtDateien(bericht).flatMap(([datei, { mutants, source }]) => mutants.map((mutant) => ({ datei, source, ...mutant })));
-  const alleIds = alle.map(({ id }) => id).sort((links, rechts) => links - rechts);
-  return alle.filter(({ id }) => eigenerMutant(id, alleIds)).map(({ id, datei, source, mutatorName, replacement, location }) => ({
-    schluessel: `${relative(process.cwd(), datei)}:${location.start.line}/${id}`,
-    mutation: `${mutatorName}: ${replacement ?? ""}`.replaceAll(/\s+/g, " ").replaceAll(/[|`]/g, "'").slice(0, MUTATION_ANZEIGE),
-    ...codePaar(source.slice(offsetIn(source, location.start), offsetIn(source, location.end)), replacement ?? ""),
-    ...(ergebnisse.get(id) ?? { ergebnis: OHNE_ERGEBNIS }),
-  }));
+function fehlerBeschreiben({ datei, source, fehler }) {
+  const { id, mutatorName, replacement, location } = fehler;
+  return {
+    schluessel: `${datei}:${location.start.line}/${id}`,
+    mutation: `${mutatorName}: ${replacement}`.replaceAll(/\s+/g, " ").replaceAll(/[|`]/g, "'").slice(0, MUTATION_ANZEIGE),
+    ...codePaar(originalAn(source, fehler), replacement),
+  };
 }
 
 function mutantenZeilen(dateien) {
-  const je = dateien.map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
-  const zeilen = je.flatMap(({ datei, mutants }) => mutants.map(({ location, mutatorName }) => `${datei}:${location?.start?.line ?? "?"} ${mutatorName ?? "?"}`));
-  const proDatei = je.filter(({ mutants }) => mutants.length > 0).map(({ datei, mutants }) => `${datei}: ${mutants.length} Mutanten`);
-  return { anzahl: je.reduce((summe, { mutants }) => summe + mutants.length, 0), zeilen: [...zeilen, ...proDatei] };
+  const zeilen = dateien.flatMap(([datei, { mutants }]) => mutants.map(({ location, mutatorName }) => `${datei}:${location.start.line} ${mutatorName}`));
+  const proDatei = dateien.filter(([, { mutants }]) => mutants.length > 0).map(([datei, { mutants }]) => `${datei}: ${mutants.length} Mutanten`);
+  return { anzahl: zeilen.length, zeilen: [...zeilen, ...proDatei] };
 }
 
 function zaehlungAusgeben(dateien) {
@@ -856,18 +851,8 @@ function zaehlungAusgeben(dateien) {
   return teile;
 }
 
-function offsetIn(text, { line, column }) {
-  const anfaenge = [0, ...[...text.matchAll(UMBRUCH)].map(({ index, 0: umbruch }) => index + umbruch.length)];
-  return anfaenge[line - 1] + column - 1;
-}
-
 function stellenAus(dateien) {
-  const stellen = {};
-  for (const [datei, { mutants, source }] of dateien) {
-    const text = source ?? readFileSync(datei, "utf8");
-    for (const { id, location } of mutants) stellen[id] = { datei: relative(process.cwd(), resolve(datei)), offset: offsetIn(text, location.start) };
-  }
-  return stellen;
+  return Object.fromEntries(dateien.flatMap(([datei, { mutants, source }]) => mutants.map(({ id, location }) => [id, { datei, offset: offsetIn(source, location.start) }])));
 }
 
 function teileSchreiben(dateien) {
@@ -898,8 +883,7 @@ function istProtokoll(knoten) {
   return PROTOKOLL_NAMEN.has(knoten?.name ?? knoten?.property?.name) || (PROTOKOLL_TEILE_AUCH_IN_STRYKER_WEICHE[knoten?.type] ?? []).some((teil) => istProtokoll(knoten[teil]));
 }
 
-
-function textIgnorierer() {
+export function textIgnorierer() {
   let klassen;
   const istMeldung = ({ type, callee }) => (AUFRUFE.has(type) && (istProtokoll(callee.object) || (callee.name ?? callee.property?.name) === "audit")) || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
   return {
@@ -912,47 +896,54 @@ function textIgnorierer() {
   };
 }
 
-export const strykerPlugins = [{ kind: "Ignore", name: TEXT_IGNORIERER, value: textIgnorierer() }];
+const fehlerIn = (bereiche) => fehlerliste(bereiche, [textIgnorierer()]);
 
-function strykerKonfiguration(mutate, bericht) {
-  return { appendPlugins: [fileURLToPath(import.meta.url)], ignorers: [TEXT_IGNORIERER], testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
+function kopienAnlegen(laeufe) {
+  const ablage = mkdtempSync(join(realpathSync(tmpdir()), "mutation-"));
+  process.on("exit", () => rmSync(ablage, { recursive: true, force: true, maxRetries: LOESCHVERSUCHE }));
+  beiSignalEnden(() => brichLaeufeAb(laeufe));
+  return { ablage, mitFehler: kopieAnlegen(join(ablage, "mit-fehler")), kontrolle: kopieAnlegen(join(ablage, "kontrolle")) };
 }
 
-function mutationVorbereiten(basis, bereiche) {
-  const ordner = mkdtempSync(join(tmpdir(), "mutation-"));
-  const [planDatei, bericht, konfiguration, protokoll, meldungen] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl", "meldungen.txt"].map((name) => join(ordner, name));
-  const dateien = [...new Set(bereiche.map(({ datei }) => datei))];
-  const { abdeckung, bekannt } = abdeckungLaden();
-  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung, bekannt, dauer: dauerLaden() };
-  writeFileSync(planDatei, JSON.stringify(plan));
-  const mutate = bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`);
-  writeFileSync(konfiguration, JSON.stringify(strykerKonfiguration(mutate, bericht)));
-  console.log(`${mutate.join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
-  return { planDatei, bericht, konfiguration, protokoll, meldungen };
+function mutationVorbereiten(basis, bereiche, eigene) {
+  const laeufe = neueLaeufe();
+  const plan = { frist: Date.now() + MUTATION_FRIST_MS, ...mutationTests(basis), ...abdeckungLaden(), dauer: dauerLaden(), nutzer: eigene.some(({ datei }) => GEBUENDELT.test(datei)) ? graph() : undefined, basisRot: new Set(), laeufe, kopien: kopienAnlegen(laeufe) };
+  console.log(`${bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`).join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
+  return plan;
 }
 
-function strykerLaufen(vorbereitet, umgebung) {
-  const gelaufen = lauf("npx", ["stryker", "run", vorbereitet.konfiguration], { env: { ...umgebung, [MUTATION_PLAN]: vorbereitet.planDatei } });
-  if (existsSync(vorbereitet.meldungen)) process.stdout.write(readFileSync(vorbereitet.meldungen, "utf8"));
-  return gelaufen;
+async function fehlerPruefen(plan, { datei, source, fehler }) {
+  const inDerKopie = join(plan.kopien.mitFehler, datei);
+  writeFileSync(inDerKopie, fehlerEinsetzen(source, fehler));
+  const ergebnis = await mutantGegenTests(plan, { datei, id: fehler.id, merkmale: merkmalsText(source, fehler), umfeld: merkmalsText(source, fehler, UMFELD_ZEILEN) });
+  writeFileSync(inDerKopie, source);
+  return ergebnis;
 }
 
-function mutationTeil(argv) {
-  const zaehlen = argv.includes("--zaehlen");
+async function mutationTeil(argv) {
   const basis = basisAus(argv);
   const bereiche = geaenderteBereiche(basis);
-  if (bereiche.length === 0) return zaehlen ? teileSchreiben([]) : mutationUrteil([], 0);
-  const vorbereitet = mutationVorbereiten(basis, bereiche);
+  const dateien = await fehlerIn(bereiche);
+  if (argv.includes("--zaehlen")) return teileSchreiben(dateien);
+  const eigene = eigeneFehler(dateien);
+  if (eigene.length === 0) return mutationUrteil([], 0);
   const start = Date.now();
-  if (!strykerLaufen(vorbereitet, { ...env, ...(zaehlen && { [ZAEHLEN]: "1" }) })) return false;
-  if (zaehlen) return teileSchreiben(berichtDateien(vorbereitet.bericht));
-  const mutanten = eigeneMutanten(vorbereitet.bericht, vorbereitet.protokoll);
-  for (const mutant of mutanten) console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""}${mutant.dauer === undefined ? "" : ` (${mutant.dauer} s, ${mutant.laeufe} Läufe)`}`, ...basisRotZeilen(mutant)].join("\n"));
+  const plan = mutationVorbereiten(basis, bereiche, eigene);
+  const mutanten = [];
+  try {
+    for (const eintrag of eigene) {
+      const mutant = { ...fehlerBeschreiben(eintrag), ...(await fehlerPruefen(plan, eintrag)) };
+      console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""} (${mutant.dauer} s, ${mutant.laeufe} Läufe)`, ...basisRotZeilen(mutant)].join("\n"));
+      mutanten.push(mutant);
+    }
+  } finally {
+    await brichLaeufeAb(plan.laeufe);
+  }
   return mutationUrteil(mutanten, (Date.now() - start) / MINUTE_MS);
 }
 
 async function mutantenVorschau(basis) {
-  zaehlungAusgeben(await fehlerliste(geaenderteBereiche(basis), strykerPlugins.map(({ value }) => value)));
+  zaehlungAusgeben(await fehlerIn(geaenderteBereiche(basis)));
   return true;
 }
 
@@ -1038,6 +1029,15 @@ async function sperreAbwarten({ datei, warteMs, taktMs }) {
   }
 }
 
+function beiSignalEnden(vorher = () => {}) {
+  for (const [signal, nummer] of Object.entries(SIGNALE)) {
+    process.on(signal, async () => {
+      await vorher();
+      process.exit(EXIT_SIGNAL + nummer);
+    });
+  }
+}
+
 export async function nimmPruefsperre({ datei = SPERRDATEI, warteMs = SPERRE_WARTEN_MIN * MINUTE_MS, taktMs = SPERRE_TAKT_MS } = {}) {
   if (haeltElternlauf(datei)) return () => {};
   await sperreAbwarten({ datei, warteMs, taktMs });
@@ -1046,7 +1046,7 @@ export async function nimmPruefsperre({ datei = SPERRDATEI, warteMs = SPERRE_WAR
     if (sperrHalter(datei) === process.pid) rmSync(datei, { force: true });
   };
   process.on("exit", frei);
-  for (const [signal, nummer] of Object.entries(SIGNALE)) process.on(signal, () => process.exit(EXIT_SIGNAL + nummer));
+  beiSignalEnden();
   return frei;
 }
 
@@ -1247,7 +1247,7 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), wiederholung: () => wiederholungPruefen(basisAus(process.argv)) }[gewuenscht];
+  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutation: () => mutationTeil(process.argv), wiederholung: () => wiederholungPruefen(basisAus(process.argv)) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
     return;

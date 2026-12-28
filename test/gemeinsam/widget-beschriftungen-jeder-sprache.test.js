@@ -3,7 +3,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
 
-import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
+import { ergebnisbestandAus, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
 import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
@@ -57,6 +57,7 @@ class Knoten {
       },
     };
     this.className = attribute.class ?? "";
+    this.beimKlick = [];
     this.classList = {
       add: (name) => this.klassen(name, true),
       remove: (name) => this.klassen(name, false),
@@ -119,7 +120,13 @@ class Knoten {
     return kind;
   }
 
-  addEventListener() {}
+  addEventListener(art, fn) {
+    if (art === "click") this.beimKlick.push(fn);
+  }
+
+  click() {
+    for (const fn of this.beimKlick) fn();
+  }
 
   nachfahren() {
     return this.kinder.flatMap((kind) => [kind, ...kind.nachfahren()]);
@@ -178,6 +185,7 @@ function seiteFuer(html) {
   const fenster = { __hermesUiReady: true, parent: { postMessage: (nachricht) => gesendet.push(nachricht) } };
   Object.assign(fenster, { window: fenster, setInterval: nichts, clearInterval: nichts, setTimeout: nichts, clearTimeout: nichts });
   fenster.requestAnimationFrame = nichts;
+  fenster.matchMedia = (abfrage) => ({ matches: abfrage.includes("prefers-reduced-motion") });
   fenster.addEventListener = (art, fn) => art === "message" && hoerer.push(fn);
   fenster.dispatchEvent = nichts;
   fenster.CustomEvent = class {};
@@ -311,11 +319,21 @@ for (const sprache of TESTSPRACHEN) {
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
       }
       if (["mailbox", "keinePerson"].includes(name)) {
-        const erreicht = karte.wurzel.querySelector("[data-reached-display]")?.textContent ?? "keine Zeile, wer erreicht wurde";
-        assert.ok(erreicht.startsWith(WORT_JE_SPRACHE[sprache]), `${sprache}: wer erreicht wurde, steht mit dem Text aus hermes/labels da: ${erreicht}`);
+        const erreicht = beschriftungenFuer(sprache)[name === "mailbox" ? "Only a voicemail box" : "Nobody"];
+        assert.deepEqual(zeilenIm(karte.wurzel.querySelector("[data-fach]")), [erreicht, AUSWERTUNG.result_summary], `${sprache}: wer erreicht wurde, steht mit dem Text aus hermes/labels da`);
       }
     });
   }
+
+  test(`Anrufkarte ${sprache}: die nächsten Schritte und ihr Knopf stehen ohne englischen Text aus dem Schluesselbestand`, () => {
+    const karte = anrufkarte();
+    for (const daten of ANRUFFOLGEN.gelungen) ergebnis(karte, anrufMeta(sprache), daten);
+    const knopf = karte.wurzel.querySelector("[data-steps-toggle]");
+    assert.ok(knopf, "Unten rechts steht kein Knopf für die nächsten Schritte");
+    assert.equal(knopf.textContent, beschriftungenFuer(sprache)["{n} next steps"].replace("{n}", "4"));
+    knopf.click();
+    assert.deepEqual(englischeReste(karte), []);
+  });
 
   test(`Anrufliste ${sprache}: Kopf, Richtung und Status stehen ohne englischen Text aus dem Schluesselbestand`, () => {
     const liste = anrufliste();

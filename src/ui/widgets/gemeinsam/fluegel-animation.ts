@@ -22,7 +22,7 @@ const DEFAULT_STATUS = "idle";
 const DEFAULT_PRESET = "classic";
 const WING_CYCLE_SEC = 1.2;
 const TAB_SWITCH_DT_CAP_SEC = 0.1;
-const FRAME_BUDGET_TOLERANCE = 0.9;
+export const FRAME_BUDGET_TOLERANCE = 0.9;
 const INTERSECTION_THRESHOLD = 0.02;
 const MS_JE_SEKUNDE = 1000;
 const HALB = 2;
@@ -61,7 +61,7 @@ interface Wirt {
   removeChild(kind: Leinwand): unknown;
 }
 
-interface Sicht {
+export interface Sicht {
   onScreen?: boolean;
   pageVisible?: boolean;
 }
@@ -77,7 +77,7 @@ declare const Image: new () => Bild;
 declare const IntersectionObserver: new (
   melde: (eintraege: { isIntersecting: boolean }[]) => void,
   angaben: { threshold: number },
-) => { observe(ziel: Wirt): void; disconnect(): void };
+) => { observe(ziel: object): void; disconnect(): void };
 declare function requestAnimationFrame(rueckruf: (jetzt: number) => void): number;
 declare function cancelAnimationFrame(nummer: number): void;
 
@@ -99,25 +99,25 @@ export interface FluegelGriff {
   destroy(): void;
 }
 
-type Kontext = ReturnType<typeof buildDeformContext<Bild>>;
+export type Kontext = ReturnType<typeof buildDeformContext<Bild>>;
 
-interface Buehne {
+export interface Buehne {
   readonly canvas: Leinwand;
   readonly ctx2d: Zeichenflaeche;
   readonly size: number;
   readonly dpr: number;
 }
 
-function baueBuehne(host: Wirt, size: number): Buehne {
+export function baueBuehne(host: Wirt, size: number): Buehne {
   const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(size * dpr);
   canvas.height = Math.round(size * dpr);
   Object.assign(canvas.style, { width: `${String(size)}px`, height: `${String(size)}px`, display: "block" });
   canvas.setAttribute("aria-hidden", "true");
-  host.appendChild(canvas);
   const ctx2d = canvas.getContext("2d");
   if (!ctx2d) throw new Error("HermesWingCanvas: 2D-Context nicht verfuegbar");
+  host.appendChild(canvas);
   return { canvas, ctx2d, size, dpr };
 }
 
@@ -151,7 +151,7 @@ function berechneBildschirm(buehne: Buehne, dctx: Kontext, lage: { zustand: Flue
   }
 }
 
-function zeichne(buehne: Buehne, dctx: Kontext, gold: FluegelZustand | null): void {
+export function zeichne(buehne: Buehne, dctx: Kontext, gold: FluegelZustand | null): void {
   const { canvas, ctx2d, dpr } = buehne;
   const view = { scr: dctx.scr, img: dctx.img, dpr, width: dctx.img.naturalWidth, height: dctx.img.naturalHeight };
   ctx2d.setTransform(1, 0, 0, 1, 0, 0);
@@ -181,14 +181,14 @@ function statusAblauf(status: string, zustand: FluegelZustand, preset: string): 
   return buildIdle(zustand);
 }
 
-function beobachte(host: Wirt, melde: (sicht: Sicht) => void): () => void {
+export function beobachte(host: object, melde: (sicht: Sicht) => void): () => void {
   const onVis = (): void => {
     melde({ pageVisible: document.visibilityState === "visible" });
   };
   document.addEventListener("visibilitychange", onVis);
   const observer = new IntersectionObserver(
     (entries) => {
-      melde({ onScreen: entries[0]?.isIntersecting ?? false });
+      melde({ onScreen: entries.at(-1)?.isIntersecting ?? false });
     },
     { threshold: INTERSECTION_THRESHOLD },
   );
@@ -199,7 +199,7 @@ function beobachte(host: Wirt, melde: (sicht: Sicht) => void): () => void {
   };
 }
 
-function ladeBild(opts: FluegelOptionen, bereit: (img: Bild) => void): void {
+export function ladeBild(opts: FluegelOptionen, bereit: (img: Bild) => void): void {
   const img = opts.image ?? new Image();
   const fertig = (): void => {
     bereit(img);

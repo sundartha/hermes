@@ -68,7 +68,7 @@ async function warteAufEnde(callId) {
 }
 
 async function eintragImPosteingang(callId) {
-  const { structuredContent } = await antwortVon("check_inbox", { include_seen: true });
+  const { structuredContent } = await antwortVon("check_inbox", { include_seen: true, language: "de" });
   return structuredContent.entries.find((eintrag) => eintrag.call_id === callId);
 }
 
@@ -165,7 +165,7 @@ test("eine Kartennummer in einem Schritt ist in allen drei Werkzeugen maskiert, 
   const maskiert = [{ who: "customer", what: "Karte ****1111 prüfen.", until: null }];
   assert.deepEqual(await schritteNachDemAnruf(id), maskiert);
   assert.deepEqual((await eintragImPosteingang(id)).next_steps, maskiert);
-  for (const antwort of [await holeErgebnis(id), await warteAufEnde(id), await antwortVon("check_inbox", { include_seen: true })]) {
+  for (const antwort of [await holeErgebnis(id), await warteAufEnde(id), await antwortVon("check_inbox", { include_seen: true, language: "de" })]) {
     const alles = JSON.stringify(antwort);
     assert.ok(!alles.includes(KARTENNUMMER), "die Kartennummer steht nirgends in der Antwort");
     assert.ok(!/next_step\b/.test(alles), "der einzelne Schritt ist in der Liste aufgegangen");

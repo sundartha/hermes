@@ -303,7 +303,7 @@ const KOPF_TOOL_CALLS = [
   ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}?language=de`]],
   ["cancel_call", { call_id: KOPF_CALL_ID }, [`POST /api/calls/${KOPF_CALL_ID}/cancel`]],
   ["get_agent_number", { language: "de" }, ["GET /api/state?language=de"]],
-  ["list_calls", { language: "de" }, ["GET /api/state"]],
+  ["list_calls", { language: "de" }, ["GET /api/state?result_language=de"]],
   ["check_inbox", {}, ["POST /api/inbox/poll"]],
   ["list_action_items", {}, ["GET /api/state"]],
   ["get_agent_status", { language: "de" }, ["GET /api/state?language=de"]],

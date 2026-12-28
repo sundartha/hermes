@@ -286,6 +286,7 @@ const FULL_GATEWAY = {
   [`POST /api/calls/${CALL_ID}/cancel`]: { ok: true },
   "GET /api/state": AGENT_STATE,
   "GET /api/state?language=en": AGENT_STATE,
+  "GET /api/state?result_language=en": AGENT_STATE,
   "POST /api/inbox/poll": { entries: [], remaining: 0 },
 };
 
@@ -467,7 +468,7 @@ const EXPECTED_GATEWAY_ROUTES = [
   `GET /api/calls/${CALL_ID}?language=en`,
   `POST /api/calls/${CALL_ID}/cancel`,
   "GET /api/state?language=en",
-  "GET /api/state",
+  "GET /api/state?result_language=en",
   "POST /api/inbox/poll",
   "GET /api/state",
   "GET /api/state?language=en",
@@ -617,7 +618,7 @@ const LISTED_CALLS = [
 
 test("list_calls: Zeile mit Ergebnis nennt die Zusammenfassung nach dem Startzeitpunkt, Zeile ohne endet dort", async () => {
   const result = await callTool(
-    { "GET /api/state": { calls: LISTED_CALLS } },
+    { "GET /api/state?result_language=en": { calls: LISTED_CALLS } },
     { tool: "list_calls", args: { language: "en" } },
   );
   const [withResult, withoutResult] = result.structuredContent.calls;

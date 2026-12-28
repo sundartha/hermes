@@ -1,3 +1,5 @@
+import { eintrag } from "../gemeinsam/ist-objekt.ts";
+
 export const WING_STATUS_IDLE = "idle";
 export const WING_STATUS_CONNECTING = "connecting";
 
@@ -58,6 +60,7 @@ export const STATUS_VIEW: Readonly<Record<string, Ansicht>> = {
     pillClass: "pill pill--active",
     dot: true,
     hudPhase: "Hermes is on the call.",
+    hudNamed: "Hermes is speaking with {name}.",
     ringPreset: { cls: "ring ring--spin ring--accent-strong", dash: `${String(RING_ARC_IN_PROGRESS_PX)} ${String(RING_CIRCUMFERENCE - RING_ARC_IN_PROGRESS_PX)}` },
   },
   completed: {
@@ -90,3 +93,35 @@ export const STATUS_VIEW: Readonly<Record<string, Ansicht>> = {
     ringPreset: RING_INTERRUPTED,
   },
 };
+
+export interface Lage {
+  status: string;
+  name: string;
+  erreicht: unknown;
+}
+
+interface Ueberschrift {
+  satz: string | undefined;
+  mitName: boolean;
+  betont: string | undefined;
+}
+
+export function ansichtFuer(status: string): Ansicht | undefined {
+  return eintrag(STATUS_VIEW, status);
+}
+
+export function nenntPerson({ status, name, erreicht }: Lage): boolean {
+  return erreicht === "person" && name !== "" && (status === "completed" || status === "failed");
+}
+
+export function gespraechGefuehrt(erreicht: unknown): boolean {
+  return erreicht === "person" || erreicht === "mailbox";
+}
+
+export function ueberschrift(lage: Lage): Ueberschrift {
+  const { status, name, erreicht } = lage;
+  if (nenntPerson(lage)) return { satz: "Hermes was with {name}.", mitName: true, betont: undefined };
+  const ansicht = ansichtFuer(status === "failed" && gespraechGefuehrt(erreicht) ? "completed" : status);
+  const mitName = name !== "" && ansicht?.hudNamed !== undefined;
+  return { satz: mitName ? ansicht.hudNamed : ansicht?.hudPhase, mitName, betont: ansicht?.hudEm };
+}

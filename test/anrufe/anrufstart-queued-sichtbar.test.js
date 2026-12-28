@@ -152,7 +152,7 @@ const FAELLE = [
 
 for (const { name, zusatz, erwartet } of FAELLE) {
   test(`queued: get_call_status und list_calls melden einen ${name}en Anruf als ${erwartet}`, async () => {
-    const antworten = { "/api/calls/call_q": { ...EINTRAG, ...zusatz }, "/api/state": { calls: [{ ...EINTRAG, ...zusatz }] } };
+    const antworten = { "/api/calls/call_q": { ...EINTRAG, ...zusatz }, "/api/state?result_language=de": { calls: [{ ...EINTRAG, ...zusatz }] } };
     await mitGateway(antworten, async (handlers) => {
       const status = await handlers.get("get_call_status")({ call_id: "call_q", language: "de" });
       assert.equal(status.structuredContent.status, erwartet);

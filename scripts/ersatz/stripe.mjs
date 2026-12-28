@@ -1,9 +1,18 @@
 import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
-import { aufGebaut, fehltBeiStripe, jetztS, kennung, stempel, unterfelder } from "./stripe-bestand.mjs";
+import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
+import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
+import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
+import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
+import { erzeugeRechnungen, rechnungNeu } from "./stripe-rechnungen.mjs";
+import { erzeugeTarifwechsel } from "./stripe-tarifwechsel.mjs";
+import { erzeugeWiederholung } from "./stripe-wiederholung.mjs";
+import { erzeugeZahlungen } from "./stripe-zahlungen.mjs";
+import { erzeugeEinrichtungen, zahlungsmittelNeu } from "./stripe-zahlungsmittel.mjs";
+import { erzeugeZeitplaene, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-zeitplaene.mjs";
 
 const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
@@ -22,13 +31,16 @@ const ERFOLG_AB = 200;
 const ERFOLG_BIS = 300;
 const KONTEXT = "[ersatz] stripe:";
 
-const WAEHRUNG = "eur";
 const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
 const KUNDE_VORLAGE = "/v1/customers/{customer}";
 const KUNDE_MUSTER = musterVon(KUNDE_VORLAGE);
 const BEZAHLEN = "/ersatz/kasse-bezahlen";
+const BESTAND = "/ersatz/stripe-bestand";
+const MONATSWECHSEL = "/ersatz/stripe-monatswechsel";
+const ZAHLUNG_ABSCHLIESSEN = "/ersatz/stripe-zahlung-abschliessen";
+const EIGENE_WEGE = new Set([BEZAHLEN, BESTAND, MONATSWECHSEL, ZAHLUNG_ABSCHLIESSEN]);
 const CHECKOUT = "/v1/checkout/sessions";
 const SITZUNG_VORLAGE = "/v1/checkout/sessions/{session}";
 const SITZUNG_MUSTER = musterVon(SITZUNG_VORLAGE);
@@ -38,15 +50,28 @@ const ABOS = "/v1/subscriptions";
 const EREIGNISSE = "/v1/events";
 const ZAHLUNGSMITTEL_VORLAGE = "/v1/payment_methods/{payment_method}";
 const ZAHLUNGSMITTEL_MUSTER = musterVon(ZAHLUNGSMITTEL_VORLAGE);
+const EINRICHTUNGEN = "/v1/setup_intents";
+const EINRICHTUNG_VORLAGE = "/v1/setup_intents/{intent}";
+const EINRICHTUNG_MUSTER = musterVon(EINRICHTUNG_VORLAGE);
+const EINGABE_VORLAGE = "/v1/setup_intents/{intent}/confirm";
+const EINGABE_MUSTER = musterVon(EINGABE_VORLAGE);
 const PREIS_VORLAGE = "/v1/prices/{price}";
 const PREIS_MUSTER = musterVon(PREIS_VORLAGE);
 const ABO_VORLAGE = "/v1/subscriptions/{subscription_exposed_id}";
 const ABO_MUSTER = musterVon(ABO_VORLAGE);
+const ZEITPLAENE = "/v1/subscription_schedules";
+const ZEITPLAN_VORLAGE = "/v1/subscription_schedules/{schedule}";
+const ZEITPLAN_MUSTER = musterVon(ZEITPLAN_VORLAGE);
+const ZEITPLAN_LOESEN_VORLAGE = "/v1/subscription_schedules/{schedule}/release";
+const ZEITPLAN_LOESEN_MUSTER = musterVon(ZEITPLAN_LOESEN_VORLAGE);
+const RECHNUNGEN = "/v1/invoices";
+const RECHNUNG_VORLAGE = "/v1/invoices/{invoice}";
+const RECHNUNG_MUSTER = musterVon(RECHNUNG_VORLAGE);
+const STORNO_VORLAGE = "/v1/invoices/{invoice}/void";
+const STORNO_MUSTER = musterVon(STORNO_VORLAGE);
+const VORSCHAU = "/v1/invoices/create_preview";
 
-const liste = (url, data) => ({ object: "list", has_more: false, url, data });
-
-const preisVon = (id, betrag) => ({
-  id,
+const preisNeu = (angaben) => ({
   object: "price",
   ...stempel(),
   active: true,
@@ -55,36 +80,12 @@ const preisVon = (id, betrag) => ({
   metadata: {},
   product: PRODUKT,
   type: "recurring",
-  unit_amount: betrag,
+  ...angaben,
 });
 
-const zahlungsmittelNeu = () => ({ id: kennung("pm"), object: "payment_method", ...stempel(), billing_details: {}, type: "card" });
-
-function aboNeu({ kundeId, metadata, zahlung, preis }) {
-  const id = kennung("sub");
+function laufendePeriode() {
   const beginn = jetztS();
-  const periode = { current_period_start: beginn, current_period_end: beginn + PERIODE_TAGE * SEKUNDEN_JE_TAG };
-  const posten = { id: kennung("si"), object: "subscription_item", created: beginn, discounts: [], metadata: {}, price: preis, subscription: id, ...periode };
-  return {
-    id,
-    object: "subscription",
-    ...stempel(),
-    automatic_tax: { enabled: false },
-    billing_cycle_anchor: beginn,
-    billing_mode: { type: "flexible" },
-    billing_schedules: [],
-    cancel_at_period_end: false,
-    collection_method: "charge_automatically",
-    currency: WAEHRUNG,
-    customer: kundeId,
-    default_payment_method: zahlung,
-    discounts: [],
-    invoice_settings: { issuer: { type: "self" } },
-    items: liste(`/v1/subscription_items?subscription=${id}`, [posten]),
-    metadata,
-    start_date: beginn,
-    status: "active",
-  };
+  return { current_period_start: beginn, current_period_end: beginn + PERIODE_TAGE * SEKUNDEN_JE_TAG };
 }
 
 export function signiere(geheimnis, roh) {
@@ -110,11 +111,31 @@ function meldungsZusteller(hermes, geheimnis) {
   return meldeAnHermes;
 }
 
+const zeigeEinzeln = (antwort, speicher, id) => {
+  const eintrag = speicher.get(id);
+  return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
+};
+
+const zeigeEreignisse = (antwort, ereignisse, abfrage) => {
+  const seit = Number(abfrage.get("created[gte]") ?? 0);
+  return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
+};
+
+const zeigeSitzungen = (antwort, sitzungen, abfrage) => {
+  const kundeId = abfrage.get("customer");
+  const status = abfrage.get("status");
+  const treffer = [...sitzungen.values()].filter((sitzung) => (!kundeId || sitzung.customer === kundeId) && (!status || sitzung.status === status));
+  return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
+};
+
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
   const abos = new Map();
   const zahlungsmittel = new Map();
+  const preise = new Map();
+  const zeitplaene = new Map();
+  const rechnungen = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
   const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS);
@@ -126,11 +147,19 @@ export function erzeugeStripe(umgebung) {
     return ereignis;
   };
 
+  const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
+  const preisZu = (id) => preise.get(id) ?? preisNeu({ id, unit_amount: betragVon(id) });
+  const aboMitPreisen = ({ items, ...angaben }) => aboNeu({ ...angaben, items: { data: items.data.map((posten) => ({ ...posten, price: preisZu(posten.price) })) } });
+
   const legeAboAn = (kundeId, roh) => {
-    const preisId = new URLSearchParams(roh).get("line_items[0][price]");
     const zahlung = zahlungsmittelNeu();
     zahlungsmittel.set(zahlung.id, zahlung);
-    const abo = aboNeu({ kundeId, zahlung, metadata: unterfelder(roh, "subscription_data[metadata]["), preis: preisVon(preisId, betragVon(preisId)) });
+    const abo = aboMitPreisen({
+      customer: kundeId,
+      default_payment_method: zahlung.id,
+      metadata: unterfelder(roh, "subscription_data[metadata]["),
+      items: { data: [{ price: new URLSearchParams(roh).get("line_items[0][price]"), ...laufendePeriode() }] },
+    });
     abos.set(abo.id, abo);
     return abo;
   };
@@ -144,64 +173,61 @@ export function erzeugeStripe(umgebung) {
   const aboPlatzFrei = () => Boolean(aufGebaut(abos) && aufGebaut(zahlungsmittel));
   const kasse = erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf });
 
-  const listeSitzungen = (antwort, abfrage) => {
-    const kundeId = abfrage.get("customer");
-    const status = abfrage.get("status");
-    const treffer = [...sitzungen.values()].filter((sitzung) => (!kundeId || sitzung.customer === kundeId) && (!status || sitzung.status === status));
-    return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
-  };
-
-  const beendeSitzung = (antwort, id) => {
-    const sitzung = sitzungen.get(id);
-    if (!sitzung) return antworteJson(antwort, HTTP_UNGUELTIG, { error: { message: "unbekannte Sitzung" } });
-    if (sitzung.status === "open") sitzung.status = "expired";
-    kasse.verwerfe(id);
-    return antworteJson(antwort, HTTP_OK, sitzung);
-  };
-
-  const listeAbos = (antwort, abfrage) => {
-    const kundeId = abfrage.get("customer");
-    return antworteJson(antwort, HTTP_OK, liste(ABOS, [...abos.values()].filter((abo) => !kundeId || abo.customer === kundeId)));
-  };
-
-  const zeigeEinzeln = (antwort, speicher, id) => {
-    const eintrag = speicher.get(id);
-    return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
-  };
-
-  const zeigeEreignisse = (antwort, abfrage) => {
-    const seit = Number(abfrage.get("created[gte]") ?? 0);
-    return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
-  };
-
-  const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
-
-  const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, preisVon(id, betragVon(id)));
+  const einrichtungen = erzeugeEinrichtungen({ kunden: kunden.speicher, zahlungsmittel });
+  const zahlungen = erzeugeZahlungen({ abos, rechnungen });
+  const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
+  const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
+  const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
+  const wechsleMonat = erzeugeMonatswechsel({ abos, zeitplaene, preisZu, loeseZeitplan: zeitplanWege.loeseZeitplan });
+  const rechnungsWege = erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau: tarifwechsel.vorschau });
+  const legeBestandAn = erzeugeAnfangsbestand({
+    preise: { speicher: preise, neu: preisNeu },
+    zahlungsmittel: { speicher: zahlungsmittel, neu: zahlungsmittelNeu },
+    einrichtungen: einrichtungen.bestand,
+    kunden: { speicher: kunden.speicher, neu: kunden.kundeNeu },
+    abos: { speicher: abos, neu: aboMitPreisen, istVollstaendig: istAboVollstaendig },
+    zeitplaene: { speicher: zeitplaene, neu: zeitplanNeu, istVollstaendig: istZeitplanVollstaendig },
+    rechnungen: { speicher: rechnungen, neu: rechnungNeu },
+    wechselvorschauen: tarifwechsel.vorgaben,
+  });
 
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => kunden.lege(antwort, roh)],
     [weg("POST", KUNDE_VORLAGE), ({ antwort, pfad, roh }) => kunden.aendere(antwort, decodeURIComponent(KUNDE_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", BEZAHLEN), ({ antwort, roh }) => kasse.bezahle(antwort, jsonVon(roh))],
+    [weg("POST", BESTAND), ({ antwort, roh }) => legeBestandAn(antwort, jsonVon(roh))],
+    [weg("POST", MONATSWECHSEL), ({ antwort, roh }) => wechsleMonat(antwort, jsonVon(roh))],
+    [weg("POST", ZAHLUNG_ABSCHLIESSEN), ({ antwort, roh }) => zahlungen.schliesseAb(antwort, jsonVon(roh))],
     [weg("POST", CHECKOUT), ({ antwort, roh }) => kasse.oeffne(antwort, roh)],
-    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
+    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => zeigeSitzungen(antwort, sitzungen, abfrage)],
     [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
     [weg("POST", SITZUNG_VORLAGE), ({ antwort, pfad, roh }) => kasse.vermerke(antwort, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]), roh)],
-    [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
-    [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
-    [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
-    [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],
+    [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => kasse.beende(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
+    [weg("GET", ABOS), ({ antwort, abfrage }) => aboWege.liste(antwort, abfrage)],
+    [weg("GET", ABO_VORLAGE), ({ antwort, pfad, abfrage }) => aboWege.zeige(antwort, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]), abfrage)],
+    [weg("POST", ABO_VORLAGE), ({ antwort, pfad, roh }) => aboWege.aendere(antwort, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", ZEITPLAENE), ({ antwort, roh }) => zeitplanWege.legeAn(antwort, roh)],
+    [weg("POST", ZEITPLAN_VORLAGE), ({ antwort, pfad, roh }) => zeitplanWege.aendere(antwort, decodeURIComponent(ZEITPLAN_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", ZEITPLAN_LOESEN_VORLAGE), ({ antwort, pfad }) => zeitplanWege.loese(antwort, decodeURIComponent(ZEITPLAN_LOESEN_MUSTER.exec(pfad)[1]))],
+    [weg("GET", RECHNUNGEN), ({ antwort, abfrage }) => rechnungsWege.liste(antwort, abfrage)],
+    [weg("GET", RECHNUNG_VORLAGE), ({ antwort, pfad, abfrage }) => rechnungsWege.zeige(antwort, decodeURIComponent(RECHNUNG_MUSTER.exec(pfad)[1]), abfrage)],
+    [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
+    [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],
+    [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, ereignisse, abfrage)],
     [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
-    [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => zeigePreis(antwort, decodeURIComponent(PREIS_MUSTER.exec(pfad)[1]))],
+    [weg("POST", EINRICHTUNGEN), ({ antwort, roh }) => einrichtungen.legeAn(antwort, roh)],
+    [weg("GET", EINRICHTUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, einrichtungen.bestand.speicher, decodeURIComponent(EINRICHTUNG_MUSTER.exec(pfad)[1]))],
+    [weg("POST", EINGABE_VORLAGE), ({ antwort, pfad, roh }) => einrichtungen.gibEin(antwort, decodeURIComponent(EINGABE_MUSTER.exec(pfad)[1]), roh)],
+    [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => antworteJson(antwort, HTTP_OK, preisZu(decodeURIComponent(PREIS_MUSTER.exec(pfad)[1])))],
   ];
   const finde = findeInRouten(behandler);
+  const einmalJeSchluessel = erzeugeWiederholung();
 
   return {
     name: "stripe",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { error: { type: "api_error", message: "Ersatz: erfundener Fehler" } }),
-    zugang: (methode, pfad) => (pfad.startsWith("/v1/") || pfad === BEZAHLEN ? "bearer" : null),
+    zugang: (methode, pfad) => (pfad.startsWith("/v1/") || EIGENE_WEGE.has(pfad) ? "bearer" : null),
     wege: behandler.map(([eintrag]) => eintrag),
-    behandle(kontext) {
-      finde(kontext.methode, kontext.pfad).ziel(kontext);
-    },
+    behandle: (kontext) => einmalJeSchluessel(kontext, finde(kontext.methode, kontext.pfad).ziel),
   };
 }

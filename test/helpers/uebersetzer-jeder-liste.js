@@ -1,13 +1,11 @@
 import http from "node:http";
 
+import { sprachcodeDerAnweisung } from "./sprachcode-der-anweisung.js";
+
 const HTTP_OK = 200;
 const HTTP_ERROR = 500;
-const SPRACHCODE = /BCP-47 code "([^"]+)"/;
 
 export const uebersetzung = (sprache, text) => `[${sprache}] ${text}`;
-
-const textDerSystemanweisung = (system) =>
-  Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? "");
 
 function textDerNachricht(nachricht) {
   const inhalt = nachricht?.content;
@@ -44,7 +42,7 @@ export async function starteListenUebersetzer() {
     anfrage.on("data", (stueck) => (roh += stueck));
     anfrage.on("end", () => {
       const koerper = JSON.parse(roh);
-      const sprache = textDerSystemanweisung(koerper.system).match(SPRACHCODE)?.[1] ?? null;
+      const sprache = sprachcodeDerAnweisung(koerper.system);
       const schluessel = liste(textDerNachricht(koerper.messages?.[0]));
       zustand.anfragen.push({ sprache, schluessel });
       antwort.writeHead(zustand.scheitert ? HTTP_ERROR : HTTP_OK, { "content-type": "application/json" });

@@ -23,6 +23,7 @@ export interface Ziel {
   status(): string;
   ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
+  anrufGemeldet(daten: object): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
 }
@@ -41,6 +42,8 @@ export class Abfrage {
   private beantwortet = false;
   private standGefragt = false;
   private ergebnisGeholt = false;
+  private gefragt = 0;
+  private uebernommen = 0;
 
   constructor(fenster: KartenFenster, anzeige: Anzeige, ziel: Ziel) {
     this.werkzeuge = new Werkzeuge(fenster);
@@ -97,7 +100,7 @@ export class Abfrage {
       this.beantwortet = true;
       if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
       else {
-        this.meldeStatus(geschoben);
+        if (!this.veraltet(geschoben)) this.ziel.anrufGemeldet(geschoben);
         this.frageEchtenStand();
       }
       return;
@@ -105,7 +108,7 @@ export class Abfrage {
     this.werkzeuge.empfange(nachricht);
   }
 
-  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort): void {
+  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort, nummer = this.uebernommen): void {
     this.umlaufMs = umlaufMs;
     if (fehler) {
       this.verbucheFehler(werkzeug);
@@ -114,13 +117,15 @@ export class Abfrage {
     this.nachfrage.gelungen();
     this.beantwortet = true;
     if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
-    else this.meldeStatus(daten);
+    else if (nummer >= this.uebernommen && !this.veraltet(daten)) {
+      this.uebernommen = nummer;
+      this.ziel.anrufStatus(daten);
+    }
   }
 
-  private meldeStatus(daten: unknown): void {
+  private veraltet(daten: unknown): boolean {
     const status = feld(daten, "status");
-    if (status && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status)) return;
-    this.ziel.anrufStatus(daten);
+    return Boolean(status) && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status);
   }
 
   private verbucheFehler(werkzeug: string): void {
@@ -141,8 +146,10 @@ export class Abfrage {
   private frage(werkzeug: string): boolean {
     const callId = this.callId();
     if (!callId) return false;
+    this.gefragt += 1;
+    const nummer = this.gefragt;
     return this.werkzeuge.rufeZuAnruf(werkzeug, callId, (antwort) => {
-      this.verbuche(werkzeug, antwort);
+      this.verbuche(werkzeug, antwort, nummer);
     });
   }
 

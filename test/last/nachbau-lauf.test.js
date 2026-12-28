@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -32,6 +32,8 @@ const DATENBANK_ZAEHLER = ["abgebrocheneTransaktionen", "deadlocks", "gescheiter
 const MINDESTENS_ABLESUNGEN = 10;
 const WERT_EINES_KUNDEN = /@last\.invalid|\d{8,}/;
 const HTTP_ADRESSE = /https?:\/\/[^\s"',;]+/g;
+const PAKETE = join(ROOT, "node_modules");
+const VON_ANDEREN_TESTS_BESCHRIEBEN = join(PAKETE, ".cache");
 const COMMIT_AUTOR = ["-c", "user.name=nachbau-test", "-c", "user.email=nachbau-test@last.invalid"];
 
 const git = (verzeichnis, ...argumente) => execFileSync("git", ["-C", verzeichnis, ...argumente], { encoding: "utf8" }).trim();
@@ -41,7 +43,7 @@ function fremderStand() {
   git(ROOT, "clone", "--quiet", "--shared", ROOT, verzeichnis);
   git(verzeichnis, "rm", "-r", "--quiet", "--ignore-unmatch", NUR_IM_STAND_DES_PROGRAMMS);
   git(verzeichnis, ...COMMIT_AUTOR, "commit", "--quiet", "--allow-empty", "--message", "Stand ohne Nachbau");
-  execFileSync("cp", ["-R", join(ROOT, "node_modules"), join(verzeichnis, "node_modules")]);
+  cpSync(PAKETE, join(verzeichnis, "node_modules"), { recursive: true, verbatimSymlinks: true, filter: (pfad) => pfad !== VON_ANDEREN_TESTS_BESCHRIEBEN });
   return { verzeichnis, commit: git(verzeichnis, "rev-parse", "HEAD") };
 }
 

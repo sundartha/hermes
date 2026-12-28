@@ -24,6 +24,27 @@ export function antworteRoh(antwort, status, inhalt) {
 
 export const antworteJson = (antwort, status, koerper) => antworteRoh(antwort, status, JSON.stringify(koerper));
 
+export function fangeAntwortAuf() {
+  const { promise: beendet, resolve: beende } = Promise.withResolvers();
+  const teile = [];
+  let kopfzeile = [];
+  const write = (teil) => teile.push(Buffer.from(teil));
+  const auffang = {
+    destroyed: false,
+    writeHead: (...angaben) => (kopfzeile = angaben),
+    write,
+    end(rest = "") {
+      write(rest);
+      beende();
+    },
+  };
+  const gibWeiter = (antwort) => {
+    antwort.writeHead(...kopfzeile);
+    antwort.end(Buffer.concat(teile));
+  };
+  return { auffang, beendet, gibWeiter, status: () => kopfzeile[0] };
+}
+
 export function jsonVon(roh) {
   try {
     const wert = JSON.parse(roh || "{}");

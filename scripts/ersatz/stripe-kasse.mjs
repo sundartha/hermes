@@ -69,6 +69,12 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
       sitzung.metadata = Object.fromEntries(Object.entries(metadata).filter(([, wert]) => wert !== ""));
       return antworteJson(antwort, HTTP_OK, sitzung);
     },
-    verwerfe: (id) => anfragen.delete(id),
+    beende(antwort, id) {
+      const sitzung = sitzungen.get(id);
+      if (!sitzung) return lehneAb(antwort, "unbekannte Sitzung");
+      if (sitzung.status === "open") sitzung.status = "expired";
+      anfragen.delete(id);
+      return antworteJson(antwort, HTTP_OK, sitzung);
+    },
   };
 }

@@ -105,6 +105,14 @@ test("npm run check fragt ein doppelt eingestelltes Modell nur einmal und Anthro
   assert.equal(anthropicAttrappe.anfragen() - vorher, 0);
 });
 
+test("npm run check fragt nur das Modell aus LLM_MODEL, wenn PRECALL_BRIEFING_MODEL leer ist", async (t) => {
+  const anbieter = await openaiAnbieter(t);
+  const { code, ausgabe, fehler } = await checkMit({ ...anbieter.env, LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: "" });
+  assert.deepEqual(gefragteModelle(anbieter), [MODELL]);
+  assert.deepEqual(fehler, []);
+  assert.equal(code, 0, ausgabe);
+});
+
 test("npm run check meldet einen abgelehnten Schlüssel mit HTTP 401, ohne ihn zu zeigen", async (t) => {
   const anbieter = await openaiAnbieter(t);
   const ergebnis = await checkMit({ ...anbieter.env, ...EIN_MODELL, LLM_API_KEY: LLM_SCHLUESSEL_ABGELEHNT });
@@ -176,6 +184,7 @@ test("npm run check fragt mit LLM_PROVIDER=anthropic beide Modelle unter ANTHROP
 for (const [fehlt, anbieterwahl] of [
   ["LLM_API_KEY", "openai-kompatibel"],
   ["LLM_BASE_URL", "openai-kompatibel"],
+  ["LLM_MODEL", "openai-kompatibel"],
   ["ANTHROPIC_API_KEY", "anthropic"],
 ]) {
   test(`npm run check nennt bei ${anbieterwahl} nur das fehlende ${fehlt} und schickt keine Anfrage`, async (t) => {

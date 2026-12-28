@@ -1155,6 +1155,10 @@
         "properties": {
           "include_seen": {
             "type": "boolean"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -2538,6 +2542,12 @@
       "art": "additiv",
       "begruendung": "#9211: await_call_event nimmt das freiwillige Feld language. Es bestimmt die Sprache der Ergebnistexte, ohne Angabe kommen sie auf Englisch. Noch nichts veroeffentlicht.",
       "stand_sha256": "c31766da5c13616b19b3722f33b904bd0638b13e6888cad01d2bf55aafa2457b"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "additiv",
+      "begruendung": "#9211: check_inbox nimmt das freiwillige Feld language. Es bestimmt die Sprache der Ergebnistexte und der Aufgaben daraus, ohne Angabe kommen sie auf Englisch. Noch nichts veroeffentlicht.",
+      "stand_sha256": "2d73a715a64ffda6149957b58d26fa4c9c7c99e3ad534f45bc04a7d112dac380"
     }
   ]
 }

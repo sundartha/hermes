@@ -8,42 +8,28 @@ import {
   type Ergebnis,
   jetztMs,
 } from "../utils/eingang.ts";
-import {
-  faelligeRechnungen,
-  gebuchtesAbo,
-  unbezahlteWechselrechnung,
-  type AboLeser,
-  type LaufendesAbo,
-  type Rechnung,
-} from "./abo-stand.ts";
+import { eingerichtetesMittel, zeitplanZuErneuern } from "./abo-entscheidung.ts";
+import { unbezahlteWechselrechnung, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
+import { faelligeRechnungen, gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import {
   antwortZurZahlung,
-  rechnungsBefund,
+  befundAus,
+  koennteNeuesMittelBelasten,
   type AuftragsErgebnis,
   type RechnungsBefund,
-  type RechnungsLeser,
 } from "./rechnung-ergebnis.ts";
-import {
-  schreibeStarterZeitplan,
-  starterVorgemerkt,
-  type ZeitplanSchreiber,
-} from "./starter-vormerken.ts";
+import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
 
-const ZEITPLAN_NICHT_UMSCHREIBBAR = "subscription_unclear";
 const BETRAG_NICHT_ANGEKUENDIGT = "amount_not_announced";
-const EINRICHTUNG_UNVOLLSTAENDIG = "setup_incomplete";
-export const EINRICHTUNG_NICHT_GEFUNDEN = "setup_not_found";
 
-const EINRICHTUNG = z.object({
-  customer: z.string().nullable(),
-  status: z.string(),
-  payment_method: z.string().nullable(),
-});
 const NEUE_EINRICHTUNG = z.object({ client_secret: z.string().min(1) });
 
-type Config = Parameters<typeof starterVorgemerkt>[1];
+type Config = Parameters<typeof zeitplanZuErneuern>[1];
 
-export interface ZahlungsmittelSchreiber extends RechnungsLeser, ZeitplanSchreiber {
+const jetztS = (): number => jetztMs() / MS_PER_SECOND;
+
+export interface ZahlungsmittelSchreiber extends ZeitplanSchreiber {
+  retrieveInvoice: (invoiceId: string) => Promise<unknown>;
   createSetupIntent: (customerId: string) => Promise<unknown>;
   retrieveSetupIntent: (setupIntentId: string) => Promise<unknown>;
   setSubscriptionPaymentMethod: (
@@ -85,20 +71,8 @@ async function offenenWechselStornieren({ billing, laufend }: Uebernahme): Promi
   try {
     await billing.voidInvoice(rechnung);
   } catch (err) {
-    const { art } = await rechnungsBefund(billing, rechnung);
-    if (art === "freigabe" || art === "abgelehnt") throw err;
+    if (koennteNeuesMittelBelasten(befundAus(await billing.retrieveInvoice(rechnung)))) throw err;
   }
-}
-
-function zeitplanMitZukunft(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {
-  const jetzt = jetztMs() / MS_PER_SECOND;
-  const phasen = laufend.abo.schedule?.phases ?? [];
-  if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(false);
-  const starter = starterVorgemerkt(laufend, config);
-  if (!starter.ok) return starter;
-  return starter.wert && laufend.stand.postenKennung
-    ? ok(true)
-    : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
 }
 
 async function zeitplanNeuSchreiben(
@@ -107,7 +81,7 @@ async function zeitplanNeuSchreiben(
 ): Promise<Ergebnis<null>> {
   const frisch = await neuLesen();
   if (!frisch) throw new Error("Abo nach dem Zahlungsmittelwechsel nicht lesbar");
-  const zeitplan = zeitplanMitZukunft(frisch, config);
+  const zeitplan = zeitplanZuErneuern(frisch, config, jetztS());
   if (!zeitplan.ok) return zeitplan;
   if (zeitplan.wert) await schreibeStarterZeitplan({ billing, config, laufend: frisch });
   else await billing.setSubscriptionPaymentMethod(frisch.stand.aboKennung, zahlungsmittel);
@@ -127,7 +101,7 @@ async function rechnungBezahlen(
     const grund = err instanceof Error ? err.message : String(err);
     console.error(`[abo-auftrag] Zahlung abgelehnt tenant=${tenant}: ${grund}`);
   }
-  return rechnungsBefund(billing, rechnung);
+  return befundAus(await billing.retrieveInvoice(rechnung));
 }
 
 async function rechnungenBezahlen(
@@ -147,12 +121,10 @@ export async function zahlungsmittelUebernehmen(
   { setupIntentId, announcedCents }: { setupIntentId: string; announcedCents: number },
 ): Promise<AuftragsErgebnis> {
   const { billing, config, kunde, laufend } = uebernahme;
-  const gelesen = await billing.retrieveSetupIntent(setupIntentId);
-  const einrichtung = gelesen === null ? null : EINRICHTUNG.parse(gelesen);
-  if (einrichtung?.customer !== kunde) return fehler(EINRICHTUNG_NICHT_GEFUNDEN);
-  const { status, payment_method: zahlungsmittel } = einrichtung;
-  if (status !== "succeeded" || !zahlungsmittel) return fehler(EINRICHTUNG_UNVOLLSTAENDIG);
-  const zeitplan = zeitplanMitZukunft(laufend, config);
+  const mittel = eingerichtetesMittel(await billing.retrieveSetupIntent(setupIntentId), kunde);
+  if (!mittel.ok) return mittel;
+  const zahlungsmittel = mittel.wert;
+  const zeitplan = zeitplanZuErneuern(laufend, config, jetztS());
   if (!zeitplan.ok) return zeitplan;
   const faellige = await faelligeRechnungen(billing, kunde, laufend);
   const faelligeCents = faellige.reduce((summe, rechnung) => summe + rechnung.amount_remaining, 0);

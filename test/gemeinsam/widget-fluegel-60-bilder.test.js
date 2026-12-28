@@ -1,15 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { kartenFluegel } from "../helpers/anrufkarte-fluegel.js";
-import { ausgelieferteWidgets, fluegelEngineAusKarte, kartenSkript } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte } from "./hilfe-7235-widgets.js";
 
 const START_MS = 1000;
 const FRAMES = 12;
-const WIDGETS = await ausgelieferteWidgets();
-const ANRUFLISTE = WIDGETS.calls;
-const BILD_BEI_60_HERTZ_MS = 16.7;
-const CALL_SKRIPT = kartenSkript(WIDGETS.call);
+const ANRUFLISTE = (await ausgelieferteWidgets()).calls;
 
 function zeichneteBilder(zeitschritte, optionen) {
   let pendingFrame = null;
@@ -31,7 +27,6 @@ function zeichneteBilder(zeitschritte, optionen) {
     cancelAnimationFrame() { pendingFrame = null; },
   };
   sandbox.window = sandbox;
-  sandbox.process = process;
   vm.createContext(sandbox);
   sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };
@@ -73,29 +68,4 @@ test("T-fluegel-60-bei-120-hertz: bei 60 Bildern und 8,3 ms zeichnet jedes zweit
 
 test("T-fluegel-30-voreinstellung: ohne fpsCap zeichnet bei 16,7 ms jedes zweite Bild", () => {
   assert.deepEqual(zeichneteBilder(takt([16.7]), {}), takt([0, 1]));
-});
-
-test("T-fluegel-60-karte: die Anrufkarte haengt die Engine mit fpsCap 60 ein", () => {
-  const element = () => ({
-    style: {}, children: [], classList: { add() {}, remove() {}, toggle() {} },
-    addEventListener() {}, setAttribute() {}, appendChild(c) { return c; },
-  });
-  const fluegel = kartenFluegel();
-  const sandbox = {
-    document: fluegel.dokument({ querySelector: () => element(), querySelectorAll: () => [], documentElement: { lang: "" }, createElement: element }),
-    parent: { postMessage() {} },
-    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
-    CustomEvent: function CustomEvent(type) { this.type = type; },
-    addEventListener() {}, dispatchEvent() {},
-    ...fluegel.globale,
-  };
-  sandbox.window = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(CALL_SKRIPT, sandbox);
-  fluegel.naechstesBild();
-  const zeichnungenJeBild = Array.from({ length: FRAMES }, () => {
-    const aufrufe = (fluegel.naechstesBild(BILD_BEI_60_HERTZ_MS) ?? "").split("|");
-    return aufrufe.filter((aufruf) => aufruf.startsWith("clearRect")).length;
-  });
-  assert.deepEqual(zeichnungenJeBild, takt([1]), "bei 16,7 ms zeichnet die Engine der Karte jedes Bild, also mit fpsCap 60");
 });

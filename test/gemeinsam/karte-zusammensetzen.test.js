@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 import { schattenInhalt, WING_DARK_LIVE } from "../../src/ui/karte-zusammensetzen.ts";
 
-const GERUEST = "<html><head><title>Kopf</title><style>/*__AUSSEHEN__*/</style></head><body><p>Karte</p><!--__CODE__--></body></html>";
+const GERUEST = "<html><head><title>Kopf</title><style>/*__SCHRIFT__*//*__AUSSEHEN__*/</style></head><body><p>Karte</p><!--__CODE__--></body></html>";
 const AUSSEHEN = ":root{--rand:1px}p{color:red}:root{--ecke:2px}";
 const karteAus = (geruest) => schattenInhalt({ geruest, aussehen: AUSSEHEN, fluegel: WING_DARK_LIVE });
 
-test("Die Website übernimmt von der Seite der Anrufkarte nur die Stile und den Inhalt der Karte, und die Stile gelten nur für die Karte", () => {
+test("Die Website übernimmt von der Seite der Anrufkarte nur die Stile und den Inhalt der Karte, und die Stile gelten nur für die Karte; die Schrift lädt sie selbst", () => {
   assert.equal(
     karteAus(GERUEST),
     "<style>:host{all:initial;display:block;visibility:inherit}:host{--rand:1px}p{color:red}:host{--ecke:2px}</style><p>Karte</p>",

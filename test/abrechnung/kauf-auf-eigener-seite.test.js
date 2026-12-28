@@ -196,6 +196,21 @@ test("der geheime Stripe-Schlüssel steht in keiner Antwort und keiner Logzeile,
   });
 });
 
+const FREIGABE_IM_FEHLER = "pi_im_fehler_secret_erfunden";
+const kartenfehler = () =>
+  Response.json({ error: { type: "card_error", code: "card_declined", message: "Your card was declined.", payment_intent: { id: "pi_im_fehler", client_secret: FREIGABE_IM_FEHLER } } }, { status: 402 });
+
+test("Stripe lehnt das Öffnen der Kasse mit einem Kartenfehler ab: 502 billing_unavailable, und die Freigabekennung aus dem Fehler steht in keiner Logzeile und keinem Protokoll", async () => {
+  await mitHermes("ohne_abo", async (hermes, stripe) => {
+    stripe.stoere("anlegen", kartenfehler);
+    await mitMitschrift(async (zeilen) => {
+      assert.deepEqual(kurz(await oeffne(hermes)), { status: 502, koerper: { error: "billing_unavailable" } });
+      const verraeterisch = [...zeilen, ...hermes.audit.map(({ detail }) => String(detail))].filter((zeile) => zeile.includes(FREIGABE_IM_FEHLER));
+      assert.deepEqual(verraeterisch, []);
+    });
+  });
+});
+
 test("ist kein veröffentlichbarer Schlüssel eingestellt: 503 publishable_key_unconfigured, und Stripe wird nicht gefragt", async () => {
   await mitHermes(
     "ohne_abo",

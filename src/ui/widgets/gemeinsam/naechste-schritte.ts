@@ -47,6 +47,19 @@ function alsSchritt(wert: unknown): Schritt[] {
   return [{ what, who: eintrag(WER_SCHLUESSEL, feld(wert, "who")), until: typeof until === "string" ? until : "" }];
 }
 
+function lesbareSchritte(daten: unknown): Schritt[] {
+  const roh = feld(daten, "next_steps");
+  return Array.isArray(roh) ? roh.flatMap(alsSchritt) : [];
+}
+
+export function anzahlSchritte(daten: unknown): number {
+  return lesbareSchritte(daten).length;
+}
+
+export function ohneSchritte(daten: unknown): boolean {
+  return feld(daten, "no_next_steps") === true;
+}
+
 function neu<Knoten extends SchrittKnoten>({ doc }: SchrittSeite<Knoten>, name: string, klasse: string): Knoten {
   const knoten = doc.createElement(name);
   knoten.className = klasse;
@@ -81,10 +94,8 @@ function keineSchritte<Knoten extends SchrittKnoten>(seite: SchrittSeite<Knoten>
 
 export function zeigeNaechsteSchritte<Knoten extends SchrittKnoten>(seite: SchrittSeite<Knoten>, liste: Knoten, daten: unknown): boolean {
   while (liste.firstChild) liste.removeChild(liste.firstChild);
-  const roh = feld(daten, "next_steps");
-  const schritte = Array.isArray(roh) ? roh.flatMap(alsSchritt) : [];
-  const zeilen = schritte.map((schritt) => schrittZeile(seite, schritt));
-  if (zeilen.length === 0 && feld(daten, "no_next_steps") === true) zeilen.push(keineSchritte(seite));
+  const zeilen = lesbareSchritte(daten).map((schritt) => schrittZeile(seite, schritt));
+  if (ohneSchritte(daten)) zeilen.push(keineSchritte(seite));
   for (const zeile of zeilen) liste.appendChild(zeile);
   return zeilen.length > 0;
 }

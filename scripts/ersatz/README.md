@@ -344,12 +344,14 @@ Bestellt mit `{"methode", "pfad", "status", "inhalt", "anzahl"}` die nächste An
 | `inhalt` | Text, der unverändert als `application/json` hinausgeht; ohne Angabe leer |
 | `ausbleibt` | `true`: Der Ersatz nimmt die Anfrage an und schweigt, bis die Bestellung zurückgenommen wird oder der Anrufer abbricht; nur ohne `status` und `inhalt` |
 | `anzahl` | für wie viele Anfragen sie gilt: ab 1 oder `"alle"`; ohne Angabe 1 |
+| `wirkt` | `"sofort"`: Der Ersatz führt den Auftrag aus, obwohl der Anrufer nur `status` und `inhalt` oder gar nichts bekommt. `"beim_zuruecknehmen"`, nur mit `ausbleibt`: Er führt ihn erst aus, wenn die Bestellung zurückgenommen wird, auch wenn der Anrufer schon abgebrochen hat. Ohne Angabe wird der Auftrag bei bestelltem `status` nie ausgeführt |
+| `feld` | Name eines Formularfelds, etwa `metadata[kasse]`: Die Bestellung gilt nur für Anfragen, deren Formularkörper es enthält, andere verbrauchen sie nicht |
 
 Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der Ersatz wieder wie gewohnt. Eine Bestellung geht vor `fehlerquote` und `wartezeiten`. Eine Anfrage mit falschem Schlüssel bekommt weiter `401` und verbraucht keine Bestellung. Eine ungültige oder unbekannte Angabe ergibt `400`.
 
 ### `DELETE /ersatz/bestellungen/{id}`
 
-Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
+Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Mit `wirkt` bekommen sie stattdessen die Antwort der einen Ausführung, auch wenn für den Weg noch eine Bestellung wartet. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
 
 ### `GET /ersatz/anfragen`
 
@@ -364,6 +366,40 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 ## `POST /ersatz/kasse-bezahlen`
 
 Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+
+## `POST /ersatz/stripe-bestand`
+
+Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "einrichtungen", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
+
+Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
+
+- **Abos** nennen Kunde, Zahlungsmittel und Zeitplan als Kennung. Mit `expand[]` zeigt der Ersatz sie ganz; eine Kennung, die er nicht kennt, bleibt stehen. Ein Feld, das sich nicht aufklappen lässt: `400`. Die Liste lässt beendete Abos weg, außer mit `status=all` oder `status=canceled`.
+- **Ein Abo ändern** (`POST /v1/subscriptions/{id}`) kann kündigen, zurücknehmen, ein Zahlungsmittel hinterlegen und Merkmale setzen. `cancel_at_period_end=true` beendet es mit der laufenden Periode, `false` hebt nur diese Kündigung auf, ein leeres `cancel_at` jedes Ende. `metadata[…]` ergänzt, ein leerer Wert löscht. `default_payment_method` geht auch, wenn ein Zeitplan am Abo hängt oder ein Tarifwechsel wartet; der Zeitplan bleibt, wie er war. `400` ohne Änderung gibt es bei einem Zahlungsmittel, das nicht dem Kunden des Abos gehört (`customer`), bei einer Kündigung, solange ein Zeitplan am Abo hängt, bei einem beendeten Abo (nur Merkmale gehen noch), bei beiden Kündigungsarten zugleich, einem neuen festen Enddatum oder einem anderen Feld. Jede Änderung an einem zum Periodenende gekündigten Abo setzt `canceled_at` auf jetzt, wie bei Stripe.
+- **Ein Zahlungsmittel einrichten** (`POST /v1/setup_intents` mit `customer`, `usage` und `automatic_payment_methods[enabled]`) legt eine Einrichtung an, die auf ein Zahlungsmittel wartet. Unbekannter Kunde oder anderes Feld: `400`. Die Eingabe im Browser ersetzt Stripes eigener Weg `POST /v1/setup_intents/{id}/confirm` mit `payment_method`: Die Einrichtung ist `succeeded`, das Zahlungsmittel gehört ihrem Kunden. `400` ohne Änderung gibt es, wenn die Einrichtung nicht mehr wartet, es das Zahlungsmittel nicht gibt oder es einem anderen Kunden gehört. Unbekannte Einrichtung: `404`. Im Test: `gibZahlungsmittelEin({ clientSecret, zahlungsmittel })`.
+- **Den Tarif wechseln** (derselbe Weg mit `items[0][id]`, `items[0][price]` und `proration_date`) geht nur mit `proration_behavior=always_invoice` und `payment_behavior=pending_if_incomplete`. Der Ersatz stellt eine Rechnung über den Betrag aus `wechselvorschauen`. Das freiwillige Feld `zahlung` dort legt fest, wie die Zahlung ausgeht: `gelingt` (Standard), `abgelehnt`, `freigabe` oder `laeuft`. Gelingt sie, gilt der neue Preis am selben Posten. Sonst bleibt der alte, die Rechnung ist offen und der Wechsel wartet in `pending_update`. Ein neuer Wechsel storniert die offene Rechnung des wartenden, außer deren Zahlung läuft noch (`400`). `400` ohne Änderung gibt es auch bei den Gründen der Vorschau unten, einem beendeten Abo und jedem weiteren Feld, auch einem Merkmal. Ein Zeitplan am Abo hindert nicht.
+- **Eine Rechnung lesen** (`GET /v1/invoices/{id}`) zeigt ihre Zahlungen nur mit `expand[]=payments`, die Zahlung selbst mit `expand[]=payments.data.payment.payment_intent`.
+- **Einen Zeitplan anlegen** (`POST /v1/subscription_schedules`) geht nur mit `from_subscription`. Er hat eine Phase zum laufenden Preis, vom Beginn der Periode bis zu ihrem Ende oder bis zum gekündigten Datum. Eine Kündigung am Abo bleibt stehen. Hängt schon ein Zeitplan am Abo, ist es beendet oder ist ein weiteres Feld dabei: `400`.
+- **Phasen setzen** (`POST /v1/subscription_schedules/{id}`) ersetzt alle Phasen, die erste ist die laufende. Jede hat einen Posten und entweder `end_date` oder `duration` in Kalendermonaten; ohne `start_date` schließt sie an die vorige an. Folgt der laufenden Phase eine weitere, ist eine Kündigung am Abo aufgehoben. `400` ohne Änderung gibt es bei einem verschobenen Beginn, einer Lücke, einer Phase ohne Preis, einem gelösten Zeitplan, einem anderen Feld (auch Rabatten) und wenn `proration_behavior` oben oder an einer Folgephase nicht `none` ist.
+- **Einen Zeitplan lösen** (`POST /v1/subscription_schedules/{id}/release`) nimmt ihn vom Abo. Ein zweites Mal: `400`.
+- **Eine Rechnung stornieren** (`POST /v1/invoices/{id}/void`) geht nur, solange sie offen ist und ihre Zahlung nicht läuft, sonst `400`. Ihre Zahlung ist damit abgebrochen. Ist sie die letzte Rechnung des Abos, wartet dort danach kein Tarifwechsel mehr.
+- **Rechnungen** filtert die Liste nach `customer`, `subscription` und `status`, die neueste steht vorn. Ein Kauf legt keine Rechnung an.
+- **Die nächste Rechnung** (`create_preview`) rechnet der Ersatz aus dem Preis, mit `automatic_tax` kommen 19 % Steuer dazu. Mit `schedule` gilt der Preis der Phase, die nach der laufenden Periode dran ist. Rechnungszeilen nennt er nicht.
+- **Die Vorschau eines Tarifwechsels** (`create_preview` mit `subscription_details`) rechnet der Ersatz nicht selbst. Er antwortet mit dem Betrag aus `wechselvorschauen`: `{"id": <Abo>, "price": <Zielpreis>, "total", "amount_due"}`, höchstens eine je Abo. Die Zeilen sind Teilbeträge des Wechsels und ergeben zusammen `total`. Ist für den Preis nichts vorgegeben, gehört der Posten nicht zum Abo, liegt `proration_date` außerhalb der laufenden Periode oder ist `proration_behavior` nicht `always_invoice`: `400`.
+- **`Idempotency-Key`** wirkt an jedem `POST` unter `/v1/`: Dieselbe Anfrage mit demselben Schlüssel bekommt die erste Antwort noch einmal und wird nicht erneut ausgeführt, auch wenn die erste Antwort verloren ging. Eine andere Anfrage mit demselben Schlüssel: `400` mit `idempotency_error`. Eine abgelehnte Anfrage merkt sich der Ersatz nicht.
+
+## `POST /ersatz/stripe-monatswechsel`
+
+Lässt mit `Authorization: Bearer <ERSATZ_ZUGANG>` für ein Abo den nächsten Monat beginnen: `{"abo": <Kennung>, "jetzt": <Sekunden>}`. Jeder Aufruf ist genau ein Monat und antwortet mit dem Abo danach.
+
+- **Gekündigtes Abo:** Es ist beendet.
+- **Ohne Zeitplan:** Derselbe Preis läuft einen Kalendermonat weiter.
+- **Mit Zeitplan:** Es gilt die Phase, die jetzt dran ist. Preis, Steuer und Zahlungsmittel kommen aus dem Zeitplan; was er nicht nennt, entfällt. Nach der letzten Phase löst sich der Zeitplan (`end_behavior=release`), oder das Abo ist beendet (`cancel`).
+
+Eine Rechnung oder eine Meldung an Hermes entsteht dabei nicht, und die Uhr von Hermes bleibt stehen. Liegt `jetzt` vor dem Ende der Periode, fehlt es oder ist das Abo schon beendet: `400`. Unbekanntes Abo: `404`. Im Test: `wechsleMonat({ abo, jetzt })`.
+
+## `POST /ersatz/stripe-zahlung-abschliessen`
+
+Lässt mit `Authorization: Bearer <ERSATZ_ZUGANG>` die Zahlung eines wartenden Tarifwechsels eingehen: `{"client_secret": <aus der Zahlung>}`. Das ersetzt die Freigabe bei der Bank und das Warten auf eine laufende Zahlung. Danach ist die Rechnung bezahlt und am Abo gilt der neue Preis; die Antwort ist die Rechnung. Eine Meldung an Hermes entsteht dabei nicht. Unbekannte Zahlung: `404`, Rechnung nicht mehr offen: `400`. Im Test: `schliesseZahlungAb(clientSecret)`.
 
 ## `GET /ersatz/pfade`
 

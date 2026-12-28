@@ -5,13 +5,18 @@ const ZURUECKNEHMEN = weg("DELETE", "/ersatz/bestellungen/{id}");
 const STATUS_MINDESTENS = 200;
 const STATUS_HOECHSTENS = 599;
 const ALLE = "alle";
+const SOFORT = "sofort";
+const BEIM_ZURUECKNEHMEN = "beim_zuruecknehmen";
 
 const REGELN = new Map([
   ["status", { gilt: (wert) => Number.isInteger(wert) && wert >= STATUS_MINDESTENS && wert <= STATUS_HOECHSTENS, erlaubt: `eine ganze Zahl von ${STATUS_MINDESTENS} bis ${STATUS_HOECHSTENS}` }],
   ["inhalt", { gilt: (wert) => typeof wert === "string", erlaubt: "Text" }],
   ["ausbleibt", { gilt: (wert) => wert === true, erlaubt: "true" }],
   ["anzahl", { gilt: (wert) => wert === ALLE || (Number.isInteger(wert) && wert >= 1), erlaubt: `eine ganze Zahl ab 1 oder "${ALLE}"` }],
+  ["wirkt", { gilt: (wert, { ausbleibt }) => wert === SOFORT || (wert === BEIM_ZURUECKNEHMEN && ausbleibt === true), erlaubt: `"${SOFORT}" oder "${BEIM_ZURUECKNEHMEN}" (nur mit ausbleibt)` }],
+  ["feld", { gilt: (wert) => typeof wert === "string" && wert !== "", erlaubt: "der Name eines Formularfelds" }],
 ]);
+const FREIWILLIG = ["wirkt", "feld"];
 const ANGABEN = ["methode", "pfad", ...REGELN.keys()];
 const ANTWORT = Object.freeze({ noetig: ["status", "inhalt", "anzahl"], vorgaben: { inhalt: "", anzahl: 1 } });
 const KEINE_ANTWORT = Object.freeze({ noetig: ["ausbleibt", "anzahl"], vorgaben: { anzahl: 1 } });
@@ -24,7 +29,8 @@ export function pruefeBestellung(koerper, kenntWeg) {
   if (bleibtAus && ("status" in koerper || "inhalt" in koerper)) return { fehler: "ausbleibt gilt nur ohne status und inhalt" };
   const { noetig, vorgaben } = bleibtAus ? KEINE_ANTWORT : ANTWORT;
   const bestellung = { ...vorgaben, ...koerper };
-  const verletzt = noetig.find((name) => !REGELN.get(name).gilt(bestellung[name]));
+  const zuPruefen = [...noetig, ...FREIWILLIG.filter((name) => name in koerper)];
+  const verletzt = zuPruefen.find((name) => !REGELN.get(name).gilt(bestellung[name], bestellung));
   if (verletzt) return { fehler: `${verletzt} muss ${REGELN.get(verletzt).erlaubt} sein` };
   return { bestellung };
 }
@@ -33,11 +39,20 @@ export function erzeugeBestellungen(kenntWeg) {
   const bestellungen = new Map();
   let vergeben = 0;
 
-  const nimmAn = ({ methode, pfad, anzahl, ...antwortweise }) => {
+  const nimmAn = ({ methode, pfad, feld, anzahl, wirkt, ...antwortweise }) => {
     vergeben += 1;
     const id = `bestellung_${vergeben}`;
     const { promise: zurueckgenommen, resolve: nimmZurueck } = Promise.withResolvers();
-    bestellungen.set(id, { ...antwortweise, passt: passtAufWege([weg(methode, pfad)]), uebrig: anzahl === ALLE ? Infinity : anzahl, zurueckgenommen, nimmZurueck });
+    const passtAufWeg = passtAufWege([weg(methode, pfad)]);
+    bestellungen.set(id, {
+      ...antwortweise,
+      wirktSofort: wirkt === SOFORT,
+      wirktBeimZuruecknehmen: wirkt === BEIM_ZURUECKNEHMEN,
+      passt: (anfrage) => passtAufWeg(anfrage.methode, anfrage.pfad) && (feld === undefined || new URLSearchParams(anfrage.roh).has(feld)),
+      uebrig: anzahl === ALLE ? Infinity : anzahl,
+      zurueckgenommen,
+      nimmZurueck,
+    });
     return id;
   };
 
@@ -68,11 +83,11 @@ export function erzeugeBestellungen(kenntWeg) {
       const { ziel, treffer } = finde(anfrage.methode, anfrage.pfad);
       return ziel(anfrage, treffer[1]);
     },
-    nimmNaechste(methode, pfad) {
-      const naechste = [...bestellungen.values()].find(({ uebrig, passt }) => uebrig > 0 && passt(methode, pfad));
+    nimmNaechste(anfrage) {
+      const naechste = [...bestellungen.values()].find(({ uebrig, passt }) => uebrig > 0 && passt(anfrage));
       if (naechste) naechste.uebrig -= 1;
       return naechste;
     },
-    halte: ({ zurueckgenommen }, antwort) => Promise.race([zurueckgenommen, new Promise((fertig) => antwort.once("close", fertig))]),
+    halte: ({ zurueckgenommen, wirktBeimZuruecknehmen }, antwort) => wirktBeimZuruecknehmen ? zurueckgenommen : Promise.race([zurueckgenommen, new Promise((fertig) => antwort.once("close", fertig))]),
   };
 }

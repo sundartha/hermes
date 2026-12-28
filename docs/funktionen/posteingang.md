@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Neue Einträge abholen (`check_inbox`): Nachrichten und Ergebnisse, die seit der letzten Abfrage angekommen sind. Ein Anruf, der noch ausgewertet wird (`result_pending: true`), kommt bei späteren Abfragen wieder, bis sein Ergebnis da ist.
+- Neue Einträge abholen (`check_inbox`): Nachrichten und Ergebnisse, die seit der letzten Abfrage angekommen sind. Ein Anruf, der noch ausgewertet wird (`result_pending: true`), kommt bei späteren Abfragen wieder, bis sein Ergebnis da ist. Mit `language` nennt der Agent die Sprache des Nutzers: Zusammenfassung, Zusage oder Absage, nächste Schritte und die Aufgaben daraus kommen in dieser Sprache, ohne Angabe auf Englisch. Gelingt die Übersetzung nicht, kommt das Ergebnis in der gespeicherten Sprache.
 - Offene Aufgaben lesen (`list_action_items`).
 
 ## Wie ein Nutzer hinkommt

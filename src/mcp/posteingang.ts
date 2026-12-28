@@ -1,9 +1,9 @@
 import type { ErgebnisAnsicht } from "../begriffe/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { MCP_TEXTS, RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
-import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
+import { checkInboxInputSchema, INBOX_OUTPUT } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { ergebnisZeile, maskiereErgebnis } from "./anruf-ergebnis.ts";
@@ -36,10 +36,15 @@ interface InboxZeile extends ErgebnisAnsicht {
 
 type Datumsformat = (iso: string | number | Date) => string;
 
+interface PosteingangArgumente {
+  include_seen?: boolean;
+  language?: string;
+}
+
 interface PosteingangAbfrage {
-  call: (method: string, path: string, body: { include_seen: boolean }) => Promise<{ entries: PosteingangEintrag[]; remaining: number }>;
+  call: (method: string, path: string, body: Required<PosteingangArgumente>) => Promise<{ entries: PosteingangEintrag[]; remaining: number }>;
   formatDate: Datumsformat;
-  uiTool: (name: string, config: Record<string, unknown>, handler: (args?: { include_seen?: boolean }) => Promise<unknown>) => void;
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args?: PosteingangArgumente) => Promise<unknown>) => void;
 }
 
 interface AktionspunkteAbfrage {
@@ -77,11 +82,11 @@ export function registerCheckInbox({ call, formatDate, uiTool }: PosteingangAbfr
     {
       description: CHECK_INBOX_DESCRIPTION,
       annotations: TOOL_ANNOTATIONS.check_inbox,
-      inputSchema: { include_seen: INCLUDE_SEEN_FIELD },
+      inputSchema: checkInboxInputSchema(),
       outputSchema: INBOX_OUTPUT,
     },
-    async ({ include_seen: includeSeen = false } = {}) => {
-      const polled = await call("POST", "/api/inbox/poll", { include_seen: includeSeen });
+    async ({ include_seen: includeSeen = false, language = RUECKFALL_SPRACHE } = {}) => {
+      const polled = await call("POST", "/api/inbox/poll", { include_seen: includeSeen, language });
       requireFields(polled, { entries: "array", remaining: "number" });
       const entries = polled.entries.map((entry) => inboxEntryForModel(entry, formatDate));
       const txt = entries.length

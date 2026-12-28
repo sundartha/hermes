@@ -11,14 +11,12 @@ const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 
 const STARTET_PRUEFEN = [
   'import assert from "node:assert/strict";',
-  'import { existsSync, writeFileSync } from "node:fs";',
   'import { spawnSync } from "node:child_process";',
   'import { test } from "node:test";',
   `const PRUEFEN = ${JSON.stringify(PRUEFEN)};`,
   'test("startet tools/pruefen.mjs", () => {',
-  '  writeFileSync("innerer-plan.json", JSON.stringify({ frist: Date.now() + 600_000, tests: [], dateien: [], protokoll: "inneres-protokoll.jsonl", basisRot: "innere-basis-rot.json" }));',
-  '  const kind = spawnSync("node", [PRUEFEN, "mutant"], { encoding: "utf8", env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: "innerer-plan.json" } });',
-  '  assert.ok(existsSync("inneres-protokoll.jsonl"), kind.stdout + kind.stderr);',
+  '  const kind = spawnSync("node", [PRUEFEN, "mutation", "--basis", "HEAD"], { encoding: "utf8" });',
+  '  assert.match(kind.stdout, /### Mutation 1\\/1 auf den geänderten Zeilen/, kind.stdout + kind.stderr);',
   "});",
   "",
 ].join("\n");

@@ -80,6 +80,18 @@ function bediene(faelle, messung) {
   };
 }
 
+async function messungMitEingaben({ send, nextBinding }, sessionId, begonnen) {
+  let meldung = nextBinding();
+  await begonnen();
+  for (;;) {
+    const { eingabe, ...gemessen } = JSON.parse(await meldung);
+    if (!eingabe) return gemessen;
+    meldung = nextBinding();
+    for (const [methode, werte] of eingabe) await send(methode, werte, sessionId);
+    await send("Runtime.evaluate", { expression: "window.eingabeAngekommen()" }, sessionId);
+  }
+}
+
 async function einFall({ send, nextBinding }, url, fall) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -89,11 +101,12 @@ async function einFall({ send, nextBinding }, url, fall) {
     { name: "prefers-reduced-motion", value: fall.bewegung },
   ].filter((merkmal) => merkmal.value);
   if (features.length > 0) await send("Emulation.setEmulatedMedia", { features }, sessionId);
+  if (fall.zeitzone) await send("Emulation.setTimezoneOverride", { timezoneId: fall.zeitzone }, sessionId);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+  if (fall.finger) await send("Emulation.setTouchEmulationEnabled", { enabled: true }, sessionId);
   await send("Runtime.enable", {}, sessionId);
   await send("Runtime.addBinding", { name: FERTIG }, sessionId);
-  const fertig = nextBinding();
-  await send("Page.navigate", { url }, sessionId);
-  const { wert, messfehler } = JSON.parse(await fertig);
+  const { wert, messfehler } = await messungMitEingaben({ send, nextBinding }, sessionId, () => send("Page.navigate", { url }, sessionId));
   await send("Target.closeTarget", { targetId });
   if (messfehler) throw new Error(`Die Messung in der Karte ist gescheitert: ${messfehler}`);
   return wert;

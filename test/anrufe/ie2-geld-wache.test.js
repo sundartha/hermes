@@ -46,7 +46,6 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
       order.push("recordFailureReason");
       if (!call.failureReason) call.failureReason = reason;
     },
-    activeCallsFor: () => [],
     ...storeErgaenzung,
   };
   const lifecycle = makeCallLifecycle({
@@ -233,7 +232,6 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
       if (!betrieb.row.failureReason) Object.assign(betrieb.row, { failureReason: reason });
       melde();
     },
-    activeCallsFor: () => [],
   };
   const lifecycle = makeCallLifecycle({
     store,
@@ -421,7 +419,6 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
       order.push("recordFailureReason");
       call.failureReason ??= reason;
     },
-    activeCallsFor: () => [],
     ...storeErgaenzung,
   };
   const lifecycle = makeCallLifecycle({

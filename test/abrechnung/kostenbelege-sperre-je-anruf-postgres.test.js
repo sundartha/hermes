@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
-import { makePgStore, warteBis } from "../pg-helpers.js";
+import { kostenbelegeVon, makePgStore, warteBis } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -62,8 +62,8 @@ function verfolge(arbeit) {
 }
 
 const belegt = (callId, betrag) => ({ callId, traeger: SIP, reife: REIFE.BELEGT, betragMikroCents: betrag, waehrung: "EUR", quelle: "test" });
-const gelesen = async (speicher, callId) =>
-  (await speicher.callCostEvidence(callId)).map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]);
+const gelesen = async (verwaltung, callId) =>
+  (await kostenbelegeVon(verwaltung, callId)).map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]);
 
 test(
   "Hängt der Kostenbeleg eines Anrufs in der Datenbank, wird der Kostenbeleg eines anderen Anrufs trotzdem sofort gebucht, und der hängende danach auch",
@@ -96,11 +96,11 @@ test(
       await warteBis(t, { quellen: [a.ereignisse, b.ereignisse] }, () => a.fertig || b.fertig);
       assert.equal(a.fertig, false, "der Beleg für B wurde erst fertig, nachdem der hängende Beleg für A aufgegeben hat: B wartete auf A");
       await b.ergebnis;
-      assert.deepEqual(await gelesen(speicher, anrufB), [[SIP, REIFE.BELEGT, 222]]);
+      assert.deepEqual(await gelesen(verwaltung, anrufB), [[SIP, REIFE.BELEGT, 222]]);
 
       await sql("SELECT pg_advisory_unlock($1)", [HALTEPUNKT]);
       await a.ergebnis;
-      assert.deepEqual(await gelesen(speicher, anrufA), [[SIP, REIFE.BELEGT, 111]]);
+      assert.deepEqual(await gelesen(verwaltung, anrufA), [[SIP, REIFE.BELEGT, 111]]);
     } finally {
       await verwaltung.end();
       await pool.end();
