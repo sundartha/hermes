@@ -9,6 +9,7 @@ import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { echteDatenbank } from "./echtes-postgres.js";
+import { warteAuf } from "./instanz-ausgabe.js";
 import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
@@ -16,6 +17,8 @@ const EXPORT_INTERVALL_MS = "50";
 const ART = "k4_verdrahtung";
 const ANBIETER = ["elevenlabs", "telnyx"];
 const ZEITGRENZE_MS = 120_000;
+
+const exportierteNamen = (empfaenger) => [...new Set(empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e))))].sort();
 
 async function mitServer(starte, umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -30,7 +33,13 @@ async function mitServer(starte, umgebung, lauf) {
       warteBis(t, { quellen: [empfaenger.ereignisse, srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () =>
         empfaenger.exporte.map(messwerte).findLast(pruefung),
       );
-    return await lauf(exportMit);
+    const exportMitAllen = (t, namen) =>
+      warteAuf(
+        () => `Export mit ${namen.join(" und ")}, bisher exportiert: ${exportierteNamen(empfaenger).join(", ")}`,
+        () => exportMit(t, (werte) => namen.every((name) => werte[name])),
+        t.signal,
+      );
+    return await lauf(exportMitAllen);
   } finally {
     await srv.stop();
     await empfaenger.stop();
@@ -40,8 +49,8 @@ async function mitServer(starte, umgebung, lauf) {
 const anbieterJePunkt = (punkte) => punkte.map((p) => p.attributes.map((a) => `${a.key}=${a.value.stringValue}`).join(","));
 
 test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbieter ohne weiteres Label", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufPglite({ env }), {}, async (exportMit) => {
-    const werte = await exportMit(t, (w) => w["hermes.lines.occupied"] && w["hermes.lines.capacity"]);
+  await mitServer((env) => starteHermesAufPglite({ env }), {}, async (exportMitAllen) => {
+    const werte = await exportMitAllen(t, ["hermes.lines.occupied", "hermes.lines.capacity"]);
     for (const name of ["hermes.lines.occupied", "hermes.lines.capacity"]) {
       assert.deepEqual(anbieterJePunkt(werte[name].punkte).sort(), ANBIETER.map((a) => `anbieter=${a}`));
     }
@@ -65,13 +74,12 @@ for (const { wo, umgebung } of AUSGELIEFERT) {
     const vorab = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: db.adresse }));
     await vorab.enqueue({ kind: ART, payload: {}, idempotencyKey: ART });
     await vorab.stop();
-    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async (exportMit) => {
-      const werte = await exportMit(t, (w) => w["hermes.lines.capacity"]);
-      const laengen = werte["hermes.queue.length"]?.punkte ?? [];
+    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async (exportMitAllen) => {
+      const werte = await exportMitAllen(t, ["hermes.queue.length", "hermes.queue.oldest_age"]);
       assert.deepEqual(
-        laengen.map((punkt) => ({ art: artVon(punkt), laenge: wert([punkt]) })),
+        werte["hermes.queue.length"].punkte.map((punkt) => ({ art: artVon(punkt), laenge: wert([punkt]) })),
         [{ art: ART, laenge: 1 }],
-        "hermes.queue.length nennt den wartenden Auftrag nicht: Hermes liest nach dem Neustart nicht die Warteschlange in der Datenbank",
+        "hermes.queue.length nennt nicht genau den einen wartenden Auftrag",
       );
       assert.ok(wert(werte["hermes.queue.oldest_age"].punkte) >= 0);
     });
