@@ -41,8 +41,7 @@ pg.Pool = class GezaehlterPool extends PglitePool {
 
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-const { makeConsultDelivery } = await import("../../src/consult/delivery.ts");
-const { makeAnrufAenderungen } = await import("../../src/consult/aenderungen.ts");
+const { makeAnrufAenderungen, makeConsultDelivery } = await import("../../src/consult/eingang.ts");
 
 const naechsteRunde = () => new Promise((fertig) => setImmediate(fertig));
 
@@ -93,9 +92,9 @@ function welt(t, { liesStaende = speicher.anrufStaende, rueckfrageGelesen = spei
     async takte(anzahl) {
       for (let takt = 0; takt < anzahl; takt += 1) await vergehen(TAKT_MS);
     },
-    async warte({ callId, tenantId }) {
+    async warte({ callId, tenantId }, signal) {
       const wartender = { antwort: WARTET };
-      zustellung.waitForEvent({ callId, tenantId, afterEventId: null }).then(
+      zustellung.waitForEvent({ callId, tenantId, afterEventId: null, signal }).then(
         (ereignis) => (wartender.antwort = ereignis),
         (fehler) => (wartender.antwort = `Fehler: ${fehler.message}`),
       );
@@ -220,6 +219,21 @@ test("Warten zwei Kunden auf derselben Instanz, bekommt nur der Kunde die Rückf
   assert.equal(kundeB.antwort, WARTET);
   await takte(TAKTE_BIS_ZUR_HALTEZEIT);
   assert.deepEqual(kundeB.antwort, NICHTS_NEUES);
+});
+
+test("Bricht einer von zwei Assistenten am selben Anruf sein Warten ab, bekommt der andere die Rückfrage trotzdem", GRENZE, async (t) => {
+  const { warte, takte } = welt(t);
+  const anruf = await laufenderAnruf();
+  const abbruch = new AbortController();
+  const abgebrochen = await warte(anruf, abbruch.signal);
+  const wartender = await warte(anruf);
+  await takte(ANLAUF_TAKTE);
+  abbruch.abort();
+  await takte(1);
+  assert.deepEqual(abgebrochen.antwort, NICHTS_NEUES);
+  await andereInstanzFragt(anruf);
+  await takte(2);
+  assert.deepEqual(wartender.antwort, RUECKFRAGE);
 });
 
 test("Kommt die Rückfrage, nachdem der Wartende gelesen hat, aber vor der ersten gemeinsamen Abfrage, geht sie nicht verloren", GRENZE, async (t) => {

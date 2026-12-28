@@ -75,7 +75,7 @@ const mitEinerVerbindung = (name, arbeit, abfrageAn = sendet) =>
   });
 
 mitEinerVerbindung("Hermes liest mit einer Abfrage die passenden Zeilen aller Kunden", async ({ runner }) => {
-  assert.deepEqual(await liesUeberAlleKunden(runner, ANRUFE_SQL, ["completed"]), [
+  assert.deepEqual(await liesUeberAlleKunden(runner, ANRUFE_SQL, { werte: ["completed"] }), [
     { id: "kunde-a-anruf-0", tenant_id: "kunde-a" },
     { id: "kunde-b-anruf-0", tenant_id: "kunde-b" },
     { id: "kunde-b-anruf-1", tenant_id: "kunde-b" },
@@ -91,28 +91,28 @@ mitEinerVerbindung("Auch eine Abfrage ohne Werte liest die Zeilen aller Kunden",
 
 mitEinerVerbindung("Nach dem Lesen über alle Kunden sieht dieselbe Verbindung ohne Kunde wieder keine Zeile", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
-  assert.equal((await liesUeberAlleKunden(runner, ANRUFE_SQL, ["completed"])).length, 3);
+  assert.equal((await liesUeberAlleKunden(runner, ANRUFE_SQL, { werte: ["completed"] })).length, 3);
   assert.deepEqual(await lage(), { verbindung, rolle, anrufe: 0 });
 });
 
 mitEinerVerbindung("Scheitert die Abfrage über alle Kunden, sieht dieselbe Verbindung ohne Kunde wieder keine Zeile", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
-  await assert.rejects(liesUeberAlleKunden(runner, "SELECT 1 FROM gibt_es_nicht", []), { code: TABELLE_FEHLT });
+  await assert.rejects(liesUeberAlleKunden(runner, "SELECT 1 FROM gibt_es_nicht"), { code: TABELLE_FEHLT });
   assert.deepEqual(await lage(), { verbindung, rolle, anrufe: 0 });
 });
 
 mitEinerVerbindung("Ein Schreibversuch über alle Kunden wird abgewiesen, ändert nichts, und dieselbe Verbindung sieht ohne Kunde wieder keine Zeile", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
-  await assert.rejects(liesUeberAlleKunden(runner, "DELETE FROM call WHERE status = $1", ["completed"]), { code: FEHLENDES_RECHT });
+  await assert.rejects(liesUeberAlleKunden(runner, "DELETE FROM call WHERE status = $1", { werte: ["completed"] }), { code: FEHLENDES_RECHT });
   assert.deepEqual(await lage(), { verbindung, rolle, anrufe: 0 });
-  assert.equal((await liesUeberAlleKunden(runner, ANRUFE_SQL, ["completed"])).length, 3);
+  assert.equal((await liesUeberAlleKunden(runner, ANRUFE_SQL, { werte: ["completed"] })).length, 3);
 });
 
 mitEinerVerbindung(
   "Scheitert nach dem Abfragefehler auch das ROLLBACK, bekommt die nächste Anfrage eine neue Verbindung, und der Aufrufer sieht den Abfragefehler",
   async ({ runner, lage, rolle }) => {
     const vorher = await lage();
-    await assert.rejects(liesUeberAlleKunden(runner, "SELECT 1 FROM gibt_es_nicht", []), { code: TABELLE_FEHLT });
+    await assert.rejects(liesUeberAlleKunden(runner, "SELECT 1 FROM gibt_es_nicht"), { code: TABELLE_FEHLT });
     const { verbindung, ...nachher } = await lage();
     assert.notEqual(verbindung, vorher.verbindung, "die kaputte Verbindung ist weggeworfen");
     assert.deepEqual(nachher, { rolle, anrufe: 0 });
@@ -123,13 +123,13 @@ mitEinerVerbindung(
 mitEinerVerbindung("Enthält ein Wert SQL, wird er nur verglichen, und die Verbindung behält ihre Rolle", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
   const wert = `x'; SET ROLE ${SYSTEM_LESER}; --`;
-  assert.deepEqual(await liesUeberAlleKunden(runner, "SELECT $1::text AS wert, count(*)::int AS treffer FROM call WHERE tenant_id = $1", [wert]), [{ wert, treffer: 0 }]);
+  assert.deepEqual(await liesUeberAlleKunden(runner, "SELECT $1::text AS wert, count(*)::int AS treffer FROM call WHERE tenant_id = $1", { werte: [wert] }), [{ wert, treffer: 0 }]);
   assert.deepEqual(await lage(), { verbindung, rolle, anrufe: 0 });
 });
 
 mitEinerVerbindung("Dauert die Abfrage länger als ihre Frist, bricht die Datenbank sie ab, und dieselbe Verbindung liest weiter", async ({ runner, lage, rolle }) => {
   const { verbindung } = await lage();
-  await assert.rejects(liesUeberAlleKunden(runner, "SELECT pg_sleep(3)", [], { fristMs: FRIST_MS }), { code: ABFRAGE_ABGEBROCHEN });
+  await assert.rejects(liesUeberAlleKunden(runner, "SELECT pg_sleep(3)", { fristMs: FRIST_MS }), { code: ABFRAGE_ABGEBROCHEN });
   assert.deepEqual(await lage(), { verbindung, rolle, anrufe: 0 });
 });
 
@@ -151,7 +151,7 @@ test("Antwortet die Datenbank mehrmals nacheinander gar nicht, gibt jede Abfrage
       verlauf.push(andere[0].lage);
       leitung.einfrieren();
       let ausgang = "hält die Verbindung fest";
-      liesUeberAlleKunden(runnerFuer(pool, sendet), ANRUFE_SQL, ["completed"], { fristMs: FRIST_MS }).then(
+      liesUeberAlleKunden(runnerFuer(pool, sendet), ANRUFE_SQL, { werte: ["completed"], fristMs: FRIST_MS }).then(
         () => (ausgang = "gelesen"),
         () => (ausgang = "gescheitert"),
       );
