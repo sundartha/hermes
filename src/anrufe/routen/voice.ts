@@ -870,7 +870,13 @@ function meldetEnde(req: Aufruf, { parseSpeakOutcome, parseLifecycleEvent }: Ere
 async function beantworteStatus(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   const antworte = einmalAntworten(res);
-  const endet = meldetEnde(req, deps.webhookEvents(DEFAULT_PROVIDER));
+  const ereignisse = deps.webhookEvents(DEFAULT_PROVIDER);
+  const meldung = ereignisse.parseKostenmeldung(req.body);
+  if (meldung) {
+    await beantworteKostenmeldung(req, { meldung, gelesen: await statusCallFinden(req, deps.store), antworte });
+    return;
+  }
+  const endet = meldetEnde(req, ereignisse);
   if (!endet) antworte(true);
   try {
     await verarbeiteStatus(req, { endet, antworte }, deps);
