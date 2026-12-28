@@ -108,16 +108,20 @@ export class Abfrage {
     this.werkzeuge.empfange(nachricht);
   }
 
-  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort, nummer = this.uebernommen): void {
+  private verbuche(werkzeug: string, { fehler, umlaufMs }: Antwort): boolean {
     this.umlaufMs = umlaufMs;
     if (fehler) {
       this.verbucheFehler(werkzeug);
-      return;
+      return false;
     }
     this.nachfrage.gelungen();
     this.beantwortet = true;
+    return true;
+  }
+
+  private uebernimm(werkzeug: string, daten: unknown, nummer: number): void {
     if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
-    else if (nummer >= this.uebernommen && !this.veraltet(daten)) {
+    else if (nummer > this.uebernommen && !this.veraltet(daten)) {
       this.uebernommen = nummer;
       this.ziel.anrufStatus(daten);
     }
@@ -149,7 +153,7 @@ export class Abfrage {
     this.gefragt += 1;
     const nummer = this.gefragt;
     return this.werkzeuge.rufeZuAnruf(werkzeug, callId, (antwort) => {
-      this.verbuche(werkzeug, antwort, nummer);
+      if (this.verbuche(werkzeug, antwort)) this.uebernimm(werkzeug, antwort.daten, nummer);
     });
   }
 
