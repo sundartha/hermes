@@ -4,10 +4,8 @@ import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { seiteKenntSchluessel, woerterbuch } from "./widget-uebersetzung.js";
 
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
-const SPRACHE_META_KEY = "hermes/locale";
-const ERGEBNISZEILE = '[data-mcp="result_summary"]';
-const ERREICHT = "[data-reached-display]";
-const NICHT_ZU_SEHEN = "nicht zu sehen";
+const FACH = "[data-fach]";
+const LEERRAUM = /\s+/g;
 
 export function ergebnisbestandAus(html) {
   const { ERGEBNIS_SCHLUESSEL } = woerterbuch();
@@ -15,7 +13,14 @@ export function ergebnisbestandAus(html) {
   return Object.freeze([...ERGEBNIS_SCHLUESSEL]);
 }
 
-function element() {
+export function zeilenIm(knoten) {
+  const { children = [], textContent } = knoten;
+  if (children.length > 0) return children.flatMap(zeilenIm);
+  const zeile = String(textContent).replace(LEERRAUM, " ").trim();
+  return zeile ? [zeile] : [];
+}
+
+export function kartenKnoten() {
   const attribute = new Map();
   const knoten = {
     eigenerText: "",
@@ -54,7 +59,7 @@ function element() {
 export function anrufkarte(html, browser = {}) {
   const elemente = new Map();
   const hole = (selektor) => {
-    if (!elemente.has(selektor)) elemente.set(selektor, element());
+    if (!elemente.has(selektor)) elemente.set(selektor, kartenKnoten());
     return elemente.get(selektor);
   };
   const hoerer = [];
@@ -67,11 +72,11 @@ export function anrufkarte(html, browser = {}) {
   fenster.document = {
     documentElement: { lang: "" },
     readyState: "complete",
-    body: element(),
+    body: kartenKnoten(),
     querySelector: hole,
     querySelectorAll: () => [],
-    createElement: element,
-    createTextNode: (text) => Object.assign(element(), { eigenerText: String(text) }),
+    createElement: kartenKnoten,
+    createTextNode: (text) => Object.assign(kartenKnoten(), { eigenerText: String(text) }),
     addEventListener() {},
   };
   vm.createContext(fenster);
@@ -84,16 +89,14 @@ export function anrufkarte(html, browser = {}) {
     melde,
     empfange: (nachricht) => hoerer.forEach((fn) => fn({ data: nachricht })),
     text: (selektor) => hole(selektor).textContent,
-    ergebniszeile: () => hole(ERGEBNISZEILE).textContent,
+    fach: () => zeilenIm(hole(FACH)),
     sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
-    erreicht: () => (hole('[data-row="reached"]').style.display === "" ? hole(ERREICHT).textContent : NICHT_ZU_SEHEN),
   };
 }
 
-export function ergebniszeileDerKarte(html, { meta, status = "completed", ergebnis }) {
+export function fachNachDemErgebnis(html, { meta, status = "completed", ergebnis }) {
   const karte = anrufkarte(html);
-  const sprache = meta?.[SPRACHE_META_KEY];
   karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", status, duration_s: 5, last_transcript_lines: [], failure_reason: null } });
   karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", ...ergebnis } });
-  return { text: karte.ergebniszeile(), sprache, sichtbar: karte.sichtbar("summary"), erreicht: karte.erreicht() };
+  return karte.fach();
 }

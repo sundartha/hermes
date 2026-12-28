@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const { resources, inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
@@ -12,16 +13,13 @@ const CALL_HTML = inhalte[CALL_RESSOURCE.uri];
 
 const SLOT_NAMES = [
   "status",
-  "last_transcript_lines",
   "call_id",
-  "result_summary",
 ];
 const DISPLAY_SELECTORS = [
   "[data-duration-display]",
-  "[data-failure-display]",
+  "[data-fach]",
 ];
 const REMOVED_SLOT_NAMES = ["duration_s", "failure_reason", "objective_achieved", "bridge_format", "last_update"];
-const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome"];
 
 function makeFakeElement() {
   const listeners = {};
@@ -63,7 +61,6 @@ function makeFakeDocument() {
   const bySelector = new Map();
   for (const name of SLOT_NAMES) bySelector.set(`[data-mcp="${name}"]`, makeFakeElement());
   for (const sel of DISPLAY_SELECTORS) bySelector.set(sel, makeFakeElement());
-  for (const name of ROW_NAMES) bySelector.set(`[data-row="${name}"]`, makeFakeElement());
   bySelector.set("[data-cancel]", makeFakeElement());
   const wingEl = makeFakeElement();
   wingEl.className = "wing wing--dark wing--idle";
@@ -88,7 +85,7 @@ function makeFakeDocument() {
     documentElement: { lang: "" },
     createElement: () => makeFakeElement(),
     slot: (name) => bySelector.get(`[data-mcp="${name}"]`),
-    row: (name) => bySelector.get(`[data-row="${name}"]`),
+    fach: () => zeilenIm(bySelector.get("[data-fach]")),
     cancelButton: () => bySelector.get("[data-cancel]"),
     hudPhase: () => bySelector.get("[data-hud-phase]"),
     ring: () => bySelector.get("[data-ring]"),
@@ -244,7 +241,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
     },
   });
   assert.equal(doc.slot("status").textContent, "in_progress");
-  assert.equal(doc.row("lines").style.display, "", "Transkriptzeilen sichtbar bei in_progress");
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "die neueste Zeile des Gespraechs steht im Fach");
   assert.equal(doc.cancelButton().disabled, false, "Cancel bleibt aktiv, nicht terminal");
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
 
@@ -272,7 +269,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
   assert.equal(env.timeoutFns.size, 0, "auch der 15s-Fallback-Timer wird gestoppt");
   assert.equal(doc.cancelButton().disabled, true, "Cancel deaktiviert bei Terminal-Status (AC5)");
   assert.equal(doc.cancelButton().style.display, "none", "Cancel zusaetzlich versteckt");
-  assert.equal(doc.row("lines").style.display, "none", "Transkriptzeilen ausgeblendet nach Terminal");
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "das Fach bleibt, bis das Ergebnis da ist");
   assert.equal(
     env.posted.filter((m) => m.params && m.params.name === "get_call_result").length,
     1,
@@ -285,8 +282,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
     id: transcriptReq.id,
     result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } },
   });
-  assert.equal(doc.slot("result_summary").textContent, "Termin gebucht.");
-  assert.equal(doc.row("summary").style.display, "", "Ergebnis-Zeile sichtbar nach completed");
+  assert.deepEqual(doc.fach(), ["Termin gebucht."], "das Ergebnis ersetzt die Gespraechszeile");
 
   env.emit({
     jsonrpc: "2.0",
@@ -476,9 +472,7 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
     },
   });
 
-  assert.equal(doc.querySelector("[data-failure-display]").textContent, "No answer");
-  assert.equal(doc.row("failure").style.display, "", "Grund-Zeile sichtbar bei failed");
-  assert.equal(doc.row("summary").style.display, "none", "Ergebnis-Zeile bleibt versteckt bei failed");
+  assert.deepEqual(doc.fach(), ["Reason", "No answer"]);
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
   assert.equal(doc.cancelButton().disabled, true);
 
@@ -487,10 +481,10 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
   doc2.slot("call_id").textContent = "call_2";
   env2.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
     params: { structuredContent: { call_id: "call_2", status: "failed", duration_s: 1, last_transcript_lines: [], failure_reason: "failed:487" } } });
-  assert.equal(doc2.querySelector("[data-failure-display]").textContent, "Failed");
+  assert.deepEqual(doc2.fach(), ["Reason", "Failed"]);
   env2.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
     params: { structuredContent: { call_id: "call_2", status: "failed", duration_s: 1, last_transcript_lines: [], failure_reason: "sonderfall-token" } } });
-  assert.equal(doc2.querySelector("[data-failure-display]").textContent, "Failed");
+  assert.deepEqual(doc2.fach(), ["Reason", "Failed"]);
 });
 
 test("T-W1-call-AC7f: die drei OUTBOUND-E2-Basis-Token (not-placed/unreachable/result-unknown) zeigen ein Label, keinen rohen Token", () => {
@@ -516,9 +510,9 @@ test("T-W1-call-AC7f: die drei OUTBOUND-E2-Basis-Token (not-placed/unreachable/r
         },
       },
     });
-    assert.equal(
-      doc.querySelector("[data-failure-display]").textContent,
-      expected,
+    assert.deepEqual(
+      doc.fach(),
+      ["Reason", expected],
       `"${failure_reason}" muss als "${expected}" erscheinen, nicht roh`,
     );
   }
@@ -659,39 +653,19 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
   }
 });
 
-function texteIn(knoten) {
-  return [knoten.textContent, ...knoten.children.flatMap(texteIn)].filter((text) => text !== "");
-}
-
-test("Kriterium 10: laufende Zeilen kommen als Rolle und Text, die Karte mit fr beschriftet die Gegenseite ueber hermes/labels und den Agenten mit Hermes, der Text bleibt woertlich", () => {
+test("Kriterium 10: die neueste Zeile des Gespraechs steht mit ihrem Sprecher im Fach, der Agent heisst Hermes, die Gegenseite in fr wie in hermes/labels, der Text bleibt woertlich", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
-  doc.slot("call_id").textContent = "call_1";
   const meta = anrufMeta("fr");
-  const gegenseiteGesagt = "Hallo <b>da</b>";
-  env.emit({
-    jsonrpc: "2.0",
-    method: "ui/notifications/tool-result",
-    params: {
-      _meta: meta,
-      structuredContent: {
-        call_id: "call_1",
-        status: "in_progress",
-        duration_s: 1,
-        last_transcript_lines: [
-          { role: "agent", text: "Guten Tag" },
-          { role: "counterparty", text: gegenseiteGesagt },
-        ],
-        failure_reason: null,
-      },
-    },
-  });
-  const [agentZeile, gegenseiteZeile, ...rest] = doc.slot("last_transcript_lines").children;
-  assert.deepEqual(rest, [], "je Eintrag genau eine Zeile");
-  assert.ok(texteIn(agentZeile).includes("Hermes"), `die Zeile des Agenten heisst Hermes: ${JSON.stringify(texteIn(agentZeile))}`);
-  assert.ok(texteIn(agentZeile).includes("Guten Tag"), `der Text des Agenten steht woertlich: ${JSON.stringify(texteIn(agentZeile))}`);
-  const gegenseite = texteIn(gegenseiteZeile);
-  assert.ok(gegenseite.includes(meta["hermes/labels"]["Other party"]), `die Gegenseite traegt die Beschriftung aus hermes/labels: ${JSON.stringify(gegenseite)}`);
-  assert.ok(gegenseite.includes(gegenseiteGesagt), `der Text der Gegenseite steht woertlich als Text: ${JSON.stringify(gegenseite)}`);
-  assert.ok(!JSON.stringify([texteIn(agentZeile), gegenseite]).includes("[object Object]"), "keine Zeile zeigt das Objekt als Text");
+  const melde = (zeilen) =>
+    env.emit({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: { _meta: meta, structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: zeilen, failure_reason: null } },
+    });
+  const agent = { role: "agent", text: "Guten Tag" };
+  melde([agent]);
+  assert.deepEqual(doc.fach(), ["Hermes", "Guten Tag"]);
+  melde([agent, { role: "counterparty", text: "Hallo <b>da</b>" }]);
+  assert.deepEqual(doc.fach(), [meta["hermes/labels"]["Other party"], "Hallo <b>da</b>"]);
 });

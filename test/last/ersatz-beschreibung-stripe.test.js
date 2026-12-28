@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -313,6 +313,40 @@ test(
       assert.equal(antwort.status, HTTP_OK, `GET ${pfad} antwortet 200, bekam: ${antwort.text}`);
       befunde.push(...pruefeAntwort({ fassung, methode: "GET", vorlage, ...antwort }));
     }
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Die Vorschau eines Tarifwechsels sieht aus wie von Stripe, auch ihre Zeilen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(
+      ersatz,
+      starterBestand("vorgegeben", { wechselvorschauen: [wechselvorschauVon("vorgegeben")] }),
+    );
+    const { items } = await stripeJson(ersatz, { pfad: `/v1/subscriptions/${VORGEGEBEN.abo}` });
+    const vorlage = "/v1/invoices/create_preview";
+    const antwort = await antwortVon(
+      await stripe(ersatz, {
+        methode: "POST",
+        pfad: vorlage,
+        felder: {
+          subscription: VORGEGEBEN.abo,
+          "subscription_details[items][0][id]": items.data[0].id,
+          "subscription_details[items][0][price]": PRO.id,
+          "subscription_details[proration_behavior]": "always_invoice",
+          "subscription_details[proration_date]": String(PERIODE.beginn),
+        },
+      }),
+    );
+    assert.equal(antwort.status, HTTP_OK, `die Vorschau antwortet 200, bekam: ${antwort.text}`);
+    const befunde = pruefeAntwort({ fassung: ladeFassung(DIENST), methode: "POST", vorlage, ...antwort });
     assert.deepEqual(
       befunde,
       [],

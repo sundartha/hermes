@@ -204,15 +204,15 @@ const MESSUNG = `(doc) => {
   };
 }`;
 
-test("Nach einem Anruf stehen Kopf, Erreicht, Ergebnis und Nächste Schritte in dieser Reihenfolge untereinander, wer und bis wann unter dem Text des Schritts", OPTIONS, async () => {
+test("Nach einem Anruf stehen Kopf, Ergebnis mit dem, der erreicht wurde, und Nächste Schritte in dieser Reihenfolge untereinander, wer und bis wann unter dem Text des Schritts", OPTIONS, async () => {
   const schritte = [{ who: "assistant", what: "Morgen noch einmal anrufen", until: "2026-11-20" }];
   const [karte] = await zeigeKarten(chrome, [fertigerAnruf(420, { result_summary: "Nachricht hinterlassen.", next_steps: schritte })], MESSUNG);
   assert.equal(karte.kopf, "Der Anruf ist beendet.");
-  assert.deepEqual(karte.bloecke.slice(0, 2), [["Erreicht", "Nur eine Mailbox"], ["Ergebnis", "Nachricht hinterlassen."]]);
-  const [titel, text, ...werUndBisWann] = karte.bloecke[2];
+  assert.deepEqual(karte.bloecke[0], ["Nur eine Mailbox", "Nachricht hinterlassen."]);
+  const [titel, text, ...werUndBisWann] = karte.bloecke[1];
   assert.deepEqual([titel, text], ["Nächste Schritte", "Morgen noch einmal anrufen"]);
   assert.match(werUndBisWann.join(" "), /Dein Assistent.*20\.11\.2026/);
-  assert.equal(karte.bloecke.length, 3);
+  assert.equal(karte.bloecke.length, 2);
   assert.equal(karte.vonObenNachUnten, true);
 });
 

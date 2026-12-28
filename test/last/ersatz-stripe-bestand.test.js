@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { sendeStripeBestand, starteNachbau } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const VORMONAT = 1764547200;
@@ -101,11 +101,50 @@ for (const { fall, name, steuer, erwartet } of [
   });
 }
 
-test("Die Vorschau eines Tarifwechsels lehnt der Nachbau mit 400 ab, statt den Betrag der nächsten Rechnung zu nennen", async () => {
-  await nachbau.legeStripeBestandAn(starterBestand("wechsel"));
-  const { status } = await frage("/v1/invoices/create_preview", {
-    subscription: "sub_wechsel",
-    "subscription_details[items][0][price]": "price_pro_nachbau",
-  });
-  assert.equal(status, 400);
+const JETZT = PERIODE.beginn + 86_400;
+
+async function wechselAnfrage(name) {
+  await nachbau.legeStripeBestandAn(starterBestand(name, { wechselvorschauen: [wechselvorschauVon(name)] }));
+  const { abo } = kennungenVon(name);
+  const { items } = await lies(`/v1/subscriptions/${abo}`);
+  return {
+    subscription: abo,
+    "subscription_details[items][0][id]": items.data[0].id,
+    "subscription_details[items][0][price]": PRO.id,
+    "subscription_details[proration_behavior]": "always_invoice",
+    "subscription_details[proration_date]": String(JETZT),
+  };
+}
+
+test("Vorschau eines Tarifwechsels: der Nachbau nennt den vorgegebenen Betrag, und seine Zeilen sind nur Teilbeträge des Wechsels, die zusammen die Summe ergeben", async () => {
+  const { total, amount_due, currency, lines } = await lies("/v1/invoices/create_preview", await wechselAnfrage("wechsel"));
+  assert.deepEqual({ total, amount_due, currency, weitere: lines.has_more }, { total: 397, amount_due: 297, currency: "eur", weitere: false });
+  assert.deepEqual([...new Set(lines.data.map(({ parent }) => parent.subscription_item_details.proration))], [true]);
+  assert.equal(lines.data.reduce((summe, { amount }) => summe + amount, 0), 397);
 });
+
+for (const { fall, name, geaendert } of [
+  { fall: "für diesen Preis kein Betrag vorgegeben ist", name: "anderer_preis", geaendert: { "subscription_details[items][0][price]": STARTER.id } },
+  { fall: "der Posten nicht zum Abo gehört", name: "fremder_posten", geaendert: { "subscription_details[items][0][id]": "si_fremd" } },
+  { fall: "der Zeitpunkt eine Sekunde vor der laufenden Periode liegt", name: "zu_frueh", geaendert: { "subscription_details[proration_date]": String(PERIODE.beginn - 1) } },
+  { fall: "der Zeitpunkt schon in der nächsten Periode liegt", name: "zu_spaet", geaendert: { "subscription_details[proration_date]": String(PERIODE.ende) } },
+  { fall: "der Wechsel nicht sofort abgerechnet wird", name: "nicht_sofort", geaendert: { "subscription_details[proration_behavior]": "create_prorations" } },
+]) {
+  test(`Vorschau eines Tarifwechsels: der Nachbau antwortet 400 statt eines falschen Betrags, wenn ${fall}`, async () => {
+    const anfrage = await wechselAnfrage(name);
+    const { status } = await frage("/v1/invoices/create_preview", { ...anfrage, ...geaendert });
+    assert.equal(status, 400);
+  });
+}
+
+for (const { fall, name, bestand } of [
+  { fall: "ein Abo ohne Posten", name: "ohne_posten", bestand: { abos: [{ id: "sub_ohne_posten", customer: "cus_ohne_posten" }] } },
+  { fall: "ein Abo mit leerer Postenliste", name: "leere_posten", bestand: { abos: [aboVon("leere_posten", { items: { data: [] } })] } },
+  { fall: "ein Zeitplan ohne Phasen", name: "ohne_phasen", bestand: { zeitplaene: [{ id: "sub_sched_ohne_phasen", subscription: "sub_ohne_phasen" }] } },
+]) {
+  test(`Ein Stripe-Bestand, in dem ${fall} steht: 400, und nichts davon ist angelegt`, async () => {
+    const antwort = await sendeStripeBestand(nachbau, starterBestand(name, bestand));
+    assert.equal(antwort.status, 400, `bekam: ${await antwort.text()}`);
+    assert.equal((await frage(`/v1/payment_methods/${kennungenVon(name).karte}`)).status, 404);
+  });
+}

@@ -53,8 +53,8 @@ export function fehlerEinsetzen(text, fehler) {
   return text.slice(0, offsetIn(text, location.start)) + ersatz + text.slice(offsetIn(text, location.end));
 }
 
-export function merkmalsText(text, { location }) {
-  return text.split(UMBRUCH).slice(location.start.line - 1, location.end.line).join("\n");
+export function merkmalsText(text, { location }, nachbarzeilen = 0) {
+  return text.split(UMBRUCH).slice(Math.max(0, location.start.line - 1 - nachbarzeilen), location.end.line + nachbarzeilen).join("\n");
 }
 
 function verknuepfen(pfad, ziel) {

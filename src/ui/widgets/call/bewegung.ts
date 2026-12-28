@@ -29,7 +29,6 @@ const HUB_PX = 3.2;
 const SCHWEBE_PX = 1.2;
 const SCHWEBE_S = 0.52;
 
-const WIPPEN_DAUER_S = 1.1;
 const WIPPEN_ABKLINGEN_S = 0.2;
 const WIPPEN_TAKT_S = 0.064;
 const WIPPEN = { grad: 8, flap: 0.34, bend: 0.12, tipLag: -0.2 };
@@ -241,12 +240,13 @@ function schlagbildBei(schlag: number): Schlagbild {
 }
 
 function wippen({ zeitS, gelandetS }: Zustand): number {
-  const seitS = gelandetS === null ? WIPPEN_DAUER_S : zeitS - gelandetS;
-  return seitS < WIPPEN_DAUER_S ? Math.exp(-seitS / WIPPEN_ABKLINGEN_S) * Math.cos(seitS / WIPPEN_TAKT_S) : 0;
+  if (gelandetS === null) return 0;
+  const seitS = zeitS - gelandetS;
+  return Math.exp(-seitS / WIPPEN_ABKLINGEN_S) * Math.cos(seitS / WIPPEN_TAKT_S);
 }
 
-function schlagStaerke({ luft, schlag }: Zustand): number {
-  return luft <= LUFT_SCHWELLE && schlag > 0 ? SCHLAG_AUSLAUF_STAERKE : luft;
+function schlagStaerke({ luft }: Zustand): number {
+  return luft > LUFT_SCHWELLE ? luft : SCHLAG_AUSLAUF_STAERKE;
 }
 
 export function haltung(zustand: Zustand): Haltung {
@@ -255,7 +255,7 @@ export function haltung(zustand: Zustand): Haltung {
   const staerke = schlagStaerke(zustand);
   const hocke = flug && flug.alterS < AUSHOLEN_S ? Math.sin((flug.alterS / AUSHOLEN_S) * (Math.PI * HALB)) : 0;
   const wipp = wippen(zustand);
-  const atem = luft <= LUFT_SCHWELLE && schlag === 0 ? HALB - HALB * Math.cos((zeitS * VOLLKREIS) / ATEM_S) : 0;
+  const atem = schlag === 0 ? HALB - HALB * Math.cos((zeitS * VOLLKREIS) / ATEM_S) : 0;
   const ausholen = ort === "bueste" ? -HOCKE.grad : HOCKE.grad;
   const inFahrt = luft * klemme(tempoPx * NEIGUNG_JE_TEMPO, -NEIGUNG_GRENZE_GRAD, NEIGUNG_GRENZE_GRAD);
   return {

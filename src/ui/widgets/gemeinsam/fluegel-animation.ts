@@ -188,7 +188,7 @@ export function beobachte(host: object, melde: (sicht: Sicht) => void): () => vo
   document.addEventListener("visibilitychange", onVis);
   const observer = new IntersectionObserver(
     (entries) => {
-      melde({ onScreen: entries[0]?.isIntersecting ?? false });
+      melde({ onScreen: entries.at(-1)?.isIntersecting ?? false });
     },
     { threshold: INTERSECTION_THRESHOLD },
   );

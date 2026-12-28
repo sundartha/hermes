@@ -344,12 +344,14 @@ Bestellt mit `{"methode", "pfad", "status", "inhalt", "anzahl"}` die nächste An
 | `inhalt` | Text, der unverändert als `application/json` hinausgeht; ohne Angabe leer |
 | `ausbleibt` | `true`: Der Ersatz nimmt die Anfrage an und schweigt, bis die Bestellung zurückgenommen wird oder der Anrufer abbricht; nur ohne `status` und `inhalt` |
 | `anzahl` | für wie viele Anfragen sie gilt: ab 1 oder `"alle"`; ohne Angabe 1 |
+| `wirkt` | `"sofort"`: Der Ersatz führt den Auftrag aus, obwohl der Anrufer nur `status` und `inhalt` oder gar nichts bekommt. `"beim_zuruecknehmen"`, nur mit `ausbleibt`: Er führt ihn erst aus, wenn die Bestellung zurückgenommen wird, auch wenn der Anrufer schon abgebrochen hat. Ohne Angabe wird der Auftrag bei bestelltem `status` nie ausgeführt |
+| `feld` | Name eines Formularfelds, etwa `metadata[kasse]`: Die Bestellung gilt nur für Anfragen, deren Formularkörper es enthält, andere verbrauchen sie nicht |
 
 Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der Ersatz wieder wie gewohnt. Eine Bestellung geht vor `fehlerquote` und `wartezeiten`. Eine Anfrage mit falschem Schlüssel bekommt weiter `401` und verbraucht keine Bestellung. Eine ungültige oder unbekannte Angabe ergibt `400`.
 
 ### `DELETE /ersatz/bestellungen/{id}`
 
-Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
+Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Mit `wirkt` bekommen sie stattdessen die Antwort der einen Ausführung, auch wenn für den Weg noch eine Bestellung wartet. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
 
 ### `GET /ersatz/anfragen`
 
@@ -367,13 +369,14 @@ Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echt
 
 ## `POST /ersatz/stripe-bestand`
 
-Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "kunden", "abos", "zeitplaene", "rechnungen"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Unbekannte Liste oder Eintrag ohne `id`: `400`, voller Speicher: `429`; in beiden Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
+Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
 
 Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
 
 - **Abos** nennen Kunde, Zahlungsmittel und Zeitplan als Kennung. Mit `expand[]` zeigt der Ersatz sie ganz; eine Kennung, die er nicht kennt, bleibt stehen. Ein Feld, das sich nicht aufklappen lässt: `400`. Die Liste lässt beendete Abos weg, außer mit `status=all` oder `status=canceled`.
 - **Rechnungen** filtert die Liste nach `customer`, `subscription` und `status`, die neueste steht vorn. Ein Kauf legt keine Rechnung an.
-- **Die nächste Rechnung** (`create_preview`) rechnet der Ersatz aus dem Preis, mit `automatic_tax` kommen 19 % Steuer dazu. Mit `schedule` gilt der Preis der Phase, die nach der laufenden Periode dran ist. Rechnungszeilen nennt er nicht. Die Vorschau eines Tarifwechsels (`subscription_details`) lehnt er mit `400` ab.
+- **Die nächste Rechnung** (`create_preview`) rechnet der Ersatz aus dem Preis, mit `automatic_tax` kommen 19 % Steuer dazu. Mit `schedule` gilt der Preis der Phase, die nach der laufenden Periode dran ist. Rechnungszeilen nennt er nicht.
+- **Die Vorschau eines Tarifwechsels** (`create_preview` mit `subscription_details`) rechnet der Ersatz nicht selbst. Er antwortet mit dem Betrag aus `wechselvorschauen`: `{"id": <Abo>, "price": <Zielpreis>, "total", "amount_due"}`, höchstens eine je Abo. Die Zeilen sind Teilbeträge des Wechsels und ergeben zusammen `total`. Ist für den Preis nichts vorgegeben, gehört der Posten nicht zum Abo, liegt `proration_date` außerhalb der laufenden Periode oder ist `proration_behavior` nicht `always_invoice`: `400`.
 
 ## `GET /ersatz/pfade`
 

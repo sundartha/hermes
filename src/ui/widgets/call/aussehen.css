@@ -1,5 +1,5 @@
-  .w{min-height:492px;max-height:760px}
-  .kopf{min-height:92px;margin-top:24px}
+  .kopf{height:138px;margin-top:24px}
+  .w h1{font-family:Georgia,serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-bottom:4px}
   .w h1 em:empty{display:none}
   .verbindung{position:relative;height:72px;margin-top:16px}
   .verbindung .wing-wrap{--wing-size:72px;margin-left:-8px;z-index:1}
@@ -11,21 +11,26 @@
   .bueste{position:absolute;right:0;bottom:-2px;height:80px;transform:scaleX(-1)}
   .bueste img{display:block;height:80px;width:auto;transform-origin:50% 100%;transform:rotate(7deg);opacity:.5;filter:drop-shadow(-2px 3px 4px rgba(21,19,15,.22))}
   .bueste img:not([src]){display:none}
-  .zeile[data-row="summary"]{box-sizing:border-box;max-height:120px;overflow-y:auto}
   .ph-dial .ga{opacity:.5}.ph-live .ga{opacity:1}.ph-done .ga{opacity:.8}
   .ph-fail .ga,.ph-cancel .ga{opacity:.1}.ph-fail .gb,.ph-cancel .gb{opacity:.35}
-  .w .sheet{flex:1 1 auto;min-height:0;margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
-  .inhalt{flex:1 1 auto;min-height:0;overflow-y:auto;margin-bottom:var(--space-12)}
-  .sheet .zeile{border-bottom:1px solid var(--hair)}
-  .sheet .zeile.lines{grid-template-columns:minmax(0,1fr)}
-  .sheet .zeile.lines:empty{display:none}
-  .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
-  .lines .turn .who{color:var(--fg2);margin-right:6px}
-  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;margin-top:auto;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .w .sheet{margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
+  .inhalt{box-sizing:border-box;height:88px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;border-bottom:1px solid var(--hair);margin-bottom:var(--space-12)}
+  .fach{padding:12px 0;font-size:15px;line-height:21px;overflow-wrap:anywhere}
+  .fach .wer{font-size:13px;color:var(--fg2)}
+  .fach .zitat{color:var(--fg2)}
+  .fach[data-wechsel="aus"]{animation:fach-aus .15s ease-in both}
+  .fach[data-wechsel="ein"]{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
+  @keyframes fach-aus{to{opacity:0;transform:translateY(-4px)}}
+  @keyframes fach-ein{from{opacity:0;transform:translateY(6px)}}
+  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
   .w{container-type:inline-size}
   @container (width >= 332px){[data-number-display]:not(:empty)+[data-duration-display]:not(:empty)::before{content:" · "}}
   button.quiet{height:44px;flex-shrink:0;white-space:nowrap;padding:0 20px;margin-left:auto;border:0;border-radius:999px;color:var(--fg);font:500 14px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
+  [data-start-display]:empty{display:none}
   @container (width < 332px){
+    .w h1{font-size:36px;line-height:38px}
+    .kopf{height:114px}
+    .inhalt{height:109px}
     button.quiet{padding:0 14px}
     [data-number-display]:has(+[data-duration-display]:not(:empty)){display:none}
   }

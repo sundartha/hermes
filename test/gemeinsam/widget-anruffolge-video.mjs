@@ -45,9 +45,10 @@ if (window === window.top) document.addEventListener("DOMContentLoaded", () => {
     if (status && status !== "—") merke("status", status);
     const dauer = text(doc, "[data-duration-display]");
     if (dauer) merke("dauer", dauer);
-    const ergebnis = text(doc, '[data-mcp="result_summary"]');
-    if (ergebnis && ergebnisAnfang === null) ergebnisAnfang = ergebnis;
-    if (ergebnis && ergebnis !== ergebnisAnfang) merke("ergebnis_beginn", true);
+    const ergebnis = text(doc, "[data-fach]");
+    const beendet = ["completed", "failed", "cancelled"].includes(status);
+    if (!beendet || ergebnisAnfang === null) ergebnisAnfang = ergebnis;
+    else if (ergebnis !== ergebnisAnfang) merke("ergebnis_beginn", true);
     requestAnimationFrame(tick);
   };
   setInterval(() => { uhr.textContent = ((performance.now() - serverStart) / ${MS}).toFixed(1) + " s " + ${JSON.stringify(szenario)}; }, ${UHR_TAKT_MS});

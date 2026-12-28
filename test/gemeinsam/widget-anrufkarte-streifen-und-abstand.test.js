@@ -20,7 +20,7 @@ const GEGLIEDERT = "+49 211 555 01 42";
 const AUFTRAG = "Termin vereinbaren.";
 const EMPFAENGER = "Zahnarztpraxis Dr. Mustermann";
 const MINDESTABSTAND_PX = 12;
-const MINDESTZEILEN_TITEL = 3;
+const HOECHSTZEILEN_TITEL = 3;
 const GESPRAECH = [
   { role: "agent", text: "Hello, I am an AI calling on behalf of Antonio." },
   { role: "counterparty", text: "Yes, go ahead." },
@@ -130,9 +130,10 @@ const LINIEN_UND_KNOPF_IM_GLASFELD = `(doc) => {
   const titel = doc.querySelector(".kopf h1");
   const r = doc.createRange();
   r.selectNodeContents(titel);
-  const titelZeilen = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
-  const zeile = doc.querySelector('[data-row="lines"]');
-  const zeilenStil = fenster.getComputedStyle(zeile);
+  const titelUnten = titel.getBoundingClientRect().bottom;
+  const titelZeilen = new Set([...r.getClientRects()].filter((x) => x.width > 0 && x.top < titelUnten).map((x) => Math.round(x.top))).size;
+  const fach = doc.querySelector("[data-fach]");
+  if (!fach) throw new Error("Die Karte hat kein Element [data-fach]");
   return {
     titel: titel.textContent.replace(/\\s+/g, " ").trim(),
     titelZeilen,
@@ -141,7 +142,7 @@ const LINIEN_UND_KNOPF_IM_GLASFELD = `(doc) => {
     abstand: Math.round((fussOben - darueber.y) * 10) / 10,
     linieDarueber: darueber.wo,
     leereMitLinie,
-    transkript: { sichtbar: sichtbar(zeile), text: zeile.textContent.replace(/\\s+/g, " ").trim(), linie: strich(zeilenStil, "Bottom") },
+    fach: { sichtbar: sichtbar(fach), text: fach.innerText.replace(/\\s+/g, " ").trim() },
   };
 }`;
 
@@ -156,7 +157,7 @@ async function messeAnrufkarte(zustand) {
 test("Anrufkarte K1: Beim Wählen ohne Transkript zeigt das Glasfeld keine leere Zeile mit Trennlinie (320 und 420 px, hell und dunkel)", OPTIONS, async () => {
   const gemessen = await messeAnrufkarte(MIT_LANGEM_TITEL);
   for (const m of gemessen) {
-    assert.equal(m.transkript.text, "", `${m.fall}: Vorbedingung, es gibt noch kein Transkript`);
+    assert.equal(m.fach.text, `Assignment ${AUFTRAG}`, `${m.fall}: Vorbedingung, es gibt noch kein Transkript`);
     assert.deepEqual(m.leereMitLinie, [], `${m.fall}: Im Glasfeld steht kein leerer Streifen mit Linie, gefunden: ${JSON.stringify(m.leereMitLinie)}`);
   }
 });
@@ -167,7 +168,7 @@ for (const zustand of Object.keys(ZUSTAENDE)) {
     for (const m of gemessen) {
       if (zustand === MIT_LANGEM_TITEL) {
         assert.match(m.titel, /Zahnarztpraxis Dr\. Mustermann/, `${m.fall}: Vorbedingung, der Titel nennt den Empfänger`);
-        assert.ok(m.titelZeilen >= MINDESTZEILEN_TITEL, `${m.fall}: Vorbedingung, der Titel läuft über mindestens ${String(MINDESTZEILEN_TITEL)} Zeilen, gemessen ${String(m.titelZeilen)}`);
+        assert.ok(m.titelZeilen <= HOECHSTZEILEN_TITEL, `${m.fall}: Der Titel zeigt höchstens ${String(HOECHSTZEILEN_TITEL)} Zeilen, gemessen ${String(m.titelZeilen)}`);
       }
       const ende = zustand === IM_ENDZUSTAND;
       assert.equal(m.knopfSichtbar, !ende, `${m.fall}: Vorbedingung, der Knopf „Cancel call“ ist ${ende ? "nach dem Anruf ausgeblendet" : "sichtbar"}`);
@@ -181,12 +182,7 @@ for (const zustand of Object.keys(ZUSTAENDE)) {
   });
 }
 
-test("Anrufkarte K3: Kommt die erste Transkriptzeile, steht sie mit ihrer Trennlinie im Glasfeld (320 und 420 px, hell und dunkel)", OPTIONS, async () => {
+test("Anrufkarte K3: Kommen zwei Zeilen des Gesprächs, zeigt das Fach nur die neueste mit ihrem Sprecher (320 und 420 px, hell und dunkel)", OPTIONS, async () => {
   const gemessen = await messeAnrufkarte("im Gespräch mit zwei Transkriptzeilen");
-  for (const m of gemessen) {
-    assert.ok(m.transkript.sichtbar, `${m.fall}: Die Transkriptzeile ist sichtbar`);
-    assert.match(m.transkript.text, /calling on behalf of Antonio/, `${m.fall}: Die Transkriptzeile zeigt das Gespräch, gezeigt: „${m.transkript.text}“`);
-    assert.match(m.transkript.text, /Yes, go ahead\./, `${m.fall}: Die Transkriptzeile zeigt beide Zeilen, gezeigt: „${m.transkript.text}“`);
-    assert.ok(m.transkript.linie, `${m.fall}: Unter der Transkriptzeile steht ihre Trennlinie`);
-  }
+  for (const m of gemessen) assert.deepEqual(m.fach, { sichtbar: true, text: `${EMPFAENGER} Yes, go ahead.` }, m.fall);
 });

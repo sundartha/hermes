@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
+import { kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
@@ -13,30 +14,10 @@ const VIELE_NACHFRAGEN = 10;
 const FRUEHERER_WARTETEXT_EN = "(No summary available yet - wait about 5 seconds and call again if needed.)";
 const HINWEIS = { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" };
 
-function element() {
-  const attrs = {};
-  return {
-    textContent: "",
-    className: "",
-    style: {},
-    children: [],
-    getAttribute: (name) => attrs[name] ?? null,
-    setAttribute: (name, wert) => {
-      attrs[name] = String(wert);
-    },
-    removeAttribute: (name) => {
-      delete attrs[name];
-    },
-    appendChild() {},
-    removeChild() {},
-    addEventListener() {},
-  };
-}
-
 function widgetImBrowser(sprache, status) {
   const elemente = new Map();
   const hole = (selektor) => {
-    if (!elemente.has(selektor)) elemente.set(selektor, element());
+    if (!elemente.has(selektor)) elemente.set(selektor, kartenKnoten());
     return elemente.get(selektor);
   };
   const hoerer = [];
@@ -54,10 +35,10 @@ function widgetImBrowser(sprache, status) {
   sandbox.document = {
     documentElement: { lang: "" },
     readyState: "complete",
-    body: element(),
+    body: kartenKnoten(),
     querySelector: hole,
     querySelectorAll: () => [...elemente.values()].filter((el) => el.getAttribute("data-i18n") !== null),
-    createElement: element,
+    createElement: kartenKnoten,
     addEventListener() {},
   };
   sandbox.addEventListener = (art, h) => {
@@ -88,8 +69,7 @@ function widgetImBrowser(sprache, status) {
     },
     schiebe: (daten) => sende({ method: METHOD_TOOL_RESULT, params: { structuredContent: { call_id: "call_1", ...daten } } }),
     laufeAb: () => nachladeUhren().at(-1).fn(),
-    text: () => hole('[data-mcp="result_summary"]').textContent,
-    anzeige: () => hole('[data-row="summary"]').style.display,
+    fach: () => zeilenIm(hole("[data-fach]")),
   };
 }
 
@@ -99,39 +79,35 @@ for (const sprache of Object.keys(HINWEIS)) {
   test(`Wird ausgewertet ${sprache}: Hinweis bei result_pending, dann das echte Ergebnis ohne Hinweis`, () => {
     const widget = widgetImBrowser(sprache, "completed");
     widget.beantworte(unklar());
-    assert.equal(widget.anzeige(), "");
-    assert.equal(widget.text(), HINWEIS[sprache], `bei result_pending zeigt die Karte den Hinweis aus hermes/labels in ${sprache}`);
+    assert.deepEqual(widget.fach(), [HINWEIS[sprache]], `bei result_pending zeigt die Karte den Hinweis aus hermes/labels in ${sprache}`);
     widget.laufeAb();
     widget.beantworte({ result_summary: "Termin gebucht." });
-    assert.equal(widget.anzeige(), "");
-    assert.equal(widget.text(), "Termin gebucht.");
+    assert.deepEqual(widget.fach(), ["Termin gebucht."]);
   });
 }
 
 test("Wird ausgewertet: auch nach zehn Wiederholungen bleibt der Hinweis und die Karte fragt weiter", () => {
   const widget = widgetImBrowser("de", "completed");
   widget.beantworte(unklar());
-  assert.equal(widget.text(), HINWEIS.de, "bei result_pending zeigt die Karte den Hinweis und laedt nach");
+  assert.deepEqual(widget.fach(), [HINWEIS.de], "bei result_pending zeigt die Karte den Hinweis und laedt nach");
   for (let i = 0; i < VIELE_NACHFRAGEN; i += 1) {
     widget.laufeAb();
     widget.beantworte(unklar());
   }
   assert.equal(widget.abrufe().length, 1 + VIELE_NACHFRAGEN);
-  assert.equal(widget.anzeige(), "");
-  assert.equal(widget.text(), HINWEIS.de);
+  assert.deepEqual(widget.fach(), [HINWEIS.de]);
 });
 
-test("Wird ausgewertet: ohne abgeschlossenen Anruf bleibt die Ergebnis-Zeile verborgen", () => {
+test("Wird ausgewertet: ohne abgeschlossenen Anruf steht der Hinweis nicht da", () => {
   const widget = widgetImBrowser("de", "in_progress");
   widget.schiebe(unklar());
-  assert.equal(widget.anzeige(), "none");
+  assert.deepEqual(widget.fach(), []);
 });
 
 test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext als Zusammenfassung zeigt genau diesen Text", () => {
   const widget = widgetImBrowser("de", "completed");
   widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false });
-  assert.equal(widget.anzeige(), "");
-  assert.equal(widget.text(), FRUEHERER_WARTETEXT_EN, "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
+  assert.deepEqual(widget.fach(), [FRUEHERER_WARTETEXT_EN], "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
   assert.equal(widget.abrufe().length, 1, "ohne result_pending wird nicht nachgeladen");
 });
 
@@ -139,5 +115,5 @@ test("Wird ausgewertet: eine Antwort ohne Ergebnistext laesst den gezeigten Text
   const widget = widgetImBrowser("de", "completed");
   widget.beantworte({ result_summary: "Termin gebucht." });
   widget.beantworte({ next_step: "Rueckruf morgen" });
-  assert.equal(widget.text(), "Termin gebucht.");
+  assert.deepEqual(widget.fach(), ["Termin gebucht."]);
 });

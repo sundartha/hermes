@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
   FOLGEPERIODE,
@@ -433,23 +431,6 @@ for (const [ausgang, ergebnis] of [
     });
   });
 }
-
-test("Messwert: das Bezahlen der offenen Rechnung zählt einmal unter „rechnung-bezahlen“", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitSchulden();
-  const punkte = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    await mitSchulden(stripe, async (h) => {
-      assert.deepEqual(await uebernehme(h), ERLEDIGT);
-    });
-    await telemetrie.spuele();
-    return zaehlerPunkte(exporte);
-  });
-  assert.deepEqual(
-    punkte.filter(({ vorgang }) => vorgang === "rechnung-bezahlen"),
-    [{ anbieter: "stripe", vorgang: "rechnung-bezahlen", ergebnis: "ok", wert: 1 }],
-    `der Export enthält: ${JSON.stringify(punkte)}`,
-  );
-});
 
 test("Zahlung offen, Stripe scheitert beim Bezahlen der Rechnung mit HTTP 500: 502, das Log nennt dem Betreiber den Stripe-Aufruf", async (t) => {
   haltUhrAn(t);

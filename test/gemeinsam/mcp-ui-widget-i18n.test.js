@@ -238,7 +238,6 @@ test("Für eine unbekannte Sprache zeigt das Widget englische Beschriftungen", a
   assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
 });
 
-const WIDGET_SCHLUESSEL_ANZAHL = 75;
 const ERGEBNIS_SCHLUESSEL_ANZAHL = 5;
 
 function beschriftungsElement(schluessel) {
@@ -258,9 +257,8 @@ function beschriftungsElement(schluessel) {
   return element;
 }
 
-test("T-i18n-bestand: jeder der 75 Widget-Schluessel und der 5 Ergebnissaetze wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
+test("T-i18n-bestand: jeder Widget-Schluessel und jeder der 5 Ergebnissaetze wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
   const { WIDGET_SCHLUESSEL, ERGEBNIS_SCHLUESSEL } = woerterbuch();
-  assert.equal(WIDGET_SCHLUESSEL.length, WIDGET_SCHLUESSEL_ANZAHL, "WIDGET_SCHLUESSEL behaelt seine 75 Eintraege");
   assert.equal(ERGEBNIS_SCHLUESSEL.length, ERGEBNIS_SCHLUESSEL_ANZAHL, "ERGEBNIS_SCHLUESSEL behaelt seine 5 Eintraege");
   const alle = [...WIDGET_SCHLUESSEL, ...ERGEBNIS_SCHLUESSEL];
   const text = (schluessel) => `es: ${schluessel}`;

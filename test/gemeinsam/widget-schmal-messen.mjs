@@ -89,6 +89,7 @@ async function einFall({ send, nextBinding }, url, fall) {
     { name: "prefers-reduced-motion", value: fall.bewegung },
   ].filter((merkmal) => merkmal.value);
   if (features.length > 0) await send("Emulation.setEmulatedMedia", { features }, sessionId);
+  if (fall.zeitzone) await send("Emulation.setTimezoneOverride", { timezoneId: fall.zeitzone }, sessionId);
   await send("Runtime.enable", {}, sessionId);
   await send("Runtime.addBinding", { name: FERTIG }, sessionId);
   const fertig = nextBinding();

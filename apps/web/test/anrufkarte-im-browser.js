@@ -261,7 +261,10 @@ function wingIsVisible() {
 }
 
 function resultIsOpaque() {
-  return getComputedStyle(shownCard().querySelector('[data-row="summary"]')).opacity === "1";
+  for (let element = shownCard().querySelector("[data-fach]"); element; element = element.parentElement) {
+    if (getComputedStyle(element).opacity !== "1") return false;
+  }
+  return true;
 }
 
 const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];

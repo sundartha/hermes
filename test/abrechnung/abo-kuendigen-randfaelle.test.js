@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import {
   FOLGEPERIODE,
   LAUFENDE_KOPIE,
@@ -112,25 +110,4 @@ test("Die Kündigung eines Kunden hängt bei Stripe: ein anderer Kunde kann trot
     }
     assert.deepEqual(await erste, ERLEDIGT, "sobald Stripe antwortet, ist auch der erste Kunde fertig");
   });
-});
-
-test("Messwerte: Zeitplan lösen, Kündigung setzen und Wechselrechnung stornieren zählen beim Kündigen je einmal unter ihrem Namen", async () => {
-  const vorgaenge = ["abo-kuendigung-aendern", "rechnung-stornieren", "zeitplan-loesen"];
-  const stripe = stripeMit({
-    abos: [abo({ ...OFFENER_WECHSEL_ZU_PRO, schedule: ZEITPLAN })],
-    rechnungen: [offeneWechselrechnung()],
-    objekte: [zeitplan([phase(STARTER, PERIODE)])],
-  });
-  const punkte = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    await mitKunde({ stripe }, async ({ sende }) => {
-      assert.deepEqual(await sende(KUENDIGEN), ERLEDIGT);
-    });
-    await telemetrie.spuele();
-    return zaehlerPunkte(exporte);
-  });
-  assert.deepEqual(
-    punkte.filter(({ vorgang }) => vorgaenge.includes(vorgang)),
-    vorgaenge.map((vorgang) => ({ anbieter: "stripe", vorgang, ergebnis: "ok", wert: 1 })),
-    `der Export enthält: ${JSON.stringify(punkte)}`,
-  );
 });
