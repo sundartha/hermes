@@ -2,7 +2,7 @@ const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const FRIST_SQL = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
 
 interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[]; command?: string }>;
 }
 
 export type Verwerfen = (fehler: unknown) => void;
@@ -27,11 +27,9 @@ export async function kundeFestlegen(client: Verbindung, tenantId: string): Prom
 
 const grundZusatz = (grund: string | undefined): string => (grund ? ` (eigene Transaktion: ${grund})` : "");
 
-const istZurueckgerollt = (antwort: unknown): boolean =>
-  typeof antwort === "object" && antwort !== null && "command" in antwort && antwort.command === "ROLLBACK";
-
 async function festschreiben(client: Verbindung, grund: string | undefined): Promise<void> {
-  if (istZurueckgerollt(await client.query("COMMIT"))) {
+  const { command } = await client.query("COMMIT");
+  if (command === "ROLLBACK") {
     throw new Error(`Transaktion nicht gespeichert, ein Datenbankfehler darin wurde abgefangen${grundZusatz(grund)}`);
   }
 }
