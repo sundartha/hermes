@@ -14,7 +14,7 @@ const GRENZE = { timeout: 120_000 };
 const EIGENE_NUMMER = "+491713920012";
 const EXTERNE_NUMMER = "+491729999001";
 const ZIEL_DECKEL = 3;
-const ANZAHL_KUNDEN = 6;
+const ANZAHL_KUNDEN = 5;
 
 const mandanten = vorspannMandanten({
   kennung: "ziel_limit",
@@ -24,14 +24,13 @@ const mandanten = vorspannMandanten({
 const KUNDE_EIGENE_NUMMER = mandanten.naechster();
 const KUNDE_FREMDE_NUMMER = mandanten.naechster();
 const KUNDE_STUNDENLIMIT = mandanten.naechster();
-const KUNDE_SCHALTER_AUS = mandanten.naechster();
 const KUNDE_NOT_AUS = mandanten.naechster();
-const KUNDE_NICHT_FREIGESCHALTET = mandanten.naechster();
-const FREIGESCHALTET = [KUNDE_EIGENE_NUMMER, KUNDE_FREMDE_NUMMER, KUNDE_STUNDENLIMIT, KUNDE_SCHALTER_AUS, KUNDE_NOT_AUS];
+const KUNDE_OHNE_NUMMER = mandanten.naechster();
 
 const saat = () => {
   const profiles = { ...mandanten.saat.profiles, [KUNDE_STUNDENLIMIT.id]: { maxCallsPerHour: 1 } };
-  return seedState({ ...mandanten.saat, profiles });
+  const tenants = mandanten.saat.tenants.map((zeile) => (zeile.id === KUNDE_OHNE_NUMMER.id ? { ...zeile, privateNumber: null } : zeile));
+  return seedState({ ...mandanten.saat, tenants, profiles });
 };
 
 const umgebung = { server: [] };
@@ -45,8 +44,6 @@ before(async () => {
         ...mandanten.env,
         ALLOWED_COUNTRY_CODES: "+49",
         PER_TARGET_CALL_CAP: String(ZIEL_DECKEL),
-        OWNER_SELF_CALL_ENABLED: "true",
-        OWNER_SELF_CALL_TENANT_IDS: FREIGESCHALTET.map(({ id }) => id).join(","),
         ...env,
       },
       seed: saat(),
@@ -54,9 +51,8 @@ before(async () => {
     umgebung.server.push(srv);
     return srv;
   };
-  [umgebung.normal, umgebung.schalterAus, umgebung.notAus] = await Promise.all([
+  [umgebung.normal, umgebung.notAus] = await Promise.all([
     starte({}),
-    starte({ OWNER_SELF_CALL_ENABLED: "false" }),
     starte({ OUTBOUND_FROZEN: "true" }),
   ]);
 }, GRENZE);
@@ -90,24 +86,14 @@ async function vierterAnrufAbgelehnt(srv, kunde, to) {
   await abgelehnt(srv, kunde, { to, status: HTTP_TOO_MANY, grund: "ziel_limit" });
 }
 
-test("EN-ZL-1: freigeschalteter Kunde, der 4. und 5. Anruf an die eigene Nummer in 24 h gehen durch", GRENZE, async () => {
+test("EN-ZL-1: der 4. und 5. Anruf eines Kunden an seine gespeicherte eigene Nummer in 24 h gehen durch", GRENZE, async () => {
   for (let i = 0; i < ZIEL_DECKEL + 2; i++) await gehtDurch(umgebung.normal, KUNDE_EIGENE_NUMMER, EIGENE_NUMMER);
 });
 
-test("EN-ZL-2: Kunde nicht freigeschaltet, der 4. Anruf an die eigene Nummer endet mit ziel_limit", GRENZE, () =>
-  vierterAnrufAbgelehnt(umgebung.normal, KUNDE_NICHT_FREIGESCHALTET, EIGENE_NUMMER));
+test("EN-ZL-2: hat ein Kunde keine eigene Nummer gespeichert, endet sein 4. Anruf an dieselbe Nummer mit ziel_limit", GRENZE, () =>
+  vierterAnrufAbgelehnt(umgebung.normal, KUNDE_OHNE_NUMMER, EIGENE_NUMMER));
 
-test("EN-ZL-2b: Schalter aus, Anrufe an die eigene Nummer sind keine Eigenanrufe und der 4. endet mit ziel_limit", GRENZE, async () => {
-  await vierterAnrufAbgelehnt(umgebung.schalterAus, KUNDE_SCHALTER_AUS, EIGENE_NUMMER);
-  const antwort = await abrufMitFrist(`${umgebung.schalterAus.localUrl}/api/state`, { headers: KUNDE_SCHALTER_AUS.kopf });
-  const { calls } = await antwort.json();
-  assert.deepEqual(
-    calls.map(({ to, calleeIsOwner }) => ({ to, calleeIsOwner })),
-    Array.from({ length: ZIEL_DECKEL }, () => ({ to: EIGENE_NUMMER, calleeIsOwner: false })),
-  );
-});
-
-test("SG-09 freigeschalteter Kunde, der 4. Anruf an eine fremde Nummer in 24 h endet mit ziel_limit", GRENZE, () =>
+test("SG-09 der 4. Anruf eines Kunden mit gespeicherter eigener Nummer an eine fremde Nummer in 24 h endet mit ziel_limit", GRENZE, () =>
   vierterAnrufAbgelehnt(umgebung.normal, KUNDE_FREMDE_NUMMER, EXTERNE_NUMMER));
 
 test("EN-ZL-6: Stundenlimit gilt auch fuer Anrufe an die eigene Nummer", GRENZE, async () => {
