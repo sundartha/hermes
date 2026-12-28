@@ -8,7 +8,7 @@ import {
   type Ergebnis,
   jetztMs,
 } from "../utils/eingang.ts";
-import { eingerichtetesMittel, zeitplanZuErneuern } from "./abo-entscheidung.ts";
+import { betragAngekuendigt, eingerichtetesMittel, zeitplanZuErneuern } from "./abo-entscheidung.ts";
 import { unbezahlteWechselrechnung, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
 import { faelligeRechnungen, gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import {
@@ -127,8 +127,7 @@ export async function zahlungsmittelUebernehmen(
   const zeitplan = zeitplanZuErneuern(laufend, config, jetztS());
   if (!zeitplan.ok) return zeitplan;
   const faellige = await faelligeRechnungen(billing, kunde, laufend);
-  const faelligeCents = faellige.reduce((summe, rechnung) => summe + rechnung.amount_remaining, 0);
-  if (faelligeCents > announcedCents) return fehler(BETRAG_NICHT_ANGEKUENDIGT);
+  if (!betragAngekuendigt(faellige, announcedCents)) return fehler(BETRAG_NICHT_ANGEKUENDIGT);
   await offenenWechselStornieren(uebernahme);
   await billing.setSubscriptionPaymentMethod(laufend.stand.aboKennung, zahlungsmittel);
   if (zeitplan.wert) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  betragAngekuendigt,
   eingerichtetesMittel,
   felderZumZuruecknehmen,
   hindernisFuerStarter,
@@ -320,5 +321,23 @@ for (const { fall, felder, erwartet } of [
 ]) {
   test(`Neues Zahlungsmittel, muss Hermes auch den Zeitplan darauf umschreiben? ${fall}`, () => {
     assert.deepEqual(zeitplanZuErneuern(laufendVon(felder), CONFIG, JETZT), erwartet);
+  });
+}
+
+const faellig = (offen) => ({ id: "in_1", created: PERIODE.beginn, currency: "eur", status: "open", total: 594, amount_due: 594, amount_remaining: offen });
+
+for (const { fall, rechnungen, angekuendigt, erwartet } of [
+  { fall: "genau der fällige Betrag: ja", rechnungen: [faellig(594)], angekuendigt: 594, erwartet: true },
+  { fall: "ein Cent weniger: nein", rechnungen: [faellig(594)], angekuendigt: 593, erwartet: false },
+  { fall: "nichts angekündigt: nein", rechnungen: [faellig(594)], angekuendigt: 0, erwartet: false },
+  { fall: "zwei Rechnungen, beide angekündigt: ja", rechnungen: [faellig(594), faellig(594)], angekuendigt: 1188, erwartet: true },
+  { fall: "zwei Rechnungen, nur eine angekündigt: nein", rechnungen: [faellig(594), faellig(594)], angekuendigt: 594, erwartet: false },
+  { fall: "beide angekündigt, eine ist inzwischen bezahlt: ja", rechnungen: [faellig(594)], angekuendigt: 1188, erwartet: true },
+  { fall: "der Rest, den ein Guthaben nicht deckt: ja", rechnungen: [faellig(200)], angekuendigt: 200, erwartet: true },
+  { fall: "ein Cent weniger als dieser Rest: nein", rechnungen: [faellig(200)], angekuendigt: 199, erwartet: false },
+  { fall: "nichts fällig und nichts angekündigt: ja", rechnungen: [], angekuendigt: 0, erwartet: true },
+]) {
+  test(`Darf Hermes die offenen Rechnungen abbuchen, weil der Kunde den Betrag kennt? ${fall}`, () => {
+    assert.equal(betragAngekuendigt(rechnungen, angekuendigt), erwartet);
   });
 }

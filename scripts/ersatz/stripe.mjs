@@ -7,6 +7,7 @@ import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
 import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
+import { erzeugeRechnungsBezahlung } from "./stripe-rechnung-bezahlen.mjs";
 import { erzeugeRechnungen, rechnungNeu } from "./stripe-rechnungen.mjs";
 import { erzeugeTarifwechsel } from "./stripe-tarifwechsel.mjs";
 import { erzeugeWiederholung } from "./stripe-wiederholung.mjs";
@@ -69,6 +70,8 @@ const RECHNUNG_VORLAGE = "/v1/invoices/{invoice}";
 const RECHNUNG_MUSTER = musterVon(RECHNUNG_VORLAGE);
 const STORNO_VORLAGE = "/v1/invoices/{invoice}/void";
 const STORNO_MUSTER = musterVon(STORNO_VORLAGE);
+const RECHNUNG_BEZAHLEN_VORLAGE = "/v1/invoices/{invoice}/pay";
+const RECHNUNG_BEZAHLEN_MUSTER = musterVon(RECHNUNG_BEZAHLEN_VORLAGE);
 const VORSCHAU = "/v1/invoices/create_preview";
 
 const preisNeu = (angaben) => ({
@@ -175,6 +178,7 @@ export function erzeugeStripe(umgebung) {
 
   const einrichtungen = erzeugeEinrichtungen({ kunden: kunden.speicher, zahlungsmittel });
   const zahlungen = erzeugeZahlungen({ abos, rechnungen });
+  const bezahlung = erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmittel });
   const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
   const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
@@ -189,6 +193,7 @@ export function erzeugeStripe(umgebung) {
     zeitplaene: { speicher: zeitplaene, neu: zeitplanNeu, istVollstaendig: istZeitplanVollstaendig },
     rechnungen: { speicher: rechnungen, neu: rechnungNeu },
     wechselvorschauen: tarifwechsel.vorgaben,
+    zahlungsausgaenge: bezahlung.ausgaenge,
   });
 
   const behandler = [
@@ -213,6 +218,7 @@ export function erzeugeStripe(umgebung) {
     [weg("GET", RECHNUNG_VORLAGE), ({ antwort, pfad, abfrage }) => rechnungsWege.zeige(antwort, decodeURIComponent(RECHNUNG_MUSTER.exec(pfad)[1]), abfrage)],
     [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
     [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],
+    [weg("POST", RECHNUNG_BEZAHLEN_VORLAGE), ({ antwort, pfad, roh }) => bezahlung.bezahle(antwort, decodeURIComponent(RECHNUNG_BEZAHLEN_MUSTER.exec(pfad)[1]), roh)],
     [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, ereignisse, abfrage)],
     [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
     [weg("POST", EINRICHTUNGEN), ({ antwort, roh }) => einrichtungen.legeAn(antwort, roh)],
