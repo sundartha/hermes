@@ -225,6 +225,7 @@ function copyTests(inTab) {
   for (const [browser, clipboard] of [["", CLIPBOARD_ALLOWED], [", auch in einem Browser ohne navigator.clipboard", CLIPBOARD_MISSING]]) {
     test(`„Copy prompt“ legt den ganzen Auftrag in der gewählten Sprache in die Zwischenablage und sagt „Copied“${browser}`, () =>
       inTab({ ...LAPTOP, beforeScripts: [clipboard] }, async (tab) => {
+        await tab.uhr.anhalten();
         await openPage(tab, HOME);
         for (const lang of ["en", "de"]) {
           await chooseLanguage(tab, lang);
@@ -296,6 +297,7 @@ function sharedCriteriaTests(inTab) {
 
   test("„DE“ und „EN“ stellen Kopf und Karte ganz um, auch gleich nach dem Kopieren, und nichts nennt Gesprächsminuten oder Sterne", () =>
     inTab({ ...LAPTOP, beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await tab.uhr.anhalten();
       await openPage(tab, HOME);
       await copyPrompt(tab, { lang: "en", answer: WORDS.en.copied });
       await tab.press("Escape");
