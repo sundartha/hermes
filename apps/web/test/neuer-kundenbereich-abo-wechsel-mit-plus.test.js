@@ -83,7 +83,7 @@ async function offered(tab, ...patterns) {
 
 describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekommt", { skip: SKIP }, () => {
   for (const { lang, size, plus, pro } of [
-    { lang: "de", plus: ["Hermes Plus", "60 Gesprächsminuten im Monat", "8,11 €", "1,55 €"], pro: ["Hermes Pro", "120 Gesprächsminuten im Monat", "10,31 €", "3,55 €"] },
+    { lang: "de", plus: ["Hermes Plus", "60 Minuten im Monat", "8,11 €", "1,55 €"], pro: ["Hermes Pro", "120 Minuten im Monat", "10,31 €", "3,55 €"] },
     { lang: "en", size: PHONE, plus: ["Hermes Plus", "60 minutes of calls a month", "€8.11", "€1.55"], pro: ["Hermes Pro", "120 minutes of calls a month", "€10.31", "€3.55"] },
   ]) {
     test(`Starter läuft (${lang}): Plus und Pro stehen da, jeder mit seinen Minuten, seinem Monatspreis und seinem Betrag für heute`, async () => {

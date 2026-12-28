@@ -128,7 +128,7 @@ describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, ()
 
 describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
   for (const { lang, browserLanguage, size, minutes, back } of [
-    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Gesprächsminuten im Monat", back: /^Zurück zu den Preisen$/ },
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Minuten im Monat", back: /^Zurück zu den Preisen$/ },
     { lang: "en", browserLanguage: "en-US", size: PHONE, minutes: "minutes of calls a month", back: /^Back to pricing$/ },
   ]) {
     test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs: Starter 30, Plus 60, Pro 120`, async () => {

@@ -173,7 +173,7 @@ export default {
       "Eine Nummer aus dem eigenen Land gibt es für: {laender}. Es zählt deine Rechnungsadresse. Alle anderen bekommen eine US-Nummer, ebenso, wenn im eigenen Land gerade keine Nummer frei ist.",
     "buchen.steuerEnthalten": ", inklusive Mehrwertsteuer",
     "buchen.steuerOffen": "; je nach Land kann Steuer dazukommen",
-    "buchen.menge": "{minuten} Gesprächsminuten im Monat",
+    "buchen.menge": "{minuten} Minuten im Monat",
     "buchen.jedenMonat": "Jeden Monat",
     "buchen.setupZeile": "Setup-Gebühr, einmalig",
     "buchen.heute": "Heute",
