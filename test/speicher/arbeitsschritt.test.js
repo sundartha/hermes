@@ -115,9 +115,9 @@ const FREMDE_AUFRUFE = [
 ];
 
 for (const { aufruf, ausfuehren } of FREMDE_AUFRUFE) {
-  mitZweiKunden(`${aufruf} fuer Kunde B im Arbeitsschritt von Kunde A ist ein Fehler, und bei beiden ist nichts gespeichert, auch wenn der Code ihn abfaengt`, async ({ store, imSchrittVonA, sql }) => {
-    const schritt = imSchrittVonA(async () => {
-      await store.setTenantGeo(A, FRANKREICH);
+  mitZweiKunden(`${aufruf} fuer Kunde B als erste Speicherfunktion im Arbeitsschritt von Kunde A ist ein Fehler, und bei beiden ist nichts gespeichert, auch wenn der Code ihn abfaengt`, async ({ store, imSchrittVonA, sql }) => {
+    const schritt = imSchrittVonA(async (client) => {
+      await client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]);
       await ausfuehren(store).catch(() => "abgefangen");
     });
 

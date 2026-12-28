@@ -40,7 +40,7 @@ export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte
   let zeilen: Zeile[];
   let nach = "";
   do {
-    zeilen = await liesUeberAlleKunden(runner, portionSql, [nach, PORTION, ...werte]);
+    zeilen = await liesUeberAlleKunden(runner, portionSql, { werte: [nach, PORTION, ...werte] });
     yield zeilen;
     nach = zeilen.at(-1)?.id ?? nach;
   } while (zeilen.length === PORTION);
