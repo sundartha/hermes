@@ -18,6 +18,8 @@ export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";
+export { telnyxKostenErfassen } from "./telnyx-kosten.ts";
+export type { Kostenmeldung } from "./telnyx-kosten.ts";
 export {
   bookEstimatedTokenUsage,
   bookLookupSearchFee,
