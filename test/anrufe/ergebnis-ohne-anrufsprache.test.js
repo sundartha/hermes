@@ -7,7 +7,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
-import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -93,9 +93,8 @@ test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung b
   assert.equal(anruf.summary, ZUSAMMENFASSUNG, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anruf.summary}`);
   const ergebnis = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: ANRUF, language: "de" })));
   assert.equal(ergebnis.structuredContent.reached, "mailbox");
-  const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-  assert.equal(karte.text, ZUSAMMENFASSUNG);
-  assert.equal(karte.erreicht, NUR_MAILBOX_DEUTSCH);
+  const fach = fachNachDemErgebnis(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
+  assert.deepEqual(fach, [NUR_MAILBOX_DEUTSCH, ZUSAMMENFASSUNG]);
 });
 
 test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {

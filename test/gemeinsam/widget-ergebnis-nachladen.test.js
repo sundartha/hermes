@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
+import { kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import http from "node:http";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -12,30 +13,10 @@ const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 const NACHLADE_ABSTAND_MS = 3000;
 const VIELE_NACHFRAGEN = 10;
 
-function element() {
-  const attrs = {};
-  return {
-    textContent: "",
-    className: "",
-    style: {},
-    children: [],
-    getAttribute: (name) => attrs[name] ?? null,
-    setAttribute: (name, wert) => {
-      attrs[name] = String(wert);
-    },
-    removeAttribute: (name) => {
-      delete attrs[name];
-    },
-    appendChild() {},
-    removeChild() {},
-    addEventListener() {},
-  };
-}
-
 function widgetImBrowser(sprache) {
   const elemente = new Map();
   const hole = (selektor) => {
-    if (!elemente.has(selektor)) elemente.set(selektor, element());
+    if (!elemente.has(selektor)) elemente.set(selektor, kartenKnoten());
     return elemente.get(selektor);
   };
   const hoerer = [];
@@ -53,10 +34,10 @@ function widgetImBrowser(sprache) {
   sandbox.document = {
     documentElement: { lang: "" },
     readyState: "complete",
-    body: element(),
+    body: kartenKnoten(),
     querySelector: hole,
     querySelectorAll: () => [...elemente.values()].filter((el) => el.getAttribute("data-i18n") !== null),
-    createElement: element,
+    createElement: kartenKnoten,
     addEventListener() {},
   };
   sandbox.addEventListener = (art, h) => {
@@ -87,8 +68,7 @@ function widgetImBrowser(sprache) {
     },
     nachladeUhren,
     laufeAb: () => nachladeUhren().at(-1).fn(),
-    zusammenfassung: () => hole('[data-mcp="result_summary"]').textContent,
-    zusammenfassungSichtbar: () => hole('[data-row="summary"]').style.display !== "none",
+    fach: () => zeilenIm(hole("[data-fach]")),
   };
 }
 
@@ -126,8 +106,7 @@ for (const [sprache, wartend] of WARTEND) {
     const widget = widgetImBrowser(sprache);
     assert.equal(widget.abrufe().length, 1);
     widget.beantworte(wartend);
-    assert.equal(widget.zusammenfassung(), HINWEIS_OHNE_BESCHRIFTUNG, "bei result_pending zeigt die Karte den Hinweis statt eines Textes");
-    assert.equal(widget.zusammenfassungSichtbar(), true);
+    assert.deepEqual(widget.fach(), [HINWEIS_OHNE_BESCHRIFTUNG], "bei result_pending zeigt die Karte den Hinweis statt eines Textes");
     assert.equal(widget.nachladeUhren().length, 1);
     widget.laufeAb();
     assert.equal(widget.abrufe().length, 2);
@@ -135,8 +114,7 @@ for (const [sprache, wartend] of WARTEND) {
     widget.laufeAb();
     assert.equal(widget.abrufe().length, 3);
     widget.beantworte({ result_summary: "Termin gebucht.", result_pending: false });
-    assert.equal(widget.zusammenfassung(), "Termin gebucht.");
-    assert.equal(widget.zusammenfassungSichtbar(), true);
+    assert.deepEqual(widget.fach(), ["Termin gebucht."]);
     assert.equal(widget.nachladeUhren().length, 2);
   });
 }
@@ -151,8 +129,7 @@ test("Ergebnis nachladen: auch nach zehn Wiederholungen ohne Ergebnis ist der na
   }
   assert.equal(widget.abrufe().length, 1 + VIELE_NACHFRAGEN);
   assert.equal(widget.nachladeUhren().length, 1 + VIELE_NACHFRAGEN);
-  assert.equal(widget.zusammenfassungSichtbar(), true);
-  assert.equal(widget.zusammenfassung(), HINWEIS_OHNE_BESCHRIFTUNG);
+  assert.deepEqual(widget.fach(), [HINWEIS_OHNE_BESCHRIFTUNG]);
 });
 
 test("Ergebnis nachladen: ohne Platzhalter bleibt es bei einem Abruf", () => {

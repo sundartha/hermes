@@ -37,26 +37,31 @@ const OBSERVED_FRAMES = 60;
 const CARD = Object.freeze({
   en: {
     dialing: { shows: ["Hermes is calling The Laurel Tavern.", "Assignment", "Book a cook for tonight, 40 guests.", "Cancel call"], hides: ["0:06", "0:38", "Result"] },
-    talking: { shows: ["Hermes is on the call.", "0:06", "Cancel call"], hides: ["0:38", "Result"] },
-    first: "Hello, this is Hermes. I’m calling for Julius Caesar. Can you cook for 40 guests tonight?",
-    second: "40 guests? Tonight?",
-    third: "For Caesar: yes. I’ll be there at 6 pm.",
-    done: { shows: ["The call to The Laurel Tavern has ended.", "0:38", "Assignment", "Book a cook for tonight, 40 guests.", "Result", "The cook arrives at 6 pm and cooks for 40 guests."], hides: ["0:06", "Cancel call"] },
+    talking: { shows: ["Hermes is speaking with The Laurel Tavern.", "0:06", "Cancel call"], hides: ["0:38", "Result"] },
+    inTray: {
+      noSentence: ["Assignment", "Book a cook for tonight, 40 guests."],
+      first: ["Hello, this is Hermes. I’m calling for Julius Caesar. Can you cook for 40 guests tonight?"],
+      second: ["The Laurel Tavern", "40 guests? Tonight?"],
+      third: ["The Laurel Tavern", "For Caesar: yes. I’ll be there at 6 pm."],
+    },
+    done: { shows: ["Hermes was with The Laurel Tavern.", "0:38", "The cook arrives at 6 pm and cooks for 40 guests."], hides: ["0:06", "Cancel call", "A person", "Assignment", "Book a cook for tonight, 40 guests.", "For Caesar: yes. I’ll be there at 6 pm."] },
   },
   de: {
     dialing: { shows: ["Hermes ruft die Taverne zum Lorbeer an.", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Anruf abbrechen"], hides: ["0:06", "0:38", "Ergebnis"] },
-    talking: { shows: ["Hermes telefoniert.", "0:06", "Anruf abbrechen"], hides: ["0:38", "Ergebnis"] },
-    first: "Guten Tag, hier ist Hermes. Ich rufe für Julius Caesar an. Kochen Sie heute Abend für 40 Gäste?",
-    second: "40 Gäste? Heute Abend?",
-    third: "Für Caesar: ja. Um 18 Uhr bin ich da.",
-    done: { shows: ["Der Anruf bei der Taverne zum Lorbeer ist beendet.", "0:38", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Ergebnis", "Der Koch kommt um 18 Uhr und kocht für 40 Gäste."], hides: ["0:06", "Anruf abbrechen"] },
+    talking: { shows: ["Hermes spricht mit der Taverne zum Lorbeer.", "0:06", "Anruf abbrechen"], hides: ["0:38", "Ergebnis"] },
+    inTray: {
+      noSentence: ["Auftrag", "Koch für heute Abend buchen, 40 Gäste."],
+      first: ["Guten Tag, hier ist Hermes. Ich rufe für Julius Caesar an. Kochen Sie heute Abend für 40 Gäste?"],
+      second: ["Taverne zum Lorbeer", "40 Gäste? Heute Abend?"],
+      third: ["Taverne zum Lorbeer", "Für Caesar: ja. Um 18 Uhr bin ich da."],
+    },
+    done: { shows: ["Hermes war bei der Taverne zum Lorbeer.", "0:38", "Der Koch kommt um 18 Uhr und kocht für 40 Gäste."], hides: ["0:06", "Anruf abbrechen", "A person", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Für Caesar: ja. Um 18 Uhr bin ich da."] },
   },
 });
 
-const SENTENCES = Object.freeze(["first", "second", "third"]);
-const talkingWith = (card, spoken) => ({
-  shows: [...card.talking.shows, ...spoken.map((name) => card[name])],
-  hides: [...card.talking.hides, ...SENTENCES.filter((name) => !spoken.includes(name)).map((name) => card[name])],
+const talkingWith = ({ talking, inTray }, latest) => ({
+  shows: [...talking.shows, ...inTray[latest]],
+  hides: [...talking.hides, ...Object.values(inTray).flat().filter((text) => !inTray[latest].includes(text))],
 });
 
 const CLOCK_THAT_CAN_JUMP = `(() => {
@@ -131,29 +136,29 @@ function storyInOrder() {
   for (const lang of ["en", "de"]) {
     const card = CARD[lang];
 
-    test(`Wer am Desktop durch die Geschichte scrollt, sieht auf der Karte nacheinander Wählen, jeden Satz des Gesprächs und das Ergebnis (${lang})`, async (context) => {
+    test(`Wer am Desktop durch die Geschichte scrollt, sieht auf der Karte nacheinander Wählen, immer nur den neuesten Satz des Gesprächs und das Ergebnis (${lang})`, async (context) => {
       const tab = await openHome(context, { lang });
       await assertAt(tab, DIALING, card.dialing);
-      await assertAt(tab, FIRST_SENTENCE, talkingWith(card, ["first"]));
-      await assertAt(tab, SECOND_SENTENCE, talkingWith(card, ["first", "second"]));
-      await assertAt(tab, TALKING, talkingWith(card, SENTENCES));
+      await assertAt(tab, FIRST_SENTENCE, talkingWith(card, "first"));
+      await assertAt(tab, SECOND_SENTENCE, talkingWith(card, "second"));
+      await assertAt(tab, TALKING, talkingWith(card, "third"));
       await assertAt(tab, DONE, card.done);
     });
 
     test(`Wer am Desktop zurückscrollt, sieht nach dem Ergebnis wieder das Gespräch mit 0:06 und danach das Wählen (${lang})`, async (context) => {
       const tab = await openHome(context, { lang });
       await assertAt(tab, DONE, card.done);
-      await assertAt(tab, TALKING, talkingWith(card, SENTENCES));
-      await assertAt(tab, FIRST_SENTENCE, talkingWith(card, ["first"]));
+      await assertAt(tab, TALKING, talkingWith(card, "third"));
+      await assertAt(tab, FIRST_SENTENCE, talkingWith(card, "first"));
       await assertAt(tab, DIALING, card.dialing);
     });
 
     test(`Wer am Handy durch die Geschichte scrollt, sieht auf der Karte Wählen, Gespräch und Ergebnis, beim Zurückscrollen wieder Gespräch und Wählen (${lang})`, async (context) => {
       const tab = await openHome(context, { screen: PHONE, lang });
       await assertAt(tab, DIALING, card.dialing);
-      await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, []));
+      await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, "noSentence"));
       await assertAt(tab, DONE_ON_PHONE, card.done);
-      await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, []));
+      await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, "noSentence"));
       await assertAt(tab, DIALING, card.dialing);
     });
   }
@@ -182,7 +187,7 @@ function resultOnPhone() {
 function waitingAndLanguage() {
   test("Bleibt ein Besucher eine Minute beim Gespräch stehen, zeigt die Karte weiter die Dauer 0:06", async (context) => {
     const tab = await openHome(context, { beforeScripts: [CLOCK_THAT_CAN_JUMP] });
-    await assertAt(tab, TALKING, talkingWith(CARD.en, SENTENCES));
+    await assertAt(tab, TALKING, talkingWith(CARD.en, "third"));
     await tab.evaluate(`window.jumpedMs += ${ONE_MINUTE_MS}`);
     await tab.evaluate(TWO_FRAMES_LATER);
     const durations = (await readCard(tab)).filter((text) => /^\d+:\d\d$/u.test(text));
@@ -191,7 +196,7 @@ function waitingAndLanguage() {
 
   for (const [state, moment, expected] of [
     ["beim Wählen", DIALING, (card) => card.dialing],
-    ["im Gespräch", TALKING, (card) => talkingWith(card, SENTENCES)],
+    ["im Gespräch", TALKING, (card) => talkingWith(card, "third")],
     ["beim Ergebnis", DONE, (card) => card.done],
   ]) {
     test(`Wer ${state} im Fuß die Sprache umschaltet, liest die Karte ohne Scrollen ganz auf Deutsch und danach wieder auf Englisch`, async (context) => {
@@ -323,10 +328,10 @@ function stillWhileScrolling() {
 
   test("Kommt das Ergebnis, während der Besucher scrollt, steht es sofort und voll sichtbar auf der Karte", async (context) => {
     const tab = await openWithSteadyFrames(context, DESKTOP);
-    await assertAt(tab, TALKING, talkingWith(CARD.en, SENTENCES));
+    await assertAt(tab, TALKING, talkingWith(CARD.en, "third"));
     await startScrolling(tab, FAST);
     await assertAt(tab, DONE, CARD.en.done);
-    await untilCard(tab, "Die Zeile mit dem Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");
+    await untilCard(tab, "Das Ergebnis ist beim Scrollen voll sichtbar", "resultIsOpaque()");
   });
 
   test("Nimmt die Taverne ab, während der Besucher scrollt, bleibt der Flügel stehen und schlägt erst weiter, wenn das Scrollen ruht", async (context) => {
@@ -335,7 +340,7 @@ function stillWhileScrolling() {
     await untilCardMoves(tab, "Vor dem Scrollen");
     await startScrolling(tab, SLOW);
     const whileDialing = await askMotion(tab, "wingPicture()");
-    await assertAt(tab, TALKING, talkingWith(CARD.en, SENTENCES));
+    await assertAt(tab, TALKING, talkingWith(CARD.en, "third"));
     await assertCardStandsStill(tab, "Nach dem Wechsel ins Gespräch");
     assert.ok(await askMotion(tab, "wingPicture()") === whileDialing, "Der Flügel steht nach dem Wechsel noch so da wie beim Wählen");
     await stopScrolling(tab);
@@ -362,7 +367,7 @@ function wingFollowsTheCall() {
     const tab = await openHome(context, { beforeScripts: [EVERY_FRAME_TAKES_16_MS] });
     for (const [moment, expected, place] of [
       [DONE, CARD.en.done, "links"],
-      [TALKING, talkingWith(CARD.en, SENTENCES), "bei der Büste"],
+      [TALKING, talkingWith(CARD.en, "third"), "bei der Büste"],
       [DIALING, CARD.en.dialing, "bei der Büste"],
     ]) {
       await assertAt(tab, moment, expected);

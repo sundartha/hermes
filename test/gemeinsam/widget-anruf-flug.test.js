@@ -129,7 +129,7 @@ test("Meldet das Chat-Programm den Start des Anrufs während des Gesprächs noch
   });
   assert.deepEqual(
     nur(danach, ["fluegel", "linie", "weg", "bueste", "ueberschrift"]),
-    { ...BEI_DER_BUESTE, weg: ["bei der Büste"], bueste: "0°, Deckkraft 1", ueberschrift: "Hermes is on the call." },
+    { ...BEI_DER_BUESTE, weg: ["bei der Büste"], bueste: "0°, Deckkraft 1", ueberschrift: "Hermes is speaking with Praxis Weber." },
   );
 });
 
@@ -187,6 +187,16 @@ test("Ist beim Scrollen nur noch der untere Teil der Karte zu sehen, zählt die 
   assert.deepEqual(dauer, { beimScrollen: "0:06", nach1s: "0:07", nach3s: "0:09", nach5s: "0:11", nach10s: "0:16", nach15s: "0:21" });
 });
 
+test("Meldet der Browser beim schnellen Scrollen „weg“ und „wieder da“ auf einmal, zählt die Dauer im Gespräch weiter jede Sekunde", IM_BROWSER, async () => {
+  const [{ danach, nach1s, nach3s }] = await spieleAb({
+    ablauf: [
+      ["placeCall", GESTARTET], ["antwort", SPRICHT], ["warte", EIN_BILD_MS], ["wegUndZurueckInEinerMeldung"], ["schau", "danach"],
+      ["warte", 1000], ["schau", "nach1s"], ["warte", 2000], ["schau", "nach3s"],
+    ],
+  });
+  assert.deepEqual([danach.dauer, nach1s.dauer, nach3s.dauer], ["0:06", "0:07", "0:09"]);
+});
+
 test("Wird die Karte während des Wählens schmaler, bleibt der Flügel bei der Büste, und die Linie endet vor ihr", IM_BROWSER, async () => {
   const [{ breit, schmal }] = await spieleAb({
     ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", HINFLUG_MS], ["schau", "breit"], ["breite", 304], ["warte", HINFLUG_MS], ["schau", "schmal"]],
@@ -198,6 +208,6 @@ test("Kann der Browser nicht zeichnen, ruht das Flügelbild links, und Überschr
   const [{ spricht }] = await spieleAb({ zeichenflaeche: false, ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS], ["antwort", SPRICHT], ["warte", HINFLUG_MS], ["schau", "spricht"]] });
   assert.deepEqual(
     nur(spricht, ["fluegel", "weg", "fluegelZuSehen", "bueste", "ueberschrift", "dauer"]),
-    { fluegel: "links", weg: ["links"], fluegelZuSehen: true, bueste: "0°, Deckkraft 1", ueberschrift: "Hermes is on the call.", dauer: "0:07" },
+    { fluegel: "links", weg: ["links"], fluegelZuSehen: true, bueste: "0°, Deckkraft 1", ueberschrift: "Hermes is speaking with Praxis Weber.", dauer: "0:07" },
   );
 });

@@ -39,6 +39,84 @@ function testuhrImBrowser(bildMs) {
   };
 }
 
+function meldetSichtbarkeitGesammelt() {
+  const waechter = new Set();
+  const Echt = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class extends Echt {
+    constructor(rueckruf, optionen) {
+      super(rueckruf, optionen);
+      this.melde = (eintraege) => rueckruf(eintraege, this);
+      this.ziele = [];
+    }
+    observe(ziel) {
+      this.ziele.push(ziel);
+      waechter.add(this);
+      super.observe(ziel);
+    }
+    disconnect() {
+      waechter.delete(this);
+      super.disconnect();
+    }
+  };
+  globalThis.meldeWegUndZurueck = () => {
+    if (waechter.size === 0) throw new Error("Testaufbau: Die Karte beobachtet nicht, ob sie im Bild ist");
+    for (const { ziele, melde } of waechter) {
+      for (const target of ziele) melde([{ target, isIntersecting: false }, { target, isIntersecting: true }]);
+    }
+  };
+}
+
+function lesegeraet(doc) {
+  const KEIN_FACH = "Die Karte hat kein Element [data-fach]";
+  const GERUNDET_PX = 1;
+  const einzeilig = (text) => text.replace(/\s+/g, " ").trim();
+  const blaetter = (wurzel) => [...wurzel.querySelectorAll("*")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && einzeilig(el.textContent));
+  const letztesZeichen = (el) => {
+    const texte = doc.createTreeWalker(el, 4);
+    let [knoten, stelle] = [null, -1];
+    while (texte.nextNode()) {
+      const { currentNode } = texte;
+      const { length } = currentNode.data.trimEnd();
+      if (length > 0) [knoten, stelle] = [currentNode, length];
+    }
+    const bereich = doc.createRange();
+    bereich.setStart(knoten, stelle - 1);
+    bereich.setEnd(knoten, stelle);
+    return bereich.getBoundingClientRect();
+  };
+  const innerhalb = (zeichen, el) => {
+    const rand = el.getBoundingClientRect();
+    return zeichen.bottom <= rand.bottom + GERUNDET_PX && zeichen.right <= rand.right + GERUNDET_PX;
+  };
+  const laesstSichZuEndeLesen = (el) => {
+    const scrollt = doc.querySelector(".inhalt");
+    const vorher = scrollt.scrollTop;
+    const { overflowY } = doc.defaultView.getComputedStyle(scrollt);
+    if (["auto", "scroll"].includes(overflowY)) scrollt.scrollTop += letztesZeichen(el).bottom - scrollt.getBoundingClientRect().bottom + GERUNDET_PX;
+    const { left, right, top, bottom } = letztesZeichen(el);
+    const gesehen = el.contains(doc.elementFromPoint((left + right) / 2, (top + bottom) / 2)) && innerhalb({ right, bottom }, scrollt);
+    scrollt.scrollTop = vorher;
+    return gesehen;
+  };
+  return {
+    fach() {
+      const fach = doc.querySelector("[data-fach]");
+      return fach ? blaetter(fach).map((el) => einzeilig(el.textContent)) : KEIN_FACH;
+    },
+    nichtZuEndeLesbar() {
+      if (!doc.querySelector("[data-fach]")) return KEIN_FACH;
+      const verborgen = blaetter(doc.querySelector(".inhalt")).filter((el) => !laesstSichZuEndeLesen(el));
+      return verborgen.map((el) => einzeilig(el.textContent).slice(0, 40));
+    },
+    ueberschriftGanzZuSehen() {
+      const zeichen = letztesZeichen(doc.querySelector("h1"));
+      return [doc.querySelector("h1"), doc.querySelector(".kopf")].every((el) => innerhalb(zeichen, el));
+    },
+    hoehe: () => Math.round(doc.querySelector(".w").getBoundingClientRect().height),
+    fussGanzZuSehen: () => innerhalb(doc.querySelector(".fuss").getBoundingClientRect(), doc.querySelector(".w")),
+  };
+}
+
 function messgeraet(doc) {
   const [FLUEGELMITTE_LINKS_PX, FLUEGEL_NAHE_PX, LINIE_NAHE_PX] = [28, 10, 1];
   const reihe = doc.querySelector(".verbindung");
@@ -102,10 +180,12 @@ function wegschreiber(messe) {
   };
 }
 
-function nachrichtenweg(karte, host) {
-  const offeneAbfragen = [];
+function nachrichtenweg(karte, host, _meta) {
+  const offen = { get_call_status: [], get_call_result: [] };
   host.addEventListener("message", ({ data }) => {
-    if (data?.method === "tools/call" && data.params.name === "get_call_status") offeneAbfragen.push(data.id);
+    if (data?.method !== "tools/call") return;
+    const { name } = data.params;
+    offen[name]?.push(data.id);
   });
   const kommtAn = (ziel, sende) => new Promise((fertig) => {
     ziel.addEventListener("message", function hoere({ data }) {
@@ -123,15 +203,17 @@ function nachrichtenweg(karte, host) {
     });
     await abfragenAngekommen();
   };
-  const alsErgebnis = (inhalt) => ({ structuredContent: { call_id: "c1", ...inhalt } });
+  const alsErgebnis = (inhalt) => ({ structuredContent: { call_id: "c1", ...inhalt }, _meta });
+  const antworte = (werkzeug) => async (inhalt) => {
+    const id = offen[werkzeug].shift();
+    if (id === undefined) throw new Error(`Testaufbau: Keine Abfrage ${werkzeug} offen, auf die ${JSON.stringify(inhalt)} antworten könnte`);
+    await sende(inhalt === "fehler" ? { id, error: { code: -32000, message: "denied" } } : { id, result: alsErgebnis(inhalt) });
+  };
   return {
     abfragenAngekommen,
     placeCall: (inhalt) => sende({ method: "ui/notifications/tool-result", params: alsErgebnis(inhalt) }),
-    async antwort(inhalt) {
-      const id = offeneAbfragen.shift();
-      if (id === undefined) throw new Error(`Testaufbau: Keine Abfrage offen, auf die ${JSON.stringify(inhalt)} antworten könnte`);
-      await sende(inhalt === "fehler" ? { id, error: { code: -32000, message: "denied" } } : { id, result: alsErgebnis(inhalt) });
-    },
+    antwort: antworte("get_call_status"),
+    ergebnis: antworte("get_call_result"),
   };
 }
 
@@ -150,6 +232,7 @@ function sichtbarkeit(doc, host) {
     if (gesehen !== soll) throw new Error(`Testaufbau: ${teil} ist nicht ${soll ? "im" : "aus dem"} Bild`);
   };
   return {
+    wegUndZurueckInEinerMeldung: () => karte.meldeWegUndZurueck(),
     async ausDemBild() {
       rahmen.style.marginTop = "5000px";
       await imBild(false);
@@ -177,10 +260,11 @@ function sichtbarkeit(doc, host) {
 
 async function spieleAb(doc, bildMs) {
   const karte = doc.defaultView;
-  const { testuhr: uhr, ablauf, parent: host } = karte;
+  const { testuhr: uhr, ablauf, meta, parent: host } = karte;
+  const lese = lesegeraet(doc);
   const messe = messgeraet(doc);
   const spur = wegschreiber(messe);
-  const { abfragenAngekommen, placeCall, antwort } = nachrichtenweg(karte, host);
+  const { abfragenAngekommen, placeCall, antwort, ergebnis } = nachrichtenweg(karte, host, meta);
   const text = (auswahl) => {
     const { textContent } = doc.querySelector(auswahl);
     return textContent.replace(/\s+/g, " ").trim();
@@ -189,6 +273,7 @@ async function spieleAb(doc, bildMs) {
   const tu = {
     placeCall,
     antwort,
+    ergebnis,
     ...sichtbarkeit(doc, host),
     abHier: spur.beginne,
     async warte(ms) {
@@ -208,6 +293,11 @@ async function spieleAb(doc, bildMs) {
         ueberschrift: text("h1"),
         dauer: text("[data-duration-display]"),
         angeforderteBilder: uhr.offeneBilder(),
+        fach: lese.fach(),
+        nichtZuEndeLesbar: lese.nichtZuEndeLesbar(),
+        ueberschriftGanzZuSehen: lese.ueberschriftGanzZuSehen(),
+        hoehe: lese.hoehe(),
+        fussGanzZuSehen: lese.fussGanzZuSehen(),
       };
     },
   };
@@ -216,12 +306,12 @@ async function spieleAb(doc, bildMs) {
   return gesehen;
 }
 
-const IM_BROWSER = [messgeraet, wegschreiber, nachrichtenweg, sichtbarkeit, spieleAb].join("\n");
+const IM_BROWSER = [messgeraet, lesegeraet, wegschreiber, nachrichtenweg, sichtbarkeit, spieleAb].join("\n");
 const OHNE_ZEICHENFLAECHE = "HTMLCanvasElement.prototype.getContext = () => null;";
 
 export async function spieleAnrufeAb(chrome, html, anrufe) {
-  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, zeichenflaeche = true }) => {
-    const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});globalThis.ablauf=${JSON.stringify(ablauf)};${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
+  const faelle = anrufe.map(({ ablauf, breite = 440, bewegung, meta = {}, zeichenflaeche = true }) => {
+    const vorab = `<script>(${testuhrImBrowser})(${BILD_MS});(${meldetSichtbarkeitGesammelt})();globalThis.ablauf=${JSON.stringify(ablauf)};globalThis.meta=${JSON.stringify(meta)};${zeichenflaeche ? "" : OHNE_ZEICHENFLAECHE}</script>`;
     return { html: html.replace("<head>", () => `<head>${vorab}`), breite, bewegung };
   });
   return zeigeKarten(chrome, faelle, `(doc) => {
