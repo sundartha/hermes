@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -126,6 +126,7 @@ const vorgegebenerBestand = () =>
         ],
       },
     ],
+    rechnungen: [rechnungVon("vorgegeben", { status: "open", amount_remaining: 594 })],
   });
 
 const AUFRUFE = Object.freeze({
@@ -161,6 +162,18 @@ const AUFRUFE = Object.freeze({
   "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
   "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
     stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
+  "POST /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscriptions/${encodeURIComponent(abo)}`,
+      felder: { cancel_at_period_end: "true" },
+    }),
+  "POST /v1/subscription_schedules/{schedule}/release": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${VORGEGEBEN.zeitplan}/release`,
+      felder: {},
+    }),
   "GET /v1/invoices": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/invoices?customer=${VORGEGEBEN.kunde}&limit=100` }),
   "POST /v1/invoices/create_preview": (ersatz) =>
@@ -168,6 +181,12 @@ const AUFRUFE = Object.freeze({
       methode: "POST",
       pfad: "/v1/invoices/create_preview",
       felder: { subscription: VORGEGEBEN.abo },
+    }),
+  "POST /v1/invoices/{invoice}/void": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/invoices/${VORGEGEBEN.rechnung}/void`,
+      felder: {},
     }),
   "GET /v1/events": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),

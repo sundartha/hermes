@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { abbuchungsplan, aboStandAus, laufenderStandAus } from "../../src/billing/abo-lage.ts";
+import { abbuchungsplan, aboStandAus, laufenderStandAus, unbezahlteWechselrechnung } from "../../src/billing/abo-lage.ts";
 import { TARIFE, UNBEKANNTER_PREIS, VISA, VORPERIODE, abo, kunde, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
 
@@ -212,5 +212,15 @@ for (const { fall, lies } of [
 ]) {
   test(`Kein lückenhafter Stand, sondern ein Fehler, wenn ${fall}`, () => {
     assert.throws(lies);
+  });
+}
+
+for (const { fall, felder, erwartet } of [
+  { fall: "ein Wechsel zu Pro wartet auf seine Zahlung: dessen Rechnung", felder: { pending_update: { expires_at: FOLGEPERIODE.beginn }, latest_invoice: "in_wechsel" }, erwartet: "in_wechsel" },
+  { fall: "nur die Monatsrechnung ist offen: keine, der genutzte Monat wird nicht erlassen", felder: { status: "past_due", latest_invoice: "in_monat" }, erwartet: null },
+  { fall: "ein Wechsel wartet, aber Stripe nennt keine Rechnung: keine", felder: { pending_update: { expires_at: FOLGEPERIODE.beginn } }, erwartet: null },
+]) {
+  test(`Welche Rechnung eine Kündigung storniert, ${fall}`, () => {
+    assert.equal(unbezahlteWechselrechnung(laufendVon(felder)), erwartet);
   });
 }

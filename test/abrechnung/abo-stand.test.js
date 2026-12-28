@@ -5,7 +5,6 @@ import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { ERSATZ_ZUGANG_TESTWERT, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
-import { ZUGANGS_KOPF } from "../last/ersatz-starten.js";
 
 const STAND = "/api/self-service/billing/subscription";
 const VORMONAT = 1764547200;
@@ -13,23 +12,12 @@ const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const STRIPE_FRIST_MS = 10_000;
 const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 
-const { nachbau, angemeldeterKunde, angemeldeterBesucher, holeOhneAnmeldung, weiteresHermes } = await starteHermesMitNachbau({ after });
+const { nachbau, angemeldeterKunde, angemeldeterBesucher, holeOhneAnmeldung, weiteresHermes, beiStripe } = await starteHermesMitNachbau({ after });
 
 const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
 const RECHNUNGEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices" });
 const VORSCHAU = Object.freeze({ methode: "POST", pfad: "/v1/invoices/create_preview" });
 const aboLesen = (name) => ({ methode: "GET", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
-
-async function beiStripe(name) {
-  const { kunde, abo } = kennungenVon(name);
-  const lies = async (pfad) => {
-    const antwort = await nachbau.hole(pfad, { headers: ZUGANGS_KOPF });
-    const text = await antwort.text();
-    assert.equal(antwort.status, 200, `bei Stripe ist GET ${pfad} lesbar, bekam: ${text}`);
-    return JSON.parse(text);
-  };
-  return { abo: await lies(`/v1/subscriptions/${abo}?expand[]=customer`), rechnungen: await lies(`/v1/invoices?customer=${kunde}`) };
-}
 
 test("Laufendes Starter-Abo: der Kunde sieht Tarif, Preis, nächste Abbuchung, Karte und Rechnungen, und bei Stripe bleibt alles, wie es war", async () => {
   const rechnungen = [
