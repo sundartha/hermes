@@ -237,7 +237,6 @@ const KUNDEN_SQL = "SELECT id, status FROM tenant ORDER BY id";
 async function bestandAus(abzug) {
   const runner = { withClient: (fn) => fn(ohneEigeneTransaktionen(abzug)) };
   const speicher = makePgStore(runner, { prepareSchema: async () => {} });
-  await speicher.init();
   const kunden = (await abzug.query(KUNDEN_SQL)).rows;
   const calls = [];
   for (const mandant of kunden) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
@@ -260,6 +259,7 @@ async function bestandAus(abzug) {
 
 export function leseBestand(db) {
   return db.transaction(async (abzug) => {
+    await abzug.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
     await abzug.exec("RESET ROLE");
     const bestand = await bestandAus(abzug);
     await abzug.rollback();
