@@ -173,7 +173,7 @@
 
   /* Im Schlussbild steht die Welt etwas kleiner, damit auch der Koch ganz im Bild ist. Die Lichterkette bleibt über dem Schlusssatz. */
   [data-fassung="desktop"] .f-kette {
-    transform: translateY(-8px);
+    transform: translateY(-12px);
   }
 }
 

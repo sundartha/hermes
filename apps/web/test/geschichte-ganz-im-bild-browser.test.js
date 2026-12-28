@@ -11,10 +11,15 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const BEDROOM = 1;
+const BANQUET = 4;
+const LAST_SENTENCE = 5;
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
 const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes." });
+const LAST_REPLY = "Ever since it got Hermes.";
 
 const bubbleWith = (sentence) => `[...document.querySelectorAll("[data-geschichte] [data-blase]")].some((bubble) => (${isShown})(bubble) && bubble.innerText.replace(/\\s+/gu, " ").includes("${sentence}"))`;
+
+const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
 
 function widthOutsideNote() {
   const note = document.querySelector("[data-geschichte] .zt").getBoundingClientRect();
@@ -43,7 +48,52 @@ function hiddenPartOfPhone(name) {
   return right <= 0 ? 0 : Math.max(0, Math.round(-left));
 }
 
-describe("Startseite: In der Geschichte ist hochkant nichts angeschnitten", { skip: SKIP }, () => {
+function outlineOfPicture(picture) {
+  const VISIBLE_FROM = 40;
+  const RGBA = 4;
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.naturalWidth, height: picture.naturalHeight });
+  const pen = canvas.getContext("2d");
+  pen.drawImage(picture, 0, 0);
+  const { data, width } = pen.getImageData(0, 0, canvas.width, canvas.height);
+  const columns = [...data].flatMap((value, place) => (place % RGBA === RGBA - 1 && value > VISIBLE_FROM ? [Math.floor(place / RGBA) % width] : []));
+  const edges = columns.reduce(([from, to], column) => [Math.min(from, column), Math.max(to, column)], [width, 0]);
+  const share = edges.map((column) => column / width);
+  const isMirrored = new DOMMatrix(getComputedStyle(picture).transform).a < 0 || new DOMMatrix(getComputedStyle(picture.parentElement).transform).a < 0;
+  const [from, to] = isMirrored ? share.map((part) => 1 - part).reverse() : share;
+  const { left, width: shown } = picture.getBoundingClientRect();
+  return [left + from * shown, left + to * shown];
+}
+
+function cutGuests() {
+  const guests = [...document.querySelectorAll('[data-geschichte] [data-teil="ort-garten"] img')].filter(isShown);
+  const outlines = guests.map((guest) => {
+    const [left, right] = outlineOfPicture(guest);
+    return { picture: guest.getAttribute("src"), left: Math.round(left), right: Math.round(right) };
+  });
+  return outlines.filter(({ left, right }) => left < 0 || right > innerWidth);
+}
+
+function gapBesideTable() {
+  const parts = [...document.querySelectorAll('[data-geschichte] [data-teil="ort-garten"] rect')].map((part) => part.getBoundingClientRect());
+  const table = parts.reduce((widest, part) => (part.width > widest.width && part.bottom >= innerHeight ? part : widest), new DOMRect());
+  return { links: Math.max(0, Math.round(table.left)), rechts: Math.max(0, Math.round(innerWidth - table.right)) };
+}
+
+function wordsInLastLineOfHeading() {
+  const text = document.createTreeWalker(document.querySelector("[data-geschichte] .zt-kopf"), NodeFilter.SHOW_TEXT);
+  const words = [];
+  while (text.nextNode()) {
+    for (const { index, 0: word } of text.currentNode.data.matchAll(/\S+/gu)) {
+      const range = document.createRange();
+      range.setStart(text.currentNode, index);
+      range.setEnd(text.currentNode, index + word.length);
+      words.push(Math.round(range.getBoundingClientRect().top));
+    }
+  }
+  return words.filter((top) => top === words.at(-1)).length;
+}
+
+describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -96,4 +146,34 @@ describe("Startseite: In der Geschichte ist hochkant nichts angeschnitten", { sk
       assert.equal(await tab.evaluate(inPage(`hiddenPartOfPhone("tagesplan")`, { functions: [hiddenPartOfPhone] })), 0, "So viele Pixel fehlen links");
     });
   }
+
+  for (const size of [{ width: 1024, height: 768 }, { width: 1180, height: 746 }, { width: 1440, height: 900 }]) {
+    for (const [scene, situation, arrived] of [
+      [BANQUET, "Beim letzten Satz des Gastmahls", bubbleWith(LAST_REPLY)],
+      [LAST_SENTENCE, "Beim Schlusssatz", CLOSING_IS_READABLE],
+    ]) {
+      test(`${size.width}×${size.height}: ${situation} sind alle Gäste und der Koch ganz im Bild`, async (context) => {
+        const tab = await openStory(context, size);
+        await goToScene(tab, scene);
+        await tab.until(situation, arrived);
+        assert.deepEqual(await tab.evaluate(inPage("cutGuests()", { functions: [isShown, outlineOfPicture, cutGuests] })), [], "Angeschnitten sind");
+      });
+    }
+  }
+
+  for (const size of [{ width: 844, height: 390 }, { width: 1366, height: 600 }, { width: 2560, height: 1080 }]) {
+    test(`${size.width}×${size.height}: Der Tisch des Gastmahls reicht über die ganze Breite`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, LAST_SENTENCE);
+      await tab.until("Der Schlusssatz steht da", CLOSING_IS_READABLE);
+      assert.deepEqual(await tab.evaluate(inPage("gapBesideTable()", { functions: [gapBesideTable] })), { links: 0, rechts: 0 }, "So viele Pixel fehlen neben dem Tisch");
+    });
+  }
+
+  test("1280×620: Bricht die Überschrift des Zettels um, steht in der zweiten Zeile kein einzelnes Wort", async (context) => {
+    const tab = await openStory(context, { width: 1280, height: 620, browserLanguage: BROWSER_LANGUAGE.en });
+    await goToScene(tab, TAVERN);
+    await tab.until("Der Zettel hängt da", `(${isShown})(document.querySelector("[data-geschichte] .zt"))`);
+    assert.equal(await tab.evaluate(inPage("wordsInLastLineOfHeading()", { functions: [wordsInLastLineOfHeading] })), "IS ON IT".split(" ").length, "Wörter in der letzten Zeile");
+  });
 });
