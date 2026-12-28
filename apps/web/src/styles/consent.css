@@ -304,7 +304,7 @@ body > [data-consent-platz] .consent {
 
   .consent__zitat {
     max-width: none;
-    font-size: clamp(0.8125rem, 3.7vw, 1.125rem); /* bleibt am Handy in einer Zeile */
+    font-size: clamp(0.75rem, 3.3vw, 1.125rem); /* bleibt am Handy in einer Zeile, auch wenn ein Browser breiter zeichnet */
   }
 
   .consent[data-prefs="1"] .consent__bild {
