@@ -47,14 +47,14 @@ const HOURGLASS = {
 };
 const BUYING = {
   "en-US": {
-    starter: "Choose Starter That’s 33 cents a day.",
-    plus: "Choose Plus That’s 53 cents a day.",
-    pro: "Choose Pro That’s 93 cents a day.",
+    starter: "Choose Starter",
+    plus: "Choose Plus",
+    pro: "Choose Pro",
   },
   "de-DE": {
-    starter: "Starter wählen Das sind 33 Cent am Tag.",
-    plus: "Plus wählen Das sind 53 Cent am Tag.",
-    pro: "Pro wählen Das sind 93 Cent am Tag.",
+    starter: "Starter wählen",
+    plus: "Plus wählen",
+    pro: "Pro wählen",
   },
 };
 const withButton = (lang, plan) => `${HOURGLASS[lang][plan]} ${BUYING[lang][plan]}`;

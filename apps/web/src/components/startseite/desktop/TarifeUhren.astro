@@ -35,11 +35,10 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
           </label>
           <div class="uhr-kauf">
             <Text tag="a" class="k" href={planCheckoutUrl(tarif.slug)} schluessel={`drei.knopf.${tarif.slug}`} />
-            <Text tag="p" class="uhr-klein" schluessel={`drei.tag.${tarif.slug}`} />
           </div>
         </article>
       ))}
-      <Text tag="p" class="uhr-klein uhr-setup" schluessel="drei.setupEinmal" />
+      <Text tag="p" class="uhr-setup" schluessel="drei.setupEinmal" />
     </div>
     <div class="uhr-alle">
       <Text tag="h3" schluessel="drei.inAllen" />

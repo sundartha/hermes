@@ -19,11 +19,11 @@ const AMOUNTS = { "en-US": ["€4.99", "€19.99"], "de-DE": ["4,99 €", "19,99
 const CARDS = {
   "en-US": [
     "Starter For anyone who never wants to miss a call again. €4.99 a month + €2 one-time setup fee 30 minutes of calls a month A phone number of its own for your assistant Makes calls on your assistant’s behalf Answers your calls A summary of every call Choose Starter",
-    "Pro RECOMMENDED For anyone who never wants to wait on hold again. €19.99 a month · that’s 67 cents a day + €2 one-time setup fee 120 minutes of calls a month Everything in Starter Choose Pro",
+    "Pro RECOMMENDED For anyone who never wants to wait on hold again. €19.99 a month + €2 one-time setup fee 120 minutes of calls a month Everything in Starter Choose Pro",
   ],
   "de-DE": [
     "Starter Für alle, die keinen Anruf mehr verpassen wollen. 4,99 € im Monat + 2 € einmalige Setup-Gebühr 30 Gesprächsminuten im Monat Eigene Telefonnummer für deinen Assistenten Ruft im Auftrag deines Assistenten an Nimmt deine Anrufe an Zusammenfassung zu jedem Anruf Starter wählen",
-    "Pro EMPFOHLEN Für alle, die nie wieder in einer Warteschleife hängen wollen. 19,99 € im Monat · das sind 67 Cent am Tag + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat Alles aus Starter Pro wählen",
+    "Pro EMPFOHLEN Für alle, die nie wieder in einer Warteschleife hängen wollen. 19,99 € im Monat + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat Alles aus Starter Pro wählen",
   ],
 };
 const NOTES = {
