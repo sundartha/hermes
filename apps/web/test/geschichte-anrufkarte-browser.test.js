@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, SENATE, shownCard, STORY_CLOCK, TAVERN,
-  fastForwardUntilCardReads, fastForwardWhile, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
+  fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -124,7 +124,9 @@ async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STOR
 async function visitSenateAndReturn(tab) {
   await goToScene(tab, SENATE);
   await letStoryRun(tab);
-  await fastForwardWhile(tab, () => tab.until("Im Senat steht die Rede auf der Bühne", `${SPEECH}.hidden === false`));
+  await tab.evaluate("window.fastForward = true");
+  await tab.until("Im Senat steht die Rede auf der Bühne", `${SPEECH}.hidden === false`);
+  await tab.evaluate("window.fastForward = false");
   await goToScene(tab, TAVERN);
 }
 
@@ -343,18 +345,21 @@ function stillWhileScrolling() {
   });
 }
 
+async function assertWingWaitsForRest(tab, visit) {
+  await startScrolling(tab, FAST);
+  await untilCardReads(tab, `${visit}: Hermes wählt beim Scrollen`, HERMES_DIALS);
+  await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
+  assert.equal(await askMotion(tab, "wingPlace(shownCard())"), "links", `${visit}, solange gescrollt wird: Ort des Flügels`);
+  await stopScrolling(tab);
+  await assertWingRests(tab, "bei der Büste", `${visit}, nach dem Scrollen`);
+}
+
 function wingFollowsTheCall() {
   test("Wählt Hermes, während der Besucher noch scrollt, wartet der Flügel links und fliegt erst zur Büste, wenn das Scrollen ruht; nach der Rückkehr aus dem Senat beginnt das von vorn", async (context) => {
     const tab = await openTavern(context, { clock: EVERY_FRAME_TAKES_16_MS });
-    for (const visit of ["Beim ersten Mal", "Nach der Rückkehr"]) {
-      await startScrolling(tab, FAST);
-      await untilCardReads(tab, `${visit}: Hermes wählt beim Scrollen`, HERMES_DIALS);
-      await askMotion(tab, `framesLater(${OBSERVED_FRAMES})`);
-      assert.equal(await askMotion(tab, "wingPlace(shownCard())"), "links", `${visit}, solange gescrollt wird: Ort des Flügels`);
-      await stopScrolling(tab);
-      await assertWingRests(tab, "bei der Büste", `${visit}, nach dem Scrollen`);
-      await visitSenateAndReturn(tab);
-    }
+    await assertWingWaitsForRest(tab, "Beim ersten Mal");
+    await visitSenateAndReturn(tab);
+    await assertWingWaitsForRest(tab, "Nach der Rückkehr");
   });
 
   test("Beim Wählen und im Gespräch ist der Flügel bei der Büste, nach dem Gespräch wieder links", async (context) => {
