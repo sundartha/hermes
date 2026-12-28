@@ -27,7 +27,7 @@ const HANDY_BESTAETIGEN_SQL = `UPDATE tenant SET private_number = handy_anrufer,
 const HANDY_FENSTER_SPALTEN = ["handy_fenster_bis", "handy_anrufer"].map(
   (spalte) => `CASE WHEN t.handy_fenster_bis > now() THEN t.${spalte} END AS ${spalte}`,
 );
-const KONTEN_SPALTE = `(SELECT json_agg(json_build_object('sub', a.sub, 'email', a.email) ORDER BY a.created_at DESC, a.sub ASC)
+const KONTEN_SPALTE = `(SELECT COALESCE(json_agg(json_build_object('sub', a.sub, 'email', a.email) ORDER BY a.created_at DESC, a.sub ASC), '[]')
     FROM account a WHERE a.tenant_id = i.id) AS konten`;
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
@@ -171,7 +171,7 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
       ...kundeAusZeile(spalteJeFeld, zeile),
       aboLesung: aboLesungAus(tenantId, zeile),
       handyFenster: handyFensterAus(zeile),
-      konten: zeile?.["konten"] ?? [],
+      konten: zeile?.["konten"],
     };
   }
 

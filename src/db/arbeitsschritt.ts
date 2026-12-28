@@ -34,10 +34,14 @@ interface Ebene {
   beenden: () => Promise<void>;
 }
 
-interface Zugang {
-  ebene: Ebene | null;
-  oeffnen: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
+export interface Offen {
+  schritt: OffenerSchritt;
   anschliessen: <Ergebnis>(arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
+}
+
+interface Zugang {
+  readonly offen: Offen | null;
+  oeffnen?: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
 }
 
 interface Laeufer {
@@ -76,25 +80,13 @@ function naechsteOffene(ebene: Ebene | null | undefined): Ebene | null {
   return offen;
 }
 
-function offenOderFehler(ebene: Ebene): Ebene {
-  const offen = naechsteOffene(ebene);
-  if (!offen) throw new Error(BEENDET);
-  return offen;
-}
-
-export function offenerSchritt(client: Verbindung): OffenerSchritt | null {
-  const ebene = client[ZUGANG]?.ebene;
-  return ebene ? offenOderFehler(ebene).schritt : null;
+export function offenerSchritt(client: Verbindung): Offen | null {
+  return client[ZUGANG]?.offen ?? null;
 }
 
 export function alsSchritt<Ergebnis>(client: Verbindung, fristen: Fristen | null, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
-  const zugang = client[ZUGANG];
-  return zugang ? zugang.oeffnen(fristen, arbeit) : arbeit();
-}
-
-export function angeschlossen<Ergebnis>(client: Verbindung, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
-  const zugang = client[ZUGANG];
-  return zugang?.ebene ? zugang.anschliessen(arbeit) : arbeit();
+  const oeffnen = client[ZUGANG]?.oeffnen;
+  return oeffnen ? oeffnen(fristen, arbeit) : arbeit();
 }
 
 export function mitSchritten(runner: Laeufer): Laeufer {
@@ -102,7 +94,9 @@ export function mitSchritten(runner: Laeufer): Laeufer {
 
   function aktuelleEbene(ebene: Ebene): Ebene {
     const aufrufer = naechsteOffene(laufend.getStore());
-    return aufrufer?.schritt === ebene.schritt ? aufrufer : offenOderFehler(ebene);
+    const offen = aufrufer?.schritt === ebene.schritt ? aufrufer : naechsteOffene(ebene);
+    if (!offen) throw new Error(BEENDET);
+    return offen;
   }
 
   async function ausfuehren<Ergebnis>(ebene: Ebene, arbeit: Arbeit<Ergebnis>): Promise<Ergebnis> {
@@ -130,7 +124,6 @@ export function mitSchritten(runner: Laeufer): Laeufer {
     let angeschlosseneAufrufe = 0;
     return {
       async query(sql, werte) {
-        offenOderFehler(ebene);
         if (angeschlosseneAufrufe === 0) {
           const fehler = new Error(OHNE_HILFE);
           schritt.gescheitert ??= { fehler };
@@ -139,39 +132,42 @@ export function mitSchritten(runner: Laeufer): Laeufer {
         return abfragen(ebene, sql, werte);
       },
       [ZUGANG]: {
-        ebene,
-        oeffnen: (_fristen, arbeit) => arbeit(),
-        anschliessen: (arbeit) =>
-          anschliessen(ebene, async () => {
-            angeschlosseneAufrufe += 1;
-            try {
-              return await arbeit();
-            } finally {
-              angeschlosseneAufrufe -= 1;
-            }
-          }),
+        offen: {
+          schritt,
+          anschliessen: (arbeit) =>
+            anschliessen(ebene, async () => {
+              angeschlosseneAufrufe += 1;
+              try {
+                return await arbeit();
+              } finally {
+                angeschlosseneAufrufe -= 1;
+              }
+            }),
+        },
       },
     };
   }
 
   function sichtMitEigenemSchritt(verbindung: Verbindung, verwerfen: Verwerfen): Verbindung {
-    const zugang: Zugang = {
-      ebene: null,
-      async oeffnen(fristen, arbeit) {
-        const ebene = neueEbene({ kunde: null, bekannteFristen: fristen, verbindung, verwerfen, gescheitert: null }, null);
-        zugang.ebene = ebene;
-        try {
-          return await ausfuehren(ebene, arbeit);
-        } finally {
-          zugang.ebene = null;
-        }
-      },
-      anschliessen: (arbeit) => (zugang.ebene ? anschliessen(zugang.ebene, arbeit) : arbeit()),
-    };
+    let eigene: Ebene | null = null;
     return {
       ...verbindung,
-      query: (sql, werte) => (zugang.ebene ? abfragen(zugang.ebene, sql, werte) : verbindung.query(sql, werte)),
-      [ZUGANG]: zugang,
+      query: (sql, werte) => (eigene ? abfragen(eigene, sql, werte) : verbindung.query(sql, werte)),
+      [ZUGANG]: {
+        get offen(): Offen | null {
+          const ebene = eigene;
+          return ebene && { schritt: ebene.schritt, anschliessen: (arbeit) => anschliessen(ebene, arbeit) };
+        },
+        async oeffnen(fristen, arbeit) {
+          const ebene = neueEbene({ kunde: null, bekannteFristen: fristen, verbindung, verwerfen, gescheitert: null }, null);
+          eigene = ebene;
+          try {
+            return await ausfuehren(ebene, arbeit);
+          } finally {
+            eigene = null;
+          }
+        },
+      },
     };
   }
 
