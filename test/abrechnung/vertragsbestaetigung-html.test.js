@@ -68,11 +68,13 @@ for (const { sprache, titel, schild, vorschau, knopf, letzterAbschnitt } of MAIL
     await t.test(`die AGB enden in Text und HTML mit „${letzterAbschnitt}“, danach kommt die Fußzeile`, () => {
       const { agb } = teileDerMail(mail.text, sprache);
       const letzterAbsatz = agb.split(/\n{2,}/).at(-1);
-      assert.equal(letzterAbsatz.split("\n")[0], letzterAbschnitt, "Textfassung");
+      const [ueberschrift, ...absaetze] = letzterAbsatz.split("\n");
+      assert.equal(ueberschrift, letzterAbschnitt, "Textfassung");
       const zeilen = sichtbareZeilen(mail);
       const ab = zeilen.lastIndexOf(letzterAbschnitt);
       assert.notEqual(ab, -1, `„${letzterAbschnitt}“ steht im HTML`);
-      assert.ok(zeilen[ab + 2]?.startsWith(FIRMA), `im HTML folgt auf den Abschnitt die Fußzeile, nicht „${zeilen[ab + 2]}“`);
+      const danach = zeilen[ab + 1 + absaetze.length];
+      assert.ok(danach?.startsWith(FIRMA), `im HTML steht jeder Absatz für sich, dann folgt die Fußzeile, nicht „${danach}“`);
     });
 
     await t.test("im Kopf stehen Überschrift und Schild als Text", () => {

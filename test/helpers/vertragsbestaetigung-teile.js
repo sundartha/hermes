@@ -98,7 +98,7 @@ export function pruefeFusszeile(fuss, sprache) {
     ({ heading }) => heading === anbieter,
   );
   assert.ok(
-    impressum?.text.includes(`, ${anschrift} — `),
+    impressum?.text.split("\n").includes(anschrift),
     `die Anschrift „${anschrift}“ ist die ganze Anschrift aus dem Impressum: „${impressum?.text}“`,
   );
   assert.deepEqual(

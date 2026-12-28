@@ -109,7 +109,7 @@ function alsHtml(baustein: Baustein): string {
     case "ueberschrift":
       return `<h2 class="t" style="margin:34px 0 12px;font:400 26px/1.2 ${SERIF};color:#1e1b17">${alsSichtbarerText(baustein.text)}</h2>`;
     case "abschnitt":
-      return `<h3 class="t" style="margin:20px 0 4px;font:600 14px/1.4 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.heading)}</h3><p class="t" style="margin:0;font:400 14px/1.6 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.text)}</p>`;
+      return `<h3 class="t" style="margin:20px 0 4px;font:600 14px/1.4 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.heading)}</h3><p class="t" style="margin:0;font:400 14px/1.6 ${SANS};color:#1e1b17">${alsSichtbarerText(baustein.text).replaceAll("\n", "<br>")}</p>`;
   }
 }
 

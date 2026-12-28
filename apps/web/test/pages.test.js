@@ -364,9 +364,11 @@ test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder 
   const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
   const last = blocks.findLastIndex((node) => node.tagName === "H2");
   assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
-  const after = blocks.slice(last + 1).map((node) => node.textContent.trim());
-  assert.equal(after.length, 1, `nach der Überschrift steht nur ihr eigener Text, gefunden: ${JSON.stringify(after)}`);
-  assert.ok(after[0], "der Abschnitt hat einen Text");
+  const own = blocks[last].nextElementSibling;
+  const after = blocks.slice(last + 1);
+  assert.ok(after.length > 0, "der Abschnitt hat einen Text");
+  assert.deepEqual(after.filter((node) => !own.contains(node)).map((node) => node.textContent), [], "nach dem letzten Abschnitt folgt noch Text");
+  assert.ok(after.every((node) => node.textContent.trim()), "im letzten Abschnitt steht ein leerer Absatz");
 });
 
 const PUBLIC_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES];
