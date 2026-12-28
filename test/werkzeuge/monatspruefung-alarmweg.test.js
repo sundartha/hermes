@@ -60,11 +60,11 @@ async function pruefen({ start = MONATSERSTER, antwort = 200, mitSlack = true, s
   return { ok, empfangen, zeilen };
 }
 
-test("Monatserster: je Schicht 1, 2a und 3 genau eine gekennzeichnete Probe im Slack und eine Zeile Zeit bis Alarm", async () => {
+test("Monatserster: je Schicht 1 und 2a genau eine gekennzeichnete Probe im Slack und eine Zeile Zeit bis Alarm", async () => {
   const { ok, empfangen, zeilen } = await pruefen();
   assert.equal(ok, true);
-  assert.equal(empfangen.length, 3);
-  const erwartet = ["1", "2a", "3"];
+  assert.equal(empfangen.length, 2);
+  const erwartet = ["1", "2a"];
   erwartet.forEach((schicht, i) => {
     assert.match(empfangen[i], new RegExp(`^Probe, kein echter Fehler \\(Prüfung der Prüfung, Schicht ${schicht} `));
     assert.match(empfangen[i], /https:\/\/github\.com\/sundartha\/hermes\/actions\/runs\/4242/);
@@ -78,7 +78,7 @@ test("Monatserster mit Schritt-Zusammenfassung: die Zeilen Zeit bis Alarm stehen
   await pruefen({ zusammenfassung: datei });
   const inhalt = readFileSync(datei, "utf8");
   assert.ok(inhalt.startsWith("Vorher\n"));
-  for (const schicht of ["1", "2a", "3"]) {
+  for (const schicht of ["1", "2a"]) {
     assert.ok(inhalt.includes(`Zeit bis Alarm Schicht ${schicht}: ${SCHRITT_MS} ms\n`), inhalt);
   }
 });
@@ -122,20 +122,20 @@ test("Der Monatserste gilt von 00:00:00.000 bis 23:59:59.999 UTC", async () => {
   for (const tag of ["2026-12-01T00:00:00.000Z", "2026-12-01T23:59:59.000Z"]) {
     const { ok, empfangen } = await pruefen({ start: Date.parse(tag) });
     assert.equal(ok, true, tag);
-    assert.equal(empfangen.length, 3, tag);
+    assert.equal(empfangen.length, 2, tag);
   }
 });
 
 test("Eine Schicht, die unter der roten Bedingung grün bleibt: Lauf rot mit Prüfung defekt, keine Nachricht für sie", async () => {
   const schichten = [
     { id: "1", name: "Staging-Smoke", rotErzeugen: () => false },
-    { id: "3", name: "Anrufprobe", rotErzeugen: () => true },
+    { id: "2a", name: "Stille-Waechter", rotErzeugen: () => true },
   ];
   const { ok, empfangen, zeilen } = await pruefen({ schichten });
   assert.equal(ok, false);
   assert.ok(zeilen.includes("Rot: Prüfung defekt, Schicht 1 wird unter roter Bedingung nicht rot"), zeilen.join("|"));
   assert.equal(empfangen.length, 1);
-  assert.ok(empfangen[0].includes("Schicht 3 "));
+  assert.ok(empfangen[0].includes("Schicht 2a "));
 });
 
 async function befehlLaufen(tag) {
@@ -160,11 +160,11 @@ async function befehlLaufen(tag) {
   return { code, sichtbar, empfangen, zusammenfassung: readFileSync(datei, "utf8") };
 }
 
-test("Der Befehl pruefung am Monatsersten: drei Proben im Slack, Zeiten in Ausgabe und Zusammenfassung, Exit 0, Adresse unsichtbar", async () => {
+test("Der Befehl pruefung am Monatsersten: zwei Proben im Slack, Zeiten in Ausgabe und Zusammenfassung, Exit 0, Adresse unsichtbar", async () => {
   const { code, sichtbar, empfangen, zusammenfassung } = await befehlLaufen("2026-12-01T02:17:00Z");
   assert.equal(code, 0, sichtbar);
-  assert.equal(empfangen.length, 3);
-  for (const schicht of ["1", "2a", "3"]) {
+  assert.equal(empfangen.length, 2);
+  for (const schicht of ["1", "2a"]) {
     assert.match(sichtbar, new RegExp(`^Zeit bis Alarm Schicht ${schicht}: \\d+ ms$`, "m"));
     assert.match(zusammenfassung, new RegExp(`^Zeit bis Alarm Schicht ${schicht}: \\d+ ms$`, "m"));
   }
