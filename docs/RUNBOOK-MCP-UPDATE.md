@@ -9,6 +9,9 @@ Bestandteile:
 
 - `docs/mcp-vertrag.json` - der Vertrag: die am echten Draht gemessenen Merkmale je
   Konfigurationsprofil plus eine Aenderungskette.
+- `docs/mcp-vertrag-veroeffentlicht.json` - `profile` und `werkzeuge` des Stands, den OpenAI
+  veroeffentlicht hat. Die Datei gibt es nur, wenn die Marke `veroeffentlichung` im Vertrag
+  gesetzt ist (Abschnitt 5 und 6).
 - `test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js` - misst `tools/list`, `resources/list` und
   `resources/read` ueber HTTP `/mcp` und stdio und vergleicht mit dem Vertrag.
 - `test/mcp-vertrag-pruefung.js` - die reine Pruef-Logik (Klassifikation, Kette, Sperre nach
@@ -236,9 +239,24 @@ Werkzeugliste:
   ergaenzen.
 
 Bei der Einreichung den `stand_sha256` des letzten Ketteneintrags notieren: das ist
-der Stand, den OpenAI prueft. Wird er veroeffentlicht, in `docs/mcp-vertrag.json`
-`veroeffentlichung` auf `{ "datum": "JJJJ-MM-TT", "stand_sha256": "<dieser Hash>" }`
-setzen und einzeln committen - ab dann gilt die Sperre aus Abschnitt 6.
+der Stand, den OpenAI prueft. Gibt OpenAI ihn frei, kommen zwei Aenderungen in denselben PR:
+
+1. `docs/mcp-vertrag-veroeffentlicht.json` aus dem freigegebenen Stand erzeugen, nie von Hand:
+
+   ```bash
+   git fetch origin master
+   stand=<stand_sha256 des freigegebenen Eintrags>
+   commit=$(git log --first-parent --format=%H -S"$stand" origin/master -- docs/mcp-vertrag.json | tail -1)
+   git show "$commit:docs/mcp-vertrag.json" | node -e 'const { profile, werkzeuge } = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(JSON.stringify({ profile, werkzeuge }, null, 2))' > docs/mcp-vertrag-veroeffentlicht.json
+   ```
+
+   Der Befehl sucht den Commit, der den Eintrag auf master gebracht hat, und braucht dafuer
+   einen Klon mit ganzer Geschichte. Der Vertragstest braucht sie nicht.
+2. In `docs/mcp-vertrag.json` die Marke `veroeffentlichung` auf
+   `{ "datum": "JJJJ-MM-TT", "stand_sha256": "<dieser Hash>" }` setzen.
+
+Ab dann gilt die Sperre aus Abschnitt 6. Beim Vorruecken der Marke gilt derselbe Weg, der
+Befehl ersetzt dann die Datei.
 
 ## 6. Nach der Veroeffentlichung: gehaltene Updates
 
@@ -280,8 +298,11 @@ Daraus folgt fuer ein veroeffentlichtes Werkzeug:
 Technische Sperre: `veroeffentlichung` in `docs/mcp-vertrag.json` ist `null`, solange
 OpenAI keinen Stand veroeffentlicht hat. Bei der Veroeffentlichung wird sie auf
 `{ "datum": ..., "stand_sha256": ... }` gesetzt - den Hash des Ketteneintrags, dessen
-Stand eingereicht und freigegeben wurde. Ab dann vergleicht der Vertragstest den
-aktuellen Vertrag (und damit den Draht) mit diesem Stand und wird rot bei jedem Bruch -
+Stand eingereicht und freigegeben wurde. Im selben PR entsteht
+`docs/mcp-vertrag-veroeffentlicht.json` mit dem Inhalt dieses Stands (Befehl in
+Abschnitt 5). Fehlt die Datei, passt ihre Pruefsumme nicht zur Marke oder liegt sie ohne
+Marke im Repo, ist der Vertragstest rot. Er vergleicht den aktuellen Vertrag (und damit
+den Draht) mit dieser Datei und wird rot bei jedem Bruch -
 auch wenn er sich ueber mehrere Ketteneintraege verteilt (Meldung "gesperrt nach der
 Veroeffentlichung"). Ein Ketteneintrag legitimiert keinen Bruch. Eine Widget-Aenderung
 ist kein Bruch des normalisierten Stands (die Adresse steht dort als `{kennung}`); die
@@ -298,7 +319,8 @@ Weg dafuer erst entschieden und gebaut werden.
 Die Marke steht fuer EINEN Stand, den ganzen Stand aller Werkzeuge - eine Freigabe je
 Werkzeug kennt der Vertrag nicht, obwohl OpenAI Werkzeuge einzeln freigibt ("Each tool
 can pass independently."). Sie wandert nur vorwaerts (zurueckgesetzt oder entfernt wird
-sie nie, der Test vergleicht mit jedem Stand auf master) und rueckt erst vor, wenn
+sie nie, der Test vergleicht mit der Marke in der letzten Fassung auf master, am Abzweig
+des Zweigs; bei gleichem Stand darf nur das `datum` spaeter werden) und rueckt erst vor, wenn
 OpenAI den ganzen neuen Stand live haelt, also jede darin geaenderte Werkzeugdefinition
 die Pruefung bestanden hat. Solange nur ein Teil bestanden hat, bleibt sie stehen.
 
@@ -321,12 +343,16 @@ Staende fest. Als Vorgang gilt deshalb: was nach der Veroeffentlichung deployt w
 wird behandelt, als waere es schon live - nicht wieder entfernen und nicht verschaerfen
 (Regeln oben), auch wenn der Test es zuliesse.
 
-Ausserdem erzwingt der Test: die Marke darf nur auf einen Stand vorruecken, der vorher
-schon unter der bisherigen Marke auf master lag (der Vorlauf braucht also einen
-eigenen PR vor dem Vorruecken der Marke) und dort die Sperre bestanden hat
-(Meldung "war nie unter der bisherigen Marke committet"). Ein Bruch laesst sich also
-auch nicht dadurch legitimieren, dass die Marke auf ihn gesetzt wird. Die erste Marke
-setzt den Ausgangsstand und braucht keinen solchen Vorlauf.
+Ausserdem erzwingt der Test zwei Regeln fuer das Setzen und Vorruecken der Marke, wieder
+gegen die letzte Fassung auf master am Abzweig:
+
+- Der Stand der Marke steht dort schon in der Aenderungskette (Meldung "steht nicht in der
+  Aenderungskette von ..."). Ein neuer Stand braucht also einen eigenen PR vor dem der Marke.
+  Das gilt auch fuer die erste Marke. Er muss nicht der juengste Eintrag sein: waehrend
+  OpenAI prueft, darf der Vertrag vertraeglich weiterwachsen.
+- Der neue Stand bricht den bisher veroeffentlichten nicht (Meldung "bricht den in ...
+  veroeffentlichten Stand"). Verglichen wird die neue Datei mit der auf master. Ein Bruch
+  laesst sich also auch nicht dadurch legitimieren, dass die Marke auf ihn gesetzt wird.
 
 <a id="widget-uris"></a>
 

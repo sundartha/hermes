@@ -403,6 +403,7 @@ test("9011 H2 K3: startet Hermes zwischen dem angenommenen ersten und dem bestae
   const szenario = await elFristOhneAufgelegtMeldung(t, () => (zustand.neugestartet ? SCHON_BEENDET : ANGENOMMEN));
   assert.equal((await anrufende(szenario.callId)).status, "active", "Vorbedingung: vor dem Neustart ist der Anruf noch nicht beendet");
 
+  await verstrichen(TOLERANZ_MS);
   umgebung.srv = await umgebung.srv.neustart();
   const neustartUm = await datenbankJetzt();
   zustand.neugestartet = true;

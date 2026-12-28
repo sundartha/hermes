@@ -70,6 +70,8 @@ services:
         sync: false
       - key: ELEVENLABS_VOICE_ID
         sync: false
+      - key: ELEVENLABS_WEBHOOK_SECRET
+        sync: false
       - key: EL_CONSULT_ACK_MS
         value: "5000"
       - key: EL_CONSULT_ANSWER_MS

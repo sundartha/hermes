@@ -183,6 +183,7 @@ test("Scheitert die Lesung, zählt der höhere Wert aus letztem Stand und eigene
   const stoerung = await stoereDatenbank(t, srv.sql, LESUNG);
   await vorstellen(UEBER_DER_HOECHSTDAUER_MS);
   assert.equal(await status(), 2, "zwei eigene Anrufe sind mehr als der eine aus dem letzten Stand");
+  await srv.hintergrund.abwarten();
   for (const callId of eigeneAnrufe) await inDerDatenbankBeendet(callId);
   await vorstellen(KURZ_NACH_DER_LESUNG_MS);
   assert.equal(await healthz(), 2, "auch zwischen zwei Leseversuchen");
