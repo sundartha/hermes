@@ -73,7 +73,7 @@ export interface AbgleichAbhaengigkeiten {
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
-    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
+    config: { billing: Record<"stripeStarterPriceId" | "stripePlusPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
     accounts: ActivationArgs["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];

@@ -2,7 +2,7 @@ export const PLAN_CATALOG = Object.freeze([
   Object.freeze({
     slug: "starter",
     name: "Starter",
-    amountCents: 499,
+    amountCents: 799,
     currency: "eur",
     cadence: "month",
     includedMinutes: 30,
@@ -10,14 +10,24 @@ export const PLAN_CATALOG = Object.freeze([
     featured: false,
   }),
   Object.freeze({
+    slug: "plus",
+    name: "Plus",
+    amountCents: 1499,
+    currency: "eur",
+    cadence: "month",
+    includedMinutes: 60,
+    numberCount: 1,
+    featured: true,
+  }),
+  Object.freeze({
     slug: "business",
     name: "Pro",
-    amountCents: 1999,
+    amountCents: 2499,
     currency: "eur",
     cadence: "month",
     includedMinutes: 120,
     numberCount: 1,
-    featured: true,
+    featured: false,
   }),
 ]);
 

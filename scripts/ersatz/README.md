@@ -24,7 +24,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
-| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
+| `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
 
 ### Ersatz
 
@@ -53,7 +53,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `SESSION_SECRET` | zufällig erzeugt |
 | `DATABASE_URL` | im Lastmodus die Datenbank `hermes_last`; der Wert steht am Dienst und nicht in der Gruppe, `scripts/last/modus.mjs` stellt ihn um. Nie die Datenbank einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
-| `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
+| `MINUTEN_STARTER`, `MINUTEN_PLUS`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
 | `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
 | `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/konfiguration/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
@@ -370,7 +370,7 @@ Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echt
 
 ## `POST /ersatz/stripe-bestand`
 
-Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "einrichtungen", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen", "zahlungsausgaenge"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
+Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "einrichtungen", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen", "zahlungsausgaenge"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der drei Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
 
 Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
 

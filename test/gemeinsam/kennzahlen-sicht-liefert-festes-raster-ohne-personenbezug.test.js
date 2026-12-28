@@ -5,7 +5,7 @@ import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
 const SPALTEN = ["messwert", "richtung", "ergebnis", "ziel", "plan", "wert"];
-const RASTER_GROESSE = 22;
+const RASTER_GROESSE = 23;
 const VERBINDUNGSGRENZE = 2;
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -44,7 +44,7 @@ async function mandantEinfuegen(db, id, { spalten, kontoZeiten }) {
   }
 }
 
-test("Leere Datenbank: genau 22 Zeilen, nur die sechs Zahlenspalten, alle Werte 0", async () => {
+test("Leere Datenbank: genau 23 Zeilen, nur die sechs Zahlenspalten, alle Werte 0", async () => {
   const hermes = laufendesHermes();
   const zeilen = await sichtZeilen(hermes.db);
   assert.equal(zeilen.length, RASTER_GROESSE);
@@ -59,6 +59,7 @@ test("Leere Datenbank: genau 22 Zeilen, nur die sechs Zahlenspalten, alle Werte 
     "rueckfragen_heute||||",
     "anmeldungen_heute||||",
     "abos||||starter",
+    "abos||||plus",
     "abos||||business",
   ];
   assert.deepEqual(zeilen.map(schluessel).sort(), erwartet.sort());

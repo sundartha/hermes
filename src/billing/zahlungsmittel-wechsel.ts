@@ -18,7 +18,7 @@ import {
   type AuftragsErgebnis,
   type RechnungsBefund,
 } from "./rechnung-ergebnis.ts";
-import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
+import { schreibeHerabstufung, type ZeitplanSchreiber } from "./herabstufung-vormerken.ts";
 
 const BETRAG_NICHT_ANGEKUENDIGT = "amount_not_announced";
 
@@ -83,7 +83,7 @@ async function zeitplanNeuSchreiben(
   if (!frisch) throw new Error("Abo nach dem Zahlungsmittelwechsel nicht lesbar");
   const zeitplan = zeitplanZuErneuern(frisch, config, jetztS());
   if (!zeitplan.ok) return zeitplan;
-  if (zeitplan.wert) await schreibeStarterZeitplan({ billing, config, laufend: frisch });
+  if (zeitplan.wert) await schreibeHerabstufung({ billing, config, laufend: frisch, plan: zeitplan.wert });
   else await billing.setSubscriptionPaymentMethod(frisch.stand.aboKennung, zahlungsmittel);
   return ok(null);
 }

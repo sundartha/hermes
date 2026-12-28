@@ -2,7 +2,7 @@ export const PLAN_CATALOG = Object.freeze([
   Object.freeze({
     slug: "starter",
     name: "Starter",
-    amountCents: 499,
+    amountCents: 799,
     currency: "eur",
     cadence: "month",
     includedMinutes: 30,
@@ -10,14 +10,24 @@ export const PLAN_CATALOG = Object.freeze([
     featured: false,
   }),
   Object.freeze({
+    slug: "plus",
+    name: "Plus",
+    amountCents: 1499,
+    currency: "eur",
+    cadence: "month",
+    includedMinutes: 60,
+    numberCount: 1,
+    featured: true,
+  }),
+  Object.freeze({
     slug: "business",
     name: "Pro",
-    amountCents: 1999,
+    amountCents: 2499,
     currency: "eur",
     cadence: "month",
     includedMinutes: 120,
     numberCount: 1,
-    featured: true,
+    featured: false,
   }),
 ]);
 
@@ -33,6 +43,11 @@ export function findPlan(slug: string): (typeof PLAN_CATALOG)[number] | null {
   return PLAN_CATALOG.find((plan) => plan.slug === slug) ?? null;
 }
 
+export function istHoehererTarif(ziel: string, laufend: string | null): boolean {
+  const stufe = laufend === null ? -1 : CATALOG_SLUGS.indexOf(laufend);
+  return stufe >= 0 && CATALOG_SLUGS.indexOf(ziel) > stufe;
+}
+
 const PAID_PLAN_PROFILE = Object.freeze({
   allowedNumbers: Object.freeze([]),
   allowedCountryCodes: Object.freeze([]),
@@ -45,6 +60,7 @@ const PAID_PLAN_PROFILE = Object.freeze({
 
 export const PLAN_PROFILE: Readonly<Record<string, typeof PAID_PLAN_PROFILE>> = Object.freeze({
   starter: PAID_PLAN_PROFILE,
+  plus: PAID_PLAN_PROFILE,
   business: PAID_PLAN_PROFILE,
 });
 

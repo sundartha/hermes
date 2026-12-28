@@ -42,6 +42,7 @@ export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }:
 
 export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | null | undefined): number | undefined {
   if (planSlug === "starter") return tarife.starter;
+  if (planSlug === "plus") return tarife.plus;
   if (planSlug === "business") return tarife.business;
   return undefined;
 }

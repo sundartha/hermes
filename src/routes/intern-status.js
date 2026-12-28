@@ -61,6 +61,7 @@ async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }
     PER_TARGET_WINDOW_MS: safety.perTargetWindowMs,
     AUSGEHEND_JE_KUNDE,
     MINUTEN_STARTER: billing.minutenJeTarif.starter,
+    MINUTEN_PLUS: billing.minutenJeTarif.plus,
     MINUTEN_PRO: billing.minutenJeTarif.business,
     FRISTEN_TAKT_MS: fristenEinstellungen.fristenTaktMs,
     RATE_LIMIT_PER_MIN: safety.rateLimitPerMin,

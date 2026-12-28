@@ -20,8 +20,9 @@ const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
 const SEKUNDEN_JE_TAG = 86_400;
-const PREIS_STARTER_CENT = 499;
-const PREIS_BUSINESS_CENT = 1999;
+const PREIS_STARTER_CENT = 799;
+const PREIS_PLUS_CENT = 1499;
+const PREIS_BUSINESS_CENT = 2499;
 const PAUSE_ERSTE_MS = 50;
 const PAUSE_KURZ_MS = 500;
 const PAUSE_MITTEL_MS = 2000;
@@ -131,6 +132,14 @@ const zeigeSitzungen = (antwort, sitzungen, abfrage) => {
   return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
 };
 
+function betragJePreis(umgebung) {
+  const betraege = new Map([
+    [umgebung.STRIPE_PLUS_PRICE_ID, PREIS_PLUS_CENT],
+    [umgebung.STRIPE_BUSINESS_PRICE_ID, PREIS_BUSINESS_CENT],
+  ]);
+  return (id) => betraege.get(id) ?? PREIS_STARTER_CENT;
+}
+
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
@@ -150,7 +159,7 @@ export function erzeugeStripe(umgebung) {
     return ereignis;
   };
 
-  const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
+  const betragVon = betragJePreis(umgebung);
   const preisZu = (id) => preise.get(id) ?? preisNeu({ id, unit_amount: betragVon(id) });
   const aboMitPreisen = ({ items, ...angaben }) => aboNeu({ ...angaben, items: { data: items.data.map((posten) => ({ ...posten, price: preisZu(posten.price) })) } });
 

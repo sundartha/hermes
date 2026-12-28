@@ -1,16 +1,17 @@
 import { MS_PER_SECOND, ok, type Ergebnis, jetztMs } from "../utils/eingang.ts";
-import { proVorschauWeg, wechselbetragAus, type ProVorschau } from "./abo-entscheidung.ts";
+import { wechselbetragAus, wechselvorschauWeg, type Wechselvorschau } from "./abo-entscheidung.ts";
 import { gebuchtesAbo } from "./abo-stand.ts";
 
-export async function proVorschauFuer({
+export async function wechselvorschauFuer({
   billing,
   config,
   customerId,
-}: Parameters<typeof gebuchtesAbo>[0]): Promise<Ergebnis<ProVorschau>> {
+  plan,
+}: Parameters<typeof gebuchtesAbo>[0] & { plan: string }): Promise<Ergebnis<Wechselvorschau>> {
   const gelesen = await gebuchtesAbo({ billing, config, customerId });
   if (!gelesen.ok) return gelesen;
   const prorationDate = Math.floor(jetztMs() / MS_PER_SECOND);
-  const weg = proVorschauWeg({ laufend: gelesen.wert, config, jetzt: prorationDate });
+  const weg = wechselvorschauWeg({ laufend: gelesen.wert, plan, config, jetzt: prorationDate });
   if (!weg.ok) return weg;
   if ("vorschau" in weg.wert) return ok(weg.wert.vorschau);
   const { erfragen } = weg.wert;

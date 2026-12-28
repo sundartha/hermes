@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PRO_AUFTRAG, STARTER_AUFTRAG, ZAHLUNGSMITTEL_AUFTRAG } from "../../src/kundenkonto/abo-auftrag-eingaben.ts";
+import { HERABSTUFUNG, HOCHSTUFUNG, HOEHERER_TARIF, ZAHLUNGSMITTEL_AUFTRAG } from "../../src/kundenkonto/abo-auftrag-eingaben.ts";
 
 for (const { fall, koerper, liftsCancellation } of [
   { fall: "ohne Körper: nein", koerper: undefined, liftsCancellation: false },
@@ -10,29 +10,51 @@ for (const { fall, koerper, liftsCancellation } of [
   { fall: "true: ja", koerper: { liftsCancellation: true }, liftsCancellation: true },
 ]) {
   test(`Wechsel zu Starter, darf er eine Kündigung aufheben? ${fall}`, () => {
-    assert.deepEqual(STARTER_AUFTRAG.parse(koerper), { liftsCancellation });
+    assert.deepEqual(HERABSTUFUNG.parse(koerper), { plan: "starter", liftsCancellation });
+  });
+}
+
+for (const { was, schema, koerper, erwartet } of [
+  { was: "Wechsel nach unten zu Plus", schema: HERABSTUFUNG, koerper: { plan: "plus" }, erwartet: { plan: "plus", liftsCancellation: false } },
+  { was: "Wechsel nach oben zu Plus", schema: HOCHSTUFUNG, koerper: { plan: "plus", prorationDate: 1767312000 }, erwartet: { plan: "plus", prorationDate: 1767312000, liftsCancellation: false } },
+  { was: "Vorschau, Abbruch oder Bleiben mit Plus", schema: HOEHERER_TARIF, koerper: { plan: "plus" }, erwartet: { plan: "plus" } },
+  { was: "Vorschau, Abbruch oder Bleiben aus einer alten Seite ohne Angabe: Pro", schema: HOEHERER_TARIF, koerper: undefined, erwartet: { plan: "business" } },
+]) {
+  test(`Welcher Tarif ist gemeint? ${was}`, () => {
+    assert.deepEqual(schema.parse(koerper), erwartet);
+  });
+}
+
+for (const { was, schema, koerper } of [
+  { was: "nach unten zu Pro, dem größten Tarif", schema: HERABSTUFUNG, koerper: { plan: "business" } },
+  { was: "nach oben zu Starter, dem kleinsten Tarif", schema: HOCHSTUFUNG, koerper: { plan: "starter", prorationDate: 1767312000 } },
+  { was: "zu einem Tarif, den es nicht gibt", schema: HOCHSTUFUNG, koerper: { plan: "enterprise", prorationDate: 1767312000 } },
+  { was: "Bleiben bei Starter, unter dem es nichts gibt", schema: HOEHERER_TARIF, koerper: { plan: "starter" } },
+]) {
+  test(`Wechsel ${was}: ungültig`, () => {
+    assert.equal(schema.safeParse(koerper).success, false);
   });
 }
 
 for (const wert of ["ja", "true", 1, null]) {
   test(`Wechsel zu Starter: liftsCancellation ${JSON.stringify(wert)} ist ungültig, denn nur wahr oder falsch hebt eine Kündigung auf oder nicht`, () => {
-    assert.equal(STARTER_AUFTRAG.safeParse({ liftsCancellation: wert }).success, false);
+    assert.equal(HERABSTUFUNG.safeParse({ liftsCancellation: wert }).success, false);
   });
 }
 
 const VORSCHAU_VOM = 1767312000;
 
 for (const { fall, koerper, erwartet } of [
-  { fall: "nur der Zeitpunkt der Vorschau: eine Kündigung hebt er nicht auf", koerper: { prorationDate: VORSCHAU_VOM }, erwartet: { prorationDate: VORSCHAU_VOM, liftsCancellation: false } },
-  { fall: "der Kunde weiß, dass seine Kündigung entfällt", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: true }, erwartet: { prorationDate: VORSCHAU_VOM, liftsCancellation: true } },
+  { fall: "nur der Zeitpunkt der Vorschau: eine Kündigung hebt er nicht auf", koerper: { prorationDate: VORSCHAU_VOM }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: false } },
+  { fall: "der Kunde weiß, dass seine Kündigung entfällt", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: true }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: true } },
   {
     fall: "fremder Kunde, fremdes Abo, eigener Preis und Betrag: davon kommt nichts an",
     koerper: { prorationDate: VORSCHAU_VOM, customer: "cus_fremd", subscription: "sub_fremd", price: "price_starter", amountCents: 1 },
-    erwartet: { prorationDate: VORSCHAU_VOM, liftsCancellation: false },
+    erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: false },
   },
 ]) {
   test(`Wechsel zu Pro, was Hermes aus der Anfrage übernimmt, ${fall}`, () => {
-    assert.deepEqual(PRO_AUFTRAG.parse(koerper), erwartet);
+    assert.deepEqual(HOCHSTUFUNG.parse(koerper), erwartet);
   });
 }
 
@@ -47,7 +69,7 @@ for (const { fall, koerper } of [
   { fall: "liftsCancellation leer", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: null } },
 ]) {
   test(`Wechsel zu Pro, ${fall}: ungültig, denn ohne die gezeigte Vorschau und eine klare Angabe bucht Hermes nichts ab`, () => {
-    assert.equal(PRO_AUFTRAG.safeParse(koerper).success, false);
+    assert.equal(HOCHSTUFUNG.safeParse(koerper).success, false);
   });
 }
 

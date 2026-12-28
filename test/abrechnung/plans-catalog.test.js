@@ -5,10 +5,10 @@ import { PLAN_SLUGS, priceIdForPlan } from "../../src/billing/eingang.ts";
 import * as website from "../../apps/web/src/lib/plans.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
-const EXPECTED_SLUGS = ["starter", "business"];
+const EXPECTED_SLUGS = ["starter", "plus", "business"];
 
-test("Katalog hat genau die zwei Spec-Tiers in Reihenfolge", () => {
-  assert.equal(PLAN_CATALOG.length, 2);
+test("Katalog hat genau die drei Spec-Tiers in Reihenfolge", () => {
+  assert.equal(PLAN_CATALOG.length, 3);
   assert.deepEqual([...CATALOG_SLUGS], EXPECTED_SLUGS);
 });
 
@@ -30,10 +30,9 @@ test("jeder Plan: Ganzzahl-Cents > 0, eur, ganzzahlige Mengen > 0", () => {
   }
 });
 
-test("konkrete Spec-Betraege: starter 499, business 1999", () => {
+test("konkrete Spec-Betraege: starter 799, plus 1499, business 2499", () => {
   const bySlug = Object.fromEntries(PLAN_CATALOG.map((p) => [p.slug, p.amountCents]));
-  assert.equal(bySlug.starter, 499);
-  assert.equal(bySlug.business, 1999);
+  assert.deepEqual(bySlug, { starter: 799, plus: 1499, business: 2499 });
 });
 
 test("subscribe.js teilt referenziell DIESELBE Slug-Quelle (eine Quelle, G5/S2)", () => {
@@ -42,7 +41,7 @@ test("subscribe.js teilt referenziell DIESELBE Slug-Quelle (eine Quelle, G5/S2)"
 });
 
 test("jeder Katalog-Slug hat einen aufloesbaren Stripe-Price-Config-Key", () => {
-  const config = withConfigNamespaces({ stripeStarterPriceId: "price_s", stripeBusinessPriceId: "price_b" });
+  const config = withConfigNamespaces({ stripeStarterPriceId: "price_s", stripePlusPriceId: "price_p", stripeBusinessPriceId: "price_b" });
   for (const slug of CATALOG_SLUGS) {
     assert.ok(priceIdForPlan(slug, config), `${slug}: kein Stripe-Price-Config-Key`);
   }
@@ -56,6 +55,6 @@ test("Die Website nennt dieselbe einmalige Setup-Gebühr, die der Server berechn
   assert.equal(website.SETUP_FEE_CENTS, EINRICHTUNG_RUFNUMMER.amountCents);
 });
 
-test("Genau ein Tarif ist hervorgehoben", () => {
-  assert.equal(PLAN_CATALOG.filter((p) => p.featured).length, 1);
+test("Hervorgehoben ist nur der mittlere Tarif Plus", () => {
+  assert.deepEqual(PLAN_CATALOG.filter((p) => p.featured).map((p) => p.name), ["Plus"]);
 });

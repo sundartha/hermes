@@ -1863,6 +1863,7 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
     stripeStarterPriceId: "",
+    stripePlusPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
     stripePublishableKey: "",
@@ -1881,6 +1882,7 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     PROVIDER_CURRENCY: "eur",
     PLATFORM_ALERT_SMS_TO: "+4915",
     STRIPE_STARTER_PRICE_ID: "preis-a",
+    STRIPE_PLUS_PRICE_ID: "preis-plus",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
   });
@@ -1891,6 +1893,7 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.providerCurrency, "EUR");
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
+  assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
 });

@@ -171,14 +171,14 @@ test("(1) GET /api/plans (pre-Auth) liefert den Katalog ohne PII", async () => {
     const res = await request("GET", `${s.base}/api/plans`);
     assert.equal(res.status, 200);
     const plans = JSON.parse(res.body);
-    assert.equal(plans.length, 2);
+    assert.equal(plans.length, 3);
     assert.deepEqual(
       plans.map((p) => p.slug),
-      ["starter", "business"],
+      ["starter", "plus", "business"],
     );
     assert.deepEqual(
       plans.map((p) => p.amountCents),
-      [499, 1999],
+      [799, 1499, 2499],
     );
     assert.equal(
       plans.every((p) => p.currency === "eur"),

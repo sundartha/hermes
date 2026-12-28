@@ -19,12 +19,14 @@ async function rechenfunktion(name) {
   return modul[name];
 }
 
-const STARTER_CENT = 499;
-const PRO_CENT = 1999;
+const STARTER_CENT = 799;
+const PLUS_CENT = 1499;
+const PRO_CENT = 2499;
 const STARTER_MINUTEN = 30;
+const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
-const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
+const TARIFE = { starter: STARTER_MINUTEN, plus: PLUS_MINUTEN, business: PRO_MINUTEN };
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
 const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
@@ -33,7 +35,7 @@ const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SE
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 1999 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 799 Cent und 30 Minuten, Plus mit 1499 Cent und 60 Minuten und Pro mit 2499 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,
@@ -54,6 +56,14 @@ test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minute
       numberCount: 1,
     },
     {
+      slug: "plus",
+      amountCents: PLUS_CENT,
+      currency: "eur",
+      cadence: "month",
+      includedMinutes: PLUS_MINUTEN,
+      numberCount: 1,
+    },
+    {
       slug: "business",
       amountCents: PRO_CENT,
       currency: "eur",
@@ -68,8 +78,9 @@ test("feste Beispiele: die Einrichtung einer Rufnummer kostet 200 Cent", () => {
   assert.equal(EINRICHTUNG_RUFNUMMER.amountCents, EINRICHTUNG_CENT);
 });
 
-test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
-  assert.deepEqual(["starter", "business", "enterprise", ""].map(isKnownPlanSlug), [
+test("feste Beispiele: nur starter, plus und business sind bekannte Tarife", () => {
+  assert.deepEqual(["starter", "plus", "business", "enterprise", ""].map(isKnownPlanSlug), [
+    true,
     true,
     true,
     false,
@@ -79,6 +90,7 @@ test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
 
 const KONTINGENT_FAELLE = [
   { planSlug: "starter", erwartet: STARTER_MINUTEN },
+  { planSlug: "plus", erwartet: PLUS_MINUTEN },
   { planSlug: "business", erwartet: PRO_MINUTEN },
   { planSlug: "enterprise", erwartet: undefined },
   { planSlug: null, erwartet: undefined },
@@ -439,19 +451,19 @@ const PREISURTEIL_FAELLE = [
     name: "gleicher Preis, Währung groß geschrieben",
     messung: { unitAmountCents: STARTER_CENT, currency: "EUR" },
     urteil: "ok",
-    detail: "slug=starter katalog=499eur anbieter=499EUR",
+    detail: "slug=starter katalog=799eur anbieter=799EUR",
   },
   {
     name: "anderer Preis",
     messung: { unitAmountCents: 599, currency: "eur" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=599eur",
+    detail: "slug=starter katalog=799eur anbieter=599eur",
   },
   {
     name: "andere Währung",
     messung: { unitAmountCents: STARTER_CENT, currency: "usd" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=499usd",
+    detail: "slug=starter katalog=799eur anbieter=799usd",
   },
   {
     name: "Preis keine ganze Zahl",

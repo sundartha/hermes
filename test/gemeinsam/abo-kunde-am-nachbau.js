@@ -14,7 +14,7 @@ import {
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "./erfundene-geheimnisse.js";
 import { einrichtungPfad, starteNachbau } from "./nachbau.js";
-import { PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
+import { PLUS, PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
 import request from "./testserver-anfrage.mjs";
 import { importNachUmgebung } from "./umgebung-import.js";
 
@@ -43,8 +43,10 @@ const umgebung = (nachbau) => ({
   STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: STARTER.id,
+  STRIPE_PLUS_PRICE_ID: PLUS.id,
   STRIPE_BUSINESS_PRICE_ID: PRO.id,
   MINUTEN_STARTER: "30",
+  MINUTEN_PLUS: "60",
   MINUTEN_PRO: "120",
   BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL,
   MAIL_FROM: "absender@abo-kunde.invalid",

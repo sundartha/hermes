@@ -189,7 +189,7 @@ test("Ein Start mit MINUTEN_STARTER=abc bricht ab und nennt die Variable", async
   assert.match(output, /MINUTEN_STARTER/);
 });
 
-const MINUTEN_VARIABLEN = ["MINUTEN_STARTER", "MINUTEN_PRO"];
+const MINUTEN_VARIABLEN = ["MINUTEN_STARTER", "MINUTEN_PLUS", "MINUTEN_PRO"];
 
 async function startfehlerBei(wert, laden) {
   const gemerkt = MINUTEN_VARIABLEN.map((name) => [name, process.env[name]]);
@@ -210,7 +210,7 @@ for (const { wert, laden, gueltig = false } of [
   { wert: "2.5", laden: () => import("../../src/config.ts?minuten-bruch") },
   { wert: "0", laden: () => import("../../src/config.ts?minuten-null"), gueltig: true },
 ]) {
-  test(`MINUTEN_STARTER und MINUTEN_PRO gleich ${wert}: ${gueltig ? "kein Startfehler" : "je ein Startfehler"}`, async () => {
+  test(`MINUTEN_STARTER, MINUTEN_PLUS und MINUTEN_PRO gleich ${wert}: ${gueltig ? "kein Startfehler" : "je ein Startfehler"}`, async () => {
     const fehler = await startfehlerBei(wert, laden);
     for (const name of MINUTEN_VARIABLEN) {
       assert.equal(fehler.some((zeile) => zeile.includes(name)), !gueltig, `${name}=${wert}, gemeldet: ${fehler.join(" | ")}`);

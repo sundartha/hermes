@@ -2,7 +2,7 @@ import { z } from "zod";
 import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
-import type { ProWechsel } from "./abo-entscheidung.ts";
+import type { Tarifwechsel } from "./abo-entscheidung.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs, umhuelleAnbieter, HTTP_NOT_FOUND } from "../utils/eingang.ts";
@@ -451,7 +451,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
   },
 
-  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: ProWechsel & { prorationDate: number }): Promise<void> {
+  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Tarifwechsel & { prorationDate: number }): Promise<void> {
     await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
       method: "POST",
       body: new URLSearchParams({
@@ -461,7 +461,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
         payment_behavior: "pending_if_incomplete",
         proration_date: String(prorationDate),
       }),
-      kopfzeilen: { "Idempotency-Key": `pro-wechsel:${abo}:${String(prorationDate)}` },
+      kopfzeilen: { "Idempotency-Key": `tarifwechsel:${abo}:${preis}:${String(prorationDate)}` },
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
     });
   },
