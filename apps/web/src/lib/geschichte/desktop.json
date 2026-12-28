@@ -77,7 +77,7 @@
     "fenster": { "zeigt": [[0.325, 0.348, 0.494, 0.508]] },
     "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]], "senkt": [0.952, 0.966, 6.6] },
     "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.35, -0.6, 10, 0.3] },
-    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-7, 8, 10, 0.6] },
+    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-7, 17, 10, 0.6] },
     "fluegelAmSatz": { "ab": 0.956, "sitz": [0.5, 1.12, 10, 0.064] },
     "bote": [
       {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
