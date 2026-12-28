@@ -158,7 +158,7 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
     const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
       protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
     });
-    if (zeile === false) throw new Error(FRIST_ABGELAUFEN);
+    if (zeile === false) throw Object.assign(new Error(FRIST_ABGELAUFEN), { frist: true });
     return alsZeile(zeile);
   }
 

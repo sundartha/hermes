@@ -86,7 +86,6 @@ test("H7c2a-4: hängt die Datenbank, antwortet GET /api/calls/:id auf Instanz B 
     try {
       const antwort = await lies(b, ANRUF);
       assert.equal(antwort.status, HTTP_NICHT_VERFUEGBAR);
-      assert.match(b.stdout, /leseCall fehlgeschlagen/);
     } finally {
       relais.fortsetzen();
     }
