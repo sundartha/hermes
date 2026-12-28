@@ -39,15 +39,16 @@ if (window === window.top) document.addEventListener("DOMContentLoaded", () => {
   const text = (doc, selector) => { const el = doc && doc.querySelector(selector); return el ? el.textContent.trim() : ""; };
   const tick = () => {
     const doc = document.getElementById("f").contentDocument;
-    const ring = doc && (doc.querySelector("[data-ring]") || doc.querySelector(".w"));
-    if (ring && ring.getClientRects().length > 0) merke("karte_erste_anzeige", true);
+    const karte = doc && doc.querySelector(".w");
+    if (karte && karte.getClientRects().length > 0) merke("karte_erste_anzeige", true);
     const status = text(doc, '[data-mcp="status"]');
     if (status && status !== "—") merke("status", status);
     const dauer = text(doc, "[data-duration-display]");
     if (dauer) merke("dauer", dauer);
-    const ergebnis = text(doc, '[data-mcp="result_summary"]');
-    if (ergebnis && ergebnisAnfang === null) ergebnisAnfang = ergebnis;
-    if (ergebnis && ergebnis !== ergebnisAnfang) merke("ergebnis_beginn", true);
+    const ergebnis = text(doc, "[data-fach]");
+    const beendet = ["completed", "failed", "cancelled"].includes(status);
+    if (!beendet || ergebnisAnfang === null) ergebnisAnfang = ergebnis;
+    else if (ergebnis !== ergebnisAnfang) merke("ergebnis_beginn", true);
     requestAnimationFrame(tick);
   };
   setInterval(() => { uhr.textContent = ((performance.now() - serverStart) / ${MS}).toFixed(1) + " s " + ${JSON.stringify(szenario)}; }, ${UHR_TAKT_MS});

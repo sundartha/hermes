@@ -77,14 +77,18 @@ const konfig = __KONFIG__;
   function pruefe() {
     const status = text('[data-mcp="status"]');
     const dauer = text("[data-duration-display]");
-    const ergebnis = text('[data-mcp="result_summary"]');
+    const ergebnis = text("[data-fach]");
     if (status !== vorher.status) {
       merke("status", status);
       wechselFenster(status);
     }
     if (dauer !== vorher.dauer) merke("dauer", dauer);
-    if (!vorher.ergebnis && ergebnis && ergebnis !== "—") merke("ergebnis_beginn", ergebnis);
-    vorher.ergebnis = vorher.ergebnis || Boolean(ergebnis && ergebnis !== "—");
+    const beendet = ["completed", "failed", "cancelled"].includes(status);
+    if (beendet && !vorher.ergebnis && ergebnis && ergebnis !== vorher.fach) {
+      merke("ergebnis_beginn", ergebnis);
+      vorher.ergebnis = true;
+    }
+    if (ergebnis) vorher.fach = ergebnis;
     vorher.status = status;
     vorher.dauer = dauer;
   }

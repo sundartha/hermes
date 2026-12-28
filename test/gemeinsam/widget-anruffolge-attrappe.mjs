@@ -173,9 +173,7 @@ function karte() {
     lang: doc.documentElement.lang,
     status: text('[data-mcp="status"]'),
     dauer: text("[data-duration-display]"),
-    ergebnis: text('[data-mcp="result_summary"]'),
-    ziel: text("[data-objective-display]"),
-    grund: text("[data-failure-display]"),
+    fach: text("[data-fach]"),
   };
 }
 function fertig() {

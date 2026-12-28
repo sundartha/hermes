@@ -3,6 +3,7 @@ import http from "node:http";
 import { after, test } from "node:test";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { starteUebersetzungsmodell, uebersetzt } from "../helpers/uebersetzungsmodell-attrappe.js";
 
 const HTTP_OK = 200;
@@ -29,7 +30,7 @@ const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 after(() => modell.close());
 
-const gefragteSprache = (nummer) => modell.systemanweisung(nummer).match(/BCP-47 code "([^"]+)"/)?.[1];
+const gefragteSprache = (nummer) => sprachcodeDerAnweisung(modell.systemanweisung(nummer));
 
 async function mitGateway(anruf, lauf) {
   const gateway = http.createServer((anfrage, antwort) => {

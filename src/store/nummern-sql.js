@@ -1,5 +1,7 @@
+import { imMandantenArbeit, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import {
   NUMBER_STATUS,
+  TENANT_STATUS,
   PROVISIONING_JOB_STATUS,
   NUMBER_SWAP_JOB,
   PROVISION_NUMBER_JOB,
@@ -12,10 +14,10 @@ import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { findActiveNumber } from "./views.ts";
-import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
+import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
+import { tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
@@ -34,7 +36,6 @@ const UEBERNEHMEN_SQL = `UPDATE provisioning_job SET instanz = $1
 const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
-const FRIST_SQL =`SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
@@ -65,7 +66,7 @@ async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
   await client.query("BEGIN");
   try {
     await vorher?.();
-    await client.query(KONTEXT_SQL, [tenantId]);
+    await kundeFestlegen(client, tenantId);
     const { rows } = await client.query(SPERRE_SQL, [tenantId]);
     if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
     const ergebnis = await arbeit(rows[0]);
@@ -95,12 +96,6 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   await nummerEinfuegen(client, tenantId, number);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
-}
-
-function neuerMandant({ tenantId, idpSubject, ergaenzung }) {
-  const { firstName, lastName, ...standort } = ergaenzung;
-  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, idpSubject });
-  return Object.assign(mandant, standort);
 }
 
 async function anmelden(client, optionen, { zeile, eingabe }) {
@@ -180,90 +175,54 @@ async function auftragSchreiben(client, kennung, { tenantId, numberId, idempoten
   return alsAuftrag(rows[0]);
 }
 
-async function imMandanten(client, tenantId, arbeit) {
-  await client.query("BEGIN");
+async function imMandanten(client, mandant, arbeit) {
   try {
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
+    return await imMandantenArbeit(client, mandant, arbeit);
   } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
     console.error(FEHLER, fehler.message);
     throw fehler;
   }
 }
 
-async function auftragMarkieren(client, { tenantId, jobId, status, lastError = null }) {
-  const { rows } = await imMandanten(client, tenantId, () => client.query(AUFTRAG_MARKIEREN_SQL, [tenantId, jobId, status, lastError]));
+async function auftragMarkieren(client, { tenantId, jobId, status, lastError = null }, verwerfen) {
+  const { rows } = await imMandanten(client, { tenantId, verwerfen }, () => client.query(AUFTRAG_MARKIEREN_SQL, [tenantId, jobId, status, lastError]));
   return rows[0] ? alsAuftrag(rows[0]) : null;
 }
 
-async function auftragUebernehmen(client, zeileZuNummer, { tenantId, jobId, alt, neu }) {
-  await client.query("BEGIN");
-  try {
-    await client.query(KONTEXT_SQL, [tenantId]);
+const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNummer, verwerfen }) =>
+  imMandantenArbeit(client, { tenantId, verwerfen }, async () => {
     const { rows } = await client.query(UEBERNEHMEN_SQL, [neu, tenantId, jobId, PROVISIONING_JOB_STATUS.QUEUED, alt ?? null]);
-    if (rows.length !== 1) {
-      await client.query("COMMIT");
-      return null;
-    }
+    if (rows.length !== 1) return null;
     const { rows: nummern } = await client.query(NUMMER_ZUM_AUFTRAG_SQL, [tenantId, rows[0].number_id]);
-    await client.query("COMMIT");
     return { job: alsAuftrag(rows[0]), nummer: nummern[0] ? zeileZuNummer(nummern[0]) : null };
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
+  });
 
-async function nummerLesen(client, e164, fristMs) {
-  await client.query("BEGIN");
-  try {
-    await client.query(FRIST_SQL, [String(fristMs)]);
+const nummerLesen = (client, e164, rahmen) =>
+  inTransaktion(client, rahmen, async () => {
     const { rows: schluessel } = await client.query(SCHLUESSEL_SQL, [e164]);
-    if (schluessel.length === 0) {
-      await client.query("COMMIT");
-      return null;
-    }
-    await client.query(KONTEXT_SQL, [schluessel[0].tenant_id]);
+    if (schluessel.length === 0) return null;
+    await kundeFestlegen(client, schluessel[0].tenant_id);
     const { rows } = await client.query(NUMMER_LESEN_SQL, [schluessel[0].tenant_id, e164]);
-    await client.query("COMMIT");
     return rows[0] ?? null;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
+  });
 
-async function nummernbildLesen(client, tenantId, zeileZuNummer) {
-  await client.query("BEGIN");
-  try {
-    await client.query(FRIST_SQL, [String(POOL_GRENZEN.statementTimeoutMs)]);
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
-    const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
-    await client.query("COMMIT");
-    return {
-      numbers: nummern.map(zeileZuNummer),
-      provisioningJobs: auftraege.map(alsAuftrag),
-    };
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
-
-async function aktiveNummerLesen(client, tenantId, zeileZuNummer) {
-  const bild = await nummernbildLesen(client, tenantId, zeileZuNummer);
-  return findActiveNumber(bild, tenantId) ?? null;
-}
+const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
+  runner.withClient((client, verwerfen) =>
+    imMandantenArbeit(client, { tenantId, verwerfen, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
+      const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
+      const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
+      return {
+        numbers: nummern.map(zeileZuNummer),
+        provisioningJobs: auftraege.map(alsAuftrag),
+      };
+    }),
+  );
 
 function macheNachladen({ runner, zeileZuNummer, fristMs }) {
   const bei = (meldung) => console.error(NACHLADEN_FEHLER, meldung);
   return async (e164) => {
     const lesen = runner
-      .withClient((client) => nummerLesen(client, e164, fristMs))
+      .withClient((client, verwerfen) => nummerLesen(client, e164, { verwerfen, fristMs }))
       .then(
         (zeile) => (zeile ? zeileZuNummer(zeile) : null),
         (fehler) => {
@@ -313,23 +272,26 @@ async function aktiveVorhandenLesen(client) {
 }
 
 export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
+  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client, verwerfen), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)));
+  const nummernbildVon = macheNummernbild({ runner, zeileZuNummer });
+  const uebernehmen = (eingabe) =>
+    schreiber.withClient((client, verwerfen) => auftragUebernehmen(client, eingabe, { zeileZuNummer, verwerfen }));
   const nummerAendern = async (tenantId, sql, werte) => {
-    const { rows } = await schreiben((client) => imMandanten(client, tenantId, () => client.query(sql, werte)));
+    const { rows } = await schreiben((client, verwerfen) => imMandanten(client, { tenantId, verwerfen }, () => client.query(sql, werte)));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
-    aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
-    nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
+    aktiveNummerVon: async (tenantId) => findActiveNumber(await nummernbildVon(tenantId), tenantId) ?? null,
+    nummernbildVon,
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe)),
     anmeldungEintragen: (eingabe) =>
       unterSperre(
         eingabe.tenantId,
         (client, zeile) => anmelden(client, { kennung, stammdatenSpalten }, { zeile, eingabe }),
-        (client) => anleger.anlegen(client, neuerMandant(eingabe)),
+        (client) => anleger.anlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
@@ -343,23 +305,20 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
     ersatzSpurEntfernen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEntfernen(client, eingabe)),
     registrierungEintragen: async (eingabe) =>
       zeileZuNummer(
-        await schreiben((client) => imMandanten(client, eingabe.tenantId, () => registrierungEintragen(client, eingabe))),
+        await schreiben((client, verwerfen) => imMandanten(client, { tenantId: eingabe.tenantId, verwerfen }, () => registrierungEintragen(client, eingabe))),
       ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
-    auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
+    auftragMarkieren: (eingabe) => schreiber.withClient((client, verwerfen) => auftragMarkieren(client, eingabe, verwerfen)),
     bekannte: () => runner.withClient(bekannteLesen),
     aktiveNummerVorhanden: () => runner.withClient(aktiveVorhandenLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
-    offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
-    auftragUebernommen: (eingabe) => schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
-    auftragUebernehmen: async (eingabe) =>
-      (await schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
+    offene: () => runner.withClient((client, verwerfen) => offeneLesen(client, zeileZuNummer, verwerfen)),
+    auftragUebernommen: uebernehmen,
+    auftragUebernehmen: async (eingabe) => (await uebernehmen(eingabe)) !== null,
     nummerFreigeben: async ({ tenantId, numberId }) => {
       const zeile = (await nummerAendern(tenantId, freigabeSql, [tenantId, numberId]));
       return zeile;
     },
-    auftragEntfernen: ({ tenantId, jobId }) =>
-      schreiben((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
     trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {
       if (!nowIso || !zugangFp) throw new Error("trunkBelegSetzen: nowIso und zugangFp sind Pflicht");
       return nummerAendern(tenantId, belegSql.setzen, [tenantId, numberId, nowIso, zugangFp]);

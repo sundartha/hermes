@@ -165,6 +165,21 @@ export async function legeNummernAn(speicherOderDb, { numbers = [], provisioning
   }
 }
 
+export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end }) {
+  const { schreibeKalender } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  const termin = { id: `ev_${title}`, title, start, end };
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  await schreibeKalender(db, { calendar: { [tenantId]: [termin] } });
+  return termin;
+}
+
+export async function kostenbelegeVon(speicherOderDb, callId) {
+  const { leseKostenbelege } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  return (await leseKostenbelege(db)).filter((beleg) => beleg.callId === callId);
+}
+
 const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 
@@ -257,9 +272,8 @@ export async function neueHermesDatenbank() {
 
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
-const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
 
-async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false, vorStart = [] }) {
+async function kindVorbereiten({ env = {}, seed, ownerNumber, vorStart = [] }) {
   const helfer = await import("./helpers.js");
   const { pgStartUmgebung } = await import("./gemeinsam/pg-start-umgebung.js");
   const { kindUmgebung } = await import("./gemeinsam/kind-umgebung.mjs");
@@ -277,7 +291,7 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = fals
     externeAdresse: helfer.externalIp(),
     optionen: {
       cwd: helfer.ROOT,
-      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir, ...(poolGeteilt ? { [GETEILTER_POOL_VARIABLE]: "1" } : {}) }),
+      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir }),
       stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
     },
   };

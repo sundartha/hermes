@@ -9,20 +9,22 @@ const vorTagen = (tage) => new Date(Date.now() - tage * TAG_MS).toISOString();
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-function runnerFuer(db, vorQuery = () => {}) {
+function runnerFuer(db, vorQuery = () => {}, vorVerbindung = async () => {}) {
   return {
-    withClient: (fn) =>
-      fn({
+    withClient: async (fn) => {
+      await vorVerbindung(db);
+      return fn({
         query: (text, params) => {
           vorQuery(text);
           return db.query(text, params);
         },
         exec: (sql) => db.exec(sql),
-      }),
+      });
+    },
   };
 }
 
-async function aufbau(vorQuery) {
+async function aufbau(vorQuery, vorVerbindung) {
   const db = await pgliteAlsRolleOhneSuperuser();
   const roh = makePgStore(runnerFuer(db));
   await roh.init();
@@ -30,7 +32,7 @@ async function aufbau(vorQuery) {
     await setzeKontext(db, id);
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
   }
-  const store = makePgStore(runnerFuer(db, vorQuery));
+  const store = makePgStore(runnerFuer(db, vorQuery, vorVerbindung));
   await store.init();
   return { store, db };
 }
@@ -57,6 +59,33 @@ async function zeilen(db, tenantId, sql) {
 
 const idsDerAnrufe = async (db, tenantId) =>
   (await zeilen(db, tenantId, `SELECT id FROM call ORDER BY id`)).map((zeile) => zeile.id);
+
+async function abgelaufeneAnrufe(db, anzahl) {
+  await setzeKontext(db, KUNDE);
+  await db.query(
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at)
+     SELECT 'viele_' || n, $1, 'tok_viele_' || n, 'outbound', 'completed', $2, $2 FROM generate_series(1, $3::int) AS n`,
+    [KUNDE, vorTagen(40), anzahl],
+  );
+}
+
+async function nurErstesLoeschenScheitert(db, tenantId) {
+  await db.exec(`CREATE SEQUENCE loeschversuche;
+    CREATE FUNCTION erster_versuch_gesperrt() RETURNS trigger AS $$ BEGIN
+      IF nextval('loeschversuche') = 1 THEN RAISE EXCEPTION 'Loeschen gesperrt'; END IF;
+      RETURN OLD;
+    END $$ LANGUAGE plpgsql;
+    CREATE TRIGGER erster_versuch_gesperrt BEFORE DELETE ON call FOR EACH ROW WHEN (OLD.tenant_id = '${tenantId}') EXECUTE FUNCTION erster_versuch_gesperrt()`);
+}
+
+async function bewachterAbgelaufenerAnruf(store, db) {
+  const { id } = store.createCall({ direction: "outbound", from: "+4930555000300", to: "+4915112349921", tenantId: KUNDE });
+  await store.persistCall(id);
+  await setzeKontext(db, KUNDE);
+  await db.query(`UPDATE call SET status = 'completed', ended_at = $1 WHERE id = $2`, [vorTagen(40), id]);
+  assert.equal(store.anrufHierBewacht(id), true, "vor dem Lauf bewacht Hermes den Anruf");
+  return id;
+}
 
 test("Fristen: abgelaufene beendete Anrufe aller Mandanten verschwinden aus der Datenbank, auch ohne Spiegel, aktive und frische bleiben", async () => {
   const { store, db } = await aufbau();
@@ -167,4 +196,60 @@ test("Fristen: ein laufender Anruf ohne Endezeit behaelt seinen Beleg, ein abgel
     { id: "alt", result: { outcome: "Termin fest.", facts: ["Preis 55 EUR"] } },
     { id: "laeuft", result: karte },
   ]);
+});
+
+test("Fristen: hat ein Kunde 600 abgelaufene Anrufe, sind nach einem Lauf alle gelöscht", async () => {
+  const { store, db } = await aufbau();
+  await abgelaufeneAnrufe(db, 600);
+
+  const removed = await store.pruneOldData(30, 7);
+
+  assert.equal(removed.calls, 600);
+  assert.deepEqual(await idsDerAnrufe(db, KUNDE), []);
+});
+
+test("Fristen: scheitert das Löschen bei einem Kunden, bewacht Hermes den gelöschten Anruf eines anderen Kunden nicht weiter", async () => {
+  const { store, db } = await aufbau();
+  const geloeschter = await bewachterAbgelaufenerAnruf(store, db);
+  await anrufEinfuegen(db, { tenantId: FREMD, id: "alt_fremd", endedAt: vorTagen(40) });
+  await db.exec(`CREATE FUNCTION fremd_gesperrt() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'Loeschen gesperrt'; END $$ LANGUAGE plpgsql;
+    CREATE TRIGGER fremd_gesperrt BEFORE DELETE ON call FOR EACH ROW WHEN (OLD.tenant_id = '${FREMD}') EXECUTE FUNCTION fremd_gesperrt()`);
+
+  await assert.rejects(() => store.pruneOldData(30, 7), /Loeschen gesperrt/);
+
+  assert.deepEqual(await idsDerAnrufe(db, FREMD), ["alt_fremd"], "beim gescheiterten Kunden bleibt der Anruf");
+  assert.deepEqual(await idsDerAnrufe(db, KUNDE), [], "beim anderen Kunden ist er gelöscht");
+  assert.equal(store.anrufHierBewacht(geloeschter), false, "der gelöschte Anruf hängt noch im Speicher");
+});
+
+test("Fristen: scheitert das Löschen bei einem Kunden mit 500 abgelaufenen Anrufen, endet der Lauf, löscht bei den anderen Kunden weiter und holt den Rest beim nächsten Lauf nach", async () => {
+  const { store, db } = await aufbau();
+  await abgelaufeneAnrufe(db, 500);
+  await anrufEinfuegen(db, { tenantId: FREMD, id: "zuletzt_fremd", endedAt: vorTagen(40) });
+  await nurErstesLoeschenScheitert(db, KUNDE);
+
+  await assert.rejects(() => store.pruneOldData(30, 7), /Loeschen gesperrt/);
+
+  assert.deepEqual(await idsDerAnrufe(db, FREMD), [], "beim anderen Kunden ist der Anruf gelöscht");
+  assert.equal((await idsDerAnrufe(db, KUNDE)).length, 500, "beim gescheiterten Kunden bleiben die Anrufe bis zum nächsten Lauf");
+
+  const naechsterLauf = await store.pruneOldData(30, 7);
+
+  assert.equal(naechsterLauf.calls, 500, "der nächste Lauf löscht die übrigen Anrufe");
+  assert.deepEqual(await idsDerAnrufe(db, KUNDE), []);
+});
+
+test("Fristen: fällt die Datenbank aus, nachdem die ersten Anrufe gelöscht sind, meldet der Lauf den Fehler und bewacht die gelöschten nicht weiter", async () => {
+  let faelltAus = false;
+  const { store, db } = await aufbau(undefined, async (datenbank) => {
+    if (faelltAus && (await idsDerAnrufe(datenbank, KUNDE)).length < 601) throw new Error("Datenbank weg");
+  });
+  const geloeschter = await bewachterAbgelaufenerAnruf(store, db);
+  await abgelaufeneAnrufe(db, 600);
+  faelltAus = true;
+
+  await assert.rejects(() => store.pruneOldData(30, 7), /Datenbank weg/);
+
+  assert.equal((await idsDerAnrufe(db, KUNDE)).includes(geloeschter), false, "der bewachte Anruf ist vor dem Ausfall gelöscht");
+  assert.equal(store.anrufHierBewacht(geloeschter), false, "der gelöschte Anruf hängt noch im Speicher");
 });

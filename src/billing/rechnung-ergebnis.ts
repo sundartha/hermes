@@ -11,7 +11,7 @@ const ZAHLUNGSVERSUCH = z.object({ status: z.string(), payment: z.object({ payme
 const RECHNUNG = z.discriminatedUnion("status", [
   z.object({ status: z.literal("paid") }),
   z.object({ status: z.literal("void") }),
-  z.object({ status: z.literal("open"), payments: z.object({ data: z.array(ZAHLUNGSVERSUCH) }) }),
+  z.object({ id: z.string(), status: z.literal("open"), payments: z.object({ data: z.array(ZAHLUNGSVERSUCH) }) }),
 ]);
 
 export type RechnungsBefund =
@@ -22,23 +22,25 @@ export type AuftragsErgebnis = Ergebnis<
   { status: "done" | "processing" } | { status: "requires_action"; clientSecret: string }
 >;
 
+export const zahlungUnterwegs = ({ art }: RechnungsBefund): boolean => art === "laeuft" || art === "bezahlt";
+
+export const mussStorniertWerden = ({ art }: RechnungsBefund): boolean => art === "abgelehnt";
+
+export const koennteNeuesMittelBelasten = ({ art }: RechnungsBefund): boolean => art === "freigabe" || art === "abgelehnt";
+
 export function antwortZurZahlung(befund: RechnungsBefund): AuftragsErgebnis {
   if (befund.art === "freigabe")
     return ok({ status: "requires_action", clientSecret: befund.clientSecret });
-  if (befund.art === "bezahlt" || befund.art === "laeuft") return ok({ status: "processing" });
+  if (zahlungUnterwegs(befund)) return ok({ status: "processing" });
   return fehler(ZAHLUNG_GESCHEITERT);
 }
 
-export interface RechnungsLeser {
-  retrieveInvoice: (invoiceId: string) => Promise<unknown>;
-}
-
-export async function rechnungsBefund(billing: RechnungsLeser, invoiceId: string): Promise<RechnungsBefund> {
-  const rechnung = RECHNUNG.parse(await billing.retrieveInvoice(invoiceId));
+export function befundAus(antwortVonStripe: unknown): RechnungsBefund {
+  const rechnung = RECHNUNG.parse(antwortVonStripe);
   if (rechnung.status === "paid") return { art: "bezahlt" };
   if (rechnung.status === "void") return { art: "storniert" };
   const versuch = rechnung.payments.data.find(({ status }) => status !== "canceled");
-  if (!versuch) throw new Error(`Offene Rechnung ohne Zahlung rechnung=${invoiceId}`);
+  if (!versuch) throw new Error(`Offene Rechnung ohne Zahlung rechnung=${rechnung.id}`);
   const zahlung = versuch.payment.payment_intent;
   if (zahlung.status === "requires_action") return { art: "freigabe", clientSecret: zahlung.client_secret };
   const gescheitert = zahlung.status === "requires_payment_method" || zahlung.status === "canceled";

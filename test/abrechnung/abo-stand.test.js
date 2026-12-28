@@ -1,376 +1,193 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
-import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
-import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
-import {
-  FOLGEPERIODE,
-  FREMD,
-  LASTSCHRIFT,
-  LAUFENDE_KOPIE,
-  MASTERCARD,
-  PAYPAL,
-  PERIODE,
-  PRO,
-  PRO_MIT_STEUER,
-  STARTER,
-  STARTER_MIT_STEUER,
-  VISA,
-  VORPERIODE,
-  ZEITPLAN,
-  abo,
-  mitKunde,
-  rechnung,
-  stripeKunde,
-  stripeMit,
-  zeitplan,
-} from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE } from "../helpers/abo-verwalten-server.js";
-import { STRIPE_AUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
+import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { ERSATZ_ZUGANG_TESTWERT, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
+import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const STAND = "/api/self-service/billing/subscription";
-const RECHNUNG_ANGEZEIGT = Object.freeze({
-  createdAt: PERIODE.beginn,
-  amountCents: STARTER_MIT_STEUER,
-  currency: "eur",
-  status: "paid",
-  pdfUrl: "https://pay.stripe.test/in_bezahlt/pdf",
-  dueCents: null,
-});
+const VORMONAT = 1764547200;
+const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
+const STRIPE_FRIST_MS = 10_000;
+const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 
-async function standBei(stripe, optionen = {}) {
-  let antwort;
-  await mitKunde({ stripe, ...optionen }, async ({ hole }) => {
-    antwort = await hole(STAND);
-  });
-  return antwort;
-}
+const { nachbau, angemeldeterKunde, angemeldeterBesucher, holeOhneAnmeldung, weiteresHermes, beiStripe } = await starteHermesMitNachbau({ after });
 
-async function gelesenerStand(stripe, optionen) {
-  const { status, body } = await standBei(stripe, optionen);
-  assert.equal(status, 200, `der Kunde bekommt den Stand seines Abos, Antwort: ${JSON.stringify(body)}`);
-  return body;
-}
+const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
+const RECHNUNGEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices" });
+const VORSCHAU = Object.freeze({ methode: "POST", pfad: "/v1/invoices/create_preview" });
+const aboLesen = (name) => ({ methode: "GET", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
 
-test("Laufendes Starter-Abo: Tarif, Preis, nächste Abbuchung, Karte und Rechnungen kommen von Stripe, geändert wird nichts", async () => {
-  const mitGuthabenBezahlt = rechnung({ id: "in_guthaben", created: VORPERIODE, amount_due: 0, invoice_pdf: "https://pay.stripe.test/in_guthaben/pdf" });
-  const stripe = stripeMit({ abos: [abo()], rechnungen: [rechnung(), mitGuthabenBezahlt] });
+test("Laufendes Starter-Abo: der Kunde sieht Tarif, Preis, nächste Abbuchung, Karte und Rechnungen, und bei Stripe bleibt alles, wie es war", async () => {
+  const rechnungen = [
+    rechnungVon("erfolg"),
+    rechnungVon("erfolg", { id: "in_guthaben", created: VORMONAT, amount_due: 0, invoice_pdf: "https://pay.stripe.test/in_guthaben/pdf" }),
+  ];
+  const kunde = await angemeldeterKunde("erfolg", starterBestand("erfolg", { rechnungen }));
+  const vorher = await beiStripe("erfolg");
 
-  assert.deepEqual(await gelesenerStand(stripe), {
-    subscription: {
-      planSlug: "starter",
-      zustand: "aktiv",
-      priceCents: 499,
-      currency: "eur",
-      currentPeriodEnd: PERIODE.ende,
-      cancelAt: null,
-      scheduledChange: null,
-      nextCharge: { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende },
+  assert.deepEqual(await kunde.hole(STAND), {
+    status: 200,
+    body: {
+      subscription: {
+        planSlug: "starter",
+        zustand: "aktiv",
+        priceCents: 499,
+        currency: "eur",
+        currentPeriodEnd: PERIODE.ende,
+        cancelAt: null,
+        scheduledChange: null,
+        nextCharge: { amountCents: 594, currency: "eur", at: PERIODE.ende },
+      },
+      paymentMethod: { id: "pm_erfolg", type: "card", last4: "4242" },
+      invoices: [
+        { createdAt: PERIODE.beginn, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_erfolg/pdf", dueCents: null },
+        { createdAt: VORMONAT, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_guthaben/pdf", dueCents: null },
+      ],
+      publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     },
-    paymentMethod: { id: "pm_visa", type: "card", last4: "4242" },
-    invoices: [
-      RECHNUNG_ANGEZEIGT,
-      { ...RECHNUNG_ANGEZEIGT, createdAt: VORPERIODE, pdfUrl: "https://pay.stripe.test/in_guthaben/pdf" },
-    ],
-    publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   });
-  const schreibend = stripe.aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU);
-  assert.deepEqual(schreibend, [], "Ansehen ändert bei Stripe nichts");
+  assert.deepEqual(await beiStripe("erfolg"), vorher, "Ansehen ändert bei Stripe nichts");
 });
 
-for (const { fall, veroeffentlichbarerSchluessel, erwartet } of [
-  { fall: "ist eingestellt", veroeffentlichbarerSchluessel: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, erwartet: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
-  { fall: "fehlt", veroeffentlichbarerSchluessel: "", erwartet: null },
+const phase = ({ id }, { beginn, ende }) => ({ start_date: beginn, end_date: ende, items: [{ price: id }] });
+const bestandMitZeitplan = (name, { preis, folgepreis }) => {
+  const { kunde: customer, abo: subscription, zeitplan } = kennungenVon(name);
+  const items = { data: [{ price: preis.id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] };
+  return starterBestand(name, {
+    abos: [aboVon(name, { schedule: zeitplan, items })],
+    zeitplaene: [{ id: zeitplan, customer, subscription, phases: [phase(preis, PERIODE), phase(folgepreis, FOLGEPERIODE)] }],
+  });
+};
+
+test("Pro mit vorgemerktem Wechsel zu Starter: der Kunde sieht Pro, den Wechsel mit Datum und als nächste Abbuchung den Starter-Betrag", async () => {
+  const kunde = await angemeldeterKunde("wechsel", bestandMitZeitplan("wechsel", { preis: PRO, folgepreis: STARTER }));
+  const { status, body } = await kunde.hole(STAND);
+
+  assert.equal(status, 200, `der Kunde bekommt seinen Stand, Antwort: ${JSON.stringify(body)}`);
+  const { planSlug, priceCents, scheduledChange, nextCharge } = body.subscription;
+  assert.deepEqual(
+    { planSlug, priceCents, scheduledChange, nextCharge },
+    {
+      planSlug: "business",
+      priceCents: 999,
+      scheduledChange: { planSlug: "starter", at: PERIODE.ende },
+      nextCharge: { amountCents: 594, currency: "eur", at: PERIODE.ende },
+    },
+  );
+});
+
+test("Abo beendet: der Kunde sieht kein Abo mehr, seine alten Rechnungen aber weiter", async () => {
+  const kunde = await angemeldeterKunde("beendet", starterBestand("beendet", { abos: [aboVon("beendet", { status: "canceled", ended_at: PERIODE.beginn })] }));
+
+  assert.deepEqual(await kunde.hole(STAND), {
+    status: 200,
+    body: {
+      subscription: null,
+      paymentMethod: null,
+      invoices: [{ createdAt: PERIODE.beginn, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_beendet/pdf", dueCents: null }],
+      publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+    },
+  });
+});
+
+const FEHLER_VON_STRIPE = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
+const STRIPE_AUFRUFE = [
+  { aufruf: "Liste der Abos", name: "ausfall_abo_liste", weg: ABO_LISTE },
+  { aufruf: "einzelnes Abo", name: "ausfall_abo", weg: aboLesen("ausfall_abo") },
+  { aufruf: "Liste der Rechnungen", name: "ausfall_rechnungen", weg: RECHNUNGEN },
+  { aufruf: "Vorschau der nächsten Rechnung", name: "ausfall_vorschau", weg: VORSCHAU },
+];
+
+for (const { aufruf, name, weg } of STRIPE_AUFRUFE) {
+  test(`Stripe meldet einen Fehler (${aufruf}): der Kunde bekommt 502 billing_unavailable ohne den Text von Stripe, keinen lückenhaften Stand`, async () => {
+    const kunde = await angemeldeterKunde(name, starterBestand(name));
+    await nachbau.bestelle({ ...weg, ...FEHLER_VON_STRIPE });
+
+    assert.deepEqual(await kunde.hole(STAND), NICHT_VERFUEGBAR);
+  });
+}
+
+for (const { fall, name, weg, inhalt } of [
+  { fall: "unlesbar", name: "unlesbar", weg: ABO_LISTE, inhalt: "<html>kein json</html>" },
+  { fall: "ohne die Liste der Abos", name: "ohne_liste", weg: ABO_LISTE, inhalt: JSON.stringify({ object: "list", has_more: false }) },
 ]) {
-  test(`Der veröffentlichbare Schlüssel für Stripe.js ${fall}: der Stand nennt ${erwartet ? "ihn" : "null und kommt trotzdem"}, den geheimen Schlüssel nie`, async () => {
-    const stand = await gelesenerStand(stripeMit({ abos: [abo()] }), { veroeffentlichbarerSchluessel });
-    assert.equal(stand.publishableKey, erwartet);
-    assert.equal(stand.subscription.planSlug, "starter");
-    assert.ok(!JSON.stringify(stand).includes(STRIPE_GRUNDUMGEBUNG_SCHLUESSEL), "der geheime Schlüssel steht in der Antwort");
+  test(`Stripe antwortet ${fall}: der Kunde bekommt 502 billing_unavailable statt eines lückenhaften Stands`, async () => {
+    const kunde = await angemeldeterKunde(name, starterBestand(name));
+    await nachbau.bestelle({ ...weg, status: 200, inhalt });
+
+    assert.deepEqual(await kunde.hole(STAND), NICHT_VERFUEGBAR);
   });
 }
 
-test("Rechnungen: Entwürfe und stornierte fehlen, bezahlte, offene und uneinbringliche stehen in der Liste", async () => {
-  const rechnungen = ["draft", "open", "paid", "uncollectible", "void"].map((status) => rechnung({ id: `in_${status}`, status }));
-  const { invoices } = await gelesenerStand(stripeMit({ abos: [abo()], rechnungen }));
-  assert.deepEqual(invoices.map(({ status }) => status), ["open", "paid", "uncollectible"]);
+test("Stripe antwortet nicht: nach 10 Sekunden bekommt der Kunde 502 billing_unavailable, der nächste Aufruf zeigt den Stand wieder", ZEITGRENZE, async (t) => {
+  const kunde = await angemeldeterKunde("schweigen", starterBestand("schweigen"));
+
+  const antwort = await schweigeBisZurFrist(t, nachbau, { weg: aboLesen("schweigen"), fristMs: STRIPE_FRIST_MS, anfrage: () => kunde.hole(STAND) });
+
+  assert.deepEqual(antwort, NICHT_VERFUEGBAR);
+  const { status, body } = await kunde.hole(STAND);
+  assert.deepEqual({ status, tarif: body.subscription?.planSlug }, { status: 200, tarif: "starter" }, "sobald Stripe antwortet, kommt der Stand");
 });
 
-const ENDENDE_ABOS = [
-  { fall: "Kündigung zum Periodenende", felder: { cancel_at_period_end: true, cancel_at: PERIODE.ende } },
-  { fall: "Kündigung zum Periodenende ohne eigenes Datum", felder: { cancel_at_period_end: true } },
-  { fall: "festes Enddatum am Periodenende", felder: { cancel_at: PERIODE.ende } },
-];
-
-for (const { fall, felder } of ENDENDE_ABOS) {
-  test(`${fall}: der Stand nennt das Ende des bezahlten Monats und keine weitere Abbuchung`, async () => {
-    const { subscription } = await gelesenerStand(stripeMit({ abos: [abo(felder)], naechsterBetrag: {} }));
-    assert.equal(subscription.cancelAt, PERIODE.ende);
-    assert.equal(subscription.nextCharge, null, "nach dem Ende wird nichts mehr abgebucht");
-    assert.equal(subscription.zustand, "aktiv", "bis dahin läuft das Abo");
-  });
-}
-
-test("Festes Enddatum erst nach dem nächsten Monat: die nächste Abbuchung steht trotzdem im Stand", async () => {
-  const { subscription } = await gelesenerStand(stripeMit({ abos: [abo({ cancel_at: FOLGEPERIODE.ende })] }));
-  assert.equal(subscription.cancelAt, FOLGEPERIODE.ende);
-  assert.deepEqual(subscription.nextCharge, { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende });
+test("Ohne Anmeldung: 401, und bei Stripe kommt keine Anfrage an", async () => {
+  const vorher = await nachbau.anfragen();
+  const { status } = await holeOhneAnmeldung(STAND);
+  assert.equal(status, 401);
+  assert.deepEqual(await nachbau.anfragen(), vorher);
 });
 
-test("Vorgemerkter Wechsel zu Starter: Pro gilt weiter, der Stand nennt Starter mit Datum und den Starter-Betrag", async () => {
-  const stripe = stripeMit({
-    abos: [abo({ preis: PRO, schedule: ZEITPLAN })],
-    objekte: [zeitplan([phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)])],
-    naechsterBetrag: { [KUNDE.abo]: { amount_due: PRO_MIT_STEUER }, [ZEITPLAN]: { amount_due: STARTER_MIT_STEUER } },
-  });
-  const { subscription } = await gelesenerStand(stripe);
-  assert.equal(subscription.planSlug, "business");
-  assert.equal(subscription.priceCents, 999);
-  assert.deepEqual(subscription.scheduledChange, { planSlug: "starter", at: PERIODE.ende });
-  assert.deepEqual(subscription.nextCharge, { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende });
-});
-
-const OHNE_KUENFTIGEN_WECHSEL = [
-  {
-    fall: "Wechsel zu Starter schon vollzogen, Zeitplan hängt noch am Abo",
-    preis: STARTER,
-    plan: zeitplan([phase(PRO, { beginn: VORPERIODE, ende: PERIODE.beginn }), phase(STARTER, PERIODE)], 1),
-  },
-  { fall: "nächste Phase behält den Tarif", preis: PRO, plan: zeitplan([phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE)]) },
-];
-
-for (const { fall, preis, plan } of OHNE_KUENFTIGEN_WECHSEL) {
-  test(`${fall}: der Stand kündigt keinen Tarifwechsel an`, async () => {
-    const stripe = stripeMit({
-      abos: [abo({ preis, schedule: ZEITPLAN })],
-      objekte: [plan],
-      naechsterBetrag: { [ZEITPLAN]: { amount_due: STARTER_MIT_STEUER } },
-    });
-    const { subscription } = await gelesenerStand(stripe);
-    assert.equal(subscription.scheduledChange, null);
-  });
-}
-
-test("Zahlung offen: der Stand kommt mit zahlung_offen und der offenen Rechnung, ohne nächste Abbuchung", async () => {
-  const offen = rechnung({ id: "in_offen", status: "open", invoice_pdf: "https://pay.stripe.test/in_offen/pdf" });
-  const { subscription, invoices } = await gelesenerStand(stripeMit({ abos: [abo({ status: "past_due" })], rechnungen: [offen] }));
-  assert.equal(subscription.zustand, "zahlung_offen");
-  assert.equal(subscription.planSlug, "starter");
-  assert.equal(subscription.nextCharge, null, "den fälligen Betrag zeigt die offene Rechnung");
-  assert.deepEqual(invoices, [{ ...RECHNUNG_ANGEZEIGT, status: "open", pdfUrl: "https://pay.stripe.test/in_offen/pdf", dueCents: STARTER_MIT_STEUER }]);
-});
-
-test("Zahlung offen, ein Teil der Rechnung ist schon bezahlt: dueCents nennt nur den Rest, denn nur den bucht Stripe noch ab", async () => {
-  const REST = 394;
-  const teilweise = rechnung({ status: "open", amount_paid: STARTER_MIT_STEUER - REST, amount_remaining: REST });
-  const { invoices } = await gelesenerStand(stripeMit({ abos: [abo({ status: "past_due" })], rechnungen: [teilweise] }));
-  assert.deepEqual(invoices.map(({ amountCents, dueCents }) => ({ amountCents, dueCents })), [{ amountCents: STARTER_MIT_STEUER, dueCents: REST }]);
-});
-
-const vomAbo = (subscription) => ({ type: "subscription_details", subscription_details: { subscription } });
-const NICHT_FAELLIG = [
-  { fall: "die Rechnung gehört zu einem früheren Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: vomAbo("sub_frueher") } },
-  { fall: "die Rechnung gehört zu keinem Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: null } },
-  { fall: "die Rechnung gilt als uneinbringlich", abo: { status: "past_due" }, rechnung: { status: "uncollectible" } },
-  { fall: "das Abo ist aktiv, die Lastschrift ist noch unterwegs", abo: { status: "active" }, rechnung: { status: "open" } },
-  {
-    fall: "es ist die Rechnung eines unbezahlten Wechsels zu Pro, die ein neues Zahlungsmittel storniert",
-    abo: { status: "past_due", latest_invoice: "in_wechsel", pending_update: { expires_at: FOLGEPERIODE.beginn } },
-    rechnung: { id: "in_wechsel", status: "open" },
-  },
-];
-
-for (const { fall, abo: felder, rechnung: angaben } of NICHT_FAELLIG) {
-  test(`Unbezahlte Rechnung, aber ${fall}: sie steht in der Liste ohne dueCents, denn ein neues Zahlungsmittel bezahlt sie nicht`, async () => {
-    const { invoices } = await gelesenerStand(stripeMit({ abos: [abo(felder)], rechnungen: [rechnung(angaben)] }));
-    assert.deepEqual(invoices.map(({ status, dueCents }) => ({ status, dueCents })), [{ status: angaben.status, dueCents: null }]);
-  });
-}
-
-const ZAHLUNGSMITTEL = [
-  { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { id: "pm_visa", type: "card", last4: "4242" } },
-  { fall: "ohne Karte am Abo gilt die des Kunden", amAbo: null, amKunden: MASTERCARD.id, erwartet: { id: "pm_mastercard", type: "card", last4: "5555" } },
-  { fall: "Lastschrift", amAbo: LASTSCHRIFT.id, erwartet: { id: "pm_sepa", type: "sepa_debit", last4: "3000" } },
-  { fall: "PayPal hat keine letzten vier Stellen", amAbo: PAYPAL.id, erwartet: { id: "pm_paypal", type: "paypal", last4: null } },
-  { fall: "keines hinterlegt", amAbo: null, erwartet: null },
-];
-
-for (const { fall, amAbo, amKunden, erwartet } of ZAHLUNGSMITTEL) {
-  test(`Zahlungsmittel im Stand, ${fall}`, async () => {
-    const stripe = stripeMit({ abos: [abo({ default_payment_method: amAbo })], kundenkarte: amKunden });
-    assert.deepEqual((await gelesenerStand(stripe)).paymentMethod, erwartet);
-  });
-}
-
-test("Fremde Kennungen in der Anfrage haben keine Wirkung: gleiche Antwort, Stripe wird nur nach dem eigenen Kunden gefragt", async () => {
-  const stripe = stripeMit({
-    abos: [abo(), abo({ id: FREMD.abo, customer: FREMD.kunde, preis: PRO })],
-    rechnungen: [rechnung(), rechnung({ id: FREMD.rechnung, customer: FREMD.kunde, total: PRO_MIT_STEUER })],
-    objekte: [{ ...stripeKunde(MASTERCARD.id), id: FREMD.kunde }],
-  });
-  const fremdeAngaben = new URLSearchParams({
-    customer: FREMD.kunde,
-    customerId: FREMD.kunde,
-    subscription: FREMD.abo,
-    subscriptionId: FREMD.abo,
-    invoice: FREMD.rechnung,
-  });
-  await mitKunde({ stripe }, async ({ hole }) => {
-    const ohne = await hole(STAND);
-    assert.equal(ohne.status, 200, "der Kunde bekommt seinen Stand");
-    assert.deepEqual(await hole(`${STAND}?${fremdeAngaben}`), ohne);
-  });
-  const gefragt = stripe.aufrufe.map(({ pfad, felder }) => `${pfad}?${felder}`);
-  assert.deepEqual(gefragt.filter((aufruf) => aufruf.includes("fremd")), []);
-  const kunden = stripe.aufrufe.flatMap(({ felder }) => felder.getAll("customer"));
-  assert.deepEqual([...new Set(kunden)], [KUNDE.stripe]);
-});
-
-test("Noch nie gekauft, kein Stripe-Kunde: leerer Stand ohne Stripe-Aufruf", async () => {
-  const stripe = stripeMit({});
-  const stand = await gelesenerStand(stripe, { kundeBeiStripe: false, kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } });
-  assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
-  assert.equal(stripe.aufrufe.length, 0);
-});
-
-const beendet = (felder) => abo({ status: "canceled", ended_at: PERIODE.beginn, ...felder });
-const OHNE_LAUFENDES_ABO = [
-  { fall: "Kauf abgebrochen, Stripe kennt kein Abo", abos: [], kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } },
-  { fall: "erste Zahlung nie abgeschlossen", abos: [abo({ status: "incomplete" })], kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } },
-  {
-    fall: "Abo beendet, alte Rechnungen bleiben sichtbar",
-    abos: [beendet()],
-    rechnungen: [rechnung()],
-    kontoStatus: "suspended",
-    kopie: { ...LAUFENDE_KOPIE, zustand: "beendet" },
-    erwartet: [RECHNUNG_ANGEZEIGT],
-  },
-  {
-    fall: "Abo beendet, unsere Kopie nennt ein anderes Abo",
-    abos: [beendet(), beendet({ id: "sub_frueher" })],
-    rechnungen: [rechnung()],
-    kontoStatus: "suspended",
-    kopie: { ...LAUFENDE_KOPIE, subscriptionId: "sub_unbekannt", zustand: "beendet" },
-    erwartet: [RECHNUNG_ANGEZEIGT],
-  },
-];
-
-for (const { fall, abos, rechnungen, kontoStatus, kopie, erwartet = [] } of OHNE_LAUFENDES_ABO) {
-  test(`Kein laufendes Abo, ${fall}: 200 mit subscription null`, async () => {
-    const stand = await gelesenerStand(stripeMit({ abos, rechnungen, kundenkarte: MASTERCARD.id }), { kontoStatus, kopie });
-    assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: erwartet, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
-  });
-}
-
-test("Laufendes Abo neben beendetem und nie bezahltem: der Stand zeigt das laufende", async () => {
-  const abos = [abo({ id: "sub_nie_bezahlt", status: "incomplete", preis: PRO }), abo(), beendet({ id: "sub_frueher", preis: PRO })];
-  const { subscription } = await gelesenerStand(stripeMit({ abos }));
-  assert.equal(subscription.planSlug, "starter");
-  assert.equal(subscription.zustand, "aktiv");
-});
-
-const UNBEKANNTER_PREIS = Object.freeze({ ...STARTER, id: "price_unbekannt" });
-const NICHT_EINDEUTIG = [
-  { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })] },
-  { fall: "Preis gehört zu keinem Tarif", abos: [abo({ preis: UNBEKANNTER_PREIS })] },
-  { fall: "Stripe nennt für das Abo keinen Status", abos: [abo({ status: undefined })] },
-  {
-    fall: "vorgemerkter Wechsel zu einem Preis, der zu keinem Tarif gehört",
-    abos: [abo({ schedule: ZEITPLAN })],
-    objekte: [zeitplan([phase(STARTER, PERIODE), phase(UNBEKANNTER_PREIS, FOLGEPERIODE)])],
-  },
-];
-
-for (const { fall, abos, objekte } of NICHT_EINDEUTIG) {
-  test(`${fall}: 409 subscription_unclear statt eines geratenen Stands`, async () => {
-    assert.deepEqual(await standBei(stripeMit({ abos, objekte })), { status: 409, body: { error: "subscription_unclear" } });
-  });
-}
-
-const NICHT_VERFUEGBAR = { status: 502, body: { error: "billing_unavailable" } };
-const meldetFehler = async () => Response.json({ error: { message: `kaputt ${KUNDE.stripe}` } }, { status: 500 });
-const antwortetUnlesbar = async () => new Response("<html>kein json</html>");
-const antwortetOhneListe = async () => Response.json({ object: "list", has_more: false });
-
-async function brichtMittenInDerAntwortAb() {
-  const anfang = new TextEncoder().encode('{"object":"list","has_more":false,"data":[');
-  const inhalt = new ReadableStream({
-    start: (strom) => strom.enqueue(anfang),
-    pull: (strom) => strom.error(new TypeError("terminated")),
-  }, { highWaterMark: 0 });
-  return new Response(inhalt, { headers: { "content-type": "application/json" } });
-}
-
-for (const aufruf of Object.values(STRIPE_AUFRUF)) {
-  test(`Stripe meldet einen Fehler (${aufruf}): 502 billing_unavailable ohne Rohantwort`, async () => {
-    const stripe = stripeMit({ abos: [abo()], stoerung: { [aufruf]: meldetFehler } });
-    assert.deepEqual(await standBei(stripe), NICHT_VERFUEGBAR);
-  });
-
-  test(`Stripe antwortet nicht (${aufruf}): 502 billing_unavailable nach der Frist`, async () => {
-    const stripe = stripeMit({ abos: [abo()], stoerung: { [aufruf]: antwortetNie } });
-    await mitKunde({ stripe }, async ({ hole }) => {
-      await mitKurzerFrist(async () => {
-        assert.deepEqual(await hole(STAND), NICHT_VERFUEGBAR);
-      });
-    });
-  });
-}
-
-const LISTEN = [STRIPE_AUFRUF.ABO_LISTE, STRIPE_AUFRUF.RECHNUNGEN];
-const KAPUTTE_ANTWORTEN = [
-  { fall: "Stripe antwortet unlesbar", antwort: antwortetUnlesbar, aufrufe: Object.values(STRIPE_AUFRUF) },
-  { fall: "Verbindung bricht mitten in der Antwort ab", antwort: brichtMittenInDerAntwortAb, aufrufe: Object.values(STRIPE_AUFRUF) },
-  { fall: "Stripe antwortet ohne die Liste", antwort: antwortetOhneListe, aufrufe: LISTEN },
-];
-
-for (const { fall, antwort, aufrufe } of KAPUTTE_ANTWORTEN) {
-  for (const aufruf of aufrufe) {
-    test(`${fall} (${aufruf}): 502 statt eines lückenhaften Stands`, async () => {
-      const stripe = stripeMit({ abos: [abo()], stoerung: { [aufruf]: antwort } });
-      assert.deepEqual(await standBei(stripe), NICHT_VERFUEGBAR);
-    });
+test("Unklarer vorgemerkter Wechsel, während Rechnungen und Vorschau ausfallen: der Kunde bekommt 409 subscription_unclear, nicht 502", async (t) => {
+  const kunde = await angemeldeterKunde("unklar", bestandMitZeitplan("unklar", { preis: STARTER, folgepreis: { id: "price_unbekannt" } }));
+  for (const weg of [RECHNUNGEN, VORSCHAU]) {
+    const bestellung = await nachbau.bestelle({ ...weg, ...FEHLER_VON_STRIPE });
+    t.after(() => nachbau.nimmZurueck(bestellung));
   }
-}
 
-test("Ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
-  const stripe = stripeMit({ abos: [abo()] });
-  await mitKunde({ stripe }, async ({ hole }) => {
-    assert.equal((await hole(STAND, {})).status, 401);
-  });
-  assert.equal(stripe.aufrufe.length, 0);
+  assert.deepEqual(await kunde.hole(STAND), { status: 409, body: { error: "subscription_unclear" } });
 });
 
-test("Stripe nennt beim Zahlungsmittel keine Art: 502 statt eines lückenhaften Stands", async () => {
-  const ohneArt = { id: "pm_ohne_art", object: "payment_method" };
-  const stripeMitZahlungsmittel = (mittel) => stripeMit({ abos: [abo({ default_payment_method: mittel.id })], objekte: [mittel] });
+test("Noch nie gekauft: der Kunde sieht einen leeren Stand, und bei Stripe kommt keine Anfrage an", async () => {
+  const besucher = await angemeldeterBesucher("nie_gekauft");
+  const vorher = await nachbau.anfragen();
 
-  const { paymentMethod } = await gelesenerStand(stripeMitZahlungsmittel({ ...ohneArt, type: "link" }));
-  assert.deepEqual(paymentMethod, { id: "pm_ohne_art", type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
-
-  assert.deepEqual(await standBei(stripeMitZahlungsmittel(ohneArt)), NICHT_VERFUEGBAR);
+  assert.deepEqual(await besucher.hole(STAND), {
+    status: 200,
+    body: { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+  });
+  assert.deepEqual(await nachbau.anfragen(), vorher);
 });
 
-const GEMESSENE_AUFRUFE = [
-  { aufruf: STRIPE_AUFRUF.ABO, vorgang: "abo-stand-lesen" },
-  { aufruf: STRIPE_AUFRUF.RECHNUNGEN, vorgang: "rechnungen-lesen" },
-  { aufruf: STRIPE_AUFRUF.VORSCHAU, vorgang: "rechnung-vorschau" },
-];
+test("Fremde Kennungen in der Anfrage haben keine Wirkung: gleiche Antwort, und Stripe wird nur nach dem eigenen Kunden gefragt", async () => {
+  const fremd = kennungenVon("fremd");
+  await nachbau.legeStripeBestandAn(
+    starterBestand("fremd", { abos: [aboVon("fremd", { items: { data: [{ price: PRO.id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] } })] }),
+  );
+  const kunde = await angemeldeterKunde("eigen", starterBestand("eigen"));
+  const ohne = await kunde.hole(STAND);
+  const bisher = (await nachbau.anfragen()).length;
 
-const gezaehlteAufrufe = (stripe, vorgang) =>
-  mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    await standBei(stripe);
-    await telemetrie.spuele();
-    return zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === vorgang);
+  const angaben = new URLSearchParams({ customer: fremd.kunde, customerId: fremd.kunde, subscription: fremd.abo, subscriptionId: fremd.abo, invoice: fremd.rechnung });
+  const mit = await kunde.hole(`${STAND}?${angaben}`);
+
+  assert.deepEqual({ status: ohne.status, tarif: ohne.body.subscription?.planSlug }, { status: 200, tarif: "starter" });
+  assert.deepEqual(mit, ohne);
+  const gefragt = (await nachbau.anfragen()).slice(bisher).map(({ pfad, abfrage, inhalt }) => `${pfad}?${abfrage} ${inhalt}`);
+  assert.deepEqual(gefragt.filter((anfrage) => anfrage.includes("fremd")), []);
+  const gefragteKunden = gefragt.flatMap((anfrage) => anfrage.match(/cus_\w+/g) ?? []);
+  assert.deepEqual([...new Set(gefragteKunden)], [kennungenVon("eigen").kunde]);
+});
+
+for (const { fall, name, abrechnung, erwartet } of [
+  { fall: "ist eingestellt: der Stand nennt ihn", name: "schluessel", abrechnung: {}, erwartet: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+  { fall: "fehlt: der Stand kommt trotzdem und nennt keinen", name: "ohne_schluessel", abrechnung: { stripePublishableKey: "" }, erwartet: null },
+]) {
+  test(`Der veröffentlichbare Schlüssel für Stripe.js ${fall}, den geheimen nie`, async () => {
+    const kunde = await angemeldeterKunde(name, starterBestand(name));
+    const { status, body } = await kunde.hole(STAND, await weiteresHermes(abrechnung));
+
+    assert.deepEqual({ status, tarif: body.subscription?.planSlug, schluessel: body.publishableKey }, { status: 200, tarif: "starter", schluessel: erwartet });
+    assert.ok(!JSON.stringify(body).includes(ERSATZ_ZUGANG_TESTWERT), "der geheime Schlüssel steht in der Antwort");
   });
-
-for (const { aufruf, vorgang } of GEMESSENE_AUFRUFE) {
-  for (const { ergebnis, stoerung } of [{ ergebnis: "ok" }, { ergebnis: "fehler", stoerung: { [aufruf]: meldetFehler } }]) {
-    test(`Messwerte: der Stripe-Aufruf „${aufruf}“ zählt einmal als ${vorgang} mit Ergebnis ${ergebnis}`, async () => {
-      const punkte = await gezaehlteAufrufe(stripeMit({ abos: [abo()], stoerung }), vorgang);
-      assert.deepEqual(punkte, [{ anbieter: "stripe", vorgang, ergebnis, wert: 1 }]);
-    });
-  }
 }

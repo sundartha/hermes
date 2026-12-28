@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { laeuftEinAbo } from "../../src/billing/kundenzustand.ts";
+
 const STARTER_PREIS = "price_starter_zuordnung";
 const BUSINESS_PREIS = "price_business_zuordnung";
 const ALTER_BUSINESS_PREIS = "price_business_alt_zuordnung";
@@ -162,3 +164,83 @@ test("Zahlungsproblem: die Kennung der letzten Rechnung kommt aus latest_invoice
     assert.equal(zustand.rechnungKennung, rechnungKennung, `${fall}: rechnungKennung ist ${rechnungKennung}`);
   }
 });
+
+const KUENDIGUNG_ZUM = 1_768_000_000;
+const PERIODENENDE = 1_769_904_000;
+const GEKUENDIGT_ZUM = [
+  { fall: "nicht gekündigt", status: "active", felder: {}, endetAm: null },
+  { fall: "zum Ende der Periode gekündigt (cancel_at_period_end)", status: "active", felder: { cancel_at_period_end: true }, endetAm: PERIODENENDE },
+  { fall: "zu einem Zeitpunkt gekündigt (cancel_at)", status: "active", felder: { cancel_at: KUENDIGUNG_ZUM }, endetAm: KUENDIGUNG_ZUM },
+  { fall: "beides genannt, der Zeitpunkt gilt", status: "active", felder: { cancel_at_period_end: true, cancel_at: KUENDIGUNG_ZUM }, endetAm: KUENDIGUNG_ZUM },
+  { fall: "schon beendet, nichts steht mehr bevor", status: "canceled", felder: { cancel_at_period_end: true, cancel_at: KUENDIGUNG_ZUM }, endetAm: null },
+];
+
+for (const { fall, status, felder, endetAm } of GEKUENDIGT_ZUM) {
+  test(`Wann ein Abo endet, ${fall}: ${endetAm ?? "kein Endedatum"}`, async () => {
+    const stripeAbo = { ...abo("sub_1", status), ...felder };
+    Object.assign(stripeAbo.items.data[0], { current_period_start: 1_767_225_600, current_period_end: PERIODENENDE });
+    const zustand = await kundenzustandAus([stripeAbo], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: "sub_1" });
+    assert.equal(zustand.endetAm, endetAm);
+  });
+}
+
+const stripeKunde = (address) => ({ id: "cus_zuordnung", object: "customer", address });
+const RECHNUNGSLAND = [
+  { fall: "CA", customer: stripeKunde({ country: "CA", postal_code: "M5V 2T6" }), rechnungsland: "CA" },
+  { fall: "klein geschrieben (fr)", customer: stripeKunde({ country: "fr" }), rechnungsland: "FR" },
+  { fall: "ohne Rechnungsadresse", customer: stripeKunde(null), rechnungsland: null },
+  { fall: "Adresse ohne Land", customer: stripeKunde({ line1: "Hauptstraße 1", city: "Berlin", country: null }), rechnungsland: null },
+  { fall: "ausgeschrieben (Canada)", customer: stripeKunde({ country: "Canada" }), rechnungsland: null },
+  { fall: "Stripe nennt nur die Kennung des Kunden", customer: "cus_zuordnung", rechnungsland: null },
+];
+
+for (const { fall, customer, rechnungsland } of RECHNUNGSLAND) {
+  test(`Rechnungsland eines Abos, ${fall}: ${rechnungsland ?? "keines"}, das Abo bleibt aktiv`, async () => {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), customer }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis: zustand.ergebnis, rechnungsland: zustand.rechnungsland }, { ergebnis: "aktiv", rechnungsland });
+  });
+}
+
+const SPRACHE_DES_ABOS = [
+  { fall: "Sprache de", felder: { metadata: { sprache: "de" } }, sprache: "de" },
+  { fall: "Sprache en", felder: { metadata: { sprache: "en" } }, sprache: "en" },
+  { fall: "Sprache en, Textfassung -de", felder: { metadata: { sprache: "en", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "en" },
+  { fall: "Sprache de, Textfassung -en", felder: { metadata: { sprache: "de", widerruf_beginn_text: "widerruf-beginn-v1-en" } }, sprache: "de" },
+  { fall: "altes Abo ohne Sprache, Textfassung -de", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "ohne Sprache, Textfassung -en", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1-en" } }, sprache: "en" },
+  { fall: "ohne Sprache, Textfassung ohne Sprachendung", felder: { metadata: { widerruf_beginn_text: "widerruf-beginn-v1" } }, sprache: "en" },
+  { fall: "ohne Sprache und ohne Textfassung", felder: { metadata: {} }, sprache: "en" },
+  { fall: "Sprache fr, Textfassung -de", felder: { metadata: { sprache: "fr", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "leere Sprache, Textfassung -de", felder: { metadata: { sprache: "", widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache als Zahl, Textfassung -de", felder: { metadata: { sprache: 1, widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache als Wahrheitswert, Textfassung -de", felder: { metadata: { sprache: true, widerruf_beginn_text: "widerruf-beginn-v1-de" } }, sprache: "de" },
+  { fall: "Sprache fr, ohne Textfassung", felder: { metadata: { sprache: "fr" } }, sprache: "en" },
+  { fall: "leere Sprache, ohne Textfassung", felder: { metadata: { sprache: "" } }, sprache: "en" },
+  { fall: "Sprache als Zahl, ohne Textfassung", felder: { metadata: { sprache: 1 } }, sprache: "en" },
+  { fall: "Sprache in Großbuchstaben DE", felder: { metadata: { sprache: "DE" } }, sprache: "en" },
+  { fall: "ohne metadata", felder: {}, sprache: "en" },
+  { fall: "metadata null", felder: { metadata: null }, sprache: "en" },
+  { fall: "Textfassung als Zahl", felder: { metadata: { widerruf_beginn_text: 1 } }, sprache: "en" },
+];
+
+for (const { fall, felder, sprache } of SPRACHE_DES_ABOS) {
+  test(`In welcher Sprache der Kunde Mails zu seinem Abo bekommt, ${fall}: ${sprache}, das Abo bleibt aktiv`, async () => {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis: zustand.ergebnis, sprache: zustand.sprache }, { ergebnis: "aktiv", sprache });
+  });
+}
+
+for (const { fall, abos, laeuft } of [
+  { fall: "ein bezahltes Abo", abos: [abo("sub_1", "active")], laeuft: true },
+  { fall: "ein Abo mit offener Zahlung", abos: [abo("sub_1", "past_due")], laeuft: true },
+  { fall: "ein Abo, dessen erste Zahlung noch aussteht", abos: [abo("sub_1", "incomplete")], laeuft: true },
+  { fall: "ein Abo zu einem Preis, den Hermes nicht kennt", abos: [abo("sub_1", "active", FREMDER_PREIS)], laeuft: true },
+  { fall: "ein Abo mit einem Status, den Hermes nicht kennt", abos: [abo("sub_1", "bogus")], laeuft: true },
+  { fall: "ein beendetes und ein laufendes Abo", abos: [abo("sub_1", "canceled"), abo("sub_2", "active")], laeuft: true },
+  { fall: "ein beendetes und ein nie bezahltes Abo", abos: [abo("sub_1", "canceled"), abo("sub_2", "incomplete_expired")], laeuft: false },
+  { fall: "kein Abo", abos: [], laeuft: false },
+]) {
+  test(`Verhindert ${fall} bei Stripe einen weiteren Kauf? ${laeuft ? "Ja" : "Nein"}`, () => {
+    assert.equal(laeuftEinAbo(abos), laeuft);
+  });
+}

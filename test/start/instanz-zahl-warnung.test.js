@@ -22,7 +22,7 @@ const db = await aufraeumenVormerken(() => store)(await vorlage("leer", async ()
 await db.exec(`CREATE ROLE instanz_zahl_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO instanz_zahl_app;
   SET ROLE instanz_zahl_app;`);
-poolAufPglite(db, { exklusiv: false });
+poolAufPglite(db);
 const zeilen = [];
 globalThis.fetch = async (url) => {
   throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${String(url)})`);

@@ -23,6 +23,7 @@ export interface Ziel {
   status(): string;
   ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
+  anrufGemeldet(daten: object): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
 }
@@ -39,7 +40,10 @@ export class Abfrage {
   private taktMs = 0;
   private notfrist: ReturnType<typeof stelleWecker> | null = null;
   private beantwortet = false;
+  private standGefragt = false;
   private ergebnisGeholt = false;
+  private gefragt = 0;
+  private uebernommen = 0;
 
   constructor(fenster: KartenFenster, anzeige: Anzeige, ziel: Ziel) {
     this.werkzeuge = new Werkzeuge(fenster);
@@ -49,18 +53,13 @@ export class Abfrage {
 
   starte(): void {
     this.tick();
-    this.taktMs = pollPeriodFor(this.ziel.status());
-    this.takt = stelleTakt(this.tick, this.taktMs);
+    this.starteTakt();
     this.notfrist = stelleWecker(this.ohneAntwort, FALLBACK_TIMEOUT_MS);
   }
 
   passeTaktAn(): void {
     if (this.takt === null) return;
-    const abstand = pollPeriodFor(this.ziel.status());
-    if (abstand === this.taktMs) return;
-    loescheTakt(this.takt);
-    this.takt = stelleTakt(this.tick, abstand);
-    this.taktMs = abstand;
+    if (pollPeriodFor(this.ziel.status()) !== this.taktMs) this.starteTakt();
   }
 
   stoppe(): void {
@@ -100,28 +99,37 @@ export class Abfrage {
       this.umlaufMs = 0;
       this.beantwortet = true;
       if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
-      else this.meldeStatus(geschoben);
+      else {
+        if (!this.veraltet(geschoben)) this.ziel.anrufGemeldet(geschoben);
+        this.frageEchtenStand();
+      }
       return;
     }
     this.werkzeuge.empfange(nachricht);
   }
 
-  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort): void {
+  private verbuche(werkzeug: string, { fehler, umlaufMs }: Antwort): boolean {
     this.umlaufMs = umlaufMs;
     if (fehler) {
       this.verbucheFehler(werkzeug);
-      return;
+      return false;
     }
     this.nachfrage.gelungen();
     this.beantwortet = true;
-    if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
-    else this.meldeStatus(daten);
+    return true;
   }
 
-  private meldeStatus(daten: unknown): void {
+  private uebernimm(werkzeug: string, daten: unknown, nummer: number): void {
+    if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
+    else if (nummer > this.uebernommen && !this.veraltet(daten)) {
+      this.uebernommen = nummer;
+      this.ziel.anrufStatus(daten);
+    }
+  }
+
+  private veraltet(daten: unknown): boolean {
     const status = feld(daten, "status");
-    if (status && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status)) return;
-    this.ziel.anrufStatus(daten);
+    return Boolean(status) && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status);
   }
 
   private verbucheFehler(werkzeug: string): void {
@@ -142,14 +150,33 @@ export class Abfrage {
   private frage(werkzeug: string): boolean {
     const callId = this.callId();
     if (!callId) return false;
+    this.gefragt += 1;
+    const nummer = this.gefragt;
     return this.werkzeuge.rufeZuAnruf(werkzeug, callId, (antwort) => {
-      this.verbuche(werkzeug, antwort);
+      if (this.verbuche(werkzeug, antwort)) this.uebernimm(werkzeug, antwort.daten, nummer);
     });
   }
 
   private readonly tick = (): void => {
-    this.frage(TOOL_GET_STATUS);
+    this.frageStand();
   };
+
+  private frageStand(): boolean {
+    const gesendet = this.frage(TOOL_GET_STATUS);
+    this.standGefragt ||= gesendet;
+    return gesendet;
+  }
+
+  private frageEchtenStand(): void {
+    if (this.standGefragt || isTerminalStatus(this.ziel.status())) return;
+    if (this.frageStand()) this.starteTakt();
+  }
+
+  private starteTakt(): void {
+    this.beendeTakt();
+    this.taktMs = pollPeriodFor(this.ziel.status());
+    this.takt = stelleTakt(this.tick, this.taktMs);
+  }
 
   private beendeTakt(): void {
     if (this.takt === null) return;

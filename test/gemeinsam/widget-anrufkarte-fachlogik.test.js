@@ -94,3 +94,33 @@ tabelle("Abfragetakt je Status in Millisekunden", {
     { fall: "im Gespräch", eingabe: ["in_progress"], erwartet: TAKT_GESPRAECH_MS },
   ],
 });
+
+tabelle("Büste zur Rufnummer", {
+  datei: "buesten",
+  name: "buesteFuer",
+  faelle: [
+    { fall: "Ziffernsumme 40 ist Marcus", eingabe: ["+492115550143"], erwartet: "marcus" },
+    { fall: "Ziffernsumme 33 ist Kleopatra", eingabe: ["+14155550142"], erwartet: "cleopatra" },
+    { fall: "Ziffernsumme 38 ist Napoleon", eingabe: ["+492115550141"], erwartet: "napoleon" },
+    { fall: "Ziffernsumme 39 ist Sokrates", eingabe: ["+492115550142"], erwartet: "socrates" },
+    { fall: "mit Leerzeichen gegliedert bleibt dieselbe Nummer Sokrates", eingabe: ["+49 211 555 01 42"], erwartet: "socrates" },
+    { fall: "ohne Nummer steht Marcus da", eingabe: [null], erwartet: "marcus" },
+  ],
+});
+
+const ABGEHOBEN = "2026-12-24T10:00:06.000Z";
+
+tabelle("Die Gegenstelle hat abgehoben", {
+  datei: "buesten",
+  name: "verbunden",
+  faelle: [
+    { fall: "nicht in der Warteschlange", eingabe: ["queued", null], erwartet: false },
+    { fall: "nicht, solange es klingelt", eingabe: ["dialing", null], erwartet: false },
+    { fall: "im Gespräch, auch ohne Zeitpunkt", eingabe: ["in_progress", undefined], erwartet: true },
+    { fall: "nach einem beendeten Anruf, auch ohne Zeitpunkt", eingabe: ["completed", undefined], erwartet: true },
+    { fall: "wenn das Gespräch abbricht", eingabe: ["failed", ABGEHOBEN], erwartet: true },
+    { fall: "wenn das Gespräch abgebrochen wird", eingabe: ["cancelled", ABGEHOBEN], erwartet: true },
+    { fall: "nicht, wenn niemand abnimmt", eingabe: ["failed", null], erwartet: false },
+    { fall: "nicht, wenn der Anruf vor dem Abheben abgebrochen wird", eingabe: ["cancelled", null], erwartet: false },
+  ],
+});

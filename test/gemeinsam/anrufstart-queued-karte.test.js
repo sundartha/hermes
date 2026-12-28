@@ -10,16 +10,9 @@ const BLOECKE = skriptbloecke(KARTE);
 const BIND_BLOCK = BLOECKE.find((code) => code.includes("function renderRows"));
 const EIGENER_BLOCK = kartenSkript(KARTE);
 
-const RING_DIALING = "ring ring--spin ring--accent";
 const SELEKTOREN = [
-  "[data-status-pill]",
-  "[data-status-dot]",
-  "[data-status-label]",
   "[data-hud-phase]",
   "[data-hud-em]",
-  "[data-ring]",
-  "[data-ring-arc]",
-  "[data-wing]",
 ];
 
 function element() {
@@ -88,23 +81,17 @@ function starteKarte(doc) {
 
 const ergebnis = (status) => ({ call_id: "call_q", status, duration_s: 0, last_transcript_lines: [], failure_reason: null });
 
-test("queued: die Anrufkarte zeigt bei queued Beschriftung und HUD-Text, und der Ring dreht sich", () => {
+test("queued: die Anrufkarte sagt, dass Hermes auf eine freie Leitung wartet", () => {
   const doc = dokument();
   const sende = starteKarte(doc);
   sende(ergebnis("queued"));
-  assert.equal(doc.nachSelektor.get("[data-status-label]").textContent, "Waiting for a line");
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes is waiting for a free line.");
-  assert.equal(doc.nachSelektor.get("[data-ring]").className, RING_DIALING);
-  assert.equal(doc.nachSelektor.get("[data-status-pill]").className, "pill pill--active");
-  const punkt = doc.nachSelektor.get("[data-status-dot]");
-  assert.equal(punkt.style.display, "");
 });
 
 test("queued: die Anrufkarte zeigt queued auf Deutsch uebersetzt", () => {
   const doc = dokument();
   const sende = starteKarte(doc);
   sende(ergebnis("queued"), anrufMeta("de"));
-  assert.equal(doc.nachSelektor.get("[data-status-label]").textContent, "Wartet auf eine Leitung");
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes wartet auf eine freie Leitung.");
 });
 
@@ -112,7 +99,6 @@ test("queued: die Anrufkarte zeigt queued auf Franzoesisch uebersetzt", () => {
   const doc = dokument();
   const sende = starteKarte(doc);
   sende(ergebnis("queued"), anrufMeta("fr"));
-  assert.equal(doc.nachSelektor.get("[data-status-label]").textContent, "En attente d'une ligne");
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes attend une ligne libre.");
 });
 

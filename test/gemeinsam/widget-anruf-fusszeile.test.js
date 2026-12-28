@@ -10,6 +10,7 @@ const chrome = findChrome();
 const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const KARTE = (await ausgelieferteWidgets()).call;
 const KENNUNG = { call_id: "c1", to: "+492115550142" };
+const MOBILNUMMER = { call_id: "c1", to: "+4915123456789" };
 const LANGE_NUMMER = { call_id: "c1", to: "+491512345678939" };
 
 const WAEHLT = { status: "dialing", answered_at: null, duration_s: 0 };
@@ -48,7 +49,6 @@ const WAS_MAN_SIEHT = `(doc) => {
     verdeckt,
     zeilen: new Set(kaesten.map((k) => Math.round((k.top + k.bottom) / 2))).size,
     linksVomKnopf: knopf.width === 0 || kaesten.every((k) => k.right <= knopf.left && k.top < knopf.bottom && k.bottom > knopf.top),
-    linieBisRand: Math.round(reihe.getBoundingClientRect().right - doc.querySelector(".track").getBoundingClientRect().right),
   };
 }`;
 
@@ -76,9 +76,9 @@ for (const { fall, gezeigt, unten } of [
 }
 
 for (const [wann, anruf] of [["Beim Wählen", WAEHLT], ["Im Gespräch", IM_GESPRAECH], ["Nach dem Gespräch", BEENDET]]) {
-  test(`Anrufkarte: ${wann} läuft die Linie bis zum rechten Rand, neben ihr steht keine Zeit mehr`, IM_BROWSER, async () => {
-    const [{ nebenDerLinie, linieBisRand }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
-    assert.deepEqual({ nebenDerLinie, pixelBisZumRand: linieBisRand }, { nebenDerLinie: "", pixelBisZumRand: 0 });
+  test(`Anrufkarte: ${wann} steht neben der Linie keine Zeit mehr`, IM_BROWSER, async () => {
+    const [{ nebenDerLinie }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
+    assert.equal(nebenDerLinie, "");
   });
 }
 
@@ -110,17 +110,19 @@ const ABBRECHEN_KNOPF = `(doc) => {
   };
 }`;
 
-const FUSS_HOEHE_PX = 44;
-const NUMMERN = [
-  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
-  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
-];
-
-for (const { sprache, knopf } of [
+const ABBRECHEN_JE_SPRACHE = [
   { sprache: "en", knopf: "Cancel call" },
   { sprache: "de", knopf: "Anruf abbrechen" },
   { sprache: "fr", knopf: "Annuler l'appel" },
-]) {
+];
+const FUSS_HOEHE_PX = 44;
+const NUMMERN = [
+  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
+  { kennung: MOBILNUMMER, nummer: "+49 151 234 567 89" },
+  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
+];
+
+for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
   for (const { wann, anruf, dauer, breiten } of [
     { wann: "Beim Wählen", anruf: WAEHLT, dauer: "", breiten: [304, 320] },
     { wann: "Im Gespräch", anruf: LANGE_IM_GESPRAECH, dauer: "12:34", breiten: [380, 400] },
@@ -134,4 +136,89 @@ for (const { sprache, knopf } of [
       );
     });
   }
+}
+
+for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
+  test(`Anrufkarte: Beim Wählen stehen Festnetz- und Mobilnummer bei 304 und 320 px in einer Zeile links neben „${knopf}“`, IM_BROWSER, async () => {
+    const faelle = [
+      { breite: 304, kennung: KENNUNG, unten: "+49 211 555 01 42" },
+      { breite: 320, kennung: KENNUNG, unten: "+49 211 555 01 42" },
+      { breite: 304, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
+      { breite: 320, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
+    ];
+    const gesehen = await zeigeKarten(chrome, faelle.map(({ breite, kennung }) => karte(breite, WAEHLT, { kennung, sprache })), WAS_MAN_SIEHT);
+    assert.deepEqual(
+      gesehen.map(({ unten, zeilen, verdeckt, linksVomKnopf }, i) => ({ breite: faelle[i].breite, unten, zeilen, verdeckt, linksVomKnopf })),
+      faelle.map(({ breite, unten }) => ({ breite, unten, zeilen: 1, verdeckt: [], linksVomKnopf: true })),
+    );
+  });
+}
+
+const ANGERUFEN = { started_at: "2026-12-24T15:07:30.000Z" };
+const NIE_ANGENOMMEN = { ...NICHT_ANGENOMMEN, ...ANGERUFEN };
+const RECHTS_IM_FUSS = `(doc) => {
+  const fuss = doc.querySelector(".fuss");
+  const links = "[data-number-display], [data-duration-display], button";
+  const texte = [...fuss.querySelectorAll("*")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() && !el.matches(links));
+  return texte.map((el) => {
+    const text = doc.createRange();
+    text.selectNodeContents(el);
+    return { text: el.textContent.replace(/\\s+/g, " ").trim(), pixelBisZumRechtenRand: Math.round(fuss.getBoundingClientRect().right - text.getBoundingClientRect().right) };
+  });
+}`;
+const inBerlin = (breite, anruf, sprache) => ({ ...karte(breite, anruf, { sprache }), zeitzone: "Europe/Berlin" });
+
+for (const { fall, gezeigt, uhrzeit } of [
+  { fall: "Hat niemand abgenommen, steht auf der deutschen Karte unten rechts 16:07", gezeigt: inBerlin(440, NIE_ANGENOMMEN, "de"), uhrzeit: "16:07" },
+  { fall: "Hat niemand abgenommen, steht auf der englischen Karte unten rechts 4:07 PM", gezeigt: inBerlin(440, NIE_ANGENOMMEN, "en"), uhrzeit: "4:07 PM" },
+  { fall: "Hat niemand abgenommen, steht die Uhrzeit auch auf der schmalen Karte (304 px)", gezeigt: inBerlin(304, NIE_ANGENOMMEN, "de"), uhrzeit: "16:07" },
+  { fall: "Wurde vor dem Abheben abgebrochen, steht unten rechts die Uhrzeit des Anrufs", gezeigt: inBerlin(440, { ...NIE_ANGENOMMEN, status: "cancelled", failure_reason: null }, "de"), uhrzeit: "16:07" },
+]) {
+  test(`Anrufkarte: ${fall}`, IM_BROWSER, async () => {
+    const [rechts] = await zeigeKarten(chrome, [gezeigt], RECHTS_IM_FUSS);
+    assert.deepEqual(rechts, [{ text: uhrzeit, pixelBisZumRechtenRand: 0 }]);
+  });
+}
+
+test("Anrufkarte: Die Uhrzeit steht nur nach einem nie angenommenen Anruf im Fuß, nicht beim Wählen und nicht nach einem Gespräch", IM_BROWSER, async () => {
+  const anrufe = [NIE_ANGENOMMEN, { ...WAEHLT, ...ANGERUFEN }, { ...BEENDET, ...ANGERUFEN }, { ...BEENDET, ...ANGERUFEN, status: "failed", failure_reason: "failed" }];
+  const gesehen = await zeigeKarten(chrome, anrufe.map((anruf) => inBerlin(440, anruf, "de")), RECHTS_IM_FUSS);
+  const [nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech] = gesehen.map((rechts) => rechts.map(({ text }) => text));
+  assert.deepEqual({ nieAngenommen, beimWaehlen, nachDemGespraech, nachAbgebrochenemGespraech }, { nieAngenommen: ["16:07"], beimWaehlen: [], nachDemGespraech: [], nachAbgebrochenemGespraech: [] });
+});
+
+const SCHRITT = { who: "customer", what: "Karte mitbringen", until: null };
+const NACH_DEM_ANRUF_IM_FUSS = `(doc) => {
+  const fuss = doc.querySelector(".fuss").getBoundingClientRect();
+  const teile = [...doc.querySelectorAll(".fuss *")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim());
+  const nichtLesbar = teile.filter((el) => {
+    const text = doc.createRange();
+    text.selectNodeContents(el);
+    return [...text.getClientRects()].filter((k) => k.width > 0).some((k) => {
+      const imFuss = k.left >= fuss.left - 0.5 && k.right <= fuss.right + 0.5 && k.top >= fuss.top - 0.5 && k.bottom <= fuss.bottom + 0.5;
+      const mitte = (k.top + k.bottom) / 2;
+      return !imFuss || [k.left + 1, (k.left + k.right) / 2, k.right - 1].some((x) => doc.elementFromPoint(x, mitte) !== el);
+    });
+  });
+  return { rechts: teile.at(-1).textContent, nichtLesbar: nichtLesbar.map((el) => el.textContent) };
+}`;
+
+for (const { sprache, zwei, keine } of [
+  { sprache: "en", zwei: "2 next steps", keine: "No next steps" },
+  { sprache: "de", zwei: "2 nächste Schritte", keine: "Keine nächsten Schritte" },
+  { sprache: "fr", zwei: "2 prochaines étapes", keine: "Aucune prochaine étape" },
+]) {
+  test(`Anrufkarte: Nach dem Anruf stehen Nummer oder Dauer und „${zwei}“ oder „${keine}“ bei 304 und 440 px ganz lesbar im Fuß`, IM_BROWSER, async () => {
+    const faelle = [304, 440].flatMap((breite) => [BEENDET, NICHT_ANGENOMMEN].flatMap((ende) => [
+      { breite, ende, schritte: { next_steps: [SCHRITT, SCHRITT], no_next_steps: false }, rechts: zwei },
+      { breite, ende, schritte: { next_steps: [], no_next_steps: true }, rechts: keine },
+    ]));
+    const karten = faelle.map(({ breite, ende, schritte }) => {
+      const { antworten, ...rest } = karte(breite, ende, { kennung: LANGE_NUMMER, sprache });
+      return { ...rest, bewegung: "reduce", antworten: { ...antworten, get_call_result: { structuredContent: { call_id: "c1", result_summary: "Gebucht.", result_pending: false, reached: "person", ...schritte } } } };
+    });
+    const gesehen = await zeigeKarten(chrome, karten, NACH_DEM_ANRUF_IM_FUSS);
+    const alsFall = ({ breite, ende }, werte) => ({ breite, ende: ende.status, ...werte });
+    assert.deepEqual(gesehen.map((g, i) => alsFall(faelle[i], g)), faelle.map((fall) => alsFall(fall, { rechts: fall.rechts, nichtLesbar: [] })));
+  });
 }

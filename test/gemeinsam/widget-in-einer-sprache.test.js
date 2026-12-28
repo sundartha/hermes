@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
-import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
+import { ergebnisbestandAus, kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungDerSeite } from "../helpers/widget-uebersetzung.js";
@@ -20,7 +20,7 @@ const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catc
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const widgetHtml = (id) => WIDGETS[id];
 const NICHT_SICHTBAR = new Set(["script", "style", "svg", "head"]);
-const ANZEIGE_ATTRIBUT = /^data-(?:[a-z_]+-display|status-label|hud-phase)$/;
+const ANZEIGE_ATTRIBUT = /^data-(?:[a-z_]+-display|hud-phase|fach)$/;
 
 function besuche(knoten, besucher, weg = []) {
   for (const kind of knoten.children ?? []) {
@@ -436,7 +436,7 @@ function schlichtesElement() {
 function callWidgetImBrowser() {
   const elemente = new Map();
   const element = (selektor) => {
-    if (!elemente.has(selektor)) elemente.set(selektor, schlichtesElement());
+    if (!elemente.has(selektor)) elemente.set(selektor, kartenKnoten());
     return elemente.get(selektor);
   };
   const listeners = [];
@@ -446,10 +446,10 @@ function callWidgetImBrowser() {
   sandbox.document = {
     documentElement: { lang: "" },
     readyState: "complete",
-    body: schlichtesElement(),
+    body: kartenKnoten(),
     querySelector: element,
     querySelectorAll: () => [...elemente.values()].filter((el) => el.getAttribute("data-i18n") !== null),
-    createElement: schlichtesElement,
+    createElement: kartenKnoten,
     addEventListener() {},
   };
   sandbox.addEventListener = (type, handler) => {
@@ -476,20 +476,19 @@ const PUSH_ERGEBNIS = { call_id: "call_1", result_summary: "Summary", result_pen
 
 function anzeige(widget) {
   return {
-    pille: widget.element("[data-status-label]").textContent,
     phase: widget.element("[data-hud-phase]").textContent,
-    ziel: widget.element("[data-objective-display]").textContent,
+    fach: zeilenIm(widget.element("[data-fach]")),
   };
 }
 
-test("WSP-9 (Call-Widget) - Status, HUD-Phase und Ziel-erreicht stehen komplett in der Anrufsprache; ein unbekannter Ergebnis-Text schaltet nicht auf Englisch", () => {
+test("WSP-9 (Call-Widget) - Ueberschrift und Ergebnis stehen komplett in der Anrufsprache; ein unbekannter Ergebnis-Text schaltet nicht auf Englisch", () => {
   const widget = callWidgetImBrowser();
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("de"), structuredContent: PUSH_STATUS } });
   widget.emit({ method: METHOD_TOOL_RESULT, params: { structuredContent: PUSH_ERGEBNIS } });
-  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, "alles Deutsch");
+  assert.deepEqual(anzeige(widget), { phase: "Der Anruf ist beendet.", fach: ["Summary"] }, "alles Deutsch");
 
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: content(null), structuredContent: PUSH_ERGEBNIS } });
-  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, "unbekannter Inhalt -> weiter alles Deutsch");
+  assert.deepEqual(anzeige(widget), { phase: "Der Anruf ist beendet.", fach: ["Summary"] }, "unbekannter Inhalt -> weiter alles Deutsch");
 });
 
 test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf laesst die Karte in der Anrufsprache, auch bei Zusammenfassung ohne Ergebnis", () => {
@@ -499,7 +498,7 @@ test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf 
     const anfrage = widget.gesendet.find((nachricht) => nachricht.params?.name === "get_call_result");
     assert.ok(anfrage, "completed loest get_call_result aus");
     widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: meta, structuredContent: PUSH_ERGEBNIS } });
-    assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, JSON.stringify(meta));
+    assert.deepEqual(anzeige(widget), { phase: "Der Anruf ist beendet.", fach: ["Summary"] }, JSON.stringify(meta));
   }
 });
 
@@ -508,31 +507,25 @@ test("WSP-20 (Call-Widget) - die Karte eines fr-Anrufs bleibt franzoesisch, auch
   widget.emit({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale: "de-DE" } } });
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("fr"), structuredContent: PUSH_STATUS } });
   widget.emit({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
-  assert.equal(anzeige(widget).pille, FR.Completed, "Status-Pille franzoesisch");
   assert.equal(anzeige(widget).phase, FR["The call has ended."], "HUD-Phase franzoesisch");
 });
 
 test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann ohne geschrieben wird, behaelt beim Sprachwechsel die neue Anzeige", () => {
   const widget = callWidgetImBrowser();
   const sende = (params) => widget.emit({ method: METHOD_TOOL_RESULT, params });
-  const ziel = () => widget.element("[data-objective-display]").textContent;
-  const grund = () => widget.element("[data-failure-display]").textContent;
+  const fach = () => zeilenIm(widget.element("[data-fach]"));
 
   sende({ _meta: { ...tenant("de"), ...content("de") }, structuredContent: { ...PUSH_STATUS, status: "failed", failure_reason: "busy" } });
-  sende({ structuredContent: PUSH_ERGEBNIS });
-  assert.deepEqual([grund(), ziel()], ["Besetzt", ""], "erst mit Beschriftung");
+  assert.deepEqual(fach(), ["Grund", "Besetzt"], "erst mit Beschriftung");
 
-  sende({ structuredContent: { ...PUSH_STATUS, status: "failed", failure_reason: null } });
   sende({ structuredContent: PUSH_ERGEBNIS });
-  assert.deepEqual([grund(), ziel()], ["\u2014", ""], "dann ohne Beschriftung");
+  sende({ structuredContent: { ...PUSH_STATUS, status: "failed", failure_reason: null } });
+  assert.deepEqual(fach(), ["Summary"], "dann ohne Beschriftung");
 
   sende({ _meta: { ...tenant("fr"), ...content("fr") } });
-  assert.deepEqual([grund(), ziel()], ["\u2014", ""], "der Sprachwechsel setzt die alte Beschriftung nicht wieder ein");
+  assert.deepEqual(fach(), ["Summary"], "der Sprachwechsel setzt die alte Beschriftung nicht wieder ein");
 });
 
-const INHALT_AUSGENOMMEN = Object.freeze({
-  last_transcript_lines: "Transkript: bleibt in der Originalsprache des Gespraechs",
-});
 const KENNUNG_OHNE_SPRACHE = Object.freeze({
   call_id: "Kennung",
   status: "roher Statuswert, unsichtbar (slot-hidden), angezeigt wird die Beschriftung",
@@ -540,11 +533,9 @@ const KENNUNG_OHNE_SPRACHE = Object.freeze({
   "data-number-display": "Rufnummer, sprachunabhaengig",
 });
 const IN_NUTZERSPRACHE = Object.freeze({
-  result_summary: "Ergebnis-Text in der Anrufsprache",
-  "data-failure-display": "Beschriftung mit Schluessel",
-  "data-reached-display": "Beschriftung mit Schluessel",
-  "data-assignment-display": "Auftragssatz in der Anrufsprache",
   "data-hud-phase": "Beschriftung mit Schluessel",
+  "data-start-display": "Uhrzeit des Anrufs in der Anrufsprache",
+  "data-fach": "Auftrag und Ergebnis in der Anrufsprache, Beschriftungen mit Schluessel; Gespraechszeilen bleiben in der Originalsprache",
 });
 
 function angezeigteFelder(html) {
@@ -555,9 +546,9 @@ function angezeigteFelder(html) {
   return [...new Set(felder)];
 }
 
-test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist entweder in der Nutzersprache, eine Kennung oder ein ausdruecklich ausgenommener Inhalt", () => {
+test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist entweder in der Nutzersprache oder eine Kennung ohne Sprache", () => {
   const felder = angezeigteFelder(widgetHtml(WIDGET_CALL));
-  const eingeordnet = new Set([...Object.keys(INHALT_AUSGENOMMEN), ...Object.keys(KENNUNG_OHNE_SPRACHE), ...Object.keys(IN_NUTZERSPRACHE)]);
+  const eingeordnet = new Set([...Object.keys(KENNUNG_OHNE_SPRACHE), ...Object.keys(IN_NUTZERSPRACHE)]);
   assert.deepEqual(felder.filter((feld) => !eingeordnet.has(feld)), [], "neues Feld ohne Zuordnung zur Sprachregel");
   assert.deepEqual([...eingeordnet].filter((feld) => !felder.includes(feld)), [], "Zuordnung ohne Feld im Widget");
 });

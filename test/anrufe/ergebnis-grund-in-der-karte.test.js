@@ -7,7 +7,8 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
-import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -19,8 +20,6 @@ const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 const PLATZHALTER = /\{[^}]+\}/g;
-const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
-const LEERRAUM = /\s+/g;
 
 const ZUSAMMENFASSUNG = "Mailbox erreicht.";
 
@@ -92,8 +91,6 @@ function angefragteSchluessel(anfrage) {
   }
 }
 
-const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
-
 const ergebnisAnfragen = [];
 
 function antworteWieModell({ body, res }) {
@@ -101,7 +98,7 @@ function antworteWieModell({ body, res }) {
   res.setHeader("content-type", "application/json");
   const werkzeug = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   if (werkzeug) {
-    const sprache = SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
+    const sprache = sprachcodeDerAnweisung(anfrage.system);
     const schluessel = angefragteSchluessel(anfrage);
     if (schluessel.includes(NUR_MAILBOX_EN)) ergebnisAnfragen.push(sprache);
     const texte = uebersetzungNachSchema(anfrage, schluessel, (eintrag) => uebersetzung(eintrag, sprache));
@@ -154,13 +151,12 @@ after(async () => {
 });
 
 const werkzeug = async (name, args) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, args)));
-const einheitlich = (satz) => satz.replace(LEERRAUM, " ");
 
 async function karteFuer(callId, sprache) {
   const ergebnis = await werkzeug("get_call_result", { call_id: callId, language: sprache });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-  const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-  return { ergebnis, zeile: einheitlich(karte.text), erreicht: einheitlich(karte.erreicht) };
+  const [erreicht, ...darunter] = fachNachDemErgebnis(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
+  return { ergebnis, erreicht, darunter };
 }
 
 test("Kriterium 4: die gespeicherte Zusammenfassung eines Mailbox-Anrufs ist genau die des Modells, ohne angehaengten Satz", async () => {
@@ -176,11 +172,11 @@ test("Kriterium 12 (body): die Benachrichtigung eines Mailbox-Anrufs traegt kein
 });
 
 test("Kriterium 4: get_call_result in es liefert die Zusammenfassung in es und reached mailbox, die Karte zeigt beides in es", async () => {
-  const { ergebnis, zeile, erreicht } = await karteFuer(MAILBOX_ANRUF, "es");
+  const { ergebnis, darunter, erreicht } = await karteFuer(MAILBOX_ANRUF, "es");
   const zusammenfassung = uebersetzung(ZUSAMMENFASSUNG, "es");
   assert.equal(ergebnis.structuredContent.result_summary, zusammenfassung, "result_summary ist die Uebersetzung der gespeicherten Zusammenfassung ohne Satz");
   assert.equal(ergebnis.structuredContent.reached, "mailbox");
-  assert.equal(zeile, zusammenfassung, "hinter der Zusammenfassung steht kein Satz dazu, wer erreicht wurde");
+  assert.deepEqual(darunter, [zusammenfassung], "hinter der Zusammenfassung steht kein Satz dazu, wer erreicht wurde");
   assert.equal(erreicht, uebersetzung(NUR_MAILBOX_EN, "es"), "wer erreicht wurde, steht mit dem Text aus hermes/labels in es da");
 });
 
@@ -191,8 +187,8 @@ const anrufZu = (name) => (name === "mailbox" ? MAILBOX_ANRUF : kennung(name));
 for (const [name, saetze] of Object.entries(SAETZE)) {
   for (const [sprache, satz] of Object.entries(saetze)) {
     test(`die Karte in ${sprache} haengt an die Zusammenfassung den festen Satz „${satz}“ an, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
-      const { zeile } = await karteFuer(anrufZu(name), sprache);
-      assert.equal(zeile, `${zusammenfassungIn(ZUSAMMENFASSUNG, sprache)} ${satz}`);
+      const { darunter } = await karteFuer(anrufZu(name), sprache);
+      assert.deepEqual(darunter, [`${zusammenfassungIn(ZUSAMMENFASSUNG, sprache)} ${satz}`]);
       assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
     });
   }
@@ -201,9 +197,9 @@ for (const [name, saetze] of Object.entries(SAETZE)) {
 for (const [name, texte] of Object.entries(ERREICHT)) {
   for (const [sprache, erwartet] of Object.entries(texte)) {
     test(`die Karte in ${sprache} nennt als erreicht fest „${erwartet}“, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
-      const { zeile, erreicht } = await karteFuer(anrufZu(name), sprache);
+      const { darunter, erreicht } = await karteFuer(anrufZu(name), sprache);
       assert.equal(erreicht, erwartet);
-      assert.equal(zeile, zusammenfassungIn(ZUSAMMENFASSUNG, sprache), "die Zusammenfassung steht allein da");
+      assert.deepEqual(darunter, [zusammenfassungIn(ZUSAMMENFASSUNG, sprache)], "die Zusammenfassung steht allein da");
       assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
     });
   }

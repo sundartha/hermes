@@ -1,3 +1,4 @@
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   CENTS_PER_EUR,
   MICRO_CENTS_PER_CENT,
@@ -14,8 +15,6 @@ import {
   turnIncrementsBookable,
 } from "./zustand/nutzung.js";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
-const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
 
 export function kostenRohUnbuchbar(roh) {
@@ -44,19 +43,8 @@ function ausZeile(zeile, tenantId) {
 
 export { ausZeile as nutzungAusZeile };
 
-export async function inMandantTransaktion(client, tenantId, arbeit) {
-  await client.query("BEGIN");
-  try {
-    await client.query(FRIST_SQL, [String(NUTZUNG_DB_FRIST_MS)]);
-    await client.query(MANDANT_SQL, [tenantId]);
-    const ergebnis = await arbeit(client);
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
+export const inMandantTransaktion = (client, tenantId, arbeit) =>
+  imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, arbeit);
 
 const BUCHEN_SQL = `INSERT INTO usage
   (tenant_id, input_tokens, output_tokens, calls, cost_eur, cost_micro_cents_rem, spend_month_key, spend_month_cost_cents)

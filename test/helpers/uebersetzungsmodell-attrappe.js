@@ -1,5 +1,8 @@
 import http from "node:http";
 
+import { textDerAnweisung } from "./sprachcode-der-anweisung.js";
+import { ungueltigesWerkzeugschema } from "./uebersetzung-nach-schema.js";
+
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_ERROR = 500;
@@ -169,6 +172,7 @@ function anfrageFehler(anfrage) {
   if (werkzeuge.some((werkzeug) => !WERKZEUGNAME.test(String(werkzeug?.name)) || werkzeug?.input_schema?.type !== "object")) {
     return "tools: name or input_schema invalid";
   }
+  if (ungueltigesWerkzeugschema({ tools: werkzeuge })) return "tools: input_schema is not valid JSON Schema (draft 2020-12)";
   if (anfrage.tool_choice?.name !== undefined && !namen.includes(anfrage.tool_choice.name)) return "tool_choice: tool not in tools";
   const nachrichten = Array.isArray(anfrage.messages) ? anfrage.messages : [];
   if (nachrichten.length === 0 || nachrichten.some((nachricht) => !ROLLEN.has(nachricht?.role))) return "messages: role invalid";
@@ -179,9 +183,6 @@ const ungueltig = (meldung) => ({
   status: HTTP_BAD_REQUEST,
   koerper: JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: meldung } }),
 });
-
-const textDerSystemanweisung = (system) =>
-  Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? "");
 
 const FEHLER = Object.freeze({
   status: HTTP_ERROR,
@@ -214,7 +215,7 @@ export async function starteUebersetzungsmodell() {
   return {
     url: `http://127.0.0.1:${String(server.address().port)}`,
     anfragen: () => zustand.anfragen.length,
-    systemanweisung: (nummer) => textDerSystemanweisung(zustand.anfragen[nummer - 1]?.system),
+    systemanweisung: (nummer) => textDerAnweisung(zustand.anfragen[nummer - 1]?.system),
     schluessel: () => (zustand.anfragen.length === 0 ? [] : angefragteSchluessel(zustand.anfragen[0])),
     antworteMit: (art) => {
       zustand.art = art;

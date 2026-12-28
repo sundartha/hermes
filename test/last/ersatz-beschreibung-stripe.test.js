@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
+import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, mitEingerichteterKarte, rechnungVon, starterBestand, ueberfaelligerBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -103,6 +105,46 @@ async function legeAboAn(ersatz) {
   };
 }
 
+const VORGEGEBEN = kennungenVon("vorgegeben");
+const ABO_MIT_ALLEM =
+  "expand[]=schedule&expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method";
+
+const vorgegebenerBestand = () =>
+  starterBestand("vorgegeben", {
+    kunden: [
+      { id: VORGEGEBEN.kunde, invoice_settings: { default_payment_method: VORGEGEBEN.karte } },
+    ],
+    abos: [aboVon("vorgegeben", { schedule: VORGEGEBEN.zeitplan })],
+    zeitplaene: [
+      {
+        id: VORGEGEBEN.zeitplan,
+        customer: VORGEGEBEN.kunde,
+        subscription: VORGEGEBEN.abo,
+        phases: [
+          { start_date: PERIODE.beginn, end_date: PERIODE.ende, items: [{ price: STARTER.id, quantity: 1 }] },
+          { start_date: FOLGEPERIODE.beginn, end_date: FOLGEPERIODE.ende, items: [{ price: PRO.id, quantity: 1 }] },
+        ],
+      },
+    ],
+    rechnungen: [rechnungVon("vorgegeben", { status: "open", amount_remaining: 594 })],
+  });
+
+async function zeitplanAnlegen(ersatz, name) {
+  await legeStripeBestandAn(ersatz, starterBestand(name));
+  return stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/subscription_schedules",
+    felder: { from_subscription: kennungenVon(name).abo },
+  });
+}
+
+const einrichtungAnlegen = (ersatz, kunde) =>
+  stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/setup_intents",
+    felder: { customer: kunde, usage: "off_session", "automatic_payment_methods[enabled]": "true" },
+  });
+
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/customers/{customer}": (ersatz, { kunde }) =>
@@ -136,6 +178,74 @@ const AUFRUFE = Object.freeze({
   "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
   "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
     stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
+  "POST /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscriptions/${encodeURIComponent(abo)}`,
+      felder: { cancel_at_period_end: "true" },
+    }),
+  "POST /v1/subscription_schedules": (ersatz) => zeitplanAnlegen(ersatz, "zeitplan_anlegen"),
+  "POST /v1/subscription_schedules/{schedule}": async (ersatz) => {
+    const { id } = await (await zeitplanAnlegen(ersatz, "zeitplan_aendern")).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${encodeURIComponent(id)}`,
+      felder: {
+        end_behavior: "release",
+        proration_behavior: "none",
+        "default_settings[automatic_tax][enabled]": "true",
+        "phases[0][start_date]": String(PERIODE.beginn),
+        "phases[0][end_date]": String(PERIODE.ende),
+        "phases[0][items][0][price]": STARTER.id,
+        "phases[1][duration][interval]": "month",
+        "phases[1][proration_behavior]": "none",
+        "phases[1][items][0][price]": PRO.id,
+      },
+    });
+  },
+  "POST /v1/subscription_schedules/{schedule}/release": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/subscription_schedules/${VORGEGEBEN.zeitplan}/release`,
+      felder: {},
+    }),
+  "GET /v1/invoices": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/invoices?customer=${VORGEGEBEN.kunde}&limit=100` }),
+  "GET /v1/invoices/{invoice}": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/invoices/${VORGEGEBEN.rechnung}` }),
+  "POST /v1/invoices/create_preview": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: "/v1/invoices/create_preview",
+      felder: { subscription: VORGEGEBEN.abo },
+    }),
+  "POST /v1/invoices/{invoice}/void": (ersatz) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/invoices/${VORGEGEBEN.rechnung}/void`,
+      felder: {},
+    }),
+  "POST /v1/invoices/{invoice}/pay": async (ersatz) => {
+    await legeStripeBestandAn(ersatz, mitEingerichteterKarte("bezahlen", ueberfaelligerBestand("bezahlen")));
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/invoices/${kennungenVon("bezahlen").rechnung}/pay`,
+      felder: { payment_method: kennungenVon("bezahlen").neueKarte, off_session: "false" },
+    });
+  },
+  "POST /v1/setup_intents": (ersatz, { kunde }) => einrichtungAnlegen(ersatz, kunde),
+  "GET /v1/setup_intents/{intent}": async (ersatz, { kunde }) => {
+    const { id } = await (await einrichtungAnlegen(ersatz, kunde)).json();
+    return stripe(ersatz, { pfad: `/v1/setup_intents/${encodeURIComponent(id)}` });
+  },
+  "POST /v1/setup_intents/{intent}/confirm": async (ersatz, { kunde, zahlungsmittel }) => {
+    const { id } = await (await einrichtungAnlegen(ersatz, kunde)).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/setup_intents/${encodeURIComponent(id)}/confirm`,
+      felder: { payment_method: zahlungsmittel },
+    });
+  },
   "GET /v1/events": (ersatz) =>
     stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),
   "GET /v1/payment_methods/{payment_method}": (ersatz, { zahlungsmittel }) =>
@@ -161,6 +271,7 @@ test(
     const ersatz = await starteErsatz(t);
     const fassung = ladeFassung(DIENST);
     const kontext = await legeAboAn(ersatz);
+    await legeStripeBestandAn(ersatz, vorgegebenerBestand());
     const wege = await stripeWege(ersatz);
     const beantwortet = new Set(wege.map(schluesselVon));
     const befunde = Object.keys(AUFRUFE)
@@ -253,6 +364,112 @@ test(
         )),
       }),
     );
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Ein vorgegebenes Abo mit Zeitplan, Zahlungsmittel und Kunde sieht aus wie von Stripe, einzeln und in der Liste, mit und ohne expand",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(ersatz, vorgegebenerBestand());
+    const fassung = ladeFassung(DIENST);
+    const einzeln = "/v1/subscriptions/{subscription_exposed_id}";
+    const befunde = [];
+    for (const [vorlage, pfad] of [
+      [einzeln, `/v1/subscriptions/${VORGEGEBEN.abo}`],
+      [einzeln, `/v1/subscriptions/${VORGEGEBEN.abo}?${ABO_MIT_ALLEM}`],
+      ["/v1/subscriptions", `${aboAbfrage(VORGEGEBEN.kunde)}&expand[]=data.customer`],
+    ]) {
+      const antwort = await antwortVon(await stripe(ersatz, { pfad }));
+      assert.equal(antwort.status, HTTP_OK, `GET ${pfad} antwortet 200, bekam: ${antwort.text}`);
+      befunde.push(...pruefeAntwort({ fassung, methode: "GET", vorlage, ...antwort }));
+    }
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Die Vorschau eines Tarifwechsels sieht aus wie von Stripe, auch ihre Zeilen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(
+      ersatz,
+      starterBestand("vorgegeben", { wechselvorschauen: [wechselvorschauVon("vorgegeben")] }),
+    );
+    const { items } = await stripeJson(ersatz, { pfad: `/v1/subscriptions/${VORGEGEBEN.abo}` });
+    const vorlage = "/v1/invoices/create_preview";
+    const antwort = await antwortVon(
+      await stripe(ersatz, {
+        methode: "POST",
+        pfad: vorlage,
+        felder: {
+          subscription: VORGEGEBEN.abo,
+          "subscription_details[items][0][id]": items.data[0].id,
+          "subscription_details[items][0][price]": PRO.id,
+          "subscription_details[proration_behavior]": "always_invoice",
+          "subscription_details[proration_date]": String(PERIODE.beginn),
+        },
+      }),
+    );
+    assert.equal(antwort.status, HTTP_OK, `die Vorschau antwortet 200, bekam: ${antwort.text}`);
+    const befunde = pruefeAntwort({ fassung: ladeFassung(DIENST), methode: "POST", vorlage, ...antwort });
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "Ein Tarifwechsel, für den die Bank eine Freigabe verlangt, sieht aus wie von Stripe: das Abo mit dem wartenden Wechsel und die Rechnung mit ihrer Zahlung",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    await legeStripeBestandAn(
+      ersatz,
+      starterBestand("vorgegeben", { wechselvorschauen: [wechselvorschauVon("vorgegeben", { zahlung: "freigabe" })] }),
+    );
+    const aboPfad = `/v1/subscriptions/${VORGEGEBEN.abo}`;
+    const { items } = await stripeJson(ersatz, { pfad: aboPfad });
+    const umgestellt = await antwortVon(
+      await stripe(ersatz, {
+        methode: "POST",
+        pfad: aboPfad,
+        felder: {
+          "items[0][id]": items.data[0].id,
+          "items[0][price]": PRO.id,
+          proration_behavior: "always_invoice",
+          payment_behavior: "pending_if_incomplete",
+          proration_date: String(PERIODE.beginn),
+        },
+      }),
+    );
+    assert.equal(umgestellt.status, HTTP_OK, `der Tarifwechsel antwortet 200, bekam: ${umgestellt.text}`);
+    const { latest_invoice: rechnung } = JSON.parse(umgestellt.text);
+    const fassung = ladeFassung(DIENST);
+    const befunde = [
+      ...pruefeAntwort({ fassung, methode: "POST", vorlage: "/v1/subscriptions/{subscription_exposed_id}", ...umgestellt }),
+      ...pruefeAntwort({
+        fassung,
+        methode: "GET",
+        vorlage: "/v1/invoices/{invoice}",
+        ...(await antwortVon(
+          await stripe(ersatz, { pfad: `/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent` }),
+        )),
+      }),
+    ];
     assert.deepEqual(
       befunde,
       [],

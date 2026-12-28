@@ -28,7 +28,7 @@ export function startEmpfaenger() {
   });
 }
 
-const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
+export const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
 
 export const messwerte = (export_) =>
   Object.fromEntries(

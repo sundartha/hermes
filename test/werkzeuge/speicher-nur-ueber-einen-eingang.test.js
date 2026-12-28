@@ -22,7 +22,14 @@ const QUELLEN = ["src/store/", "src/db/"];
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
-const ANRUFKOSTEN = "src/store/anrufkosten-sql.ts";
+const LESER_UEBER_ALLE_KUNDEN = [
+  "src/store/anrufkosten-sql.ts",
+  "src/store/ausfall-sql.ts",
+  "src/store/kunde-mit-faelligem.ts",
+  "src/store/offene-sprachminuten-sql.ts",
+  INNENTEIL,
+  "src/store/start-sperre.js",
+];
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
@@ -107,9 +114,9 @@ for (const von of KUNDENWEGE) {
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur src/store/anrufkosten-sql.ts und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Anrufkosten, Ausfall-Wächter, Aufräumläufe, Sprachminuten, Startprüfung und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await module()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
-  assert.deepEqual(nutzer.map(({ source }) => source), [ANRUFKOSTEN, INNENTEIL]);
+  assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
 
 test("Lesen über alle Kunden: src/store/eingang.js gibt die Funktion nicht an die Bereiche weiter", async () => {

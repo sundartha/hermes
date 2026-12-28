@@ -1,11 +1,11 @@
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { sprachcodeDerAnweisung } from "./sprachcode-der-anweisung.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FEHLER = 500;
 const KENNZEICHEN_DER_BEGRUESSUNG = "Hello, this is Hermes.";
-const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 
 export const UEBERSETZER = Object.freeze({
   GUELTIG: "gueltig",
@@ -51,8 +51,6 @@ const NACH_ENGLISCHEM_SATZ = Object.freeze({
 
 export const ENGLISCHE_SAETZE = Object.freeze(Object.keys(NACH_ENGLISCHEM_SATZ));
 
-const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
-
 function angefragteSaetze(anfrage) {
   const inhalt = (anfrage.messages ?? [])
     .map(({ content }) => (typeof content === "string" ? content : (content ?? []).map((teil) => teil?.text ?? "").join("")))
@@ -83,8 +81,6 @@ function antworte(res, status, koerper) {
 const FEHLERANTWORT = Object.freeze({ type: "error", error: { type: "api_error", message: "kaputt" } });
 const ABGELEHNT = Object.freeze({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } });
 
-const zielspracheIn = (anfrage) => SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
-
 function modellAntwort(anfrage, saetze, verhalten) {
   const werkzeugName = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   const texte = uebersetzung(saetze, verhalten);
@@ -99,7 +95,7 @@ export async function starteBegruessungsUebersetzer({ art = UEBERSETZER.GUELTIG,
     const anfrage = JSON.parse(body);
     const saetze = angefragteSaetze(anfrage);
     if (!saetze.includes(KENNZEICHEN_DER_BEGRUESSUNG)) return antworte(res, HTTP_UNAUTHORIZED, ABGELEHNT);
-    begruessungsAnfragen.push({ sprache: zielspracheIn(anfrage), saetze, wahlenVorher: lage.wahlenBisher() });
+    begruessungsAnfragen.push({ sprache: sprachcodeDerAnweisung(anfrage.system), saetze, wahlenVorher: lage.wahlenBisher() });
     if (art === UEBERSETZER.FEHLER) return antworte(res, HTTP_FEHLER, FEHLERANTWORT);
     return antworte(res, HTTP_OK, modellAntwort(anfrage, saetze, { art, abweichend }));
   });

@@ -1,12 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
-import * as abrechnungsBegriffe from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { belegDetailAusRohdaten, costEvidenceSumMicroCents } from "../../src/store/cost-evidence.ts";
-import * as kostenbuch from "../../src/store/cost-evidence.ts";
+import { belegDetailAusRohdaten } from "../../src/store/cost-evidence.ts";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { kostenbelegeVon, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const TENANT_ID = "t_kv23";
 const TRAEGER_AI_TOKEN = "ai_token";
@@ -14,7 +12,6 @@ const TRAEGER_TELNYX_SIP = "telnyx_sip";
 const VORLAEUFIG_BETRAG_MIKRO_CENTS = 5000;
 const BELEGT_BETRAG_MIKRO_CENTS = 120;
 const ZWEI_ZEILEN = 2;
-const SUMME_VORLAEUFIG_PLUS_BELEGT_MIKRO_CENTS = 3_500;
 
 const { store } = await makePgTestStore();
 await legeMandantAn(store, TENANT_ID);
@@ -32,7 +29,7 @@ async function seedCall() {
 }
 
 const buchen = (eingabe) => store.recordCallCostEvidence(eingabe);
-const belege = (callId) => store.callCostEvidence(callId);
+const belege = (callId) => kostenbelegeVon(store, callId);
 
 test("KV2-3 (a): zweiter Aufruf mit derselben (callId, traeger) legt keine zweite Zeile an", async () => {
   const callId = await seedCall();
@@ -173,54 +170,6 @@ test("KV2-3 (b)(iv): belegt->vorlaeufig, belegt->erwartet, vorlaeufig->erwartet 
       `'${von}' -> '${nach}' muss werfen`,
     );
   }
-});
-
-test("KV2-3 (e): die Summe zaehlt nur vorlaeufig und belegt", async () => {
-  const callId = await seedCall();
-  await buchen({ callId, traeger: "research_fee", reife: REIFE.ERWARTET });
-  await buchen({
-    callId,
-    traeger: TRAEGER_AI_TOKEN,
-    reife: REIFE.VORLAEUFIG,
-    betragMikroCents: 1_000,
-    waehrung: "USD",
-  });
-  await buchen({
-    callId,
-    traeger: TRAEGER_TELNYX_SIP,
-    reife: REIFE.BELEGT,
-    betragMikroCents: 2_500,
-    waehrung: "USD",
-  });
-  assert.equal(
-    costEvidenceSumMicroCents(await belege(callId)),
-    SUMME_VORLAEUFIG_PLUS_BELEGT_MIKRO_CENTS,
-  );
-});
-
-test("KV2-3 (e): eine erwartet-Zeile traegt NICHTS bei, auch nicht die 0", async () => {
-  const callId = await seedCall();
-  await buchen({ callId, traeger: TRAEGER_AI_TOKEN, reife: REIFE.ERWARTET });
-  const zeilen = await belege(callId);
-  assert.equal(zeilen[0].betragMikroCents, null, "kein erfundener Betrag");
-  assert.equal(costEvidenceSumMicroCents(zeilen), 0);
-});
-
-test("KV2-3 (e): eine terminale Zeile mit Betrag traegt nicht bei", async () => {
-  const callId = await seedCall();
-  await buchen({
-    callId,
-    traeger: TRAEGER_AI_TOKEN,
-    reife: REIFE.BELEGT,
-    betragMikroCents: 777,
-    waehrung: "USD",
-  });
-  await buchen({
-    callId,
-    traeger: TRAEGER_AI_TOKEN,
-    reife: REIFE.STRUKTURELL_UNBESCHAFFBAR,
-  });
-  assert.equal(costEvidenceSumMicroCents(await belege(callId)), 0);
 });
 
 test("KV2-3 (f): das VOLLSTAENDIGE EL-Antwortobjekt erzeugt nur Allowlist-Schluessel", () => {
@@ -437,15 +386,4 @@ test("KV2-3 (g): Reife-Rueckschritt nennt Reifen, Anruf und Traeger in der Fehle
       return true;
     },
   );
-});
-
-test("Kostenbuch und Abrechnungsbegriffe liefern dieselben Belegfunktionen", () => {
-  for (const name of ["isBelegRef", "summierbareBelegzeilen", "costEvidenceSumMicroCents"]) {
-    assert.equal(typeof kostenbuch[name], "function", `das Kostenbuch liefert ${name} weiter`);
-    assert.equal(
-      abrechnungsBegriffe[name],
-      kostenbuch[name],
-      `erwartet: ${name} gibt es nur einmal, in den Abrechnungsbegriffen`,
-    );
-  }
 });

@@ -538,9 +538,3 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
     await Promise.allSettled([pg.store.schreibvorgaengeAbwarten()]);
   });
 }
-
-export function datumBerlin(sekunden, locale) {
-  return new Intl.DateTimeFormat(locale, { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(
-    new Date(sekunden * MS_PER_S),
-  );
-}

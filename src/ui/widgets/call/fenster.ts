@@ -1,4 +1,4 @@
-import type { mount } from "../gemeinsam/fluegel-animation.ts";
+import type { baueBuehne, ladeBild } from "../gemeinsam/fluegel-animation.ts";
 import type { UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 
 export type Uebersetzen = (schluessel: string) => string;
@@ -20,7 +20,13 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   textContent: string | null;
   className: string;
   firstChild: object | null;
-  style?: { display: string };
+  style?: { display: string; width: string; transform: string; opacity: string };
+  readonly clientWidth?: number;
+  readonly clientHeight?: number;
+  readonly scrollHeight?: number;
+  readonly offsetTop?: number;
+  readonly offsetHeight?: number;
+  scrollTop?: number;
   disabled?: boolean;
   appendChild(kind: object): unknown;
   removeChild(kind: object): unknown;
@@ -28,11 +34,10 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   setAttribute?(name: string, wert: string): void;
   removeAttribute?(name: string): void;
   toggleAttribute?(name: string, an: boolean): unknown;
-  animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 
-type FluegelWirt = Parameters<typeof mount>[0];
-type FluegelBild = NonNullable<NonNullable<Parameters<typeof mount>[1]>["image"]>;
+type FluegelWirt = Parameters<typeof baueBuehne>[0];
+type FluegelBild = NonNullable<Parameters<typeof ladeBild>[0]["image"]>;
 
 interface BeschriftbarerKnoten {
   textContent: string | null;
@@ -41,6 +46,7 @@ interface BeschriftbarerKnoten {
 
 export interface Dokument {
   readyState: string;
+  readonly visibilityState?: string;
   documentElement: { lang: string };
   querySelector(auswahl: string): Knoten | null;
   querySelectorAll(auswahl: string): Iterable<BeschriftbarerKnoten>;

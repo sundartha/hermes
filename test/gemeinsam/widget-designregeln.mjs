@@ -12,7 +12,7 @@ const SPRACHE = "de";
 const GASTGRUND = [255, 0, 255];
 const HOST_HOEHE_PX = 1200;
 const ANRUFE_VIELE = 40;
-const ZEILEN_LAUFEND = 40;
+const SAETZE_LAUFEND = 40;
 const RUHE_FRAMES = 45;
 const ECKE_PX = 30;
 const BAND_PX = 6;
@@ -41,8 +41,7 @@ function vieleAnrufe() {
 }
 
 function laufenderAnruf() {
-  const normale = Array.from({ length: ZEILEN_LAUFEND }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
-  const zeilen = [...normale.slice(0, 10), ...SZENARIEN.lang_de_320.zeilen, ...normale.slice(10)];
+  const zeilen = [{ role: "counterparty", text: Array.from({ length: SAETZE_LAUFEND }, () => SATZ).join(" ") }];
   return { ...SZENARIEN.lang_de_320, waehlenS: 0, gespraechS: 3600, zeilen };
 }
 
@@ -92,7 +91,7 @@ function bereit(doc) {
   const zahl = doc.querySelector('[data-kopf="zahl"]');
   if (KONFIG.bereit === "liste-leer") return Boolean(zahl && zahl.textContent.trim());
   if (KONFIG.bereit === "liste-viele") return Boolean(zahl && zahl.textContent.trim()) && doc.querySelectorAll(".liste .row").length === KONFIG.anzahl;
-  return doc.querySelectorAll('[data-row="lines"] .turn').length === KONFIG.anzahl;
+  return doc.querySelector(".inhalt").textContent.includes(KONFIG.neuesteZeile);
 }
 function endlicheAnimationLaeuft(doc) {
   return doc.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime));
@@ -188,7 +187,8 @@ function hostSeite(html, { zustand, thema, breite }) {
   const def = ZUSTAND[zustand];
   const ergebnis = def.ergebnis();
   const meta = def.widget === "call" ? { "hermes/locale": SPRACHE, "hermes/labels": beschriftungenFuer(SPRACHE) } : { "hermes/locale": SPRACHE };
-  const anzahl = def.widget === "call" ? ergebnis.last_transcript_lines.length : ergebnis.calls.length;
+  const anzahl = ergebnis.calls?.length;
+  const neuesteZeile = ergebnis.last_transcript_lines?.at(-1).text;
   const konfig = {
     quelle: Buffer.from(html).toString("base64"),
     theme: THEMEN[thema],
@@ -196,6 +196,7 @@ function hostSeite(html, { zustand, thema, breite }) {
     meta,
     ergebnis,
     anzahl,
+    neuesteZeile,
     bereit: def.bereit,
     callId: CALL_ID,
     ruheFrames: RUHE_FRAMES,

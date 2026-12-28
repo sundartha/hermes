@@ -11,6 +11,7 @@ import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
   angehalteneZeit,
+  fehlerText,
   jetztDatum,
   jetztMs,
   loescheWecker,
@@ -18,7 +19,7 @@ import {
 } from "../utils/eingang.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { faelligeInPortionen, jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
@@ -52,15 +53,30 @@ const MANDANT_AKTIONSPUNKTE_SQL = `WITH weg AS (DELETE FROM action_item WHERE te
 
 const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FROM weg`;
 const MANDANT_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 RETURNING id`);
-const ABGELAUFEN = `ended_at IS NOT NULL AND ended_at < $2 COLLATE "C"`;
-const AUFBEWAHREN_ANRUFE_SQL = `DELETE FROM call WHERE tenant_id = $1 AND status <> 'active' AND ${ABGELAUFEN} RETURNING id`;
-const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
-  `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
-);
-const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
-  `DELETE FROM action_item WHERE tenant_id = $1 AND created_at < $2 COLLATE "C" RETURNING id`,
-);
-const AUFBEWAHREN_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C" RETURNING id`);
+const ABGELAUFEN = {
+  aufgaben: `created_at < $3 COLLATE "C"`,
+  anrufe: `status <> 'active' AND ended_at < $3 COLLATE "C"`,
+  meldungen: `at < $3 COLLATE "C"`,
+  belege: `result ? 'evidence' AND ended_at < $3 COLLATE "C"`,
+};
+const AUFBEWAHREN = {
+  aufgaben: {
+    suche: `SELECT id, tenant_id FROM action_item WHERE ${ABGELAUFEN.aufgaben}`,
+    schreiben: `DELETE FROM action_item WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.aufgaben} RETURNING id`,
+  },
+  anrufe: {
+    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.anrufe}`,
+    schreiben: `DELETE FROM call WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.anrufe} RETURNING id`,
+  },
+  meldungen: {
+    suche: `SELECT id, tenant_id FROM notification WHERE ${ABGELAUFEN.meldungen}`,
+    schreiben: `DELETE FROM notification WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.meldungen} RETURNING id`,
+  },
+  belege: {
+    suche: `SELECT id, tenant_id FROM call WHERE ${ABGELAUFEN.belege}`,
+    schreiben: `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND id = ANY($2::text[]) AND ${ABGELAUFEN.belege} RETURNING id`,
+  },
+};
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
@@ -175,34 +191,19 @@ async function mandantPostfachLoeschen(verbindung, tenantId) {
   return { actionItems: aktionspunkte[0].anzahl, notifications: meldungen[0].anzahl };
 }
 
-const FRIST = (spalte) => `anruf_frist_lesbar(${spalte}, '-infinity')`;
-const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
-  SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
-  UNION ALL SELECT ${FRIST("created_at")} FROM action_item
-  UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
-const NAECHSTES_BELEGE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call WHERE ended_at IS NOT NULL AND result ? 'evidence'`;
-
-async function aufbewahrenJeMandant(runner, { retentionDays, evidenceRetentionDays }) {
-  const summe = { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 0, kennungen: [] };
-  const lauf = ({ art, grenze, naechstesSql, werte }, arbeit) =>
-    jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, werte, arbeit: (client, id) => arbeit(client, [id, grenze]) });
-  const zaehle = async (client, sql, werte) => {
-    const { rows } = await client.query(sql, werte);
-    return rows[0].anzahl;
+async function abgelaufenesAufraeumen(laeufer, { retentionDays, evidenceRetentionDays }) {
+  const fehler = [];
+  const raeume = async (art, tage) => {
+    const lauf = await jeKundeMitFaelligem(laeufer, { name: `aufbewahrung ${art}`, ...AUFBEWAHREN[art], werte: [GRENZE(tage)] });
+    fehler.push(...lauf.fehler);
+    return lauf.kennungen;
   };
-  if (retentionDays > 0) {
-    await lauf({ art: "aufbewahren", grenze: GRENZE(retentionDays), naechstesSql: NAECHSTES_AUFBEWAHREN_SQL }, async (client, werte) => {
-      summe.actionItems += await zaehle(client, AUFBEWAHREN_AKTIONSPUNKTE_SQL, werte);
-      const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, werte);
-      summe.calls += rows.length;
-      summe.kennungen.push(...rows.map((zeile) => zeile.id));
-      summe.notifications += await zaehle(client, AUFBEWAHREN_MELDUNGEN_SQL, werte);
-    });
-  }
-  await lauf({ art: "belege", grenze: GRENZE(evidenceRetentionDays), naechstesSql: NAECHSTES_BELEGE_SQL }, async (client, werte) => {
-    summe.resultEvidence += await zaehle(client, AUFBEWAHREN_BELEGE_SQL, werte);
-  });
-  return summe;
+  const raeumeNachFrist = async (art) => (retentionDays > 0 ? raeume(art, retentionDays) : []);
+  const actionItems = (await raeumeNachFrist("aufgaben")).length;
+  const kennungen = await raeumeNachFrist("anrufe");
+  const notifications = (await raeumeNachFrist("meldungen")).length;
+  const resultEvidence = (await raeume("belege", evidenceRetentionDays)).length;
+  return { geloescht: { calls: kennungen.length, actionItems, notifications, resultEvidence }, kennungen, fehler };
 }
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
@@ -242,14 +243,12 @@ async function transkriptSchliessenIn(client, call, { vollstaendig = true } = {}
   await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, call.id, nurMenue, new Date(jetztMs()).toISOString()]);
 }
 
-const TRANSKRIPT_ZEILEN = `EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id AND s.tenant_id = call.tenant_id)`;
-const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN}
-  AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
+const TRANSKRIPT_FAELLIG_SQL = `SELECT DISTINCT call.id, call.tenant_id FROM transcript_segment s
+  JOIN call ON call.id = s.call_id AND call.tenant_id = s.tenant_id
+  WHERE call.transcript_closed_at IS NOT NULL OR call.transcript_delete_by <= $3::timestamptz`;
 const VERSUCHE_JE_ANRUF = 3;
 const VERSUCH_ABSTAND = `CASE WHEN summary_attempts >= 2 THEN interval '30 minutes' ELSE interval '5 minutes' END`;
 const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + ${VERSUCH_ABSTAND}, '-infinity'::timestamptz)`;
-const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz ELSE transcript_delete_by END) AS ab
-  FROM call WHERE ${TRANSKRIPT_ZEILEN} AND (transcript_closed_at IS NOT NULL OR transcript_delete_by IS NOT NULL)`;
 const VERSUCH_BELEGEN_SQL = `WITH belegt AS (UPDATE call SET summary_attempt_at = $3::timestamptz, summary_attempts = summary_attempts + 1
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts < ${VERSUCHE_JE_ANRUF}
   AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id, summary_attempts, auswertung),
@@ -262,42 +261,45 @@ const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 const TRANSKRIPT_WARTE_MELDUNG_S = 5;
 const TRANSKRIPT_WARTE_MELDUNG_MS = TRANSKRIPT_WARTE_MELDUNG_S * MS_PER_SECOND;
 
-async function transkriptLoeschenEinzeln(client, tenantId, id) {
-  await client.query("SAVEPOINT transkript_loeschen");
+async function transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }) {
   const wartet = stelleWecker(() => console.warn(`[transkript] loeschen wartet auf eine Sperre seit ${TRANSKRIPT_WARTE_MELDUNG_S}s call=${id}`), TRANSKRIPT_WARTE_MELDUNG_MS);
   try {
-    await transkriptSchliessenIn(client, { tenantId, id });
-    await client.query("RELEASE SAVEPOINT transkript_loeschen");
+    await imMandantenArbeit(client, { tenantId, verwerfen }, () => transkriptSchliessenIn(client, { tenantId, id }));
     return true;
   } catch (err) {
-    await client.query("ROLLBACK TO SAVEPOINT transkript_loeschen");
-    console.error(`${TRANSKRIPT_LOG}${id}:`, err.message);
+    console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
     return false;
   } finally {
     loescheWecker(wartet);
   }
 }
 
-async function transkripteAufraeumenJeMandant(runner) {
-  const jetzt = new Date(jetztMs()).toISOString();
+async function transkriptPortionLoeschen(schreiber, anrufe) {
+  let geloescht = 0;
+  for (const { id, tenant_id: tenantId } of anrufe) {
+    try {
+      if (await schreiber.withClient((client, verwerfen) => transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }))) geloescht += 1;
+    } catch (err) {
+      console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
+      return { geloescht, verbunden: false };
+    }
+  }
+  return { geloescht, verbunden: true };
+}
+
+async function faelligeTranskripteLoeschen({ runner, schreiber }) {
   const summe = { geloescht: 0, ueberfaellig: 0 };
-  await jeMandantMitArbeit(runner, {
-    art: "transkript",
-    bis: jetzt,
-    naechstesSql: NAECHSTES_TRANSKRIPT_SQL,
-    beiFehler: async (client, tenantId, fehler) => {
-      console.error(`[transkript] Lauf fuer Mandant ${tenantId} fehlgeschlagen:`, fehler.message);
-      const { rows } = await imMandantenArbeit(client, { tenantId }, () => client.query(TRANSKRIPT_FAELLIG_SQL, [tenantId, jetzt])).catch(() => ({ rows: [null] }));
-      summe.ueberfaellig += rows.length;
-    },
-    arbeit: async (client, tenantId) => {
-      const { rows } = await client.query(TRANSKRIPT_FAELLIG_SQL, [tenantId, jetzt]);
-      for (const { id } of rows) {
-        if (await transkriptLoeschenEinzeln(client, tenantId, id)) summe.geloescht += 1;
-        else summe.ueberfaellig += 1;
-      }
-    },
-  });
+  try {
+    for await (const anrufe of faelligeInPortionen(runner, TRANSKRIPT_FAELLIG_SQL, [new Date(jetztMs()).toISOString()])) {
+      const { geloescht, verbunden } = await transkriptPortionLoeschen(schreiber, anrufe);
+      summe.geloescht += geloescht;
+      summe.ueberfaellig += anrufe.length - geloescht;
+      if (!verbunden) break;
+    }
+  } catch (err) {
+    console.error("[transkript] lesen fehlgeschlagen:", fehlerText(err));
+    summe.ueberfaellig += 1;
+  }
   if (summe.geloescht > 0) console.log(`[transkript] geschlossen: ${summe.geloescht} Anrufe`);
   return summe;
 }
@@ -439,8 +441,8 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
           return zaehlung;
         }),
       ),
-    transkripteAufraeumen: () => schreiber.withClient((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
-    aufbewahren: (fristen) => schreiber.withClient((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
+    transkripteAufraeumen: () => faelligeTranskripteLoeschen({ runner, schreiber }),
+    aufbewahren: (fristen) => abgelaufenesAufraeumen({ runner, schreiber }, fristen),
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
       const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));

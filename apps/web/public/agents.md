@@ -119,7 +119,7 @@ Destinations that are not allowed (permission profile, allowlist, denylist, coun
 
 Hermes answers incoming calls on its own.
 
-- `check_inbox` — what's new since the last check. Use it once per check; the entries are then marked as seen. Entries with `result_pending=true` are still being evaluated and come back: check again later, not right away in a loop.
+- `check_inbox` — what's new since the last check. Pass `language` (the language the user writes in; without it the results come in English). Use it once per check; the entries are then marked as seen. Entries with `result_pending=true` are still being evaluated and come back: check again later, not right away in a loop.
 - `list_calls` — to browse or re-read call history.
 - `list_action_items` — open to-dos that came out of calls.
 

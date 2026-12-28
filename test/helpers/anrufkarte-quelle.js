@@ -6,6 +6,9 @@ const DATEIEN = {
   anzeige: () => import("../../src/ui/widgets/call/anzeige.ts"),
   ergebnis: () => import("../../src/ui/widgets/call/ergebnis.ts"),
   abfrage: () => import("../../src/ui/widgets/call/abfrage.ts"),
+  buesten: () => import("../../src/ui/widgets/call/buesten.ts"),
+  satz: () => import("../../src/ui/widgets/call/satz.ts"),
+  bewegung: () => import("../../src/ui/widgets/call/bewegung.ts"),
 };
 
 export async function ausKarte(datei, name) {

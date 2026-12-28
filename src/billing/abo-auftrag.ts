@@ -8,30 +8,38 @@ import {
 } from "../utils/eingang.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
 import {
-  endetMitDerPeriode,
-  gebuchtesAbo,
-  unbezahlteWechselrechnung,
-  vorgemerkterWechsel,
-  type AboLeser,
-  type LaufendesAbo,
-} from "./abo-stand.ts";
+  felderZumZuruecknehmen,
+  gemerkterProAuftrag,
+  hindernisFuerStarter,
+  kuendigungUngesehen,
+  KUENDIGUNG_UNGESEHEN,
+  mussGekuendigtWerden,
+  proAuftragMerkmal,
+  proWechselAus,
+  SCHON_IM_TARIF,
+  schrittBeiLaufendemPro,
+  schrittZurAltenKuendigung,
+  starterVorgemerkt,
+  starterVormerkungZuLoesen,
+  vorschauGilt,
+  type Kuendigungsfelder,
+  type ProAuftrag,
+  type ProSchritt,
+  type ProWechsel,
+} from "./abo-entscheidung.ts";
+import { unbezahlteWechselrechnung, type LaufendesAbo } from "./abo-lage.ts";
+import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
-import { KUNDENZUSTAND } from "./kundenzustand.ts";
-import { proWechselAus, vormerkungAmLaufendenPro, type ProWechsel } from "./pro-wechsel.ts";
 import {
   antwortZurZahlung,
-  rechnungsBefund,
+  befundAus,
+  mussStorniertWerden,
+  zahlungUnterwegs,
   ZAHLUNG_GESCHEITERT,
   type AuftragsErgebnis,
   type RechnungsBefund,
-  type RechnungsLeser,
 } from "./rechnung-ergebnis.ts";
-import { tarifZuPreis } from "./subscribe.ts";
-import {
-  schreibeStarterZeitplan,
-  starterVorgemerkt,
-  type ZeitplanSchreiber,
-} from "./starter-vormerken.ts";
+import { schreibeStarterZeitplan, type ZeitplanSchreiber } from "./starter-vormerken.ts";
 import {
   zahlungsmittelUebernehmen,
   type ZahlungsmittelSchreiber,
@@ -41,21 +49,9 @@ const NICHT_VERFUEGBAR = "billing_unavailable";
 const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
 const WECHSEL_ABGELEHNT = "upgrade_rejected";
 const VORSCHAU_ABGELAUFEN = "preview_expired";
-const SCHON_IM_TARIF = "already_on_plan";
-const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
-const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
-
-const VORSCHAU_GILT_S = 900;
-
-const PRO_AUFTRAG_MERKMAL = "pro_auftrag";
-const MIT_KUENDIGUNG = "gekuendigt";
-const OHNE_KUENDIGUNG = "laufend";
-
-type Kuendigungsfelder =
-  { cancel_at_period_end: "true" | "false" } | { cancel_at: ""; proration_behavior: "none" };
 
 export interface AboSchreiber
-  extends AboLeser, RechnungsLeser, ZeitplanSchreiber, ZahlungsmittelSchreiber {
+  extends AboLeser, ZeitplanSchreiber, ZahlungsmittelSchreiber {
   setSubscriptionMetadata: (
     subscriptionId: string,
     merkmale: Record<string, string>,
@@ -71,11 +67,6 @@ export interface AboSchreiber
     felder: Kuendigungsfelder,
   ) => Promise<unknown>;
   releaseSubscriptionSchedule: (scheduleId: string) => Promise<unknown>;
-}
-
-interface ProAuftrag {
-  prorationDate: number;
-  liftsCancellation: boolean;
 }
 
 type Dienste = AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
@@ -122,7 +113,7 @@ const LAEUFT_NOCH = ok({ status: "processing" } as const);
 
 async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
   let { laufend } = lage;
-  if (laufend.abo.schedule || !endetMitDerPeriode(laufend.stand)) {
+  if (mussGekuendigtWerden(laufend)) {
     laufend = await ohneZeitplan(lage);
     await lage.billing.setSubscriptionCancellation(laufend.stand.aboKennung, {
       cancel_at_period_end: "true",
@@ -133,21 +124,13 @@ async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
   return ERLEDIGT;
 }
 
-async function vormerkungenAufheben(lage: Lage): Promise<AuftragsErgebnis> {
-  const { stand, abo } = await ohneZeitplan(lage);
-  if (!lage.laufend.stand.kuendigungVorgemerkt) return ERLEDIGT;
+async function vormerkungenAufheben(lage: Lage): Promise<void> {
+  const laufend = await ohneZeitplan(lage);
+  if (!lage.laufend.stand.kuendigungVorgemerkt) return;
   await lage.billing.setSubscriptionCancellation(
-    stand.aboKennung,
-    abo.cancel_at_period_end
-      ? { cancel_at_period_end: "false" }
-      : { cancel_at: "", proration_behavior: "none" },
+    laufend.stand.aboKennung,
+    felderZumZuruecknehmen(laufend),
   );
-  return ERLEDIGT;
-}
-
-function gemerkterProAuftrag({ abo }: LaufendesAbo) {
-  const [zeitpunkt, kuendigung] = abo.metadata[PRO_AUFTRAG_MERKMAL]?.split(":") ?? [];
-  return { zeitpunkt: Number(zeitpunkt), mitKuendigung: kuendigung === MIT_KUENDIGUNG };
 }
 
 function proAuftragMerken(
@@ -155,69 +138,41 @@ function proAuftragMerken(
   prorationDate: number,
   kuendigungStand: boolean,
 ): Promise<unknown> {
-  const kuendigung = kuendigungStand ? MIT_KUENDIGUNG : OHNE_KUENDIGUNG;
-  return billing.setSubscriptionMetadata(laufend.stand.aboKennung, {
-    [PRO_AUFTRAG_MERKMAL]: `${String(prorationDate)}:${kuendigung}`,
-  });
+  return billing.setSubscriptionMetadata(
+    laufend.stand.aboKennung,
+    proAuftragMerkmal(prorationDate, kuendigungStand),
+  );
 }
 
 async function zuruecknehmen(lage: Lage): Promise<AuftragsErgebnis> {
-  const ergebnis = lage.laufend.stand.kuendigungVorgemerkt
-    ? await vormerkungenAufheben(lage)
-    : ERLEDIGT;
+  if (lage.laufend.stand.kuendigungVorgemerkt) await vormerkungenAufheben(lage);
   const { zeitpunkt, mitKuendigung } = gemerkterProAuftrag(lage.laufend);
   if (mitKuendigung) await proAuftragMerken(lage, zeitpunkt, false);
-  return ergebnis;
+  return ERLEDIGT;
 }
 
-async function aufhebenUndMerken(lage: Lage, prorationDate: number): Promise<AuftragsErgebnis> {
-  const ergebnis = await vormerkungenAufheben(lage);
-  await proAuftragMerken(lage, prorationDate, false);
-  return ergebnis;
-}
-
-async function alteKuendigungAufheben(
+async function proSchrittAusfuehren(
   lage: Lage,
+  schritt: ProSchritt,
   prorationDate: number,
-  standBeimErstenAuftrag: boolean,
 ): Promise<AuftragsErgebnis> {
-  if (!standBeimErstenAuftrag) return ERLEDIGT;
-  if (lage.laufend.stand.kuendigungVorgemerkt) return aufhebenUndMerken(lage, prorationDate);
+  if (schritt === "nichts") return ERLEDIGT;
+  if (schritt === "aufheben") await vormerkungenAufheben(lage);
   await proAuftragMerken(lage, prorationDate, false);
   return ERLEDIGT;
 }
 
-const kuendigungUngesehen = ({ stand }: LaufendesAbo, hebtKuendigungAuf: boolean): boolean =>
-  stand.kuendigungVorgemerkt && !hebtKuendigungAuf;
-
-async function proBleibt(
-  lage: Lage,
-  { prorationDate, liftsCancellation }: ProAuftrag,
-): Promise<AuftragsErgebnis> {
-  const vorgemerkt = vormerkungAmLaufendenPro(lage.laufend, lage.config);
-  if (!vorgemerkt.ok) return vorgemerkt;
-  const gemerkt = gemerkterProAuftrag(lage.laufend);
-  if (gemerkt.zeitpunkt === prorationDate)
-    return alteKuendigungAufheben(lage, prorationDate, gemerkt.mitKuendigung);
-  if (kuendigungUngesehen(lage.laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
-  return vorgemerkt.wert ? aufhebenUndMerken(lage, prorationDate) : ERLEDIGT;
+async function proBleibt(lage: Lage, auftrag: ProAuftrag): Promise<AuftragsErgebnis> {
+  const { laufend, config } = lage;
+  const jetzt = jetztMs() / MS_PER_SECOND;
+  const schritt = schrittBeiLaufendemPro({ laufend, auftrag, config, jetzt });
+  return schritt.ok ? proSchrittAusfuehren(lage, schritt.wert, auftrag.prorationDate) : schritt;
 }
 
-async function zahlungUnterwegs({ billing, laufend }: Lage): Promise<boolean> {
+async function wechselWirdBezahlt({ billing, laufend }: Lage): Promise<boolean> {
   const rechnung = unbezahlteWechselrechnung(laufend);
   if (!rechnung) return false;
-  const { art } = await rechnungsBefund(billing, rechnung);
-  return art === "laeuft" || art === "bezahlt";
-}
-
-function vorschauGilt({ abo }: LaufendesAbo, prorationDate: number): boolean {
-  const jetzt = Math.floor(jetztMs() / MS_PER_SECOND);
-  const [{ current_period_start: periodenBeginn }] = abo.items.data;
-  return (
-    prorationDate <= jetzt &&
-    prorationDate >= jetzt - VORSCHAU_GILT_S &&
-    prorationDate >= periodenBeginn
-  );
+  return zahlungUnterwegs(befundAus(await billing.retrieveInvoice(rechnung)));
 }
 
 async function folgeDesBefunds(
@@ -225,7 +180,7 @@ async function folgeDesBefunds(
   befund: RechnungsBefund,
   rechnung: string,
 ): Promise<AuftragsErgebnis> {
-  if (befund.art === "abgelehnt") await rechnungStornieren(lage, rechnung);
+  if (mussStorniertWerden(befund)) await rechnungStornieren(lage, rechnung);
   return antwortZurZahlung(befund);
 }
 
@@ -236,11 +191,13 @@ async function ausgangDesWechsels(
 ): Promise<AuftragsErgebnis> {
   const frisch = await lage.neuLesen();
   if (!frisch) throw new Error("Abo nach dem Tarifwechsel nicht lesbar");
-  if (frisch.stand.planSlug === "business")
-    return alteKuendigungAufheben({ ...lage, laufend: frisch }, prorationDate, kuendigungStand);
+  if (frisch.stand.planSlug === "business") {
+    const schritt = schrittZurAltenKuendigung(frisch, kuendigungStand);
+    return proSchrittAusfuehren({ ...lage, laufend: frisch }, schritt, prorationDate);
+  }
   const { latest_invoice: rechnung } = frisch.abo;
   if (!rechnung) throw new Error("Tarifwechsel ohne Rechnung");
-  return folgeDesBefunds(lage, await rechnungsBefund(lage.billing, rechnung), rechnung);
+  return folgeDesBefunds(lage, befundAus(await lage.billing.retrieveInvoice(rechnung)), rechnung);
 }
 
 async function umstellen(
@@ -268,8 +225,11 @@ async function wechselnZuPro(lage: Lage, auftrag: ProAuftrag): Promise<AuftragsE
   if (lage.laufend.stand.planSlug === "business") return proBleibt(lage, auftrag);
   const wechsel = proWechselAus(lage.laufend.stand, lage.config);
   if (!wechsel) return fehler(WECHSEL_NICHT_MOEGLICH);
-  if (await zahlungUnterwegs(lage)) return LAEUFT_NOCH;
-  if (!vorschauGilt(lage.laufend, prorationDate)) return fehler(VORSCHAU_ABGELAUFEN);
+  if (await wechselWirdBezahlt(lage)) return LAEUFT_NOCH;
+  const { abo } = lage.laufend;
+  const [{ current_period_start: periodenBeginn }] = abo.items.data;
+  const jetzt = Math.floor(jetztMs() / MS_PER_SECOND);
+  if (!vorschauGilt({ prorationDate, periodenBeginn, jetzt })) return fehler(VORSCHAU_ABGELAUFEN);
   if (kuendigungUngesehen(lage.laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
   return umstellen(lage, wechsel, prorationDate);
 }
@@ -282,19 +242,10 @@ async function proWechselAbbrechen({ billing, laufend }: Lage): Promise<Auftrags
 }
 
 async function starterVormerkungLoesen(lage: Lage): Promise<AuftragsErgebnis> {
-  if (lage.laufend.stand.planSlug !== "business") return fehler(SCHON_IM_TARIF);
-  const wechsel = vorgemerkterWechsel(lage.laufend, tarifZuPreis(lage.config));
-  if (!wechsel.ok) return wechsel;
-  if (wechsel.wert) await ohneZeitplan(lage);
+  const zuLoesen = starterVormerkungZuLoesen(lage.laufend, lage.config, jetztMs() / MS_PER_SECOND);
+  if (!zuLoesen.ok) return zuLoesen;
+  if (zuLoesen.wert) await ohneZeitplan(lage);
   return ERLEDIGT;
-}
-
-function hindernisFuerStarter(laufend: LaufendesAbo, hebtKuendigungAuf: boolean): string | null {
-  const { stand } = laufend;
-  if (stand.planSlug === "starter") return SCHON_IM_TARIF;
-  if (stand.ergebnis !== KUNDENZUSTAND.AKTIV || !stand.postenKennung)
-    return HERABSTUFEN_NICHT_MOEGLICH;
-  return kuendigungUngesehen(laufend, hebtKuendigungAuf) ? KUENDIGUNG_UNGESEHEN : null;
 }
 
 async function wechselnZuStarter(
@@ -304,12 +255,12 @@ async function wechselnZuStarter(
   const { billing, config, laufend, tenant } = lage;
   const hindernis = hindernisFuerStarter(laufend, hebtKuendigungAuf);
   if (hindernis) return fehler(hindernis);
-  const schon = starterVorgemerkt(laufend, config);
+  const schon = starterVorgemerkt(laufend, config, jetztMs() / MS_PER_SECOND);
   if (!schon.ok) return schon;
   if (schon.wert) return ERLEDIGT;
   await schreibeStarterZeitplan({ billing, config, laufend });
   const frisch = await lage.neuLesen();
-  const gilt = frisch && starterVorgemerkt(frisch, config);
+  const gilt = frisch && starterVorgemerkt(frisch, config, jetztMs() / MS_PER_SECOND);
   if (!gilt?.ok || !gilt.wert)
     throw new Error(`Starter nach dem Zeitplan nicht vorgemerkt tenant=${tenant}`);
   return ERLEDIGT;

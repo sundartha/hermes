@@ -7,6 +7,7 @@ import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -16,7 +17,6 @@ const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const AUFBEWAHRUNG_TAGE = 3650;
 const LAENGST_ABGELAUFEN = "2000-01-01T00:00:00.000Z";
-const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 const TABELLE = "zusammenfassung_uebersetzt";
 
 const MANDANT = Object.freeze({ id: "t_zf_7884_a", sub: "sub-zf-7884-a" });
@@ -88,8 +88,6 @@ const beendeterAnruf = ([name, { tenantId = MANDANT.id, transcript = [], ...feld
 
 const uebersetzt = (ausgangstext, sprache) => `«${sprache}» ${ausgangstext}`;
 
-const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
-
 function angefragteTexte(anfrage) {
   const inhalt = (anfrage.messages ?? [])
     .map(({ content }) => (typeof content === "string" ? content : (content ?? []).map((teil) => teil?.text ?? "").join("")))
@@ -108,10 +106,8 @@ const offeneAntworten = [];
 
 const FEHLERANTWORT = JSON.stringify({ type: "error", error: { type: "api_error", message: "kaputt" } });
 
-const zielspracheIn = (anfrage) => SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
-
 function modellAntwort(anfrage, art, texte) {
-  const sprache = zielspracheIn(anfrage);
+  const sprache = sprachcodeDerAnweisung(anfrage.system);
   const werkzeugName = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   const nachricht = makeJsonMessage("msg_7884_uebersetzung");
   if (art === MODELL.OHNE_WERKZEUG || !werkzeugName) return nachricht([text(texte.map((eintrag) => uebersetzt(eintrag, sprache)).join("\n"))]);
@@ -247,7 +243,7 @@ test("Kriterium 3: in es wird die Zusammenfassung einmal uebersetzt, gespeichert
   assert.equal(await zusammenfassungIn("deutsch", "es"), erwartet, "nach dem Neustart kommt dieselbe Uebersetzung aus der Datenbank");
   const anfragen = anfragenZu("deutsch");
   assert.equal(anfragen.length, 1, "fuer es wird das Modell insgesamt genau einmal gefragt");
-  assert.equal(zielspracheIn(anfragen[0].anfrage), "es", "die Systemanweisung nennt es als Zielsprache");
+  assert.equal(sprachcodeDerAnweisung(anfragen[0].anfrage.system), "es", "die Systemanweisung nennt es als Zielsprache");
   assert.deepEqual(await gespeicherteUebersetzungen("deutsch"), [{ sprache: "es", texte: { [zusammenfassungVon("deutsch")]: erwartet } }]);
 });
 

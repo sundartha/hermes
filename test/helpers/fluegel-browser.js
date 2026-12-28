@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 export const START_MS = 1000;
 export const SCHRITT_MS = 40;
 const RUNDUNG = 1000;
@@ -56,7 +54,7 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     performance: { now: () => lauf.uhrMs },
     devicePixelRatio: pixelDichte,
     matchMedia: () => ({ matches: reduziert }),
-    IntersectionObserver: function Beobachter() { this.observe = () => {}; this.disconnect = () => {}; },
+    IntersectionObserver: function Beobachter(melde) { this.observe = () => { melde([{ isIntersecting: true }]); }; this.disconnect = () => {}; },
     requestAnimationFrame: (rueckruf) => { lauf.naechstesBild = rueckruf; return 1; },
     cancelAnimationFrame() { lauf.naechstesBild = null; },
   };
@@ -67,10 +65,6 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     const text = protokoll.join("|");
     protokoll.length = 0;
     return text;
-  }
-
-  function zeitVergeht(ms) {
-    lauf.uhrMs += ms;
   }
 
   function naechstesBild(ms = SCHRITT_MS) {
@@ -93,7 +87,7 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     return folge;
   }
 
-  return { fenster, host, bild, bisher, zeitVergeht, naechstesBild, bilder };
+  return { fenster, host, bild, bisher, naechstesBild, bilder };
 }
 
 export function alsGlobal(fenster) {
@@ -108,8 +102,4 @@ export function alsGlobal(fenster) {
       else delete globalThis[name];
     }
   };
-}
-
-export function fingerabdruck(folge) {
-  return createHash("sha256").update(JSON.stringify(folge)).digest("hex");
 }

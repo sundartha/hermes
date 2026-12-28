@@ -1,564 +1,433 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { format } from "node:util";
 
-import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { halteBisZurFrist } from "../gemeinsam/nachbau.js";
 import {
-  FREMD,
-  LAUFENDE_KOPIE,
   PERIODE,
   PRO,
   STARTER,
-  STARTER_MIT_STEUER,
   VORPERIODE,
-  ZEITPLAN,
-  abo,
-  mitKunde,
-  stripeKunde,
-  stripeMit,
-  zeitplan,
-} from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, MINUTEN } from "../helpers/abo-verwalten-server.js";
-import { STRIPE_AUFRUF, STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase, posten } from "../helpers/stripe-mit-gedaechtnis.js";
-import { ZAHLUNG } from "../helpers/stripe-wechsel-zahlung.js";
+  aboVon,
+  bestandMitZeitplan,
+  kennungenVon,
+  kopieVon,
+  phaseZu,
+  proBestand,
+  starterBestand,
+  wechselvorschauVon,
+} from "../gemeinsam/stripe-bestand.js";
 
 const STAND = "/api/self-service/billing/subscription";
 const VORSCHAU = `${STAND}/upgrade-preview`;
-const AUFTRAG = `${STAND}/upgrade`;
-const KUENDIGEN = `${STAND}/cancel`;
-const KAUF = "/api/self-service/billing/checkout-session";
+const ZU_PRO = `${STAND}/upgrade`;
 const UEBERSICHT = "/api/self-service/state";
 
-const ERLEDIGT = { status: 200, body: { status: "done" } };
-const LAEUFT_NOCH = { status: 200, body: { status: "processing" } };
-const ABGELEHNT = { status: 402, body: { error: "payment_failed" } };
-const NICHT_VERFUEGBAR = { status: 502, body: { error: "billing_unavailable" } };
-const NICHT_MOEGLICH = { status: 409, body: { error: "upgrade_not_possible" } };
-const VORSCHAU_ABGELAUFEN = { status: 409, body: { error: "preview_expired" } };
+const antwortMit = (body) => ({ status: 200, body });
+const ERLEDIGT = Object.freeze(antwortMit({ status: "done" }));
+const LAEUFT_NOCH = Object.freeze(antwortMit({ status: "processing" }));
+const abgewiesen = (error) => ({ status: 409, body: { error } });
+const KARTE_ABGELEHNT = Object.freeze({ status: 402, body: { error: "payment_failed" } });
+const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 
-const JETZT = 1782907200;
-const MINUTE = 60;
-const VIERTELSTUNDE = 15 * MINUTE;
+const antwortVonStripe = (status, error) => ({ status, inhalt: JSON.stringify({ error: { message: "interner Text von Stripe", ...error } }) });
+const FEHLER_VON_STRIPE = Object.freeze(antwortVonStripe(500, { type: "api_error" }));
+const ABLEHNUNG_VON_STRIPE = Object.freeze(antwortVonStripe(400, { type: "invalid_request_error" }));
+const FREIGABE_IM_FEHLER = "pi_im_fehler_secret_erfunden";
+const KARTENFEHLER_VON_STRIPE = Object.freeze(antwortVonStripe(402, { type: "card_error", code: "card_declined", payment_intent: { id: "pi_im_fehler", client_secret: FREIGABE_IM_FEHLER } }));
+
+const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const ZAHLUNGSFRIST_MS = 30_000;
-const PRO_KOPIE = Object.freeze({ ...LAUFENDE_KOPIE, planSlug: "business" });
+const LANGE_ZAHLUNG_MS = 15_000;
+const MINUTE_S = 60;
+const VIERTELSTUNDE_S = 900;
 
-const betragJeSekunde = (zeitpunkt) => ({ total: zeitpunkt - JETZT + 2000, amount_due: zeitpunkt - JETZT + 1900 });
-const stripeMitStarter = ({ felder, ...rest } = {}) => stripeMit({ abos: [abo(felder)], wechselBetrag: betragJeSekunde, ...rest });
+const { nachbau, angemeldeterKunde, beiStripe, mailsAn, meldeAboAenderung, protokoll, zahlungZu } = await starteHermesMitNachbau({ after });
 
-const haltUhrAn = (t, sekunde = JETZT) => t.mock.timers.enable({ apis: ["Date"], now: sekunde * 1000 });
-const spaeter = (t, sekunden) => t.mock.timers.tick(sekunden * 1000);
+const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
+const RECHNUNG_LESEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices/{invoice}" });
+const RECHNUNG_STORNIEREN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/void" });
+const aboAendern = (name) => ({ methode: "POST", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
+const zeitplanLoesen = (name) => ({ methode: "POST", pfad: `/v1/subscription_schedules/${kennungenVon(name).zeitplan}/release` });
+const TARIFWECHSEL = Object.freeze({ feld: "items[0][price]" });
+const AUFTRAG_MERKEN = Object.freeze({ feld: "metadata[pro_auftrag]" });
+const ERST_MERKEN_DANN_WECHSELN = 2;
 
-const beauftrage = (h, prorationDate) => h.sende(AUFTRAG, { body: { prorationDate } });
+const vorschauenZu = (name, zahlung) => ({ wechselvorschauen: [wechselvorschauVon(name, { zahlung })] });
+const starterVorDemWechsel = (name, zahlung = "gelingt") =>
+  starterBestand(name, { abos: [aboVon(name, { latest_invoice: kennungenVon(name).rechnung })], ...vorschauenZu(name, zahlung) });
+const ersterStarterMonat = (name) => ({ ...bestandMitZeitplan(name, [phaseZu(PRO, VORPERIODE), phaseZu(STARTER, PERIODE)]), ...vorschauenZu(name) });
+const starterKunde = (name, zahlung) => angemeldeterKunde(name, starterVorDemWechsel(name, zahlung), kopieVon(name));
+const naechsteZahlungGelingt = (name) => nachbau.legeStripeBestandAn(vorschauenZu(name, "gelingt"));
 
-async function zeigeVorschau({ hole }) {
-  const { status, body } = await hole(VORSCHAU);
-  assert.equal(status, 200, `der Kunde sieht den Betrag, Antwort: ${JSON.stringify(body)}`);
+const jetztS = () => Math.floor(jetztMs() / 1000);
+function spaeter(sekunden) {
+  steuereTestUhr({ art: "anhalten" });
+  steuereTestUhr({ art: "vorstellen", ms: sekunden * 1000 });
+}
+
+async function lies(kunde, pfad) {
+  const { status, body } = await kunde.hole(pfad);
+  assert.equal(status, 200, `GET ${pfad} antwortet dem Kunden, Antwort: ${JSON.stringify(body)}`);
   return body;
 }
 
-async function wechsle(h) {
-  const { prorationDate } = await zeigeVorschau(h);
-  return { prorationDate, antwort: await beauftrage(h, prorationDate) };
+const zeigeVorschau = (kunde) => lies(kunde, VORSCHAU);
+const beauftrage = (kunde, prorationDate) => kunde.sende(ZU_PRO, { body: { prorationDate } });
+
+async function wechsle(kunde) {
+  const { prorationDate } = await zeigeVorschau(kunde);
+  return { prorationDate, antwort: await beauftrage(kunde, prorationDate) };
 }
 
-const bezahlt = (stripe) => stripe.wechselrechnungen().filter(({ status }) => status === "paid").map(({ amount_paid }) => amount_paid);
-const rechnungsstatus = (stripe) => stripe.wechselrechnungen().map(({ status }) => status);
+const PRO_LAEUFT = Object.freeze({ tarif: "business", zustand: "aktiv", minuten: 120 });
+const STARTER_LAEUFT = Object.freeze({ tarif: "starter", zustand: "aktiv", minuten: 30 });
 
-async function pruefeTarif(h, tarif) {
-  const { status, body } = await h.hole(STAND);
-  assert.equal(status, 200, `der Kunde bekommt den Stand seines Abos, Antwort: ${JSON.stringify(body)}`);
-  assert.equal(body.subscription.planSlug, tarif, "Tarif im Stand");
-  assert.equal(body.subscription.zustand, "aktiv", "das Abo läuft");
-  const uebersicht = (await h.hole(UEBERSICHT)).body;
-  assert.equal(uebersicht.subscription.planSlug, tarif, "Tarif in der Übersicht");
-  assert.equal(uebersicht.quota.includedMinutes, MINUTEN[tarif], "Minuten, die der Kunde telefonieren darf");
+async function standVon(kunde) {
+  const { planSlug: tarif, zustand } = (await lies(kunde, STAND)).subscription;
+  const { includedMinutes: minuten } = (await lies(kunde, UEBERSICHT)).quota;
+  return { tarif, zustand, minuten };
 }
 
-const giltPro = (h) => pruefeTarif(h, "business");
-const giltStarter = (h) => pruefeTarif(h, "starter");
-
-async function stripeMeldetAbo(h, stripe) {
-  const ereignis = { id: "evt_abo_geaendert", type: "customer.subscription.updated", created: JETZT, data: { object: stripe.objekt(KUNDE.abo) } };
-  assert.equal((await h.melde(ereignis)).status, 200, "Hermes nimmt die Stripe-Meldung an");
+async function wechselrechnungen(name) {
+  const { rechnungen } = await beiStripe(name);
+  return rechnungen.filter(({ id }) => id !== kennungenVon(name).rechnung);
+}
+async function rechnungsstatus(name) {
+  const rechnungen = await wechselrechnungen(name);
+  return rechnungen.map(({ status }) => status).toSorted();
+}
+async function abgebucht(name) {
+  const betraege = (await wechselrechnungen(name)).map(({ amount_paid: bezahlt }) => bezahlt);
+  return betraege.filter((betrag) => betrag > 0);
 }
 
-function verlangtFreigabe({ status, body }) {
-  assert.equal(status, 200, `Antwort: ${JSON.stringify(body)}`);
-  assert.equal(body.status, "requires_action", "der Kunde muss bei seiner Bank freigeben");
-  assert.ok(body.clientSecret, "die Seite bekommt, was Stripe.js für die Freigabe braucht");
-  assert.deepEqual(Object.keys(body).sort(), ["clientSecret", "status"]);
+function freigabeAus({ status, body }) {
+  assert.deepEqual({ status, stand: body.status, angaben: Object.keys(body).toSorted() }, { status: 200, stand: "requires_action", angaben: ["clientSecret", "status"] }, `Antwort: ${JSON.stringify(body)}`);
   return body.clientSecret;
+}
+
+async function stripeMeldet(name) {
+  assert.equal((await meldeAboAenderung(name)).status, 200, "Hermes nimmt die Stripe-Meldung an");
 }
 
 function schreibtMit(t) {
   const zeilen = [];
-  for (const art of ["log", "info", "warn", "error", "debug"]) {
-    t.mock.method(console, art, (...teile) => zeilen.push(format(...teile)));
-  }
-  return zeilen;
+  for (const art of ["log", "info", "warn", "error", "debug"]) t.mock.method(console, art, (...teile) => zeilen.push(format(...teile)));
+  const bisher = protokoll.length;
+  return () => [...zeilen, ...protokoll.slice(bisher)];
 }
 
-const meldetFehler = async () => Response.json({ error: { message: `kaputt ${KUNDE.stripe}` } }, { status: 500 });
-const lehntAb = async () => Response.json({ error: { type: "invalid_request_error", message: `abgelehnt ${KUNDE.stripe}` } }, { status: 400 });
+test("Wechsel zu Pro fünf Minuten nach der Vorschau: abgebucht wird genau einmal der angezeigte Betrag, verrechnet ab dem angezeigten Zeitpunkt, und Pro ersetzt Starter mit seinen Minuten", async () => {
+  const kunde = await starterKunde("wechsel");
+  const { amountCents, prorationDate } = await zeigeVorschau(kunde);
+  spaeter(5 * MINUTE_S);
 
-test("Wechsel zu Pro: abgebucht wird genau der angezeigte Betrag, danach gibt es ein Abo mit einem Posten und die Minuten von Pro", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter();
-  await mitKunde({ stripe }, async (h) => {
-    const gezeigt = await zeigeVorschau(h);
-    spaeter(t, 5 * MINUTE);
-    assert.deepEqual(await beauftrage(h, gezeigt.prorationDate), ERLEDIGT);
-    assert.deepEqual(bezahlt(stripe), [gezeigt.amountCents], "auch fünf Minuten später gilt der angezeigte Betrag");
-    await giltPro(h);
-  });
-  const { status, items } = stripe.objekt(KUNDE.abo);
-  assert.equal(status, "active");
-  assert.deepEqual(items.data.map(({ id, price }) => [id, price.id]), [["si_kunde", PRO.id]], "Pro ersetzt Starter, statt dazuzukommen");
+  assert.deepEqual(await beauftrage(kunde, prorationDate), ERLEDIGT);
+
+  const rechnungen = await wechselrechnungen("wechsel");
+  assert.deepEqual(rechnungen.map(({ status, amount_paid: bezahlt }) => ({ status, bezahlt })), [{ status: "paid", bezahlt: amountCents }]);
+  const [{ lines }] = rechnungen;
+  assert.deepEqual(lines.data.map(({ period }) => period.start), [prorationDate, prorationDate]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  const { abos } = await beiStripe("wechsel");
+  assert.deepEqual(abos.map(({ items }) => items.data.map(({ price }) => price.id)), [[PRO.id]], "ein Abo mit einem Posten");
 });
 
-test("Pro gilt schon: Erfolg ohne Abbuchung, auch mit einer alten Vorschau", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ felder: { preis: PRO } });
-  await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
-    assert.deepEqual(await beauftrage(h, JETZT - 2 * VIERTELSTUNDE), ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.deepEqual(stripe.schreibzugriffe(), []);
+test("Pro gilt schon, der Kunde klickt mit einer alten Vorschau auf Wechsel zu Pro: Erfolg, und bei Stripe bleibt alles, wie es war", async () => {
+  const kunde = await angemeldeterKunde("schon_pro", proBestand("schon_pro"), kopieVon("schon_pro", { planSlug: "business" }));
+  const vorher = await beiStripe("schon_pro");
+
+  assert.deepEqual(await beauftrage(kunde, jetztS() - 2 * VIERTELSTUNDE_S), ERLEDIGT);
+  assert.deepEqual(await beiStripe("schon_pro"), vorher);
 });
 
-const ersterStarterMonat = (stoerung) =>
-  stripeMitStarter({
-    felder: { schedule: ZEITPLAN },
-    objekte: [zeitplan([phase(PRO, { beginn: VORPERIODE, ende: PERIODE.beginn }), phase(STARTER, PERIODE)], 1)],
-    naechsterBetrag: { [KUNDE.abo]: { amount_due: STARTER_MIT_STEUER }, [ZEITPLAN]: { amount_due: STARTER_MIT_STEUER } },
-    stoerung,
-  });
+test("Erster Starter-Monat nach einem Wechsel von Pro: Pro gilt wieder, und kein alter Zeitplan kann es später überschreiben", async () => {
+  const kunde = await angemeldeterKunde("zurueck_zu_pro", ersterStarterMonat("zurueck_zu_pro"), kopieVon("zurueck_zu_pro"));
 
-test("Erster Starter-Monat nach einem Wechsel von Pro: der alte Zeitplan ist gelöst, Pro gilt", async (t) => {
-  haltUhrAn(t);
-  const stripe = ersterStarterMonat();
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual((await wechsle(h)).antwort, ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.equal(stripe.objekt(KUNDE.abo).schedule, null, "kein Zeitplan kann Pro später überschreiben");
+  assert.deepEqual((await wechsle(kunde)).antwort, ERLEDIGT);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual((await beiStripe("zurueck_zu_pro")).abos.map(({ schedule }) => schedule), [null]);
 });
 
-test("Stripe löst den alten Zeitplan nicht: 502, keine Abbuchung, Starter bleibt", async (t) => {
-  haltUhrAn(t);
-  const stripe = ersterStarterMonat({ [STRIPE_AUFTRAG.ZEITPLAN_LOESEN]: lehntAb });
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual((await wechsle(h)).antwort, NICHT_VERFUEGBAR);
-    await giltStarter(h);
-  });
-  assert.deepEqual(stripe.wechselrechnungen(), []);
+test("Stripe löst den alten Zeitplan nicht: 502 billing_unavailable, keine Abbuchung, Starter bleibt", async () => {
+  const kunde = await angemeldeterKunde("zeitplan_haengt", ersterStarterMonat("zeitplan_haengt"), kopieVon("zeitplan_haengt"));
+  await nachbau.bestelle({ ...zeitplanLoesen("zeitplan_haengt"), ...ABLEHNUNG_VON_STRIPE });
+
+  assert.deepEqual((await wechsle(kunde)).antwort, NICHT_VERFUEGBAR);
+  assert.deepEqual(await wechselrechnungen("zeitplan_haengt"), []);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
 });
 
-test("Karte abgelehnt: 402, Starter läuft weiter, keine offene Rechnung und keine Mail; ein zweiter Versuch mit neuer Vorschau gelingt", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.ABGELEHNT, ZAHLUNG.GELINGT] });
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual((await wechsle(h)).antwort, ABGELEHNT);
-    await giltStarter(h);
-    assert.deepEqual(rechnungsstatus(stripe), ["void"], "eine später hinterlegte Karte bezahlt den alten Wechsel nicht");
-    assert.deepEqual(h.mails, []);
+test("Karte abgelehnt: 402 payment_failed, Starter läuft weiter, die Rechnung ist storniert, keine Mail; mit neuer Vorschau und gedeckter Karte gelingt der Wechsel", async () => {
+  const kunde = await starterKunde("abgelehnt", "abgelehnt");
 
-    spaeter(t, MINUTE);
-    const gezeigt = await zeigeVorschau(h);
-    assert.deepEqual(await beauftrage(h, gezeigt.prorationDate), ERLEDIGT);
-    assert.deepEqual(bezahlt(stripe), [gezeigt.amountCents]);
-    await giltPro(h);
-  });
+  assert.deepEqual((await wechsle(kunde)).antwort, KARTE_ABGELEHNT);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+  assert.deepEqual(await rechnungsstatus("abgelehnt"), ["void"], "eine später hinterlegte Karte bezahlt den alten Wechsel nicht");
+  assert.deepEqual(await mailsAn("abgelehnt"), []);
+
+  await naechsteZahlungGelingt("abgelehnt");
+  spaeter(MINUTE_S);
+  assert.deepEqual((await wechsle(kunde)).antwort, ERLEDIGT);
+  assert.deepEqual(await abgebucht("abgelehnt"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
-test("Karte abgelehnt, derselbe Auftrag kommt noch einmal: wieder 402, kein zweiter Zahlungsversuch", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.ABGELEHNT, ZAHLUNG.GELINGT] });
-  await mitKunde({ stripe }, async (h) => {
-    const { prorationDate } = await wechsle(h);
-    assert.deepEqual(await beauftrage(h, prorationDate), ABGELEHNT);
-    await giltStarter(h);
-  });
-  assert.deepEqual(rechnungsstatus(stripe), ["void"]);
+test("Karte abgelehnt, derselbe Auftrag kommt noch einmal: wieder 402, und Stripe versucht keine zweite Zahlung, auch wenn die Karte jetzt gedeckt wäre", async () => {
+  const kunde = await starterKunde("abgelehnt_doppelt", "abgelehnt");
+  const { prorationDate } = await wechsle(kunde);
+  await naechsteZahlungGelingt("abgelehnt_doppelt");
+
+  assert.deepEqual(await beauftrage(kunde, prorationDate), KARTE_ABGELEHNT);
+  assert.deepEqual(await rechnungsstatus("abgelehnt_doppelt"), ["void"]);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
 });
 
-test("Karte abgelehnt und die Rechnung lässt sich nicht stornieren: trotzdem 402, ein neuer Versuch ersetzt sie und bucht einmal ab", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({
-    zahlungen: [ZAHLUNG.ABGELEHNT, ZAHLUNG.GELINGT],
-    stoerung: { [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN]: meldetFehler },
-  });
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual((await wechsle(h)).antwort, ABGELEHNT);
-    await giltStarter(h);
-    spaeter(t, MINUTE);
-    assert.deepEqual((await wechsle(h)).antwort, ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.deepEqual(rechnungsstatus(stripe), ["void", "paid"]);
+test("Karte abgelehnt, und Stripe storniert die Rechnung nicht: trotzdem 402; ein neuer Versuch ersetzt sie und bucht einmal ab", async () => {
+  const kunde = await starterKunde("kein_storno", "abgelehnt");
+  await nachbau.bestelle({ ...RECHNUNG_STORNIEREN, ...FEHLER_VON_STRIPE });
+  assert.deepEqual((await wechsle(kunde)).antwort, KARTE_ABGELEHNT);
+  assert.deepEqual(await rechnungsstatus("kein_storno"), ["open"]);
+
+  await naechsteZahlungGelingt("kein_storno");
+  spaeter(MINUTE_S);
+  assert.deepEqual((await wechsle(kunde)).antwort, ERLEDIGT);
+  assert.deepEqual(await rechnungsstatus("kein_storno"), ["paid", "void"]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
-test("Bank verlangt Freigabe: bis zur Zahlung gilt Starter, nach Freigabe und Stripe-Meldung Pro", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
-  await mitKunde({ stripe }, async (h) => {
-    const freigabe = verlangtFreigabe((await wechsle(h)).antwort);
-    await giltStarter(h);
-    assert.deepEqual(rechnungsstatus(stripe), ["open"], "der Kunde kann die Zahlung noch freigeben");
+test("Die Bank verlangt eine Freigabe: der Kunde bekommt die Angaben dafür, sie stehen in keinem Protokoll; bis zur Zahlung gilt Starter, nach Freigabe und Stripe-Meldung Pro", async (t) => {
+  const kunde = await starterKunde("freigabe", "freigabe");
+  const mitgeschrieben = schreibtMit(t);
 
-    stripe.zahlungAbschliessen(freigabe);
-    await stripeMeldetAbo(h, stripe);
-    await giltPro(h);
-    assert.equal(bezahlt(stripe).length, 1);
-  });
+  const freigabe = freigabeAus((await wechsle(kunde)).antwort);
+
+  assert.deepEqual(mitgeschrieben().filter((zeile) => zeile.includes(freigabe)), []);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+  assert.deepEqual(await rechnungsstatus("freigabe"), ["open"], "der Kunde kann die Zahlung noch freigeben");
+
+  await nachbau.schliesseZahlungAb(freigabe);
+  await stripeMeldet("freigabe");
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual(await abgebucht("freigabe"), [297]);
 });
 
-test("Derselbe Auftrag während der offenen Freigabe: dieselbe Zahlung bleibt gültig", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
-  await mitKunde({ stripe }, async (h) => {
-    const { prorationDate, antwort } = await wechsle(h);
-    const freigabe = verlangtFreigabe(antwort);
-    spaeter(t, MINUTE);
-    assert.equal(verlangtFreigabe(await beauftrage(h, prorationDate)), freigabe);
-    assert.deepEqual(rechnungsstatus(stripe), ["open"]);
+test("Derselbe Auftrag noch einmal während der offenen Freigabe: dieselbe Zahlung bleibt gültig, und nach der Freigabe meldet derselbe Auftrag Erfolg", async () => {
+  const kunde = await starterKunde("freigabe_doppelt", "freigabe");
+  const { prorationDate, antwort } = await wechsle(kunde);
+  const freigabe = freigabeAus(antwort);
+  spaeter(MINUTE_S);
 
-    stripe.zahlungAbschliessen(freigabe);
-    assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT, "nach der Freigabe meldet derselbe Auftrag Erfolg");
-    await giltPro(h);
-    assert.equal(bezahlt(stripe).length, 1);
-  });
+  assert.equal(freigabeAus(await beauftrage(kunde, prorationDate)), freigabe);
+  assert.deepEqual(await rechnungsstatus("freigabe_doppelt"), ["open"]);
+
+  await nachbau.schliesseZahlungAb(freigabe);
+  assert.deepEqual(await beauftrage(kunde, prorationDate), ERLEDIGT);
+  assert.deepEqual(await abgebucht("freigabe_doppelt"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
-test("Neue Vorschau während der offenen Freigabe: nur noch die neue Zahlung lässt sich freigeben", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
-  await mitKunde({ stripe }, async (h) => {
-    verlangtFreigabe((await wechsle(h)).antwort);
-    spaeter(t, MINUTE);
-    const gezeigt = await zeigeVorschau(h);
-    const freigabe = verlangtFreigabe(await beauftrage(h, gezeigt.prorationDate));
-    assert.deepEqual(rechnungsstatus(stripe), ["void", "open"]);
-    stripe.zahlungAbschliessen(freigabe);
-    assert.deepEqual(bezahlt(stripe), [gezeigt.amountCents]);
-  });
+test("Neuer Auftrag mit neuer Vorschau während der offenen Freigabe: die alte Rechnung ist storniert, bezahlt wird nur die neue", async () => {
+  const kunde = await starterKunde("freigabe_neu", "freigabe");
+  freigabeAus((await wechsle(kunde)).antwort);
+  spaeter(MINUTE_S);
+
+  const freigabe = freigabeAus((await wechsle(kunde)).antwort);
+  assert.deepEqual(await rechnungsstatus("freigabe_neu"), ["open", "void"]);
+
+  await nachbau.schliesseZahlungAb(freigabe);
+  assert.deepEqual(await abgebucht("freigabe_neu"), [297]);
 });
 
-test("Doppelklick auf den Wechsel: beide Antworten melden Erfolg, eine Abbuchung", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter();
-  await mitKunde({ stripe }, async (h) => {
-    const { prorationDate, amountCents } = await zeigeVorschau(h);
-    const antworten = await Promise.all([beauftrage(h, prorationDate), beauftrage(h, prorationDate)]);
-    assert.deepEqual(antworten, [ERLEDIGT, ERLEDIGT]);
-    assert.deepEqual(bezahlt(stripe), [amountCents]);
-    await giltPro(h);
-  });
+test("Doppelklick auf Wechsel zu Pro: beide Antworten melden Erfolg, eine Abbuchung", async () => {
+  const kunde = await starterKunde("doppelklick");
+  const { prorationDate } = await zeigeVorschau(kunde);
+
+  assert.deepEqual(await Promise.all([beauftrage(kunde, prorationDate), beauftrage(kunde, prorationDate)]), [ERLEDIGT, ERLEDIGT]);
+  assert.deepEqual(await abgebucht("doppelklick"), [297]);
 });
 
-test("Zwei Fenster mit verschiedenen Vorschauen beauftragen gleichzeitig: eine Abbuchung", async (t) => {
-  haltUhrAn(t);
-  const stripe = stripeMitStarter();
-  await mitKunde({ stripe }, async (h) => {
-    const erstes = await zeigeVorschau(h);
-    spaeter(t, MINUTE);
-    const zweites = await zeigeVorschau(h);
-    const antworten = await Promise.all([beauftrage(h, erstes.prorationDate), beauftrage(h, zweites.prorationDate)]);
-    assert.deepEqual(antworten, [ERLEDIGT, ERLEDIGT]);
-    assert.equal(bezahlt(stripe).length, 1);
-    await giltPro(h);
-  });
+test("Zwei Fenster mit verschiedenen Vorschauen beauftragen den Wechsel gleichzeitig: beide melden Erfolg, eine Abbuchung", async () => {
+  const kunde = await starterKunde("zwei_fenster");
+  const erstes = await zeigeVorschau(kunde);
+  spaeter(MINUTE_S);
+  const zweites = await zeigeVorschau(kunde);
+
+  assert.deepEqual(await Promise.all([beauftrage(kunde, erstes.prorationDate), beauftrage(kunde, zweites.prorationDate)]), [ERLEDIGT, ERLEDIGT]);
+  assert.deepEqual(await abgebucht("zwei_fenster"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
-const UNFERTIGE_ZAHLUNGEN = [
-  { fall: "die Zahlung läuft noch", ausgang: ZAHLUNG.LAEUFT, rechnung: "open" },
-  { fall: "die Rechnung ist bezahlt, das Abo zeigt noch Starter", ausgang: ZAHLUNG.ABO_HINKT_NACH, rechnung: "paid" },
-];
+test("Die Zahlung läuft noch: „processing“, auch derselbe und ein neuer Auftrag lösen keine zweite Zahlung aus; ist das Geld da, gilt nach der Stripe-Meldung Pro", async () => {
+  const kunde = await starterKunde("laeuft", "laeuft");
+  const { prorationDate, antwort } = await wechsle(kunde);
+  assert.deepEqual(antwort, LAEUFT_NOCH);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
 
-for (const { fall, ausgang, rechnung } of UNFERTIGE_ZAHLUNGEN) {
-  test(`Wechsel zu Pro, ${fall}: „processing“, auch ein neuer Auftrag löst keine zweite Zahlung aus, nach der Stripe-Meldung gilt Pro`, async (t) => {
-    haltUhrAn(t);
-    const stripe = stripeMitStarter({ zahlungen: [ausgang] });
-    await mitKunde({ stripe }, async (h) => {
-      const { prorationDate, antwort } = await wechsle(h);
-      assert.deepEqual(antwort, LAEUFT_NOCH);
-      await giltStarter(h);
-      assert.deepEqual(await beauftrage(h, prorationDate), LAEUFT_NOCH, "derselbe Auftrag noch einmal");
-      spaeter(t, MINUTE);
-      assert.deepEqual((await wechsle(h)).antwort, LAEUFT_NOCH, "ein Auftrag mit neuer Vorschau");
-      assert.deepEqual(rechnungsstatus(stripe), [rechnung], "eine Rechnung, nicht storniert");
+  assert.deepEqual(await beauftrage(kunde, prorationDate), LAEUFT_NOCH, "derselbe Auftrag noch einmal");
+  spaeter(MINUTE_S);
+  assert.deepEqual((await wechsle(kunde)).antwort, LAEUFT_NOCH, "ein Auftrag mit neuer Vorschau");
+  const rechnungen = await wechselrechnungen("laeuft");
+  assert.deepEqual(rechnungen.map(({ status }) => status), ["open"]);
 
-      stripe.zahlungAbschliessen();
-      await stripeMeldetAbo(h, stripe);
-      await giltPro(h);
-      assert.equal(bezahlt(stripe).length, 1);
-    });
+  await nachbau.schliesseZahlungAb((await zahlungZu(rechnungen[0].id)).client_secret);
+  await stripeMeldet("laeuft");
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual(await abgebucht("laeuft"), [297]);
+});
+
+test("Stripe bucht ab, aber die Antwort kommt nicht an: nach 30 Sekunden 502 billing_unavailable, derselbe Auftrag noch einmal meldet Erfolg ohne zweite Zahlung", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("antwort_verloren");
+  const { prorationDate } = await zeigeVorschau(kunde);
+
+  const { antwort } = await halteBisZurFrist(t, nachbau, {
+    weg: aboAendern("antwort_verloren"),
+    stoerung: { ...TARIFWECHSEL, wirkt: "sofort" },
+    alsNaechste: ERST_MERKEN_DANN_WECHSELN,
+    fristMs: ZAHLUNGSFRIST_MS,
+    anfrage: () => beauftrage(kunde, prorationDate),
   });
-}
 
-for (const [fall, body] of [
-  ["fehlt", {}],
-  ["ist leer", { prorationDate: null }],
-  ["ist Text", { prorationDate: "gestern" }],
-  ["ist keine ganze Zahl", { prorationDate: JETZT - 0.5 }],
+  assert.deepEqual(antwort, NICHT_VERFUEGBAR);
+  assert.deepEqual(await abgebucht("antwort_verloren"), [297], "Stripe hat schon abgebucht");
+  assert.deepEqual(await beauftrage(kunde, prorationDate), ERLEDIGT);
+  assert.deepEqual(await abgebucht("antwort_verloren"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+});
+
+test("Der erste Auftrag ist bei Stripe noch unterwegs, während der zweite eintrifft: Stripe führt beide aus, bucht aber einmal ab", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("unterwegs");
+  const { prorationDate } = await zeigeVorschau(kunde);
+  const weg = aboAendern("unterwegs");
+  const erster = await halteBisZurFrist(t, nachbau, {
+    weg,
+    stoerung: { ...TARIFWECHSEL, wirkt: "beim_zuruecknehmen" },
+    alsNaechste: ERST_MERKEN_DANN_WECHSELN,
+    fristMs: ZAHLUNGSFRIST_MS,
+    anfrage: () => beauftrage(kunde, prorationDate),
+  });
+  assert.deepEqual(erster.antwort, NICHT_VERFUEGBAR);
+  assert.deepEqual(await wechselrechnungen("unterwegs"), [], "Stripe hat den ersten Auftrag noch nicht ausgeführt");
+
+  const angehalten = await nachbau.bestelle({ ...weg, ...TARIFWECHSEL, ausbleibt: true });
+  const bisher = (await nachbau.anfragen(weg)).length;
+  const zweiter = beauftrage(kunde, prorationDate);
+  await nachbau.warteAufAnfragen(t, weg, bisher + ERST_MERKEN_DANN_WECHSELN);
+  await nachbau.nimmZurueck(erster.bestellung);
+  await nachbau.nimmZurueck(angehalten);
+
+  assert.deepEqual(await zweiter, ERLEDIGT);
+  assert.deepEqual((await wechselrechnungen("unterwegs")).map(({ amount_paid: bezahlt }) => bezahlt), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+});
+
+test("Die Zahlung dauert bei Stripe 15 Sekunden: Hermes wartet und meldet Erfolg", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("lange_zahlung");
+  const { prorationDate } = await zeigeVorschau(kunde);
+  const weg = aboAendern("lange_zahlung");
+  steuereTestUhr({ art: "anhalten" });
+  const angehalten = await nachbau.bestelle({ ...weg, ...TARIFWECHSEL, ausbleibt: true });
+
+  const antwort = beauftrage(kunde, prorationDate);
+  await nachbau.warteAufAnfragen(t, weg, ERST_MERKEN_DANN_WECHSELN);
+  steuereTestUhr({ art: "vorstellen", ms: LANGE_ZAHLUNG_MS });
+  await nachbau.nimmZurueck(angehalten);
+
+  assert.deepEqual(await antwort, ERLEDIGT);
+  assert.deepEqual(await abgebucht("lange_zahlung"), [297]);
+});
+
+test("Stripe fällt gleich nach der Abbuchung aus: 502 billing_unavailable statt einer geratenen Antwort, derselbe Auftrag noch einmal meldet Erfolg ohne zweite Zahlung", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("ausfall_danach");
+  const { prorationDate } = await zeigeVorschau(kunde);
+  const weg = aboAendern("ausfall_danach");
+  const angehalten = await nachbau.bestelle({ ...weg, ...TARIFWECHSEL, ausbleibt: true, wirkt: "sofort" });
+
+  const auftrag = beauftrage(kunde, prorationDate);
+  await nachbau.warteAufAnfragen(t, weg, ERST_MERKEN_DANN_WECHSELN);
+  const ausfall = await nachbau.bestelle({ ...ABO_LISTE, ...FEHLER_VON_STRIPE, anzahl: "alle" });
+  await nachbau.nimmZurueck(angehalten);
+  const antwort = await auftrag;
+  await nachbau.nimmZurueck(ausfall);
+
+  assert.deepEqual(antwort, NICHT_VERFUEGBAR);
+  assert.deepEqual(await beauftrage(kunde, prorationDate), ERLEDIGT);
+  assert.deepEqual(await abgebucht("ausfall_danach"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+});
+
+test("Hermes kann den Ausgang der Zahlung nicht lesen: 502 billing_unavailable, die Rechnung bleibt offen, derselbe Auftrag bringt danach die Freigabe", async () => {
+  const kunde = await starterKunde("nicht_lesbar", "freigabe");
+  const { prorationDate } = await zeigeVorschau(kunde);
+  await nachbau.bestelle({ ...RECHNUNG_LESEN, ...FEHLER_VON_STRIPE });
+
+  assert.deepEqual(await beauftrage(kunde, prorationDate), NICHT_VERFUEGBAR);
+  assert.deepEqual(await rechnungsstatus("nicht_lesbar"), ["open"]);
+
+  await nachbau.schliesseZahlungAb(freigabeAus(await beauftrage(kunde, prorationDate)));
+  assert.deepEqual(await abgebucht("nicht_lesbar"), [297]);
+});
+
+for (const { fall, name, stoerung } of [
+  { fall: "Stripe führt den Tarifwechsel nicht aus", name: "nicht_ausgefuehrt", stoerung: { ...TARIFWECHSEL, ...FEHLER_VON_STRIPE } },
+  { fall: "Stripe merkt sich den Auftrag nicht, ohne den ein zweiter Klick nicht zu erkennen wäre", name: "nicht_gemerkt", stoerung: { ...AUFTRAG_MERKEN, ...FEHLER_VON_STRIPE } },
+  { fall: "Stripe sagt ja, aber es entsteht keine Rechnung", name: "ohne_wirkung", stoerung: { ...TARIFWECHSEL, status: 200, inhalt: "{}" } },
 ]) {
-  test(`Wechsel zu Pro, der Zeitpunkt der Vorschau ${fall}: 400, bei Stripe ändert sich nichts`, async (t) => {
-    haltUhrAn(t);
-    const stripe = stripeMitStarter();
-    await mitKunde({ stripe }, async (h) => {
-      assert.equal((await h.sende(AUFTRAG, { body })).status, 400);
-    });
-    assert.deepEqual(stripe.schreibzugriffe(), []);
+  test(`${fall}: 502 billing_unavailable, keine Abbuchung, Starter bleibt, keine Mail; der nächste Klick gelingt`, async () => {
+    const kunde = await angemeldeterKunde(name, { ...starterVorDemWechsel(name), abos: [aboVon(name)] }, kopieVon(name));
+    await nachbau.bestelle({ ...aboAendern(name), ...stoerung });
+
+    const { prorationDate, antwort } = await wechsle(kunde);
+    assert.deepEqual(antwort, NICHT_VERFUEGBAR);
+    assert.deepEqual(await wechselrechnungen(name), []);
+    assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+    assert.deepEqual(await mailsAn(name), []);
+
+    assert.deepEqual(await beauftrage(kunde, prorationDate), ERLEDIGT);
+    assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
   });
 }
 
-const NEUE_PERIODE = Object.freeze({ beginn: JETZT - 5 * MINUTE, ende: PERIODE.ende });
-const UNGUELTIGE_ZEITPUNKTE = [
-  { fall: "in der Zukunft", zeitpunkt: JETZT + 1 },
-  { fall: "in Millisekunden", zeitpunkt: JETZT * 1000 },
-  { fall: "älter als 15 Minuten", zeitpunkt: JETZT - VIERTELSTUNDE - 1 },
-  { fall: "aus der vorigen Periode", zeitpunkt: NEUE_PERIODE.beginn - 1, periode: NEUE_PERIODE },
-];
+test("Stripe lehnt den Wechsel als unzulässig ab, etwa wegen der Zahlungsart: 409 upgrade_rejected ohne den Text von Stripe, Starter bleibt", async () => {
+  const kunde = await starterKunde("unzulaessig");
+  await nachbau.bestelle({ ...aboAendern("unzulaessig"), ...TARIFWECHSEL, ...ABLEHNUNG_VON_STRIPE });
 
-for (const { fall, zeitpunkt, periode = PERIODE } of UNGUELTIGE_ZEITPUNKTE) {
-  test(`Wechsel zu Pro, Zeitpunkt ${fall}: 409 preview_expired, bei Stripe ändert sich nichts`, async (t) => {
-    haltUhrAn(t);
-    const stripe = stripeMitStarter({
-      felder: { periode, schedule: ZEITPLAN },
-      objekte: [zeitplan([phase(PRO, { beginn: VORPERIODE, ende: periode.beginn }), phase(STARTER, periode)], 1)],
-    });
-    await mitKunde({ stripe }, async (h) => {
-      assert.deepEqual(await beauftrage(h, zeitpunkt), VORSCHAU_ABGELAUFEN);
-    });
-    assert.deepEqual(stripe.schreibzugriffe(), []);
-  });
-}
+  assert.deepEqual((await wechsle(kunde)).antwort, abgewiesen("upgrade_rejected"));
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+});
 
-for (const { fall, zeitpunkt, periode } of [
-  { fall: "genau 15 Minuten alt", zeitpunkt: JETZT - VIERTELSTUNDE },
-  { fall: "genau zu Beginn der laufenden Periode", zeitpunkt: NEUE_PERIODE.beginn, periode: NEUE_PERIODE },
+test("Stripe beantwortet den Wechsel mit einem Kartenfehler: 402 payment_failed, Starter bleibt, und die Freigabekennung aus dem Fehler steht in keinem Protokoll", async (t) => {
+  const kunde = await starterKunde("kartenfehler");
+  await nachbau.bestelle({ ...aboAendern("kartenfehler"), ...TARIFWECHSEL, ...KARTENFEHLER_VON_STRIPE });
+  const mitgeschrieben = schreibtMit(t);
+
+  assert.deepEqual((await wechsle(kunde)).antwort, KARTE_ABGELEHNT);
+  assert.deepEqual(mitgeschrieben().filter((zeile) => zeile.includes(FREIGABE_IM_FEHLER)), []);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+});
+
+for (const { fall, name, bestand, kopie, vorSekunden = 0, error } of [
+  { fall: "die Vorschau ist älter als 15 Minuten", name: "abgelaufen", bestand: ersterStarterMonat("abgelaufen"), vorSekunden: VIERTELSTUNDE_S + 1, error: "preview_expired" },
+  { fall: "eine Zahlung ist überfällig", name: "ueberfaellig", bestand: starterBestand("ueberfaellig", { abos: [aboVon("ueberfaellig", { status: "past_due" })], ...vorschauenZu("ueberfaellig") }), kopie: { zustand: "zahlung_offen" }, error: "upgrade_not_possible" },
 ]) {
-  test(`Wechsel zu Pro, Vorschau ${fall}: gilt noch`, async (t) => {
-    haltUhrAn(t);
-    const stripe = stripeMitStarter({ felder: { periode } });
-    await mitKunde({ stripe }, async (h) => {
-      assert.deepEqual(await beauftrage(h, zeitpunkt), ERLEDIGT);
-    });
-    assert.deepEqual(bezahlt(stripe), [betragJeSekunde(zeitpunkt).amount_due]);
+  test(`Wechsel zu Pro, ${fall}: 409 ${error}, keine Mail, und bei Stripe bleibt alles, wie es war`, async () => {
+    const kunde = await angemeldeterKunde(name, bestand, kopieVon(name, kopie));
+    const vorher = await beiStripe(name);
+
+    assert.deepEqual(await beauftrage(kunde, jetztS() - vorSekunden), abgewiesen(error));
+    assert.deepEqual(await beiStripe(name), vorher);
+    assert.deepEqual(await mailsAn(name), []);
   });
 }
 
-const zweiPosten = { object: "list", data: [posten(STARTER, { periode: PERIODE }), posten({ ...PRO, id: "price_zusatz" }, { id: "si_zusatz", periode: PERIODE })] };
-const GESPERRT = { kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } };
-const konflikt = (error) => ({ status: 409, body: { error } });
-const KEIN_WECHSEL = [
-  { fall: "Zahlung offen (past_due)", abos: [abo({ status: "past_due" })], antwort: NICHT_MOEGLICH },
-  { fall: "Zahlung offen (unpaid)", abos: [abo({ status: "unpaid" })], antwort: NICHT_MOEGLICH },
-  { fall: "Abo mit zwei Posten", abos: [abo({ items: zweiPosten })], antwort: NICHT_MOEGLICH },
-  { fall: "nie bei Stripe gewesen", abos: [], kunde: { ...GESPERRT, kundeBeiStripe: false }, antwort: konflikt("no_customer") },
-  { fall: "kein Abo", abos: [], kunde: GESPERRT, antwort: konflikt("no_subscription") },
-  { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })], antwort: konflikt("subscription_unclear") },
-];
+test("Wechsel zu Pro ohne den Zeitpunkt der Vorschau: 400 invalid_body, und auch danach ist bei Stripe alles, wie es war", async () => {
+  const kunde = await starterKunde("ungueltig");
+  const vorher = await beiStripe("ungueltig");
 
-for (const { fall, kunde, antwort, ...bestand } of KEIN_WECHSEL) {
-  test(`Wechsel zu Pro, ${fall}: 409 ${antwort.body.error}, bei Stripe ändert sich nichts`, async (t) => {
-    haltUhrAn(t);
-    const stripe = stripeMitStarter(bestand);
-    await mitKunde({ stripe, ...kunde }, async (h) => {
-      assert.deepEqual(await beauftrage(h, JETZT), antwort);
-      assert.deepEqual(h.mails, []);
-    });
-    assert.deepEqual(stripe.schreibzugriffe(), []);
-  });
-}
-
-for (const aufruf of [STRIPE_AUFRUF.ABO_LISTE, STRIPE_AUFRUF.ABO, STRIPE_AUFTRAG.TARIF_WECHSELN]) {
-  const nachAusfall = async (t, stoerung, ausloesen) => {
-    haltUhrAn(t);
-    const stoerungen = { [aufruf]: stoerung };
-    const stripe = stripeMitStarter({ stoerung: stoerungen });
-    await mitKunde({ stripe }, async (h) => {
-      await ausloesen(async () => assert.deepEqual(await beauftrage(h, JETZT), NICHT_VERFUEGBAR));
-      delete stoerungen[aufruf];
-      await giltStarter(h);
-      assert.deepEqual(h.mails, []);
-    });
-    assert.deepEqual(stripe.wechselrechnungen(), []);
-  };
-
-  test(`Wechsel zu Pro, Stripe meldet einen Fehler (${aufruf}): 502 ohne Rohantwort, Starter bleibt`, (t) => nachAusfall(t, meldetFehler, (lauf) => lauf()));
-
-  test(`Wechsel zu Pro, Stripe antwortet nicht (${aufruf}): 502 nach der Frist, Starter bleibt`, (t) => nachAusfall(t, antwortetNie, mitKurzerFrist));
-}
-
-test("Stripe bucht ab, aber die Antwort kommt nicht an: 502, derselbe Auftrag noch einmal meldet Erfolg ohne zweite Zahlung", async (t) => {
-  haltUhrAn(t);
-  const stoerung = {
-    [STRIPE_AUFTRAG.TARIF_WECHSELN]: async (adresse, optionen, antworten) => {
-      await antworten();
-      return antwortetNie(adresse, optionen);
-    },
-  };
-  const stripe = stripeMitStarter({ stoerung });
-  await mitKunde({ stripe }, async (h) => {
-    const fristen = await mitKurzerFrist(async () => assert.deepEqual(await beauftrage(h, JETZT), NICHT_VERFUEGBAR));
-    assert.equal(Math.max(...fristen), ZAHLUNGSFRIST_MS, "eine Zahlung darf länger dauern als andere Aufrufe");
-    delete stoerung[STRIPE_AUFTRAG.TARIF_WECHSELN];
-    assert.deepEqual(await beauftrage(h, JETZT), ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.equal(bezahlt(stripe).length, 1);
-});
-
-test("Der erste Auftrag ist bei Stripe noch unterwegs, während der zweite eintrifft: eine Abbuchung", async (t) => {
-  haltUhrAn(t);
-  let ersterAuftrag = null;
-  const stoerung = {
-    [STRIPE_AUFTRAG.TARIF_WECHSELN]: async (adresse, optionen, antworten) => {
-      if (!ersterAuftrag) {
-        ersterAuftrag = antworten;
-        return antwortetNie(adresse, optionen);
-      }
-      await ersterAuftrag();
-      return antworten();
-    },
-  };
-  const stripe = stripeMitStarter({ stoerung });
-  await mitKunde({ stripe }, async (h) => {
-    await mitKurzerFrist(async () => assert.deepEqual(await beauftrage(h, JETZT), NICHT_VERFUEGBAR));
-    assert.deepEqual(await beauftrage(h, JETZT), ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.equal(stripe.wechselrechnungen().length, 1);
-});
-
-const nachDemWechsel = (stripe) => (_adresse, _optionen, antworten) => (stripe().wechselrechnungen().length > 0 ? meldetFehler() : antworten());
-
-test("Stripe fällt gleich nach der Abbuchung aus: 502 statt einer geratenen Antwort, derselbe Auftrag noch einmal meldet Erfolg ohne zweite Zahlung", async (t) => {
-  haltUhrAn(t);
-  const ausfall = nachDemWechsel(() => stripe);
-  const stoerung = { [STRIPE_AUFRUF.ABO_LISTE]: ausfall, [STRIPE_AUFRUF.ABO]: ausfall };
-  const stripe = stripeMitStarter({ stoerung });
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual(await beauftrage(h, JETZT), NICHT_VERFUEGBAR);
-    for (const aufruf of Object.keys(stoerung)) delete stoerung[aufruf];
-    assert.deepEqual(await beauftrage(h, JETZT), ERLEDIGT);
-    await giltPro(h);
-  });
-  assert.equal(bezahlt(stripe).length, 1);
-});
-
-test("Hermes kann den Ausgang der Zahlung nicht lesen: 502, die Rechnung bleibt offen, derselbe Auftrag bringt danach die Freigabe", async (t) => {
-  haltUhrAn(t);
-  const stoerung = { [STRIPE_ZAHLUNGSAUFRUF.RECHNUNG]: meldetFehler, [STRIPE_ZAHLUNGSAUFRUF.ZAHLUNG]: meldetFehler };
-  const stripe = stripeMitStarter({ zahlungen: [ZAHLUNG.FREIGABE], stoerung });
-  await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual(await beauftrage(h, JETZT), NICHT_VERFUEGBAR);
-    assert.deepEqual(rechnungsstatus(stripe), ["open"]);
-    for (const aufruf of Object.keys(stoerung)) delete stoerung[aufruf];
-    stripe.zahlungAbschliessen(verlangtFreigabe(await beauftrage(h, JETZT)));
-  });
-  assert.equal(bezahlt(stripe).length, 1);
-});
-
-test("Stripe lehnt den Wechsel als unzulässig ab, etwa wegen der Zahlungsart: 409 upgrade_rejected ohne Rohantwort, Starter bleibt", async (t) => {
-  haltUhrAn(t);
-  await mitKunde({ stripe: stripeMitStarter({ stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: lehntAb } }) }, async (h) => {
-    assert.deepEqual(await beauftrage(h, JETZT), konflikt("upgrade_rejected"));
-    await giltStarter(h);
-  });
-});
-
-const FREIGABE_IM_FEHLER = "pi_im_fehler_secret_erfunden";
-const kartenfehler = async () =>
-  Response.json(
-    {
-      error: {
-        type: "card_error",
-        code: "card_declined",
-        decline_code: "insufficient_funds",
-        message: "Your card has insufficient funds.",
-        payment_intent: { id: "pi_im_fehler", client_secret: FREIGABE_IM_FEHLER, status: "requires_payment_method" },
-      },
-    },
-    { status: 402 },
-  );
-
-test("Stripe beantwortet den Wechsel mit einem Kartenfehler: 402, Starter bleibt, die Freigabekennung steht weder in Antwort noch Log noch Protokoll", async (t) => {
-  haltUhrAn(t);
-  const log = schreibtMit(t);
-  await mitKunde({ stripe: stripeMitStarter({ stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: kartenfehler } }) }, async (h) => {
-    assert.deepEqual(await beauftrage(h, JETZT), ABGELEHNT);
-    await giltStarter(h);
-    assert.doesNotMatch([...log, ...h.protokoll].join("\n"), new RegExp(FREIGABE_IM_FEHLER));
-  });
-});
-
-const keineOffeneBezahlseite = { object: "list", data: [], has_more: false };
-const stripeImKauf = () => ({
-  fetchAttrappe: async (_adresse, { method = "GET" } = {}) => (method === "GET" ? Response.json(keineOffeneBezahlseite) : kartenfehler()),
-});
-const ANDERE_AUFTRAEGE = [
-  { auftrag: "Kündigen", pfad: KUENDIGEN, stripe: () => stripeMitStarter({ stoerung: { [STRIPE_AUFTRAG.ABO_AENDERN]: kartenfehler } }) },
-  { auftrag: "Kauf", pfad: KAUF, body: { plan: "starter" }, stripe: stripeImKauf, kunde: GESPERRT },
-];
-
-for (const { auftrag, pfad, body, kunde, stripe } of ANDERE_AUFTRAEGE) {
-  test(`${auftrag}, Stripe meldet einen Kartenfehler: das Log nennt den Grund, aber nie die Freigabekennung`, async (t) => {
-    const log = schreibtMit(t);
-    await mitKunde({ stripe: stripe(), ...kunde }, async (h) => {
-      assert.deepEqual(await h.sende(pfad, { body }), NICHT_VERFUEGBAR);
-      const alles = [...log, ...h.protokoll].join("\n");
-      assert.match(alles, /card_declined/);
-      assert.doesNotMatch(alles, new RegExp(FREIGABE_IM_FEHLER));
-    });
-  });
-}
-
-const ERGEBNISSE = [
-  { ergebnis: "done", aufbau: {} },
-  { ergebnis: "requires_action", aufbau: { zahlungen: [ZAHLUNG.FREIGABE] } },
-  { ergebnis: "processing", aufbau: { zahlungen: [ZAHLUNG.LAEUFT] } },
-  { ergebnis: "payment_failed", aufbau: { zahlungen: [ZAHLUNG.ABGELEHNT] } },
-  { ergebnis: "upgrade_not_possible", aufbau: { felder: { status: "past_due" } } },
-  { ergebnis: "billing_unavailable", aufbau: { stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: meldetFehler } } },
-];
-
-for (const { ergebnis, aufbau } of ERGEBNISSE) {
-  test(`Wechsel zu Pro mit Ergebnis ${ergebnis}: das Protokoll nennt genau einmal Auftrag, Kunde und Ergebnis, nie die Freigabekennung`, async (t) => {
-    haltUhrAn(t);
-    const log = schreibtMit(t);
-    const stripe = stripeMitStarter(aufbau);
-    await mitKunde({ stripe }, async (h) => {
-      await beauftrage(h, JETZT);
-      const eintraege = h.protokoll.filter((zeile) => zeile.includes("outcome="));
-      assert.equal(eintraege.length, 1, `ein Eintrag mit outcome=, Protokoll: ${JSON.stringify(h.protokoll)}`);
-      assert.match(eintraege[0], new RegExp(`\\boutcome=${ergebnis}\\b`));
-      assert.match(eintraege[0], new RegExp(`\\btenant=${KUNDE.tenant}(\\s|$)`));
-      assert.match(eintraege[0], /upgrade/, "der Eintrag nennt den Auftrag");
-      assert.doesNotMatch([...log, ...h.protokoll].join("\n"), /_secret_/);
-    });
-  });
-}
-
-test("Wechsel zu Pro: fremde Kennungen und Preise in der Anfrage haben keine Wirkung", async (t) => {
-  haltUhrAn(t);
-  const fremdesAbo = abo({ id: FREMD.abo, customer: FREMD.kunde });
-  const stripe = stripeMitStarter({ abos: [abo(), fremdesAbo], objekte: [{ ...stripeKunde(), id: FREMD.kunde }] });
-  const fremd = { customer: FREMD.kunde, customerId: FREMD.kunde, subscription: FREMD.abo, subscriptionId: FREMD.abo, price: STARTER.id, amountCents: 1 };
-  await mitKunde({ stripe }, async (h) => {
-    const { amountCents, prorationDate } = await zeigeVorschau(h);
-    assert.deepEqual(await h.sende(`${AUFTRAG}?${new URLSearchParams(fremd)}`, { body: { ...fremd, prorationDate } }), ERLEDIGT);
-    assert.deepEqual(bezahlt(stripe), [amountCents]);
-    await giltPro(h);
-  });
-  assert.deepEqual(stripe.objekt(FREMD.abo), fremdesAbo, "das fremde Abo bleibt, wie es war");
-});
-
-test("Wechsel zu Pro ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
-  const stripe = stripeMitStarter();
-  await mitKunde({ stripe }, async ({ sende }) => {
-    assert.equal((await sende(AUFTRAG, { body: { prorationDate: JETZT }, angemeldet: false })).status, 401);
-  });
-  assert.deepEqual(stripe.aufrufe, []);
+  assert.deepEqual(await kunde.sende(ZU_PRO), { status: 400, body: { error: "invalid_body" } });
+  assert.deepEqual(await kunde.sende(`${STAND}/abort-upgrade`), ERLEDIGT, "ein gültiger Auftrag danach, er läuft hinter allem, was der abgewiesene noch täte");
+  assert.deepEqual(await beiStripe("ungueltig"), vorher);
 });

@@ -45,6 +45,20 @@ test("Fristen K1: waehrend leseCall die Anrufzeile liest, stehen Anweisungs- und
   assert.deepEqual(beimLesen, [{ anweisung: "4s", sperre: "4s" }], "beim Lesen der Anrufzeile gilt die Lesefrist 0,8 x 5000 ms = 4s fuer Anweisung und Sperre");
 });
 
+test("Fristen K1: waehrend leseCall nachschlaegt, zu welchem Kunden der Anruf gehoert, bricht die Datenbank nach 4s ab (0,8 der Zugriffsfrist von 5000 ms), statt die Verbindung weiter zu belegen", async (t) => {
+  mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
+  const db = await datenbankMitKunde(KUNDE);
+  const { store, verbindung } = await instanzAuf(db);
+  const callId = await gespeicherterAnruf(store, KUNDE);
+  await bekannteSitzungsfristen(db);
+  const beimNachschlagen = [];
+  verbindung.vorAnweisung = async (text) => {
+    if (text.includes("FROM anruf_schluessel")) beimNachschlagen.push(await sitzungsfristen(db));
+  };
+  assert.equal((await store.leseCall(callId))?.id, callId);
+  assert.deepEqual(beimNachschlagen, [{ anweisung: "4s", sperre: "4s" }], "beim Nachschlagen des Kunden gilt die Lesefrist 0,8 x 5000 ms = 4s fuer Anweisung und Sperre");
+});
+
 test("Fristen K2: nach einem erfolgreichen leseCall stehen die Fristen der Sitzung wieder auf ihren Werten von vorher", async (t) => {
   mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
   const db = await datenbankMitKunde(KUNDE);

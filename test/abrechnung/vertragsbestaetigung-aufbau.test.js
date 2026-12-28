@@ -1,36 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
+import { pruefeAgb, pruefeBelehrung, pruefeFusszeile, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
 
-const ZEITGRENZE_MS = 120_000;
-const HTTP_OK = 200;
-const ABGESCHLOSSEN_S = Date.UTC(2026, 11, 24, 12, 0) / 1000;
+const MITTAG = "2026-12-24T12:00:00Z";
+const ZUSTIMMUNG = Object.freeze({
+  de: "„Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt. Ich nutze Hermes privat, nicht für ein Unternehmen.“",
+  en: "“I expressly request that Sundartha begins providing the service before the withdrawal period expires. I understand that if I withdraw, I must pay a proportionate amount for the service provided up to that point, and that my right of withdrawal expires once the service has been fully performed. I use Hermes for private purposes, not for a business.”",
+});
+const BELEHRUNG_AB = Object.freeze({ de: "WIDERRUFSBELEHRUNG", en: "INSTRUCTIONS ON WITHDRAWAL" });
 
-const MAILS = [
-  {
-    fall: "Pro auf Deutsch",
-    kauf: { sprache: "de", tarif: "business" },
-    betreff: "Dein Vertrag mit Hermes",
-    ueberschrift: "Dein Vertrag mit Hermes.",
-    vertragsdaten: [
-      "Tarif: Hermes Pro",
-      "Vertragsschluss: 24.12.2026",
-      "Preis: 19,99 € im Monat",
-      "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
-      "Laufzeit: 1 Monat, verlängert sich monatlich",
-      "Kündigen: jederzeit zum Ende des Zeitraums",
-    ],
-    knopf: "Zum Kundenbereich:",
-    zustimmung: "BEGINN VOR ENDE DER WIDERRUFSFRIST",
-  },
+const vertragsmail = ({ sprache = "de", planSlug = "starter", preisCents = 499, abgeschlossen = MITTAG }) =>
+  VORLAGEN.vertrag({ sprache, planSlug, vertragsschlussAt: new Date(abgeschlossen), daten: { preisCents } });
+
+const zeilenVorDerBelehrung = ({ text }, sprache) => {
+  const zeilen = text.split("\n").filter(Boolean);
+  return zeilen.slice(0, zeilen.indexOf(BELEHRUNG_AB[sprache]));
+};
+
+for (const { fall, kauf, betreff, zeilen } of [
   {
     fall: "Starter auf Deutsch",
-    kauf: { sprache: "de", tarif: "starter" },
+    kauf: { sprache: "de", planSlug: "starter", preisCents: 499 },
     betreff: "Dein Vertrag mit Hermes",
-    ueberschrift: "Dein Vertrag mit Hermes.",
-    vertragsdaten: [
+    zeilen: [
+      "Dein Vertrag mit Hermes.",
+      "Hallo,",
+      "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
       "Tarif: Hermes Starter",
       "Vertragsschluss: 24.12.2026",
       "Preis: 4,99 € im Monat",
@@ -38,16 +35,68 @@ const MAILS = [
       "Enthalten: 1 Rufnummer, 30 Gesprächsminuten im Monat",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
+      "Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+      "Zum Kundenbereich:",
+      "https://app.sundartha.com/app",
+      "BEGINN VOR ENDE DER WIDERRUFSFRIST",
+      "Beim Kauf hast du erklärt:",
+      ZUSTIMMUNG.de,
     ],
-    knopf: "Zum Kundenbereich:",
-    zustimmung: "BEGINN VOR ENDE DER WIDERRUFSFRIST",
+  },
+  {
+    fall: "Pro auf Deutsch",
+    kauf: { sprache: "de", planSlug: "business", preisCents: 1999 },
+    betreff: "Dein Vertrag mit Hermes",
+    zeilen: [
+      "Dein Vertrag mit Hermes.",
+      "Hallo,",
+      "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
+      "Tarif: Hermes Pro",
+      "Vertragsschluss: 24.12.2026",
+      "Preis: 19,99 € im Monat",
+      "Einrichtung, einmalig: 2,00 €",
+      "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
+      "Laufzeit: 1 Monat, verlängert sich monatlich",
+      "Kündigen: jederzeit zum Ende des Zeitraums",
+      "Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+      "Zum Kundenbereich:",
+      "https://app.sundartha.com/app",
+      "BEGINN VOR ENDE DER WIDERRUFSFRIST",
+      "Beim Kauf hast du erklärt:",
+      ZUSTIMMUNG.de,
+    ],
+  },
+  {
+    fall: "Starter auf Englisch",
+    kauf: { sprache: "en", planSlug: "starter", preisCents: 499 },
+    betreff: "Your Hermes contract",
+    zeilen: [
+      "Your Hermes contract.",
+      "Hello,",
+      "your subscription is running. Here is everything we agreed. Please keep this email.",
+      "Plan: Hermes Starter",
+      "Date of contract: 24 Dec 2026",
+      "Price: €4.99 per month",
+      "Set-up, one-off: €2.00",
+      "Included: 1 phone number, 30 call minutes per month",
+      "Term: 1 month, renews monthly",
+      "Cancellation: any time, effective at the end of the billing period",
+      "If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+      "Go to your account:",
+      "https://app.sundartha.com/app",
+      "START BEFORE THE WITHDRAWAL PERIOD ENDS",
+      "When purchasing you declared:",
+      ZUSTIMMUNG.en,
+    ],
   },
   {
     fall: "Pro auf Englisch",
-    kauf: { sprache: "en", tarif: "business" },
+    kauf: { sprache: "en", planSlug: "business", preisCents: 1999 },
     betreff: "Your Hermes contract",
-    ueberschrift: "Your Hermes contract.",
-    vertragsdaten: [
+    zeilen: [
+      "Your Hermes contract.",
+      "Hello,",
+      "your subscription is running. Here is everything we agreed. Please keep this email.",
       "Plan: Hermes Pro",
       "Date of contract: 24 Dec 2026",
       "Price: €19.99 per month",
@@ -55,39 +104,44 @@ const MAILS = [
       "Included: 1 phone number, 120 call minutes per month",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
+      "If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+      "Go to your account:",
+      "https://app.sundartha.com/app",
+      "START BEFORE THE WITHDRAWAL PERIOD ENDS",
+      "When purchasing you declared:",
+      ZUSTIMMUNG.en,
     ],
-    knopf: "Go to your account:",
-    zustimmung: "START BEFORE THE WITHDRAWAL PERIOD ENDS",
   },
-];
+]) {
+  test(`Die Vertragsbestätigung für ${fall} nennt vor der Widerrufsbelehrung genau die Vertragsdaten, den Gutscheinhinweis und die Zustimmung vom Kauf`, () => {
+    const mail = vertragsmail(kauf);
+    assert.equal(mail.subject, betreff);
+    assert.deepEqual(zeilenVorDerBelehrung(mail, kauf.sprache), zeilen);
+  });
+}
 
-for (const { fall, kauf, betreff, ueberschrift, vertragsdaten, knopf, zustimmung } of MAILS) {
-  test(`Kauf ${fall}: die Vertragsbestätigung nennt Betreff, Überschrift, alle Vertragsdaten je auf eigener Zeile und den Weg zum Kundenbereich`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const abo = gekauftesAbo({ ...kauf, abgeschlossen: ABGESCHLOSSEN_S });
-    await mitHermes(t, { abos: [abo] }, async (hermes) => {
-      assert.equal((await hermes.sende(aboAngelegt(abo))).status, HTTP_OK, "Stripe bekommt 200");
-      await hermes.kundenmailLauf();
-      const mails = hermes.mailsAnKunden();
-      assert.equal(mails.length, 1, "genau eine Vertragsbestätigung an die Kontoadresse");
-      const [{ subject, text }] = mails;
-      const zeilen = text.split("\n");
+for (const { fall, sprache, abgeschlossen, zeile } of [
+  { fall: "im Winter eine Sekunde vor Mitternacht", sprache: "de", abgeschlossen: "2026-12-24T22:59:59Z", zeile: "Vertragsschluss: 24.12.2026" },
+  { fall: "im Winter um Mitternacht", sprache: "de", abgeschlossen: "2026-12-24T23:00:00Z", zeile: "Vertragsschluss: 25.12.2026" },
+  { fall: "im Sommer eine Sekunde vor Mitternacht", sprache: "de", abgeschlossen: "2026-07-01T21:59:59Z", zeile: "Vertragsschluss: 01.07.2026" },
+  { fall: "im Sommer um Mitternacht, auf Englisch", sprache: "en", abgeschlossen: "2026-07-01T22:00:00Z", zeile: "Date of contract: 2 Jul 2026" },
+]) {
+  test(`Kauf ${fall} in Berlin: die Vertragsbestätigung nennt den Tag, der dann in Berlin gilt`, () => {
+    const vertragsschluss = vertragsmail({ sprache, abgeschlossen }).text.split("\n").filter((text) => /^(Vertragsschluss|Date of contract):/.test(text));
+    assert.deepEqual(vertragsschluss, [zeile]);
+  });
+}
 
-      assert.deepEqual(
-        {
-          betreff: subject,
-          ersteZeile: zeilen[0],
-          vertragsdaten: vertragsdaten.filter((zeile) => zeilen.includes(zeile)),
-          knopfMitAdresse: zeilen.includes(knopf) ? zeilen.slice(zeilen.indexOf(knopf)).slice(0, 2) : [],
-          ueberschriftDerZustimmung: zeilen.find((zeile) => zeile === zustimmung),
-        },
-        {
-          betreff,
-          ersteZeile: ueberschrift,
-          vertragsdaten,
-          knopfMitAdresse: [knopf, "https://app.sundartha.com/app"],
-          ueberschriftDerZustimmung: zustimmung,
-        },
-      );
-    });
+for (const sprache of ["de", "en"]) {
+  test(`Die Vertragsbestätigung (${sprache}) enthält die ganze Widerrufsbelehrung der Website genau einmal, in drei Teilen und vor den AGB`, () => {
+    pruefeBelehrung(teileDerMail(vertragsmail({ sprache }).text, sprache).belehrung, sprache);
+  });
+
+  test(`Die Vertragsbestätigung (${sprache}) enthält jeden übrigen AGB-Abschnitt der Website wörtlich mit Überschrift`, () => {
+    pruefeAgb(teileDerMail(vertragsmail({ sprache }).text, sprache).agb, sprache);
+  });
+
+  test(`Nach den AGB folgt in der Vertragsbestätigung (${sprache}) nur die Fußzeile mit Firma, Anschrift, Kontakt, Impressum und Datenschutz`, () => {
+    pruefeFusszeile(teileDerMail(vertragsmail({ sprache }).text, sprache).fuss, sprache);
   });
 }

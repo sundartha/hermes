@@ -145,7 +145,6 @@ function gatesOhneAnrufzeile(echt) {
       tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 350, remainingCents: 650 }),
       reserveExceedsBudget: () => true,
       claimPlatformSpendWarning: () => null,
-      activeCallsFor: () => [],
       activeCallsForSql: async () => [],
       releaseOutboundReserveCents: () => true,
       anrufpauseGelesen: async () => false,

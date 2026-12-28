@@ -5,6 +5,7 @@ export const HTTP_ANGELEGT = 201;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_BERECHTIGT = 401;
+export const HTTP_NICHT_BEZAHLT = 402;
 export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_VERARBEITBAR = 422;
@@ -23,6 +24,27 @@ export function antworteRoh(antwort, status, inhalt) {
 }
 
 export const antworteJson = (antwort, status, koerper) => antworteRoh(antwort, status, JSON.stringify(koerper));
+
+export function fangeAntwortAuf() {
+  const { promise: beendet, resolve: beende } = Promise.withResolvers();
+  const teile = [];
+  let kopfzeile = [];
+  const write = (teil) => teile.push(Buffer.from(teil));
+  const auffang = {
+    destroyed: false,
+    writeHead: (...angaben) => (kopfzeile = angaben),
+    write,
+    end(rest = "") {
+      write(rest);
+      beende();
+    },
+  };
+  const gibWeiter = (antwort) => {
+    antwort.writeHead(...kopfzeile);
+    antwort.end(Buffer.concat(teile));
+  };
+  return { auffang, beendet, gibWeiter, status: () => kopfzeile[0] };
+}
 
 export function jsonVon(roh) {
   try {

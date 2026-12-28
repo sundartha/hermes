@@ -141,19 +141,22 @@ test("Eine Übersetzung mit 5200 Tokens kommt an, nicht der deutsche Ausgangstex
   assert.equal(await zusammenfassungAufSpanisch(hermes), AUF_SPANISCH);
 });
 
-test("Eine Vorbereitung mit 910 Tokens gibt dem Anruf seinen Hintergrund", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ohne PRECALL_BRIEFING_MODEL bereitet das Modell aus LLM_MODEL den Anruf vor, und der Hintergrund mit 910 Tokens steht am Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telefonie = await starteErfolgreicheAttrappe("haiku-5-5", [BOOTSTRAP_TENANT_ID]);
   t.after(() => telefonie.close());
   const srv = await starteHermes(modell, {
     ...telefonie.env,
     SKIP_TWILIO_SIGNATURE_CHECK: "true",
-    PRECALL_BRIEFING_MODEL: HAIKU_5_5,
+    LLM_MODEL: HAIKU_5_5,
+    PRECALL_BRIEFING_MODEL: "",
     PRECALL_BRIEFING_ENABLED: "true",
     ASSISTANT_CONTEXT_ENABLED: "true",
   });
   t.after(() => srv.stop());
   const antwort = await placeCall(srv, ZIEL_MIT_VORBEREITUNG);
   assert.equal(antwort.status, HTTP_OK, await antwort.text());
+  const vorbereitungen = modell.anfragen.filter(({ tool_choice: wahl }) => wahl?.name === "hintergrund");
+  assert.deepEqual(vorbereitungen.map(({ model }) => model), [HAIKU_5_5]);
   const { calls } = await srv.leseSpeicher();
   assert.deepEqual(calls.find(({ to }) => to === ZIEL_MIT_VORBEREITUNG).context, HINTERGRUND);
 });

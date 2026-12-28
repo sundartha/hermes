@@ -4,8 +4,8 @@ import vm from "node:vm";
 import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-import { kartenFluegel, KARTEN_FLUEGEL_PX, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 
 const { resources, inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
 const CALL_RESSOURCE = resources.find(({ name }) => name === "call");
@@ -13,16 +13,13 @@ const CALL_HTML = inhalte[CALL_RESSOURCE.uri];
 
 const SLOT_NAMES = [
   "status",
-  "last_transcript_lines",
   "call_id",
-  "result_summary",
 ];
 const DISPLAY_SELECTORS = [
   "[data-duration-display]",
-  "[data-failure-display]",
+  "[data-fach]",
 ];
 const REMOVED_SLOT_NAMES = ["duration_s", "failure_reason", "objective_achieved", "bridge_format", "last_update"];
-const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome"];
 
 function makeFakeElement() {
   const listeners = {};
@@ -64,7 +61,6 @@ function makeFakeDocument() {
   const bySelector = new Map();
   for (const name of SLOT_NAMES) bySelector.set(`[data-mcp="${name}"]`, makeFakeElement());
   for (const sel of DISPLAY_SELECTORS) bySelector.set(sel, makeFakeElement());
-  for (const name of ROW_NAMES) bySelector.set(`[data-row="${name}"]`, makeFakeElement());
   bySelector.set("[data-cancel]", makeFakeElement());
   const wingEl = makeFakeElement();
   wingEl.className = "wing wing--dark wing--idle";
@@ -73,35 +69,17 @@ function makeFakeDocument() {
   const wingImg = makeFakeElement();
   wingImg.src = "data:image/png;base64,FAKE";
   bySelector.set("[data-wing] img", wingImg);
-  bySelector.set("[data-status-pill]", makeFakeElement());
-  bySelector.set("[data-status-dot]", makeFakeElement());
-  bySelector.set("[data-status-label]", makeFakeElement());
   bySelector.set("[data-hud-phase]", makeFakeElement());
-  const ringSvg = makeFakeElement();
-  ringSvg.setAttribute = function (attr, value) { if (attr === "class") this.className = value; };
-  bySelector.set("[data-ring]", ringSvg);
-  const ringArc = makeFakeElement();
-  ringArc.setAttribute = function (attr, value) { if (attr === "stroke-dasharray") this.strokeDasharray = value; };
-  bySelector.set("[data-ring-arc]", ringArc);
   return {
     querySelector: (sel) => bySelector.get(sel) || null,
     querySelectorAll: () => [],
     documentElement: { lang: "" },
     createElement: () => makeFakeElement(),
     slot: (name) => bySelector.get(`[data-mcp="${name}"]`),
-    row: (name) => bySelector.get(`[data-row="${name}"]`),
+    fach: () => zeilenIm(bySelector.get("[data-fach]")),
     cancelButton: () => bySelector.get("[data-cancel]"),
-    wing: () => bySelector.get("[data-wing]"),
     hudPhase: () => bySelector.get("[data-hud-phase]"),
-    ring: () => bySelector.get("[data-ring]"),
-    ringArc: () => bySelector.get("[data-ring-arc]"),
   };
-}
-
-function withMissingSelector(doc, missingSelector) {
-  const original = doc.querySelector;
-  doc.querySelector = (sel) => (sel === missingSelector ? null : original(sel));
-  return doc;
 }
 
 function crossRealmPlain(value) {
@@ -109,7 +87,6 @@ function crossRealmPlain(value) {
 }
 
 const KENNUNG_BRUECKE = "function handleHostMessage";
-const BILDER_JE_STATUS = 8;
 
 function skriptInhalte(html) {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
@@ -136,10 +113,8 @@ function zuLaufendeSkripte(options) {
 
 function runOwnScript(doc, options) {
   const sandbox = {};
-  const fluegel = options && options.fluegel;
-  sandbox.document = fluegel ? fluegel.dokument(doc) : doc;
+  sandbox.document = doc;
   sandbox.window = sandbox;
-  if (fluegel) Object.assign(sandbox, fluegel.globale);
   sandbox._posted = [];
   sandbox.parent = { postMessage: (msg) => sandbox._posted.push(msg) };
   const listeners = {};
@@ -255,7 +230,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
     },
   });
   assert.equal(doc.slot("status").textContent, "in_progress");
-  assert.equal(doc.row("lines").style.display, "", "Transkriptzeilen sichtbar bei in_progress");
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "die neueste Zeile des Gespraechs steht im Fach");
   assert.equal(doc.cancelButton().disabled, false, "Cancel bleibt aktiv, nicht terminal");
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
 
@@ -283,7 +258,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
   assert.equal(env.timeoutFns.size, 0, "auch der 15s-Fallback-Timer wird gestoppt");
   assert.equal(doc.cancelButton().disabled, true, "Cancel deaktiviert bei Terminal-Status (AC5)");
   assert.equal(doc.cancelButton().style.display, "none", "Cancel zusaetzlich versteckt");
-  assert.equal(doc.row("lines").style.display, "none", "Transkriptzeilen ausgeblendet nach Terminal");
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "das Fach bleibt, bis das Ergebnis da ist");
   assert.equal(
     env.posted.filter((m) => m.params && m.params.name === "get_call_result").length,
     1,
@@ -296,8 +271,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
     id: transcriptReq.id,
     result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } },
   });
-  assert.equal(doc.slot("result_summary").textContent, "Termin gebucht.");
-  assert.equal(doc.row("summary").style.display, "", "Ergebnis-Zeile sichtbar nach completed");
+  assert.deepEqual(doc.fach(), ["Termin gebucht."], "das Ergebnis ersetzt die Gespraechszeile");
 
   env.emit({
     jsonrpc: "2.0",
@@ -482,14 +456,12 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
         status: "failed",
         duration_s: 12,
         last_transcript_lines: [],
-        failure_reason: "no-answer",
+        failure_reason: "busy",
       },
     },
   });
 
-  assert.equal(doc.querySelector("[data-failure-display]").textContent, "No answer");
-  assert.equal(doc.row("failure").style.display, "", "Grund-Zeile sichtbar bei failed");
-  assert.equal(doc.row("summary").style.display, "none", "Ergebnis-Zeile bleibt versteckt bei failed");
+  assert.deepEqual(doc.fach(), ["Reason", "Busy"]);
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
   assert.equal(doc.cancelButton().disabled, true);
 
@@ -498,10 +470,10 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
   doc2.slot("call_id").textContent = "call_2";
   env2.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
     params: { structuredContent: { call_id: "call_2", status: "failed", duration_s: 1, last_transcript_lines: [], failure_reason: "failed:487" } } });
-  assert.equal(doc2.querySelector("[data-failure-display]").textContent, "Failed");
+  assert.deepEqual(doc2.fach(), ["Reason", "Failed"]);
   env2.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
     params: { structuredContent: { call_id: "call_2", status: "failed", duration_s: 1, last_transcript_lines: [], failure_reason: "sonderfall-token" } } });
-  assert.equal(doc2.querySelector("[data-failure-display]").textContent, "Failed");
+  assert.deepEqual(doc2.fach(), ["Reason", "Failed"]);
 });
 
 test("T-W1-call-AC7f: die drei OUTBOUND-E2-Basis-Token (not-placed/unreachable/result-unknown) zeigen ein Label, keinen rohen Token", () => {
@@ -527,9 +499,9 @@ test("T-W1-call-AC7f: die drei OUTBOUND-E2-Basis-Token (not-placed/unreachable/r
         },
       },
     });
-    assert.equal(
-      doc.querySelector("[data-failure-display]").textContent,
-      expected,
+    assert.deepEqual(
+      doc.fach(),
+      ["Reason", expected],
       `"${failure_reason}" muss als "${expected}" erscheinen, nicht roh`,
     );
   }
@@ -576,134 +548,19 @@ test("T-W1-call-G2: Cancel-Klick vor dem Handshake deaktiviert den Button NICHT 
   assert.equal(cancelReqs.length, 1, "genau EIN tatsaechlicher Versand");
 });
 
-test("T-W1-call-AC-wing-static: alle 6 Wing-Keyframes + reduced-motion + dunkle idle-Auspraegung + byte-identisches WING_PNG (H3)", () => {
+test("T-W1-call-AC-wing-static: Wing-Keyframes der Ruhe + reduced-motion + dunkle idle-Auspraegung + byte-identisches WING_PNG (H3)", () => {
   const html = CALL_HTML;
-  const keyframes = [
-    "hermesWingDrift", "hermesWingBob", "hermesWingConnect",
-    "hermesWingFlap", "hermesWingSuccess", "hermesWingError",
-  ];
+  const keyframes = ["hermesWingDrift", "hermesWingBob"];
   for (const name of keyframes) {
     assert.match(html, new RegExp("@keyframes\\s+" + name + "\\s*\\{"), `Keyframe ${name} vorhanden`);
   }
   assert.match(html, /prefers-reduced-motion/, "reduced-motion-Regel vorhanden");
   assert.match(html, /class="wing wing--dark wing--idle"[^>]*data-wing/, "Wing-Wrapper startet dunkel+idle, ueber data-wing markiert");
   assert.match(html, /\.wing--dark\{background:none\}/, "dunkle Auspraegung: navy Rundmarke neutralisiert (0dca7ce-Regression sonst)");
-  assert.match(html, /data-ring[^-]/, "Status-Ring-Hook vorhanden");
   assert.ok(html.includes(WING_PNG), "WING_PNG byte-identisch aus wing-image.js eingebettet");
 });
 
-test("T-W1-call-AC-wing: Statuswechsel spiegelt sich als CSS-Klassenwechsel (Fallback) UND als Engine-setStatus-Aufruf (Canvas-Pfad, H3)", () => {
-  const statusToWingClass = [
-    ["dialing", "wing wing--dark wing--connecting"],
-    ["in_progress", "wing wing--dark wing--working"],
-    ["completed", "wing wing--dark wing--success"],
-    ["failed", "wing wing--dark wing--error"],
-    ["cancelled", "wing wing--dark wing--error"],
-  ];
-
-  const docA = makeFakeDocument();
-  const envA = runOwnScript(docA);
-  docA.slot("call_id").textContent = "call_1";
-  for (const [status, expectedClass] of statusToWingClass) {
-    envA.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(docA.wing().className, expectedClass, `Fallback-Pfad: ${status} -> ${expectedClass}`);
-  }
-  assert.notEqual(docA.wing().style.display, "none", "ohne Engine bleibt die CSS-WingMark sichtbar");
-
-  const docB = makeFakeDocument();
-  const fluegel = kartenFluegel();
-  const envB = runOwnScript(docB, { fluegel });
-  docB.slot("call_id").textContent = "call_1";
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "die Karte haengt die gebuendelte Engine nach dem ersten Bild genau einmal ein");
-  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
-  assert.equal(docB.wing().style.display, "none", "CSS-Wing wird nach erfolgreichem Mount versteckt");
-
-  const karteBilder = [];
-  for (const [status, expectedClass] of statusToWingClass) {
-    envB.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(docB.wing().className, expectedClass, `CSS-Klassenwechsel bleibt aktiv (Fallback-Kompatibilitaet): ${status}`);
-    karteBilder.push(fluegel.bilder(BILDER_JE_STATUS));
-  }
-  const engineStatus = ["connecting", "working", "success", "error", "error"];
-  assert.ok(karteBilder[0].length > 0, "die Engine der Karte zeichnet");
-  assert.deepEqual(karteBilder, referenzBilder({ bild: fluegel.bild, schritte: engineStatus.map((status) => [status, BILDER_JE_STATUS]) }),
-    "Engine-Pfad: die Engine zeichnet je Status wie nach setStatus() mit derselben WingMark-Zuordnung wie der CSS-Klassenwechsel (cancelled->error)");
-});
-
-test("T-W1-call-AC-wing-mount-throws: HermesWingCanvas.mount() wirft -> engineHandle bleibt null, CSS-Fallback-Wing bleibt sichtbar (Fail-Safe, Absolute Regel 3)", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel({ zeichenflaeche: false });
-  const env = runOwnScript(doc, { fluegel });
-  doc.slot("call_id").textContent = "call_1";
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Mount wurde versucht");
-  assert.notEqual(doc.wing().style.display, "none",
-    "CSS-WingMark bleibt sichtbar nach fehlgeschlagenem Mount - kein leeres Loch statt Marke");
-
-  assert.doesNotThrow(() => {
-    env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-  }, "kein Crash beim Statuswechsel - engineHandle blieb null statt eines kaputten Handles");
-  assert.equal(doc.wing().className, "wing wing--dark wing--working", "CSS-Klassenwechsel funktioniert weiterhin");
-  assert.notEqual(doc.wing().style.display, "none", "CSS-WingMark bleibt auch nach Statuswechsel sichtbar");
-  assert.deepEqual(fluegel.bilder(BILDER_JE_STATUS), [], "die gescheiterte Engine zeichnet nichts");
-});
-
-test("T-W1-call-AC-wing-mount-missing-dom: fehlender Host- oder Wing-Img-Selektor -> frueher Return, kein mount-Aufruf, CSS-Fallback-Wing bleibt sichtbar", () => {
-  const fluegelOhneHost = kartenFluegel();
-  const docNoHost = withMissingSelector(makeFakeDocument(), "[data-wing-canvas]");
-  runOwnScript(docNoHost, { fluegel: fluegelOhneHost });
-  fluegelOhneHost.naechstesBild();
-  assert.equal(fluegelOhneHost.neueLeinwaende.length, 0, "kein mount-Aufruf ohne Host-Element ([data-wing-canvas] fehlt)");
-  assert.notEqual(docNoHost.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne Host-Element");
-
-  const fluegelOhneBild = kartenFluegel();
-  const docNoImg = withMissingSelector(makeFakeDocument(), "[data-wing] img");
-  runOwnScript(docNoImg, { fluegel: fluegelOhneBild });
-  fluegelOhneBild.naechstesBild();
-  assert.equal(fluegelOhneBild.neueLeinwaende.length, 0, "kein mount-Aufruf ohne wingImg-Element ([data-wing] img fehlt)");
-  assert.notEqual(docNoImg.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne wingImg-Element");
-});
-
-test("T-W1-call-AC-wing-mount-src: mount() erhaelt die src des ausgelieferten [data-wing] img-Elements (Verdrahtungs-Beweis, nicht nur Groesse)", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel({ bildGeladen: false });
-  runOwnScript(doc, { fluegel });
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird beim Init genau einmal montiert");
-  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
-  assert.equal(fluegel.bild.hoerer.length, 1, "die Engine wartet auf das Laden des tatsaechlichen [data-wing] img-Elements");
-  fluegel.bild.laedt();
-  assert.ok(fluegel.bilder(1).join("").length > 0, "nach dem Laden dieses Elements zeichnet die Engine den Fluegel");
-  assert.deepEqual(fluegel.neueBilder, [], "die Engine laedt kein zweites Bild aus einer anderen Quelle");
-});
-
-test("T-W1-call-AC-status-pill: Status-Pill-Labels ueber alle 5 Status (EN-Keys; Uebersetzung via HermesI18n, s. mcp-ui-widget-i18n)", () => {
-  const doc = makeFakeDocument();
-  const env = runOwnScript(doc);
-  doc.slot("call_id").textContent = "call_1";
-
-  const statusToLabel = [
-    ["dialing", "Connecting"],
-    ["in_progress", "Live"],
-    ["completed", "Completed"],
-    ["failed", "Failed"],
-    ["cancelled", "Cancelled"],
-  ];
-  for (const [status, expectedLabel] of statusToLabel) {
-    env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
-      params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(doc.querySelector("[data-status-label]").textContent, expectedLabel, `Status ${status} -> ${expectedLabel}`);
-  }
-});
-
-test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de uebersetzt Status-Pill + HUD-Phase live (T2-02/S5)", () => {
+test("T-W1-call-AC-hud-phase-locale: im Gespraech steht die Ueberschrift mit hermes/locale=de auf Deutsch, ohne Sprache auf Englisch (T2-02/S5)", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
@@ -717,7 +574,6 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
     },
   });
 
-  assert.equal(doc.querySelector("[data-status-label]").textContent, "Live", "DE: Live (im Woerterbuch identisch zu EN)");
   assert.equal(doc.querySelector("[data-hud-phase]").textContent, "Hermes spricht gerade.", "DE: HUD-Phase uebersetzt");
 
   const docEn = makeFakeDocument();
@@ -731,100 +587,37 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
   assert.equal(docEn.querySelector("[data-hud-phase]").textContent, "Hermes is on the call.", "ohne _meta bleibt es bei EN");
 });
 
-test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + Status -> Ring-Erscheinung (STATUS_VIEW.ringPreset: Klasse+dasharray) ueber alle 5 Status", () => {
+test("T-W1-call-AC-hud-phase: die Ueberschrift nennt in jedem der 5 Status, was gerade geschieht", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
 
-  const RING_RADIUS_PX = 74;
-  const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS_PX;
-  const RING_ARC_DIALING_PX = 110;
-  const RING_ARC_IN_PROGRESS_PX = 270;
-  const RING_ARC_INTERRUPTED_DASH_PX = 37;
-  const RING_ARC_INTERRUPTED_GAP_PX = 23;
-
-  const statusToExpectation = [
-    ["dialing", "Hermes is calling.", "ring ring--spin ring--accent",
-      `${RING_ARC_DIALING_PX} ${RING_CIRCUMFERENCE - RING_ARC_DIALING_PX}`],
-    ["in_progress", "Hermes is on the call.", "ring ring--spin ring--accent-strong",
-      `${RING_ARC_IN_PROGRESS_PX} ${RING_CIRCUMFERENCE - RING_ARC_IN_PROGRESS_PX}`],
-    ["completed", "The call has ended.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
-    ["failed", "Nobody picked up.", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
-    ["cancelled", "The call was", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
-  ];
-
-  for (const [status, expectedPhase, expectedRingClass, expectedDash] of statusToExpectation) {
+  for (const [status, ueberschrift] of [
+    ["dialing", "Hermes is calling."],
+    ["in_progress", "Hermes is on the call."],
+    ["completed", "The call has ended."],
+    ["failed", "Nobody picked up."],
+    ["cancelled", "The call was"],
+  ]) {
     env.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
       params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
-    assert.equal(doc.hudPhase().textContent, expectedPhase, `HUD-Phase bei ${status}`);
-    assert.equal(doc.ring().className, expectedRingClass, `Ring-Klasse bei ${status}`);
-    assert.equal(doc.ringArc().strokeDasharray, expectedDash, `Ring-dasharray bei ${status}`);
+    assert.equal(doc.hudPhase().textContent, ueberschrift, `HUD-Phase bei ${status}`);
   }
 });
 
-test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt sich mit dem CSS, kein SVG-Ring mehr", () => {
-  const html = CALL_HTML;
-
-  const cssWingSize = Number((html.match(/\.verbindung \.wing-wrap\{--wing-size:(\d+)px/) || [])[1]);
-  const fluegel = kartenFluegel();
-  runOwnScript(makeFakeDocument(), { fluegel });
-  fluegel.naechstesBild();
-  const eingehaengt = fluegel.neueLeinwaende.map((leinwand) => Number.parseInt(leinwand.style.width, 10));
-  assert.ok(cssWingSize > 0, "--wing-size im ausgelieferten HTML gefunden");
-  assert.deepEqual(eingehaengt, [cssWingSize], "Canvas-Mount-Groesse = --wing-size (CSS)");
-
-  const svgRadii = [...html.matchAll(/<circle[^>]*\br="(\d+)"/g)].map((m) => Number(m[1]));
-  assert.equal(svgRadii.length, 0, "kein SVG-Ring mehr im Entwurf");
-});
-
-test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget", () => {
-  assert.ok(Buffer.byteLength(CALL_HTML, "utf8") < 260 * 1024, "call.html unter 260KB (Olympus-HUD + Wing-Engine)");
-});
-
-test("T-W1-call-AC-wing-mount-image: mount() erhaelt das vorhandene [data-wing] img-Element selbst, damit die Engine den Fluegel nicht ein zweites Mal dekodiert", () => {
-  const doc = makeFakeDocument();
-  const fluegel = kartenFluegel();
-  runOwnScript(doc, { fluegel });
-  fluegel.naechstesBild();
-
-  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird genau einmal montiert");
-  assert.ok(fluegel.bilder(1).join("").length > 0, "die Engine zeichnet sofort mit dem geladenen [data-wing] img-Element");
-  assert.deepEqual(fluegel.neueBilder, [], "opts.image ist genau das ausgelieferte [data-wing] img-Element, die Engine legt kein eigenes Bild an");
-});
-
-function texteIn(knoten) {
-  return [knoten.textContent, ...knoten.children.flatMap(texteIn)].filter((text) => text !== "");
-}
-
-test("Kriterium 10: laufende Zeilen kommen als Rolle und Text, die Karte mit fr beschriftet die Gegenseite ueber hermes/labels und den Agenten mit Hermes, der Text bleibt woertlich", () => {
+test("Kriterium 10: die neueste Zeile des Gespraechs steht mit ihrem Sprecher im Fach, der Agent heisst Hermes, die Gegenseite in fr wie in hermes/labels, der Text bleibt woertlich", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
-  doc.slot("call_id").textContent = "call_1";
   const meta = anrufMeta("fr");
-  const gegenseiteGesagt = "Hallo <b>da</b>";
-  env.emit({
-    jsonrpc: "2.0",
-    method: "ui/notifications/tool-result",
-    params: {
-      _meta: meta,
-      structuredContent: {
-        call_id: "call_1",
-        status: "in_progress",
-        duration_s: 1,
-        last_transcript_lines: [
-          { role: "agent", text: "Guten Tag" },
-          { role: "counterparty", text: gegenseiteGesagt },
-        ],
-        failure_reason: null,
-      },
-    },
-  });
-  const [agentZeile, gegenseiteZeile, ...rest] = doc.slot("last_transcript_lines").children;
-  assert.deepEqual(rest, [], "je Eintrag genau eine Zeile");
-  assert.ok(texteIn(agentZeile).includes("Hermes"), `die Zeile des Agenten heisst Hermes: ${JSON.stringify(texteIn(agentZeile))}`);
-  assert.ok(texteIn(agentZeile).includes("Guten Tag"), `der Text des Agenten steht woertlich: ${JSON.stringify(texteIn(agentZeile))}`);
-  const gegenseite = texteIn(gegenseiteZeile);
-  assert.ok(gegenseite.includes(meta["hermes/labels"]["Other party"]), `die Gegenseite traegt die Beschriftung aus hermes/labels: ${JSON.stringify(gegenseite)}`);
-  assert.ok(gegenseite.includes(gegenseiteGesagt), `der Text der Gegenseite steht woertlich als Text: ${JSON.stringify(gegenseite)}`);
-  assert.ok(!JSON.stringify([texteIn(agentZeile), gegenseite]).includes("[object Object]"), "keine Zeile zeigt das Objekt als Text");
+  const melde = (zeilen) =>
+    env.emit({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: { _meta: meta, structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: zeilen, failure_reason: null } },
+    });
+  const agent = { role: "agent", text: "Guten Tag" };
+  melde([agent]);
+  assert.deepEqual(doc.fach(), ["Hermes", "Guten Tag"]);
+  melde([agent, { role: "counterparty", text: "Hallo <b>da</b>" }]);
+  assert.deepEqual(doc.fach(), [meta["hermes/labels"]["Other party"], "Hallo <b>da</b>"]);
 });

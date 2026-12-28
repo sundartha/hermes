@@ -12,6 +12,7 @@ const BROWSERDATEIEN = ["test/gemeinsam/widget-ergebnis-im-rahmen.test.js", "tes
 const TESTPFAD = /test\/[\w./-]+?\.test\.[cm]?[jt]s/g;
 const RELATIVER_IMPORT = /(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
 const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
+const LIEST_RESSOURCE = ["resources", "read"].join("/");
 
 const BESTAND = {
   "README.md": "Probe\n",
@@ -24,7 +25,7 @@ const BESTAND = {
   ".github/workflows/ci.yml": "name: CI\n",
   "tools/pruefen.mjs": "export {};\n",
   "test/testbaenke-run.mjs": "export {};\n",
-  "test/gemeinsam/ausgelieferte-widgets.js": "export const widgets = [];\n",
+  "test/gemeinsam/ausgelieferte-widgets.js": `export const widgets = [{ method: "${LIEST_RESSOURCE}" }];\n`,
   [RAHMEN]: `import { existsSync } from "node:fs";
 
 const CHROME_ENV = "CHROME_BIN";

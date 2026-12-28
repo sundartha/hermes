@@ -105,7 +105,7 @@ test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext 
   });
 });
 
-test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist false", async () => {
+test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist false, ohne Angabe einer Sprache wird Englisch angefragt", async () => {
   const captured = [];
   await withGateway({ body: { entries: [], remaining: 0 }, captured }, async () => {
     const handlers = captureTools({ language: "de" });
@@ -114,9 +114,9 @@ test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist fa
     await handlers.get("check_inbox")({ include_seen: "true" });
   });
   assert.deepEqual(captured, [
-    { include_seen: false },
-    { include_seen: true },
-    { include_seen: "true" },
+    { include_seen: false, language: "en" },
+    { include_seen: true, language: "en" },
+    { include_seen: "true", language: "en" },
   ]);
 });
 

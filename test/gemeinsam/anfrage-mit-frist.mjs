@@ -1,6 +1,9 @@
 import http from "node:http";
 import { mitAntwortfrist } from "./antwortfrist.mjs";
 
-export default function anfrageMitFrist(optionen, antwort) {
-  return mitAntwortfrist(http.request(optionen, antwort));
+const EIGENE_VERBINDUNG = Object.freeze({ agent: false });
+
+export default function anfrageMitFrist(ziel, antwort) {
+  if (typeof ziel === "string") return mitAntwortfrist(http.request(ziel, EIGENE_VERBINDUNG, antwort));
+  return mitAntwortfrist(http.request({ ...EIGENE_VERBINDUNG, ...ziel }, antwort));
 }

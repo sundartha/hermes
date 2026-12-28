@@ -25,6 +25,7 @@ const modul = await import("../../scripts/last/abfragen.mjs").catch(() => ({}));
 const KENNWORT = "abfragen-kennwort-nur-im-test";
 const HOST = "datenbank-abfragen.example.invalid";
 const DATENBANK_ADRESSE = `postgres://hermes:${KENNWORT}@${HOST}:5432/hermes`;
+const LASTDATENBANK_ADRESSE = DATENBANK_ADRESSE.replace(/\/hermes$/, "/hermes_last");
 const UNERREICHBAR = `postgres://hermes:${KENNWORT}@127.0.0.1:1/hermes`;
 const EMAIL = "kunde@x.de";
 const NUMMER = "4917012345678";
@@ -54,7 +55,7 @@ function ablage(t) {
   };
 }
 
-const setzeZurueck = ({ adresse = DATENBANK_ADRESSE, oeffneDatenbank = oeffneBestandDatenbank, warte = async () => undefined }) => funktion("setzeAbfragenZurueck")({ adresse, oeffneDatenbank, warte });
+const setzeZurueck = ({ adresse = LASTDATENBANK_ADRESSE, normaleAdresse = DATENBANK_ADRESSE, oeffneDatenbank = oeffneBestandDatenbank, warte = async () => undefined }) => funktion("setzeAbfragenZurueck")({ adresse, normaleAdresse, oeffneDatenbank, warte });
 
 async function melde(t, { oeffneDatenbank } = {}) {
   const ziel = ablage(t);

@@ -1,5 +1,3 @@
-import assert from "node:assert/strict";
-
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -19,8 +17,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", mail: "kunde@abo-verwalten.invalid", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
-export const MINUTEN = Object.freeze({ starter: 30, business: 120 });
-export const ZWEITER_KUNDE = Object.freeze({ sub: "sub-abo-zweiter", tenant: "t_sub-abo-zweiter", mail: "zweiter@abo-verwalten.invalid", stripe: "cus_abo_zweiter", abo: "sub_abo_zweiter" });
+const MINUTEN = Object.freeze({ starter: 30, business: 120 });
 export const PREIS_KENNUNG = Object.freeze({ starter: "price_starter_verwalten", business: "price_pro_verwalten" });
 
 const LOKAL = "127.0.0.1";
@@ -67,7 +64,7 @@ async function anlegen(store, { kunde, kundeBeiStripe, kopie }) {
   await store.setTenantSubscription(kunde.tenant, kopie);
 }
 
-async function starten({ kunden, provision, protokoll, ...einstellungen }) {
+async function starten({ kunden, protokoll, ...einstellungen }) {
   const { store, runner } = await makePgTestStore();
   for (const angaben of kunden) await anlegen(store, angaben);
   const app = express();
@@ -79,7 +76,7 @@ async function starten({ kunden, provision, protokoll, ...einstellungen }) {
     config: konfiguration(einstellungen),
     store,
     audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
-    provision,
+    provision: NUMMER_IN_ARBEIT,
     createPortalRunner: () => runner,
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
@@ -114,8 +111,6 @@ export async function mitAngemeldetemKunden(
     kundeBeiStripe = true,
     kontoStatus = "active",
     kopie,
-    zweiteKopie,
-    provision = NUMMER_IN_ARBEIT,
     preise = PREIS_KENNUNG,
     veroeffentlichbarerSchluessel = STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   },
@@ -123,8 +118,7 @@ export async function mitAngemeldetemKunden(
 ) {
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
-  if (zweiteKopie) kunden.push({ kunde: ZWEITER_KUNDE, kundeBeiStripe: true, kontoStatus: "active", kopie: zweiteKopie });
-  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll, preise, veroeffentlichbarerSchluessel });
+  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, protokoll, preise, veroeffentlichbarerSchluessel });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };
@@ -135,8 +129,8 @@ export async function mitAngemeldetemKunden(
     await kundenmailLauf();
     return antwort;
   };
-  const sende = (pfad, { body = {}, angemeldet = true, als = KUNDE, versand = angemeldet } = {}) => {
-    const antwort = frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(als) : undefined });
+  const sende = (pfad, { body = {}, angemeldet = true, versand = angemeldet } = {}) => {
+    const antwort = frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(KUNDE) : undefined });
     return versand ? mitVersandlauf(antwort) : antwort;
   };
   const melde = (ereignis) => mitVersandlauf(signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis));
@@ -144,26 +138,5 @@ export async function mitAngemeldetemKunden(
     await withStripeStub(mitMailversand(stripe.fetchAttrappe, mails), () => lauf({ hole, sende, melde, mails, protokoll }));
   } finally {
     await new Promise((fertig) => server.close(fertig));
-  }
-}
-
-export function betreiberLog(t) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  return { zeilenMit: (...teile) => zeilen.filter((zeile) => teile.every((teil) => zeile.includes(teil))), zeilen };
-}
-
-export function pruefeEineZeile({ zeilenMit, zeilen }, teile, wozu) {
-  assert.equal(zeilenMit(...teile).length, 1, `${wozu}: genau eine Zeile mit ${teile.join(", ")}, im Log steht: ${JSON.stringify(zeilen)}`);
-}
-
-export function pruefeEineRuecknahme({ mails }) {
-  assert.deepEqual(
-    mails.map(({ an, betreff }) => ({ an, betreff })),
-    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
-    "der Kunde bekommt genau eine Mail, die die Rücknahme seiner Kündigung bestätigt",
-  );
-  for (const zeile of ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 1 Jan 2030"]) {
-    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
   }
 }

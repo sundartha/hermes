@@ -24,15 +24,22 @@ import {
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const PAUSE_DER_SCHUTZSCHALTUNG_MS = 30_000;
+const ZEHN_MINUTEN_MS = 600_000;
 const REST_BIS_ZEHN_MINUTEN_MS = 570_000;
 const KARTENNUMMER = "4111 1111 1111 1111";
 const KARTE = (await ausgelieferteWidgets()).call;
 
+const [ZUSAMMENFASSUNG] = VIER_TEXTE;
+
+const ohneDenLetzten = (paare) => paare.slice(0, -1);
+const letzterMit = (translation) => (paare) => [...ohneDenLetzten(paare), { original: VIER_TEXTE.at(-1), translation }];
+
 const UNBRAUCHBAR = [
-  { fall: "einen Text zu wenig", id: "call_einer_fehlt", verforme: (texte) => texte.slice(0, -1) },
-  { fall: "einen Text zu viel", id: "call_einer_zu_viel", verforme: (texte) => [...texte, "Noch ein Satz."] },
-  { fall: "einen leeren Text", id: "call_einer_leer", verforme: (texte) => [...texte.slice(0, -1), " "] },
-  { fall: "einen Text mit 4001 Zeichen", id: "call_einer_zu_lang", verforme: (texte) => [...texte.slice(0, -1), "x".repeat(4001)] },
+  { fall: "einen Eintrag zu wenig", id: "call_einer_fehlt", verforme: ohneDenLetzten },
+  { fall: "einen Eintrag zu viel", id: "call_einer_zu_viel", verforme: (paare) => [...paare, { original: "One more sentence.", translation: "Noch ein Satz." }] },
+  { fall: "einen Eintrag ohne Übersetzung", id: "call_einer_ohne", verforme: (paare) => [...ohneDenLetzten(paare), { original: VIER_TEXTE.at(-1) }] },
+  { fall: "eine leere Übersetzung", id: "call_einer_leer", verforme: letzterMit(" ") },
+  { fall: "eine Übersetzung mit 4001 Zeichen", id: "call_einer_zu_lang", verforme: letzterMit("x".repeat(4001)) },
 ];
 
 let modell;
@@ -43,6 +50,8 @@ before(async () => {
   lage.srv = await starteHermes(modell, [
     ...["call_deutsch", "call_karte", "call_neustart", "call_alte_ablage", "call_lange_zusage"].map((id) => eingehenderAnruf(id)),
     ...UNBRAUCHBAR.map(({ id }) => eingehenderAnruf(id)),
+    ...["call_teilweise_abgelegt", "call_andere_instanz", "call_gleichzeitig", "call_erfundene_sprache"].map((id) => eingehenderAnruf(id)),
+    eingehenderAnruf("call_ohne_zusammenfassung", { summary: null }),
     eingehenderAnruf("call_kartennummer", { zusage: `They charge card ${KARTENNUMMER}.`, schritt: `Check card ${KARTENNUMMER}.` }),
   ]);
 }, START);
@@ -58,11 +67,13 @@ test("Fragt der Assistent auf Deutsch nach einem englisch gespeicherten Anruf, l
   assert.deepEqual(ergebnisFelder("Text", JSON.parse(content[0].text)), ERGEBNIS_DEUTSCH);
 });
 
-test("Die Anrufkarte zeigt auf Deutsch die übersetzte Zusammenfassung und die übersetzten nächsten Schritte", GRENZE, async () => {
+test("Die Anrufkarte zeigt auf Deutsch die übersetzte Zusammenfassung, darunter die übersetzte Zusage, und nach einem Klick auf den Knopf unten rechts die übersetzten nächsten Schritte", GRENZE, async () => {
   const { structuredContent, _meta } = await abruf(lage.srv, "call_karte");
   const karte = anrufkarte(KARTE);
+  karte.melde({ _meta, structuredContent: { call_id: "anruf_karte", status: "completed" } });
   karte.melde({ _meta, structuredContent: { ...structuredContent, call_id: "anruf_karte" } });
-  assert.equal(karte.ergebniszeile(), "Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt.");
+  assert.deepEqual(karte.fach().slice(1), ["Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt.", "Die Praxis hält den Platz um zehn Uhr frei."]);
+  karte.schalteSchritteUm();
   assert.match(karte.text("[data-next-steps]"), /^Den neuen Termin bestätigen\..*Eine Erinnerung per E-Mail schicken\./s);
 });
 
@@ -93,6 +104,51 @@ test("Gibt es zu einem Anruf nur eine früher gespeicherte Übersetzung der Zusa
     "Termin verlegt.",
   ]);
   assert.deepEqual(await ergebnisVon(lage.srv, "call_alte_ablage"), ERGEBNIS_DEUTSCH);
+});
+
+const andereInstanzSpeichert = (callId, texte) =>
+  lage.srv.sql("INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache, text, texte) VALUES ($1, $2, 'de', $3, $4::jsonb)", [
+    callId,
+    BOOTSTRAP_TENANT_ID,
+    texte[ZUSAMMENFASSUNG],
+    JSON.stringify(texte),
+  ]);
+
+test("Ist nur ein Teil eines Ergebnisses auf Deutsch gespeichert, kommt das ganze Ergebnis auf Deutsch, nie gemischt", GRENZE, async () => {
+  await andereInstanzSpeichert("call_teilweise_abgelegt", { [ZUSAMMENFASSUNG]: DEUTSCH[ZUSAMMENFASSUNG] });
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_teilweise_abgelegt"), ERGEBNIS_DEUTSCH);
+});
+
+test("Ist die Übersetzung hier gescheitert und hat eine andere Instanz sie inzwischen gespeichert, kommt das Ergebnis sofort auf Deutsch", GRENZE, async (t) => {
+  modell.lage.ergebnisseScheitern = true;
+  t.after(() => {
+    modell.lage.ergebnisseScheitern = false;
+  });
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_andere_instanz"), ERGEBNIS_ENGLISCH, "Vorbedingung: die Übersetzung scheitert");
+  await andereInstanzSpeichert("call_andere_instanz", DEUTSCH);
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_andere_instanz"), ERGEBNIS_DEUTSCH);
+});
+
+test("Übersetzen zwei Instanzen dasselbe Ergebnis gleichzeitig, zeigt schon der erste Abruf den zuerst gespeicherten Wortlaut", GRENZE, async (t) => {
+  const vorher = modell.ergebnisAnfragen().length;
+  modell.lage.gehalten = [];
+  t.after(() => modell.freigeben());
+  const ergebnis = ergebnisVon(lage.srv, "call_gleichzeitig");
+  await lage.srv.warteBis(t, () => modell.ergebnisAnfragen().length > vorher, [modell.ereignisse]);
+  await andereInstanzSpeichert("call_gleichzeitig", { ...DEUTSCH, [ZUSAMMENFASSUNG]: "Der Termin ist jetzt am Donnerstag." });
+  modell.freigeben();
+  assert.deepEqual(await ergebnis, { ...ERGEBNIS_DEUTSCH, result_summary: "Der Termin ist jetzt am Donnerstag." });
+});
+
+test("Fragt der Assistent in einer Sprache, die es nicht gibt, kommt das Ergebnis in der gespeicherten Sprache, ohne das Modell zu bezahlen", GRENZE, async () => {
+  const vorher = modell.ergebnisAnfragen().length;
+  const { structuredContent } = await abruf(lage.srv, "call_erfundene_sprache", "xx");
+  assert.deepEqual(ergebnisFelder("get_call_result", structuredContent), ERGEBNIS_ENGLISCH);
+  assert.equal(modell.ergebnisAnfragen().length - vorher, 0, "Anfragen an das Modell");
+});
+
+test("Hat ein älteres Ergebnis keine Zusammenfassung, kommen Zusage und nächste Schritte trotzdem auf Deutsch", GRENZE, async () => {
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_ohne_zusammenfassung"), { ...ERGEBNIS_DEUTSCH, result_summary: null });
 });
 
 test("Eine Zusage, die übersetzt 260 Zeichen lang ist, kommt ungekürzt an", GRENZE, async (t) => {
@@ -178,4 +234,15 @@ test("Nach der Pause der Schutzschaltung kommt ein noch nie angefragter Anruf ü
 
   await srv.uhr.vorstellen(REST_BIS_ZEHN_MINUTEN_MS);
   assert.deepEqual(await ergebnisVon(srv, "call_gescheitert"), ERGEBNIS_DEUTSCH, "gescheitert, nach 10 Minuten");
+});
+
+test("Fehlt in der Antwort des Modells eine Übersetzung, wird nichts gespeichert: Nach 10 Minuten übersetzt das Modell neu, und das Ergebnis kommt auf Deutsch", START, async (t) => {
+  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_unvollstaendig")]);
+  await srv.uhr.anhalten();
+  eigenesModell.lage.verforme = ohneDenLetzten;
+  assert.deepEqual(await ergebnisVon(srv, "call_unvollstaendig"), ERGEBNIS_ENGLISCH, "eine Übersetzung fehlt");
+
+  eigenesModell.lage.verforme = unveraendert;
+  await srv.uhr.vorstellen(ZEHN_MINUTEN_MS);
+  assert.deepEqual(await ergebnisVon(srv, "call_unvollstaendig"), ERGEBNIS_DEUTSCH, "nach 10 Minuten, das Modell antwortet vollständig");
 });

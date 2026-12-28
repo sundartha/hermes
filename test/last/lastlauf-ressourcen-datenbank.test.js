@@ -74,7 +74,7 @@ function messzugang(t, adresse, stoerung = {}) {
     };
   };
   const oeffneDatenbank = async (ziel) => {
-    stand.adressen.add(ziel);
+    if (vorabFertig) stand.adressen.add(ziel);
     return vorabFertig ? gestoert("oeffnen", oeffneMessung) : vorab(ziel);
   };
   const arbeitet = () => stand.unterwegs > stand.haenger.size;

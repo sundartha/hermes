@@ -31,7 +31,7 @@ export {
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
+export { SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   canTransitionNumber,
   findNumber,
@@ -651,10 +651,6 @@ export function countOutboundCallsSince(
       (tenantId == null || call.tenantId === tenantId) &&
       (to == null || call.to === to),
   ).length;
-}
-
-export function activeCallsFor(state, tenantId) {
-  return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
 }
 
 const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;

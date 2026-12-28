@@ -1,38 +1,58 @@
-  .w{min-height:492px;max-height:760px}
-  .kopf{min-height:92px;margin-top:24px}
+  .kopf{height:138px;margin-top:24px}
+  .w h1{font-family:Georgia,serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-bottom:4px}
   .w h1 em:empty{display:none}
-  .verbindung{display:flex;align-items:center;gap:6px;height:72px;margin-top:16px}
-  .verbindung .wing-wrap{--wing-size:72px;margin-left:-8px}
-  .track{position:relative;flex:1 1 0;height:1px;background:var(--fg2);transform-origin:left center;transition:transform .7s cubic-bezier(.22,1,.36,1)}
-  .runner{display:none;position:absolute;top:-4px;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:var(--fg);box-shadow:0 0 14px 2px var(--ga)}
-  @keyframes run{0%{left:0;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:100%;opacity:0}}
-  .anstoss{display:none;position:absolute;width:0;height:0;pointer-events:none}
-  @keyframes anstoss{to{opacity:.01}}
-  .ph-dial .anstoss{display:block;animation:anstoss 2s linear infinite}
-  .ph-dial .runner{display:block;animation:run 2.1s cubic-bezier(.65,0,.35,1) infinite}
-  .ph-fail .track,.ph-cancel .track{transform:scaleX(.5)}
-  .zeile[data-row="summary"]{box-sizing:border-box;max-height:120px;overflow-y:auto}
+  .verbindung{position:relative;height:72px;margin-top:16px}
+  .verbindung .wing-wrap{--wing-size:72px;margin-left:-8px;z-index:1}
+  .verbindung .wing-canvas-mount{left:-8px;z-index:1}
+  .verbindung .wing-inner{width:100%;height:100%}
+  .verbindung :is(.wing-inner img,canvas){filter:drop-shadow(2px 3px 3px rgba(21,19,15,.26))}
+  .verbindung canvas{position:absolute;left:0;top:0}
+  .track{position:absolute;left:62px;top:35px;width:0;height:1px;background:var(--fg2)}
+  .bueste{position:absolute;right:0;bottom:-2px;height:80px;transform:scaleX(-1)}
+  .bueste img{display:block;height:80px;width:auto;transform-origin:50% 100%;transform:rotate(7deg);opacity:.5;filter:drop-shadow(-2px 3px 4px rgba(21,19,15,.22))}
+  .bueste img:not([src]){display:none}
   .ph-dial .ga{opacity:.5}.ph-live .ga{opacity:1}.ph-done .ga{opacity:.8}
   .ph-fail .ga,.ph-cancel .ga{opacity:.1}.ph-fail .gb,.ph-cancel .gb{opacity:.35}
-  .w .sheet{flex:1 1 auto;min-height:0;margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
-  .inhalt{flex:1 1 auto;min-height:0;overflow-y:auto;margin-bottom:var(--space-12)}
-  .sheet .zeile{border-bottom:1px solid var(--hair)}
-  .sheet .zeile.lines{grid-template-columns:minmax(0,1fr)}
-  .sheet .zeile.lines:empty{display:none}
-  .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
-  .lines .turn .who{color:var(--fg2);margin-right:6px}
-  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;margin-top:auto;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .w .sheet{margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
+  .inhalt{box-sizing:border-box;height:88px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;border-bottom:1px solid var(--hair);margin-bottom:var(--space-12)}
+  .fach{position:relative;padding:12px 0;font-size:15px;line-height:21px;overflow-wrap:anywhere}
+  .fach .wer{font-size:13px;color:var(--fg2)}
+  .fach .zitat{color:var(--fg2)}
+  .fach .wort{position:relative;opacity:0}
+  .fach .gesagt{opacity:1;animation:wort .36s cubic-bezier(.22,1,.36,1) both}
+  @keyframes wort{from{opacity:0;top:5px;filter:blur(4px)}}
+  .inhalt[data-wechsel="aus"]>*{animation:fach-aus .15s ease-in both}
+  .inhalt[data-wechsel="ein"]>*{animation:fach-ein .34s cubic-bezier(.22,1,.36,1) both}
+  @keyframes fach-aus{to{opacity:0;transform:translateY(-4px)}}
+  @keyframes fach-ein{from{opacity:0;transform:translateY(6px);padding-bottom:5px}}
+  .inhalt .chatblock{padding-bottom:12px}
+  .inhalt .schritt{display:grid;grid-template-columns:88px minmax(0,1fr) fit-content(104px);gap:0 10px;font-size:15px;line-height:21px}
+  .inhalt .schritt .was{grid-area:1/2}
+  .inhalt .schritt .wer{grid-area:1/1;font-weight:600;color:var(--fg)}
+  .inhalt .schritt .wann{grid-area:1/3;text-align:right}
+  .inhalt .schritt .wer+.wann::before{content:none}
+  .fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
   .w{container-type:inline-size}
   @container (width >= 332px){[data-number-display]:not(:empty)+[data-duration-display]:not(:empty)::before{content:" · "}}
   button.quiet{height:44px;flex-shrink:0;white-space:nowrap;padding:0 20px;margin-left:auto;border:0;border-radius:999px;color:var(--fg);font:500 14px "Space Grotesk",system-ui,sans-serif;cursor:pointer}
+  :is([data-start-display],[data-no-steps]){flex-shrink:0;white-space:nowrap}
+  :is([data-start-display],[data-no-steps]):empty{display:none}
+  button.quiet[aria-expanded="true"]{background:var(--fg);color:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
   @container (width < 332px){
-    button.quiet{padding:0 14px}
+    .w h1{font-size:36px;line-height:38px}
+    .kopf{height:114px}
+    .inhalt{height:109px}
+    .inhalt .schritt{grid-template-columns:minmax(0,1fr) fit-content(60%)}
+    .inhalt .schritt .was{grid-area:2/1/auto/-1}
+    .inhalt .schritt .wann{grid-area:1/2}
+    .fuss{gap:4px}
+    button.quiet{padding:0 8px;font-size:13px}
     [data-number-display]:has(+[data-duration-display]:not(:empty)){display:none}
   }
   button.quiet:hover{filter:brightness(1.18)}
-  .hud-cancel:focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
+  button.quiet:active{transform:scale(.97)}
+  button.quiet:focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
   .hud-cancel:disabled{opacity:.6;cursor:default}
-  .w[data-still] :is(.glow,.runner,.anstoss,.wing,.wing-inner){animation-play-state:paused}
+  .w[data-still] :is(.glow,.wing,.wing-inner){animation-play-state:paused}
   .w[data-still] :is(.sheet,.lens){-webkit-backdrop-filter:none;backdrop-filter:none}
   .slot-hidden{display:none}
-  @media (prefers-reduced-motion:reduce){.runner,.anstoss{animation:none !important}.track{transition:none}}

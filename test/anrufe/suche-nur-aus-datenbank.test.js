@@ -9,7 +9,6 @@ const VON_ABGELEHNT = "+4930555006774";
 const NACH = "+4915112346773";
 const ZIEL_ABGELEHNT = "nur im Arbeitsspeicher";
 const VOR_ALLEN_ANRUFEN = "2000-01-01T00:00:00.000Z";
-const ENDE_ABGELEHNT = "2026-12-01T09:00:00.000Z";
 const RUNDEN_BIS_GELESEN = 40;
 
 const ABLEHNUNG_SQL = `CREATE OR REPLACE FUNCTION anruf_abgelehnt() RETURNS trigger AS $$ BEGIN
@@ -72,10 +71,9 @@ async function mitAbgelehntemAnruf(t) {
 }
 
 test("6759 K3: die Anrufe des Mandanten enthalten keinen Anruf ohne Zeile, auch nicht mit Zeitgrenze", async (t) => {
-  const { store, geschrieben, abgelehnt } = await mitAbgelehntemAnruf(t);
-  abgelehnt.endedAt = ENDE_ABGELEHNT;
-  assert.deepEqual((await store.anrufeDesMandanten(MANDANT)).map((call) => call.id), [geschrieben.id]);
-  assert.deepEqual(await store.anrufeDesMandanten(MANDANT, VOR_ALLEN_ANRUFEN), []);
+  const { store, geschrieben } = await mitAbgelehntemAnruf(t);
+  assert.deepEqual((await store.exportTenantDataGelesen(MANDANT)).calls.map((call) => call.id), [geschrieben.id]);
+  assert.equal(await store.zaehleAnrufeSeit(MANDANT, VOR_ALLEN_ANRUFEN), 1, "seit der Zeitgrenze zählt nur der gespeicherte Anruf");
 });
 
 test("6759 K3: ein Gespraech eines Anrufs ohne Zeile gilt nicht als gebunden", async (t) => {

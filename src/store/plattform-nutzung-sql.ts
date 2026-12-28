@@ -1,6 +1,8 @@
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
+import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { newId } from "./zustand/grundlagen.js";
 
+const GRUND = "Abgleich über mehrere Kunden";
 const FEHLER = "[pg] plattform-nummern fehlgeschlagen:";
 const SPALTEN = "id, e164, purpose, provider, tenant_id, provider_number_id, bound_at, released_at, note";
 const LESEN_SQL = `SELECT ${SPALTEN} FROM platform_number_use WHERE released_at IS NULL ORDER BY bound_at, id`;
@@ -39,7 +41,7 @@ interface Client {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
   schreiber?: Abhaengigkeiten["runner"];
   protokoll?: { error: (...teile: unknown[]) => void };
 }
@@ -75,18 +77,6 @@ function zeileZuBindung(zeile: Zeile): Bindung {
   };
 }
 
-async function inTransaktion<T>(client: Client, arbeit: () => Promise<T>): Promise<T> {
-  await client.query("BEGIN");
-  try {
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw fehler;
-  }
-}
-
 export function machePlattformNutzungSql({ runner, schreiber = runner, protokoll = console }: Abhaengigkeiten): PlattformNutzungSql {
   async function ausfuehren<T>(arbeit: () => Promise<T>): Promise<T> {
     try {
@@ -102,8 +92,8 @@ export function machePlattformNutzungSql({ runner, schreiber = runner, protokoll
     lesen: () => ausfuehren(() => runner.withClient(offene)),
     abgleichen: (gewuenscht) =>
       ausfuehren(() =>
-        schreiber.withClient((client) =>
-          inTransaktion(client, async () => {
+        schreiber.withClient((client, verwerfen) =>
+          inEigenerTransaktion(client, { grund: GRUND, verwerfen }, async () => {
             const jetzt = jetztDatum().toISOString();
             for (const { purpose, e164, provider, tenantId = null, note = null } of gewuenscht) {
               await client.query(ZWECK_SCHLIESSEN_SQL, [purpose, e164 ?? null, jetzt]);

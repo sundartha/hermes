@@ -86,7 +86,7 @@ async function createPgBackend() {
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
-    vorspannZustand: makePostgresVorspannZustand(schreiber),
+    vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql(schreiber),
     ...macheLeitungNachfrageSql(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
@@ -282,7 +282,6 @@ export const {
   bindInboundElConversation,
   markInboundElFallback,
   recordCallCostEvidence,
-  callCostEvidence,
   recordActualSender,
   recordElDetectorCounts,
   recordBridgedAt,
@@ -312,16 +311,12 @@ export const {
   addActionItem,
   toggleActionItem,
   getCalendar,
-  addCalendarEvent,
-  findConflict,
   trackUsage,
-  activeCallsFor,
   activeCallsForSql,
   aktiveAnrufeAlle,
   laufendeAnrufBeginne,
   aktiveAnrufeMitSchluessel,
   anderesAnrufMitKonversation,
-  anrufeDesMandanten,
   numberHasActiveCall,
   addResearchFeeCostCents,
   recordTtsCharacters,
@@ -433,7 +428,6 @@ export {
   klingelRueckfrageWartbar,
   numberBusyReason,
   numbersDueForMonthMeter,
-  registerTenant,
   requestNumber,
   kaufNummer,
   tenantMayRequestNumber,
@@ -451,6 +445,7 @@ export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESA
 export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";
 export {

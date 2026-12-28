@@ -1,7 +1,9 @@
 import { newId } from "./zustand/grundlagen.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
+const GRUND = "Der Marker gilt für alle Instanzen und muss vor dem Versand stehen";
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
 const SPALTEN = `id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at`;
 const OFFEN_SQL = `SELECT ${SPALTEN} FROM outage_alert WHERE code = $1 AND closed_at IS NULL`;
@@ -15,11 +17,11 @@ const ANLEGEN_SQL = `INSERT INTO outage_alert
 const AKTUALISIEREN_SQL = `UPDATE outage_alert SET last_seen_at = $2, last_attempt_at = $3, reported_at = $4,
     delivered_channels = $5 WHERE id = $1`;
 const SCHLIESSEN_SQL = `UPDATE outage_alert SET closed_at = $2 WHERE code = $1 AND closed_at IS NULL`;
-const ANRUFE_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM call) THEN '-infinity'::timestamptz END AS ab`;
 const ANRUFE_IM_FENSTER_SQL = `SELECT tenant_id AS "tenantId", direction, ended_at AS "endedAt", answered_at AS "answeredAt",
     failure_reason AS "failureReason", cost_profile AS "costProfile", el_fallback_at AS "elFallbackAt",
     elevenlabs_conversation_id AS "elevenlabsConversationId"
-  FROM call WHERE tenant_id = $1 AND ended_at >= $2 COLLATE "C" AND ended_at <= $3 COLLATE "C"`;
+  FROM call WHERE ended_at >= $1 COLLATE "C" AND ended_at <= $2 COLLATE "C"
+  ORDER BY tenant_id, ended_at`;
 
 interface AnrufImFenster {
   tenantId: string;
@@ -60,7 +62,7 @@ interface Marker {
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: (Zeile & AnrufImFenster & { tenant_id?: string })[] }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: (Zeile & AnrufImFenster)[] }>;
 }
 
 interface Beanspruchung {
@@ -78,7 +80,7 @@ type Pruefung = (marker: Marker | undefined) => boolean;
 type Entscheide<T> = (marker: Marker | undefined) => Entscheidung<T>;
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
   schreiber?: Abhaengigkeiten["runner"];
 }
 
@@ -150,14 +152,10 @@ interface AusfallSql {
 
 export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten): AusfallSql {
   const inTransaktion = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    schreiber.withClient(async (client) => {
-      await client.query("BEGIN");
+    schreiber.withClient(async (client, verwerfen) => {
       try {
-        const ergebnis = await arbeit(client);
-        await client.query("COMMIT");
-        return ergebnis;
+        return await inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => arbeit(client));
       } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => undefined);
         console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
@@ -171,13 +169,7 @@ export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten)
   const lesen = (sql: string, parameter?: unknown[]) => runner.withClient((client) => client.query(sql, parameter));
   const anrufeImFenster = async ({ nowMs, windowMs }: Fenster): Promise<AnrufImFenster[]> => {
     const grenzen = [nowMs - windowMs, nowMs + windowMs].map((ms) => new Date(ms).toISOString());
-    const jeMandant = await jeMandantMitArbeit(runner, {
-      art: "anrufe",
-      bis: "infinity",
-      arbeit: async (client, tenantId): Promise<AnrufImFenster[]> => (await client.query(ANRUFE_IM_FENSTER_SQL, [tenantId, ...grenzen])).rows,
-      naechstesSql: ANRUFE_NAECHSTES_SQL,
-    });
-    return jeMandant.flat();
+    return liesUeberAlleKunden(runner, ANRUFE_IM_FENSTER_SQL, grenzen);
   };
 
   return {
