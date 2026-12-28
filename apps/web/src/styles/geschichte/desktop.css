@@ -587,9 +587,16 @@
   }
 }
 
-/* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene. */
-@media (min-aspect-ratio: 9/10) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+/* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene.
+   Auf Englisch ist Caesars Antwort eine Zeile länger, dort wird es schon in etwas höheren Fenstern eng. */
+@media (min-aspect-ratio: 22/25) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+}
+
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"]:lang(en) :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
   }
 }
