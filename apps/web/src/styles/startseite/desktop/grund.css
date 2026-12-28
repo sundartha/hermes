@@ -70,8 +70,8 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 /* Ein Wisch, ein Raddreh oder ein Tastendruck führt genau eine Szene oder einen Abschnitt weiter, das macht haltepunkte.js.
-   Der Browser rastet nur selbst ein, wo haltepunkte.js ihn scrollen lässt: mit dem Finger in einem Abschnitt, der höher als das
-   Fenster ist, und solange die Skripte noch laden.
+   Der Browser rastet nur selbst ein, wo haltepunkte.js ihn scrollen lässt: mit dem Finger, wenn der Abschnitt um mehr als ein
+   ganzes Fenster weitergeht, und solange die Skripte noch laden.
    Erst ab dem ersten Wisch (scripts/startseite/einrasten.js): Rastet die Seite schon beim Laden ein, springt sie nach Neuladen
    und „Zurück“ von der alten Stelle weg. Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen weg.
    Das Skript wartet nach der ersten Fingerbewegung auf das erste Scrollen, egal wie spät es kommt: Ein beschäftigtes Handy meldet

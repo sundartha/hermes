@@ -1,4 +1,4 @@
-import { haltepunkte } from "../geschichte/desktop.js";
+import { haltepunkte, schiebeBuehne } from "../geschichte/desktop.js";
 import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
@@ -34,6 +34,11 @@ function richtungDerTaste({ key, shiftKey, ctrlKey, metaKey, altKey, defaultPrev
 
 function deltaInPixeln({ deltaY, deltaMode }) {
   return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
+}
+
+function scrolleZu(stelle) {
+  scrollTo({ top: stelle, behavior: "instant" });
+  schiebeBuehne();
 }
 
 function istZuSehen(element) {
@@ -110,7 +115,7 @@ class Anhalten {
       const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
       vorher = jetzt;
       gesetzt = Math.max(0, Math.min(seitenende(), stelle));
-      scrollTo({ top: gesetzt, behavior: "instant" });
+      scrolleZu(gesetzt);
       if (stelle === ziel) this.kommeAn();
       else fahrt.bild = requestAnimationFrame(zeichne);
     };
@@ -145,17 +150,24 @@ class Anhalten {
   zieheZu(stelle) {
     this.fuehre();
     this.zug.merke(stelle, performance.now());
-    scrollTo({ top: stelle, behavior: "instant" });
+    scrolleZu(stelle);
   }
 
   uebernimm(richtung) {
     const hier = this.stelle();
-    if (this.freierRand(richtung) !== null || (richtung < 0 && hier <= 0)) {
-      seite.removeAttribute("data-gefuehrt");
-      return null;
+    const rand = this.freierRand(richtung);
+    if (richtung < 0 && hier <= 0) return this.ueberlasseDemBrowser();
+    if (rand !== null) {
+      if (Math.abs(rand - hier) > innerHeight) return this.ueberlasseDemBrowser();
+      return { hier, ab: scrollY, zurueck: this.freierRand(-1) ?? hier, vor: this.freierRand(1) ?? hier, frei: true };
     }
     const nachbar = (wohin) => (this.freierRand(wohin) === null ? naechsterHalt(this.halte(), { stelle: hier, richtung: wohin, hoehe: innerHeight }) : hier);
-    return { hier, zurueck: nachbar(-1), vor: nachbar(1) };
+    return { hier, ab: scrollY, zurueck: nachbar(-1), vor: nachbar(1), frei: false };
+  }
+
+  ueberlasseDemBrowser() {
+    seite.removeAttribute("data-gefuehrt");
+    return null;
   }
 
   drehe(ereignis) {
@@ -242,7 +254,7 @@ class Anhalten {
   bleibeAmHalt() {
     const { steht } = this;
     if (!steht || this.fahrt || rastetDerBrowserEin()) return;
-    scrollTo({ top: this.halte()[steht.nummer], behavior: "instant" });
+    scrolleZu(this.halte()[steht.nummer]);
     this.kommeAn();
   }
 

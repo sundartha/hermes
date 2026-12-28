@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
-import { ask, assertOnePartFillsWindow, describeOnPhone, goTo, LONG_SWIPE_PX, PHONE, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
+import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
 
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 const GENTLE_SWIPE_PX = 90;
 const SWIPE_TOLERANCE_PX = 40;
+const FLICK_PX = 200;
 const MOST_SWIPES_TO_END = 60;
 const LEGAL_AND_LANGUAGE = ["Cancel contracts here", "Withdraw from contract", "DE", "EN"];
 
@@ -96,6 +97,14 @@ function endAndFreeTests(onPhone) {
         assert.deepEqual(await ask(tab, `notFullySeenInFooter(${JSON.stringify(LEGAL_AND_LANGUAGE)})`, [notFullySeenInFooter, isInWindow]), [], "Am Seitenende nicht ganz zu sehen");
       }));
   }
+
+  test("Ganz unten am Seitenende führt ein flotter Wisch nach oben an den Anfang des letzten Abschnitts und nicht gleich zu den Fragen", () =>
+    onPhone(PHONE, async (tab) => {
+      const end = await goTo(tab, await ask(tab, "endOfPage()", [endOfPage]));
+      const place = await flick(tab, -FLICK_PX);
+      assert.ok(place < end, "Der Wisch bewegt die Seite nicht, der Test misst nichts");
+      assert.equal(await assertOnePartFillsWindow(tab, "Vom Seitenende nach oben gewischt"), "Schluss mit Fuß");
+    }));
 
   test("In einem breiten Fenster (quer gehaltenes Handy) scrollt man überall frei", () =>
     onPhone(TURNED_PHONE, async (tab) => {
