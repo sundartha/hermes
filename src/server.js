@@ -110,6 +110,7 @@ const preislisteLauf = machePreislisteLauf({
   speicher: store.preisliste,
   anbieter: preisliste(),
   schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
+  jetzt: jetztMs,
 });
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });

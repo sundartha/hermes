@@ -9,7 +9,11 @@ const STAND_SQL = `SELECT link, zeilen, geladen_am, geprueft_am FROM telnyx_prei
 const PREISE_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau)
   SELECT land, zielvorwahl, herkunft, "mikroUsd", genau
   FROM jsonb_to_recordset($1::jsonb) AS preis(land text, zielvorwahl text, herkunft text[], "mikroUsd" bigint, genau boolean)`;
-const STAND_SCHREIBEN_SQL = `INSERT INTO telnyx_preisliste (link, zeilen) VALUES ($1, $2)`;
+const PREISE_LOESCHEN_SQL = `DELETE FROM telnyx_preis`;
+const STAND_SCHREIBEN_SQL = `INSERT INTO telnyx_preisliste (link, zeilen, geladen_am, geprueft_am) VALUES ($1, $2, $3, $3)
+  ON CONFLICT (einzige) DO UPDATE
+  SET link = EXCLUDED.link, zeilen = EXCLUDED.zeilen, geladen_am = EXCLUDED.geladen_am, geprueft_am = EXCLUDED.geprueft_am`;
+const GEPRUEFT_SQL = `UPDATE telnyx_preisliste SET geprueft_am = $1`;
 const KANDIDATEN_SQL = `SELECT land, zielvorwahl, herkunft, mikro_usd, genau FROM telnyx_preis WHERE zielvorwahl = ANY($1::text[])`;
 
 interface Zeile extends Omit<Preiszeile, "mikroUsd"> {
@@ -36,10 +40,17 @@ export interface PreislisteStand {
   geprueftAm: string;
 }
 
+interface Fassung {
+  link: string;
+  preiszeilen: AsyncIterable<Preiszeile>;
+  bisherGeprueftAtMs: number | null;
+  geprueftAtMs: number;
+}
+
 export interface Preisliste {
   stand: () => Promise<PreislisteStand | null>;
   preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null>;
-  ladeInLeere: (fassung: { link: string; preiszeilen: AsyncIterable<Preiszeile> }) => Promise<void>;
+  uebernimm: (fassung: Fassung) => Promise<void>;
 }
 
 async function liesStand(client: Client): Promise<PreislisteStand | null> {
@@ -70,6 +81,22 @@ async function schreibePreise(client: Client, preiszeilen: AsyncIterable<Preisze
   return gelesen;
 }
 
+async function uebernimmUnterSperre(client: Client, { link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs }: Fassung): Promise<void> {
+  const [sperre] = (await client.query(SPERRE_SQL)).rows;
+  if (!sperre?.erhalten) return;
+  const stand = await liesStand(client);
+  const inzwischenGeprueft = (stand && Date.parse(stand.geprueftAm)) !== bisherGeprueftAtMs;
+  if (inzwischenGeprueft) return;
+  const geprueftAm = new Date(geprueftAtMs).toISOString();
+  if (stand?.link === link) {
+    await client.query(GEPRUEFT_SQL, [geprueftAm]);
+    return;
+  }
+  await client.query(PREISE_LOESCHEN_SQL);
+  const zeilen = await schreibePreise(client, preiszeilen);
+  await client.query(STAND_SCHREIBEN_SQL, [link, zeilen, geprueftAm]);
+}
+
 async function liesKandidaten(client: Client, vorwahlen: string[]): Promise<Preiszeile[]> {
   const { rows } = await client.query(KANDIDATEN_SQL, [vorwahlen]);
   return rows.map(({ land, zielvorwahl, herkunft, mikro_usd: mikroUsd, genau }) => ({ land, zielvorwahl, herkunft, mikroUsd: Number(mikroUsd), genau }));
@@ -83,14 +110,9 @@ export function makePostgresPreisliste(runner: Runner): Preisliste {
       const zeilen = await runner.withClient((client) => liesKandidaten(client, vorwahlen));
       return waehlePreis({ von, nach, zeilen });
     },
-    ladeInLeere: ({ link, preiszeilen }) =>
+    uebernimm: (fassung) =>
       runner.withClient((client, verwerfen) =>
-        inEigenerTransaktion(client, { grund: GRUND, verwerfen }, async () => {
-          const [sperre] = (await client.query(SPERRE_SQL)).rows;
-          if (!sperre?.erhalten || (await liesStand(client))) return;
-          const zeilen = await schreibePreise(client, preiszeilen);
-          await client.query(STAND_SCHREIBEN_SQL, [link, zeilen]);
-        }),
+        inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => uebernimmUnterSperre(client, fassung)),
       ),
   };
 }
