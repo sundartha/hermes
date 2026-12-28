@@ -1,6 +1,6 @@
 import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
-import { frachtBei } from "./fracht.js";
+import { neueFracht } from "./fracht.js";
 import { klemme, glatt, ohneHalt, strecke } from "./rechnen.js";
 
 const HALB = 2;
@@ -14,6 +14,7 @@ const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 const ORT_HOEHE = 100;
 const zwischen = (spanne) => spanne && ((anteil) => glatt(strecke(anteil, ...spanne)));
 const imTaktDerFahrt = (spanne) => (anteil) => glatt(strecke(Math.sqrt(anteil), ...spanne));
+const nochOben = ({ hinunter, landung }, anteil) => (landung ? imTaktDerFahrt(landung)(1 - anteil) : 1 - zwischen(hinunter)(anteil));
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function gemesseneOberkante(ort) {
@@ -80,6 +81,7 @@ function ruhezeiten({ bote, fluegelAmTitel, fluegelAmZettel, fluegelAmSatz }) {
 
 export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt, "titelanfang": teile.titel.querySelector("p") };
+  const fracht = neueFracht(daten.bote.fracht, daten.bote.frachtMs);
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
@@ -91,28 +93,32 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
     return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => ohneHalt(bahn, stand, spalte));
   };
   const lageBei = (stand) => {
-    const { ueber, hinauf, hinunter, seitwaerts, quer, hoch } = welt.lage.wege[fahrt.nummerBei(stand)] ?? {};
+    const weg = welt.lage.wege[fahrt.nummerBei(stand)] ?? {};
+    const { ueber, hinauf, seitwaerts, quer, hoch } = weg;
     const formen = [zwischen(quer), zwischen(hoch)];
     const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1], formen[spalte - 1]));
     const anteil = fahrt.anteilBei(stand);
     const seitlich = links + bogenBei(anteil) * (seitwaerts ?? 0);
     if (ueber === undefined) return [seitlich, oben, dreh, groesse];
     const ueberDenKoepfen = Math.max(HALBE_FLUEGELHOEHE * groesse, kamera.mass.hoehe - ORT_HOEHE + ueber);
-    return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * imTaktDerFahrt(hinauf)(anteil) * (1 - zwischen(hinunter)(anteil)), dreh, groesse];
+    return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * imTaktDerFahrt(hinauf)(anteil) * nochOben(weg, anteil), dreh, groesse];
   };
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
   };
-  const zeige = (stand, ort) => {
+  const zeige = (stand) => {
     const [links, oben, dreh, groesse] = lageBei(stand);
     const sicht = strecke(stand, ...daten.bote.an);
     element.style.setProperty("visibility", sicht > SICHTBAR_AB ? "inherit" : "hidden");
     if (!document.documentElement.classList.contains("flug-an")) setze([links, oben, dreh, groesse * klemme(sicht)]);
-    element.style.setProperty("--fr", frachtBei(daten.bote.fracht, ort).toFixed(GROESSE_STELLEN));
+  };
+  const weiter = (ms, ort, sofort) => {
+    fracht.weiter(ms, ort, sofort);
+    element.style.setProperty("--fr", fracht.wert().toFixed(GROESSE_STELLEN));
   };
   const luftBei = (stand) => {
     const abstand = Math.min(1, ...ruhezeiten(welt.lage).map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(Math.max(fahrt.anteilBei(stand) > 0 ? 0 : abstand / daten.bote.teiler, bogenBei(fahrt.anteilBei(stand)) * daten.bote.luftJeBogen));
   };
-  return { "traegtBei": (ort) => frachtBei(daten.bote.fracht, ort), lageBei, luftBei, messe, setze, zeige };
+  return { "bewegtSich": fracht.bewegtSich, "traegt": fracht.wert, weiter, lageBei, luftBei, messe, setze, zeige };
 }
