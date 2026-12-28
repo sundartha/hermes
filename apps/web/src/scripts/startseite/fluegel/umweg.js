@@ -61,7 +61,7 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster, darfHinaus }) {
   if (anteil === 0 || anteil === 1) return [{ links: mitte.links, groesse: 1, hinaus: 0, kosten: 0 }];
   const hochgerollt = (1 - anteil) * ganz;
   const dreh = mische(ab.dreh, an.dreh, anteil);
-  const kleinste = Math.min(1, MASS.mindestens / mitte.breite);
+  const kleinste = Math.min(1, Math.min(MASS.mindestens, ab.breite, an.breite) / mitte.breite);
   return MASS.groessen.flatMap((stufe) => {
     const groesse = Math.max(kleinste, stufe);
     const breite = mitte.breite * groesse;

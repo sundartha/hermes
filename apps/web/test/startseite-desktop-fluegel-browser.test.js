@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
-  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
+  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -22,6 +22,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const NARROW_PHONE = Object.freeze({ width: 360, height: 740 });
 const NO_ROOM_IN_HALF_WINDOW = ["schutz"];
 const WIDER_THAN_SCROLLBAR_PX = 16;
 const WELL_VISIBLE_PX = 30;
@@ -148,6 +149,13 @@ function storyTests(inTab) {
 }
 
 function wayTests(inTab) {
+  test("360×740: Zwischen dem Ende der Geschichte und dem Ablauf gleitet der Flügel hin und zurück höchstens einmal aus dem Bild", () =>
+    inTab({}, async (tab) => {
+      await tab.resize(NARROW_PHONE);
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingLeavesOnceAtMostAfterStory(tab);
+    }));
+
   for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
     test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {

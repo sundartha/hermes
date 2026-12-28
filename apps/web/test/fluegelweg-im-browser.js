@@ -209,6 +209,23 @@ function watchFaces() {
   look();
 }
 
+function watchExits() {
+  const MOSTLY_IN = 0.6;
+  const MOSTLY_OUT = 0.35;
+  const way = { frames: 0, stop: false, exits: 0 };
+  let isOut = false;
+  const look = () => {
+    const [shown, whole] = [flyingWingInWindow(), flyingWing()];
+    const part = shown ? shown.width / whole.width : 0;
+    if (!isOut && part < MOSTLY_OUT) way.exits += 1;
+    if (part < MOSTLY_OUT || part > MOSTLY_IN) isOut = part < MOSTLY_OUT;
+    way.frames += 1;
+    if (!way.stop) requestAnimationFrame(look);
+  };
+  window.exits = way;
+  look();
+}
+
 function isAtEndOfStory() {
   return Math.abs(sectionOf(STORY).getBoundingClientRect().bottom - innerHeight) <= 1;
 }
@@ -248,7 +265,7 @@ const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, isAtStop,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -302,6 +319,20 @@ export async function assertWingPassesNoFaceAfterStory(tab) {
   const { covered, frames } = await tab.evaluate("window.faces.stop = true, window.faces");
   assert.ok(frames > 1, "Es wurde kein Bild angesehen");
   assert.deepEqual([...new Set(covered)], [], "Auf dem Rückweg liegt der Flügel auf diesen Gesichtern");
+}
+
+export async function assertWingLeavesOnceAtMostAfterStory(tab) {
+  await ask(tab, "goToEndOfStory()");
+  await ask(tab, "watchExits()");
+  await pressSpaceTo(tab, "loslegen");
+  const downwards = await tab.evaluate("window.exits.exits");
+  await tab.press("BackSpace");
+  await tab.until("Es geht zurück ans Ende der Geschichte", inPage("isAtEndOfStory()", { functions: FUNCTIONS }));
+  await ask(tab, "wingComesToRest()");
+  const { exits, frames } = await tab.evaluate("window.exits.stop = true, window.exits");
+  assert.ok(frames > 1, "Es wurde kein Bild angesehen");
+  assert.ok(downwards <= 1, `Zum Ablauf verlässt der Flügel das Bild ${downwards}-mal statt höchstens einmal`);
+  assert.ok(exits - downwards <= 1, `Zurück zur Geschichte verlässt der Flügel das Bild ${exits - downwards}-mal statt höchstens einmal`);
 }
 
 export async function assertWingTravelsInSight(tab, { narrowestPx, wingless }) {
