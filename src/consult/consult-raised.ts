@@ -175,9 +175,10 @@ function makeWarten({ bereiche, aenderungen, isDraining, tickMs }: Omit<WarteOpt
     try {
       for (;;) {
         let ausgang = stand(await anmeldung.liesBeiAenderung());
-        if (ausgang?.art === "frist") ausgang = stand(await anmeldung.liesFrisch());
+        const drain = isDraining();
+        if (ausgang?.art === "frist" || (!ausgang && drain)) ausgang = stand(await anmeldung.liesFrisch());
         if (ausgang) return ausgang;
-        if (isDraining()) return { art: "drain" };
+        if (drain) return { art: "drain" };
         await schlafe(tickMs);
       }
     } finally {
