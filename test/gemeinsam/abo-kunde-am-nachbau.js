@@ -62,20 +62,21 @@ export async function starteHermesMitNachbau(t) {
     () => import("../pg-helpers.js"),
   );
   const { store, runner } = await makePgTestStore();
-  const basis = await starteHermes(t, { config, wireWebLogin, store, runner });
+  const starte = (abrechnung = {}) => starteHermes(t, { config: { ...config, billing: { ...config.billing, ...abrechnung } }, wireWebLogin, store, runner });
+  const adresse = await starte();
 
-  const hole = async (pfad, cookie) => {
-    const { status, body } = await request("GET", `${basis}${pfad}`, { cookie });
+  const hole = async (pfad, { cookie, bei = adresse } = {}) => {
+    const { status, body } = await request("GET", `${bei}${pfad}`, { cookie });
     return { status, body: JSON.parse(body) };
   };
 
-  const meldeAn = async (name) => {
+  const meldeAn = async (name, { kontoStatus, beiStripe }) => {
     const [sub, tenant] = [`sub-${name}`, `t_sub-${name}`];
     await legeMandantAn(store, tenant, { idpSubject: sub });
-    await store.setTenantStripe(tenant, { customerId: kennungenVon(name).kunde });
+    if (beiStripe) await store.setTenantStripe(tenant, { customerId: kennungenVon(name).kunde });
     const konten = webAuth.makeAccounts(runner);
     await konten.upsertOnFirstLogin({ sub, email: `${name}@abo-kunde.invalid` });
-    await konten.setStatus(tenant, "active");
+    await konten.setStatus(tenant, kontoStatus);
     const { id } = await webAuth.makeSessions(runner).create({ sub, tenantId: tenant, ttlSeconds: SITZUNG_DAUER_S });
     return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
   };
@@ -83,10 +84,15 @@ export async function starteHermesMitNachbau(t) {
   return {
     nachbau,
     holeOhneAnmeldung: (pfad) => hole(pfad),
+    weiteresHermes: starte,
     async angemeldeterKunde(name, bestand) {
       await nachbau.legeStripeBestandAn(bestand);
-      const cookie = await meldeAn(name);
-      return { hole: (pfad) => hole(pfad, cookie) };
+      const cookie = await meldeAn(name, { kontoStatus: "active", beiStripe: true });
+      return { hole: (pfad, bei) => hole(pfad, { cookie, bei }) };
+    },
+    async angemeldeterBesucher(name) {
+      const cookie = await meldeAn(name, { kontoStatus: "suspended", beiStripe: false });
+      return { hole: (pfad) => hole(pfad, { cookie }) };
     },
   };
 }

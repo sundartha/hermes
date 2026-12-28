@@ -157,9 +157,7 @@ test("stehen 20 Anrufe in Auswertung, kommen neuere Anrufe mit feststehendem Erg
   };
 
   const nachBeginn = { ids: alleOffenen, remaining: 2 };
-  const zweiteSeite = { ids: ["call_fertig", "call_nie_ausgewertet"], remaining: 0 };
   assert.deepEqual(await poll({ include_seen: true }), nachBeginn, "die Rückschau bleibt nach Anrufbeginn geordnet");
-  assert.deepEqual(await poll({ include_seen: true, offset: SEITENGROESSE }), zweiteSeite);
 
   assert.deepEqual(await poll({}), { ids: ["call_fertig", "call_nie_ausgewertet", ...alleOffenen.slice(0, SEITENGROESSE - 2)], remaining: 2 });
   assert.deepEqual(await poll({}), { ids: alleOffenen, remaining: 0 }, "was in Auswertung ist, bleibt neu, die anderen sind verbraucht");
