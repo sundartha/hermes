@@ -40,11 +40,6 @@ export function ankerBeiDerRede({ breite, ortX }, { mitte, mittigBis, linksHoech
   return 1 - (rechterRand - ortX) / breite;
 }
 
-export function ankerBeiKleopatrasAnruf({ breite, telefonX }, { telefon, caesar }) {
-  const caesarIstGanzZuSehen = telefonX - telefon * breite <= caesar.von;
-  return caesarIstGanzZuSehen ? telefon : (telefonX - caesar.bis) / breite;
-}
-
 export function gemesseneAnker({ orte, lage }) {
   const telefonIn = (name) => {
     const ort = orte.find((element) => element.dataset.teil === name);
@@ -66,7 +61,6 @@ export function gemesseneAnker({ orte, lage }) {
   };
   return {
     rede: ({ breite }, ortX) => ankerBeiDerRede({ breite, ortX }, lage.senat),
-    kleopatrasAnruf: ({ breite }, telefonX) => ankerBeiKleopatrasAnruf({ breite, telefonX }, lage.senat),
     tafel: ({ breite }) => tafelImBild(lage.tafel, breite),
     titel({ em, breite }, mitteX) {
       const { links, telefonBreite } = telefonAufDerSaeule(em);

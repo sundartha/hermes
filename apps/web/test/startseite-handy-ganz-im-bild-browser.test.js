@@ -15,6 +15,7 @@ const PHONES = [
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
+const HALF_WINDOWS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 990 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 const LOW_COMPUTER = Object.freeze({ width: 1366, height: 600 });
 const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
@@ -24,20 +25,36 @@ const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
+const FILLED_AT_LEAST = 0.85;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
 
 function planPlaces() {
   document.getElementById("preise").scrollIntoView({ block: "start", behavior: "instant" });
-  return [...document.querySelectorAll("#preise label, #preise a")].filter(isShown).map((element) => {
+  return [...document.querySelectorAll("#preise article")].filter(isShown).map((element) => {
     const { left, top, right, bottom } = element.getBoundingClientRect();
     return { left, top, right, bottom, inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
   });
 }
 
 function largestGapInPlans() {
-  const rows = [...document.querySelectorAll("#preise :is(h2, label, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
+  const rows = [...document.querySelectorAll("#preise :is(h2, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
   const gaps = rows.toSorted((one, other) => one.top - other.top).slice(1).map((row) => row.top - Math.max(...rows.filter(({ top }) => top < row.top).map(({ bottom }) => bottom)));
   return Math.max(...gaps) / innerHeight;
+}
+
+function filledShareOfWindow(id) {
+  const content = [...document.getElementById(id).querySelectorAll("h2, p, summary, a")].filter(isShown);
+  const rows = content.map((element) => element.getBoundingClientRect());
+  return (Math.max(...rows.map(({ bottom }) => bottom)) - Math.min(...rows.map(({ top }) => top))) / innerHeight;
+}
+
+function answersThatMakeQuestionsTallerThanWindow(id, tolerance) {
+  const section = document.getElementById(id);
+  const tooTall = [...section.querySelectorAll("summary")].filter((question) => {
+    question.click();
+    return section.getBoundingClientRect().height > innerHeight + tolerance;
+  });
+  return tooTall.map((question) => question.innerText);
 }
 
 function tallerThanWindow(sections, tolerance) {
@@ -76,7 +93,26 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+
+function halfWindowTests(onHome) {
+  for (const size of HALF_WINDOWS) {
+    for (const browserLanguage of LANGUAGES) {
+      for (const name of ["Tarife", "Fragen"]) {
+        test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster füllen die ${name} fast die ganze Höhe`, () =>
+          onHome({ ...size, browserLanguage }, async (tab) => {
+            const share = await tab.evaluate(inPage(`filledShareOfWindow(${JSON.stringify(SECTIONS[name])})`));
+            assert.ok(share >= FILLED_AT_LEAST, `Die ${name} füllen ${share} der Fensterhöhe, mindestens ${FILLED_AT_LEAST} sollen es sein`);
+          }));
+      }
+
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster passen die Fragen auch mit offener Antwort ganz ins Fenster`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual(await tab.evaluate(inPage(`answersThatMakeQuestionsTallerThanWindow(${JSON.stringify(SECTIONS.Fragen)}, ${ROUNDING_PX})`)), []);
+        }));
+    }
+  }
+}
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -110,15 +146,15 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Starter und Pro stehen nebeneinander und sind mit dem Knopf darunter ganz zu sehen`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die Karten Starter und Pro stehen untereinander, gleich breit und samt Knopf ganz im Bild`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          const [starter, pro, button] = await tab.evaluate(inPage("planPlaces()"));
-          assert.deepEqual([starter.inWindow, pro.inWindow, button.inWindow], [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro, button })}`);
-          assert.ok(starter.right < pro.left, "Pro steht nicht rechts neben Starter");
-          assert.ok(Math.max(starter.bottom, pro.bottom) < button.top, "Der Knopf steht nicht unter den Karten");
+          const [starter, pro] = await tab.evaluate(inPage("planPlaces()"));
+          assert.deepEqual([starter.inWindow, pro.inWindow], [true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro })}`);
+          assert.ok(starter.bottom < pro.top, "Pro steht nicht unter Starter");
+          assert.deepEqual([pro.left, pro.right], [starter.left, starter.right], "Die Karten haben nicht dieselben Ränder");
         }));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Karten, Satz, Liste und Knopf der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Karten und Satz der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           const gap = await tab.evaluate(inPage("largestGapInPlans()"));
           assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);
@@ -139,6 +175,8 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
         }));
     }
   }
+
+  halfWindowTests(onHome);
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {

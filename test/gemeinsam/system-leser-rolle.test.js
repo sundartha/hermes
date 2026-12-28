@@ -18,7 +18,7 @@ const HERMES = "hermes";
 const GLEICHZEITIG = ["hermes_1", "hermes_2", "hermes_3"];
 const EIN_ANRUF_JE_KUNDE = ["kunde-a", "kunde-b"].map((mandant) => ({ mandant, konten: [`${mandant}@example.invalid`], anrufe: 1 }));
 
-const TABELLEN = ["action_item", "anruf_ki_offen", "anruf_kosten", "call", "notification", "number", "provisioning_job", "usage_event", "vorspann_zustand"];
+const TABELLEN = ["action_item", "anruf_ki_offen", "anruf_kosten", "call", "notification", "number", "provisioning_job", "transcript_segment", "usage_event", "vorspann_zustand"];
 const ZEILEN_JE_KUNDE = [
   "INSERT INTO number (id, tenant_id) VALUES ($1 || '-nummer', $1)",
   "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1 || '-auftrag', $1, $1 || '-nummer', 'provision', 'done', $1)",
@@ -28,6 +28,7 @@ const ZEILEN_JE_KUNDE = [
   "INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd) VALUES ($1 || '-anruf-0', $1, 1, 1, 1)",
   `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund)
     VALUES ($1 || '-ki', $1, $1 || '-anruf-0', 'briefing', 'modell', 1, 0, 0, 1, 'preis')`,
+  "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1 || '-anruf-0', $1, 'agent', 'Guten Tag', '2026-01-01T00:00:00Z')",
   "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at) VALUES ($1 || '-verbrauch', $1, 'voice_minute', 1, 1, '2026-01-01T00:00:00Z')",
 ];
 
@@ -185,13 +186,18 @@ aufPostgres("Wechselt Hermes in die Systemrolle, liest es die Zeilen aller Kunde
   assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
 });
 
-aufPostgres("Die Systemrolle liest nur die neun freigegebenen Tabellen, Konten und Mandanten bleiben ihr verschlossen", async () => {
+aufPostgres("Die Systemrolle liest nur die zehn freigegebenen Tabellen, Konten und Mandanten bleiben ihr verschlossen", async () => {
   const { rows } = await mitVerbindung(hermes, (verbindung) =>
     verbindung.query("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v', 'm', 'p') ORDER BY relname"),
   );
   const versuche = await Promise.all(rows.map(async ({ relname }) => ({ relname, ergebnis: await fehlerVon(hermes, `SELECT 1 FROM "${relname}" LIMIT 1`) })));
   assert.deepEqual(versuche.filter(({ ergebnis }) => ergebnis === "gelungen").map(({ relname }) => relname), TABELLEN);
   for (const verschlossen of ["account", "tenant"]) assert.equal(versuche.find(({ relname }) => relname === verschlossen).ergebnis, FEHLENDES_RECHT, verschlossen);
+});
+
+aufPostgres("Die Systemrolle sieht, zu welchem Anruf und Kunden ein Transkript gehört, aber nicht, was gesprochen wurde", async () => {
+  assert.equal(await fehlerVon(hermes, "SELECT call_id, tenant_id FROM transcript_segment"), "gelungen");
+  assert.equal(await fehlerVon(hermes, "SELECT text FROM transcript_segment"), FEHLENDES_RECHT);
 });
 
 aufPostgres("Die Systemrolle kann nichts einfügen, ändern oder löschen, und die Daten bleiben, wie sie waren", async () => {
@@ -226,7 +232,7 @@ aufPostgres("Legen drei Datenbanken eines Servers die fehlende Rolle im selben M
   assert.deepEqual(await Promise.all(adressen.map((adresse) => fehlerVon(adresse, "SELECT 1 FROM call"))), ["gelungen", "gelungen", "gelungen"]);
 });
 
-aufPostgres("Schreibt Hermes während der Migration in eine der neun Tabellen und liest danach die anderen, etwa eine Meldung zu einem Anruf, gelingen Schreiben und Migration", async () => {
+aufPostgres("Schreibt Hermes während der Migration in eine der zehn Tabellen und liest danach die anderen, etwa eine Meldung zu einem Anruf, gelingen Schreiben und Migration", async () => {
   const adresse = await mitZweiKunden(server, "im_betrieb");
   const ergebnisse = {};
   for (const tabelle of TABELLEN) ergebnisse[tabelle] = await schreibeWaehrendDerMigration("im_betrieb", adresse, tabelle);

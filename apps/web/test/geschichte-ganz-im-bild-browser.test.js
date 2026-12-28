@@ -17,13 +17,17 @@ const BANQUET = 4;
 const LAST_SENTENCE = 5;
 const BROWSER_LANGUAGE = Object.freeze({ en: "en-US", de: "de-DE" });
 const FIRST_SENTENCE = Object.freeze({ bedroom: "Good morning, Caesar.", tavern: "Hello, this is Hermes." });
+const TAVERN_TALK = Object.freeze({
+  en: { hermes: "Can you cook for 40 guests tonight?", cook: "40 guests? Tonight?" },
+  de: { hermes: "Kochen Sie heute Abend für 40 Gäste?", cook: "40 Gäste? Heute Abend?" },
+});
 const SPEECH_WHILE_PHONE_RINGS = "Gaul is … uh …";
 const HERMES_ANSWERS = "Caesar is speaking in the Senate right now.";
 const LAST_REPLY = "Ever since it got Hermes.";
 
 const bubbleWith = (sentence) => `[...document.querySelectorAll("[data-geschichte] [data-blase]")].some((bubble) => (${isShown})(bubble) && bubble.innerText.replace(/\\s+/gu, " ").includes("${sentence}"))`;
 
-const BOTH_SPEAK_IN_TAVERN = `[...document.querySelectorAll("[data-geschichte] [data-blase]")].filter((bubble) => (${isShown})(bubble) && getComputedStyle(bubble).opacity === "1").length === 2`;
+const onlyBubbleWith = (sentence) => `((bubbles) => bubbles.length === 1 && getComputedStyle(bubbles[0]).opacity === "1")([...document.querySelectorAll("[data-geschichte] [data-blase]")].filter(${isShown})) && ${bubbleWith(sentence)}`;
 
 const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
 
@@ -163,6 +167,13 @@ function phoneBesideBed() {
   return left >= 0 && right <= innerWidth ? "ganz zu sehen" : `von ${Math.round(left)} bis ${Math.round(right)} px`;
 }
 
+function speakersInSenate() {
+  const boxOf = (part) => document.querySelector(`[data-geschichte] [data-teil="ort-senat"] [data-teil="${part}"]`).getBoundingClientRect();
+  const TRANSPARENT_SIDE_OF_BUST = 0.12;
+  const isWhole = ({ left, right, width }, transparent) => left + transparent * width >= 0 && right - transparent * width <= innerWidth;
+  return { caesar: isWhole(boxOf("figur-caesar"), TRANSPARENT_SIDE_OF_BUST), phone: isWhole(boxOf("telefon-kleopatra"), 0) };
+}
+
 function skyAboveRoof(room) {
   const { top } = document.querySelector(`[data-geschichte] [data-teil="${room}"] .f-dach rect`).getBoundingClientRect();
   return Math.max(0, Math.round(top));
@@ -191,8 +202,11 @@ function testHalfWindow(openStory) {
       test(`${size.width}×${size.height}: Uhr, Satz, Zettel und Sprechblasen liegen in der Taverne nebeneinander, nichts verdeckt etwas anderes (${lang})`, async (context) => {
         const tab = await openStory(context, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] });
         await goToScene(tab, TAVERN);
-        await tab.until("Der Koch antwortet Hermes", BOTH_SPEAK_IN_TAVERN);
-        assert.deepEqual(await tab.evaluate(inPage("overlapsAtTheTop()", { functions: [isShown, overlapsAtTheTop] })), []);
+        const overlaps = () => tab.evaluate(inPage("overlapsAtTheTop()", { functions: [isShown, overlapsAtTheTop] }));
+        await tab.until("Hermes fragt den Koch", onlyBubbleWith(TAVERN_TALK[lang].hermes));
+        const whileHermesAsks = await overlaps();
+        await tab.until("Der Koch antwortet Hermes", onlyBubbleWith(TAVERN_TALK[lang].cook));
+        assert.deepEqual({ whileHermesAsks, whileCookAnswers: await overlaps() }, { whileHermesAsks: [], whileCookAnswers: [] });
       });
     }
 
@@ -209,6 +223,15 @@ function testHalfWindow(openStory) {
 }
 
 function testCleopatrasCall(openStory) {
+  for (const size of [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 900, height: 1043 }]) {
+    test(`${size.width}×${size.height}: Während Hermes mit Kleopatra spricht, bleiben Caesar und sein Telefon ganz im Bild`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, SENATE);
+      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      assert.deepEqual(await tab.evaluate(inPage("speakersInSenate()", { functions: [speakersInSenate] })), { caesar: true, phone: true });
+    });
+  }
+
   for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
     test(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, async (context) => {
       const tab = await openStory(context, size);

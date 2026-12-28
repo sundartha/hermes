@@ -248,10 +248,10 @@
   }
 }
 
-/* In schmalen und in allen hochkanten Fenstern (halber Bildschirm, Tablet) stehen die Karten wie am Computer nebeneinander, mit
+/* Ab 560 px stehen in schmalen und in allen hochkanten Fenstern (halber Bildschirm, Tablet) die Karten wie am Computer nebeneinander, mit
    denselben Zeilen auf gleicher Höhe (subgrid). Alles darin richtet sich nach Breite und Höhe, damit beide samt dem Satz darunter
    ganz auf einen Bildschirm passen. */
-@media (max-width: 700px), (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-width: 700px), (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .preise {
     padding: calc(2 * var(--e)) 0 calc(2.25 * var(--e));
   }
@@ -367,31 +367,63 @@
   }
 }
 
-/* In schmalen Fenstern bleibt so neben der deutschen Überschrift Platz für den Flügel. */
-@media (min-width: 560px) and (max-width: 620px) {
-  [data-fassung="desktop"] .preise h2 {
-    font-size: 7vw;
+/* Halber Bildschirm und Tablet: Überschrift in zwei Zeilen, große Namen und Preise, die Karten füllen das Fenster. --h: 1px in
+   einem Fenster von 740 × 990, in anderen im selben Verhältnis größer oder kleiner. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .preise {
+    --h: min(calc(100vw / 740), calc(100vh / 990));
+    padding: calc(20 * var(--h)) 0;
   }
-}
 
-/* Halber Bildschirm und Tablet: Hier ist Platz für breitere Ränder und etwas größere Schrift. */
-@media (min-width: 700.02px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .preise h2 {
+    font-size: calc(66 * var(--h));
+    line-height: 0.98;
+  }
+
+  [data-fassung="desktop"] .preise h2 em {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .preise .sub {
+    margin-top: calc(12 * var(--h));
+    font-size: calc(18 * var(--h));
+  }
+
   [data-fassung="desktop"] .tarife {
-    --e: clamp(0.75rem, min(2.42vw, 1.98vh), 1.75rem);
-    margin-inline: 0;
+    --e: max(0.75rem, calc(18 * var(--h)));
+    margin: calc(18 * var(--h)) 0 0;
   }
 
   [data-fassung="desktop"] :is(.tarif, .tarif-pro) {
-    padding: calc(1.5 * var(--e)) var(--e) calc(1.375 * var(--e));
+    padding: calc(22 * var(--h)) calc(18 * var(--h)) calc(20 * var(--h));
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) h3 {
+    font-size: calc(44 * var(--h));
+  }
+
+  [data-fassung="desktop"] .tarif h3 small {
+    margin-left: calc(6 * var(--h));
+    font-size: calc(13 * var(--h));
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) .tarif-preis b {
+    font-size: calc(78 * var(--h));
   }
 
   [data-fassung="desktop"] .tarif .k {
-    min-height: calc(2.75 * var(--e));
+    min-height: calc(54 * var(--h));
+    font-size: calc(18 * var(--h));
+  }
+
+  [data-fassung="desktop"] .tarif-aufgebraucht {
+    margin-top: calc(24 * var(--h));
+    font-size: calc(17 * var(--h));
   }
 }
 
-/* Ist das Fenster niedrig, rücken die Zeilen zusammen. */
-@media (max-width: 700px) and (max-height: 760px), (max-aspect-ratio: 1/1) and (max-height: 760px) {
+/* In kleinen Fenstern quer rücken die Zeilen zusammen. */
+@media (min-width: 560px) and (max-width: 700px) and (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .preise {
     padding: calc(1.25 * var(--e)) 0;
   }
@@ -443,42 +475,156 @@
   }
 }
 
-/* Unter 560 px wählt man zwischen zwei Eintrittskarten (tarif-wahl.css). --u: 1 auf einem Bildschirm von 402 × 770, auf
-   kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm darüber hinaus an Platz hat. */
+/* Am Handy (unter 560 px) dieselben Karten wie am Computer, nur untereinander, und Pro wiederholt die Punkte aus Starter nicht.
+   --u: 1 auf einem Bildschirm von 402 × 756, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
+   darüber hinaus an Platz hat, es verteilt sich auf die Abstände. */
+[data-fassung="desktop"] .tarif-flugplatz {
+  display: none;
+}
+
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
-    --e: 1rem;
-    --u: min(calc(1vw / 4.02), calc(1svh / 7.7));
-    --luft: calc(100svh - 770 * var(--u));
+    --u: min(calc(1vw / 4.02), calc(1svh / 7.56));
+    --luft: max(0px, calc(100svh - 756 * var(--u)));
+    --e: calc(16 * var(--u));
     justify-content: flex-start;
     padding: 0;
   }
 
-  [data-fassung="desktop"] .preise::before {
-    content: none;
-  }
-
   [data-fassung="desktop"] .preise .wrap {
+    position: relative;
     flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     width: auto;
     margin: 0;
-    padding: 0 calc(22 * var(--u)) calc(100lvh - 100svh + 16 * var(--u));
+    padding: calc(15 * var(--u) + 0.12 * var(--luft)) calc(22 * var(--u)) calc(100lvh - 100svh + 13 * var(--u) + 0.08 * var(--luft));
   }
 
   [data-fassung="desktop"] .preise h2 {
-    margin-top: calc(24 * var(--u));
-    font-size: calc(40 * var(--u));
-    line-height: 1;
-    letter-spacing: -0.02em;
+    font-size: calc(38 * var(--u));
+    line-height: 0.98;
   }
 
   [data-fassung="desktop"] .preise h2 em {
     display: block;
   }
 
-  [data-fassung="desktop"] .tarif-karten {
+  /* Der Flügel fliegt wie am Computer oben rechts neben die Überschrift. */
+  [data-fassung="desktop"] .tarif-flugplatz {
+    position: absolute;
+    top: calc(12 * var(--u) + 0.12 * var(--luft));
+    right: calc(18 * var(--u));
+    display: block;
+    width: calc(50 * var(--u));
+    height: calc(76 * var(--u));
+  }
+
+  [data-fassung="desktop"] .preise .sub {
+    margin-top: calc(5 * var(--u));
+    font-size: max(0.6875rem, calc(13.5 * var(--u)));
+    line-height: 1.3;
+  }
+
+  [data-fassung="desktop"] .tarife {
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 0 auto;
+    align-items: stretch;
+    gap: calc(13 * var(--u) + 0.08 * var(--luft));
+    margin-top: calc(10 * var(--u) + 0.08 * var(--luft));
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) {
+    padding: calc(11 * var(--u) + 0.04 * var(--luft)) calc(14 * var(--u)) calc(11 * var(--u) + 0.04 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .tarif {
+    box-shadow:
+      calc(7 * var(--u)) calc(7 * var(--u)) 0 rgba(60, 35, 10, 0.18),
+      0 0 0 max(1px, 0.0625rem) var(--linie);
+  }
+
+  [data-fassung="desktop"] .tarif-pro {
+    box-shadow: calc(7 * var(--u)) calc(7 * var(--u)) 0 rgba(60, 35, 10, 0.28);
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) h3 {
+    font-size: calc(29 * var(--u));
+  }
+
+  [data-fassung="desktop"] .tarif h3 small {
+    font-size: max(0.6875rem, calc(12 * var(--u)));
+  }
+
+  [data-fassung="desktop"] .tarif-fuer {
+    max-width: none;
+    margin-top: calc(4 * var(--u) + 0.02 * var(--luft));
+    font-size: max(0.6875rem, calc(13.2 * var(--u)));
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .tarif-preis {
+    flex-wrap: nowrap;
+    gap: calc(12 * var(--u));
+    margin-top: calc(7 * var(--u) + 0.03 * var(--luft));
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) .tarif-preis b {
+    font-size: calc(42 * var(--u));
+  }
+
+  [data-fassung="desktop"] .tarif-takt {
+    font-size: max(0.6875rem, calc(12.5 * var(--u)));
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .tarif-preis strong {
+    margin-top: calc(2 * var(--u));
+    font-size: max(0.6875rem, calc(13.5 * var(--u)));
+  }
+
+  [data-fassung="desktop"] .tarif-menge {
+    gap: calc(10 * var(--u));
+    margin-top: calc(8 * var(--u) + 0.03 * var(--luft));
+    font-size: max(0.6875rem, calc(13.5 * var(--u)));
+  }
+
+  [data-fassung="desktop"] .tarif-menge i {
+    width: calc(18 * var(--u));
+    height: calc(11 * var(--u));
+  }
+
+  [data-fassung="desktop"] .tarif ul {
+    gap: calc(3 * var(--u) + 0.015 * var(--luft));
+    margin: calc(9 * var(--u) + 0.03 * var(--luft)) 0 calc(10 * var(--u) + 0.03 * var(--luft));
+    padding-top: calc(8 * var(--u) + 0.03 * var(--luft));
+    font-size: max(0.6875rem, calc(13 * var(--u)));
+    line-height: 1.3;
+  }
+
+  [data-fassung="desktop"] .tarif li {
+    gap: calc(8 * var(--u));
+  }
+
+  [data-fassung="desktop"] .tarif li::before {
+    width: calc(6 * var(--u));
+    height: calc(6 * var(--u));
+  }
+
+  [data-fassung="desktop"] .tarif-pro li.wie-starter {
     display: none;
+  }
+
+  [data-fassung="desktop"] .tarif .k {
+    min-height: calc(45 * var(--u));
+    font-size: max(0.8125rem, calc(15.5 * var(--u)));
+  }
+
+  [data-fassung="desktop"] .tarif-aufgebraucht {
+    margin-top: calc(14 * var(--u) + 0.06 * var(--luft));
+    font-size: max(0.6875rem, calc(13 * var(--u)));
+    line-height: 1.3;
   }
 }

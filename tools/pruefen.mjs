@@ -120,7 +120,7 @@ const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 const OHNE_TRANSAKTION_FORMEN = [
   /^SET lock_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
   /^SET statement_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
-  /^CREATE INDEX CONCURRENTLY IF NOT EXISTS [a-z0-9_]+ ON [a-z_]+ \([a-z_]+( COLLATE "C")?( (ASC|DESC))?(, [a-z_]+( COLLATE "C")?( (ASC|DESC))?)*\)( WHERE [a-z_0-9 ='<>.]+)?;$/,
+  /^CREATE INDEX CONCURRENTLY IF NOT EXISTS [a-z0-9_]+ ON [a-z_]+ \([a-z_]+( COLLATE "C")?( (ASC|DESC))?(, [a-z_]+( COLLATE "C")?( (ASC|DESC))?)*\)( WHERE ([a-z_0-9 ='<>.]+|[a-z_]+ \? '[a-z_]+'))?;$/,
 ];
 const STARTFRIST_SEKUNDEN = 300;
 const FRIST_ZEILE = /^SET statement_timeout = '(\d+)s';$/;

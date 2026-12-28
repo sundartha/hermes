@@ -1,3 +1,4 @@
+import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   sanitizeProfile,
@@ -47,7 +48,7 @@ interface Client {
 }
 
 interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
 }
 
 export interface KundenKontext {
@@ -116,19 +117,6 @@ export function kontextAusKunde(tenantId: string, kunde: Kunde): KundenKontext {
   };
 }
 
-export async function inTransaktion<T>(client: Client, tenantId: string, arbeit: () => Promise<T>): Promise<T> {
-  await client.query("BEGIN");
-  try {
-    await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  }
-}
-
 const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
@@ -161,8 +149,8 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
   const mitAboSql = kundeSql([...stammdatenSpalten, ...tenantSpalten(aboSpalten), ...HANDY_FENSTER_SPALTEN]);
 
   async function zeileLesen(tenantId: string, sql: string): Promise<Zeile | undefined> {
-    const gelesen = runner.withClient((client) =>
-      inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows[0]),
+    const gelesen = runner.withClient((client, verwerfen) =>
+      imMandantenArbeit(client, { tenantId, verwerfen }, async () => (await client.query(sql, [tenantId])).rows[0]),
     );
     const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
       protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
@@ -212,7 +200,7 @@ export async function onboardingSchreiben(
   await client.query(sql, parameter);
 }
 
-function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
+function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, string>): {
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
@@ -245,7 +233,7 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   }
 
   async function privateNummerLoeschen(tenantId: string): Promise<number> {
-    const { rows } = await loeschen((client) => client.query(NUMMER_LOESCHEN_SQL, [tenantId]));
+    const { rows } = await schreiben(tenantId, (client) => client.query(NUMMER_LOESCHEN_SQL, [tenantId]));
     return rows.length;
   }
 
@@ -332,11 +320,11 @@ export function macheKundeSql({
   ReturnType<typeof macheEinstellungsSchreiber> &
   ReturnType<typeof macheHandyVerbinden> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
-    schreiber.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
+    schreiber.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen }, arbeit));
   return {
     ...macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }),
     ...macheEinstellungsSchreiber(schreiben),
     ...macheHandyVerbinden(schreiben),
-    ...macheSchreiber(schreiben, (arbeit) => schreiber.withClient(arbeit), spalteJeFeld),
+    ...macheSchreiber(schreiben, spalteJeFeld),
   };
 }

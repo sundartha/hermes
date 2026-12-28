@@ -1,12 +1,16 @@
-import { blasenBei, haltBei, standBei } from "./halte.js";
+import { blasenBei, eingerastet, haltBei, nachbarn, standBei } from "./halte.js";
 import { neuesGespraech } from "./gespraech.js";
 import { neueStimmen } from "./stimmen.js";
 import { neueWiedergabe } from "./wiedergabe.js";
 
-export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
+const GLEICH = 0.0001;
+
+export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstellen }) {
   let wo = 0;
+  let gezeigtesWo = 0;
   let ruhig = false;
   let halt = null;
+  let istDa = false;
   const wiedergabe = neueWiedergabe({ letzterHalt: szenen.length - 1, fahreZu, beimWechsel: (spielt) => spiel.classList.toggle("spielt", spielt) });
   const stimmen = neueStimmen(ton, {
     beimAnstellen() {
@@ -21,6 +25,11 @@ export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
   const wiederholeSatz = () => {
     stimmen.schweig();
     gespraeche[halt]?.unterbrich();
+  };
+
+  const kommAn = () => {
+    istDa = true;
+    gespraeche.forEach((gespraech, nummer) => nummer === halt || gespraech.vonVorn());
   };
 
   const spiele = () => {
@@ -38,23 +47,34 @@ export function neueSzenen(szenen, { ton, spiel }, { fahreZu, beimAnstellen }) {
 
   return {
     geheZu(neuesWo, ohneBewegung) {
-      wo = neuesWo;
+      wo = eingerastet(neuesWo);
       ruhig = ohneBewegung;
       const neuerHalt = ruhig ? Math.round(wo) : haltBei(wo, halt);
       if (neuerHalt === halt) return;
       wiederholeSatz();
       halt = neuerHalt;
+      istDa = false;
       if (halt === null) return;
       wiedergabe.kommtAn(halt);
-      gespraeche.forEach((gespraech, nummer) => nummer === halt || gespraech.vonVorn());
+      if (ruhig) kommAn();
     },
-    weiter(ms) {
-      if (wiedergabe.angehalten()) return;
+    gleite(anteil) {
+      const neu = gezeigtesWo + (wo - gezeigtesWo) * anteil;
+      gezeigtesWo = ruhig || Math.abs(neu - wo) < GLEICH ? wo : neu;
+    },
+    weiter(ms, bildSteht) {
+      if (!istDa && halt !== null && bildSteht && gezeigtesWo === wo) kommAn();
+      if (wiedergabe.angehalten() || !istDa) return;
       gespraeche[halt]?.weiter(ms);
       wiedergabe.weiter(ms, { halt, fertig: !redet() });
     },
-    laeuft: () => !wiedergabe.angehalten() && (redet() || wiedergabe.wartet()),
-    stand: () => (ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, gespraeche.map((gespraech) => gespraech.stand()))),
+    laeuft: () => gezeigtesWo !== wo || !wiedergabe.angehalten() && (redet() || wiedergabe.wartet()),
+    stand() {
+      const staende = gespraeche.map((gespraech) => gespraech.stand());
+      if (ruhig || (istDa && Number.isInteger(gezeigtesWo))) fahrt.vergiss();
+      else fahrt.fahre(...nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo));
+      return ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, staende);
+    },
     blasen: () => (ruhig ? 1 : blasenBei(wo)),
     wiederholeSatz,
     verlasse: () => wiedergabe.brichAb(),

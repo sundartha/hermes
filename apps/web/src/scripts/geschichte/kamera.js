@@ -8,13 +8,14 @@ const HALB = 2;
 
 const schriftgroesse = (element) => parseFloat(getComputedStyle(element).fontSize);
 
-export function neueKamera(rahmen, welt) {
+export function neueKamera(rahmen, welt, fahrt) {
   let weg = [];
   const mass = { "em": 1, "breite": ORT_HOEHE, "hoehe": ORT_HOEHE };
   let zeichnung = 1;
-  const zoomBei = (stand) => spur(weg, stand, ZOOM);
-  const querBei = (stand) => spur(weg, stand, QUER);
-  const tiefBei = (stand) => spur(weg, stand, TIEF);
+  const wertBei = (stand, spalte) => fahrt.direkt(stand, (halt) => spur(weg, halt, spalte));
+  const zoomBei = (stand) => wertBei(stand, ZOOM);
+  const querBei = (stand) => wertBei(stand, QUER);
+  const tiefBei = (stand) => wertBei(stand, TIEF);
   return {
     zoomBei,
     querBei,

@@ -14,6 +14,7 @@ const ENDE = { ...ANRUF, status: "completed", last_transcript_lines: [] };
 const NICHT_ERREICHT = { ...ANRUF, status: "failed", failure_reason: "no-answer", last_transcript_lines: [] };
 const ERGEBNIS = { call_id: "anruf_karte", result_summary: "Freitag um zehn ist gebucht.", result_pending: false, reached: "person", counterparty_answer: { kind: "agreed", text: "Freitag um zehn passt." } };
 const OHNE_INHALT = { call_id: "anruf_karte", result_summary: null, result_pending: false, reached: "person", counterparty_answer: null, next_steps: [], no_next_steps: false };
+const NIEMAND = { call_id: "anruf_karte", result_summary: "Es hat niemand abgenommen.", result_pending: false, reached: "nobody", counterparty_answer: null };
 const WIRD_AUSGEWERTET = { call_id: "anruf_karte", result_summary: null, result_pending: true };
 
 for (const { fall, meldungen, fach } of [
@@ -29,7 +30,15 @@ for (const { fall, meldungen, fach } of [
   { fall: "Das Ergebnis ersetzt den letzten Satz, darunter steht die Antwort der Gegenseite ohne Anführungszeichen", meldungen: [GESPRAECH, ENDE, ERGEBNIS], fach: ["Freitag um zehn ist gebucht.", "Freitag um zehn passt."] },
   { fall: "Ging nur eine Mailbox dran, steht das klein beim Ergebnis", meldungen: [GESPRAECH, ENDE, { ...ERGEBNIS, reached: "mailbox", counterparty_answer: null }], fach: ["Only a voicemail box", "Freitag um zehn ist gebucht."] },
   { fall: "Nennt die Überschrift keinen Namen, steht beim Ergebnis, dass eine Person erreicht wurde", meldungen: [{ ...OHNE_NAMEN, status: "completed" }, { ...ERGEBNIS, counterparty_answer: null }], fach: ["A person", "Freitag um zehn ist gebucht."] },
-  { fall: "Nimmt niemand ab, steht der Grund statt des Auftrags im Fach", meldungen: [{ ...ANRUF, status: "dialing" }, NICHT_ERREICHT], fach: ["Reason", "No answer"] },
+  { fall: "Nimmt niemand ab, bleibt der Auftrag stehen, bis das Ergebnis da ist; den Grund nennt schon die Überschrift", meldungen: [{ ...ANRUF, status: "dialing" }, NICHT_ERREICHT], fach: ["Assignment", "Termin am Freitag"] },
+  { fall: "Hat niemand abgenommen, steht nur die Zusammenfassung da, ohne „Reason“ und „Nobody“", meldungen: [NICHT_ERREICHT, NIEMAND], fach: ["Es hat niemand abgenommen."] },
+  { fall: "Hat niemand abgenommen und fehlt die Zusammenfassung, bleibt der Auftrag stehen", meldungen: [NICHT_ERREICHT, { ...NIEMAND, result_summary: null }], fach: ["Assignment", "Termin am Freitag"] },
+  { fall: "Hat niemand abgenommen und läuft die Auswertung noch, steht nur das da", meldungen: [NICHT_ERREICHT, WIRD_AUSGEWERTET], fach: ["Result being evaluated"] },
+  { fall: "War besetzt, steht der Grund im Fach, denn die Überschrift sagt nur, dass niemand abgenommen hat", meldungen: [{ ...NICHT_ERREICHT, failure_reason: "busy" }, { ...NIEMAND, result_summary: "Es war besetzt." }], fach: ["Reason", "Busy", "Nobody", "Es war besetzt."] },
+  { fall: "Kam der Anruf nicht zustande, steht der Grund im Fach", meldungen: [{ ...NICHT_ERREICHT, failure_reason: "not-placed:start-403" }], fach: ["Reason", "Not placed"] },
+  { fall: "Bricht der Kunde ab, während die Klingelzeit abläuft, steht der Grund im Fach, denn die Überschrift nennt nur den Abbruch", meldungen: [{ ...NICHT_ERREICHT, status: "cancelled" }], fach: ["Reason", "No answer"] },
+  { fall: "Ging trotz „no-answer“ eine Mailbox dran, stehen Grund und Mailbox beim Ergebnis", meldungen: [NICHT_ERREICHT, { ...NIEMAND, reached: "mailbox", result_summary: "Nachricht hinterlassen." }], fach: ["Reason", "No answer", "Only a voicemail box", "Nachricht hinterlassen."] },
+  { fall: "Wurde trotz „no-answer“ eine Person erreicht, steht der Grund beim Ergebnis", meldungen: [NICHT_ERREICHT, { ...NIEMAND, reached: "person", result_summary: "Kurz gesprochen." }], fach: ["Reason", "No answer", "Kurz gesprochen."] },
   { fall: "Beendet die Höchstdauer das Gespräch, steht nur das Ergebnis im Fach", meldungen: [GESPRAECH, { ...ENDE, failure_reason: "max-duration-cap" }, { ...ERGEBNIS, counterparty_answer: null, failure_reason: "max-duration-cap" }], fach: ["Freitag um zehn ist gebucht."] },
   { fall: "Hat das Ergebnis nach einem Gespräch nichts zu zeigen, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, OHNE_INHALT], fach: ["Praxis Weber", "Ja, um zehn."] },
   { fall: "Hat das Ergebnis nichts zu zeigen und ist nicht bekannt, wer erreicht wurde, bleibt der letzte Satz stehen", meldungen: [GESPRAECH, ENDE, { ...OHNE_INHALT, reached: null }], fach: ["Praxis Weber", "Ja, um zehn."] },

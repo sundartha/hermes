@@ -7,6 +7,7 @@ import { KARTE_DEUTSCH } from "../../lib/texte/geschichte.js";
 
 const PX_JE_EINHEIT = 10;
 const RUHE_MS = 150;
+const IM_BILD_AB = 0.9;
 const NUMMER = "+390655501742";
 const DAUER_GESPRAECH_S = 6;
 const DAUER_ERGEBNIS_S = 38;
@@ -71,10 +72,12 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   let gezeigt = "";
   let zuletzt = getLang();
   let weiter = 0;
+  let scrollt = false;
+  let faehrtHerein = false;
   let still = false;
 
-  function haltStill(neu) {
-    still = neu;
+  function haltStill() {
+    still = scrollt || faehrtHerein;
     karte.haltStill(still);
     richteStrichAus();
   }
@@ -85,8 +88,18 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
 
   function haltStillBisRuhe() {
     clearTimeout(weiter);
-    haltStill(true);
-    weiter = setTimeout(() => haltStill(false), RUHE_MS);
+    scrollt = true;
+    haltStill();
+    weiter = setTimeout(() => {
+      scrollt = false;
+      haltStill();
+    }, RUHE_MS);
+  }
+
+  function warteBisSieImBildIst(offen) {
+    const vorher = faehrtHerein;
+    faehrtHerein = offen > 0 && offen < IM_BILD_AB;
+    if (faehrtHerein !== vorher) haltStill();
   }
 
   return {
@@ -94,7 +107,8 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
     messe() {
       halter.style.setProperty("transform", `scale(${parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT})`);
     },
-    zeige(stand) {
+    zeige(stand, offen) {
+      warteBisSieImBildIst(offen);
       const sprache = getLang();
       const phase = platz.dataset.stand;
       const gesagt = phase === "gespraech" ? SAETZE.filter(({ ab }) => stand >= ab) : [];

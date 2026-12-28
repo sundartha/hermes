@@ -216,12 +216,12 @@ test("Kriterium 3: ein Anruf, der mit unlesbarer Endzeit endet, hat nach dem nae
 
 const KUNDE_B = "kunde_b_8555_lauf";
 const KUNDE_B_ANLEGEN_SQL = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
-const ARBEIT_KAPUTT_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION transkript_arbeit_kaputt_8555() RETURNS trigger AS $$ BEGIN
-  RAISE EXCEPTION 'mandant_arbeit kaputt 8555'; END $$ LANGUAGE plpgsql`;
-const ARBEIT_KAPUTT_TRIGGER_SQL = `CREATE TRIGGER transkript_arbeit_kaputt_8555 BEFORE UPDATE OR DELETE ON mandant_arbeit
-  FOR EACH ROW WHEN (OLD.art = 'transkript' AND OLD.tenant_id = '${KUNDE_B}') EXECUTE FUNCTION transkript_arbeit_kaputt_8555()`;
+const SPEICHERN_KAPUTT_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION transkript_speichern_kaputt_8555() RETURNS trigger AS $$ BEGIN
+  RAISE EXCEPTION 'Speichern kaputt 8555'; END $$ LANGUAGE plpgsql`;
+const SCHEITERT_ERST_BEIM_COMMIT_SQL = `CREATE CONSTRAINT TRIGGER transkript_speichern_kaputt_8555 AFTER UPDATE ON call
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.tenant_id = '${KUNDE_B}') EXECUTE FUNCTION transkript_speichern_kaputt_8555()`;
 
-test("Kriterium 3: scheitert der Lauf bei einem Kunden ausserhalb des einzelnen Anrufs, zaehlt hermes.transcript.overdue trotzdem jeden Lauf hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 3: scheitert das Loeschen bei einem Kunden erst beim COMMIT, zaehlt hermes.transcript.overdue trotzdem jeden Lauf hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, {}, async (dienst) => {
     const { srv } = dienst;
     await erwarteImNaechstenExport(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
@@ -229,10 +229,10 @@ test("Kriterium 3: scheitert der Lauf bei einem Kunden ausserhalb des einzelnen 
     await ohneSchliessen(srv, "a_gesperrt", UEBER_24_STUNDEN_MS);
     for (const name of ["b_faellig_1", "b_faellig_2"]) await beendetOhneSchliessen(srv.sql, { callId: callId(name), tenantId: KUNDE_B, endeVorMs: UEBER_24_STUNDEN_MS });
     await sperreLoeschen(srv.sql, [callId("a_gesperrt")]);
-    await srv.sql(ARBEIT_KAPUTT_FUNKTION_SQL);
-    await srv.sql(ARBEIT_KAPUTT_TRIGGER_SQL);
+    await srv.sql(SPEICHERN_KAPUTT_FUNKTION_SQL);
+    await srv.sql(SCHEITERT_ERST_BEIM_COMMIT_SQL);
 
-    await zaehlenderLauf(dienst, 3, "erster Lauf: das gesperrte Transkript von Kunde A und die zwei faelligen von Kunde B, dessen Lauf scheitert, zaehlen");
+    await zaehlenderLauf(dienst, 3, "erster Lauf: das gesperrte Transkript von Kunde A und die zwei faelligen von Kunde B, deren COMMIT scheitert, zaehlen");
     await zaehlenderLauf(dienst, 6, "zweiter Lauf: solange der Fehler besteht, zaehlen alle drei wieder");
   });
 });

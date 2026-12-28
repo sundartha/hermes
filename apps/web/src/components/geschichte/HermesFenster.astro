@@ -5,9 +5,9 @@ import aussehen from "../../../../../src/ui/widgets/call/aussehen.css?raw";
 import geruest from "../../../../../src/ui/widgets/call/geruest.html?raw";
 import hochkant from "../../styles/geschichte/anrufkarte-hochkant.css?raw";
 import strich from "../../styles/geschichte/anrufkarte-strich.css?raw";
-import { schattenInhalt, WING_DARK_LIVE } from "../../../../../src/ui/karte-zusammensetzen.ts";
+import { schattenInhalt } from "../../../../../src/ui/karte-zusammensetzen.ts";
 
-const inhalt = schattenInhalt({ geruest, aussehen: aussehen + strich + hochkant, fluegel: WING_DARK_LIVE });
+const inhalt = schattenInhalt({ geruest, aussehen: aussehen + strich + hochkant });
 ---
 
 <div class="ff" data-teil="hermes-fenster" inert>

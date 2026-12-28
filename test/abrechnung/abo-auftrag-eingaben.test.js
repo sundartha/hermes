@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PRO_AUFTRAG, STARTER_AUFTRAG } from "../../src/kundenkonto/abo-auftrag-eingaben.ts";
+import { PRO_AUFTRAG, STARTER_AUFTRAG, ZAHLUNGSMITTEL_AUFTRAG } from "../../src/kundenkonto/abo-auftrag-eingaben.ts";
 
 for (const { fall, koerper, liftsCancellation } of [
   { fall: "ohne Körper: nein", koerper: undefined, liftsCancellation: false },
@@ -48,5 +48,41 @@ for (const { fall, koerper } of [
 ]) {
   test(`Wechsel zu Pro, ${fall}: ungültig, denn ohne die gezeigte Vorschau und eine klare Angabe bucht Hermes nichts ab`, () => {
     assert.equal(PRO_AUFTRAG.safeParse(koerper).success, false);
+  });
+}
+
+test("Zahlungsmittel übernehmen: aus der Anfrage gilt nur die Kennung der Einrichtung und der angekündigte Betrag, ohne Angabe 0 Cent", () => {
+  assert.deepEqual(ZAHLUNGSMITTEL_AUFTRAG.parse({ setupIntentId: "seti_abc", customer: "cus_fremd", payment_method: "pm_fremd" }), { setupIntentId: "seti_abc", announcedCents: 0 });
+});
+
+for (const { fall, koerper } of [
+  { fall: "ohne Körper", koerper: undefined },
+  { fall: "ohne Kennung", koerper: {} },
+  { fall: "leere Kennung", koerper: { setupIntentId: "" } },
+  { fall: "eine Zahl", koerper: { setupIntentId: 7 } },
+  { fall: "nur der Vorsatz", koerper: { setupIntentId: "seti_" } },
+  { fall: "ein Zahlungsmittel statt einer Einrichtung", koerper: { setupIntentId: "pm_abc" } },
+  { fall: "etwas vor der Kennung", koerper: { setupIntentId: "xseti_abc" } },
+  { fall: "ein Pfad hinter der Kennung, der bei Stripe woanders hinführte", koerper: { setupIntentId: "seti_a/b" } },
+]) {
+  test(`Zahlungsmittel übernehmen, ${fall}: ungültig`, () => {
+    assert.equal(ZAHLUNGSMITTEL_AUFTRAG.safeParse(koerper).success, false);
+  });
+}
+
+for (const announcedCents of [0, 594]) {
+  test(`Zahlungsmittel übernehmen: ${announcedCents} Cent sind ein gültiger angekündigter Betrag`, () => {
+    assert.deepEqual(ZAHLUNGSMITTEL_AUFTRAG.parse({ setupIntentId: "seti_abc", announcedCents }), { setupIntentId: "seti_abc", announcedCents });
+  });
+}
+
+for (const { fall, announcedCents } of [
+  { fall: "negativ", announcedCents: -1 },
+  { fall: "ein halber Cent", announcedCents: 1.5 },
+  { fall: "eine Zahl als Text", announcedCents: "594" },
+  { fall: "leer", announcedCents: null },
+]) {
+  test(`Zahlungsmittel übernehmen, der angekündigte Betrag ist ${fall}: ungültig, denn danach entscheidet sich, was Hermes abbucht`, () => {
+    assert.equal(ZAHLUNGSMITTEL_AUFTRAG.safeParse({ setupIntentId: "seti_abc", announcedCents }).success, false);
   });
 }

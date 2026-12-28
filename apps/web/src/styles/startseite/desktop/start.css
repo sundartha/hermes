@@ -224,6 +224,45 @@
   color: #c9b6a8;
 }
 
+/* In breiten, niedrigen Fenstern bliebe zwischen Schrift und Telefon eine große Lücke: Die Schrift wird größer, Telefon und
+   Caesar rücken näher. */
+@media (min-aspect-ratio: 21/10) and (min-width: 1000px) {
+  [data-fassung="desktop"] .start {
+    --naeher: clamp(0px, (100vw - 185 * var(--u)) * 0.3, 40 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start h1 {
+    font-size: calc(15.5 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start-lede {
+    width: calc(84 * var(--u));
+    margin-top: calc(2.6 * var(--u));
+    font-size: max(2.7 * var(--u), 0.875rem);
+    text-wrap: pretty;
+  }
+
+  [data-fassung="desktop"] .start .k {
+    margin-top: calc(3 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start-caesar {
+    right: calc(var(--naeher) - 3 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start .telefon {
+    right: calc(var(--naeher) + 45 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start-schild {
+    right: calc(var(--naeher) - 6 * var(--u));
+  }
+
+  [data-fassung="desktop"] .start .start-spruch {
+    right: calc(var(--naeher) + 24 * var(--u));
+  }
+}
+
 /* Hochkant: dieselben Teile untereinander. --s ist 1rem auf einem Fenster von 390 × 800. */
 @media (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .start {
@@ -377,6 +416,39 @@
   [data-fassung="desktop"] .stimme blockquote {
     font-size: calc(1.125 * var(--e));
     text-wrap: balance;
+  }
+}
+
+/* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Zeile. Satz und Knopf teilen sich die Zeile darunter. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .start-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: calc(1.75 * var(--s));
+  }
+
+  [data-fassung="desktop"] .start h1 {
+    grid-column: 1 / -1;
+    margin-top: calc(1.9 * var(--s));
+    font-size: min(14vw, 10.6svh);
+    line-height: 0.92;
+  }
+
+  [data-fassung="desktop"] .start-lede {
+    max-width: none;
+    margin-top: calc(1.1 * var(--s));
+    font-size: max(min(var(--s), 2.6vw), 0.8125rem);
+  }
+
+  [data-fassung="desktop"] .start .k {
+    --e: max(min(0.94 * var(--s), 2.5vw), 0.8125rem);
+    margin-top: calc(1.1 * var(--s));
+  }
+
+  /* Neben dem Satz ist kein Platz für die Logos, sie wechseln schon in der Überschrift. */
+  [data-fassung="desktop"] .start .vb-logos {
+    display: none;
   }
 }
 

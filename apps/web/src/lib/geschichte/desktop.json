@@ -1,11 +1,11 @@
 {
   "halte": [
     [0, -90, "titel", 1, 0], [0.03, -90, "titel", 1, 0], [0.1, 80, 0.5, 1, 0], [0.28, 85, 0.5, 1, 0], [0.35, 350, 0.5, 1, 0],
-    [0.5, 355, 0.5, 1, 0], [0.585, 619.6, 0.5, 1, 0], [0.78, 620.4, 0.5, 1, 0], [0.85, 889.5, 0.5, 0.885, 0], [1, 891.5, 0.5, 0.885, 0]
+    [0.5, 355, 0.5, 1, 0], [0.584, 619.6, 0.5, 1, 0], [0.78, 620.4, 0.5, 1, 0], [0.85, 889.5, 0.5, 0.885, 0], [1, 891.5, 0.5, 0.885, 0]
   ],
   "schildHoehe": 7.2,
   "sonne": { "x": [[0, 98], [0, 138]], "zug": [0, 1], "weich": false, "tief": -16, "hub": 66, "start": 0.1, "bogen": 0.9 },
-  "mond": { "x": [0, 90], "y": 20, "hub": 50 },
+  "mond": { "x": [0, 108], "y": 41.5, "hub": 50 },
   "daecher": {
     "ort-zimmer": { "von": -18, "bis": 178 },
     "ort-taverne": { "von": -18, "bis": 178 },
@@ -30,72 +30,56 @@
     "d3": { "x": 825, "y": 30, "breite": 35, "spitze": "r" },
     "d4": { "x": 886, "y": 34, "breite": 29, "spitze": "l" }
   },
-  "fenster": { "zeigt": [[0.352, 0.376, 0.494, 0.508]] },
+  "fenster": { "zeigt": [[0.351, 0.376, 0.494, 0.508]] },
   "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]] },
   "fluegelAmTitel": { "bis": 0.02, "sitz": [-0.3, 0.06, 10, 0.05] },
-  "fluegelAmZettel": { "staende": [0.868, 0.952, 0.966, 0.972], "sitz": [-2.4, 6.1, 10, 0.6] },
+  "fluegelAmZettel": { "staende": [0.85, 0.952, 0.966, 0.972], "sitz": [-2.4, 6.1, 10, 0.6] },
   "fluegelAmSatz": { "ab": 0.994, "sitz": [0.52, 0.94, 10, 0.074] },
   "bote": [
-    {"von": 0.105, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
-    {"von": 0.364, "bis": 0.49, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
-    {"von": 0.594, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
+    {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
+    {"von": 0.35, "bis": 0.49, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
+    {"von": 0.584, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
   ],
-  "flug": {
-    "vor": [[0.06, [0, 96], 13, -8, 0.63]],
-    "nach": [
-      [[0.272, [0, 54], 32, -16, 0.8], [0.3, [0, 92], 50, 8, 1], [0.335, [0, 96], 46, 2, 1]],
-      [[0.505, [0, 92], 26, -10, 0.7], [0.5425, [0, 100], 56, 12, 0.85], [0.56, [0, 108], 34, -12, 0.6], [0.58, [0, 106], 34, -6, 0.6]],
-      [[0.79, [0, 103], 31, -12, 0.8], [0.835, [0, 100], 46, 6, 1]]
-    ],
-    "zumSatz": [0.983, 3, -5, -8, 0.8]
-  },
+  "flug": { "zumSatz": [0.983, 3, -5, -8, 0.8] },
   "hoch": {
     "halte": [
       [0, -70, "titel", 1, 0], [0.03, -70, "titel", 1, 0], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
       [0.2, 110, "schlafzimmer", "schlafzimmerGanz", 0], [0.214, 110, "schlafzimmer", "schlafzimmerGanz", 0],
       [0.236, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.266, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
-      [0.35, 336.4, 0.13, 1, 0], [0.494, 336.4, 0.13, 1, 0], [0.588, 614, "rede", 1, 0],
-      [0.701, 614, "rede", 1, 0], [0.721, 648.7, "kleopatrasAnruf", 1, 0], [0.778, 648.7, "kleopatrasAnruf", 1, 0], [0.85, "tafel", 0.506, "tafel", 0], [1, "tafel", 0.494, "tafel", 0]
+      [0.35, 336.4, 0.13, 1, 0], [0.494, 336.4, 0.13, 1, 0], [0.584, 614, "rede", 1, 0],
+      [0.778, 614, "rede", 1, 0], [0.85, "tafel", 0.506, "tafel", 0], [1, "tafel", 0.494, "tafel", 0]
     ],
     "bett": { "kopf": 110, "telefon": 25.5 },
-    "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [701, 684, 660.5], "caesar": { "von": 601, "bis": 634.5 }, "telefon": 0.3 },
-    "tafel": [{ "von": 802, "bis": 979.6, "abZoom": 0.7 }, { "von": 823, "bis": 937, "abZoom": 0 }],
+    "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [691, 684, 664] },
+    "tafel": { "von": 823, "bis": 937 },
     "schildHoehe": 4.7,
     "sonne": { "x": [[0, 9.4], [1, -9.4]], "zug": [0.5, 1], "weich": true, "tief": -94, "hub": 50, "start": 0.08, "bogen": 0.92 },
-    "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7 },
+    "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7, "amSchluss": { "x": [0.2, -4], "y": [-0.37, 97] } },
     "blasen": {
-      "a1": { "seite": "l", "spitze": "l", "tief": 27 },
-      "a2": { "seite": "r", "spitze": "l", "ab": 8, "tief": 27 },
-      "a3": { "seite": "l", "spitze": "l", "tief": 27 },
-      "b1": { "seite": "l", "spitze": "l", "tief": 28 },
-      "b2": { "seite": "r", "spitze": "l", "tief": 28, "weg": 0.468 },
-      "c1": { "seite": "l", "spitze": "r", "tief": 17 },
-      "c4": { "seite": "l", "spitze": "l", "zeigtAuf": 649, "tief": 35 },
-      "c5": { "seite": "l", "spitze": "l", "zeigtAuf": 649, "tief": 35 },
-      "d1": { "seite": "l", "spitze": "r", "zeigtAuf": 866, "tief": 40 },
-      "d2": { "seite": "r", "spitze": "l", "zeigtAuf": 886, "tief": 40 },
-      "d3": { "seite": "l", "spitze": "r", "zeigtAuf": 866, "tief": 40 },
-      "d4": { "seite": "r", "spitze": "l", "zeigtAuf": 886, "tief": 40 }
+      "a1": { "seite": "l", "spitze": "l", "tief": 19 },
+      "a2": { "seite": "r", "spitze": "l", "ab": 8, "tief": 19 },
+      "a3": { "seite": "l", "spitze": "l", "tief": 19 },
+      "b1": { "seite": "l", "spitze": "l", "tief": 22, "weg": 0.434 },
+      "b2": { "seite": "r", "spitze": "l", "tief": 22, "weg": 0.468 },
+      "c1": { "seite": "l", "spitze": "r", "tief": 15.5 },
+      "c4": { "seite": "l", "spitze": "l", "zeigtAuf": 651, "tief": 15.5, "weg": 0.721 },
+      "c5": { "seite": "l", "spitze": "l", "zeigtAuf": 651, "tief": 15.5 },
+      "d1": { "seite": "l", "spitze": "r", "zeigtAuf": 866, "tief": 37 },
+      "d2": { "seite": "r", "spitze": "l", "zeigtAuf": 886, "tief": 37 },
+      "d3": { "seite": "l", "spitze": "r", "zeigtAuf": 866, "tief": 37 },
+      "d4": { "seite": "r", "spitze": "l", "zeigtAuf": 886, "tief": 37 }
     },
-    "fenster": { "zeigt": [[0.344, 0.366, 0.399, 0.412], [0.473, 0.482, 0.526, 0.536]] },
+    "fenster": { "zeigt": [[0.351, 0.368, 0.399, 0.412], [0.473, 0.482, 0.526, 0.536]] },
     "zettel": { "hoch": 40, "kipp": 5, "zeigt": [[0.24, 0.256, 2, 3]], "senkt": [0.952, 0.966, 6.6] },
     "fluegelAmTitel": { "bis": 0.02, "sitz": [0.36, 0.6, 10, 0.062] },
     "fluegelAufDerKarte": { "staende": [0.482, 0.496], "sitz": [-3.9, 4.9, 8, 0.33] },
-    "fluegelAmZettel": { "staende": [0.868, 0.949], "sitz": [-2.4, 6.1, 10, 0.6] },
+    "fluegelAmZettel": { "staende": [0.85, 0.949], "sitz": [-2.4, 6.1, 10, 0.6] },
     "fluegelAmSatz": { "ab": 0.956, "sitz": [0.52, 0.94, 10, 0.074] },
     "bote": [
-      {"von": 0.105, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
-      {"von": 0.364, "bis": 0.468, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
-      {"von": 0.594, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
+      {"von": 0.1, "bis": 0.266, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
+      {"von": 0.35, "bis": 0.468, "ort": "ort-taverne", "dreh": 5, "groesse": 0.52},
+      {"von": 0.584, "bis": 0.774, "ort": "ort-senat", "dreh": 5, "groesse": 0.56}
     ],
-    "flug": {
-      "vor": [[0.05, [1, -2], 44.6, 10, 0.85]],
-      "nach": [
-        [[0.276, [0.322, 7.831], 94.6, -16, 0.9], [0.3, [0.55, 0], 75.6, 8, 0.85], [0.335, [0.55, 0], 75.6, 2, 0.85]],
-        [[0.506, [0.89, 0], 92.6, -10, 0.8], [0.5425, [0.88, 0], 140, 8, 0.8], [0.562, [0.72, 0], 104, -12, 0.9], [0.58, [0.75, 0], 105, -6, 0.8]],
-        [[0.79, [0.55, 0], 92.6, -12, 0.9], [0.835, [0.1, 0], 80, 6, 0.7]]
-      ],
-      "zumSatz": [0.9525, 0, -2, -8, 0.6]
-    }
+    "flug": { "zumSatz": [0.9525, 0, -2, -8, 0.6] }
   }
 }

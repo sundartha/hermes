@@ -5,7 +5,8 @@ import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
 import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
-import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
+import { neueFahrt } from "./fahrt.js";
+import { offenBei, schlussBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
@@ -87,7 +88,7 @@ function zeigeOrt(teile, stand) {
 
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
-function zeigeHimmel(teile, himmel, stand) {
+function zeigeHimmel({ teile, himmel, lage }, stand) {
   blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
   blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
   blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
@@ -95,13 +96,13 @@ function zeigeHimmel(teile, himmel, stand) {
   const { sonne, mond } = daten;
   const [sonneX, sonneY] = himmel.sonneBei(strecke(stand, ...sonne.lauf));
   teile.sonne.style.setProperty("transform", `translate(${sonneX.toFixed(ZIFFERN)}em,${sonneY.toFixed(ZIFFERN)}em)`);
-  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)));
+  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)), schlussBei(lage.zettel, stand));
   teile.mond.style.setProperty("transform", `translate(${mondX.toFixed(ZIFFERN)}em,${mondY.toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
-  setzeSichtbar(teile.sonne, stand < sonne.bis);
+  blende(teile.sonne, 1 - strecke(stand, ...sonne.aus));
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
+function zeigeWelt({ teile, orte, kamera, himmel, lage }, stand) {
   const { quer, tief, zoom } = kamera.weltBei(stand);
   teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
@@ -111,7 +112,7 @@ function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
   });
   const links = kamera.linksBei(stand);
   orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  zeigeHimmel(teile, himmel, stand);
+  zeigeHimmel({ teile, himmel, lage }, stand);
 }
 
 function standNamen(zeiten, stand) {
@@ -193,12 +194,13 @@ class Geschichte {
     this.telefonuhren = [...section.querySelectorAll("[data-uhr]")];
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.rahmen = section.querySelector(".f-r");
-    this.kamera = neueKamera(this.rahmen, this.teile.welt);
+    this.fahrt = neueFahrt();
+    this.kamera = neueKamera(this.rahmen, this.teile.welt, this.fahrt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.anrufkarte = neueAnrufkarte(this.teile);
     this.bote = neuerBote(this.teile.bote, this);
-    this.szenen = neueSzenen(daten.szenen, this.teile, { fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
+    this.szenen = neueSzenen(daten.szenen, this.teile, { fahrt: this.fahrt, fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
     this.fahreZu = () => {};
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.medium = matchMedia(RUHIG_MEDIUM);
@@ -222,7 +224,7 @@ class Geschichte {
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
-    this.anrufkarte.zeige(stand);
+    this.anrufkarte.zeige(stand, offenBei(this.lage.fenster.zeigt, stand));
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile, this.lage.fenster, stand);
@@ -238,18 +240,20 @@ class Geschichte {
     spiel.classList.toggle("beim-titel", stand < daten.skip[0]);
   }
 
-  gleite(dt) {
+  gleite(anteil) {
     if (this.ruhig || this.stand < 0) return this.ziel;
-    const neu = this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
+    const neu = this.stand + (this.ziel - this.stand) * anteil;
     return Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
   }
 
   schritt(jetzt) {
     const ms = Math.max(0, Math.min(LAENGSTES_BILD_MS, jetzt - this.zuletzt));
     this.zuletzt = jetzt;
-    this.szenen.weiter(ms);
+    this.szenen.weiter(ms, this.stand === this.ziel);
+    const anteil = 1 - Math.exp(-Math.min(daten.maxDt, ms / SEKUNDE_MS) * daten.gleiten);
+    this.szenen.gleite(anteil);
     this.ziel = this.szenen.stand();
-    const stand = this.gleite(Math.min(daten.maxDt, ms / SEKUNDE_MS));
+    const stand = this.gleite(anteil);
     if (this.veraltet || stand !== this.stand) this.zeige(stand);
     this.laeuft = stand !== this.ziel || this.szenen.laeuft();
     if (this.laeuft) this.naechstesBild();
@@ -278,6 +282,7 @@ class Geschichte {
     const { section, vorn } = this;
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+    this.fahrt.vergiss();
     this.lage = lageFuerDasFenster();
     this.kamera.messe(this.lage, gemesseneAnker(this));
     section.style.setProperty("--zimmer-zoom", this.kamera.zoomBei(IM_SCHLAFZIMMER).toFixed(ZOOM_STELLEN));
@@ -351,6 +356,7 @@ class Geschichte {
     document.addEventListener(LANG_EVENT, () => {
       this.szenen.wiederholeSatz();
       this.messe();
+      this.anrufkarte.haltStillBisRuhe();
       this.zeige(this.stand);
     });
     document.addEventListener("visibilitychange", () => document.hidden && this.szenen.wiederholeSatz());

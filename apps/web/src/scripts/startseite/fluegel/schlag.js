@@ -35,7 +35,6 @@ export function neuerSchlag() {
       spitzen: takt(SPITZEN) + wippen.spitzen * wippt,
       auftrieb: takt(AUFTRIEB),
       wippt,
-      ruht: sitzt && seit >= wippen.dauer,
     };
   };
 }

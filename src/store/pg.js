@@ -27,6 +27,7 @@ import {
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
+import { wirfGesammelt } from "./kunde-mit-faelligem.ts";
 import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
@@ -784,9 +785,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
         retentionDays: days,
         evidenceRetentionDays: evidenceDays,
       };
-      const { kennungen, ...ausDatenbank } = await anrufe.aufbewahren(fristen);
+      const { geloescht, kennungen, fehler } = await anrufe.aufbewahren(fristen);
       for (const callId of kennungen) wache.austragen(callId);
-      return ausDatenbank;
+      wirfGesammelt("Aufbewahrung", fehler);
+      return geloescht;
     },
 
     eraseTenantData(tenantId) {
@@ -821,10 +823,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
 
     kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
-    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, tenantId)),
+    kontoLoeschStand: (tenantId) => runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschStand(client, { tenantId, verwerfen })),
     kontoLoeschen(tenantId, suspendedAt) {
       return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, tenantId, suspendedAt));
+        const geloescht = await runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschen(client, { tenantId, verwerfen }, suspendedAt));
         if (!geloescht) return false;
         for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
         return true;

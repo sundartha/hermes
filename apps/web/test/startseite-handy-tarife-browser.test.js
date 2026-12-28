@@ -8,63 +8,42 @@ import { assertAmountsFit, assertReadable, inPage, inScope } from "./startseite-
 const APP = "https://app.sundartha.com";
 const HOME = "/";
 const HTTP_OK = 200;
-const HALF = 2;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
-const NARROW_WINDOW = Object.freeze({ width: 560, height: 800 });
 const PLANS = "#preise";
 const AMOUNTS = { "en-US": ["€4.99", "€19.99"], "de-DE": ["4,99 €", "19,99 €"] };
 
 const CARDS = {
   "en-US": [
-    { text: "Starter €4.99 a month + €2 one-time setup fee 30 minutes of calls a month", chosen: false },
-    { text: "Pro RECOMMENDED €19.99 a month + €2 one-time setup fee 120 minutes of calls a month", chosen: true },
+    "Starter For anyone who never wants to miss a call again. €4.99 a month + €2 one-time setup fee 30 minutes of calls a month A phone number of its own for your assistant Makes calls on your assistant’s behalf Answers your calls A summary of every call Choose Starter",
+    "Pro RECOMMENDED For anyone who never wants to wait on hold again. €19.99 a month · that’s 67 cents a day + €2 one-time setup fee 120 minutes of calls a month Everything in Starter Choose Pro",
   ],
   "de-DE": [
-    { text: "Starter 4,99 € im Monat + 2 € einmalige Setup-Gebühr 30 Gesprächsminuten im Monat", chosen: false },
-    { text: "Pro EMPFOHLEN 19,99 € im Monat + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat", chosen: true },
+    "Starter Für alle, die keinen Anruf mehr verpassen wollen. 4,99 € im Monat + 2 € einmalige Setup-Gebühr 30 Gesprächsminuten im Monat Eigene Telefonnummer für deinen Assistenten Ruft im Auftrag deines Assistenten an Nimmt deine Anrufe an Zusammenfassung zu jedem Anruf Starter wählen",
+    "Pro EMPFOHLEN Für alle, die nie wieder in einer Warteschleife hängen wollen. 19,99 € im Monat · das sind 67 Cent am Tag + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat Alles aus Starter Pro wählen",
   ],
 };
 const NOTES = {
-  "en-US": ["Out of minutes? Hermes pauses until your next billing month. You never pay extra.", "All prices include VAT."],
-  "de-DE": ["Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie.", "Alle Preise inklusive Mehrwertsteuer."],
+  "en-US": ["All prices include VAT.", "Out of minutes? Hermes pauses until your next billing month. You never pay extra."],
+  "de-DE": ["Alle Preise inklusive Mehrwertsteuer.", "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie."],
 };
 const TO_PRO = Object.freeze({ text: "Choose Pro", href: `${APP}/app/bezahlen?tarif=business` });
 const TO_STARTER = Object.freeze({ text: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter` });
-const ABOUT_PRO = "For anyone who never wants to wait on hold again. That’s 67 cents a day.";
-const ABOUT_STARTER = "For anyone who never wants to miss a call again.";
 
-function planChoice() {
+function plans() {
   return {
-    cards: inScope("label").map((card) => ({ text: shownText(card), chosen: card.control.checked })),
+    cards: inScope("article").map(shownText),
     links: inScope("a").map((link) => ({ text: shownText(link), href: link.href })),
-    sentences: inScope("p").map(shownText),
+    notes: inScope("p").filter((note) => !note.closest("article")).map(shownText),
   };
 }
 
-function middleOfCard(index) {
-  const card = inScope("label")[index];
-  card.scrollIntoView({ block: "center", behavior: "instant" });
-  const box = card.getBoundingClientRect();
-  return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
-}
+const ask = (tab, call) => tab.evaluate(inPage(call, { scope: PLANS, functions: [plans] }));
 
-const ask = (tab, call) => tab.evaluate(inPage(call, { scope: PLANS, functions: [planChoice, middleOfCard] }));
-
-async function tapStarter(tab) {
-  const { left, top } = await ask(tab, "middleOfCard(0)");
-  await tab.clickAt(left, top);
-}
-
-async function assertOffers(tab, { link, sentence }) {
-  const { links, sentences } = await ask(tab, "planChoice()");
-  assert.deepEqual({ links, sentence: sentences[0] }, { links: [link], sentence });
-}
-
-describe("Startseite am Handy: Man wählt zwischen Starter und Pro", { skip: SKIP }, () => {
+describe("Startseite am Handy: Starter und Pro stehen wie am Computer auf zwei Karten", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -97,45 +76,25 @@ describe("Startseite am Handy: Man wählt zwischen Starter und Pro", { skip: SKI
   }
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`${browserLanguage}: Beide Karten nennen Preis, Setup-Gebühr und Minuten, Pro ist vorgewählt, darunter steht, was nach den Minuten passiert`, () =>
+    test(`${browserLanguage}: Beide Karten nennen für wen, Preis, Setup-Gebühr, Minuten und was drin ist, darunter steht, was nach den Minuten passiert`, () =>
       onHome({ browserLanguage }, async (tab) => {
-        const { cards, sentences } = await ask(tab, "planChoice()");
-        assert.deepEqual({ cards, notes: sentences.slice(1) }, { cards: CARDS[browserLanguage], notes: NOTES[browserLanguage] });
+        const { cards, notes } = await ask(tab, "plans()");
+        assert.deepEqual({ cards, notes }, { cards: CARDS[browserLanguage], notes: NOTES[browserLanguage] });
       }));
   }
 
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Tippt man auf Starter, führt der eine Knopf mit Starter statt mit Pro zum Bezahlen`, () =>
+    test(`${visitor}Jede Karte hat ihren eigenen Knopf, der mit ihrem Tarif zum Bezahlen führt`, () =>
       onHome(options, async (tab) => {
-        await assertOffers(tab, { link: TO_PRO, sentence: ABOUT_PRO });
-        await tapStarter(tab);
-        await assertOffers(tab, { link: TO_STARTER, sentence: ABOUT_STARTER });
+        const { links } = await ask(tab, "plans()");
+        assert.deepEqual(links, [TO_STARTER, TO_PRO]);
       }));
   }
 
-  test("Mit der Pfeiltaste wählt man Starter, und Tab führt danach auf dessen Knopf", () =>
-    onHome({}, async (tab) => {
-      await ask(tab, `document.querySelector("${PLANS} input:checked").focus()`);
-      await tab.press("ArrowLeft");
-      await tab.press("Tab");
-      assert.equal(await tab.evaluate("document.activeElement.href"), TO_STARTER.href);
-    }));
-
-  test("Ein Vorleseprogramm liest jeden Tarif einmal und nur den Knopf des gewählten", () =>
-    onHome({}, async (tab) => {
-      const spoken = await tab.readAloud(`document.querySelector("${PLANS}")`);
-      const named = (role) => spoken.filter((node) => node.role === role).map(({ name }) => name.split(" ")[0]);
-      assert.deepEqual({ plans: named("radio"), links: named("link").length }, { plans: ["Starter", "Pro"], links: 1 });
-    }));
-
   for (const size of PHONES) {
     for (const browserLanguage of ["en-US", "de-DE"]) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Alle Texte der Tarife sind vollständig lesbar, mit Pro und mit Starter`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assertReadable(await ask(tab, "whatIsShown()"), "Pro gewählt");
-          await tapStarter(tab);
-          assertReadable(await ask(tab, "whatIsShown()"), "Starter gewählt");
-        }));
+      test(`${size.width}×${size.height}, ${browserLanguage}: Alle Texte der Tarife sind vollständig lesbar`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => assertReadable(await ask(tab, "whatIsShown()"), "Tarife")));
     }
   }
 
@@ -143,14 +102,7 @@ describe("Startseite am Handy: Man wählt zwischen Starter und Pro", { skip: SKI
     for (const browserLanguage of ["en-US", "de-DE"]) {
       test(`${size.width}×${size.height}, ${browserLanguage}: Der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte`, () =>
         onHome({ ...size, browserLanguage }, (tab) =>
-          assertAmountsFit(tab, { cards: `${PLANS} label`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` })));
+          assertAmountsFit(tab, { cards: `${PLANS} article`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` })));
     }
   }
-
-  test("In einem 560 px breiten Fenster haben Starter und Pro wie am Computer je einen eigenen Knopf, alles ist lesbar", () =>
-    onHome(NARROW_WINDOW, async (tab) => {
-      const { cards, links } = await ask(tab, "planChoice()");
-      assert.deepEqual({ cards, links }, { cards: [], links: [TO_STARTER, TO_PRO] });
-      assertReadable(await ask(tab, "whatIsShown()"), "560 px breit");
-    }));
 });

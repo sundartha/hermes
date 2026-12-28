@@ -76,6 +76,15 @@ test("Beim Wählen klopft der Flügel nach der Ankunft an, und die Büste wackel
   assert.ok(spricht.fluegelSeitwaertsPx <= 0.1 && spricht.buesteSchwankungGrad <= 0.1, `Nach dem Abheben rückt der Flügel noch ${spricht.fluegelSeitwaertsPx.toFixed(1)} px, die Büste wackelt um ${spricht.buesteSchwankungGrad.toFixed(1)}°`);
 });
 
+test("Fragt die Karte nach drei Fehlern nicht mehr nach, klopft der Flügel nicht weiter, sondern ruht bei der Büste", IM_BROWSER, async () => {
+  const naechsterFehler = [["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS], ["antwort", "fehler"]];
+  const [{ danach }] = await spieleAb({
+    ablauf: [["placeCall", GESTARTET], ["antwort", { status: "dialing" }], ...naechsterFehler, ...naechsterFehler, ...naechsterFehler, ["warte", 2500], ["abHier"], ["warte", 4000], ["schau", "danach"]],
+  });
+  assert.deepEqual(nur(danach, ["fluegel", "fach"]), { fluegel: "bei der Büste", fach: ["No longer updating"] });
+  assert.ok(danach.fluegelSeitwaertsPx <= 0.1 && danach.buesteSchwankungGrad <= 0.1, `Der Flügel rückt noch ${danach.fluegelSeitwaertsPx.toFixed(1)} px vor, die Büste wackelt um ${danach.buesteSchwankungGrad.toFixed(1)}°, erwartet ist beides 0`);
+});
+
 for (const { bildschirm, bildMs, mindestens, hoechstens } of [
   { bildschirm: "Auf einem Bildschirm mit 125 Bildern je Sekunde zeichnet die Karte höchstens etwa 60 davon", bildMs: 8, mindestens: 40, hoechstens: 63 },
   { bildschirm: "Auf einem Bildschirm mit rund 60 Bildern je Sekunde lässt die Karte so gut wie keines aus", bildMs: 16, mindestens: 58, hoechstens: 63 },

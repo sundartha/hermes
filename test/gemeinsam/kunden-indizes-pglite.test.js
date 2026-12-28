@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { markeSaeen } from "./ausfall-speicher.js";
@@ -326,6 +327,61 @@ test(
       }
     }
     assert.deepEqual(vorfaelle, [], "unter der Schwelle und ohne Erfolg geht keine Meldung raus");
+  },
+);
+
+const AUFGEHOBENE_ZEILEN = 10_000;
+const FAELLIGE_ZEILEN = 5;
+const HOECHSTENS_GELESEN = 100;
+const AUFBEWAHREN_TAGE = 30;
+const BELEGE_TAGE = 7;
+const VOR_TAGEN = (tage) => `to_char(($1::timestamptz - make_interval(hours => 24 * (${tage}))) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const ALTER_TAGE = `CASE WHEN n <= ${FAELLIGE_ZEILEN} THEN 40 ELSE 10 + n % 19 END`;
+const AUFBEWAHRUNG_SAEEN = [
+  "INSERT INTO tenant (id, status) SELECT 'k-frist-' || k, 'active' FROM generate_series(0, 19) AS k",
+  `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, result)
+     SELECT 'kf-' || n, 'k-frist-' || n % 20, 'kf-strom-' || n, 'outbound', 'completed', ${VOR_TAGEN(ALTER_TAGE)}, ${VOR_TAGEN(ALTER_TAGE)},
+       CASE WHEN n > ${AUFGEHOBENE_ZEILEN - FAELLIGE_ZEILEN} THEN '{"outcome": "ok", "evidence": ["Zitat"]}'::jsonb ELSE '{"outcome": "ok"}'::jsonb END
+     FROM generate_series(1, ${AUFGEHOBENE_ZEILEN}) AS n`,
+  `INSERT INTO action_item (id, tenant_id, text, type, done, created_at)
+     SELECT 'kf-punkt-' || n, 'k-frist-' || n % 20, 'Rückruf', 'todo', false, ${VOR_TAGEN(ALTER_TAGE)} FROM generate_series(1, ${AUFGEHOBENE_ZEILEN}) AS n`,
+  `INSERT INTO notification (id, tenant_id, title, body, at)
+     SELECT 'kf-meldung-' || n, 'k-frist-' || n % 20, 'Anruf beendet', 'Bitte ansehen', ${VOR_TAGEN(ALTER_TAGE)} FROM generate_series(1, ${AUFGEHOBENE_ZEILEN}) AS n`,
+  "ANALYZE",
+];
+
+async function geleseneZeilen(db, { text, werte }, tabelle) {
+  const { rows } = await db.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`, werte);
+  const [{ Plan: plan }] = rows[0]["QUERY PLAN"];
+  return knoten(plan)
+    .filter((eintrag) => eintrag["Relation Name"] === tabelle)
+    .map((eintrag) => (eintrag["Actual Rows"] + (eintrag["Rows Removed by Filter"] ?? 0) + (eintrag["Rows Removed by Index Recheck"] ?? 0)) * eintrag["Actual Loops"])
+    .reduce((summe, zeilen) => summe + zeilen, 0);
+}
+
+test(
+  "Aufbewahrung bei großem Bestand: sind von 10.000 Anrufen, Aufgaben und Meldungen nur je fünf fällig, liest keine Suche des Laufs die ganze Tabelle",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const db = await neueHermesDatenbank();
+    const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
+    const store = makePgStore(runner);
+    await store.init();
+    const jetzt = new Date(jetztMs()).toISOString();
+    for (const text of AUFBEWAHRUNG_SAEEN) await db.query(text, text.includes("$1") ? [jetzt] : []);
+
+    const { ergebnis, abfragen } = await gesendeteAbfragen(() => store.pruneOldData(AUFBEWAHREN_TAGE, BELEGE_TAGE));
+    assert.deepEqual(ergebnis, { calls: 5, actionItems: 5, notifications: 5, resultEvidence: 5 });
+
+    for (const [tabelle, suchen] of [["action_item", ["Aufgaben"]], ["call", ["Anrufe", "Belege"]], ["notification", ["Meldungen"]]])
+      await t.test(`${suchen.join(" und ")}: höchstens ${HOECHSTENS_GELESEN} gelesene Zeilen je Suche`, async () => {
+        const lesungen = abfragen.filter(({ text }) => new RegExp(`^\\s*SELECT\\b[\\s\\S]*\\bFROM\\s+${tabelle}\\b`, "i").test(text));
+        assert.ok(lesungen.length >= suchen.length, `der Lauf sucht Fälliges in ${tabelle} mit einer eigenen Abfrage über alle Kunden: ${lesungen.length} Suchen`);
+        for (const lesung of lesungen) {
+          const zeilen = await geleseneZeilen(db, lesung, tabelle);
+          assert.ok(zeilen <= HOECHSTENS_GELESEN, `${zeilen} von ${AUFGEHOBENE_ZEILEN} Zeilen in ${tabelle} gelesen: ${lesung.text}`);
+        }
+      });
   },
 );
 

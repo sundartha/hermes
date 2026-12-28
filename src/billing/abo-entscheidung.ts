@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
-import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-lage.ts";
+import { MS_PER_SECOND, fehler, ok, type Ergebnis } from "../utils/eingang.ts";
+import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo, type Rechnung } from "./abo-lage.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
@@ -8,8 +8,15 @@ const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
 const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
 export const SCHON_IM_TARIF = "already_on_plan";
 export const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
+const ZEITPLAN_NICHT_UMSCHREIBBAR = "subscription_unclear";
+const EINRICHTUNG_UNVOLLSTAENDIG = "setup_incomplete";
+export const EINRICHTUNG_NICHT_GEFUNDEN = "setup_not_found";
 
 const VORSCHAU_GILT_S = 900;
+
+const PRO_AUFTRAG_MERKMAL = "pro_auftrag";
+const MIT_KUENDIGUNG = "gekuendigt";
+const OHNE_KUENDIGUNG = "laufend";
 
 const DIFFERENZZEILE = z.object({
   parent: z.object({ subscription_item_details: z.object({ proration: z.literal(true) }) }),
@@ -18,6 +25,12 @@ const WECHSELVORSCHAU = z.object({
   amount_due: z.number().int(),
   currency: z.string(),
   lines: z.object({ has_more: z.literal(false), data: z.array(DIFFERENZZEILE).min(1) }),
+});
+
+const EINRICHTUNG = z.object({
+  customer: z.string().nullable(),
+  status: z.string(),
+  payment_method: z.string().nullable(),
 });
 
 const RABATT = z.object({
@@ -51,6 +64,13 @@ export interface ProVorschau {
   prorationDate: number;
 }
 
+export interface ProAuftrag {
+  prorationDate: number;
+  liftsCancellation: boolean;
+}
+
+export type ProSchritt = "aufheben" | "merken" | "nichts";
+
 export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel | null {
   const { ergebnis, planSlug, aboKennung, postenKennung } = stand;
   const preis = priceIdForPlan("business", config);
@@ -59,7 +79,7 @@ export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel 
   return { abo: aboKennung, posten: postenKennung, preis };
 }
 
-export function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
+function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
   const { ergebnis, planSlug, kuendigungVorgemerkt } = laufend.stand;
   if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== "business") return fehler(WECHSEL_NICHT_MOEGLICH);
   if (kuendigungVorgemerkt) return ok(true);
@@ -116,6 +136,40 @@ export function felderZumZuruecknehmen({ abo }: LaufendesAbo): Kuendigungsfelder
 export const kuendigungUngesehen = ({ stand }: LaufendesAbo, hebtKuendigungAuf: boolean): boolean =>
   stand.kuendigungVorgemerkt && !hebtKuendigungAuf;
 
+export function proAuftragMerkmal(zeitpunkt: number, mitKuendigung: boolean): Record<string, string> {
+  const kuendigung = mitKuendigung ? MIT_KUENDIGUNG : OHNE_KUENDIGUNG;
+  return { [PRO_AUFTRAG_MERKMAL]: `${String(zeitpunkt)}:${kuendigung}` };
+}
+
+export function gemerkterProAuftrag({ abo }: LaufendesAbo): { zeitpunkt: number; mitKuendigung: boolean } {
+  const [zeitpunkt, kuendigung] = abo.metadata[PRO_AUFTRAG_MERKMAL]?.split(":") ?? [];
+  return { zeitpunkt: Number(zeitpunkt), mitKuendigung: kuendigung === MIT_KUENDIGUNG };
+}
+
+export function schrittZurAltenKuendigung({ stand }: LaufendesAbo, warGekuendigt: boolean): ProSchritt {
+  if (!warGekuendigt) return "nichts";
+  return stand.kuendigungVorgemerkt ? "aufheben" : "merken";
+}
+
+export function schrittBeiLaufendemPro({
+  laufend,
+  auftrag: { prorationDate, liftsCancellation },
+  config,
+  jetzt,
+}: {
+  laufend: LaufendesAbo;
+  auftrag: ProAuftrag;
+  config: Config;
+  jetzt: number;
+}): Ergebnis<ProSchritt> {
+  const vormerkung = vormerkungAmLaufendenPro(laufend, config, jetzt);
+  if (!vormerkung.ok) return vormerkung;
+  const gemerkt = gemerkterProAuftrag(laufend);
+  if (gemerkt.zeitpunkt === prorationDate) return ok(schrittZurAltenKuendigung(laufend, gemerkt.mitKuendigung));
+  if (kuendigungUngesehen(laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
+  return ok(vormerkung.wert ? "aufheben" : "nichts");
+}
+
 export function hindernisFuerStarter(laufend: LaufendesAbo, hebtKuendigungAuf: boolean): string | null {
   const { stand } = laufend;
   if (stand.planSlug === "starter") return SCHON_IM_TARIF;
@@ -135,6 +189,30 @@ export function starterVormerkungZuLoesen(laufend: LaufendesAbo, config: Config,
   if (laufend.stand.planSlug !== "business") return fehler(SCHON_IM_TARIF);
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config), jetzt);
   return wechsel.ok ? ok(wechsel.wert !== null) : wechsel;
+}
+
+export function zeitplanZuErneuern(laufend: LaufendesAbo, config: Config, jetzt: number): Ergebnis<boolean> {
+  const phasen = laufend.abo.schedule?.phases ?? [];
+  if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(false);
+  const starter = starterVorgemerkt(laufend, config, jetzt);
+  if (!starter.ok) return starter;
+  return starter.wert && laufend.stand.postenKennung ? ok(true) : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
+}
+
+export function eingerichtetesMittel(antwortVonStripe: unknown, kunde: string): Ergebnis<string> {
+  const einrichtung = EINRICHTUNG.nullable().parse(antwortVonStripe);
+  if (einrichtung?.customer !== kunde) return fehler(EINRICHTUNG_NICHT_GEFUNDEN);
+  const { status, payment_method: zahlungsmittel } = einrichtung;
+  return status === "succeeded" && zahlungsmittel ? ok(zahlungsmittel) : fehler(EINRICHTUNG_UNVOLLSTAENDIG);
+}
+
+export function betragAngekuendigt(rechnungen: Rechnung[], announcedCents: number): boolean {
+  const faelligeCents = rechnungen.reduce((summe, { amount_remaining }) => summe + amount_remaining, 0);
+  return faelligeCents <= announcedCents;
+}
+
+export function vertragsdatum(abgeschlossenAm: number | null, jetzt: Date): Date {
+  return abgeschlossenAm === null ? jetzt : new Date(abgeschlossenAm * MS_PER_SECOND);
 }
 
 function rabattFelder(phase: string, rabatte: Rabatte): Record<string, string> {

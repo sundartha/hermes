@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeiDerRede, ankerBeiKleopatrasAnruf, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerImSchlafzimmer, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
 import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
 import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
@@ -36,7 +36,7 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
 });
 
 describe("Geschichte: Im Senat ist jeder ganz zu sehen oder gar nicht", () => {
-  const SENATE = { mitte: 120, mittigBis: 200, linksHoechstens: 90, rechts: Object.values({ bothSenators: 200, oneSenator: 180, phoneOnly: 160 }), caesar: { von: 100, bis: 135 }, telefon: 0.3 };
+  const SENATE = { mitte: 120, mittigBis: 200, linksHoechstens: 90, rechts: Object.values({ bothSenators: 200, oneSenator: 180, phoneOnly: 160 }) };
 
   for (const { name, width, middleOfCaesar } of [
     { name: "Der ganze Senat passt ins Fenster: Das Rednerpult steht in der Mitte", width: 200, middleOfCaesar: 0.5 },
@@ -46,25 +46,17 @@ describe("Geschichte: Im Senat ist jeder ganz zu sehen oder gar nicht", () => {
   ]) {
     test(name, () => assert.equal(rounded(ankerBeiDerRede({ breite: width, ortX: 120 }, SENATE)), middleOfCaesar));
   }
-
-  for (const { name, width, middleOfPhone } of [
-    { name: "Kleopatra ruft an und Caesar passt neben das Telefon: Er bleibt ganz im Bild", width: 180, middleOfPhone: 0.3 },
-    { name: "Kleopatra ruft an und Caesar wäre angeschnitten: Das Telefon rückt nach links, bis er nicht mehr zu sehen ist", width: 100, middleOfPhone: 0.15 },
-  ]) {
-    test(name, () => assert.equal(rounded(ankerBeiKleopatrasAnruf({ breite: width, telefonX: 150 }, SENATE)), middleOfPhone));
-  }
 });
 
 describe("Geschichte: Am Tisch des Gastmahls ist kein Gast angeschnitten", () => {
-  const TABLE = [{ von: 0, bis: 200, abZoom: 0.7 }, { von: 20, bis: 120, abZoom: 0 }];
+  const TABLE = { von: 20, bis: 120 };
 
-  for (const { name, width, middle, zoom } of [
-    { name: "Das Fenster ist breiter als der Tisch: Alle Gäste sitzen in voller Größe da", width: 220, middle: 100, zoom: 1 },
-    { name: "Halbes Fenster: Das Bild wird kleiner, bis alle Gäste hineinpassen", width: 150, middle: 100, zoom: 0.75 },
-    { name: "Schmales Fenster: Zu sehen sind die Gäste in der Mitte, in voller Größe", width: 130, middle: 70, zoom: 1 },
-    { name: "Handy: Auch die Gäste in der Mitte werden kleiner, bis sie hineinpassen", width: 80, middle: 70, zoom: 0.8 },
+  for (const { name, width, zoom } of [
+    { name: "Halbes Fenster: Das Bild wird größer, bis die Gäste es füllen", width: 125, zoom: 1.25 },
+    { name: "Die Gäste passen genau ins Fenster: Sie sitzen in voller Größe da", width: 100, zoom: 1 },
+    { name: "Handy: Das Bild wird kleiner, bis die Gäste hineinpassen", width: 80, zoom: 0.8 },
   ]) {
-    test(name, () => assert.deepEqual(tafelImBild(TABLE, width), { mitte: middle, zoom }));
+    test(name, () => assert.deepEqual(tafelImBild(TABLE, width), { mitte: 70, zoom }));
   }
 
   const STOPS = [{ from: 0, to: 100 }, { from: 50, to: 150 }].map(Object.values);

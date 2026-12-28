@@ -74,7 +74,7 @@ test("Onboard mit body.country=FR -> tenant.country/timezone und number.country,
   }
 });
 
-test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone (case-insensitiv)", async () => {
+test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone und britischer Nummer (case-insensitiv)", async () => {
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, { tenantId: "t_gb", country: "gb" });
@@ -82,7 +82,9 @@ test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone (case-insensitiv)"
     assert.equal(json.country, "GB", "case-insensitiv normalisiert");
     assert.equal("language" in json, false);
     assert.equal((await app.kunde("t_gb")).timezone, "Europe/London");
-    assert.equal("language" in (await app.nummer(json.numberId)), false);
+    const num = await app.nummer(json.numberId);
+    assert.equal(num.country, "GB", "die Nummer wird in Grossbritannien gekauft");
+    assert.equal("language" in num, false);
   } finally {
     await app.close();
   }

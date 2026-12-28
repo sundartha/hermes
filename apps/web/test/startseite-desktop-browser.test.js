@@ -199,13 +199,13 @@ function frameTests(inTab) {
       }
     }));
 
-  test("zieht man das Fenster von 1280 auf 390 px und zurück, steht immer genau eine Fassung der Tarife da", () =>
+  test("zieht man das Fenster von 1280 auf 390 px und zurück, haben Starter und Pro immer je genau einen Knopf", () =>
     inTab(LAPTOP, async (tab) => {
       const buttons = async () => (await look(tab)).cards.map(({ button }) => button).filter((button) => button.startsWith("Choose"));
       await openHome(tab);
       assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
       await tab.resize(PHONE);
-      assert.deepEqual(await buttons(), ["Choose Pro"]);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
       await tab.resize(LAPTOP);
       assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
     }));

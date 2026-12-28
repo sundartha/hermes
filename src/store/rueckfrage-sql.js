@@ -1,8 +1,7 @@
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { pendingConsult } from "./state-ops.js";
 
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true),
-  set_config('app.current_tenant', $2, true)`;
 const LESEN_SQL = `SELECT status, consults, auswertung FROM call WHERE id = $1`;
 const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     SELECT jsonb_agg(
@@ -26,18 +25,7 @@ export const rueckfrageLeser = (sql) => ({
 
 export function macheRueckfrageSql({ runner, schreiber = runner }) {
   const imMandanten = (tenantId, arbeit, zugang = runner) =>
-    zugang.withClient(async (client) => {
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS), tenantId]);
-        const ergebnis = await arbeit(client);
-        await client.query("COMMIT");
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw fehler;
-      }
-    });
+    zugang.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, arbeit));
   return {
     lesen: (callId, tenantId, afterEventId) =>
       imMandanten(tenantId, async (client) => {

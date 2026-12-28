@@ -1,3 +1,4 @@
+import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 
 interface Zeile {
@@ -20,6 +21,11 @@ export interface KontoLoeschStand {
   workosKennungen: string[];
 }
 
+interface Konto {
+  tenantId: string;
+  verwerfen?: Verwerfen;
+}
+
 const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "konsult_platz", "anruf_frist", "mandant_arbeit"];
 
 const BEDINGUNG = `t.id <> '${BOOTSTRAP_TENANT_ID}' AND t.abo_zustand = '${KUNDENZUSTAND.BEENDET}' AND t.suspended_at IS NOT NULL AND t.number_release_pending IS NOT TRUE`;
@@ -35,26 +41,14 @@ const KONTEN_SQL = `SELECT sub FROM account WHERE tenant_id = $1 ORDER BY sub`;
 const IDP_FREI_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM account WHERE sub = $2 AND tenant_id <> $1)
   AND NOT EXISTS (SELECT 1 FROM tenant WHERE idp_subject = $2 AND id <> $1)`;
 
-async function imMandanten<T>(client: Verbindung, tenantId: string, arbeit: () => Promise<T>): Promise<T> {
-  await client.query("BEGIN");
-  try {
-    await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK");
-    throw fehler;
-  }
-}
-
 export async function kontoLoeschKandidaten(client: Verbindung): Promise<{ id: string; suspendedAt: string }[]> {
   const { rows } = await client.query(KANDIDATEN_SQL);
   return rows.map((zeile) => ({ id: zeile.id, suspendedAt: zeile.suspended_at }));
 }
 
-export function kontoLoeschStand(client: Verbindung, tenantId: string): Promise<KontoLoeschStand | null> {
-  return imMandanten(client, tenantId, async () => {
+export function kontoLoeschStand(client: Verbindung, konto: Konto): Promise<KontoLoeschStand | null> {
+  const { tenantId } = konto;
+  return imMandantenArbeit(client, konto, async () => {
     const zeile = (await client.query(STAND_SQL, [tenantId])).rows[0];
     if (!zeile) return null;
     const kennungen = new Set((await client.query(KONTEN_SQL, [tenantId])).rows.map((konto) => konto.sub));
@@ -69,8 +63,9 @@ export function kontoLoeschStand(client: Verbindung, tenantId: string): Promise<
   });
 }
 
-export function kontoLoeschen(client: Verbindung, tenantId: string, suspendedAt: string): Promise<boolean> {
-  return imMandanten(client, tenantId, async () => {
+export function kontoLoeschen(client: Verbindung, konto: Konto, suspendedAt: string): Promise<boolean> {
+  const { tenantId } = konto;
+  return imMandantenArbeit(client, konto, async () => {
     if ((await client.query(SPERREN_SQL, [tenantId, suspendedAt])).rows.length === 0) return false;
     for (const tabelle of TABELLEN_OHNE_FREMDSCHLUESSEL) await client.query(`DELETE FROM ${tabelle} WHERE tenant_id = $1`, [tenantId]);
     await client.query(`DELETE FROM profile WHERE tenant_id = $1`, [tenantId]);

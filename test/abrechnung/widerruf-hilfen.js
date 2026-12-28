@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
-import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { BREVO_ABO_MESSUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { liesHtml } from "../helpers/mail-html.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -11,7 +11,6 @@ const WIDERRUF_PFAD = "/api/widerruf";
 export const RUECKGAENGIG_PFAD = "/api/widerruf/rueckgaengig";
 export const UNSERE_ADRESSE = "kontakt@sundartha.com";
 const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
-const MELDUNG_EINGANG = /^Widerruf (\d+) eingegangen/;
 export const EINGANG_ISO = "2026-12-23T14:10:00Z";
 export const LOGIN_UMGEBUNG = Object.freeze({
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
@@ -44,22 +43,57 @@ export async function starteHermesMitUhr(env, vorStart = []) {
   return srv;
 }
 
-export async function starteHermesMitMail({ env = {}, vorStart = [] } = {}) {
-  const mail = await starteMailAttrappe();
-  try {
-    const srv = await starteHermesMitUhr({ ...mail.umgebung, ...env }, vorStart);
-    return {
-      srv,
-      mail,
-      beenden: async () => {
-        await srv.stop();
-        await mail.schliessen();
-      },
+const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
+
+export async function starteHermesAmNachbau(t, vorStart = []) {
+  const nachbau = await starteNachbau(t);
+  const { BREVO_API_BASE, STRIPE_API_BASE, STRIPE_SECRET_KEY } = nachbau.umgebungFuerHermes;
+  const srv = await starteHermesMitUhr({ BREVO_API_BASE, STRIPE_API_BASE, STRIPE_SECRET_KEY, BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL, MAIL_FROM: "absender@widerruf.invalid" }, vorStart);
+  t.after(() => srv.stop());
+
+  const alsMails = (anfragen) => anfragen.map(({ inhalt }) => JSON.parse(inhalt)).map(({ to, subject, textContent, htmlContent }) => ({ an: to[0].email, betreff: subject, text: textContent, html: htmlContent }));
+  const mails = async () => alsMails(await nachbau.anfragen(MAILVERSAND));
+  const stoere = (adresse, stoerung) => nachbau.bestelle({ ...MAILVERSAND, ...stoerung, enthaelt: `"to":${JSON.stringify([{ email: adresse }])}` });
+
+  async function mailAnUns(test, was, passt) {
+    const passende = (alle) => alle.filter((mail) => mail.an === UNSERE_ADRESSE && passt(mail));
+    const suche = async (signal) => {
+      let alle = await mails();
+      while (passende(alle).length === 0) alle = alsMails(await nachbau.warteAufAnfragen({ signal }, MAILVERSAND, alle.length + 1));
+      return passende(alle);
     };
-  } catch (fehler) {
-    await mail.schliessen();
-    throw fehler;
+    const gefunden = await warteAuf(() => `Mail an ${UNSERE_ADRESSE} ${was}`, suche, test.signal);
+    assert.equal(gefunden.length, 1, `genau eine Mail an uns ${was}`);
+    return gefunden[0];
   }
+
+  const mailsAn = async (adresse) => (await mails()).filter(({ an }) => an === adresse);
+  const mailRueckgaengig = (test, nummer) => mailAnUns(test, `„rückgängig gemacht“ zu Widerruf ${nummer}`, ({ betreff }) => betreff === betreffRueckgaengig(nummer));
+
+  async function gehtEin(test, abweichend) {
+    const erklaerung = angaben(abweichend);
+    assert.equal((await widerrufe(srv, erklaerung)).status, 200, "Testaufbau: der Widerruf ist eingegangen");
+    const bestaetigung = (await mailsAn(erklaerung.email)).at(-1);
+    const schluessel = schluesselAus(bestaetigung);
+    const [nummer, uuid] = schluessel.split(".");
+    await mailAnUns(test, `zum Eingang von Widerruf ${nummer}`, ({ betreff }) => betreff.startsWith(`Widerruf ${nummer} eingegangen`));
+    return { ...erklaerung, bestaetigung, schluessel, nummer, uuid };
+  }
+
+  return {
+    srv,
+    nachbau,
+    mails,
+    mailsAn,
+    meldungZu: (test, email) => mailAnUns(test, `zum Widerruf von ${email}`, ({ text }) => text.includes(email)),
+    mailRueckgaengig,
+    gehtEin,
+    lehneMailAb: (adresse) => stoere(adresse, { status: 500 }),
+    async halteMailAn(adresse) {
+      const bestellung = await stoere(adresse, { ausbleibt: true });
+      return () => nachbau.nimmZurueck(bestellung);
+    },
+  };
 }
 
 function alsJson(text) {
@@ -115,16 +149,4 @@ export async function warteAufMail({ srv, mail }, t, { bedingung, fehlt }) {
       throw new Error(fehlt, { cause: ursache });
     });
   await warteAuf(() => fehlt, bisErfuellt, t.signal);
-}
-
-export async function gehtEin(hermes, t, abweichend) {
-  const { srv, mail } = hermes;
-  const erklaerung = angaben(abweichend);
-  const meldungen = () => mail.an(UNSERE_ADRESSE).filter(({ betreff, text }) => MELDUNG_EINGANG.test(betreff) && text.includes(erklaerung.email));
-  const vorher = meldungen().length;
-  assert.equal((await widerrufe(srv, erklaerung)).status, 200, "Testaufbau: der Widerruf ist eingegangen");
-  await warteAufMail(hermes, t, { bedingung: () => meldungen().length > vorher, fehlt: `keine Meldung an uns über den Widerruf von ${erklaerung.email}` });
-  const meldung = meldungen().at(-1);
-  const bestaetigung = mail.an(erklaerung.email).at(-1);
-  return { ...erklaerung, meldung, nummer: MELDUNG_EINGANG.exec(meldung.betreff)[1], schluessel: schluesselAus(bestaetigung) };
 }

@@ -1,5 +1,5 @@
 import { haltepunkte } from "../geschichte/desktop.js";
-import { ausklang, klemme } from "../geschichte/rechnen.js";
+import { neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
 import { rolltSelbst } from "./rollt-selbst.js";
@@ -12,9 +12,10 @@ const ZEILE_PX = 33;
 const NIMMT_TASTEN_SELBST = 'input, textarea, select, [contenteditable], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"]';
 const DRUECKT_MIT_LEERTASTE = 'button, summary, [role="button"]';
 const RUNDUNG_PX = 2;
-const DAUER_MS = { fest: 250, jeFenster: 500 };
-const ROLLEN_MS = 180;
+const DAUER_MS = { szene: 2400, abschnitt: 1800, mindestens: 250 };
+const ROLLEN_MS = { rad: 180, taste: 600 };
 const RUHE_MS = 250;
+const ERSTES_BILD_MS = 16;
 
 const seite = document.documentElement;
 const seitenende = () => seite.scrollHeight - innerHeight;
@@ -35,6 +36,16 @@ function deltaInPixeln({ deltaY, deltaMode }) {
   return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
 }
 
+function liegtInDerGeschichte(stelle) {
+  const szenen = haltepunkte();
+  return stelle >= szenen[0] - RUNDUNG_PX && stelle <= szenen.at(-1) + RUNDUNG_PX;
+}
+
+function dauerDerFahrt(von, ziel) {
+  const ganz = liegtInDerGeschichte(von) && liegtInDerGeschichte(ziel) ? DAUER_MS.szene : DAUER_MS.abschnitt;
+  return Math.max(DAUER_MS.mindestens, ganz * Math.sqrt(Math.min(1, Math.abs(ziel - von) / innerHeight)));
+}
+
 function istZuSehen(element) {
   const { top, bottom } = element.getBoundingClientRect();
   return element !== document.body && !element.matches(".fa-halt") && bottom > 0 && top < innerHeight;
@@ -53,6 +64,7 @@ class Anhalten {
     this.ruhig = matchMedia(RUHIG);
     this.geste = neueGeste();
     this.fahrt = null;
+    this.zug = neuesZugtempo();
     this.steht = null;
     this.mitTasten = true;
     this.rastpunkte = [...this.geschichte.querySelectorAll(".fa-halt")];
@@ -87,26 +99,30 @@ class Anhalten {
     seite.setAttribute("data-gefuehrt", "");
   }
 
-  gleite(ziel, dauer) {
+  tempo() {
+    return this.fahrt?.lauf.tempo() ?? this.zug.tempo(performance.now());
+  }
+
+  gleite(ziel, { dauer, tempo = this.tempo() } = {}) {
     this.fuehre();
+    this.zug.vergiss();
     const von = scrollY;
-    const weg = Math.abs(ziel - von) / innerHeight;
-    const ganz = this.ruhig.matches ? 0 : (dauer ?? DAUER_MS.fest + DAUER_MS.jeFenster * Math.min(1, weg));
-    const fahrt = { ziel, bild: 0 };
+    const lauf = neueFahrt({ von, ziel, tempo, dauer: this.ruhig.matches ? 0 : (dauer ?? dauerDerFahrt(von, ziel)) });
+    const fahrt = { ziel, lauf, bild: 0 };
     this.fahrt = fahrt;
-    let start = null;
+    let vorher = null;
     let gesetzt = von;
     const zeichne = (jetzt) => {
       if (Math.abs(scrollY - gesetzt) > RUNDUNG_PX) {
         this.fahrt = null;
         return;
       }
-      start ??= jetzt;
-      const anteil = ganz === 0 ? 1 : klemme((jetzt - start) / ganz);
-      gesetzt = Math.min(seitenende(), von + (ziel - von) * ausklang(anteil));
+      const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
+      vorher = jetzt;
+      gesetzt = Math.max(0, Math.min(seitenende(), stelle));
       scrollTo({ top: gesetzt, behavior: "instant" });
-      if (anteil < 1) fahrt.bild = requestAnimationFrame(zeichne);
-      else this.kommeAn();
+      if (stelle === ziel) this.kommeAn();
+      else fahrt.bild = requestAnimationFrame(zeichne);
     };
     fahrt.bild = requestAnimationFrame(zeichne);
   }
@@ -132,12 +148,13 @@ class Anhalten {
     const hier = this.stelle();
     const ziel = rolleBis({ stelle: hier, delta, rand, hoehe: innerHeight });
     if (ziel === rand) this.geste.verbrauche();
-    if (this.geste.gerastet() || Math.abs(ziel - hier) > Math.abs(delta)) return this.gleite(ziel, ROLLEN_MS);
+    if (this.geste.gerastet() || Math.abs(ziel - hier) > Math.abs(delta)) return this.gleite(ziel, { dauer: ROLLEN_MS.rad });
     this.zieheZu(ziel);
   }
 
   zieheZu(stelle) {
     this.fuehre();
+    this.zug.merke(stelle, performance.now());
     scrollTo({ top: stelle, behavior: "instant" });
   }
 
@@ -187,7 +204,7 @@ class Anhalten {
     const richtung = ereignis.shiftKey ? -1 : 1;
     const mitTasten = this.mitTasten;
     this.mitTasten = true;
-    this.vorTab = scrollY;
+    this.vorTab = { von: scrollY, tempo: this.tempo() };
     if (offenerDialog()) return;
     const szene = haltepunkte().findIndex((halt) => Math.abs(halt - this.stelle()) <= RUNDUNG_PX);
     if (szene < 0) return this.tabbeImAbschnitt();
@@ -208,14 +225,14 @@ class Anhalten {
   }
 
   zeigeFokus(element) {
-    const von = this.vorTab;
-    if (von === null || element === this.startpunkt) return;
+    if (this.vorTab === null || element === this.startpunkt) return;
+    const { von, tempo } = this.vorTab;
     this.vorTab = null;
     requestAnimationFrame(() => {
       const ziel = this.haltFuer(element, von);
       if (ziel === null || Math.abs(ziel - von) <= RUNDUNG_PX) return;
-      this.zieheZu(von);
-      this.gleite(ziel);
+      if (!this.fahrt) this.zieheZu(von);
+      this.gleite(ziel, { tempo });
     });
   }
 
@@ -229,7 +246,7 @@ class Anhalten {
   }
 
   blaettere(rand, fenster) {
-    this.gleite(rolleBis({ stelle: this.stelle(), delta: fenster * innerHeight, rand, hoehe: innerHeight }));
+    this.gleite(rolleBis({ stelle: this.stelle(), delta: fenster * innerHeight, rand, hoehe: innerHeight }), { dauer: ROLLEN_MS.taste });
   }
 
   bleibeAmHalt() {
@@ -280,5 +297,5 @@ class Anhalten {
 export function lassAnhalten(fassung) {
   const anhalten = new Anhalten(fassung);
   anhalten.starte();
-  return { gleiteZurSzene: (nummer, dauer) => anhalten.gleite(haltepunkte()[nummer], dauer) };
+  return { gleiteZurSzene: (nummer) => anhalten.gleite(haltepunkte()[nummer]) };
 }

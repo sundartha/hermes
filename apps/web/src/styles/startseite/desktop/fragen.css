@@ -57,70 +57,95 @@
   padding: 0 calc(3.5 * var(--e)) calc(1.75 * var(--e)) 0;
 }
 
-[data-fassung="desktop"] .fragen-mehr-unten {
-  display: none;
-}
-
-/* Unter 560 px steht die Adresse unten auf dem Bildschirm (vorlage/handy/seite.css, Teil 6). --u: 1 auf einem Bildschirm von
-   402 × 714, auf kleineren im selben Verhältnis kleiner. */
+/* Am Handy (unter 560 px) alles wie am Computer, nur untereinander. --u: 1 auf einem Bildschirm von 402 × 714, auf kleineren im
+   selben Verhältnis kleiner. --luft: was ein höherer Bildschirm darüber hinaus an Platz hat, es verteilt sich auf die Fragen. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .fragen {
     --u: min(calc(1vw / 4.02), calc(1svh / 7.14));
+    --luft: max(0px, calc(100svh - 714 * var(--u)));
     justify-content: flex-start;
     padding: 0;
   }
 
-  [data-fassung="desktop"] .fragen::before {
-    content: none;
-  }
-
   [data-fassung="desktop"] .fragen .wrap {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+    gap: calc(20 * var(--u) + 0.06 * var(--luft));
     width: auto;
     margin: 0;
-    padding: 0 calc(22 * var(--u)) calc(100lvh - 100svh + 16 * var(--u));
+    padding: calc(24 * var(--u) + 0.12 * var(--luft)) calc(22 * var(--u)) calc(100lvh - 100svh + 16 * var(--u));
   }
 
   [data-fassung="desktop"] .fragen h2 {
-    margin-top: calc(24 * var(--u));
-    font-size: calc(40 * var(--u));
-    line-height: 1;
-    letter-spacing: -0.02em;
+    font-size: calc(48 * var(--u));
+    line-height: 0.98;
   }
 
-  [data-fassung="desktop"] .fragen .fr-liste {
-    margin-top: calc(18 * var(--u));
+  [data-fassung="desktop"] .fragen-mehr {
+    margin-top: calc(12 * var(--u));
+    font-size: max(0.8125rem, calc(14.5 * var(--u)));
+    line-height: 1.4;
+  }
+
+  [data-fassung="desktop"] .fragen-mehr a {
+    display: block;
+    width: fit-content;
+    margin-block: calc(-6 * var(--u)) calc(-10 * var(--u));
+    padding-block: calc(6 * var(--u)) calc(10 * var(--u));
   }
 
   [data-fassung="desktop"] .fragen summary {
-    display: flex;
-    align-items: center;
-    min-height: calc(58 * var(--u));
-    padding: calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;
-    font-size: calc(21.5 * var(--u));
+    padding: calc(20 * var(--u) + 0.055 * var(--luft)) calc(40 * var(--u)) calc(21 * var(--u) + 0.055 * var(--luft)) 0;
+    font-size: calc(23 * var(--u));
+    line-height: 1.1;
     text-wrap: balance;
   }
 
+  [data-fassung="desktop"] .fragen .fr-liste:has(details[open]) summary {
+    padding-block: calc(10 * var(--u) + 0.05 * var(--luft)) calc(11 * var(--u) + 0.05 * var(--luft));
+  }
+
   [data-fassung="desktop"] .fragen details p {
-    margin-top: -2px;
-    padding: 0 8px calc(20 * var(--u)) 0;
-    font-size: max(0.8125rem, calc(16.5 * var(--u)));
-    line-height: 1.48;
+    padding: 0 calc(8 * var(--u)) calc(14 * var(--u)) 0;
+    font-size: max(0.8125rem, calc(15 * var(--u)));
+    line-height: 1.42;
+  }
+}
+
+/* Halber Bildschirm und Tablet: große Überschrift und große Fragen füllen das Fenster. Geht eine Antwort auf, rücken die Fragen
+   zusammen und machen ihr Platz. --h: 1px in einem Fenster von 740 × 990, in anderen im selben Verhältnis größer oder kleiner. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .fragen {
+    --h: min(calc(100vw / 740), calc(100vh / 990));
+    padding: calc(24 * var(--h)) 0;
   }
 
-  [data-fassung="desktop"] .fragen-mehr-oben {
-    display: none;
+  [data-fassung="desktop"] .fragen .wrap {
+    gap: calc(30 * var(--h));
   }
 
-  [data-fassung="desktop"] .fragen-mehr-unten {
-    display: block;
-    margin-top: auto;
-    padding-top: calc(18 * var(--u));
-    font-size: max(0.8125rem, calc(15.5 * var(--u)));
-    line-height: 1.4;
+  [data-fassung="desktop"] .fragen h2 {
+    font-size: calc(88 * var(--h));
+    line-height: 0.98;
+  }
+
+  [data-fassung="desktop"] .fragen-mehr {
+    margin-top: calc(20 * var(--h));
+    font-size: calc(20 * var(--h));
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    padding: calc(31 * var(--h)) calc(48 * var(--h)) calc(32 * var(--h)) 0;
+    font-size: calc(36 * var(--h));
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .fragen .fr-liste:has(details[open]) summary {
+    padding-block: calc(19 * var(--h)) calc(20 * var(--h));
+  }
+
+  [data-fassung="desktop"] .fragen details p {
+    padding: 0 calc(48 * var(--h)) calc(22 * var(--h)) 0;
+    font-size: calc(19 * var(--h));
   }
 }
 
@@ -130,7 +155,7 @@
   }
 }
 
-@media (min-width: 1001px) {
+@media (min-width: 1001px) and (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .fragen .wrap {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     gap: clamp(3 * var(--e), 7vw, 7 * var(--e));

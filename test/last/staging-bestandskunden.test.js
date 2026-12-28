@@ -65,7 +65,8 @@ function ruecksetzenVorK6Geprueft(schritte) {
   assert.ok(vorDerMessung.every(([, k6Laeufe]) => k6Laeufe === 0), "nach dem Start von k6 spricht nur noch die Messung die Datenbank an");
   const namen = vorDerMessung.map(([schritt]) => schritt);
   const geoeffnet = namen.filter((schritt) => schritt.startsWith("geöffnet"));
-  assert.deepEqual([...new Set(geoeffnet)], [`geöffnet: ${LASTDATENBANK_ADRESSE}`], "gelesen wird nur in hermes_last");
+  assert.deepEqual([...new Set(geoeffnet)].toSorted(), [`geöffnet: ${DATENBANK_ADRESSE}`, `geöffnet: ${LASTDATENBANK_ADRESSE}`], "geöffnet werden nur die normale Datenbank und hermes_last");
+  assert.equal(geoeffnet.at(-1), `geöffnet: ${DATENBANK_ADRESSE}`, "zurückgesetzt wird über die normale Datenbank, nur dort hat die Rolle das Recht");
   assert.equal(namen.filter((schritt) => schritt === "geschlossen").length, geoeffnet.length, "jede Datenbankverbindung ist vor dem ersten k6-Aufruf wieder zu");
   assert.deepEqual(namen.slice(-2), ["zurückgesetzt", "geschlossen"], "die Abfragestatistik wird als letzter Datenbankschritt vor k6 zurückgesetzt");
 }

@@ -101,7 +101,7 @@ export function erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu }) {
       const posten = abo.items.data.map((eintrag) => (eintrag === wechsel.posten ? { ...eintrag, price: preisZu(wechsel.preis) } : eintrag));
       rechnungen.set(rechnung.id, rechnung);
       abos.set(abo.id, { ...abo, latest_invoice: rechnung.id, pending_update: { expires_at: jetztS() + WARTET_HOECHSTENS_S, subscription_items: posten } });
-      zahlungen.zieheEin(rechnung, wechsel.vorgabe.zahlung ?? GELINGT);
+      zahlungen.zieheEin(rechnung, { ausgang: wechsel.vorgabe.zahlung, zahlungsmittel: abo.default_payment_method });
       return { danach: abos.get(abo.id) };
     },
   };

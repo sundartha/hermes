@@ -20,12 +20,12 @@ const TALKS = Object.freeze({ "In der Taverne": { scene: TAVERN, lastSentence: "
 function closingPicture() {
   const HUNDRED = 100;
   const boxOf = (selector) => document.querySelector(`[data-geschichte] ${selector}`).getBoundingClientRect();
-  const [sentence, list, lights] = [".fa-schluss", ".zt", ".f-kette"].map(boxOf);
+  const [sentence, list, caesar, cleopatra] = [".fa-schluss", ".zt", '[data-teil="ort-garten"] [data-teil="figur-caesar"]', '[data-teil="figur-kleopatra"]'].map(boxOf);
   const percentOfHeight = (px) => Math.round((HUNDRED * px) / innerHeight);
   return {
     sentenceWidth: Math.round((HUNDRED * sentence.width) / innerWidth),
     sentenceToList: percentOfHeight(list.top - sentence.bottom),
-    listToLights: percentOfHeight(lights.top - list.bottom),
+    listToGuests: percentOfHeight(Math.min(caesar.top, cleopatra.top) - list.bottom),
     isInWindow: sentence.left >= 0 && sentence.right <= innerWidth && list.left >= 0 && list.right <= innerWidth,
   };
 }
@@ -70,7 +70,7 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
   });
 
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: Der Schlusssatz füllt die Breite, Zettel und Lichterkette folgen dicht darunter, ohne sich zu überdecken, in beiden Sprachen`, async () => {
+    test(`${size.width}×${size.height}: Der Schlusssatz füllt die Breite, der Zettel hängt frei zwischen ihm und den Köpfen von Caesar und Kleopatra, in beiden Sprachen`, async () => {
       const tab = await browser.openTab(size);
       try {
         assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
@@ -80,11 +80,11 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
           await tab.evaluate(inPage(`scrollTo({ top: sceneStops().at(-1), behavior: "instant" })`, { functions: [sceneStops] }));
           await tab.until("Der Schlusssatz steht da", `(${isShown})(document.querySelector("[data-geschichte] .fa-schluss"))`);
           await tab.settle();
-          const { sentenceWidth, sentenceToList, listToLights, isInWindow } = await tab.evaluate(inPage("closingPicture()", { functions: [closingPicture] }));
+          const { sentenceWidth, sentenceToList, listToGuests, isInWindow } = await tab.evaluate(inPage("closingPicture()", { functions: [closingPicture] }));
           assert.ok(isInWindow, `${lang}: Satz oder Zettel ragt aus dem Fenster`);
           assert.ok(sentenceWidth >= NARROWEST_SENTENCE_PERCENT, `${lang}: Der Schlusssatz nimmt nur ${sentenceWidth} % der Breite ein`);
           assert.ok(sentenceToList >= 0 && sentenceToList <= LARGEST_GAP_PERCENT, `${lang}: Zwischen Satz und Zettel liegen ${sentenceToList} % der Höhe`);
-          assert.ok(listToLights >= 0 && listToLights <= LARGEST_GAP_PERCENT, `${lang}: Zwischen Zettel und Lichterkette liegen ${listToLights} % der Höhe`);
+          assert.ok(listToGuests >= 0, `${lang}: Der Zettel reicht ${-listToGuests} % der Höhe über die Köpfe`);
         }
         assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       } finally {

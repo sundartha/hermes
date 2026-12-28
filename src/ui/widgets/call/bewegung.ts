@@ -54,6 +54,7 @@ const BUESTE_BLASS = 0.5;
 const FEDER = 150;
 const FEDER_DAEMPFUNG = 9;
 const ABHEBEN_STOSS = 70;
+const ABSCHIED_STOSS = 46;
 const DECKKRAFT_TEMPO = 7;
 const SCHLAF_S = 4.2;
 const SCHLAF_HUB = 0.012;
@@ -68,6 +69,7 @@ export interface Stand {
   status: string | null;
   verbunden: boolean;
   ausWarteschlange: boolean;
+  gestoppt?: boolean;
   spricht?: "agent" | "counterparty" | null;
 }
 
@@ -151,7 +153,7 @@ function linieInRuhe({ status, ausWarteschlange }: Stand, breite: number): numbe
 }
 
 export function ziel(stand: Stand, breite: number): Ziel {
-  const { status, verbunden, spricht } = stand;
+  const { status, verbunden, gestoppt = false, spricht } = stand;
   const beiDerBueste = status === "dialing" || status === "in_progress";
   return {
     ort: beiDerBueste ? "bueste" : "links",
@@ -159,7 +161,7 @@ export function ziel(stand: Stand, breite: number): Ziel {
     liniePx: linieInRuhe(stand, breite),
     haengenGrad: status === "failed" || status === "cancelled" ? HAENGEN_GRAD : 0,
     verbunden,
-    klopft: status === "dialing",
+    klopft: status === "dialing" && !gestoppt,
     spricht,
   };
 }
@@ -187,9 +189,7 @@ function klopfBogen(klopfS: number): number {
 }
 
 function klopfNach({ klopfS }: Zustand, darfKlopfen: boolean, dt: number): number {
-  const weiter = klopfS + dt;
-  const klopftNoch = klopfAnteil(klopfS) !== null && klopfAnteil(weiter) !== null;
-  return darfKlopfen || klopftNoch ? weiter : 0;
+  return darfKlopfen || klopfAnteil(klopfS) !== null ? klopfS + dt : 0;
 }
 
 function flugAnteil({ alterS }: Flug, haengt: boolean): number {
@@ -248,7 +248,8 @@ function buesteZielGrad({ verbunden, spricht }: Ziel): number {
 function bewegeBueste(vorher: Zustand, dorthin: Ziel, { stoss, dt }: { stoss: number; dt: number }): Bueste {
   const { verbunden } = dorthin;
   const abgehoben = verbunden && !vorher.verbunden ? ABHEBEN_STOSS : 0;
-  const schwung = vorher.schwungGrad - abgehoben - stoss;
+  const verabschiedet = verbunden && vorher.ort === "bueste" && dorthin.ort === "links" ? ABSCHIED_STOSS : 0;
+  const schwung = vorher.schwungGrad - abgehoben - stoss + verabschiedet;
   const kraft = -FEDER * (vorher.neigungGrad - buesteZielGrad(dorthin)) - FEDER_DAEMPFUNG * schwung;
   const schwungGrad = schwung + kraft * dt;
   return {
@@ -312,7 +313,7 @@ function wippen({ zeitS, gelandetS }: Zustand): number {
 
 function schlagStaerke({ luft, klopfS, rede }: Zustand): number {
   const klopft = klopfAnteil(klopfS) === null ? 0 : KLOPFEN.staerke;
-  const laeuftAus = klopft === 0 && luft <= LUFT_SCHWELLE && rede <= REDE_SCHWELLE ? SCHLAG_AUSLAUF_STAERKE : 0;
+  const laeuftAus = luft <= LUFT_SCHWELLE && rede <= REDE_SCHWELLE ? SCHLAG_AUSLAUF_STAERKE : 0;
   return Math.max(klopft, luft, REDE_STAERKE * rede, laeuftAus);
 }
 

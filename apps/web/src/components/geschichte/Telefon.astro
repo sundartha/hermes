@@ -1,12 +1,12 @@
 ---
 // Ein Telefon mit Ruhebild, Anruf (Ablehnen/Annehmen) und Gespräch (Stumm, Tastatur, Lautsprecher, Auflegen). Es ist 14,5 × 30 groß, h ist seine Höhe in em des Ortes.
+// Größer wird es über --mal (desktop.css): Es wächst nach oben und rechts und bleibt auf seinem Platz stehen.
 import Text from "./Text.astro";
 
 const { teil, lage, name, nameSchluessel, unter, unterSchluessel, live, bild, rund, ton, uhr } = Astro.props;
 const { x, y, h } = lage;
-const schritt = h / 30;
-const halter = `left:${x}em;top:${y}em;width:${(schritt * 14.5).toFixed(3)}em;height:${h}em`;
-const telefon = `font-size:${schritt.toFixed(4)}em;--ton:${ton}`;
+const halter = `--links:${x}em;--unten:${(y + h).toFixed(2)}em;--h:${h}em`;
+const telefon = `--ton:${ton}`;
 const bilder = "/assets/gestaltung/geschichte/";
 const masse = {
   "reel-fluegel.png": { width: 434, height: 657 },

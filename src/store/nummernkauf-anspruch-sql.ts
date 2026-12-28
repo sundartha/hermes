@@ -1,7 +1,7 @@
+import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { KAUF_ANSPRUCH_MS } from "../begriffe/eingang.ts";
 
-const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 export const BEANSPRUCHEN_SQL = `
   UPDATE number SET kauf_lauf = $3, kauf_anspruch_bis = now() + make_interval(secs => $4)
   WHERE tenant_id = $1 AND id = $2 AND status = 'provisioning'
@@ -27,25 +27,20 @@ export interface Client {
 }
 
 export interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
 }
 
-function meldeRollback(fehler: Error): void {
-  console.error(ROLLBACK_FEHLER, fehler.message);
+function meldeRollback(fehler: unknown): void {
+  console.error(ROLLBACK_FEHLER, fehler instanceof Error ? fehler.message : fehler);
 }
 
-export async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
-  return runner.withClient(async (client) => {
-    await client.query("BEGIN");
-    try {
-      await client.query(MANDANT_SQL, [tenantId]);
-      const ergebnis = await arbeit(client);
-      await client.query("COMMIT");
-      return ergebnis;
-    } catch (fehler) {
-      await client.query("ROLLBACK").catch(meldeRollback);
-      throw fehler;
-    }
+export function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
+  return runner.withClient((client, verwerfen) => {
+    const meldenUndVerwerfen = (fehler: unknown): void => {
+      meldeRollback(fehler);
+      verwerfen?.(fehler);
+    };
+    return imMandantenArbeit(client, { tenantId, verwerfen: meldenUndVerwerfen }, arbeit);
   });
 }
 

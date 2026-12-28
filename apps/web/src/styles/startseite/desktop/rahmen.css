@@ -88,6 +88,12 @@ body:where(:has([data-fassung="desktop"])) > .borte {
   --fuss: calc(19 * var(--e));
 }
 
+@media (min-width: 560px) and (max-width: 659.98px) {
+  [data-fassung="desktop"] {
+    --fuss: calc(14.9 * var(--e) + 5.3125rem);
+  }
+}
+
 @media (min-width: 660px) {
   [data-fassung="desktop"] {
     --fuss: calc(2.25 * var(--e) + 5.75 * var(--fu-e) + 0.0625rem + max(2.75rem, 2.18 * var(--fu-e)) + max(2.75rem, 2.5 * var(--fu-e)));

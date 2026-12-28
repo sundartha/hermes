@@ -1,15 +1,22 @@
 import { strecke } from "./rechnen.js";
 
+const RUNDUNG = 0.002;
 const ANGEKOMMEN = 0.01;
 const NAH = 0.15;
 const GANZ_DA = 0.05;
 
 const abstand = (wo) => Math.abs(wo - Math.round(wo));
 
-export function standBei(wo, staende) {
+export const eingerastet = (wo) => (abstand(wo) <= RUNDUNG ? Math.round(wo) : wo);
+
+export function nachbarn(wo, staende) {
   const von = Math.min(Math.floor(wo), staende.length - 1);
-  const bis = Math.min(von + 1, staende.length - 1);
-  return staende[von] + (staende[bis] - staende[von]) * (wo - von);
+  return [staende[von], staende[Math.min(von + 1, staende.length - 1)]];
+}
+
+export function standBei(wo, staende) {
+  const [von, bis] = nachbarn(wo, staende);
+  return von + (bis - von) * (wo - Math.floor(wo));
 }
 
 export function haltBei(wo, bisher) {

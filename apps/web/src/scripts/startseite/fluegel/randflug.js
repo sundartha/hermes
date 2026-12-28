@@ -1,5 +1,5 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
+import { glatt, ohneHalt, strecke } from "../../geschichte/rechnen.js";
 import { luftBei, mische } from "./start.js";
 
 const { rand: MASS } = daten.bahn;
@@ -16,10 +16,8 @@ function hinausgeflogen(lage, draussen, weite) {
   return { ...lage, links, luft: Math.max(lage.luft, luftBei(draussen * HALB)) };
 }
 
-export const hereingeflogen = (lage, drinnen) => hinausgeflogen(lage, 1 - drinnen, MASS.amRandZuSehen);
-
 export const hebtFruehAb = (anteil, gescrollt) =>
-  gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus)) : Math.min(anteil, Math.max(gescrollt, MASS.herein));
+  gescrollt > anteil ? Math.max(anteil, Math.min(gescrollt, MASS.hinaus[0])) : Math.min(anteil, Math.max(gescrollt, 1 - MASS.herein[0]));
 
 function amRand(lage, inhaltBis) {
   const frei = rechterRand() - inhaltBis;
@@ -27,49 +25,42 @@ function amRand(lage, inhaltBis) {
   return { ...lage, breite, links: inhaltBis + HALB * breite + MASS.abstand * Math.min(breite, frei) };
 }
 
-const imFenster = (lage) => ({ ...lage, oben: Math.max(lage.oben, MASS.untenAb * lage.breite) });
+const imFenster = (lage) => ({ ...lage, oben: Math.max(MASS.untenAb * lage.breite, Math.min(lage.oben, MASS.obenBis * innerHeight)) });
 
-function ueberDemHindernis(lage, { left, top }, abschnitt) {
-  if (left < lage.links) return [];
-  const { abstand, breiteJeHoehe } = MASS.ueberHindernis;
-  const breite = Math.min(lage.breite, (top - abschnitt.getBoundingClientRect().top) * breiteJeHoehe);
-  return [{ ...lage, links: mische(lage.links, left, HALB), oben: top - abstand * breite, breite }];
+export function wechselZu(abschnitt) {
+  const { top } = abschnitt.getBoundingClientRect();
+  const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
+  return { weg: Math.max(1, innerHeight - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
 }
 
 const inhaltBis = (abschnitt) => abschnitt.querySelector(".wrap")?.getBoundingClientRect().right ?? rechterRand() * MASS.bildBis;
 
-function zumRand({ lage, abschnitt }) {
-  const hindernis = abschnitt.querySelector(MASS.ueberHindernis.an);
-  const umweg = hindernis ? ueberDemHindernis(lage, hindernis.getBoundingClientRect(), abschnitt) : [];
-  const rand = amRand(umweg[0] ?? lage, inhaltBis(abschnitt));
-  return [lage, ...umweg, rand, imFenster(rand)];
-}
-
-function nachStrecke(punkte, von, bis) {
-  const laengen = punkte.slice(1).map(({ links, oben }, nummer) => Math.hypot(links - punkte[nummer].links, oben - punkte[nummer].oben));
-  const summen = laengen.reduce((bisher, laenge) => [...bisher, bisher.at(-1) + laenge], [0]);
-  return punkte.map((lage, nummer) => ({ lage, zeit: von + (bis - von) * (summen[nummer] / Math.max(1, summen.at(-1))) }));
-}
-
 function lageAuf(weg, stand) {
-  const nummer = Math.max(1, weg.findIndex(({ zeit }) => stand <= zeit));
-  const [von, nach] = [weg[nummer - 1], weg[nummer]];
-  return zwischen(von.lage, nach.lage, strecke(stand, von.zeit, nach.zeit));
+  const werte = Object.keys(weg[0].lage);
+  const spalten = weg.map(({ lage, zeit }) => [zeit, ...werte.map((wert) => lage[wert])]);
+  return Object.fromEntries(werte.map((wert, nummer) => [wert, ohneHalt(spalten, stand, nummer + 1)]));
 }
 
-function mitRundenEcken(weg, stand) {
-  const { rundung } = MASS;
-  const weite = Math.min(rundung.weite, stand, 1 - stand);
-  const lagen = rundung.proben.map((versatz) => lageAuf(weg, klemme(stand + versatz * weite)));
-  const mittel = (wert) => lagen.reduce((summe, lage) => summe + lage[wert], 0) / lagen.length;
-  return Object.fromEntries(Object.keys(lagen[0]).map((wert) => [wert, mittel(wert)]));
+function teileEin(hin, amRandWeit, her) {
+  const ganz = Math.max(1, hin + amRandWeit + her);
+  const [hinaus, herein] = [[hin, MASS.hinaus], [her, MASS.herein]].map(([weit, [von, bis]]) => Math.max(von, Math.min(bis, weit / ganz)));
+  return { hinaus, herein: 1 - herein };
 }
 
 export function amRandEntlang(von, nach, anteil) {
-  const { hinaus, herein, nachDemFesten } = MASS;
-  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, hinaus));
-  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, nachDemFesten, 1));
-  const weg = [...nachStrecke(zumRand(von), 0, hinaus), ...nachStrecke(zumRand(nach).toReversed(), herein, 1)];
-  const lage = mitRundenEcken(weg, anteil);
+  if (nach.lage.links > rechterRand()) return hinausgeflogen(von.lage, strecke(anteil, 0, MASS.hinaus[0]));
+  if (von.lage.links > rechterRand()) return hinausgeflogen(nach.lage, 1 - strecke(anteil, MASS.nachDemFesten, 1));
+  const { weg: ganz, rest } = wechselZu(nach.abschnitt);
+  const [ab, an] = [von, nach].map(({ lage, abschnitt }) => amRand(lage, inhaltBis(abschnitt)));
+  const obenAb = von.lage.oben + ganz - rest;
+  const obenAn = nach.lage.oben - rest;
+  const { hinaus, herein } = teileEin(ab.links - von.lage.links, Math.abs(obenAn - obenAb), an.links - nach.lage.links);
+  const weg = [
+    { zeit: 0, lage: { ...von.lage, oben: mische(von.lage.oben, imFenster(von.lage).oben, glatt(strecke(anteil, 0, HALB * hinaus))) } },
+    { zeit: hinaus, lage: imFenster({ ...ab, oben: obenAb - hinaus * ganz }) },
+    { zeit: herein, lage: imFenster({ ...an, oben: obenAn + MASS.vonUnten * (1 - herein) * ganz }) },
+    { zeit: 1, lage: nach.lage },
+  ];
+  const lage = lageAuf(weg, anteil);
   return { ...lage, luft: Math.max(lage.luft, luftBei(anteil)) };
 }
