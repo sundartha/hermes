@@ -1,4 +1,4 @@
-import { fertigesAnbieterErgebnis, KOSTEN_UNBESTIMMBAR, type KostenUnbestimmbar } from "../begriffe/eingang.ts";
+import { fertigesAnbieterErgebnis, KOSTEN_UNBESTIMMBAR, MIKRO_CENT_JE_MIKRO_USD, type KostenUnbestimmbar } from "../begriffe/eingang.ts";
 import { elBelegBetrag } from "./kosten-beleg.ts";
 import {
   KOSTEN_QUELLE,
@@ -13,7 +13,6 @@ import { bepreisteZiele, minutenpreis, telnyxMinuten } from "./telnyx-minutenpre
 
 const WARTEZEIT_MINUTEN = 2;
 const FENSTER_STUNDEN = 72;
-const MIKRO_CENT_JE_MIKRO_USD = 100;
 const WARTEZEIT_MS = WARTEZEIT_MINUTEN * MS_PER_MINUTE;
 const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 

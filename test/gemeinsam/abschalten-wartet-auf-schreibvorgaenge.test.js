@@ -415,6 +415,12 @@ const ANRUF_SCHREIBER = [
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
   },
   {
+    name: "der von Telnyx gemeldete Betrag eines Anrufs,",
+    schreibt: /INSERT INTO anruf_telnyx_kosten/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxAblegen({ callId, tenantId, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }] }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_telnyx_kosten WHERE call_id = $1 AND kosten_mikro_usd = 42100", [callId]),
+  },
+  {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",
     schreibt: /UPDATE anruf_kosten SET/,
     vorher: ({ store, callId, tenantId }) =>

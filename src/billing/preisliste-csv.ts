@@ -1,4 +1,4 @@
-import { HERKUNFT_LOCAL, parseDecimalToMicroCents, type Preiszeile } from "../begriffe/eingang.ts";
+import { HERKUNFT_LOCAL, MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents, type Preiszeile } from "../begriffe/eingang.ts";
 
 const SPALTE = Object.freeze({
   LAND: "ISO",
@@ -13,7 +13,6 @@ const VORWAHL = /^\d+$/;
 const ZIELVORWAHL = /^[\dX]+$/;
 const TRENNER = /[,;\s]+/;
 const GENAU_WERTE: ReadonlyMap<string, boolean> = new Map([["YES", true], ["NO", false], ["", false]]);
-const MIKRO_CENT_JE_MIKRO_USD = 100;
 
 async function* textzeilen(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
