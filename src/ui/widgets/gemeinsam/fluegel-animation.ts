@@ -237,34 +237,39 @@ class Fluegel implements FluegelGriff {
     const { x: spalten, y: zeilen } = this.opts.grid ?? {};
     const grid = spalten && zeilen ? { spalten, zeilen } : defaultGrid(this.buehne.size);
     this.dctx = buildDeformContext(img, grid, this.host.ownerDocument);
-    if (this.reduce) this.zeigeBild(REGLOS);
+    if (this.reduce) this.zeigeBild(this.dctx, REGLOS);
     else this.syncRun();
   }
 
-  private zeigeBild(lage: Schwebung): void {
-    if (!this.dctx) return;
-    berechneBildschirm(this.buehne, this.dctx, lage);
-    zeichne(this.buehne, this.dctx);
+  private zeigeBild(dctx: Kontext, lage: Schwebung): void {
+    berechneBildschirm(this.buehne, dctx, lage);
+    zeichne(this.buehne, dctx);
   }
 
-  private readonly frame = (now: number): void => {
+  private frame(dctx: Kontext, now: number): void {
     const dt = Math.min((now - this.last) / MS_JE_SEKUNDE, TAB_SWITCH_DT_CAP_SEC);
     this.last = now;
     this.acc += dt;
     if (this.acc >= this.frameBudgetSec) {
       this.gespielt += this.acc;
       this.acc = 0;
-      this.zeigeBild(schwebung((performance.now() - this.uhrBeginn) / MS_JE_SEKUNDE, this.gespielt));
+      this.zeigeBild(dctx, schwebung((performance.now() - this.uhrBeginn) / MS_JE_SEKUNDE, this.gespielt));
     }
-    this.raf = requestAnimationFrame(this.frame);
-  };
+    this.planeBild(dctx);
+  }
 
-  private startLoop(): void {
+  private planeBild(dctx: Kontext): void {
+    this.raf = requestAnimationFrame((now) => {
+      this.frame(dctx, now);
+    });
+  }
+
+  private startLoop(dctx: Kontext): void {
     if (this.running) return;
     this.running = true;
     this.last = performance.now();
     this.acc = 0;
-    this.raf = requestAnimationFrame(this.frame);
+    this.planeBild(dctx);
   }
 
   private stopLoop(): void {
@@ -275,8 +280,8 @@ class Fluegel implements FluegelGriff {
   }
 
   private syncRun(): void {
-    if (!this.dctx || this.reduce) return;
-    if (this.onScreen && this.pageVisible) this.startLoop();
+    if (!this.dctx) return;
+    if (this.onScreen && this.pageVisible) this.startLoop(this.dctx);
     else this.stopLoop();
   }
 }
