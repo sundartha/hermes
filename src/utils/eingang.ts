@@ -78,7 +78,6 @@ export {
   antworteFehler,
   lehneEingabeAb,
 } from "./http.ts";
-export { konsultPlatzFrei, makeKonsultPlaetze } from "./konsult-plaetze.ts";
 export { innerhalbFrist } from "./innerhalb-frist.ts";
 export { ersetzeLogGeheimnisse, merkeLogGeheimnis, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
 export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
