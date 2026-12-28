@@ -112,7 +112,7 @@ test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und ni
     try {
       const antwort = await lies(b, FERNER_ANRUF);
       assert.equal(antwort.status, HTTP_SERVER_ERROR);
-      assert.ok(b.stdout.includes("[pg] leseCall fehlgeschlagen:"), b.stdout);
+      assert.match(b.stdout, /relation "anruf_schluessel" does not exist/, "der Betreiber sieht die Ursache im Protokoll");
     } finally {
       await sql(SCHLUESSEL_ZURUECK_SQL);
     }

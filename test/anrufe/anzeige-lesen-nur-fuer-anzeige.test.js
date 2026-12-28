@@ -84,17 +84,24 @@ test("Anzeige: das Ende auf der anderen Instanz zeigt completed", async () => {
   assert.equal((await abfrage(a, id)).body.status, "completed");
 });
 
-test("Anzeige: Lesefehler der Datenbank ergibt auf der Instanz mit Kopie 500 und eine Zeile mit Präfix, nie den Spiegelstand", async () => {
+test("Anzeige: Zeigt die Abfrage einen Anruf, den die andere Instanz beendet hat, bewacht diese Instanz ihn danach nicht mehr", async () => {
+  const { a, id } = await zweiInstanzen();
+  assert.equal(a.anrufHierBewacht(id), true, "Ausgangslage: die anlegende Instanz bewacht den Anruf noch");
+  assert.equal((await abfrage(a, id)).status, 200);
+  assert.equal(a.anrufHierBewacht(id), false);
+});
+
+test("Anzeige: Lesefehler der Datenbank ergibt auf der Instanz mit Kopie 500 und eine Protokollzeile mit der Ursache, nie den Spiegelstand", async () => {
   const { a, zustand, id } = await zweiInstanzen();
   const log = mock.method(console, "error", () => {});
   zustand.fehler = true;
   const antwort = await abfrage(a, id);
   zustand.fehler = false;
-  const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
+  const zeilen = log.mock.calls.map((aufruf) => aufruf.arguments.map(String).join(" "));
   log.mock.restore();
   assert.equal(antwort.status, 500, "ein Lesefehler darf nicht den Stand der Kopie zeigen");
   assert.equal(antwort.body.status, undefined);
-  assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
+  assert.match(zeilen.join("\n"), /db weg/, "der Betreiber sieht die Ursache im Protokoll");
 });
 
 test("leseCallUngebunden liest auch für einen eigenen Anruf die Datenbankzeile", async () => {
