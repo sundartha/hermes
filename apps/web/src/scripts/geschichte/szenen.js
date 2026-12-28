@@ -75,7 +75,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
       else fahrt.fahre(...nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo));
       return ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, staende);
     },
-    blasen: () => (ruhig ? 1 : blasenBei(wo)),
+    blasen: () => (ruhig ? 1 : Number(istDa) * blasenBei(wo)),
     wiederholeSatz,
     verlasse: () => wiedergabe.brichAb(),
     tippe() {

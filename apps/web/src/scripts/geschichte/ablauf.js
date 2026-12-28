@@ -28,7 +28,7 @@ const MINUTEN_JE_STUNDE = 60;
 const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
 const ZIFFERN = 2;
-const AUS_PX = 4;
+const AUS_ANTEIL = 0.3;
 const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const IM_SCHLAFZIMMER = 0.18;
@@ -307,7 +307,7 @@ class Geschichte {
     this.merkeRichtung();
     setzeKlassen(box);
     const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
-    blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
+    blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_ANTEIL * innerHeight));
     this.veraltet = true;
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     this.anfordern();

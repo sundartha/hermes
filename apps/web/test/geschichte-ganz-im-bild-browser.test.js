@@ -265,6 +265,30 @@ function testCleopatrasCall(openStory) {
   }
 }
 
+function testCookIsCalled(openStory) {
+  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 664 }, { width: 500, height: 860 }, { width: 740, height: 990 }]) {
+    test(`${size.width}×${size.height}: Die Karte des Anrufs liegt bis zum ersten Satz nie auf dem Telefon des Kochs`, async (context) => {
+      const tab = await openStory(context, size);
+      await tab.evaluate(inPage(`watchPhone("telefon-koch", "anrufkarte")`, { functions: [isShown, watchPhone] }));
+      await goToScene(tab, TAVERN);
+      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
+      assert.deepEqual(await tab.evaluate("[...window.cutPhone]"), [], "So weit lag die Karte auf dem Telefon");
+    });
+  }
+
+  for (const size of [{ width: 390, height: 664 }, { width: 740, height: 990 }]) {
+    test(`${size.width}×${size.height}: Das Telefon des Kochs klingelt im Bild, und das Bild steht bis zum Gespräch still`, async (context) => {
+      const tab = await openStory(context, size);
+      await goToScene(tab, TAVERN);
+      await tab.until("Das Telefon des Kochs klingelt", `document.querySelector('[data-geschichte] [data-teil="telefon-koch"]').matches('[data-stand~="klingelt"]')`);
+      const ringing = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
+      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
+      const talking = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
+      assert.deepEqual({ ringing, talking }, { "ringing": { ...talking, "inPicture": true }, talking });
+    });
+  }
+}
+
 describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP }, () => {
   let site;
   let server;
@@ -300,27 +324,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     }
   }
 
-  for (const size of [{ width: 360, height: 640 }, { width: 390, height: 664 }, { width: 500, height: 860 }, { width: 740, height: 990 }]) {
-    test(`${size.width}×${size.height}: Die Karte des Anrufs liegt bis zum ersten Satz nie auf dem Telefon des Kochs`, async (context) => {
-      const tab = await openStory(context, size);
-      await tab.evaluate(inPage(`watchPhone("telefon-koch", "anrufkarte")`, { functions: [isShown, watchPhone] }));
-      await goToScene(tab, TAVERN);
-      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
-      assert.deepEqual(await tab.evaluate("[...window.cutPhone]"), [], "So weit lag die Karte auf dem Telefon");
-    });
-  }
-
-  for (const size of [{ width: 390, height: 664 }, { width: 740, height: 990 }]) {
-    test(`${size.width}×${size.height}: Das Telefon des Kochs klingelt im Bild, und das Bild steht bis zum Gespräch still`, async (context) => {
-      const tab = await openStory(context, size);
-      await goToScene(tab, TAVERN);
-      await tab.until("Die Karte des Anrufs ist zu sehen", `(${isShown})(document.querySelector('[data-geschichte] [data-teil="hermes-fenster"]'))`);
-      const ringing = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
-      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
-      const talking = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
-      assert.deepEqual({ ringing, talking }, { "ringing": { ...talking, "inPicture": true }, talking });
-    });
-  }
+  testCookIsCalled(openStory);
 
   for (const size of [{ width: 740, height: 990 }, { width: 820, height: 1106 }]) {
     test(`${size.width}×${size.height}: Im Schlafzimmer ist Caesars Telefon beim ersten Satz nicht angeschnitten`, async (context) => {
