@@ -37,7 +37,7 @@ export {
   PREIS_URTEIL,
   priceDriftBucket,
 } from "./price-drift-watch.ts";
-export { machePreislisteLauf, pruefungFaellig } from "./preisliste-lauf.ts";
+export { machePreislisteLauf, preislisteGeschrumpft, pruefungFaellig } from "./preisliste-lauf.ts";
 export { proVorschauFuer } from "./pro-wechsel.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";

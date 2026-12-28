@@ -10,7 +10,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
@@ -121,12 +121,10 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
     PLATFORM_ALERT_SMS_TO: SMS_ZIEL,
   });
   try {
-    const meldungen = await vorfaelle.aufMeldungen(EINMAL);
+    const heilungen = () => vorfaelle.meldungen.filter(({ id }) => id.startsWith("bootstrap-heal:"));
+    await warteBis(t, { quellen: [vorfaelle.ereignisse] }, () => heilungen().length >= EINMAL);
     await Promise.all([vorfaelle.schranke(), abrufMitFrist(`${sms.url}${SCHRANKE_PFAD}`)]);
-    assert.equal(meldungen.length, EINMAL);
-    assert.equal(meldungen[0].methode, "POST");
-    assert.equal(meldungen[0].status, "alert");
-    assert.match(meldungen[0].id, /^bootstrap-heal:/);
+    assert.deepEqual(heilungen().map(({ methode, status }) => ({ methode, status })), [{ methode: "POST", status: "alert" }]);
     assert.deepEqual(sms.anfragen, []);
   } finally {
     await srv.stop();
