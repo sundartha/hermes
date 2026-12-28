@@ -190,6 +190,8 @@ const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError",
 const CODE_DATEI = /\.[cm]?[jt]sx?$/;
 const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
 const LEERER_TEXT = /(["'`])\1/g;
+const GENANNTES_JSON = /["'`]([^"'`\s]+\.json)["'`]/g;
+const UMFELD_ZEILEN = 5;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
 const TS_ENDUNG = /(?<=\w)\.ts(?!\w)/g;
 const ORDNER_UMZUG = /(?<![\w/.-])(src|test)\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
@@ -644,11 +646,25 @@ function mutationTests(basis) {
   return { tests, geaendert: tests.filter((pfad) => geaendert.has(pfad)) };
 }
 
-export function mutantReihenfolge({ tests, geaendert = [], dauer = {} }, zeile) {
+const merkmaleIn = (text) => [...new Set([...text.replaceAll(LEERER_TEXT, "").matchAll(MERKMAL)].map(([, zeichenkette, name]) => zeichenkette ?? name))];
+
+function textMitGenanntemJson(testdatei) {
+  if (!existsSync(testdatei)) return "";
+  const text = readFileSync(testdatei, "utf8");
+  const genannt = [...text.matchAll(GENANNTES_JSON)].flatMap(([, pfad]) => [resolve(pfad), resolve(dirname(testdatei), pfad)]);
+  return [text, ...[...new Set(genannt)].filter((pfad) => existsSync(pfad)).map((pfad) => readFileSync(pfad, "utf8"))].join("\n");
+}
+
+export function mutantReihenfolge({ tests, geaendert = [], dauer = {}, umfeld = "" }, zeile) {
   const langsam = (pfad) => (dauer[pfad] ?? 0) >= LANGSAME_TESTDATEI_MS;
-  const merkmale = [...new Set([...zeile.replaceAll(LEERER_TEXT, "").matchAll(MERKMAL)].map(([, text, name]) => text ?? name))];
-  const treffer = new Map(tests.map((pfad) => [pfad, existsSync(pfad) ? readFileSync(pfad, "utf8") : ""]).map(([pfad, text]) => [pfad, merkmale.filter((merkmal) => text.includes(merkmal)).length]));
-  return [...tests].sort((links, rechts) => Number(geaendert.includes(rechts)) - Number(geaendert.includes(links)) || Number(langsam(links)) - Number(langsam(rechts)) || treffer.get(rechts) - treffer.get(links) || links.localeCompare(rechts));
+  const [inZeile, imUmfeld] = [zeile, umfeld].map(merkmaleIn);
+  const treffer = new Map(tests.map((pfad) => {
+    const text = textMitGenanntemJson(pfad);
+    const zaehle = (merkmale) => merkmale.filter((merkmal) => text.includes(merkmal)).length;
+    return [pfad, { zeile: zaehle(inZeile), umfeld: zaehle(imUmfeld) }];
+  }));
+  const mehrTreffer = (links, rechts, bereich) => treffer.get(rechts)[bereich] - treffer.get(links)[bereich];
+  return [...tests].sort((links, rechts) => Number(geaendert.includes(rechts)) - Number(geaendert.includes(links)) || Number(langsam(links)) - Number(langsam(rechts)) || mehrTreffer(links, rechts, "zeile") || mehrTreffer(links, rechts, "umfeld") || links.localeCompare(rechts));
 }
 
 export function mutantKandidaten(plan, zeile, hoechstens) {
@@ -744,12 +760,12 @@ function passendeTests(plan, { datei: quelle, id }) {
   return plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [id]).includes(id));
 }
 
-async function mutantGegenTests(plan, { datei: quelle, id, merkmale }) {
+async function mutantGegenTests(plan, { datei: quelle, id, merkmale, umfeld }) {
   const start = Date.now();
   const { basisRot, laeufe, kopien } = plan;
   const parallel = gleichzeitigeTestdateien();
   const passend = passendeTests(plan, { datei: quelle, id });
-  const { auswahl: offen } = mutantKandidaten({ ...plan, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * parallel * MUTANT_ZEITANTEIL }, merkmale, MUTANT_TESTS_HOECHSTENS);
+  const { auswahl: offen } = mutantKandidaten({ ...plan, umfeld, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * parallel * MUTANT_ZEITANTEIL }, merkmale, MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
   const stand = { test: null, frist: false, liefNoch: [], geprueft: 0 };
@@ -899,7 +915,7 @@ function mutationVorbereiten(basis, bereiche, eigene) {
 async function fehlerPruefen(plan, { datei, source, fehler }) {
   const inDerKopie = join(plan.kopien.mitFehler, datei);
   writeFileSync(inDerKopie, fehlerEinsetzen(source, fehler));
-  const ergebnis = await mutantGegenTests(plan, { datei, id: fehler.id, merkmale: merkmalsText(source, fehler) });
+  const ergebnis = await mutantGegenTests(plan, { datei, id: fehler.id, merkmale: merkmalsText(source, fehler), umfeld: merkmalsText(source, fehler, UMFELD_ZEILEN) });
   writeFileSync(inDerKopie, source);
   return ergebnis;
 }
