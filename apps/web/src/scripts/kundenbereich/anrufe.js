@@ -15,7 +15,6 @@ import { wireSheet } from "./blatt.js";
 import { section } from "./sitzung.js";
 
 const SHOWN_AT_FIRST = 4;
-const FEW = 2;
 const STATUS_KEYS = Object.freeze({ failed: "konto.nichtZustande", cancelled: "konto.abgebrochen", active: "konto.laeuft" });
 const ANSWER_KEYS = Object.freeze({ agreed: "konto.zugesagt", declined: "konto.abgelehnt" });
 const HEADS = Object.freeze(["alexander", "aphrodite", "marcus", "napoleon", "socrates"]);
@@ -27,7 +26,6 @@ const byId = (id) => document.getElementById(id);
 const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
 const more = byId("kb-mehr");
-const nextIdea = byId("kb-naechstes");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
 const sheetBody = byId("kb-anruf-rumpf");
@@ -215,7 +213,6 @@ function draw(current) {
   const restoreFocus = focusKeeper();
   calls = current ?? [];
   area.hidden = !calls.length;
-  nextIdea.hidden = calls.length > FEW;
   const open = calls.find((call) => call.id === openId);
   if (!open) openId = null;
   if (!current) {

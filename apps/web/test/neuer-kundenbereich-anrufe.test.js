@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import {
   NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
 } from "./neuer-kundenbereich-blatt.js";
@@ -21,7 +22,9 @@ const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const DECLINED = "Abgelehnt";
-const NEXT_IDEA = "Sag deinem Assistenten zum Beispiel:";
+const NEXT_IDEA = "Was soll Hermes als Nächstes tun?";
+const ITALIAN_IDEA = "Lass Hermes beim Italiener für Samstag reservieren.";
+const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
 const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
@@ -142,13 +145,16 @@ const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").include
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsHaveHeading = (heading) => inPage(`Boolean(openSheet()?.texts.includes(${JSON.stringify(heading)}))`);
 
-async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, calls, ...options }, check) {
-  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
+async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, scripts = [], calls, ...options }, check) {
+  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK, ...scripts] }, async (tab) => {
     await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: timeZone });
     await openPage(tab);
     await check(tab);
   });
 }
+
+const copyIdea = (sentence) =>
+  `[...document.querySelectorAll("li")].find((idea) => idea.checkVisibility() && idea.innerText.includes(${JSON.stringify(sentence)})).querySelector("button").click()`;
 
 async function seeRow(tab, name) {
   return lookWhen(tab, `Der Anruf „${name}“ steht in der Liste`, rowIsShown(name));
@@ -229,13 +235,22 @@ function assertNoNumber(texts, rawWord) {
 
 function nextIdeaTests() {
   for (const [count, shown] of [[1, true], [TWICE, true], [ONE_TOO_MANY, false]]) {
-    test(`Bei ${count} Anrufen steht am Rechner ${shown ? "darunter ein Beispiel für den nächsten Auftrag" : "kein Beispiel mehr unter der Liste"}`, async () => {
+    test(`Bei ${count} Anrufen ${shown ? "stehen am Rechner darunter Ideen für den nächsten Auftrag" : "stehen keine Ideen mehr unter der Liste"}`, async () => {
       await withCalls({ calls: SIX.slice(0, count) }, async (tab) => {
         const { texts } = await seeRow(tab, OUTBOUND.recipientName);
         assert.equal(texts.includes(NEXT_IDEA), shown, `Gesehen: ${texts.join(" | ")}`);
       });
     });
   }
+
+  test("„Satz kopieren“ legt genau die Idee darüber in die Zwischenablage und sagt, was damit zu tun ist", async () => {
+    await withCalls({ calls: [OUTBOUND], scripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await seeRow(tab, OUTBOUND.recipientName);
+      await tab.evaluate(copyIdea(ITALIAN_IDEA));
+      await tab.until("Die Seite sagt, dass der Satz in der Zwischenablage liegt", textIsShown(COPIED_HINT));
+      assert.deepEqual(await tab.evaluate("window.__kopiert"), [ITALIAN_IDEA]);
+    });
+  });
 }
 
 function headTests() {

@@ -295,8 +295,8 @@
   }
 
   .kb-innen {
-    --bueste: 9.5rem;
-    column-gap: 2.5rem;
+    --bueste: 8rem;
+    column-gap: 2.75rem;
     min-height: 19rem;
     padding-top: 1.75rem;
   }

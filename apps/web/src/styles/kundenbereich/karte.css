@@ -1,11 +1,12 @@
-/* Die Karte neben den Anrufen: ein Zettel aus Papier mit goldenem Nagel, wie bei den Tarifen der Startseite.
-   Eine Zeile je Angabe, links was gilt, rechts was man tun kann. */
+/* Die Karte neben den Anrufen: kleine Zettel aus Papier, die Nummer mit goldenem Nagel, wie bei den Tarifen der Startseite.
+   Je Angabe ein Zettel, links was gilt, rechts was man tun kann. Die Gesprächszeit hebt sich in Rot ab. */
 .kb-karte {
+  --wurf: rgba(60, 35, 10, 0.2);
   position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
   margin-top: 2.25rem;
-  padding: 0.625rem 1.25rem 0.375rem;
-  background: var(--papier);
-  box-shadow: 0.4375rem 0.4375rem 0 rgba(60, 35, 10, 0.2);
 }
 
 .kb-karte::before {
@@ -22,17 +23,17 @@
 }
 
 .kb-posten {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='2'/%3E%3Cpath d='M3 10h18M7 15h4'/%3E%3C/svg%3E");
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
   gap: 0 1rem;
   align-items: center;
   align-content: center;
-  padding: 0.875rem 0;
-  border-top: 1px solid var(--linie);
-}
-
-.kb-posten:first-child {
-  border-top: 0;
+  padding: 0.75rem 1rem 0.875rem;
+  background: var(--papier);
+  box-shadow: 0.25rem 0.25rem 0 var(--wurf);
 }
 
 .kb-posten > * {
@@ -42,13 +43,13 @@
 
 .kb-posten > h2 {
   grid-column: 1;
-  font: 500 0.90625rem/1.3 var(--sans);
+  font: 500 0.875rem/1.3 var(--sans);
   color: var(--leise);
 }
 
 .kb-posten > .kb-wert {
   grid-column: 1;
-  font: 400 1.625rem/1.15 var(--serif);
+  font: 400 1.375rem/1.15 var(--serif);
 }
 
 .kb-posten > .kb-ziffern {
@@ -88,11 +89,11 @@
 }
 
 .kb-dazu {
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
   color: var(--leise);
 }
 
-.kb-posten > .kb-dazu:not(:empty) {
+.kb-posten:not(#kb-verbrauch) > .kb-dazu:not(:empty) {
   margin-top: 0.25rem;
 }
 
@@ -101,9 +102,89 @@
   color: var(--tinte);
 }
 
-/* Gesprächszeit: die Sanduhr der Tarife, der Sand oben ist der Rest. */
-#kb-verbrauch {
+/* Ab hier hat jeder Zettel ein Zeichen. Ein Tipp irgendwo auf den Zettel öffnet ihn. */
+.kb-posten:has(#kb-handy-oeffnen) {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='2.5' width='10' height='19' rx='2'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E");
+}
+
+#kb-umleitung-zeile {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17v-3a5 5 0 0 1 5-5h11M15.5 4.5 20 9l-4.5 4.5'/%3E%3C/svg%3E");
+}
+
+#kb-email-zeile {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='1.5'/%3E%3Cpath d='m4 7 8 6 8-6'/%3E%3C/svg%3E");
+}
+
+.kb-posten:has(#kb-gespraechsdaten-oeffnen) {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11h-9l-4.5 4v-4H4z'/%3E%3C/svg%3E");
+}
+
+#kb-assistent ~ .kb-posten {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+}
+
+#kb-assistent ~ .kb-posten::before {
+  content: "";
+  grid-area: 1 / 1 / 3 / 2;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--aubergine) var(--symbol) 50% / 1.375rem no-repeat;
+}
+
+#kb-assistent ~ .kb-posten > * {
+  grid-column: 2;
+}
+
+#kb-assistent ~ .kb-posten > .kb-dazu {
+  grid-column: 2 / -1;
+}
+
+.kb #kb-assistent ~ .kb-posten > .kb-tun {
+  grid-area: 1 / 3 / 3 / 4;
+}
+
+#kb-assistent ~ .kb-posten > .kb-tun::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* Handy und Abo sind kurz und teilen sich eine Reihe: oben Zeichen und Knopf, darunter die Angabe. */
+#kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
+  grid-column: auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+}
+
+#kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert))::before {
+  grid-area: 1 / 1;
+}
+
+#kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) > * {
+  grid-column: 1 / -1;
+}
+
+#kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) > h2 {
+  grid-row: 2;
+  margin-top: 0.5rem;
+}
+
+.kb #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) > .kb-tun {
+  grid-area: 1 / 2;
+  justify-content: flex-end;
+  min-height: 2.25rem;
+}
+
+/* Gesprächszeit: eine kleine Bühne wie die von Caesar. Die Sanduhr der Tarife steht auf dem Boden vor einer Münze, der Sand oben ist der Rest. Bis wann er reicht, steht als Inschrift im Boden. */
+#kb-verbrauch {
+  --seite: 1.25rem;
+  grid-template: 1fr auto auto auto 1fr auto / auto minmax(0, 1fr);
+  column-gap: 2rem;
+  padding: 1rem var(--seite) 0;
+  background: var(--rot);
+  color: var(--wandweiss);
 }
 
 #kb-verbrauch > * {
@@ -111,28 +192,58 @@
 }
 
 #kb-verbrauch > h2 {
-  grid-column: 2 / -1;
-}
-
-#kb-verbrauch > .kb-mass {
-  grid-area: 1 / 1 / 4 / 2;
-  width: 3.25rem;
+  grid-row: 2;
+  color: inherit;
 }
 
 #kb-verbrauch > .kb-wert {
-  font-size: 2.125rem;
+  grid-row: 3;
+  font-size: 4.25rem;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
 }
 
-#kb-verbrauch > .kb-bis {
-  grid-area: 2 / 3 / 3 / 4;
+#kb-verbrauch > :is(.kb-bis, .kb-dazu) {
+  grid-area: 6 / 1 / 7 / -1;
+  align-self: stretch;
+  min-height: 2rem;
+  margin-inline: calc(-1 * var(--seite));
+  padding: 0.3125rem var(--seite);
+  border-top: 2px solid var(--ocker);
+  background: var(--aubergine-tief);
+  font-size: 0.875rem;
+  color: #e6d3c4;
+}
+
+/* Ist die Zeit aufgebraucht, steht dort, wann es von vorn losgeht. */
+#kb-verbrauch > .kb-dazu:empty,
+#kb-verbrauch:has(> .kb-dazu:not(:empty)) > .kb-bis {
+  display: none;
+}
+
+#kb-verbrauch > .kb-mass {
+  position: relative;
+  isolation: isolate;
+  grid-area: 1 / 1 / 6 / 2;
   align-self: end;
-  padding-bottom: 0.35rem;
-  font-size: 0.90625rem;
-  color: var(--leise);
+  width: 5rem;
+  margin-inline: 1.5rem;
 }
 
-#kb-verbrauch > .kb-dazu {
-  grid-column: 2 / -1;
+.kb-mass::before {
+  content: "";
+  position: absolute;
+  bottom: 7%;
+  left: 50%;
+  z-index: -1;
+  width: 128%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--aubergine);
+  box-shadow:
+    0 0 0 0.1875rem var(--rot),
+    0 0 0 0.3125rem var(--ocker);
+  transform: translateX(-50%);
 }
 
 .kb-mass svg {
@@ -142,21 +253,21 @@
 }
 
 .kb-uhr-glas {
-  fill: rgba(85, 34, 46, 0.1);
+  fill: rgba(251, 246, 234, 0.2);
 }
 
 .kb-uhr-rand {
   fill: none;
-  stroke: rgba(85, 34, 46, 0.35);
+  stroke: rgba(251, 246, 234, 0.6);
   stroke-width: 1.5;
 }
 
 .kb-uhr-holz {
-  fill: #a9743f;
+  fill: #c9993f;
 }
 
 .kb-uhr-sand {
-  fill: #dba845;
+  fill: #f0c56b;
   transform-box: fill-box;
   transition: transform 0.9s var(--weich);
 }
@@ -175,76 +286,69 @@
   }
 }
 
-/* Unter den Anrufen liegt die Karte auf einem eigenen dunkelroten Abschnitt, wie die Tarife der Startseite. */
+/* Unter den Anrufen liegen die Zettel auf einem eigenen dunkelroten Abschnitt, wie die Tarife der Startseite. */
 @media (max-width: 999.98px) {
   .kb-karte {
+    --wurf: rgba(0, 0, 0, 0.32);
     margin-top: 4rem;
-    box-shadow:
-      0.4375rem 0.4375rem 0 rgba(0, 0, 0, 0.32),
-      0 0 0 100vmax var(--aubergine);
+    background: var(--aubergine);
+    box-shadow: 0 0 0 100vmax var(--aubergine);
     clip-path: inset(-2.5rem -100vmax);
   }
 }
 
-/* Handy: kleine Zettel statt langer Zeilen. Die Nummer liegt oben, darunter Sanduhr und Assistent, dann je ein Zettel mit Symbol. Ein Tipp irgendwo auf den Zettel öffnet ihn. */
-@media (max-width: 559.98px) {
+/* Handy: Sanduhr und Assistent stehen nebeneinander, solange beide da sind. */
+@media (max-width: 639.98px) {
   .kb-karte {
-    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='2'/%3E%3Cpath d='M3 10h18M7 15h4'/%3E%3C/svg%3E");
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
     margin-top: 3.75rem;
-    padding: 0;
-    background: var(--aubergine);
-    box-shadow: 0 0 0 100vmax var(--aubergine);
   }
 
   .kb-posten {
-    position: relative;
-    align-content: start;
-    padding: 0.75rem 0.875rem 0.875rem;
-    border-top: 0;
-    background: var(--papier);
-    box-shadow: 0.25rem 0.25rem 0 rgba(0, 0, 0, 0.32);
-  }
-
-  .kb-karte > .kb-posten:first-child,
-  .kb-karte > .kb-posten:nth-child(even of .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
-    grid-column: 1 / -1;
-  }
-
-  .kb-posten > h2 {
-    font-size: 0.8125rem;
+    padding-inline: 0.875rem;
   }
 
   #kb-verbrauch {
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 0.75rem;
+    --seite: 0.875rem;
   }
 
-  #kb-verbrauch > h2,
-  #kb-verbrauch > .kb-dazu {
-    grid-column: 1 / -1;
-  }
-
-  #kb-verbrauch > .kb-mass {
-    grid-area: 2 / 1 / 4 / 2;
-    width: 3.75rem;
-    margin-top: 0.5rem;
-  }
-
-  #kb-verbrauch > .kb-wert {
-    align-self: end;
-  }
-
-  #kb-verbrauch > .kb-bis {
-    grid-area: 3 / 2 / 4 / 3;
-    align-self: start;
-    padding: 0;
+  #kb-verbrauch > :is(.kb-bis, .kb-dazu) {
     font-size: 0.8125rem;
   }
 
-  #kb-assistent > .kb-kis {
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])),
+  #kb-verbrauch:not([hidden]) ~ #kb-assistent {
+    grid-column: auto;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) {
+    grid-template: auto 1fr auto auto 1fr auto / auto minmax(0, 1fr);
+    column-gap: 0.875rem;
+    padding-top: 0.75rem;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > h2 {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-mass {
+    grid-area: 2 / 1 / 6 / 2;
+    width: 3.75rem;
+    margin: 0.5rem 0 0;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-mass::before {
+    content: none;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-wert {
+    font-size: 2.25rem;
+  }
+
+  #kb-verbrauch:not([hidden]) ~ #kb-assistent {
+    align-content: start;
+  }
+
+  #kb-verbrauch:not([hidden]) ~ #kb-assistent > .kb-kis {
     grid-template-columns: 1fr;
     gap: 0.5rem;
     margin-top: 0.5rem;
@@ -256,70 +360,131 @@
     font-size: 0.9375rem;
   }
 
-  .kb-posten:has(#kb-handy-oeffnen) {
-    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='2.5' width='10' height='19' rx='2'/%3E%3Cpath d='M11 18.5h2'/%3E%3C/svg%3E");
+  .kb-posten > h2 {
+    font-size: 0.8125rem;
   }
 
-  #kb-umleitung-zeile {
-    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17v-3a5 5 0 0 1 5-5h11M15.5 4.5 20 9l-4.5 4.5'/%3E%3C/svg%3E");
-  }
-
-  #kb-email-zeile {
-    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5.5' width='18' height='13' rx='1.5'/%3E%3Cpath d='m4 7 8 6 8-6'/%3E%3C/svg%3E");
-  }
-
-  .kb-posten:has(#kb-gespraechsdaten-oeffnen) {
-    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2ece3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11h-9l-4.5 4v-4H4z'/%3E%3C/svg%3E");
-  }
-
-  #kb-assistent ~ .kb-posten::before {
-    content: "";
-    grid-area: 1 / 1;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 50%;
-    background: var(--aubergine) var(--symbol) 50% / 1.375rem no-repeat;
-  }
-
-  #kb-assistent ~ .kb-posten > h2 {
-    grid-area: 2 / 1 / 3 / -1;
-    margin-top: 0.5rem;
+  #kb-assistent ~ .kb-posten {
+    column-gap: 0.625rem;
   }
 
   #kb-assistent ~ .kb-posten > .kb-wert {
-    grid-area: 3 / 1 / 4 / -1;
-    font-size: 1.3125rem;
+    font-size: 1.25rem;
   }
 
   .kb #kb-assistent ~ .kb-posten > .kb-tun {
-    grid-area: 1 / 2 / 2 / 3;
-    justify-content: flex-end;
-    min-height: 2.25rem;
     font-size: 0.875rem;
-  }
-
-  #kb-assistent ~ .kb-posten > .kb-tun::after {
-    content: "";
-    position: absolute;
-    inset: 0;
   }
 }
 
-/* Halber Bildschirm: zwei Spalten, damit die Karte kurz bleibt. Nummer und Gesprächszeit stehen nebeneinander, dann der Assistent. */
+/* Halber Bildschirm: links Nummer und Assistent, rechts groß die Sanduhr, darunter eine Reihe kleiner Zettel. */
 @media (min-width: 640px) and (max-width: 999.98px) {
   .kb-karte {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 2.5rem;
-    padding-inline: 1.625rem;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1rem;
   }
 
-  .kb-karte > .kb-posten:nth-child(2 of .kb-posten:not([hidden])) {
-    border-top: 0;
+  .kb-karte::before {
+    left: calc((100% - 5rem) / 3 + 1rem);
   }
 
-  /* Bleibt am Ende eine Zeile allein, ist sie so breit wie die Karte. */
-  .kb-karte > .kb-posten:nth-child(odd of .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
+  .kb-posten {
+    padding: 1rem 1.25rem 1.125rem;
+  }
+
+  .kb-karte:has(#kb-verbrauch:not([hidden])) > :is(.kb-posten:first-child, #kb-assistent) {
+    grid-column: 1 / 5;
+  }
+
+  #kb-verbrauch {
+    grid-area: 1 / 5 / 2 / 7;
+    column-gap: 1rem;
+  }
+
+  #kb-verbrauch > .kb-wert {
+    font-size: 3rem;
+  }
+
+  #kb-verbrauch:has(~ #kb-assistent[hidden]) > .kb-mass {
+    width: 4rem;
+    margin-inline: 0;
+  }
+
+  #kb-verbrauch:has(~ #kb-assistent[hidden]) > .kb-mass::before {
+    content: none;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) {
+    grid-area: 1 / 5 / 3 / 7;
+    grid-template: auto auto auto 1fr auto / minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > * {
+    grid-column: 1;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > h2 {
+    grid-row: 1;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-wert {
+    grid-row: 2;
+    margin-top: 0.25rem;
+    font-size: 3.75rem;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-mass {
+    grid-area: 4 / 1;
+    width: 5.75rem;
+    margin: 1rem 0 0;
+  }
+
+  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > :is(.kb-bis, .kb-dazu) {
+    grid-area: 5 / 1;
+    justify-self: stretch;
+  }
+
+  /* Handy, Abo und Umleitung */
+  #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)),
+  #kb-assistent ~ #kb-umleitung-zeile {
+    grid-column: span 2;
+  }
+
+  #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)):has(~ #kb-umleitung-zeile[hidden]) {
+    grid-column: span 3;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile::before {
+    grid-area: 1 / 1;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile > * {
+    grid-column: 1 / -1;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile > h2 {
+    grid-row: 2;
+    margin-top: 0.5rem;
+  }
+
+  .kb #kb-assistent ~ #kb-umleitung-zeile > .kb-tun {
+    grid-area: 1 / 2;
+    min-height: 2.25rem;
+  }
+
+  /* Kommen Zettel dazu, stehen sie zu zweit in der nächsten Reihe, einer allein nimmt sie ganz ein. */
+  #kb-umleitung-zeile ~ .kb-posten {
+    grid-column: span 3;
+  }
+
+  #kb-umleitung-zeile ~ .kb-posten:nth-child(1 of #kb-umleitung-zeile ~ .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
     grid-column: 1 / -1;
   }
 }
@@ -327,12 +492,16 @@
 @media (min-width: 1000px) {
   .kb-karte {
     margin-top: 0.5rem;
-    padding-inline: 1.625rem;
   }
 }
 
 @media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
   .kb-karte {
-    margin-top: 4.375rem;
+    gap: 0.625rem;
+    margin-top: 4.25rem;
+  }
+
+  .kb-posten {
+    padding-block: 0.625rem 0.75rem;
   }
 }

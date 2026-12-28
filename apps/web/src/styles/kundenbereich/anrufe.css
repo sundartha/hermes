@@ -5,6 +5,7 @@
   --muenze: 2.875rem;
   --luecke: 0.875rem;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .kb-anrufe button {
@@ -70,6 +71,7 @@
 .kb-muenze img {
   display: block;
   width: 118%;
+  height: auto;
   margin: 8% 0 0 -9%;
 }
 
@@ -238,9 +240,113 @@
   color: var(--aubergine);
 }
 
-/* Bei wenigen Anrufen steht darunter ein Beispiel für den nächsten Auftrag. */
-.kb-anrufe .kb-probe {
-  margin-left: calc(var(--muenze) + var(--luecke));
+/* Bei wenigen Anrufen stehen darunter drei Ideen für den nächsten Auftrag: Sprechblasen über denselben Münzen wie in der Liste. */
+.kb-ideen {
+  margin-top: 1.5rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--linie);
+}
+
+.kb-ideen h3 {
+  margin: 0;
+  font: 400 1.8125rem/1.1 var(--serif);
+}
+
+.kb-ideen p {
+  margin: 0.375rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--text);
+}
+
+.kb-ideen ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.125rem;
+  margin: 1.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-idee {
+  display: grid;
+  grid-template: 1fr auto / auto minmax(0, 1fr);
+  gap: 1.125rem 0.75rem;
+  align-items: center;
+}
+
+.kb-idee q {
+  grid-area: 1 / 1 / 2 / -1;
+  align-self: stretch;
+  padding: 1rem 1.125rem 1.125rem;
+  background: var(--papier);
+  box-shadow: 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.2);
+  font: italic 400 1.375rem/1.2 var(--serif);
+}
+
+/* Der Zipfel der Sprechblase zeigt auf die Münze. */
+.kb-idee::before {
+  content: "";
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: end;
+  width: 1.125rem;
+  height: 0.8125rem;
+  margin: 0 0 -0.75rem 1.25rem;
+  background: var(--papier);
+  clip-path: polygon(0 0, 100% 0, 15% 100%);
+}
+
+.kb-anrufe .kb-idee button {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  color: var(--aubergine);
+  white-space: nowrap;
+  font: 600 0.875rem/1.3 var(--sans);
+  text-decoration: underline 1px var(--ocker);
+  text-underline-offset: 0.3em;
+}
+
+/* Ist neben der Karte wenig Platz, stehen zwei Ideen untereinander, die Münze links von der Sprechblase. */
+@container (max-width: 31rem) {
+  .kb-ideen ul {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .kb-idee:nth-child(n + 3) {
+    display: none;
+  }
+
+  .kb-idee {
+    grid-template: auto auto / var(--muenze) minmax(0, 1fr);
+    gap: 0 1.125rem;
+  }
+
+  .kb-idee q {
+    grid-area: 1 / 2 / 3 / 3;
+    padding: 0.75rem 1rem 2.75rem;
+    font-size: 1.25rem;
+  }
+
+  .kb-idee .kb-muenze {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .kb-idee::before {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    width: 0.8125rem;
+    height: 1.125rem;
+    margin: 0 0 0 -0.75rem;
+    clip-path: polygon(100% 0, 100% 100%, 0 85%);
+  }
+
+  .kb-anrufe .kb-idee button {
+    grid-area: 2 / 2;
+    align-self: end;
+    margin-left: 1rem;
+  }
 }
 
 .kb-anrufe .kb-mehr {
@@ -256,7 +362,7 @@
 }
 
 @media (max-width: 559.98px) {
-  .kb-anrufe .kb-probe {
+  .kb-ideen {
     display: none;
   }
 
@@ -327,6 +433,10 @@
 
   .kb-anrufe .kb-zeile {
     padding-block: 1.375rem;
+  }
+
+  .kb-idee {
+    --muenze: 3.5rem;
   }
 }
 
