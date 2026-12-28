@@ -160,6 +160,48 @@ test("Hintergrundkauf fuer Nummer mit Land CA ohne kanadisches Angebot: weicht e
   }
 });
 
+const GROSSBRITANNIEN = "GB";
+const BRITISCHE_NUMMER = "+443301234567";
+const BRITISCHE_FREIGABE = "941bda4d-2d99-40f4-8ccf-dc91aba0eb19";
+
+test("Ein Kunde aus Grossbritannien bekommt die angebotene britische Nummer, bestellt mit der Freigabe-Kennung fuer Grossbritannien", async () => {
+  const { store, db } = await speicherMitNummern({
+    numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: GROSSBRITANNIEN }],
+  });
+  store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
+  const queue = createQueue();
+  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+  const anbieter = attrappeJeLand({ [GROSSBRITANNIEN]: [BRITISCHE_NUMMER], [KAUFLAND]: [US_ANGEBOT] });
+
+  await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
+
+  assert.deepEqual(anbieter.suchen, [GROSSBRITANNIEN], "genau eine Suche, in Grossbritannien");
+  assert.deepEqual(anbieter.bestellungen, [BRITISCHE_NUMMER], "genau eine Bestellung, die britische Nummer");
+  assert.equal(anbieter.bestellargumente[0].freigabe, BRITISCHE_FREIGABE, "ohne die Kennung lehnt Telnyx die Bestellung ab");
+  await store.schreibvorgaengeAbwarten();
+  assert.deepEqual(await landDerNummer(db), [
+    { id: NUMMER_ID, status: NUMMER.AKTIV, e164: BRITISCHE_NUMMER, country: GROSSBRITANNIEN },
+  ]);
+});
+
+test("Gibt es keine britische Nummer, bekommt der Kunde aus Grossbritannien eine US-Nummer, bestellt ohne die britische Freigabe-Kennung", async () => {
+  const { store, db } = await speicherMitNummern({
+    numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: GROSSBRITANNIEN }],
+  });
+  store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
+  const queue = createQueue();
+  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+  const anbieter = attrappeJeLand({ [GROSSBRITANNIEN]: [], [KAUFLAND]: [US_ANGEBOT] });
+
+  await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
+
+  assert.deepEqual(anbieter.suchen, [GROSSBRITANNIEN, KAUFLAND], "erst Grossbritannien, dann genau einmal US");
+  assert.deepEqual(anbieter.bestellungen, [US_ANGEBOT], "genau eine Bestellung, die US-Nummer");
+  assert.equal(anbieter.bestellargumente[0].freigabe, undefined, "die britische Kennung gilt nicht fuer eine US-Nummer");
+  await store.schreibvorgaengeAbwarten();
+  assert.deepEqual(await landDerNummer(db), [{ id: NUMMER_ID, status: NUMMER.AKTIV, e164: US_ANGEBOT, country: KAUFLAND }]);
+});
+
 test("Kauf fuer Nummer mit Land CA, weder Kanada noch US bieten eine Nummer: Nummer failed, keine Bestellung, Meldung nennt US", async () => {
   const { kaufen, nummer } = await nummerZumKaufen({ numberId: NUMMER_ID, tenantId: TENANT, country: KANADA });
   const anbieter = attrappeJeLand({});
