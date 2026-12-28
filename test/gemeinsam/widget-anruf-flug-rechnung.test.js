@@ -199,6 +199,18 @@ for (const { fall, von, nach, neigung, deckkraft } of [
   });
 }
 
+for (const { fall, von, nach, ruhe, hin, zurueck } of [
+  { fall: "Nach dem Gespräch nickt die Büste zum Abschied kurz und steht danach wieder aufrecht", von: SPRICHT, nach: BEENDET, ruhe: 0, hin: 2.3, zurueck: -0.7 },
+  { fall: "Hat nie jemand abgenommen, nickt die Büste nicht", von: WAEHLT, nach: NICHT_ERREICHT, ruhe: 7, hin: 7, zurueck: 7 },
+]) {
+  test(`Abschied auf der Anrufkarte: ${fall}`, async () => {
+    const neigungen = (await karteIn(von)).nach(nach, 2.5).map(({ neigungGrad }) => neigungGrad);
+    nahe(Math.max(...neigungen), hin, { toleranz: GENAU_GRAD, was: "Büste am weitesten nach rechts geneigt in Grad" });
+    nahe(Math.min(...neigungen), zurueck, { toleranz: GENAU_GRAD, was: "Büste am weitesten nach links geneigt in Grad" });
+    nahe(neigungen.at(-1), ruhe, { toleranz: GENAU_GRAD, was: "Büste 2,5 s nach dem Ende in Grad" });
+  });
+}
+
 const HERMES_SPRICHT = { ...SPRICHT, spricht: "agent" };
 const GEGENSTELLE_SPRICHT = { ...SPRICHT, spricht: "counterparty" };
 const groesster = (werte) => Math.max(...werte);
