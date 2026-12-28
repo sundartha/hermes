@@ -154,7 +154,7 @@ export class Karte implements Ziel {
   private zeigeVerlauf(objekt: object): void {
     this.laufzeit.apply(objekt, this.abfrage.umlaufMs);
     const status = feld(objekt, "status");
-    if ("failure_reason" in objekt) this.merke({ grund: objekt.failure_reason });
+    this.merke({ grund: feld(objekt, "failure_reason") });
     if (!status) return;
     this.anzeige.setSlotText("status", status);
     this.zeigeStatus(alsText(status));
@@ -203,7 +203,7 @@ export class Karte implements Ziel {
     const empfaenger = feld(daten, "recipient_name");
     const name = typeof empfaenger === "string" ? empfaenger.trim() : "";
     if (name.length > 0) this.merke({ name });
-    if (this.stand.name) zeigeUeberschrift(this.anzeige, this.lage());
+    zeigeUeberschrift(this.anzeige, this.lage());
   }
 
   private zeigeStatus(status: string): void {
