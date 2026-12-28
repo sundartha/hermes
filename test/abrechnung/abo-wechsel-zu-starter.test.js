@@ -303,6 +303,14 @@ test("Starter gilt inzwischen, der Kunde klickt im alten Tab auf „Bei Pro blei
   assert.deepEqual(await beiStripe("zu_spaet"), vorher);
 });
 
+test("Am gekündigten Pro hängt ein Zeitplan ohne Starter, der Kunde klickt im alten Tab auf „Bei Pro bleiben“: Erfolg, und bei Stripe bleibt alles, wie es war", async () => {
+  const kunde = await gekuendigterProKunde("nichts_vorgemerkt", proMitZeitplanOhneStarter("nichts_vorgemerkt", GEKUENDIGT));
+  const vorher = await beiStripe("nichts_vorgemerkt");
+
+  assert.deepEqual(await kunde.sende(BEI_PRO_BLEIBEN), ERLEDIGT);
+  assert.deepEqual(await beiStripe("nichts_vorgemerkt"), vorher);
+});
+
 test("„Bei Pro bleiben“, aber Stripe löst die Vormerkung nicht: 502 billing_unavailable, Starter bleibt vorgemerkt, der nächste Klick gelingt", async () => {
   const kunde = await proKundeMitVorgemerktemStarter("nicht_geloest");
   await nachbau.bestelle({ ...ZEITPLAN_LOESEN, ...FEHLER_VON_STRIPE });
