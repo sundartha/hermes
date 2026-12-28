@@ -38,7 +38,7 @@ const FEHLERANTWORTEN = [
   { art: "ein Fehler des Werkzeugs (isError)", antwort: { result: { isError: true, content: [{ type: "text", text: "kaputt" }] } } },
 ];
 
-function karteMitAnruf(status) {
+function karteMitAnruf(status, felder = {}) {
   const uhr = testuhr();
   const gesendet = [];
   const karte = anrufkarte(KARTE, {
@@ -47,7 +47,7 @@ function karteMitAnruf(status) {
   });
   const melde = (inhalt) => karte.melde({ _meta: anrufMeta("de"), structuredContent: { call_id: ANRUF, ...inhalt } });
   const anfragen = (werkzeug) => gesendet.filter(({ params }) => params?.name === werkzeug);
-  melde({ status, failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [] });
+  melde({ status, failure_reason: status === "failed" ? "no-answer" : null, duration_s: 5, last_transcript_lines: [], ...felder });
   return {
     karte,
     melde,
@@ -162,6 +162,18 @@ for (const status of OHNE_GESPRAECH) {
     assert.equal(karte.abrufe(), 1);
   });
 }
+
+test("Hat niemand abgenommen und das Ergebnis lässt sich dreimal in Folge nicht laden, steht neben „Nicht mehr aktualisiert“ weiter die Uhrzeit des Anrufs", () => {
+  const UM_16_07 = new Date(2026, 11, 24, 16, 7).toISOString();
+  const { karte, warte, antworte } = karteMitAnruf("failed", { answered_at: null, duration_s: 0, started_at: UM_16_07 });
+  antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
+  warte(ABSTAND_S);
+  antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
+  warte(ABSTAND_S);
+  antworte("get_call_result", FEHLERANTWORTEN[0].antwort);
+  assert.deepEqual(karte.fach(), ["Grund", "Nicht erreicht", "Nicht mehr aktualisiert"]);
+  assert.deepEqual(karte.fussRechts().text, ["16:07"]);
+});
 
 test("Meldet auch das Chat-Programm „wird ausgewertet“, fragt die Karte trotzdem nur einmal alle drei Sekunden", () => {
   const karte = beendeterAnruf("completed");
