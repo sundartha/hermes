@@ -1,5 +1,5 @@
 import { haltepunkte } from "../geschichte/desktop.js";
-import { ausklang, klemme } from "../geschichte/rechnen.js";
+import { neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
 import { rolltSelbst } from "./rollt-selbst.js";
@@ -15,6 +15,7 @@ const RUNDUNG_PX = 2;
 const DAUER_MS = { fest: 250, jeFenster: 500 };
 const ROLLEN_MS = 180;
 const RUHE_MS = 250;
+const ERSTES_BILD_MS = 16;
 
 const seite = document.documentElement;
 const seitenende = () => seite.scrollHeight - innerHeight;
@@ -53,6 +54,7 @@ class Anhalten {
     this.ruhig = matchMedia(RUHIG);
     this.geste = neueGeste();
     this.fahrt = null;
+    this.zug = neuesZugtempo();
     this.steht = null;
     this.mitTasten = true;
     this.rastpunkte = [...this.geschichte.querySelectorAll(".fa-halt")];
@@ -88,25 +90,28 @@ class Anhalten {
   }
 
   gleite(ziel, dauer) {
+    const tempo = this.fahrt?.lauf.tempo() ?? this.zug.tempo(performance.now());
     this.fuehre();
+    this.zug.vergiss();
     const von = scrollY;
     const weg = Math.abs(ziel - von) / innerHeight;
     const ganz = this.ruhig.matches ? 0 : (dauer ?? DAUER_MS.fest + DAUER_MS.jeFenster * Math.min(1, weg));
-    const fahrt = { ziel, bild: 0 };
+    const lauf = neueFahrt({ von, ziel, tempo, dauer: ganz });
+    const fahrt = { ziel, lauf, bild: 0 };
     this.fahrt = fahrt;
-    let start = null;
+    let vorher = null;
     let gesetzt = von;
     const zeichne = (jetzt) => {
       if (Math.abs(scrollY - gesetzt) > RUNDUNG_PX) {
         this.fahrt = null;
         return;
       }
-      start ??= jetzt;
-      const anteil = ganz === 0 ? 1 : klemme((jetzt - start) / ganz);
-      gesetzt = Math.min(seitenende(), von + (ziel - von) * ausklang(anteil));
+      const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
+      vorher = jetzt;
+      gesetzt = Math.min(seitenende(), stelle);
       scrollTo({ top: gesetzt, behavior: "instant" });
-      if (anteil < 1) fahrt.bild = requestAnimationFrame(zeichne);
-      else this.kommeAn();
+      if (stelle === ziel) this.kommeAn();
+      else fahrt.bild = requestAnimationFrame(zeichne);
     };
     fahrt.bild = requestAnimationFrame(zeichne);
   }
@@ -138,6 +143,7 @@ class Anhalten {
 
   zieheZu(stelle) {
     this.fuehre();
+    this.zug.merke(stelle, performance.now());
     scrollTo({ top: stelle, behavior: "instant" });
   }
 
