@@ -17,6 +17,7 @@ import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfass
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const ZEITGRENZE_MS = 120_000;
+const SMS_PFAD = "/v2/messages";
 const EIGENE_NUMMER = "+4915199998888";
 const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
@@ -29,7 +30,7 @@ after(async () => {
 
 async function starteSmsEmpfaenger() {
   const telnyx = await starteAnbieterServer(({ req, body, res, vermerke }) => {
-    vermerke({ pfad: req.url, koerper: body ? JSON.parse(body) : null });
+    if (req.url === SMS_PFAD) vermerke({ pfad: req.url, koerper: JSON.parse(body) });
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end("{}");
   });
