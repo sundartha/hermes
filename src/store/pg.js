@@ -13,6 +13,7 @@ import {
   DEFAULT_PROVIDER,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
+  NUTZUNG_DB_FRIST_MS,
   ergebnisAusBestand,
 } from "../begriffe/eingang.ts";
 import { migrate } from "../db/migrate.js";
@@ -82,7 +83,7 @@ function mitLesefrist(runner) {
   return {
     withClient: (fn) =>
       runner.withClient(async (client, verwerfen) => {
-        if (offenerSchritt(client)) return inTransaktion(client, { verwerfen, fristMs }, () => fn(client, verwerfen));
+        if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client, verwerfen));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
         try {
@@ -178,6 +179,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql, nummernkaufSql: () => nummernkaufSql,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
+    imArbeitsschritt: ({ tenantId }, arbeit) =>
+      runner.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit())),
     schreibeJeAnruf,
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,

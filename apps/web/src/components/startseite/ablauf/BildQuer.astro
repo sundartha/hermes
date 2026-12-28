@@ -35,8 +35,8 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
       <Text tag="text" class="ab-c-kopf" x="62" y="40" schluessel="ablauf.deinAssistent" />
       <path d="M0 62H346" stroke="#1e1b17" stroke-opacity=".14"/>
       <g class="ab-s1"><rect x="30" y="82" width="296" height="50" rx="18" fill="#55222e"/><Text tag="text" class="ab-c-du" x="178" y="114" text-anchor="middle" schluessel="ablauf.auftrag" /></g>
-      <g class="ab-tippt" fill="#a57a4b"><circle cx="30" cy="168" r="5"/><circle cx="48" cy="168" r="5"/><circle cx="66" cy="168" r="5"/></g>
-      <g class="ab-s6">
+      <g class="ab-tippt" data-kehrt-zurueck fill="#a57a4b"><circle cx="30" cy="168" r="5"/><circle cx="48" cy="168" r="5"/><circle cx="66" cy="168" r="5"/></g>
+      <g class="ab-s6" data-kehrt-zurueck>
         <Text tag="text" class="ab-c-ki" x="22" y="172" schluessel="ablauf.fazit1" />
         <Text tag="text" class="ab-c-ki" x="22" y="201" schluessel="ablauf.fazit2" />
         <Text tag="text" class="ab-c-ki" x="22" y="230" schluessel="ablauf.fazit3" />
@@ -47,7 +47,7 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
     <path class="ab-schnur ab-c2" d="M801 226C812 300 838 356 880 352C925 348 930 336 972 334"/>
     <Anrufer vorsilbe={vorsilbe} transform="translate(770 430) scale(1.1) translate(-641 -500)" schnur="M659 321Q668 326 676 318" />
     <Zettel class="ab-hin" weg={hinweg} />
-    <g class="ab-s5">
+    <g class="ab-s5" data-kehrt-zurueck>
       <Schatten {...GROSS}><path d="M822 44h176v82H982l10 24-36-24H822z" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-b-text" x="910" y="79" text-anchor="middle" schluessel="ablauf.wirt1" />
       <Text tag="text" class="ab-b-text" x="910" y="108" text-anchor="middle" schluessel="ablauf.wirt2" />

@@ -132,10 +132,11 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
+  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
   ladeInLeere: (fassung) => aktivePreisliste().ladeInLeere(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -259,6 +260,7 @@ export const {
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
+  imArbeitsschritt,
   newId,
   createCall,
   persistCall,
@@ -455,7 +457,7 @@ export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { createPgPoolRunner };
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";

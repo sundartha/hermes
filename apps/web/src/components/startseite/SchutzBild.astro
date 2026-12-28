@@ -41,7 +41,7 @@ const { vorsilbe, schwelle } = Astro.props;
       <!-- Die Szene ist gespiegelt gezeichnet: Hermes steht rechts und blickt nach links, die Hand kommt von links -->
       <g transform="translate(800 0) scale(-1 1)">
         <Schatten quer={-8}>
-          <g transform="translate(285 900) scale(2.3) translate(-641 -500)">
+          <g class="sw-hermes" transform="translate(285 900) scale(2.3) translate(-641 -500)">
             <path d="M617 328Q600 346 602 380" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
             <use href={`#${vorsilbe}hm-stab`} transform="translate(602 384) rotate(-9)"/>
             <use href={`#${vorsilbe}hm-figur`}/>
@@ -57,18 +57,18 @@ const { vorsilbe, schwelle } = Astro.props;
         </Schatten>
 
         <!-- die fremde Hand: greift langsam hinein und kommt leer wieder heraus -->
-        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm"><Schatten quer={-8}><g transform="translate(424 653) rotate(-22) scale(1.5)">
+        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm" data-kehrt-zurueck><Schatten quer={-8}><g transform="translate(424 653) rotate(-22) scale(1.5)">
           <rect x="34" y="-13" width="900" height="26" fill="#8f3a2c"/>
           <path d="M64 0H934" stroke="#efe7d8" stroke-width="26" stroke-dasharray="15 30"/>
           <rect x="26" y="-16" width="14" height="32" fill="#5a3d30"/>
-          <g class="sw-greif">
+          <g class="sw-greif" data-kehrt-zurueck>
             <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
               <path d="M6 8Q-30 16 -46 0"/><path d="M4 3Q-28 4 -44 -16"/><path d="M6 -2Q-18 -8 -32 -30"/><path d="M22 -6Q26 -26 12 -38"/>
             </g>
             <path d="M-4 -12h32v26h-30c-8 0-12-6-12-13s4-13 10-13z" fill="#c69a62"/>
             <path d="M-8 4Q-2 -4 8 -4" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
           </g>
-          <g class="sw-offen">
+          <g class="sw-offen" data-kehrt-zurueck>
             <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
               <path d="M2 9L-40 19"/><path d="M0 4L-48 6"/><path d="M0 -2L-46 -9"/><path d="M4 -7L-36 -23"/><path d="M20 -8L10 -40"/>
             </g>
@@ -94,7 +94,7 @@ const { vorsilbe, schwelle } = Astro.props;
         <rect x="-1500" y="290" width="1554" height="24" fill="#5c2532"/>
       </Schatten></g>
 
-      <g class="sw-blase sw-frage" aria-hidden="true">
+      <g class="sw-blase sw-frage" data-kehrt-zurueck aria-hidden="true">
         <Schatten>
           <path class="sw-hochkant" d="M28 22h336v112H98l-46 38 10-38H28z" fill="#fbf6ea"/>
           <path class="sw-quer" d="M28 22h336v112h-40l10 38-46-38H28z" fill="#fbf6ea"/>
@@ -102,7 +102,7 @@ const { vorsilbe, schwelle } = Astro.props;
         <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="68" schluessel="schutz.frage1" />
         <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="110" schluessel="schutz.frage2" />
       </g>
-      <g class="sw-blase sw-antwort" aria-hidden="true">
+      <g class="sw-blase sw-antwort" data-kehrt-zurueck aria-hidden="true">
         <Schatten>
           <path class="sw-hochkant" d="M262 150h510v112H566l-24 32-8-32H262z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>
           <path class="sw-quer" d="M262 150h440v112H262v-36l-28-10 28-26z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>

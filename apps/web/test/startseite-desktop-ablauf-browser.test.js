@@ -30,6 +30,9 @@ const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
 const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width <= height ? TALL : WIDE);
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
+const STORY_RUNS = `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`;
+const TAVERN_HAS_PROMISED_MS = 3600;
+const BARELY_SHOWN = 0.1;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes"];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
 const FINISHED = Object.freeze({ task: true, call: false, promise: true, summary: true });
@@ -105,14 +108,37 @@ function shownNotes() {
   });
 }
 
-function suddenlyThere() {
+function promiseShown(line) {
+  return Math.max(...inScope("svg text").filter((text) => text.textContent.includes(line)).map((text) => opacityOf(text)));
+}
+
+function stopStoryAt(moment) {
+  for (const animation of document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true })) {
+    animation.pause();
+    animation.currentTime = moment;
+  }
+  window.notesBefore = shownNotes();
+}
+
+function promiseVanishes(line) {
+  const BETWEEN_TWO_LOOKS_MS = 40;
+  const LOOKS = 22;
+  const running = document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true });
+  for (const animation of running) animation.pause();
+  return [...Array(LOOKS).keys()].map((look) => {
+    for (const animation of running) animation.currentTime = look * BETWEEN_TWO_LOOKS_MS;
+    return promiseShown(line);
+  });
+}
+
+function suddenlyThere(notesBefore = null) {
   const BETWEEN_TWO_LOOKS_MS = 40;
   const NEAR_PX = 30;
   const running = document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true });
   const lastsMs = Math.max(...running.map((animation) => animation.effect.getComputedTiming().endTime));
   for (const animation of running) animation.pause();
   const found = [];
-  let before = null;
+  let before = notesBefore;
   for (let moment = 0; moment <= lastsMs; moment += BETWEEN_TWO_LOOKS_MS) {
     for (const animation of running) animation.currentTime = moment;
     const notes = shownNotes();
@@ -169,7 +195,7 @@ function watchAgreement(headText) {
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
   CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
-  phonePlaces, shownNotes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
+  phonePlaces, shownNotes, promiseShown, stopStoryAt, promiseVanishes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
 ];
 
 function condition(call, scope = SECTION) {
@@ -234,8 +260,20 @@ function noteTests(onDesktop) {
     test(`${size.width}×${size.height}: Zettel und goldene Schnur sind vom ersten Augenblick an da, der Zettel reist, und nichts davon erscheint aus dem Nichts`, () =>
       onDesktop(size, async (tab) => {
         await bringIntoView(tab);
-        await tab.until("Der Ablauf hat begonnen", `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`);
+        await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
         assert.deepEqual(await ask(tab, "suddenlyThere()"), []);
+      }));
+
+    test(`${size.width}×${size.height}: Wählt man mitten im Anruf einen anderen Auftrag, gleitet der Zettel aus Hermes’ Hand zum Chat zurück, und die Zusage blendet aus`, () =>
+      onDesktop(size, async (tab) => {
+        await bringIntoView(tab);
+        await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
+        await ask(tab, `stopStoryAt(${TAVERN_HAS_PROMISED_MS})`);
+        assert.ok(await tab.evaluate(clickByText(`${SECTION} button`, "Find the cloak")), "Es fehlt der Knopf „Find the cloak“");
+        const promise = await ask(tab, `promiseVanishes(${JSON.stringify(WORDS.en.promise[0])})`);
+        assert.ok(promise[0] >= FULLY_SHOWN, `Die Zusage ist nach dem Antippen sofort weg, sichtbar sind ${promise[0]}`);
+        assert.ok(promise.at(-1) < BARELY_SHOWN, `Die Zusage ist am Ende noch zu ${promise.at(-1)} sichtbar`);
+        assert.deepEqual(await ask(tab, "suddenlyThere(window.notesBefore)"), []);
       }));
   }
 }

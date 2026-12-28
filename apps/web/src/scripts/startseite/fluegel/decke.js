@@ -10,14 +10,19 @@ export function schriftVon(element) {
   return zeile.getBoundingClientRect();
 }
 
-export function halteUnterAnmelden(lage, hoeheJeBreite) {
-  const schrift = schriftVon(document.querySelector(".kopf .k-text"));
-  const nah = glatt(klemme((lage.links + MASS.breite * lage.breite - schrift.left + MASS.links) / MASS.uebergang));
+function tastenImKopf() {
+  const boxen = [...document.querySelectorAll(MASS.tasten)].filter((taste) => taste.getClientRects().length > 0).map((taste) => taste.getBoundingClientRect());
+  return { links: Math.min(...boxen.map(({ left }) => left)), unten: Math.max(...boxen.map(({ bottom }) => bottom)) };
+}
+
+export function halteUnterDemKopf(lage, hoeheJeBreite) {
+  const tasten = tastenImKopf();
+  const nah = glatt(klemme((lage.links + MASS.breite * lage.breite - tasten.links + MASS.links) / MASS.uebergang));
   if (nah === 0) return lage;
   const groesserImFlug = 1 + daten.flug.groesser * lage.luft;
   const breite = lage.breite / mische(1, groesserImFlug, nah);
   const hoehe = breite * groesserImFlug * hoeheJeBreite * MASS.hoeheUeberFuss;
   const [sitzend, dazu] = MASS.abstand;
-  const unterDerSchrift = Math.max(lage.oben, schrift.bottom + sitzend + dazu * lage.luft + hoehe);
-  return { ...lage, breite, oben: mische(lage.oben, unterDerSchrift, nah) };
+  const unterDenTasten = Math.max(lage.oben, tasten.unten + sitzend + dazu * lage.luft + hoehe);
+  return { ...lage, breite, oben: mische(lage.oben, unterDenTasten, nah) };
 }

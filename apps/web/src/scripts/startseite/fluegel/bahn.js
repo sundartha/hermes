@@ -1,6 +1,6 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { klemme } from "../../geschichte/rechnen.js";
-import { halteUnterAnmelden, schriftVon } from "./decke.js";
+import { halteUnterDemKopf, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
 import { hinterDemRand, neuerWechselflug, wechselVon } from "./randflug.js";
 
@@ -90,9 +90,9 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   return (jetzt, dt, fuehrung) => {
     const { etappe, anteil } = weiter(dt);
     const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
-    if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
+    if (!auftakt.istVorbei()) return halteUnterDemKopf(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
     if (etappe >= VOR_DEN_STATIONEN) return wechsle(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), anteil);
-    const nebenDemKopf = halteUnterAnmelden(amNamen, hoeheJeBreite);
+    const nebenDemKopf = halteUnterDemKopf(amNamen, hoeheJeBreite);
     if (!fuehrung || anteil + etappe === 0) return nebenDemKopf;
     const inDerGeschichte = { lage: platzInDerGeschichte(fuehrung), abschnitt: geschichte };
     if (etappe === 0) return wechsle({ lage: nebenDemKopf, abschnitt: start }, { ...inDerGeschichte, zuSehen: titel }, anteil);

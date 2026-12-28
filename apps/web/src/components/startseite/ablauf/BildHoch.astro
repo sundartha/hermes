@@ -80,8 +80,8 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
         <rect x={ax} y={ay} width={ab} height={ah} rx="16" fill="#55222e"/>
         <Text tag="text" class="ab-c-du" x={ax + ab / 2} y={ay + karte.grundlinie} text-anchor="middle" schluessel="ablauf.auftrag" />
       </g>
-      <g class="ab-tippt" fill="#a57a4b">{[6, 22, 38].map((x) => <circle cx={karte.rand + x} cy={ersteZeile - 4} r="4.5"/>)}</g>
-      <g class="ab-s6">{karte.zeilen.map((y, zeile) => <Text tag="text" class="ab-c-ki" x={karte.rand} y={y} schluessel={`ablauf.fazit${zeile + 1}`} />)}</g>
+      <g class="ab-tippt" data-kehrt-zurueck fill="#a57a4b">{[6, 22, 38].map((x) => <circle cx={karte.rand + x} cy={ersteZeile - 4} r="4.5"/>)}</g>
+      <g class="ab-s6" data-kehrt-zurueck>{karte.zeilen.map((y, zeile) => <Text tag="text" class="ab-c-ki" x={karte.rand} y={y} schluessel={`ablauf.fazit${zeile + 1}`} />)}</g>
     </g>
     <Taverne vorsilbe={vorsilbe} teil="vorn" transform={platzDerTaverne} />
     <g transform={`translate(${schild.x} ${schild.y}) rotate(-2)`}><Schatten {...KLEIN}>
@@ -92,7 +92,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
     <path class="ab-schnur ab-c2" d={schnur}/>
     <Anrufer vorsilbe={vorsilbe} transform={`translate(${hermes.x} ${boden[1]}) scale(${hermes.mass}) translate(-641 -500)`} schnur="M659 321Q668 326 676 318" />
     <Zettel class="ab-hin" weg={hinweg} />
-    <g class="ab-s5">
+    <g class="ab-s5" data-kehrt-zurueck>
       <Schatten {...GROSS}><path d={blase.pfad} fill="#fbf6ea"/></Schatten>
       {blase.zeilen.map((y, zeile) => <Text tag="text" class="ab-b-text" x={blase.x} y={y} text-anchor="middle" schluessel={`ablauf.wirt${zeile + 1}`} />)}
     </g>

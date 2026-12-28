@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { mitSchritten } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abfragenWaehrend, mitAbfrage, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -20,7 +21,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / 1000;
 const PERIODENENDE = Date.UTC(2099, 0, 31) / 1000;
 const IN_DER_PERIODE = "2026-01-02T00:00:00.000Z";
 const GEBUCHTE_MINUTEN = 10;
-const HOECHSTENS_ANWEISUNGEN = 33;
+const HOECHSTENS_ANWEISUNGEN = 15;
 
 const STARTER = Object.freeze({
   subscriptionId: "sub_kontostand",
@@ -170,19 +171,37 @@ test(`Ein Abruf des Kontostands stellt mit laufendem Abo höchstens ${HOECHSTENS
   assert.ok(abfragen <= HOECHSTENS_ANWEISUNGEN, `${abfragen} Anweisungen, erlaubt sind ${HOECHSTENS_ANWEISUNGEN}`);
 });
 
-for (const [angabe, tabelle] of [
-  ["die Kundenzeile", /\bFROM tenant\b/],
-  ["die Nummer", /\bFROM number\b/],
+test("Ein Abruf des Kontostands belegt für den Speicher genau eine Datenbankverbindung", async (t) => {
+  let verbindungen = 0;
+  const konto = await kontostand(t, {
+    speicherLaeufer: (runner) =>
+      mitSchritten({
+        withClient: (arbeit) => {
+          verbindungen += 1;
+          return runner.withClient(arbeit);
+        },
+      }),
+  });
+  verbindungen = 0;
+  const { status, text } = await konto.abrufen();
+  assert.equal(status, HTTP_OK, text);
+  assert.equal(verbindungen, 1, "Zahl der Verbindungen, die der Speicher geholt hat");
+});
+
+for (const [lage, anweisung] of [
+  ["die Kundenzeile nicht lesbar", /\bFROM tenant\b/],
+  ["die Nummer nicht lesbar", /\bFROM number\b/],
+  ["die Transaktion nicht abzuschließen", /^COMMIT$/],
 ]) {
-  test(`Ist ${angabe} nicht lesbar, meldet der Kontostand einen Fehler statt eines erfundenen Stands`, async (t) => {
+  test(`Ist ${lage}, meldet der Kontostand einen Fehler statt eines erfundenen Stands`, async (t) => {
     t.mock.method(console, "error", () => {});
     const stoerung = { an: false, getroffen: 0 };
     const konto = await kontostand(t, {
       speicherLaeufer: (runner) =>
         mitAbfrage(runner, async (client, sql, werte) => {
-          if (stoerung.an && tabelle.test(sql)) {
+          if (stoerung.an && anweisung.test(sql)) {
             stoerung.getroffen += 1;
-            throw new Error("nicht lesbar");
+            throw new Error("Datenbank gestört");
           }
           return client.query(sql, werte);
         }),
@@ -190,7 +209,7 @@ for (const [angabe, tabelle] of [
     assert.equal((await konto.abrufen()).status, HTTP_OK, "Ausgangslage: ohne Störung antwortet der Kontostand");
     stoerung.an = true;
     const { status, text } = await konto.abrufen();
-    assert.ok(stoerung.getroffen > 0, "Ausgangslage: die Störung hat eine Lesung getroffen");
+    assert.ok(stoerung.getroffen > 0, "Ausgangslage: die Störung hat eine Anweisung getroffen");
     assert.equal(status, HTTP_SERVER_FEHLER, text);
   });
 }

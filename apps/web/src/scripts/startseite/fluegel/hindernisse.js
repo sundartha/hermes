@@ -5,7 +5,7 @@ const NUR_SICHTBARE_IN = "[data-geschichte]";
 
 const sichtbarIn = (abschnitt) => {
   const pruefe = { visibilityProperty: true, opacityProperty: abschnitt.closest(NUR_SICHTBARE_IN) !== null };
-  return (element) => element.checkVisibility(pruefe);
+  return (element) => element.checkVisibility?.(pruefe) ?? element.getClientRects().length > 0;
 };
 
 function schriftenIn(abschnitt) {
