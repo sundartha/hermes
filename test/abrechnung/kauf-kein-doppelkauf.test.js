@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { PERIODE, aboVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { PERIODE, aboVon, kennungenVon, proBestand, starterBestand } from "../gemeinsam/stripe-bestand.js";
 import { ABOS_AUFLISTEN, BEREIT, FEHLER_VON_STRIPE, KASSEN_AUFLISTEN, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, starteBezahlseite } from "./bezahlseite-ablauf.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 
-const { nachbau, aboLautHermes, beiStripe, drueckt, gesperrterKunde, kassenVon, kundeOhneAbo, meldetSichNeuAn, oeffnet, offeneKasse, stelleZu, stripeEreignis } = await starteBezahlseite({ after });
+const { nachbau, aboLautHermes, angemeldeterBesucher, beiStripe, drueckt, gesperrterKunde, kassenVon, kundeOhneAbo, meldetSichNeuAn, oeffnet, offeneKasse, sql, stelleZu, stripeEreignis } = await starteBezahlseite({ after });
 
 const laeuftSchon = (zustand) => ({ status: 409, body: { error: "subscription_exists", zustand } });
 const bezahlt = ({ kasse }) => nachbau.bezahleKasse({ kasse });
@@ -71,6 +72,24 @@ for (const { fall, name, weg } of [
     assert.equal(await anzahlAbos(name), 1);
   });
 }
+
+test("Der bezahlte Kauf eines Kunden kommt an, während er die Kasse öffnet und Stripe ihn gerade neu anlegt: 409 subscription_exists statt eines zweiten Abos, und Hermes kennt danach den Kauf", ZEITGRENZE, async (t) => {
+  const name = "kauf_kommt_an";
+  const kunde = await angemeldeterBesucher(name);
+  await nachbau.legeStripeBestandAn(proBestand(name));
+  const kundeAnlegen = { methode: "POST", pfad: "/v1/customers" };
+  const bisher = (await nachbau.anfragen(kundeAnlegen)).length;
+  const bestellung = await nachbau.bestelle({ ...kundeAnlegen, ausbleibt: true, wirkt: "beim_zuruecknehmen" });
+
+  const klick = oeffnet(kunde, { plan: "starter" });
+  await nachbau.warteAufAnfragen(t, kundeAnlegen, bisher + 1);
+  await sql("UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1", [mandantVon(name), kennungenVon(name).kunde]);
+  await nachbau.nimmZurueck(bestellung);
+
+  assert.deepEqual(await klick, laeuftSchon("aktiv"));
+  assert.deepEqual(await kassenVon(name), []);
+  assert.deepEqual(await aboLautHermes(kunde), { planSlug: "business", zustand: "aktiv" });
+});
 
 test("Das gekaufte Abo ist beendet, und der Kunde meldet sich wieder an: der Knopf der alten Kasse antwortet 409 checkout_expired, und der Kunde kann neu kaufen", async () => {
   const kaeufer = await kundeOhneAbo("wieder_da");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
-import { kennungenVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { starterBestand } from "../gemeinsam/stripe-bestand.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const OEFFNEN = "/api/self-service/billing/checkout-session";
@@ -56,8 +56,8 @@ export async function starteBezahlseite(t) {
     kasseBeiStripe: (kasse) => liesBeiStripe(`/v1/checkout/sessions/${kasse}`),
 
     async kassenVon(name) {
-      const { data } = await liesBeiStripe(`/v1/checkout/sessions?customer=${kennungenVon(name).kunde}`);
-      return data.map(({ status }) => status);
+      const { data } = await liesBeiStripe("/v1/checkout/sessions");
+      return data.filter(({ metadata }) => metadata.tenant_ref === mandantVon(name)).map(({ status }) => status);
     },
 
     async aboLautHermes(kunde) {
