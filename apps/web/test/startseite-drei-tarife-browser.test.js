@@ -34,8 +34,9 @@ const DEVICES = [
   ["Handy", PHONE],
 ];
 const SMALL_PRINT = {
-  "en-US": ["Out of minutes? Hermes pauses until your next billing month. You never pay extra.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
+  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You never pay extra.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
   "de-DE": [
+    "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr",
     "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie.",
     "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer.",
   ],
@@ -46,14 +47,14 @@ const HOURGLASS = {
 };
 const BUYING = {
   "en-US": {
-    starter: "Choose Starter + €2 one-time setup fee That’s 33 cents a day.",
-    plus: "Choose Plus + €2 one-time setup fee That’s 53 cents a day.",
-    pro: "Choose Pro + €2 one-time setup fee That’s 93 cents a day.",
+    starter: "Choose Starter",
+    plus: "Choose Plus",
+    pro: "Choose Pro",
   },
   "de-DE": {
-    starter: "Starter wählen + 2 € einmalige Setup-Gebühr Das sind 33 Cent am Tag.",
-    plus: "Plus wählen + 2 € einmalige Setup-Gebühr Das sind 53 Cent am Tag.",
-    pro: "Pro wählen + 2 € einmalige Setup-Gebühr Das sind 93 Cent am Tag.",
+    starter: "Starter wählen",
+    plus: "Plus wählen",
+    pro: "Pro wählen",
   },
 };
 const withButton = (lang, plan) => `${HOURGLASS[lang][plan]} ${BUYING[lang][plan]}`;
@@ -78,7 +79,7 @@ function plans() {
     hourglasses: inScope("label").map((label) => `${shownText(label)} ${shownText(label.nextElementSibling)}`.trim()),
     inEveryPlan: inScope("li").map(shownText),
     smallPrint: inScope("p")
-      .filter((line) => line.matches(".tarif-aufgebraucht, .sub"))
+      .filter((line) => line.matches(".uhr-setup, .tarif-aufgebraucht, .sub"))
       .map(shownText),
     links: inScope("a").map((link) => ({ text: shownText(link), href: link.href })),
   };
