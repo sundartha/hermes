@@ -245,6 +245,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     starts: () => startsVon(anfragen),
     elevenLabsAuftraege: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === START_PFAD).map(({ body }) => body),
     telnyxWahlen: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === WAHL_PFAD).map(({ body }) => body),
+    auflegebefehle: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad.endsWith("/actions/hangup")).map(({ pfad }) => pfad),
     sprachausgaben: () => anfragen.filter(({ pfad }) => pfad.startsWith(TTS_PFAD)).length,
     gespraechsabfragen: (konversation) => anfragen.filter(({ methode, pfad }) => methode === "GET" && pfad === KONVERSATION_PFAD + konversation).length,
     beendetGespraech: (konversation) => gespraechBeendetBeimAnbieter(anfragen, konversation),
