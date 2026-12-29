@@ -5,8 +5,7 @@ import express from "express";
 
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { webhookEvents } from "../../src/telephony/registry.ts";
+import { voiceRenderer, webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
@@ -67,7 +66,7 @@ function appMit(store, protokoll, ankuenfte = neueAnkuenfte()) {
         elevenLabsInbound: { sipUser: "u", sipPassword: "p".repeat(32), begruessungslautEnabled: false },
       }),
       audit: (art) => protokoll.audits.push(art),
-      voiceRender: { render: (direktiven) => renderDirectives(direktiven), turnDirectives: () => [], sayInCallVoice: () => [], followupTurnDirectives: () => [] },
+      voiceRender: { render: (direktiven) => voiceRenderer("telnyx").renderDirectives(direktiven), turnDirectives: () => [], sayInCallVoice: () => [], followupTurnDirectives: () => [] },
       directiveSynth: { synthesizeDirectiveAudio: async (_call, directives) => directives },
       ttsStore: { takeOnce: async () => null },
       lifecycle: {
