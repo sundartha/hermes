@@ -779,10 +779,8 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
   async function speichereKennung(call, conversationId) {
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
-      return true;
     } catch (fehler) {
       console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
-      return false;
     }
   }
 
@@ -795,9 +793,9 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
   }
 
   async function haltAnrufStartFest(call, conversationId) {
-    const gespeichert = await speichereKennung(call, conversationId);
+    await speichereKennung(call, conversationId);
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
-    if (gespeichert) await wendeFruehenStartfehlerAn(call, conversationId);
+    await wendeFruehenStartfehlerAn(call, conversationId);
   }
 
   return makeAnrufstartAuftrag({
