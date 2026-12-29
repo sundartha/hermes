@@ -1,0 +1,137 @@
+/* Unten links stehen Ton und Abspielen nebeneinander, dieselben Papieranhänger wie "Überspringen" (gemeinsam.css, desktop.css) rechts.
+   Beim Titel steht das Abspielen groß und rot in der Mitte, denn dort beginnt die Geschichte. */
+.fa-leiste {
+  position: absolute;
+  right: 0;
+  bottom: 2.07em;
+  left: 0;
+  display: flex;
+  gap: 1em;
+  padding-inline: 2.07em;
+  font-size: max(12px, 1.45em);
+  pointer-events: none;
+}
+
+[data-fassung] .fa-leiste > .fa-skip {
+  position: static;
+  font-size: 1em;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.fa-spiel > span {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.fa-spiel:not(.spielt) > .fa-spiel-halt,
+.fa-spiel.spielt > .fa-spiel-start {
+  display: none;
+}
+
+[data-fassung] .fa-leiste > .fa-spiel svg {
+  width: 1.4em;
+  height: 1.4em;
+  fill: currentColor;
+  stroke: none;
+}
+
+.fa-skip.fa-spiel.spielt {
+  background: #1e1b17;
+  color: #f6eedf;
+}
+
+/* Der helle Rand hebt die Taste vom roten Sockel der Tafel ab. */
+[data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+  position: absolute;
+  right: auto;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  border: 0.14em solid #fdf9f0;
+  background: #8f3b2e;
+  color: #fdf9f0;
+  font-size: max(15px, 1.5em);
+}
+
+/* Hochkant steht die Taste beim Titel über "Mit Ton", danach passt neben "Mit Ton" nur ihr Zeichen. */
+@media (max-aspect-ratio: 1/1) {
+  .fa-leiste {
+    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
+    gap: 0.8em;
+    padding-inline: 1.2em;
+    font-size: 1em;
+    container-type: inline-size;
+  }
+
+  /* Beim Titel steht auch "Mit Ton" in der Mitte. Mit der ersten Szene blendet die Taste links neu ein, statt über "Abspielen" zu gleiten. */
+  [data-fassung] .fa-leiste:has(> .beim-titel) > .fa-ton {
+    translate: calc(50cqw - 50%) 0;
+  }
+
+  [data-fassung] .fa-leiste:has(> .fa-spiel:not(.beim-titel)) > .fa-ton {
+    animation: ton-erscheint 0.4s ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-fassung] .fa-leiste > .fa-ton {
+      animation: none !important;
+    }
+  }
+
+  /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
+  @supports (height: 1dvh) {
+    .fa-leiste {
+      bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel svg {
+    width: 2em;
+    height: 2em;
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel:not(.beim-titel) {
+    justify-content: center;
+    width: 4.4em;
+    padding: 0;
+  }
+
+  .fa-spiel:not(.beim-titel) > span > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+    bottom: 5.1em;
+    height: 4.8em;
+    padding: 0 2em 0 1.6em;
+    font-size: 1em;
+  }
+
+  .fa-spiel.beim-titel > span > span {
+    font-size: 1.5em;
+  }
+}
+
+/* Am Handy rücken beide Tasten zusammen, damit der Hahn auf der Tafel frei steht. */
+@media (max-width: 559.98px) and (max-aspect-ratio: 1/1) {
+  .fa-leiste:has(> .beim-titel) {
+    margin-bottom: -0.4em;
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+    bottom: 4.9em;
+    height: 4.4em;
+  }
+}
+
+@keyframes ton-erscheint {
+  from {
+    opacity: 0;
+  }
+}

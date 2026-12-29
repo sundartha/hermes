@@ -1,0 +1,14 @@
+---
+// Der große Knopf der Startseite: führt zu den Tarifen, denn ohne Tarif gibt es keine Nummer.
+import AssistentLogos from "./AssistentLogos.astro";
+import Text from "../geschichte/Text.astro";
+import "../../styles/startseite/knoepfe.css";
+import "../../styles/startseite/verbinden.css";
+---
+
+<a class="k k-hell verbinden" href="#preise">
+  <span class="vb-logos">
+    <AssistentLogos />
+  </span>
+  <Text schluessel="start.nummer" />
+</a>

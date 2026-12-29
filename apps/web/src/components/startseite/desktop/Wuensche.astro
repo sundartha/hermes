@@ -1,0 +1,41 @@
+---
+// Wünsche: Hermes hört zu, daneben (hochkant davor) der Zettel zum Ausfüllen. Er geht als Mail an uns (src/kundenkonto/kundenwunsch.ts).
+// Das Feld „website“ sieht kein Mensch: Füllt es ein Programm aus, wirft der Server den Wunsch weg.
+import Text from "../../geschichte/Text.astro";
+import WunschBild from "../WunschBild.astro";
+import { t } from "../../../lib/i18n.js";
+import { WUNSCH_URL } from "../../../lib/routes.js";
+import "../../../styles/startseite/knoepfe.css";
+import "../../../styles/startseite/desktop/wuensche.css";
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="wuensche" id="wuensche" data-anker="wuensche">
+  <div class="wunsch-saal">
+    <div class="wunsch-buehne"><WunschBild /></div>
+    <Text tag="h2" schluessel="wunsch.titel" />
+    <span class="wunsch-flugplatz" aria-hidden="true"></span>
+    <div class="wunsch-zettel">
+      <form action={WUNSCH_URL} method="post" data-wunsch>
+        <Text tag="label" class="wunsch-frage" for="wunsch-text" schluessel="wunsch.frage" />
+        <textarea id="wunsch-text" name="wunsch" maxlength="2000" required placeholder={t("wunsch.platzhalter", "en")} data-i18n-attr="placeholder:wunsch.platzhalter"></textarea>
+        <Text tag="label" class="wunsch-klein wunsch-absender" for="wunsch-email" schluessel="wunsch.email" />
+        <input id="wunsch-email" name="email" type="email" placeholder=" " maxlength="254" autocomplete="email" />
+        <input class="wunsch-falle" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        <div class="wunsch-ende">
+          <button class="k k-dunkel" type="submit"><Text schluessel="wunsch.knopf" /></button>
+          <Text tag="p" class="wunsch-klein" schluessel="wunsch.hinweis" />
+        </div>
+        <p class="wunsch-meldung" role="alert" data-wunsch-meldung></p>
+      </form>
+      <div class="wunsch-danke" tabindex="-1" data-wunsch-danke hidden>
+        <Text tag="p" class="wunsch-notiert" schluessel="wunsch.danke" />
+        <Text tag="p" schluessel="wunsch.angekommen" />
+        <button class="k-verweis" type="button"><Text schluessel="wunsch.nochmal" /></button>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  import "../../../scripts/startseite/wunsch.js";
+</script>

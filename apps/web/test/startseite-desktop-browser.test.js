@@ -20,34 +20,30 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
+const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
 const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
+const SAME_IN_BOTH_LANGUAGES = ["Starter", "Plus", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
+const TO = Object.freeze({ starter: `${APP}/app/bezahlen?tarif=starter`, plus: `${APP}/app/bezahlen?tarif=plus`, pro: `${APP}/app/bezahlen?tarif=business` });
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€9.99", "a month", "+ €2 one-time setup fee"] },
-    {
-      button: "Choose Pro",
-      href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€36.99", "a month", "that’s €1.23 a day", "+ €2 one-time setup fee", "4.8× the talk time"],
-    },
+    { button: "Choose Starter", href: TO.starter, says: ["25 minutes STARTER €9.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Plus", href: TO.plus, says: ["60 minutes PLUS RECOMMENDED €19.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Pro", href: TO.pro, says: ["120 minutes PRO €36.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
   ],
   de: [
-    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "9,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr"] },
-    {
-      button: "Pro wählen",
-      href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "36,99 €", "im Monat", "das sind 1,23 € am Tag", "+ 2 € einmalige Setup-Gebühr", "4,8× so viel Gesprächszeit"],
-    },
+    { button: "Starter wählen", href: TO.starter, says: ["25 Minuten STARTER 9,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Plus wählen", href: TO.plus, says: ["60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Pro wählen", href: TO.pro, says: ["120 Minuten PRO 36,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
   ],
 };
-const PLAN_CARDS = '[data-fassung="desktop"] article';
-const AMOUNTS = { en: ["€9.99", "€36.99"], de: ["9,99 €", "36,99 €"] };
+const PLAN_CARDS = "#preise article, #preise label";
+const AMOUNTS = { en: ["€9.99", "€19.99", "€36.99"], de: ["9,99 €", "19,99 €", "36,99 €"] };
 const PAGE_HEAD = {
-  en: { title: "Hermes: Your AI assistant is calling", price: "€9.99" },
-  de: { title: "Hermes: Dein KI-Assistent ruft an", price: "9,99 €" },
+  en: { title: "Hermes: Your AI assistant makes your calls", price: "€9.99" },
+  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "9,99 €" },
 };
 
 function planCards() {
@@ -106,7 +102,7 @@ async function openPage(tab, path) {
 
 async function openHome(tab) {
   await openPage(tab, HOME);
-  await click(tab, { scope: '[role="dialog"] button', label: "Necessary only" });
+  await click(tab, { scope: "[data-consent-root] button", label: "Necessary only" });
 }
 
 async function lookIn(tab, lang) {
@@ -126,7 +122,7 @@ function assertPlans(seen, lang) {
 
 async function walkWithTab(tab) {
   const reached = [];
-  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
+  const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, textarea, summary, [tabindex]").length`);
   for (let step = 0; step <= stops; step += 1) {
     await tab.press("Tab");
     const current = await tab.evaluate(inPage("focused()"));
@@ -197,9 +193,20 @@ function frameTests(inTab) {
         assert.ok(seen.description.includes(PAGE_HEAD[lang].price), `Beschreibung nennt nicht „${PAGE_HEAD[lang].price}“, sondern: ${seen.description}`);
       }
     }));
+
+  test("zieht man das Fenster von 1280 auf 390 px und zurück, hat am Computer jeder Tarif genau einen Knopf und am Handy nur der gewählte", () =>
+    inTab(LAPTOP, async (tab) => {
+      const buttons = async () => (await look(tab)).cards.map(({ button }) => button).filter((button) => button.startsWith("Choose"));
+      await openHome(tab);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Plus", "Choose Pro"]);
+      await tab.resize(PHONE);
+      assert.deepEqual(await buttons(), ["Choose Plus"]);
+      await tab.resize(LAPTOP);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Plus", "Choose Pro"]);
+    }));
 }
 
-describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -225,7 +232,7 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
     }
   }
 
-  test("zeigt Starter und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", () =>
+  test("zeigt Starter, Plus und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       assertPlans(await look(tab), "en");
@@ -241,6 +248,18 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
           const seen = await lookIn(tab, lang);
           assertPlans(seen, lang);
           assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
+        }
+      }));
+  }
+
+  for (const size of PHONES) {
+    test(`${size.width}×${size.height}: alle Texte sind auch am Handy auf Englisch und Deutsch vollständig lesbar`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          const seen = await lookIn(tab, lang);
+          assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
+          assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
         }
       }));
   }
@@ -265,7 +284,7 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       }
     }));
 
-  test("nennt in keiner Sprache eine Zahl von Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
+  test("nennt in keiner Sprache eine Bewertungsnote oder Sterne", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       for (const lang of ["en", "de"]) {
@@ -282,19 +301,11 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
 
       const expected = await tab.evaluate(inPage("controls()"));
-      const reached = await walkWithTab(tab);
-      assert.deepEqual(reached.map((entry) => entry.name), expected.map((entry) => entry.name), "Mit Tab sind nicht alle Bedienelemente der Reihe nach erreichbar");
-      const unmarked = expected.filter((entry, index) => entry.look === reached[index].look).map((entry) => entry.name);
+      await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+      const controlsReached = (await walkWithTab(tab)).filter((entry) => !entry.inStory);
+      assert.deepEqual(controlsReached.map((entry) => entry.name), expected.map((entry) => entry.name), "Mit Tab sind nicht alle Bedienelemente der Reihe nach erreichbar");
+      const unmarked = expected.filter((entry, index) => entry.look === controlsReached[index].look).map((entry) => entry.name);
       assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
-    }));
-
-  test("zieht man das Fenster von 1280 auf 390 px, sind die Desktop-Tarife nicht mehr zu sehen", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      assertPlans(await look(tab), "en");
-      await tab.resize(PHONE);
-      const seen = await look(tab);
-      assert.deepEqual(seen.texts.map((entry) => entry.text), [], "Bei 390 px sind noch Texte der Desktop-Fassung zu sehen");
     }));
 
   amountTests(inTab);

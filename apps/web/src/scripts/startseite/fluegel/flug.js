@@ -1,4 +1,5 @@
 import daten from "../../../lib/startseite/fluegel.json";
+import { neuerNachlauf } from "./nachlauf.js";
 import { neuerSchlag } from "./schlag.js";
 import { naehere } from "./start.js";
 import { neueZeichnung } from "./zeichnen.js";
@@ -6,13 +7,6 @@ import { neueZeichnung } from "./zeichnen.js";
 const MASS = daten.flug;
 const SEKUNDE_MS = 1000;
 const HALBKREIS_GRAD = 180;
-const ZIFFERN = 3;
-const AM_FENSTER = () => ({ left: 0, top: 0 });
-
-function beruehrtFenster(element) {
-  const { top, bottom } = element.getBoundingClientRect();
-  return bottom >= 0 && top <= innerHeight;
-}
 
 const begrenze = (wert, grenze) => Math.max(-grenze, Math.min(grenze, wert));
 
@@ -32,13 +26,13 @@ function neuesTempo() {
   };
 }
 
-function schattenBei({ breite, dreh, luft, seite }, massstab) {
+function schattenBei({ breite, dreh, luft }, massstab) {
   const { schatten } = MASS;
   const mass = Math.max(schatten.min, Math.min(schatten.max, breite / schatten.breite));
   const [quer, tief, deckkraft] = [schatten.quer, schatten.tief, schatten.deckkraft].map(([sitzend, dazu]) => sitzend + dazu * luft);
   const winkel = (-dreh * Math.PI) / HALBKREIS_GRAD;
   const [cos, sin] = [Math.cos(winkel), Math.sin(winkel)].map((wert) => (wert * mass) / massstab);
-  return { quer: Math.sign(seite) * (quer * cos - tief * sin), tief: quer * sin + tief * cos, unschaerfe: (schatten.unschaerfe * luft) / massstab, deckkraft };
+  return { quer: quer * cos - tief * sin, tief: quer * sin + tief * cos, unschaerfe: (schatten.unschaerfe * luft) / massstab, deckkraft };
 }
 
 function schwebe(lage, { stellung, tempo, jetzt }) {
@@ -50,68 +44,67 @@ function schwebe(lage, { stellung, tempo, jetzt }) {
     oben: lage.oben - stellung.auftrieb * breite * MASS.auftrieb + luft * Math.sin(jetzt / dauer) * hoehe,
     dreh: lage.dreh + luft * begrenze(tempo.quer * MASS.neigungJeTempo, MASS.neigungMax) + MASS.neigungWippen * stellung.wippt,
     breite,
-    seite: lage.seite ?? 1,
     gezeigt: breite * (1 + MASS.groesser * luft),
   };
 }
 
-export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = [document.documentElement], ursprung = AM_FENSTER, teiler = 1, nachSetzen = () => {} }) {
+export function starteFlug(bild, { neueBahn, nachSetzen }) {
   const { classList } = document.documentElement;
   const abbruch = new AbortController();
-  const { breite, flaeche, fuss, zeichne } = neueZeichnung(bild, teiler);
+  const zeichnung = neueZeichnung(bild);
+  if (!zeichnung) return () => {};
+  const { breite, flaeche, fuss, zeichne } = zeichnung;
   const hoeheJeBreite = bild.naturalHeight / bild.naturalWidth;
   const bahn = neueBahn({
     logo: document.querySelector(".kopf .marke img"),
     hoeheJeBreite,
-    beimAbheben: () => classList.add(`${klasse}-los`),
+    beimAbheben: () => classList.add("flug-los"),
     signal: abbruch.signal,
   });
+  const fliegeHinterher = neuerNachlauf(MASS.nachlauf);
   const schlage = neuerSchlag();
   const miss = neuesTempo();
   let zuletzt = performance.now();
-  let nummer = 0;
   let naechstes = null;
+  const nachAllenAnderen = new MessageChannel();
 
-  const setze = ({ links, oben, dreh, seite }, massstab) => {
-    const { left, top } = ursprung();
-    flaeche.style.transform = `translate(${links - left - fuss[0]}px, ${oben - top - fuss[1]}px) rotate(${dreh}deg) scale(${massstab * seite}, ${massstab})`;
+  const setze = ({ links, oben, dreh }, massstab) => {
+    flaeche.style.transform = `translate(${links - fuss[0]}px, ${oben - fuss[1]}px) rotate(${dreh}deg) scale(${massstab})`;
   };
   const istImFenster = ({ oben, gezeigt }) => oben > -gezeigt && oben - (1 + hoeheJeBreite) * gezeigt < innerHeight;
 
   const zeige = (jetzt) => {
-    naechstes = nurBei.some(beruehrtFenster) ? requestAnimationFrame(zeige) : null;
+    naechstes = requestAnimationFrame(zeige);
+    nachAllenAnderen.port2.postMessage(null);
     const dt = Math.max(0, Math.min(MASS.maxDt, (jetzt - zuletzt) / SEKUNDE_MS));
     zuletzt = jetzt;
-    const lage = bahn(jetzt, dt);
+    const lage = fliegeHinterher(bahn(jetzt, dt), dt);
     const tempo = miss(lage, dt);
     const stellung = schlage(jetzt, dt, { luft: lage.luft, tempo: tempo.gesamt });
     const sitz = schwebe(lage, { stellung, tempo, jetzt });
     const massstab = sitz.gezeigt / breite;
     setze(sitz, massstab);
     nachSetzen(sitz);
-    nummer += 1;
-    if (!istImFenster(sitz) || (stellung.ruht && nummer % MASS.ruheBilder > 0)) return;
-    const { deckkraft, ...schatten } = schattenBei(sitz, massstab);
-    zeichne(stellung, { ...schatten, deckkraft: deckkraft.toFixed(ZIFFERN) });
+    if (istImFenster(sitz)) zeichne(stellung, schattenBei(sitz, massstab), massstab);
   };
 
+  nachAllenAnderen.port1.onmessage = () => {
+    cancelAnimationFrame(naechstes);
+    naechstes = requestAnimationFrame(zeige);
+  };
   flaeche.className = "flug";
   flaeche.setAttribute("aria-hidden", "true");
   flaeche.style.transformOrigin = `${fuss[0]}px ${fuss[1]}px`;
   zeige(zuletzt);
-  einsetzen(flaeche);
-  classList.add(`${klasse}-an`);
-  const beobachter = new IntersectionObserver(() => {
-    naechstes ??= requestAnimationFrame(zeige);
-  });
-  for (const abschnitt of nurBei) beobachter.observe(abschnitt);
+  document.body.append(flaeche);
+  classList.add("flug-an");
 
   return () => {
-    beobachter.disconnect();
+    nachAllenAnderen.port1.close();
     cancelAnimationFrame(naechstes);
     abbruch.abort();
     flaeche.remove();
-    classList.remove(`${klasse}-an`, `${klasse}-los`);
+    classList.remove("flug-an", "flug-los");
   };
 }
 
@@ -123,7 +116,7 @@ export function lassFliegen(fassung, { fliegt, starte }) {
     beende?.();
     beende = null;
     if (!medium.matches) return;
-    bild.src ||= fassung.querySelector(".sw-fluegel").src;
+    bild.src ||= fassung.querySelector(".schutz-fluegel").src;
     if (bild.naturalWidth > 0) beende = starte(bild);
   };
   bild.addEventListener("load", stelleUm);

@@ -1,5 +1,6 @@
 export const CONSENT_VERSION = 1;
 export const CONSENT_CATEGORIES = Object.freeze(["statistics", "marketing"]);
+export const MAX_LOG_ATTEMPTS = 5;
 
 const UUID_BYTES = 16;
 const HEX_DIGITS = "0123456789abcdef";
@@ -25,14 +26,29 @@ export function newConsentId(cryptoApi) {
 }
 
 export function buildConsent({ choice, previous, id, now }) {
-  return {
+  const decision = {
     version: CONSENT_VERSION,
     id: (previous && previous.id) || id,
     ts: now.toISOString(),
-    necessary: true,
     statistics: Boolean(choice.statistics),
     marketing: Boolean(choice.marketing),
   };
+  return {
+    ...decision,
+    necessary: true,
+    unlogged: [...((previous && previous.unlogged) || []), { ...decision, attempts: 0 }],
+  };
+}
+
+export function firstUnlogged(consent) {
+  return consent?.unlogged?.[0] ?? null;
+}
+
+export function afterLogAttempt(consent, { arrived }) {
+  const [first, ...rest] = consent.unlogged;
+  const attempts = first.attempts + 1;
+  const done = arrived || attempts >= MAX_LOG_ATTEMPTS;
+  return { ...consent, unlogged: done ? rest : [{ ...first, attempts }, ...rest] };
 }
 
 export function logPayload(consent) {

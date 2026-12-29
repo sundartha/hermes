@@ -1,9 +1,20 @@
-/* Grundmaße der Desktop-Fassung. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css).
-   Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. Ab 1260 px wächst --e mit dem
-   Fenster, nie unter 0.875rem. Zoom wirkt dort erst, wenn er diese Grenze erreicht oder das Fenster unter 1260 px bringt. */
+/* Grundmaße der Startseite. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css), und wächst stufenlos mit
+   dem Fenster: quer mit Höhe und Breite, hochkant vor allem mit der Breite. Unter 0.875rem geht es nie, damit alles lesbar
+   bleibt. Es gibt genau zwei Anordnungen, quer und hochkant (max-aspect-ratio: 1/1, wie in der Geschichte), keine Fassung je
+   Gerät. Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. */
 [data-fassung="desktop"],
 body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
-  --e: 1rem;
+  --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+  /* Einheit des Startbildschirms und des Kopfs darüber: 100 davon füllen ihn von oben bis unten, 161 von links nach rechts.
+     In sehr niedrigen Fenstern (Handy quer) füllt ihn schon die Szene ohne die Stimmen, die dann darunter stehen. */
+  --u: min(max(0.992svh, min(1.19svh, 0.29rem)), 0.62vw);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"],
+  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
+    --e: clamp(0.875rem, min(0.8rem + 0.82vw, 1.95vh), 4.5rem);
+  }
 }
 
 [data-fassung="desktop"] {
@@ -32,18 +43,82 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   line-height: 1.02;
 }
 
+[data-fassung="desktop"] {
+  --seitenbreite: min(92 * var(--e), 100% - 2 * max(1.5 * var(--e), 4.5vw, env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem));
+}
+
 [data-fassung="desktop"] .wrap {
-  width: min(73.75 * var(--e), 100% - 2 * max(1.5 * var(--e), env(safe-area-inset-left), env(safe-area-inset-right)));
+  width: min(92 * var(--e), 100% - 2 * max(1.5 * var(--e), 4.5vw, env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem));
   margin: 0 auto;
 }
 
-@media (min-width: 1260px) {
-  [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
-    --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+/* Jeder Abschnitt füllt das Fenster, damit beim Anhalten (scripts/startseite/haltepunkte.js) kein Nachbar mit im Bild steht.
+   Den Schluss füllt der Fuß mit Borte auf (--fuss: rahmen.css). */
+[data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+[data-fassung="desktop"] > .schutz {
+  justify-content: space-between;
+}
+
+[data-fassung="desktop"] > .schluss {
+  min-height: calc(100vh - var(--fuss));
+}
+
+/* Ein Wisch, ein Raddreh oder ein Tastendruck führt genau eine Szene oder einen Abschnitt weiter, das macht haltepunkte.js.
+   Der Browser rastet nur selbst ein, wo haltepunkte.js ihn scrollen lässt: mit dem Finger, wenn der Abschnitt um mehr als ein
+   ganzes Fenster weitergeht, und solange die Skripte noch laden.
+   Erst ab dem ersten Wisch (scripts/startseite/einrasten.js): Rastet die Seite schon beim Laden ein, springt sie nach Neuladen
+   und „Zurück“ von der alten Stelle weg. Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen weg.
+   Das Skript wartet nach der ersten Fingerbewegung auf das erste Scrollen, egal wie spät es kommt: Ein beschäftigtes Handy meldet
+   es erst nach dem Loslassen. Bewegt sich nur der Finger, etwa am Annehmen-Schieber, bleibt die Seite stehen. */
+html[data-rastet-ein]:not([data-gefuehrt]) {
+  scroll-snap-type: y mandatory;
+}
+
+[data-fassung="desktop"] > section {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* Der letzte Abschnitt rastet zusammen mit dem Fuß darunter ein: Sind beide höher als das Fenster, scrollt man bis zum Seitenende
+   frei. Sonst zieht der Browser nach einem kurzen Wisch wieder vom Fuß weg. */
+[data-fassung="desktop"] > .schluss {
+  scroll-margin-bottom: 100lvh;
+}
+
+/* Safari auf dem iPhone zeigt die Seite auch hinter der Uhr und hinter seiner Leiste. Jeder Abschnitt ragt dort deshalb oben und
+   unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild. */
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+  [data-fassung="desktop"] {
+    --ob: 4.5rem;
+    --un: 5rem;
   }
 
-  [data-fassung="desktop"] .wrap {
-    width: min(92 * var(--e), 100% - 2 * max(1.75 * var(--e), 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right)));
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss) {
+    min-height: calc(var(--ob) + 100lvh + var(--un));
+    border: solid transparent;
+    border-width: var(--ob) 0 var(--un);
+    scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
   }
+
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss)::before {
+    inset: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
+  }
+
+  [data-fassung="desktop"] > .schluss {
+    min-height: calc(var(--ob) + 100lvh - var(--fuss));
+    border-bottom: 0;
+    overflow: clip visible;
+    scroll-margin-bottom: 100lvh;
+  }
+}
+
+/* Was nicht im Fenster ist, bewegt sich nicht. Sonst malt der Browser es bei jedem Bild neu, und das Sichtbare ruckelt. */
+[data-fern] :is(*, *::before, *::after) {
+  animation-play-state: paused !important;
 }

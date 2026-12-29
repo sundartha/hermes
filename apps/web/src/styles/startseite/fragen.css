@@ -1,15 +1,62 @@
-/* Fragenliste beider Fassungen: Linien, Plus und Minus, Auftritt der Antwort. Maße stehen je Fassung in
-   handy/fragen.css und desktop/fragen.css. */
-.fr-liste {
-  border-bottom: 1px solid rgba(30, 27, 23, 0.22);
+/* Fragen: die Büsten auf der Bühne und die Liste. Maße und Farben der Anordnung stehen in desktop/fragen.css.
+   Die Büste steigt aus dem Boden, sobald ihre Frage aufgeht, die vorige versinkt. */
+.fr-koepfe {
+  overflow: hidden;
+}
+
+.fr-koepfe img {
+  position: absolute;
+  bottom: calc((var(--fuss) - 1) * 100%);
+  left: calc((0.5 - var(--mitte)) * 100%);
+  width: 100%;
+  height: auto;
+  visibility: hidden;
+  transform: translateY(104%) rotate(5deg);
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.34s cubic-bezier(0.5, 0, 0.9, 0.5),
+    visibility 0s 0.34s;
+}
+
+.fr-schilder {
+  display: grid;
+}
+
+.fr-schild {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.fr-schild b {
+  display: block;
+}
+
+.fragen-saal:not(:has(details[open])) :is(.fr-koepfe img, .fr-schild):nth-child(1),
+.fragen-saal:has(details:nth-child(1)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(1),
+.fragen-saal:has(details:nth-child(2)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(2),
+.fragen-saal:has(details:nth-child(3)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(3),
+.fragen-saal:has(details:nth-child(4)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(4),
+.fragen-saal:has(details:nth-child(5)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(5),
+.fragen-saal:has(details:nth-child(6)[open]) :is(.fr-koepfe img, .fr-schild):nth-child(6) {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    transform 0.7s cubic-bezier(0.2, 1.15, 0.35, 1) 0.2s,
+    opacity 0.3s 0.55s,
+    visibility 0s 0.2s;
 }
 
 .fr-liste details {
-  border-top: 1px solid rgba(30, 27, 23, 0.22);
+  position: relative;
+  isolation: isolate;
 }
 
 .fr-liste summary {
   position: relative;
+  display: flex;
+  align-items: center;
   list-style: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -20,12 +67,38 @@
   display: none;
 }
 
+/* Münze mit dem Kopf, der fragt */
+.fr-muenze {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ocker);
+  transition:
+    background-color 0.3s,
+    transform 0.4s var(--weich);
+}
+
+.fr-muenze img {
+  position: absolute;
+  top: -22%;
+  left: -34%;
+  width: 168%;
+  max-width: none;
+  height: auto;
+}
+
+.fr-liste details[open] .fr-muenze {
+  background: var(--rot);
+  transform: scale(1.1);
+}
+
 /* Plus, das beim Öffnen zum Minus wird */
 .fr-liste summary::before,
 .fr-liste summary::after {
   content: "";
   position: absolute;
-  right: 8px;
+  right: var(--plus-rechts, 8px);
   top: 50%;
   width: 16px;
   height: 1.5px;
@@ -58,9 +131,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .fr-koepfe img,
+  .fragen-saal .fr-schild,
+  .fragen-saal .fr-koepfe img:nth-child(n),
+  .fragen-saal .fr-schild:nth-child(n),
+  .fr-muenze,
   .fr-liste summary::before,
   .fr-liste summary::after {
-    transition: none;
+    transition: none !important;
   }
 
   .fr-liste details[open] p {
