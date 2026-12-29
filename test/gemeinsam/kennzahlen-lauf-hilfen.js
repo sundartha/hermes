@@ -2,7 +2,6 @@ import { EventEmitter } from "node:events";
 import { mock } from "node:test";
 import pg from "pg";
 
-export const TAKT_MS = 60000;
 export const FRIST_MS = 5000;
 
 export function zeitgeberAn(apis) {
@@ -12,14 +11,6 @@ export function zeitgeberAn(apis) {
 
 export function zeitgeberAus() {
   mock.timers.reset();
-}
-
-export async function minuteVergeht(t, verhalten, { offeneVerbindungen }) {
-  const { warteBis } = await import("../pg-helpers.js");
-  for (const schrittMs of [FRIST_MS, TAKT_MS - FRIST_MS]) {
-    mock.timers.tick(schrittMs);
-    await warteBis(t, { quellen: [verhalten.ereignisse] }, () => verhalten.offen() === offeneVerbindungen);
-  }
 }
 
 export function clientVerhalten(abfrage) {
