@@ -33,6 +33,7 @@ type Wartende = Promise<Antwort | null>;
 type Anker = string[];
 type Geheimnis = () => string | undefined;
 type Freigeben = (grund: string) => void;
+type Bis = <T>(endeMs: number, arbeit: () => Promise<T>) => Promise<T>;
 
 interface Deferred {
   answer: Wartende;
@@ -96,10 +97,11 @@ interface IdempotenzAbhaengigkeiten extends Zeitgeber {
 interface WachParameter {
   weg: string;
   anchorsOf: (req: Anfrage) => Anker | Promise<Anker>;
-  seenBefore: (req: Anfrage, res: Antwortkanal) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
+  seenBefore: (req: Anfrage) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
   lesefehlerAntwort?: (req: Anfrage) => Promise<Antwort>;
   ablage?: Ablage | null;
   geheimnis: Geheimnis;
+  bis?: Bis;
 }
 
 type Wache = (req: Anfrage, res: Antwortkanal, next: Weiter) => void;
@@ -112,7 +114,13 @@ interface Wartebedarf {
   bindung: Bindung;
 }
 
+interface Annahmebedarf extends Omit<Wartebedarf, "angenommen"> {
+  bis: Bis;
+  nachschlagenBis: number;
+}
+
 interface Warten extends Wartebedarf, Zeitgeber {
+  bis: Bis;
   ankunft: number;
 }
 
@@ -291,19 +299,26 @@ const spaetFreigabe = (weg: string): Rueckrufe => ({
   },
 });
 
-async function annehmenOderNull({ ablage, weg, bindung }: Omit<Wartebedarf, "angenommen">): Promise<Annahme | null> {
+async function annehmenOderNull({ ablage, weg, bindung, bis, nachschlagenBis }: Annahmebedarf): Promise<Annahme | null> {
   if (!ablage) return null;
+  let aufgegeben = false;
   try {
-    return await ablage.annehmen(bindung, spaetFreigabe(weg));
+    return await bis(nachschlagenBis, async () => {
+      const angenommen = await ablage.annehmen(bindung, spaetFreigabe(weg));
+      if (aufgegeben) freigabeFuer({ ablage, weg, angenommen, bindung })(FREIGABE_GRUND.SPAET);
+      return angenommen;
+    });
   } catch (err) {
+    aufgegeben = true;
     logOhneErkennung(weg, err);
     return null;
   }
 }
 
-async function lesenBis(lesung: Zeitgeber & { ablage: Ablage; kennung: string; bindung: Bindung; ende: number }): Promise<Antwort | null> {
-  const { ablage, kennung, bindung, ende, jetzt, pause } = lesung;
-  const gelesen = await ergebnisOderNull(ablage.lies(kennung, bindung), ende - jetzt());
+async function lesenBis(lesung: Zeitgeber & { ablage: Ablage; bis: Bis; kennung: string; bindung: Bindung; ende: number }): Promise<Antwort | null> {
+  const { ablage, bis, kennung, bindung, ende, jetzt, pause } = lesung;
+  const lesevorgang = bis(ende, () => ablage.lies(kennung, bindung));
+  const gelesen = await ergebnisOderNull(lesevorgang, ende - jetzt());
   if (!gelesen || gelesen.antwort || !gelesen.offen) return gelesen?.antwort ?? null;
   if (jetzt() + FREMDE_ANNAHME_TAKT_MS >= ende) return null;
   await pause(FREMDE_ANNAHME_TAKT_MS);
@@ -316,15 +331,15 @@ async function uebernehmen({ ablage, weg, angenommen, bindung, ankunft, jetzt }:
   return { angenommen: uebernommen.eigen ? uebernommen : angenommen, antwort: uebernommen.antwort };
 }
 
-async function wartenAufFremdeAntwort({ ablage, weg, angenommen, bindung, ankunft, jetzt, pause }: Warten): Promise<{ angenommen: Annahme | null; antwort?: Antwort | null | undefined }> {
+async function wartenAufFremdeAntwort({ ablage, bis, weg, angenommen, bindung, ankunft, jetzt, pause }: Warten): Promise<{ angenommen: Annahme | null; antwort?: Antwort | null | undefined }> {
   if (!ablage || angenommen?.eigen !== false || angenommen.antwort || !angenommen.kennung) {
     return { angenommen, antwort: angenommen?.antwort ?? null };
   }
   const ende = jetzt() + PROVIDER_WEBHOOK_HARDCUT_MS - angenommen.alterMs;
   try {
-    const gelesen = await lesenBis({ ablage, kennung: angenommen.kennung, bindung, ende, jetzt, pause });
+    const gelesen = await lesenBis({ ablage, bis, kennung: angenommen.kennung, bindung, ende, jetzt, pause });
     if (gelesen) return { angenommen, antwort: gelesen };
-    return await uebernehmen({ ablage, weg, angenommen, bindung, ankunft, jetzt, pause });
+    return await uebernehmen({ ablage, bis, weg, angenommen, bindung, ankunft, jetzt, pause });
   } catch (err) {
     logOhneErkennung(weg, err);
     return { angenommen, antwort: null };
@@ -386,6 +401,8 @@ function rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen }: 
   });
 }
 
+const ohneGemeinsamesEnde: Bis = (_endeMs, arbeit) => arbeit();
+
 export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerungsantwort, jetzt, pause }: IdempotenzAbhaengigkeiten): Waechter {
   const deliveries = new Map<string, Wartende>();
 
@@ -409,7 +426,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
     for (const anchor of anchors) if (deliveries.get(anchor) === pending) deliveries.delete(anchor);
   }
 
-  function makeGuard({ weg, anchorsOf, seenBefore, lesefehlerAntwort = leererServerfehler, ablage = null, geheimnis }: WachParameter): Wache {
+  function makeGuard({ weg, anchorsOf, seenBefore, lesefehlerAntwort = leererServerfehler, ablage = null, geheimnis, bis = ohneGemeinsamesEnde }: WachParameter): Wache {
     const antworteAufLesefehler = async (req: Anfrage, err: unknown): Promise<Antwort> => {
       meldeLesefehler({ weg, req, err });
       return lesefehlerAntwort(req);
@@ -425,13 +442,14 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
       const deferred = makeDeferredAnswer();
       claimAnchors(anchors, deferred.answer);
       const bindung = { anker: anchors, callSid: signierterCallSid(req) };
-      const zuerst = await annehmenOderNull({ ablage, weg, bindung });
-      const warten = { ablage, weg, angenommen: zuerst, bindung, ankunft, jetzt, pause };
+      const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? ankunft);
+      const zuerst = await annehmenOderNull({ ablage, weg, bindung, bis, nachschlagenBis });
+      const warten = { ablage, bis, weg, angenommen: zuerst, bindung, ankunft, jetzt, pause };
       const { angenommen, antwort: gefunden } = await wartenAufFremdeAntwort(warten);
       const fremdeAntwort = gefunden && geheimnisEin(gefunden, geheimnis);
       if (fremdeAntwort) return liefereAusAblage({ deferred, weg, res, antwort: fremdeAntwort });
       const freigeben = freigabeFuer({ ablage, weg, angenommen, bindung });
-      const gelesenBekannt = await versuche(() => seenBefore(req, res));
+      const gelesenBekannt = await versuche(() => bis(nachschlagenBis, async () => seenBefore(req)));
       if ("fehler" in gelesenBekannt) {
         const antwort = await antworteAufLesefehler(req, gelesenBekannt.fehler);
         releaseAnchors(anchors, deferred.answer);
@@ -463,8 +481,8 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
     ablage: store.webhookZustellung ?? null,
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
-    seenBefore: (req, res) =>
-      bisZeitpunkt(nachschlagenBisMs(res.locals.eingangMs ?? jetzt()), async () => leseAnruf(signierterCallSid(req))),
+    seenBefore: (req) => leseAnruf(signierterCallSid(req)),
+    bis: bisZeitpunkt,
     lesefehlerAntwort: stoerungsantwort,
   });
 

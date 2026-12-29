@@ -1021,7 +1021,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
     elPasswort: () => elZugangVon(config).password,
     stoerungsantwort: ({ headers = {}, body }) =>
-      technischeStoerung({ to: normNum(VOICE_KOERPER.parse(body ?? {}).To), provider: providerFromHeaders(headers) ?? DEFAULT_PROVIDER }, voiceDeps),
+      technischeStoerung({ to: normNum(VOICE_KOERPER.parse(body).To), provider: providerFromHeaders(headers) ?? DEFAULT_PROVIDER }, voiceDeps),
     jetzt: () => jetztMs(),
     pause: (ms) => schlafe(ms),
   });
