@@ -1,19 +1,24 @@
-import { BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
-import { gespraechsgrenzeS, kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+import { gespraechsgrenzeS, kontingentFuerTarif, mitZusatzminuten, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";
 
 interface Abo {
   planSlug?: string | null | undefined;
+  preisKennung?: string | null | undefined;
   currentPeriodStart?: number | null | undefined;
   currentPeriodEnd?: number | null | undefined;
 }
 
-export interface RestminutenSpeicher {
-  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
+export interface NutzungsSpeicher {
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
+}
+
+export interface RestminutenSpeicher extends NutzungsSpeicher {
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
+  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
 }
 
 interface LeseAuftrag {
@@ -23,18 +28,35 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
+interface ZeitraumAuftrag {
+  store: NutzungsSpeicher;
+  tenantId: string;
+  abIso: string;
+  kontingent: number | undefined;
+  jetztMs: number;
+}
+
+export async function restImZeitraum(
+  { store, tenantId, abIso, kontingent, jetztMs }: ZeitraumAuftrag,
+  rechne: typeof restminuten = restminuten,
+): Promise<number> {
+  const laufende = await store.activeCallsForSql(tenantId);
+  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, abIso);
+  return rechne({ kontingent, gebuchteMinuten, laufende, jetztMs });
+}
+
+export async function gespraechLaeuft({ store, tenantId }: Pick<ZeitraumAuftrag, "store" | "tenantId">): Promise<boolean> {
+  const aktive = await store.activeCallsForSql(tenantId);
+  return aktive.some(({ answeredAt }) => answeredAt != null);
+}
+
 async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   const abo = await store.tenantSubscription(tenantId);
   const periodenbeginn = resolvePeriodStartIso(abo);
   if (!periodenbeginn) return 0;
-  const laufende = await store.activeCallsForSql(tenantId);
-  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
-  return rechne({
-    kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
-    gebuchteMinuten,
-    laufende,
-    jetztMs,
-  });
+  const zusatzminuten = await store.zusatzminuten(tenantId, periodenbeginn);
+  const kontingent = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten);
+  return restImZeitraum({ store, tenantId, abIso: periodenbeginn, kontingent, jetztMs }, rechne);
 }
 
 async function liesRest(rechne: typeof restminuten, auftrag: LeseAuftrag): Promise<number> {
@@ -91,6 +113,22 @@ export async function setzeHoechstdauerOderFehler({ store, minutenJeTarif, call,
     maxDurationS: dauerS,
   });
   return dauerS;
+}
+
+export async function verlaengereLaufendeAnrufe({ store, minutenJeTarif, tenantId, jetztMs }: Omit<LeseAuftrag, "store"> & { store: HoechstdauerSpeicher }): Promise<void> {
+  const restS = await liesRestsekunden({ store, minutenJeTarif, tenantId, jetztMs });
+  for (const { id, answeredAt, minutenfaktor } of await store.activeCallsForSql(tenantId)) {
+    if (id === undefined || answeredAt == null) continue;
+    const abgehobenMs = new Date(answeredAt).getTime();
+    const bisherS = Math.floor((jetztMs - abgehobenMs) / MS_PER_SECOND);
+    const dauerS = Math.min(bisherS + Math.floor(restS / minutenfaktor), ELEVENLABS_HOECHSTDAUER_S);
+    await store.setzeHoechstdauerFrist?.({
+      callId: id,
+      tenantId,
+      faelligAt: new Date(abgehobenMs + dauerS * MS_PER_SECOND).toISOString(),
+      maxDurationS: dauerS,
+    });
+  }
 }
 
 export function abgehobenAtVon(ergebnis: unknown): string | null {

@@ -64,6 +64,7 @@ export interface Kundenzustand {
   aboKennung: string | null;
   postenKennung: string | null;
   planSlug: string | null;
+  preisKennung: string | null;
   preisCents: number | null;
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
@@ -91,6 +92,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   aboKennung: null,
   postenKennung: null,
   planSlug: null,
+  preisKennung: null,
   preisCents: null,
   currentPeriodStart: null,
   currentPeriodEnd: null,
@@ -119,7 +121,10 @@ function preisVon(abo: StripeAbo): z.infer<typeof PREIS_ODER_LEER> {
   return posten?.price;
 }
 
-const preisCentsVon = (abo: StripeAbo): number | null => preisVon(abo)?.unit_amount ?? null;
+const preisangaben = (abo: StripeAbo): Pick<Kundenzustand, "preisKennung" | "preisCents"> => {
+  const preis = preisVon(abo);
+  return { preisKennung: preis?.id ?? null, preisCents: preis?.unit_amount ?? null };
+};
 
 function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
   const preis = preisVon(abo)?.id;
@@ -158,7 +163,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     aboKennung: abo.id,
     postenKennung: einzigerPosten(abo),
     planSlug,
-    preisCents: preisCentsVon(abo),
+    ...preisangaben(abo),
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),

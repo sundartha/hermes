@@ -4,6 +4,7 @@ import geschichte from "./texte/geschichte.js";
 import gespraech from "./texte/gespraech.js";
 import unterseiten from "./texte/unterseiten.js";
 import kundenbereich from "./texte/kundenbereich.js";
+import minuten from "./texte/minuten.js";
 import bezahlen from "./texte/bezahlen.js";
 
 const LANG_KEY = "hermes.lang.v2";
@@ -111,7 +112,7 @@ const WIDERRUF_CONTACT_LINK = { tag: "a", text: WIDERRUF_CONTACT, href: `mailto:
 const NEUE_TEXTE = Object.fromEntries(
   ["en", "de"].map((lang) => [
     lang,
-    Object.assign({}, ...[rahmen, startseite, geschichte, gespraech, unterseiten, kundenbereich, bezahlen].map((datei) => datei[lang])),
+    Object.assign({}, ...[rahmen, startseite, geschichte, gespraech, unterseiten, kundenbereich, minuten, bezahlen].map((datei) => datei[lang])),
   ]),
 );
 

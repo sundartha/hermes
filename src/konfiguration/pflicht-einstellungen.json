@@ -260,9 +260,24 @@
     "zweck": "Minuten je Abrechnungsperiode im Tarif Starter; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
   },
   {
+    "name": "MINUTEN_BESTAND_STARTER",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Starter für Abos, die nicht auf dem ersten Preis aus STRIPE_STARTER_PRICE_ID laufen: Bestandskunden behalten ihre Minuten. Ohne Wert gilt MINUTEN_STARTER auch für sie."
+  },
+  {
+    "name": "MINUTEN_PLUS",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Plus; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
     "name": "MINUTEN_PRO",
     "pflicht": ["produktion", "staging"],
     "zweck": "Minuten je Abrechnungsperiode im Tarif Pro; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
+    "name": "STRIPE_PLUS_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preise des Plus-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "STRIPE_STARTER_PRICE_ID",
@@ -273,6 +288,21 @@
     "name": "STRIPE_NUMBER_SETUP_PRICE_ID",
     "pflicht": [],
     "zweck": "Stripe-Preis „Einrichtung Rufnummer“ (einmalig), steht auf der Bezahlseite neben dem Tarif; ohne ihn kann kein Abo abgeschlossen werden."
+  },
+  {
+    "name": "STRIPE_MINUTES_SMALL_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis des Minutenpakets mit 10 Minuten (einmalig); fehlt einer der drei Paketpreise, bietet der Kundenbereich keine Minuten zum Zubuchen an."
+  },
+  {
+    "name": "STRIPE_MINUTES_MEDIUM_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis des Minutenpakets mit 30 Minuten (einmalig); fehlt einer der drei Paketpreise, bietet der Kundenbereich keine Minuten zum Zubuchen an."
+  },
+  {
+    "name": "STRIPE_MINUTES_LARGE_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis des Minutenpakets mit 60 Minuten (einmalig); fehlt einer der drei Paketpreise, bietet der Kundenbereich keine Minuten zum Zubuchen an."
   },
   {
     "name": "STRIPE_PUBLISHABLE_KEY",

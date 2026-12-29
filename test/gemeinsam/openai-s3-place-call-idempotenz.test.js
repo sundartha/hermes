@@ -170,6 +170,7 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
+    zusatzminuten: async () => 0,
     budgetExceeded: () => false,
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),
     reserveExceedsBudget: () => false,

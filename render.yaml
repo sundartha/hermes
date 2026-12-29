@@ -110,10 +110,14 @@ services:
         sync: false
       - key: METRIKEN_OTLP_URL
         sync: false
+      - key: MINUTEN_BESTAND_STARTER
+        value: "30"
+      - key: MINUTEN_PLUS
+        value: "60"
       - key: MINUTEN_PRO
         value: "120"
       - key: MINUTEN_STARTER
-        value: "30"
+        value: "25"
       - key: MULTI_TENANT
         value: "true"
       - key: OAUTH_AUDIENCE
@@ -159,6 +163,8 @@ services:
       - key: STRIPE_BUSINESS_PRICE_ID
         sync: false
       - key: STRIPE_NUMBER_SETUP_PRICE_ID
+        sync: false
+      - key: STRIPE_PLUS_PRICE_ID
         sync: false
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false

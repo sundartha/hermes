@@ -17,7 +17,7 @@ const ERSTE_GRENZ_VU = 101;
 const HALB = 2;
 const DUBLETTE_FENSTER_MS = 180_000;
 const MS_JE_MINUTE = 60_000;
-const KONTINGENT_MINUTEN = 30;
+const KONTINGENT_MINUTEN = 25;
 const SEKUNDEN_JE_MINUTE = 60;
 const WACHE_NACH_MS = 10_000;
 const HTTP_OK = 200;
@@ -111,6 +111,8 @@ function beginneAnruf(richtung, nummer, kunde) {
 
 const gebuchteMinuten = (anruf) => (anruf.fall.ohneAnnahmezeit ? 0 : Math.ceil((anruf.ende - anruf.beginn) / MS_JE_MINUTE));
 
+const vorratMinuten = () => KONTINGENT_MINUTEN - (fall().vorherGebuchteMinuten ?? 0);
+
 function verbrauchteSekunden(anruf, ms) {
   if (ms < anruf.beginn || anruf.fall.ohneAnnahmezeit) return 0;
   if (anruf.ende !== null && ms >= anruf.ende) return gebuchteMinuten(anruf) * SEKUNDEN_JE_MINUTE;
@@ -123,7 +125,7 @@ function beendeWieDieMinutenWache() {
   for (const anruf of laufende) anruf.ende = anruf.regulaeresEnde;
   const spaetestens = Math.max(uhr.ms, ...laufende.map((anruf) => anruf.regulaeresEnde));
   let leer = uhr.ms;
-  while (leer < spaetestens && eigene.reduce((summe, anruf) => summe + verbrauchteSekunden(anruf, leer), 0) < KONTINGENT_MINUTEN * SEKUNDEN_JE_MINUTE) leer += MS_JE_SEKUNDE;
+  while (leer < spaetestens && eigene.reduce((summe, anruf) => summe + verbrauchteSekunden(anruf, leer), 0) < vorratMinuten() * SEKUNDEN_JE_MINUTE) leer += MS_JE_SEKUNDE;
   for (const anruf of laufende) {
     const { wacheNachMs = WACHE_NACH_MS } = anruf.fall;
     if (wacheNachMs !== null && leer < anruf.regulaeresEnde) anruf.ende = Math.min(anruf.regulaeresEnde, leer + wacheNachMs);
@@ -132,7 +134,7 @@ function beendeWieDieMinutenWache() {
 
 function kontingentAnsicht() {
   const gebucht = eigeneAnrufe().filter((anruf) => beendet(anruf) && !anruf.fall.nieGebucht && uhr.ms >= anruf.ende + (anruf.fall.buchungNachMs ?? 0));
-  const usedMinutes = gebucht.reduce((summe, anruf) => summe + gebuchteMinuten(anruf), 0);
+  const usedMinutes = gebucht.reduce((summe, anruf) => summe + gebuchteMinuten(anruf), KONTINGENT_MINUTEN - vorratMinuten());
   const remainingMinutes = Math.max(0, KONTINGENT_MINUTEN - usedMinutes);
   return { includedMinutes: KONTINGENT_MINUTEN, usedMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
 }

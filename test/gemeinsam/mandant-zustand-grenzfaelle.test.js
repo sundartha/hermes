@@ -116,6 +116,7 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
   const standard = {
     subscriptionId: null,
     planSlug: null,
+    preisKennung: null,
     currentPeriodEnd: null,
     currentPeriodStart: null,
     cancelAtPeriodEnd: false,
@@ -126,6 +127,7 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
   assert.deepEqual((await store.tenantSubscription(UNBEKANNT)), standard);
   await store.setTenantSubscription(MIT_NAMEN, {
     subscriptionId: "sub_x1",
+    preisKennung: "price_x1",
     currentPeriodEnd: PERIODE_ENDE_S,
     currentPeriodStart: PERIODE_BEGINN_S,
     cancelAtPeriodEnd: true,
@@ -135,6 +137,7 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
   assert.deepEqual((await store.tenantSubscription(MIT_NAMEN)), {
     subscriptionId: "sub_x1",
     planSlug: null,
+    preisKennung: "price_x1",
     currentPeriodEnd: PERIODE_ENDE_S,
     currentPeriodStart: PERIODE_BEGINN_S,
     cancelAtPeriodEnd: true,

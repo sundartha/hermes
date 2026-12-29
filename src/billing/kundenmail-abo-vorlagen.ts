@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findPlan } from "../begriffe/eingang.ts";
+import { findPlan, istHoehererTarif } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
@@ -64,12 +64,13 @@ const TARIF_WORTE = {
     betreff: (name: string) => `Du hast jetzt Hermes ${name}`,
     vorschau: "Dein Tarif ist gewechselt.",
     titel: (name: string) => `Du hast jetzt\u00a0${name}.`,
-    schild: ["ALEXANDER DER GROSSE", "War mit Starter auch nicht lange zufrieden."],
+    schild: (bisher: string) => ["ALEXANDER DER GROSSE", `War mit ${bisher} auch nicht lange zufrieden.`] as const,
     anrede: "Hallo,",
     einleitung: "dein Tarif ist gewechselt.",
     bisher: "Bisher",
     jetzt: "Jetzt",
     enthalten: (minuten: number) => ["Enthalten", `${String(minuten)} Gesprächsminuten im Monat`] as const,
+    neuerMonat: "Mit dem Wechsel hat ein neuer Abrechnungsmonat begonnen, mit allen Minuten.",
     schluss: "Alles andere in deinem Vertrag bleibt gleich. Die Rechnung kommt getrennt.",
     knopf: "Zum Kundenbereich",
   },
@@ -77,18 +78,17 @@ const TARIF_WORTE = {
     betreff: (name: string) => `You're now on Hermes ${name}`,
     vorschau: "Your plan has changed.",
     titel: (name: string) => `You're on\u00a0${name} now.`,
-    schild: ["ALEXANDER THE GREAT", "Wasn't happy with Starter for long either."],
+    schild: (bisher: string) => ["ALEXANDER THE GREAT", `Wasn't happy with ${bisher} for long either.`] as const,
     anrede: "Hello,",
     einleitung: "your plan has changed.",
     bisher: "Previous",
     jetzt: "Now",
     enthalten: (minuten: number) => ["Included", `${String(minuten)} call minutes per month`] as const,
+    neuerMonat: "A new billing month started with the switch, with all your minutes.",
     schluss: "Everything else in your contract stays the same. The invoice comes separately.",
     knopf: "Go to your account",
   },
 } as const;
-
-const PRO = "business";
 
 export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Mailtext {
   const { alterTarif } = TARIF_DATEN.parse(daten);
@@ -96,13 +96,14 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
   if (!neu) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
   const alt = findPlan(alterTarif);
   const worte = TARIF_WORTE[sprache];
+  const aufstiegVon = alt && istHoehererTarif(neu.slug, alt.slug) ? alt.name : null;
   return gestalteKundenmail({
     sprache,
     betreff: worte.betreff(neu.name),
     vorschau: worte.vorschau,
     titel: worte.titel(neu.name),
     bueste: "alexander",
-    ...(neu.slug === PRO ? { schild: worte.schild } : {}),
+    ...(aufstiegVon && { schild: worte.schild(aufstiegVon) }),
     inhalt: [
       { art: "absatz", text: worte.anrede },
       { art: "absatz", text: worte.einleitung },
@@ -115,6 +116,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
           worte.enthalten(neu.includedMinutes),
         ],
       },
+      ...(aufstiegVon ? [absatz(worte.neuerMonat)] : []),
       { art: "absatz", text: worte.schluss },
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
     ],

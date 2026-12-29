@@ -17,6 +17,7 @@ import { section } from "./sitzung.js";
 const SHOWN_AT_FIRST = 4;
 const STATUS_KEYS = Object.freeze({ failed: "konto.nichtZustande", cancelled: "konto.abgebrochen", active: "konto.laeuft" });
 const ANSWER_KEYS = Object.freeze({ agreed: "konto.zugesagt", declined: "konto.abgelehnt" });
+const HEADS = Object.freeze(["alexander", "aphrodite", "marcus", "napoleon", "socrates"]);
 const ARROW_OUT = "M7 17 17 7M9 7h8v8";
 const ARROW_IN = "M17 7 7 17M15 17H7V9";
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -68,6 +69,20 @@ function longOutcome(call) {
   return outcome(call, talkedMinutes === 1 ? t("konto.dauer1") : fill(t("konto.dauerN"), { minuten: talkedMinutes }));
 }
 
+function headOf(call) {
+  const sum = [...(counterpartyNumber(call) || nameOf(call))].reduce((total, sign) => total + sign.codePointAt(0), 0);
+  return HEADS[sum % HEADS.length];
+}
+
+function coin(call) {
+  const head = document.createElement("img");
+  head.src = `/mail/bueste-${headOf(call)}.png`;
+  head.alt = "";
+  const holder = node("span", `kb-muenze ist-${headOf(call)}`);
+  holder.append(head);
+  return holder;
+}
+
 function directionIcon(call) {
   const holder = node("span", `kb-richtung ${isOutbound(call) ? "ist-aus" : "ist-ein"}`);
   const svg = document.createElementNS(SVG_NS, "svg");
@@ -77,6 +92,12 @@ function directionIcon(call) {
   line.setAttribute("d", isOutbound(call) ? ARROW_OUT : ARROW_IN);
   svg.append(line);
   holder.append(svg);
+  return holder;
+}
+
+function whoIsIt(call) {
+  const holder = node("span", `kb-kopf-bild${statusText(call) && callStatusKind(call) !== "active" ? " ist-verpasst" : ""}`);
+  holder.append(coin(call), directionIcon(call));
   return holder;
 }
 
@@ -152,7 +173,7 @@ function row(call) {
   who.append(node("b", null, nameOf(call)), " ", node("span", null, subjectOf(call)));
   const when = node("span", "kb-wann");
   when.append(node("b", null, callShortTime(call.startedAt)), " ", node("span", null, shortOutcome(call)));
-  button.append(directionIcon(call), node("span", "kb-nur-vorlesen", directionText(call)), " ", who, " ", when);
+  button.append(whoIsIt(call), node("span", "kb-nur-vorlesen", directionText(call)), " ", who, " ", when);
   button.addEventListener("click", () => openCall(call.id));
   return button;
 }

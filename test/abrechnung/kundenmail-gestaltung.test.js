@@ -41,9 +41,6 @@ const STELLEN = {
   "Name einer Angabe": (text) => ({ inhalt: [{ art: "daten", zeilen: [[text, "Wert"]] }] }),
   "Wert einer Angabe": (text) => ({ inhalt: [{ art: "daten", zeilen: [["Name", text]] }] }),
   "Beschriftung des Knopfs": (text) => ({ inhalt: [{ art: "knopf", text, ziel: ZIEL_HARMLOS }] }),
-  Zwischenüberschrift: (text) => ({ inhalt: [{ art: "ueberschrift", text }] }),
-  "Überschrift eines Abschnitts": (text) => ({ inhalt: [{ art: "abschnitt", heading: text, text: "Text" }] }),
-  "Text eines Abschnitts": (text) => ({ inhalt: [{ art: "abschnitt", heading: "Überschrift", text }] }),
 };
 
 for (const [stelle, einsetzen] of Object.entries(STELLEN)) {
@@ -116,8 +113,6 @@ test("Kundenmail: jede Schriftangabe nennt eine Schrift der Marke und eine allge
       { art: "absatz", text: "Absatz" },
       { art: "daten", zeilen: [["Tarif", "Basis"], ["Preis", "10 Euro"]] },
       { art: "knopf", text: "Weiter", ziel: ZIEL_HARMLOS },
-      { art: "ueberschrift", text: "Zwischenüberschrift" },
-      { art: "abschnitt", heading: "Abschnitt", text: "Text" },
     ],
   });
   const angaben = elementeMitStil(gestaltet).filter(({ stil }) => "font" in stil);
@@ -128,6 +123,13 @@ test("Kundenmail: jede Schriftangabe nennt eine Schrift der Marke und eine allge
     assert.ok(SCHRIFTEN.includes(familien[0]), `keine Schrift der Marke nach Größe und Zeilenhöhe: ${element}`);
     assert.ok(["serif", "sans-serif"].includes(familien.at(-1)), `keine allgemeine Ersatzschrift am Ende: ${element}`);
   }
+});
+
+test("Kundenmail auf einem Gerät mit dunkler Darstellung: die Mail meldet dem Mailprogramm nur die helle Fassung und bringt keine dunklen Farben mit", () => {
+  const { html } = mail();
+  assert.equal(/<meta name="color-scheme" content="([^"]*)">/.exec(html)?.[1], "light only");
+  assert.equal(/:root\{color-scheme:([^;}]*)/.exec(html)?.[1], "light only");
+  assert.doesNotMatch(html, /prefers-color-scheme/);
 });
 
 test("Kundenmail: in der Tabelle der Angaben steht über jeder Zeile genau eine Linie und unter der letzten noch eine", () => {
