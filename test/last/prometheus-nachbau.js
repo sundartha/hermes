@@ -90,9 +90,10 @@ function filtere(zeichen, links, rechts) {
   return links.filter(({ labels, wert }) => partner.has(schluessel(labels)) && gilt(wert, partner.get(schluessel(labels))));
 }
 
-function oder(links, rechts) {
-  const vorhanden = new Set(links.map(({ labels }) => schluessel(labels)));
-  return [...links, ...rechts.filter(({ labels }) => !vorhanden.has(schluessel(labels)))];
+function verknuepfe(art, links, rechts) {
+  const [kennungenLinks, kennungenRechts] = [links, rechts].map((reihen) => new Set(reihen.map(({ labels }) => schluessel(labels))));
+  if (art === "and") return links.filter(({ labels }) => kennungenRechts.has(schluessel(labels)));
+  return [...links, ...rechts.filter(({ labels }) => !kennungenLinks.has(schluessel(labels)))];
 }
 
 function gruppiere(art, reihen, nach) {
@@ -300,9 +301,9 @@ function lese(frage, alleReihen) {
 
   const punktrechnung = () => kette(["*", "/"], einzeln, verrechne);
   const strichrechnung = () => kette(["+", "-"], punktrechnung, verrechne);
-  const vergleich = () => kette(Object.keys(VERGLEICHE), strichrechnung, filtere);
+  const verundung = () => kette(["and"], () => kette(Object.keys(VERGLEICHE), strichrechnung, filtere), verknuepfe);
   function veroderung() {
-    return kette(["or"], vergleich, (_art, links, rechts) => oder(links, rechts));
+    return kette(["or"], verundung, verknuepfe);
   }
 
   const ausdruck = veroderung();

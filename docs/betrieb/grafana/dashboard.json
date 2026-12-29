@@ -275,6 +275,184 @@
       }
     },
     {
+      "type": "table",
+      "title": "Fehler je Dienst",
+      "description": "Welcher Anteil der Aufrufe bei fremden Diensten im gewählten Zeitraum fehlschlug, der höchste Anteil oben. Als fehlgeschlagen zählen Fehler, Zeitüberschreitung, Drosselung (429) und erreichte Kanalgrenze. Das Abfragen und Beenden von Gesprächen bei ElevenLabs zählt nicht mit, wie im Alarm „anbieter-fehlerquote“: Die vielen Abfragen würden gescheiterte Anrufaufträge verdecken. Scheitern nur diese beiden Vorgänge, zeigt es diese Tabelle nicht. Die Zahl der Aufrufe ist bei ElevenLabs deshalb kleiner als in „Daran liegt es“.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]))) or 0 * sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range])))) / (sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]))) or 0 * sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range])))) and sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "anbieter": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "anbieter": "Dienst",
+              "Value #A": "Anteil fehlgeschlagen",
+              "Value #B": "Fehlgeschlagen",
+              "Value #C": "Aufrufe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil fehlgeschlagen",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil fehlgeschlagen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Fehler je Adresse",
+      "description": "Welcher Anteil der Antworten einer Adresse im gewählten Zeitraum ein Serverfehler (5xx) war, der höchste Anteil oben. Adressen ohne 5xx fehlen. Alle Methoden einer Adresse zählen zusammen. Bricht ein Kunde vorher ab, zählt der Aufruf bei den Antworten mit, aber nicht als Fehler.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0) / sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) and (sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "route": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "route": "Adresse",
+              "Value #A": "Anteil 5xx",
+              "Value #B": "Antworten 5xx",
+              "Value #C": "Antworten"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil 5xx",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil 5xx"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "type": "row",
       "title": "Heute",
       "collapsed": false,
