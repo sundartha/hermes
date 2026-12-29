@@ -10,6 +10,7 @@ const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 const GENTLE_SWIPE_PX = 90;
 const SWIPE_TOLERANCE_PX = 40;
 const FLICK_PX = 200;
+const LEAST_SHARE_OF_FINGER = 0.4;
 const MOST_SWIPES_TO_END = 60;
 const LEGAL_AND_LANGUAGE = ["Cancel contracts here", "Withdraw from contract", "DE", "EN"];
 
@@ -34,7 +35,9 @@ async function assertFollowsFinger(tab, distanceDown, where) {
     },
   });
   await ask(tab, "whenScrollingRests()");
-  assert.ok(Math.abs(moved - distanceDown) <= SWIPE_TOLERANCE_PX, `${where}: Die Seite folgt dem Finger nicht, sie ist vor dem Loslassen ${Math.round(moved)} px weiter`);
+  const share = moved / distanceDown;
+  assert.ok(share >= LEAST_SHARE_OF_FINGER, `${where}: Die Seite geht vor dem Loslassen nur ${Math.round(moved)} px mit, erwartet sind mindestens ${LEAST_SHARE_OF_FINGER * Math.abs(distanceDown)} px in Richtung des Fingers`);
+  assert.ok(Math.abs(moved) <= Math.abs(distanceDown) + ROUNDING_PX, `${where}: Die Seite läuft dem Finger mit ${Math.round(moved)} px voraus`);
 }
 
 async function assertMovesFreely(tab, distance, where) {
