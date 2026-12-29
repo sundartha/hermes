@@ -272,7 +272,7 @@ async function zuordnungFuer({
   return { grund: null, call };
 }
 
-const eroeffnungSicher = ({ kunde, config, call }: { kunde: Kundenstand; config: Konfiguration; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, config, call }).length === 0;
+const eroeffnungSicher = ({ kunde, call }: { kunde: Kundenstand; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, call }).length === 0;
 
 function bindungsLogZeile({
   bindung,
@@ -308,7 +308,7 @@ function meldeBindung({
 function inboundSperrgrundFuer({ config, call, kunde }: { config: Konfiguration; call: Anruf; kunde: Kundenstand }): InitGrund | null {
   if (istOutboundElProfil(call)) return null;
   if (!inboundElPathFor({ config })) return INIT_GRUND.KEIN_EL_WEG;
-  if (!eroeffnungSicher({ kunde, config, call })) return INIT_GRUND.EROEFFNUNG;
+  if (!eroeffnungSicher({ kunde, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
 
