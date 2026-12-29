@@ -6,12 +6,11 @@ import { argv, env, exit } from "node:process";
 import { api } from "../../tools/github.mjs";
 import { eigeneNeuesteZuerst, ladeArtefakt } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
-import { letzteAnsteigendeStufe } from "./stress.mjs";
+import { beurteileAnstieg, GRENZEN } from "./engpass.mjs";
 
 const ERGEBNIS_NAME = "ergebnis.json";
 const KURVE_NAME = "kapazitaetskurve.json";
 const VERLAUF_NAME = "verlauf.json";
-const MESSLUECKE = "messwert_fehlt:";
 const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
 const MS_JE_SEKUNDE = 1000;
@@ -30,23 +29,19 @@ function leseJson(ordner, name) {
   }
 }
 
-function endeteNurAnMessluecke(engpass, schwellen) {
-  if (Number.isFinite(engpass?.wert)) return false;
-  if (schwellen === undefined) return true;
-  const hieltenAlle = engpass === undefined && schwellen.length === 0;
-  return !hieltenAlle && schwellen.every((grund) => grund.startsWith(MESSLUECKE));
-}
-
-function gemesseneStufe({ engpass, hoechsteStufeOhneEngpass }, kurve) {
-  const letzteStufe = letzteAnsteigendeStufe(kurve ?? []);
-  return endeteNurAnMessluecke(engpass, letzteStufe?.schwellen) ? null : (hoechsteStufeOhneEngpass ?? 0);
+function gemesseneStufe(kurve) {
+  if (kurve === undefined) return null;
+  const { ersteGrenze, luecken, hoechsteStufeOhneEngpass } = beurteileAnstieg(kurve, GRENZEN);
+  const gehalten = hoechsteStufeOhneEngpass ?? 0;
+  const gerissen = ersteGrenze?.stufe ?? Infinity;
+  return luecken.some(({ stufe }) => stufe > gehalten && stufe < gerissen) ? null : gehalten;
 }
 
 function leseMessung(ordner) {
   const abgelegt = leseJson(ordner, ERGEBNIS_NAME);
   if (!abgelegt?.ergebnis) return undefined;
   if (!IST_STRESS) return abgelegt;
-  const hoechsteStufeOhneEngpass = gemesseneStufe(abgelegt, leseJson(ordner, KURVE_NAME));
+  const hoechsteStufeOhneEngpass = gemesseneStufe(leseJson(ordner, KURVE_NAME));
   return { ...abgelegt, ergebnis: { ...abgelegt.ergebnis, hoechsteStufeOhneEngpass } };
 }
 

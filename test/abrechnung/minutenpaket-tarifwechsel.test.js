@@ -99,6 +99,41 @@ test("Ein Kunde wechselt im selben Monat zu Plus und weiter zu Pro: der Rest der
   assert.deepEqual(await minutenVon(kunde), { gesamt: 135, uebrig: 135 });
 });
 
+test("Stripes Meldung zum Wechsel kommt spät, und der Kunde hat im neuen Monat schon 5 Minuten telefoniert: Sie gehen vom neuen Tarif ab, nicht vom mitgenommenen Rest", async () => {
+  const kunde = await kundeMitStarter("spaete_meldung");
+  await kaufe30Minuten(kunde);
+  await telefoniere("spaete_meldung", 40);
+  await telefoniere("spaete_meldung", 5, new Date((ERSTER_WECHSEL.beginn + 60) * 1000));
+
+  await stripeMeldet("spaete_meldung", PLUS, ERSTER_WECHSEL);
+
+  assert.deepEqual(await minutenVon(kunde), { gesamt: 80, uebrig: 75 });
+});
+
+test("Das Abo endet, und der Kunde schließt im selben Monat ein neues mit Plus ab: Die gekauften Minuten des alten Abos gelten nicht weiter", async () => {
+  const kunde = await kundeMitStarter("neues_abo");
+  await kaufe30Minuten(kunde);
+  const beendet = aboVon("neues_abo", { status: "canceled" });
+  const neues = aboVon("neues_abo", { id: "sub_neues_abo_plus", items: postenZu(PLUS, ERSTER_WECHSEL) });
+  await nachbau.legeStripeBestandAn({ abos: [beendet, neues] });
+
+  assert.equal((await meldeAboAenderung("neues_abo")).status, 200);
+
+  assert.deepEqual(await minutenVon(kunde), { gesamt: 60, uebrig: 60 });
+});
+
+test("Stripe meldet das Abo nach dem Wechsel erneut, während ein Gespräch seit 70 Minuten läuft: Der mitgenommene Rest bleibt gleich", async () => {
+  const kunde = await kundeMitStarter("erneut_im_gespraech");
+  await kaufe30Minuten(kunde);
+  await stripeMeldet("erneut_im_gespraech", PLUS, ERSTER_WECHSEL);
+  const abgehoben = new Date(jetztMs() - 4_170_000).toISOString();
+  await legeAnrufAn({ id: "call_erneut_im_gespraech", tenantId: mandantVon("erneut_im_gespraech"), direction: "outbound", status: "active", from: "+14155550123", to: "+493023125117", startedAt: abgehoben, answeredAt: abgehoben, endedAt: null, maxDurationS: 5400, minutenfaktor: 1 });
+
+  await stripeMeldet("erneut_im_gespraech", PLUS, ERSTER_WECHSEL);
+
+  assert.equal((await minutenVon(kunde)).gesamt, 90);
+});
+
 test("Der mitgenommene Rest verfällt, wenn der Monat nach dem Wechsel endet", async () => {
   const kunde = await kundeMitStarter("verfall");
   await kaufe30Minuten(kunde);

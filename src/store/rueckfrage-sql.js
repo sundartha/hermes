@@ -19,7 +19,7 @@ export const rueckfrageLeser = (sql) => ({
 
 export function macheRueckfrageSql({ runner, schreiber = runner }) {
   const imMandanten = (tenantId, arbeit, zugang = runner) =>
-    zugang.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, arbeit));
+    zugang.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, arbeit));
   return {
     lesen: (callId, tenantId, afterEventId) =>
       imMandanten(tenantId, async (client) => {

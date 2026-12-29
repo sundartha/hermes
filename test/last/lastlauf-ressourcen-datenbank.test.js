@@ -256,14 +256,14 @@ test("Stresslauf Datenbank: jeder Kurvenpunkt zaehlt nur die Abbrueche seiner ei
   const lauf = await laufe(t, {
     ...messzugang(t, adresse).optionen,
     art: "stress",
-    waehrend: async ({ rate, takt }) => {
-      if (rate === 10 && takt === 1) await brichAb(adresse, 4);
+    waehrend: async ({ k6Starts, takt }) => {
+      if (k6Starts === 2 && takt === 1) await brichAb(adresse, 4);
     },
     k6: ({ rate }) => ({ ...GRUEN, fehlerquoteProzent: rate === 10 ? 0.7 : 0.1 }),
   });
   assert.deepEqual(
     lauf.kurve.map(({ anrufeJeMinute, ressourcen }) => [anrufeJeMinute, ressourcen.datenbank?.abgebrocheneTransaktionen]),
-    [[5, { wert: 0 }], [10, { wert: 4 }], [20, { wert: 0 }], [5, { wert: 0 }]],
+    [[5, { wert: 0 }], [10, { wert: 4 }], [10, { wert: 0 }], [5, { wert: 0 }]],
   );
 });
 
