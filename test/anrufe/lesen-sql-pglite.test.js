@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_lesen_kunde";
@@ -66,11 +67,12 @@ test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit
   assert.equal((await b.leseCall(call.id)).tenantId, KUNDE);
 });
 
-test("LESEN-4: ein Lesefehler der Datenbank wirft und gilt nicht als nicht gefunden", async () => {
+test("LESEN-4: ein Lesefehler der Datenbank wirft und gilt nicht als nicht gefunden", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
-  await assert.rejects(b.leseCall(call.id));
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  for (const kennung of [call.id, "call_unbekannt"]) await assert.rejects(b.leseCall(kennung), { message: stoerung.meldung }, kennung);
+  await stoerung.beheben();
 });

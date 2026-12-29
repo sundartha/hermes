@@ -13,7 +13,6 @@ const ITALIEN_VOM_28_12_2026 = `${KOPFZEILE}IT,Italy,,39,Italy,60,60,0.0101,,NO
 IT,Italy,,393,Italy - Mobile,60,60,0.2501,,NO
 IT,Italy,"${EWR}",393,Italy - Mobile - Non Surcharged,60,60,0.0301,,NO
 IT,Italy,,39333999,Italy - Mobile,60,60,13.9200,,YES
-CU,Cuba,,53,Cuba,60,60,0.7250,,NO
 `;
 const HANDY_TEURER = ITALIEN_VOM_28_12_2026.replace("0.2501", "0.4200");
 

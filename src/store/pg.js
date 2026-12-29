@@ -36,8 +36,7 @@ import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
-import { SCHLUESSEL_NACH_ANBIETERKENNUNG_SQL, schluesselHash } from "./anruf-schluessel.ts";
-import { macheAnrufFinden } from "./anruf-finden.ts";
+import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { offenerSchritt } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
@@ -74,7 +73,6 @@ const CALL_DES_KUNDEN_SQL = `SELECT * FROM call WHERE tenant_id = $2 AND (id = $
 const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
 const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
-const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 
 const lesefristMs = () => Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL);
 
@@ -94,13 +92,6 @@ function mitLesefrist(runner) {
         }
       }),
   };
-}
-
-async function schluesselZu(client, id) {
-  const nachId = (await client.query(SCHLUESSEL_MANDANT_SQL, [id])).rows;
-  if (nachId.length > 0) return { callId: id, tenantId: nachId[0].tenant_id };
-  const nachSid = (await client.query(SCHLUESSEL_NACH_ANBIETERKENNUNG_SQL, [schluesselHash(id)])).rows;
-  return nachSid.length > 0 ? { callId: nachSid[0].call_id, tenantId: nachSid[0].tenant_id } : null;
 }
 
 async function mitStartFrist(client, arbeit) {
@@ -158,7 +149,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anrufAnlegen = anlegenMitMerkmal({ runner, anlegenGescheitert, schreibvorgaenge });
   const { schreibeJeAnruf } = anrufAnlegen;
   const schreibeMitVerbindung = (callId, arbeit) => schreibeJeAnruf(callId, () => runner.withClient(arbeit));
-  const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ schreibeMitVerbindung, schluesselZu, anrufAusZeile }));
+  const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKennung, anrufAusZeile }));
   const bindungSchreiben = (call) => schreibeMitVerbindung(call.id, (client) => konversationsIdSchreiben(client, call));
 
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
@@ -173,7 +164,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
   const anrufFinden = macheAnrufFinden(runner);
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -286,10 +277,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
 
   async function attachActiveCallRow(callId) {
     try {
-      return await runner.withClient(async (client) => {
-        const [schluessel] = (await client.query(SCHLUESSEL_MANDANT_SQL, [callId])).rows;
-        if (!schluessel) return null;
-        return await aktivenAnrufUebernehmen(client, schluessel.tenant_id, callId);
+      return await runner.withClient(async (client, verwerfen) => {
+        const gefunden = await findeAnrufZuKennung(client, callId, { verwerfen });
+        if (!gefunden) return null;
+        return await aktivenAnrufUebernehmen(client, gefunden.tenantId, callId);
       });
     } catch (err) {
       console.error("[pg] attachActiveCall fehlgeschlagen:", err.message);
@@ -321,10 +312,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     });
 
   async function anrufLesen(client, id, verwerfen) {
-    const schluessel = await schluesselZu(client, id);
-    if (!schluessel) return null;
-    return imMandantenArbeit(client, { tenantId: schluessel.tenantId, verwerfen }, async () => {
-      const rows = (await client.query(CALL_ZEILE_SQL, [schluessel.callId])).rows;
+    const gefunden = await findeAnrufZuKennung(client, id, { verwerfen });
+    if (!gefunden) return null;
+    return imMandantenArbeit(client, { tenantId: gefunden.tenantId, verwerfen }, async () => {
+      const rows = (await client.query(CALL_ZEILE_SQL, [gefunden.callId])).rows;
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
   }
@@ -650,8 +641,7 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
-    aktiveAnrufeMitSchluessel: (schluessel, wert) =>
-      wert ? aktiveAnrufe.mitSchluessel(schluessel, wert) : Promise.resolve([]),
+    aktiveAnrufeMitSchluessel: (schluessel, wert) => aktiveAnrufe.mitSchluessel(schluessel, wert),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     addResearchFeeCostCents: (tenantId, costCents) =>

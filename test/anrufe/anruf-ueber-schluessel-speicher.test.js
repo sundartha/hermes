@@ -50,6 +50,7 @@ const gebundenerAnruf = () => ({ elevenlabsConversationId: KONVERSATION });
 const NULLZEICHEN = "\u0000";
 const KONVERSATIONEN = ["el_konversation"];
 const NUMMERN = ["nummer_von", "nummer_an"];
+const ALLE_ARTEN = [...KONVERSATIONEN, ...NUMMERN, "stream_token"];
 const ohneNebentabelle = (db, arten) => db.query("DELETE FROM anruf_schluessel WHERE art = ANY($1)", [arten]);
 
 const UNBENUTZTE_NUMMER = "+4930555000498";
@@ -112,7 +113,7 @@ async function kontextAufVerbindung(db) {
 
 test("Wiederanbinden: eine zweite Instanz findet den laufenden Anruf ueber seine ID bei 10 und bei 200 Kunden mit gleich vielen Datenbankabfragen", async () => {
   await gleichVieleAbfragen(
-    {},
+    { geleert: ALLE_ARTEN },
     async (store, call, kunden) => {
       const angebunden = await store.attachActiveCall(call.id);
       assert.equal(angebunden?.id, call.id, `${kunden} Kunden`);
@@ -189,13 +190,14 @@ test("Bestand: ein Anruf, der vor der neuen Migration angelegt wurde, wird danac
   assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true, "Konversationskennung");
 });
 
-test("Lesefehler der Schluesseltabelle: Wiederanbinden wirft, nie null", async (t) => {
+test("Ist die Suche nach dem Anruf nicht lesbar, wirft das Wiederanbinden auch fuer einen unbekannten Anruf, nie null", async (t) => {
   t.mock.method(console, "error", () => {});
   const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
   const { store } = await mitschneidendeInstanz(runner);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
-  for (const id of [call.id, UNBEKANNTER_ANRUF]) await assert.rejects(store.attachActiveCall(id), /anruf_schluessel/, id);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  for (const id of [call.id, UNBEKANNTER_ANRUF]) await assert.rejects(store.attachActiveCall(id), { message: stoerung.meldung }, id);
+  await stoerung.beheben();
 });
 
 test("Ist die Suche nach Anrufen nicht lesbar, werfen Doppelpruefung und Nummernpruefung auch fuer freie Kennungen und unbenutzte Nummern, nie falsch", async (t) => {
