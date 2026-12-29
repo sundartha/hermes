@@ -30,6 +30,11 @@ export function ohneZeitpunkt<Ergebnis>(arbeit: () => Ergebnis): Ergebnis {
   return geltendesEnde.run(undefined, arbeit);
 }
 
+export function pruefeZeitpunkt(): void {
+  const endeMs = geltendesEnde.getStore();
+  if (endeMs !== undefined) restBis(endeMs);
+}
+
 export function geltendeFristMs<Standard extends number | undefined>(standardMs: Standard): number | Standard {
   const endeMs = geltendesEnde.getStore();
   return endeMs === undefined ? standardMs : restBis(endeMs);
