@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { answerLibraryWith, ELEVENLABS, ELEVENLABS_API, libraryPaths, SKIPPABLE_TIME, STORAGE_BLOCKED, STORAGE_REFUSES, whatReachesTheAgent, withReplacedLibrary } from "./elevenlabs-nachbau.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, GATEWAY_URL as APP, removeBuild } from "./gebaute-seite.js";
 import {
   assertCallEnded, assertClockRan, assertMicrophoneOff, callTools, DROPS, HANGS_UP, hermes, REACHES_ITS_LIMIT, says, saysOnPhone, SENTENCE, WORDS,
 } from "./gespraech-im-browser.js";
@@ -10,7 +9,6 @@ import { assertClean, findChrome, isShown, NO_ANSWER, serveSite, startBrowser } 
 import { PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION, HALF, isClipped, isCovered } from "./startseite-im-browser.js";
 
-const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -717,7 +715,7 @@ export function conversationBench(layout) {
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-gespraech-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

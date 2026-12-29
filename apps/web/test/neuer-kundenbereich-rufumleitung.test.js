@@ -242,7 +242,7 @@ function languageTests() {
 }
 
 describe("Neuer Kundenbereich /app: Code für die Rufumleitung auf Hermes", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-rufumleitung-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   cardTests();

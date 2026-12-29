@@ -82,7 +82,7 @@ const QUIET_MS = 1000;
 const LONGEST_WATCH_MS = 15_000;
 const ASKED_SEVERAL_TIMES = 2;
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-wechsel-zu-pro-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow(
     { subscription: RUNNING_SUBSCRIPTION, plans: PLAN_PRICES, preview: FIRST_PREVIEW, browserLanguage: BROWSER_LANGUAGE[lang], ...given },

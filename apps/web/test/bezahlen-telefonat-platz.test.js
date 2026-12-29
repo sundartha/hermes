@@ -14,7 +14,7 @@ const HIGHEST_WINDOW_PX = 840;
 const WINDOW_STEP_PX = 40;
 const DECLINED = "Deine Karte wurde abgelehnt.";
 
-const ordering = orderingOn(paymentPage("bezahlen-telefonat-platz-"));
+const ordering = orderingOn(paymentPage());
 
 describe("/app/bezahlen: Die Sätze des Telefonats verdecken nichts", { skip: SKIP }, () => {
   for (const size of [DESKTOP, SMALL_DESKTOP, LAPTOP, LARGE_DESKTOP]) {

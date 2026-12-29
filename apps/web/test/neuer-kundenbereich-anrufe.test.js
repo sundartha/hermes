@@ -1041,7 +1041,7 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-anrufe-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   listTests();
