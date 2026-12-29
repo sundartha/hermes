@@ -10,14 +10,14 @@ const VORGANG_WIEDERHOLUNG = "wiederholung";
 const FRIST_FEHLERNAME = "TimeoutError";
 
 type Anbietername = "telnyx" | "brevo" | "stripe" | "workos";
+type Aufrufziel = Anbietername | "elevenlabs";
 
 interface Beschreibung {
   vorgaenge: Readonly<Record<string, string>>;
-  istDrosselung: (fehler: unknown) => boolean;
 }
 
 interface Messpunkt {
-  anbieter: Anbietername | "elevenlabs" | "anthropic" | "openai-kompatibel";
+  anbieter: Aufrufziel | "anthropic" | "openai-kompatibel";
   vorgang: string;
 }
 
@@ -32,6 +32,16 @@ export const ERGEBNIS = Object.freeze({
   ZEITUEBERSCHREITUNG: "zeitueberschreitung",
   DROSSELUNG: "429",
   KANALGRENZE: "kanalgrenze",
+});
+
+const hatStatusDrosselung = (fehler: unknown): boolean => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS;
+
+const IST_DROSSELUNG: Readonly<Record<Aufrufziel, (fehler: unknown) => boolean>> = Object.freeze({
+  telnyx: (fehler) => hatStatusDrosselung(fehler) || Reflect.get(Object(fehler), "providerCode") === TELNYX_DROSSEL_CODE,
+  brevo: (fehler) => Reflect.get(Object(fehler), "code") === BREVO_DROSSEL_CODE,
+  stripe: hatStatusDrosselung,
+  workos: () => false,
+  elevenlabs: hatStatusDrosselung,
 });
 
 const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.freeze({
@@ -50,13 +60,9 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       releaseNumber: "nummer-freigeben",
       preislisteLink: "preisliste-abfragen",
     }),
-    istDrosselung: (fehler: unknown) =>
-      Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS ||
-      Reflect.get(Object(fehler), "providerCode") === TELNYX_DROSSEL_CODE,
   }),
   brevo: Object.freeze({
     vorgaenge: Object.freeze({ sendMail: "mail-senden" }),
-    istDrosselung: (fehler: unknown) => Reflect.get(Object(fehler), "code") === BREVO_DROSSEL_CODE,
   }),
   stripe: Object.freeze({
     vorgaenge: Object.freeze({
@@ -90,7 +96,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",
     }),
-    istDrosselung: (fehler: unknown) => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS,
   }),
   workos: Object.freeze({
     vorgaenge: Object.freeze({
@@ -102,7 +107,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       usersByEmail: "nutzer-nach-email-suchen",
       updateUserEmail: "nutzer-email-aendern",
     }),
-    istDrosselung: () => false,
   }),
 });
 
@@ -110,9 +114,9 @@ function beschreibungVon(anbieter: Anbietername): Readonly<Beschreibung> {
   return ANBIETER[anbieter];
 }
 
-function ergebnisVon(anbieter: Anbietername, fehler: unknown) {
+function ergebnisVon(anbieter: Aufrufziel, fehler: unknown) {
   if (Reflect.get(Object(fehler), "name") === FRIST_FEHLERNAME) return ERGEBNIS.ZEITUEBERSCHREITUNG;
-  if (beschreibungVon(anbieter).istDrosselung(fehler)) return ERGEBNIS.DROSSELUNG;
+  if (IST_DROSSELUNG[anbieter](fehler)) return ERGEBNIS.DROSSELUNG;
   return ERGEBNIS.FEHLER;
 }
 
@@ -140,23 +144,29 @@ export function beginneMessung(messpunkt: Messpunkt): (ergebnis: string) => void
   };
 }
 
+export async function messeAufruf<T>(
+  { anbieter, vorgang }: { anbieter: Aufrufziel; vorgang: string },
+  rufe: () => T | Promise<T>,
+  istGelungen: (antwort: T) => boolean = () => true,
+): Promise<T> {
+  const beende = beginneMessung({ anbieter, vorgang });
+  let antwort;
+  try {
+    antwort = await rufe();
+  } catch (fehler) {
+    beende(ergebnisVon(anbieter, fehler));
+    throw fehler;
+  }
+  beende(istGelungen(antwort) ? ERGEBNIS.OK : ERGEBNIS.FEHLER);
+  return antwort;
+}
+
 function gemessen<F extends (...argumente: unknown[]) => unknown>(
-  { anbieter, vorgang }: { anbieter: Anbietername; vorgang: string },
+  messpunkt: { anbieter: Anbietername; vorgang: string },
   objekt: object,
   original: F,
 ) {
-  return async function gemessenerAufruf(...argumente: Parameters<F>) {
-    const beende = beginneMessung({ anbieter, vorgang });
-    let ergebnis;
-    try {
-      ergebnis = await Reflect.apply(original, objekt, argumente);
-    } catch (fehler) {
-      beende(ergebnisVon(anbieter, fehler));
-      throw fehler;
-    }
-    beende(ERGEBNIS.OK);
-    return ergebnis;
-  };
+  return (...argumente: Parameters<F>) => messeAufruf(messpunkt, () => Reflect.apply(original, objekt, argumente));
 }
 
 export function umhuelleAnbieter<T extends object>(anbieter: Anbietername, objekt: T): T;

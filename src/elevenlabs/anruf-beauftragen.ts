@@ -1,6 +1,6 @@
 import { NICHT_ERREICHT_FRIST_MS, elevenLabsAuftragGrund } from "../begriffe/eingang.ts";
 import { HTTP_OK, MS_PER_SECOND, anfrage, fehlerText } from "../utils/eingang.ts";
-import { fetchPhoneNumber, startSipTrunkCall, type ConvaiKonto } from "./convai.ts";
+import { fetchPhoneNumber, gespraechskennungVon, startSipTrunkCall, type ConvaiKonto } from "./convai.ts";
 
 const AUFTRAG_FRIST_MS = 20_000;
 const AUSGANG_FRIST_MS = 8_000;
@@ -50,9 +50,9 @@ function mitStartgrund(fehler: unknown): Error {
 }
 
 function kennungAus(antwort: Awaited<ReturnType<typeof startSipTrunkCall>>): string {
+  const conversationId = gespraechskennungVon(antwort);
+  if (conversationId !== null) return conversationId;
   const success = antwort?.["success"];
-  const conversationId = antwort?.conversation_id;
-  if (success !== false && typeof conversationId === "string" && conversationId) return conversationId;
   const startgrund = elevenLabsAuftragGrund({ status: HTTP_OK, success });
   if (success === false) throw Object.assign(new Error("ElevenLabs hat den Anrufauftrag abgelehnt"), { startgrund, providerStatus: HTTP_OK });
   throw Object.assign(new Error("ElevenLabs hat auf den Anrufauftrag keine Gespraechskennung geliefert"), { startgrund });

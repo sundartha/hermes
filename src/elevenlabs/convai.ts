@@ -1,3 +1,5 @@
+import { messeAufruf } from "../utils/eingang.ts";
+
 const CONVERSATION_PATH = "/v1/convai/conversations/";
 const SIP_ANRUF_PATH = "/v1/convai/sip-trunk/outbound-call";
 const PHONE_NUMBER_PATH = "/v1/convai/phone-numbers/";
@@ -56,21 +58,28 @@ function assertConvaiOk(res: ConvaiAntwort, op: string): void {
   throw err;
 }
 
-async function convaiFetch({
-  fetchImpl,
-  account,
-  path,
-  op,
-  init,
-  timeoutMs = REQUEST_TIMEOUT_MS,
-}: MitFrist & { path: string; op: string; init: { method: string; body?: string } }): Promise<ConvaiDaten | null> {
+interface Aufruf {
+  path: string;
+  op: string;
+  vorgang: string;
+  init: { method: string; body?: string };
+}
+
+async function sende({ fetchImpl, account, path, op, init, timeoutMs = REQUEST_TIMEOUT_MS }: MitFrist & Aufruf): Promise<ConvaiAntwort> {
   const res = await fetchImpl(`${account.apiBase}${path}`, {
     ...init,
     headers: { [API_KEY_HEADER]: account.apiKey, "content-type": "application/json" },
     fristMs: timeoutMs,
   });
   assertConvaiOk(res, op);
-  return res.json();
+  return res;
+}
+
+function convaiFetch({
+  istGelungen,
+  ...aufruf
+}: MitFrist & Aufruf & { istGelungen?: (antwort: ConvaiDaten | null) => boolean }): Promise<ConvaiDaten | null> {
+  return messeAufruf({ anbieter: "elevenlabs", vorgang: aufruf.vorgang }, async () => (await sende(aufruf)).json(), istGelungen);
 }
 
 function wahrOderNull(wert: unknown): unknown {
@@ -89,9 +98,16 @@ export function fetchConversation({
     account,
     path: CONVERSATION_PATH + encodeURIComponent(conversationId),
     op: "Gespraechsabruf",
+    vorgang: "gespraech-abfragen",
     init: { method: "GET" },
     timeoutMs,
   });
+}
+
+export function gespraechskennungVon(antwort: ConvaiDaten | null): string | null {
+  const conversationId = antwort?.conversation_id;
+  if (antwort?.["success"] === false || typeof conversationId !== "string" || !conversationId) return null;
+  return conversationId;
 }
 
 export function startSipTrunkCall({ fetchImpl, account, body, timeoutMs }: MitFrist & { body: unknown }): Promise<ConvaiDaten | null> {
@@ -100,26 +116,24 @@ export function startSipTrunkCall({ fetchImpl, account, body, timeoutMs }: MitFr
     account,
     path: SIP_ANRUF_PATH,
     op: "Anrufauftrag",
+    vorgang: "anruf-beauftragen",
     init: { method: "POST", body: JSON.stringify(body) },
     timeoutMs,
+    istGelungen: (antwort) => gespraechskennungVon(antwort) !== null,
   });
 }
 
-async function fireAndForgetDelete({
-  fetchImpl,
-  account,
-  path,
-  timeoutMs,
-}: Verbindung & { path: string; timeoutMs: number }): Promise<{ accepted: boolean; status: number | null }> {
+async function fireAndForgetDelete(
+  aufruf: MitFrist & Omit<Aufruf, "init">,
+): Promise<{ accepted: boolean; status: number | null }> {
   try {
-    const res = await fetchImpl(`${account.apiBase}${path}`, {
-      method: "DELETE",
-      headers: { [API_KEY_HEADER]: account.apiKey, "content-type": "application/json" },
-      fristMs: timeoutMs,
-    });
-    return { accepted: res.ok, status: res.status };
-  } catch {
-    return { accepted: false, status: null };
+    const { status } = await messeAufruf({ anbieter: "elevenlabs", vorgang: aufruf.vorgang }, () =>
+      sende({ ...aufruf, init: { method: "DELETE" } }),
+    );
+    return { accepted: true, status };
+  } catch (fehler) {
+    const status: unknown = Reflect.get(Object(fehler), "providerStatus");
+    return { accepted: false, status: typeof status === "number" ? status : null };
   }
 }
 
@@ -133,6 +147,8 @@ export function endConversation({
     fetchImpl,
     account,
     path: CONVERSATION_PATH + encodeURIComponent(conversationId),
+    op: "Gespraechsende",
+    vorgang: "gespraech-beenden",
     timeoutMs,
   });
 }
@@ -148,6 +164,7 @@ export function fetchPhoneNumber({
     account,
     path: PHONE_NUMBER_PATH + encodeURIComponent(phoneNumberId),
     op: "Nummernabruf",
+    vorgang: "nummer-abfragen",
     init: { method: "GET" },
     timeoutMs,
   });
@@ -159,6 +176,7 @@ export async function listPhoneNumbers({ fetchImpl, account, timeoutMs = REQUEST
     account,
     path: PHONE_NUMBERS_PATH,
     op: "Nummernliste",
+    vorgang: "nummern-auflisten",
     init: { method: "GET" },
     timeoutMs,
   });
@@ -176,6 +194,7 @@ export async function createPhoneNumber({
     account,
     path: PHONE_NUMBERS_PATH,
     op: "Nummernregistrierung",
+    vorgang: "nummer-registrieren",
     init: { method: "POST", body: JSON.stringify(body) },
   });
   return { phoneNumberId: wahrOderNull(antwort?.phone_number_id) };
@@ -191,6 +210,8 @@ export function deletePhoneNumber({
     fetchImpl,
     account,
     path: PHONE_NUMBER_PATH + encodeURIComponent(phoneNumberId),
+    op: "Nummernloeschung",
+    vorgang: "nummer-loeschen",
     timeoutMs,
   });
 }
@@ -201,6 +222,7 @@ export function fetchConvaiSettings({ fetchImpl, account, timeoutMs = REQUEST_TI
     account,
     path: CONVAI_SETTINGS_PATH,
     op: "Workspace-Settings-Abruf",
+    vorgang: "einstellungen-abfragen",
     init: { method: "GET" },
     timeoutMs,
   });
@@ -218,6 +240,7 @@ export function listConvaiSecrets({
     account,
     path: `${CONVAI_SECRETS_PATH}?${query.toString()}`,
     op: "Secret-Liste",
+    vorgang: "geheimnisse-auflisten",
     init: { method: "GET" },
   });
 }
@@ -233,6 +256,7 @@ export function createConvaiSecret({
     account,
     path: CONVAI_SECRETS_PATH,
     op: "Secret-Anlegen",
+    vorgang: "geheimnis-anlegen",
     init: { method: "POST", body: JSON.stringify({ type: SECRET_TYP_NEU, name, value }) },
   });
 }
@@ -249,6 +273,7 @@ export function updateConvaiSecret({
     account,
     path: `${CONVAI_SECRETS_PATH}/${encodeURIComponent(secretId)}`,
     op: "Secret-Aktualisieren",
+    vorgang: "geheimnis-aendern",
     init: { method: "PATCH", body: JSON.stringify({ type: SECRET_TYP_UPDATE, name, value }) },
   });
 }
@@ -264,6 +289,7 @@ export function patchPhoneNumber({
     account,
     path: PHONE_NUMBER_PATH + encodeURIComponent(phoneNumberId),
     op: "Nummernregistrierung-Aendern",
+    vorgang: "nummer-aendern",
     init: { method: "PATCH", body: JSON.stringify(body) },
   });
 }
@@ -278,6 +304,7 @@ export function listConversations({
     account,
     path: `${CONVERSATIONS_PATH}?${new URLSearchParams(query).toString()}`,
     op: "Gespraechsliste",
+    vorgang: "gespraeche-auflisten",
     init: { method: "GET" },
   });
 }
@@ -293,6 +320,7 @@ export function fetchAgent({
     account,
     path: AGENT_PATH + encodeURIComponent(agentId),
     op: "Agent-Abruf",
+    vorgang: "agent-abfragen",
     init: { method: "GET" },
     timeoutMs,
   });
