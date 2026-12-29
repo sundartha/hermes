@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import {
-  createConvaiSecret, createPhoneNumber, deletePhoneNumber, endConversation, fetchAgent, fetchConvaiSettings, fetchConversation, fetchPhoneNumber,
-  listConvaiSecrets, listConversations, listPhoneNumbers, patchPhoneNumber, startSipTrunkCall, updateConvaiSecret,
-} from "../../src/elevenlabs/convai.ts";
+import { elevenlabsConvai, elevenlabsNummernKonto } from "../../src/elevenlabs/registry.ts";
 import { anfrage } from "../../src/utils/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -18,9 +15,8 @@ const FRIST_MS = 8_000;
 const GESPRAECH = "conv_geheim_10113";
 const NUMMER = "phnum_geheim_10113";
 const AGENT = "agent_geheim_10113";
-const GEHEIMNIS = "secret_geheim_10113";
 const RUFNUMMER = "+4915100000001";
-const KENNUNGEN = [GESPRAECH, NUMMER, AGENT, GEHEIMNIS, RUFNUMMER];
+const KENNUNGEN = [GESPRAECH, NUMMER, AGENT, RUFNUMMER];
 
 messuhrAnhalten();
 steuereTestUhr({ art: "anhalten" });
@@ -49,7 +45,7 @@ const sende = (status, koerper) => (res) => {
 };
 const beginneAntwort = (res) => {
   res.writeHead(200, { "content-type": "application/json" });
-  res.write('{"success":true,');
+  res.write('{"status":"done",');
 };
 
 async function rufeAuf(rufe, { antwort, nachAnfrage = () => {}, waehrendDesLesens = () => {} }) {
@@ -75,24 +71,20 @@ const gemessen = (rufe, fall) =>
     return { ausgang, exporte };
   });
 
-const beauftrage = (verbindung) => startSipTrunkCall({ ...verbindung, body: { to_number: RUFNUMMER } });
+const { endConversation, fetchConversation, probeAgentMaengel } = elevenlabsConvai();
+const { createPhoneNumber, deletePhoneNumber, fetchPhoneNumber, listPhoneNumbers, patchPhoneNumber } = elevenlabsNummernKonto();
+
+const frageGespraechAb = (verbindung) => fetchConversation({ ...verbindung, conversationId: GESPRAECH });
 const beende = (verbindung) => endConversation({ ...verbindung, conversationId: GESPRAECH });
 
 const VORGANG_JE_AUFRUF = [
-  ["anruf-beauftragen", beauftrage],
-  ["nummer-abfragen", (verbindung) => fetchPhoneNumber({ ...verbindung, phoneNumberId: NUMMER })],
-  ["gespraech-abfragen", (verbindung) => fetchConversation({ ...verbindung, conversationId: GESPRAECH })],
+  ["gespraech-abfragen", frageGespraechAb],
   ["gespraech-beenden", beende],
-  ["gespraeche-auflisten", (verbindung) => listConversations({ ...verbindung, query: { agent_id: AGENT } })],
+  ["nummer-abfragen", (verbindung) => fetchPhoneNumber({ ...verbindung, phoneNumberId: NUMMER })],
   ["nummern-auflisten", listPhoneNumbers],
   ["nummer-registrieren", (verbindung) => createPhoneNumber({ ...verbindung, body: { phone_number: RUFNUMMER } })],
   ["nummer-aendern", (verbindung) => patchPhoneNumber({ ...verbindung, phoneNumberId: NUMMER, body: { agent_id: AGENT } })],
   ["nummer-loeschen", (verbindung) => deletePhoneNumber({ ...verbindung, phoneNumberId: NUMMER })],
-  ["agent-abfragen", (verbindung) => fetchAgent({ ...verbindung, agentId: AGENT })],
-  ["einstellungen-abfragen", fetchConvaiSettings],
-  ["geheimnisse-auflisten", (verbindung) => listConvaiSecrets({ ...verbindung, search: GEHEIMNIS, pageSize: 10 })],
-  ["geheimnis-anlegen", (verbindung) => createConvaiSecret({ ...verbindung, name: GEHEIMNIS, value: "wert" })],
-  ["geheimnis-aendern", (verbindung) => updateConvaiSecret({ ...verbindung, secretId: GEHEIMNIS, name: GEHEIMNIS, value: "wert" })],
 ];
 
 for (const [vorgang, rufe] of VORGANG_JE_AUFRUF)
@@ -104,9 +96,16 @@ for (const [vorgang, rufe] of VORGANG_JE_AUFRUF)
     assert.deepEqual(KENNUNGEN.filter((kennung) => roh.includes(kennung)), [], "Kennungen, die im Export stehen");
   });
 
-const AUSGAENGE_DES_AUFTRAGS = [
+test("Scheitert das Lesen der Agent-Einstellungen auch im zweiten Versuch, sieht der Betreiber zwei Fehler unter „agent-abfragen“ und keine Kennung", GRENZE, async () => {
+  const { exporte } = await gemessen(() => probeAgentMaengel({ ...konto, agentId: AGENT }), { antwort: sende(500, JSON.stringify({ detail: AGENT })) });
+
+  assert.deepEqual(zaehlerPunkte(exporte), [{ anbieter: "elevenlabs", vorgang: "agent-abfragen", ergebnis: "fehler", wert: 2 }]);
+  assert.ok(!JSON.stringify(exporte).includes(AGENT), "die Kennung des Agenten steht im Export");
+});
+
+const AUSGAENGE_DES_ABRUFS = [
   {
-    fall: "Beginnt die Zusage nach 200 ms und ist nach weiteren 300 ms vollständig",
+    fall: "Beginnt die Antwort nach 200 ms und ist nach weiteren 300 ms vollständig",
     antwort: () => {},
     nachAnfrage: (res) => {
       vergehen(200);
@@ -116,7 +115,7 @@ const AUSGAENGE_DES_AUFTRAGS = [
       vergehen(300);
       res.end(`"conversation_id":"${GESPRAECH}"}`);
     },
-    ausgang: { ergebnis: { success: true, conversation_id: GESPRAECH } },
+    ausgang: { ergebnis: { status: "done", conversation_id: GESPRAECH } },
     ergebnis: "ok",
     dauerMs: 500,
   },
@@ -142,12 +141,12 @@ const AUSGAENGE_DES_AUFTRAGS = [
   },
 ];
 
-for (const { fall, ausgang, ergebnis, dauerMs, ...verlauf } of AUSGAENGE_DES_AUFTRAGS)
-  test(`${fall}, zählt der Anrufauftrag einmal als ${ergebnis} mit ${dauerMs} ms, und der Aufrufer bekommt dasselbe wie ohne Messung`, GRENZE, async () => {
-    const gesehen = await gemessen(beauftrage, verlauf);
+for (const { fall, ausgang, ergebnis, dauerMs, ...verlauf } of AUSGAENGE_DES_ABRUFS)
+  test(`${fall}, zählt der Gesprächsabruf einmal als ${ergebnis} mit ${dauerMs} ms, und der Aufrufer bekommt dasselbe wie ohne Messung`, GRENZE, async () => {
+    const gesehen = await gemessen(frageGespraechAb, verlauf);
 
     assert.deepEqual(gesehen.ausgang, ausgang, "was der Aufrufer bekommt");
-    assert.deepEqual(messungenVon(gesehen.exporte, { anbieter: "elevenlabs", vorgang: "anruf-beauftragen" }), { aufrufe: { [ergebnis]: 1 }, dauern: 1, dauerMs });
+    assert.deepEqual(messungenVon(gesehen.exporte, { anbieter: "elevenlabs", vorgang: "gespraech-abfragen" }), { aufrufe: { [ergebnis]: 1 }, dauern: 1, dauerMs });
   });
 
 const AUSGAENGE_DES_BEENDENS = [

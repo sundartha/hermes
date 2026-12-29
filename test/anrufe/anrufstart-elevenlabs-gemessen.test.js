@@ -36,16 +36,21 @@ test("Startet ein Kunde einen Anruf, sieht der Betreiber bei ElevenLabs eine Abf
   assert.deepEqual([EIGENE_KENNUNG, GESPRAECH, ZIEL, koerper.callId].filter((kennung) => roh.includes(kennung)), [], "Kennungen, die im Export stehen");
 });
 
-test("Lehnt ElevenLabs den Anrufauftrag mit 200 und success false ab, zählt er als Fehler und nicht als gelungen", GRENZE, async (t) => {
-  const abgelehnt = { status: 200, koerper: { success: false, message: "Call rejected", conversation_id: null, sip_call_id: null } };
-  const { srv, letzterExport } = await starteGemessen(t, { startantwort: async () => abgelehnt });
+const GESCHEITERTE_AUFTRAEGE = [
+  { fall: "Lehnt ElevenLabs den Anrufauftrag mit 200 und success false ab", koerper: { success: false, message: "Call rejected", conversation_id: null, sip_call_id: null }, kunde: { status: 502, fehler: "provider_rejected" } },
+  { fall: "Nennt ElevenLabs auf den Anrufauftrag mit 200 keine Gesprächskennung", koerper: { success: true, message: "Success", conversation_id: null, sip_call_id: null }, kunde: { status: 500, fehler: "call_start_failed" } },
+];
 
-  const { status, koerper } = await starteAnruf(srv, ZIEL);
+for (const { fall, koerper: antwort, kunde } of GESCHEITERTE_AUFTRAEGE)
+  test(`${fall}, zählt er als Fehler und nicht als gelungen`, GRENZE, async (t) => {
+    const { srv, letzterExport } = await starteGemessen(t, { startantwort: async () => ({ status: 200, koerper: antwort }) });
 
-  assert.deepEqual({ status, fehler: koerper.error }, { status: 502, fehler: "provider_rejected" });
-  const auftraege = Object.entries(elevenLabsAufrufe(await letzterExport())).filter(([reihe]) => reihe.startsWith("anruf-beauftragen"));
-  assert.deepEqual(auftraege, [["anruf-beauftragen fehler", 1]]);
-});
+    const { status, koerper } = await starteAnruf(srv, ZIEL);
+
+    assert.deepEqual({ status, fehler: koerper.error }, kunde, "was der Kunde bekommt");
+    const auftraege = Object.entries(elevenLabsAufrufe(await letzterExport())).filter(([reihe]) => reihe.startsWith("anruf-beauftragen"));
+    assert.deepEqual(auftraege, [["anruf-beauftragen fehler", 1]]);
+  });
 
 test("Scheitert das Messen der Aufrufe bei ElevenLabs, kommt der Anruf des Kunden trotzdem zustande", GRENZE, async (t) => {
   const messung = histogrammWirft("hermes.anbieter.dauer", { anbieter: "elevenlabs" });
