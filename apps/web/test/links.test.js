@@ -28,6 +28,7 @@ const PAGES = [
   "widerruf/index.html",
   "widerruf/rueckgaengig/index.html",
   "support/index.html",
+  "minutenverbrauch/index.html",
   "legal/terms/index.html",
   "legal/privacy/index.html",
   "legal/imprint/index.html",

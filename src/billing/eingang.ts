@@ -46,7 +46,6 @@ export {
   liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
-  setzeHoechstdauerAbAbheben,
   setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
 export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";
@@ -62,6 +61,8 @@ export {
   tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
+export { macheMinutenverbrauch, makeMinutenverbrauchRoutes, meldeMinutenverbrauchFehler } from "./minutenverbrauch.ts";
+export { verbrauchsuebersicht } from "./verbrauchsuebersicht.ts";
 export { mountWiderruf } from "./widerruf.ts";
 export { erlaubeWebsite } from "./widerruf-route.ts";
 export { fehlerKennung } from "./mail-hilfen.ts";

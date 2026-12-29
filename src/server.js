@@ -33,10 +33,12 @@ import {
   createQueue,
   elevenlabsNummern,
   handleProvisionJob,
+  hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
+import { macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -118,6 +120,8 @@ const preislisteLauf = machePreislisteLauf({
   jetzt: jetztMs,
 });
 
+const minutenverbrauch = macheMinutenverbrauch(store.preisliste);
+
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
 const elRead = makeElConfigRead(config);
@@ -190,6 +194,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
   wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
+  hatAusgang: (registrierung) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -229,6 +234,7 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
+  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   classifyQueuedProvisioningJobs,
@@ -306,6 +312,7 @@ const deps = {
   nachbuchlauf,
   anrufkostenLauf,
   preislisteLauf,
+  minutenverbrauch,
   nachholliste,
   messaging,
   anrufAenderungen,

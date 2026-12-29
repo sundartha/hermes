@@ -14,7 +14,7 @@ import {
   type Vorspann,
 } from "../elevenlabs/registry.ts";
 import { fristenEinstellungen } from "../config.ts";
-import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
+import { abgehobenAtVon, setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
 import {
   ANRUF_AKTIV,
   ELEVENLABS_HOECHSTDAUER_S,
@@ -24,6 +24,7 @@ import {
 import { VERSAEUMTE_FRIST, imHintergrund, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
+import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
 import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
@@ -205,20 +206,29 @@ interface Annahme {
   config: Konfiguration;
   now: () => number;
   beineAuf: () => Promise<unknown>;
-  ende: (endeUm: string) => Promise<unknown>;
+  ende: (endeUm: string, fehlergrund: string | null) => Promise<unknown>;
 }
 
 async function haltKennungFuerNachfrageFest({ call, calleeId, store }: Pick<Annahme, "call" | "calleeId" | "store">) {
   if (!call.callControlId && calleeId) await store.recordCallControlId(call.id, calleeId);
 }
 
+async function hoechstdauerOderUnbekannt({ call, store, config, abgehobenAt }: Pick<Annahme, "call" | "store" | "config"> & { abgehobenAt: string }): Promise<number | null> {
+  try {
+    return await setzeHoechstdauerOderFehler({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
+  } catch (fehler) {
+    logFehler("hoechstdauer", call.id, fehler);
+    return null;
+  }
+}
+
 async function nimmAbgehobenAn({ call, calleeId, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
   try {
     await haltKennungFuerNachfrageFest({ call, calleeId, store });
     const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
-    const dauerS = await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
-    if (dauerS > 0) return { ...call, maxDurationS: dauerS };
-    await ende(abgehobenAt);
+    const dauerS = await hoechstdauerOderUnbekannt({ call, store, config, abgehobenAt });
+    if (dauerS) return { ...call, maxDurationS: dauerS };
+    await ende(abgehobenAt, dauerS === null ? null : BUDGET_FAILURE_REASON);
   } catch (fehler) {
     logFehler("ereignis", call.id, fehler);
   }
@@ -251,10 +261,10 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
 const schonBeendeteLeitungen = ({ call, zustand, vomElBein, leitungSteht, aufgelegt }: Pick<Aufgelegt, "call" | "zustand" | "vomElBein" | "leitungSteht"> & { aufgelegt: Set<Bein> }) =>
   [leitungSteht ? null : vomElBein ? elBeinVon(call, zustand) : zustand.calleeId, ...aufgelegt].flatMap((bein) => (bein ? [bein] : []));
 
-const endeAngabe = ({ abgehoben, endStatus, auflegenAuchVerloren, beiEndefehler, meldeErledigt, endeUm, auflegenAusser }: { abgehoben: boolean | undefined; endStatus: AnrufZustand; auflegenAuchVerloren: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined; auflegenAusser: readonly string[] }) => ({
+const endeAngabe = ({ fehlergrund, endStatus, auflegenAuchVerloren, beiEndefehler, meldeErledigt, endeUm, auflegenAusser }: { fehlergrund: string | null; endStatus: AnrufZustand; auflegenAuchVerloren: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined; auflegenAusser: readonly string[] }) => ({
   endstatus: endStatus,
   ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
-  fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
+  fehlergrund,
   auflegenAuchVerloren,
   beiEndefehler,
   meldeErledigt,
@@ -444,7 +454,7 @@ export function makeVorspannAblauf({
     const call = await nimmAbgehobenAn({
       call: gerufen, calleeId: zustand.calleeId, store, config, now,
       beineAuf: () => legeBeideBeineAufMitUhr({ call: gerufen, zustand }),
-      ende: (endeUm) => beiAufgelegt({ call: gerufen, zustand, vomElBein: false, leitungSteht: true, abgehoben: true, endeUm }),
+      ende: (endeUm, fehlergrund) => beiAufgelegt({ call: gerufen, zustand, vomElBein: false, leitungSteht: true, abgehoben: true, endeUm, fehlergrund }),
     });
     if (!call) return;
     zustand.stand.set(STAND.ABGEHOBEN, now());
@@ -470,14 +480,14 @@ export function makeVorspannAblauf({
     logFehler, now,
   });
 
-  async function beiAufgelegt({ call, zustand, vomElBein, leitungSteht = false, ereignis, endeUm, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt, legeZurueck, meldeErledigt }: Aufgelegt) {
+  async function beiAufgelegt({ call, zustand, vomElBein, leitungSteht = false, ereignis, endeUm, abgehoben = zustand.abgehoben, fehlergrund = abgehoben ? null : callFailureReason({ status: "no-answer" }), aufgelegt = zustand.aufgelegt, legeZurueck, meldeErledigt }: Aufgelegt) {
     ttsStore.release(zustand.token);
     if (call.status !== ANRUF_AKTIV) return;
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
     if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
     const aufzeichnung = await leseVorEnde({ store, call, legeZurueck });
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
-    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), auflegenAuchVerloren: elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm, auflegenAusser: schonBeendeteLeitungen({ call, zustand, vomElBein, leitungSteht, aufgelegt }) }), auflegen: traegerAuflegen, beiAuflegefehler: fehlerMelder("nachlauf", call.id) }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ fehlergrund, endStatus: endStatusVon({ abgehoben, aufzeichnung }), auflegenAuchVerloren: elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm, auflegenAusser: schonBeendeteLeitungen({ call, zustand, vomElBein, leitungSteht, aufgelegt }) }), auflegen: traegerAuflegen }, { store, finishCall, terminateAndBillCall, billThunk });
   }
 
   const BEHANDLER: Readonly<Record<string, (args: EreignisAuftrag) => Promise<void> | undefined>> = Object.freeze({

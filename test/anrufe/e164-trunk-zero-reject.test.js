@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E164, hasTrunkZeroAfterCountryCode } from "../../src/begriffe/rufnummern.ts";
-import { E164_FORMAT_ERROR, isTrunkZeroFormatError } from "../../src/anrufe/eingang.ts";
+import { E164_FORMAT_ERROR } from "../../src/anrufe/eingang.ts";
 import { placeCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -50,13 +50,6 @@ test("Eine 0 nach +1 gilt nicht als überzählige Null, nach +49 schon", () => {
   assert.equal(hasTrunkZeroAfterCountryCode("+10202555123"), false, "0 nach +1 ist kein Trunk-Praefix");
   assert.equal(hasTrunkZeroAfterCountryCode("+12025550123"), false);
   assert.equal(hasTrunkZeroAfterCountryCode("+490202555123"), true, "Kontrast: dieselbe Form mit +49 ist ein Verstoss");
-});
-
-test("Eine US-Nummer wird nie wegen einer überzähligen Null abgelehnt", () => {
-  for (const n of ["+10202555123", "+12025550123", "+19005550123"]) {
-    assert.equal(isTrunkZeroFormatError(n), false, `${n} darf den Pre-Check nie ausloesen`);
-  }
-  assert.equal(isTrunkZeroFormatError("+4901713920012"), true, "Kontrast: +49 mit Trunk-0 loest aus");
 });
 
 const HTTP_ABBRUCH_VOR_WAHL = 409;

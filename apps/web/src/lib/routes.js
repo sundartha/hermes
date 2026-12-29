@@ -16,6 +16,8 @@ export const planCheckoutUrl = (slug) => `${GATEWAY_URL}${PAYMENT_PAGE_PATH}?tar
 
 export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 
+export const MINUTENVERBRAUCH_URL = `${GATEWAY_URL}/api/minutenverbrauch`;
+
 export const WIDERRUF_URL = `${GATEWAY_URL}/api/widerruf`;
 
 export const WUNSCH_URL = `${GATEWAY_URL}/api/wunsch`;

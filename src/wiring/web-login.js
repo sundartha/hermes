@@ -3,6 +3,7 @@ import {
   createGeteilterRateLimiter,
   createRateLimiter,
   HTTP_SERVER_ERROR,
+  imHintergrund,
   MS_PER_DAY,
   MS_PER_HOUR,
   MS_PER_MINUTE,
@@ -65,10 +66,9 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw }) {
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
-async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbwarten = false, ersterLauf: sofort = true }, sweep) {
+async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLauf: sofort = true }, sweep) {
   const meldeFehler = (error) => console.error(logTag, error.message);
-  const ersterLauf = sofort ? sweep().catch(meldeFehler) : null;
-  if (ersterLaufAbwarten) await ersterLauf;
+  if (sofort) imHintergrund(sweep, meldeFehler);
   await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeFehler });
 }
 

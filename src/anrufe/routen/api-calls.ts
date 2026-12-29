@@ -63,8 +63,6 @@ import {
   speicherBereiche,
 } from "../../store/eingang.js";
 import {
-  E164_FORMAT_ERROR,
-  isTrunkZeroFormatError,
   leitungsplatzAblehnung,
   runOutboundGates,
   type KundeLesung,
@@ -218,7 +216,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   gebuchteSprachminuten: RestminutenSpeicher["gebuchteSprachminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
-  leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
+  leseCall?: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
@@ -248,7 +246,6 @@ interface Bereiche {
     recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
     resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   };
-  gespraech: { getCall: (callId: string) => Promise<Anruf | null | undefined> };
 }
 
 interface Leitungsplaetze {
@@ -346,6 +343,9 @@ async function anrufVonAndererInstanz(store: Speicher, callId: string, tenantId:
 }
 
 const leseAnruf = (store: Speicher, callId: string) => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
+
+const leseAnrufDesKunden = (store: Speicher, callId: string, mandant: string | undefined) =>
+  store.leseCall ? store.leseCall(callId, { mandant }) : store.getCall(callId);
 
 function providerStatusOf(err: unknown): number | string | undefined {
   const status: unknown = Reflect.get(Object(err), "providerStatus");
@@ -709,6 +709,8 @@ async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlau
   const vorbereitet = await bereiteAuftragVor(werk, anrufBeauftragung, id);
   if (!vorbereitet.auftrag) return { abbruch: { grund: vorbereitet.grund } };
   const { call, auftrag } = vorbereitet;
+  const hindernis = await anrufBeauftragung.ausgangHindernis(call, auftrag);
+  if (hindernis) return { abbruch: { grund: hindernis } };
   if ((await vorspannAblauf.pruefe({ call })).grund) return { abbruch: {} };
   const vermerkt = await vermerkeAuftrag(werk, call, inhaltVonIso);
   if (!vermerkt.abbruch) await anrufBeauftragung.erteile(call, auftrag);
@@ -916,10 +918,6 @@ function liesAnrufeingabe(req: Request, res: Response): Anrufeingabe | null {
     { opening_sentence: koerper.opening_sentence },
   );
   if (satzGeprueft === undefined) return null;
-  if (isTrunkZeroFormatError(to)) {
-    res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
-    return null;
-  }
   const sprache = liesSprache(koerper.language, res);
   if (!sprache) return null;
   return { koerper, to, objective, openingLine: satzGeprueft.opening_sentence, requestedLanguage: sprache.wert };
@@ -1074,7 +1072,7 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   const tenantId = tenant.requestTenant(req);
   const call = sichtbarerAnruf(
     werk,
-    (await bereiche.gespraech.getCall(callId)) ??
+    (await leseAnrufDesKunden(store, callId, tenantId)) ??
       (await anrufVonAndererInstanz(store, callId, tenantId)),
     tenantId,
   );
@@ -1104,7 +1102,7 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   if (callId === undefined) return undefined;
   const tenantId = tenant.requireTenant(req, res);
   if (!tenantId) return undefined;
-  const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenantId);
+  const call = sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
@@ -1141,7 +1139,8 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
   const { store, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
-  const leseSichtbaren = async () => sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
+  const tenantId = tenant.requestTenant(req);
+  const leseSichtbaren = async () => sichtbarerAnruf(werk, await leseAnrufDesKunden(store, callId, tenantId), tenantId);
   const call = await leseSichtbaren();
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });

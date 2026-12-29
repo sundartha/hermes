@@ -51,7 +51,11 @@ const STUFEN = [
     behebt: { tenant: { ownerName: "Alice Beispiel" } },
     erwartet: gesperrt(HTTP_FORBIDDEN, "denylist", (name) => ` praefix=+49180${nurAnrufer(name)}`),
   },
-  { name: "format", behebt: { koerper: { to: KEINE_E164_NUMMER } }, erwartet: eingabefehler({ error: "invalid_e164" }) },
+  {
+    name: "format",
+    behebt: { koerper: { to: KEINE_E164_NUMMER } },
+    erwartet: { status: HTTP_BAD_REQUEST, body: { error: "invalid_e164", reason: "format" }, zusatz: nurAnrufer },
+  },
   { name: "land", behebt: { koerper: { to: ZIEL_AUSSERHALB_DER_LAENDER } }, erwartet: gesperrt(HTTP_FORBIDDEN, "land", nurAnrufer) },
   { name: "stunde", behebt: { koerper: { to: ZIEL } }, erwartet: gesperrt(HTTP_TOO_MANY, "stundenlimit", nurAnrufer) },
   { name: "ziel", behebt: { maxCallsPerHour: null }, erwartet: gesperrt(HTTP_TOO_MANY, "ziel_limit", nurAnrufer) },
@@ -113,6 +117,6 @@ test("POST /api/calls: verletzt ein Anruf mehrere Sperren, entscheidet immer die
       assert.deepEqual(neue, [], `Stufe ${name}: kein Anruf entsteht`);
     }
     await srv.warteBis(t, () => pruefspurVon(srv.stdout).length >= erwarteteSpur.length);
-    assert.deepEqual(pruefspurVon(srv.stdout), erwarteteSpur, "je Sperre genau ein Eintrag, Eingabefehler hinterlassen keinen");
+    assert.deepEqual(pruefspurVon(srv.stdout), erwarteteSpur, "je Sperre genau ein Eintrag, falsche Texte, Mandate und Kontexte hinterlassen keinen");
   });
 });

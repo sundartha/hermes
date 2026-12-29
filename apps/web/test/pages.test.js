@@ -31,6 +31,7 @@ const MARKETING_PAGES = [
   "widerruf/index.html",
   "widerruf/rueckgaengig/index.html",
   "support/index.html",
+  "minutenverbrauch/index.html",
 ];
 const LEGAL_PAGES = [
   "impressum/index.html",
@@ -48,7 +49,7 @@ const REDIRECTS = {
 };
 const SIGN_IN_REDIRECT = "auth/login/index.html";
 const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
-const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "kuendigen/index.html", "widerruf/index.html"];
+const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
 const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...FOR_OPERATORS, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
 const IN_BOTH_LANGUAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
 const ALL_PAGES = [...IN_BOTH_LANGUAGES, ...FOR_OPERATORS];
@@ -202,6 +203,7 @@ test("sitemap.xml nennt nur Seiten, die es gibt und die Suchmaschinen aufnehmen 
   const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
   const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => join(new URL(address).pathname, "index.html").slice(1));
   assert.ok(listed.includes("index.html"), "sitemap.xml nennt die Startseite nicht");
+  assert.ok(listed.includes("minutenverbrauch/index.html"), "sitemap.xml nennt die Übersicht zum Minutenverbrauch nicht");
   assert.deepEqual(listed.filter((page) => !FOR_SEARCH_ENGINES.includes(page)), []);
 });
 

@@ -1,6 +1,6 @@
 import { fehlerText } from "../utils/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
@@ -20,7 +20,7 @@ const anrufeSql = (spalten: readonly string[]): string => `${ansichtFelder(spalt
     FROM notification n WHERE n.tenant_id = $1 GROUP BY n.call_id) m ON m.call_id = c.id
   WHERE c.tenant_id = $1 ORDER BY c.seq DESC LIMIT $2`;
 const einzelnSql = (spalten: readonly string[]): string => `${ansichtFelder(spalten)}
-  FROM call c WHERE c.id = $1 AND c.tenant_id = $2`;
+  FROM call c WHERE c.tenant_id = $2 AND (c.id = $1 OR c.twilio_sid = $1) ORDER BY (c.id = $1) DESC, c.id LIMIT 1`;
 const SEIT_SQL = `SELECT count(*)::int AS anzahl FROM call WHERE tenant_id = $1 AND started_at >= $2 COLLATE "C"`;
 const FEHLER = "[pg] anruf-export lesen fehlgeschlagen:";
 
@@ -50,7 +50,6 @@ type ZeilenZuAnrufen = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => 
 
 interface Abhaengigkeiten {
   runner: Runner;
-  schluesselZu: (client: Client, callId: string) => Promise<{ callId: string; tenantId: string } | null>;
   zeilenZuAnrufen: ZeilenZuAnrufen;
   ansichtSpalten: readonly string[];
 }
@@ -86,7 +85,7 @@ interface AnrufExport {
   lies: (tenantId: string) => Promise<AnrufeMitAufgaben>;
   zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
   fuerAnsicht: (tenantId: string, optionen?: { hoechstens?: number }) => Promise<AnrufeFuerAnsicht>;
-  einzelnFuerAnsicht: (callId: string) => Promise<{ id: string } | null>;
+  einzelnFuerAnsicht: (tenantId: string, kennung: string) => Promise<{ id: string } | null>;
 }
 
 function zeileZuAufgabe({ id, call_id: callId, text, type, done, created_at: createdAt }: Zeile): Aufgabe {
@@ -99,7 +98,7 @@ function zeileZuMeldung({ id, title, body, call_id: callId, reason, at }: Zeile)
 
 const neuesteZuerst = (zeilen: ZeileMitFolge[]): ZeileMitFolge[] => zeilen.sort((links, rechts) => rechts.seq - links.seq);
 
-export function macheAnrufExport({ runner, schluesselZu, zeilenZuAnrufen, ansichtSpalten }: Abhaengigkeiten): AnrufExport {
+export function macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten }: Abhaengigkeiten): AnrufExport {
   const abfrageFuerAnsicht = anrufeSql(ansichtSpalten);
   const abfrageEinzeln = einzelnSql(ansichtSpalten);
   const lesend = <T>(lesen: (client: Client) => Promise<T>): Promise<T> =>
@@ -137,13 +136,10 @@ export function macheAnrufExport({ runner, schluesselZu, zeilenZuAnrufen, ansich
           notifications: meldungen.map(zeileZuMeldung),
         };
       }),
-    einzelnFuerAnsicht: (callId: string) =>
+    einzelnFuerAnsicht: (tenantId: string, kennung: string) =>
       runner.withClient((client) =>
-        inTransaktion(client, {}, async () => {
-          const schluessel = await schluesselZu(client, callId);
-          if (!schluessel) return null;
-          await kundeFestlegen(client, schluessel.tenantId);
-          const { rows } = await client.query(abfrageEinzeln, [schluessel.callId, schluessel.tenantId]);
+        imMandantenArbeit(client, { tenantId }, async () => {
+          const { rows } = await client.query(abfrageEinzeln, [kennung, tenantId]);
           return ausAnsicht(rows).calls[0] ?? null;
         }),
       ),
