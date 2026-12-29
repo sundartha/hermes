@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { periodStartFromEnd, resolvePeriodStartIso } from "../../src/begriffe/period.ts";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 
 async function abrechnung() {
   const modul = await import("../../src/billing/eingang.ts").catch(() => ({}));
@@ -27,7 +28,7 @@ const STARTER_MINUTEN_NEU = 25;
 const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
-const TARIFE = { starter: STARTER_MINUTEN, plus: PLUS_MINUTEN, business: PRO_MINUTEN };
+const TARIFE = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PLUS: "60", MINUTEN_PRO: "120" });
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
 const ABGEHOBEN_VOR_61_SEKUNDEN = "2026-07-01T12:08:59.000Z";
@@ -105,24 +106,40 @@ for (const { planSlug, erwartet } of KONTINGENT_FAELLE) {
   });
 }
 
-const TARIFE_MIT_ALTEM_STARTER = {
-  starter: 25,
-  plus: 60,
-  business: 120,
-  starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" },
-};
+const DREI_PREISE = "neu,mittel,alt";
 
-for (const { fall, planSlug, preisKennung, erwartet } of [
-  { fall: "Starter zum neuen Preis", planSlug: "starter", preisKennung: "price_starter_neu", erwartet: 25 },
-  { fall: "Starter zu einem früheren Preis", planSlug: "starter", preisKennung: "price_starter_alt", erwartet: 30 },
-  { fall: "Starter, dessen Preis noch nicht gelesen ist", planSlug: "starter", preisKennung: null, erwartet: 30 },
-  { fall: "Plus", planSlug: "plus", preisKennung: "price_plus", erwartet: 60 },
-  { fall: "Pro zu einem früheren Preis", planSlug: "business", preisKennung: "price_pro_alt", erwartet: 120 },
+for (const { tarif, planSlug, minutenName, preiseName } of [
+  { tarif: "Starter", planSlug: "starter", minutenName: "MINUTEN_STARTER", preiseName: "STRIPE_STARTER_PRICE_ID" },
+  { tarif: "Plus", planSlug: "plus", minutenName: "MINUTEN_PLUS", preiseName: "STRIPE_PLUS_PRICE_ID" },
+  { tarif: "Pro", planSlug: "business", minutenName: "MINUTEN_PRO", preiseName: "STRIPE_BUSINESS_PRICE_ID" },
 ]) {
-  test(`feste Beispiele: Starter hat neu 25 statt 30 Minuten, ${fall} hat ${erwartet} Minuten`, async () => {
-    const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
-    assert.equal(kontingentFuerTarif(TARIFE_MIT_ALTEM_STARTER, planSlug, preisKennung), erwartet);
-  });
+  for (const { minuten, preise = DREI_PREISE, preisDesAbos, erwartet } of [
+    { minuten: "20,25,30", preisDesAbos: "neu", erwartet: 20 },
+    { minuten: "20,25,30", preisDesAbos: "mittel", erwartet: 25 },
+    { minuten: "20,25,30", preisDesAbos: "alt", erwartet: 30 },
+    { minuten: "20,25,30", preisDesAbos: null, erwartet: 30 },
+    { minuten: "20,25,30", preisDesAbos: "unbekannt", erwartet: 30 },
+    { minuten: "100,120", preisDesAbos: "neu", erwartet: 100 },
+    { minuten: "100,120", preisDesAbos: "mittel", erwartet: 120 },
+    { minuten: "100,120", preisDesAbos: "alt", erwartet: 120 },
+    { minuten: "60", preisDesAbos: "neu", erwartet: 60 },
+    { minuten: "60", preisDesAbos: "mittel", erwartet: 60 },
+    { minuten: "60", preisDesAbos: "alt", erwartet: 60 },
+    { minuten: "60", preisDesAbos: null, erwartet: 60 },
+    { minuten: "25,30", preise: "neu", preisDesAbos: "neu", erwartet: 25 },
+    { minuten: "25,30", preise: "neu", preisDesAbos: "unbekannt", erwartet: 30 },
+    { minuten: "25, 30", preisDesAbos: "neu", erwartet: 25 },
+    { minuten: "25, 30", preisDesAbos: "mittel", erwartet: 30 },
+    { minuten: "0,30", preisDesAbos: "neu", erwartet: 0 },
+    { minuten: "0,30", preisDesAbos: "mittel", erwartet: 30 },
+    { minuten: "", preisDesAbos: "neu", erwartet: undefined },
+  ]) {
+    test(`Ein Abo behält die Minuten seines Preises: ${tarif} mit den Preisen ${preise} und den Minuten "${minuten}", Abo auf Preis ${preisDesAbos}, ergibt ${erwartet}`, async () => {
+      const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
+      const kontingent = kontingentAus({ [minutenName]: minuten, [preiseName]: preise });
+      assert.equal(kontingentFuerTarif(kontingent, planSlug, preisDesAbos), erwartet);
+    });
+  }
 }
 
 const REST_FAELLE = [

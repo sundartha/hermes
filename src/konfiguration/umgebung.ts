@@ -78,6 +78,18 @@ function numEnvMit(fehlerliste: string[]) {
   return numEnv;
 }
 
+function zahlenListeEnvMit(fehlerliste: string[], numEnv: ReturnType<typeof numEnvMit>) {
+  return (name: string, raw: string, { min }: { min: number }): number[] => {
+    if (raw === "") return [];
+    const eintraege = raw.split(",").map((eintrag) => eintrag.trim());
+    if (eintraege.includes("")) {
+      fehlerliste.push(`${name}="${raw}" enthaelt einen leeren Eintrag (erwartet: ganze Zahlen, durch Komma getrennt).`);
+      return [];
+    }
+    return eintraege.map((eintrag) => numEnv(name, eintrag, { min })).filter((zahl) => zahl !== undefined);
+  };
+}
+
 interface PlaetzeEnvEingabe {
   plaetzeName: string;
   plaetzeRaw: string | undefined;
@@ -270,6 +282,7 @@ function modellPreiseEnvMit(fehlerliste: string[]) {
 
 interface UmgebungsHelfer {
   numEnv: ReturnType<typeof numEnvMit>;
+  zahlenListeEnv: ReturnType<typeof zahlenListeEnvMit>;
   plaetzeEnv: ReturnType<typeof plaetzeEnvMit>;
   boolEnv: ReturnType<typeof boolEnvMit>;
   enumEnv: ReturnType<typeof enumEnvMit>;
@@ -292,6 +305,7 @@ export function umgebungMit(
   const numEnv = numEnvMit(fehlerliste);
   return {
     numEnv,
+    zahlenListeEnv: zahlenListeEnvMit(fehlerliste, numEnv),
     plaetzeEnv: plaetzeEnvMit(fehlerliste, numEnv),
     boolEnv: boolEnvMit(fehlerliste),
     enumEnv: enumEnvMit(fehlerliste),

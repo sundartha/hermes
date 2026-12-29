@@ -6,7 +6,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten, kontingentAus } from "../helpers/freie-minuten.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const EXPECTED_ORDER = [
@@ -622,14 +622,14 @@ test("minutes: ein laufender, noch nicht abgehobener Anruf zaehlt keine Minute",
 
 test("minutes: das Kontingent kommt aus config.billing.minutenJeTarif - bei 35 gebuchten Minuten sperrt 30, 40 laesst durch", async () => {
   const usageEvents = [gebuchteMinuten(35)];
-  const gesperrt = await minutenTor({ usageEvents, minutenJeTarif: { starter: 30, business: 120 } }).urteil();
+  const gesperrt = await minutenTor({ usageEvents, minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" }) }).urteil();
   assert.equal(gesperrt?.status, HTTP_PAYMENT_REQUIRED, "starter=30, 35 gebucht -> 402");
-  const frei = await minutenTor({ usageEvents, minutenJeTarif: { starter: 40, business: 120 } }).urteil();
+  const frei = await minutenTor({ usageEvents, minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "40", MINUTEN_PRO: "120" }) }).urteil();
   assert.equal(frei, null, `starter=40, 35 gebucht -> 5 Restminuten, bekommen ${JSON.stringify(frei)}`);
 });
 
 test("minutes: fehlt die Einstellung fuer den Tarif, ist das Kontingent 0 -> 402 grund=minutes", async () => {
-  const denial = await minutenTor({ minutenJeTarif: { starter: undefined, business: 120 } }).urteil();
+  const denial = await minutenTor({ minutenJeTarif: kontingentAus({ MINUTEN_PRO: "120" }) }).urteil();
   assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `ohne Einstellung -> 402, bekommen ${JSON.stringify(denial)}`);
   assert.equal(denial.body.error, "minutes");
 });
@@ -674,7 +674,7 @@ test("minutes: scheitert das Lesen der laufenden Anrufe, lehnt das Tor ab und la
 
 test("minutes: der Betreiber-Mandant ist ausgenommen", async () => {
   const gates = makeOutboundGates(
-    makeDeps({ store: { tenantSubscription: () => ({}) }, config: { minutenJeTarif: { starter: undefined, business: undefined } } }),
+    makeDeps({ store: { tenantSubscription: () => ({}) }, config: { minutenJeTarif: kontingentAus({}) } }),
   ).gates.filter((g) => g.name === "minutes");
   const denial = await minutenUrteil(gates, baseCtx({ tenantId: BOOTSTRAP_TENANT_ID }));
   assert.equal(denial, null, "Betreiber ohne Abo und ohne Kontingent wird nicht minuten-gesperrt");
