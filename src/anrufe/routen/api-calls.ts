@@ -709,6 +709,8 @@ async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlau
   const vorbereitet = await bereiteAuftragVor(werk, anrufBeauftragung, id);
   if (!vorbereitet.auftrag) return { abbruch: { grund: vorbereitet.grund } };
   const { call, auftrag } = vorbereitet;
+  const hindernis = await anrufBeauftragung.ausgangHindernis(call, auftrag);
+  if (hindernis) return { abbruch: { grund: hindernis } };
   if ((await vorspannAblauf.pruefe({ call })).grund) return { abbruch: {} };
   const vermerkt = await vermerkeAuftrag(werk, call, inhaltVonIso);
   if (!vermerkt.abbruch) await anrufBeauftragung.erteile(call, auftrag);
