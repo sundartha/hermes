@@ -133,6 +133,8 @@ for (const { fall, name, geaendert } of [
   { fall: "der alte Monat weiterlaufen soll", name: "alter_monat", geaendert: { "subscription_details[billing_cycle_anchor]": "unchanged" } },
   { fall: "Stripe zusätzlich nach Tagen verrechnen soll", name: "teilbetraege", geaendert: { "subscription_details[proration_behavior]": "always_invoice" } },
   { fall: "statt eines Abzugs ein Aufschlag kommt", name: "aufschlag", geaendert: { "invoice_items[0][unit_amount]": "100" } },
+  { fall: "auf den Abzug noch Steuer käme", name: "steuer_obendrauf", geaendert: { "invoice_items[0][tax_behavior]": "exclusive" } },
+  { fall: "ein Gutschein den Abzug kleiner machen könnte", name: "abzug_rabattiert", geaendert: { "invoice_items[0][discountable]": "true" } },
 ]) {
   test(`Vorschau eines Tarifwechsels: der Nachbau antwortet 400 statt eines falschen Betrags, wenn ${fall}`, async () => {
     const anfrage = await wechselAnfrage(name);

@@ -44,6 +44,7 @@ for (const { fall, rechnungen, erwartet } of [
   { fall: "die Rechnung des laufenden Monats zählt, nicht die des vorigen", rechnungen: [rechnung(abozeile(999)), rechnung(abozeile(499, { start: BEGINN - 30 * TAG_S }))], erwartet: 999 },
   { fall: "die Einrichtungsgebühr auf der ersten Rechnung zählt nicht", rechnungen: [rechnung(einmalzeile(200), abozeile(999))], erwartet: 999 },
   { fall: "ein Gutschein mindert, was gezahlt ist", rechnungen: [rechnung(abozeile(999, { rabatte: [500] }))], erwartet: 499 },
+  { fall: "Stripe nennt gar keine Rabatte: der volle Preis ist gezahlt", rechnungen: [rechnung({ ...abozeile(999), discount_amounts: null })], erwartet: 999 },
   { fall: "ein Gutschein über den ganzen Preis: nichts gezahlt", rechnungen: [rechnung(abozeile(999, { rabatte: [999] }))], erwartet: 0 },
   { fall: "der Abzug eines früheren Wechsels am selben Tag zählt als bezahlt", rechnungen: [rechnung(abozeile(1999), einmalzeile(-999))], erwartet: 1999 },
   { fall: "ein Teilbetrag ist kein Monatspreis: unbekannt", rechnungen: [rechnung(abozeile(999, { proration: true }))], erwartet: null },

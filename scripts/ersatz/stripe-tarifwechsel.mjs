@@ -33,6 +33,7 @@ const WECHSEL_FELDER = Object.freeze({
   menge: "add_invoice_items[0][quantity]",
 });
 const ANGABEN_ZUM_ABZUG = ["abzug", "waehrung", "steuer", "rabattfaehig", "produkt"];
+const NUR_SO_AM_ABZUG = Object.freeze({ steuer: "inclusive", rabattfaehig: "false", menge: "1" });
 
 export const istTarifwechsel = (form) => [...form.keys()].some((name) => name.startsWith(POSTEN_VORSATZ));
 
@@ -45,6 +46,8 @@ function hindernisAmAbzug(angaben, felder) {
   if (genannt.every((name) => angaben[name] === null)) return null;
   const fehlend = genannt.find((name) => angaben[name] === null);
   if (fehlend) return `am Abzug fehlt ${felder[fehlend]}`;
+  const anders = Object.keys(NUR_SO_AM_ABZUG).find((name) => name in felder && angaben[name] !== NUR_SO_AM_ABZUG[name]);
+  if (anders) return `der Ersatz kennt am Abzug nur ${felder[anders]}=${NUR_SO_AM_ABZUG[anders]}`;
   return /^-[1-9]\d*$/.test(angaben.abzug) ? null : "der Ersatz kennt nur einen Abzug, also einen negativen Betrag";
 }
 
