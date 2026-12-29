@@ -254,6 +254,7 @@ function speicherMitGates({ numbers }) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
+    zusatzminuten: async () => 0,
     budgetExceeded: () => false,
     tryReserveOutboundBudget: () => true,
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),

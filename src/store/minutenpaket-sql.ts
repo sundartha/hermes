@@ -1,5 +1,3 @@
-import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
 export interface BestelltesPaket {
@@ -32,7 +30,7 @@ interface Client {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber: Abhaengigkeiten["runner"];
 }
 
@@ -52,8 +50,9 @@ const ANLEGEN_SQL = `INSERT INTO minutenpaket (rechnung, tenant_id, auftrag, pak
 const ZUM_AUFTRAG_SQL = `SELECT ${SPALTEN} FROM minutenpaket WHERE tenant_id = $1 AND auftrag = $2`;
 const OFFENE_SQL = `SELECT ${SPALTEN} FROM minutenpaket
   WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL ORDER BY bestellt_at`;
-const KUNDEN_MIT_OFFENEM_SQL = `SELECT DISTINCT tenant_id FROM minutenpaket
-  WHERE bezahlt_at IS NULL AND storniert_at IS NULL ORDER BY tenant_id`;
+const KUNDEN_MIT_OFFENEM_SQL = "SELECT id AS tenant_id FROM tenant WHERE minutenpaket_offen ORDER BY id";
+const OFFEN_VERMERKEN_SQL = `UPDATE tenant SET minutenpaket_offen = EXISTS (
+  SELECT 1 FROM minutenpaket WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL) WHERE id = $1`;
 const GUTSCHREIBEN_SQL = `UPDATE minutenpaket SET bezahlt_at = $3, storniert_at = NULL
   WHERE tenant_id = $1 AND rechnung = $2 AND bezahlt_at IS NULL RETURNING ${SPALTEN}`;
 const STORNIEREN_SQL = `UPDATE minutenpaket SET storniert_at = $3
@@ -76,29 +75,37 @@ const alsPaket = (zeile: Zeile): BestelltesPaket => ({
 });
 
 export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): MinutenpaketSpeicher {
-  const frage = (weg: Abhaengigkeiten["runner"], sql: string, [tenantId, ...werte]: [string, ...unknown[]]) =>
-    weg.withClient((client) =>
+  const frage = (sql: string, [tenantId, ...werte]: [string, ...unknown[]]) =>
+    runner.withClient((client) =>
       inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId, ...werte])).rows),
+    );
+  const schreibe = (sql: string, tenantId: string, werte: unknown[]) =>
+    schreiber.withClient((client) =>
+      inTransaktion(client, tenantId, async () => {
+        const { rows } = await client.query(sql, werte);
+        await client.query(OFFEN_VERMERKEN_SQL, [tenantId]);
+        return rows;
+      }),
     );
   return {
     async minutenpaketAnlegen(tenantId, { rechnung, auftrag, paket, minuten, preisCents, bestelltAt, zustimmungWortlaut }) {
       const werte = [rechnung, tenantId, auftrag, paket, minuten, preisCents, bestelltAt, zustimmungWortlaut];
-      await schreiber.withClient((client) => inTransaktion(client, tenantId, () => client.query(ANLEGEN_SQL, werte)));
+      await schreibe(ANLEGEN_SQL, tenantId, werte);
     },
     async minutenpaketZumAuftrag(tenantId, auftrag) {
-      const [zeile] = await frage(runner, ZUM_AUFTRAG_SQL, [tenantId, auftrag]);
+      const [zeile] = await frage(ZUM_AUFTRAG_SQL, [tenantId, auftrag]);
       return zeile ? alsPaket(zeile) : null;
     },
-    offeneMinutenpakete: async (tenantId) => (await frage(runner, OFFENE_SQL, [tenantId])).map(alsPaket),
+    offeneMinutenpakete: async (tenantId) => (await frage(OFFENE_SQL, [tenantId])).map(alsPaket),
     kundenMitOffenemMinutenpaket: async () =>
-      (await liesUeberAlleKunden(runner, KUNDEN_MIT_OFFENEM_SQL)).map(({ tenant_id: tenantId }) => tenantId),
+      (await runner.withClient((client) => client.query(KUNDEN_MIT_OFFENEM_SQL))).rows.map(({ tenant_id: tenantId }) => tenantId),
     minutenpaketGutschreiben: async (tenantId, rechnung, jetzt) =>
-      (await frage(schreiber, GUTSCHREIBEN_SQL, [tenantId, rechnung, jetzt])).length > 0,
+      (await schreibe(GUTSCHREIBEN_SQL, tenantId, [tenantId, rechnung, jetzt])).length > 0,
     async minutenpaketStornieren(tenantId, rechnung, jetzt) {
-      await frage(schreiber, STORNIEREN_SQL, [tenantId, rechnung, jetzt]);
+      await schreibe(STORNIEREN_SQL, tenantId, [tenantId, rechnung, jetzt]);
     },
     async zusatzminuten(tenantId, abIso) {
-      const [zeile] = await frage(runner, ZUSATZ_SQL, [tenantId, abIso]);
+      const [zeile] = await frage(ZUSATZ_SQL, [tenantId, abIso]);
       return zeile?.minuten ?? 0;
     },
   };

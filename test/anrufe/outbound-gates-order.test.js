@@ -61,6 +61,7 @@ function defaultStore() {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
+    zusatzminuten: async () => 0,
     activeCallsForSql: async () => [],
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
@@ -578,6 +579,16 @@ test("minutes: 30 von 30 Minuten der Periode gebucht -> 402 grund=minutes tenant
   assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `0 Restminuten -> 402, bekommen ${JSON.stringify(denial)}`);
   assert.equal(denial.body.error, "minutes", "error ist der Sperrgrund, kein Satz");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=minutes tenant=T`);
+});
+
+test("minutes: 30 von 30 Minuten gebucht, 10 Minuten dazugekauft -> der Kunde kann wieder anrufen", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30)], store: { zusatzminuten: async () => 10 } }).urteil();
+  assert.equal(denial, null);
+});
+
+test("minutes: 40 Minuten gebucht, 10 davon dazugekauft -> auch die gekauften sind verbraucht, das Tor sperrt", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(40)], store: { zusatzminuten: async () => 10 } }).urteil();
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED);
 });
 
 test("minutes: 29 von 30 Minuten gebucht, kein laufender Anruf -> 1 Restminute, das Tor laesst durch", async () => {

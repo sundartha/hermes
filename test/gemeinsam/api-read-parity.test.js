@@ -58,6 +58,7 @@ function makeMockStore({ listSize = 1 } = {}) {
       provisioningJobs: [],
     }),
     gebuchteSprachminuten: async () => 0,
+    zusatzminuten: async () => 0,
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     kunde: async () => kundeAttrappe({ ownerName: "Jonas", privateNumber: PRIVATE_NUMMER }),

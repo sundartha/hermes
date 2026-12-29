@@ -23,6 +23,4 @@ CREATE POLICY tenant_isolation ON minutenpaket
   USING (tenant_id = current_setting('app.current_tenant', true))
   WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
 
-GRANT SELECT ON minutenpaket TO hermes_system_leser;
-DROP POLICY IF EXISTS system_leser ON minutenpaket;
-CREATE POLICY system_leser ON minutenpaket FOR SELECT TO hermes_system_leser USING (true);
+ALTER TABLE tenant ADD COLUMN IF NOT EXISTS minutenpaket_offen BOOLEAN NOT NULL DEFAULT false;
