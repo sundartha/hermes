@@ -213,8 +213,8 @@ function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   return { call, changed };
 }
 
-export function markAnswered(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt", zeitpunktDer(state));
+export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
+  return setOnceTimestamp(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {

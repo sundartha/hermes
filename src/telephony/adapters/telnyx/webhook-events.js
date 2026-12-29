@@ -31,11 +31,19 @@ function gemeldetUmAus(wert) {
   return Number.isFinite(ms) ? { gemeldetUm: new Date(ms).toISOString() } : {};
 }
 
+const LEITUNGSFELDER = Object.freeze({ connection_id: "verbindung", from: "von", to: "an" });
+
+function leitungsangabenAus(payload) {
+  const angaben = Object.entries(LEITUNGSFELDER).map(([feld, name]) => [name, z.string().catch("").parse(payload?.[feld])]);
+  return Object.fromEntries(angaben.filter(([, wert]) => wert !== ""));
+}
+
 export function parseCallControlEvent(body) {
   const data = body?.data;
   return {
     ereignis: Object.hasOwn(EREIGNIS_VON_TYP, data?.event_type) ? EREIGNIS_VON_TYP[data.event_type] : null,
     callControlId: data?.payload?.call_control_id ?? null,
+    ...leitungsangabenAus(data?.payload),
     ...gemeldetUmAus(data?.occurred_at),
     ...parseAufgelegtUrsache(data?.payload),
   };
