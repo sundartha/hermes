@@ -133,6 +133,7 @@ export const VOICE_ENGINE = Object.freeze({ BUDGET: "budget" });
 
 
 export const { resolveModelPrices } = preiseMit(MODEL_PRICE_RATE_FIELDS);
+export { MINUTENFAKTOR_SAETZE } from "./konfiguration/preise.ts";
 export { todayIsoDate, QUELLORDNER };
 
 const rawConfig = {

@@ -45,8 +45,8 @@ const datenbankJeSpeicher = new WeakMap();
 
 const vorStunden = (stunden) => new Date(Date.parse(JETZT) - stunden * MS_JE_STUNDE).toISOString();
 
-export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, beendet = true, dauerMinuten = MINUTEN } = {}) {
-  const call = speicher.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: mandant, provider: "telnyx" });
+export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, beendet = true, dauerMinuten = MINUTEN, minutenfaktor } = {}) {
+  const call = speicher.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: mandant, provider: "telnyx", minutenfaktor });
   const ende = vorStunden(endeVorStunden);
   const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
   call.answeredAt = angenommen;

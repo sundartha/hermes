@@ -27,6 +27,7 @@ function makeCall(overrides = {}) {
     to: "+491701234567",
     from: DOMESTIC_TEST_NUMBER.e164,
     direction: "outbound",
+    minutenfaktor: 1,
     answeredAt: "2026-01-01T00:00:00.000Z",
     endedAt: "2026-01-01T00:01:00.000Z",
     ...overrides,
@@ -274,9 +275,9 @@ test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", as
 test("voiceMinutesOf: Zeitpunkte als Zahl oder Date ergeben dieselben Minuten wie als Text", () => {
   const { voiceMinutesOf } = makeMetering({ store: fakeStore() });
   const start = Date.parse("2026-01-01T00:00:00.000Z");
-  assert.equal(voiceMinutesOf({ answeredAt: start, endedAt: start + 90_000 }), 2);
-  assert.equal(voiceMinutesOf({ answeredAt: new Date(start), endedAt: new Date(start + 90_000) }), 2);
-  assert.equal(voiceMinutesOf({ answeredAt: "kein Datum", endedAt: "2026-01-01T00:01:00.000Z" }), 0);
+  assert.equal(voiceMinutesOf({ answeredAt: start, endedAt: start + 90_000, minutenfaktor: 1 }), 2);
+  assert.equal(voiceMinutesOf({ answeredAt: new Date(start), endedAt: new Date(start + 90_000), minutenfaktor: 1 }), 2);
+  assert.equal(voiceMinutesOf({ answeredAt: "kein Datum", endedAt: "2026-01-01T00:01:00.000Z", minutenfaktor: 1 }), 0);
 });
 
 function leererZustand(numbers) {

@@ -5,6 +5,7 @@ import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
 interface Minutenanruf {
   answeredAt?: string | null | undefined;
   endedAt?: string | null | undefined;
+  minutenfaktor: number;
 }
 
 type Anruf = Minutenanruf & { id: string; tenantId: string };
@@ -50,7 +51,7 @@ interface Speicher {
 export function voiceMinutesOf(call: Minutenanruf): number {
   if (!call.answeredAt || !call.endedAt) return 0;
   const minutes = Math.ceil((new Date(call.endedAt).getTime() - new Date(call.answeredAt).getTime()) / MS_PER_MINUTE);
-  return Number.isFinite(minutes) ? minutes : 0;
+  return Number.isFinite(minutes) ? minutes * call.minutenfaktor : 0;
 }
 
 interface Messung {

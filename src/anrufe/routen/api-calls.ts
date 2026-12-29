@@ -168,6 +168,7 @@ interface Kontext {
   fromNumber?: string | undefined;
   requestedBy?: string | undefined;
   outboundProvider?: string | undefined;
+  minutenfaktor?: number | undefined;
   kunde?: KundeLesung | undefined;
 }
 
@@ -916,6 +917,7 @@ function anrufFelder({ ctx, eingabe }: Anlage) {
     requestedBy: ctx.requestedBy,
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
+    minutenfaktor: ctx.minutenfaktor,
     calleeIsOwner: calleeIsOwner({ to: ctx.to, ownNumber: ctx.kunde?.privateNumber }),
   };
 }

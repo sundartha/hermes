@@ -35,7 +35,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, consultPolledAtMs: 1760000000063,
-  recipientName: "empfaenger-eindeutig-64",
+  recipientName: "empfaenger-eindeutig-64", minutenfaktor: 65,
 };
 
 async function nachNeustartLesen(runner, callId) {

@@ -92,6 +92,25 @@ test("Der Sweep-Takt bucht einen nach dem Start offen gewordenen Anruf ohne Neus
   assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
+test("Ein Anruf von 5 Minuten mit Faktor 3 wird mit 15 Minuten nachgebucht, ein weiterer Nachbuchlauf ändert daran nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await abzugMit(async ({ speicher }) => ({
+    teuer: await offenerAnruf(speicher, { minutenfaktor: 3 }),
+    spaeter: await offenerAnruf(speicher, { beendet: false }),
+  }));
+  const { teuer, spaeter } = lauf.anrufe;
+  const einmalFuenfzehnMinuten = [{ ...minutenEreignis(teuer), quantity: 15 }];
+  const hermes = await instanz(t, lauf);
+  await hermes.abgerechnet(t, teuer);
+  assert.deepEqual(await hermes.ereignisse(teuer), einmalFuenfzehnMinuten);
+  await hermes.fuehreAus(`SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
+    UPDATE call SET status = 'completed', ended_at = '${spaeter.ende}' WHERE id = '${spaeter.callId}'`);
+
+  hermes.takt();
+  await nachgebucht(t, hermes, spaeter);
+
+  assert.deepEqual(await hermes.ereignisse(teuer), einmalFuenfzehnMinuten);
+});
+
 test("Hat der offene Anruf schon ein Minuten-Ereignis unter anderer Id, wird er nur als abgerechnet markiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(async ({ speicher }) => {
     const mitMinute = await offenerAnruf(speicher);

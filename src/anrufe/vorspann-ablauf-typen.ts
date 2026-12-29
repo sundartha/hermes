@@ -19,6 +19,7 @@ export interface Anruf {
   startedAt: string;
   streamToken: unknown;
   maxDurationS?: number;
+  minutenfaktor: number;
   callControlId: string;
   elCallControlId: string;
   bridgedAt?: string | null;

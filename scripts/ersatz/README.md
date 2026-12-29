@@ -310,13 +310,24 @@ Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telny
 
 Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendete Anrufe vergisst der Ersatz wie unter „Auflegen“.
 
+## Kosten
+
+Nach dem Ende meldet der Ersatz die Kosten wie Telnyx mit eingeschaltetem „Enable Call Cost“. Form und Beträge sind auf Staging gemessen (#9956):
+
+| Anruf | Meldung |
+|---|---|
+| ausgehend | je Leitung nach `call.hangup` ein `call.cost` an deren Adresse: `cc_callee_…` 0.0421 USD, `cc_el_…` 0.0012 USD |
+| eingehend | nach dem Endstatus ein Formular an `/voice/status` mit `CallbackSource=call-cost-events` und je Leitung einem `CallCost[<Kennung>]`: Anrufer 0.0052, ElevenLabs 0.0014. Kam keine Leitung zu ElevenLabs zustande, steht nur der erste Betrag darin |
+
+Die Beträge sind fest und hängen nicht von der Dauer ab. Telnyx meldet rund eine Sekunde nach dem Auflegen, der Ersatz sofort nach der Ende-Meldung.
+
 ## Preisliste
 
 `GET /v2/tariffs` verlangt den Schlüssel und nennt unter `data.global_conversational.tariff_link` die Adresse `/telnyx/preisliste.csv` am Ersatz selbst (`ERSATZ_ADRESSE`). Diese Datei gibt es ohne Schlüssel. Sie enthält wenige Zeilen der echten Liste, siehe `scripts/ersatz/telnyx-preisliste.mjs`.
 
 ## Erneute Zustellung
 
-Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voice/status` mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
+Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder eine Meldung an `/voice/status` (Endstatus, Kosten) mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
 
 ## `POST /ersatz/einstellungen`
 
