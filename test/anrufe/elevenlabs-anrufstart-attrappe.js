@@ -157,7 +157,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {} } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {} } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -212,7 +212,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     const konversation = anfrage.pfad.slice(KONVERSATION_PFAD.length);
     const beendet = anfrage.methode === "GET" && aufgelegteAnrufe.has(konversation.slice(KONVERSATION_VORSATZ.length));
     const abgeschlossen = beendet ? { status: "done", metadata: { call_duration_secs: 1, error: null } } : {};
-    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen });
+    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen, ...fertigeGespraeche[konversation] });
   }
 
   function beantworte(anfrage, res) {
