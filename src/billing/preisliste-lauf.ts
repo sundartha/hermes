@@ -5,6 +5,7 @@ import { lesePreisliste } from "./preisliste-csv.ts";
 export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
 
 const VORFALL_LADEN = "preisliste:laden";
+const VORFALL_ANRUF = "preisliste:anruf";
 const VORFALL_VERALTET = "preisliste:veraltet";
 const VERALTET_NACH_TAGEN = 3;
 const VERALTET_NACH_MS = VERALTET_NACH_TAGEN * MS_PER_DAY;
@@ -27,6 +28,7 @@ interface Fassung {
 interface Abhaengigkeiten {
   speicher: {
     stand: () => Promise<{ geprueftAm: string; zeilen: number } | null>;
+    hatPreise: () => Promise<boolean>;
     uebernimm: (fassung: Fassung) => Promise<void>;
   };
   anbieter: {
@@ -97,12 +99,12 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     await speicher.uebernimm({ link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs: jetztMs });
   }
 
-  async function meldeFehler(was: string, fehler: unknown): Promise<void> {
+  async function meldeFehler(bucket: string, was: string, fehler: unknown): Promise<void> {
     const zeile = `Hermes Betriebsmeldung\n${was}: ${fehlerText(fehler)}`;
-    await melde({ bucket: VORFALL_LADEN, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
+    await melde({ bucket, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
   }
 
-  async function meldeStand(): Promise<void> {
+  async function meldeAlter(): Promise<void> {
     const { geprueftAtMs, jetztMs, faellig } = await liesFaelligkeit();
     const behoben = { aktion: "preisliste_behoben", zeile: "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder erfolgreich geprüft", nowMs: jetztMs };
     if (!faellig) await entwarne({ bucket: VORFALL_LADEN, ...behoben });
@@ -114,14 +116,25 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     await meldeEinmal({ bucket: VORFALL_VERALTET, aktion: "preisliste_veraltet", zeile, nowMs: jetztMs });
   }
 
+  async function entwarneAnruf(): Promise<void> {
+    if (!(await speicher.hatPreise())) return;
+    const zeile = "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder lesbar, Anrufe von Kunden sind wieder möglich";
+    await entwarne({ bucket: VORFALL_ANRUF, aktion: "preisliste_behoben", zeile, nowMs: jetzt() });
+  }
+
+  async function meldeStand(): Promise<void> {
+    await ohneAbbruch(meldeAlter);
+    await ohneAbbruch(entwarneAnruf);
+  }
+
   async function pruefeUndMelde(): Promise<void> {
     try {
       if (schluesselVorhanden) await ladeWennFaellig();
     } catch (fehler) {
-      await ohneAbbruch(() => meldeFehler("Preisliste von Telnyx nicht übernommen", fehler));
+      await ohneAbbruch(() => meldeFehler(VORFALL_LADEN, "Preisliste von Telnyx nicht übernommen", fehler));
       throw fehler;
     } finally {
-      await ohneAbbruch(meldeStand);
+      await meldeStand();
     }
   }
 
@@ -134,7 +147,7 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     },
     meldeAusfallBeimAnruf(fehler) {
       imHintergrund(
-        () => meldeFehler("Preisliste von Telnyx fehlt oder ist nicht lesbar, deshalb starten keine Anrufe von Kunden", fehler),
+        () => meldeFehler(VORFALL_ANRUF, "Preisliste von Telnyx fehlt oder ist nicht lesbar, deshalb starten keine Anrufe von Kunden", fehler),
         meldungGescheitert,
       );
     },

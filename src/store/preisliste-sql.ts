@@ -15,6 +15,7 @@ const STAND_SCHREIBEN_SQL = `INSERT INTO telnyx_preisliste (link, zeilen, gelade
   ON CONFLICT (einzige) DO UPDATE
   SET link = EXCLUDED.link, zeilen = EXCLUDED.zeilen, geladen_am = EXCLUDED.geladen_am, geprueft_am = EXCLUDED.geprueft_am`;
 const GEPRUEFT_SQL = `UPDATE telnyx_preisliste SET geprueft_am = $1`;
+const HAT_PREISE_SQL = `SELECT 1 FROM telnyx_preis LIMIT 1`;
 const KANDIDATEN_SQL = `SELECT land, zielvorwahl, herkunft, mikro_usd, genau FROM telnyx_preis WHERE zielvorwahl = ANY($1::text[])`;
 
 interface Zeile extends Omit<Preiszeile, "mikroUsd"> {
@@ -50,6 +51,7 @@ interface Fassung {
 
 export interface Preisliste {
   stand: () => Promise<PreislisteStand | null>;
+  hatPreise: () => Promise<boolean>;
   preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null>;
   uebernimm: (fassung: Fassung) => Promise<void>;
 }
@@ -99,6 +101,7 @@ async function liesKandidaten(client: Client, vorwahlen: string[]): Promise<Prei
 export function makePostgresPreisliste(runner: Runner): Preisliste {
   return {
     stand: () => runner.withClient(liesStand),
+    hatPreise: () => runner.withClient(async (client) => (await client.query(HAT_PREISE_SQL)).rows.length > 0),
     preisJeMinute: async ({ von, nach }) => {
       const vorwahlen = [...vorwahlenVon(von), ...vorwahlenVon(nach)];
       const zeilen = await runner.withClient((client) => liesKandidaten(client, vorwahlen));

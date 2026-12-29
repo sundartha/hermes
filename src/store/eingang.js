@@ -143,6 +143,7 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
+  hatPreise: () => aktivePreisliste().hatPreise(),
   preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
