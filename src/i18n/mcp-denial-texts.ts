@@ -19,7 +19,10 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
     denylist:
       "This number cannot be called (emergency, premium-rate or service number). No call " +
       "was placed.",
-    format: "The destination number is not in a valid international format. No call was placed.",
+    format:
+      "The destination number is not a valid phone number in international format. " +
+      "Emergency numbers and short codes cannot be called in any notation, so do not retry " +
+      "them. No call was placed.",
     land: "Calls to this country are not enabled for your Hermes account. No call was placed.",
     stundenlimit:
       "The hourly limit for outbound calls has been reached. No call was placed. Please " +

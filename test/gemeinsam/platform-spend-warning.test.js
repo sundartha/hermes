@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const VALID_TO = "+491711234567";
@@ -41,7 +42,7 @@ test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfra
   const ergebnis = await callQuotaDenial(baseCtx({ profile: { maxCallsPerHour: 1 } }), { zaehleAusgehend: async () => 5 });
   assert.equal(ergebnis.status, 429);
   assert.equal(ergebnis.audit.grund, "stundenlimit");
-  assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=stundenlimit requestedBy=owner`);
+  assert.equal(ergebnis.audit.detail, `to=${maskNumber(VALID_TO)} grund=stundenlimit requestedBy=owner`);
 });
 
 test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz Mandant und Anfragenden", async () => {
@@ -49,5 +50,5 @@ test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz M
   const { LEITUNGSPLATZ_ENTSCHEIDUNG } = await import("../../src/store/eingang.js");
   const ergebnis = leitungsplatzAblehnung({ ctx: baseCtx(), entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL });
   assert.equal(ergebnis.status, 429);
-  assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=gleichzeitig_limit tenant=${TENANT} requestedBy=owner`);
+  assert.equal(ergebnis.audit.detail, `to=${maskNumber(VALID_TO)} grund=gleichzeitig_limit tenant=${TENANT} requestedBy=owner`);
 });
