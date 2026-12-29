@@ -148,11 +148,22 @@ test("Die Karte wird abgelehnt: der alte Monat läuft weiter, mit den Minuten, d
   assert.deepEqual(await minutenVon(kunde), { enthalten: 30, uebrig: 18 });
 });
 
-test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgrade_not_possible statt eines geratenen Abzugs", async () => {
+async function kundeOhneBezahltenMonat(name) {
   const monat = zehnTageAlterMonat();
-  const kunde = await starterKunde("unbezahlt", { monat, zeile: { period: { start: monat.beginn - 30 * TAG_S, end: monat.beginn } } });
+  return starterKunde(name, { monat, zeile: { period: { start: monat.beginn - 30 * TAG_S, end: monat.beginn } } });
+}
+
+test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgrade_not_possible statt eines geratenen Abzugs", async () => {
+  const kunde = await kundeOhneBezahltenMonat("unbezahlt");
 
   assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Bestellt der Kunde trotzdem, obwohl für den laufenden Monat keine bezahlte Rechnung vorliegt: 409 upgrade_not_possible, nichts wird abgebucht", async () => {
+  const kunde = await kundeOhneBezahltenMonat("unbezahlt_bestellt");
+
+  assert.deepEqual(await bestelle(kunde, "plus", { prorationDate: jetztS(), creditCents: 0 }), abgewiesen("upgrade_not_possible"));
+  assert.deepEqual(await abgebucht("unbezahlt_bestellt"), []);
 });
 
 test("Während der Kunde telefoniert, geht der Wechsel nicht: 409 call_in_progress, nichts wird abgebucht, denn der Rest des Gesprächs zählte sonst in keinem der beiden Monate", async () => {
