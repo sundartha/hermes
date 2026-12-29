@@ -1,4 +1,4 @@
-import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR, MS_PER_DAY, stelleTakt } from "../utils/eingang.ts";
+import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR, MS_PER_DAY, imHintergrund, stelleTakt } from "../utils/eingang.ts";
 import express from "express";
 import { z } from "zod";
 
@@ -76,16 +76,12 @@ export function makeCookieConsentLog(runner) {
 }
 
 export function scheduleCookieConsentRetention(consentLog) {
-  const run = () =>
-    void consentLog
-      .pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS)
-      .then((removed) => {
-        if (removed > 0)
-          console.log(`[cookie-consent] ${removed} Protokollzeilen nach Fristablauf geloescht`);
-      })
-      .catch((err) =>
-        console.error("[cookie-consent] Aufbewahrungs-Sweep fehlgeschlagen:", err.message),
-      );
+  const aufraeumen = async () => {
+    const removed = await consentLog.pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS);
+    if (removed > 0) console.log(`[cookie-consent] ${removed} Protokollzeilen nach Fristablauf geloescht`);
+  };
+  const meldeFehler = (err) => console.error("[cookie-consent] Aufbewahrungs-Sweep fehlgeschlagen:", err.message);
+  const run = () => imHintergrund(aufraeumen, meldeFehler);
   run();
   stelleTakt(run, RETENTION_SWEEP_INTERVAL_MS).unref();
 }
