@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { alsSchritt, offenerSchritt, type Offen, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
+import { alsSchritt, offenerSchritt, verbindungVerwerfen, type Offen, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
 import { anschluss, engereFrist, type Fristen } from "./arbeitsschritt-regeln.ts";
 
 export type { Verwerfen };
@@ -81,8 +81,8 @@ async function ausfuehren<Ergebnis>(
   { verwerfen, fristMs, grund, speichern = () => true }: Rahmen & Partial<EigenerRahmen<Ergebnis>>,
   arbeit: () => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
-  await client.query("BEGIN");
   try {
+    await client.query("BEGIN");
     if (fristMs !== undefined) await fristenSetzen(client, gleicheFristen(fristMs));
     const ergebnis = await arbeit();
     if (speichern(ergebnis)) await festschreiben(client, grund);
@@ -91,7 +91,8 @@ async function ausfuehren<Ergebnis>(
   } catch (fehler) {
     await client.query("ROLLBACK").catch((rueckFehler: unknown) => {
       console.error(`[im-mandanten-arbeit] ROLLBACK fehlgeschlagen, Verbindung wird verworfen${grundZusatz(grund)}:`, rueckFehler instanceof Error ? rueckFehler.message : rueckFehler);
-      verwerfen?.(rueckFehler);
+      if (verwerfen) verwerfen(rueckFehler);
+      else verbindungVerwerfen(client, rueckFehler);
     });
     throw fehler;
   }
