@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { geltendeFristMs, ohneZeitpunkt } from "../db/antwortfrist.ts";
+import { geltendeFristMs, ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
 import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND, imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 
@@ -56,7 +56,7 @@ const fristFehler = () => Object.assign(new Error("webhook_zustellung: Zugriffsf
 async function inTransaktion(client, { frist, arbeit, speichern, nurFrist = false }) {
   const pruefeFrist = () => {
     if (frist.abgelaufen) throw fristFehler();
-    geltendeFristMs(frist.ms);
+    pruefeZeitpunkt();
   };
   const anweisung = {
     ...client,
