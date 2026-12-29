@@ -214,6 +214,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   tenantSubscription: RestminutenSpeicher["tenantSubscription"];
   gebuchteSprachminuten: RestminutenSpeicher["gebuchteSprachminuten"];
+  zusatzminuten: RestminutenSpeicher["zusatzminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string, nurUnter?: { mandant: string | undefined }) => Promise<Anruf | null | undefined>;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import {
   NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
 } from "./neuer-kundenbereich-blatt.js";
@@ -21,6 +22,9 @@ const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const DECLINED = "Abgelehnt";
+const NEXT_IDEA = "Was soll Hermes als Nächstes tun?";
+const ITALIAN_IDEA = "Lass Hermes beim Italiener für Samstag reservieren.";
+const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
 const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
@@ -35,6 +39,7 @@ const SHORT_PULL = 24;
 const SECOND_PULL = 120;
 const SLOW_MOTION = 0.2;
 const TWICE = 2;
+const ONE_TOO_MANY = 3;
 const MANY_TIMES = 20;
 const BESIDE_WINDOW = 15;
 const INTO_TEXT = 60;
@@ -139,6 +144,7 @@ const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
 const row = (name) => `callRow(${JSON.stringify(name)})`;
 const rowText = (name) => inPage(`oneLine(${row(name)}.textContent)`);
+const headIn = (name) => inPage(`${row(name)}.querySelector("img").src`);
 const rowIsShown = (name) => inPage(`Boolean(${row(name)})`);
 const rowHasFocus = (name) => inPage(`${row(name)} === document.activeElement`);
 const clickRow = (name) => inPage(`${row(name)}.click()`);
@@ -147,13 +153,16 @@ const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").include
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsHaveHeading = (heading) => inPage(`Boolean(openSheet()?.texts.includes(${JSON.stringify(heading)}))`);
 
-async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, calls, ...options }, check) {
-  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
+async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, scripts = [], calls, ...options }, check) {
+  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK, ...scripts] }, async (tab) => {
     await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: timeZone });
     await openPage(tab);
     await check(tab);
   });
 }
+
+const copyIdea = (sentence) =>
+  `[...document.querySelectorAll("li")].find((idea) => idea.checkVisibility() && idea.innerText.includes(${JSON.stringify(sentence)})).querySelector("button").click()`;
 
 async function seeRow(tab, name) {
   return lookWhen(tab, `Der Anruf „${name}“ steht in der Liste`, rowIsShown(name));
@@ -230,6 +239,51 @@ function listTests() {
 function assertNoNumber(texts, rawWord) {
   assertSilentAbout(texts, rawWord);
   assert.ok(!texts.includes(NUMBER_HEADING), `Die Überschrift „${NUMBER_HEADING}“ steht da, obwohl es keine Nummer gibt (gesehen: ${texts.join(" | ")})`);
+}
+
+function nextIdeaTests() {
+  for (const [count, shown] of [[1, true], [TWICE, true], [ONE_TOO_MANY, false]]) {
+    test(`Bei ${count} Anrufen ${shown ? "stehen am Rechner darunter Ideen für den nächsten Auftrag" : "stehen keine Ideen mehr unter der Liste"}`, async () => {
+      await withCalls({ calls: SIX.slice(0, count) }, async (tab) => {
+        const { texts } = await seeRow(tab, OUTBOUND.recipientName);
+        assert.equal(texts.includes(NEXT_IDEA), shown, `Gesehen: ${texts.join(" | ")}`);
+      });
+    });
+  }
+
+  test("„Satz kopieren“ legt genau die Idee darüber in die Zwischenablage und sagt, was damit zu tun ist", async () => {
+    await withCalls({ calls: [OUTBOUND], scripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await seeRow(tab, OUTBOUND.recipientName);
+      await tab.evaluate(copyIdea(ITALIAN_IDEA));
+      await tab.until("Die Seite sagt, dass der Satz in der Zwischenablage liegt", textIsShown(COPIED_HINT));
+      assert.deepEqual(await tab.evaluate("window.__kopiert"), [ITALIAN_IDEA]);
+    });
+  });
+}
+
+function headTests() {
+  test("Dieselbe Nummer trägt in der Liste immer denselben Kopf, auch wenn einmal Hermes anruft und einmal die Gegenseite", async () => {
+    const calledBack = { ...INBOUND, id: "call_rueckruf", callerName: "Küche Lucullus", from: OUTBOUND.to };
+    const somebodyElse = { ...INBOUND, from: "+493023125316" };
+    await withCalls({ calls: [OUTBOUND, somebodyElse, calledBack] }, async (tab) => {
+      await seeRow(tab, calledBack.callerName);
+      const [first, other, again] = await Promise.all([OUTBOUND.recipientName, somebodyElse.callerName, calledBack.callerName].map((name) => tab.evaluate(headIn(name))));
+      assert.equal(again, first, "Der Rückruf derselben Nummer zeigt einen anderen Kopf");
+      assert.notEqual(other, first, "Eine andere Nummer zeigt denselben Kopf");
+    });
+  });
+
+  test("Auf einem kleinen Notebook steht auch die Nummer eines nicht zustande gekommenen Anrufs ganz und in einer Zeile da", async () => {
+    await withCalls({ size: DESKTOP, calls: [{ ...INBOUND, callerName: null, status: "failed", answeredAt: null }] }, async (tab) => {
+      await seeRow(tab, INBOUND.from);
+      const shown = await tab.evaluate(inPage(`((name) => {
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return { lines: text.getClientRects().length, isCut: name.scrollWidth > name.clientWidth };
+      })(${row(INBOUND.from)}.querySelector("b"))`));
+      assert.deepEqual(shown, { lines: 1, isCut: false }, "Die Nummer ist abgeschnitten oder umgebrochen");
+    });
+  });
 }
 
 function rowTests() {
@@ -992,6 +1046,8 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
 
   listTests();
   rowTests();
+  headTests();
+  nextIdeaTests();
   statusTests();
   usedMinutesTests();
   detailTests();

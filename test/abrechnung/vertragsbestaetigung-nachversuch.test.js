@@ -86,6 +86,22 @@ test("Vertragsbestätigung: hat sich die Vorlage seit dem gescheiterten Versuch 
   });
 });
 
+test("Vertragsbestätigung: haben sich die Rechtstexte seit dem gescheiterten Versuch geändert, hängt am Nachversuch trotzdem genau das gespeicherte PDF", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
+    const { zeile } = await kaufMitGescheitertemErstversand(hermes);
+    const [abgelehnt] = hermes.anbieter.abgelehnt;
+    assert.deepEqual([zeile.anhang], abgelehnt.anhaenge, "gespeichert ist genau das PDF des ersten Versuchs");
+
+    const frueher = { name: "Frühere AGB.pdf", inhalt: "JVBERi0=" };
+    await hermes.db.query("UPDATE kundenmail SET anhang = $2 WHERE tenant_id = $1", [KAUF.tenant, JSON.stringify(frueher)]);
+    await hermes.db.query(RESERVIERUNG_ABGELAUFEN_SQL, [KAUF.tenant]);
+    await hermes.kundenmailLauf();
+
+    assert.deepEqual(hermes.mailsAnKunden().map(({ anhaenge }) => anhaenge), [[frueher]]);
+  });
+});
+
 test("Vertragsbestätigung: ist zu einem offenen Auftrag nur Text gespeichert, weil er aus der Zeit vor der HTML-Fassung stammt, geht genau dieser Text ohne HTML hinaus", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
     await hermes.sende(aboAngelegt(gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })));

@@ -11,6 +11,7 @@ import {
   STARTER,
   STARTER_MIT_STEUER,
   abo,
+  bezahlterMonat,
   mitKunde,
   stripeMit,
 } from "../helpers/abo-verwalten-bestand.js";
@@ -31,6 +32,7 @@ const haltUhrAn = (t) => t.mock.timers.enable({ apis: ["Date"], now: KURZ_VOR_MO
 const stripeMitAbo = (felder) =>
   stripeMit({
     abos: [abo(felder)],
+    rechnungen: [bezahlterMonat(499)],
     wechselBetrag: WECHSELBETRAG,
     naechsterBetrag: {
       [KUNDE.abo]: { amount_due: PRO_MIT_STEUER },
@@ -73,7 +75,7 @@ test("Stripe meldet ein laufendes Abo auf dem alten Pro-Preis: die Übersicht ze
   });
 });
 
-test("„Dein Abo“ auf dem alten Pro-Preis: der Kunde sieht Pro für 9,99 €, obwohl Pro neu 19,99 € kostet", async () => {
+test("„Dein Abo“ auf dem alten Pro-Preis: der Kunde sieht Pro für 9,99 €, obwohl Pro neu 36,99 € kostet", async () => {
   await kundeMitZweiProPreisen({ stripe: stripeMitAltemPro() }, async (h) => {
     const { planSlug, priceCents } = await abonnement(h);
     assert.deepEqual({ planSlug, priceCents }, { planSlug: "business", priceCents: 999 });
@@ -129,7 +131,7 @@ test("Pro läuft schon auf dem alten Preis, der Kunde klickt im alten Tab auf �
   haltUhrAn(t);
   const stripe = stripeMitAltemPro();
   await kundeMitZweiProPreisen({ stripe }, async (h) => {
-    assert.deepEqual(await h.sende(`${STAND}/upgrade`, { body: { prorationDate: jetztS() } }), ERLEDIGT);
+    assert.deepEqual(await h.sende(`${STAND}/upgrade`, { body: { prorationDate: jetztS(), creditCents: 0 } }), ERLEDIGT);
   });
   assert.deepEqual(stripe.schreibzugriffe(), [], "der Kunde wird nicht auf den neuen Preis umgestellt");
 });
@@ -143,7 +145,7 @@ test("Starter wechselt zu Pro, das einen neuen und einen alten Preis hat: die Vo
     const angefragt = stripe.aufrufe.filter(({ name }) => name === STRIPE_AUFRUF.VORSCHAU).map(({ felder }) => felder.get("subscription_details[items][0][price]"));
     assert.deepEqual(angefragt, [PRO_NEU.id], "Preis, mit dem Stripe die Vorschau rechnet");
 
-    assert.deepEqual(await h.sende(`${STAND}/upgrade`, { body: { prorationDate: vorschau.body.prorationDate } }), ERLEDIGT);
+    assert.deepEqual(await h.sende(`${STAND}/upgrade`, { body: { prorationDate: vorschau.body.prorationDate, creditCents: vorschau.body.creditCents } }), ERLEDIGT);
     assert.equal(laufenderPreis(stripe), PRO_NEU.id);
     assert.equal((await abonnement(h)).planSlug, "business");
   });

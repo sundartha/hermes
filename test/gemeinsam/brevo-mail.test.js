@@ -74,6 +74,22 @@ test("Brevo-Mail ohne HTML-Fassung: das Feld für HTML fehlt ganz", async () => 
   assert.ok(!("htmlContent" in body), `htmlContent: ${body.htmlContent}`);
 });
 
+test("Brevo-Mail mit PDF: Brevo bekommt den Anhang mit Dateiname und Inhalt in Base64", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo", anhang: { name: "AGB.pdf", inhalt: "JVBERi0=" } });
+
+  const [{ opts }] = _fetch.calls;
+  assert.deepEqual(JSON.parse(opts.body).attachment, [{ name: "AGB.pdf", content: "JVBERi0=" }]);
+});
+
+test("Brevo-Mail ohne Anhang: das Feld für Anhänge fehlt ganz", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo", anhang: null });
+
+  const [{ opts }] = _fetch.calls;
+  assert.ok(!("attachment" in JSON.parse(opts.body)), opts.body);
+});
+
 test("Pflichttest 2: Provider-Fehler -> sendMail wirft, Fehlermeldung ohne Key/Empfaengeradresse", async () => {
   const _fetch = fakeFetch([errorResponse(401)]);
   const mailer = makeBrevoMailer(mailConfig(), { _fetch });

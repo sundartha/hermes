@@ -27,24 +27,24 @@ const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 
 const OFFER = {
   en: {
-    starter: { price: "€4.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "€19.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "€9.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "€36.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ €2 one-time setup fee",
-    perDay: "67 cents a day",
+    perDay: "€1.23 a day",
     vat: "VAT",
     necessaryOnly: "Necessary only",
     title: /AI assistant/,
-    fromPrice: "from €4.99 a month",
+    fromPrice: "from €9.99 a month",
   },
   de: {
-    starter: { price: "4,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "19,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "9,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "36,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ 2 € einmalige Setup-Gebühr",
-    perDay: "67 Cent am Tag",
+    perDay: "1,23 € am Tag",
     vat: "Mehrwertsteuer",
     necessaryOnly: "Nur notwendige",
     title: /KI-Assistent/,
-    fromPrice: "ab 4,99 € im Monat",
+    fromPrice: "ab 9,99 € im Monat",
   },
 };
 

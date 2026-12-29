@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nowSeconds } from "../helpers.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { findPlan } from "../../src/begriffe/plans.ts";
 import {
   ANBIETER_WIRD_GEWAEHLT,
   HTTP_OK,
@@ -60,7 +59,7 @@ test("3395-R4: Plan-Minuten - verbraucht, ohne Tarif oder ohne Periode gesperrt 
     { name: "gueltig", tenant: periode },
   ];
   await mitServer({ seed: aufbau(zeilen), env: { ...ZAHLUNG_ENV, ...ANBIETER_WIRD_GEWAEHLT } }, async (srv) => {
-    await srv.sql(MINUTEN_GEBUCHT_SQL, ["ue_verbraucht", "t-verbraucht", USAGE_EVENT_KIND.VOICE_MINUTE, findPlan("starter").includedMinutes, isoVor(MIN_S)]);
+    await srv.sql(MINUTEN_GEBUCHT_SQL, ["ue_verbraucht", "t-verbraucht", USAGE_EVENT_KIND.VOICE_MINUTE, 30, isoVor(MIN_S)]);
     for (const name of ["verbraucht", "ohneplan", "ohneperiode"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
       assert.deepEqual(await neueAnrufe(srv), [], name);

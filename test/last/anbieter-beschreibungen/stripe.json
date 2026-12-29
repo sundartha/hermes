@@ -2355,6 +2355,44 @@
     ],
     "type": "object"
    },
+   "billing_bill_resource_invoice_item_parents_invoice_item_parent": {
+    "properties": {
+     "subscription_details": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/billing_bill_resource_invoice_item_parents_invoice_item_subscription_parent"
+       }
+      ],
+      "nullable": true
+     },
+     "type": {
+      "enum": [
+       "subscription_details"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "billing_bill_resource_invoice_item_parents_invoice_item_subscription_parent": {
+    "properties": {
+     "subscription": {
+      "maxLength": 5000,
+      "type": "string"
+     },
+     "subscription_item": {
+      "maxLength": 5000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "subscription"
+    ],
+    "type": "object"
+   },
    "billing_bill_resource_invoicing_lines_common_credited_items": {
     "properties": {
      "invoice": {
@@ -5401,6 +5439,26 @@
     },
     "required": [
      "amount_off"
+    ],
+    "type": "object"
+   },
+   "credited_items_invoice_line_items": {
+    "properties": {
+     "invoice": {
+      "maxLength": 5000,
+      "type": "string"
+     },
+     "invoice_line_items": {
+      "items": {
+       "maxLength": 5000,
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "invoice",
+     "invoice_line_items"
     ],
     "type": "object"
    },
@@ -8677,6 +8735,28 @@
     },
     "type": "object"
    },
+   "invoice_item_proration_credited_items": {
+    "properties": {
+     "invoice_item": {
+      "maxLength": 5000,
+      "type": "string"
+     },
+     "invoice_line_item_details": {
+      "$ref": "#/components/schemas/credited_items_invoice_line_items"
+     },
+     "type": {
+      "enum": [
+       "invoice_item",
+       "invoice_line_items"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
    "invoice_item_threshold_reason": {
     "properties": {
      "line_item_ids": {
@@ -9262,6 +9342,165 @@
     },
     "required": [
      "item_reasons"
+    ],
+    "type": "object"
+   },
+   "invoiceitem": {
+    "properties": {
+     "amount": {
+      "type": "integer"
+     },
+     "currency": {
+      "format": "currency",
+      "type": "string"
+     },
+     "customer": {
+      "anyOf": [
+       {
+        "maxLength": 5000,
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/customer"
+       },
+       {
+        "$ref": "#/components/schemas/deleted_customer"
+       }
+      ]
+     },
+     "customer_account": {
+      "maxLength": 5000,
+      "nullable": true,
+      "type": "string"
+     },
+     "date": {
+      "format": "unix-time",
+      "type": "integer"
+     },
+     "description": {
+      "maxLength": 5000,
+      "nullable": true,
+      "type": "string"
+     },
+     "discountable": {
+      "type": "boolean"
+     },
+     "discounts": {
+      "items": {
+       "anyOf": [
+        {
+         "maxLength": 5000,
+         "type": "string"
+        },
+        {
+         "$ref": "#/components/schemas/discount"
+        }
+       ]
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 5000,
+      "type": "string"
+     },
+     "invoice": {
+      "anyOf": [
+       {
+        "maxLength": 5000,
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/invoice"
+       }
+      ],
+      "nullable": true
+     },
+     "livemode": {
+      "type": "boolean"
+     },
+     "metadata": {
+      "additionalProperties": {
+       "maxLength": 500,
+       "type": "string"
+      },
+      "nullable": true,
+      "type": "object"
+     },
+     "net_amount": {
+      "type": "integer"
+     },
+     "object": {
+      "enum": [
+       "invoiceitem"
+      ],
+      "type": "string"
+     },
+     "parent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/billing_bill_resource_invoice_item_parents_invoice_item_parent"
+       }
+      ],
+      "nullable": true
+     },
+     "period": {
+      "$ref": "#/components/schemas/invoice_line_item_period"
+     },
+     "pricing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/billing_bill_resource_invoicing_pricing_pricing"
+       }
+      ],
+      "nullable": true
+     },
+     "proration": {
+      "type": "boolean"
+     },
+     "proration_details": {
+      "$ref": "#/components/schemas/proration_details"
+     },
+     "quantity": {
+      "type": "integer"
+     },
+     "quantity_decimal": {
+      "format": "decimal",
+      "type": "string"
+     },
+     "tax_rates": {
+      "items": {
+       "$ref": "#/components/schemas/tax_rate"
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "test_clock": {
+      "anyOf": [
+       {
+        "maxLength": 5000,
+        "type": "string"
+       },
+       {
+        "$ref": "#/components/schemas/test_helpers.test_clock"
+       }
+      ],
+      "nullable": true
+     }
+    },
+    "required": [
+     "amount",
+     "currency",
+     "customer",
+     "date",
+     "discountable",
+     "id",
+     "livemode",
+     "object",
+     "period",
+     "proration",
+     "quantity",
+     "quantity_decimal"
     ],
     "type": "object"
    },
@@ -29374,6 +29613,28 @@
     ],
     "type": "object"
    },
+   "proration_details": {
+    "properties": {
+     "credited_items": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/invoice_item_proration_credited_items"
+       }
+      ],
+      "nullable": true
+     },
+     "discount_amounts": {
+      "items": {
+       "$ref": "#/components/schemas/discounts_resource_discount_amount"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "discount_amounts"
+    ],
+    "type": "object"
+   },
    "radar_radar_options": {
     "properties": {
      "session": {
@@ -36319,6 +36580,30 @@
     }
    }
   },
+  "/v1/invoiceitems": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoiceitem"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/invoices": {
    "get": {
     "responses": {
@@ -36369,6 +36654,28 @@
       }
      }
     }
+   },
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoice"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/v1/invoices/create_preview": {
@@ -36397,6 +36704,30 @@
   },
   "/v1/invoices/{invoice}": {
    "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoice"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/invoices/{invoice}/finalize": {
+   "post": {
     "responses": {
      "200": {
       "content": {

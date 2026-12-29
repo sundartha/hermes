@@ -25,6 +25,7 @@ const opener = byId("kb-handy-oeffnen");
 const sheet = byId("kb-handy");
 const sheetBody = byId("kb-handy-rumpf");
 const drawer = wireSheet("kb-handy");
+const field = byId("kb-eigene");
 const announcement = byId("kb-eigene-ansage");
 const sentence = byId("kb-eigene-satz");
 const bigNumber = byId("kb-eigene-nummer");
@@ -112,6 +113,7 @@ function showQrCode(text) {
 function forget() {
   for (const node of [shownInCard, sentence, bigNumber, call, hint]) node.textContent = "";
   call.removeAttribute("href");
+  delete field.dataset.ansicht;
   showQrCode("");
   if (sheet.open) drawer.shut();
 }
@@ -127,6 +129,7 @@ function draw(view) {
   shownInCard.textContent = view.mask || t("konto.handyKeins");
   opener.textContent = t(view.mask ? "konto.aendern" : "konto.handyVerbinden");
   const shown = VIEWS[view.ansicht];
+  field.dataset.ansicht = view.ansicht;
   fuelleText(sentence, shown.sentence, { nummer: view.mask });
   bigNumber.textContent = shown.number(view);
   bigNumber.hidden = !bigNumber.textContent;

@@ -3,11 +3,30 @@
 import "../../styles/kundenbereich/anrufe.css";
 import Fenster from "./Fenster.astro";
 import { t } from "../../lib/i18n.js";
+
+const IDEEN = [
+  { text: "konto.idee1", kopf: "aphrodite" },
+  { text: "konto.idee2", kopf: "napoleon" },
+  { text: "konto.idee3", kopf: "socrates" },
+];
 ---
 
 <section class="kb-anrufe" id="kb-anrufe" aria-labelledby="kb-anrufe-titel" hidden>
-  <h2 class="kb-nur-vorlesen" id="kb-anrufe-titel" data-i18n="konto.letzteAnrufe">{t("konto.letzteAnrufe", "en")}</h2>
+  <h2 class="kb-ueber" id="kb-anrufe-titel" data-i18n="konto.letzteAnrufe">{t("konto.letzteAnrufe", "en")}</h2>
   <ol class="kb-liste" id="kb-anrufliste"></ol>
+  <div class="kb-ideen" id="kb-ideen" hidden>
+    <h3 data-i18n="konto.ideenTitel">{t("konto.ideenTitel", "en")}</h3>
+    <p id="kb-ideen-hinweis" aria-live="polite">{t("konto.ideenText", "en")}</p>
+    <ul>
+      {IDEEN.map(({ text, kopf }) => (
+        <li class="kb-idee">
+          <q id={`kb-idee-${kopf}`} data-i18n={text}>{t(text, "en")}</q>
+          <span class="kb-muenze" aria-hidden="true"><img src={`/mail/bueste-${kopf}.png`} alt="" width="470" height="600" loading="lazy" /></span>
+          <button type="button" data-idee={text} aria-describedby={`kb-idee-${kopf}`}>{t("konto.ideeKopieren", "en")}</button>
+        </li>
+      ))}
+    </ul>
+  </div>
   <button class="kb-mehr" id="kb-mehr" type="button" aria-controls="kb-anrufliste" data-i18n="konto.mehr" hidden>{t("konto.mehr", "en")}</button>
 </section>
 
@@ -15,4 +34,5 @@ import { t } from "../../lib/i18n.js";
 
 <script>
   import "../../scripts/kundenbereich/anrufe.js";
+  import "../../scripts/kundenbereich/ideen.js";
 </script>

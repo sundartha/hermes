@@ -19,8 +19,8 @@ const START = { timeout: 240_000 };
 const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
-const HOECHSTENS_ANWEISUNGEN = 12;
-const HOECHSTENS_MIT_WARTENDEM_UND_SPRACHE = 14;
+const HOECHSTENS_ANWEISUNGEN = 13;
+const HOECHSTENS_MIT_WARTENDEM_UND_SPRACHE = 15;
 const LISTE = "/api/state";
 const LISTE_AUF_DEUTSCH = "/api/state?language=de&result_language=de";
 

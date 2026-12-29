@@ -70,11 +70,6 @@
       "count": 5
     }
   },
-  "apps/web/test/plans.test.js": {
-    "no-magic-numbers": {
-      "count": 7
-    }
-  },
   "apps/web/test/subscribe.test.js": {
     "no-magic-numbers": {
       "count": 3

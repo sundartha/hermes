@@ -145,6 +145,20 @@ const einrichtungAnlegen = (ersatz, kunde) =>
     felder: { customer: kunde, usage: "off_session", "automatic_payment_methods[enabled]": "true" },
   });
 
+const rechnungsentwurf = (ersatz) =>
+  stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/invoices",
+    felder: {
+      customer: VORGEGEBEN.kunde,
+      collection_method: "charge_automatically",
+      auto_advance: "false",
+      pending_invoice_items_behavior: "exclude",
+      "automatic_tax[enabled]": "true",
+      "metadata[minutenpaket]": "small",
+    },
+  });
+
 const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/customers/{customer}": (ersatz, { kunde }) =>
@@ -232,6 +246,19 @@ const AUFRUFE = Object.freeze({
       pfad: `/v1/invoices/${kennungenVon("bezahlen").rechnung}/pay`,
       felder: { payment_method: kennungenVon("bezahlen").neueKarte, off_session: "false" },
     });
+  },
+  "POST /v1/invoices": (ersatz) => rechnungsentwurf(ersatz),
+  "POST /v1/invoiceitems": async (ersatz) => {
+    const { id } = await (await rechnungsentwurf(ersatz)).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: "/v1/invoiceitems",
+      felder: { customer: VORGEGEBEN.kunde, invoice: id, "pricing[price]": STARTER.id },
+    });
+  },
+  "POST /v1/invoices/{invoice}/finalize": async (ersatz) => {
+    const { id } = await (await rechnungsentwurf(ersatz)).json();
+    return stripe(ersatz, { methode: "POST", pfad: `/v1/invoices/${id}/finalize`, felder: { auto_advance: "false" } });
   },
   "POST /v1/setup_intents": (ersatz, { kunde }) => einrichtungAnlegen(ersatz, kunde),
   "GET /v1/setup_intents/{intent}": async (ersatz, { kunde }) => {
@@ -417,8 +444,12 @@ test(
           subscription: VORGEGEBEN.abo,
           "subscription_details[items][0][id]": items.data[0].id,
           "subscription_details[items][0][price]": PRO.id,
-          "subscription_details[proration_behavior]": "always_invoice",
-          "subscription_details[proration_date]": String(PERIODE.beginn),
+          "subscription_details[billing_cycle_anchor]": "now",
+          "subscription_details[proration_behavior]": "none",
+          "invoice_items[0][unit_amount]": "-100",
+          "invoice_items[0][currency]": "eur",
+          "invoice_items[0][tax_behavior]": "inclusive",
+          "invoice_items[0][discountable]": "false",
         },
       }),
     );
@@ -450,9 +481,9 @@ test(
         felder: {
           "items[0][id]": items.data[0].id,
           "items[0][price]": PRO.id,
-          proration_behavior: "always_invoice",
+          billing_cycle_anchor: "now",
+          proration_behavior: "none",
           payment_behavior: "pending_if_incomplete",
-          proration_date: String(PERIODE.beginn),
         },
       }),
     );
