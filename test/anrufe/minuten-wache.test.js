@@ -190,6 +190,35 @@ test("Minuten-Wache: der Anruf eines anderen Prozesses ueber den Restminuten des
   vonDerWacheBeendet(await wacheHatGeprueft(t, fremd), "2 Restminuten, der Anruf laeuft seit 150 s");
 });
 
+const ZWEI_LAUFENDE_ANRUFE_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s, minutenfaktor)
+  VALUES ('call_erster', $1, 'token_erster', 'outbound', 'active', $2, $2, $3, $4), ('call_zweiter', $1, 'token_zweiter', 'outbound', 'active', $2, $2, $3, $5)`;
+
+const zweiAnrufeLaufenSeit30Sekunden = (ersterFaktor, zweiterFaktor) =>
+  umgebung.srv.sql(ZWEI_LAUFENDE_ANRUFE_SQL, [KUNDE, isoVor(30), HOECHSTDAUER_DES_FREMDEN_ANRUFS_S, ersterFaktor, zweiterFaktor]);
+
+const beideGeprueft = async (t) => {
+  const zeilen = [await wacheHatGeprueft(t, "call_erster"), await wacheHatGeprueft(t, "call_zweiter")];
+  return zeilen.map(({ status, failure_reason: grund }) => ({ laeuft: status === "active", grund }));
+};
+
+test("Minuten-Wache: bei 2 Restminuten verbrauchen zwei Anrufe seit 30 s mit Faktor 3 und 1 zusammen 120 s, Hermes beendet beide", GRENZE, async (t) => {
+  await zweiAnrufeLaufenSeit30Sekunden(3, 1);
+
+  assert.deepEqual(await beideGeprueft(t), [
+    { laeuft: false, grund: ENDGRUND_MINUTEN_ERSCHOEPFT },
+    { laeuft: false, grund: ENDGRUND_MINUTEN_ERSCHOEPFT },
+  ]);
+});
+
+test("Minuten-Wache: bei 2 Restminuten verbrauchen zwei Anrufe seit 30 s mit Faktor 1 zusammen 60 s, beide laufen weiter", GRENZE, async (t) => {
+  await zweiAnrufeLaufenSeit30Sekunden(1, 1);
+
+  assert.deepEqual(await beideGeprueft(t), [
+    { laeuft: true, grund: null },
+    { laeuft: true, grund: null },
+  ]);
+});
+
 test("Minuten-Wache fail-closed: ohne Periode in der Kopie hat der Kunde 0 Restminuten, sein laufender Anruf wird beendet", GRENZE, async (t) => {
   const ohnePeriode = await anrufLaeuftInAnderemProzess({ id: "call_ohne_periode_7975_h4", tenantId: KUNDE_OHNE_PERIODE, seitSekunden: OHNE_PERIODE_LAEUFT_SEIT_S });
 

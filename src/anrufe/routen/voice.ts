@@ -91,6 +91,7 @@ interface Anruf {
   startedAt?: string | undefined;
   elBoundAt?: string;
   maxDurationS?: number;
+  minutenfaktor: number;
   costProfile?: unknown;
   elFallbackAt?: unknown;
   elevenlabsConversationId?: string | null;

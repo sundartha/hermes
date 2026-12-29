@@ -125,6 +125,7 @@ interface Anruf {
   provider?: string;
   elevenlabsConversationId?: string | null;
   maxDurationS?: number;
+  minutenfaktor: number;
 }
 
 type AnrufKern = Pick<Anruf, "id" | "tenantId">;
