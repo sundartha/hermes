@@ -84,6 +84,14 @@ test("Serverstart: der Export enthält die Anrufe des Tages je Richtung und Erge
   });
 });
 
+test("Serverstart: der Export enthält belegte Datenbankverbindungen, ihre Grenze und das Alter der ältesten offenen Transaktion, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
+    const namen = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
+    const werte = await exportMitAllen(t, namen);
+    assert.deepEqual(namen.map((name) => anbieterJePunkt(werte[name].punkte)), [[""], [""], [""]], "je Messwert genau ein Wert ohne Merkmal");
+  });
+});
+
 const AUSGELIEFERT = [
   { wo: "in der Produktion (render.yaml)", umgebung: () => prodEnv({ BOOTSTRAP_E164: "+15005550006", ...warteschlangeAus("render.yaml", "Hermes") }) },
   { wo: "auf Staging (render-staging.yaml)", umgebung: () => warteschlangeAus("render-staging.yaml", "hermes-staging") },
