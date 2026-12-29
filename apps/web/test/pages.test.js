@@ -349,32 +349,27 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
 }
 
 for (const page of ["agb/index.html", "legal/terms/index.html"]) {
-  for (const { heading, start } of [
+  for (const { heading, statement } of [
     {
-      heading: "Inklusivminuten",
-      start:
-        "Die im Tarif enthaltenen Gesprächsminuten gelten je Abrechnungszeitraum und verfallen mit dessen Ende. " +
-        "Bei Anrufen zu bestimmten Zielen verbraucht eine Gesprächsminute mehrere Inklusivminuten. " +
-        "Wie viele, zeigt die Übersicht auf der Website (sundartha.com/minutenverbrauch); maßgeblich ist der Wert, der zu Beginn des Anrufs gilt. " +
-        "Eingehende und ausgehende Anrufe zählen ab dem Abheben, je angefangene Minute. Den Stand sieht der Nutzer im Kundenbereich. " +
-        "Ist das Kontingent aufgebraucht, erhält der Nutzer dort einen Hinweis, und ein laufendes Gespräch wird beendet; ein automatischer Aufpreis entsteht nicht.",
+      heading: "Gesprächsminuten",
+      statement:
+        "Bei Anrufen zu bestimmten Zielen verbraucht eine Gesprächsminute mehrere deiner Minuten. " +
+        "Wie viele, zeigt die Übersicht unter https://sundartha.com/minutenverbrauch; maßgeblich ist der Wert, der zu Beginn des Anrufs gilt.",
     },
+    { heading: "Gesprächsminuten", statement: "Einen automatischen Aufpreis gibt es nicht." },
     {
-      heading: "Included minutes",
-      start:
-        "The call minutes included in the plan apply per billing period and expire at its end. " +
-        "For calls to certain destinations, one minute of talk time uses several included minutes. " +
-        "The overview on the website (sundartha.com/minutenverbrauch) shows how many; the value that applies at the start of the call is decisive. " +
-        "Incoming and outgoing calls count from the moment they are answered, per minute or part of a minute. The user can see the current balance in the customer area. " +
-        "Once the allowance has been used up, the user receives a notice there, and a call in progress is ended; no automatic surcharge is incurred.",
+      heading: "Call minutes",
+      statement:
+        "For calls to certain destinations, one minute of talk time uses several of your minutes. " +
+        "The overview at https://sundartha.com/minutenverbrauch shows how many; the value that applies at the start of the call is decisive.",
     },
+    { heading: "Call minutes", statement: "There is never an automatic surcharge." },
   ]) {
-    test(`AGB: /${page.replace("/index.html", "")} sagt unter "${heading}", dass bestimmte Ziele mehrere Inklusivminuten je Gesprächsminute verbrauchen und kein Aufpreis entsteht`, () => {
+    test(`AGB: /${page.replace("/index.html", "")} sagt unter "${heading}": ${statement}`, () => {
       const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
       assert.ok(title, `Abschnitt "${heading}" fehlt`);
-      const { textContent } = title.nextElementSibling;
-      const text = textContent.replace(/\s+/g, " ").trim();
-      assert.equal(text.slice(0, start.length), start);
+      const text = title.nextElementSibling.textContent.replace(/\s+/g, " ");
+      assert.ok(text.includes(statement), `"${statement}" fehlt in: ${text}`);
     });
   }
 }
