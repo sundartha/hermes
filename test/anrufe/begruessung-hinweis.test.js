@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { buildInitiationResponse, elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
+import { agentKonfig, rendern } from "../helpers/el-vorlage-variablen.mjs";
 import { pinCallMitZeile, pinConfig, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
@@ -71,3 +72,22 @@ for (const [umgebung, hinweis] of [
     assert.equal(variablenEingehend(umgebung).begruessung_hinweis, hinweis);
   });
 }
+
+const fertigerPrompt = (datei, variablen) => rendern(agentKonfig(datei).agent.prompt.prompt, variablen);
+const letzterAbsatz = (prompt) => prompt.split("\n\n").at(-1);
+
+test("staging.json: Wählt ElevenLabs den Anruf, steht im fertigen Prompt nichts von einer schon gesagten Begrüßung", async () => {
+  const variablen = await variablenAusgehend({ umgebung: "staging", kostenprofil: ELEVENLABS_WAEHLT });
+
+  assert.doesNotMatch(fertigerPrompt("staging.json", variablen), /You have already said|Carry on from there/);
+});
+
+test("staging.json: Hat Hermes die Begrüßung vor dem Gespräch abgespielt, endet der fertige Prompt mit dem Hinweis auf genau diesen Satz", async () => {
+  const variablen = await variablenAusgehend({ umgebung: "staging", kostenprofil: HEUTIGE_METHODE, eroeffnungGesagt: VORAB_GESPROCHEN });
+
+  assert.equal(letzterAbsatz(fertigerPrompt("staging.json", variablen)), HINWEIS_STAGING);
+});
+
+test("staging.json: Bei einem eingehenden Anruf endet der fertige Prompt wie bisher mit dem Hinweis ohne Satz zwischen den Anführungszeichen", () => {
+  assert.equal(letzterAbsatz(fertigerPrompt("staging.json", variablenEingehend("staging"))), HINWEIS_STAGING_OHNE_SATZ);
+});
