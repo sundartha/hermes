@@ -129,6 +129,16 @@ function quantile(anteil, reihen) {
   return [...verteilungen.values()].map(({ labels, stufen }) => ({ labels, wert: quantilAusStufen(anteil, stufen.toSorted((eins, zwei) => eins.grenze - zwei.grenze)) }));
 }
 
+function ersetzeLabel(reihen, [ziel, ersatz, quelle, muster]) {
+  const ganz = new RegExp(`^(?:${muster})$`);
+  return reihen.map(({ labels, wert }) => {
+    const gelesen = labels[quelle] ?? "";
+    if (!ganz.test(gelesen)) return { labels, wert };
+    const alle = { ...labels, [ziel]: gelesen.replace(ganz, ersatz) };
+    return { labels: Object.fromEntries(Object.entries(alle).filter(([, inhalt]) => inhalt !== "")), wert };
+  });
+}
+
 const MIT_ZAHL_DAVOR = {
   topk: (anzahl, reihen) => reihen.toSorted(nachGroesse).slice(0, anzahl),
   histogram_quantile: quantile,
@@ -244,6 +254,7 @@ function lese(frage, alleReihen) {
     const [ausdruck, ...weitere] = liste(")", veroderung);
     if (name === "vector") return { um: (vorS) => [{ labels: {}, wert: ausdruck.um(vorS) }] };
     if (name === "clamp_min") return { um: (vorS) => ausdruck.um(vorS).map(({ labels, wert }) => ({ labels, wert: Math.max(wert, weitere[0].um(vorS)) })) };
+    if (name === "label_replace") return { um: (vorS) => ersetzeLabel(ausdruck.um(vorS), weitere.map((text) => text.um(vorS))) };
     if (MIT_ZAHL_DAVOR[name] !== undefined) return { um: (vorS) => MIT_ZAHL_DAVOR[name](ausdruck.um(vorS), weitere[0].um(vorS)) };
     if (UEBER_ZEIT[name] === undefined || ausdruck.fenster === undefined) throw new Error(`${name} fehlt im Nachbau oder braucht einen Bereich: ${frage}`);
     return { um: (vorS) => ausdruck.fenster(vorS).map(({ labels, punkte }) => ({ labels, wert: UEBER_ZEIT[name](punkte, { vorS, dauerS: ausdruck.dauerS }) })).filter(({ wert }) => wert !== undefined) };
@@ -270,6 +281,7 @@ function lese(frage, alleReihen) {
     const { art } = teile[stelle] ?? {};
     const wert = nimm();
     if (art === "zahl") return { um: () => Number(wert) };
+    if (art === "text") return { um: () => JSON.parse(wert) };
     if (art === "wort") return mitZusatz(benannt(wert));
     if (wert !== "(") throw new Error(`unerwartet ${wert}: ${frage}`);
     const innen = veroderung();

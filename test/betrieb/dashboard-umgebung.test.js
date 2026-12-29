@@ -29,8 +29,8 @@ for (const titel of PANELS) {
   test(`„${titel}“ zeigt je Umgebung einen eigenen Wert, in den kein anderer Dienst einfließt`, async () => {
     const nurProduktion = await zeige(titel, { umgebung: "Produktion", reihen: PRODUKTION });
     const nurStaging = await zeige(titel, { umgebung: "Staging", reihen: STAGING });
-    assert.notDeepEqual(nurProduktion, {}, "Die Produktion sendet, das Panel ist trotzdem leer");
-    assert.notDeepEqual(nurStaging, {}, "Staging sendet, das Panel ist trotzdem leer");
+    assert.notEqual(Object.keys(nurProduktion).length, 0, "Die Produktion sendet, das Panel ist trotzdem leer");
+    assert.notEqual(Object.keys(nurStaging).length, 0, "Staging sendet, das Panel ist trotzdem leer");
     assert.notDeepEqual(nurProduktion, nurStaging, "Beide Umgebungen zeigen dasselbe, obwohl sie Verschiedenes senden");
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: ALLE_DIENSTE }), nurProduktion, "Bei Auswahl Produktion fließen Werte anderer Dienste ein");
     assert.deepEqual(await zeige(titel, { umgebung: "Staging", reihen: ALLE_DIENSTE }), nurStaging, "Bei Auswahl Staging fließen Werte anderer Dienste ein");
