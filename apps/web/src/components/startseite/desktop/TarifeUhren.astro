@@ -6,7 +6,7 @@ import Text from "../../geschichte/Text.astro";
 import Sanduhr from "./Sanduhr.astro";
 import { t } from "../../../lib/i18n.js";
 import { planCheckoutUrl } from "../../../lib/routes.js";
-import { KLASSE_WENN_AUFGEBRAUCHT, MINUTEN_ZUBUCHBAR, SATZ_WENN_AUFGEBRAUCHT, TARIFE, anteilDerMeistenMinuten } from "../../../lib/startseite/tarife.js";
+import { TARIFE, anteilDerMeistenMinuten } from "../../../lib/startseite/tarife.js";
 import "../../../styles/startseite/knoepfe.css";
 import "../../../styles/startseite/desktop/tarife.css";
 import "../../../styles/startseite/desktop/drei-uhren.css";
@@ -18,7 +18,7 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
 ---
 
 <div class="band" aria-hidden="true"></div>
-<section class:list={["preise", "uhren", { "satz-laenger": MINUTEN_ZUBUCHBAR }]} id="preise" data-anker="preise">
+<section class="preise uhren" id="preise" data-anker="preise">
   <div class="wrap">
     <Text tag="h2" schluessel="drei.titel" />
     <span class="tarif-flugplatz" aria-hidden="true"></span>
@@ -44,7 +44,7 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
       <Text tag="h3" schluessel="drei.inAllen" />
       <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
     </div>
-    <Text tag="p" class={KLASSE_WENN_AUFGEBRAUCHT} schluessel={SATZ_WENN_AUFGEBRAUCHT} />
+    <Text tag="p" class="tarif-aufgebraucht" schluessel="tarif.aufgebraucht" />
     <Text tag="p" class="sub" schluessel="drei.klein" />
   </div>
 </section>

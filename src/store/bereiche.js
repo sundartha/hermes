@@ -86,6 +86,7 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
+    kundenMitOffenemMinutenpaket: async () => speicher.kundenMitOffenemMinutenpaket(),
   };
 }
 

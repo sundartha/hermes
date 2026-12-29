@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
+import { bilder, liesHtml, sichtbareZeilen, woerter } from "../helpers/mail-html.js";
+import { KAUF, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
+
+const ZEITGRENZE_MS = 120_000;
+const GMAIL_SCHNEIDET_AB_BYTES = 100_000;
+const BESTELLT = "2026-12-28T23:30:00.000Z";
+const GUELTIG_BIS = "2027-01-24T10:00:00.000Z";
+const KUNDENBEREICH = "https://app.sundartha.com/app";
+const HINWEIS_AUF_PDF = Object.freeze({
+  de: "Die Widerrufsbelehrung und unsere AGB hängen als PDF an dieser E-Mail. Darin steht auch, dass wir auf deinen Wunsch sofort loslegen.",
+  en: "The instructions on withdrawal and our terms are attached to this email as a PDF. It also records that we start right away at your request.",
+});
+
+const paketmail = ({ sprache = "de", minuten = 30, preisCents = 1299, gueltigBis = GUELTIG_BIS } = {}) =>
+  VORLAGEN.minutenpaket({ sprache, planSlug: null, vertragsschlussAt: new Date(BESTELLT), daten: { minuten, preisCents, gueltigBis } });
+
+function zeilenVorDerFusszeile({ text }) {
+  const zeilen = text.split("\n").filter(Boolean);
+  return zeilen.slice(0, zeilen.indexOf("--"));
+}
+
+for (const { fall, kauf, betreff, zeilen } of [
+  {
+    fall: "10 Minuten für 5,99 € auf Deutsch",
+    kauf: { sprache: "de", minuten: 10, preisCents: 599 },
+    betreff: "Deine Bestellbestätigung: 10 Minuten für Hermes",
+    zeilen: [
+      "10 Minuten mehr.",
+      "Hallo,",
+      "danke für deine Bestellung. Deine zusätzlichen Gesprächsminuten sind freigeschaltet. Heb die E-Mail gut auf.",
+      "Bestellt: 10 Gesprächsminuten",
+      "Bestellt am: 29.12.2026",
+      "Preis: 5,99 € inkl. MwSt.",
+      "Zahlung: einmalig, verlängert sich nicht",
+      "Gültig bis: 24.01.2027",
+      "Die Minuten gelten für deinen laufenden Abrechnungsmonat und verfallen danach. An deinem Abo ändert sich nichts.",
+      "Zum Kundenbereich:",
+      KUNDENBEREICH,
+      HINWEIS_AUF_PDF.de,
+    ],
+  },
+  {
+    fall: "60 Minuten für 22,99 € auf Englisch",
+    kauf: { sprache: "en", minuten: 60, preisCents: 2299 },
+    betreff: "Your order confirmation: 60 minutes for Hermes",
+    zeilen: [
+      "60 more minutes.",
+      "Hello,",
+      "thank you for your order. Your extra call minutes are ready to use. Please keep this email.",
+      "Ordered: 60 call minutes",
+      "Order date: 29 Dec 2026",
+      "Price: €22.99 incl. VAT",
+      "Payment: one-off, does not renew",
+      "Valid until: 24 Jan 2027",
+      "The minutes are for your current billing month and expire afterwards. Your subscription stays the same.",
+      "Go to your account:",
+      KUNDENBEREICH,
+      HINWEIS_AUF_PDF.en,
+    ],
+  },
+]) {
+  test(`Zubuchung von ${fall}: die Bestellbestätigung nennt genau Paket, Datum, Preis, Gültigkeit und den Anhang mit Widerrufsbelehrung und AGB`, () => {
+    const mail = paketmail(kauf);
+    assert.equal(mail.subject, betreff);
+    assert.deepEqual(zeilenVorDerFusszeile(mail), zeilen);
+  });
+}
+
+for (const { fehlt, daten } of [
+  { fehlt: "die Minutenzahl", daten: { preisCents: 1299, gueltigBis: GUELTIG_BIS } },
+  { fehlt: "der Preis", daten: { minuten: 30, gueltigBis: GUELTIG_BIS } },
+  { fehlt: "die Gültigkeit", daten: { minuten: 30, preisCents: 1299 } },
+  { fehlt: "in der Gültigkeit das Datum", daten: { minuten: 30, preisCents: 1299, gueltigBis: null } },
+]) {
+  test(`Zubuchung, bei der ${fehlt} fehlt: es entsteht keine unvollständige Bestellbestätigung`, () => {
+    const auftrag = { sprache: "de", planSlug: null, vertragsschlussAt: new Date(BESTELLT), daten };
+    assert.throws(() => VORLAGEN.minutenpaket(auftrag), { name: "ZodError" });
+  });
+}
+
+for (const { sprache, titel, schild, knopf } of [
+  { sprache: "de", titel: "30 Minuten mehr.", schild: ["NAPOLEON BONAPARTE", "Hätte in Waterloo auch gern Zeit dazugebucht."], knopf: "Zum Kundenbereich" },
+  { sprache: "en", titel: "30 more minutes.", schild: ["NAPOLEON BONAPARTE", "Could have used extra time at Waterloo."], knopf: "Go to your account" },
+]) {
+  test(`Bestellbestätigung der Zubuchung (${sprache}): sie endet mit Firma, Anschrift, Kontakt, Impressum und Datenschutz`, () => {
+    pruefeFusszeile(paketmail({ sprache }).text.split("\n\n--\n")[1], sprache);
+  });
+
+  test(`Bestellbestätigung der Zubuchung (${sprache}): die gestaltete Fassung zeigt Napoleon, sein Schild, dieselben Angaben wie der Text und einen Knopf zum Kundenbereich`, () => {
+    const mail = paketmail({ sprache });
+    const erwartet = woerter([titel, ...schild, mail.text.slice(titel.length)].join("\n"));
+    assert.deepEqual(woerter(sichtbareZeilen(mail).join("\n")), ["HERMES", ...erwartet]);
+    const buesten = bilder(mail).map(({ adresse }) => adresse).filter((adresse) => adresse.includes("bueste-"));
+    assert.deepEqual(buesten, ["https://sundartha.com/mail/bueste-napoleon.png"]);
+    const knoepfe = liesHtml(mail).links.filter(({ ziel }) => ziel === KUNDENBEREICH).map(({ beschriftung }) => beschriftung);
+    assert.deepEqual(knoepfe, [knopf]);
+  });
+
+  test(`Bestellbestätigung der Zubuchung (${sprache}): sie ist kleiner als 100.000 Bytes, Gmail schneidet sie nicht ab`, () => {
+    const bytes = Buffer.byteLength(paketmail({ sprache }).html, "utf8");
+    assert.ok(bytes < GMAIL_SCHNEIDET_AB_BYTES, `${bytes} Bytes`);
+  });
+}
+
+test("Ein Kunde bucht zweimal Minuten dazu und Stripe meldet beide Zahlungen doppelt: er bekommt je Kauf genau eine Bestellbestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    const kaufMelden = (zahlung, minuten, preisCents) =>
+      hermes.store.kundenmailVormerken({
+        anlass: "minutenpaket",
+        tenantId: KAUF.tenant,
+        aboKennung: zahlung,
+        sprache: "de",
+        planSlug: null,
+        vertragsschlussAt: new Date(BESTELLT),
+        daten: { minuten, preisCents, gueltigBis: GUELTIG_BIS },
+        freigeben: true,
+        jetzt: new Date(jetztMs()),
+      });
+    await kaufMelden("pi_erster", 10, 599);
+    await kaufMelden("pi_zweiter", 30, 1299);
+    await kaufMelden("pi_erster", 10, 599);
+    await kaufMelden("pi_zweiter", 30, 1299);
+    await hermes.kundenmailLauf();
+    assert.deepEqual(
+      hermes.mailsAnKunden().map(({ subject }) => subject).sort(),
+      ["Deine Bestellbestätigung: 10 Minuten für Hermes", "Deine Bestellbestätigung: 30 Minuten für Hermes"],
+    );
+  });
+});

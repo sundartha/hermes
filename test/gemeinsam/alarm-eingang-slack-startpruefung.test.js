@@ -14,6 +14,7 @@ globalThis.fetch = (ziel, init) =>
 
 const PRODUKTION = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  MINUTEN_BESTAND_STARTER: "30",
   DASHBOARD_PASSWORD: "prod-geheim",
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL,

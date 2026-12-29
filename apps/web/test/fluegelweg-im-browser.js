@@ -14,7 +14,7 @@ const CUT_OFF = "Flügel am Rand angeschnitten";
 const SEATS = Object.freeze({
   loslegen: "im Ablauf oben rechts",
   schutz: "im Schutz oben rechts",
-  preise: "frei über der Karte Pro, hochkant neben der Überschrift",
+  preise: "oben rechts über den Sanduhren der Tarife",
   fragen: "oben rechts über den Fragen",
   wuensche: "oben rechts über dem Zettel für Wünsche",
   schluss: "groß im Schluss",
@@ -37,21 +37,11 @@ function sitsInCorner(stop) {
   return isAtMiddleOfWindow(stop) && wrongAboutWingInCorner().length === 0;
 }
 
-function besidePlansHeadingOrAboveProCard(wing) {
-  const SHADOW_PER_WIDTH = 0.12;
-  const [starter, pro] = [...sectionOf("preise").querySelectorAll(".tarif")].map((card) => card.getBoundingClientRect());
-  const isStacked = pro.top > starter.bottom;
-  const { left, right, top } = isStacked ? starter : pro;
-  const middle = middleOf(wing).left;
-  const isAbove = wing.bottom + SHADOW_PER_WIDTH * wing.width < top && wing.top > sectionOf("preise").getBoundingClientRect().top;
-  const isCloseToCard = wing.bottom > top - wing.height / HALF;
-  const headingEnds = [...sectionOf("preise").querySelector("h2").childNodes].map((part) => {
-    const words = document.createRange();
-    words.selectNodeContents(part);
-    return words.getBoundingClientRect().right;
-  });
-  const isRightOfHeading = wing.left > Math.max(...headingEnds);
-  return middle > left && middle < right && isAbove && (isRightOfHeading || isCloseToCard);
+function abovePlans(wing) {
+  const section = sectionOf("preise").getBoundingClientRect();
+  const clocks = sectionOf("preise").querySelector('[role="radiogroup"]').getBoundingClientRect();
+  const isInRightHalf = middleOf(wing).left > (section.left + section.right) / HALF && wing.right < innerWidth;
+  return isInRightHalf && wing.bottom < clocks.top && wing.top > section.top;
 }
 
 function atQuestions(wing) {
@@ -79,7 +69,7 @@ function seatNameOf(wing) {
   const sits = {
     loslegen: () => sitsInCorner("loslegen"),
     schutz: () => sitsInCorner("schutz"),
-    preise: () => besidePlansHeadingOrAboveProCard(wing),
+    preise: () => abovePlans(wing),
     fragen: () => atQuestions(wing),
     wuensche: () => aboveWishNote(wing),
     schluss: () => largeInClosing(wing),
@@ -302,7 +292,7 @@ async function textsUnderWingUntilHeadingIsGone(section) {
 const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON.stringify(FLYING)}; const FIXED = ${JSON.stringify(FIXED)}; const STORY = ${JSON.stringify(STORY)}; const NOT_SEEN = ${JSON.stringify(NOT_SEEN)}; const NO_WING = ${JSON.stringify(NO_WING)}; const CUT_OFF = ${JSON.stringify(CUT_OFF)};
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, besidePlansHeadingOrAboveProCard, atQuestions, aboveWishNote, largeInClosing,
+  CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, abovePlans, atQuestions, aboveWishNote, largeInClosing,
   seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, wrongAboutWingOverWishHeading, isAtStop, textsUnderWingUntilHeadingIsGone,
 ];
 

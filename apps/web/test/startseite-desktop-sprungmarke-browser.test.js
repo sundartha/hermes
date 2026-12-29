@@ -57,7 +57,7 @@ const headingSeen = (key) => `(() => {
   ${shownText}
   return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
-const PLANS_HEADING_SEEN = headingSeen("tarif.titel");
+const PLANS_HEADING_SEEN = headingSeen("drei.titel");
 const PLANS = Object.freeze({ name: "der Tarife", seen: PLANS_HEADING_SEEN });
 const GET_STARTED = Object.freeze({ name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") });
 const QUESTIONS = Object.freeze({ name: "der Fragen", seen: headingSeen("fragen.titel") });

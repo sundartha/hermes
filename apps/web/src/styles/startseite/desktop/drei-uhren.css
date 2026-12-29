@@ -473,14 +473,9 @@
 
 /* Handy: Antippen wählt eine Uhr. Die anderen treten zurück, und nur der Knopf der gewählten ist da. */
 @media (max-width: 559.98px) {
-  [data-fassung="desktop"] .uhren.satz-laenger {
-    /* Mit dem Zubuchen ist der Satz „Minuten aufgebraucht?“ auf Deutsch eine Zeile länger: Die geben die Uhren ab. */
-    --knapp: 3.7;
-  }
-
   [data-fassung="desktop"] .uhren {
     /* Auf niedrigen Bildschirmen bleibt der Knopf 44 px hoch: was er dort mehr braucht, geben die Uhren ab. */
-    --uh: calc(139 * var(--u) + 0.26 * var(--luft) - var(--knapp, 2.2) * max(0px, 2.75rem - 46 * var(--u)));
+    --uh: calc(139 * var(--u) + 0.26 * var(--luft) - 3.7 * max(0px, 2.75rem - 46 * var(--u)));
     --kopf: calc(24 * var(--u));
     --brett: calc(6 * var(--u));
     --luecke: calc(9 * var(--u) + 0.012 * var(--luft));

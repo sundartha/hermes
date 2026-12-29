@@ -34,10 +34,10 @@ const DEVICES = [
   ["Handy", PHONE],
 ];
 const SMALL_PRINT = {
-  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You never pay extra.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
+  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You only pay extra if you add minutes yourself.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
   "de-DE": [
     "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr",
-    "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie.",
+    "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nur, wenn du Minuten dazubuchst.",
     "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer.",
   ],
 };
@@ -113,7 +113,7 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
   let browser;
 
   before(async () => {
-    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP, PUBLIC_TARIFE_VORSCHAU: "1" };
+    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP };
     site = buildSite("startseite-drei-tarife-", "dist", { env });
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
@@ -160,7 +160,7 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
           assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
         }));
 
-    test(`Computer, ${browserLanguage}: Unter den Tarifen steht, dass Minuten ein- und ausgehend zählen, nie Extrakosten entstehen und die Preise die Mehrwertsteuer enthalten`, () =>
+    test(`Computer, ${browserLanguage}: Unter den Tarifen steht, dass Minuten ein- und ausgehend zählen, extra nur kostet, was man selbst dazubucht, und die Preise die Mehrwertsteuer enthalten`, () =>
       onHome({ browserLanguage }, async (tab) => {
         const { smallPrint } = await ask(tab, "plans()");
         assert.deepEqual(smallPrint, SMALL_PRINT[browserLanguage]);

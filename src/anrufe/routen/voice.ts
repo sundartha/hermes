@@ -138,6 +138,7 @@ interface Speicher extends Endespeicher {
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
   beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf | null>;
   markAnswered: Leitungsspeicher["markAnswered"];
   anrufstartMarker: Leitungsspeicher["anrufstartMarker"];

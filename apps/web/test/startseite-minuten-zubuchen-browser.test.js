@@ -38,13 +38,13 @@ function whenMinutesRunOut() {
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { scope: PLANS, functions: [whenMinutesRunOut] }));
 
-describe("Startseite, sobald Kunden Minuten zubuchen können", { skip: SKIP }, () => {
+describe("Startseite: was passiert, wenn die Minuten aufgebraucht sind", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
 
   before(async () => {
-    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP, PUBLIC_TARIFE_VORSCHAU: "1", PUBLIC_ZUBUCHEN_VORSCHAU: "1" };
+    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP };
     site = buildSite("startseite-minuten-zubuchen-", "dist", { env });
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
@@ -88,7 +88,7 @@ describe("Startseite, sobald Kunden Minuten zubuchen können", { skip: SKIP }, (
       test(`${size.width}×${size.height}, ${browserLanguage}: Alle Texte der Tarife sind vollständig lesbar`, () =>
         onPlans({ ...size, browserLanguage }, async (tab) => assertReadable(await tab.evaluate(inPage("whatIsShown()", { scope: PLANS })), "Tarife")));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Die Tarife passen mit dem längeren Satz ganz ins Fenster`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die Tarife passen samt diesem Hinweis ganz ins Fenster`, () =>
         onPlans({ ...size, browserLanguage }, async (tab) => {
           const { sectionHeight, windowHeight } = await ask(tab, "whenMinutesRunOut()");
           assert.ok(sectionHeight <= windowHeight + ROUNDING_PX, `Die Tarife sind ${Math.round(sectionHeight)} px hoch, das Fenster ${windowHeight} px`);

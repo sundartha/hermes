@@ -11,16 +11,17 @@ interface SubscriptionReader {
   aboGelesen: (tenant: string) => Promise<{ abo: Subscription }>;
 }
 
+type PreisEinstellung = "stripeStarterPriceId" | "stripePlusPriceId" | "stripeBusinessPriceId";
+
 interface Config {
-  billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>;
+  billing: Record<PreisEinstellung, string>;
 }
 
 export const PLAN_SLUGS = CATALOG_SLUGS;
 
-const PLAN_PRICE_CONFIG_KEY: Readonly<
-  Record<string, "stripeStarterPriceId" | "stripeBusinessPriceId">
-> = Object.freeze({
+const PLAN_PRICE_CONFIG_KEY: Readonly<Record<string, PreisEinstellung>> = Object.freeze({
   starter: "stripeStarterPriceId",
+  plus: "stripePlusPriceId",
   business: "stripeBusinessPriceId",
 });
 

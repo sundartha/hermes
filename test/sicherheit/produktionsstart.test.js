@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 
-const HOSTING_ENV = { RENDER_EXTERNAL_URL: "https://hermes-probe.onrender.com" };
+const HOSTING_ENV = { RENDER_EXTERNAL_URL: "https://hermes-probe.onrender.com", MINUTEN_BESTAND_STARTER: "30" };
 const REFUSAL = /\[Konfiguration fatal\] Boot wird verweigert/;
 const SIGNATURE_FINDING = /SKIP_TWILIO_SIGNATURE_CHECK=true - \/voice-Webhooks bleiben ungeprueft/;
 const EXIT_OK = 0;

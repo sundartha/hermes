@@ -25,7 +25,7 @@ import {
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
-import { PLAN_CATALOG, findPlan, formatPlanPrice } from "../src/lib/plans.js";
+import { PLAN_CATALOG, formatPlanPrice } from "../src/lib/plans.js";
 import { NO_ANSWER, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, TAX_READY, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
@@ -33,10 +33,9 @@ const PAGE_WITHOUT_ORDER = UNKNOWN_ADDRESS;
 const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
 const MOST_TAB_STOPS = 30;
 
+const PLUS = { month: amount("8,11 €"), setup: amount("2,22 €"), today: amount("10,33 €") };
 const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amount("12,53 €") };
 const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
-const TALK_TIME_FACTOR = findPlan("business").includedMinutes / findPlan("starter").includedMinutes;
-const MORE_TALK_TIME = new RegExp(`\\b${TALK_TIME_FACTOR}\\s?(?:×|x|mal|times)`, "i");
 const visit = paymentPage("bezahlen-bestellung-");
 
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
@@ -51,19 +50,20 @@ function pricesInWindow(prices) {
 }
 
 describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
-  for (const { search, name, plan, other, amounts } of [
-    { search: "?tarif=starter", name: "Starter", plan: "starter", other: "Pro", amounts: STARTER },
-    { search: "?tarif=business", name: "Pro", plan: "business", other: "Starter", amounts: PRO },
-    { search: "", name: "Pro", plan: "business", other: "Starter", amounts: PRO },
-    { search: "?tarif=gibtsnicht", name: "Pro", plan: "business", other: "Starter", amounts: PRO },
+  for (const { search, name, plan, others, amounts } of [
+    { search: "?tarif=starter", name: "Starter", plan: "starter", others: /\b(?:Plus|Pro)\b/, amounts: STARTER },
+    { search: "?tarif=plus", name: "Plus", plan: "plus", others: /\b(?:Starter|Pro)\b/, amounts: PLUS },
+    { search: "?tarif=business", name: "Pro", plan: "business", others: /\b(?:Starter|Plus)\b/, amounts: PRO },
+    { search: "", name: "Plus", plan: "plus", others: /\b(?:Starter|Pro)\b/, amounts: PLUS },
+    { search: "?tarif=gibtsnicht", name: "Plus", plan: "plus", others: /\b(?:Starter|Pro)\b/, amounts: PLUS },
   ]) {
     test(`Besucher ohne Anmeldung, Adresse „${search}“: ${name} mit den Beträgen der Stripe-Sitzung und dem Zahlungsfeld, ohne Tarifumschalter`, async () => {
       await visit({ search, session: sessionOf(amounts) }, async ({ tab, orders }) => {
         const seen = await shownOrder(tab);
         assertAmounts(seen, amounts);
         assert.match(seen.title, new RegExp(`\\b${name}\\b`), "Die Überschrift nennt den Tarif");
-        assert.doesNotMatch(seen.title, new RegExp(`\\b${other}\\b`), "Die Überschrift nennt den anderen Tarif");
-        assert.deepEqual(seen.choices.filter((choice) => /\b(?:starter|pro|business)\b/i.test(choice)), [], "Der Tarif steht fest, es gibt keinen Umschalter");
+        assert.doesNotMatch(seen.title, others, "Die Überschrift nennt einen anderen Tarif");
+        assert.deepEqual(seen.choices.filter((choice) => /\b(?:starter|plus|pro|business)\b/i.test(choice)), [], "Der Tarif steht fest, es gibt keinen Umschalter");
         assert.deepEqual(orders, [{ method: "POST", body: { plan, sprache: "de" } }], "Beim Server wird genau eine Sitzung für diesen Tarif bestellt");
         const { keys, clientSecrets } = await seenByStripe(tab);
         assert.deepEqual({ keys, clientSecrets }, { keys: [PUBLISHABLE_KEY], clientSecrets: [CLIENT_SECRET] }, "Stripe bekommt Schlüssel und Sitzung vom Server");
@@ -127,16 +127,15 @@ describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, ()
 });
 
 describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
-  for (const { lang, browserLanguage, size, talkTime, back } of [
-    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, talkTime: /Gesprächszeit/i, back: /^Zurück zu den Preisen$/ },
-    { lang: "en", browserLanguage: "en-US", size: PHONE, talkTime: /talk time/i, back: /^Back to pricing$/ },
+  for (const { lang, browserLanguage, size, minutes, back } of [
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Minuten im Monat", back: /^Zurück zu den Preisen$/ },
+    { lang: "en", browserLanguage: "en-US", size: PHONE, minutes: "minutes of calls a month", back: /^Back to pricing$/ },
   ]) {
-    test(`${lang}, ${size.width} px: Bei Starter und Pro steht die passende Gesprächszeit, Pro nennt ${TALK_TIME_FACTOR}-mal so viel`, async () => {
-      for (const [tarif, isPro] of [["starter", false], ["business", true]]) {
+    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs: Starter 25, Plus 60, Pro 120`, async () => {
+      for (const [tarif, expected] of [["starter", "25"], ["plus", "60"], ["business", "120"]]) {
         await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
           const { text } = await shownOrder(tab);
-          assert.match(text, talkTime, `${tarif}: Die Bestellung sagt nichts zur Gesprächszeit`);
-          assert.equal(MORE_TALK_TIME.test(text), isPro, `${tarif}: Die genannte Gesprächszeit gehört zum anderen Tarif (gesehen: „${text}“)`);
+          assert.deepEqual([...text.matchAll(new RegExp(`(\\d+) ${minutes}`, "g"))].map(([, found]) => found), [expected], `${tarif} (gesehen: „${text}“)`);
         });
       }
     });

@@ -44,8 +44,8 @@ const OPENERS = Object.freeze({
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "Get a number, from €4.99" },
-  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "Nummer holen, ab 4,99 €" },
+  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "Get a number, from €9.99" },
+  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "Nummer holen, ab 9,99 €" },
 });
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
 
@@ -252,7 +252,7 @@ function copyTests(inTab) {
 }
 
 function placeTests(inTab) {
-  test("Der Knopf im Schluss nennt den Preis „from €4.99“ / „ab 4,99 €“, und seine Bilder sind geladen", () =>
+  test("Der Knopf im Schluss nennt den Preis „from €9.99“ / „ab 9,99 €“, und seine Bilder sind geladen", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       for (const lang of ["en", "de"]) {

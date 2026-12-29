@@ -39,7 +39,7 @@ const PAGE_ORDER = [
   "Julius Caesar",
   "How your assistant picks up the phone.",
   "Hermes can’t give away what it doesn’t know.",
-  "Two plans. Cancel any month.",
+  "Three plans. Cancel any month.",
   "Six questions, six answers.",
   "Will the other person know an AI is calling?",
   "What do you wish for?",

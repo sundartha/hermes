@@ -96,8 +96,12 @@ export function focusLook(element) {
   return `${outlineStyle} ${boxShadow}`;
 }
 
+function whereFocusShows(element) {
+  return element.type === "radio" ? element.closest("label") : element;
+}
+
 function controls() {
-  return inScope("a[href], button, input, textarea, summary, [tabindex='0']").map((element) => ({
+  return inScope("a[href], button, input:not([type='radio']), label:has([type='radio']:checked), textarea, summary, [tabindex='0']").map((element) => ({
     name: nameOf(element),
     look: focusLook(element),
   }));
@@ -106,10 +110,10 @@ function controls() {
 function focused() {
   const element = document.activeElement;
   if (!element || element === document.body) return null;
-  return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)), inStory: Boolean(element.closest("[data-geschichte]")) };
+  return { name: nameOf(element), look: focusLook(whereFocusShows(element)), inside: Boolean(element.closest(window.scopeUnderTest)), inStory: Boolean(element.closest("[data-geschichte]")) };
 }
 
-const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
+const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, whereFocusShows, controls, focused];
 
 export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   return `(() => {

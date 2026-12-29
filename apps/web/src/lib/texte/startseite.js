@@ -1,15 +1,12 @@
 import { MCP_URL } from "../agent-docs.js";
-import { SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
+import { SETUP_FEE_CENTS, formatPlanPrice } from "../plans.js";
 import { TARIFE } from "../startseite/tarife.js";
 
 const CENTS_PER_EURO = 100;
 
-const starter = findPlan("starter");
-const pro = findPlan("business");
 const lowestCents = Math.min(...TARIFE.map((plan) => plan.amountCents));
 const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
-const talkTimeFactor = pro.includedMinutes / starter.includedMinutes;
 
 const WORTE = {
   en: { empfohlen: "recommended", minuten: " minutes", knopf: (name) => `Choose ${name}` },
@@ -125,28 +122,8 @@ export default {
     "drei.punkt4": "For Claude, ChatGPT and other AI assistants",
     "drei.klein": "Minutes count for incoming and outgoing calls. All prices include VAT.",
     "drei.setupEinmal": `With any plan: + €${setupEuros} one-time setup fee`,
-    "tarif.titel": ["Two plans. ", { tag: "em", text: "Cancel any month." }],
-    "tarif.starterSatz": "For anyone who never wants to miss a call again.",
-    "tarif.starterKnopf": `Choose ${starter.name}`,
-    "tarif.starterPreis": price(starter.amountCents, "en"),
     "tarif.imMonat": "a month",
-    "tarif.setup": [`+ €${setupEuros} one-time `, { tag: "span", text: "setup fee", className: "nw" }],
-    "tarif.starterMenge": "Talk time for everyday calls",
-    "tarif.starterMinuten": `${starter.includedMinutes} minutes of calls a month`,
-    "tarif.proSatzKurz": "For anyone who never wants to wait on hold again.",
-    "tarif.allesStarter": "Everything in Starter",
-    "tarif.proKnopf": `Choose ${pro.name}`,
-    "tarif.proName": [`${pro.name} `, { tag: "small", text: "recommended" }],
-    "tarif.proPreis": price(pro.amountCents, "en"),
-    "tarif.proMenge": `${talkTimeFactor}× the talk time`,
-    "tarif.proMinuten": `${pro.includedMinutes} minutes of calls a month`,
-    "tarif.aufgebraucht": "Out of minutes? Hermes pauses until your next billing month. You never pay extra.",
-    "tarif.aufgebrauchtZubuchbar": ["Out of minutes? Hermes pauses until your next billing month. ", { tag: "span", text: "You only pay extra if you add minutes yourself." }],
-    "tarif.punkt1": "A phone number of its own for your assistant",
-    "tarif.punkt2": "Makes calls on your assistant’s behalf",
-    "tarif.punkt3": "Answers your calls",
-    "tarif.punkt4": "A summary of every call",
-    "tarif.mwst": "All prices include VAT.",
+    "tarif.aufgebraucht": ["Out of minutes? Hermes pauses until your next billing month. ", { tag: "span", text: "You only pay extra if you add minutes yourself." }],
     "fragen.titel": ["Six questions, ", { tag: "em", text: "six answers." }],
     "fragen.f1": "Will the other person know an AI is calling?",
     "fragen.a1": "Yes, right at the start. Hermes says why it’s calling and then: “I’m Hermes, Julius’s AI assistant.” It never pretends to be anything else.",
@@ -289,28 +266,8 @@ export default {
     "drei.punkt4": "Für Claude, ChatGPT und andere KI-Assistenten",
     "drei.klein": "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer.",
     "drei.setupEinmal": `Bei jedem Tarif: + ${setupEuros} € einmalige Setup-Gebühr`,
-    "tarif.titel": ["Zwei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
-    "tarif.starterSatz": "Für alle, die keinen Anruf mehr verpassen wollen.",
-    "tarif.starterKnopf": `${starter.name} wählen`,
-    "tarif.starterPreis": price(starter.amountCents, "de"),
     "tarif.imMonat": "im Monat",
-    "tarif.setup": [`+ ${setupEuros} € einmalige `, { tag: "span", text: "Setup-Gebühr", className: "nw" }],
-    "tarif.starterMenge": "Gesprächszeit für den Alltag",
-    "tarif.starterMinuten": `${starter.includedMinutes} Gesprächsminuten im Monat`,
-    "tarif.proSatzKurz": "Für alle, die nie wieder in einer Warteschleife hängen wollen.",
-    "tarif.allesStarter": "Alles aus Starter",
-    "tarif.proKnopf": `${pro.name} wählen`,
-    "tarif.proName": [`${pro.name} `, { tag: "small", text: "empfohlen" }],
-    "tarif.proPreis": price(pro.amountCents, "de"),
-    "tarif.proMenge": `${talkTimeFactor}× so viel Gesprächszeit`,
-    "tarif.proMinuten": `${pro.includedMinutes} Gesprächsminuten im Monat`,
-    "tarif.aufgebraucht": "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nie.",
-    "tarif.aufgebrauchtZubuchbar": ["Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. ", { tag: "span", text: "Extra kostet es nur, wenn du Minuten dazubuchst." }],
-    "tarif.punkt1": "Eigene Telefonnummer für deinen Assistenten",
-    "tarif.punkt2": "Ruft im Auftrag deines Assistenten an",
-    "tarif.punkt3": "Nimmt deine Anrufe an",
-    "tarif.punkt4": "Zusammenfassung zu jedem Anruf",
-    "tarif.mwst": "Alle Preise inklusive Mehrwertsteuer.",
+    "tarif.aufgebraucht": ["Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. ", { tag: "span", text: "Extra kostet es nur, wenn du Minuten dazubuchst." }],
     "fragen.titel": ["Sechs Fragen, ", { tag: "em", text: "sechs Antworten." }],
     "fragen.f1": "Merkt mein Gegenüber, dass eine KI anruft?",
     "fragen.a1": "Ja, gleich zu Beginn. Hermes nennt den Anlass und sagt dann: „Ich bin Hermes, der KI-Assistent von Julius.“ Verstellt wird nichts.",

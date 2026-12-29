@@ -34,7 +34,7 @@ const NEXT_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAn
 
 const PLANS_FILL_WINDOW = `[0, innerHeight - 1].every((y) => document.getElementById("preise").contains(document.elementFromPoint(innerWidth / 2, y)))`;
 
-const PLANS = Object.freeze({ name: "bei den Tarifen", heading: "tarif.titel" });
+const PLANS = Object.freeze({ name: "bei den Tarifen", heading: "drei.titel" });
 const GET_STARTED = Object.freeze({ name: "bei „Loslegen“", heading: "ablauf.titel" });
 const SECTIONS_OF_FORMER_HOME = Object.freeze({
   "#pricing": PLANS,

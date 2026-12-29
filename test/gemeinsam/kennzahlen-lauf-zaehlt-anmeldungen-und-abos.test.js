@@ -12,7 +12,7 @@ const MS_PER_S = 1000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const STRIPE_BASIS = "https://stripe.kennzahlen.invalid";
-const PREIS_JE_TARIF = { starter: "price_starter_kennzahlen", business: "price_business_kennzahlen" };
+const PREIS_JE_TARIF = { starter: "price_starter_kennzahlen", plus: "price_plus_kennzahlen", business: "price_business_kennzahlen" };
 
 const laufendesHermes = await starteHermesMitPglite({
   alarmPostfach: "",
@@ -32,6 +32,7 @@ Object.assign(config.billing, {
   stripeSecretKey: STRIPE_KENNZAHLEN_SCHLUESSEL,
   stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: PREIS_JE_TARIF.starter,
+  stripePlusPriceId: PREIS_JE_TARIF.plus,
   stripeBusinessPriceId: PREIS_JE_TARIF.business,
 });
 const abosBeiStripe = new Map();
@@ -136,13 +137,14 @@ test("S19: nach invoice.payment_failed und dem Ende des Abos bei Stripe zählt d
   assert.equal(wertVon(await takt(), "abos", { plan: "starter" }), 0);
 });
 
-test("S7: zwei Kunden mit starter, einer mit business und einer ohne Abo ergeben abos 2 und 1", async () => {
-  for (const [kennung, plan] of [["s1", "starter"], ["s2", "starter"], ["b1", "business"]]) {
+test("S7: zwei Kunden mit starter, einer mit plus, einer mit business und einer ohne Abo ergeben abos 2, 1 und 1", async () => {
+  for (const [kennung, plan] of [["s1", "starter"], ["s2", "starter"], ["p1", "plus"], ["b1", "business"]]) {
     await aboAnlegen(await kundeMitKonto(kennung, 4), `sub_${kennung}`, plan);
   }
   await kundeMitKonto("ohne_abo", 4);
   const zeilen = await takt();
   assert.equal(wertVon(zeilen, "abos", { plan: "starter" }), 2);
+  assert.equal(wertVon(zeilen, "abos", { plan: "plus" }), 1);
   assert.equal(wertVon(zeilen, "abos", { plan: "business" }), 1);
 });
 

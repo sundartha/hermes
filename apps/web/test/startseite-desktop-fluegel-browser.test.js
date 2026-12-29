@@ -158,7 +158,7 @@ function wayTests(inTab) {
     }));
 
   for (const { size, wingless } of [{ size: LAPTOP, wingless: [] }, { size: HALF_WINDOW, wingless: NO_ROOM_IN_HALF_WINDOW }, { size: PHONE, wingless: [] }]) {
-    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über der Karte Pro, über den Fragen, über den Wünschen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, über den Tarifen, über den Fragen, über den Wünschen und groß im Schluss, und verdeckt keinen Text, nur beim Schutz im halben Fenster ist keiner`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");

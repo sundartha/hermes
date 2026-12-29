@@ -45,7 +45,7 @@ const HEADLINE = Object.freeze({
 const WORDS = Object.freeze({
   en: {
     lede: "Hermes gives your AI assistant a phone number of its own. It makes appointments, books tables and picks up when you can’t.",
-    button: "Get a number, from €4.99",
+    button: "Get a number, from €9.99",
     phone: PHONE_LABEL.en,
     bust: "Bust of Julius Caesar. Tap him and he answers.",
     sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
@@ -53,7 +53,7 @@ const WORDS = Object.freeze({
   },
   de: {
     lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er macht Termine, reserviert Tische und geht ran, wenn du nicht kannst.",
-    button: "Nummer holen, ab 4,99 €",
+    button: "Nummer holen, ab 9,99 €",
     phone: PHONE_LABEL.de,
     bust: "Büste von Julius Caesar. Tipp ihn an, dann antwortet er.",
     sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",

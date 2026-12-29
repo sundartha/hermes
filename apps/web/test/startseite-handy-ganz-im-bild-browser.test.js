@@ -31,24 +31,35 @@ const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "
 
 function planPlaces() {
   document.getElementById("preise").scrollIntoView({ block: "start", behavior: "instant" });
-  return [...document.querySelectorAll("#preise article")].filter(isShown).map((element) => {
+  const placeOf = (element) => {
     const { left, top, right, bottom } = element.getBoundingClientRect();
-    return { left, top, right, bottom, inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
-  });
+    return { left, right, inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
+  };
+  const partsOf = (selector) => [...document.querySelectorAll(`#preise ${selector}`)].filter(isShown).map(placeOf);
+  return { clocks: partsOf("label"), buttons: partsOf("article a") };
 }
 
 function largestGapInPlans() {
-  const rows = [...document.querySelectorAll("#preise :is(h2, p, h3, li, a)")].filter(isShown).map((element) => element.getBoundingClientRect());
+  const rows = [...document.querySelectorAll("#preise :is(h2, p, h3, li, a, label)")].filter(isShown).map((element) => element.getBoundingClientRect());
   const gaps = rows.toSorted((one, other) => one.top - other.top).slice(1).map((row) => row.top - Math.max(...rows.filter(({ top }) => top < row.top).map(({ bottom }) => bottom)));
   return Math.max(...gaps) / innerHeight;
 }
 
-function noteUnderPlans() {
-  const note = document.createRange();
-  note.selectNodeContents(document.querySelector("#preise .wrap > p:last-child"));
-  const lines = [...note.getClientRects()];
-  const cardsEnd = Math.max(...[...document.querySelectorAll("#preise article")].map((card) => card.getBoundingClientRect().right));
-  return { lines: lines.length, endsWithCards: lines[0].right <= cardsEnd };
+function sentencesUnderPlans() {
+  const list = document.querySelector("#preise ul");
+  const paper = list.parentElement.getBoundingClientRect();
+  const isBelow = (paragraph) => paragraph.getBoundingClientRect().top >= paper.bottom;
+  return [...document.querySelectorAll("#preise p")].filter(isBelow).map((paragraph) => {
+    const boxes = [];
+    const texts = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = document.createRange();
+      text.selectNodeContents(texts.currentNode);
+      boxes.push(...text.getClientRects());
+    }
+    const lines = new Set(boxes.map(({ bottom }) => Math.round(bottom)));
+    return { lines: lines.size, endsWithPaper: boxes.every(({ right }) => right <= paper.right) };
+  });
 }
 
 function filledShareOfWindow(id) {
@@ -102,7 +113,7 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, noteUnderPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, sentencesUnderPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -128,9 +139,9 @@ function halfWindowAndQuestionTests(onHome) {
 
   for (const size of HALF_WINDOWS.filter(({ width }) => width >= NARROWEST_WITH_NOTE_IN_ONE_LINE)) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht der Satz zu aufgebrauchten Minuten in einer Zeile und endet spätestens mit der Karte Pro`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster stehen die Sätze unter den Tarifen je in einer eigenen Zeile und enden spätestens mit dem Zettel`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage("noteUnderPlans()")), { lines: 1, endsWithCards: true });
+          assert.deepEqual(await tab.evaluate(inPage("sentencesUnderPlans()")), [{ lines: 2, endsWithPaper: true }, { lines: 1, endsWithPaper: true }]);
         }));
     }
   }
@@ -168,15 +179,15 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Die Karten Starter und Pro stehen untereinander, gleich breit und samt Knopf ganz im Bild`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die drei Sanduhren stehen nebeneinander und sind samt dem Knopf der gewählten ganz im Bild`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          const [starter, pro] = await tab.evaluate(inPage("planPlaces()"));
-          assert.deepEqual([starter.inWindow, pro.inWindow], [true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro })}`);
-          assert.ok(starter.bottom < pro.top, "Pro steht nicht unter Starter");
-          assert.deepEqual([pro.left, pro.right], [starter.left, starter.right], "Die Karten haben nicht dieselben Ränder");
+          const { clocks, buttons } = await tab.evaluate(inPage("planPlaces()"));
+          assert.deepEqual(clocks.map(({ inWindow }) => inWindow), [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify(clocks)}`);
+          assert.deepEqual(buttons.map(({ inWindow }) => inWindow), [true], `Nicht genau ein Knopf ganz im Fenster: ${JSON.stringify(buttons)}`);
+          assert.ok(clocks[0].right <= clocks[1].left && clocks[1].right <= clocks[2].left, `Die Sanduhren stehen nicht nebeneinander: ${JSON.stringify(clocks)}`);
         }));
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Karten und Satz der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Sanduhren und Sätze der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           const gap = await tab.evaluate(inPage("largestGapInPlans()"));
           assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);

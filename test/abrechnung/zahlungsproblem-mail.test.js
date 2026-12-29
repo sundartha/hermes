@@ -310,7 +310,7 @@ test("Erstes Abo mit offener erster Zahlung (incomplete): keine Zahlungsmail, na
     const mails = hermes.mailsAnKunden();
     assert.equal(zahlungsmails(hermes).length, 0, `keine Zahlungsmail für die erste Zahlung; gekommen: ${betreffe(mails)}`);
     assert.equal(mails.length, 1, `nur die Vertragsbestätigung; gekommen: ${betreffe(mails)}`);
-    assert.ok(mails[0].text.includes("Muster-Widerrufsformular"), "die eine Mail ist die Vertragsbestätigung");
+    assert.equal(mails[0].subject, "Deine Bestellbestätigung für Hermes", "die eine Mail ist die Vertragsbestätigung");
     assert.equal((await zahlungsZeilen(hermes)).length, 0, "es liegt keine Zeile zum Zahlungsproblem in der Ausgangsliste");
   });
 });

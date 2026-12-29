@@ -48,7 +48,7 @@ const ABORT = /^Abbrechen$/i;
 const STAY_ON_PRO = /^Bei Pro bleiben$/i;
 const STARTER_PRICE = Object.freeze({ de: "5,11 €", en: "€5.11" });
 const DUE_AMOUNT = Object.freeze({ de: "6,12 €", en: "€6.12" });
-const TAX = Object.freeze({ de: /Steuer/i, en: /\btax\b/i });
+const TAX = Object.freeze({ de: /inklusive Mehrwertsteuer/, en: /VAT included/ });
 const CANCELLATION = Object.freeze({ de: /Kündigung/i, en: /cancellation/i });
 
 const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-dein-abo-");

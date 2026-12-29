@@ -30,6 +30,11 @@ const versuchNeu = ({ id: rechnung, amount_remaining: betrag, currency }, zahlun
   status_transitions: { canceled_at: null, paid_at: null },
 });
 
+function mitWartendemWechsel({ items, cancel_at_period_end: zumEnde, cancel_at: am, pending_update: { billing_cycle_anchor: anker, subscription_items: posten } }) {
+  const [{ current_period_end: ende }] = posten;
+  return { items: { ...items, data: posten }, billing_cycle_anchor: anker, cancel_at: zumEnde ? ende : am };
+}
+
 export function erzeugeZahlungen({ abos, rechnungen }) {
   const zahlungen = new Map();
   const versuche = new Map();
@@ -58,8 +63,16 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     const { id, amount_due: betrag, amount_remaining: offen } = rechnung;
     beendeZahlung(id, { status: STATUS_JE_AUSGANG[GELINGT], versuch: { status: "paid", amount_paid: offen, status_transitions: { canceled_at: null, paid_at: jetztS() } } });
     rechnungen.set(id, { ...rechnung, status: "paid", amount_paid: betrag, amount_remaining: 0 });
-    beendeWechsel(rechnung, ({ items, pending_update: wartet }) => ({ items: { ...items, data: wartet.subscription_items } }));
+    beendeWechsel(rechnung, mitWartendemWechsel);
     reaktiviere(rechnung);
+  };
+
+  const zieheEin = (rechnung, { ausgang = GELINGT, zahlungsmittel = null }) => {
+    const zahlung = { ...(zahlungZu(rechnung.id) ?? zahlungNeu(rechnung)), payment_method: zahlungsmittel, status: STATUS_JE_AUSGANG[ausgang] };
+    zahlungen.set(zahlung.id, zahlung);
+    if (!versuche.has(rechnung.id)) versuche.set(rechnung.id, versuchNeu(rechnung, zahlung));
+    if (ausgang === GELINGT) bezahle(rechnung);
+    return zahlung;
   };
 
   return {
@@ -67,13 +80,8 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     platzFrei: (rechnungId) => versuche.has(rechnungId) || Boolean(aufGebaut(zahlungen)),
     laeuftFuer,
     listeZu: (rechnungId) => liste(`${RECHNUNGEN}/${rechnungId}/payments`, versuche.has(rechnungId) ? [versuche.get(rechnungId)] : []),
-    zieheEin(rechnung, { ausgang = GELINGT, zahlungsmittel }) {
-      const zahlung = { ...(zahlungZu(rechnung.id) ?? zahlungNeu(rechnung)), payment_method: zahlungsmittel, status: STATUS_JE_AUSGANG[ausgang] };
-      zahlungen.set(zahlung.id, zahlung);
-      if (!versuche.has(rechnung.id)) versuche.set(rechnung.id, versuchNeu(rechnung, zahlung));
-      if (ausgang === GELINGT) bezahle(rechnung);
-      return zahlung;
-    },
+    zieheEin,
+    bereiteVor: (rechnung) => zieheEin(rechnung, { ausgang: ABGELEHNT }),
     storniere(rechnung) {
       const { id, status } = rechnung;
       if (status !== "open") return `nur eine offene Rechnung laesst sich stornieren, diese ist ${status}`;

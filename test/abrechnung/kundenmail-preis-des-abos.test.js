@@ -41,25 +41,25 @@ for (const { fall, staende, betreffe, preis } of [
   {
     fall: "Vertrag auf Deutsch",
     staende: [pro()],
-    betreffe: ["Dein Vertrag mit Hermes"],
+    betreffe: ["Deine Bestellbestätigung für Hermes"],
     preis: "Preis: 7,77 € im Monat",
   },
   {
     fall: "Vertrag auf Englisch",
     staende: [pro({ sprache: "en" })],
-    betreffe: ["Your Hermes contract"],
+    betreffe: ["Your Hermes order confirmation"],
     preis: "Price: €7.77 per month",
   },
   {
     fall: "Tarifwechsel von Starter zu Pro",
     staende: [starter(), pro()],
-    betreffe: ["Dein Vertrag mit Hermes", "Du hast jetzt Hermes Pro"],
+    betreffe: ["Deine Bestellbestätigung für Hermes", "Du hast jetzt Hermes Pro"],
     preis: "Preis: 7,77 € im Monat",
   },
   {
     fall: "Kündigung zurückgenommen",
     staende: [pro(), pro({ cancel_at_period_end: true, canceled_at: KUENDIGUNG_S }), pro()],
-    betreffe: ["Dein Vertrag mit Hermes", "Bestätigung deiner Kündigung", "Deine Kündigung ist zurückgenommen"],
+    betreffe: ["Deine Bestellbestätigung für Hermes", "Bestätigung deiner Kündigung", "Deine Kündigung ist zurückgenommen"],
     preis: "Preis: 7,77 € im Monat",
   },
 ]) {
@@ -76,7 +76,7 @@ for (const { fall, betrag, preise } of [
 ]) {
   test(`Kauf beginnt als Starter mit offener Zahlung und wird als Pro bezahlt, ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const mails = await mailsNach(t, [starter({ status: "incomplete" }), pro({ betrag })]);
-    assert.deepEqual(mails.map(({ subject }) => subject), ["Dein Vertrag mit Hermes"]);
+    assert.deepEqual(mails.map(({ subject }) => subject), ["Deine Bestellbestätigung für Hermes"]);
     assert.equal(datenDerMail(mails[0])[0], "Tarif: Hermes Pro");
     assert.deepEqual(preiszeilen(mails[0]), preise);
   });

@@ -17,7 +17,7 @@ const NICHT_GENANNT = "nicht genannt";
 
 const SOLL_OHNE_GRENZEN = Object.freeze({
   instanzen: 1,
-  werte: Object.freeze({ MINUTEN_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
+  werte: Object.freeze({ MINUTEN_STARTER: 200, MINUTEN_BESTAND_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
   regeln: () => [],
 });
 

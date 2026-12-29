@@ -25,30 +25,25 @@ const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTO
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
+const SAME_IN_BOTH_LANGUAGES = ["Starter", "Plus", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
+const TO = Object.freeze({ starter: `${APP}/app/bezahlen?tarif=starter`, plus: `${APP}/app/bezahlen?tarif=plus`, pro: `${APP}/app/bezahlen?tarif=business` });
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee", "30 minutes of calls a month"] },
-    {
-      button: "Choose Pro",
-      href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€19.99", "a month", "+ €2 one-time setup fee", "120 minutes of calls a month"],
-    },
+    { button: "Choose Starter", href: TO.starter, says: ["25 minutes STARTER €9.99 a month", "With any plan: + €2 one-time setup fee"] },
+    { button: "Choose Plus", href: TO.plus, says: ["60 minutes PLUS RECOMMENDED €19.99 a month", "With any plan: + €2 one-time setup fee"] },
+    { button: "Choose Pro", href: TO.pro, says: ["120 minutes PRO €36.99 a month", "With any plan: + €2 one-time setup fee"] },
   ],
   de: [
-    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "4,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr", "30 Gesprächsminuten im Monat"] },
-    {
-      button: "Pro wählen",
-      href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "19,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr", "120 Gesprächsminuten im Monat"],
-    },
+    { button: "Starter wählen", href: TO.starter, says: ["25 Minuten STARTER 9,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
+    { button: "Plus wählen", href: TO.plus, says: ["60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
+    { button: "Pro wählen", href: TO.pro, says: ["120 Minuten PRO 36,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
   ],
 };
 const PLAN_CARDS = "#preise article, #preise label";
-const AMOUNTS = { en: ["€4.99", "€19.99"], de: ["4,99 €", "19,99 €"] };
+const AMOUNTS = { en: ["€9.99", "€19.99", "€36.99"], de: ["9,99 €", "19,99 €", "36,99 €"] };
 const PAGE_HEAD = {
-  en: { title: "Hermes: Your AI assistant makes your calls", price: "€4.99" },
-  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "4,99 €" },
+  en: { title: "Hermes: Your AI assistant makes your calls", price: "€9.99" },
+  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "9,99 €" },
 };
 
 function planCards() {
@@ -199,15 +194,15 @@ function frameTests(inTab) {
       }
     }));
 
-  test("zieht man das Fenster von 1280 auf 390 px und zurück, haben Starter und Pro immer je genau einen Knopf", () =>
+  test("zieht man das Fenster von 1280 auf 390 px und zurück, hat am Computer jeder Tarif genau einen Knopf und am Handy nur der gewählte", () =>
     inTab(LAPTOP, async (tab) => {
       const buttons = async () => (await look(tab)).cards.map(({ button }) => button).filter((button) => button.startsWith("Choose"));
       await openHome(tab);
-      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Plus", "Choose Pro"]);
       await tab.resize(PHONE);
-      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
+      assert.deepEqual(await buttons(), ["Choose Plus"]);
       await tab.resize(LAPTOP);
-      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Plus", "Choose Pro"]);
     }));
 }
 
@@ -237,7 +232,7 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
     }
   }
 
-  test("zeigt Starter und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", () =>
+  test("zeigt Starter, Plus und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       assertPlans(await look(tab), "en");

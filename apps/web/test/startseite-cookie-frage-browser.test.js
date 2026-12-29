@@ -16,7 +16,7 @@ const SIZES = [{ width: 320, height: 454 }, { width: 320, height: 568 }, { width
 const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
 const ALL_THREE = [{ width: 1800, height: 1043 }, { width: 900, height: 1043 }, PHONE];
 const SMALLEST_SHARE_OF_PHONE = 0.9;
-const LANGUAGES = Object.freeze({ "en-US": "Get a number, from €4.99", "de-DE": "Nummer holen, ab 4,99 €" });
+const LANGUAGES = Object.freeze({ "en-US": "Get a number, from €9.99", "de-DE": "Nummer holen, ab 9,99 €" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
 function placeOf(element) {
