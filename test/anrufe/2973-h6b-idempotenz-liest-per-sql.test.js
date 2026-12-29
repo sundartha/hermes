@@ -7,6 +7,7 @@ import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -40,9 +41,6 @@ async function zweiInstanzen(felder) {
   await a.persistCall(call.id);
   return { db, a, b, call };
 }
-
-const kaputtMachen = (db) => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
-const reparieren = (db) => db.exec("ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel");
 
 const neuesProtokoll = () => ({ wiederaufnahmen: [], audits: [] });
 
@@ -143,9 +141,9 @@ test("H6b-4: /voice/incoming mit unbekannter Anbieter-Kennung auf Instanz B wird
   assert.deepEqual(laeufe.audits, ["inbound_unrouted"]);
 });
 
-test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, und die Wiederholung nach der Reparatur wird beantwortet", async () => {
+test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, und die Wiederholung nach der Reparatur wird beantwortet", async (t) => {
   const { db, b } = await zweiInstanzen({ twilioSid: "CA_h6b_6" });
-  await kaputtMachen(db);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
   const laeufe = neuesProtokoll();
   const zeilen = await ohneLog(() =>
     mitServer(appMit(b, laeufe), async (post) => {
@@ -153,7 +151,7 @@ test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, u
       assert.equal(erste.status, 500);
       assert.equal(await erste.text(), "");
       assert.deepEqual(laeufe, neuesProtokoll());
-      await reparieren(db);
+      await stoerung.beheben();
       const zweite = await post("/voice/incoming", { CallSid: "CA_h6b_6" });
       assert.equal(await zweite.text(), KEEPALIVE);
     }),

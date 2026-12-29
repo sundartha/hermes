@@ -60,7 +60,7 @@ function haltbarerLaeufer(runner) {
       const wirkung = eingriff(zustand.mandant, text);
       if (wirkung?.halt) {
         wirkung.halt.erreicht();
-        await wirkung.halt.frei;
+        await client.ohneAusleihe(() => wirkung.halt.frei);
       }
       await nachholen();
       if (wirkung?.fehler) throw wirkung.fehler;

@@ -1,4 +1,4 @@
-import { schluesselHash } from "./anruf-schluessel.ts";
+import { sha256Hex } from "../utils/eingang.ts";
 
 const ABGELAUFENE_LOESCHEN_SQL = "DELETE FROM anrufstart_fehler WHERE gemeldet_um < now() - interval '1 hour'";
 const ABLEGEN_SQL = `INSERT INTO anrufstart_fehler (konversation_hash, grund) VALUES ($1, $2)
@@ -23,11 +23,11 @@ export function makePostgresAnrufstartFehler(runner: Laeufer): AnrufstartFehlerA
     ablegen: ({ conversationId, grund }) =>
       runner.withClient(async (client) => {
         await client.query(ABGELAUFENE_LOESCHEN_SQL);
-        await client.query(ABLEGEN_SQL, [schluesselHash(conversationId), grund]);
+        await client.query(ABLEGEN_SQL, [sha256Hex(conversationId), grund]);
       }),
     grundZu: (conversationId) =>
       runner.withClient(async (client) => {
-        const { rows } = await client.query(GRUND_SQL, [schluesselHash(conversationId)]);
+        const { rows } = await client.query(GRUND_SQL, [sha256Hex(conversationId)]);
         return rows[0]?.grund ?? null;
       }),
   };

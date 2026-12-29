@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { metrikenVon, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
@@ -79,8 +80,6 @@ const STOERUNG_AUS = "DROP TRIGGER test_telnyx_stoerung ON anruf_telnyx_kosten";
 const anrufUnveraenderbar = (callId) => `CREATE TRIGGER test_vermerk_stoerung BEFORE UPDATE ON call FOR EACH ROW
   WHEN (NEW.id = '${callId}') EXECUTE FUNCTION test_telnyx_stoerung()`;
 const ANRUF_WIEDER_AENDERBAR = "DROP TRIGGER test_vermerk_stoerung ON call";
-const ANRUFE_UNLESBAR = "ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt";
-const ANRUFE_LESBAR = "ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel";
 
 const umgebung = {};
 
@@ -254,15 +253,12 @@ test("Kann Hermes die Kosten nicht speichern, bekommt Telnyx einen Fehler, und d
   assert.deepEqual(await kostenAm(SCHREIBEN_GESTOERT.id), [zeile("cc_a", 42_100)]);
 });
 
-test("Kann Hermes den Anruf zur Kostenmeldung nicht lesen, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert die Kosten", GRENZE, async () => {
+test("Kann Hermes den Anruf zur Kostenmeldung nicht lesen, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert die Kosten", GRENZE, async (t) => {
   const { srv } = umgebung;
   const zustellung = kostenmeldung(LESEN_GESTOERT.id, { bein: "cc_a", betrag: "0.0421" });
-  await srv.sql(ANRUFE_UNLESBAR);
-  try {
-    assert.equal(await stelleZu(zustellung), HTTP_NICHT_ERREICHBAR);
-  } finally {
-    await srv.sql(ANRUFE_LESBAR);
-  }
+  const stoerung = await stoereDatenbank(t, srv.sql, sucheUeberAlleKunden("call"));
+  assert.equal(await stelleZu(zustellung), HTTP_NICHT_ERREICHBAR);
+  await stoerung.beheben();
 
   assert.equal(await stelleZu(zustellung), HTTP_OK);
   assert.deepEqual(await kostenAm(LESEN_GESTOERT.id), [zeile("cc_a", 42_100)]);

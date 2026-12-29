@@ -5,8 +5,8 @@ import { mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrage
 import { makePgStore, neueHermesDatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
-const ANRUFE_SAEEN = `INSERT INTO call (id, tenant_id, stream_token, elevenlabs_conversation_id, from_e164, to_e164, direction, status, started_at)
-  SELECT 'anruf-' || n, 'kunde-' || (n % 20), 'strom-' || n, 'gespraech-' || n, '+4930' || (10000000 + n), '+4989' || (10000000 + n), 'outbound',
+const ANRUFE_SAEEN = `INSERT INTO call (id, tenant_id, twilio_sid, stream_token, elevenlabs_conversation_id, from_e164, to_e164, direction, status, started_at)
+  SELECT 'anruf-' || n, 'kunde-' || (n % 20), 'anbieter-' || n, 'strom-' || n, 'gespraech-' || n, '+4930' || (10000000 + n), '+4989' || (10000000 + n), 'outbound',
     CASE WHEN n <= 500 THEN 'active' ELSE 'completed' END, '2026-12-22T12:00:00.000Z'
   FROM generate_series(1, 20000) AS n`;
 
@@ -34,6 +34,30 @@ const SUCHEN = [
     lesen: (store) => store.numberHasActiveCall("+498910000007"),
     gefunden: (belegt) => assert.equal(belegt, true),
     indizes: ["call_aktiv_from_e164_idx", "call_aktiv_to_e164_idx"],
+  },
+  {
+    suche: "der Anruf zu einer Anruf-Id",
+    lesen: (store) => store.leseCall("anruf-7"),
+    gefunden: (anruf) => assert.equal(anruf?.id, "anruf-7"),
+    indizes: ["call_pkey", "call_twilio_sid_idx"],
+  },
+  {
+    suche: "der Anruf zu einer Anbieterkennung",
+    lesen: (store) => store.leseCall("anbieter-7"),
+    gefunden: (anruf) => assert.equal(anruf?.id, "anruf-7"),
+    indizes: ["call_pkey", "call_twilio_sid_idx"],
+  },
+  {
+    suche: "der Anruf eines Kunden zu einer Anbieterkennung",
+    lesen: (store) => store.leseCall("anbieter-7", { mandant: "kunde-7" }),
+    gefunden: (anruf) => assert.equal(anruf?.id, "anruf-7"),
+    indizes: ["call_pkey", "call_twilio_sid_idx"],
+  },
+  {
+    suche: "die Ansicht eines Anrufs für seinen Kunden zu einer Anbieterkennung",
+    lesen: (store) => store.anrufFuerAnsicht("anbieter-7", { mandant: "kunde-7" }),
+    gefunden: (anruf) => assert.equal(anruf?.id, "anruf-7"),
+    indizes: ["call_pkey", "call_twilio_sid_idx"],
   },
 ];
 

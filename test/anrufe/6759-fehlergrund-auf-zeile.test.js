@@ -121,14 +121,6 @@ test("6759: der Grund wird festgeschrieben, unter dem Mandanten des Anrufs und m
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
 });
 
-test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Zeile unveraendert", async () => {
-  const { db, callId } = await mitAnruf();
-  const b = await neueInstanz(db);
-  await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
-  await b.recordFailureReason(callId, "busy");
-  assert.equal((await zeileVon(db, callId)).failure_reason, null);
-});
-
 test("6759: fehlt die Zeile, passiert nichts", async () => {
   const { db, a } = await mitAnruf();
   await a.recordFailureReason("call_unbekannt", "busy");
