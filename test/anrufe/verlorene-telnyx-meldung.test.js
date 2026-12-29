@@ -7,7 +7,7 @@ import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
-import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
+import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, sendeMeldung, stelleMeldungZu } from "./telnyx-leitung-melden.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997455";
@@ -19,10 +19,12 @@ const ZWEI_STUNDEN_MS = 7_200_000;
 const ANTWORTFRIST_ELEVENLABS_MS = 10_000;
 
 const spaeter = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
+const sekunden = (iso) => Math.floor(Date.parse(iso) / SEKUNDE_MS);
 const iso = (zeitpunkt) => zeitpunkt && new Date(zeitpunkt).toISOString();
 const fertigNach = (sekunden, zeiten = {}) => ({ status: "done", transcript: [], metadata: { call_duration_secs: sekunden, error: null, ...zeiten } });
 
-const melde = ({ srv, signer }, angaben) => stelleMeldungZu(srv, leitungsmeldung(signer, { leitung: "leitung_1", von: EIGENE_NUMMER, an: ZIEL, ...angaben }));
+const meldungZu = ({ signer }, angaben) => leitungsmeldung(signer, { leitung: "leitung_1", von: EIGENE_NUMMER, an: ZIEL, ...angaben });
+const melde = (anruf, angaben) => stelleMeldungZu(anruf.srv, meldungZu(anruf, angaben));
 
 async function standVon(srv, callId) {
   const [zeile] = (await srv.sql(ENDE_SQL, [callId])).rows;
@@ -92,9 +94,9 @@ for (const { wann, nachAbhebenMs } of [
     assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"]);
   });
 
-for (const { fall, antwortBis } of [
-  { fall: "antwortet ElevenLabs mit einem Fehler", antwortBis: () => async () => ({ status: 500, koerper: { detail: "Fehler" } }) },
-  { fall: "antwortet ElevenLabs gar nicht", antwortBis: (testende) => () => testende },
+for (const { fall, antwortBis, wartezeitMs } of [
+  { fall: "antwortet ElevenLabs mit einem Fehler", antwortBis: () => async () => ({ status: 500, koerper: { detail: "Fehler" } }), wartezeitMs: 0 },
+  { fall: "antwortet ElevenLabs gar nicht", antwortBis: (testende) => () => testende, wartezeitMs: ANTWORTFRIST_ELEVENLABS_MS },
 ])
   test(`Läuft die Höchstdauer ab und ${fall}, endet der Anruf trotzdem an der Höchstdauer, und Hermes legt auf`, ZEITGRENZE, async (t) => {
     const testende = Promise.withResolvers();
@@ -105,7 +107,7 @@ for (const { fall, antwortBis } of [
     await erreicheHoechstdauer(anruf, ZWEI_STUNDEN_MS);
     const fristenlauf = srv.hintergrund.starte("fristen");
     await srv.warteBis(t, async () => anbieter.gespraechsabfragen("conv_1") > 0 || (await standVon(srv, callId)).status !== "active", [anbieter.ereignisse]);
-    await uhrVorstellen(srv, ANTWORTFRIST_ELEVENLABS_MS);
+    await uhrVorstellen(srv, wartezeitMs);
     await fristenlauf;
 
     const beendetUm = spaeter(abgehobenUm, ZWEI_STUNDEN_MS);
@@ -113,11 +115,49 @@ for (const { fall, antwortBis } of [
     assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"]);
   });
 
+async function meldeWaehrendDerFrage(t, { anruf, antwort, angaben }) {
+  const { srv, anbieter } = anruf;
+  const fristenlauf = srv.hintergrund.starte("fristen");
+  await srv.warteBis(t, () => anbieter.gespraechsabfragen("conv_1") > 0, [anbieter.ereignisse]);
+  assert.equal(await sendeMeldung(srv, meldungZu(anruf, angaben)), 200);
+  antwort.resolve({ status: 200, koerper: { status: "in-progress", transcript: [], metadata: {} } });
+  await fristenlauf;
+  await srv.hintergrund.abwarten();
+}
+
+test("Kommt die Meldung vom Auflegen an, während Hermes an der Höchstdauer noch bei ElevenLabs fragt, gilt sie: zwei Minuten, ohne Abbruchgrund", ZEITGRENZE, async (t) => {
+  const antwort = Promise.withResolvers();
+  t.after(() => antwort.resolve());
+  const anruf = await gespraechOhneEndeMeldung(t, { gespraechsantwort: () => antwort.promise });
+  const { srv, callId, abgehobenUm } = anruf;
+  const beendetUm = spaeter(abgehobenUm, ZWEI_MINUTEN_MS);
+
+  await erreicheHoechstdauer(anruf, ZWEI_STUNDEN_MS);
+  await meldeWaehrendDerFrage(t, { anruf, antwort, angaben: { typ: "call.hangup", um: beendetUm, ursache: NACH_GESPRAECH_AUFGELEGT, gesendetS: sekunden(spaeter(abgehobenUm, ZWEI_STUNDEN_MS)) } });
+
+  assert.deepEqual(await standVon(srv, callId), { status: "completed", grund: null, abgehobenUm, beendetUm, minuten: 2, buchungen: 1 });
+});
+
+test("Kommt die Meldung vom Abheben an, während Hermes wegen „keine Antwort“ noch bei ElevenLabs fragt, läuft das Gespräch weiter", ZEITGRENZE, async (t) => {
+  const antwort = Promise.withResolvers();
+  t.after(() => antwort.resolve());
+  const anruf = await klingelnderAnruf(t, { gespraechsantwort: () => antwort.promise });
+  const { srv, anbieter, callId, startedAt } = anruf;
+
+  await uhrVorstellen(srv, ZEHN_MINUTEN_MS);
+  const abgehobenUm = spaeter(startedAt, ZEHN_MINUTEN_MS);
+  await meldeWaehrendDerFrage(t, { anruf, antwort, angaben: { typ: "call.answered", um: abgehobenUm, gesendetS: sekunden(abgehobenUm) } });
+
+  const { status, grund } = await standVon(srv, callId);
+  assert.deepEqual({ status, grund }, { status: "active", grund: null });
+  assert.deepEqual(anbieter.aufgelegteLeitungen(), []);
+});
+
 test("Geht die Meldung vom Abheben verloren und meldet Telnyx nur das Auflegen, endet der Anruf als geführtes Gespräch mit den Zeiten und den zwei Minuten, die ElevenLabs nennt", ZEITGRENZE, async (t) => {
   const fertigeGespraeche = {};
   const anruf = await klingelnderAnruf(t, { fertigeGespraeche });
   const { srv, anbieter, callId, startedAt } = anruf;
-  const abgehobenS = Math.floor(Date.parse(startedAt) / SEKUNDE_MS) + 5;
+  const abgehobenS = sekunden(startedAt) + 5;
   const abgehobenUm = new Date(abgehobenS * SEKUNDE_MS).toISOString();
   const beendetUm = spaeter(abgehobenUm, ZWEI_MINUTEN_MS);
   fertigeGespraeche.conv_1 = fertigNach(120, { start_time_unix_secs: abgehobenS, accepted_time_unix_secs: abgehobenS });
