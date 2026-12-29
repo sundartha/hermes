@@ -20,6 +20,7 @@ export interface Anruf {
   startedAt?: string | undefined;
   answeredAt?: string | undefined;
   maxDurationS?: number;
+  minutenfaktor: number;
 }
 
 export const kommtVonEigenerVerbindung = ({ verbindung }: Leitungsmeldung, eigene: string | undefined): boolean =>

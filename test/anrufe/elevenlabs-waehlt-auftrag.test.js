@@ -45,7 +45,7 @@ const beimAnbieter = (anbieter) => ({
   sprachausgaben: anbieter.sprachausgaben(),
 });
 
-test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Nummern, Sprache, Stimme, allen Variablen und dem vollen ersten Satz, und Telnyx wird nicht zum Wählen beauftragt", ZEITGRENZE, async (t) => {
+test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Nummern, Sprache, Stimme, allen Variablen, der Höchstdauer des Betreibers von 7200 Sekunden und dem vollen ersten Satz, und Telnyx wird nicht zum Wählen beauftragt", ZEITGRENZE, async (t) => {
   const { srv, anbieter } = await starteHermes(t, { env: NEUER_WEG });
 
   await platziereErfolgreich(srv);
@@ -66,6 +66,7 @@ test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Numm
         "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
     },
     tts: { voice_id: STIMME },
+    conversation: { max_duration_seconds: 7200 },
   });
   const variablen = inhalt.dynamic_variables;
   assert.deepEqual([...templatePlaceholderNames(AGENT_DATEIEN)].filter((name) => !Object.hasOwn(variablen, name)), [], "diese Variablen der Agenten und Werkzeuge fehlen im Auftrag");

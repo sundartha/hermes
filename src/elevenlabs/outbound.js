@@ -505,6 +505,7 @@ export function initiationContent({
 }) {
   const openingLine = gepruefteZeile(call);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
+  const hoechstdauerS = callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND;
   const start = anrufStart({
     sprachen: locale,
     dritt: drittEroeffnung({ begruessung, owner, firstName, openingLine }).text,
@@ -525,11 +526,14 @@ export function initiationContent({
         lookupAllowed,
         tenantToken,
         eroeffnungGesagt,
-        callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+        callLimitS: String(hoechstdauerS),
       }),
       ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
     },
-    conversation_config_override: start.override,
+    conversation_config_override: {
+      ...start.override,
+      ...(elevenLabsWaehlt(call) ? { conversation: { max_duration_seconds: hoechstdauerS } } : {}),
+    },
     ...(environment === "production" ? {} : { environment }),
   });
 }
