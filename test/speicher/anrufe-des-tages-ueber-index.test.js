@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { liestUeber, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
+import { knoten } from "../gemeinsam/abfrageplan.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
@@ -28,5 +28,13 @@ test("Bei 20.000 Anrufen findet Hermes die Anrufe des Tages über den Index auf 
   const anrufabfragen = abfragen.filter(({ text }) => /\bcall\b/.test(text));
 
   await db.exec(`SET ROLE ${SYSTEM_LESER}`);
-  liestUeber(await zugriffeDerAbfragen(db, anrufabfragen, "call"), "call_started_at_idx", "Anrufe des Tages");
+  const zugriffe = [];
+  for (const { text, werte } of anrufabfragen) {
+    const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${text}`, werte);
+    const [{ Plan: plan }] = rows[0]["QUERY PLAN"];
+    zugriffe.push(...knoten(plan));
+  }
+  assert.ok(zugriffe.some((zugriff) => zugriff["Index Name"] === "call_started_at_idx"), "die Anrufe des Tages kommen über call_started_at_idx");
+  const liestAlleAnrufe = zugriffe.filter((zugriff) => zugriff["Relation Name"] === "call" && !zugriff["Index Cond"] && !zugriff["Recheck Cond"]);
+  assert.deepEqual(liestAlleAnrufe.map((zugriff) => zugriff["Node Type"]), [], "Zugriffe, die alle Anrufe lesen");
 });

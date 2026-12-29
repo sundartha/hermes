@@ -45,6 +45,18 @@ test("Laufende Anrufe stehen in einem eigenen Panel im Abschnitt Heute", () => {
   assert.notEqual(laufende[0].title, "Anrufe heute");
 });
 
+const WEITERE_TAGESZAHLEN = [
+  { zahl: "die Gesprächsdauer je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_talk_time_seconds\)/ },
+  { zahl: "die Rückfragen", abfrage: /max ?\(hermes_today_consults\)/ },
+  { zahl: "die Kosten in USD je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_cost_usd\)/ },
+];
+
+for (const { zahl, abfrage } of WEITERE_TAGESZAHLEN) {
+  test(`Der Abschnitt Heute zeigt ${zahl}`, () => {
+    assert.match(abfragenHeute.map(({ expr }) => expr).join("\n"), abfrage);
+  });
+}
+
 test("Nach einem Ausfall zeigt der Abschnitt Heute keinen alten Wert: Jede Abfrage liest nur den jetzigen Stand", () => {
   assert.notDeepEqual(abfragenHeute, [], "der Abschnitt Heute hat Abfragen");
   assert.deepEqual(abfragenHeute.filter(({ instant }) => instant !== true).map(({ title }) => title), [], "Panels mit Verlauf statt jetzigem Stand");
