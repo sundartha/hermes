@@ -9,6 +9,7 @@ import {
   RATE_SWEEP_INTERVAL_MS,
   anteiligesLimit,
   makeHealthzRoutes,
+  uebernehmeBesucherAdresse,
   anfrageKennungMiddleware,
   anfrageMessung,
   KEINE_TELEMETRIE,
@@ -122,6 +123,7 @@ export function installGlobalMiddleware({
   telemetrie = KEINE_TELEMETRIE,
   abschaltweiche = OFFENE_WEICHE,
 }) {
+  app.use(uebernehmeBesucherAdresse);
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
