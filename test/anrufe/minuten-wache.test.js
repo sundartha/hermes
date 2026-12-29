@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
@@ -274,12 +275,22 @@ async function texmlMitVerzoegertemLesen(t, verzoegerungMs) {
   return antwort.text();
 }
 
-test("Eingehender Anruf: kommen die gebuchten Minuten kurz vor Ablauf von 3 s aus der Datenbank, nimmt Hermes ihn an", GRENZE, async (t) => {
-  assert.match(await texmlMitVerzoegertemLesen(t, LESEFRIST_MS - 1), /<Dial\b/, "der Kunde hat 2 Restminuten");
+async function angelegteAnrufe() {
+  const { rows } = await umgebung.srv.sql("SELECT direction, status FROM call WHERE tenant_id = $1", [KUNDE]);
+  return rows.map(({ direction, status }) => ({ direction, status }));
+}
+
+test("Eingehender Anruf: dauert das Lesen der gebuchten Minuten 4 s, nimmt Hermes ihn an", GRENZE, async (t) => {
+  const texml = await texmlMitVerzoegertemLesen(t, 4_000);
+
+  assert.match(texml, /<Dial\b/, `der Kunde hat 2 Restminuten, bekommen:\n${texml}`);
+  assert.deepEqual(await angelegteAnrufe(), [{ direction: "inbound", status: "active" }]);
 });
 
-test("Eingehender Anruf: kommen die gebuchten Minuten nicht binnen 3 s aus der Datenbank, legt Hermes auf", GRENZE, async (t) => {
-  const texml = await texmlMitVerzoegertemLesen(t, LESEFRIST_MS);
-  assert.match(texml, /<Hangup\b/, "ohne bekannte Restminuten legt Hermes auf");
-  assert.doesNotMatch(texml, /<Dial\b/, "ohne bekannte Restminuten verbindet Hermes nicht");
+test("Eingehender Anruf: sind die gebuchten Minuten 13,5 s nach Eintreffen nicht gelesen, hört der Anrufer die Störungsansage, und es entsteht kein Anruf", GRENZE, async (t) => {
+  const texml = await texmlMitVerzoegertemLesen(t, 13_500);
+
+  assert.ok(texml.includes(LOCALES.en.turnErrorSpeech), `der Anrufer soll „${LOCALES.en.turnErrorSpeech}“ hören, bekommen:\n${texml}`);
+  assert.match(texml, /<Hangup\/>/);
+  assert.deepEqual(await angelegteAnrufe(), []);
 });

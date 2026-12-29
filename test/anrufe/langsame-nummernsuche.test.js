@@ -17,13 +17,17 @@ const HTTP_OK = 200;
 const AGENT_ID = "agent_langsame_suche";
 const ANRUFER = "+12025557001";
 const NUMMERNSUCHE = sucheUeberAlleKunden("number");
+const GEBUCHTE_MINUTEN = { tabelle: "usage_event", bei: "lesen" };
 const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 
 const LANGSAM = { id: "t_suche_langsam", nummer: "+12025553101" };
 const HAENGT = { id: "t_suche_haengt", nummer: "+12025553102" };
 const GESTOERT = { id: "t_suche_gestoert", nummer: "+12025553103" };
 const IM_GESPRAECH = { id: "t_suche_gespraech", nummer: "+12025553104" };
-const KUNDEN = [LANGSAM, HAENGT, GESTOERT, IM_GESPRAECH];
+const BEIDES_LANGSAM = { id: "t_beides_langsam", nummer: "+12025553105" };
+const BEIDES_ZU_LANGSAM = { id: "t_beides_zu_langsam", nummer: "+12025553106" };
+const MINUTEN_GESTOERT = { id: "t_minuten_gestoert", nummer: "+12025553107" };
+const KUNDEN = [LANGSAM, HAENGT, GESTOERT, IM_GESPRAECH, BEIDES_LANGSAM, BEIDES_ZU_LANGSAM, MINUTEN_GESTOERT];
 const KUNDEN_IDS = KUNDEN.map(({ id }) => id);
 
 const umgebung = {};
@@ -72,6 +76,15 @@ async function rufeAnWaehrendDieSucheDauert(t, kunde, dauerMs) {
   await suche.erreicht(t);
   await umgebung.srv.uhr.vorstellen(dauerMs);
   return { anruf, datenbankAntwortet: suche.beheben };
+}
+
+async function rufeAnWaehrendSucheUndMinutenDauern(t, kunde, { sucheMs, minutenMs }) {
+  const minuten = await halteDatenbankAn(t, umgebung.srv, GEBUCHTE_MINUTEN);
+  const { anruf, datenbankAntwortet } = await rufeAnWaehrendDieSucheDauert(t, kunde, sucheMs);
+  await datenbankAntwortet();
+  await minuten.erreicht(t);
+  await umgebung.srv.uhr.vorstellen(minutenMs);
+  return { anruf, datenbankAntwortet: minuten.beheben };
 }
 
 async function anruflisteVon({ id }) {
@@ -127,6 +140,37 @@ test("Scheitert die Nummernsuche an der Datenbank, hört der Anrufer die Störun
   await beheben();
 
   assert.deepEqual(await anruflisteVon(GESTOERT), []);
+  assert.deepEqual(await abgelehnteAnrufe(t), { ...vorher, technische_stoerung: (vorher.technische_stoerung ?? 0) + 1 });
+});
+
+test("Dauert die Nummernsuche 3 Sekunden und danach das Lesen der Restminuten 4 Sekunden, nimmt Hermes den Anruf an, und er steht in der Anrufliste des Kunden", GRENZE, async (t) => {
+  const { anruf, datenbankAntwortet } = await rufeAnWaehrendSucheUndMinutenDauern(t, BEIDES_LANGSAM, { sucheMs: 3_000, minutenMs: 4_000 });
+  await datenbankAntwortet();
+
+  const { status, texml } = await anruf;
+  assert.equal(status, HTTP_OK);
+  assert.match(texml, /<Dial\b/, `erwartet wird die Annahme, bekommen:\n${texml}`);
+  assert.deepEqual(await anruflisteVon(BEIDES_LANGSAM), [{ direction: "inbound", from: ANRUFER, to: BEIDES_LANGSAM.nummer }]);
+});
+
+test("Sind Nummernsuche und Restminuten zusammen nach 13,5 Sekunden nicht gelesen, hört der Anrufer die Störungsansage, es entsteht kein Anruf, und er zählt als technische Störung statt als aufgebrauchte Minuten", GRENZE, async (t) => {
+  const vorher = await abgelehnteAnrufe(t);
+
+  const { anruf, datenbankAntwortet } = await rufeAnWaehrendSucheUndMinutenDauern(t, BEIDES_ZU_LANGSAM, { sucheMs: 10_000, minutenMs: 3_500 });
+  await datenbankAntwortet();
+  hoertStoerungsansage(await anruf);
+
+  assert.deepEqual(await anruflisteVon(BEIDES_ZU_LANGSAM), []);
+  assert.deepEqual(await abgelehnteAnrufe(t), { ...vorher, technische_stoerung: (vorher.technische_stoerung ?? 0) + 1 });
+});
+
+test("Scheitert das Lesen der Restminuten an der Datenbank, zählt der Anruf als technische Störung statt als aufgebrauchte Minuten", GRENZE, async (t) => {
+  const vorher = await abgelehnteAnrufe(t);
+  const { beheben } = await stoereDatenbank(t, umgebung.srv.sql, GEBUCHTE_MINUTEN);
+
+  await rufeAn(MINUTEN_GESTOERT);
+  await beheben();
+
   assert.deepEqual(await abgelehnteAnrufe(t), { ...vorher, technische_stoerung: (vorher.technische_stoerung ?? 0) + 1 });
 });
 
