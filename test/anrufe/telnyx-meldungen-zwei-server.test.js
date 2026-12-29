@@ -9,6 +9,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { NEUER_WEG } from "./elevenlabs-waehlt-hermes.js";
+import { werkzeug } from "./gespraech-nach-auflegen.js";
 import { adminAdresse, mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
@@ -17,7 +18,9 @@ const ZEITGRENZE = { timeout: 180_000 };
 const ZIEL = "+4915112997466";
 const ANRUFE_SQL = "SELECT id, from_e164 AS von, call_control_id AS leitung, answered_at IS NOT NULL AS abgehoben FROM call WHERE to_e164 = $1 ORDER BY seq";
 const BEGONNEN_UM_SQL = "UPDATE call SET started_at = $2 WHERE id = $1";
+const BEAUFTRAGT_UM_SQL = "UPDATE anrufstart_marker SET versucht_at = $2 WHERE call_id = $1";
 const ZUORDNUNG_SPERREN_SQL = "LOCK TABLE anrufstart_marker IN EXCLUSIVE MODE";
+const ANRUFZEILE_SPERREN_SQL = `SELECT id FROM call WHERE to_e164 = '${ZIEL}' FOR UPDATE`;
 const ANRUFE_SPERREN_SQL = "LOCK TABLE call IN EXCLUSIVE MODE";
 
 async function starteNeuenAnruf(srv) {
@@ -33,17 +36,20 @@ async function gleichzeitigZugestellt(t, { adresse, sperre }, zustellungen) {
     await halter.query("BEGIN");
     await halter.query(sperre);
     let fertig = 0;
-    const antworten = zustellungen.map((stelleZu) =>
-      stelleZu().finally(() => {
-        fertig += 1;
-        beantwortet.emit("aenderung");
-      }),
-    );
+    const antworten = [];
     try {
-      await warteBis(t, { quellen: [sperren, beantwortet] }, async () => {
-        const { sitzungen } = await sperren.lesen();
-        return fertig + sitzungen.filter(({ wartet }) => wartet).length >= zustellungen.length;
-      });
+      for (const stelleZu of zustellungen) {
+        antworten.push(
+          stelleZu().finally(() => {
+            fertig += 1;
+            beantwortet.emit("aenderung");
+          }),
+        );
+        await warteBis(t, { quellen: [sperren, beantwortet] }, async () => {
+          const { sitzungen } = await sperren.lesen();
+          return fertig + sitzungen.filter(({ wartet }) => wartet).length >= antworten.length;
+        });
+      }
     } finally {
       await halter.query("COMMIT");
     }
@@ -51,13 +57,16 @@ async function gleichzeitigZugestellt(t, { adresse, sperre }, zustellungen) {
   });
 }
 
+const umgebungFuer = (signer) => ({ ...NEUER_WEG, SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 });
+
 async function mitZweiOffenenAnrufen(t, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const signer = makeTelnyxSigner();
-  const env = { ...NEUER_WEG, SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 };
+  const env = umgebungFuer(signer);
   await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, db, sql }) => {
     const aelterer = await starteNeuenAnruf(a);
     await sql(BEGONNEN_UM_SQL, [aelterer, isoVor(181)]);
+    await sql(BEAUFTRAGT_UM_SQL, [aelterer, isoVor(181)]);
     const neuerer = await starteNeuenAnruf(a);
     const anrufe = async () => (await sql(ANRUFE_SQL, [ZIEL])).rows;
     const [{ von }] = await anrufe();
@@ -102,6 +111,7 @@ test("Melden zwei Zustellungen dasselbe Auflegen gleichzeitig auf zwei Servern, 
     const aufgelegtMs = nowSeconds() * 1_000;
     const vorDemAuflegen = (ms) => new Date(aufgelegtMs - ms).toISOString();
     await sql(BEGONNEN_UM_SQL, [neuerer, vorDemAuflegen(130_000)]);
+    await sql(BEAUFTRAGT_UM_SQL, [neuerer, vorDemAuflegen(130_000)]);
     assert.equal(await zustellung(a, { typ: "call.answered", leitung: "leitung_1", um: vorDemAuflegen(120_000) })(), 200);
     const aufgelegt = { typ: "call.hangup", leitung: "leitung_1", um: vorDemAuflegen(0), ursache: NACH_GESPRAECH_AUFGELEGT };
 
@@ -110,5 +120,36 @@ test("Melden zwei Zustellungen dasselbe Auflegen gleichzeitig auf zwei Servern, 
     assert.equal(await zustellung(b, aufgelegt)(), 200, "die nächste Zustellung derselben Meldung");
     const [{ status, minuten, buchungen }] = (await sql(ENDE_SQL, [neuerer])).rows;
     assert.deepEqual({ status, minuten, buchungen }, { status: "completed", minuten: 2, buchungen: 1 });
+  });
+});
+
+test("Trifft das Auflegen auf einem Server ein, während der andere gerade die Gesprächskennung von ElevenLabs speichert, wird das Gespräch trotzdem ausgewertet", ZEITGRENZE, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const signer = makeTelnyxSigner();
+  const tor = Promise.withResolvers();
+  t.after(() => tor.resolve());
+  const startantwort = async () => {
+    await tor.promise;
+    return { status: 200, koerper: { success: true, message: "Success", conversation_id: "conv_1", sip_call_id: "sip_1" } };
+  };
+  await mitZweiHermesAufPostgres(t, { env: umgebungFuer(signer), startantwort }, async ({ a, b, db, sql, anbieter }) => {
+    const start = starteAnruf(a, ZIEL);
+    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.elevenLabsAuftraege().length === 1);
+    const [{ id, von }] = (await sql(ANRUFE_SQL, [ZIEL])).rows;
+    const melde = (angaben) => stelleMeldungZu(b, leitungsmeldung(signer, { leitung: "leitung_1", von, an: ZIEL, ...angaben }));
+    assert.equal(await melde({ typ: "call.answered" }), 200);
+
+    const [aufgelegt] = await gleichzeitigZugestellt(t, { adresse: adminAdresse(db.adresse), sperre: ANRUFZEILE_SPERREN_SQL }, [
+      () => melde({ typ: "call.hangup", ursache: NACH_GESPRAECH_AUFGELEGT }),
+      () => {
+        tor.resolve();
+        return start;
+      },
+    ]);
+
+    assert.equal(aufgelegt, 200, "Antwort auf das Auflegen");
+    assert.equal((await sql(ENDE_SQL, [id])).rows[0].status, "completed");
+    const { result_pending: wirdAusgewertet } = await werkzeug(b, "get_call_result", { call_id: id });
+    assert.equal(wirdAusgewertet, true, "get_call_result meldet, dass das Ergebnis noch kommt");
   });
 });

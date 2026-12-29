@@ -288,11 +288,11 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf
   }
 }
 
-export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf) {
+export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, startantwort }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe({ t });
+  const anbieter = await starteAnrufstartAttrappe({ t, startantwort });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const warten = {};
