@@ -849,11 +849,10 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
   const { config, audit, render, providerFromHeaders } = deps;
   const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
   const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? jetztMs());
-  let to = "";
+  const body = VOICE_KOERPER.parse(req.body);
+  const to = normNum(body.To);
   let call: Anruf | undefined;
   try {
-    const body = VOICE_KOERPER.parse(req.body);
-    to = normNum(body.To);
     const nachgeschlagen = await bisZeitpunkt(nachschlagenBis, () => schlageNach({ to, from: body.From }, deps));
     if (nachgeschlagen.art === "unbekannte Nummer") {
       audit("inbound_unrouted", req, `to=${to || "-"}`);
@@ -896,8 +895,8 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {
     console.error("[incoming]", fehlerText(err));
-    const { status, contentType, body } = await technischeStoerung({ to, provider, call, eingangMs: res.locals.eingangMs }, deps);
-    res.status(status).type(contentType).send(body);
+    const stoerung = await technischeStoerung({ to, provider, call, eingangMs: res.locals.eingangMs }, deps);
+    res.status(stoerung.status).type(stoerung.contentType).send(stoerung.body);
   }
 }
 

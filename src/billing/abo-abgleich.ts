@@ -1,5 +1,5 @@
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
-import { provisionAuditDetail } from "./provision-outcome.ts";
+import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
@@ -76,6 +76,8 @@ type Store = {
     uhr: () => Promise<string>;
     ergebnisSeit: (kunde: string, zeit: string) => Promise<AbgleichErgebnis | null>;
     erledige: (kunde: string, gelesen: { gelesenAm: string; ergebnis?: AbgleichErgebnis }) => Promise<void>;
+    lage: (kunde: string) => Promise<{ gemeldetAm: string; offen: boolean; ergebnis: AbgleichErgebnis | null } | null>;
+    vermerkeFehlversuch: (kunde: string, versuch: { seit: string; naechster: (versuche: number) => Date }) => Promise<void>;
   };
 } & ActivationArgs["store"] &
   CardStore &
@@ -461,7 +463,7 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten, abWann: string): Pro
   const inzwischenNeuer = await stripeAbgleich.ergebnisSeit(kunde, stand.gelesenAm);
   if (inzwischenNeuer) return inzwischenNeuer;
   const ergebnis = await standAnwenden(auftrag, stand.abos, gelesen);
-  await stripeAbgleich.erledige(kunde, { gelesenAm: stand.gelesenAm, ergebnis });
+  if (!provisionWiederholen(ergebnis.aktivierung?.provisioned)) await stripeAbgleich.erledige(kunde, { gelesenAm: stand.gelesenAm, ergebnis });
   return ergebnis;
 }
 

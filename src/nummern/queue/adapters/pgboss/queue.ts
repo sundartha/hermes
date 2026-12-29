@@ -1,5 +1,5 @@
 import type { Clock, ConstructorOptions, Job, PgBoss } from "pg-boss";
-import { ANRUFSTART_JOB } from "../../../../begriffe/eingang.ts";
+import { ANRUFSTART_JOB, STRIPE_KUNDE_JOB } from "../../../../begriffe/eingang.ts";
 import {
   MS_PER_HOUR,
   MS_PER_MINUTE,
@@ -57,14 +57,15 @@ interface PgBossQueue {
 type Handler = (job: QueuedJob) => unknown;
 
 interface DrainOptionen {
-  gleichzeitig?: boolean;
+  gleichzeitig?: boolean | number;
+  abbruch?: AbortSignal;
 }
 
 const DEFAULT_SCHEMA = "pgboss";
 const DEAD_LETTER_SUFFIX = "_totpost";
 const POOL_MAX = 4;
 const RETRY_LIMIT = 3;
-const RETRY_LIMIT_JE_ART: Readonly<Record<string, number>> = Object.freeze({ [ANRUFSTART_JOB]: 0 });
+const RETRY_LIMIT_JE_ART: Readonly<Record<string, number>> = Object.freeze({ [ANRUFSTART_JOB]: 0, [STRIPE_KUNDE_JOB]: 0 });
 const RETRY_DELAY_SECONDS = 30;
 const RETRY_DELAY_MAX_SECONDS = 600;
 const EXPIRE_SECONDS = 300;
@@ -201,9 +202,48 @@ async function holeUndStarte(instance: PgBoss, kind: string, { handler, gleichze
   }
 }
 
-async function drainKind(instance: PgBoss, kind: string, optionen: { handler: Handler; gleichzeitig: boolean }): Promise<number> {
+interface Plaetze {
+  grenze: number;
+  belegt: Map<string, number>;
+  abbruch: AbortSignal | undefined;
+}
+
+async function holeFuerPlaetze(instance: PgBoss, kind: string, { grenze, belegt }: Plaetze): Promise<Job<JobDaten>[]> {
+  const vorher = belegt.get(kind) ?? 0;
+  const frei = grenze - vorher;
+  if (frei <= 0) return [];
+  belegt.set(kind, grenze);
+  let geholt: Job<JobDaten>[] = [];
+  try {
+    geholt = await instance.fetch<JobDaten>(kind, { batchSize: frei });
+    return geholt;
+  } finally {
+    belegt.set(kind, (belegt.get(kind) ?? 0) - frei + geholt.length);
+  }
+}
+
+async function fuellePlaetze(instance: PgBoss, kind: string, { handler, plaetze }: { handler: Handler; plaetze: Plaetze }): Promise<number> {
+  if (plaetze.abbruch?.aborted) return 0;
+  const { belegt } = plaetze;
+  const jobs = await holeFuerPlaetze(instance, kind, plaetze);
+  const arbeiten = jobs.map((job) =>
+    settle(instance, job, handler)
+      .finally(() => belegt.set(kind, (belegt.get(kind) ?? 0) - 1))
+      .then(() => fuellePlaetze(instance, kind, { handler, plaetze })),
+  );
+  await Promise.allSettled(arbeiten);
+  const weitere = await Promise.all(arbeiten);
+  return weitere.reduce((summe, anzahl) => summe + anzahl, jobs.length);
+}
+
+async function drainKind(
+  instance: PgBoss,
+  kind: string,
+  { handler, belegt, gleichzeitig = false, abbruch }: DrainOptionen & { handler: Handler; belegt: Plaetze["belegt"] },
+): Promise<number> {
+  if (typeof gleichzeitig === "number") return fuellePlaetze(instance, kind, { handler, plaetze: { grenze: gleichzeitig, belegt, abbruch } });
   const laufend: Promise<void>[] = [];
-  const abholen = holeUndStarte(instance, kind, { ...optionen, laufend });
+  const abholen = holeUndStarte(instance, kind, { handler, gleichzeitig, laufend });
   await Promise.allSettled([abholen]);
   await Promise.allSettled(laufend);
   await Promise.all(laufend);
@@ -299,6 +339,7 @@ export function makePgBossQueue({
     );
   let starting: Promise<PgBoss> | null = null;
   const ensured = new Map<string, Promise<void>>();
+  const belegt = new Map<string, number>();
   const geplant: GeplanteZeitplaene = new Map();
   const jetzt = () => (clock ? clock.now() : jetztMs());
 
@@ -352,8 +393,7 @@ export function makePgBossQueue({
     const instance = await verbinde();
     let processed = 0;
     for (const kind of await workQueueNames(instance))
-      if (art === undefined || kind === art)
-        processed += await drainKind(instance, kind, { handler, gleichzeitig: optionen.gleichzeitig === true });
+      if (art === undefined || kind === art) processed += await drainKind(instance, kind, { handler, belegt, ...optionen });
     return processed;
   }
 
