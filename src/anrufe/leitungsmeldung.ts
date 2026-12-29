@@ -90,7 +90,7 @@ export async function verarbeiteLeitungsmeldung<Fertig, Speicher extends Leitung
   const { ereignis, callControlId: leitung, von, an, gemeldetUm, gewaehltUm } = meldung;
   if (!ereignis || !leitung) return { callId: null, folge: "uebergehen" };
   const { callId, beauftragtUm } = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
-  if (beauftragtUm) messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: beauftragtUm, bis: gewaehltUm });
+  messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: beauftragtUm, bis: gewaehltUm });
   const call = callId ? await leseCall(callId) : null;
   const folge = folgeDerLeitungsmeldung({ anruf: standVon(call), elevenLabsWaehlt, ereignis });
   if (folge === "verarbeiten" && call) await verarbeite(call, { ...meldung, callControlId: leitung }, wege);
