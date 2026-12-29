@@ -42,8 +42,11 @@ async function zweiOffeneAnrufe(t) {
   const aelterer = await starteAnrufAnsZiel(hermes.srv);
   await uhrVorstellen(hermes.srv, DOPPELSCHUTZ_VORBEI_MS);
   const neuerer = await starteAnrufAnsZiel(hermes.srv);
+  const { startedAt } = await gespeichert(hermes.srv, neuerer);
+  const beideKlingelnUm = spaeter(startedAt, 1_000);
+  await uhrVorstellen(hermes.srv, 2_000);
   const staende = async () => ({ aelterer: await statusFuerKunden(hermes.srv, aelterer), neuerer: await statusFuerKunden(hermes.srv, neuerer) });
-  return { hermes, staende };
+  return { hermes, staende, beideKlingelnUm };
 }
 
 test("Hebt der Angerufene ab, sieht der Kunde das Gespräch als laufend, und als Abhebezeit gilt die von Telnyx gemeldete", ZEITGRENZE, async (t) => {
@@ -105,21 +108,21 @@ test("Startet ein Anruf erst, als eine Leitung frei wird, finden ihn die Meldung
 });
 
 test("Sind zwei Anrufe mit denselben Nummern offen, gehört die erste neue Leitung zum neueren und die zweite zum älteren", ZEITGRENZE, async (t) => {
-  const { hermes, staende } = await zweiOffeneAnrufe(t);
+  const { hermes, staende, beideKlingelnUm: um } = await zweiOffeneAnrufe(t);
 
-  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1" }), 200);
+  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1", um }), 200);
   assert.deepEqual(await staende(), { aelterer: "dialing", neuerer: "in_progress" }, "nach der ersten Leitung");
-  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_2" }), 200);
+  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_2", um }), 200);
 
   assert.deepEqual(await staende(), { aelterer: "in_progress", neuerer: "in_progress" }, "nach der zweiten Leitung");
 });
 
 test("Meldet Telnyx dieselbe Leitung mehrmals, bleibt sie bei ihrem Anruf, und ein zweiter Anruf mit denselben Nummern klingelt weiter", ZEITGRENZE, async (t) => {
-  const { hermes, staende } = await zweiOffeneAnrufe(t);
+  const { hermes, staende, beideKlingelnUm: um } = await zweiOffeneAnrufe(t);
 
-  assert.equal(await melde(hermes, { typ: "call.initiated", leitung: "leitung_1" }), 200);
-  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1" }), 200);
-  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1" }), 200);
+  assert.equal(await melde(hermes, { typ: "call.initiated", leitung: "leitung_1", um }), 200);
+  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1", um }), 200);
+  assert.equal(await melde(hermes, { typ: "call.answered", leitung: "leitung_1", um }), 200);
 
   assert.deepEqual(await staende(), { aelterer: "dialing", neuerer: "in_progress" });
 });

@@ -34,6 +34,8 @@ import {
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
   NOT_PLACED,
+  elevenLabsWaehlt,
+  meldetAlsNichtGestartet,
   OUTBOUND_WEG,
   WARTEFRIST_REASON,
   startRejectionReason,
@@ -125,6 +127,7 @@ interface Anruf {
   provider?: string;
   elevenlabsConversationId?: string | null;
   maxDurationS?: number;
+  costProfile?: unknown;
   minutenfaktor: number;
 }
 
@@ -213,6 +216,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufstartMarker: {
     vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string; an: string; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
+    nimmAusZuordnung: (callId: string) => Promise<void>;
   };
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
@@ -728,10 +732,22 @@ function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anr
   };
 }
 
+async function nimmAbgelehntenAusZuordnung({ store }: Werk, call: Anruf, grund: string): Promise<void> {
+  if (!elevenLabsWaehlt(call) || !meldetAlsNichtGestartet(grund)) return;
+  try {
+    await store.anrufstartMarker.nimmAusZuordnung(call.id);
+  } catch (fehler) {
+    console.error(`[place_call] Abgelehnter Auftrag bleibt zuordenbar call=${call.id}:`, beschreibungOf(fehler));
+  }
+}
+
 async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startgrundOf(err), auflegenAusser: [] } as const;
-  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
+  const fehlergrund = startgrundOf(err);
+  const gelesen = await leseVorDemEnde(werk, call);
+  const ende = { endstatus: "failed", fehlergrund, auflegenAusser: [] } as const;
+  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, gelesen) }, werk.abschlusswege);
+  await nimmAbgelehntenAusZuordnung(werk, gelesen, fehlergrund);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
 }
