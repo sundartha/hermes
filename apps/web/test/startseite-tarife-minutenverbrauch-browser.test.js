@@ -17,12 +17,12 @@ const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 
 const GERMAN = {
   browserLanguage: "de-DE",
-  sentence: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
+  sentence: "Manche Ziele verbrauchen mehr Minuten.",
   necessaryOnly: "Nur notwendige",
 };
 const ENGLISH = {
   browserLanguage: "en-US",
-  sentence: "Some destinations use several minutes per minute of talk time.",
+  sentence: "Some destinations use more minutes.",
   necessaryOnly: "Necessary only",
 };
 
@@ -74,7 +74,7 @@ describe("Tarife auf der Startseite: Ziele, die mehr Minuten verbrauchen", { ski
       const tab = await browser.openTab({ ...size, browserLanguage: words.browserLanguage });
       try {
         assert.equal(await tab.open(HOME), HTTP_OK);
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', words.necessaryOnly)), `Im Cookie-Hinweis fehlt „${words.necessaryOnly}“`);
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", words.necessaryOnly)), `Im Cookie-Hinweis fehlt „${words.necessaryOnly}“`);
         await tab.settle();
 
         assert.equal(await tab.evaluate(inPlans(timesShown, words.sentence)), 1, `So oft ist bei den Tarifen zu sehen: „${words.sentence}“`);

@@ -61,6 +61,9 @@ function assertLinkPreview(file) {
     { "og:title": page.querySelector("title").textContent, "og:description": metaContent(page, "description"), "og:url": address },
     `${file}: Die Linkvorschau nennt nicht Titel, Beschreibung und Adresse der Seite`,
   );
+  const picture = metaContent(page, "og:image");
+  assert.ok(picture?.startsWith(`${SITE_URL}/`), `${file}: Die Linkvorschau hat kein Bild mit vollständiger Adresse: ${picture}`);
+  assert.ok(existsSync(join(DIST_DIR, picture.slice(SITE_URL.length))), `${file}: Das Bild der Linkvorschau gibt es nicht: ${picture}`);
 }
 
 before(() => {
@@ -290,13 +293,13 @@ test("Startseite: KI-Assistenten finden im Kopf die Markdown-Fassung und die Anl
   assert.deepEqual(links.map((link) => link.getAttribute("href")).sort(), [`${SITE_URL}/agents.md`, `${SITE_URL}/index.md`]);
 });
 
-test("Startseite: Ein geteilter Link zeigt Titel, Beschreibung und Adresse, auch auf Twitter", () => {
+test("Startseite: Ein geteilter Link zeigt Titel, Beschreibung, Adresse und ein großes Bild, auch auf Twitter", () => {
   assertLinkPreview(HOME);
-  assert.equal(metaContent(parseHtml(readDist(HOME)), "twitter:card"), "summary");
+  assert.equal(metaContent(parseHtml(readDist(HOME)), "twitter:card"), "summary_large_image");
 });
 
 for (const file of SUBPAGES) {
-  test(`Ein geteilter Link auf ${file} zeigt Titel, Beschreibung und Adresse dieser Seite`, () => assertLinkPreview(file));
+  test(`Ein geteilter Link auf ${file} zeigt Titel, Beschreibung und Adresse dieser Seite und ein Bild`, () => assertLinkPreview(file));
 }
 
 test("agents.md: Ein-Klick-Links fuer Cursor und VS Code stimmen mit lib/agent-docs.js", () => {

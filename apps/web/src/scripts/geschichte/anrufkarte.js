@@ -7,6 +7,7 @@ import { KARTE_DEUTSCH } from "../../lib/texte/geschichte.js";
 
 const PX_JE_EINHEIT = 10;
 const RUHE_MS = 150;
+const IM_BILD_AB = 0.9;
 const NUMMER = "+390655501742";
 const DAUER_GESPRAECH_S = 6;
 const DAUER_ERGEBNIS_S = 38;
@@ -69,26 +70,59 @@ export function neueAnrufkarte({ "hermes-fenster": platz, anrufkarte: halter }) 
   const karte = new Karte(fenster);
   karte.init();
   let gezeigt = "";
+  let zuletzt = getLang();
   let weiter = 0;
+  let scrollt = false;
+  let faehrtHerein = false;
+  let zuletztOffen = 0;
+  let still = false;
+
+  function haltStill() {
+    still = scrollt || faehrtHerein;
+    karte.haltStill(still);
+    richteStrichAus();
+  }
+
+  function richteStrichAus() {
+    if (!still) halter.setAttribute("data-strich", platz.dataset.stand);
+  }
+
+  function haltStillBisRuhe() {
+    clearTimeout(weiter);
+    scrollt = true;
+    haltStill();
+    weiter = setTimeout(() => {
+      scrollt = false;
+      haltStill();
+    }, RUHE_MS);
+  }
+
+  function warteBisSieImBildIst(offen) {
+    if (offen === zuletztOffen) return;
+    const vorher = faehrtHerein;
+    faehrtHerein = offen > zuletztOffen && offen < IM_BILD_AB;
+    zuletztOffen = offen;
+    if (faehrtHerein !== vorher) haltStill();
+  }
 
   return {
-    haltStillBisRuhe() {
-      clearTimeout(weiter);
-      karte.haltStill(true);
-      weiter = setTimeout(() => karte.haltStill(false), RUHE_MS);
-    },
+    haltStillBisRuhe,
     messe() {
-      halter.style.setProperty("zoom", parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT);
+      halter.style.setProperty("transform", `scale(${parseFloat(getComputedStyle(platz).fontSize) / PX_JE_EINHEIT})`);
     },
-    zeige(stand) {
+    zeige(stand, offen) {
+      warteBisSieImBildIst(offen);
       const sprache = getLang();
       const phase = platz.dataset.stand;
       const gesagt = phase === "gespraech" ? SAETZE.filter(({ ab }) => stand >= ab) : [];
       const neu = [sprache, phase, gesagt.length].join();
       if (neu === gezeigt) return;
       gezeigt = neu;
+      if (sprache !== zuletzt) haltStillBisRuhe();
+      zuletzt = sprache;
       fenster.HermesI18n.observe({ [WIDGET_LOCALE_META_KEY]: sprache, [WIDGET_LABELS_META_KEY]: BESCHRIFTUNGEN[sprache] });
       speiseKarte(karte, phase, gesagt);
+      richteStrichAus();
     },
   };
 }

@@ -1,12 +1,23 @@
 document.querySelector('[data-fassung="desktop"]')?.setAttribute("data-geladen", "");
-import "../geschichte/desktop.js";
-import { lassAnrufen } from "./assistenten.js";
-import { lassAnnehmen } from "./annehmen.js";
+import { lassAbspielen } from "../geschichte/desktop.js";
+import { lassKlingeln } from "./klingeln.js";
 import { einmalSichtbar } from "./einmal-sichtbar.js";
+import { lassAnhalten } from "./haltepunkte.js";
 import { lassAmDesktopFliegen } from "./fluegel/desktop.js";
+import { lassAbheben } from "./abheben.js";
+import { lassFernesRuhen } from "./fern.js";
+import { lassAuswaehlen } from "./auswahl.js";
+import { lassCaesarAntworten } from "./caesar.js";
+import { gibTiefe } from "./tiefe.js";
 
 const fassung = document.querySelector('[data-fassung="desktop"]');
-lassAnrufen(fassung);
-lassAnnehmen(fassung.querySelector(".telefon"));
+const start = fassung.querySelector(".start");
+lassKlingeln(fassung);
 fassung.querySelectorAll("[data-einmal]").forEach(einmalSichtbar);
+fassung.querySelectorAll("[data-auswahl]").forEach(lassAuswaehlen);
+lassAbheben(start);
+lassCaesarAntworten(start);
+gibTiefe(start);
+lassFernesRuhen(fassung.querySelectorAll(":scope > section"));
 lassAmDesktopFliegen(fassung);
+lassAbspielen(lassAnhalten(fassung));

@@ -15,6 +15,13 @@ das notwendige Sitzungs-Cookie.
 - Der Banner erscheint **ungefragt, solange noch keine Entscheidung vorliegt** - beim
   ersten Besuch also immer, auch wenn heute nur Notwendiges laeuft (Owner-Entscheidung
   2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband).
+- **Er liegt nie ueber der Seite, sondern immer in ihr.** Die Frage steht am Platz
+  `[data-consent-platz]`: auf der Startseite ist sie eine der Stimmen im Streifen unter
+  Caesar (Sokrates fragt), sonst ein Streifen unter dem Kopf. "Einstellungen" tauscht dort
+  die Frage gegen die Schalter. "Cookie-Einstellungen" im Fuss klappt dieselben Schalter im
+  Fuss auf (`data-form="fuss"`), die Seite wird dafuer laenger. Wer ueber einen Link wie
+  `/#preise` kommt, sieht die Frage erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
+- "Nur notwendige" und "Alle akzeptieren" sehen gleich aus: Ablehnen ist so leicht wie Zustimmen.
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`
@@ -25,7 +32,7 @@ das notwendige Sitzungs-Cookie.
 ## Einwilligungs-Protokoll (Nachweis, Art. 7 Abs. 1 DSGVO)
 
 Jede Entscheidung (Zustimmung, Ablehnung, Aenderung, Widerruf) schickt `consent.js` per
-`navigator.sendBeacon` (Typ `text/plain`, kein CORS-Preflight) an
+`fetch` mit `keepalive` (Typ `text/plain`, kein CORS-Preflight) an
 `POST <PUBLIC_GATEWAY_URL>/api/cookie-consent` (Ziel steht als `data-consent-log` an der
 Karte, Quelle `lib/routes.js`). Der Gateway (`src/kundenkonto/cookie-consent-log.js`, gemountet im
 pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
@@ -34,8 +41,16 @@ pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
 (das Labor schreibt an den Staging-Gateway, nicht an die Produktion). Aufbewahrung
 3 Jahre (§ 195 BGB), taeglicher Sweep + Boot-Lauf.
 
+Antwortet der Gateway nicht oder mit einem Fehler, bleibt die Entscheidung in
+`hermes.consent` unter `unlogged` stehen und geht beim naechsten Seitenaufruf erneut raus,
+in der urspruenglichen Reihenfolge und hoechstens fuenfmal. `at` ist dann der Zeitpunkt
+des Eintreffens. Verlaesst jemand die Seite, bevor die Antwort da ist, kann dieselbe
+Entscheidung doppelt im Protokoll stehen; massgeblich bleibt die juengste Zeile.
+Der Gateway muss die Antwort lesbar machen (`Access-Control-Allow-Origin: *`, sie ist leer):
+**Gateway vor der Website ausrollen**, sonst steht jede Entscheidung bis zu fuenfmal da.
+
 Voraussetzung: die CSP der Static Site muss den Gateway-Origin in `connect-src` fuehren,
-sonst blockiert der Browser den Beacon still. Die Static-Services sind dashboard-managed:
+sonst blockiert der Browser die Meldung still. Die Static-Services sind dashboard-managed:
 den Header `Content-Security-Policy` im Render-Dashboard eintragen, bei **hermes-web**
 aus `render.yaml`, bei **hermes-web-staging** aus `render-staging.yaml`
 (`test/website-onboarding/cookie-consent-client.test.js` haelt render.yaml und PUBLIC_GATEWAY_URL gleich).
@@ -89,16 +104,15 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
    derzeit nicht ein" durch den konkreten Anbieter ersetzen (Name, Sitz, Zweck,
    Datenkategorien, Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO, Widerruf ueber
    "Cookie-Einstellungen"). Anbieter in "Empfaenger" und "Drittlaender" ergaenzen.
-5. Banner-Texte nachziehen und neu fragen: in `components/site/CookieConsent.astro`
-   (und im DE-Woerterbuch von `scripts/hermes-scroll.js`, Praefix `ck`) "Derzeit nicht im
-   Einsatz" durch den Anbieter ersetzen, dann `CONSENT_VERSION` in
+5. Banner-Texte nachziehen und neu fragen: in `lib/i18n.js` (Praefix `ck`, DE und EN) "Noch nicht
+   aktiv" durch den Anbieter ersetzen, dann `CONSENT_VERSION` in
    `scripts/consent-core.js` um 1 erhoehen. Grund: wer frueher "Alle akzeptieren"
    geklickt hat, stimmte einem Dienst zu, den es noch nicht gab - das ist keine
    informierte Einwilligung fuer den konkreten Anbieter. Die hoehere Version verwirft
    alle alten Entscheidungen, jeder wird neu gefragt (und neu protokolliert).
 6. Auf staging pruefen: Banner ablehnen -> kein Request an den Host; "Alle
    akzeptieren" -> Skript laedt (Network-Tab), Seitenaufruf erscheint beim Anbieter;
-   in beiden Faellen ein Beacon an `/api/cookie-consent` (204). Statistik danach in
+   in beiden Faellen eine Meldung an `/api/cookie-consent` (204). Statistik danach in
    "Cookie-Einstellungen" abwaehlen -> Seite laedt neu, Skript laedt nicht mehr.
    Dann Live nach Lab->Live-Runbook.
 

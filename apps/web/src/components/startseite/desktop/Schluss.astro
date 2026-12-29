@@ -1,5 +1,6 @@
 ---
-// Schluss der Desktop-Fassung. Preis: lib/texte/startseite.js aus lib/plans.js.
+// Schluss der Startseite. Preis: lib/texte/startseite.js aus lib/plans.js.
+import NummerKnopf from "../NummerKnopf.astro";
 import VerbindenKnopf from "../VerbindenKnopf.astro";
 import Text from "../../geschichte/Text.astro";
 import "../../../styles/startseite/desktop/schluss.css";
@@ -10,7 +11,10 @@ import "../../../styles/startseite/desktop/schluss.css";
   <img class="schluss-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
   <div class="wrap">
     <Text tag="h2" schluessel="schluss.titel" />
-    <VerbindenKnopf class="k k-hell verbinden" logos />
+    <div class="knopf-paar">
+      <NummerKnopf />
+      <VerbindenKnopf class="k-verweis" />
+    </div>
     <Text tag="p" class="schluss-mit" schluessel="schluss.mit" />
     <Text tag="p" class="schluss-note" schluessel="schluss.note" />
   </div>
