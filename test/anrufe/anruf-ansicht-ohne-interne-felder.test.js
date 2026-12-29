@@ -3,6 +3,7 @@ import { test } from "node:test";
 import express from "express";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const HTTP_OK = 200;
 const OWNER_TENANT = "owner";
@@ -48,8 +49,7 @@ async function liesEinzelanruf(anruf) {
     requireTenant: () => OWNER_TENANT,
     tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
   };
-  const store = { getCall: (id) => (id === anruf.id ? anruf : undefined) };
-  store.leseCallUngebunden = async (id) => store.getCall(id);
+  const store = mitAboGelesen({ anrufFuerAnsicht: async (id) => (id === anruf.id ? anruf : null) });
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
   const server = await new Promise((listening) => {

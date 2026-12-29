@@ -7,6 +7,7 @@ import {
   type AnrufZustand,
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
+  elevenLabsWaehlt,
 } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import {
@@ -145,7 +146,7 @@ function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: numb
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {
-  if (!call.elevenlabsConversationId || !endActiveCall) return;
+  if (!call.elevenlabsConversationId || !endActiveCall || elevenLabsWaehlt(call)) return;
   await endActiveCall(call.id).catch((fehler: unknown) => {
     console.error(EL_ENDE_FEHLER, call.id, Reflect.get(Object(fehler), "message"));
   });
@@ -270,15 +271,15 @@ export function makeCallLifecycle({
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 
-  async function beendeOhneGespraech(call: Call, grund: { fehlergrund: string; grundVorAnspruch?: boolean }): Promise<void> {
+  async function beendeGescheitertenStart(call: Call, fehlergrund: string): Promise<void> {
     await beendeAnruf(
       { id: call.id },
       {
         ende: {
           endstatus: "failed",
           zeitpunkt: jetztDatum().toISOString(),
+          fehlergrund,
           auflegenAusser: [],
-          ...grund,
         },
         auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
       },
@@ -289,11 +290,8 @@ export function makeCallLifecycle({
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const call = await readCall(store, angebunden.id);
     if (!call) return;
-    const fehlergrund = call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON;
-    await beendeOhneGespraech(call, { fehlergrund, grundVorAnspruch: true });
+    await beendeGescheitertenStart(call, call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON);
   }
-
-  const beendeGescheitertenStart = (call: Call, fehlergrund: string) => beendeOhneGespraech(call, { fehlergrund });
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 

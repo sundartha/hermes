@@ -34,6 +34,9 @@ import {
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
   NOT_PLACED,
+  elevenLabsWaehlt,
+  meldetAlsNichtGestartet,
+  OUTBOUND_WEG,
   WARTEFRIST_REASON,
   startRejectionReason,
   type AnspruchAnfrage,
@@ -68,6 +71,9 @@ import {
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../gates-bestanden.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
+import { liesGespraechsgrenzeS } from "../../billing/eingang.ts";
+import type { RestminutenSpeicher } from "../../billing/eingang.ts";
+import type { MinutenJeTarif } from "../../config.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
@@ -82,6 +88,7 @@ import {
   beginneAnrufstartMessung,
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
+  type AnrufBeauftragung,
   ladeSprachdienste,
   metrics,
 } from "../../elevenlabs/registry.ts";
@@ -123,6 +130,8 @@ interface Anruf {
   provider?: string;
   elevenlabsConversationId?: string | null;
   maxDurationS?: number;
+  costProfile?: unknown;
+  minutenfaktor: number;
 }
 
 type AnrufKern = Pick<Anruf, "id" | "tenantId">;
@@ -141,7 +150,9 @@ interface Abbruch {
   grund?: string | null;
 }
 
-type Wahlausgang = { callControlId: string; abbruch?: undefined } | { callControlId?: undefined; abbruch: Abbruch };
+interface Wahlausgang {
+  abbruch?: Abbruch;
+}
 
 interface Wartet {
   wartet: true;
@@ -164,6 +175,7 @@ interface Kontext {
   fromNumber?: string | undefined;
   requestedBy?: string | undefined;
   outboundProvider?: string | undefined;
+  minutenfaktor?: number | undefined;
   kunde?: KundeLesung | undefined;
 }
 
@@ -187,23 +199,31 @@ interface Koerper {
 }
 
 interface Konfiguration {
+  billing: { minutenJeTarif: MinutenJeTarif };
   tenancy: { assistantContextEnabled: boolean };
   server: { publicUrl: string };
   voice: {
     elevenLabsInbound: WegAufruf["config"]["voice"]["elevenLabsInbound"];
+    elevenLabsOutbound?: { weg?: string };
   };
-  telephony: { telnyxCallControlAppId: string | undefined };
+  telephony: WegAufruf["config"]["telephony"];
   safety: { outboundFrozen: boolean };
 }
 
 interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
+  tenantSubscription: RestminutenSpeicher["tenantSubscription"];
+  gebuchteSprachminuten: RestminutenSpeicher["gebuchteSprachminuten"];
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
+  anrufstartMarker: {
+    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string; an: string; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
+    nimmAusZuordnung: (callId: string) => Promise<void>;
+  };
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
 
@@ -272,6 +292,7 @@ interface Abhaengigkeiten {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
+  anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
   hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
@@ -329,6 +350,11 @@ function providerStatusOf(err: unknown): number | string | undefined {
   return typeof status === "number" || typeof status === "string" ? status : undefined;
 }
 
+function startgrundOf(err: unknown): string {
+  const startgrund: unknown = Reflect.get(Object(err), "startgrund");
+  return typeof startgrund === "string" ? startgrund : startRejectionReason(providerStatusOf(err));
+}
+
 const nachrichtOf = (fehler: unknown): unknown => Reflect.get(Object(fehler), "message");
 
 function beschreibungOf(fehler: unknown): unknown {
@@ -364,6 +390,8 @@ function elevenLabsCallNotWired(): never {
 
 const GRUND_WARTESCHLANGE = "warteschlange";
 const GRUND_TOR_FEHLER = "tor-fehler";
+const GRUND_AUFTRAG_FEHLER = "auftrag-nicht-vorbereitet";
+const GRUND_MINUTEN_AUFGEBRAUCHT = "minuten_aufgebraucht";
 
 function anrufstartNichtVerdrahtet(): never {
   throw new Error("Der Anrufstart-Auftrag ist nicht verdrahtet (deps.anrufstart fehlt)");
@@ -628,22 +656,65 @@ async function haltKennungFest({ store, auflegen }: Werk, call: Anruf, callContr
   }
 }
 
+async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): Promise<Wahlausgang> {
+  const { vorspannAblauf, anrufstart: { uhr } } = werk;
+  const messung = beginneAnrufstartMessung(uhr.jetztMs);
+  const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(werk, call)));
+  if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
+  if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
+  const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
+  messung.melde(call);
+  await haltKennungFest(werk, call, gewaehlt.callControlId);
+  return {};
+}
+
+async function bereiteAuftragVor({ store, config, anrufstart: { uhr } }: Werk, beauftragung: AnrufBeauftragung<Anruf>, callId: string) {
+  try {
+    const call = await leseAnruf(store, callId);
+    if (!call) throw new Error("Anruf nicht lesbar");
+    const maxDurationS = await liesGespraechsgrenzeS({ store, minutenJeTarif: config.billing.minutenJeTarif, call, jetztMs: uhr.jetztMs() });
+    if (maxDurationS <= 0) return { grund: GRUND_MINUTEN_AUFGEBRAUCHT };
+    return { call, auftrag: await beauftragung.bereiteVor({ ...call, maxDurationS }) };
+  } catch (fehler) {
+    console.error(`[place_call] Auftrag an ElevenLabs nicht vorbereitet call=${callId}:`, beschreibungOf(fehler));
+    return { grund: GRUND_AUFTRAG_FEHLER };
+  }
+}
+
+async function vermerkeAuftrag({ store, anrufstart: { uhr } }: Werk, call: Anruf, inhaltVonIso: string): Promise<Wahlausgang> {
+  try {
+    const { id: callId, tenantId, from: von, to: an } = call;
+    const jetztIso = new Date(uhr.jetztMs()).toISOString();
+    const erster = await store.anrufstartMarker.vermerkeAuftrag({ callId, tenantId, von, an, inhaltVonIso, jetztIso });
+    return erster ? {} : { abbruch: {} };
+  } catch (fehler) {
+    console.error(`[place_call] Auftrag an ElevenLabs nicht vermerkt call=${call.id}:`, beschreibungOf(fehler));
+    return { abbruch: { grund: GRUND_AUFTRAG_FEHLER } };
+  }
+}
+
+async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlausgang> {
+  const { vorspannAblauf, anrufBeauftragung, anrufstart: { uhr } } = werk;
+  if (!anrufBeauftragung) throw new Error("Der Anrufstart ist nicht verdrahtet (deps.anrufBeauftragung fehlt)");
+  const inhaltVonIso = new Date(uhr.jetztMs()).toISOString();
+  const vorbereitet = await bereiteAuftragVor(werk, anrufBeauftragung, id);
+  if (!vorbereitet.auftrag) return { abbruch: { grund: vorbereitet.grund } };
+  const { call, auftrag } = vorbereitet;
+  if ((await vorspannAblauf.pruefe({ call })).grund) return { abbruch: {} };
+  const vermerkt = await vermerkeAuftrag(werk, call, inhaltVonIso);
+  if (!vermerkt.abbruch) await anrufBeauftragung.erteile(call, auftrag);
+  return vermerkt;
+}
+
 function makeWaehleAnruf(werk: Werk): WaehleAnruf {
-  const { config, store, bereiche, vorspannAblauf, anrufstart: { uhr } } = werk;
+  const { config, store, bereiche, anrufstart: { uhr } } = werk;
   return async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = await outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
     await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
-    const messung = beginneAnrufstartMessung(uhr.jetztMs);
-    const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(werk, call)));
-    if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
-    if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
-    const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
-    messung.melde(call);
-    await haltKennungFest(werk, call, gewaehlt.callControlId);
-    return { callControlId: gewaehlt.callControlId };
+    return wahl.weg === OUTBOUND_WEG.ELEVENLABS ? lasseElevenLabsWaehlen(werk, call) : waehleUeberVorspann(werk, call, vorlauf);
   };
 }
 
@@ -670,10 +741,22 @@ function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anr
   };
 }
 
+async function nimmAbgelehntenAusZuordnung({ store }: Werk, call: Anruf, grund: string): Promise<void> {
+  if (!elevenLabsWaehlt(call) || !meldetAlsNichtGestartet(grund)) return;
+  try {
+    await store.anrufstartMarker.nimmAusZuordnung(call.id);
+  } catch (fehler) {
+    console.error(`[place_call] Abgelehnter Auftrag bleibt zuordenbar call=${call.id}:`, beschreibungOf(fehler));
+  }
+}
+
 async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), grundVorAnspruch: true, auflegenAusser: [] } as const;
-  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
+  const fehlergrund = startgrundOf(err);
+  const gelesen = await leseVorDemEnde(werk, call);
+  const ende = { endstatus: "failed", fehlergrund, auflegenAusser: [] } as const;
+  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, gelesen) }, werk.abschlusswege);
+  await nimmAbgelehntenAusZuordnung(werk, gelesen, fehlergrund);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
 }
@@ -883,6 +966,7 @@ function anrufFelder({ ctx, eingabe }: Anlage) {
     requestedBy: ctx.requestedBy,
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
+    minutenfaktor: ctx.minutenfaktor,
     calleeIsOwner: calleeIsOwner({ to: ctx.to, ownNumber: ctx.kunde?.privateNumber }),
   };
 }

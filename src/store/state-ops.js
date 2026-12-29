@@ -118,6 +118,7 @@ export function neuerAnruf(
     reserveCents,
     calleeIsOwner,
     callerIsOwner, instanz, id,
+    minutenfaktor = 1,
   },
 ) {
   return {
@@ -139,6 +140,7 @@ export function neuerAnruf(
     language: language || RUECKFALL_SPRACHE,
     languageExplicit: languageExplicit === true,
     maxDurationS: maxDurationS || null,
+    minutenfaktor,
     requestedBy: requestedBy || null,
     tenantId: requireTenantId(tenantId),
     status: ANRUF_AKTIV,
@@ -211,8 +213,8 @@ function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   return { call, changed };
 }
 
-export function markAnswered(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt", zeitpunktDer(state));
+export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
+  return setOnceTimestamp(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {

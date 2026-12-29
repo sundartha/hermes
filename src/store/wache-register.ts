@@ -10,6 +10,7 @@ export const WACHE_FELDER = [
   "startedAt",
   "answeredAt",
   "maxDurationS",
+  "minutenfaktor",
   "costProfile",
   "provider",
   "twilioSid",

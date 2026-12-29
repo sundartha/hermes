@@ -28,6 +28,8 @@ const LAUFEND = anruf("laufend", {
   answeredAt: ABGEHOBEN,
 });
 const OHNE_BETRAG = anruf("ohne_betrag");
+const ZWEIMAL_OHNE_BETRAG = anruf("zweimal_ohne_betrag");
+const VERMERK_GESTOERT = anruf("vermerk_gestoert");
 const SCHREIBEN_GESTOERT = anruf("schreiben_gestoert");
 const LESEN_GESTOERT = anruf("lesen_gestoert");
 const KOSTENLOS = anruf("kostenlos");
@@ -49,6 +51,7 @@ const EINGEHEND_LAUFEND = eingehend("laufend");
 const EINGEHEND_BEENDET = eingehend("beendet");
 const EINGEHEND_EIN_BETRAG_LEER = eingehend("ein_betrag_leer");
 const EINGEHEND_OHNE_BETRAG = eingehend("ohne_betrag");
+const EINGEHEND_BEIDE_LEER = eingehend("beide_leer");
 const EINGEHEND_SCHREIBEN_GESTOERT = eingehend("schreiben_gestoert");
 const JSON_AN_STATUS = anruf("json_an_status");
 const EINGEHENDE = [
@@ -57,6 +60,7 @@ const EINGEHENDE = [
   EINGEHEND_BEENDET,
   EINGEHEND_EIN_BETRAG_LEER,
   EINGEHEND_OHNE_BETRAG,
+  EINGEHEND_BEIDE_LEER,
   EINGEHEND_SCHREIBEN_GESTOERT,
 ];
 
@@ -72,6 +76,9 @@ const STOERUNG_FUNKTION = `CREATE FUNCTION test_telnyx_stoerung() RETURNS trigge
 const stoerungAn = (callId) => `CREATE TRIGGER test_telnyx_stoerung BEFORE INSERT ON anruf_telnyx_kosten FOR EACH ROW
   WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION test_telnyx_stoerung()`;
 const STOERUNG_AUS = "DROP TRIGGER test_telnyx_stoerung ON anruf_telnyx_kosten";
+const anrufUnveraenderbar = (callId) => `CREATE TRIGGER test_vermerk_stoerung BEFORE UPDATE ON call FOR EACH ROW
+  WHEN (NEW.id = '${callId}') EXECUTE FUNCTION test_telnyx_stoerung()`;
+const ANRUF_WIEDER_AENDERBAR = "DROP TRIGGER test_vermerk_stoerung ON call";
 const ANRUFE_UNLESBAR = "ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt";
 const ANRUFE_LESBAR = "ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel";
 
@@ -82,7 +89,7 @@ before(async () => {
   umgebung.empfaenger = await startEmpfaenger();
   umgebung.srv = await starteHermesAufPglite({
     seed: seedState({
-      calls: [ZWEI_BEINE, ZWEIMAL, LAUFEND, OHNE_BETRAG, SCHREIBEN_GESTOERT, LESEN_GESTOERT, KOSTENLOS, JSON_AN_STATUS, ...EINGEHENDE],
+      calls: [ZWEI_BEINE, ZWEIMAL, LAUFEND, OHNE_BETRAG, ZWEIMAL_OHNE_BETRAG, VERMERK_GESTOERT, SCHREIBEN_GESTOERT, LESEN_GESTOERT, KOSTENLOS, JSON_AN_STATUS, ...EINGEHENDE],
     }),
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -210,6 +217,32 @@ test("Meldet Telnyx Kosten ohne Betrag, steht nichts am Anruf und die Kennzahl z
   assert.deepEqual(await kostenAm(OHNE_BETRAG.id), []);
 });
 
+test("Meldet Telnyx zu beiden Leitungen eines Anrufs Kosten ohne Betrag, zählt die Kennzahl den Anruf einmal", GRENZE, async (t) => {
+  const vorher = await gezaehlteFehlende(t);
+
+  assert.equal(await stelleZu(kostenmeldung(ZWEIMAL_OHNE_BETRAG.id, { bein: "cc_a", betrag: null })), HTTP_OK);
+  assert.equal(await stelleZu(kostenmeldung(ZWEIMAL_OHNE_BETRAG.id, { bein: "cc_b", betrag: null }, { elBein: true })), HTTP_OK);
+
+  assert.equal((await gezaehlteFehlende(t)) - vorher, 1, `${KENNZAHL}{quelle="telnyx"} steigt um 1`);
+});
+
+test("Kann Hermes am Anruf nicht vermerken, dass der Betrag fehlt, bekommt Telnyx einen Fehler, und erst die Wiederholung derselben Zustellung zählt einmal", GRENZE, async (t) => {
+  const { srv } = umgebung;
+  const zustellung = kostenmeldung(VERMERK_GESTOERT.id, { bein: "cc_a", betrag: null });
+  const vorher = await gezaehlteFehlende(t);
+
+  await srv.sql(anrufUnveraenderbar(VERMERK_GESTOERT.id));
+  const gestoert = await stelleZu(zustellung);
+  await srv.sql(ANRUF_WIEDER_AENDERBAR);
+  const nachDerStoerung = await gezaehlteFehlende(t);
+  const wiederholt = await stelleZu(zustellung);
+
+  assert.deepEqual(
+    { gestoert, gezaehltBeiStoerung: nachDerStoerung - vorher, wiederholt, gezaehltInsgesamt: (await gezaehlteFehlende(t)) - vorher },
+    { gestoert: HTTP_NICHT_ERREICHBAR, gezaehltBeiStoerung: 0, wiederholt: HTTP_OK, gezaehltInsgesamt: 1 },
+  );
+});
+
 test("Kann Hermes die Kosten nicht speichern, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert sie", GRENZE, async () => {
   const { srv } = umgebung;
   const zustellung = kostenmeldung(SCHREIBEN_GESTOERT.id, { bein: "cc_a", betrag: "0.0421" });
@@ -310,6 +343,15 @@ test("Nennt die Kostenmeldung eines eingehenden Anrufs gar keinen Betrag, steht 
 
   assert.equal((await gezaehlteFehlende(t)) - vorher, 1, `${KENNZAHL}{quelle="telnyx"} steigt um 1`);
   assert.deepEqual(await kostenAm(EINGEHEND_OHNE_BETRAG.id), []);
+});
+
+test("Sind in der Kostenmeldung eines eingehenden Anrufs beide Beträge leer, zählt die Kennzahl den Anruf einmal", GRENZE, async (t) => {
+  const vorher = await gezaehlteFehlende(t);
+
+  const kosten = { "CallCost[v3:leitung_1]": "", "CallCost[v3:leitung_2]": "" };
+  assert.equal(await stelleZu(eingehendeKosten(EINGEHEND_BEIDE_LEER.twilioSid, kosten)), HTTP_OK);
+
+  assert.equal((await gezaehlteFehlende(t)) - vorher, 1, `${KENNZAHL}{quelle="telnyx"} steigt um 1`);
 });
 
 test("Kann Hermes die Kosten eines eingehenden Anrufs nicht speichern, bekommt Telnyx einen Fehler, und die Wiederholung derselben Zustellung speichert sie", GRENZE, async () => {

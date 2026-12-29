@@ -5,6 +5,9 @@ import { lesePreisliste } from "./preisliste-csv.ts";
 export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
 
 const VORFALL_LADEN = "preisliste:laden";
+const VORFALL_VERALTET = "preisliste:veraltet";
+const VERALTET_NACH_TAGEN = 3;
+const VERALTET_NACH_MS = VERALTET_NACH_TAGEN * MS_PER_DAY;
 const MINDESTANTEIL = 0.5;
 
 interface Vorfall {
@@ -31,6 +34,7 @@ interface Abhaengigkeiten {
     preislisteDatei: (link: string) => AsyncIterable<Uint8Array>;
   };
   melde: (vorfall: Vorfall) => Promise<void>;
+  meldeEinmal: (vorfall: Vorfall) => Promise<void>;
   entwarne: (vorfall: Vorfall) => Promise<void>;
   schluesselVorhanden: boolean;
   jetzt: () => number;
@@ -42,6 +46,10 @@ export interface PreislisteLauf {
 
 export function pruefungFaellig({ geprueftAtMs, jetztMs }: { geprueftAtMs: number | null; jetztMs: number }): boolean {
   return geprueftAtMs === null || jetztMs - geprueftAtMs >= MS_PER_DAY;
+}
+
+export function preislisteVeraltet({ geprueftAtMs, jetztMs }: { geprueftAtMs: number | null; jetztMs: number }): boolean {
+  return geprueftAtMs !== null && jetztMs - geprueftAtMs > VERALTET_NACH_MS;
 }
 
 export function preislisteGeschrumpft({ zeilenBisher, zeilenNeu }: { zeilenBisher: number | null; zeilenNeu: number }): boolean {
@@ -58,7 +66,15 @@ async function* nichtGeschrumpft(preiszeilen: AsyncIterable<Preiszeile>, zeilenB
     throw new Error(`Preisliste: weniger als die Hälfte der bisherigen Zeilen (bisher ${String(zeilenBisher)}, neu ${String(zeilenNeu)})`);
 }
 
-export function machePreislisteLauf({ speicher, anbieter, melde, entwarne, schluesselVorhanden, jetzt }: Abhaengigkeiten): PreislisteLauf {
+async function ohneAbbruch(melden: () => Promise<void>): Promise<void> {
+  try {
+    await melden();
+  } catch (fehler) {
+    console.error("[preisliste] Meldung gescheitert:", fehlerText(fehler));
+  }
+}
+
+export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, entwarne, schluesselVorhanden, jetzt }: Abhaengigkeiten): PreislisteLauf {
   let laufend: Promise<void> | null = null;
 
   async function liesFaelligkeit() {
@@ -81,26 +97,31 @@ export function machePreislisteLauf({ speicher, anbieter, melde, entwarne, schlu
     await melde({ bucket: VORFALL_LADEN, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
   }
 
-  async function entwarneWennGeprueft(): Promise<void> {
-    const { faellig, jetztMs } = await liesFaelligkeit();
-    if (faellig) return;
-    const zeile = "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder erfolgreich geprüft";
-    await entwarne({ bucket: VORFALL_LADEN, aktion: "preisliste_behoben", zeile, nowMs: jetztMs });
+  async function meldeStand(): Promise<void> {
+    const { geprueftAtMs, jetztMs, faellig } = await liesFaelligkeit();
+    const behoben = { aktion: "preisliste_behoben", zeile: "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder erfolgreich geprüft", nowMs: jetztMs };
+    if (!faellig) await entwarne({ bucket: VORFALL_LADEN, ...behoben });
+    if (!preislisteVeraltet({ geprueftAtMs, jetztMs })) {
+      await entwarne({ bucket: VORFALL_VERALTET, ...behoben });
+      return;
+    }
+    const zeile = "Hermes Betriebsmeldung\nPreisliste von Telnyx seit mehr als drei Tagen nicht erfolgreich geprüft";
+    await meldeEinmal({ bucket: VORFALL_VERALTET, aktion: "preisliste_veraltet", zeile, nowMs: jetztMs });
   }
 
   async function pruefeUndMelde(): Promise<void> {
     try {
-      await ladeWennFaellig();
+      if (schluesselVorhanden) await ladeWennFaellig();
     } catch (fehler) {
-      await meldeFehler(fehler);
+      await ohneAbbruch(() => meldeFehler(fehler));
       throw fehler;
+    } finally {
+      await ohneAbbruch(meldeStand);
     }
-    await entwarneWennGeprueft();
   }
 
   return {
     async pruefen() {
-      if (!schluesselVorhanden) return;
       laufend ??= pruefeUndMelde().finally(() => {
         laufend = null;
       });

@@ -218,7 +218,7 @@ for (const { wert, laden, gueltig = false } of [
   });
 }
 
-const abgehobenVor = (sekunden) => ({ answeredAt: isoVor(sekunden, JETZT_MS) });
+const abgehobenVor = (sekunden) => ({ answeredAt: isoVor(sekunden, JETZT_MS), minutenfaktor: 1 });
 
 const RESTMINUTEN_TABELLE = [
   { fall: "nichts gebucht, nichts laufend: volles Kontingent", kontingent: 30, gebucht: 0, laufende: [], rest: 30 },
@@ -229,8 +229,8 @@ const RESTMINUTEN_TABELLE = [
   { fall: "27 gebucht, ein Anruf seit 61 s: 1", kontingent: 30, gebucht: 27, laufende: [abgehobenVor(61)], rest: 1 },
   { fall: "ein Anruf seit genau 60 s zaehlt 1 Minute", kontingent: 30, gebucht: 0, laufende: [abgehobenVor(60)], rest: 29 },
   { fall: "zwei laufende Anrufe zaehlen beide", kontingent: 30, gebucht: 0, laufende: [abgehobenVor(61), abgehobenVor(1)], rest: 27 },
-  { fall: "ein noch nicht abgehobener Anruf zaehlt nicht", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: null }], rest: 30 },
-  { fall: "Abheben als Zahl in ms", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: JETZT_MS - 61 * MS_JE_SEKUNDE }], rest: 28 },
+  { fall: "ein noch nicht abgehobener Anruf zaehlt nicht", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: null, minutenfaktor: 1 }], rest: 30 },
+  { fall: "Abheben als Zahl in ms", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: JETZT_MS - 61 * MS_JE_SEKUNDE, minutenfaktor: 1 }], rest: 28 },
   { fall: "Kontingent fehlt: 0", kontingent: undefined, gebucht: 0, laufende: [], rest: 0 },
   { fall: "Kontingent keine ganze Zahl: 0", kontingent: 2.5, gebucht: 0, laufende: [], rest: 0 },
   { fall: "Kontingent NaN: 0", kontingent: Number.NaN, gebucht: 0, laufende: [], rest: 0 },
@@ -246,7 +246,7 @@ const RESTSEKUNDEN_TABELLE = [
   { fall: "30 Kontingent, 28 gebucht, ein Anruf seit 61 s: 59 s", kontingent: 30, gebucht: 28, laufende: [abgehobenVor(61)], rest: 59 },
   { fall: "30 Kontingent, 30 gebucht: 0 s", kontingent: 30, gebucht: 30, laufende: [], rest: 0 },
   { fall: "1 Minute frei, ein Anruf seit 90 s: nie negativ", kontingent: 1, gebucht: 0, laufende: [abgehobenVor(90)], rest: 0 },
-  { fall: "ein noch nicht abgehobener Anruf zaehlt keine Sekunde", kontingent: 1, gebucht: 0, laufende: [{ answeredAt: null }], rest: 60 },
+  { fall: "ein noch nicht abgehobener Anruf zaehlt keine Sekunde", kontingent: 1, gebucht: 0, laufende: [{ answeredAt: null, minutenfaktor: 1 }], rest: 60 },
   { fall: "Kontingent fehlt: 0 s", kontingent: undefined, gebucht: 0, laufende: [], rest: 0 },
 ];
 

@@ -1,4 +1,5 @@
 const CONVERSATION_PATH = "/v1/convai/conversations/";
+const SIP_ANRUF_PATH = "/v1/convai/sip-trunk/outbound-call";
 const PHONE_NUMBER_PATH = "/v1/convai/phone-numbers/";
 const PHONE_NUMBERS_PATH = "/v1/convai/phone-numbers";
 const CONVAI_SETTINGS_PATH = "/v1/convai/settings";
@@ -89,6 +90,17 @@ export function fetchConversation({
     path: CONVERSATION_PATH + encodeURIComponent(conversationId),
     op: "Gespraechsabruf",
     init: { method: "GET" },
+    timeoutMs,
+  });
+}
+
+export function startSipTrunkCall({ fetchImpl, account, body, timeoutMs }: MitFrist & { body: unknown }): Promise<ConvaiDaten | null> {
+  return convaiFetch({
+    fetchImpl,
+    account,
+    path: SIP_ANRUF_PATH,
+    op: "Anrufauftrag",
+    init: { method: "POST", body: JSON.stringify(body) },
     timeoutMs,
   });
 }

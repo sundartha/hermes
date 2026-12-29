@@ -275,7 +275,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
 - Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
 - Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
-- Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
+- Alle Anrufe sind ausgehend.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 
@@ -310,13 +310,24 @@ Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telny
 
 Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendete Anrufe vergisst der Ersatz wie unter „Auflegen“.
 
+## Kosten
+
+Nach dem Ende meldet der Ersatz die Kosten wie Telnyx mit eingeschaltetem „Enable Call Cost“. Form und Beträge sind auf Staging gemessen (#9956):
+
+| Anruf | Meldung |
+|---|---|
+| ausgehend | je Leitung nach `call.hangup` ein `call.cost` an deren Adresse: `cc_callee_…` 0.0421 USD, `cc_el_…` 0.0012 USD |
+| eingehend | nach dem Endstatus ein Formular an `/voice/status` mit `CallbackSource=call-cost-events` und je Leitung einem `CallCost[<Kennung>]`: Anrufer 0.0052, ElevenLabs 0.0014. Kam keine Leitung zu ElevenLabs zustande, steht nur der erste Betrag darin |
+
+Die Beträge sind fest und hängen nicht von der Dauer ab. Telnyx meldet rund eine Sekunde nach dem Auflegen, der Ersatz sofort nach der Ende-Meldung.
+
 ## Preisliste
 
 `GET /v2/tariffs` verlangt den Schlüssel und nennt unter `data.global_conversational.tariff_link` die Adresse `/telnyx/preisliste.csv` am Ersatz selbst (`ERSATZ_ADRESSE`). Diese Datei gibt es ohne Schlüssel. Sie enthält wenige Zeilen der echten Liste, siehe `scripts/ersatz/telnyx-preisliste.mjs`.
 
 ## Erneute Zustellung
 
-Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voice/status` mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
+Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder eine Meldung an `/voice/status` (Endstatus, Kosten) mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
 
 ## `POST /ersatz/einstellungen`
 
@@ -420,6 +431,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `cpu` | CPU-Last des Ersatzes in Prozent der CPU aus `cpuAnzahl`, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
 | `cpuAnzahl` | CPU, die der Ersatz hat, auch unter 1: `RENDER_CPU_COUNT` (setzt Render selbst), ohne gültigen Wert die Kerne des Rechners |
 | `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
+| `gehalteneAnfragen` | Anfragen, deren Antwort wegen `ausbleibt` gerade aussteht; abgebrochene zählen nicht |
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |

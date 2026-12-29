@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
 import {
   antworteMit,
   starteEmpfaenger,
@@ -30,19 +31,27 @@ const TEXML_AUFLEGEN = "<Response><Hangup/></Response>";
 const angerufener = (callId) => `cc_callee_${callId}`;
 const elevenLabs = (callId) => `cc_el_${callId}`;
 
-function anrufDesEndes({ ereignis, bein, pfad, formular }) {
-  if (ereignis === "call.hangup") return bein;
-  return pfad === STATUS_PFAD ? formular.CallSid : null;
+const anrufImFormular = (quelle, { pfad, formular }) =>
+  pfad === STATUS_PFAD && formular.CallbackSource === quelle ? formular.CallSid : null;
+
+function anrufDesEndes(meldung) {
+  if (meldung.ereignis === "call.hangup") return meldung.bein;
+  return anrufImFormular("call-progress-events", meldung);
 }
 
-async function starteWelt(t, lehntAb) {
+function anrufDerKosten(meldung) {
+  if (meldung.ereignis === "call.cost") return meldung.bein;
+  return anrufImFormular("call-cost-events", meldung);
+}
+
+async function starteWelt(t, lehntAb, anrufVon = anrufDesEndes) {
   const zustellungen = [];
   const hermes = await starteEmpfaenger(t, (meldung, antwort) => {
     if (meldung.pfad === EINGANG_PFAD) {
       antwort.writeHead(HTTP_OK, { "content-type": "text/xml" });
       return antwort.end(TEXML_AUFLEGEN);
     }
-    const anruf = anrufDesEndes(meldung);
+    const anruf = anrufVon(meldung);
     if (!anruf) return antworteMit(antwort, HTTP_OK);
     const bisher = zustellungen.filter((zustellung) => zustellung.anruf === anruf).length;
     zustellungen.push({ anruf, meldung });
@@ -59,11 +68,10 @@ async function starteWelt(t, lehntAb) {
 const zustellungenVon = ({ zustellungen }, anruf) =>
   zustellungen.filter((zustellung) => zustellung.anruf === anruf);
 const warteAufZustellungen = (welt, anruf, anzahl) =>
-  warteBis(
-    welt.t,
-    { quellen: [welt.hermes.quelle] },
-    () => zustellungenVon(welt, anruf).length >= anzahl,
-  );
+  warteAufMeldungen(welt.t, welt.hermes, {
+    worauf: `${anzahl} Zustellungen für ${anruf}`,
+    bedingung: () => zustellungenVon(welt, anruf).length >= anzahl,
+  });
 const warteAufAbheben = ({ t, hermes }, kennung) =>
   warteBis(t, { quellen: [hermes.quelle] }, () =>
     hermes.meldungen().some(({ ereignis, bein }) => ereignis === "call.answered" && bein === kennung),
@@ -129,12 +137,18 @@ const MELDUNGEN = Object.freeze([
   { name: `den Endstatus an ${STATUS_PFAD}`, beende: beendeEingehenden, abfrage: endeDesTexmlAnrufs },
 ]);
 
-for (const { name, beende, abfrage } of MELDUNGEN) {
+const ERNEUT_ZUGESTELLT = Object.freeze([
+  ...MELDUNGEN.map(({ name, beende }) => ({ name, beende, anrufVon: anrufDesEndes })),
+  { name: "die Kosten einer ausgehenden Leitung (call.cost)", beende: beendeAusgehenden, anrufVon: anrufDerKosten },
+  { name: `die Kosten eines eingehenden Anrufs an ${STATUS_PFAD}`, beende: beendeEingehenden, anrufVon: anrufDerKosten },
+]);
+
+for (const { name, beende, anrufVon } of ERNEUT_ZUGESTELLT) {
   test(
     `ERSATZ-ERNEUT-1: lehnt Hermes ${name} einmal mit 503 ab, kommt dieselbe Meldung mit neuem Zeitstempel und neuer Signatur noch einmal und nach der 200 nicht mehr`,
     { timeout: ZEITGRENZE_MS },
     async (t) => {
-      const welt = await starteWelt(t, (_anruf, bisher) => bisher === 0);
+      const welt = await starteWelt(t, (_anruf, bisher) => bisher === 0, anrufVon);
       const schluessel = await oeffentlicherSchluessel(welt);
       const anruf = await endeZustellenUndWarten(welt, beende, 2);
       await warteBisEineWeitereZustellungDaWaere(welt, beende, 2);
@@ -149,7 +163,9 @@ for (const { name, beende, abfrage } of MELDUNGEN) {
         assert.ok(telnyxSignaturGueltig(schluessel, meldung), "jede Zustellung ist gültig signiert");
     },
   );
+}
 
+for (const { name, beende, abfrage } of MELDUNGEN) {
   test(
     `ERSATZ-ERNEUT-2: lehnt Hermes ${name} immer mit 503 ab, hört der Ersatz nach ${ZUSTELLUNGEN_HOECHSTENS} Zustellungen auf, bleibt erreichbar und nennt als Ende weiter den Moment vor der ersten`,
     { timeout: ZEITGRENZE_MS },

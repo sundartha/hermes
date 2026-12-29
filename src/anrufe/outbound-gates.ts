@@ -1,4 +1,4 @@
-import { config as defaultConfig } from "../config.ts";
+import { MINUTENFAKTOR_SAETZE, config as defaultConfig } from "../config.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_OUTBOUND_MIN,
@@ -15,7 +15,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
-import { liesRestminuten } from "../billing/eingang.ts";
+import { liesRestminuten, minutenfaktor } from "../billing/eingang.ts";
 import {
   anrufpauseGilt,
   type PausenSpeicher,
@@ -76,9 +76,10 @@ interface Speicher extends PausenSpeicher {
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
   tenantSubscription: (tenantId: string) => Promise<Abonnement>;
-  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
+  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null; minutenfaktor: number }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  preisliste: { preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null> };
 }
 
 interface Fehlschlag {
@@ -112,6 +113,7 @@ interface Kontext extends AblehnungsKontext {
   profile: Profil;
   fromNumber: string | null;
   outboundProvider: string | undefined;
+  minutenfaktor?: number;
   numberRecord: unknown;
   mandate: unknown;
   context: unknown;
@@ -517,6 +519,13 @@ function outboundFrom(own: EigeneNummer | null | undefined) {
   return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
 }
 
+const FAKTOR_OHNE_PREIS = 1;
+
+async function faktorFuer(store: Speicher, ctx: Kontext): Promise<number> {
+  const preis = await store.preisliste.preisJeMinute({ von: String(ctx.fromNumber), nach: ctx.to });
+  return preis === null ? FAKTOR_OHNE_PREIS : minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
+}
+
 function originGateError(ctx: Kontext): Fehlschlag | null {
   if (soldByPlatform(ctx.fromNumber)) return null;
   const foreign = foreignOriginOnHomeCall({
@@ -568,7 +577,11 @@ function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern
           tenantId: ctx.tenantId,
           jetztMs: jetztMs(),
         });
-        if (rest > 0) return null;
+        const faktor = rest > 0 ? await faktorFuer(store, ctx) : null;
+        if (faktor !== null && rest >= faktor) {
+          ergaenze(ctx, { minutenfaktor: faktor });
+          return null;
+        }
         return deny(
           HTTP_PAYMENT_REQUIRED,
           { error: "minutes" },

@@ -28,7 +28,6 @@ const AUSSERHALB_DES_FENSTERS_H = 73;
 const EINE_STUNDE_H = 1;
 
 const MOBILNUMMER = "+4915112345678";
-const NUMMER_OHNE_PREIS = "+14155550100";
 const MODELL = "claude-sonnet-5";
 const MODELL_OHNE_PREIS = "modell-ohne-preis";
 const BETRAG_USD = 0.12;
@@ -106,12 +105,12 @@ after(async () => {
   await elevenlabs.close();
 });
 
-const beendeterAnruf = ({ id, to = MOBILNUMMER, gespraechId = null, summary = null }) =>
+const beendeterAnruf = ({ id, gespraechId = null, summary = null }) =>
   seedCall({
     id,
     direction: "outbound",
     language: "de",
-    to,
+    to: MOBILNUMMER,
     status: "completed",
     startedAt: ALTES_DATUM,
     answeredAt: ALTES_DATUM,
@@ -191,30 +190,27 @@ async function einLauf(dienst) {
   await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
 }
 
-test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis je Anruf nur einmal, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anrufe = [
     beendeterAnruf({ id: "call_af_gestoert", gespraechId: "conv_af_gestoert" }),
     beendeterAnruf({ id: "call_af_in_arbeit", gespraechId: GESPRAECH_IN_ARBEIT }),
-    beendeterAnruf({ id: "call_af_ohne_preis", to: NUMMER_OHNE_PREIS }),
   ];
   await mitDienst(t, anrufe, async (dienst) => {
     const { srv } = dienst;
     Object.assign(gespraeche, { status: HTTP_STOERUNG, inArbeit: true });
     await setzeZeiten(srv, "call_af_gestoert", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
-    await setzeZeiten(srv, "call_af_ohne_preis", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
     await setzeZeiten(srv, "call_af_in_arbeit", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
 
     await einLauf(dienst);
     assert.equal(await zeileSteht(srv, "call_af_in_arbeit"), false, "solange ElevenLabs das Gespräch noch verarbeitet, steht keine Kostenzeile");
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2, telnyx: 1 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen, Telnyx bei einem");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "zweiter Lauf: ElevenLabs zählt dieselben Anrufe noch einmal, der Anruf ohne Minutenpreis zählt nicht wieder");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4 }, "zweiter Lauf: ElevenLabs zählt dieselben Anrufe noch einmal");
 
     Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
-    await srv.sql("UPDATE call SET to_e164 = $2 WHERE id = $1", ["call_af_ohne_preis", MOBILNUMMER]);
     await einLauf(dienst);
     for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "gelingt alles, steigt nichts");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4 }, "gelingt alles, steigt nichts");
   });
 });
 

@@ -74,6 +74,37 @@ test("Ersatz-Server: bricht der Anrufer eine wartende Anfrage ab, ist sie nicht 
   assert.equal(await sucheNach(nachbau, "danach"), 503, "die naechste Bestellung ist noch da");
 });
 
+const gehaltene = async (nachbau) => (await nachbau.status()).gehalteneAnfragen;
+
+for (const [fall, wirkt] of [["ohne wirkt", {}], ["mit wirkt sofort", { wirkt: "sofort" }], ["mit wirkt beim_zuruecknehmen", { wirkt: "beim_zuruecknehmen" }]]) {
+  test(`Ersatz-Server: GET /status zaehlt eine Anfrage, deren Antwort ausbleibt (${fall}), als gehalten, bis der Anrufer sie abbricht`, ZEITGRENZE, async (t) => {
+    const nachbau = await starteNachbau(t);
+    const ruhe = (await nachbau.status()).offeneAnfragen;
+    await nachbau.bestelle({ ...SUCHE, ausbleibt: true, ...wirkt });
+    const vorher = await gehaltene(nachbau);
+    const abbruch = new AbortController();
+    const abgebrochen = assert.rejects(sucheNach(nachbau, "abgebrochen", abbruch.signal), { name: "AbortError" });
+    await nachbau.warteAufAnfragen(t, SUCHE);
+    const waehrenddessen = await gehaltene(nachbau);
+    abbruch.abort();
+    await abgebrochen;
+    await offeneAnfragenBis(nachbau, ruhe);
+    assert.deepEqual({ vorher, waehrenddessen, nachher: await gehaltene(nachbau) }, { vorher: 0, waehrenddessen: 1, nachher: 0 });
+  });
+
+  test(`Ersatz-Server: GET /status zaehlt eine Anfrage, deren Antwort ausbleibt (${fall}), als gehalten, bis der Test die Bestellung zuruecknimmt`, ZEITGRENZE, async (t) => {
+    const nachbau = await starteNachbau(t);
+    const bestellung = await nachbau.bestelle({ ...SUCHE, ausbleibt: true, ...wirkt });
+    const vorher = await gehaltene(nachbau);
+    const gehalten = sucheNach(nachbau, "Zahnarzt");
+    await nachbau.warteAufAnfragen(t, SUCHE);
+    const waehrenddessen = await gehaltene(nachbau);
+    await nachbau.nimmZurueck(bestellung);
+    assert.equal(await gehalten, 200);
+    assert.deepEqual({ vorher, waehrenddessen, nachher: await gehaltene(nachbau) }, { vorher: 0, waehrenddessen: 1, nachher: 0 });
+  });
+}
+
 test("Ersatz-Server: eine Bestellung, die es nicht gibt, laesst sich nicht zuruecknehmen, und die Meldung nennt sie", ZEITGRENZE, async (t) => {
   const nachbau = await starteNachbau(t);
   const antwort = await sendeRuecknahme(nachbau, "gibt-es-nicht");

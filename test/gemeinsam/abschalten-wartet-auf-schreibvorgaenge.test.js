@@ -402,7 +402,7 @@ const ANRUF_SCHREIBER = [
     name: "der Einkaufspreis eines Anrufs,",
     schreibt: /INSERT INTO anruf_kosten/,
     starte: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: false }),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, elevenlabsLoeschenOffen: false }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
   },
   {
@@ -412,18 +412,18 @@ const ANRUF_SCHREIBER = [
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_telnyx_kosten WHERE call_id = $1 AND kosten_mikro_usd = 42100", [callId]),
   },
   {
+    name: "der Vermerk, dass ein Telnyx-Betrag fehlt,",
+    schreibt: /UPDATE call SET telnyx_kosten_fehlen_gemeldet_am/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxFehltVermerken({ callId, tenantId }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND telnyx_kosten_fehlen_gemeldet_am IS NOT NULL", [callId]),
+  },
+  {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",
     schreibt: /UPDATE anruf_kosten SET/,
     vorher: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
     starte: ({ store, callId, tenantId }) => store.anrufkosten.gespraechGeloescht({ callId, tenantId }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
-  },
-  {
-    name: "der Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind,",
-    schreibt: /UPDATE call SET kosten_unbestimmbar/,
-    starte: ({ store, callId, tenantId }) => store.anrufkosten.unbestimmbarVermerken({ callId, tenantId, grund: "kein_minutenpreis" }),
-    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND kosten_unbestimmbar = 'kein_minutenpreis'", [callId]),
   },
   {
     name: "die Übernahme eines Anrufs von einer anderen Instanz,",

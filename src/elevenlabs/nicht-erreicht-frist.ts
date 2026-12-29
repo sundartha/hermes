@@ -7,10 +7,11 @@ import {
 export { NICHT_ERREICHT_FRIST_MS };
 export const NICHT_ANGENOMMEN_GRUND = "no-answer";
 
-const OHNE_ABFRAGE_FRIST: ReadonlySet<unknown> = new Set([
+const OHNE_ABFRAGE_FRIST: readonly string[] = Object.freeze([
   KOSTENPROFIL.TELNYX_INBOUND_BUDGET,
   KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
   KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+  KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT,
 ]);
 
 interface Anruf {
@@ -43,7 +44,7 @@ export function nichtErreichtNachFrist({
   conversation: Gespraech;
   nowMs: number;
 }): boolean {
-  if (OHNE_ABFRAGE_FRIST.has(kostenprofilFuerAnruf(call))) return false;
+  if (OHNE_ABFRAGE_FRIST.includes(kostenprofilFuerAnruf(call))) return false;
   const startMs = Date.parse(String(call.startedAt));
   if (!Number.isFinite(startMs) || nowMs - startMs < NICHT_ERREICHT_FRIST_MS) return false;
   return !hatGesprochen(conversation) && !hatAnbieterDauer(conversation);

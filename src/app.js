@@ -264,6 +264,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       auflegen,
       erzeugeVorspann: vorspannErzeuger,
       vorspannAblauf,
+      anrufBeauftragung: elevenLabsOutbound?.anrufBeauftragung,
       terminateAndBillCall,
       hangUpAction,
       elevenLabsHangUpAction,
@@ -433,7 +434,7 @@ export async function buildApp(deps) {
 
   app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
 
-  app.use(makeElevenLabsMeldungenRoute({ store, config, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart }));
+  app.use(makeElevenLabsMeldungenRoute({ config, startGescheitert: deps.startGescheitert }));
 
   registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
 

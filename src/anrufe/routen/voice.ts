@@ -16,16 +16,16 @@ import {
   callFailureReason,
   INBOUND_PATH,
   KOSTENPROFIL,
+  OUTBOUND_WEG,
   BRIDGE_STATE,
   bridgeStateOf,
+  elevenLabsWaehlt,
   inboundAbgewiesen,
   istOutboundElProfil,
   e164Endung,
   inboundPfadEntscheidung,
   type EingehendAnfrage,
   BOOTSTRAP_TENANT_ID,
-  cappedEndedAtMs,
-  endeZwischenBeginnUndJetzt,
   KUNDENZUSTAND,
 } from "../../begriffe/eingang.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
@@ -42,12 +42,11 @@ import {
   pruefeKoerper,
   zaehleAbgewiesenenWebhook,
   fehlerText,
-  jetztDatum,
   jetztMs,
   schlafe,
 } from "../../utils/eingang.ts";
 import { logInboundPath } from "../inbound-path.ts";
-import { beendeAnruf } from "../anruf-abschluss.ts";
+import { beendeAnruf, endeUmAus } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { MeldeErledigt } from "../ende-anspruch.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
@@ -70,6 +69,10 @@ import {
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
+import { kommtVonEigenerVerbindung } from "../elevenlabs-waehlt.ts";
+import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
+import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
+import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
@@ -91,6 +94,7 @@ interface Anruf {
   startedAt?: string | undefined;
   elBoundAt?: string;
   maxDurationS?: number;
+  minutenfaktor: number;
   costProfile?: unknown;
   elFallbackAt?: unknown;
   elevenlabsConversationId?: string | null;
@@ -114,8 +118,10 @@ interface Konfiguration {
   billing: { minutenJeTarif: MinutenJeTarif };
   safety: { skipTwilioSignatureCheck: boolean };
   server: { publicUrl: string };
+  telephony: { telnyxSipTrunkConnectionId?: string };
   voice: {
     elevenLabsInbound: InboundKonfiguration & Gesetzt<InboundKonfiguration> & { begruessungslautEnabled: boolean };
+    elevenLabsOutbound?: { weg?: string };
   };
 }
 
@@ -133,7 +139,8 @@ interface Speicher extends Endespeicher {
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf | null>;
-  markAnswered: (callId: string) => unknown;
+  markAnswered: Leitungsspeicher["markAnswered"];
+  anrufstartMarker: Leitungsspeicher["anrufstartMarker"];
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
 }
@@ -150,7 +157,7 @@ interface Bereiche {
 interface Ereignisse {
   parseLifecycleEvent: (body: unknown) => { status: string; diagnostics: Diagnose; gemeldetUm?: string };
   parseSpeakOutcome: (body: unknown) => { outcome: string; reason: unknown };
-  parseCallControlEvent: (body: unknown) => { ereignis?: string; callControlId?: string; gemeldetUm?: string };
+  parseCallControlEvent: (body: unknown) => Leitungsmeldung & { ereignis?: string; callControlId?: string };
   parseWiedergabeStatus: (body: unknown) => unknown;
   parseKostenmeldung: (body: unknown) => Kostenmeldung | null;
 }
@@ -644,43 +651,54 @@ type GelesenerAnruf = Awaited<ReturnType<typeof lesenMitFehler>>;
 async function beantworteKostenmeldung(
   req: Aufruf,
   { meldung, gelesen: { call, fehler: unlesbar }, antworte }: { meldung: Kostenmeldung; gelesen: GelesenerAnruf; antworte: MeldeErledigt },
-): Promise<Anruf | null> {
+): Promise<void> {
+  if (unlesbar) {
+    antworte(false);
+    return;
+  }
   if (!call) {
-    if (!unlesbar) {
-      const gesucht = { callId: queryText(req.query.callId), CallSid: VOICE_KOERPER.safeParse(req.body).data?.CallSid };
-      console.warn(TELNYX_KOSTEN_LOG_PREFIX, "Anruf unbekannt", JSON.stringify(gesucht));
-    }
-    antworte(!unlesbar);
-    return null;
+    const gesucht = { callId: queryText(req.query.callId), CallSid: VOICE_KOERPER.parse(req.body).CallSid };
+    console.warn(TELNYX_KOSTEN_LOG_PREFIX, "Anruf unbekannt", JSON.stringify(gesucht));
+    antworte(true);
+    return;
   }
   try {
     await telnyxKostenErfassen({ tenantId: call.tenantId, callId: call.id, meldung });
   } catch (fehler) {
     console.error(TELNYX_KOSTEN_LOG_PREFIX, `ablegen fehlgeschlagen call=${call.id}: ${fehlerText(fehler)}`);
     antworte(false);
-    return null;
+    return;
   }
   antworte(true);
-  return call;
 }
 
-const vorspannVerarbeitet = (call: Anruf, ereignis: string | null | undefined): void => {
-  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis }));
-};
+async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldung, antworte: MeldeErledigt): Promise<void> {
+  const { store, auflegen, config } = deps;
+  try {
+    if (!auflegen) throw new Error("Das Auflegen ist nicht verdrahtet (deps.auflegen fehlt)");
+    const elevenLabsWaehltNeue = config.voice.elevenLabsOutbound?.weg === OUTBOUND_WEG.ELEVENLABS;
+    const wege = { ...deps, auflegen, elevenLabsWaehlt: elevenLabsWaehltNeue, leseCall: (id: string) => leseCall(store, id) };
+    const { callId, folge } = await verarbeiteLeitungsmeldung(wege, meldung);
+    console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis, folge }));
+  } catch (fehler) {
+    console.error(VORSPANN_LOG_PREFIX, `Leitungsmeldung nicht verarbeitet leitung=${String(meldung.callControlId)}:`, fehlerText(fehler));
+    antworte(false);
+    return;
+  }
+  antworte(true);
+}
 
 async function antworteAufVorspannEreignis(
   req: Aufruf,
   res: Antwort,
   { store, config, webhookEvents, vorspannAblauf, auflegen }: VoiceDeps,
 ): Promise<void> {
-  if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
   const antworte = einmalAntworten(res);
   const ereignisse = webhookEvents(DEFAULT_PROVIDER);
   const gelesen = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
   const meldung = ereignisse.parseKostenmeldung(req.body);
   if (meldung) {
-    const abgerechnet = await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
-    if (abgerechnet) vorspannVerarbeitet(abgerechnet, null);
+    await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
     return;
   }
   const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
@@ -699,7 +717,18 @@ async function antworteAufVorspannEreignis(
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
     return;
   }
-  vorspannVerarbeitet(call, ereignis.ereignis);
+  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
+}
+
+async function antworteAufTelnyxMeldung(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
+  if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
+  const { config, webhookEvents } = deps;
+  const { parseCallControlEvent, parseKostenmeldung } = webhookEvents(DEFAULT_PROVIDER);
+  const meldung = parseCallControlEvent(req.body);
+  const ohneAnrufkennung = queryText(req.query.callId) === "" && !parseKostenmeldung(req.body);
+  if (ohneAnrufkennung && kommtVonEigenerVerbindung(meldung, config.telephony.telnyxSipTrunkConnectionId))
+    await beantworteLeitungsmeldung(deps, meldung, einmalAntworten(res));
+  else await antworteAufVorspannEreignis(req, res, deps);
 }
 
 async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {
@@ -922,12 +951,6 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
   meldeErledigt(true);
 }
 
-function endeUmAus(call: Anruf, gemeldetUm: string | undefined): string {
-  const seit = call.answeredAt ?? call.startedAt;
-  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
-  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
-}
-
 function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnde, "status" | "diagnostics">) {
   return {
     endstatus: status === "completed" ? ("completed" as const) : ("failed" as const),
@@ -964,6 +987,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     const { leitung, weg, callId, status } = leitungsende;
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
+    if (elevenLabsWaehlt(call)) return beendeNachAuflegen(call, { callControlId: leitung, gemeldetUm: leitungsende.endeUm }, voiceDeps);
     const endeUm = endeUmAus(call, leitungsende.endeUm);
     if (weg === "texml") return beendeNachLeitungsende(call, { endeUm, status }, voiceDeps);
     await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });
@@ -995,7 +1019,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     imHintergrund(() => vermerkeElBein(req, res, voiceDeps), next);
   });
   router.post(VORSPANN_PFAD, idempotenz.forVorspann, (req, res, next) => {
-    imHintergrund(() => antworteAufVorspannEreignis(req, res, voiceDeps), next);
+    imHintergrund(() => antworteAufTelnyxMeldung(req, res, voiceDeps), next);
   });
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
     imHintergrund(() => beantworteStatus(req, res, voiceDeps), next);
