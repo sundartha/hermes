@@ -102,7 +102,7 @@ export function whenScrollingRests() {
   return new Promise((done) => {
     let last = null;
     const look = (now) => {
-      if (scrollY !== last?.place) last = { place: scrollY, since: now };
+      if (scrollY !== last?.place || document.documentElement.hasAttribute("data-faehrt")) last = { place: scrollY, since: now };
       if (now - last.since >= REST_MS) done(scrollY);
       else nextFrame(look);
     };

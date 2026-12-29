@@ -8,5 +8,12 @@ export function lassAbspielen({ gleiteZurSzene }) {
 }
 export const haltepunkte = () => geschichte?.haltepunkte() ?? [];
 export const behalteRichtung = () => geschichte?.behalteRichtung();
-export const schiebeBuehne = () => geschichte?.schiebeBuehne();
+export const buehne = {
+  schiebe: () => geschichte?.schiebeBuehne(),
+  spiele: () => geschichte?.lies(),
+  spieltOhneScrollen: (von, nach) => geschichte?.spieltOhneScrollen(von, nach) ?? false,
+};
+export function folge(ort) {
+  if (geschichte) geschichte.ort = ort;
+}
 export const zeigeErneut = () => geschichte?.zeige(geschichte.stand);

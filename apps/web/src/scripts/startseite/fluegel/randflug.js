@@ -1,15 +1,16 @@
 import daten from "../../../lib/startseite/fluegel.json";
+import { merkbar } from "../../geschichte/masse.js";
 import { hindernisseIn } from "./hindernisse.js";
 import { luftBei, mische } from "./start.js";
 import { geradeausBei, hoeheBei, nachDraussen, planeUmweg, randBei } from "./umweg.js";
 
 const { umweg: MASS } = daten.bahn;
 
-const rechterRand = () => document.documentElement.clientWidth;
+const rechterRand = merkbar(() => document.documentElement.clientWidth);
 
 export const hinterDemRand = (breite) => rechterRand() + breite;
 
-export function wechselVon(vorher, abschnitt) {
+export const wechselVon = merkbar((vorher, abschnitt) => {
   const { top } = abschnitt.getBoundingClientRect();
   const { top: anfang, bottom: ende } = vorher.getBoundingClientRect();
   const zierstreifen = Math.max(0, top - ende);
@@ -17,7 +18,7 @@ export function wechselVon(vorher, abschnitt) {
   const nochZuUeberfliegen = ragtHeraus <= MASS.hoechstensHoeher * innerHeight ? ragtHeraus : 0;
   const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
   return { weg: Math.max(1, innerHeight + nochZuUeberfliegen + zierstreifen - Math.max(0, top - nochZuScrollen)), rest: Math.max(0, Math.min(top, nochZuScrollen)) };
-}
+});
 
 export function neuerWechselflug() {
   let plan = null;
