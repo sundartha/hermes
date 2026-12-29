@@ -75,9 +75,13 @@ for (const datei of AGENT_DATEIEN) {
   });
 }
 
-test("Nur staging.json traegt den Init-Webhook, mit Verweis auf das Geheimnis per Namen", () => {
+test("Nur der Staging-Agent hat eigene Webhooks: den für die Gesprächsdaten, mit Verweis auf das Geheimnis per Namen, und einen, der allein gescheiterte Anrufstarts meldet", () => {
   assert.deepEqual(ladeAgentDatei("staging.json").platform_settings.workspace_overrides, {
     conversation_initiation_client_data_webhook: INIT_WEBHOOK,
+    webhooks: {
+      post_call_webhook_id: "f434c79fc4f444b5857e27e3949d35a6",
+      events: ["call_initiation_failure"],
+    },
   });
   assert.equal(Object.hasOwn(ladeAgentDatei("produktion.json").platform_settings, "workspace_overrides"), false);
 });

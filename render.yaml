@@ -128,6 +128,8 @@ services:
         sync: false
       - key: OIDC_CLIENT_SECRET
         sync: false
+      - key: OUTBOUND_WEG
+        value: "telnyx_vorspann"
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
@@ -185,6 +187,8 @@ services:
       - key: TELNYX_CONNECTION_ID
         sync: false
       - key: TELNYX_PUBLIC_KEY
+        sync: false
+      - key: TELNYX_SIP_TRUNK_CONNECTION_ID
         sync: false
       - key: TELNYX_SIP_TRUNK_PASSWORD
         sync: false

@@ -46,6 +46,90 @@ ElevenLabs das Passwort nicht zeigt. Ein geänderter Benutzer wird erkannt, wenn
 nachher vergleichen (kein Anruf, keine Kosten): `inbound_trunk` muss gleich sein, auch `wait_for_ack`, und am
 `outbound_trunk` müssen `username`, `transport` und `enabled_codecs` so stehen, wie Hermes sie schickt.
 
+## Anrufweg umstellen
+
+`OUTBOUND_WEG` legt je Umgebung fest, wer neue ausgehende Anrufe wählt: `telnyx_vorspann` (Hermes wählt über Telnyx,
+die heutige Methode) oder `elevenlabs` (ElevenLabs wählt, Telnyx meldet den Verlauf an Hermes). Einen Rückfall auf den
+anderen Weg gibt es nicht. Vorgesehen ist `elevenlabs` in `render-staging.yaml` und `telnyx_vorspann` in `render.yaml`.
+Anrufe, die beim Umstellen laufen, enden auf ihrem alten Weg normal.
+
+**Ein Merge stellt nichts um.** Auto Sync ist für beide Blueprints aus (`docs/RUNBOOK-LAB-LIVE.md`, „Blueprint einmal
+verbinden“), und die Abläufe „staging“ und „Lasttest“ fassen `OUTBOUND_WEG` nicht an. Umgestellt wird von Hand bei
+Render. Eine Freigabe des Staging-Blueprints (`render blueprints approve`) stellt Staging dagegen um: erst nach den
+Schritten 1 bis 4 freigeben. Auch in der Produktion die Kennung aus Schritt 2 vor der nächsten Freigabe eintragen, sonst kann
+ein leerer Wert übernommen werden.
+
+### Reihenfolge, auf Staging und in der Produktion
+
+Staging und Produktion brauchen je eine eigene Telnyx-SIP-Verbindung. Auf Staging darf dabei kein Lasttest laufen.
+
+1. **Telnyx, an der SIP-Verbindung:** als Webhook-Adresse `<PUBLIC_URL>/voice/vorspann` eintragen (Staging:
+   `https://hermes-staging-erpv.onrender.com/voice/vorspann`) und „Enable Call Cost“ einschalten.
+2. **Render, am Hermes-Dienst:** `TELNYX_SIP_TRUNK_CONNECTION_ID` mit der Kennung dieser Verbindung eintragen. Prüfen,
+   dass auch `TELNYX_SIP_TRUNK_USERNAME` und `TELNYX_SIP_TRUNK_PASSWORD` stehen.
+3. **Neu starten** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
+   `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen, denn Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
+4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und ihn neu starten.
+5. **Erst jetzt** am Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten.
+
+**Warum erst die Kennung:** Beim Ausrollen laufen alter und neuer Server nebeneinander. Kennt der alte die Kennung
+nicht, beantwortet er die Meldungen von Telnyx mit 200 und tut nichts, sie sind dann verloren. Kennt der neue sie nicht,
+startet kein ausgehender Anruf.
+
+**Lasttest bis dahin:** Das Budget von `route_place_call` gilt schon für den neuen Weg. Solange Staging auf der
+langsameren heutigen Methode fährt, kann es rot werden, ohne dass etwas kaputt ist.
+
+### Rückweg
+
+Nur `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
+Telnyx bleiben stehen, sonst gehen die Meldungen noch laufender Anrufe verloren.
+
+### Erster echter Anruf auf Staging
+
+Er kostet Geld und braucht vorher Antonios Ja. Danach prüfen:
+
+- Im Protokoll steht bei „Leitung gemeldet“ eine `callId` und `folge: "verarbeiten"`. Sonst passen `from`, `to` oder
+  `occurred_at` der Meldung nicht zum Auftrag, und Hermes legt den eigenen Anruf auf.
+- Die Dauer bei ElevenLabs (`start_time_unix_secs`, `accepted_time_unix_secs`, `call_duration_secs`) passt zu
+  `call.answered` und `call.hangup` von Telnyx. Zählt sie schon ab dem Wählen, muss Hermes das Ende ab
+  `start_time_unix_secs` rechnen, wenn es ElevenLabs danach fragt.
+
+Danach auf Staging beobachten:
+
+- Antwortet ElevenLabs mit `success: false` und trotzdem mit einer `conversation_id`?
+- Wie oft bekommt eine Kostenmeldung 503, weil die Leitung zu keinem Anruf gehört? Ihr Betrag wird nicht gespeichert.
+
+### Vor dem Umstellen der Produktion zu entscheiden
+
+Was der Kunde liest:
+
+- **Kein Transkript während des Gesprächs:** `get_call_status` zeigt auf dem neuen Weg erst nach dem Ende etwas, obwohl
+  die Beschreibung die letzten Zeilen verspricht (`src/mcp/beschreibungen.ts`).
+- **Unklarer Start:** Antwortet ElevenLabs mit 408, 5xx oder gar nicht, liest der Kunde „could not be started“. Genauer
+  wäre der vorhandene Text `CALL_START_UNCONFIRMED`, denn der Anruf läuft vielleicht schon.
+- **Abbruch vor der Wahl:** Der Kunde liest „The request was rejected. Please check the input and try again.“, obwohl
+  seine Eingabe stimmt. Soll `src/mcp/gateway.ts` den Grund weitergeben?
+- **Minuten beim Start aufgebraucht:** Der Text nennt einen Fehler auf unserer Seite, und mehrere solche Anrufe können
+  einen falschen Ausfallalarm auslösen. Empfohlen ist der vorhandene Grund `budget-exhausted`.
+
+Was mit Anrufen passieren kann:
+
+- **Vertauschte Anrufe:** Wählt ElevenLabs einen beendeten Anruf verspätet, während ein neuer mit denselben Nummern
+  beauftragt ist, bekommt der neue die falsche Leitung, und das richtige Gespräch wird aufgelegt. Trägt eine Meldung von
+  Telnyx eine Kennung, die zur `sip_call_id` aus der Antwort von ElevenLabs passt?
+- **Nicht lesbare Minuten** gelten als aufgebraucht und können ein Gespräch beenden. Das gilt auf beiden Wegen.
+- **Nur das Abheben geht verloren:** Hermes legt nach rund 4,5 Minuten auf und nennt `no-answer`, obwohl gesprochen wird.
+- **Das Auflegen geht verloren:** Der Anruf bleibt bis zu seiner Grenze `active` und belegt den Leitungsplatz.
+- **Fristenrunde:** Antwortet ElevenLabs nicht, wartet sie bis zu 10 s je Fristart, und Fristen anderer Anrufe
+  verschieben sich so lange. Soll die Frage außerhalb der Runde laufen oder eine kürzere Frist haben?
+
+Voraussetzungen im Code:
+
+- Der Agent der Produktion darf auf dem neuen Weg keinen Hinweis auf eine schon gehörte Begrüßung bekommen: Seine
+  Agenten-Datei muss `begruessung_hinweis` nutzen (#9974, letztes Häppchen).
+- Wird `PRECALL_BRIEFING_TIMEOUT_MS` erhöht, muss `placeCallHopFristMs` (`src/anrufe/anruf-fristen.ts`) die Fristen des
+  neuen Wegs mitzählen (8 s für die Frage nach dem Ausgang, 20 s für den Auftrag).
+
 ## Reparaturlauf (Bestands-DIDs, Backfill)
 
 `npm run elevenlabs:nummern` (Quelle: `scripts/el-nummern-registrierung.mjs`) prueft (Default), ob jede aktive Tenant-DID eine eigene

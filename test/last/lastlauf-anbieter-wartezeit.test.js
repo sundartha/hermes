@@ -8,7 +8,7 @@ const BUDGETS = Object.freeze({
   route_app_login: 1500,
   route_abo: null,
   route_kontostand: 1000,
-  route_place_call: 4680,
+  route_place_call: 2000,
   route_anruf_status: 500,
   route_anruf_ereignis: null,
   route_rueckfrage: null,
@@ -45,8 +45,8 @@ test("Lastlauf: nur place_call und Login bekommen die nachgespielte Wartezeit au
 });
 
 for (const [waehlenMs, gruende] of [
-  [4680, []],
-  [4681, ["route_ueber_budget:route_place_call"]],
+  [2000, []],
+  [2001, ["route_ueber_budget:route_place_call"]],
 ]) {
   test(`Lastlauf: braucht place_call samt Wartezeit auf die Anbieter ${waehlenMs} ms, ist der Lauf ${gruende.length === 0 ? "gruen" : "rot"}`, async (t) => {
     const { ergebnis, urteil } = await laufMitPlaceCall(t, waehlenMs);

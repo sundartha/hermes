@@ -51,3 +51,29 @@ test("Die Staging-Website hat dieselbe Inhaltsrichtlinie wie die Produktion, nur
     live.replaceAll(APP_PRODUKTION, APP_STAGING),
   );
 });
+
+function variable(datei, name, key) {
+  const dienst = lies(datei).services.find((eintrag) => eintrag.name === name);
+  assert.ok(dienst, `${datei} hat keinen Dienst ${name}`);
+  return dienst.envVars.find((eintrag) => eintrag.key === key);
+}
+
+test("Auf Staging wählt ElevenLabs die ausgehenden Anrufe, in der Produktion bleibt es bei der heutigen Methode", () => {
+  assert.deepEqual(
+    {
+      staging: variable("render-staging.yaml", "hermes-staging", "OUTBOUND_WEG")?.value,
+      produktion: variable("render.yaml", "Hermes", "OUTBOUND_WEG")?.value,
+    },
+    { staging: "elevenlabs", produktion: "telnyx_vorspann" },
+  );
+});
+
+for (const [datei, name] of [
+  ["render-staging.yaml", "hermes-staging"],
+  ["render-staging.yaml", "hermes-ersatz"],
+  ["render.yaml", "Hermes"],
+]) {
+  test(`${datei} nennt für ${name} die Verbindung, über die ElevenLabs wählt, und lässt den bei Render eingetragenen Wert stehen`, () => {
+    assert.deepEqual(variable(datei, name, "TELNYX_SIP_TRUNK_CONNECTION_ID"), { key: "TELNYX_SIP_TRUNK_CONNECTION_ID", sync: false });
+  });
+}
