@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { parse } from "yaml";
-import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, PLAN_PRICE_BOOT_ENV } from "./helpers.js";
+import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "./helpers.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./gemeinsam/erfundene-geheimnisse.js";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,7 +38,6 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
   ...EL_INBOUND_ACCESS_BOOT_ENV,
   STRIPE_SECRET_KEY: BASE_ENV.STRIPE_SECRET_KEY,
   STRIPE_WEBHOOK_SECRET: BASE_ENV.STRIPE_WEBHOOK_SECRET,
-  ...PLAN_PRICE_BOOT_ENV,
 });
 
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
