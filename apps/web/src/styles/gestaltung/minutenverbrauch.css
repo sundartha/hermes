@@ -1,0 +1,32 @@
+/* Feste Spalten und Umbruch im Wort: Auch lange Ländernamen passen bei 320 px ohne seitliches Scrollen. */
+.verbrauch {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.verbrauch th,
+.verbrauch td {
+  padding: 0.625rem 0.5rem 0.625rem 0;
+  border-bottom: 1px solid var(--linie);
+  text-align: start;
+  vertical-align: top;
+}
+
+.verbrauch thead th {
+  width: 30%;
+  border-bottom-color: var(--text);
+  font-size: 0.9375rem;
+  color: var(--tinte);
+}
+
+.verbrauch thead th:first-child {
+  width: auto;
+}
+
+.verbrauch tbody th {
+  font-weight: 400;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}

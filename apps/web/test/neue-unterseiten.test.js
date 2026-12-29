@@ -12,6 +12,7 @@ import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 const GATEWAY = "https://app.sundartha.com";
 const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app#kuendigen`;
 const PREFILL_FROM_ACCOUNT = `${GATEWAY}/api/widerruf/angaben`;
+const MINUTE_USAGE = `${GATEWAY}/api/minutenverbrauch`;
 const CONTACT = "kontakt@sundartha.com";
 const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
@@ -81,6 +82,12 @@ const SUBPAGES = [
     path: SUPPORT_PATH,
     de: { title: /Hilfe/, heading: /Hilfe|helfen/i, content: /Wenn du Hilfe zu Hermes brauchst/ },
     en: { title: /Support|Help/, heading: /help/i, content: /If you need help with Hermes/ },
+  },
+  {
+    path: "/minutenverbrauch",
+    asksOnOpening: [MINUTE_USAGE],
+    de: { title: /Minutenverbrauch/, heading: /^Minutenverbrauch je Land$/, content: /wie viele Minuten eine Gesprächsminute verbraucht/ },
+    en: { title: /Minutes used/, heading: /^Minutes used by country$/, content: /how many minutes one minute of talk time uses/ },
   },
 ];
 const ALL_PAGES = ["/", ...SUBPAGES.map(({ path }) => path)];
