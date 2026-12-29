@@ -4,11 +4,11 @@ Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `anbieter-fehlerquote` (
 
 ## Symptom
 
-Aufrufe an Telnyx, ElevenLabs oder andere Anbieter scheitern oder laufen in Zeitüberschreitung (Attribut `ergebnis` ungleich `ok`).
+Aufrufe an Telnyx, ElevenLabs, die Sprachmodelle (`anthropic` oder `openai-kompatibel`) oder andere Anbieter scheitern oder laufen in Zeitüberschreitung (Attribut `ergebnis` ungleich `ok`).
 
 ## Prüfen
 
-1. Im Panel nach Attribut `anbieter` und `vorgang` aufschlüsseln, um den Anbieter zu finden.
+1. Im Panel nach Attribut `anbieter` und `vorgang` aufschlüsseln, um den Anbieter zu finden. Bei Sprachmodellen nennt `vorgang` den Zweck: `zusammenfassung`, `uebersetzung`, `oberflaechentexte` oder `briefing`.
 2. Statusseite des betroffenen Anbieters ansehen.
 3. Prüfen, ob `ergebnis` `429` (Drosselung) oder `zeitueberschreitung` ist.
 

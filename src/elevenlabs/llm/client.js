@@ -1,5 +1,5 @@
-import { activeLlmErrors, createLlmProvider } from "./anbieter.ts";
-import { jetztMs, stelleWecker } from "../../utils/eingang.ts";
+import { activeLlmAnbieter, activeLlmErrors, createLlmProvider, modellErgebnis } from "./anbieter.ts";
+import { beginneMessung, ERGEBNIS, jetztMs, stelleWecker } from "../../utils/eingang.ts";
 
 const BACKOFF_FACTOR = 2;
 
@@ -103,8 +103,22 @@ function metricsExtra(callId, usage) {
   return extra;
 }
 
+async function gemessenerVersuch(provider, { messpunkt, params }) {
+  const beende = beginneMessung(messpunkt);
+  let turn;
+  try {
+    turn = await provider.complete(params);
+  } catch (err) {
+    beende(modellErgebnis(err, provider.errors));
+    throw err;
+  }
+  beende(ERGEBNIS.OK);
+  return turn;
+}
+
 export function createLlmClient({
   config,
+  zweck,
   sleep = defaultSleep,
   metrics = noopMetrics,
   messagesCreate,
@@ -113,6 +127,7 @@ export function createLlmClient({
     requestTimeoutMs: config.llm.llmRequestTimeoutMs,
     messagesCreate,
   });
+  const messpunkt = { anbieter: activeLlmAnbieter(), vorgang: zweck };
   const providerIsTransient = (err) => provider.errors.isTransient(err);
   const breaker = makeClientBreaker(config.llm);
   async function complete({ callId, ...params } = {}) {
@@ -131,7 +146,7 @@ export function createLlmClient({
       const turn = await withRetry(
         () => {
           attempts += 1;
-          return provider.complete(params);
+          return gemessenerVersuch(provider, { messpunkt, params });
         },
         {
           max: config.llm.llmMaxRetries,
@@ -167,7 +182,7 @@ export function createLlmClient({
   return { complete };
 }
 
-export function createSecondaryLlmClient({ config, requestTimeoutMs, maxRetries, metrics }) {
+export function createSecondaryLlmClient({ config, zweck, requestTimeoutMs, maxRetries, metrics }) {
   return createLlmClient({
     config: {
       llm: {
@@ -179,6 +194,7 @@ export function createSecondaryLlmClient({ config, requestTimeoutMs, maxRetries,
         llmBreakerCooldownMs: config.llm.llmBreakerCooldownMs,
       },
     },
+    zweck,
     metrics,
   });
 }
