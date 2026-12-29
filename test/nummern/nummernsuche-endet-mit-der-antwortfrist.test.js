@@ -101,6 +101,25 @@ test("Braucht die Nummernsuche länger als ihre Einzelfrist, aber nicht länger 
   assert.equal(nummer?.tenantId, KUNDE);
 });
 
+test("Braucht die Prüfung auf eine doppelte Meldung länger als die 1 Sekunde anderer Webhooks, aber nicht länger als die Zeit zum Nachschlagen, erkennt sie den Anruf", GRENZE, async (t) => {
+  const db = await datenbankMitNummer(t);
+  if (!db) return;
+  const { speicher } = speicherMitEinerVerbindung(t, db.adresse, LANGE_EINZELFRIST_MS);
+  const anruf = speicher.createCall({ direction: "inbound", from: "+12025550192", to: NUMMER, tenantId: KUNDE, provider: "telnyx", twilioSid: "CA_doppelt" });
+  await speicher.persistCall(anruf.id);
+
+  const gefunden = await mitGesperrterTabelle(db.adresse, "call", async (andere) => {
+    const pruefung = bisZeitpunkt(jetztMs() + 20_000, () => speicher.leseCallUngebunden("CA_doppelt"));
+    pruefung.catch(() => {});
+    while ((await offeneAbfragen(andere, "call")).length === 0) t.signal.throwIfAborted();
+    await andere.query("SELECT pg_sleep(1.5)");
+    await andere.query("COMMIT");
+    return pruefung;
+  });
+
+  assert.equal(gefunden?.id, anruf.id);
+});
+
 test("Antwortet die Datenbank gar nicht mehr, gibt die Nummernsuche ihre Verbindung 1,5 Sekunden nach der Zeit zum Nachschlagen her", GRENZE, async (t) => {
   const db = await datenbankMitNummer(t);
   if (!db) return;
