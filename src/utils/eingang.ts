@@ -51,7 +51,9 @@ export {
   zaehleKostenFehlend,
   zaehleNummernkaufAufgegeben,
   zaehleTranskriptUeberfaellig,
+  zaehleWerkzeugaufruf,
 } from "./betriebsmessung.ts";
+export type { Werkzeugaufruf } from "./betriebsmessung.ts";
 export { pruefeAbfrage, pruefeKoerper } from "./eingabe-pruefen.ts";
 export { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 export { fehler, ok } from "./ergebnis.ts";

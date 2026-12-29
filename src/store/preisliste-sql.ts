@@ -1,5 +1,5 @@
 import { istKurzwahl, vorwahlenVon, waehlePreis, type BeschriebenePreiszeile, type Preiszeile } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { inPaketen } from "../utils/eingang.ts";
 
 const PAKET_ZEILEN = 1000;
@@ -40,7 +40,7 @@ interface Client {
 }
 
 interface Runner {
-  withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
 export interface PreislisteStand {
@@ -132,12 +132,12 @@ export function makePostgresPreisliste(runner: Runner): Preisliste {
       return waehlePreis({ von, nach, zeilen });
     },
     mitVorwahlpreisen: (arbeit) =>
-      runner.withClient((client, verwerfen) =>
-        inEigenerTransaktion(client, { grund: LESEGRUND, verwerfen }, () => arbeit(liesVorwahlpreise(client))),
+      runner.withClient((client) =>
+        inEigenerTransaktion(client, { grund: LESEGRUND }, () => arbeit(liesVorwahlpreise(client))),
       ),
     uebernimm: (fassung) =>
-      runner.withClient((client, verwerfen) =>
-        inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => uebernimmUnterSperre(client, fassung)),
+      runner.withClient((client) =>
+        inEigenerTransaktion(client, { grund: GRUND }, () => uebernimmUnterSperre(client, fassung)),
       ),
   };
 }

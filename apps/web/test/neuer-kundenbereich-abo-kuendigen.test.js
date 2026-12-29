@@ -54,7 +54,7 @@ const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
 const conflict = (error) => json(HTTP.conflict, { error });
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-kuendigen-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow({ subscription: RUNNING_SUBSCRIPTION, browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 

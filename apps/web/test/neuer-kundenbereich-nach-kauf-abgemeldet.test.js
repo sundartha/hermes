@@ -11,7 +11,7 @@ const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RET
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const STAYS_ON_PAGE = Object.freeze({ status: 204 });
 
-const { comesBackFromPayment } = accountPage("neuer-kundenbereich-nach-kauf-abgemeldet-");
+const { comesBackFromPayment } = accountPage();
 
 describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (/app?sub=pending)", { skip: SKIP }, () => {
   test("Die Zahlung ist da, dazu „Noch einmal prüfen“, Anmelden und Kontakt. Es geht nicht von selbst zur Anmeldung, und nichts wird bestellt", { timeout: ZEITGRENZE_MS }, async () => {

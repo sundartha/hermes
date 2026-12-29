@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { pruefeAufgeraeumt, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { npmMitPaketenDesLaufs, pruefeAufgeraeumt, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 480_000;
 const EXIT_NEUE_FEHLER = 1;
@@ -14,7 +14,7 @@ const NEU = weitererCommit(repo, "neuer Stand");
 
 async function vergleicheStaende(t, last) {
   const docker = echtesDockerMitEingriff(t);
-  const lauf = await vergleiche(t, { repo, staende: [`--alt=${ALT}`, `--neu=${NEU}`], pfad: docker.pfad, last });
+  const lauf = await vergleiche(t, { repo, staende: [`--alt=${ALT}`, `--neu=${NEU}`], pfad: npmMitPaketenDesLaufs(docker.pfad), last });
   assert.deepEqual(lauf.dateien, ALLE_ERGEBNISSE, `alle Runden und der Bericht liegen da:\n${lauf.ausgabe}`);
   assert.equal(lauf.lies("bericht.md"), lauf.zusammenfassung, "der Bericht steht genau einmal in der Zusammenfassung");
   pruefeAufgeraeumt(lauf, docker);

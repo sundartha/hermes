@@ -3,12 +3,14 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
+import { mitSchritten } from "../../src/store/eingang.js";
 import { makePgStore, warteBis } from "../pg-helpers.js";
 import { datenbankMitKunde, gespeicherterAnruf, schranke } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE_A = "t_8322_frist_a";
 const ZUGRIFFSFRIST_MS = 5000;
 const KONTEXT_IN_DER_TRANSAKTION = "set_config('app.current_tenant', $1, true)";
+const VERBINDUNG_VOM_POOL = "Verbindung vom Pool";
 const SUCHE_UEBER_ALLE_KUNDEN = "twilio_sid = $1";
 
 function mitZugriffsfrist(t, ms) {
@@ -20,7 +22,7 @@ function mitZugriffsfrist(t, ms) {
 function poolDerVerworfeneVerbindungenSchliesst(db) {
   const verbindung = { vorAnweisung: async () => {} };
   const rueckgaben = new EventEmitter();
-  const zustand = { rueckgaben: 0, ausgefuehrt: [] };
+  const zustand = { rueckgaben: 0, verworfen: 0, ausgefuehrt: [] };
   const client = {
     query: async (text, werte) => {
       await verbindung.vorAnweisung(String(text), werte);
@@ -33,8 +35,9 @@ function poolDerVerworfeneVerbindungenSchliesst(db) {
     },
     exec: (sql) => db.exec(sql),
   };
-  const runner = {
+  const runner = mitSchritten({
     async withClient(fn) {
+      await verbindung.vorAnweisung(VERBINDUNG_VOM_POOL);
       let verworfen;
       try {
         return await fn(client, (fehler) => {
@@ -42,6 +45,7 @@ function poolDerVerworfeneVerbindungenSchliesst(db) {
         });
       } finally {
         if (verworfen) {
+          zustand.verworfen += 1;
           await db.query("ROLLBACK");
           await db.query("RESET ALL");
         }
@@ -49,7 +53,7 @@ function poolDerVerworfeneVerbindungenSchliesst(db) {
         rueckgaben.emit("aenderung");
       }
     },
-  };
+  });
   return { runner, verbindung, rueckgaben, zustand };
 }
 
@@ -121,6 +125,15 @@ test("läuft die Lesefrist ab, während Hermes einen Anruf über alle Kunden suc
     0,
     "die Verbindung kam mit offener Transaktion und dem Leserecht über alle Kunden in den Pool zurück: der nächste Nutzer sieht fremde Anrufe",
   );
+});
+
+test("bekommt ein Lesezugriff seine Verbindung erst nach Ablauf der Lesefrist, lehnt er mit dem Fristfehler ab, und die unbenutzte Verbindung bleibt im Pool", async (t) => {
+  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, {
+    waehrend: VERBINDUNG_VOM_POOL,
+    lesen: (store, callId) => store.leseCallAusDatenbank(callId),
+  });
+  assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
+  assert.equal(pool.zustand.verworfen, 0, "eine gesunde, unbenutzte Verbindung wurde geschlossen: bei vollem Pool kostet jeder verspaetete Lesezugriff einen neuen Verbindungsaufbau");
 });
 
 async function loescheTranskriptMitAbgelaufenerFrist(t) {

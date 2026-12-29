@@ -4,14 +4,251 @@
   "schemaVersion": 39,
   "panels": [
     {
-      "id": 1,
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "bargauge",
+      "title": "Anrufe heute",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (direction, ergebnis) (hermes_today_calls{ergebnis!=\"laufend\"})",
+          "instant": true,
+          "legendFormat": "{{direction}} {{ergebnis}}"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Laufende Anrufe, heute begonnen",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (direction) (hermes_today_calls{ergebnis=\"laufend\"})",
+          "instant": true,
+          "legendFormat": "{{direction}}"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Gesprächsdauer heute",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (direction) (hermes_today_talk_time_seconds)",
+          "instant": true,
+          "legendFormat": "{{direction}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Rückfragen heute",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_today_consults)",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Kosten heute (USD)",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (direction) (hermes_today_cost_usd)",
+          "instant": true,
+          "legendFormat": "{{direction}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Anmeldungen heute",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_today_signups)",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Laufende Abos je Tarif",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (plan) (hermes_subscriptions)",
+          "instant": true,
+          "legendFormat": "{{plan}}"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Betrieb",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "panels": []
+    },
+    {
       "type": "timeseries",
       "title": "HTTP-Antwortzeit p95",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -25,14 +262,13 @@
       ]
     },
     {
-      "id": 2,
       "type": "timeseries",
       "title": "Anbieter-Dauer p95",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -46,14 +282,13 @@
       ]
     },
     {
-      "id": 3,
       "type": "timeseries",
       "title": "Anbieter-Aufrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 8
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -67,14 +302,13 @@
       ]
     },
     {
-      "id": 4,
       "type": "timeseries",
       "title": "Event-Loop-Verzögerung p99",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 8
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -88,14 +322,13 @@
       ]
     },
     {
-      "id": 5,
       "type": "timeseries",
       "title": "Event-Loop-Verzögerung max",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 16
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -109,14 +342,13 @@
       ]
     },
     {
-      "id": 6,
       "type": "timeseries",
       "title": "DB-Pool offen",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 16
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -130,14 +362,13 @@
       ]
     },
     {
-      "id": 7,
       "type": "timeseries",
       "title": "DB-Pool wartend",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -151,14 +382,13 @@
       ]
     },
     {
-      "id": 8,
       "type": "timeseries",
       "title": "Warteschlange Länge",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -172,14 +402,13 @@
       ]
     },
     {
-      "id": 9,
       "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 58
       },
       "datasource": {
         "type": "prometheus",
@@ -193,14 +422,13 @@
       ]
     },
     {
-      "id": 10,
       "type": "timeseries",
       "title": "Leitungen belegt je Anbieter",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 58
       },
       "datasource": {
         "type": "prometheus",
@@ -215,14 +443,13 @@
       ]
     },
     {
-      "id": 11,
       "type": "timeseries",
       "title": "Leitungen Kapazität je Anbieter",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 66
       },
       "datasource": {
         "type": "prometheus",
@@ -237,14 +464,13 @@
       ]
     },
     {
-      "id": 12,
       "type": "timeseries",
       "title": "Gestartete Anrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 66
       },
       "datasource": {
         "type": "prometheus",
@@ -259,14 +485,13 @@
       ]
     },
     {
-      "id": 13,
       "type": "timeseries",
       "title": "Abgelehnte Anrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 74
       },
       "datasource": {
         "type": "prometheus",
@@ -281,14 +506,13 @@
       ]
     },
     {
-      "id": 14,
       "type": "timeseries",
       "title": "Beendete Anrufe je Sekunde nach Ergebnis und Grund",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 74
       },
       "datasource": {
         "type": "prometheus",
@@ -303,14 +527,13 @@
       ]
     },
     {
-      "id": 15,
       "type": "timeseries",
       "title": "Gespraechsdauer p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 56
+        "y": 82
       },
       "datasource": {
         "type": "prometheus",
@@ -325,14 +548,13 @@
       ]
     },
     {
-      "id": 16,
       "type": "timeseries",
       "title": "Zeit bis zur Annahme p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 56
+        "y": 82
       },
       "datasource": {
         "type": "prometheus",
@@ -347,14 +569,13 @@
       ]
     },
     {
-      "id": 17,
       "type": "timeseries",
       "title": "Speichern p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 64
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -368,14 +589,13 @@
       ]
     },
     {
-      "id": 18,
       "type": "timeseries",
       "title": "Speichern fehlgeschlagen (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 64
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -389,14 +609,13 @@
       ]
     },
     {
-      "id": 19,
       "type": "timeseries",
       "title": "Anrufe ohne Annahme oder Abschluss in der Frist (je 15 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 72
+        "y": 98
       },
       "datasource": {
         "type": "prometheus",
@@ -411,14 +630,13 @@
       ]
     },
     {
-      "id": 20,
       "type": "timeseries",
       "title": "HTTP-Antwortzeit p95 je Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 80
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -433,14 +651,13 @@
       ]
     },
     {
-      "id": 21,
       "type": "timeseries",
       "title": "HTTP-Anfragen je Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 80
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -455,14 +672,13 @@
       ]
     },
     {
-      "id": 22,
       "type": "timeseries",
       "title": "Anfragen ohne Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 88
+        "y": 114
       },
       "datasource": {
         "type": "prometheus",
@@ -477,14 +693,13 @@
       ]
     },
     {
-      "id": 23,
       "type": "timeseries",
       "title": "Fehlende Anrufkosten je Quelle (je 15 min, Telnyx je 30 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 88
+        "y": 114
       },
       "datasource": {
         "type": "prometheus",
@@ -499,14 +714,13 @@
       ]
     },
     {
-      "id": 24,
       "type": "timeseries",
       "title": "Stripe: Kunden mit zwei laufenden Abos (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 96
+        "y": 122
       },
       "datasource": {
         "type": "prometheus",
@@ -520,14 +734,13 @@
       ]
     },
     {
-      "id": 25,
       "type": "timeseries",
       "title": "Nummernkauf aufgegeben (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 96
+        "y": 122
       },
       "datasource": {
         "type": "prometheus",
@@ -541,14 +754,13 @@
       ]
     },
     {
-      "id": 26,
       "type": "timeseries",
       "title": "Transkripte nach 24 Stunden nicht gelöscht (je 15 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 104
+        "y": 130
       },
       "datasource": {
         "type": "prometheus",
@@ -562,14 +774,13 @@
       ]
     },
     {
-      "id": 27,
       "type": "timeseries",
       "title": "Längste Fristen-Runde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 104
+        "y": 130
       },
       "datasource": {
         "type": "prometheus",
@@ -583,14 +794,13 @@
       ]
     },
     {
-      "id": 28,
       "type": "timeseries",
       "title": "Wartezeit je Strecke p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 112
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -601,6 +811,27 @@
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, strecke) (rate(hermes_wartezeit_seconds_bucket[5m])))",
           "legendFormat": "{{strecke}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Werkzeugaufrufe je Sekunde",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 138
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (werkzeug, assistent, ergebnis) (rate(hermes_werkzeug_aufrufe_total[5m]))",
+          "legendFormat": "{{werkzeug}} {{assistent}} {{ergebnis}}"
         }
       ]
     }

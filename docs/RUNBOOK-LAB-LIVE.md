@@ -76,14 +76,17 @@ ohne die Var bricht der Build ab).
    Handstart-Lauf (`workflow_dispatch`, ohne `alarmprobe`) von `staging` fuer genau den
    Commit, den Staging zeigt, startet der Deploy von Hand im
    Render-Dashboard -> `Hermes` -> "Manual Deploy" -> den Commit
-   waehlen. Danach mit `/healthz` pruefen, dass die Produktion den Commit
+   waehlen. "Manual Deploy" nimmt die bei Render gespeicherten Werte, nicht die
+   aus `render.yaml`: Zeigt der Diff aus "Einen Wert der Produktion aendern"
+   eine noch nicht freigegebene Aenderung, zuerst diesen Abschnitt gehen, dann
+   ausliefern. Danach mit `/healthz` pruefen, dass die Produktion den Commit
    meldet. Der gruene Lauf prueft keinen echten Anruf: Ob Anrufe
    funktionieren, sagt er nicht. Vor dem ersten Produktions-Deploy, der Stripe Tax im Checkout
    enthaelt, die Checkliste in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt
    "Stripe Tax", abhaken. Ein laufender Anruf bricht den Deploy auch beim Umschalten
-   (`update_in_progress`) nicht ab, wird aber gekappt: #3375 (Anrufe
-   ueberleben den Deploy ueber mehrere Instanzen) ist offen, die Produktion
-   laeuft mit einer Instanz.
+   (`update_in_progress`) nicht ab, kann aber gekappt werden: Die Produktion
+   laeuft mit zwei Instanzen, #3375 (Anrufe ueberleben den Deploy ueber mehrere
+   Instanzen) ist aber weiter offen.
    - **Aufwachen:** Die Produktion laeuft auf einem bezahlten Plan und
      schlaeft nicht ein. Ein Dienst auf Render Free schlaeft nach 15 Minuten
      ohne Verkehr ein; das Aufwachen dauert etwa eine Minute, solange zeigt
@@ -105,6 +108,16 @@ ohne die Var bricht der Build ab).
      Render-Workspace (https://render.com/docs/rollbacks). Render schaltet
      dabei Auto-Deploy ab; bei `Hermes` ist es ohnehin aus. Danach mit `/healthz` pruefen,
      welcher Commit in der Produktion laeuft.
+   - **Aeltester Stand:** Nicht vor `2539ee5a8` zurueckrollen, sonst koennen alle
+     Gespraeche abbrechen. Grund: `docs/RUNBOOK-OUTBOUND.md`, "Ältere Stände in
+     der Produktion".
+   - **Zahl der Instanzen:** Ein Rollback nimmt die Umgebungswerte des
+     Ziel-Deploys, aber nicht dessen Instanzzahl. Fehlt dem Ziel-Deploy
+     `SERVER_INSTANCES`, `Hermes` direkt danach im Render-Dashboard auf eine
+     Instanz stellen ("Compute", "Manual Scaling"), auch nach dem Workflow
+     `notfall`. Sonst gelten die Anfragegrenzen je Server voll, und ohne
+     `QUEUE_BACKEND` hat jeder Server eine eigene Warteschlange im Speicher.
+     Zurueck auf zwei geht es ueber "Einen Wert der Produktion aendern".
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
      beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
      dem naechsten Handstart in die Produktion.
@@ -211,10 +224,9 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
 - CSP beachten: keine Inline-Skripte, kein `eval`. three.js/WebGL ist mit
   `script-src 'self'` kompatibel, solange alles gebundelt ist.
 - `public/`-Assets werden nicht gehasht: bei Aenderungen Dateinamen
-  versionieren und pfadgenaue Cache-Header mitziehen (Muster: Hero-Video
-  in render.yaml).
+  versionieren und pfadgenaue Cache-Header mitziehen.
 - Ein Standardwert steht nur im Code. In `render.yaml` steht nur, was bei
-  Render gesetzt ist.
+  Render gelten soll.
 
 ## Staging gegen Live vergleichen
 
@@ -298,14 +310,14 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
    `render blueprints create --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
    Die Blueprint-ID (`exs-...`) aus der Ausgabe notieren. `create` nur dieses eine
    Mal ausfuehren.
-2. Den Plan lesen. Zeigt er einen neuen Dienst, eine neue Datenbank oder
-   irgendeine Aenderung an einem bestehenden Dienst oder der Datenbank, nicht
-   freigeben, sondern klaeren: `adopt` gleicht Bestehendes an die Datei an
-   (https://render.com/docs/infrastructure-as-code). Einzige bekannte Ausnahme
-   ist die Cache-Regel fuer das Hero-Video bei `hermes-web`: Sie steht in
-   `render.yaml`, `sundartha.com` lieferte sie am 2026-12-24 nicht aus, und das
-   Verbinden kann sie einschalten. Das ist unschaedlich, weil der Dateiname
-   versioniert ist.
+2. Den Plan lesen. `adopt` gleicht Bestehendes an die Datei an
+   (https://render.com/docs/infrastructure-as-code).
+   - Ein neuer Dienst oder eine neue Datenbank: nie freigeben, sondern klaeren.
+   - Aenderungen an `Hermes`: Welche erwartet sind und was vor der Freigabe von
+     Hand einzutragen ist, steht in "Einen Wert der Produktion aendern", Schritt
+     3 und 4. Jede andere nicht freigeben, sondern klaeren.
+   - Jede Aenderung an `hermes-web` oder `hermes-db`: nicht freigeben, sondern
+     klaeren.
 3. Nachsehen, ob es `~/.render/state/manual-env-vars/<Blueprint-ID>.json` gibt.
    Verlangt der Plan Werte von Hand, legt `create` diese Datei mit leeren Werten
    an, und `approve` uebernimmt leere Werte als leeren Text. Bei bestehenden
@@ -322,8 +334,11 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
 5. `approve` wartet nicht, bis der Sync fertig ist. Erst im Render-Dashboard
    abwarten, bis der Sync und ein davon ausgeloester Deploy fertig sind, dann
    `/healthz` der Produktion lesen:
-   - Der in Schritt 4 notierte Commit: `Hermes` wurde nicht neu ausgeliefert,
-     nichts zu tun.
+   - Der in Schritt 4 notierte Commit: `Hermes` wurde nicht neu ausgeliefert.
+     Neue Werte wirken erst mit einem Deploy, deshalb den in Staging geprueften
+     Commit sofort nach "Ablauf", Schritt 4, ausliefern. Startet er nicht, laeuft
+     der alte Stand mit zwei Instanzen weiter: Fehlt ihm `SERVER_INSTANCES`, gilt
+     "Zahl der Instanzen" aus "Ablauf", Schritt 6.
    - Der in Staging gepruefte Commit: in Ordnung.
    - Nur bei einem dritten Commit gilt "Ablauf", Schritt 6 (Rollback).
 
@@ -332,6 +347,31 @@ einem verfallenen oder nicht freigegebenen Plan `create` nicht wiederholen,
 sondern mit `render blueprints plan <Blueprint-ID>` einen neuen Plan holen und
 wieder ab Schritt 2 vorgehen.
 
+### Einen Wert der Produktion aendern
+
+Gilt, sobald der Blueprint verbunden ist. Fuer die Produktion gilt
+`render.yaml`. Auto Sync ist aus, ein Merge allein aendert bei Render nichts.
+
+1. Pull Request an `render.yaml`, Merge, danach ein gruener Handstart-Lauf von
+   `staging` fuer die Spitze von `master`. `numInstances` und `SERVER_INSTANCES`
+   immer zusammen aendern.
+2. `render blueprints plan <Blueprint-ID>` holt den Plan und wendet nichts an.
+3. Den Plan lesen. Bei `Hermes` ist nur erwartet, was dieser Diff zeigt, mit
+   genau dem Wert aus der Datei:
+   `git diff <Commit aus /healthz der Produktion> origin/master -- render.yaml`
+   Alles andere klaeren. Zeigt der Plan weniger als der Diff, ist das in Ordnung:
+   Dann steht der Wert schon bei Render.
+4. Zeigt der Diff neue Namen mit `sync: false`, vor der Freigabe bei `Hermes`
+   nachsehen, ob sie gesetzt sind, und fehlende von Hand eintragen. Render
+   uebernimmt solche Eintraege bei bestehenden Diensten nicht.
+5. Freigeben und pruefen wie in "Blueprint einmal verbinden", Schritt 3 bis 5.
+
+Ein Eintrag, der aus der Datei gestrichen wird, bleibt bei Render bestehen: nach
+dem Merge auch im Render-Dashboard loeschen und ausliefern.
+
+Ein Wert, der in `render.yaml` steht und im Render-Dashboard von Hand geaendert
+wird, ist nur ein Notbehelf: Der naechste Sync ueberschreibt ihn.
+
 ### Blueprint fuer Staging
 
 Handschritt fuer Antonio, einmalig: `render-staging.yaml` ist ein eigener
@@ -339,9 +379,10 @@ Blueprint fuer `hermes-staging`, `hermes-web-staging` und `hermes-ersatz`,
 damit eine Aenderung an Staging nie im Plan der Produktion landet. Anlegen:
 `render blueprints create --name hermes-staging --path render-staging.yaml --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
 
-Dann gelten die Schritte 2 und 3 von oben (Plan lesen, `manual-env-vars`
-pruefen), `approve` erst nach geprueftem Plan, und der Plan verfaellt nach 24
-Stunden. Schritt 4 und 5 gelten fuer Staging so:
+Dann den Plan lesen: Zeigt er einen neuen Dienst oder irgendeine Aenderung, nicht
+freigeben, sondern klaeren. `manual-env-vars` pruefen wie in "Blueprint einmal
+verbinden", Schritt 3, `approve` erst nach geprueftem Plan, und der Plan verfaellt nach 24
+Stunden. Schritt 4 und 5 von dort gelten fuer Staging so:
 
 - Vor `approve` darf auf Staging kein Anruf und kein Lasttest laufen: Die
   Freigabe kann `hermes-staging` neu ausliefern und einen Anruf kappen.

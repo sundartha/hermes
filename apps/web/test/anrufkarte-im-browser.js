@@ -1,16 +1,52 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { isShown } from "./neue-seite-im-browser.js";
 import { HALF, inPage } from "./startseite-im-browser.js";
 
-const { stuecke: STORY_PARTS } = JSON.parse(readFileSync(new URL("../src/lib/geschichte/ablauf.json", import.meta.url), "utf8"));
 const NO_CARD = "In der sichtbaren Geschichte steht keine Anrufkarte aus src/ui/widgets/call";
 
 export const DESKTOP = Object.freeze({ width: 1440, height: 900 });
 export const PHONE = Object.freeze({ width: 390, height: 844 });
-export const DIALING = 0.385;
-export const TALKING = 0.46;
-export const DONE = 0.48;
+export const TAVERN = 2;
+export const SENATE = 3;
+const LAST_SCENE = 5;
+
+export const STORY_CLOCK = `(() => {
+  const FRAME_MS = 33;
+  const STORY_FRAMES_PER_FRAME = 12;
+  const nextFrame = requestAnimationFrame.bind(window);
+  const [waiting, timers] = [new Map(), new Map()];
+  let [time, card, ticket] = [0, "", 0];
+  window.storyHoldsWhen = () => false;
+  window.storyHolds = false;
+  performance.now = () => time;
+  window.requestAnimationFrame = (draw) => {
+    ticket += 1;
+    waiting.set(ticket, draw);
+    return ticket;
+  };
+  window.cancelAnimationFrame = (cancelled) => waiting.delete(cancelled);
+  window.setTimeout = (run, delay = 0, ...values) => {
+    ticket += 1;
+    timers.set(ticket, { due: time + delay, run: () => run(...values) });
+    return ticket;
+  };
+  window.clearTimeout = (cancelled) => { timers.delete(cancelled); };
+  const drawStory = () => {
+    if (!window.storyHolds) time += FRAME_MS;
+    for (const [id, { due, run }] of [...timers]) if (due <= time && timers.delete(id)) run();
+    const draws = [...waiting.values()];
+    waiting.clear();
+    for (const draw of draws) draw(time);
+    const place = [...document.querySelectorAll('[data-teil="hermes-fenster"]')].map((element) => element.style.transform).join();
+    window.storyHolds ||= window.storyHoldsWhen() && place === card;
+    card = place;
+  };
+  const tick = () => {
+    for (let frame = 0; frame < STORY_FRAMES_PER_FRAME; frame += 1) drawStory();
+    nextFrame(tick);
+  };
+  nextFrame(tick);
+})();`;
 
 export function shownCard() {
   return [...document.querySelectorAll("[data-geschichte] *")].map((element) => element.shadowRoot?.querySelector(".w")).find((card) => card && isShown(card)) ?? null;
@@ -48,23 +84,14 @@ export const askCard = (tab, call, functions = []) => tab.evaluate(inPage(call, 
 export const cardExpression = inPage("shownCard()", { functions: [shownCard] });
 export const readCard = (tab) => askCard(tab, "textsOnCard()");
 
-function shareOfScrollAt(moment) {
-  const total = STORY_PARTS.reduce((sum, [, weight]) => sum + weight, 0);
-  let [from, scrolled] = [0, 0];
-  for (const [to, weight] of STORY_PARTS) {
-    if (moment <= to) return (scrolled + (weight * (moment - from)) / (to - from)) / total;
-    [from, scrolled] = [to, scrolled + weight];
-  }
-  return 1;
-}
+export const goToScene = (tab, scene) => askCard(tab, `scrollStoryTo(${scene / LAST_SCENE})`);
 
-export async function scrollToMoment(tab, moment) {
-  await askCard(tab, `scrollStoryTo(${shareOfScrollAt(moment)})`);
-}
+export const letStoryRun = (tab) => tab.evaluate("window.storyHoldsWhen = () => false; window.storyHolds = false;");
 
 export async function assertCardShows(tab, { shows, hides = [] }, situation) {
   const asExpected = `((texts) => texts && ${JSON.stringify(shows)}.every((text) => texts.includes(text)) && !${JSON.stringify(hides)}.some((text) => texts.includes(text)))(textsOnCard())`;
-  await tab.until(situation, inPage(asExpected, { functions: [shownCard, spokenText, textsOnCard] })).catch(() => null);
+  await tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${inPage(asExpected, { functions: [shownCard, spokenText, textsOnCard] })};`);
+  await tab.until(situation, "window.storyHolds").catch(() => null);
   const texts = await readCard(tab);
   assert.ok(texts, `${situation}: ${NO_CARD}`);
   const difference = { "fehlt": shows.filter((text) => !texts.includes(text)), "zu viel": hides.filter((text) => texts.includes(text)) };
@@ -133,14 +160,16 @@ async function whatCovers(texts) {
 export const whatCoversOnCard = (tab, texts) => askCard(tab, `whatCovers(${JSON.stringify(texts)})`, [whenCardRests, isPainted, letClicksHitEverything, pointsOnText, whatCovers]);
 
 const FRAME_MS = 16;
+const FAST_FORWARD = 8;
 
 export const EVERY_FRAME_TAKES_16_MS = `(() => {
   const [realFrame, timers] = [window.requestAnimationFrame.bind(window), new Map()];
   let [now, lastFrame, lastTimer] = [performance.now(), 0, 0];
   window.timersWait = false;
+  window.fastForward = false;
   const beginFrame = (frame) => {
     if (frame === lastFrame) return;
-    [lastFrame, now] = [frame, now + ${FRAME_MS}];
+    [lastFrame, now] = [frame, now + ${FRAME_MS} * (window.fastForward ? ${FAST_FORWARD} : 1)];
     if (window.timersWait) return;
     for (const [id, { due, run }] of [...timers]) if (due <= now && timers.delete(id)) run();
   };
@@ -200,6 +229,30 @@ function wingPlace(card) {
   return Math.abs(offset - bust) <= NEAR_PX ? "bei der Büste" : "unterwegs";
 }
 
+function edgesOfPicture(picture) {
+  const VISIBLE_FROM = 60;
+  const RGBA = 4;
+  const [width, height] = [picture.naturalWidth ?? picture.width, picture.naturalHeight ?? picture.height];
+  const pen = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d");
+  pen.drawImage(picture, 0, 0);
+  const { data } = pen.getImageData(0, 0, width, height);
+  const columns = [...data].flatMap((value, place) => (place % RGBA === RGBA - 1 && value > VISIBLE_FROM ? [Math.floor(place / RGBA) % width] : []));
+  const [from, to] = columns.reduce(([least, most], column) => [Math.min(least, column), Math.max(most, column)], [width, 0]);
+  const box = picture.getBoundingClientRect();
+  return { left: box.left + (from / width) * box.width, right: box.left + (to / width) * box.width };
+}
+
+function gapsOfLine() {
+  const card = cardOfStory();
+  const row = card.querySelector(".verbindung");
+  const pxOfCard = (px) => Math.round(px / (row.getBoundingClientRect().width / row.clientWidth));
+  const [line, wing, bust] = [card.querySelector(".track").getBoundingClientRect(), edgesOfPicture(card.querySelector("canvas")), card.querySelector("[data-bueste]").getBoundingClientRect()];
+  const isBesideBust = wingPlace(card) === "bei der Büste";
+  return isBesideBust
+    ? { "Rand bis Strich": pxOfCard(line.left - row.getBoundingClientRect().left), "Strich bis Flügel": pxOfCard(wing.left - line.right) }
+    : { "Flügel bis Strich": pxOfCard(line.left - wing.right), "Strich bis Büste": pxOfCard(bust.left - line.right) };
+}
+
 function cardOfStory() {
   const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
   return [...story.querySelectorAll("*")].map((element) => element.shadowRoot?.querySelector(".w")).find(Boolean);
@@ -230,7 +283,7 @@ function wingPicture() {
   const card = shownCard();
   const parts = [...card.querySelectorAll("[data-wing], [data-wing] *")].map((part) => getComputedStyle(part).transform);
   const canvas = card.querySelector("canvas");
-  return [canvas?.toDataURL(), canvas && getComputedStyle(canvas).transform, wingOffsetPx(card), ...parts].join();
+  return [canvas?.toDataURL(), canvas && getComputedStyle(canvas).transform, ...parts].join();
 }
 
 function lightsPicture() {
@@ -264,10 +317,16 @@ function resultIsOpaque() {
   return true;
 }
 
-const MOTION = [keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, recordTray, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+const MOTION = [edgesOfPicture, gapsOfLine, keepScrolling, framesLater, wingOffsetPx, wingPlace, cardOfStory, recordWingWay, recordTray, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
 export const askMotion = (tab, call) => askCard(tab, call, MOTION);
 
 export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
+export const untilCardReads = (tab, what, text) => tab.until(what, inPage(`textsOnCard()?.includes(${JSON.stringify(text)}) ?? false`, { functions: [shownCard, spokenText, textsOnCard] }));
+export async function fastForwardUntilCardReads(tab, what, text) {
+  await tab.evaluate("window.fastForward = true");
+  await untilCardReads(tab, what, text);
+  await tab.evaluate("window.fastForward = false");
+}
 export const untilCardMoves = (tab, situation) =>
   untilCard(tab, `${situation} bewegen sich Flügel und Lichter der Karte`, `differentPictures(10).then((seen) => seen["Flügel"] > 1 && seen["Lichter"] > 1)`);
 

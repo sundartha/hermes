@@ -23,8 +23,8 @@ export function flyingWing({ inside = null } = {}) {
   };
   const paintedSpots = (canvas) => {
     const small = document.createElement("canvas");
-    small.width = Math.ceil(canvas.width / SHRINK);
-    small.height = Math.ceil(canvas.height / SHRINK);
+    small.width = Math.ceil(canvas.offsetWidth / SHRINK);
+    small.height = Math.ceil(canvas.offsetHeight / SHRINK);
     const pen = small.getContext("2d", { willReadFrequently: true });
     pen.drawImage(canvas, 0, 0, small.width, small.height);
     const { data } = pen.getImageData(0, 0, small.width, small.height);

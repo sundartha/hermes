@@ -312,9 +312,28 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dauern"
           lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_DATEI/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
-          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -p 'web-dauer-*' -D "$RUNNER_TEMP/dauern"; then
+          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
             echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
           fi
+
+      - name: Dauern der Web-Tests aus dem letzten Lauf der Merge-Schlange holen, der welche hatte
+        if: ${{ !inputs.hermes_ref }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dauern"
+          laeufe=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=100" --jq '.workflow_runs[].id')
+          for lauf in $laeufe; do
+            versuch=$(mktemp -d -p "$RUNNER_TEMP")
+            if gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'web-dauer-*' -D "$versuch"; then
+              mv "$versuch" "$RUNNER_TEMP/dauern/web"
+              echo "Dauern der Web-Tests aus Lauf $lauf"
+              break
+            fi
+          done
 
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
@@ -326,7 +345,7 @@ jobs:
         if: ${{ !inputs.hermes_ref }}
         env:
           TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
-        run: node tools/testverteilung.mjs verteilen --teile 3 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --teile 8 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
@@ -498,12 +517,48 @@ jobs:
           mkdir -p .hermes/.github
           cp -R "$RUNNER_TEMP/hermes/.github/actions" .hermes/.github/
 
-  webtests:
-    name: Web-Tests
-    needs: verteilung
+  website-auswahl:
+    name: Website-Auswahl
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
       && !inputs.hermes_ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      betroffen: ${{ steps.auswahl.outputs.betroffen }}
+      dateien: ${{ steps.auswahl.outputs.dateien }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Basis ist der Elternteil des Merge-Commits
+        if: github.event_name == 'pull_request'
+        run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
+
+      - name: Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Erreicht die Änderung die Website, und welche Dateien braucht sie?
+        id: auswahl
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/website-auswahl.mjs --basis "$BASIS")
+          jq -r '"betroffen=\(.betroffen)", "dateien=\(.dateien | join("\n") | tojson)"' <<< "$auswahl" | tee -a "$GITHUB_OUTPUT"
+
+  webtests:
+    name: Web-Tests
+    needs: [verteilung, website-auswahl]
+    if: github.event_name != 'push'
+      && github.event_name != 'schedule'
+      && !inputs.hermes_ref
+      && needs.website-auswahl.outputs.betroffen == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -515,12 +570,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          sparse-checkout: ${{ fromJSON(needs.website-auswahl.outputs.dateien) }}
+          sparse-checkout-cone-mode: false
 
       - name: Node 22 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
 
       - name: Festes Chromium einrichten
         uses: ./.github/actions/chromium
+
+      - name: Website einmal für alle Tests bauen
+        uses: ./.github/actions/website-bauen
 
       - name: Web-Tests
         env:
@@ -565,6 +625,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      HERMES_TESTDATENBANK: postgres
     strategy:
       fail-fast: false
       matrix:
@@ -604,6 +666,10 @@ jobs:
       - name: Festes Chromium prüfen
         if: steps.tests.outputs.geaendert && needs.widget-auswahl.outputs.betroffen == 'true'
         run: node test/testbaenke-run.mjs chrome-pruefen
+
+      - name: Website einmal für alle Tests bauen
+        if: steps.tests.outputs.geaendert
+        uses: ./.github/actions/website-bauen
 
       - name: Neue und geänderte Tests wiederholen
         if: steps.tests.outputs.geaendert
@@ -1056,7 +1122,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl, website-auswahl]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1070,7 +1136,7 @@ jobs:
           AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | (.["website-auswahl"].outputs.betroffen == "false") as $ohne_website | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not))) or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

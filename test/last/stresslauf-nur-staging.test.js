@@ -64,13 +64,14 @@ const serverwerte = (kurve) => kurve.map(({ eventloopP99Ms, dbPoolWartend, warte
 test("Stresslauf: hoehere Werte einer Produktions-Instanz in derselben Grafana aendern keine Stufe, gemessen wird nur Staging", async () => {
   const { stand, optionen } = aufbau([...reihen(staging(), STAGING_WERTE), ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
   const lauf = await fuehreMitRenderAus(optionen);
-  assert.deepEqual(stand.k6.map((konfig) => konfig.rate), STUFEN_JE_MINUTE, "ohne Staging-Engpass laeuft der Lauf alle Stufen durch");
+  assert.deepEqual(stand.k6.map((konfig) => konfig.rate), STUFEN_JE_MINUTE, "ohne Grenze auf Staging laeuft der Lauf alle Stufen durch");
   assert.deepEqual(
     serverwerte(lauf.kurve),
     STUFEN_JE_MINUTE.map(() => ({ eventloopP99Ms: 20, dbPoolWartend: 0, warteschlangeAlterS: 1 })),
     `jeder Punkt traegt die Staging-Werte, nicht die der Produktion; Abfragen waren z. B. ${stand.fragen[0]}`,
   );
-  assert.equal(lauf.engpass, undefined, "ein Engpass der Produktion ist kein Engpass von Staging");
+  const { ersteGrenze, versagen, luecken, hoechsteStufeOhneEngpass } = lauf;
+  assert.deepEqual({ ersteGrenze, versagen, luecken, hoechsteStufeOhneEngpass }, { ersteGrenze: undefined, versagen: undefined, luecken: [], hoechsteStufeOhneEngpass: 100 }, "eine Grenze der Produktion ist keine Grenze von Staging");
 });
 
 test("Stresslauf: hat eine Metrik nur Reihen der Produktion, bricht der Lauf mit metrik_unlesbar ab statt deren Wert zu nehmen", async () => {

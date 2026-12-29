@@ -167,8 +167,8 @@ export async function legeAnruf(srv, nummer, angaben) {
   return (await starteAnruf(srv, nummer, angaben)).koerper.callId;
 }
 
-export function hebeAb(srv, signer, callId) {
-  const roh = JSON.stringify({ data: { id: `evt-3553-${callId}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } });
+export function meldeAbgehoben({ srv, signer }, callId, { gemeldetUm } = {}) {
+  const roh = JSON.stringify({ data: { id: `evt-3553-${callId}`, event_type: "call.answered", occurred_at: gemeldetUm, payload: { call_control_id: calleeVon(callId) } } });
   const zeit = String(nowSeconds());
   return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
@@ -176,6 +176,8 @@ export function hebeAb(srv, signer, callId) {
     body: roh,
   });
 }
+
+export const hebeAb = (srv, signer, callId) => meldeAbgehoben({ srv, signer }, callId);
 
 const wahlFuer = ({ waehlaufrufe }, befehl) => waehlaufrufe.find(({ command_id: gewaehlt }) => gewaehlt === befehl);
 export const calleeAdresse = (attrappe, callId) => wahlFuer(attrappe, `vorspann-${callId}`).webhook_url;

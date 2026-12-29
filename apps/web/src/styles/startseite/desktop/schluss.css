@@ -1,11 +1,12 @@
-/* Schluss der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). */
+/* Schluss, nach vorlage/desktop (styles.css und saal.css). */
 [data-fassung="desktop"] .schluss {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  padding: calc(8.125 * var(--e)) 0 calc(7.5 * var(--e));
+  overflow: clip;
+  padding: min(2.5 * var(--e), 5vh) 0 min(2 * var(--e), 4vh);
   background: var(--aubergine);
   color: var(--wandweiss);
+  box-shadow: 0 -2px 0 var(--aubergine); /* gerundet fehlt am Seitenende manchmal ein Pixel, sonst blitzte dort die Borte auf */
 }
 
 [data-fassung="desktop"] .schluss::before {
@@ -25,14 +26,16 @@
 
 [data-fassung="desktop"] .schluss h2 {
   max-width: 13ch;
-  font-size: clamp(3 * var(--e), 6vw, 6 * var(--e));
+  font-size: clamp(3 * var(--e), min(6vw, 10vh), 6 * var(--e));
 }
 
 [data-fassung="desktop"] .schluss h2 em {
   color: #f2a688;
+  display: block;
+  white-space: nowrap;
 }
 
-[data-fassung="desktop"] .schluss .k {
+[data-fassung="desktop"] .schluss .knopf-paar {
   margin-top: calc(2.375 * var(--e));
 }
 
@@ -52,14 +55,102 @@
   position: absolute;
   right: max(3vw, 50% - 35 * var(--e));
   top: 50%;
-  width: min(22.5 * var(--e), 34vw);
+  width: min(22.5 * var(--e), 34vw, max((100vh - var(--fuss)) * 0.57, 30vh));
   transform: translateY(-50%);
-  opacity: 0.35;
   filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
 }
 
-@media (min-width: 1260px) {
+/* In niedrigen Fenstern steht die Überschrift in zwei Zeilen, damit sie über dem Fuß ganz zu sehen ist. */
+@media (min-aspect-ratio: 1001/1000) and (max-height: 640px) {
+  [data-fassung="desktop"] > .schluss {
+    padding-block: calc(1 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    width: fit-content;
+    max-width: none;
+    font-size: min(4.75 * var(--e), 11vh);
+  }
+
+  [data-fassung="desktop"] .schluss .knopf-paar {
+    margin-top: calc(1.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-mit {
+    margin-top: calc(0.875 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    margin-top: calc(0.375 * var(--e));
+  }
+}
+
+/* Hochkant steht der Flügel unter der Schrift statt neben ihr. */
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] > .schluss {
+    justify-content: flex-start;
+    padding: calc(4 * var(--e)) 0 calc(3 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    font-size: min(13vw, 4 * var(--e));
+  }
+
   [data-fassung="desktop"] .schluss-fluegel {
-    opacity: 1;
+    top: auto;
+    right: 7vw;
+    bottom: calc(2 * var(--e));
+    width: min(30vw, 14 * var(--e));
+    transform: none;
+  }
+
+  [data-fassung="desktop"] .schluss .knopf-paar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
+    max-width: 50vw;
+    text-wrap: balance;
+  }
+}
+
+/* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] > .schluss {
+    justify-content: center;
+    padding: calc(2 * var(--e)) 0;
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    font-size: min(14.6vw, (100vh - var(--fuss)) * 0.138);
+    line-height: 0.96;
+  }
+}
+
+/* Bis hierhin steht der Fuß in einer Spalte und ist höher (--fuss: rahmen.css). */
+@media (min-width: 560px) and (max-width: 659.98px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .schluss h2 {
+    font-size: min(14.6vw, (100vh - var(--fuss)) * 0.118);
+  }
+}
+
+/* Am Handy steht der Flügel so groß wie möglich unter dem Knopf, der fast so breit ist wie das Fenster. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] .schluss-fluegel {
+    right: 4vw;
+    bottom: calc(1.25 * var(--e));
+    width: min(32vw, 8 * var(--e));
+  }
+
+  [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
+    max-width: 46vw;
+  }
+}
+
+/* Auf dem Handy passt der Knopf nur so zwischen die Ränder. */
+@media (max-width: 480px) {
+  [data-fassung="desktop"] .schluss .k {
+    --e: min(1rem, 3.7vw);
   }
 }

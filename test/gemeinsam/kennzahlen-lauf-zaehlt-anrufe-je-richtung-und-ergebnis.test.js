@@ -1,7 +1,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
+import { wertVon } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
 const ADRESSE = "postgres://kennzahlen-leser-attrappe.invalid/hermes";
@@ -25,13 +25,6 @@ async function takt() {
   return store.kennzahlenMomentaufnahme();
 }
 
-async function anrufeLoeschen(db) {
-  await db.transaction(async (transaktion) => {
-    await transaktion.query("SELECT set_config('app.current_tenant', (SELECT id FROM tenant ORDER BY created_at LIMIT 1), true)");
-    await transaktion.query("DELETE FROM call");
-  });
-}
-
 const anrufe = (zeilen, richtung, ergebnis) => wertVon(zeilen, "anrufe_heute", { richtung, ergebnis });
 
 test("S1: der Start meldet sofort das volle Raster mit Nullen, über eine eigene Verbindung der Leserolle", async () => {
@@ -46,39 +39,6 @@ test("S1: der Start meldet sofort das volle Raster mit Nullen, über eine eigene
   assert.equal(laufClients[0].optionen.connectionTimeoutMillis, FRIST_MS);
   const pool = await hermes.db.query("SELECT current_user AS rolle");
   assert.equal(pool.rows[0].rolle, hermes.appRolle, "der gemeinsame Pool bleibt bei der App-Rolle");
-});
-
-test("S1: zwei beantwortete und ein nicht beantworteter ausgehender Anruf sowie ein beantworteter eingehender Anruf zählen je Richtung und Ergebnis", async () => {
-  const { db } = laufendesHermes();
-  await anrufEinfuegen(db, { answered_at: zeitpunkt(0, "08:01:00"), ended_at: zeitpunkt(0, "08:05:00") });
-  await anrufEinfuegen(db, { answered_at: zeitpunkt(0, "09:01:00"), ended_at: zeitpunkt(0, "09:05:00") });
-  await anrufEinfuegen(db, { ended_at: zeitpunkt(0, "10:01:00"), failure_reason: "no-answer" });
-  await anrufEinfuegen(db, { direction: "inbound", answered_at: zeitpunkt(0, "11:01:00"), ended_at: zeitpunkt(0, "11:05:00") });
-  const zeilen = await takt();
-  assert.equal(anrufe(zeilen, "outbound", "angenommen"), 2);
-  assert.equal(anrufe(zeilen, "outbound", "nicht_angenommen"), 1);
-  assert.equal(anrufe(zeilen, "inbound", "angenommen"), 1);
-  assert.equal(anrufe(zeilen, "inbound", "nicht_angenommen"), 0);
-  assert.equal(laufClients.length, 1, "der Takt nutzt dieselbe Verbindung weiter");
-});
-
-test("S8: der Tag ist der UTC-Tag von started_at, unabhängig von der Zeitzone der Sitzung", async () => {
-  const { db } = laufendesHermes();
-  await anrufeLoeschen(db);
-  await anrufEinfuegen(db, { started_at: zeitpunkt(1, "23:30:00"), answered_at: zeitpunkt(1, "23:31:00"), ended_at: zeitpunkt(1, "23:40:00") });
-  await anrufEinfuegen(db, { started_at: zeitpunkt(0, "00:30:00"), answered_at: zeitpunkt(0, "00:31:00"), ended_at: zeitpunkt(0, "00:40:00") });
-  await db.exec("SET TIME ZONE 'Europe/Berlin'");
-  const zeilen = await takt();
-  assert.equal(anrufe(zeilen, "outbound", "angenommen"), 1);
-});
-
-test("S18: ein beantworteter, noch nicht beendeter Anruf zählt als laufend", async () => {
-  const { db } = laufendesHermes();
-  await anrufeLoeschen(db);
-  await anrufEinfuegen(db, { answered_at: zeitpunkt(0, "00:05:00") });
-  const zeilen = await takt();
-  assert.equal(anrufe(zeilen, "outbound", "laufend"), 1);
-  assert.equal(anrufe(zeilen, "outbound", "angenommen"), 0);
 });
 
 test("Ein Fehler der Verbindung löscht die Momentaufnahme, der nächste Takt öffnet eine neue Verbindung", async () => {

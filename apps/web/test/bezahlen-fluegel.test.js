@@ -11,7 +11,7 @@ const FEWEST_PLACES_IN_FLIGHT = 3;
 const EARLIEST_WAY_BACK_MS = 1000;
 const LATEST_WAY_BACK_MS = 5000;
 
-const visit = paymentPage("bezahlen-fluegel-");
+const visit = paymentPage();
 const ordering = orderingWithWing(visit);
 
 async function throughTheForm(tab, use) {

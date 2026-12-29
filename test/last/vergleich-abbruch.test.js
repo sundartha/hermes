@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dockerMitschrift, echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { commitMitStartbefehl, npmAufBeidenSeiten, npmOhneInstallation, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { commitMitStartbefehl, npmAufBeidenSeiten, npmMitPaketenDesLaufs, npmOhneInstallation, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_INSTALLATION_MS = 120_000;
 const ZEITGRENZE_MS = 480_000;
@@ -44,7 +44,7 @@ test("Lasttest: scheitert die Last der neuen Seite in Runde 2, wird die alte gle
   if (ohneDocker(t)) return;
   const docker = echtesDockerMitEingriff(t);
   const last = { [ALT]: { ms: 1000, verhalten: { 2: "haengt" } }, [NEU]: { ms: 500, verhalten: { 2: { exit: EXIT_DER_LAST } } } };
-  const lauf = await vergleiche(t, { repo, staende: STAENDE, pfad: docker.pfad, last });
+  const lauf = await vergleiche(t, { repo, staende: STAENDE, pfad: npmMitPaketenDesLaufs(docker.pfad), last });
   pruefeGrundBeiSeite(lauf, { seite: "neu", andere: "alt", grund: new RegExp(`\\b${EXIT_DER_LAST}\\b`) });
   assert.deepEqual(lauf.dateien, ["bericht.md", "runde-1-alt.json", "runde-1-neu.json"], "die fertige Runde und der Bericht liegen da, die gescheiterte Runde nicht");
   assert.deepEqual(["alt", "neu"].map((seite) => JSON.parse(lauf.lies(`runde-1-${seite}.json`)).commit), [ALT, NEU]);
@@ -56,7 +56,7 @@ test("Lasttest: SIGTERM während der Last beendet beide Seiten, entfernt alles u
   if (ohneDocker(t)) return;
   const docker = echtesDockerMitEingriff(t);
   const last = { [ALT]: { ms: 1000, verhalten: { 1: "beendet den Vergleich" } }, [NEU]: { ms: 500, verhalten: { 1: "haengt" } } };
-  const lauf = await vergleiche(t, { repo, staende: STAENDE, pfad: docker.pfad, last });
+  const lauf = await vergleiche(t, { repo, staende: STAENDE, pfad: npmMitPaketenDesLaufs(docker.pfad), last });
   assert.equal(lauf.protokoll.length, 2, `beide Lasten liefen beim Abbruch:\n${lauf.ausgabe}`);
   assert.equal(lauf.status, EXIT_SIGTERM, lauf.ausgabe);
   pruefeAufgeraeumt(lauf, docker);

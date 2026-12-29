@@ -34,3 +34,23 @@ test("render.yaml lässt TELNYX_CALL_CONTROL_APP_ID so, wie sie bei Render steht
   const eintraege = gateway.envVars.filter((variable) => variable.key === "TELNYX_CALL_CONTROL_APP_ID");
   assert.deepEqual(eintraege, [{ key: "TELNYX_CALL_CONTROL_APP_ID", sync: false }]);
 });
+
+test("render.yaml gibt der Produktion die Preise bei Stripe: vorn steht der verkaufte Preis, dahinter die der Bestandskunden", () => {
+  const preise = {
+    STRIPE_STARTER_PRICE_ID: "price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI",
+    STRIPE_PLUS_PRICE_ID: "price_1Urn5d3d0y9L6EpqNuoD3ELq",
+    STRIPE_BUSINESS_PRICE_ID:
+      "price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3",
+    STRIPE_MINUTES_SMALL_PRICE_ID: "price_1UrnBX3d0y9L6EpqEtqHsnQ9",
+    STRIPE_MINUTES_MEDIUM_PRICE_ID: "price_1UrnC13d0y9L6Epq6y9Wp5TA",
+    STRIPE_MINUTES_LARGE_PRICE_ID: "price_1UrnCQ3d0y9L6EpqW6KGKPnq",
+  };
+  const eintraege = gateway.envVars.filter(({ key }) => key in preise);
+  assert.deepEqual(Object.fromEntries(eintraege.map(({ key, value }) => [key, value])), preise);
+});
+
+test("render.yaml startet zwei Server, und jeder teilt die Anfragegrenzen durch zwei: numInstances und SERVER_INSTANCES ändern sich nur zusammen", () => {
+  const { numInstances } = gateway;
+  const SERVER_INSTANCES = gateway.envVars.find(({ key }) => key === "SERVER_INSTANCES")?.value;
+  assert.deepEqual({ numInstances, SERVER_INSTANCES }, { numInstances: 2, SERVER_INSTANCES: "2" });
+});

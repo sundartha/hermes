@@ -1,12 +1,13 @@
 ---
-// Fassung "desktop" der Startseite. Sichtbar nur im passenden @media-Block (styles/startseite/fassungen.css);
-// scripts/startseite/fassung.js lädt das Modul erst, wenn dieser Behälter sichtbar ist.
+// Der Inhalt der Startseite, in jeder Größe derselbe. Der Name „desktop“ stammt aus der Zeit, als es daneben eine eigene
+// Handy-Fassung gab; heute passen sich die Szenen selbst an: quer wie am Schreibtisch, hochkant untereinander.
 import Start from "./desktop/Start.astro";
 import Schutz from "./desktop/Schutz.astro";
 import Geschichte from "./Geschichte.astro";
-import Tarife from "./desktop/Tarife.astro";
+import TarifeUhren from "./desktop/TarifeUhren.astro";
 import Ablauf from "./desktop/Ablauf.astro";
 import Fragen from "./desktop/Fragen.astro";
+import Wuensche from "./desktop/Wuensche.astro";
 import Schluss from "./desktop/Schluss.astro";
 import "../../styles/startseite/desktop/grund.css";
 import "../../styles/startseite/fluegel.css";
@@ -18,9 +19,10 @@ import "../../styles/startseite/desktop/fluegel.css";
   <Start />
   <div class="band" aria-hidden="true"></div>
   <Geschichte fassung="desktop" />
-  <Schutz />
-  <Tarife />
   <Ablauf />
+  <Schutz />
+  <TarifeUhren />
   <Fragen />
+  <Wuensche />
   <Schluss />
 </div>

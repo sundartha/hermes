@@ -311,7 +311,7 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-nummer-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   numberTests();

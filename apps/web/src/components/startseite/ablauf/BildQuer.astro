@@ -1,16 +1,20 @@
 ---
-// Der Ablauf im Querformat der Desktop-Fassung: eine Bühne ohne Rahmen, Wand und Boden laufen über die ganze Breite.
+// Der Ablauf im Querformat: eine Bühne ohne Rahmen, Wand und Boden laufen über die ganze Breite.
 // Auftritt und Slot wie in BildHoch.astro.
 import Text from "../../geschichte/Text.astro";
 import Anrufer from "./Anrufer.astro";
 import Grundlage from "./Grundlage.astro";
+import Schatten from "../Schatten.astro";
 import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
+import { GROSS, KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
+import { hinterDieKarte } from "../../../lib/startseite/ablauf-weg.js";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
 
 const { vorsilbe } = Astro.props;
 const bilder = "/assets/gestaltung/geschichte";
+const hinweg = "M612 262C652 258 640 326 682 316";
 const taverne = "translate(950 430) scale(1) translate(0 -330)";
 ---
 
@@ -20,28 +24,31 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
     <rect class="ab-boden" x="-3000" y="430" width="7200" height="2000" fill="#2c1118"/><rect x="-3000" y="430" width="7200" height="2" fill="#e3b96a" opacity=".45"/>
     <Taverne vorsilbe={vorsilbe} teil="hinten" transform={taverne} />
   </svg>
+  <img class="ab-caesar ab-caesar-schatten" src={`${bilder}/bueste-caesar-schatten.png`} alt="" loading="lazy" />
   <img class="ab-caesar" src={`${bilder}/bueste-caesar.png`} alt="" loading="lazy" />
   <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
   <svg class="ab-l" viewBox="0 0 1200 500" aria-hidden="true" focusable="false">
-    <path class="ab-schnur ab-c1" pathLength="1" d="M612 262C652 258 640 326 694 310"/>
+    <path class="ab-schnur ab-c1" d={hinweg}/>
+    <Zettel class="ab-her" weg={hinterDieKarte(hinweg, [586, 262])} />
     <g transform="translate(272 96)">
-      <g filter={`url(#${vorsilbe}s)`}><rect width="346" height="268" rx="16" fill="#fbf6ea"/></g>
+      <Schatten {...GROSS}><rect width="346" height="268" rx="16" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-c-kopf" x="62" y="40" schluessel="ablauf.deinAssistent" />
       <path d="M0 62H346" stroke="#1e1b17" stroke-opacity=".14"/>
       <g class="ab-s1"><rect x="30" y="82" width="296" height="50" rx="18" fill="#55222e"/><Text tag="text" class="ab-c-du" x="178" y="114" text-anchor="middle" schluessel="ablauf.auftrag" /></g>
-      <g class="ab-tippt" fill="#a57a4b"><circle cx="30" cy="168" r="5"/><circle cx="48" cy="168" r="5"/><circle cx="66" cy="168" r="5"/></g>
-      <g class="ab-s6">
+      <g class="ab-tippt" data-kehrt-zurueck fill="#a57a4b"><circle cx="30" cy="168" r="5"/><circle cx="48" cy="168" r="5"/><circle cx="66" cy="168" r="5"/></g>
+      <g class="ab-s6" data-kehrt-zurueck>
         <Text tag="text" class="ab-c-ki" x="22" y="172" schluessel="ablauf.fazit1" />
         <Text tag="text" class="ab-c-ki" x="22" y="201" schluessel="ablauf.fazit2" />
         <Text tag="text" class="ab-c-ki" x="22" y="230" schluessel="ablauf.fazit3" />
       </g>
     </g>
     <Taverne vorsilbe={vorsilbe} teil="vorn" transform={taverne} />
-    <g filter={`url(#${vorsilbe}sk)`} transform={`${taverne} rotate(-2 125 26)`}><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><Text tag="text" class="ab-schild" x="125" y="31.500" text-anchor="middle" schluessel="ablauf.schild" /></g>
-    <path class="ab-schnur ab-c2" pathLength="1" d="M801 226C812 300 838 356 880 352C925 348 930 336 972 334"/>
+    <g transform={`${taverne} rotate(-2 125 26)`}><Schatten {...KLEIN}><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/></Schatten><Text tag="text" class="ab-schild" x="125" y="31.500" text-anchor="middle" schluessel="ablauf.schild" /></g>
+    <path class="ab-schnur ab-c2" d="M801 226C812 300 838 356 880 352C925 348 930 336 972 334"/>
     <Anrufer vorsilbe={vorsilbe} transform="translate(770 430) scale(1.1) translate(-641 -500)" schnur="M659 321Q668 326 676 318" />
-    <g class="ab-s5">
-      <g filter={`url(#${vorsilbe}s)`}><path d="M822 44h176v82H982l10 24-36-24H822z" fill="#fbf6ea"/></g>
+    <Zettel class="ab-hin" weg={hinweg} />
+    <g class="ab-s5" data-kehrt-zurueck>
+      <Schatten {...GROSS}><path d="M822 44h176v82H982l10 24-36-24H822z" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-b-text" x="910" y="79" text-anchor="middle" schluessel="ablauf.wirt1" />
       <Text tag="text" class="ab-b-text" x="910" y="108" text-anchor="middle" schluessel="ablauf.wirt2" />
     </g>
@@ -50,7 +57,6 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
       <Text tag="text" x="770" y="476" schluessel="ablauf.hermesRuft" />
       <Text tag="text" x="1075" y="476" schluessel="ablauf.taverneSagtZu" />
     </g>
-    <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-her" abgehakt />
   </svg>
   <img class="ab-fluegel" src={`${bilder}/reel-fluegel.png`} width="434" height="657" alt="" loading="lazy" />
   <slot />

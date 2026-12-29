@@ -1,0 +1,13 @@
+name: Website für die Tests bauen
+description: Baut die Website einmal mit der Live-Adresse und setzt WEBSITE_DIST; die Website-Tests lesen diesen Ordner, statt selbst zu bauen.
+runs:
+  using: composite
+  steps:
+    - name: Website bauen
+      shell: bash
+      env:
+        PUBLIC_GATEWAY_URL: https://app.sundartha.com
+      run: |
+        set -euo pipefail
+        npm run build --prefix apps/web
+        echo "WEBSITE_DIST=$GITHUB_WORKSPACE/apps/web/dist" >> "$GITHUB_ENV"

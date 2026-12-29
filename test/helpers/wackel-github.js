@@ -13,7 +13,8 @@ const LOG = [
   "2026-11-20T10:00:00.1234567Z # Subtest: /home/runner/work/hermes/hermes/test/anmeldung/sitzung.test.js",
   "2026-11-20T10:00:00.1234567Z     not ok 2 - Sitzung verfaellt nach Ablauf",
 ].join("\n");
-export const TITEL = "Wackelig: test/anmeldung/sitzung.test.js › Sitzung verfaellt nach Ablauf";
+export const TITEL = "Wackelig: test/anmeldung/sitzung.test.js";
+export const ROTE_TESTS = "\n\nRote Tests laut Protokoll:\n- `Sitzung verfaellt nach Ablauf`";
 
 export function vorLaeufen(anzahl) {
   return new Date(JETZT - anzahl * STUNDE - HALBE_STUNDE).toISOString();

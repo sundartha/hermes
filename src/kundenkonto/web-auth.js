@@ -392,8 +392,8 @@ async function selectAccountAuth(client, sub, { sperren = false } = {}) {
 
 function inTransaktion(runner, arbeit) {
   const speichern = (ergebnis) => ergebnis !== null;
-  return runner.withClient((client, verwerfen) =>
-    inEigenerTransaktion(client, { grund: GRUND, verwerfen, speichern }, () => arbeit(client)),
+  return runner.withClient((client) =>
+    inEigenerTransaktion(client, { grund: GRUND, speichern }, () => arbeit(client)),
   );
 }
 

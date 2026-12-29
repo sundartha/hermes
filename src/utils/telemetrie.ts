@@ -35,6 +35,7 @@ interface Einstellungen {
   poolZustand?: Parameters<typeof schalteScharf>[0]["poolZustand"];
   warteschlangeZustand?: Parameters<typeof schalteScharf>[0]["warteschlangeZustand"];
   leitungsplaetzeBelegung?: Parameters<typeof schalteScharf>[0]["leitungsplaetzeBelegung"];
+  tagessummen?: Parameters<typeof schalteScharf>[0]["tagessummen"];
 }
 
 const ANFRAGE_DAUER_NAME = "hermes.http.server.duration";
@@ -110,12 +111,18 @@ function basicAnmeldung(benutzer: string, token: string) {
 
 async function otlpAusfuehrer({ url, benutzer, token }: { url: string; benutzer: string; token: string }): Promise<PushMetricExporter> {
   const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
+  const { AggregationTemporality, InstrumentType } = await import("@opentelemetry/sdk-metrics");
   const { meldeGescheiterteExporte } = await import("./export-meldung.ts");
-  return meldeGescheiterteExporte(new OTLPMetricExporter({
+  const ohneAltenMesswert = AggregationTemporality.DELTA;
+  const ausfuehrer = new OTLPMetricExporter({
     url: `${url.replace(/\/+$/, "")}${METRIKEN_PFAD}`,
     headers: { Authorization: basicAnmeldung(benutzer, token) },
     timeoutMillis: EXPORT_FRIST_MS,
-  }));
+  });
+  return {
+    ...meldeGescheiterteExporte(ausfuehrer),
+    selectAggregationTemporality: (art) => (art === InstrumentType.OBSERVABLE_GAUGE ? ohneAltenMesswert : ausfuehrer.selectAggregationTemporality(art)),
+  };
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -145,7 +152,8 @@ async function baueTelemetrie({
   intervallMs = EXPORT_INTERVALL_MS,
   poolZustand = () => null,
   warteschlangeZustand = () => Promise.resolve(null),
-  leitungsplaetzeBelegung = null,
+  leitungsplaetzeBelegung,
+  tagessummen,
 }: Einstellungen = {}): Promise<Telemetrie> {
   const [{ MeterProvider, PeriodicExportingMetricReader }, { resourceFromAttributes }] = await Promise.all([
     import("@opentelemetry/sdk-metrics"),
@@ -175,7 +183,7 @@ async function baueTelemetrie({
   });
   const anfragenOhneRoute = messer.createCounter(ANFRAGE_OHNE_ROUTE_NAME);
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
-  const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });
+  const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen });
   const telemetrie: Telemetrie = {
     aktiv: true,
     messeAnfrage(anfrage: AnfrageMesswert) {

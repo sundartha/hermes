@@ -11,6 +11,8 @@ const stimmen = [
 
 <div class="stimmen" role="group" aria-label={t("start.stimmenAria", "en")} data-i18n-attr="aria-label:start.stimmenAria">
   <div class="wrap stimmen-reihe">
+    {/* Beim ersten Besuch stellt hier Sokrates die Cookie-Frage (scripts/consent.js). */}
+    <div class="stimme-cookie" data-consent-platz></div>
     {stimmen.map(({ nummer, bueste, name }) => (
       <figure class="stimme">
         <span class="stimme-bild">

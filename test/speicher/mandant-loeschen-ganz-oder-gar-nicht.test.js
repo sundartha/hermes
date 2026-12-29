@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { mitSchritten } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ganz_oder_gar_nicht";
@@ -112,7 +113,7 @@ test("im Erfolgsfall unter einer Rolle ohne RLS-Umgehung und fremdem Kontext ist
   assert.deepEqual(await bestand(db, ANDERER), VOLLER_BESTAND);
 });
 
-const runnerMitAbrissBeimZuruecknehmen = (db, verworfen) => ({
+const runnerMitAbrissBeimZuruecknehmen = (db, verworfen) => mitSchritten({
   withClient: (arbeit) =>
     arbeit(
       {

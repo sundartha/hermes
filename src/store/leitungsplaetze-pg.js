@@ -64,8 +64,8 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
 
 function macheInTransaktion(runner) {
   const transaktion = (arbeit, abbruch, callId) =>
-    runner.withClient(async (client, verwerfen) => {
-      const ergebnis = await inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, async () => {
+    runner.withClient(async (client) => {
+      const ergebnis = await inEigenerTransaktion(client, { grund: GRUND, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, async () => {
         const vorlaeufig = await arbeit(client);
         if (abbruch.abgelaufen) throw new Error("Frist abgelaufen, Transaktion zurueckgerollt");
         return vorlaeufig;
@@ -130,8 +130,8 @@ export function makePostgresLeitungsplaetze(runner) {
   }
 
   async function belegteAnrufe(callIds) {
-    const { rows } = await runner.withClient((client, verwerfen) =>
-      imSchrittOderTransaktion(client, { verwerfen }, () =>
+    const { rows } = await runner.withClient((client) =>
+      imSchrittOderTransaktion(client, {}, () =>
         client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]),
       ),
     );

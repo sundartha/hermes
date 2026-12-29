@@ -22,8 +22,8 @@ const GEBEN_SQL = `
 
 export function makeStripeEreignisRegister(runner) {
   const abfrage = (sql, werte) =>
-    runner.withClient((client, verwerfen) =>
-      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: STRIPE_EREIGNIS_ABFRAGE_FRIST_MS }, () =>
+    runner.withClient((client) =>
+      inEigenerTransaktion(client, { grund: GRUND, fristMs: STRIPE_EREIGNIS_ABFRAGE_FRIST_MS }, () =>
         client.query(sql, werte),
       ),
     );

@@ -53,6 +53,14 @@ interface LeitungsZeile {
   kapazitaet: number;
 }
 
+interface Tagessummen {
+  anrufe: { richtung: string; ergebnis: string; anzahl: number }[];
+  richtungen: { richtung: string; gespraechSekunden: number; kostenUsd: number }[];
+  rueckfragen: number;
+  anmeldungen: number;
+  abos: { tarif: string; anzahl: number }[];
+}
+
 interface AnrufZaehler {
   gestartet: Zaehler;
   abgelehnt: Zaehler;
@@ -75,6 +83,12 @@ interface Wartezeit extends Wartespanne {
   strecke: (typeof WARTESTRECKE)[keyof typeof WARTESTRECKE];
 }
 
+export interface Werkzeugaufruf {
+  werkzeug: string;
+  ergebnis: "ok" | "fehler";
+  assistent: "chatgpt" | "andere";
+}
+
 interface AnrufEnde {
   richtung: string;
   ergebnis: string;
@@ -87,7 +101,8 @@ interface Quellen {
   meter: Meter;
   poolZustand: () => PoolZustand | null;
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
-  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | null;
+  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | undefined;
+  tagessummen?: (() => Promise<Tagessummen>) | undefined;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
@@ -105,6 +120,8 @@ const SPEICHERN_GRENZEN_S = Object.freeze({
   g10: 5,
 });
 const WARTEZEIT_GRENZEN_S = Object.freeze({ g1: 0.25, g2: 0.5, g3: 1, g4: 2, g5: 4, g6: 8, g7: 15, g8: 30, g9: 60 });
+const ANNAHMEZEIT_GRENZEN_S = Object.freeze({ g1: 5, g2: 10, g3: 25, g4: 50, g5: 75, g6: 100 });
+const GESPRAECH_GRENZEN_S = Object.freeze({ ...ANNAHMEZEIT_GRENZEN_S, g7: 250, g8: 500, g9: 750, g10: 1000, g11: 2500, g12: 5000 });
 const NAMEN = Object.freeze({
   eventloopP99: "hermes.eventloop.delay.p99",
   eventloopMax: "hermes.eventloop.delay.max",
@@ -114,6 +131,12 @@ const NAMEN = Object.freeze({
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
   leitungenKapazitaet: "hermes.lines.capacity",
+  anrufeHeute: "hermes.today.calls",
+  gespraechsdauerHeute: "hermes.today.talk_time",
+  rueckfragenHeute: "hermes.today.consults",
+  kostenHeute: "hermes.today.cost_usd",
+  anmeldungenHeute: "hermes.today.signups",
+  abos: "hermes.subscriptions",
   anrufGestartet: "hermes.call.started",
   anrufAbgelehnt: "hermes.call.denied",
   anrufBeendet: "hermes.call.ended",
@@ -128,9 +151,14 @@ const NAMEN = Object.freeze({
   nummernkaufAufgegeben: "hermes.number_order.given_up",
   fristenRundeMax: "hermes.deadline.round.max",
   wartezeit: "hermes.wartezeit",
+  werkzeugAufrufe: "hermes.werkzeug.aufrufe",
 });
 
-export const WARTESTRECKE = Object.freeze({ auftragBisGewaehlt: "auftrag_bis_gewaehlt", auflegenBisErgebnis: "auflegen_bis_ergebnis" });
+export const WARTESTRECKE = Object.freeze({
+  auftragBisGewaehlt: "auftrag_bis_gewaehlt",
+  abhebenBisErstesWort: "abheben_bis_erstes_wort",
+  auflegenBisErgebnis: "auflegen_bis_ergebnis",
+});
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
 
@@ -139,6 +167,7 @@ export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschl
 let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
 let wartezeitHistogramm: Histogramm | null = null;
+let werkzeugZaehler: Zaehler | null = null;
 let fristenRundeSeitMs: number | null = null;
 let laengsteFristenRundeMs: number | null = null;
 
@@ -254,13 +283,46 @@ function leitungenMessung(meter: Meter, leitungsplaetzeBelegung: Quellen["leitun
   );
 }
 
+function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): void {
+  if (!tagessummen) return;
+  const anrufe = meter.createObservableGauge(NAMEN.anrufeHeute);
+  const gespraechsdauer = meter.createObservableGauge(NAMEN.gespraechsdauerHeute, { unit: "s" });
+  const rueckfragen = meter.createObservableGauge(NAMEN.rueckfragenHeute);
+  const kosten = meter.createObservableGauge(NAMEN.kostenHeute);
+  const anmeldungen = meter.createObservableGauge(NAMEN.anmeldungenHeute);
+  const abos = meter.createObservableGauge(NAMEN.abos);
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("tagessummen", async () => {
+        const summen = await tagessummen();
+        for (const zeile of summen.anrufe) {
+          ergebnis.observe(anrufe, zeile.anzahl, { direction: zeile.richtung, ergebnis: zeile.ergebnis });
+        }
+        for (const { richtung, gespraechSekunden, kostenUsd } of summen.richtungen) {
+          ergebnis.observe(gespraechsdauer, gespraechSekunden, { direction: richtung });
+          ergebnis.observe(kosten, kostenUsd, { direction: richtung });
+        }
+        ergebnis.observe(rueckfragen, summen.rueckfragen);
+        ergebnis.observe(anmeldungen, summen.anmeldungen);
+        for (const { tarif, anzahl } of summen.abos) ergebnis.observe(abos, anzahl, { plan: tarif });
+      }),
+    [anrufe, gespraechsdauer, rueckfragen, kosten, anmeldungen, abos],
+  );
+}
+
 function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
     abgelehnt: meter.createCounter(NAMEN.anrufAbgelehnt),
     beendet: meter.createCounter(NAMEN.anrufBeendet),
-    dauer: meter.createHistogram(NAMEN.anrufDauer, { unit: "s" }),
-    annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, { unit: "s" }),
+    dauer: meter.createHistogram(NAMEN.anrufDauer, {
+      unit: "s",
+      advice: { explicitBucketBoundaries: Object.values(GESPRAECH_GRENZEN_S) },
+    }),
+    annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, {
+      unit: "s",
+      advice: { explicitBucketBoundaries: Object.values(ANNAHMEZEIT_GRENZEN_S) },
+    }),
     fristVersaeumt: meter.createCounter(NAMEN.anrufFristVersaeumt),
     kostenFehlen: meter.createCounter(NAMEN.anrufkostenFehlen),
     transkriptUeberfaellig: meter.createCounter(NAMEN.transkriptUeberfaellig),
@@ -303,6 +365,17 @@ export function messeWartezeit({ strecke, von, bis }: Wartezeit): void {
     const sekunden = wartezeitS({ von, bis });
     if (sekunden !== null) wartezeitHistogramm?.record(sekunden, { strecke });
   });
+}
+
+function werkzeugMessung(meter: Meter): Beenden {
+  werkzeugZaehler = meter.createCounter(NAMEN.werkzeugAufrufe);
+  return () => {
+    werkzeugZaehler = null;
+  };
+}
+
+export function zaehleWerkzeugaufruf({ werkzeug, ergebnis, assistent }: Werkzeugaufruf): void {
+  fangeFehler("werkzeugaufruf", () => werkzeugZaehler?.add(1, { werkzeug, ergebnis, assistent }));
 }
 
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
@@ -358,20 +431,23 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung }: Quellen): Beenden {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
     const beendeWartezeit = wartezeitMessung(meter);
+    const beendeWerkzeuge = werkzeugMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
+    tagessummenMessung(meter, tagessummen);
     return () => {
       beendeAnrufe();
       beendeSpeichern();
       beendeWartezeit();
+      beendeWerkzeuge();
       beendeEventloop();
     };
   });

@@ -21,11 +21,11 @@ const LONGER_THAN_TWO_CHANGES_MS = 10_000;
 const CALLS_AFTER_TURNING = 3;
 const TOLERANCE_PX = 1;
 
-const START = '[data-fassung="handy"] [data-anker="top"]';
+const START = '[data-fassung="desktop"] [data-anker="top"]';
 const IN_ORDER = Object.values(ASSISTANT_OF_LOGO);
 const HEADLINE = Object.freeze({
-  en: (assistant) => `Your ${assistant} is calling.`,
-  de: (assistant) => `Dein ${assistant} ruft an.`,
+  en: (assistant) => `Your ${assistant} makes your calls.`,
+  de: (assistant) => `Dein ${assistant} ruft für dich an.`,
 });
 
 function visibleHeadlines() {
@@ -64,8 +64,8 @@ function ask(tab, call) {
 async function waitForCall(tab, assistant) {
   const name = JSON.stringify(assistant);
   await tab.until(
-    `Überschrift, Logo und Name auf dem Handy zeigen alle ${assistant}`,
-    onStart(`assistantInHeadline() === ${name} && assistantOnPhone() === ${name} && namesOnPhone().includes(${name})`),
+    `Überschrift und Logo auf dem Handy zeigen beide ${assistant}`,
+    onStart(`assistantInHeadline() === ${name} && assistantOnPhone() === ${name}`),
   );
 }
 
@@ -87,23 +87,6 @@ function assertSuccessive(calls) {
 }
 
 function changingTests(onPhone) {
-  test("Wer wartet, sieht nacheinander Claude, ChatGPT, Gemini, Muse und wieder Claude anrufen; Überschrift, Logo und Name auf dem Handy nennen immer denselben, auch nach „DE“", () =>
-    onPhone(PHONE, async (tab) => {
-      await ask(tab, "watchAssistants()");
-      let lang = "en";
-      for (const assistant of [...IN_ORDER, IN_ORDER[0]]) {
-        await waitForCall(tab, assistant);
-        assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE[lang](assistant)]);
-        if (assistant !== "ChatGPT") continue;
-        assert.ok(await tab.evaluate(clickByText("footer button", "DE")), "Im Fuß fehlt der Knopf „DE“");
-        lang = "de";
-        await tab.until("Nach „DE“ steht die Überschrift auf Deutsch da", onStart(`visibleHeadlines()[0].startsWith("Dein ")`));
-        assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE.de("ChatGPT")], "„DE“ setzt den Assistenten zurück oder übersetzt die Überschrift nur halb");
-      }
-      assert.deepEqual(await callsSeen(tab), [...IN_ORDER, IN_ORDER[0]], "Die Assistenten riefen in falscher Reihenfolge an");
-      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-    }));
-
   test("Auf dem schmalsten Handy (320×568) passt die deutsche Überschrift mit jedem Namen ins Fenster, und nichts läuft seitlich über", () =>
     onPhone(NARROW_PHONE, async (tab) => {
       assert.ok(await tab.evaluate(clickByText("footer button", "DE")), "Im Fuß fehlt der Knopf „DE“");
@@ -152,16 +135,6 @@ function pausingTests(onPhone) {
         assert.deepEqual(await callsSeen(tab), ["ChatGPT", "Gemini"], "Nach der Rückkehr ruft nicht der nächste Assistent an");
       }));
   }
-
-  test("Mit „weniger Bewegung“ bleibt es bei Claude, und nichts bewegt sich", () =>
-    onPhone({ ...PHONE, reducedMotion: true }, async (tab) => {
-      await waitForCall(tab, "Claude");
-      await ask(tab, "watchAssistants()");
-      await letTimePass(tab, LONGER_THAN_TWO_CHANGES_MS);
-      assert.deepEqual(await callsSeen(tab), ["Claude"], "Trotz „weniger Bewegung“ wechselt der Assistent");
-      assert.equal(await ask(tab, "runningAnimations()"), 0, "Trotz „weniger Bewegung“ läuft eine Animation");
-      assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ liefen Animationen");
-    }));
 }
 
 describe("Startseite auf dem Handy: Das Handy klingelt, die Assistenten wechseln", { skip: SKIP }, () => {
@@ -185,7 +158,7 @@ describe("Startseite auf dem Handy: Das Handy klingelt, die Assistenten wechseln
     const tab = await browser.openTab({ touch: true, ...options });
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     } finally {

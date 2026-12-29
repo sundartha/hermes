@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { MIKRO_USD_JE_USD } from "../begriffe/eingang.ts";
 import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend, fehlerText } from "../utils/eingang.ts";
-
-const MIKRO_USD_JE_USD = 1_000_000;
 
 interface Erfassung {
   tenantId: string;

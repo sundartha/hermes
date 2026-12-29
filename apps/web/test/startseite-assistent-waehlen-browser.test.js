@@ -16,7 +16,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const CARD = "dialog[open]";
 const DEVICES = Object.freeze({
   Desktop: { size: { width: 1280, height: 800 }, opener: "header" },
-  Handy: { size: { width: 390, height: 664, touch: true }, opener: '[data-fassung="handy"]' },
+  Handy: { size: { width: 390, height: 664, touch: true }, opener: '[data-fassung="desktop"]' },
 });
 const WORDS = Object.freeze({
   en: {
@@ -116,7 +116,7 @@ describe("Startseite: Claude oder eine andere KI in der Karte „Assistenten ver
       const tab = await browser.openTab({ ...device.size, beforeScripts: [RECORD_TABS_INSTEAD_OF_OPENING] });
       try {
         assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await chooseLanguage(tab, lang);
         await check(tab);
         assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");

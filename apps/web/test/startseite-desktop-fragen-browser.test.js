@@ -16,8 +16,8 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const NARROWEST = Object.freeze({ width: 560, height: 800 });
-const SIZES = [NARROWEST, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const PHONE = Object.freeze({ width: 390, height: 664 });
+const SIZES = [{ width: 320, height: 568 }, PHONE, { width: 430, height: 932 }, { width: 560, height: 800 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="fragen"]`;
 const MAIL = "mailto:kontakt@sundartha.com";
@@ -25,14 +25,24 @@ const SENTENCE_WITH_MAIL = Object.freeze({
   en: "Something else? Write to us: kontakt@sundartha.com",
   de: "Etwas anderes? Schreib uns: kontakt@sundartha.com",
 });
+const FIRST_ASKER = Object.freeze({ bust: "bueste-aphrodite.png", signs: ["APHRODITE"] });
+const ASKERS = [
+  FIRST_ASKER,
+  { bust: "bueste-caesar.png", signs: ["JULIUS CAESAR"] },
+  { bust: "bueste-napoleon.png", signs: ["NAPOLEON"] },
+  { bust: "bueste-cleopatra.png", signs: ["CLEOPATRA"] },
+  { bust: "bueste-alexander.png", signs: ["ALEXANDER THE GREAT"] },
+  { bust: "bueste-socrates.png", signs: ["SOCRATES"] },
+];
 const PAGE_ORDER = [
-  "is calling.",
+  "makes your calls.",
   "Julius Caesar",
-  "Hermes can’t give away what it doesn’t know.",
-  "Two plans. Cancel any month.",
   "How your assistant picks up the phone.",
-  "Five questions, five answers.",
+  "Hermes can’t give away what it doesn’t know.",
+  "Three plans. Cancel any month.",
+  "Six questions, six answers.",
   "Will the other person know an AI is calling?",
+  "What do you wish for?",
   "Your assistant is waiting for its number.",
 ];
 
@@ -40,7 +50,13 @@ function mailLinks() {
   return inScope("a").map((link) => ({ href: link.href, sentence: shownText(link.parentElement) }));
 }
 
-const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks];
+function whoAsks() {
+  const largest = inScope("img").toSorted((one, other) => other.clientWidth - one.clientWidth)[0];
+  const signs = inScope("[aria-hidden] b").map(shownText);
+  return { bust: largest.src.split("/").at(-1), signs };
+}
+
+const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks, whoAsks];
 
 function condition(call, scope = SECTION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -54,8 +70,21 @@ const { assertOnlyOpen, tapQuestion, tapThroughQuestions, openQuestionsWithKeybo
 
 function questionTests(onDesktop) {
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Ein Klick auf eine der fünf Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
+    test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
       onDesktop(options, tapThroughQuestions));
+
+    for (const size of [LAPTOP, PHONE]) {
+      test(`${visitor}${size.width}×${size.height}: Jede Frage stellt ein anderer Kopf: Ist sie offen, steht nur er mit seinem Namen auf der Bühne, sonst der erste`, () =>
+        onDesktop({ ...options, ...size, reducedMotion: true }, async (tab) => {
+          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Vor dem Antippen");
+          for (const [index, asker] of ASKERS.entries()) {
+            await tapQuestion(tab, index);
+            assert.deepEqual(await ask(tab, "whoAsks()"), asker, `Frage ${index + 1} ist offen`);
+          }
+          await tapQuestion(tab, ASKERS.length - 1);
+          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Alle Fragen sind wieder zu");
+        }));
+    }
   }
 
   test("Nur mit der Tastatur und mit „weniger Bewegung“: Enter öffnet jede Frage und schließt die vorige, Tab führt zur nächsten, der Fokus ist zu sehen, nichts bewegt sich", () =>
@@ -66,7 +95,7 @@ function questionTests(onDesktop) {
 
   test("Ein Vorleseprogramm liest jede Frage genau einmal, eine Antwort erst, wenn sie offen ist", () => onDesktop({}, assertQuestionsReadOnce));
 
-  test("Der Satz unter der Überschrift der Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", () =>
+  test("Der Satz unter den Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", () =>
     onDesktop({}, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
@@ -95,8 +124,8 @@ function pageTests(onDesktop) {
       }));
   }
 
-  for (const size of [LAPTOP, NARROWEST]) {
-    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Schutz, Tarife, Ablauf, Fragen und Schluss`, () =>
+  for (const size of [LAPTOP, PHONE]) {
+    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Ablauf, Schutz, Tarife, Fragen und Schluss`, () =>
       onDesktop({ ...size, reducedMotion: true }, async (tab) => {
         const places = await tab.evaluate(`(() => {
           const shown = [...document.querySelectorAll('${DESKTOP_VERSION} :is(h1, h2, summary)')].filter((element) => element.checkVisibility());
@@ -111,7 +140,7 @@ function pageTests(onDesktop) {
   }
 }
 
-describe("Startseite ab 560 px Breite: Fünf Fragen, fünf Antworten", { skip: SKIP }, () => {
+describe("Startseite: Sechs Fragen, sechs Antworten", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -133,7 +162,7 @@ describe("Startseite ab 560 px Breite: Fünf Fragen, fünf Antworten", { skip: S
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       await check(tab);

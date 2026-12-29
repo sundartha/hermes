@@ -4,6 +4,7 @@ services:
     region: frankfurt
     runtime: node
     plan: 0.5c-512mb
+    numInstances: 2
     buildCommand: npm install && npm --prefix apps/web ci && PUBLIC_GATEWAY_URL=https://app.sundartha.com npm --prefix apps/web run build
     preDeployCommand: npm run elevenlabs:push
     startCommand: npm run start
@@ -57,7 +58,7 @@ services:
       - key: ELEVENLABS_MODEL
         value: "eleven_v3_conversational"
       - key: ELEVENLABS_PLAETZE
-        value: "10"
+        value: "20"
       - key: ELEVENLABS_PLAY_TTS_ENABLED
         value: "true"
       - key: ELEVENLABS_SYNTH_TIMEOUT_MS
@@ -154,6 +155,8 @@ services:
         value: "false"
       - key: SELF_SERVICE_ENABLED
         value: "true"
+      - key: SERVER_INSTANCES
+        value: "2"
       - key: SESSION_SECRET
         sync: false
       - key: SMTP_HOST
@@ -163,17 +166,23 @@ services:
       - key: SMTP_USER
         sync: false
       - key: STRIPE_BUSINESS_PRICE_ID
-        sync: false
+        value: "price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3"
+      - key: STRIPE_MINUTES_LARGE_PRICE_ID
+        value: "price_1UrnCQ3d0y9L6EpqW6KGKPnq"
+      - key: STRIPE_MINUTES_MEDIUM_PRICE_ID
+        value: "price_1UrnC13d0y9L6Epq6y9Wp5TA"
+      - key: STRIPE_MINUTES_SMALL_PRICE_ID
+        value: "price_1UrnBX3d0y9L6EpqEtqHsnQ9"
       - key: STRIPE_NUMBER_SETUP_PRICE_ID
         sync: false
       - key: STRIPE_PLUS_PRICE_ID
-        sync: false
+        value: "price_1Urn5d3d0y9L6EpqNuoD3ELq"
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_STARTER_PRICE_ID
-        sync: false
+        value: "price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI"
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: TELNYX_ACCOUNT_SID
@@ -223,7 +232,7 @@ services:
         destination: /app/index.html
       - type: redirect
         source: /auth/*
-        destination: https://app.sundartha.com/auth/:splat
+        destination: https://app.sundartha.com/auth/*
     headers:
       - path: /*
         name: X-Frame-Options

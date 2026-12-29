@@ -65,9 +65,9 @@ export const ERSATZ_GRUND = Object.freeze({
 
 const nichtAbgelehnt = (ergebnis) => ergebnis?.ok !== false;
 
-async function unterMandantenSperre(client, { tenantId, vorher, verwerfen }, arbeit) {
+async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
   try {
-    return await inEigenerTransaktion(client, { grund: SPERRE_GRUND, verwerfen, speichern: nichtAbgelehnt }, async () => {
+    return await inEigenerTransaktion(client, { grund: SPERRE_GRUND, speichern: nichtAbgelehnt }, async () => {
       await vorher?.();
       await kundeFestlegen(client, tenantId);
       const { rows } = await client.query(SPERRE_SQL, [tenantId]);
@@ -185,13 +185,13 @@ async function imMandanten(client, mandant, arbeit) {
   }
 }
 
-async function auftragMarkieren(client, { tenantId, jobId, status, lastError = null }, verwerfen) {
-  const { rows } = await imMandanten(client, { tenantId, verwerfen }, () => client.query(AUFTRAG_MARKIEREN_SQL, [tenantId, jobId, status, lastError]));
+async function auftragMarkieren(client, { tenantId, jobId, status, lastError = null }) {
+  const { rows } = await imMandanten(client, { tenantId }, () => client.query(AUFTRAG_MARKIEREN_SQL, [tenantId, jobId, status, lastError]));
   return rows[0] ? alsAuftrag(rows[0]) : null;
 }
 
-const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNummer, verwerfen }) =>
-  imMandantenArbeit(client, { tenantId, verwerfen }, async () => {
+const auftragUebernehmen = (client, { tenantId, jobId, alt, neu }, { zeileZuNummer }) =>
+  imMandantenArbeit(client, { tenantId }, async () => {
     const { rows } = await client.query(UEBERNEHMEN_SQL, [neu, tenantId, jobId, PROVISIONING_JOB_STATUS.QUEUED, alt ?? null]);
     if (rows.length !== 1) return null;
     const { rows: nummern } = await client.query(NUMMER_ZUM_AUFTRAG_SQL, [tenantId, rows[0].number_id]);
@@ -206,8 +206,8 @@ async function kundeZurNummer(runner, e164, fristMs) {
 async function nummerLesen(runner, { e164, nurUnter, fristMs }) {
   const tenantId = nurUnter ? nurUnter.mandant : await kundeZurNummer(runner, e164, fristMs);
   if (!tenantId) return null;
-  return runner.withClient((client, verwerfen) =>
-    imMandantenArbeit(client, { tenantId, verwerfen, fristMs }, async () => {
+  return runner.withClient((client) =>
+    imMandantenArbeit(client, { tenantId, fristMs }, async () => {
       const { rows } = await client.query(NUMMER_LESEN_SQL, [tenantId, e164]);
       return rows[0] ?? null;
     }),
@@ -215,8 +215,8 @@ async function nummerLesen(runner, { e164, nurUnter, fristMs }) {
 }
 
 const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
-  runner.withClient((client, verwerfen) =>
-    imMandantenArbeit(client, { tenantId, verwerfen, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
+  runner.withClient((client) =>
+    imMandantenArbeit(client, { tenantId, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
       const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
       const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
       return {
@@ -278,16 +278,16 @@ async function aktiveVorhandenLesen(client) {
 }
 
 export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client, verwerfen), verwerfen));
+  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
-    schreiben((client, verwerfen) =>
-      unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)), verwerfen }, (zeile) => arbeit(client, zeile)),
+    schreiben((client) =>
+      unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)),
     );
   const nummernbildVon = macheNummernbild({ runner, zeileZuNummer });
   const uebernehmen = (eingabe) =>
-    schreiber.withClient((client, verwerfen) => auftragUebernehmen(client, eingabe, { zeileZuNummer, verwerfen }));
+    schreiber.withClient((client) => auftragUebernehmen(client, eingabe, { zeileZuNummer }));
   const nummerAendern = async (tenantId, sql, werte) => {
-    const { rows } = await schreiben((client, verwerfen) => imMandanten(client, { tenantId, verwerfen }, () => client.query(sql, werte)));
+    const { rows } = await schreiben((client) => imMandanten(client, { tenantId }, () => client.query(sql, werte)));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {
@@ -313,10 +313,10 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
     ersatzSpurEntfernen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEntfernen(client, eingabe)),
     registrierungEintragen: async (eingabe) =>
       zeileZuNummer(
-        await schreiben((client, verwerfen) => imMandanten(client, { tenantId: eingabe.tenantId, verwerfen }, () => registrierungEintragen(client, eingabe))),
+        await schreiben((client) => imMandanten(client, { tenantId: eingabe.tenantId }, () => registrierungEintragen(client, eingabe))),
       ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
-    auftragMarkieren: (eingabe) => schreiber.withClient((client, verwerfen) => auftragMarkieren(client, eingabe, verwerfen)),
+    auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
     aktiveNummerVorhanden: () => runner.withClient(aktiveVorhandenLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),

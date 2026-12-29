@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncResource } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -39,7 +40,7 @@ export async function warteBis(t, { quellen = [], kind, ausgabe } = {}, bedingun
   const lauf = { zuletzt: undefined, laeuft: false, nochmal: false, fertig: false };
   const stand = () => `zuletzt gelesen: ${JSON.stringify(lauf.zuletzt)}`;
   const arbeit = (abbruch) => new Promise((resolve, reject) => {
-    const beiAenderung = () => void pruefen();
+    const beiAenderung = AsyncResource.bind(() => void pruefen());
     const beimAbbruch = () => beenden(new Error(`Bedingung bis zur Zeitgrenze des Tests nicht erfuellt; ${stand()}`));
     const beimEnde = () => beenden(kindEndeFehler(kind, ausgabe));
     function beenden(fehler, wert) {

@@ -1,5 +1,6 @@
+import { flyingWing } from "./fluegel-im-browser.js";
 import { isShown } from "./neue-seite-im-browser.js";
-import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
+import { ASSISTANT_OF_LOGO, opacityOf } from "./startbildschirm-im-browser.js";
 import { HALF } from "./startseite-im-browser.js";
 
 export function logoWing() {
@@ -12,9 +13,36 @@ export function assistantName() {
   return [...(headline?.querySelectorAll("*") ?? [])].findLast((element) => names.includes(element.textContent.trim()));
 }
 
-export function isOver(wing, box) {
-  const middle = wing.left + wing.width / HALF;
-  return middle >= box.left && middle <= box.right + wing.width / HALF;
+export function letteringOf(element) {
+  const range = document.createRange();
+  const pen = document.createElement("canvas").getContext("2d");
+  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+  pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+  const [node] = element.childNodes;
+  return [...node.data].map((letter, place) => {
+    range.setStart(node, place);
+    range.setEnd(node, place + 1);
+    const line = range.getBoundingClientRect();
+    const ink = pen.measureText(letter);
+    const baseline = line.top + (line.height * ink.fontBoundingBoxAscent) / (ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent);
+    return { letter, left: line.left, right: line.right, top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent };
+  });
+}
+
+export function sitsBesideName(wing) {
+  const name = assistantName();
+  if (!name) return false;
+  const letters = letteringOf(name);
+  const last = letters.at(-1);
+  const isRightOfName = wing.left > last.left && wing.left < last.right + wing.width;
+  return isRightOfName && wing.top < last.top && wing.bottom > letters[0].top && wing.bottom < last.bottom;
+}
+
+export function lettersUnderWing() {
+  const READABLE_FROM = 0.15;
+  const name = assistantName();
+  if (!name || opacityOf(name) < READABLE_FROM) return [];
+  return letteringOf(name).filter((place) => flyingWing({ inside: place })).map(({ letter }) => `„${letter}“ von ${name.textContent.trim()}`);
 }
 
 export function isInSight(element) {
@@ -39,4 +67,4 @@ export function isOnLogo(wing) {
   return Math.hypot(here.left - logo.left, here.top - logo.top) < logoPlace.height;
 }
 
-export const WING_FUNCTIONS = [logoWing, assistantName, isOver, isInSight, fixedWingsInSight, middleOf, isOnLogo];
+export const WING_FUNCTIONS = [opacityOf, logoWing, assistantName, letteringOf, sitsBesideName, lettersUnderWing, isInSight, fixedWingsInSight, middleOf, isOnLogo];

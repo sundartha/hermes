@@ -27,7 +27,8 @@ const EINE_MINUTE_MS = 60_000;
 const NACHSCHAU_HOECHSTENS_MIN = 5;
 const NACHSCHAU_GLEICHZEITIG = 10;
 const NACHSCHAU_VERSUCHE = 3;
-const RATEN = Object.freeze([5, 10, 20, 5]);
+const RATEN = Object.freeze([5, 10, 10, 5]);
+const VERSAGENDE_STUFE = 1;
 const UEBERLAST = 2;
 const ERHOLUNG = 3;
 const NACHSCHAU = 4;
@@ -45,6 +46,7 @@ const GRUENE_STUFE = Object.freeze({
   wartezeitSekunden: 3,
   routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
 });
+const ROTE_STUFE = Object.freeze({ ...GRUENE_STUFE, fehlerquoteProzent: 0.7 });
 const LAEUFT_NOCH = "laeuft_noch";
 const NICHT_DA = "nicht_da";
 const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
@@ -58,8 +60,8 @@ function baueAbfrage(starts) {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
-      const reisst = [RATEN.indexOf(10), NACHSCHAU].includes(starts.length - 1) && frage.includes("pool");
-      return json({ status: "success", data: { result: [{ value: [0, reisst ? "1" : "0"] }] } });
+      const staut = starts.length - 1 === NACHSCHAU && frage.includes("pool");
+      return json({ status: "success", data: { result: [{ value: [0, staut ? "1" : "0"] }] } });
     }
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
     if (adresse.pathname === "/healthz") return json({ commit: COMMIT });
@@ -90,7 +92,7 @@ async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestand = []
     const nummer = starts.length;
     const start = { rate: konfiguration.rate };
     starts.push(start);
-    if (!Object.hasOwn(welten, nummer)) return GRUENE_STUFE;
+    if (!Object.hasOwn(welten, nummer)) return nummer === VERSAGENDE_STUFE ? ROTE_STUFE : GRUENE_STUFE;
     const protokoll = join(ordner, `protokoll-${nummer}.json`);
     const welt = { kunden: KUNDEN, protokoll, token: MCP_TOKEN, eigeneNummer: EIGENE_NUMMER, zusammenfassung: "Tisch reserviert", startMs: beginnVon(nummer), ...welten[nummer]() };
     const k6 = nachschauScheitert && nummer === NACHSCHAU ? K6_SCHEITERT : [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)];
@@ -227,7 +229,7 @@ for (const [name, anzahlStoerungen, anzahl] of [
 test("Stresslauf: scheitert die Nachschau der offenen Anrufe als Ganzes, bleibt das Ergebnis des Laufs erhalten und alle offenen Anrufe zaehlen als ohne Endstatus", async (t) => {
   const lauf = await laufe(t, { ueberlast: { [EINGEHEND]: { haengt: true }, [AUSGEHEND]: { haengt: true } }, nachschauScheitert: true });
   pruefeAnrufeOhneEndstatus(lauf, 2);
-  assert.equal(lauf.engpass?.stufe, 10, "der gefundene Engpass geht nicht verloren");
+  assert.equal(lauf.ersteGrenze?.stufe, 10, "die gefundene Grenze geht nicht verloren");
 });
 
 function frueherAnruf(index, richtung, ende) {

@@ -133,7 +133,7 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz; für `grenzen` siehe „Art `grenzen`“.
 
 `node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 
@@ -178,6 +178,14 @@ Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also a
 `nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 21:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung, und `zeitfenster`: Beginn und Ende der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
+
+`stress` steigert die Last in Stufen von 5 bis höchstens 100 Anrufe je Minute und nennt zwei Punkte (`scripts/last/engpass.mjs`):
+
+- **Erste Grenze** (`ersteGrenze`): die erste Stufe, in der ein gemessener Wert seine Grenze reißt. Wird Hermes nur langsamer, steigt die Last weiter.
+- **Versagen** (`versagen`): die erste Stufe, in der die Fehlerquote ihre Grenze reißt, ein Anruf verloren geht oder Hermes einen Anruf abweist. Danach steigt die Last nicht weiter.
+- **Nicht gemessen** (`luecken`): Ein fehlender Messwert ist keine Grenze, die Stufe gilt aber auch nicht als gehalten. Fehlt die Fehlerquote oder die Zahl verlorener Anrufe, steigt die Last nicht weiter, weil offen ist, ob Anrufe scheiterten.
+
+Danach wiederholt der Lauf die letzte Stufe als Überlast, diesmal mit Belegen je Anruf, und prüft mit 5 Anrufen je Minute, ob Hermes sich erholt. Alle drei Felder stehen in `ergebnis.json`, je mit Stufe und Gründen.
 
 Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Kennzahl neben dem letzten Lauf derselben Art und neben Durchschnitt und Spanne der letzten fünf gültigen Läufe, dazu der Link zum Vergleich der Commits. Dazu gehören CPU und Arbeitsspeicher von Server und Datenbank (Anteil am Limit), wartende Datenbankzugriffe und die Verzögerung der Ereignisschleife. Bei `stress` kommt die höchste Stufe ohne Engpass hinzu, die übrigen Zahlen gelten dort für die erste Stufe. Was nicht gemessen wurde, steht als „–“ da und zählt nie als 0. `auffällig` heißt eine Kennzahl außerhalb der Spanne und deutlich neben dem Durchschnitt. Der Verlauf ändert die Farbe des Jobs nicht, auch nicht, wenn sich die früheren Ergebnisse nicht laden lassen.
 
