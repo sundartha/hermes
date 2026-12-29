@@ -1,5 +1,5 @@
 import type { Preiszeile } from "../begriffe/eingang.ts";
-import { fehlerText, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
+import { fehlerText, imHintergrund, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
 import { lesePreisliste } from "./preisliste-csv.ts";
 
 export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
@@ -42,6 +42,7 @@ interface Abhaengigkeiten {
 
 export interface PreislisteLauf {
   pruefen: () => Promise<void>;
+  meldeAusfallBeimAnruf: (fehler: unknown) => void;
 }
 
 export function pruefungFaellig({ geprueftAtMs, jetztMs }: { geprueftAtMs: number | null; jetztMs: number }): boolean {
@@ -66,11 +67,15 @@ async function* nichtGeschrumpft(preiszeilen: AsyncIterable<Preiszeile>, zeilenB
     throw new Error(`Preisliste: weniger als die Hälfte der bisherigen Zeilen (bisher ${String(zeilenBisher)}, neu ${String(zeilenNeu)})`);
 }
 
+function meldungGescheitert(fehler: unknown): void {
+  console.error("[preisliste] Meldung gescheitert:", fehlerText(fehler));
+}
+
 async function ohneAbbruch(melden: () => Promise<void>): Promise<void> {
   try {
     await melden();
   } catch (fehler) {
-    console.error("[preisliste] Meldung gescheitert:", fehlerText(fehler));
+    meldungGescheitert(fehler);
   }
 }
 
@@ -92,8 +97,8 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     await speicher.uebernimm({ link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs: jetztMs });
   }
 
-  async function meldeFehler(fehler: unknown): Promise<void> {
-    const zeile = `Hermes Betriebsmeldung\nPreisliste von Telnyx nicht übernommen: ${fehlerText(fehler)}`;
+  async function meldeFehler(was: string, fehler: unknown): Promise<void> {
+    const zeile = `Hermes Betriebsmeldung\n${was}: ${fehlerText(fehler)}`;
     await melde({ bucket: VORFALL_LADEN, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
   }
 
@@ -113,7 +118,7 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     try {
       if (schluesselVorhanden) await ladeWennFaellig();
     } catch (fehler) {
-      await ohneAbbruch(() => meldeFehler(fehler));
+      await ohneAbbruch(() => meldeFehler("Preisliste von Telnyx nicht übernommen", fehler));
       throw fehler;
     } finally {
       await ohneAbbruch(meldeStand);
@@ -126,6 +131,12 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
         laufend = null;
       });
       await laufend;
+    },
+    meldeAusfallBeimAnruf(fehler) {
+      imHintergrund(
+        () => meldeFehler("Preisliste von Telnyx fehlt oder ist nicht lesbar, deshalb starten keine Anrufe von Kunden", fehler),
+        meldungGescheitert,
+      );
     },
   };
 }

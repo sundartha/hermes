@@ -79,6 +79,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
 
 ## Stolperfallen
 
+- Ein Kundenanruf startet nur, wenn für das Ziel ein Preis in der Preisliste von Telnyx steht. Fehlt er, lehnt Hermes mit `kein_preis` ab. Ist die ganze Liste leer oder nicht lesbar, lehnt Hermes mit `gate_error` ab, und der Betreiber bekommt die Meldung `preisliste:laden`. Das Betreiberkonto braucht keinen Preis.
 - Zwei Anrufe mit gleichem `objective` an dieselbe Nummer weist Hermes als Doppelung ab; jedes Rezept nimmt je Anruf einen eigenen Auftrag.
 - Einen Post-Call-Webhook von ElevenLabs gibt es nicht; Hermes fragt den Konversationsstatus ab. Ohne `anbieter elevenlabs-ende` bleibt der Anruf aktiv.
 - `cancel_call` antwortet mit Text, der JSON enthält; der Status steht deshalb in `ergebnis.0.text`.
