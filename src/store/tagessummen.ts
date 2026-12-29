@@ -1,4 +1,4 @@
-import { CANCELED, FAILURE_REASON_BASE_TOKENS, failureReasonBase, type AnrufZustand } from "../begriffe/eingang.ts";
+import { CANCELED, FAILURE_REASON_BASE_TOKENS, MIKRO_USD_JE_USD, failureReasonBase, type AnrufZustand } from "../begriffe/eingang.ts";
 
 const ANGENOMMEN = "angenommen";
 const LAUFEND = "laufend";
@@ -17,6 +17,9 @@ interface Ausgang {
 export interface AnrufeZeile extends Ausgang {
   richtung: string;
   anzahl: number;
+  gespraechSekunden: number;
+  rueckfragen: number;
+  kostenMikroUsd: number;
 }
 
 interface AnrufeDesTages {
@@ -25,8 +28,16 @@ interface AnrufeDesTages {
   anzahl: number;
 }
 
+interface RichtungDesTages {
+  richtung: string;
+  gespraechSekunden: number;
+  kostenUsd: number;
+}
+
 export interface Tagessummen {
   anrufe: AnrufeDesTages[];
+  richtungen: RichtungDesTages[];
+  rueckfragen: number;
 }
 
 export function tagesergebnis({ abgehoben, beendet, status, grund }: Ausgang): string {
@@ -36,14 +47,23 @@ export function tagesergebnis({ abgehoben, beendet, status, grund }: Ausgang): s
   return FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : SONSTIGE;
 }
 
+type Summenfeld = "anzahl" | "gespraechSekunden" | "rueckfragen" | "kostenMikroUsd";
+
+const summe = (zeilen: AnrufeZeile[], feld: Summenfeld): number => zeilen.reduce((bisher, zeile) => bisher + zeile[feld], 0);
+
 export function tagesmesswerte(zeilen: AnrufeZeile[]): Tagessummen {
+  const inRichtung = (richtung: string) => zeilen.filter((zeile) => zeile.richtung === richtung);
   const anzahlFuer = (richtung: string, ergebnis: string) =>
-    zeilen
-      .filter((zeile) => zeile.richtung === richtung && tagesergebnis(zeile) === ergebnis)
-      .reduce((summe, { anzahl }) => summe + anzahl, 0);
+    summe(inRichtung(richtung).filter((zeile) => tagesergebnis(zeile) === ergebnis), "anzahl");
   return {
     anrufe: RICHTUNGEN.flatMap((richtung) =>
       ERGEBNISSE.map((ergebnis) => ({ richtung, ergebnis, anzahl: anzahlFuer(richtung, ergebnis) })),
     ),
+    richtungen: RICHTUNGEN.map((richtung) => ({
+      richtung,
+      gespraechSekunden: summe(inRichtung(richtung), "gespraechSekunden"),
+      kostenUsd: summe(inRichtung(richtung), "kostenMikroUsd") / MIKRO_USD_JE_USD,
+    })),
+    rueckfragen: summe(zeilen, "rueckfragen"),
   };
 }

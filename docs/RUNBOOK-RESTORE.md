@@ -119,6 +119,7 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
        FROM pg_policies p WHERE p.policyname = 'system_leser' ORDER BY 1;
      -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
      SELECT has_table_privilege('hermes_system_leser', 'anruf_telnyx_stand', 'SELECT') AS liest_telnyx_stand; -- erwartet: t
+     SELECT has_table_privilege('hermes_system_leser', 'anruf_kosten_gesamt', 'SELECT') AS liest_gesamtkosten; -- erwartet: t
      SELECT has_column_privilege('hermes_system_leser', 'transcript_segment', 'text', 'SELECT') AS liest_gespraechstext; -- erwartet: f
      ```
      In `transcript_segment` darf die Rolle absichtlich nur `call_id` und `tenant_id` lesen. Fehlt dort das
@@ -126,8 +127,9 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      Ein `GRANT SELECT` auf die ganze Tabelle gaebe die Gespraechstexte aller Kunden frei. Ist
      `liest_gespraechstext = t`, erst `REVOKE SELECT ON transcript_segment FROM hermes_system_leser;`, dann
      das `GRANT` von oben ausfuehren.
-     `anruf_telnyx_stand` ist eine Sicht und hat keine eigene Regel, deshalb die eigene Abfrage. Ist
-     `liest_telnyx_stand = f`, `GRANT SELECT ON anruf_telnyx_stand TO hermes_system_leser;` ausfuehren.
+     `anruf_telnyx_stand` und `anruf_kosten_gesamt` sind Sichten und haben keine eigene Regel, deshalb die
+     eigenen Abfragen. Ist `liest_telnyx_stand = f`, `GRANT SELECT ON anruf_telnyx_stand TO hermes_system_leser;`
+     ausfuehren, ist `liest_gesamtkosten = f`, `GRANT SELECT ON anruf_kosten_gesamt TO hermes_system_leser;`.
      `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Der Start bricht
      deshalb mit `exit 1` ab, und die Meldung nennt je erbendem Eintrag den fertigen Befehl. Nicht
      umhaengen, erst diese Befehle als Superuser ausfuehren. Laeuft Hermes noch nicht oder nennt die
