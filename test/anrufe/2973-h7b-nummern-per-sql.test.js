@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { bindungEinfuegen, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
@@ -12,7 +13,6 @@ const FREMD = "t_h7b_fremd";
 const NUMMER = "+4930555000771";
 const ANDERE_NUMMER = "+4930555000772";
 const GEGENSTELLE = "+4915112349971";
-const LESEFEHLER = /anruf_schluessel/;
 
 async function zweiInstanzen() {
   const { store: b, runner, db } = await makePgTestStore();
@@ -40,14 +40,7 @@ async function ohneLogs(lauf) {
   }
 }
 
-async function ohneLesenDerAnrufe(db, lauf) {
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
-  try {
-    return await ohneLogs(lauf);
-  } finally {
-    await db.exec("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
-  }
-}
+const anrufsucheStoeren = (t, db) => stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
 
 test("H7b-1: ein aktiver Anruf von Instanz A mit dieser Nummer als Absender sperrt sie auf Instanz B", async () => {
   const { a, b } = await zweiInstanzen();
@@ -103,26 +96,26 @@ test("H7b-7: ohne Nummer gilt nichts als belegt, auch nicht der Anruf ohne Ziel 
   assert.equal(await b.numberHasActiveCall(null), false);
 });
 
-test("H7b-8: ein Lesefehler wirft und gilt nie als frei", async () => {
+test("H7b-8: ein Lesefehler wirft und gilt nie als frei", async (t) => {
   const { b, db } = await zweiInstanzen();
-  await ohneLesenDerAnrufe(db, () =>
-    assert.rejects(() => b.numberHasActiveCall(NUMMER), LESEFEHLER),
-  );
+  const { meldung, beheben } = await anrufsucheStoeren(t, db);
+  await ohneLogs(() => assert.rejects(() => b.numberHasActiveCall(NUMMER), { message: meldung }));
+  await beheben();
 });
 
-test("H7b-8b: der Lesefehler wird mit seinem Text ins Log geschrieben", async () => {
+test("H7b-8b: der Lesefehler wird mit seinem Text ins Log geschrieben", async (t) => {
   const { b, db } = await zweiInstanzen();
   const zeilen = [];
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
+  const { meldung, beheben } = await anrufsucheStoeren(t, db);
   const geloggt = console.error;
-  console.error = (...teile) => zeilen.push(teile[0]);
+  console.error = (...teile) => zeilen.push(teile);
   try {
-    await assert.rejects(() => b.numberHasActiveCall(NUMMER), LESEFEHLER);
+    await assert.rejects(() => b.numberHasActiveCall(NUMMER), { message: meldung });
   } finally {
     console.error = geloggt;
-    await db.exec("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
   }
-  assert.deepEqual(zeilen, ["[pg] anruf-nummern lesen fehlgeschlagen:"]);
+  await beheben();
+  assert.deepEqual(zeilen, [["[pg] anruf-nummern lesen fehlgeschlagen:", meldung]]);
 });
 
 const ALTE_NUMMER = "+4915799990771";
@@ -183,12 +176,16 @@ test("H7b-9: der Tausch gibt die alte Nummer nicht frei, solange A einen Anruf a
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());
 });
 
-test("H7b-10: ein Lesefehler vor der Freigabe laesst die alte Nummer beim Anbieter", async () => {
+test("H7b-10: ein Lesefehler vor der Freigabe laesst die alte Nummer beim Anbieter", async (t) => {
   const { b, db } = await zweiInstanzen();
+  let stoerung;
   const { lauf, freigaben, ergebnis } = await tauschFuer(b, db, {
-    vorRegistrierung: () => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg"),
+    vorRegistrierung: async () => {
+      stoerung = await anrufsucheStoeren(t, db);
+    },
   });
   await ohneLogs(() => lauf);
+  await stoerung.beheben();
   assert.deepEqual(freigaben, []);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());
 });
