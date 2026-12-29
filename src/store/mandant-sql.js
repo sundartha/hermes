@@ -110,7 +110,7 @@ const unbestaetigtSql = (mandant) =>
 
 function macheAboSql({ runner, schreiber }) {
   const schreiben = (tenantId, arbeit) =>
-    schreiber.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen }, arbeit));
+    schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
   const aboLesen = async (tenantId) =>
     aboLesungAus(tenantId, await runner.withClient((client) => sperreZeile(client, tenantId)));
 

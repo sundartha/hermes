@@ -2,7 +2,6 @@ import * as ops from "./state-ops.js";
 import { neueBenachrichtigung } from "./zustand/einstellungen.ts";
 import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
-import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { jetztDatum } from "../utils/eingang.ts";
 
@@ -58,9 +57,9 @@ interface Anruf {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber: Abhaengigkeiten["runner"];
-  findeAnrufZuKennung: (client: Client, kennung: string, rahmen: { verwerfen: Verwerfen }) => Promise<Anruf | null>;
+  findeAnrufZuKennung: (client: Client, kennung: string) => Promise<Anruf | null>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise<T>) => Promise<T>;
@@ -105,8 +104,8 @@ interface AktionspunkteSql {
 
 export function macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }: Abhaengigkeiten): AktionspunkteSql {
   const amAnruf = <T>(callId: string, arbeit: (client: Client, anruf: Anruf) => Promise<T>): Promise<T | null> =>
-    schreiber.withClient(async (client, verwerfen) => {
-      const anruf = await findeAnrufZuKennung(client, callId, { verwerfen });
+    schreiber.withClient(async (client) => {
+      const anruf = await findeAnrufZuKennung(client, callId);
       return anruf ? arbeit(client, anruf) : null;
     });
   const amMandanten = (tenantId: string, sql: string): Promise<Zeile[]> =>

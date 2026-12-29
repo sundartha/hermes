@@ -10,7 +10,7 @@ import {
   EINGEHEND_PLATZ_FRIST_MS,
   LEITUNGSPLATZ_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
-import { inEigenerTransaktion, kundeFestlegen, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
 import { ZAEHLEN_SQL } from "./anrufe.js";
@@ -30,7 +30,7 @@ interface Verbindung {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Verbindung, verwerfen?: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T> };
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => Anruf;
   schreibeAnrufZeile: (client: Verbindung, tenantId: string, call: Anruf) => Promise<unknown>;
@@ -113,8 +113,8 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
     const bestaetige = (): void => {
       anspruch.bestaetigt = true;
     };
-    const transaktion = (client: Verbindung, verwerfen?: Verwerfen): Promise<E> =>
-      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: ANRUF_SPERRE_FRIST_MS, speichern: () => anspruch.bestaetigt }, async () => {
+    const transaktion = (client: Verbindung): Promise<E> =>
+      inEigenerTransaktion(client, { grund: GRUND, fristMs: ANRUF_SPERRE_FRIST_MS, speichern: () => anspruch.bestaetigt }, async () => {
         await kundeFestlegen(client, tenantId);
         return arbeit({ client, bestaetige });
       });

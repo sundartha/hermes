@@ -13,7 +13,6 @@ const FRISTEN = z.object({ anweisung: z.coerce.number(), sperre: z.coerce.number
 const FRISTEN_ANTWORT = z.object({ rows: z.tuple([FRISTEN]) });
 
 interface Rahmen {
-  verwerfen?: Verwerfen | undefined;
   fristMs?: number | undefined;
 }
 
@@ -78,7 +77,7 @@ async function festschreiben(client: Verbindung, grund: string | undefined): Pro
 
 async function ausfuehren<Ergebnis>(
   client: Verbindung,
-  { verwerfen, fristMs, grund, speichern = () => true }: Rahmen & Partial<EigenerRahmen<Ergebnis>>,
+  { fristMs, grund, speichern = () => true }: Rahmen & Partial<EigenerRahmen<Ergebnis>>,
   arbeit: () => Promise<Ergebnis>,
 ): Promise<Ergebnis> {
   try {
@@ -91,8 +90,7 @@ async function ausfuehren<Ergebnis>(
   } catch (fehler) {
     await client.query("ROLLBACK").catch((rueckFehler: unknown) => {
       console.error(`[im-mandanten-arbeit] ROLLBACK fehlgeschlagen, Verbindung wird verworfen${grundZusatz(grund)}:`, rueckFehler instanceof Error ? rueckFehler.message : rueckFehler);
-      if (verwerfen) verwerfen(rueckFehler);
-      else verbindungVerwerfen(client, rueckFehler);
+      verbindungVerwerfen(client, rueckFehler);
     });
     throw fehler;
   }
