@@ -11,6 +11,7 @@ import { macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
@@ -122,6 +123,7 @@ export async function bisDatenbankRuhig(runner) {
   if (!offen) throw new Error("bisDatenbankRuhig: Laeufer stammt nicht aus makePgTestStore");
   do {
     await new Promise((weiter) => setImmediate(weiter));
+    await offeneArbeitAbwarten();
     await Promise.allSettled([...offen]);
   } while (offen.size);
 }

@@ -6,7 +6,7 @@ export interface Ablehnung {
 
 export interface OffeneAblehnung {
   status: number;
-  body: { error: string };
+  body: { error: string; minutenfaktor?: number; restminuten?: number };
   audit: Ablehnung["audit"] | null;
 }
 

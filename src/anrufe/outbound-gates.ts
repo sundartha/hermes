@@ -251,7 +251,7 @@ const ergaenze = (ctx: Kontext, felder: Partial<Kontext>): void => {
   Object.assign(ctx, felder);
 };
 
-const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
+const deny = (status: number, body: OffeneAblehnung["body"], audit: OffeneAblehnung["audit"] = null) => ({
   status,
   body,
   audit,
@@ -574,7 +574,8 @@ function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Pre
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
-        const ohneMinuten = () => deny(HTTP_PAYMENT_REQUIRED, { error: "minutes" }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
+        const ohneMinuten = (zahlen: { minutenfaktor?: number; restminuten?: number } = {}) =>
+          deny(HTTP_PAYMENT_REQUIRED, { error: "minutes", ...zahlen }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
         const rest = await liesRestminuten({
           store,
           minutenJeTarif: config.billing.minutenJeTarif,
@@ -585,7 +586,7 @@ function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Pre
         const preis = await liesPreis(ctx);
         if (preis === null) return deny(HTTP_FORBIDDEN, { error: "kein_preis" }, denialAudit("kein_preis", ctx, ` tenant=${ctx.tenantId}`));
         const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
-        if (rest < faktor) return ohneMinuten();
+        if (rest < faktor) return ohneMinuten({ minutenfaktor: faktor, restminuten: rest });
         ergaenze(ctx, { minutenfaktor: faktor, restminuten: rest });
         return null;
       },

@@ -2,10 +2,13 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
+import http from "node:http";
+import { text } from "node:stream/consumers";
 import pg from "pg";
 import { BASE_ENV } from "../helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
@@ -177,6 +180,20 @@ async function fristenHolenScheitert(t) {
   };
 }
 
+async function frageHermes({ methode, pfad, koerper }) {
+  const { port } = server.address();
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const optionen = { host: "127.0.0.1", port, method: methode, path: pfad, headers: { "content-type": "application/json" } };
+  const anfrage = mitAntwortfrist(
+    http.request(optionen, (antwort) => {
+      text(antwort).then((inhalt) => resolve({ status: antwort.statusCode, koerper: JSON.parse(inhalt) })).catch(reject);
+    }),
+  );
+  anfrage.on("error", reject);
+  anfrage.end(koerper && JSON.stringify(koerper));
+  return promise;
+}
+
 const aufgelegt = (kennung) => auflegen.some((pfad) => pfad.includes(kennung));
 
 function eigenerAnruf({ twilioSid } = {}) {
@@ -264,6 +281,35 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
   await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
+
+const KUNDENWEGE = [
+  { methode: "GET", ende: "" },
+  { methode: "GET", ende: "/consult" },
+  { methode: "POST", ende: "/consult/answer", koerper: { event_id: "c0", answers: ["Ja"] } },
+  { methode: "POST", ende: "/cancel" },
+];
+
+for (const { methode, ende, koerper } of KUNDENWEGE) {
+  test(`Fragt ein anderer Kunde mit ${methode} /api/calls/:id${ende} nach einem laufenden Anruf, bekommt er 404, und Hermes beendet den Anruf trotzdem zur Höchstdauer`, GRENZE, async (t) => {
+    steuereTestUhr({ art: "anhalten" });
+    const carrierId = `CA_wache_ausgefragt_${methode}${ende.replaceAll("/", "_")}`;
+    const call = eigenerAnruf({ twilioSid: carrierId });
+    await store.persistCall(call.id);
+    await store.markAnswered(call.id);
+
+    const antwort = await frageHermes({ methode, pfad: `/api/calls/${call.id}${ende}`, koerper });
+    assert.deepEqual(antwort, { status: 404, koerper: { error: "not_found" } });
+    assert.deepEqual(await zeile(db, call.id), { status: "active", failure_reason: null }, "der Anruf läuft nach der fremden Anfrage weiter");
+    assert.equal(store.anrufHierBewacht(call.id), true, "Hermes bewacht den Anruf nach der fremden Anfrage weiter");
+
+    steuereTestUhr({ art: "vorstellen", ms: NACH_ABLAUF_MS });
+    const fristenWiederHolbar = await fristenHolenScheitert(t);
+    await warteAuf(t, () => aufgelegt(carrierId));
+    await fristenWiederHolbar();
+    await store.schreibvorgaengeAbwarten();
+    assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
+  });
+}
 
 const EL_EINGANG_PROFIL = "telnyx_inbound_el_convai";
 const GEBUNDEN_AM = "2026-12-10T12:00:00.000Z";

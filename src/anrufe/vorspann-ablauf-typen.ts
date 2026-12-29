@@ -1,4 +1,4 @@
-import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
+import type { setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { MeldeErledigt } from "./ende-anspruch.ts";
@@ -76,7 +76,7 @@ export type Speicher = Behandlung["store"] &
     recordCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
     recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status" | "elCallControlId"> | null>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
-  } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
+  } & Parameters<typeof setzeHoechstdauerOderFehler>[0]["store"];
 
 export type Konfiguration = Parameters<typeof setzeInstanzKennung>[0] &
   Parameters<typeof setzeKlingelfrist>[0]["config"] & {
@@ -164,6 +164,7 @@ export interface Aufgelegt {
   leitungSteht?: boolean;
   ereignis?: Ereignis;
   abgehoben?: boolean;
+  fehlergrund?: string | null;
   aufgelegt?: Set<Bein>;
   legeZurueck?: (() => Promise<void>) | undefined;
   endeUm?: string | undefined;
