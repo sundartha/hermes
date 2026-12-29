@@ -36,6 +36,7 @@ export { anfrage } from "./anfrage.ts";
 export { anrufpauseGilt } from "./anrufpause.ts";
 export type { PausenSpeicher } from "./anrufpause.ts";
 export { operatorRoutes } from "./betreiber-routen.ts";
+export { uebernehmeBesucherAdresse } from "./besucher-adresse.ts";
 export {
   KOSTEN_QUELLE,
   VERSAEUMTE_FRIST,
