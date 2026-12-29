@@ -1,7 +1,27 @@
 import { extractText, getDocumentProxy } from "unpdf";
 
-export async function pdfText({ inhalt }) {
-  const pdf = await getDocumentProxy(new Uint8Array(Buffer.from(inhalt, "base64")));
+const oeffnen = ({ inhalt }) => getDocumentProxy(new Uint8Array(Buffer.from(inhalt, "base64")));
+
+export async function pdfText(anhang) {
+  const pdf = await oeffnen(anhang);
   const { text: seiten } = await extractText(pdf);
   return seiten.join("\n").replace(/([-/])\n/g, "$1");
+}
+
+export async function pdfZeilen(anhang) {
+  const pdf = await oeffnen(anhang);
+  const seiten = await Promise.all(Array.from({ length: pdf.numPages }, (_, stelle) => pdf.getPage(stelle + 1)));
+  return Promise.all(
+    seiten.map(async (seite) => {
+      const [, , breite, hoehe] = seite.view;
+      const { items } = await seite.getTextContent();
+      const zeilen = new Map();
+      for (const { str: text, width, transform } of items.filter(({ str }) => str.trim())) {
+        const [groesse, , , , links, vonUnten] = transform;
+        const bisher = zeilen.get(vonUnten) ?? { text: "", groesse, links, rechts: 0, grundlinie: hoehe - vonUnten };
+        zeilen.set(vonUnten, { ...bisher, text: bisher.text + text, rechts: Math.max(bisher.rechts, links + width) });
+      }
+      return { breite, hoehe, zeilen: [...zeilen.values()] };
+    }),
+  );
 }

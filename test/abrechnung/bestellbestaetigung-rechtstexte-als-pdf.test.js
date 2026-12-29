@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
-import { pdfText } from "../helpers/pdf-anhang.js";
+import { pdfText, pdfZeilen } from "../helpers/pdf-anhang.js";
 import { rechtstext } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const woerter = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -66,5 +66,43 @@ for (const { sprache, dateiname, vorDenRechtstexten, belehrung, agbTitel, anbiet
   test(`Zubuchung von Minuten (${sprache}): an der Bestellbestätigung hängt dasselbe PDF wie beim Abo`, () => {
     assert.equal(paketmail(sprache).anhang?.name, dateiname);
     assert.deepEqual(paketmail(sprache).anhang, abomail(sprache).anhang);
+  });
+}
+
+const DRUCKRAND_PT = 40;
+const FLIESSTEXT_PT = 9.5;
+const LESBARER_ZEILENABSTAND = 1.5;
+
+function abstaendeImFliesstext(zeilen) {
+  const paare = zeilen.slice(1).map((zeile, stelle) => [zeilen[stelle], zeile]);
+  const fliesstext = paare.filter((paar) => paar.every(({ groesse }) => groesse === FLIESSTEXT_PT));
+  return fliesstext.map(([davor, zeile]) => zeile.grundlinie - davor.grundlinie);
+}
+
+for (const sprache of ["de", "en"]) {
+  test(`Rechtstexte als PDF (${sprache}): jede Zeile steht auf einer A4-Seite innerhalb des Druckrands`, async () => {
+    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    assert.deepEqual([...new Set(seiten.map(({ breite, hoehe }) => `${Math.round(breite)}x${Math.round(hoehe)}`))], ["595x842"]);
+    const ausserhalb = seiten.flatMap(({ breite, hoehe, zeilen }) =>
+      zeilen.filter(
+        ({ links, rechts, grundlinie }) =>
+          links < DRUCKRAND_PT || rechts > breite - DRUCKRAND_PT || grundlinie < DRUCKRAND_PT || grundlinie > hoehe - DRUCKRAND_PT,
+      ),
+    );
+    assert.deepEqual(ausserhalb, []);
+  });
+
+  test(`Rechtstexte als PDF (${sprache}): die Zeilen im Fließtext haben anderthalbfachen Abstand und sind gut lesbar`, async () => {
+    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    const abstaende = seiten.flatMap(({ zeilen }) => abstaendeImFliesstext(zeilen));
+    assert.ok(abstaende.length > 0, "das PDF hat Fließtext");
+    const kleinster = Math.min(...abstaende);
+    assert.ok(kleinster >= LESBARER_ZEILENABSTAND * FLIESSTEXT_PT, `kleinster Abstand ${kleinster} pt`);
+  });
+
+  test(`Rechtstexte als PDF (${sprache}): keine Überschrift steht allein am Ende einer Seite`, async () => {
+    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    const letzteZeilen = seiten.map(({ zeilen }) => zeilen.at(-1)).filter(({ groesse }) => groesse > FLIESSTEXT_PT);
+    assert.deepEqual(letzteZeilen, []);
   });
 }
