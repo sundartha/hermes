@@ -17,6 +17,7 @@ import {
   loescheWecker,
   stelleWecker,
 } from "../utils/eingang.ts";
+import { ergebnisWartezeitMs } from "../config.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { faelligeInPortionen, jeKundeMitFaelligem } from "./kunde-mit-faelligem.ts";
@@ -82,16 +83,17 @@ const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).to
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
 const ENDE_SQL = `WITH beendet AS (
   UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5), answered_at = COALESCE(answered_at, $6),
-  auswertung = CASE WHEN elevenlabs_conversation_id <> '' AND el_fallback_at IS NULL
-    AND (cost_profile = '${KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI}'
-      OR (cost_profile = '${KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI}' AND COALESCE(answered_at, $6) IS NOT NULL)) THEN '${AUSWERTUNG.OFFEN}' END,
+  auswertung = CASE WHEN el_fallback_at IS NULL
+    AND ((elevenlabs_conversation_id <> '' AND (cost_profile = '${KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI}'
+        OR (cost_profile = '${KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI}' AND COALESCE(answered_at, $6) IS NOT NULL)))
+      OR (cost_profile = '${KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT}' AND COALESCE(answered_at, $6) IS NOT NULL)) THEN '${AUSWERTUNG.OFFEN}' END,
   consults = CASE WHEN jsonb_typeof(consults) = 'array' THEN COALESCE((SELECT jsonb_agg(
       CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
-  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id, twilio_sid, provider, auswertung, minutenfaktor),
+  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id, twilio_sid, provider, auswertung, elevenlabs_conversation_id, minutenfaktor),
 ergebnis AS (INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
-  SELECT id, 'abfrage', tenant_id, $10::timestamptz FROM beendet WHERE auswertung = '${AUSWERTUNG.OFFEN}'
+  SELECT id, 'abfrage', tenant_id, CASE WHEN elevenlabs_conversation_id <> '' THEN $10::timestamptz ELSE $11::timestamptz END FROM beendet WHERE auswertung = '${AUSWERTUNG.OFFEN}'
   ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = NULL, versuche = 0, instanz = NULL),
 auflegen AS (INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um)
   SELECT offen.leitung, offen.weg, provider, id, tenant_id, now() FROM beendet CROSS JOIN LATERAL (VALUES
@@ -112,7 +114,7 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, jetztDatum().toISOString()];
+const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, jetztDatum().toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
 const ZAEHLER = {

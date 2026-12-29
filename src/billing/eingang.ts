@@ -43,11 +43,13 @@ export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provi
 export { kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
+  liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
   setzeHoechstdauerAbAbheben,
+  setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
-export type { RestminutenSpeicher } from "./restminuten-lesen.ts";
+export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";
 export { statuszeileAusKopie } from "./statuszeile.ts";
 export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";

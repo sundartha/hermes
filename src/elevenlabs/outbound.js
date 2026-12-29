@@ -505,6 +505,7 @@ export function initiationContent({
 }) {
   const openingLine = gepruefteZeile(call);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
+  const hoechstdauerS = callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND;
   const start = anrufStart({
     sprachen: locale,
     dritt: drittEroeffnung({ begruessung, owner, firstName, openingLine }).text,
@@ -525,11 +526,14 @@ export function initiationContent({
         lookupAllowed,
         tenantToken,
         eroeffnungGesagt,
-        callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+        callLimitS: String(hoechstdauerS),
       }),
       ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
     },
-    conversation_config_override: start.override,
+    conversation_config_override: {
+      ...start.override,
+      ...(elevenLabsWaehlt(call) ? { conversation: { max_duration_seconds: hoechstdauerS } } : {}),
+    },
     ...(environment === "production" ? {} : { environment }),
   });
 }
@@ -784,10 +788,16 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
   async function speichereKennung(call, conversationId) {
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
-      return true;
     } catch (fehler) {
       console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
-      return false;
+    }
+  }
+
+  async function stelleErgebnisFaellig(call) {
+    try {
+      await store.ergebnisVerschieben(call, jetztDatum().toISOString());
+    } catch (fehler) {
+      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
     }
   }
 
@@ -800,9 +810,10 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
   }
 
   return async function haltAnrufStartFest(call, conversationId) {
-    const gespeichert = await speichereKennung(call, conversationId);
-    if (!elevenLabsWaehlt(call)) await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
-    if (gespeichert) await wendeFruehenStartfehlerAn(call, conversationId);
+    await speichereKennung(call, conversationId);
+    if (elevenLabsWaehlt(call)) await stelleErgebnisFaellig(call);
+    else await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
+    await wendeFruehenStartfehlerAn(call, conversationId);
   };
 }
 
@@ -837,7 +848,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, 
   const wege = {
     store,
     ergebnisSchreiben,
-    holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
+    holeGespraech: async (call) => call.elevenlabsConversationId ? (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null,
     sichereGespraech: (call, conversation) =>
       persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,

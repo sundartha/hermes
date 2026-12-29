@@ -414,7 +414,7 @@ function plattformBindungMethoden({ plattformNutzung }) {
 
 function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe, schreibvorgaenge }) {
   const neuAngelegte = new Map();
-  const angehobenNachgefuehrt = nachgefuehrt(wache, (callId) => anrufe.markAnswered(callId));
+  const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => anrufe.markAnswered(callId, abgehobenUm));
   return {
     createCall(input) {
       const call = ops.neuerAnruf({ ...input, instanz: EIGENE_KENNUNG });
@@ -463,10 +463,10 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     ergebnisBeanspruchen: (call, bis) => anrufe.ergebnisBeanspruchen(call, bis),
     ergebnisVerschieben: (call, faelligAt) => anrufe.ergebnisVerschieben(call, faelligAt),
     ergebnisSchliessen: (call, auswertung) => anrufe.ergebnisSchliessen(call, auswertung),
-    async markAnswered(callId) {
-      const abgehoben = jetztDatum().toISOString();
+    async markAnswered(callId, abgehobenUm) {
+      const abgehoben = abgehobenUm ?? jetztDatum().toISOString();
       try {
-        return await angehobenNachgefuehrt(callId);
+        return await angehobenNachgefuehrt(callId, abgehobenUm);
       } catch (err) {
         wache.abhebenMerken(callId, abgehoben);
         throw err;

@@ -11,12 +11,12 @@ export const ANGERUFENE_NUMMER = "+4915799988877";
 export const ANRUFENDE_NUMMER = "+4930555444333";
 const SIP_FEHLERTEXT = "INVITE failed: sip status: 486: Busy Here geheimer-fehlertext";
 
-export const startGescheitert = (callId, { failure_reason = "busy", sip_status_code = 486, error_reason = SIP_FEHLERTEXT } = {}) => ({
+export const startGescheitertImGespraech = (gespraech, { failure_reason = "busy", sip_status_code = 486, error_reason = SIP_FEHLERTEXT } = {}) => ({
   type: "call_initiation_failure",
   event_timestamp: nowSeconds(),
   data: {
     agent_id: "agent_meldungen",
-    conversation_id: gespraechVon(callId),
+    conversation_id: gespraech,
     failure_reason,
     metadata: {
       type: "sip",
@@ -31,6 +31,8 @@ export const startGescheitert = (callId, { failure_reason = "busy", sip_status_c
     },
   },
 });
+
+export const startGescheitert = (callId, angaben) => startGescheitertImGespraech(gespraechVon(callId), angaben);
 
 export function signaturkopf(rohtext, { geheimnis = ELEVENLABS_MELDUNGEN_GEHEIMNIS, alterS = 0 } = {}) {
   const zeit = nowSeconds() - alterS;

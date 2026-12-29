@@ -1,26 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { AGENT_DATEIEN, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { makeTelnyxSigner, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
-import { vorspannUmgebung } from "./el-bein-attrappe.js";
-import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { NEUER_WEG, PRIVATE_NUMMER, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
-const EIGENE_NUMMER = "+4915112997400";
 const DRITTER = "+4915112997411";
-const PRIVATE_NUMMER = "+4915112997422";
-const WERKZEUG_GEHEIMNIS = "werkzeug-geheimnis-9974";
 const STIMME = "cqPdIo76zSHFDcSZpFov";
 const VERGLEICHSANRUF = "call_vergleich_9974";
 const VERGLEICHSGESPRAECH = "conv_vergleich_9974";
-const NEUER_WEG = { OUTBOUND_WEG: "elevenlabs", TELNYX_SIP_TRUNK_CONNECTION_ID: "trunk_9974" };
 
 const PAUSE_NACH_DER_ANNAHME = [
   `CREATE FUNCTION pause_nach_annahme() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
@@ -28,26 +23,6 @@ const PAUSE_NACH_DER_ANNAHME = [
      RETURN NULL; END $f$`,
   "CREATE TRIGGER pause_nach_annahme AFTER INSERT ON call FOR EACH ROW EXECUTE FUNCTION pause_nach_annahme()",
 ];
-
-async function starteHermes(t, { env, calls = [] }) {
-  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1" });
-  t.after(() => anbieter.schliessen());
-  const srv = await starteHermesAufPglite({
-    env: {
-      ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "9974" }),
-      ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
-      ELEVENLABS_TOOL_TOKEN: WERKZEUG_GEHEIMNIS,
-      ...env,
-    },
-    seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: "Jonas", privateNumber: PRIVATE_NUMMER }],
-      calls,
-    }),
-    ownerNumber: { e164: EIGENE_NUMMER, provider: "telnyx", providerAgentPhoneNumberId: "phnum_eigen_9974" },
-  });
-  t.after(() => srv.stop());
-  return { srv, anbieter };
-}
 
 async function platziere(srv, to = DRITTER) {
   const auftrag = { to, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de" };
@@ -70,7 +45,7 @@ const beimAnbieter = (anbieter) => ({
   sprachausgaben: anbieter.sprachausgaben(),
 });
 
-test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Nummern, Sprache, Stimme, allen Variablen und dem vollen ersten Satz, und Telnyx wird nicht zum Wählen beauftragt", ZEITGRENZE, async (t) => {
+test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Nummern, Sprache, Stimme, allen Variablen, der Höchstdauer des Betreibers von 7200 Sekunden und dem vollen ersten Satz, und Telnyx wird nicht zum Wählen beauftragt", ZEITGRENZE, async (t) => {
   const { srv, anbieter } = await starteHermes(t, { env: NEUER_WEG });
 
   await platziereErfolgreich(srv);
@@ -91,6 +66,7 @@ test("Wählt ElevenLabs, bekommt es für place_call genau einen Auftrag mit Numm
         "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
     },
     tts: { voice_id: STIMME },
+    conversation: { max_duration_seconds: 7200 },
   });
   const variablen = inhalt.dynamic_variables;
   assert.deepEqual([...templatePlaceholderNames(AGENT_DATEIEN)].filter((name) => !Object.hasOwn(variablen, name)), [], "diese Variablen der Agenten und Werkzeuge fehlen im Auftrag");
@@ -165,6 +141,19 @@ test("Lässt sich der Auftrag an ElevenLabs nicht vorbereiten, weil kein Agent e
   const { srv, anbieter } = await starteHermes(t, { env: { ...NEUER_WEG, ELEVENLABS_AGENT_ID: "" } });
 
   const ergebnis = await platziere(srv);
+
+  assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });
+  const { status, failureReason } = await anrufAn(srv, DRITTER);
+  assert.deepEqual({ status, failureReason }, { status: "failed", failureReason: "not-placed:auftrag-nicht-vorbereitet" });
+});
+
+test("Lässt sich der Auftrag vor dem Wählen nicht speichern, wird niemand angerufen, und der Anruf endet als nicht gewählt", ZEITGRENZE, async (t) => {
+  const { srv, anbieter } = await starteHermes(t, { env: NEUER_WEG });
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "anrufstart_marker", bei: "INSERT" });
+
+  const ergebnis = await platziere(srv);
+  await stoerung.beheben();
 
   assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
   assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });
