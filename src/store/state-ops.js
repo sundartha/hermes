@@ -547,7 +547,7 @@ export function isInCallConsult(call, consult) {
   return askedAtMs >= answeredAtMs;
 }
 
-export function zustellbareKlingelAntwort(call) {
+function zustellbareKlingelAntwort(call) {
   const grenzeMs = Date.parse(call?.elBoundAt);
   return (call?.consults ?? []).filter(
     (consult) =>
@@ -583,15 +583,13 @@ function wartbareKlingelRueckfrage(call) {
   );
 }
 
-export function klingelRueckfrageWartbar(call) {
-  return Boolean(wartbareKlingelRueckfrage(call));
-}
-
-export function claimOpeningWait(state, callId) {
-  const call = getCall(state, callId);
-  const consult = wartbareKlingelRueckfrage(call);
-  if (consult) consult.openingAwaitedAt = jetztDatum().toISOString();
-  return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
+export function takeOpeningAnswerOrWait(state, callId) {
+  const antwort = takeLateOpeningAnswer(state, callId);
+  if (antwort.changed) return { ...antwort, waitFor: null };
+  const offen = wartbareKlingelRueckfrage(antwort.call);
+  if (!offen) return { ...antwort, waitFor: null };
+  offen.openingAwaitedAt = jetztDatum().toISOString();
+  return { ...antwort, changed: true, questions: offen.questions, waitFor: offen.id };
 }
 
 export function markConsultAskDelivered(state, callId, eventId) {

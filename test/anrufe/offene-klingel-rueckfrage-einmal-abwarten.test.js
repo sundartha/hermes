@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState } from "../helpers.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, elGewaehlt, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -42,7 +42,6 @@ const gespraechVon = (callId) => `conv_${callId}`;
 
 const ANRUF_DECKE_OFFENE_KLINGEL = "call_7658_h2_decke_offene_klingel";
 const ANRUF_EINGEHEND_OFFENE_KLINGEL = "call_7658_h2_eingehend_offene_klingel";
-const UNBEKANNTER_ANRUF = "call_7658_h2_unbekannt";
 const ANRUF_OHNE_RUECKFRAGERECHT = "call_8518_klingel_ohne_rueckfragerecht";
 const ANRUF_MIT_RUECKFRAGERECHT = "call_8518_klingel_mit_rueckfragerecht";
 const MANDANT_OHNE_RUECKFRAGERECHT = "tenant_8518_ohne_rueckfragerecht";
@@ -367,10 +366,4 @@ test("offene Klingel-Rueckfrage bei einem Mandanten, dessen Profil Rueckfragen v
       assert.ok(!rueckfragen[0].openingAwaitedAt, "ohne Rueckfragerecht wird das einmalige Warten nicht verbraucht");
     });
   }, { anrufe, mandanten, profiles });
-});
-
-test("Speicher: ohne Anruf gibt es keine offene Klingel-Rueckfrage, auf die gewartet werden kann", async () => {
-  const { store } = await makePgTestStore();
-  assert.equal(typeof store.claimOpeningWait, "function", "der Speicher vergibt das einmalige Warten auf eine offene Klingel-Rueckfrage");
-  assert.equal(await store.claimOpeningWait(UNBEKANNTER_ANRUF), null, "ein unbekannter Anruf liefert keine Kennung und wirft nicht");
 });

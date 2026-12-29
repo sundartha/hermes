@@ -97,6 +97,7 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
       return call;
     },
     timeOutStagedConsult: (id, input) => ops.timeOutStagedConsult(state, id, input),
+    takeOpeningAnswerOrWait: (id) => ops.takeOpeningAnswerOrWait(state, id),
     resolveProfile: () => ({ allowConsult: true }),
     activeCallsForSql: async () => [],
     liveBudgetExceeded: () => false,
