@@ -28,21 +28,21 @@ const SAME_IN_BOTH_LANGUAGES = ["Starter", "Plus", "Pro", "Claude", "ChatGPT", "
 const TO = Object.freeze({ starter: `${APP}/app/bezahlen?tarif=starter`, plus: `${APP}/app/bezahlen?tarif=plus`, pro: `${APP}/app/bezahlen?tarif=business` });
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: TO.starter, says: ["25 minutes STARTER €9.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
-    { button: "Choose Plus", href: TO.plus, says: ["60 minutes PLUS RECOMMENDED €19.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
-    { button: "Choose Pro", href: TO.pro, says: ["120 minutes PRO €36.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Starter", href: TO.starter, says: ["20 minutes STARTER €7.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Plus", href: TO.plus, says: ["50 minutes PLUS RECOMMENDED €14.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Pro", href: TO.pro, says: ["100 minutes PRO €27.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
   ],
   de: [
-    { button: "Starter wählen", href: TO.starter, says: ["25 Minuten STARTER 9,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
-    { button: "Plus wählen", href: TO.plus, says: ["60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
-    { button: "Pro wählen", href: TO.pro, says: ["120 Minuten PRO 36,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Starter wählen", href: TO.starter, says: ["20 Minuten STARTER 7,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Plus wählen", href: TO.plus, says: ["50 Minuten PLUS EMPFOHLEN 14,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Pro wählen", href: TO.pro, says: ["100 Minuten PRO 27,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
   ],
 };
 const PLAN_CARDS = "#preise article, #preise label";
-const AMOUNTS = { en: ["€9.99", "€19.99", "€36.99"], de: ["9,99 €", "19,99 €", "36,99 €"] };
+const AMOUNTS = { en: ["€7.99", "€14.99", "€27.99"], de: ["7,99 €", "14,99 €", "27,99 €"] };
 const PAGE_HEAD = {
-  en: { title: "Hermes: Your AI assistant makes your calls", price: "€9.99" },
-  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "9,99 €" },
+  en: { title: "Hermes: Your AI assistant makes your calls", price: "€7.99" },
+  de: { title: "Hermes: Dein KI-Assistent ruft für dich an", price: "7,99 €" },
 };
 
 function planCards() {

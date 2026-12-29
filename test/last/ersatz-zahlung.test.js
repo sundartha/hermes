@@ -183,12 +183,12 @@ test("ERSATZ-STRIPE-4: der Preis antwortet im Format, das Hermes liest", { timeo
   assert.equal(typeof preis.currency, "string", `GET ${PREIS_PFAD}/{id} liefert currency`);
 });
 
-test("Der Stripe-Ersatz verkauft die Tarife zu den Preisen für neue Kunden: Starter für 999 Cent, Plus für 1999 Cent, Pro für 3699 Cent", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Der Stripe-Ersatz verkauft die Tarife zu den Preisen für neue Kunden: Starter für 799 Cent, Plus für 1499 Cent, Pro für 2799 Cent", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t, PLAN_PRICE_BOOT_ENV);
   const starter = await stripeJson(ersatz, { pfad: `${PREIS_PFAD}/${PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID}` });
   const plus = await stripeJson(ersatz, { pfad: `${PREIS_PFAD}/${PLAN_PRICE_BOOT_ENV.STRIPE_PLUS_PRICE_ID}` });
   const pro = await stripeJson(ersatz, { pfad: `${PREIS_PFAD}/${PLAN_PRICE_BOOT_ENV.STRIPE_BUSINESS_PRICE_ID}` });
-  assert.deepEqual({ starter: starter.unit_amount, plus: plus.unit_amount, pro: pro.unit_amount }, { starter: 999, plus: 1999, pro: 3699 });
+  assert.deepEqual({ starter: starter.unit_amount, plus: plus.unit_amount, pro: pro.unit_amount }, { starter: 799, plus: 1499, pro: 2799 });
 });
 
 function signaturPasst(meldung) {

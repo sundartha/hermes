@@ -40,10 +40,10 @@ test("render.yaml lässt TELNYX_CALL_CONTROL_APP_ID so, wie sie bei Render steht
 
 test("render.yaml gibt der Produktion die Preise bei Stripe: vorn steht der verkaufte Preis, dahinter die der Bestandskunden", () => {
   const preise = {
-    STRIPE_STARTER_PRICE_ID: "price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI",
-    STRIPE_PLUS_PRICE_ID: "price_1Urn5d3d0y9L6EpqNuoD3ELq",
+    STRIPE_STARTER_PRICE_ID: "price_1Us70F3d0y9L6EpqSb2QtE7I,price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI",
+    STRIPE_PLUS_PRICE_ID: "price_1Us7253d0y9L6EpqLeJ7umWl,price_1Urn5d3d0y9L6EpqNuoD3ELq",
     STRIPE_BUSINESS_PRICE_ID:
-      "price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3",
+      "price_1Us70c3d0y9L6EpqQQltSg1z,price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3",
     STRIPE_MINUTES_SMALL_PRICE_ID: "price_1UrnBX3d0y9L6EpqEtqHsnQ9",
     STRIPE_MINUTES_MEDIUM_PRICE_ID: "price_1UrnC13d0y9L6Epq6y9Wp5TA",
     STRIPE_MINUTES_LARGE_PRICE_ID: "price_1UrnCQ3d0y9L6EpqW6KGKPnq",
@@ -53,12 +53,18 @@ test("render.yaml gibt der Produktion die Preise bei Stripe: vorn steht der verk
 });
 
 for (const { kunde, planSlug, preis, minuten } of [
-  { kunde: "Starter für 4,99 €", planSlug: "starter", preis: "price_1Tp38O3d0y9L6EpqUOs7TCVI", minuten: 30 },
+  { kunde: "Starter für 7,99 €", planSlug: "starter", preis: "price_1Us70F3d0y9L6EpqSb2QtE7I", minuten: 20 },
   { kunde: "Starter für 9,99 €", planSlug: "starter", preis: "price_1Urn6V3d0y9L6EpqSleXgzfj", minuten: 25 },
-  { kunde: "Plus", planSlug: "plus", preis: "price_1Urn5d3d0y9L6EpqNuoD3ELq", minuten: 60 },
-  { kunde: "Pro auf dem ersten Preis", planSlug: "business", preis: "price_1Urn743d0y9L6Epqn6jzHmtl", minuten: 120 },
-  { kunde: "Pro auf dem zweiten Preis", planSlug: "business", preis: "price_1UrZnh3d0y9L6EpqWihNmws0", minuten: 120 },
-  { kunde: "Pro auf dem dritten Preis", planSlug: "business", preis: "price_1Tp38M3d0y9L6EpqLprdGYw3", minuten: 120 },
+  { kunde: "Starter für 4,99 €", planSlug: "starter", preis: "price_1Tp38O3d0y9L6EpqUOs7TCVI", minuten: 30 },
+  { kunde: "Plus für 14,99 €", planSlug: "plus", preis: "price_1Us7253d0y9L6EpqLeJ7umWl", minuten: 50 },
+  { kunde: "Plus für 19,99 €", planSlug: "plus", preis: "price_1Urn5d3d0y9L6EpqNuoD3ELq", minuten: 60 },
+  { kunde: "Pro für 27,99 €", planSlug: "business", preis: "price_1Us70c3d0y9L6EpqQQltSg1z", minuten: 100 },
+  { kunde: "Pro für 36,99 €", planSlug: "business", preis: "price_1Urn743d0y9L6Epqn6jzHmtl", minuten: 120 },
+  { kunde: "Pro für 19,99 €", planSlug: "business", preis: "price_1UrZnh3d0y9L6EpqWihNmws0", minuten: 120 },
+  { kunde: "Pro für 9,99 €", planSlug: "business", preis: "price_1Tp38M3d0y9L6EpqLprdGYw3", minuten: 120 },
+  { kunde: "Starter, dessen Preis Hermes noch nicht gelesen hat,", planSlug: "starter", preis: null, minuten: 30 },
+  { kunde: "Plus, dessen Preis Hermes noch nicht gelesen hat,", planSlug: "plus", preis: null, minuten: 60 },
+  { kunde: "Pro, dessen Preis Hermes noch nicht gelesen hat,", planSlug: "business", preis: null, minuten: 120 },
 ]) {
   test(`Mit den Werten aus render.yaml hat ein Kunde in Produktion mit ${kunde} ${minuten} Minuten im Monat`, () => {
     const einstellungen = Object.fromEntries(gateway.envVars.map(({ key, value }) => [key, value]));

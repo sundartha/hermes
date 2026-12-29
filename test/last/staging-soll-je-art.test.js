@@ -89,9 +89,9 @@ test("Lastlauf kurz: meldet Staging MINUTEN_STARTER noch als einzelne Zahl 200 s
   assert.equal(meldung, K6_GESTARTET.message);
 });
 
-test("Lastlauf grenzen: meldet Staging nur die 25 Minuten des verkauften Preises, fehlen die 30 der früheren Preise: es entsteht kein Kunde, und die Meldung nennt Soll 25,30 und Ist 25", async (t) => {
-  const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { werte: { MINUTEN_STARTER: [25] } } });
-  nenntEinstellung(meldung, "MINUTEN_STARTER", { soll: "25,30", ist: 25 });
+test("Lastlauf grenzen: meldet Staging nur die 20 Minuten des verkauften Preises, fehlen die 25 und 30 der früheren Preise: es entsteht kein Kunde, und die Meldung nennt Soll 20,25,30 und Ist 20", async (t) => {
+  const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { werte: { MINUTEN_STARTER: [20] } } });
+  nenntEinstellung(meldung, "MINUTEN_STARTER", { soll: "20,25,30", ist: 20 });
 });
 
 test("Lastlauf grenzen: stimmt die erste Instanz und meldet die zweite MINUTEN_STARTER 200, entsteht kein Kunde, und die Meldung nennt Soll, Ist und diese Instanz", async (t) => {
