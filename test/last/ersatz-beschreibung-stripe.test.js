@@ -444,8 +444,12 @@ test(
           subscription: VORGEGEBEN.abo,
           "subscription_details[items][0][id]": items.data[0].id,
           "subscription_details[items][0][price]": PRO.id,
-          "subscription_details[proration_behavior]": "always_invoice",
-          "subscription_details[proration_date]": String(PERIODE.beginn),
+          "subscription_details[billing_cycle_anchor]": "now",
+          "subscription_details[proration_behavior]": "none",
+          "invoice_items[0][unit_amount]": "-100",
+          "invoice_items[0][currency]": "eur",
+          "invoice_items[0][tax_behavior]": "inclusive",
+          "invoice_items[0][discountable]": "false",
         },
       }),
     );
@@ -477,9 +481,9 @@ test(
         felder: {
           "items[0][id]": items.data[0].id,
           "items[0][price]": PRO.id,
-          proration_behavior: "always_invoice",
+          billing_cycle_anchor: "now",
+          proration_behavior: "none",
           payment_behavior: "pending_if_incomplete",
-          proration_date: String(PERIODE.beginn),
         },
       }),
     );

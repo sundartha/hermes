@@ -30,6 +30,11 @@ const versuchNeu = ({ id: rechnung, amount_remaining: betrag, currency }, zahlun
   status_transitions: { canceled_at: null, paid_at: null },
 });
 
+function mitWartendemWechsel({ items, cancel_at_period_end: zumEnde, cancel_at: am, pending_update: { billing_cycle_anchor: anker, subscription_items: posten } }) {
+  const [{ current_period_end: ende }] = posten;
+  return { items: { ...items, data: posten }, billing_cycle_anchor: anker, cancel_at: zumEnde ? ende : am };
+}
+
 export function erzeugeZahlungen({ abos, rechnungen }) {
   const zahlungen = new Map();
   const versuche = new Map();
@@ -58,7 +63,7 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     const { id, amount_due: betrag, amount_remaining: offen } = rechnung;
     beendeZahlung(id, { status: STATUS_JE_AUSGANG[GELINGT], versuch: { status: "paid", amount_paid: offen, status_transitions: { canceled_at: null, paid_at: jetztS() } } });
     rechnungen.set(id, { ...rechnung, status: "paid", amount_paid: betrag, amount_remaining: 0 });
-    beendeWechsel(rechnung, ({ items, pending_update: wartet }) => ({ items: { ...items, data: wartet.subscription_items } }));
+    beendeWechsel(rechnung, mitWartendemWechsel);
     reaktiviere(rechnung);
   };
 

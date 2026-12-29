@@ -70,6 +70,7 @@ const TARIF_WORTE = {
     bisher: "Bisher",
     jetzt: "Jetzt",
     enthalten: (minuten: number) => ["Enthalten", `${String(minuten)} Gesprächsminuten im Monat`] as const,
+    neuerMonat: "Mit dem Wechsel hat ein neuer Abrechnungsmonat begonnen, mit allen Minuten.",
     schluss: "Alles andere in deinem Vertrag bleibt gleich. Die Rechnung kommt getrennt.",
     knopf: "Zum Kundenbereich",
   },
@@ -83,6 +84,7 @@ const TARIF_WORTE = {
     bisher: "Previous",
     jetzt: "Now",
     enthalten: (minuten: number) => ["Included", `${String(minuten)} call minutes per month`] as const,
+    neuerMonat: "A new billing month started with the switch, with all your minutes.",
     schluss: "Everything else in your contract stays the same. The invoice comes separately.",
     knopf: "Go to your account",
   },
@@ -94,13 +96,14 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
   if (!neu) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
   const alt = findPlan(alterTarif);
   const worte = TARIF_WORTE[sprache];
+  const aufstiegVon = alt && istHoehererTarif(neu.slug, alt.slug) ? alt.name : null;
   return gestalteKundenmail({
     sprache,
     betreff: worte.betreff(neu.name),
     vorschau: worte.vorschau,
     titel: worte.titel(neu.name),
     bueste: "alexander",
-    ...(alt && istHoehererTarif(neu.slug, alt.slug) ? { schild: worte.schild(alt.name) } : {}),
+    ...(aufstiegVon && { schild: worte.schild(aufstiegVon) }),
     inhalt: [
       { art: "absatz", text: worte.anrede },
       { art: "absatz", text: worte.einleitung },
@@ -113,6 +116,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
           worte.enthalten(neu.includedMinutes),
         ],
       },
+      ...(aufstiegVon ? [absatz(worte.neuerMonat)] : []),
       { art: "absatz", text: worte.schluss },
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
     ],

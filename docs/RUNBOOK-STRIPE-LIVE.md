@@ -177,6 +177,25 @@ Hermes 409 `cancellation_pending` und ändert bei Stripe nichts. Kommt derselbe 
 (gleiches `prorationDate`) noch einmal und der Zieltarif läuft schon, hebt er nur die Kündigung auf,
 die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`).
 
+**Der Wechsel in einen höheren Tarif beginnt einen neuen Abrechnungsmonat.** Der Kunde zahlt den vollen
+Monatspreis, hat sofort alle Minuten des neuen Tarifs, und abgezogen wird, was vom laufenden Monat übrig
+ist: der Preis, den er dafür bezahlt hat, mal dem kleineren Anteil aus übriger Zeit und übrigen
+Tarifminuten (`src/billing/wechselgutschrift.ts`). Der kleinere Anteil zählt, weil sonst jemand alle
+Minuten verbrauchen und trotzdem fast den ganzen Preis zurückbekommen könnte. War der Monat durch einen
+Gutschein kostenlos oder sind alle Minuten verbraucht, wird nichts abgezogen. Stripe rechnet keine
+eigenen Teilbeträge aus (`proration_behavior=none`, `billing_cycle_anchor=now`), der Abzug steht als
+eigene Zeile „inklusive Steuer“ auf der Rechnung.
+
+Die Vorschau nennt den Abzug in `creditCents`, der Auftrag schickt ihn zurück. Rechnet Hermes beim Klick
+einen anderen Abzug aus, zum Beispiel nach einem Anruf dazwischen, antwortet er 409 `preview_expired`,
+bucht nichts ab, und die Seite zeigt das neue Angebot. Scheitert die Zahlung, laufen der alte Tarif, sein
+Monat und seine Minuten weiter. Grenzen:
+- Solange die Rechnung für den laufenden Monat noch nicht bezahlt ist, bei einer Verlängerung etwa eine
+  Stunde lang, antwortet Hermes 409 `upgrade_not_possible`.
+- Solange ein Gespräch läuft, antwortet Hermes 409 `call_in_progress`. Ein Gespräch zählt in dem Monat, in
+  dem abgehoben wurde, sein Rest wäre nach dem Wechsel sonst frei.
+- Ein Abo mit einem festen Enddatum, das in den neuen Monat fällt, bekommt keine Vorschau (502).
+
 Das Kundenportal in den Stripe-Einstellungen schaltet Antonio ab, aber erst, wenn der
 Stand ohne Portal-Endpunkt (#8690) live ist: Der alte Stand braucht es noch. Prüfschritt:
 `scripts/probe-auth.sh` gegen die Produktion meldet für den Endpunkt `404`.
@@ -212,9 +231,12 @@ Mittel der Einrichtung. Außerdem die Karte wechseln, während eine Wechselzahlu
 diese scheitern lassen und prüfen, ob Stripe die Rechnung mit der neuen Karte erneut
 versucht.
 
-Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
+Pflichtprüfung zum Wechsel in einen höheren Tarif: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
-Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
+Vorschau `502`, nicht live gehen. Danach beginnt der Monat bei Stripe und in Hermes heute, und die
+Rechnung hat genau zwei Zeilen: den vollen Monat und den Abzug, beide mit 19 % enthaltener Steuer. Je
+einmal mit einem Abo im Abrechnungsmodus `classic` und `flexible`, mit einem Gutschein, mit einer
+Kündigung zum Periodenende, mit einer Kündigung zu festem Datum und mit angehängtem Zeitplan prüfen. Außerdem mit den Testkarten für Ablehnung
 (`402`, keine offene Rechnung bleibt) und Bankfreigabe wechseln, und zwei
 Wechselaufträge mit verschiedenen Zeitpunkten schicken: Es darf nur eine
 Zahlung entstehen.
@@ -385,7 +407,8 @@ unterscheidet sie an der Kennung. Plus braucht einen eigenen Preis am Produkt �
 alten Pro-Preises bleibt in `STRIPE_BUSINESS_PRICE_ID`.
 
 **Check:** wie in Abschnitt 14, dazu im Testmodus einmal von Starter zu Plus, von Plus zu Pro und
-von Pro zu Plus wechseln. Beim Wechsel nach oben ist der abgebuchte Betrag der angezeigte.
+von Pro zu Plus wechseln. Beim Wechsel nach oben ist der abgebuchte Betrag der angezeigte,
+und der neue Monat beginnt sofort (Pflichtprüfung in Abschnitt 11).
 
 **Rollback:** Ein Stand ohne Plus kennt den Tarif nicht. Abos auf Plus gelten dort als unklar, und
 diese Kunden können nicht telefonieren. Sobald jemand Plus gekauft hat, deshalb nach vorn

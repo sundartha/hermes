@@ -4,9 +4,9 @@ import { after, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { widerrufZustimmung } from "../../src/i18n/widerruf-zustimmung-text.ts";
-import { jetztDatum, jetztMs } from "../../src/utils/zeitquelle.ts";
+import { jetztDatum, jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
-import { PAKET_PREISE, PERIODE, PLUS, PRO, STARTER, aboVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { PAKET_PREISE, PERIODE, PLUS, PRO, STARTER, aboVon, kennungenVon, kopieVon, monatszeile, postenZu, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const { fassung } = widerrufZustimmung("de");
 const JETZT_S = Math.floor(jetztMs() / 1000);
@@ -18,14 +18,15 @@ const NUTZUNG_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quan
 
 const { nachbau, angemeldeterKunde, meldeAboAenderung, legeAnrufAn, sql } = await starteHermesMitNachbau({ after });
 
-async function kundeMitStarter(name) {
+async function kundeMitStarter(name, felder, periodenbeginn = PERIODE.beginn) {
   const { kunde, karte } = kennungenVon(name);
   const bestand = starterBestand(name, {
     preise: [STARTER, PLUS, PRO, ...Object.values(PAKET_PREISE)],
     zahlungsmittel: [{ id: karte, type: "card", customer: kunde, card: { brand: "visa", exp_month: 12, exp_year: 2031, funding: "credit", last4: "4242" } }],
     rechnungen: [],
+    ...felder,
   });
-  return angemeldeterKunde(name, bestand, kopieVon(name, { currentPeriodStart: PERIODE.beginn }));
+  return angemeldeterKunde(name, bestand, kopieVon(name, { currentPeriodStart: periodenbeginn }));
 }
 
 async function kaufe30Minuten(kunde) {
@@ -106,4 +107,40 @@ test("Der mitgenommene Rest verfällt, wenn der Monat nach dem Wechsel endet", a
   await stripeMeldet("verfall", PLUS, MONAT_DANACH);
 
   assert.deepEqual(await minutenVon(kunde), { gesamt: 60, uebrig: 60 });
+});
+
+test("Hat der Kunde nur gekaufte Minuten übrig, sind sie beim Abzug vom neuen Preis nicht noch einmal Geld wert", async () => {
+  const monat = { beginn: JETZT_S - 864_000, ende: JETZT_S + 1_728_000 };
+  const lines = { object: "list", has_more: false, url: "/v1/invoices", data: [monatszeile(STARTER.unit_amount, monat)] };
+  const kunde = await kundeMitStarter("kein_geld", {
+    abos: [aboVon("kein_geld", { items: postenZu(STARTER, monat) })],
+    rechnungen: [rechnungVon("kein_geld", { lines })],
+    wechselvorschauen: [{ id: kennungenVon("kein_geld").abo, price: PLUS.id, zahlung: "gelingt" }],
+  }, monat.beginn);
+  await kaufe30Minuten(kunde);
+  await telefoniere("kein_geld", 20);
+
+  const { body: angebot } = await kunde.hole("/api/self-service/billing/subscription/upgrade-preview?plan=plus");
+
+  assert.equal(angebot.creditCents, 166);
+});
+
+test("Der Kunde kauft 30 Minuten, verbraucht 40 und wechselt eine Stunde später im Dashboard zu Plus: Von den 40 zählen 30 zum Tarif, also gibt es keinen Abzug vom Preis, und 20 gekaufte Minuten kommen mit", async () => {
+  const monat = { beginn: JETZT_S - 864_000, ende: PERIODE.ende };
+  const lines = { object: "list", has_more: false, url: "/v1/invoices", data: [monatszeile(STARTER.unit_amount, monat)] };
+  const kunde = await kundeMitStarter("dashboard", {
+    abos: [aboVon("dashboard", { items: postenZu(STARTER, monat) })],
+    rechnungen: [rechnungVon("dashboard", { lines })],
+    wechselvorschauen: [{ id: kennungenVon("dashboard").abo, price: PLUS.id, zahlung: "gelingt" }],
+  }, monat.beginn);
+  steuereTestUhr({ art: "vorstellen", ms: -3_600_000 });
+  await kaufe30Minuten(kunde);
+  await telefoniere("dashboard", 40);
+
+  const { body: angebot } = await kunde.hole("/api/self-service/billing/subscription/upgrade-preview?plan=plus");
+  assert.deepEqual({ abzug: angebot.creditCents, zahlt: angebot.amountCents }, { abzug: 0, zahlt: 1999 });
+  const { prorationDate, creditCents } = angebot;
+  assert.deepEqual(await kunde.sende("/api/self-service/billing/subscription/upgrade", { body: { plan: "plus", prorationDate, creditCents } }), { status: 200, body: { status: "done" } });
+
+  assert.deepEqual(await minutenVon(kunde), { gesamt: 80, uebrig: 80 });
 });

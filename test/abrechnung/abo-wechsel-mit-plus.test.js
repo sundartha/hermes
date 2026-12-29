@@ -54,6 +54,11 @@ async function lies(kunde, pfad) {
   return body;
 }
 
+const zeigeAngebot = async (kunde, tarif) => {
+  const { amountCents, creditCents, prorationDate } = await lies(kunde, `${VORSCHAU}?plan=${tarif}`);
+  return { amountCents, creditCents, prorationDate };
+};
+
 async function standVon(kunde) {
   const { planSlug: tarif, scheduledChange: danach } = (await lies(kunde, STAND)).subscription;
   const { includedMinutes: minuten } = (await lies(kunde, UEBERSICHT)).quota;
@@ -83,10 +88,10 @@ for (const { fall, name, kundeMit, plan, betrag, danachLaeuft, mail } of [
 ]) {
   test(`${fall}: der Kunde zahlt sofort genau den angezeigten Betrag, bekommt gleich die neuen Minuten und eine Mail`, async () => {
     const kunde = await kundeMit(name, { price: plan.id, total: betrag, amount_due: betrag });
-    const { amountCents, prorationDate } = await lies(kunde, `${VORSCHAU}?plan=${danachLaeuft.tarif}`);
+    const { amountCents, ...angebot } = await zeigeAngebot(kunde, danachLaeuft.tarif);
     assert.equal(amountCents, betrag);
 
-    assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: danachLaeuft.tarif, prorationDate } }), ERLEDIGT);
+    assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: danachLaeuft.tarif, ...angebot } }), ERLEDIGT);
 
     assert.deepEqual(await standVon(kunde), danachLaeuft);
     assert.deepEqual(await abgebucht(name), [betrag]);
@@ -131,7 +136,7 @@ test("Plus mit vorgemerktem Starter, ein zweiter Tab bestellt Pro: 409 upgrade_n
   const kunde = await plusKunde("vorgemerkt_zu_pro", plusMitVorgemerktemStarter("vorgemerkt_zu_pro"));
   const vorher = await beiStripe("vorgemerkt_zu_pro");
 
-  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", prorationDate: Math.floor(jetztMs() / 1000) } }), abgewiesen("upgrade_not_possible"));
+  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", prorationDate: Math.floor(jetztMs() / 1000), creditCents: 0 } }), abgewiesen("upgrade_not_possible"));
   assert.deepEqual(await beiStripe("vorgemerkt_zu_pro"), vorher);
 });
 
@@ -144,37 +149,37 @@ test("Pro läuft, ein alter Tab bestellt Plus als Wechsel nach oben: 409 upgrade
   const kunde = await proKunde("nach_unten_bestellt");
   const vorher = await beiStripe("nach_unten_bestellt");
 
-  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "plus", prorationDate: Math.floor(jetztMs() / 1000) } }), abgewiesen("upgrade_not_possible"));
+  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "plus", prorationDate: Math.floor(jetztMs() / 1000), creditCents: 0 } }), abgewiesen("upgrade_not_possible"));
   assert.deepEqual(await beiStripe("nach_unten_bestellt"), vorher);
 });
 
 test("Plus, die Karte wird beim Wechsel zu Pro abgelehnt: 402, und Plus läuft mit seinen Minuten weiter", async () => {
   const kunde = await plusKunde("abgelehnt", plusBestand("abgelehnt", { wechselvorschauen: [wechselvorschauVon("abgelehnt", { zahlung: "abgelehnt" })] }));
-  const { prorationDate } = await lies(kunde, `${VORSCHAU}?plan=business`);
+  const angebot = await zeigeAngebot(kunde, "business");
 
-  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", prorationDate } }), KARTE_ABGELEHNT);
+  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", ...angebot } }), KARTE_ABGELEHNT);
   assert.deepEqual(await standVon(kunde), PLUS_LAEUFT);
 });
 
 test("Starter, die Karte wird für Plus abgelehnt, der Kunde bestellt in derselben Sekunde Pro: das ist ein eigener Auftrag, und Pro ist einmal bezahlt", async () => {
   steuereTestUhr({ art: "anhalten" });
   const kunde = await starterKunde("gleiche_sekunde", { price: PLUS.id, zahlung: "abgelehnt" });
-  const plus = await lies(kunde, `${VORSCHAU}?plan=plus`);
-  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "plus", prorationDate: plus.prorationDate } }), KARTE_ABGELEHNT);
+  const plus = await zeigeAngebot(kunde, "plus");
+  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "plus", ...plus } }), KARTE_ABGELEHNT);
 
   await nachbau.legeStripeBestandAn({ wechselvorschauen: [wechselvorschauVon("gleiche_sekunde")] });
-  const pro = await lies(kunde, `${VORSCHAU}?plan=business`);
+  const pro = await zeigeAngebot(kunde, "business");
   assert.equal(pro.prorationDate, plus.prorationDate, "Testaufbau: beide Vorschauen stammen aus derselben Sekunde");
 
-  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", prorationDate: pro.prorationDate } }), ERLEDIGT);
+  assert.deepEqual(await kunde.sende(NACH_OBEN, { body: { plan: "business", ...pro } }), ERLEDIGT);
   assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
   assert.deepEqual(await abgebucht("gleiche_sekunde"), [297]);
 });
 
 test("Plus mit unbezahltem Wechsel zu Pro, der Kunde bricht ihn ab: die Rechnung dafür ist storniert, Plus läuft weiter", async () => {
   const kunde = await plusKunde("abbrechen", plusBestand("abbrechen", { wechselvorschauen: [wechselvorschauVon("abbrechen", { zahlung: "freigabe" })] }));
-  const { prorationDate } = await lies(kunde, `${VORSCHAU}?plan=business`);
-  assert.equal((await kunde.sende(NACH_OBEN, { body: { plan: "business", prorationDate } })).body.status, "requires_action");
+  const angebot = await zeigeAngebot(kunde, "business");
+  assert.equal((await kunde.sende(NACH_OBEN, { body: { plan: "business", ...angebot } })).body.status, "requires_action");
 
   assert.deepEqual(await kunde.sende(WECHSEL_ABBRECHEN, { body: { plan: "business" } }), ERLEDIGT);
   const { rechnungen } = await beiStripe("abbrechen");

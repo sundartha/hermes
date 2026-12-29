@@ -101,8 +101,6 @@ for (const { fall, name, steuer, erwartet } of [
   });
 }
 
-const JETZT = PERIODE.beginn + 86_400;
-
 async function wechselAnfrage(name) {
   await nachbau.legeStripeBestandAn(starterBestand(name, { wechselvorschauen: [wechselvorschauVon(name)] }));
   const { abo } = kennungenVon(name);
@@ -111,24 +109,30 @@ async function wechselAnfrage(name) {
     subscription: abo,
     "subscription_details[items][0][id]": items.data[0].id,
     "subscription_details[items][0][price]": PRO.id,
-    "subscription_details[proration_behavior]": "always_invoice",
-    "subscription_details[proration_date]": String(JETZT),
+    "subscription_details[billing_cycle_anchor]": "now",
+    "subscription_details[proration_behavior]": "none",
+    "invoice_items[0][unit_amount]": "-100",
+    "invoice_items[0][currency]": "eur",
+    "invoice_items[0][tax_behavior]": "inclusive",
+    "invoice_items[0][discountable]": "false",
   };
 }
 
-test("Vorschau eines Tarifwechsels: der Nachbau nennt den vorgegebenen Betrag, und seine Zeilen sind nur Teilbeträge des Wechsels, die zusammen die Summe ergeben", async () => {
+test("Vorschau eines Tarifwechsels: der Nachbau nennt den vorgegebenen Betrag, und seine Zeilen sind der volle Monat und der Abzug, die zusammen die Summe ergeben", async () => {
   const { total, amount_due, currency, lines } = await lies("/v1/invoices/create_preview", await wechselAnfrage("wechsel"));
   assert.deepEqual({ total, amount_due, currency, weitere: lines.has_more }, { total: 397, amount_due: 297, currency: "eur", weitere: false });
-  assert.deepEqual([...new Set(lines.data.map(({ parent }) => parent.subscription_item_details.proration))], [true]);
-  assert.equal(lines.data.reduce((summe, { amount }) => summe + amount, 0), 397);
+  assert.deepEqual(lines.data.map(({ amount, parent }) => ({ amount, art: parent.type })), [
+    { amount: 497, art: "subscription_item_details" },
+    { amount: -100, art: "invoice_item_details" },
+  ]);
 });
 
 for (const { fall, name, geaendert } of [
   { fall: "für diesen Preis kein Betrag vorgegeben ist", name: "anderer_preis", geaendert: { "subscription_details[items][0][price]": STARTER.id } },
   { fall: "der Posten nicht zum Abo gehört", name: "fremder_posten", geaendert: { "subscription_details[items][0][id]": "si_fremd" } },
-  { fall: "der Zeitpunkt eine Sekunde vor der laufenden Periode liegt", name: "zu_frueh", geaendert: { "subscription_details[proration_date]": String(PERIODE.beginn - 1) } },
-  { fall: "der Zeitpunkt schon in der nächsten Periode liegt", name: "zu_spaet", geaendert: { "subscription_details[proration_date]": String(PERIODE.ende) } },
-  { fall: "der Wechsel nicht sofort abgerechnet wird", name: "nicht_sofort", geaendert: { "subscription_details[proration_behavior]": "create_prorations" } },
+  { fall: "der alte Monat weiterlaufen soll", name: "alter_monat", geaendert: { "subscription_details[billing_cycle_anchor]": "unchanged" } },
+  { fall: "Stripe zusätzlich nach Tagen verrechnen soll", name: "teilbetraege", geaendert: { "subscription_details[proration_behavior]": "always_invoice" } },
+  { fall: "statt eines Abzugs ein Aufschlag kommt", name: "aufschlag", geaendert: { "invoice_items[0][unit_amount]": "100" } },
 ]) {
   test(`Vorschau eines Tarifwechsels: der Nachbau antwortet 400 statt eines falschen Betrags, wenn ${fall}`, async () => {
     const anfrage = await wechselAnfrage(name);

@@ -11,11 +11,14 @@ interface Abo {
   currentPeriodEnd?: number | null | undefined;
 }
 
-export interface RestminutenSpeicher {
-  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
+export interface NutzungsSpeicher {
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
-  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
+}
+
+export interface RestminutenSpeicher extends NutzungsSpeicher {
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
+  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
 }
 
 interface LeseAuftrag {
@@ -25,19 +28,35 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
+interface ZeitraumAuftrag {
+  store: NutzungsSpeicher;
+  tenantId: string;
+  abIso: string;
+  kontingent: number | undefined;
+  jetztMs: number;
+}
+
+export async function restImZeitraum(
+  { store, tenantId, abIso, kontingent, jetztMs }: ZeitraumAuftrag,
+  rechne: typeof restminuten = restminuten,
+): Promise<number> {
+  const laufende = await store.activeCallsForSql(tenantId);
+  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, abIso);
+  return rechne({ kontingent, gebuchteMinuten, laufende, jetztMs });
+}
+
+export async function gespraechLaeuft({ store, tenantId }: Pick<ZeitraumAuftrag, "store" | "tenantId">): Promise<boolean> {
+  const aktive = await store.activeCallsForSql(tenantId);
+  return aktive.some(({ answeredAt }) => answeredAt != null);
+}
+
 async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   const abo = await store.tenantSubscription(tenantId);
   const periodenbeginn = resolvePeriodStartIso(abo);
   if (!periodenbeginn) return 0;
-  const laufende = await store.activeCallsForSql(tenantId);
-  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
   const zusatzminuten = await store.zusatzminuten(tenantId, periodenbeginn);
-  return rechne({
-    kontingent: mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten),
-    gebuchteMinuten,
-    laufende,
-    jetztMs,
-  });
+  const kontingent = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten);
+  return restImZeitraum({ store, tenantId, abIso: periodenbeginn, kontingent, jetztMs }, rechne);
 }
 
 async function liesRest(rechne: typeof restminuten, auftrag: LeseAuftrag): Promise<number> {

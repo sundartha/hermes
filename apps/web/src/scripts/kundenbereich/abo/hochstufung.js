@@ -16,6 +16,7 @@ const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
 
 const TARIF_BLEIBT = Object.freeze({
   preview_expired: { text: "buchen.hochVorschauAlt" },
+  call_in_progress: { text: "buchen.hochGespraechLaeuft" },
   [KUENDIGUNG_UNGESEHEN]: { text: "buchen.hochStandNeu" },
   payment_failed: { text: "buchen.hochNichtBezahlt", gescheitert: true },
   upgrade_rejected: { text: "buchen.hochAbgelehnt", gescheitert: true },
@@ -40,10 +41,10 @@ async function brichUnbezahltenWechselAb({ ziel }) {
 }
 
 async function bestelle(angebot) {
-  const { ziel, prorationDate, hebtKuendigungAuf: liftsCancellation } = angebot;
+  const { ziel, prorationDate, creditCents, hebtKuendigungAuf: liftsCancellation } = angebot;
   let antwort;
   try {
-    antwort = await imAuftrag(() => upgradeSubscription({ plan: ziel, prorationDate, liftsCancellation }));
+    antwort = await imAuftrag(() => upgradeSubscription({ plan: ziel, prorationDate, creditCents, liftsCancellation }));
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
     return Object.hasOwn(TARIF_BLEIBT, fehler.code ?? "") ? fehler.code : UNGEWISS;

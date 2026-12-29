@@ -2,7 +2,7 @@ import { z } from "zod";
 import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
-import type { Tarifwechsel } from "./abo-entscheidung.ts";
+import type { Gutschrift, Tarifwechsel } from "./abo-entscheidung.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs, umhuelleAnbieter, HTTP_NOT_FOUND } from "../utils/eingang.ts";
@@ -407,21 +407,22 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     abo,
     posten,
     preis,
-    prorationDate,
-  }: {
-    abo: string;
-    posten: string;
-    preis: string;
-    prorationDate: number;
-  }): Promise<unknown> {
+    gutschrift,
+  }: Tarifwechsel & { gutschrift: Gutschrift }): Promise<unknown> {
     return stripeJson("previewPlanChange", `${INVOICES_PATH}/create_preview`, {
       method: "POST",
       body: new URLSearchParams({
         subscription: abo,
         "subscription_details[items][0][id]": posten,
         "subscription_details[items][0][price]": preis,
-        "subscription_details[proration_behavior]": "always_invoice",
-        "subscription_details[proration_date]": String(prorationDate),
+        "subscription_details[billing_cycle_anchor]": "now",
+        "subscription_details[proration_behavior]": "none",
+        ...(gutschrift.cents > 0 && {
+          "invoice_items[0][unit_amount]": String(-gutschrift.cents),
+          "invoice_items[0][currency]": gutschrift.waehrung,
+          "invoice_items[0][tax_behavior]": "inclusive",
+          "invoice_items[0][discountable]": "false",
+        }),
       }),
     });
   },
@@ -491,17 +492,25 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
   },
 
-  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Tarifwechsel & { prorationDate: number }): Promise<void> {
+  async changeSubscriptionPlan({ abo, posten, preis, gutschrift, prorationDate }: Tarifwechsel & { gutschrift: Gutschrift; prorationDate: number }): Promise<void> {
     await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
       method: "POST",
       body: new URLSearchParams({
         "items[0][id]": posten,
         "items[0][price]": preis,
-        proration_behavior: "always_invoice",
+        billing_cycle_anchor: "now",
+        proration_behavior: "none",
         payment_behavior: "pending_if_incomplete",
-        proration_date: String(prorationDate),
+        ...(gutschrift.cents > 0 && {
+          "add_invoice_items[0][price_data][product]": gutschrift.produkt,
+          "add_invoice_items[0][price_data][currency]": gutschrift.waehrung,
+          "add_invoice_items[0][price_data][unit_amount]": String(-gutschrift.cents),
+          "add_invoice_items[0][price_data][tax_behavior]": "inclusive",
+          "add_invoice_items[0][quantity]": "1",
+          "add_invoice_items[0][discountable]": "false",
+        }),
       }),
-      kopfzeilen: { "Idempotency-Key": `tarifwechsel:${abo}:${preis}:${String(prorationDate)}` },
+      kopfzeilen: { "Idempotency-Key": `tarifwechsel:${abo}:${preis}:${String(prorationDate)}:${String(gutschrift.cents)}` },
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
     });
   },
