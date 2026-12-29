@@ -124,9 +124,9 @@ Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Sta
 
 Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird mit `aus` angelegt. Bewertet wird nur der Anteil von Hermes:
 
-- **Budget:** Wartet eine Route auf einen Anbieter, steigt ihr Budget um die hinterlegte p95-Wartezeit dieser Wege. Das betrifft `route_place_call` (Sprachausgabe und Wählen) und `route_app_login` (Anmeldung bei WorkOS). Budgets und Zuordnung stehen in `scripts/last/ergebnis.js`, die Wartezeiten in `scripts/ersatz/wartezeiten.mjs`. `istMs` und `mittelMs` bleiben die vollen Messwerte.
+- **Budget:** Wartet eine Route auf einen Anbieter, steigt ihr Budget um die hinterlegte p95-Wartezeit dieser Wege. Das betrifft `route_place_call` (Sprachausgabe und Wählen) und `route_app_login` (Anmeldung bei WorkOS). `route_anruf_ergebnis` wartet nur in Läufen mit Belegen auf das Sprachmodell, also in der Art `ausfall` und in der Überlaststufe von `stress`: Nur dort lesen die Testkunden auch das Ergebnis eingehender Anrufe, und das wird übersetzt. In allen anderen Läufen bleibt ihr Budget bei 500 ms. Budgets und Zuordnung stehen in `scripts/last/ergebnis.js`, die Wartezeiten in `scripts/ersatz/wartezeiten.mjs`. `istMs` und `mittelMs` bleiben die vollen Messwerte.
 - **Kapazitätskurve:** `httpP95Ms` ist die höchste p95 der Routen mit Budget, nach Abzug derselben Wartezeit.
-- **Ältere Ergebnisse** von `route_place_call` und `route_app_login` aus Läufen ohne Wartezeiten sind nicht vergleichbar.
+- **Ältere Ergebnisse** von `route_place_call` und `route_app_login` aus Läufen ohne Wartezeiten sind nicht vergleichbar. Dasselbe gilt für `httpP95Ms` der Überlaststufe aus Läufen, in denen das Budget von `route_anruf_ergebnis` die Wartezeit noch nicht enthielt.
 - **Wenige Anrufe:** Die p95 liegt dann fast beim höchsten Wert. Ein kurzer Lauf kann deshalb selten rot werden, ohne dass Hermes langsamer ist.
 - **Leere Datenbank:** Der erste Anruf wartet zusätzlich einmal auf das Sprachmodell, das die Oberflächentexte erzeugt. Im Nachbau trifft das jeden Stand.
 

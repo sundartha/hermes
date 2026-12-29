@@ -43,6 +43,7 @@ const LEGAL_LINKS = [
 
 const SETUP_FEE = `one-time setup fee of ${formatPlanPrice(SETUP_FEE_CENTS, "eur", "en")}`;
 const OUT_OF_MINUTES = "When the minutes are used up, Hermes stops making and answering calls until they renew. There is never an automatic surcharge.";
+const HIGHER_USE = `Some destinations use several minutes per minute of talk time. Minutes used by country: ${SITE_URL}/minutenverbrauch`;
 
 function planFacts(checkoutUrl) {
   return PLAN_CATALOG.map((plan) => ({
@@ -98,6 +99,8 @@ ${pricingTable(checkoutUrl)}
 
 All plans include a phone number for your assistant. In every plan Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the minutes.
 
+${HIGHER_USE}
+
 ${OUT_OF_MINUTES}
 
 ## For developers
@@ -142,6 +145,7 @@ Key facts:
 ${plans}
 - All plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the minutes.
 - On top of the monthly price there is a ${SETUP_FEE}.
+- ${HIGHER_USE}
 - ${OUT_OF_MINUTES}
 - Setup: add the MCP server to the AI client. The user signs in once in the browser (this creates the account) and picks a plan on its checkout page (links above). The phone number comes with the plan. Plans cannot be bought through MCP.
 - Clients: any MCP client that can add a remote MCP server over Streamable HTTP with OAuth, for example Claude, Claude Code, ChatGPT, Codex, Cursor or VS Code.

@@ -10,6 +10,9 @@ const heute = vonObenNachUnten.slice(1, Math.max(beginnBetrieb, 1));
 const abfragenHeute = heute.flatMap(({ title, targets }) => targets.map(({ expr, instant }) => ({ title, expr, instant })));
 const abfragenVon = (titel) => abfragenHeute.filter(({ title }) => title === titel).map(({ expr }) => expr);
 
+const ueberdeckenSich = (eins, zwei) =>
+  eins.x < zwei.x + zwei.w && zwei.x < eins.x + eins.w && eins.y < zwei.y + zwei.h && zwei.y < eins.y + eins.h;
+
 const MESSGROESSE = /\bhermes_\w+/g;
 const MAX_UEBER_DIE_SERVER = /\bmax(?: by \([^)]*\))? ?\((hermes_\w+)/g;
 
@@ -45,4 +48,21 @@ test("Laufende Anrufe stehen in einem eigenen Panel im Abschnitt Heute", () => {
 test("Nach einem Ausfall zeigt der Abschnitt Heute keinen alten Wert: Jede Abfrage liest nur den jetzigen Stand", () => {
   assert.notDeepEqual(abfragenHeute, [], "der Abschnitt Heute hat Abfragen");
   assert.deepEqual(abfragenHeute.filter(({ instant }) => instant !== true).map(({ title }) => title), [], "Panels mit Verlauf statt jetzigem Stand");
+});
+
+test("Ein Verweis auf ein Panel führt immer zum selben: Jede Panel-Nummer kommt im Dashboard nur einmal vor", () => {
+  const mitGleicherNummer = panels
+    .filter(({ id }) => panels.filter((anderes) => anderes.id === id).length > 1)
+    .map(({ id, title }) => `${id}: ${title}`);
+  assert.deepEqual(mitGleicherNummer, [], "Panels, die sich eine Nummer teilen");
+});
+
+test("Der Betreiber sieht jedes Panel ganz: Keine zwei Panels im Dashboard überdecken sich", () => {
+  const ueberdeckt = panels.flatMap((eins, stelle) =>
+    panels
+      .slice(stelle + 1)
+      .filter((zwei) => ueberdeckenSich(eins.gridPos, zwei.gridPos))
+      .map((zwei) => `${eins.title} / ${zwei.title}`),
+  );
+  assert.deepEqual(ueberdeckt, [], "Panels, die sich überdecken");
 });
