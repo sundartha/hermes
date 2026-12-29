@@ -49,17 +49,19 @@ nachher vergleichen (kein Anruf, keine Kosten): `inbound_trunk` muss gleich sein
 ## Anrufweg umstellen
 
 `OUTBOUND_WEG` legt je Umgebung fest, wer neue ausgehende Anrufe wählt: `telnyx_vorspann` (Hermes wählt über Telnyx,
-die heutige Methode) oder `elevenlabs` (ElevenLabs wählt, Telnyx meldet den Verlauf an Hermes). Einen Rückfall auf den
-anderen Weg gibt es nicht. Vorgesehen ist `elevenlabs` in `render-staging.yaml` und `telnyx_vorspann` in `render.yaml`.
-Anrufe, die beim Umstellen laufen, enden auf ihrem alten Weg normal.
+die bisherige Methode) oder `elevenlabs` (ElevenLabs wählt, Telnyx meldet den Verlauf an Hermes). Einen Rückfall auf den
+anderen Weg gibt es nicht. Anrufe, die beim Umstellen laufen, enden auf ihrem alten Weg normal.
 
-**Ein Merge stellt nichts um.** Auto Sync ist für beide Blueprints aus (`docs/RUNBOOK-LAB-LIVE.md`, „Blueprint einmal
-verbinden“), und die Abläufe „staging“ und „Lasttest“ fassen `OUTBOUND_WEG` nicht an. Auf Staging wird
-von Hand bei Render umgestellt. In der Produktion wird `OUTBOUND_WEG` in `render.yaml` geändert, nach
-`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“. Von Hand gesetzt ist er dort nur ein Notbehelf, der
-nächste Sync überschreibt ihn. Eine Freigabe des Staging-Blueprints (`render blueprints approve`) stellt Staging dagegen um: erst nach den
-Schritten 1 bis 4 freigeben. Auch in der Produktion die Kennung aus Schritt 2 vor der nächsten Freigabe eintragen, sonst kann
-ein leerer Wert übernommen werden.
+**Stand:** Vorgesehen ist `elevenlabs` in beiden Dateien, `render-staging.yaml` und `render.yaml`. Staging fährt so seit
+dem 29.12.2026. In der Produktion gilt der Wert erst, wenn ihr Blueprint freigegeben und ausgeliefert ist. Welchen Weg
+ein Anruf wirklich nimmt, zeigt im Protokoll die Zeile `[el-outbound-weg] weg=…`.
+
+**Ein Merge stellt nichts um, die nächste Freigabe schon.** Auto Sync ist für beide Blueprints aus
+(`docs/RUNBOOK-LAB-LIVE.md`, „Blueprint einmal verbinden“), und die Abläufe „staging“ und „Lasttest“ fassen `OUTBOUND_WEG`
+nicht an. Jede Freigabe (`render blueprints approve`) setzt dagegen den Wert aus der Datei durch, auch wenn sie wegen
+eines anderen Werts geschieht, etwa `ELEVENLABS_PLAETZE`. Deshalb `render.yaml` erst nach den Schritten 1 bis 3
+freigeben, `render-staging.yaml` erst nach den Schritten 1 bis 4. Fehlt die Kennung aus Schritt 2, startet danach kein
+ausgehender Anruf.
 
 ### Reihenfolge, auf Staging und in der Produktion
 
@@ -72,27 +74,34 @@ Staging und Produktion brauchen je eine eigene Telnyx-SIP-Verbindung. Auf Stagin
 3. **Neu starten** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
    `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen, denn Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
 4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und ihn neu starten.
-5. **Erst jetzt** umstellen: auf Staging am Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten, in der
-   Produktion den Wert in `render.yaml` ändern und ausliefern.
+5. **Erst jetzt** umstellen. In der Produktion steht der Wert schon in `render.yaml`: den Blueprint freigeben und
+   ausliefern, nach `docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“, ab Schritt 2. Auf Staging am
+   Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten.
 
 **Warum erst die Kennung:** Beim Ausrollen laufen alter und neuer Server nebeneinander. Kennt der alte die Kennung
 nicht, beantwortet er die Meldungen von Telnyx mit 200 und tut nichts, sie sind dann verloren. Kennt der neue sie nicht,
 startet kein ausgehender Anruf.
 
-**Lasttest bis dahin:** Das Budget von `route_place_call` gilt schon für den neuen Weg. Solange Staging auf der
-langsameren heutigen Methode fährt, kann es rot werden, ohne dass etwas kaputt ist.
-
-**Danach die Datei prüfen:** `OUTBOUND_WEG` steht als fester Wert im Blueprint, die nächste Freigabe setzt ihn bei Render
-durch. Soll ein von Hand gesetzter Wert bleiben, ihn per Pull Request in die passende Datei schreiben
-(`render-staging.yaml` oder `render.yaml`), zusammen mit der Erwartung in
-`test/start/staging-blueprint-getrennt.test.js`. Das gilt auch für den Rückweg.
+**Lasttest auf der bisherigen Methode:** Das Budget von `route_place_call` gilt für den neuen Weg. Ist Staging auf
+`telnyx_vorspann` zurückgestellt, kann es rot werden, ohne dass etwas kaputt ist.
 
 ### Rückweg
 
-Nur `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. Eilt es in der Produktion, dort zuerst von Hand als
-Notbehelf. Gleich danach die Blueprint-Datei der Umgebung per Pull Request nachziehen, auf Staging also
-`render-staging.yaml`. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
-Telnyx bleiben stehen, sonst gehen die Meldungen noch laufender Anrufe verloren.
+Er ist auf Staging und in der Produktion gleich:
+
+1. Am Hermes-Dienst bei Render `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. Neue Anrufe wählt dann wieder Hermes.
+2. Gleich danach die Datei der Umgebung per Pull Request nachziehen, `render-staging.yaml` oder `render.yaml`. Sonst stellt
+   die nächste Freigabe wieder auf `elevenlabs`. In denselben Pull Request gehört die Erwartung in
+   `test/start/staging-blueprint-getrennt.test.js`, bei der Produktion auch die in
+   `test/gemeinsam/prod-config-smoke.test.js`.
+
+`TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei Telnyx bleiben stehen, sonst gehen die Meldungen noch laufender
+Anrufe verloren.
+
+**Ein Rollback bei Render kann den Weg mit umstellen**, auch über den Workflow `notfall`: Er nimmt die Umgebungswerte des
+Ziel-Deploys. Liegt dieser vor der Umstellung, wählt danach wieder Hermes über Telnyx. Liegt er auch vor dem Eintragen der
+Kennung, fehlt sie, und die Meldungen noch laufender Anrufe gehen verloren. Deshalb nach jedem Rollback `OUTBOUND_WEG` und
+`TELNYX_SIP_TRUNK_CONNECTION_ID` prüfen.
 
 ### Ältere Stände in der Produktion
 
@@ -120,7 +129,7 @@ Danach auf Staging beobachten:
 - Antwortet ElevenLabs mit `success: false` und trotzdem mit einer `conversation_id`?
 - Wie oft bekommt eine Kostenmeldung 503, weil die Leitung zu keinem Anruf gehört? Ihr Betrag wird nicht gespeichert.
 
-### Vor dem Umstellen der Produktion zu entscheiden
+### Offene Punkte auf dem neuen Weg
 
 Was der Kunde liest:
 
@@ -135,6 +144,8 @@ Was der Kunde liest:
 
 Was mit Anrufen passieren kann:
 
+- **Schon beim Wählen abgelehnt:** Dem Agenten der Produktion ist noch kein Webhook für gescheiterte Anrufstarts
+  zugeordnet. Bis dahin endet ein solcher Anruf dort erst nach 268 Sekunden (`docs/betrieb/elevenlabs-meldungen.md`).
 - **Vertauschte Anrufe:** Wählt ElevenLabs einen beendeten Anruf verspätet, während ein neuer mit denselben Nummern
   beauftragt ist, bekommt der neue die falsche Leitung, und das richtige Gespräch wird aufgelegt. Trägt eine Meldung von
   Telnyx eine Kennung, die zur `sip_call_id` aus der Antwort von ElevenLabs passt?
