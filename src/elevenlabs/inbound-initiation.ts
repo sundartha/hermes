@@ -43,7 +43,7 @@ interface Anruf extends Pick<LocaleAnruf, "language"> {
 }
 
 interface Werkzeugkonfiguration {
-  voice?: { elevenLabsToolToken?: unknown };
+  voice?: { elevenLabsToolToken?: unknown; elevenLabsOutbound?: { environment?: string } };
 }
 
 interface Eroeffnungsauftrag {
@@ -139,6 +139,7 @@ function inboundDynamicVariables({
   fremdEroeffnung,
   lookupAllowed,
   tenantToken,
+  environment,
 }: {
   owner: string;
   time: ReturnType<typeof callTimeContext>;
@@ -146,6 +147,7 @@ function inboundDynamicVariables({
   fremdEroeffnung: string;
   lookupAllowed: boolean;
   tenantToken: string;
+  environment: string | undefined;
 }) {
   return {
     ...dynamicVariables({
@@ -157,6 +159,7 @@ function inboundDynamicVariables({
       consultAllowed: false,
       lookupAllowed,
       tenantToken,
+      environment,
     }),
     voicemail_line: "",
     inbound_situation: inboundSituationFuer({ variante, owner, fremdEroeffnung }),
@@ -267,6 +270,7 @@ export function buildInitiationResponse({
       fremdEroeffnung: fremd,
       lookupAllowed: lookupAvailableFor(call),
       tenantToken: tenantToolToken({ secret: config?.voice?.elevenLabsToolToken, tenantId: call.tenantId }),
+      environment: config?.voice?.elevenLabsOutbound?.environment,
     }),
     conversation_config_override: eroeffnung.override,
   };

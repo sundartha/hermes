@@ -95,6 +95,7 @@ export async function sendeAnrufstartKoerper({
   config = pinConfig(),
   lookupAvailableFor,
   call = pinCallMitZeile(),
+  eroeffnungGesagt,
 }) {
   const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   const { initInhaltFor } = makeElevenLabsOutbound({
@@ -109,7 +110,7 @@ export async function sendeAnrufstartKoerper({
     consultAllowedForCall,
     lookupAvailableFor,
   });
-  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: await initInhaltFor(call) }));
+  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: await initInhaltFor(call, eroeffnungGesagt) }));
 }
 
 export async function sendeAnrufstart(args) {
