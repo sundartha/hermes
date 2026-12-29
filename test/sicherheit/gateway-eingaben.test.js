@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const STORED_CALL_ID = "call_kundendaten";
 const KUNDENDATEN_MARKER = "Kundengeheimnis-4711";
-const PREMIUM_TARGET = "+4990012345678";
+const PREMIUM_TARGET = "+4990090012345";
 const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 const INJECTED_TARGETS = ["+4915112345678;id", "+49151$(id)", "+4915112345678\n+493011122"];
 const CUSTOMER_DATA_PATHS = [
