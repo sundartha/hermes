@@ -108,6 +108,9 @@ ohne die Var bricht der Build ab).
      Render-Workspace (https://render.com/docs/rollbacks). Render schaltet
      dabei Auto-Deploy ab; bei `Hermes` ist es ohnehin aus. Danach mit `/healthz` pruefen,
      welcher Commit in der Produktion laeuft.
+   - **Aeltester Stand:** Nicht vor `2539ee5a8` zurueckrollen, sonst koennen alle
+     Gespraeche abbrechen. Grund: `docs/RUNBOOK-OUTBOUND.md`, "Ältere Stände in
+     der Produktion".
    - **Zahl der Instanzen:** Ein Rollback nimmt die Umgebungswerte des
      Ziel-Deploys, aber nicht dessen Instanzzahl. Fehlt dem Ziel-Deploy
      `SERVER_INSTANCES`, `Hermes` direkt danach im Render-Dashboard auf eine
