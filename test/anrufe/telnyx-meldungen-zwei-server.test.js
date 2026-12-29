@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
@@ -151,5 +152,23 @@ test("Trifft das Auflegen auf einem Server ein, während der andere gerade die G
     assert.equal((await sql(ENDE_SQL, [id])).rows[0].status, "completed");
     const { result_pending: wirdAusgewertet } = await werkzeug(b, "get_call_result", { call_id: id });
     assert.equal(wirdAusgewertet, true, "get_call_result meldet, dass das Ergebnis noch kommt");
+  });
+});
+
+test("Bricht der Kunde ab, während der Auftrag an ElevenLabs noch vorbereitet wird, wird niemand angerufen", ZEITGRENZE, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitZweiHermesAufPostgres(t, { env: umgebungFuer(makeTelnyxSigner()) }, async ({ a, b, db, sql, anbieter }) => {
+    const brichAb = async () => {
+      const [{ id }] = (await sql(ANRUFE_SQL, [ZIEL])).rows;
+      const antwort = await abrufMitFrist(`${b.localUrl}/api/calls/${id}/cancel`, { method: "POST" });
+      return (await antwort.json()).status;
+    };
+
+    const [, abbruch] = await gleichzeitigZugestellt(t, { adresse: adminAdresse(db.adresse), sperre: ZUORDNUNG_SPERREN_SQL }, [() => starteAnruf(a, ZIEL), brichAb]);
+
+    assert.equal(abbruch, "cancelled", "Antwort auf den Abbruch");
+    assert.equal(anbieter.elevenLabsAuftraege().length, 0, "Aufträge an ElevenLabs nach dem Abbruch");
+    const [{ id }] = (await sql(ANRUFE_SQL, [ZIEL])).rows;
+    assert.equal((await sql(ENDE_SQL, [id])).rows[0].status, "cancelled");
   });
 });

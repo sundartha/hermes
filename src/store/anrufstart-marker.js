@@ -1,4 +1,4 @@
-import { inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { schluesselHash } from "./anruf-schluessel.ts";
 
@@ -7,7 +7,8 @@ const SETZEN_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_
 const LESEN_SQL = `SELECT versucht_at FROM anrufstart_marker WHERE call_id = $1`;
 const AUFTRAG_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at, nummern_hash) VALUES ($1, $2, $3, $4)
   ON CONFLICT (call_id) DO UPDATE SET nummern_hash = EXCLUDED.nummern_hash WHERE anrufstart_marker.nummern_hash IS NULL`;
-const INHALT_STEHT_SQL = `UPDATE call SET el_bound_at = COALESCE(el_bound_at, $3) WHERE tenant_id = $1 AND id = $2`;
+const INHALT_STEHT_SQL = `UPDATE call SET el_bound_at = COALESCE(el_bound_at, $3) WHERE tenant_id = $1 AND id = $2 AND status = 'active'`;
+const GRUND_AUFTRAG = "Ist der Anruf schon beendet, wird der Vermerk zurückgenommen";
 
 const LEITUNG_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anrufstart_marker WHERE leitung = $1`;
 const ERLAUBTE_UHRABWEICHUNG = "5 seconds";
@@ -50,13 +51,15 @@ export function makePostgresAnrufstartMarker(runner) {
       return rows[0] ? new Date(rows[0].versucht_at).toISOString() : null;
     },
     vermerkeAuftrag: ({ callId, tenantId, von, an, inhaltVonIso, jetztIso }) =>
-      inSchritt(async (client) => {
-        await kundeFestlegen(client, tenantId);
-        const { rowCount } = await client.query(AUFTRAG_SQL, [callId, tenantId, jetztIso, nummernHash({ von, an })]);
-        if (rowCount !== 1) return false;
-        await client.query(INHALT_STEHT_SQL, [tenantId, callId, inhaltVonIso]);
-        return true;
-      }),
+      runner.withClient((client, verwerfen) =>
+        inEigenerTransaktion(client, { grund: GRUND_AUFTRAG, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS, speichern: (vermerkt) => vermerkt }, async () => {
+          await kundeFestlegen(client, tenantId);
+          const auftrag = await client.query(AUFTRAG_SQL, [callId, tenantId, jetztIso, nummernHash({ von, an })]);
+          if (auftrag.rowCount !== 1) return false;
+          const laufend = await client.query(INHALT_STEHT_SQL, [tenantId, callId, inhaltVonIso]);
+          return laufend.rowCount === 1;
+        }),
+      ),
     async nimmAusZuordnung(callId) {
       await runner.withClient((client) => client.query(AUS_ZUORDNUNG_NEHMEN_SQL, [callId]));
     },

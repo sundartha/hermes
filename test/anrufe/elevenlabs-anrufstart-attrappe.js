@@ -27,6 +27,7 @@ const KONVERSATION_VORSATZ = "conv_";
 const AUFLEGEN = /^\/v2\/calls\/(cc_(?:callee|el)_(.+))\/actions\/hangup$/;
 let ereignisZaehler = 0;
 const meldeFehler = (fehler) => console.error("[attrappe] ereignis:", fehler.message);
+const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/]+)\/actions\/hangup$/;
 const AUFLEGEN_SCHRITT = "Auflegen";
 const AUFGELEGT = "call.hangup";
 
@@ -128,6 +129,15 @@ async function beantworteAuftrag(res, { startantwort, kennung }) {
   jsonAntwort(res, koerper, status);
 }
 
+function beantworteSprachausgabe(res) {
+  res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+  res.end(Buffer.alloc(AUDIO_BYTES, 1));
+}
+
+function beantworteAuflegen(res, status = HTTP_OK) {
+  jsonAntwort(res, status === HTTP_OK ? { data: { result: "ok" } } : { errors: [{ code: "10007", title: "Fehler" }] }, status);
+}
+
 const gespraechsliste = (gespraeche) => ({ conversations: Object.keys(gespraeche).map((kennung) => ({ conversation_id: kennung })), has_more: false });
 
 const startdatenVon = (variablen) => (variablen ? { conversation_initiation_client_data: { dynamic_variables: variablen } } : {});
@@ -148,6 +158,9 @@ function gespraechBeendetBeimAnbieter(anfragen, konversation) {
   );
 }
 
+const aufgelegteLeitungen = (anfragen) =>
+  anfragen.flatMap(({ methode, pfad }) => (methode === "POST" && AUFLEGEN_PFAD.exec(pfad)?.slice(1)) || []);
+
 const startsVon = (anfragen) =>
   anfragen.filter(
     (a) =>
@@ -157,7 +170,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {} } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {}, auflegeantworten = [] } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -216,13 +229,11 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
   }
 
   function beantworte(anfrage, res) {
-    if (anfrage.pfad.startsWith(TTS_PFAD)) {
-      res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-      return res.end(Buffer.alloc(AUDIO_BYTES, 1));
-    }
+    if (anfrage.pfad.startsWith(TTS_PFAD)) return beantworteSprachausgabe(res);
     const aufgelegt = AUFLEGEN.exec(anfrage.pfad);
     if (anfrage.pfad === WAHL_PFAD) return beantworteWahl(anfrage, res);
     if (aufgelegt) return beantworteAufgelegt(aufgelegt, res);
+    if (AUFLEGEN_PFAD.test(anfrage.pfad)) return beantworteAuflegen(res, auflegeantworten.shift());
     if (anfrage.pfad.startsWith(START_PFAD)) return beantworteAuftrag(res, { startantwort, kennung: gespraechskennung ?? `conv_gw0_${anfragen.length}` });
     if (anfrage.pfad.startsWith(KONVERSATIONSLISTE_PFAD)) return jsonAntwort(res, gespraechsliste(gespraeche));
     return beantworteKonversation(anfrage, res);
@@ -246,6 +257,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     elevenLabsAuftraege: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === START_PFAD).map(({ body }) => body),
     telnyxWahlen: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === WAHL_PFAD).map(({ body }) => body),
     auflegebefehle: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad.endsWith("/actions/hangup")).map(({ pfad }) => pfad),
+    aufgelegteLeitungen: () => aufgelegteLeitungen(anfragen),
     sprachausgaben: () => anfragen.filter(({ pfad }) => pfad.startsWith(TTS_PFAD)).length,
     gespraechsabfragen: (konversation) => anfragen.filter(({ methode, pfad }) => methode === "GET" && pfad === KONVERSATION_PFAD + konversation).length,
     beendetGespraech: (konversation) => gespraechBeendetBeimAnbieter(anfragen, konversation),

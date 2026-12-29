@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { AGENT_DATEIEN, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
@@ -139,6 +140,19 @@ test("Lässt sich der Auftrag an ElevenLabs nicht vorbereiten, weil kein Agent e
   const { srv, anbieter } = await starteHermes(t, { env: { ...NEUER_WEG, ELEVENLABS_AGENT_ID: "" } });
 
   const ergebnis = await platziere(srv);
+
+  assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });
+  const { status, failureReason } = await anrufAn(srv, DRITTER);
+  assert.deepEqual({ status, failureReason }, { status: "failed", failureReason: "not-placed:auftrag-nicht-vorbereitet" });
+});
+
+test("Lässt sich der Auftrag vor dem Wählen nicht speichern, wird niemand angerufen, und der Anruf endet als nicht gewählt", ZEITGRENZE, async (t) => {
+  const { srv, anbieter } = await starteHermes(t, { env: NEUER_WEG });
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "anrufstart_marker", bei: "INSERT" });
+
+  const ergebnis = await platziere(srv);
+  await stoerung.beheben();
 
   assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
   assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });

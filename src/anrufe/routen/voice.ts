@@ -16,6 +16,7 @@ import {
   callFailureReason,
   INBOUND_PATH,
   KOSTENPROFIL,
+  OUTBOUND_WEG,
   BRIDGE_STATE,
   bridgeStateOf,
   elevenLabsWaehlt,
@@ -68,8 +69,10 @@ import {
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
-import { beendeNachAuflegen, kommtVonEigenerVerbindung, verarbeiteLeitungsmeldung } from "../elevenlabs-waehlt.ts";
-import type { Leitungsmeldung, Leitungsspeicher } from "../elevenlabs-waehlt.ts";
+import { kommtVonEigenerVerbindung } from "../elevenlabs-waehlt.ts";
+import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
+import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
+import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
@@ -118,6 +121,7 @@ interface Konfiguration {
   telephony: { telnyxSipTrunkConnectionId?: string };
   voice: {
     elevenLabsInbound: InboundKonfiguration & Gesetzt<InboundKonfiguration> & { begruessungslautEnabled: boolean };
+    elevenLabsOutbound?: { weg?: string };
   };
 }
 
@@ -669,9 +673,13 @@ async function beantworteKostenmeldung(
 }
 
 async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldung, antworte: MeldeErledigt): Promise<void> {
+  const { store, auflegen, config } = deps;
   try {
-    const callId = await verarbeiteLeitungsmeldung(deps, meldung);
-    console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis }));
+    if (!auflegen) throw new Error("Das Auflegen ist nicht verdrahtet (deps.auflegen fehlt)");
+    const elevenLabsWaehltNeue = config.voice.elevenLabsOutbound?.weg === OUTBOUND_WEG.ELEVENLABS;
+    const wege = { ...deps, auflegen, elevenLabsWaehlt: elevenLabsWaehltNeue, leseCall: (id: string) => leseCall(store, id) };
+    const { callId, folge } = await verarbeiteLeitungsmeldung(wege, meldung);
+    console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis, folge }));
   } catch (fehler) {
     console.error(VORSPANN_LOG_PREFIX, "Leitungsmeldung nicht verarbeitet:", fehlerText(fehler));
     antworte(false);
