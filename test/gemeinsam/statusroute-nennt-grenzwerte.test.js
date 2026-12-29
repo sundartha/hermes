@@ -9,10 +9,9 @@ const EINGESTELLT = Object.freeze({
   MAX_CALLS_PER_HOUR: 51,
   PER_TARGET_CALL_CAP: 7,
   PER_TARGET_WINDOW_MS: 3_600_001,
-  MINUTEN_STARTER: 31,
-  MINUTEN_BESTAND_STARTER: 32,
-  MINUTEN_PLUS: 61,
-  MINUTEN_PRO: 121,
+  MINUTEN_STARTER: [31, 32],
+  MINUTEN_PLUS: [61],
+  MINUTEN_PRO: [121],
   FRISTEN_TAKT_MS: 14_001,
   RATE_LIMIT_PER_MIN: 5001,
   LOGIN_RATE_LIMIT_PER_MIN: 3001,
@@ -27,7 +26,7 @@ const alsUmgebung = Object.fromEntries(Object.entries(EINGESTELLT).map(([name, w
 const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_INSTANCE_ID: INSTANZ, ...alsUmgebung } });
 after(() => server.stop());
 
-test("Statusroute: nennt unter grenzen jeden wirksamen Grenzwert unter dem Namen seiner Einstellung", async () => {
+test("Statusroute: nennt unter grenzen jeden wirksamen Grenzwert unter dem Namen seiner Einstellung, die Minuten je Tarif als Liste in der Reihenfolge der Preise", async () => {
   const antwort = await abrufen(server.localUrl);
   assert.equal(antwort.status, HTTP_OK);
   assert.deepEqual(JSON.parse(antwort.text).grenzen, { ...EINGESTELLT, AUSGEHEND_JE_KUNDE });

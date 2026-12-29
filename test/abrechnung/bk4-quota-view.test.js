@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { quotaView } from "../../src/billing/eingang.ts";
 import { restminuten } from "../../src/billing/restminuten.ts";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 
 const MS_PER_SECOND = 1000;
 const PERIOD_END_SEC = Date.UTC(2026, 6, 15) / MS_PER_SECOND;
-const MINUTEN_JE_TARIF = Object.freeze({ starter: 30, business: 120 });
+const MINUTEN_JE_TARIF = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" });
 
 const quotaA = (usedMinutes, { planSlug = "starter", currentPeriodEnd = PERIOD_END_SEC, minutenJeTarif = MINUTEN_JE_TARIF } = {}) =>
   quotaView({ usedMinutes, planSlug, currentPeriodEnd, minutenJeTarif });
@@ -69,7 +70,7 @@ test("(13) Rest und exhausted folgen derselben Rechnung wie die Sperre (restminu
 
 test("(14) includedMinutes kommt aus der Einstellung MINUTEN_STARTER, nicht aus dem Tarifkatalog", () => {
   assert.deepEqual(
-    quotaA(13, { minutenJeTarif: { starter: 45, business: 120 } }),
+    quotaA(13, { minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "45", MINUTEN_PRO: "120" }) }),
     { includedMinutes: 45, usedMinutes: 13, remainingMinutes: 32, exhausted: false },
     "Einstellung starter=45: Kontingent 45, Rest 45 - 13",
   );
@@ -77,7 +78,7 @@ test("(14) includedMinutes kommt aus der Einstellung MINUTEN_STARTER, nicht aus 
 
 test("(15) includedMinutes des Tarifs business kommt aus der Einstellung MINUTEN_PRO", () => {
   assert.deepEqual(
-    quotaA(100, { planSlug: "business", minutenJeTarif: { starter: 500, business: 100 } }),
+    quotaA(100, { planSlug: "business", minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "500", MINUTEN_PRO: "100" }) }),
     { includedMinutes: 100, usedMinutes: 100, remainingMinutes: 0, exhausted: true },
     "Einstellung business=100: Kontingent 100, 100 gebucht, erschoepft",
   );
@@ -85,7 +86,7 @@ test("(15) includedMinutes des Tarifs business kommt aus der Einstellung MINUTEN
 
 test("(16) fehlt die Einstellung fuer den Tarif, ist das Kontingent 0 (fail-closed)", () => {
   assert.deepEqual(
-    quotaA(0, { minutenJeTarif: { starter: undefined, business: 120 } }),
+    quotaA(0, { minutenJeTarif: kontingentAus({ MINUTEN_PRO: "120" }) }),
     { includedMinutes: 0, usedMinutes: 0, remainingMinutes: 0, exhausted: true },
     "ohne Einstellung starter: Kontingent 0, gesperrt",
   );

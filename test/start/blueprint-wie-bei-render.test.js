@@ -4,6 +4,9 @@ import { test } from "node:test";
 
 import { parse } from "yaml";
 
+import { kontingentFuerTarif } from "../../src/billing/eingang.ts";
+import { kontingentAus } from "../helpers/freie-minuten.js";
+
 const blueprint = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8"));
 const gateway = blueprint.services.find((dienst) => dienst.type === "web" && dienst.runtime !== "static");
 
@@ -48,6 +51,20 @@ test("render.yaml gibt der Produktion die Preise bei Stripe: vorn steht der verk
   const eintraege = gateway.envVars.filter(({ key }) => key in preise);
   assert.deepEqual(Object.fromEntries(eintraege.map(({ key, value }) => [key, value])), preise);
 });
+
+for (const { kunde, planSlug, preis, minuten } of [
+  { kunde: "Starter für 4,99 €", planSlug: "starter", preis: "price_1Tp38O3d0y9L6EpqUOs7TCVI", minuten: 30 },
+  { kunde: "Starter für 9,99 €", planSlug: "starter", preis: "price_1Urn6V3d0y9L6EpqSleXgzfj", minuten: 25 },
+  { kunde: "Plus", planSlug: "plus", preis: "price_1Urn5d3d0y9L6EpqNuoD3ELq", minuten: 60 },
+  { kunde: "Pro auf dem ersten Preis", planSlug: "business", preis: "price_1Urn743d0y9L6Epqn6jzHmtl", minuten: 120 },
+  { kunde: "Pro auf dem zweiten Preis", planSlug: "business", preis: "price_1UrZnh3d0y9L6EpqWihNmws0", minuten: 120 },
+  { kunde: "Pro auf dem dritten Preis", planSlug: "business", preis: "price_1Tp38M3d0y9L6EpqLprdGYw3", minuten: 120 },
+]) {
+  test(`Mit den Werten aus render.yaml hat ein Kunde in Produktion mit ${kunde} ${minuten} Minuten im Monat`, () => {
+    const einstellungen = Object.fromEntries(gateway.envVars.map(({ key, value }) => [key, value]));
+    assert.equal(kontingentFuerTarif(kontingentAus(einstellungen), planSlug, preis), minuten);
+  });
+}
 
 test("render.yaml startet zwei Server, und jeder teilt die Anfragegrenzen durch zwei: numInstances und SERVER_INSTANCES ändern sich nur zusammen", () => {
   const { numInstances } = gateway;

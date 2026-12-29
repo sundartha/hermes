@@ -21,6 +21,7 @@ interface MinutenfaktorSaetze {
 }
 
 const SEKUNDEN_JE_MINUTE = MS_PER_MINUTE / MS_PER_SECOND;
+const TARIFE_MIT_MINUTEN = ["starter", "plus", "business"] as const;
 
 function abgehobenMs(anruf: LaufenderAnruf): number | null {
   if (anruf.answeredAt == null) return null;
@@ -64,20 +65,15 @@ export function minutenfaktor(preisMikroUsd: number, saetze: MinutenfaktorSaetze
   return Math.ceil((saetze.kiKosten.mikroUsdJeMinute + preisMikroUsd) / saetze.erloes.mikroUsdJeMinute);
 }
 
-function starterKontingent({ starter, starterAlterPreis }: MinutenJeTarif, preisKennung: string | null | undefined): number | undefined {
-  if (!starterAlterPreis || preisKennung === starterAlterPreis.verkaufterPreis) return starter;
-  return starterAlterPreis.minuten;
-}
-
 export function kontingentFuerTarif(
   tarife: MinutenJeTarif,
   planSlug: string | null | undefined,
   preisKennung?: string | null,
 ): number | undefined {
-  if (planSlug === "starter") return starterKontingent(tarife, preisKennung);
-  if (planSlug === "plus") return tarife.plus;
-  if (planSlug === "business") return tarife.business;
-  return undefined;
+  const tarif = TARIFE_MIT_MINUTEN.find((name) => name === planSlug);
+  if (tarif === undefined) return undefined;
+  const { minuten, preise } = tarife[tarif];
+  return minuten[preise.indexOf(preisKennung ?? "")] ?? minuten.at(-1);
 }
 
 export function mitZusatzminuten(kontingent: number | undefined, zusatzminuten: number): number | undefined {

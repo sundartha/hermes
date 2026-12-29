@@ -14,10 +14,11 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { kontingentAus } from "./freie-minuten.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", mail: "kunde@abo-verwalten.invalid", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
-const MINUTEN = Object.freeze({ starter: 30, business: 120 });
+const MINUTEN = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" });
 export const PREIS_KENNUNG = Object.freeze({ starter: "price_starter_verwalten", business: "price_pro_verwalten" });
 
 const LOKAL = "127.0.0.1";

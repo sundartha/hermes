@@ -54,7 +54,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `SESSION_SECRET` | zufällig erzeugt |
 | `DATABASE_URL` | im Lastmodus die Datenbank `hermes_last`; der Wert steht am Dienst und nicht in der Gruppe, `scripts/last/modus.mjs` stellt ihn um. Nie die Datenbank einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
-| `MINUTEN_STARTER`, `MINUTEN_BESTAND_STARTER`, `MINUTEN_PLUS`, `MINUTEN_PRO` | Minutenkontingent je Tarif, für Starter getrennt nach neuem und früherem Preis, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
+| `MINUTEN_STARTER`, `MINUTEN_PLUS`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; eine einzelne Zahl gilt für alle Preise des Tarifs; ohne Wert sind alle Anrufe gesperrt |
 | `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
 | `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/konfiguration/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
@@ -150,7 +150,7 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand in `hermes_last` (siehe „Reihe gegen Staging“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
 
-- Im Lastmodus `MINUTEN_STARTER` und `MINUTEN_BESTAND_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
+- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
 ## Lasttest
@@ -245,7 +245,7 @@ Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind
 Die Art prüft die Grenzen je Kunde und braucht diese Werte. Die ersten drei Punkte und die Drosseln stellt `scripts/last/modus.mjs` ein (siehe „Soll je Art“), die Plätze stehen in `staging-last`:
 
 - genau zwei Instanzen und `SERVER_INSTANCES=2`
-- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code).
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code), `MINUTEN_STARTER` als ganze Liste. Neue Kunden laufen auf dem verkauften Preis und haben den ersten Wert.
 - `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, eingestellt wird 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
 - Servermesswerte: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot

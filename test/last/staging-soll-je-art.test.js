@@ -25,7 +25,7 @@ async function endetVorK6(t, fall) {
   return lauf;
 }
 
-const wert = (wort, zahl) => new RegExp(`\\b${wort}\\b\\D*(?<!\\d)${zahl}(?!\\d)`, "i");
+const wert = (wort, zahl) => new RegExp(`\\b${wort}\\b\\D*(?<!\\d)${zahl}(?!,?\\d)`, "i");
 
 function nenntSollUndIst(text, soll, ist) {
   assert.match(text, wert("soll", soll));
@@ -70,6 +70,28 @@ test("Lastlauf kurz: meldet Staging statt einer Zahl einen Text, steht der Text 
   const { meldung } = await endetVorK6(t, { art: "kurz", staging: { werte: { MAX_CALLS_PER_HOUR: "sechzig\n| fremder_grund: Text" } } });
   assert.doesNotMatch(meldung, /sechzig|fremder_grund/);
   nenntEinstellung(meldung, "MAX_CALLS_PER_HOUR", { soll: SOLL_OHNE_GRENZEN.MAX_CALLS_PER_HOUR, ist: undefined });
+});
+
+for (const { gemeldet, fall } of [
+  { gemeldet: [200, "sechzig\n| fremder_grund: Text"], fall: "eine Liste mit einem Text darin" },
+  { gemeldet: "sechzig\n| fremder_grund: Text", fall: "einen Text" },
+  { gemeldet: [], fall: "eine leere Liste" },
+]) {
+  test(`Lastlauf kurz: meldet Staging als MINUTEN_STARTER ${fall}, nennt die Meldung den Wert als nicht genannt`, async (t) => {
+    const { meldung } = await endetVorK6(t, { art: "kurz", staging: { werte: { MINUTEN_STARTER: gemeldet } } });
+    assert.doesNotMatch(meldung, /sechzig|fremder_grund/);
+    nenntEinstellung(meldung, "MINUTEN_STARTER", { soll: 200, ist: undefined });
+  });
+}
+
+test("Lastlauf kurz: meldet Staging MINUTEN_STARTER noch als einzelne Zahl 200 statt als Liste, gilt das als gleich, und k6 startet", async (t) => {
+  const { meldung } = await starteLauf(t, { art: "kurz", staging: { werte: { MINUTEN_STARTER: 200 } } });
+  assert.equal(meldung, K6_GESTARTET.message);
+});
+
+test("Lastlauf grenzen: meldet Staging nur die 25 Minuten des verkauften Preises, fehlen die 30 der früheren Preise: es entsteht kein Kunde, und die Meldung nennt Soll 25,30 und Ist 25", async (t) => {
+  const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { werte: { MINUTEN_STARTER: [25] } } });
+  nenntEinstellung(meldung, "MINUTEN_STARTER", { soll: "25,30", ist: 25 });
 });
 
 test("Lastlauf grenzen: stimmt die erste Instanz und meldet die zweite MINUTEN_STARTER 200, entsteht kein Kunde, und die Meldung nennt Soll, Ist und diese Instanz", async (t) => {

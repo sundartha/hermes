@@ -3,6 +3,7 @@ import express from "express";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 export const STATUS_PATH = "/intern/status";
@@ -46,7 +47,7 @@ export function konfiguration(statusToken = SCHLUESSEL) {
     server: { deployedCommit: COMMIT },
     telemetry: { telemetryInstanceId: INSTANZ },
     safety: { maxCallsPerHour: 6, perTargetCallCap: 3, perTargetWindowMs: 86_400_000, rateLimitPerMin: 120, serverInstanzen: 1 },
-    billing: { minutenJeTarif: { starter: 30, business: 120 } },
+    billing: { minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" }) },
     store: { elevenLabsPlaetze: 6, elevenLabsPlaetzeReserve: 2, telnyxPlaetze: 100, telnyxPlaetzeReserve: 10 },
   };
 }
