@@ -5,9 +5,9 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import {
   AUFGABE, ZUSAMMENFASSUNG,
-  folgenVon, legeVerbundenenAnrufAn, legeEingehendenAnrufAn, letzteZeile, meldeEndstatus, meldeLeitungAufgelegt, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
+  beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, legeEingehendenAnrufAn, letzteZeile, meldeEndstatus, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
-import { calleeVon, elVon, ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
+import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
@@ -85,8 +85,7 @@ export async function verbundenOhneZeilen(welt, callId) {
 }
 
 export async function legeAuf({ srv, signer, jetztMs }, callId) {
-  for (const leitung of [calleeVon(callId), elVon(callId)])
-    assert.equal(await meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetztMs }), HTTP_OK, `Antwort auf das Ende von ${leitung}`);
+  assert.deepEqual(await beideLeitungenAufgelegt([srv, srv], { callId, signer, jetztMs }), [HTTP_OK, HTTP_OK]);
 }
 
 export async function aufgelegt(welt, callId) {

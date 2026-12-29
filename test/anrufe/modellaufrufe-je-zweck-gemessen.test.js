@@ -7,8 +7,9 @@ import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
 import { alleUhrenAnhalten, zeitVergeht } from "../helpers/test-uhr.js";
 import { neueAnrufNummer, starteAnruf } from "./el-bein-attrappe.js";
-import { FERTIG, ZUSAMMENFASSUNG, letzteZeile, werkzeug } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, bewertungBegonnen, erwarteErgebnisAusGanzemGespraech, starteWelt } from "./welt-nach-auflegen.js";
+import { FERTIG, ZUSAMMENFASSUNG, letzteZeile, meldeLeitungAufgelegt, werkzeug } from "./gespraech-nach-auflegen.js";
+import { calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
+import { bewertungBegonnen, erwarteErgebnisAusGanzemGespraech, starteWelt, verbunden } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -42,9 +43,15 @@ async function neueModellaufrufe(t, vorher) {
   return Object.fromEntries(jetzt.map(([reihe, wert]) => [reihe, wert - (vorher[reihe] ?? 0)]).filter(([, wert]) => wert !== 0));
 }
 
+async function nacheinanderAufgelegt({ srv, signer, jetztMs }, callId) {
+  await verbunden({ srv, jetztMs }, callId);
+  for (const leitung of [calleeVon(callId), elVon(callId)])
+    assert.equal(await meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetztMs }), 200, `Antwort auf das Ende von ${leitung}`);
+}
+
 async function zusammengefasst(t, eigene, id) {
   eigene.anbieter.gespraechIst(id, FERTIG);
-  await aufgelegt(eigene, id);
+  await nacheinanderAufgelegt(eigene, id);
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
 }
 
@@ -53,7 +60,7 @@ test("Braucht das Modell 300 ms für die Zusammenfassung eines Gesprächs, melde
   const vorher = await modellaufrufe(t);
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.halteFest(id);
-  await aufgelegt(welt, id);
+  await nacheinanderAufgelegt(welt, id);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
 
   await zeitVergeht(welt.srv, ANTWORTZEIT_MS);
