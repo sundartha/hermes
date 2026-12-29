@@ -1,7 +1,7 @@
 {
  "quelle": "https://api.elevenlabs.io/openapi.json",
- "abgerufen": "2026-12-22",
- "sha256": "d539eaa80d077e5e6bfca069c65955209b7349ecf592ce8115a1804743e4cfe6",
+ "abgerufen": "2026-12-29",
+ "sha256": "985c24781dac140008c33cd4d85db60b3f3f590378088a4373ed8ebc92ecd276",
  "openapi": "3.1.0",
  "info": {
   "version": "1.0"
@@ -2109,6 +2109,8 @@
      "weight": {
       "anyOf": [
        {
+        "maximum": 10000,
+        "minimum": 0,
         "type": "number"
        },
        {
@@ -2190,6 +2192,8 @@
      "weight": {
       "anyOf": [
        {
+        "maximum": 10000,
+        "minimum": 0,
         "type": "number"
        },
        {
@@ -3860,6 +3864,16 @@
       "anyOf": [
        {
         "$ref": "#/components/schemas/CriteriaScoringMode"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "weight": {
+      "anyOf": [
+       {
+        "type": "number"
        },
        {
         "type": "null"
@@ -11828,6 +11842,43 @@
     ],
     "type": "object"
    },
+   "SIPTrunkOutboundCallResponse": {
+    "properties": {
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "sip_call_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "success": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "success",
+     "message",
+     "conversation_id",
+     "sip_call_id"
+    ],
+    "type": "object"
+   },
    "SIPTrunkTransportEnum": {
     "enum": [
      "auto",
@@ -16043,6 +16094,9 @@
      "default_expanded": {
       "type": "boolean"
      },
+     "dictation_enabled": {
+      "type": "boolean"
+     },
      "disable_banner": {
       "type": "boolean"
      },
@@ -18847,6 +18901,30 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/GetConvAISettingsResponseModel"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/convai/sip-trunk/outbound-call": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SIPTrunkOutboundCallResponse"
         }
        }
       }

@@ -31,6 +31,8 @@ const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 const GESPRAECHE_PFAD = "/v1/convai/conversations";
 const NUMMERN_PFAD = "/v1/convai/phone-numbers";
 const GEHEIMNISSE_PFAD = "/v1/convai/secrets";
+const AUFTRAG_PFAD = "/v1/convai/sip-trunk/outbound-call";
+const VERBINDUNG = "verbindung_beschreibung";
 const TEXML_KONTO = "acct_ersatz_beschreibung";
 const AGENT_ID = "agent_ersatz_beschreibung";
 const ANRUFER = "+4915112340791";
@@ -51,6 +53,7 @@ const INIT_ANTWORT = Object.freeze({
 });
 
 const TELNYX_EREIGNISSE = Object.freeze({
+  "call.initiated": "callInitiated",
   "call.answered": "callAnswered",
   "call.hangup": "callHangup",
   "call.playback.ended": "callPlaybackEnded",
@@ -106,6 +109,7 @@ async function starteMitAttrappe(t) {
       HERMES_ADRESSE: hermes.url,
       ELEVENLABS_AGENT_ID: AGENT_ID,
       ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
+      TELNYX_SIP_TRUNK_CONNECTION_ID: VERBINDUNG,
     },
     { gespraechMs: LAUFENDES_GESPRAECH_MS },
   );
@@ -329,6 +333,21 @@ async function legeNummerAn(ersatz) {
   return kennung;
 }
 
+const beauftrageAnruf = async (ersatz) =>
+  ersatz.hole(
+    AUFTRAG_PFAD,
+    json(
+      "POST",
+      {
+        agent_id: AGENT_ID,
+        agent_phone_number_id: await legeNummerAn(ersatz),
+        to_number: ZIEL,
+        async: true,
+      },
+      EL_KOPF,
+    ),
+  );
+
 async function legeGeheimnisAn(ersatz) {
   const koerper = await jsonVonErsatz(
     ersatz.hole(
@@ -423,6 +442,7 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
       method: "DELETE",
       headers: EL_KOPF,
     }),
+  [`POST ${AUFTRAG_PFAD}`]: beauftrageAnruf,
   "GET /v1/convai/settings": (ersatz) => ersatz.hole("/v1/convai/settings", { headers: EL_KOPF }),
   "GET /v1/convai/secrets": async (ersatz) => {
     await legeGeheimnisAn(ersatz);
@@ -452,7 +472,10 @@ async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe, fassungen = [l
     (eintrag) => eintrag.dienst === dienst && ohneHilfswege(eintrag),
   );
   assert.ok(eintraege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${dienst}`);
-  const befunde = [];
+  const genannt = new Set(eintraege.map(schluesselVon));
+  const befunde = Object.keys(aufrufe)
+    .filter((schluessel) => !genannt.has(schluessel))
+    .map((schluessel) => `${dienst} ${schluessel}: Weg fehlt in GET ${PFADE_PFAD} des Ersatz`);
   for (const eintrag of eintraege) {
     const aufruf = aufrufe[schluesselVon(eintrag)];
     if (!aufruf) {
@@ -606,6 +629,11 @@ test(
     await jsonVonErsatz(
       ersatz.hole(gespraechsPfad(gespraech), { method: "DELETE", headers: EL_KOPF }),
       "DELETE des Gesprächs",
+    );
+    const auftrag = await jsonVonErsatz(beauftrageAnruf(ersatz), `POST ${AUFTRAG_PFAD}`);
+    await jsonVonErsatz(
+      ersatz.hole(gespraechsPfad(auftrag.conversation_id), { method: "DELETE", headers: EL_KOPF }),
+      "DELETE des von ElevenLabs gewählten Gesprächs",
     );
     const callSid = await eingehenderAnruf(lauf, t);
     await jsonVonErsatz(
