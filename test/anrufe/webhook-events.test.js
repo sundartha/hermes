@@ -82,6 +82,19 @@ for (const [fall, nutzlast, erwartet] of [
     assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent({ data: { event_type: "call.answered", payload: nutzlast } }), erwartet);
   });
 
+for (const { fall, typ, start_time, occurred_at, gewaehltUm } of [
+  { fall: "die Meldung über die Wahl selbst zählt mit ihrer eigenen Zeit", typ: "call.initiated", occurred_at: "2026-12-29T12:00:02.000Z", gewaehltUm: "2026-12-29T12:00:02.000Z" },
+  { fall: "beim Abheben zählt der genannte Beginn, nicht das Abheben", typ: "call.answered", start_time: "2026-12-29T12:00:02.000Z", occurred_at: "2026-12-29T12:00:15.000Z", gewaehltUm: "2026-12-29T12:00:02.000Z" },
+  { fall: "beim Abheben ohne Beginn ist er unbekannt", typ: "call.answered", occurred_at: "2026-12-29T12:00:15.000Z", gewaehltUm: undefined },
+  { fall: "beim Abheben mit unlesbarem Beginn ist er unbekannt", typ: "call.answered", start_time: "gestern", occurred_at: "2026-12-29T12:00:15.000Z", gewaehltUm: undefined },
+  { fall: "beim Auflegen zählt der genannte Beginn, nicht das Auflegen", typ: "call.hangup", start_time: "2026-12-29T12:00:02.000Z", occurred_at: "2026-12-29T12:00:40.000Z", gewaehltUm: "2026-12-29T12:00:02.000Z" },
+  { fall: "beim Auflegen ohne Beginn ist er unbekannt", typ: "call.hangup", occurred_at: "2026-12-29T12:00:40.000Z", gewaehltUm: undefined },
+])
+  test(`Eine Telnyx-Meldung nennt, wann gewählt wurde: ${fall}`, () => {
+    const meldung = { data: { event_type: typ, occurred_at, payload: { call_control_id: "cc_1", start_time } } };
+    assert.equal(telnyxWebhookEvents.parseCallControlEvent(meldung).gewaehltUm, gewaehltUm);
+  });
+
 test("Telnyx parseLifecycleEvent: Ursache als Zahl, Array, Objekt, null -> kein Feld; Text wird getrimmt", () => {
   for (const wert of [5, ["x"], { a: 1 }, null, undefined]) {
     const { diagnostics } = telnyxWebhookEvents.parseLifecycleEvent({ CallStatus: "completed", HangupCause: wert });

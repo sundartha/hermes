@@ -26,10 +26,15 @@ function parseAufgelegtUrsache(payload) {
   return ursache;
 }
 
-function gemeldetUmAus(wert) {
+function zeitpunktAls(name, wert) {
   const ms = Date.parse(z.string().catch("").parse(wert));
-  return Number.isFinite(ms) ? { gemeldetUm: new Date(ms).toISOString() } : {};
+  return Number.isFinite(ms) ? { [name]: new Date(ms).toISOString() } : {};
 }
+
+const gemeldetUmAus = (wert) => zeitpunktAls("gemeldetUm", wert);
+
+const gewaehltUmAus = (data) =>
+  zeitpunktAls("gewaehltUm", data?.event_type === "call.initiated" ? data.occurred_at : data?.payload?.start_time);
 
 const LEITUNGSFELDER = Object.freeze({ connection_id: "verbindung", from: "von", to: "an" });
 
@@ -45,6 +50,7 @@ export function parseCallControlEvent(body) {
     callControlId: data?.payload?.call_control_id ?? null,
     ...leitungsangabenAus(data?.payload),
     ...gemeldetUmAus(data?.occurred_at),
+    ...gewaehltUmAus(data),
     ...parseAufgelegtUrsache(data?.payload),
   };
 }

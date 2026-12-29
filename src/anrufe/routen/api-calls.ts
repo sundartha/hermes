@@ -9,6 +9,8 @@ import {
   zaehleAnrufGestartet,
   anrufpauseGilt,
   jetztMs,
+  messeWartezeit,
+  WARTESTRECKE,
   schlafe,
   MS_PER_SECOND,
   internalOnly,
@@ -674,6 +676,7 @@ async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): P
   if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
   const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
   messung.melde(call);
+  messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: call.startedAt, bis: new Date(uhr.jetztMs()).toISOString() });
   await haltKennungFest(werk, call, gewaehlt.callControlId);
   return {};
 }

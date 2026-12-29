@@ -19,7 +19,8 @@ const NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL = `UPDATE anrufstart_marker SET leitung 
       AND ($3::timestamptz IS NULL OR versucht_at <= $3::timestamptz + interval '${ERLAUBTE_UHRABWEICHUNG}')
     ORDER BY versucht_at DESC LIMIT 1)
   RETURNING call_id, tenant_id`;
-const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_id = $1 AND id = $2 AND call_control_id IS NULL`;
+const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_id = $1 AND id = $2 AND call_control_id IS NULL
+  RETURNING started_at`;
 
 const AUS_ZUORDNUNG_NEHMEN_SQL = `UPDATE anrufstart_marker SET nummern_hash = '' WHERE call_id = $1`;
 
@@ -33,8 +34,8 @@ async function belegeNeuesten(client, { leitung, von, an, gemeldetUm }) {
   const [belegt] = (await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar, gemeldetUm ?? null])).rows;
   if (!belegt) return null;
   await kundeFestlegen(client, belegt.tenant_id);
-  await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung]);
-  return belegt;
+  const [anruf] = (await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung])).rows;
+  return { ...belegt, started_at: anruf?.started_at };
 }
 
 export function makePostgresAnrufstartMarker(runner) {
@@ -67,7 +68,7 @@ export function makePostgresAnrufstartMarker(runner) {
       inSchritt(async (client) => {
         const [bekannt] = (await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows;
         const zeile = bekannt ?? (von && an ? await belegeNeuesten(client, { leitung, von, an, gemeldetUm }) : null);
-        return zeile ? zeile.call_id : null;
+        return { callId: zeile?.call_id ?? null, beauftragtUm: zeile?.started_at ? new Date(zeile.started_at).toISOString() : null };
       }),
   };
 }
