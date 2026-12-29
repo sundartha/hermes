@@ -3,7 +3,7 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kaeuferSzenario, kundenSzenarien, nachschauSzenario } from "./arten.mjs";
+import { BROWSER_VERBINDUNGEN, GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kaeuferSzenario, kundenSzenarien, nachschauSzenario } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien, zaehleKundenwege, zaehleNachschau } from "./ergebnis.js";
 import { ueberGrenze, ueberRestminuten } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
@@ -60,7 +60,7 @@ function szenarienFuerLauf() {
 
 const szenarien = szenarienFuerLauf();
 
-export const options = { scenarios: szenarien, batchPerHost: GRENZ_VERSUCHE };
+export const options = { scenarios: szenarien, batchPerHost: konfig.kaeufer ? BROWSER_VERBINDUNGEN : GRENZ_VERSUCHE };
 
 export function setup() {
   ablaufFehler.add(0);
@@ -70,8 +70,13 @@ export function setup() {
   rueckfragen.add(0);
 }
 
-function anfrageAus({ methode = "POST", url, koerper = null, kopf, erwartet }) {
-  return [methode, url, koerper, { headers: kopf, redirects: 0, responseCallback: http.expectedStatuses(...[erwartet].flat()) }];
+function anfrageAus({ methode = "POST", url, koerper = null, kopf, erwartet, ohneInhalt = false }) {
+  const inhalt = ohneInhalt ? { responseType: "none" } : {};
+  return [methode, url, koerper, { headers: kopf, redirects: 0, responseCallback: http.expectedStatuses(...[erwartet].flat()), ...inhalt }];
+}
+
+function sendenGleichzeitig(anfragen) {
+  return http.batch(anfragen.map(anfrageAus));
 }
 
 function senden({ route, ...anfrage }) {
@@ -142,8 +147,8 @@ function ablehnungsGrund(ergebnis) {
 }
 
 function werkzeugeGleichzeitig({ ziel, token, name, argumenteListe }) {
-  const anfragen = argumenteListe.map((argumente) => anfrageAus(mcpAnfrage({ ziel, token, nachricht: werkzeugNachricht(name, argumente) })));
-  return http.batch(anfragen).map(grenzAntwort);
+  const anfragen = argumenteListe.map((argumente) => mcpAnfrage({ ziel, token, nachricht: werkzeugNachricht(name, argumente) }));
+  return sendenGleichzeitig(anfragen).map(grenzAntwort);
 }
 
 function grenzAntwort(antwort) {
@@ -263,7 +268,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen, kundenwege, nachschauErledigt } };
+  return { konfig, hilfen: { senden, sendenGleichzeitig, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen, kundenwege, nachschauErledigt } };
 }
 
 export function kunde() {

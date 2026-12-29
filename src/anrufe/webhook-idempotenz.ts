@@ -1,7 +1,7 @@
 import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs, restfristMs } from "../begriffe/eingang.ts";
 import { bisZeitpunkt } from "../store/eingang.js";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
@@ -121,6 +121,7 @@ interface Annahmebedarf extends Omit<Wartebedarf, "angenommen"> {
 
 interface Warten extends Wartebedarf, Zeitgeber {
   bis: Bis;
+  nachschlagenBis: number;
   ankunft: number;
 }
 
@@ -299,17 +300,26 @@ const spaetFreigabe = (weg: string): Rueckrufe => ({
   },
 });
 
-async function annehmenOderNull({ ablage, weg, bindung, bis, nachschlagenBis }: Annahmebedarf): Promise<Annahme | null> {
-  if (!ablage) return null;
+async function beanspruchen({ ablage, weg, bindung, bis, nachschlagenBis }: Annahmebedarf, zugriff: (rueckrufe: Rueckrufe) => Promise<Annahme>): Promise<Annahme> {
   let aufgegeben = false;
   try {
     return await bis(nachschlagenBis, async () => {
-      const angenommen = await ablage.annehmen(bindung, spaetFreigabe(weg));
+      const angenommen = await zugriff(spaetFreigabe(weg));
       if (aufgegeben) freigabeFuer({ ablage, weg, angenommen, bindung })(FREIGABE_GRUND.SPAET);
       return angenommen;
     });
   } catch (err) {
     aufgegeben = true;
+    throw err;
+  }
+}
+
+async function annehmenOderNull(bedarf: Annahmebedarf): Promise<Annahme | null> {
+  const { ablage, weg, bindung } = bedarf;
+  if (!ablage) return null;
+  try {
+    return await beanspruchen(bedarf, (rueckrufe) => ablage.annehmen(bindung, rueckrufe));
+  } catch (err) {
     logOhneErkennung(weg, err);
     return null;
   }
@@ -317,7 +327,10 @@ async function annehmenOderNull({ ablage, weg, bindung, bis, nachschlagenBis }: 
 
 async function lesenBis(lesung: Zeitgeber & { ablage: Ablage; bis: Bis; kennung: string; bindung: Bindung; ende: number }): Promise<Antwort | null> {
   const { ablage, bis, kennung, bindung, ende, jetzt, pause } = lesung;
-  const lesevorgang = bis(ende, () => ablage.lies(kennung, bindung));
+  const lesevorgang = bis(ende, () => ablage.lies(kennung, bindung)).catch((err: unknown) => {
+    if (restfristMs({ endeMs: ende, jetztMs: jetzt() }) === null) return null;
+    throw err;
+  });
   const gelesen = await ergebnisOderNull(lesevorgang, ende - jetzt());
   if (!gelesen || gelesen.antwort || !gelesen.offen) return gelesen?.antwort ?? null;
   if (jetzt() + FREMDE_ANNAHME_TAKT_MS >= ende) return null;
@@ -325,13 +338,15 @@ async function lesenBis(lesung: Zeitgeber & { ablage: Ablage; bis: Bis; kennung:
   return lesenBis(lesung);
 }
 
-async function uebernehmen({ ablage, weg, angenommen, bindung, ankunft, jetzt }: Warten & { ablage: Ablage; angenommen: FremdeAnnahme }): Promise<{ angenommen: Annahme; antwort?: Antwort | null | undefined }> {
-  const uebernommen = await ablage.uebernehmen(angenommen.kennung, bindung, spaetFreigabe(weg));
+async function uebernehmen(warten: Warten & { ablage: Ablage; angenommen: FremdeAnnahme }): Promise<{ angenommen: Annahme; antwort?: Antwort | null | undefined }> {
+  const { ablage, weg, angenommen, bindung, ankunft, jetzt } = warten;
+  const uebernommen = await beanspruchen(warten, (rueckrufe) => ablage.uebernehmen(angenommen.kennung, bindung, rueckrufe));
   if (uebernommen.eigen) logWiederholung(weg, `${REPLAY_ART.UEBERNOMMEN} warte_ms=${String(jetzt() - ankunft)}`);
   return { angenommen: uebernommen.eigen ? uebernommen : angenommen, antwort: uebernommen.antwort };
 }
 
-async function wartenAufFremdeAntwort({ ablage, bis, weg, angenommen, bindung, ankunft, jetzt, pause }: Warten): Promise<{ angenommen: Annahme | null; antwort?: Antwort | null | undefined }> {
+async function wartenAufFremdeAntwort(warten: Warten): Promise<{ angenommen: Annahme | null; antwort?: Antwort | null | undefined }> {
+  const { ablage, bis, weg, angenommen, bindung, jetzt, pause } = warten;
   if (!ablage || angenommen?.eigen !== false || angenommen.antwort || !angenommen.kennung) {
     return { angenommen, antwort: angenommen?.antwort ?? null };
   }
@@ -339,7 +354,7 @@ async function wartenAufFremdeAntwort({ ablage, bis, weg, angenommen, bindung, a
   try {
     const gelesen = await lesenBis({ ablage, bis, kennung: angenommen.kennung, bindung, ende, jetzt, pause });
     if (gelesen) return { angenommen, antwort: gelesen };
-    return await uebernehmen({ ablage, bis, weg, angenommen, bindung, ankunft, jetzt, pause });
+    return await uebernehmen({ ...warten, ablage, angenommen });
   } catch (err) {
     logOhneErkennung(weg, err);
     return { angenommen, antwort: null };
@@ -444,7 +459,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerun
       const bindung = { anker: anchors, callSid: signierterCallSid(req) };
       const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? ankunft);
       const zuerst = await annehmenOderNull({ ablage, weg, bindung, bis, nachschlagenBis });
-      const warten = { ablage, bis, weg, angenommen: zuerst, bindung, ankunft, jetzt, pause };
+      const warten = { ablage, bis, nachschlagenBis, weg, angenommen: zuerst, bindung, ankunft, jetzt, pause };
       const { angenommen, antwort: gefunden } = await wartenAufFremdeAntwort(warten);
       const fremdeAntwort = gefunden && geheimnisEin(gefunden, geheimnis);
       if (fremdeAntwort) return liefereAusAblage({ deferred, weg, res, antwort: fremdeAntwort });

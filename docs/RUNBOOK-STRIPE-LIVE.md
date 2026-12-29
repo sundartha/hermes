@@ -19,7 +19,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 | # | Entscheidung | Wert | Begruendung |
 |---|---|---|---|
-| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise seit dem Tarif Plus: Starter 999 Cents (9,99 EUR, vorher 4,99 EUR), Plus 1999 Cents (19,99 EUR, neu), Pro 3699 Cents (36,99 EUR, vorher 19,99 EUR und davor 9,99 EUR). |
+| E1 | **Waehrung** | **eur** | Owner-Wunsch EUR; passt zur internen Kosten-Achse (Budget-Guard/`costEur` rechnen bereits EUR) und zu `PAYMENT_CURRENCY=eur` in `render.yaml`. Der Katalog (`src/begriffe/plans.ts` + Spiegel `apps/web/src/lib/plans.js`) wurde auf `eur` umgestellt (Commit noetig, deployt Gateway UND Static-Site). Preise fuer neue Kaeufe: Starter 799 Cents (7,99 EUR, vorher 9,99 EUR und davor 4,99 EUR), Plus 1499 Cents (14,99 EUR, vorher 19,99 EUR), Pro 2799 Cents (27,99 EUR, vorher 36,99 EUR, davor 19,99 EUR und 9,99 EUR). |
 | E2 | **Setup-Gebuehr pro Nummer** | **500** (= 5,00 EUR) | Deckt die Provider-Nummernkosten (~1 USD/Monat) plus Puffer, niedrige Einstiegshuerde, Ganzzahl > 0. Jederzeit per Env aenderbar, kein Code. |
 
 > Voraussetzung fuer den Cutover: der EUR-Katalog-Commit ist gemergt und beide
@@ -32,14 +32,14 @@ Dashboard -> Produktkatalog -> Produkt anlegen (3x):
 
 | Produkt | Preis | Intervall | Waehrung |
 |---|---|---|---|
-| Hermes Starter | 9,99 EUR (= 999 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Plus (intern `plus`) | 19,99 EUR (= 1999 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Pro (intern `business`) | 36,99 EUR (= 3699 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Starter | 7,99 EUR (= 799 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Plus (intern `plus`) | 14,99 EUR (= 1499 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Pro (intern `business`) | 27,99 EUR (= 2799 Cents) | monatlich (recurring) | EUR (E1) |
 
-- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 999/1999/3699) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
+- Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 799/1499/2799) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
 - **Steuerverhalten „inklusive“** (`tax_behavior=inclusive`) bei allen drei Preisen und beim einmaligen Preis
   „Einrichtung Rufnummer“ (2,00 EUR). Bei „exklusiv“ kommt die Steuer obendrauf, und Pro kostet
-  44,02 EUR statt 36,99 EUR. Einmal gesetzt, laesst sich das Steuerverhalten ueber die API nicht
+  33,31 EUR statt 27,99 EUR. Einmal gesetzt, laesst sich das Steuerverhalten ueber die API nicht
   mehr aendern
   (https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior): Ein falscher Preis
   wird durch einen neuen ersetzt.
@@ -278,7 +278,7 @@ alles abgehakt:
   (https://docs.stripe.com/tax/set-up).
 - [ ] **Steuerverhalten "inklusive"** fuer Starter, Plus, Pro und die
   Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
-  Steuer obendrauf, und Pro kostete 44,02 EUR statt 36,99 EUR.
+  Steuer obendrauf, und Pro kostete 33,31 EUR statt 27,99 EUR.
 - [ ] **Eigene Steuernummer bei Stripe hinterlegt:** Einstellungen, Rechnungen, Abschnitt
   "Invoice tax information": Steuernummer (`de_stn`) oder USt-IdNr. (`eu_vat`)
   der UG eintragen und als Standard setzen, keine private Nummer. Erst dann steht
@@ -291,7 +291,7 @@ alles abgehakt:
   `apps/web/src/lib/plans.js`); gegenueber Verbrauchern ist der Gesamtpreis mit
   Steuer zu nennen.
 - [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
-  fuer den Tarif 36,99 EUR, die Steuer ist darin enthalten. Die einmalige
+  fuer den Tarif 27,99 EUR, die Steuer ist darin enthalten. Die einmalige
   Einrichtungsposition erhoeht die erste Gesamtsumme um ihren Endpreis.
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
@@ -412,6 +412,8 @@ Danach gilt:
 
 ## 15. Tarif Plus einführen und die Preise vom 28.12.2026 ausliefern
 
+Dieser Abschnitt beschreibt die Preise vom 28.12.2026. Für neue Käufe gelten die Preise aus Abschnitt 17.
+
 Drei Tarife: Starter 9,99 EUR mit 25, Plus 19,99 EUR mit 60 und Pro 36,99 EUR mit 120 Minuten im
 Monat, alle inklusive Steuer. Ohne `STRIPE_PLUS_PRICE_ID` und `MINUTEN_PLUS`
 startet der Dienst nicht. Erst im Testmodus und beim Dienst
@@ -494,3 +496,59 @@ bricht auch Rechnungen ab, deren Freigabe bei der Bank liegen geblieben ist.
 
 Widerruft ein Kunde ein Paket, erstattet es ein Mensch im Stripe-Dashboard; einen Knopf dafür gibt es
 noch nicht. Die Minuten nimmt Hermes nach einer Erstattung nicht von selbst zurück.
+
+## 17. Preise vom 29.12.2026 ausliefern
+
+Neue Kunden zahlen weniger und bekommen weniger Minuten. Bestandskunden behalten Preis und Minuten. Alle
+Beträge sind monatlich und inklusive Steuer. Der n-te Minutenwert gehört zum n-ten Preis (Abschnitt 14):
+
+| Tarif | Preis | Kennung in `render.yaml` | Minuten |
+|---|---|---|---|
+| Starter | **7,99 EUR** | `price_1Us70F3d0y9L6EpqSb2QtE7I` | 20 |
+| Starter | 9,99 EUR | `price_1Urn6V3d0y9L6EpqSleXgzfj` | 25 |
+| Starter | 4,99 EUR | `price_1Tp38O3d0y9L6EpqUOs7TCVI` | 30 |
+| Plus | **14,99 EUR** | `price_1Us7253d0y9L6EpqLeJ7umWl` | 50 |
+| Plus | 19,99 EUR | `price_1Urn5d3d0y9L6EpqNuoD3ELq` | 60 |
+| Pro | **27,99 EUR** | `price_1Us70c3d0y9L6EpqQQltSg1z` | 100 |
+| Pro | 36,99 EUR | `price_1Urn743d0y9L6Epqn6jzHmtl` | 120 |
+| Pro | 19,99 EUR | `price_1UrZnh3d0y9L6EpqWihNmws0` | 120 |
+| Pro | 9,99 EUR | `price_1Tp38M3d0y9L6EpqLprdGYw3` | 120 |
+
+Fett ist der verkaufte Preis. Seine Kennung steht in der Liste vorn, die übrigen folgen in dieser
+Reihenfolge. Die Minuten heißen `MINUTEN_STARTER=20,25,30`, `MINUTEN_PLUS=50,60` und `MINUTEN_PRO=100,120`.
+
+**Staging, gleich nach dem Merge:** Der Merge allein bringt nur `MINUTEN_STARTER` nach Staging. Bis zum
+letzten Schritt verkauft Staging zum alten Preis, die Minuten je Abo stimmen dort nicht, und der
+Preis-Wächter kann eine Abweichung melden.
+
+1. Im Render-Dashboard bei `hermes-staging` nachsehen, ob die bisherigen Preise so geordnet sind wie in der
+   Tabelle (Starter: 9,99 EUR vor 4,99 EUR). Wenn nicht, die Minuten in Schritt 2 nach der Regel in
+   Abschnitt 14 zuordnen.
+2. Dort alles **zusammen** speichern:
+   - Vor die bisherigen Kennungen setzen: `STRIPE_STARTER_PRICE_ID` `price_1Us72D3d0y9L6EpqokajmpMS`,
+     `STRIPE_PLUS_PRICE_ID` `price_1Us73T3d0y9L6EpqWM8OVZwz`, `STRIPE_BUSINESS_PRICE_ID`
+     `price_1Us73e3d0y9L6EpqR2R7HWLJ`.
+   - `MINUTEN_STARTER=20,25,30`, `MINUTEN_PLUS=50,60`, `MINUTEN_PRO=100,120`.
+3. Bei `hermes-ersatz` je Tarif nur die neue Kennung aus Schritt 2 eintragen und ausliefern. Der Ersatz
+   versteht keine Liste und berechnet für unbekannte Kennungen den Starter-Preis.
+4. Den Workflow `staging` auf `master` starten. Danach muss `/intern/status` von Staging `[20,25,30]`,
+   `[50,60]` und `[100,120]` melden.
+
+**Produktion, erst wenn #10249 und #10250 gemergt sind:** Den Blueprint freigeben, `Hermes` ausliefern,
+direkt danach `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“ und „Website
+live“). Danach muss `/intern/status` `[20,25,30]`, `[50,60]` und `[100,120]` melden. Dann der Check aus
+Abschnitt 14.
+
+**Zurück zum alten Betrag mit heutigem Code:** Ein Pull Request nach Abschnitt 14, die alte Kennung nach
+vorn, die neue dahinter. Die Minuten sind dann `MINUTEN_STARTER=25,20,30`, `MINUTEN_PLUS=60,50,60` und
+`MINUTEN_PRO=120,100,120`.
+
+**Zurück auf einen Stand vor #10261:** Er kann diese Minutenlisten nicht lesen und startet mit ihnen nicht.
+Der Knopf „Rollback“ nimmt die alten Werte selbst mit. Vor einem „Manual Deploy“ im Render-Dashboard setzen:
+
+- `MINUTEN_STARTER=25`, `MINUTEN_BESTAND_STARTER=30`, `MINUTEN_PLUS=60`, `MINUTEN_PRO=120`.
+- Die drei Preislisten ohne die neue Kennung. Hat schon jemand zum neuen Preis gekauft, die neue Kennung
+  hinten anhängen, sonst gilt dieses Abo als unklar.
+
+Das ist ein Notbehelf: Der nächste Sync stellt die Werte aus `render.yaml` wieder her. Für noch ältere Stände
+gelten die Hinweise in Abschnitt 14 und 15.

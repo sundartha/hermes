@@ -40,11 +40,12 @@ const GRENZ_FELDER = Object.freeze({
   ende: als.zahl,
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
-const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text });
+const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text, gescheiterteLadevorgaenge: als.zahl });
 const HTTP_OHNE_ANTWORT = 0;
 const HTTP_ZU_VIELE = 429;
 const HTTP_SERVERFEHLER_AB = 500;
 const K6_ZEITUEBERSCHREITUNG = 1050;
+export const ZEITUEBERSCHREITUNG = "Zeitüberschreitung";
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
@@ -63,7 +64,7 @@ const SCHWAERZUNGEN = Object.freeze([
 ]);
 const K6_RAHMEN_ENDE = /" source=console\s*$/;
 
-export const KAUFSCHRITTE = Object.freeze({ kasse: "Kasse öffnen", zustimmen: "Zustimmen", bezahlen: "Bezahlen", rueckkehr: "Rückkehr", konto: "Konto" });
+export const KAUFSCHRITTE = Object.freeze({ website: "Website", kasse: "Kasse öffnen", zustimmen: "Zustimmen", bezahlen: "Bezahlen", rueckkehr: "Rückkehr", konto: "Konto" });
 
 export const CI_ROUTEN = Object.freeze({
   route_mcp_anmeldung: 500,
@@ -192,7 +193,7 @@ export function fehlerZeile({ szenario, route, text }) {
 }
 
 export function grundFuer({ status, fehlercode }) {
-  if (status === HTTP_OHNE_ANTWORT) return fehlercode === K6_ZEITUEBERSCHREITUNG ? "Zeitüberschreitung" : `keine Verbindung (${fehlercode})`;
+  if (status === HTTP_OHNE_ANTWORT) return fehlercode === K6_ZEITUEBERSCHREITUNG ? ZEITUEBERSCHREITUNG : `keine Verbindung (${fehlercode})`;
   if (status === HTTP_ZU_VIELE) return `abgewiesen (HTTP ${status})`;
   return `${status >= HTTP_SERVERFEHLER_AB ? "Serverfehler" : "unerwartete Antwort"} (HTTP ${status})`;
 }

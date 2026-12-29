@@ -187,8 +187,10 @@ test("Geht die Meldung vom Abheben verloren und meldet Telnyx nur das Auflegen, 
 });
 
 test("Hat niemand abgehoben und nennt auch ElevenLabs keine Gesprächszeit, endet der Anruf als „keine Antwort“, ohne gebuchte Minuten", ZEITGRENZE, async (t) => {
-  const anruf = await klingelnderAnruf(t, { fertigeGespraeche: { conv_1: fertigNach(0) } });
-  const { srv, callId } = anruf;
+  const fertigeGespraeche = {};
+  const anruf = await klingelnderAnruf(t, { fertigeGespraeche });
+  const { srv, callId, startedAt } = anruf;
+  fertigeGespraeche.conv_1 = fertigNach(0, { start_time_unix_secs: sekunden(startedAt) });
   assert.equal(await melde(anruf, { typ: "call.hangup", ursache: NACH_GESPRAECH_AUFGELEGT }), 503, "Auflegen ohne Abheben");
 
   await uhrVorstellen(srv, ZEHN_MINUTEN_MS);

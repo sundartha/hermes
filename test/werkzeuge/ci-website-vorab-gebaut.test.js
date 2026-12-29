@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { parse } from "yaml";
 
+import { mitSchrittenDerBauAktion } from "../helpers/website-bau-aktion.js";
 import { arbeitsplatz, jobAusfuehren } from "../helpers/workflow-aufruf.js";
 import { EREIGNISSE, workflow } from "../helpers/workflow-ausdruck.js";
 
-const WURZEL = resolve(import.meta.dirname, "../..");
 const WORKFLOW = workflow("ci.yml");
-const BAU_AKTION = "./.github/actions/website-bauen";
 const WEB_TESTDATEI = "apps/web/test/bezahlen-kauf.test.js";
 
 const TESTSTART = `if [ -z "\${WEBSITE_DIST:-}" ]; then echo "Tests starten ohne vorab gebaute Website" >> "$PROTOKOLL"
@@ -37,15 +35,6 @@ const GIT = `case "$1" in
 diff) echo "$GEAENDERTE_DATEI" ;;
 esac`;
 
-function mitSchrittenDerBauAktion(job) {
-  const steps = job.steps.flatMap((schritt) => {
-    if (schritt.uses !== BAU_AKTION) return [schritt];
-    const aktion = parse(readFileSync(join(WURZEL, BAU_AKTION, "action.yml"), "utf8"));
-    return aktion.runs.steps.map((innen) => ({ ...innen, if: schritt.if }));
-  });
-  return { ...WORKFLOW, jobs: { teil: { ...job, steps } } };
-}
-
 async function jobLaufen(t, name, { bauScheitert = "nein", geaenderteDatei = WEB_TESTDATEI } = {}) {
   const platz = arbeitsplatz("website-vorab");
   t.after(platz.aufraeumen);
@@ -54,7 +43,7 @@ async function jobLaufen(t, name, { bauScheitert = "nein", geaenderteDatei = WEB
     chmodSync(join(platz.bin, befehl), 0o755);
   }
   const protokoll = join(platz.ordner, "protokoll");
-  const { rot } = await jobAusfuehren(mitSchrittenDerBauAktion(WORKFLOW.jobs[name]), "teil", {
+  const { rot } = await jobAusfuehren({ ...WORKFLOW, jobs: { teil: mitSchrittenDerBauAktion(WORKFLOW.jobs[name]) } }, "teil", {
     kontext: {
       github: { ...EREIGNISSE.pull_request, workspace: platz.arbeit },
       needs: {

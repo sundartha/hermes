@@ -6,7 +6,7 @@ const ABGELAUFEN = "Datenbankarbeit vor der Antwort: Frist abgelaufen";
 
 const geltendesEnde = new AsyncLocalStorage<number | undefined>();
 
-const fristfehler = (): Error => Object.assign(new Error(ABGELAUFEN), { frist: true });
+const fristfehler = (ursache?: unknown): Error => Object.assign(new Error(ABGELAUFEN, { cause: ursache }), { frist: true });
 
 function restBis(endeMs: number): number {
   const restMs = restfristMs({ endeMs, jetztMs: jetztMs() });
@@ -16,7 +16,9 @@ function restBis(endeMs: number): number {
 
 export async function bisZeitpunkt<Ergebnis>(endeMs: number, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
   const restMs = restBis(endeMs);
-  const lauf = geltendesEnde.run(endeMs, arbeit);
+  const lauf = geltendesEnde.run(endeMs, arbeit).catch((fehler: unknown) => {
+    throw jetztMs() >= endeMs ? fristfehler(fehler) : fehler;
+  });
   const rechtzeitig = await innerhalbFrist(
     lauf.then(() => true),
     restMs,
@@ -28,6 +30,11 @@ export async function bisZeitpunkt<Ergebnis>(endeMs: number, arbeit: () => Promi
 
 export function ohneZeitpunkt<Ergebnis>(arbeit: () => Ergebnis): Ergebnis {
   return geltendesEnde.run(undefined, arbeit);
+}
+
+export function pruefeZeitpunkt(): void {
+  const endeMs = geltendesEnde.getStore();
+  if (endeMs !== undefined) restBis(endeMs);
 }
 
 export function geltendeFristMs<Standard extends number | undefined>(standardMs: Standard): number | Standard {

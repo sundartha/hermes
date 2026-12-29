@@ -23,6 +23,8 @@ const ZUSTELLUNG_ALS_TEXT_SQL = "SELECT z::text AS zeile FROM webhook_zustellung
 const LANGSAME_DATENBANK_SQL = "BEGIN; LOCK TABLE webhook_zustellung, call IN ACCESS EXCLUSIVE MODE";
 const WARTENDE_ZUSTELLUNGEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%webhook_zustellung%'`;
+const ABSTURZ_VOR_20_SEKUNDEN_SQL = `DELETE FROM call WHERE direction = 'inbound';
+  UPDATE webhook_zustellung SET status = NULL, content_type = NULL, iv = NULL, koerper = NULL, tag = NULL, angenommen_um = now() - interval '20 seconds'`;
 const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE direction = 'inbound'";
 
 function eingehend(signer, callSid) {
@@ -102,6 +104,22 @@ test("10225: braucht die Datenbank 3 Sekunden und meldet Telnyx denselben Anruf 
     assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, EIN_ANRUF, "Anrufe in der Datenbank für eine Meldung von Telnyx");
     assert.match(vonA.xml, /<Dial/);
     assert.equal(vonB.xml, vonA.xml);
+  });
+});
+
+test("10225: ist die Instanz, die einen Anruf zuerst bekam, vor 20 Sekunden ohne Antwort abgestuerzt, uebernimmt ihn die naechste, und eine weitere Meldung an eine dritte bekommt dasselbe XML", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzenAufPostgres(t, { anzahl: 3, env: elInboundInitSpawnEnv(AGENT_ID), aenderungen: true }, async ({ instanzen: [abgestuerzt, b, c], signer, sql, aenderungen }) => {
+    const zustellung = eingehend(signer, "CAabsturz01");
+    await antwortVon(abgestuerzt, zustellung);
+    await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(ZUSTELLUNGEN_SQL)).rows.some((zeile) => zeile.beantwortet));
+    await sql(ABSTURZ_VOR_20_SEKUNDEN_SQL);
+
+    const vonB = await antwortVon(b, zustellung);
+    const vonC = await antwortVon(c, zustellung);
+
+    assert.match(vonB.xml, /<Dial/);
+    assert.equal(vonC.xml, vonB.xml);
+    assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, EIN_ANRUF);
   });
 });
 

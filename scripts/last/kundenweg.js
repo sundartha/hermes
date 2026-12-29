@@ -4,13 +4,16 @@ import { sleep } from "k6";
 import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
-import { absenderAdresse, ANTEILE, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
+import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
-import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile } from "./ergebnis.js";
+import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile, ZEITUEBERSCHREITUNG } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
+const HTTP_DAUERHAFT_WEITER = 301;
 const HTTP_WEITERLEITUNG = 302;
+const HTTP_UNVERAENDERT = 304;
+const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_BEGRENZT = 429;
 const HTTP_VERBOTEN = 403;
 const HTTP_KONFLIKT = 409;
@@ -19,6 +22,7 @@ const HTTP_OHNE_ANTWORT = 0;
 const SITZUNGS_COOKIE = "__Host-session";
 const KAUF_COOKIE = "__Host-kauf";
 const JSON_KOPF = { "Content-Type": "application/json" };
+const DATEI_GELADEN = [HTTP_OK, HTTP_UNVERAENDERT];
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const ANKUNFT_TAKT_S = 4;
 const ANKUNFT_FRIST_MS = 60_000;
@@ -49,6 +53,11 @@ const STANDARD_PORT = Object.freeze({ http: /:80$/, https: /:443$/ });
 const ROUTE_LOGIN = "route_app_login";
 const ROUTE_ABO = "route_abo";
 const ROUTE_KONTOSTAND = "route_kontostand";
+const ROUTE_ABRECHNUNG = "route_abrechnung";
+const PFAD_ABRECHNUNG = "/api/self-service/billing/status";
+const PFAD_BESTEHENDES_ABO = "/api/self-service/billing/subscription";
+const SKRIPT_ODER_STYLESHEET = /\.(?:js|css)(?:\?|$)/;
+const DAUERHAFT_IM_SPEICHER = /^\/_astro\//;
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
   return `k6-${aufrufkennung}-${szenario}-${nummer}@last.invalid`;
@@ -486,15 +495,74 @@ export function neukunde(kunde) {
 }
 
 function mitAbsender({ konfig, hilfen }, adresse) {
-  const senden = ({ kopf, ...anfrage }) => hilfen.senden({ ...anfrage, kopf: { ...kopf, "X-Forwarded-For": adresse } });
-  return { konfig, hilfen: { ...hilfen, senden } };
+  const mitKopf = ({ kopf, ...anfrage }) => ({ ...anfrage, kopf: { ...kopf, "X-Forwarded-For": adresse } });
+  const senden = (anfrage) => hilfen.senden(mitKopf(anfrage));
+  const sendenGleichzeitig = (anfragen) => hilfen.sendenGleichzeitig(anfragen.map(mitKopf));
+  return { konfig, hilfen: { ...hilfen, senden, sendenGleichzeitig } };
 }
 
-function frageKontoBis(kunde, sitzung, { stand = frageKonto(kunde, sitzung), fertig, pauseS, endeMs }) {
+function holeSeite(kunde, seite) {
+  const [ziel] = kunde.konfig.ziele;
+  const anfrage = { methode: "GET", kopf: {}, ohneInhalt: true };
+  const antwort = kunde.hilfen.senden({ ...anfrage, url: `${ziel}${seite}`, erwartet: [HTTP_OK, HTTP_DAUERHAFT_WEITER] });
+  if (antwort.status !== HTTP_DAUERHAFT_WEITER) return antwort;
+  return kunde.hilfen.senden({ ...anfrage, url: `${ziel}${kopfWert(antwort, "Location")}`, erwartet: HTTP_OK });
+}
+
+function websiteGescheitert(kunde, pfad, antwort) {
+  fehler(kunde, "website", `${pfad} HTTP ${antwort.status}`);
+  return gescheitertAn(KAUFSCHRITTE.website, antwort);
+}
+
+function brauchtAnfrage(browser, datei) {
+  return !(browser.marken.has(datei) && DAUERHAFT_IM_SPEICHER.test(datei));
+}
+
+function dateiAnfrage({ konfig }, browser, datei) {
+  const marke = browser.marken.get(datei);
+  const kopf = marke ? { "If-None-Match": marke } : {};
+  return { methode: "GET", url: `${konfig.ziele[0]}${datei}`, kopf, erwartet: DATEI_GELADEN, ohneInhalt: true };
+}
+
+function ladeDateien(kunde, browser, dateien) {
+  const noetig = dateien.filter((datei) => brauchtAnfrage(browser, datei));
+  const antworten = kunde.hilfen.sendenGleichzeitig(noetig.map((datei) => dateiAnfrage(kunde, browser, datei)));
+  const ergebnisse = noetig.map((datei, stelle) => ({ datei, antwort: antworten[stelle] }));
+  const istGeladen = ({ antwort }) => DATEI_GELADEN.includes(antwort.status);
+  ergebnisse.filter(istGeladen).forEach(({ datei, antwort }) => browser.marken.set(datei, kopfWert(antwort, "ETag")));
+  const gescheitert = ergebnisse.filter((ergebnis) => !istGeladen(ergebnis));
+  browser.gescheitert.push(...gescheitert.map(({ datei }) => datei));
+  const unverzichtbar = gescheitert.find(({ datei }) => SKRIPT_ODER_STYLESHEET.test(datei));
+  return unverzichtbar ? websiteGescheitert(kunde, unverzichtbar.datei, unverzichtbar.antwort) : {};
+}
+
+function oeffneSeite(kunde, browser, { seite, dateien = kunde.konfig.website[seite] }) {
+  const antwort = holeSeite(kunde, seite);
+  if (antwort.status === HTTP_OK) return ladeDateien(kunde, browser, dateien);
+  browser.gescheitert.push(seite);
+  return websiteGescheitert(kunde, seite, antwort);
+}
+
+function oeffneBezahlseite(kunde, browser) {
+  const bezahlseite = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.bezahlen });
+  if (bezahlseite.gescheitert) return bezahlseite;
+  const abo = kunde.hilfen.senden({ methode: "GET", url: `${kunde.konfig.ziele[0]}${PFAD_BESTEHENDES_ABO}`, kopf: {}, erwartet: HTTP_NICHT_ANGEMELDET });
+  return abo.status === HTTP_NICHT_ANGEMELDET ? {} : websiteGescheitert(kunde, PFAD_BESTEHENDES_ABO, abo);
+}
+
+function frageKontoMitZeit(kunde, sitzung) {
+  const antwort = frageKonto(kunde, sitzung);
+  return { antwort, um: Date.now() };
+}
+
+function frageKontoBis(kunde, sitzung, { stand = frageKontoMitZeit(kunde, sitzung), fertig, pauseS, endeMs }) {
   let letzter = stand;
-  for (let versuch = 1; !fertig(letzter) && Date.now() + pauseS(versuch) * MS_JE_SEKUNDE <= endeMs; versuch += 1) {
-    sleep(pauseS(versuch));
-    letzter = frageKonto(kunde, sitzung);
+  for (let versuch = 1; !fertig(letzter.antwort); versuch += 1) {
+    const jetzt = Date.now();
+    const naechsteUm = Math.max(jetzt, letzter.um + pauseS(versuch) * MS_JE_SEKUNDE);
+    if (naechsteUm > endeMs) break;
+    sleep((naechsteUm - jetzt) / MS_JE_SEKUNDE);
+    letzter = frageKontoMitZeit(kunde, sitzung);
   }
   return letzter;
 }
@@ -516,31 +584,45 @@ function kontoVerfehlt(kunde, stand) {
   return gescheitertAn(KAUFSCHRITTE.konto, stand);
 }
 
-function kommeAn(kunde, email) {
+function zuSpaetAngekommen(kunde) {
+  fehler(kunde, ROUTE_KONTOSTAND, "zu_spaet");
+  return { gescheitert: { schritt: KAUFSCHRITTE.konto, grund: ZEITUEBERSCHREITUNG } };
+}
+
+function kommeAn(kunde, browser, email) {
+  const website = oeffneBezahlseite(kunde, browser);
+  if (website.gescheitert) return website;
   const kauf = bezahleKasse(kunde, oeffneKasse(kunde), { kaeufer: { email, name: KAEUFER_NAME } });
   if (kauf.gescheitert) return kauf;
   const wert = cookieWert(kauf.zurueck, SITZUNGS_COOKIE);
   if (!wert) return ohneSitzung(kunde, kauf.zurueck);
   const sitzung = `${SITZUNGS_COOKIE}=${wert}`;
-  const imEigenenKonto = (stand) => stand.status === HTTP_OK && lesJson(stand)?.accountEmail === email;
-  const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
-  if (imEigenenKonto(stand)) return { sitzung, stand, wartezeitMs: Date.now() - kauf.bezahltUm };
-  return kontoVerfehlt(kunde, stand);
+  const dateien = kunde.konfig.website[KAUFSEITEN.konto];
+  const kontoseite = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.konto, dateien: dateien.filter((datei) => SKRIPT_ODER_STYLESHEET.test(datei)) });
+  if (kontoseite.gescheitert) return kontoseite;
+  const imEigenenKonto = (antwort) => antwort.status === HTTP_OK && lesJson(antwort)?.accountEmail === email;
+  const endeMs = kauf.bezahltUm + ANKUNFT_FRIST_MS;
+  const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs });
+  ladeDateien(kunde, browser, dateien.filter((datei) => !SKRIPT_ODER_STYLESHEET.test(datei)));
+  if (!imEigenenKonto(stand.antwort)) return kontoVerfehlt(kunde, stand.antwort);
+  if (stand.um > endeMs) return zuSpaetAngekommen(kunde);
+  return { sitzung, stand, wartezeitMs: stand.um - kauf.bezahltUm };
 }
 
 export function kaeufer(kunde) {
   const nummer = exec.vu.idInTest - 1;
   const besucher = mitAbsender(kunde, absenderAdresse(nummer));
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
-  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const browser = { marken: new Map(), gescheitert: [] };
+  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert });
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;
   const letzter = frageKontoBis(besucher, sitzung, { stand, fertig: aktiveNummer, pauseS: pauseBisNaechsteAbfrageS, endeMs });
-  if (aktiveNummer(letzter)) melde({ rufnummerNachMs: Date.now() - beginnMs });
-  else meldeNummerFehlt(kunde, letzter.status);
+  if (aktiveNummer(letzter.antwort)) melde({ rufnummerNachMs: letzter.um - beginnMs });
+  else meldeNummerFehlt(kunde, letzter.antwort.status);
 }
 
 export function bestandEmail(index) {
@@ -613,7 +695,7 @@ export function webBesuch(kunde) {
   const vorFreischaltungGesperrt = [HTTP_OK, HTTP_VERBOTEN];
   lies("route_app", "/app/", HTTP_OK);
   lies(ROUTE_KONTOSTAND, "/api/self-service/state", vorFreischaltungGesperrt);
-  lies("route_abrechnung", "/api/self-service/billing/status", vorFreischaltungGesperrt);
+  lies(ROUTE_ABRECHNUNG, PFAD_ABRECHNUNG, vorFreischaltungGesperrt);
   hilfen.senden({
     route: "route_einstellungen",
     url: `${ziel}/api/self-service/settings`,
