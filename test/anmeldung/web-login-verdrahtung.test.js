@@ -70,10 +70,12 @@ const tenantIdForSubject = (sub) => `t_${sub}`;
 
 const baseConfig = webLoginBasisKonfiguration(WORKOS);
 
-function makeStore({ tenants = [] } = {}) {
+async function makeStore({ tenants = [] } = {}) {
+  const { store: echterSpeicher } = await makePgTestStore();
   const state = { tenants, numbers: [], calls: [] };
   const log = { saves: 0, calls: meldendeListe() };
   const base = {
+    stripeAbgleich: echterSpeicher.stripeAbgleich,
     load: () => state,
     mandantenSperren: async () => state.tenants,
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
@@ -142,7 +144,7 @@ function captureConsole() {
 async function boot(overrides = {}) {
   stub = neuerStub(overrides.stub);
   const runner = overrides.runner ?? (await makePgliteRunner());
-  const { store, state, log } = overrides.fake ?? makeStore();
+  const { store, state, log } = overrides.fake ?? (await makeStore());
   const app = express();
   app.use(
     express.json({
@@ -528,7 +530,7 @@ const aktiveTimer = () => process.getActiveResourcesInfo().filter((r) => r === "
 
 test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und der Abgleich fragt Stripe jede Stunde", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
+  const fake = await makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const laeufe = (zahl) => ({ log }) =>
     anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl;
   const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
@@ -555,8 +557,9 @@ test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und 
 
 test("Hintergrundlaeufe halten den Prozess nicht am Leben", async () => {
   const runner = await makePgliteRunner();
+  const fake = await makeStore();
   const vorher = aktiveTimer();
-  const w = await boot({ runner, deps: { config: mitZahlung } });
+  const w = await boot({ fake, runner, deps: { config: mitZahlung } });
   try {
     assert.equal(aktiveTimer(), vorher);
   } finally {
@@ -566,7 +569,7 @@ test("Hintergrundlaeufe halten den Prozess nicht am Leben", async () => {
 
 test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen, und der naechste Lauf kommt", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const fake = makeStore();
+  const fake = await makeStore();
   const kaputt = () => {
     throw new Error("sweep kaputt");
   };
@@ -621,7 +624,7 @@ async function abgleichNachErstemLauf(t, w, plaene) {
 }
 
 test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo eines Kunden mit Ereignis bei Stripe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", stripeAboZustand: "aktiv", status: "active" }] });
+  const fake = await makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({ fake, deps: { zeitplan } });
   try {
@@ -635,7 +638,7 @@ test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant u
 });
 
 test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereignis abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
+  const fake = await makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({
     fake,
