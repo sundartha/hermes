@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { beschreibeAnsturm, fasseAnsturmZusammen } from "../../scripts/last/ansturm-ergebnis.mjs";
+import * as belegzeilen from "../../scripts/last/ergebnis.js";
 
 const angekommen = (wartezeitMs, rufnummerNachMs) => ({ angekommen: true, wartezeitMs, rufnummerNachMs });
-const GESCHEITERT = Object.freeze({ angekommen: false });
+const gescheitert = (schritt, grund) => ({ angekommen: false, schritt, grund });
+const ABGEWIESEN = "abgewiesen (HTTP 429)";
+const GESCHEITERT = Object.freeze(gescheitert("Kasse öffnen", ABGEWIESEN));
 const nummeriert = (belege) => belege.map((beleg, kaeufer) => ({ kaeufer, ...beleg }));
 const ZWANZIG_WARTEZEITEN = Array.from({ length: 20 }, (_, stelle) => (stelle + 1) * 1000);
 
@@ -69,4 +72,68 @@ test("Kommt niemand an, steht im Text bei Wartezeit und Rufnummern „nicht geme
   const seite = text([GESCHEITERT, GESCHEITERT, GESCHEITERT]);
   assert.match(seite, /0 von 3 Käufern kamen angemeldet in ihrem Konto an/);
   assert.equal(seite.match(/nicht gemessen/g)?.length, 2, `beide Angaben sind als nicht gemessen gekennzeichnet:\n${seite}`);
+});
+
+for (const [antwort, grund] of [
+  [{ status: 429 }, "abgewiesen (HTTP 429)"],
+  [{ status: 500 }, "Serverfehler (HTTP 500)"],
+  [{ status: 503 }, "Serverfehler (HTTP 503)"],
+  [{ status: 404 }, "unerwartete Antwort (HTTP 404)"],
+  [{ status: 0, fehlercode: 1050 }, "Zeitüberschreitung"],
+  [{ status: 0, fehlercode: 1212 }, "keine Verbindung (1212)"],
+]) {
+  test(`Grund für einen gescheiterten Käufer: ${JSON.stringify(antwort)} heißt „${grund}“`, () => {
+    assert.equal(belegzeilen.grundFuer(antwort), grund);
+  });
+}
+
+for (const [fall, belege, kaeufer, erwartet] of [
+  ["kommen alle an, ist die Liste leer", [angekommen(1000, 20_000)], 1, []],
+  [
+    "gleicher Schritt und gleicher Grund zählen zusammen, das Häufigste steht oben",
+    [gescheitert("Konto", "Zeitüberschreitung"), gescheitert("Kasse öffnen", ABGEWIESEN), gescheitert("Kasse öffnen", ABGEWIESEN), gescheitert("Kasse öffnen", ABGEWIESEN), gescheitert("Konto", ABGEWIESEN), gescheitert("Konto", ABGEWIESEN)],
+    6,
+    [
+      { schritt: "Kasse öffnen", grund: ABGEWIESEN, anzahl: 3 },
+      { schritt: "Konto", grund: ABGEWIESEN, anzahl: 2 },
+      { schritt: "Konto", grund: "Zeitüberschreitung", anzahl: 1 },
+    ],
+  ],
+  [
+    "bei gleicher Zahl steht der frühere Schritt des Kaufs oben",
+    [gescheitert("Konto", ABGEWIESEN), gescheitert("Rückkehr", ABGEWIESEN), gescheitert("Bezahlen", ABGEWIESEN), gescheitert("Zustimmen", ABGEWIESEN), gescheitert("Kasse öffnen", ABGEWIESEN)],
+    5,
+    ["Kasse öffnen", "Zustimmen", "Bezahlen", "Rückkehr", "Konto"].map((schritt) => ({ schritt, grund: ABGEWIESEN, anzahl: 1 })),
+  ],
+  [
+    "Käufer, von denen der Lasttreiber nichts meldet, stehen als „ohne Ergebnis“ dabei",
+    [angekommen(1000, 20_000), gescheitert("Bezahlen", "Zeitüberschreitung")],
+    4,
+    [
+      { grund: "ohne Ergebnis", anzahl: 2 },
+      { schritt: "Bezahlen", grund: "Zeitüberschreitung", anzahl: 1 },
+    ],
+  ],
+  ["ein angekommener Käufer ohne Rufnummer ist nicht gescheitert", [angekommen(1000, 20_000), angekommen(1000)], 2, []],
+]) {
+  test(`Gescheiterte Käufer: ${fall}`, () => {
+    assert.deepEqual(fasseAnsturmZusammen(nummeriert(belege), kaeufer).gescheitert, erwartet);
+  });
+}
+
+test("Meldet der Lasttreiber keinen einzigen Käufer, ist die Messung gescheitert und nicht „0 von 3 angekommen“", () => {
+  assert.throws(() => fasseAnsturmZusammen([], 3), /Der Lasttreiber hat keinen der 3 Käufer gemeldet/);
+});
+
+test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {
+  const seite = text([gescheitert("Kasse öffnen", ABGEWIESEN), gescheitert("Rückkehr", "nicht angemeldet (sub=pending)"), gescheitert("Kasse öffnen", ABGEWIESEN), angekommen(1000, 20_000)]);
+  assert.match(seite, /Kasse öffnen: abgewiesen \(HTTP 429\)[^\n\d]*2\b/);
+  assert.match(seite, /Rückkehr: nicht angemeldet \(sub=pending\)[^\n\d]*1\b/);
+});
+
+test("Fehlt von Käufern jede Meldung, nennt der Text sie „ohne Ergebnis“ und erfindet keinen Schritt", () => {
+  const ergebnis = fasseAnsturmZusammen(nummeriert([angekommen(1000, 20_000)]), 3);
+  const seite = beschreibeAnsturm({ ...ergebnis, abgewieseneStripeMeldungen: 0 });
+  assert.match(seite, /ohne Ergebnis[^\n\d]*2\b/);
+  assert.doesNotMatch(seite, /undefined|null/);
 });
