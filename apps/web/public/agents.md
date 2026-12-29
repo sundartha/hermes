@@ -66,9 +66,9 @@ A phone number is part of a paid plan. After signing in, give the user the link 
 - **Starter** — `https://app.sundartha.com/app/bezahlen?tarif=starter`
 - **Plus** — `https://app.sundartha.com/app/bezahlen?tarif=plus`
 - **Pro** — `https://app.sundartha.com/app/bezahlen?tarif=business`
-- All plans include a phone number, outgoing calls (`place_call`), answering incoming calls and a summary of every call. They differ only in the minutes per month.
+- All plans include a phone number, outgoing calls (`place_call`), answering incoming calls and a summary of every call. They differ only in the talk time per month.
 - On top of the monthly price there is a one-time setup fee of €2.00.
-- Plans are monthly and can be cancelled any month. Current prices and minutes: `https://sundartha.com/llms.txt`.
+- Plans are monthly and can be cancelled any month. Current prices and talk time compared to Starter: `https://sundartha.com/llms.txt`.
 
 You cannot buy a plan or a number through MCP. This is intentional.
 

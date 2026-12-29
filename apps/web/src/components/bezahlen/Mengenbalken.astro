@@ -1,5 +1,5 @@
 ---
-// Gesprächszeit als Balken: Der größte Tarif füllt alle, der kleinste einen. Wie viele leer bleiben, setzt scripts/bezahlen/seite.js.
+// Gesprächszeit als Balken: Der größte Tarif füllt alle, die anderen ihren Anteil daran. Wie viele leer bleiben, setzt scripts/bezahlen/seite.js.
 import { PLAN_CATALOG, talkTimeBars } from "../../lib/plans.js";
 
 const bars = Array.from({ length: Math.max(...PLAN_CATALOG.map(talkTimeBars)) });

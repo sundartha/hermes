@@ -77,10 +77,6 @@ test("Agenten-Fassungen: index.md, llms.txt, llms-full.txt werden gebaut", () =>
     for (const doc of [home, llms]) {
       assert.ok(doc.includes(plan.name), `Tarifname ${plan.name} fehlt`);
       assert.ok(doc.includes(price), `Preis ${price} fehlt`);
-      assert.ok(
-        doc.includes(`${plan.includedMinutes} minutes`),
-        `${plan.includedMinutes} Minuten fehlen`,
-      );
     }
   }
   for (const heading of ["## How it works", "## Pricing", "## For developers", "## Links"]) {
@@ -126,6 +122,35 @@ for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
     const lines = readDist(file).split("\n").filter((line) => line.includes(sentence));
     assert.equal(lines.length, 1, `${file}: So oft steht dort „${sentence}“`);
     assert.ok(lines[0].includes("https://sundartha.com/minutenverbrauch"), `${file}: Beim Satz fehlt die Adresse der Übersicht, dort steht: ${lines[0]}`);
+  });
+}
+
+const PLAN_WITH_TALK_TIME = /^\W*(Starter|Plus|Pro)\b.*?(€\d+\.\d{2}).*?((?:[\d.]+× the talk|Talk) time .*?every month)/gm;
+
+for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
+  test(`${file}: Ein KI-Assistent liest zu jedem Tarif den Preis und wie viel mehr Gesprächszeit er als Starter hat`, () => {
+    const plans = [...readDist(file).matchAll(PLAN_WITH_TALK_TIME)].map(([, name, price, talkTime]) => [name, price, talkTime]);
+    assert.deepEqual(plans, [
+      ["Starter", "€7.99", "Talk time for every month"],
+      ["Plus", "€14.99", "2.5× the talk time of Starter every month"],
+      ["Pro", "€27.99", "5× the talk time of Starter every month"],
+    ]);
+  });
+}
+
+for (const file of ASSISTANT_DOCS) {
+  test(`${file}: Ein KI-Assistent liest, dass sich die Tarife nur in der Gesprächszeit je Monat unterscheiden, und findet keine Minutenzahl eines Tarifs`, () => {
+    const text = readDist(file);
+    const differences = new Set(text.match(/\bdiffer only in [^.;]+/g));
+    assert.deepEqual([...differences], ["differ only in the talk time per month"]);
+    assert.deepEqual(text.match(/\b(?:20|50|100) minutes\b/g) ?? [], []);
+  });
+}
+
+for (const file of ["agents.md", SKILL_FILE]) {
+  test(`${file}: Für Preise und Gesprächszeit im Vergleich zu Starter verweist die Anleitung auf llms.txt`, () => {
+    const references = readDist(file).replaceAll("`", "").match(/\bCurrent prices\b[^:]*: \S+\.txt/g);
+    assert.deepEqual(references, ["Current prices and talk time compared to Starter: https://sundartha.com/llms.txt"]);
   });
 }
 
@@ -273,6 +298,19 @@ test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem
       price: (plan.amountCents / CENTS_PER_EURO).toFixed(PRICE_DECIMALS),
       priceCurrency: plan.currency.toUpperCase(),
     })),
+  );
+});
+
+test("Startseite: Suchmaschinen lesen bei jedem Angebot, wie viel mehr Gesprächszeit es als Starter hat", () => {
+  const block = parseHtml(readDist(HOME)).querySelector('script[type="application/ld+json"]');
+  const product = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "SoftwareApplication");
+  assert.deepEqual(
+    product.offers.map(({ name, description }) => [name, description]),
+    [
+      ["Starter", "Talk time for every month"],
+      ["Plus", "2.5× the talk time of Starter every month"],
+      ["Pro", "5× the talk time of Starter every month"],
+    ],
   );
 });
 

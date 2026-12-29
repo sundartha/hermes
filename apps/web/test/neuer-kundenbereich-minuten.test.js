@@ -32,6 +32,7 @@ const packText = (name) => inPage(`oneLine(pack(${JSON.stringify(name)}).innerTe
 const packBox = (name) => inPage(`boxOf(pack(${JSON.stringify(name)}))`);
 const button = (name) => inPage(`boxOf(shownButton(${JSON.stringify(name)}))`);
 const canBuy = (text) => inPage(`Boolean(shownButton(${JSON.stringify(text)}, { scope: sheet }))`);
+const LARGER_PLAN = inPage(`oneLine([...sheet.querySelectorAll("p")].find((text) => isShown(text) && text.innerText.includes("Hermes ")).innerText)`);
 const CONSENT_TICKED = inPage(`sheet.querySelector('input[type="checkbox"]').checked`);
 
 async function tap(tab, name) {
@@ -87,6 +88,31 @@ describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
       await tab.until("Statt der Pakete ist das Abo offen", `${WINDOW_OPEN} && !${windowSays("Cent je Minute")}`);
     });
   });
+
+  for (const { planSlug, larger, german, english } of [
+    {
+      planSlug: "starter",
+      larger: "Plus 2,5-mal",
+      german: "Brauchst du jeden Monat mehr? Hermes Plus hat 2,5-mal so viel Gesprächszeit im Monat wie Starter, für 14,99 €.",
+      english: "Need more every month? Hermes Plus gives you 2.5× as much talk time a month as Starter, for €14.99.",
+    },
+    {
+      planSlug: "plus",
+      larger: "Pro 5-mal",
+      german: "Brauchst du jeden Monat mehr? Hermes Pro hat 5-mal so viel Gesprächszeit im Monat wie Starter, für 27,99 €.",
+      english: "Need more every month? Hermes Pro gives you 5× as much talk time a month as Starter, for €27.99.",
+    },
+  ]) {
+    test(`Ein Kunde mit dem Tarif ${planSlug} liest bei den Paketen auf Deutsch und Englisch, dass ${larger} so viel Gesprächszeit im Monat hat wie Starter`, async () => {
+      await withTab({ reply: customer({ planSlug }) }, async (tab) => {
+        await openPacks(tab);
+        assert.equal(await tab.evaluate(LARGER_PLAN), german);
+        await tab.evaluate(clickLanguage("EN"));
+        await tab.until("Der Hinweis steht auf Englisch da", windowSays("Need more every month?"));
+        assert.equal(await tab.evaluate(LARGER_PLAN), english);
+      });
+    });
+  }
 
   test("Wer den größten Tarif hat, bekommt keinen größeren empfohlen", async () => {
     await withTab({ reply: customer({ planSlug: "business" }) }, async (tab) => {

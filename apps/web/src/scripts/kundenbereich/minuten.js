@@ -1,7 +1,7 @@
 import { AUTH_STATE, minutePacksFrom, quotaFrom } from "../../lib/api.js";
 import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { nextPlan, packOffers } from "../../lib/minute-packs.js";
-import { formatPlanPrice } from "../../lib/plans.js";
+import { formatPlanPrice, formatTalkTimeRatio } from "../../lib/plans.js";
 import { fill, periodEndDay, quotaLeftPercent } from "../../lib/subscribe.js";
 import { SUBSCRIPTION_HASH } from "../../lib/window-intent.js";
 import { wireSheet } from "./blatt.js";
@@ -71,7 +71,7 @@ function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shar
 function drawPlanHint(plan) {
   planHint.hidden = !plan;
   if (!plan) return;
-  fuelleText(planHint.querySelector("p"), "minuten.tarif", { tarif: plan.name, minuten: plan.includedMinutes, preis: price(plan) });
+  fuelleText(planHint.querySelector("p"), "minuten.tarif", { tarif: plan.name, verhaeltnis: formatTalkTimeRatio(plan, getLang()), preis: price(plan) });
 }
 
 function drawConsent(latest) {
