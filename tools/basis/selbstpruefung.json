@@ -140,7 +140,6 @@
     "test/gemeinsam/healthz-lokale-schaeden.test.js",
     "test/gemeinsam/iel-inbound-werkzeuge.test.js",
     "test/gemeinsam/kennzahlen-anrufe.js",
-    "test/gemeinsam/kennzahlen-lauf-zaehlt-anmeldungen-und-abos.test.js",
     "test/gemeinsam/konfiguration-umgebungswerte.test.js",
     "test/gemeinsam/lebenszeichen-hilfe.mjs",
     "test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js",

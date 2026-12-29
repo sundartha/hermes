@@ -250,6 +250,16 @@ test("Ein Anruf mit unlesbarem Zeitstempel zählt mit 0 Sekunden, und die übrig
   assert.deepEqual(gezaehlt(export_), { "outbound angenommen": 3 }, "Anrufe");
 });
 
+test("Liegt das gespeicherte Ende eines Anrufs vor dem Abheben, zählt er mit 0 Sekunden und verkürzt die Gesprächsdauer der anderen nicht", ZEITGRENZE, async (t) => {
+  stelleUhrAuf("2027-03-18T12:00:00.000Z");
+  const beginn = "2027-03-18T10:00:00.000Z";
+  await legeAnrufAn({ id: "ende-vor-abheben", beginn, abgehoben: "2027-03-18T10:00:30.000Z", ende: "2027-03-18T10:00:10.000Z" });
+  await legeAnrufAn({ id: "eine-minute", beginn, abgehoben: "2027-03-18T10:00:10.000Z", ende: "2027-03-18T10:01:10.000Z" });
+  const naechsterExport = await starteServerMessung(t);
+
+  assert.deepEqual(jeRichtung(await naechsterExport(), GESPRAECHSDAUER_HEUTE), { inbound: 0, outbound: 60 }, "Sekunden je Richtung");
+});
+
 test("Drei Rückfragen in einem Anruf und eine bei einem anderen Kunden ergeben 4 Rückfragen des Tages", ZEITGRENZE, async (t) => {
   stelleUhrAuf("2027-03-12T12:00:00.000Z");
   const beginn = "2027-03-12T10:00:00.000Z";
