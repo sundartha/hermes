@@ -42,6 +42,7 @@ interface Lauf {
 const mitPlatz = hoechstensGleichzeitig(GLEICHZEITIG_HOECHSTENS);
 
 const uebersetze = macheUebersetzer({
+  zweck: "uebersetzung",
   fristMs: config.llm.ergebnisFristMs,
   beschreibung: "Returns every original text together with its translation, in the order of the originals.",
   form: {

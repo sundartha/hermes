@@ -44,7 +44,7 @@ test("get_call_result und await_call_event nennen die Fakten des Anrufs und kein
   await ausgehendAusgewertet(t, welt, { id: ANRUF, zeilen: GESPRAECH, modell: MODELL });
   const antworten = {
     get_call_result: await antwortVon(welt, "get_call_result", { call_id: ANRUF, language: "de" }),
-    await_call_event: await antwortVon(welt, "await_call_event", { call_id: ANRUF }),
+    await_call_event: await antwortVon(welt, "await_call_event", { call_id: ANRUF, language: "de" }),
   };
   for (const [name, { structuredContent, content }] of Object.entries(antworten)) {
     assert.equal(structuredContent.result_summary, "Kurz.", `${name}: die Zusammenfassung ist da`);

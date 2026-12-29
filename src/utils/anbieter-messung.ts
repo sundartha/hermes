@@ -16,7 +16,7 @@ interface Beschreibung {
 }
 
 interface Messpunkt {
-  anbieter: Anbietername | "elevenlabs";
+  anbieter: Anbietername | "elevenlabs" | "anthropic" | "openai-kompatibel";
   vorgang: string;
 }
 
