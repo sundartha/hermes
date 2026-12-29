@@ -164,7 +164,8 @@ const ROLLENBEFEHLE = {
 };
 
 function betrifftFremdeRolle(rumpf, datenbank) {
-  const ohneEigenen = rumpf.replace(new RegExp(String.raw`\bCREATE\s+ROLE\s+${eigenerSystemLeser(datenbank)}\b`, "gi"), "");
+  const eigene = String.raw`\bCREATE\s+ROLE\s+${eigenerSystemLeser(datenbank)}\b|\bDROP\s+ROLE\s+(?:IF\s+EXISTS\s+)?${eigeneLeserolle(datenbank)}\b`;
+  const ohneEigenen = rumpf.replace(new RegExp(eigene, "gi"), "");
   return ROLLENBEFEHL.test(ohneEigenen);
 }
 
