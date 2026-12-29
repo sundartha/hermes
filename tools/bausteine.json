@@ -382,8 +382,6 @@
     "src/store/fristen-sql.js",
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",
-    "src/store/kennzahlen-passwort.js",
-    "src/store/kennzahlen.js",
     "src/store/leerzustaende.js",
     "src/store/leitungsplaetze-pg.js",
     "src/store/leitungsplaetze.js",

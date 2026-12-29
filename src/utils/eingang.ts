@@ -84,7 +84,7 @@ export {
   lehneEingabeAb,
 } from "./http.ts";
 export { innerhalbFrist } from "./innerhalb-frist.ts";
-export { ersetzeLogGeheimnisse, merkeLogGeheimnis, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
+export { ersetzeLogGeheimnisse, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
 export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";
