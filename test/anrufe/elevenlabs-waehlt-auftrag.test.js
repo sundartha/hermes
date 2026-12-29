@@ -3,24 +3,18 @@ import { test } from "node:test";
 
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { AGENT_DATEIEN, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { makeTelnyxSigner, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
-import { vorspannUmgebung } from "./el-bein-attrappe.js";
-import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { NEUER_WEG, PRIVATE_NUMMER, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
-const EIGENE_NUMMER = "+4915112997400";
 const DRITTER = "+4915112997411";
-const PRIVATE_NUMMER = "+4915112997422";
-const WERKZEUG_GEHEIMNIS = "werkzeug-geheimnis-9974";
 const STIMME = "cqPdIo76zSHFDcSZpFov";
 const VERGLEICHSANRUF = "call_vergleich_9974";
 const VERGLEICHSGESPRAECH = "conv_vergleich_9974";
-const NEUER_WEG = { OUTBOUND_WEG: "elevenlabs", TELNYX_SIP_TRUNK_CONNECTION_ID: "trunk_9974" };
 
 const PAUSE_NACH_DER_ANNAHME = [
   `CREATE FUNCTION pause_nach_annahme() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
@@ -28,26 +22,6 @@ const PAUSE_NACH_DER_ANNAHME = [
      RETURN NULL; END $f$`,
   "CREATE TRIGGER pause_nach_annahme AFTER INSERT ON call FOR EACH ROW EXECUTE FUNCTION pause_nach_annahme()",
 ];
-
-async function starteHermes(t, { env, calls = [] }) {
-  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1" });
-  t.after(() => anbieter.schliessen());
-  const srv = await starteHermesAufPglite({
-    env: {
-      ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "9974" }),
-      ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
-      ELEVENLABS_TOOL_TOKEN: WERKZEUG_GEHEIMNIS,
-      ...env,
-    },
-    seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: "Jonas", privateNumber: PRIVATE_NUMMER }],
-      calls,
-    }),
-    ownerNumber: { e164: EIGENE_NUMMER, provider: "telnyx", providerAgentPhoneNumberId: "phnum_eigen_9974" },
-  });
-  t.after(() => srv.stop());
-  return { srv, anbieter };
-}
 
 async function platziere(srv, to = DRITTER) {
   const auftrag = { to, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de" };
