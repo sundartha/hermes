@@ -232,7 +232,7 @@ services:
         destination: /app/index.html
       - type: redirect
         source: /auth/*
-        destination: https://app.sundartha.com/auth/:splat
+        destination: https://app.sundartha.com/auth/*
     headers:
       - path: /*
         name: X-Frame-Options

@@ -82,11 +82,28 @@ startet kein ausgehender Anruf.
 **Lasttest bis dahin:** Das Budget von `route_place_call` gilt schon für den neuen Weg. Solange Staging auf der
 langsameren heutigen Methode fährt, kann es rot werden, ohne dass etwas kaputt ist.
 
+**Danach die Datei prüfen:** `OUTBOUND_WEG` steht als fester Wert im Blueprint, die nächste Freigabe setzt ihn bei Render
+durch. Soll ein von Hand gesetzter Wert bleiben, ihn per Pull Request in die passende Datei schreiben
+(`render-staging.yaml` oder `render.yaml`), zusammen mit der Erwartung in
+`test/start/staging-blueprint-getrennt.test.js`. Das gilt auch für den Rückweg.
+
 ### Rückweg
 
 Nur `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. Eilt es in der Produktion, dort zuerst von Hand als
-Notbehelf, und `render.yaml` gleich danach per Pull Request nachziehen. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
+Notbehelf. Gleich danach die Blueprint-Datei der Umgebung per Pull Request nachziehen, auf Staging also
+`render-staging.yaml`. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
 Telnyx bleiben stehen, sonst gehen die Meldungen noch laufender Anrufe verloren.
+
+### Ältere Stände in der Produktion
+
+Der Prompt des Agenten braucht die Variable `begruessung_hinweis`. Hermes schickt sie ab `2539ee5a8`. Fehlt sie, bricht
+ElevenLabs das Gespräch vor dem ersten Wort ab, eingehend und ausgehend und auf beiden Anrufwegen.
+
+- **Ausrollen:** Der Agent wird vor dem Start des neuen Servers übertragen (`preDeployCommand`), der alte Server
+  arbeitet also kurz mit dem neuen Prompt. Deshalb muss die Produktion schon auf einem Stand ab `2539ee5a8` laufen. Das
+  ist seit dem 29.12.2026 so. Im Zweifel nennt `/healthz` den Commit.
+- **Zurückrollen:** Nicht auf einen Stand vor `2539ee5a8` gehen, solange bei ElevenLabs der neue Prompt steht. Ob Render
+  beim Zurückrollen auch den Agenten zurücksetzt, ist nicht geprüft.
 
 ### Erster echter Anruf auf Staging
 
@@ -127,10 +144,10 @@ Was mit Anrufen passieren kann:
 - **Fristenrunde:** Antwortet ElevenLabs nicht, wartet sie bis zu 10 s je Fristart, und Fristen anderer Anrufe
   verschieben sich so lange. Soll die Frage außerhalb der Runde laufen oder eine kürzere Frist haben?
 
-Voraussetzungen im Code:
+Voraussetzungen:
 
-- Der Agent der Produktion darf auf dem neuen Weg keinen Hinweis auf eine schon gehörte Begrüßung bekommen: Seine
-  Agenten-Datei muss `begruessung_hinweis` nutzen (#9974, letztes Häppchen).
+- Der neue Prompt der Produktion (`elevenlabs/agent_configs/produktion.json` mit `begruessung_hinweis`) ist ausgerollt.
+  Sonst hört der Agent auf dem neuen Weg, die Begrüßung sei schon gesagt.
 - Wird `PRECALL_BRIEFING_TIMEOUT_MS` erhöht, muss `placeCallHopFristMs` (`src/anrufe/anruf-fristen.ts`) die Fristen des
   neuen Wegs mitzählen (8 s für die Frage nach dem Ausgang, 20 s für den Auftrag).
 
