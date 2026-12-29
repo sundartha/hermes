@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { NEUER_WEG } from "./elevenlabs-waehlt-hermes.js";
 import { werkzeug } from "./gespraech-nach-auflegen.js";
+import { gleichzeitigZugestellt, ZUORDNUNG_SPERREN_SQL } from "./gleichzeitig-zugestellt.js";
 import { adminAdresse, mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
@@ -20,7 +18,6 @@ const ZIEL = "+4915112997466";
 const ANRUFE_SQL = "SELECT id, from_e164 AS von, call_control_id AS leitung, answered_at IS NOT NULL AS abgehoben FROM call WHERE to_e164 = $1 ORDER BY seq";
 const BEGONNEN_UM_SQL = "UPDATE call SET started_at = $2 WHERE id = $1";
 const BEAUFTRAGT_UM_SQL = "UPDATE anrufstart_marker SET versucht_at = $2 WHERE call_id = $1";
-const ZUORDNUNG_SPERREN_SQL = "LOCK TABLE anrufstart_marker IN EXCLUSIVE MODE";
 const ANRUFZEILE_SPERREN_SQL = `SELECT id FROM call WHERE to_e164 = '${ZIEL}' FOR UPDATE`;
 const ANRUFE_SPERREN_SQL = "LOCK TABLE call IN EXCLUSIVE MODE";
 
@@ -28,34 +25,6 @@ async function starteNeuenAnruf(srv) {
   const { status, koerper } = await starteAnruf(srv, ZIEL);
   assert.deepEqual({ status, doppelt: koerper.deduplicated === true }, { status: 200, doppelt: false }, JSON.stringify(koerper));
   return koerper.callId;
-}
-
-async function gleichzeitigZugestellt(t, { adresse, sperre }, zustellungen) {
-  const sperren = await sperrAenderungen(t, adresse);
-  const beantwortet = new EventEmitter();
-  return mitVerbindung(adresse, async (halter) => {
-    await halter.query("BEGIN");
-    await halter.query(sperre);
-    let fertig = 0;
-    const antworten = [];
-    try {
-      for (const stelleZu of zustellungen) {
-        antworten.push(
-          stelleZu().finally(() => {
-            fertig += 1;
-            beantwortet.emit("aenderung");
-          }),
-        );
-        await warteBis(t, { quellen: [sperren, beantwortet] }, async () => {
-          const { sitzungen } = await sperren.lesen();
-          return fertig + sitzungen.filter(({ wartet }) => wartet).length >= antworten.length;
-        });
-      }
-    } finally {
-      await halter.query("COMMIT");
-    }
-    return Promise.all(antworten);
-  });
 }
 
 const umgebungFuer = (signer) => ({ ...NEUER_WEG, SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 });

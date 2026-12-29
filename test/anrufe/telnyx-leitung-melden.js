@@ -22,8 +22,8 @@ function signiert(signer, { typ, um, payload, gesendetS = nowSeconds() }) {
 
 const leitungsfelder = (leitung) => ({ call_control_id: leitung, call_leg_id: `leg_${leitung}`, call_session_id: `sitzung_${leitung}` });
 
-export const leitungsmeldung = (signer, { typ, leitung, von, an, um = isoVor(0), verbindung = EIGENE_VERBINDUNG, ursache = {}, gesendetS }) =>
-  signiert(signer, { typ, um, gesendetS, payload: { ...leitungsfelder(leitung), connection_id: verbindung, from: von, to: an, ...ursache } });
+export const leitungsmeldung = (signer, { typ, leitung, von, an, um = isoVor(0), verbindung = EIGENE_VERBINDUNG, ursache = {}, gewaehltUm, gesendetS }) =>
+  signiert(signer, { typ, um, gesendetS, payload: { ...leitungsfelder(leitung), connection_id: verbindung, from: von, to: an, ...(gewaehltUm && { start_time: gewaehltUm }), ...ursache } });
 
 export const kostenmeldung = (signer, { leitung, betrag, verbindung }) =>
   signiert(signer, {

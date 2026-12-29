@@ -139,9 +139,9 @@ function halfWindowAndQuestionTests(onHome) {
 
   for (const size of HALF_WINDOWS.filter(({ width }) => width >= NARROWEST_WITH_NOTE_IN_ONE_LINE)) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster stehen die Sätze unter den Tarifen je in einer eigenen Zeile und enden spätestens mit dem Zettel`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster stehen die Hinweise unter den Tarifen in je zwei Zeilen und enden spätestens mit dem Zettel`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage("sentencesUnderPlans()")), [{ lines: 2, endsWithPaper: true }, { lines: 1, endsWithPaper: true }]);
+          assert.deepEqual(await tab.evaluate(inPage("sentencesUnderPlans()")), [{ lines: 2, endsWithPaper: true }, { lines: 2, endsWithPaper: true }]);
         }));
     }
   }

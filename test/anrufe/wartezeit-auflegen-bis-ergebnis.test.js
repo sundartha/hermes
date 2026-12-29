@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { seedCall } from "../helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
-import { WARTEZEIT, exportNachJetzt, merkmaleVon, messwerteUmgebung, wartezeitMetrik, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
+import { exportNachJetzt, merkmaleVon, messwerteUmgebung, wartezeitMetrik, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
+import { WERFENDE_WARTEZEIT_UMGEBUNG, gescheiterteMessungen } from "../gemeinsam/wartezeit-wirft.js";
 import { FERTIG, OHNE_GESPROCHENE_ZEILE, folgenVon } from "./gespraech-nach-auflegen.js";
 import {
   DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
@@ -137,28 +136,11 @@ test("Die Wartezeit steht in Sekunden mit Stufen von 0,25 bis 60 im Export und n
   assert.deepEqual({ einheit: metrik?.unit, punkte }, { einheit: "s", punkte: [{ merkmale: { strecke: STRECKE }, stufen: STUFEN_S }] });
 });
 
-const SDK_URL = pathToFileURL(createRequire(import.meta.url).resolve("@opentelemetry/sdk-metrics")).href;
-const MESSUNG_WIRFT = "[test-sonde] Wartezeit erfassen wirft";
-const WERFENDE_WARTEZEIT = [
-  `const { MeterProvider } = await import(${JSON.stringify(SDK_URL)});`,
-  "const echt = MeterProvider.prototype.getMeter;",
-  "MeterProvider.prototype.getMeter = function (...args) {",
-  "  const meter = echt.apply(this, args);",
-  "  const echtesHistogramm = meter.createHistogram.bind(meter);",
-  "  meter.createHistogram = (name, ...rest) => {",
-  "    const histogramm = echtesHistogramm(name, ...rest);",
-  `    if (name === ${JSON.stringify(WARTEZEIT)}) histogramm.record = () => { console.log(${JSON.stringify(MESSUNG_WIRFT)}); throw new Error("Messung kaputt"); };`,
-  "    return histogramm;",
-  "  };",
-  "  return meter;",
-  "};",
-].join("\n");
-
 test("Scheitert das Messen der Wartezeit, bekommt der Kunde trotzdem seine Zusammenfassung und genau eine Meldung", START, async (t) => {
   const eigenerEmpfaenger = await startEmpfaenger();
   t.after(() => eigenerEmpfaenger.stop());
   const eigene = await starteWelt({
-    env: { ...messwerteUmgebung(eigenerEmpfaenger), NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(WERFENDE_WARTEZEIT)}` },
+    env: { ...messwerteUmgebung(eigenerEmpfaenger), ...WERFENDE_WARTEZEIT_UMGEBUNG },
   });
   t.after(() => eigene.stop());
   const id = "call_wartezeit_messung_wirft";
@@ -168,9 +150,7 @@ test("Scheitert das Messen der Wartezeit, bekommt der Kunde trotzdem seine Zusam
 
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
   await exportNachJetzt(t, eigenerEmpfaenger);
-  const { stdout } = eigene.srv;
-  const gescheitert = stdout.split("\n").filter((zeile) => zeile === MESSUNG_WIRFT);
-  assert.equal(gescheitert.length, 1, "Vorbedingung: das Messen der Wartezeit ist bei diesem Anruf einmal gescheitert");
+  assert.equal(gescheiterteMessungen(eigene.srv), 1, "Vorbedingung: das Messen der Wartezeit ist bei diesem Anruf einmal gescheitert");
 });
 
 test("Melden zwei Server das Ende derselben 20 Anrufe, ergeben ihre Messwerte zusammen genau eine Wartezeit je Anruf", ZWEI_SERVER, async (t) => {

@@ -45,6 +45,6 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
       <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
     </div>
     <Text tag="p" class="tarif-aufgebraucht" schluessel="tarif.aufgebraucht" />
-    <Text tag="p" class="sub" schluessel="drei.klein" />
+    <p class="sub"><Text schluessel="drei.klein" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>
   </div>
 </section>

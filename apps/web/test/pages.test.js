@@ -351,6 +351,32 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
 }
 
 for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, statement } of [
+    {
+      heading: "Gesprächsminuten",
+      statement:
+        "Bei Anrufen zu bestimmten Zielen verbraucht eine Gesprächsminute mehrere deiner Minuten. " +
+        "Wie viele, zeigt die Übersicht unter https://sundartha.com/minutenverbrauch; maßgeblich ist der Wert, der zu Beginn des Anrufs gilt.",
+    },
+    { heading: "Gesprächsminuten", statement: "Einen automatischen Aufpreis gibt es nicht." },
+    {
+      heading: "Call minutes",
+      statement:
+        "For calls to certain destinations, one minute of talk time uses several of your minutes. " +
+        "The overview at https://sundartha.com/minutenverbrauch shows how many; the value that applies at the start of the call is decisive.",
+    },
+    { heading: "Call minutes", statement: "There is never an automatic surcharge." },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} sagt unter "${heading}": ${statement}`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent.replace(/\s+/g, " ");
+      assert.ok(text.includes(statement), `"${statement}" fehlt in: ${text}`);
+    });
+  }
+}
+
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   for (const { heading, fee } of [
     { heading: "Tarife und Vergütung", fee: "einmalige Einrichtungsgebühr von 2,00 €" },
     { heading: "Plans and fees", fee: "one-time setup fee of €2.00" },

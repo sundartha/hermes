@@ -34,11 +34,11 @@ const DEVICES = [
   ["Handy", PHONE],
 ];
 const SMALL_PRINT = {
-  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You only pay extra if you add minutes yourself.", "Minutes count for incoming and outgoing calls. All prices include VAT."],
+  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You only pay extra if you add minutes yourself.", "Minutes count for incoming and outgoing calls. All prices include VAT. Some destinations use several minutes per minute of talk time."],
   "de-DE": [
     "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr",
     "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nur, wenn du Minuten dazubuchst.",
-    "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer.",
+    "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer. Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
   ],
 };
 const HOURGLASS = {
@@ -81,12 +81,12 @@ function plans() {
     smallPrint: inScope("p")
       .filter((line) => line.matches(".uhr-setup, .tarif-aufgebraucht, .sub"))
       .map(shownText),
-    links: inScope("a").map((link) => ({ text: shownText(link), href: link.href })),
+    links: inScope(`a:not([href="/minutenverbrauch"])`).map((link) => ({ text: shownText(link), href: link.href })),
   };
 }
 
 function reachableLinks() {
-  return inScope("a")
+  return inScope(`a:not([href="/minutenverbrauch"])`)
     .filter((link) => !isCovered(link, link.getBoundingClientRect()))
     .map((link) => ({ text: shownText(link), href: link.href }));
 }

@@ -5,8 +5,10 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { uhrStellen } from "../helpers/test-uhr.js";
 
 const ZEITGRENZE_MS = 120_000;
+const ZEITPUNKT = "2026-03-02T10:00:00.000Z";
 const HTTP_FOUND = 302;
 const ANZAHL_ABSENDER = 200;
 const LOGIN_PFAD = "/auth/login";
@@ -41,6 +43,7 @@ test(
     const rolle = await echteDatenbankMitRolle(t);
     if (!rolle) return;
     const { a } = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
+    await uhrStellen(a, ZEITPUNKT);
     assert.equal(await abruf(a, "192.0.2.1"), HTTP_FOUND, "Positiv-Kontrolle: /auth/login leitet um");
     const stati = await Promise.all(
       Array.from({ length: ANZAHL_ABSENDER }, (_, index) => abruf(a, absender(index))),

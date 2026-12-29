@@ -132,6 +132,15 @@ test("index.md und llms.txt nennen Cursor, VS Code, Codex und den Skill", () => 
   }
 });
 
+for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
+  test(`${file}: Ein KI-Assistent liest, dass manche Ziele mehrere Minuten je Gesprächsminute verbrauchen, und findet die Übersicht je Land`, () => {
+    const sentence = "Some destinations use several minutes per minute of talk time.";
+    const lines = readDist(file).split("\n").filter((line) => line.includes(sentence));
+    assert.equal(lines.length, 1, `${file}: So oft steht dort „${sentence}“`);
+    assert.ok(lines[0].includes("https://sundartha.com/minutenverbrauch"), `${file}: Beim Satz fehlt die Adresse der Übersicht, dort steht: ${lines[0]}`);
+  });
+}
+
 const ALL_PLANS = /\b(?:every|each|all) (?:paid )?plans?\b/i;
 const TWO_PLANS = /\b(?:both|two|either) (?:paid )?plans?\b|\bStarter (?:and|or) Pro\b/i;
 const MAKES_CALLS = /\b(plac|mak)(e|es|ing) (outgoing |phone |real )*calls\b|\boutgoing (phone )?calls\b|\bcalls? out\b/i;

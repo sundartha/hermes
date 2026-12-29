@@ -423,7 +423,7 @@
 /* Hochkant ab 560 px (halber Bildschirm, Tablet): das Regal über die ganze Breite, darunter die Punkte in zwei Spalten. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(184 * var(--h));
+    --uh: calc(166 * var(--h));
     --kopf: calc(30 * var(--h));
     --brett: calc(9 * var(--h));
     --luecke: calc(15 * var(--h));
@@ -454,7 +454,7 @@
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(22 * var(--h));
+    margin-top: calc(16 * var(--h));
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle ul {
@@ -462,12 +462,16 @@
   }
 
   [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    margin-top: calc(18 * var(--h));
+    margin-top: calc(13 * var(--h));
   }
 
   [data-fassung="desktop"] .uhren .sub {
     margin-top: calc(6 * var(--h));
     font-size: max(0.6875rem, min(calc(14.5 * var(--h)), calc((91vw - 15px) / 54)));
+  }
+
+  [data-fassung="desktop"] .uhren .sub-verbrauch {
+    display: block;
   }
 }
 
@@ -491,7 +495,7 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .uhren {
     /* Auf niedrigen Bildschirmen bleibt der Knopf 44 px hoch: was er dort mehr braucht, geben die Uhren ab. */
-    --uh: calc(139 * var(--u) + 0.26 * var(--luft) - 3.7 * max(0px, 2.75rem - 46 * var(--u)));
+    --uh: calc(131 * var(--u) + 0.26 * var(--luft) - 3.7 * max(0px, 2.75rem - 46 * var(--u)));
     --kopf: calc(24 * var(--u));
     --brett: calc(6 * var(--u));
     --luecke: calc(9 * var(--u) + 0.012 * var(--luft));
@@ -535,7 +539,7 @@
 
   [data-fassung="desktop"] .uhren .uhr-kauf {
     grid-column: 1 / -1;
-    margin-top: calc(17 * var(--u) + 0.04 * var(--luft));
+    margin-top: calc(14 * var(--u) + 0.04 * var(--luft));
     transition:
       opacity 0.35s,
       visibility 0s;
@@ -577,11 +581,11 @@
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(17 * var(--u) + 0.05 * var(--luft));
+    margin-top: calc(13 * var(--u) + 0.05 * var(--luft));
   }
 
   [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    margin-top: calc(9 * var(--u) + 0.05 * var(--luft));
+    margin-top: calc(7 * var(--u) + 0.05 * var(--luft));
     text-align: center;
   }
 
