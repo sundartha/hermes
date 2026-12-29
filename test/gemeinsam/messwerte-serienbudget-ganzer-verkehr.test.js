@@ -42,6 +42,7 @@ test("Messwerte: alle Serien des Exports bleiben unter 300 je Instanz, auch nach
     const auftrag = await starteAnruf(welt.srv, neueAnrufNummer(0));
     assert.equal(auftrag.status, 200, JSON.stringify(auftrag.koerper));
     assert.equal((await hebeAb(welt.srv, welt.signer, auftrag.koerper.callId)).status, 200);
+    await welt.srv.hintergrund.abwarten();
     const callId = "call_serienbudget";
     welt.anbieter.gespraechIst(callId, FERTIG);
     await aufgelegt(welt, callId);

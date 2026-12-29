@@ -107,6 +107,7 @@ test("Scheitert das Messen der Wartezeit, wird der Anruf trotzdem gewählt, und 
   const { status, koerper } = await starteAnruf(eigene.srv, neueAnrufNummer(0));
   assert.equal(status, 200, JSON.stringify(koerper));
   assert.equal((await hebeAb(eigene.srv, eigene.signer, koerper.callId)).status, 200);
+  await eigene.srv.hintergrund.abwarten();
 
   assert.equal((await werkzeug(eigene.srv, "get_call_status", { call_id: koerper.callId })).status, "in_progress");
   assert.deepEqual(eigene.telnyx.pfade.filter((pfad) => pfad.endsWith("/actions/hangup")), [], "Hermes legt nicht auf");

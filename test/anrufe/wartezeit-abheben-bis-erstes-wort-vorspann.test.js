@@ -33,6 +33,7 @@ async function abgehobenUndAnsageNach(t, callId, sekunden) {
   await uhrVorstellen(srv, sekunden * 1_000);
   wiedergabe.gibFrei();
   assert.equal((await abgehoben).status, 200);
+  await srv.hintergrund.abwarten();
 }
 
 test("Startet die Ansage 1 Sekunde nach dem Abheben und dauert 6 Sekunden, misst Hermes genau eine Wartezeit von 1 Sekunde, auch wenn Telnyx das Abheben doppelt meldet", ZEITGRENZE, async (t) => {
@@ -91,9 +92,11 @@ test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit
   const { callId } = koerper;
   const abgehobenMs = eigene.jetztMs;
   assert.equal((await hebeAb(eigene.srv, eigene.signer, callId)).status, 200);
+  await eigene.srv.hintergrund.abwarten();
   await eigene.srv.sql(GESPRAECH_BINDEN_SQL, [callId, `conv_${callId}`]);
   await meldeAnAdresse(eigene, meldeAdresse(callId, calleeVon(callId)), { typ: "call.playback.ended", leitung: calleeVon(callId), status: "completed" });
   await meldeAnAdresse(eigene, meldeAdresse(callId, elVon(callId)), { typ: "call.answered", leitung: elVon(callId) });
+  await eigene.srv.hintergrund.abwarten();
   await eigene.vergehen(60 * SEKUNDE_MS);
   await beideLeitungenLegenAuf(eigene, callId);
   await gefragtOhneErgebnis(t, eigene, callId);
