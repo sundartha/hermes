@@ -64,7 +64,7 @@ test("Eingabe-Validierung /api/calls", async (t) => {
     await t.test(
       "Nummer wird normalisiert (Spaces/Bindestriche), Gate bleibt (Denylist -> 403)",
       async () => {
-        const res = await call({ to: "+49 900 1234-5678", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
+        const res = await call({ to: "+49 900 9001-2345", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 403);
       },
     );

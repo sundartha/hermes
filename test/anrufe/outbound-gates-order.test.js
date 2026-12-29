@@ -240,7 +240,7 @@ test("number_gate: ungueltige Nummer, auch mit Null nach der Laendervorwahl -> 4
 
 test("number_gate: Denylist (Satelliten-Prefix) -> 403 grund=denylist requestedBy=..., kein tenant", async () => {
   const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ to: "+870123456789" });
+  const ctx = baseCtx({ to: "+870773123456" });
   const denial = await gateBy(gates, "number_gate").run(ctx);
   assert.equal(denial.status, 403);
   assert.equal(denial.audit.detail, `to=${maskNumber(ctx.to)} grund=denylist praefix=+870 requestedBy=owner`);
@@ -249,7 +249,7 @@ test("number_gate: Denylist (Satelliten-Prefix) -> 403 grund=denylist requestedB
 
 test("number_gate: LAND-Gate (config.safety.allowedCountryCodes) -> 403 grund=land", async () => {
   const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ to: "+15551234567" });
+  const ctx = baseCtx({ to: "+12125550147" });
   const denial = await gateBy(gates, "number_gate").run(ctx);
   assert.equal(denial.status, 403);
   assert.match(denial.audit.detail, /grund=land/);

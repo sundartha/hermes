@@ -60,7 +60,7 @@ const GANZE_SAETZE = [
   { sprache: "de", auftrag: "Ergebnisse der Analyse mitteilen", anlass: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen." },
 ];
 
-const NUMMER_PRAEFIX = { de: "+4917139200", en: "+4477009001", fr: "+336123456" };
+const NUMMER_PRAEFIX = { de: "+4917139200", en: "+4474009001", fr: "+336123456" };
 const NUMMER_STELLEN = 2;
 let vergeben = 0;
 const neueNummer = (sprache) => `${NUMMER_PRAEFIX[sprache]}${String((vergeben += 1)).padStart(NUMMER_STELLEN, "0")}`;

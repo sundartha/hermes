@@ -9,7 +9,7 @@ import { kontingentSaat } from "./kontingent-saat.js";
 
 const TO = "+4915112345678";
 const DENY_EMERGENCY = "112";
-const DENY_PREMIUM = "+4990012345678";
+const DENY_PREMIUM = "+4990090012345";
 const US = "+12025550123";
 const A = "tenant-a",
   SUB_A = "sub-a",
