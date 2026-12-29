@@ -1,12 +1,10 @@
-import { test, before } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 
-const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DIST_DIR = join(WEB_ROOT, "dist-csp-test");
+const { workDir, distDir: DIST_DIR } = builtSite();
 
 const NICHT_AUSFUEHRBARE_TYPEN = Object.freeze([
   "text/plain",
@@ -73,13 +71,7 @@ function htmlDateien(verzeichnis) {
   return gefunden;
 }
 
-before(() => {
-  rmSync(DIST_DIR, { recursive: true, force: true });
-  execFileSync("npx", ["astro", "build", "--outDir", DIST_DIR], {
-    cwd: WEB_ROOT,
-    stdio: "pipe",
-  });
-});
+after(() => removeBuild(workDir));
 
 test("kein ausfuehrbares Inline-<script> im Build", () => {
   const seiten = htmlDateien(DIST_DIR);

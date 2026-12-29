@@ -1,17 +1,17 @@
-import { test, before } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { GATEWAY_URL, builtSite, removeBuild } from "./gebaute-seite.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DIST_DIR = join(WEB_ROOT, "dist-test-links");
+const { workDir, distDir: DIST_DIR } = builtSite();
 const FAILCLOSED_DIR = join(WEB_ROOT, "dist-test-failclosed");
 
-const GATEWAY_URL = "https://vodafone-agent.onrender.com";
-process.env.PUBLIC_GATEWAY_URL = process.env.PUBLIC_GATEWAY_URL || GATEWAY_URL;
-const EXPECTED_LOGIN_URL = `${process.env.PUBLIC_GATEWAY_URL}/auth/login`;
+process.env.PUBLIC_GATEWAY_URL = GATEWAY_URL;
+const EXPECTED_LOGIN_URL = "https://app.sundartha.com/auth/login";
 
 let LOGIN_URL;
 
@@ -55,12 +55,9 @@ function routeExists(href) {
 
 before(async () => {
   ({ LOGIN_URL } = await import("../src/lib/routes.js"));
-  rmSync(DIST_DIR, { recursive: true, force: true });
-  execFileSync("npx", ["astro", "build", "--outDir", DIST_DIR], {
-    cwd: WEB_ROOT,
-    stdio: "pipe",
-  });
 });
+
+after(() => removeBuild(workDir));
 
 function deadInPageAnchors(html) {
   const ids = new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]));

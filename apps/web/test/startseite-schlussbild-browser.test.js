@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { goToScene, SENATE, STORY_CLOCK, TAVERN } from "./anrufkarte-im-browser.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, inPage, sceneStops } from "./startseite-im-browser.js";
 
@@ -58,7 +57,7 @@ describe("Startseite: Zettel und Schlussbild der Geschichte im halb breiten Brow
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-schlussbild-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

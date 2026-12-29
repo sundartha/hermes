@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, inPage, named } from "./startseite-im-browser.js";
 
-const APP = "https://app.sundartha.com";
 const CLAUDE_WITH_HERMES_FILLED_IN =
   "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Hermes&connectorUrl=https%3A%2F%2Fapp.sundartha.com%2Fmcp";
 const HOME = "/";
@@ -100,7 +98,7 @@ describe("Startseite: Claude oder eine andere KI in der Karte „Assistenten ver
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-assistent-waehlen-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });
