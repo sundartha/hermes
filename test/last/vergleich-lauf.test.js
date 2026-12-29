@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { baueBericht } from "../../scripts/last/bericht.mjs";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { meldet, pruefeAufgeraeumt, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { meldet, npmMitPaketenDesLaufs, pruefeAufgeraeumt, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 900_000;
 const RUNDEN = [1, 2, 3];
@@ -70,7 +70,7 @@ test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs g
   const alt = weitererCommit(repo, "Stand der Produktion");
   const docker = echtesDockerMitEingriff(t);
   const last = { [alt]: { ms: 1000 }, [neu]: { ms: 500, verhalten: { 1: "braucht laenger" } } };
-  const lauf = await vergleiche(t, { repo, produktion: meldet(alt), pfad: docker.pfad, last });
+  const lauf = await vergleiche(t, { repo, produktion: meldet(alt), pfad: npmMitPaketenDesLaufs(docker.pfad), last });
 
   assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
   pruefeRunden(lauf.protokoll, { alt, neu, repo });

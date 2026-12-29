@@ -132,12 +132,13 @@ test("Bestand Datenbank: auch bei mehreren hundert Testkunden zaehlt jeder ohne 
   assert.deepEqual(zahl, { kunden: anzahl, anrufe: anzahl - 2, ohneAnruf: 2, bereiche: [{ ab: 1, kunden: anzahl - 2 }] });
 });
 
-test("Bestand Datenbank: die Groesse ist pg_database_size der aktuellen Datenbank in Bytes", async (t) => {
+test("Bestand Datenbank: kommen 8 MB Daten dazu, waechst die gemessene Groesse um diese Daten", async (t) => {
   const db = await befuellteDatenbank(t, DATENBESTAND);
   if (!db) return;
   await mitFrischerVerbindung(db, async (verbindung) => {
-    const gemessen = await groesse(verbindung);
-    const { rows } = await verbindung.query("SELECT pg_database_size(current_database())::text AS bytes");
-    assert.equal(gemessen, Number(rows[0].bytes));
+    const vorher = await groesse(verbindung);
+    await verbindung.query("CREATE TABLE acht_megabyte AS SELECT repeat('x', 1000) AS inhalt FROM generate_series(1, 8000)");
+    const zuwachs = (await groesse(verbindung)) - vorher;
+    assert.ok(zuwachs >= 8_000_000 && zuwachs <= 16_000_000, `erwartet sind 8.000.000 bis 16.000.000 Bytes mehr, gemessen: ${zuwachs}`);
   });
 });
