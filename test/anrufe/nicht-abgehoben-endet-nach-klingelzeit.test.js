@@ -6,6 +6,7 @@ import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpe
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 const START_ZEITGRENZE_MS = 120_000;
@@ -271,4 +272,19 @@ test("9160 K9/K10: ein nicht abgehobener ausgehender Anruf ohne Leitungskennung 
   const sicht = await imApi(ziel.id, srv);
   assert.equal(sicht.status, "failed");
   assert.equal(sicht.failureReason, START_UNKLAR);
+});
+
+test("Storniert der Kunde einen nie abgehobenen Anruf, dessen Ende Hermes nach der Klingelzeit nicht speichern konnte, ist der Anruf storniert und zeigt keinen Fehlergrund", GRENZE, async (t) => {
+  const { srv } = umgebung;
+  const callId = "call_10012_storniert";
+  const endeScheitert = await stoereDatenbank(t, srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${callId}' AND NEW.status = 'failed'` });
+  await nichtAbgehobenAnlegen(srv, { id: callId, tenantId: BETREIBER, startedAt: isoVor(LANGE_HER_S) });
+  await srv.warteBis(t, async () => (await endeScheitert.treffer()) > 0);
+
+  const storno = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+  assert.equal(storno.status, HTTP_OK, await storno.text());
+
+  const sicht = await imApi(callId);
+  assert.equal(sicht.status, "cancelled");
+  assert.equal(sicht.failureReason, null, "die Klingelzeit hat den Anruf nicht beendet, also nennt er ihren Grund nicht");
 });

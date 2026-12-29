@@ -1630,6 +1630,7 @@ const SICHERHEIT_STIMME_GESETZT = {
   ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: "1500",
   ELEVENLABS_TTS_TOKEN_TTL_MS: "6000",
   ELEVENLABS_TOOL_TOKEN: " werkzeug ",
+  ELEVENLABS_WEBHOOK_SECRET: " meldungen\n",
   ELEVENLABS_TENANT_TOKEN_REQUIRED: "true",
   ELEVENLABS_AGENT_ID: " agent ",
   ELEVENLABS_RESULT_POLL_MS: "200",
@@ -1690,6 +1691,7 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     trunkPasswort: SIP_PASSWORT_BEISPIEL,
   });
   assert.equal(ist.voice.elevenLabsToolToken, "werkzeug");
+  assert.equal(ist.voice.elevenLabsWebhookSecret, "meldungen");
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
