@@ -23,6 +23,7 @@ interface AboPatch {
   zustand: string;
   subscriptionId: string | null;
   planSlug?: string;
+  preisKennung?: string | null;
   currentPeriodStart?: number;
   currentPeriodEnd?: number;
   endetAm?: number | null;
@@ -75,7 +76,7 @@ export interface AbgleichAbhaengigkeiten {
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
-    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string> & GutschriftDienste["config"]["billing"]; server: { publicUrl: string } };
+    config: { billing: Record<"stripeStarterPriceId" | "stripePlusPriceId" | "stripeBusinessPriceId", string> & GutschriftDienste["config"]["billing"]; server: { publicUrl: string } };
     accounts: ActivationArgs["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
@@ -119,7 +120,10 @@ async function zahlungsartBinden(
 async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   const patch: AboPatch = { zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) {
-    if (zustand.planSlug) patch.planSlug = zustand.planSlug;
+    if (zustand.planSlug) {
+      patch.planSlug = zustand.planSlug;
+      patch.preisKennung = zustand.preisKennung;
+    }
     if (zustand.currentPeriodStart != null) patch.currentPeriodStart = zustand.currentPeriodStart;
     if (zustand.currentPeriodEnd != null) patch.currentPeriodEnd = zustand.currentPeriodEnd;
     patch.endetAm = zustand.endetAm;

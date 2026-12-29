@@ -41,6 +41,7 @@ interface BillingEnv {
   STRIPE_NUMBER_SETUP_PRICE_ID?: string | undefined;
   STRIPE_PUBLISHABLE_KEY?: string | undefined;
   STRIPE_SECRET_KEY?: string | undefined;
+  STRIPE_PLUS_PRICE_ID?: string | undefined;
   STRIPE_STARTER_PRICE_ID?: string | undefined;
   STRIPE_WEBHOOK_SECRET?: string | undefined;
 }
@@ -162,6 +163,7 @@ function preisRohwerte(
       min: 0,
     }),
     stripeStarterPriceId: env.STRIPE_STARTER_PRICE_ID ?? "",
+    stripePlusPriceId: env.STRIPE_PLUS_PRICE_ID ?? "",
     stripeBusinessPriceId: env.STRIPE_BUSINESS_PRICE_ID ?? "",
     stripeNumberSetupPriceId: env.STRIPE_NUMBER_SETUP_PRICE_ID ?? "",
     stripeMinutesSmallPriceId: env.STRIPE_MINUTES_SMALL_PRICE_ID ?? "",

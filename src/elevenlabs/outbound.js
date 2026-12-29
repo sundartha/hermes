@@ -21,13 +21,12 @@ import {
   openingLineHash,
   istKlingelRueckfrage,
   ELEVENLABS_HOECHSTDAUER_S,
-  BUSY_INVITE_REASON,
+  busyAware,
   anbieterAbbruchGrund,
   POLL_TIMEOUT_REASON,
   START_UNKLAR_REASON,
   pollProviderErrorReason,
   providerErrorReason,
-  reasonWithoutCarrier,
   resolveProfileFrom,
 } from "../begriffe/eingang.ts";
 import { callLocaleOf } from "./call-locale.ts";
@@ -172,8 +171,6 @@ export function answeredAnchorOutcome(endedAtIso, conversation) {
   if (durationSecs === 0) return clearAnchor(ANSWERED_REASON_NOT_ANSWERED);
   return clearAnchor(ANSWERED_UNCLEAR_REASON);
 }
-
-const busyAware = (reason) => (reasonWithoutCarrier(reason) === BUSY_INVITE_REASON ? "busy" : reason);
 
 function endeGrundFuer(anchor, conversation) {
   if (anchor.answeredAtIso || anchor.keepExistingAnchor) return null;
@@ -778,14 +775,29 @@ function makeInitInhalt(inhaltsAnfrageFor) {
   };
 }
 
-function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schreibeAbfrageFrist, beende }) {
-  async function haltAnrufStartFest(call, conversationId) {
+function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schreibeAbfrageFrist, wendeStartfehlerAn, beende }) {
+  async function speichereKennung(call, conversationId) {
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
+      return true;
     } catch (fehler) {
       console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
+      return false;
     }
+  }
+
+  async function wendeFruehenStartfehlerAn(call, conversationId) {
+    try {
+      await wendeStartfehlerAn(conversationId);
+    } catch (fehler) {
+      console.error(`[el-meldung] frueher Startfehler nicht angewendet call=${call.id}: ${fehler.message}`);
+    }
+  }
+
+  async function haltAnrufStartFest(call, conversationId) {
+    const gespeichert = await speichereKennung(call, conversationId);
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
+    if (gespeichert) await wendeFruehenStartfehlerAn(call, conversationId);
   }
 
   return makeAnrufstartAuftrag({
@@ -841,6 +853,7 @@ export function makeElevenLabsOutbound({
   lookupAvailableFor = ohneRechercheTor,
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
+  wendeStartfehlerAn = async () => {},
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
@@ -920,7 +933,7 @@ export function makeElevenLabsOutbound({
   return {
     macheAnrufstartAuftrag: (verbindung) =>
       macheAnrufstartAuftragMit(verbindung, {
-        store, config, settings, schreibeAbfrageFrist,
+        store, config, settings, schreibeAbfrageFrist, wendeStartfehlerAn,
         beende: { beendeAnruf, terminateAndBillCall, billThunk, finishCall, endActiveCall, endCarrierCall },
       }),
     initInhaltFor,

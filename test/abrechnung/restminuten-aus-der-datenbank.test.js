@@ -194,6 +194,20 @@ test("Haengt das Speichern, liefert gebuchteSprachminuten die gebuchten Minuten 
   assert.equal(gebucht, 10, "nur die 10 Minuten ab Periodenbeginn zaehlen, die 5 davor nicht");
 });
 
+const STARTER_NEU_25_ALT_30 = Object.freeze({ starter: 25, business: 120, starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" } });
+
+for (const { kunde, preisKennung, rest } of [
+  { kunde: "ein Bestandskunde auf dem früheren Starter-Preis", preisKennung: "price_starter_alt", rest: 3 },
+  { kunde: "ein Neukunde auf dem neuen Starter-Preis", preisKennung: "price_starter_neu", rest: 0 },
+]) {
+  test(`27 Minuten gebucht, Starter hat neu 25 statt 30 Minuten: ${kunde} hat noch ${rest} Restminuten`, GRENZE, async () => {
+    const { storeB } = await zweiInstanzen({ gebuchtInPeriode: 27 });
+    await storeB.setTenantSubscription(KUNDE, { preisKennung });
+    const auftrag = { store: storeB, minutenJeTarif: STARTER_NEU_25_ALT_30, tenantId: KUNDE, jetztMs: JETZT_MS };
+    assert.equal(await liesRestminuten(auftrag), rest);
+  });
+}
+
 const MONATSBELEG_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, occurred_at)
   VALUES ($1, $2, NULL, $3, $4, 1, 92, $5)`;
 

@@ -12,7 +12,6 @@ const ABSENDER = "+4930555006759";
 const ZIEL = "+4915112346759";
 const HTTP_NOT_FOUND = 404;
 const HTTP_FEHLER = 500;
-const LESEFEHLER_LOG = "[pg] leseCall fehlgeschlagen:";
 const ANGENOMMEN_AM = "2026-01-01T00:00:00.000Z";
 const HOECHSTDAUER_S = 2;
 const KAPPUNGSGRUND = "max-duration-cap";
@@ -161,9 +160,9 @@ test("6759 H14-5: ein Lesefehler auf der Instanz mit eigener Kopie ergibt 500 mi
   const { status, body } = await anzeige(a, id);
   lage.kaputt = false;
 
-  const zeilen = fehler.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
+  const zeilen = fehler.mock.calls.map((aufruf) => aufruf.arguments.map(String).join(" "));
   assert.notEqual(status, HTTP_NOT_FOUND, "ein Lesefehler ist nie nicht gefunden");
   assert.equal(status, HTTP_FEHLER, "ein Lesefehler zeigt nie den Stand der Kopie");
   assert.equal(body.status, undefined);
-  assert.ok(zeilen.includes(LESEFEHLER_LOG), zeilen.join("|"));
+  assert.match(zeilen.join("\n"), /db weg/, "der Betreiber sieht die Ursache im Protokoll");
 });

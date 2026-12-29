@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findPlan } from "../begriffe/eingang.ts";
+import { findPlan, istHoehererTarif } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
@@ -15,7 +15,8 @@ const ENDE_WORTE = {
     einleitung: "dein Vertrag mit Hermes ist zu Ende. Dein Assistent führt keine Anrufe mehr, und es wird nichts mehr abgebucht.",
     vertrag: "Vertrag",
     beendet: "Beendet am",
-    schluss: "Du kannst jederzeit wieder ein Abo abschließen.",
+    nummer: "Deine Hermes-Nummer wird freigegeben. Leitest du dein Handy noch auf sie um, schalt die Umleitung jetzt aus: Wähl ##61# oder ändere sie in der Telefon-App.",
+    schluss: "Du kannst dich weiter anmelden und wieder ein Abo abschließen. Du bekommst dann eine neue Nummer.",
   },
   en: {
     betreff: "Your subscription has ended",
@@ -25,7 +26,8 @@ const ENDE_WORTE = {
     einleitung: "your contract with Hermes has ended. Your assistant no longer makes calls, and nothing more will be charged.",
     vertrag: "Contract",
     beendet: "Ended on",
-    schluss: "You can take out a new subscription at any time.",
+    nummer: "Your Hermes number is being released. If your phone still forwards calls to it, switch the forwarding off now: dial ##61# or change it in your phone app.",
+    schluss: "You can still sign in and take out a new subscription. You will then get a new number.",
   },
 } as const;
 
@@ -49,6 +51,7 @@ export function aboEnde({ sprache, planSlug, daten }: OffeneKundenmail): Mailtex
           [worte.beendet, datumFormat(sprache, false).format(beendetAm)],
         ],
       },
+      absatz(worte.nummer),
       absatz(worte.schluss),
     ],
   });
@@ -61,7 +64,7 @@ const TARIF_WORTE = {
     betreff: (name: string) => `Du hast jetzt Hermes ${name}`,
     vorschau: "Dein Tarif ist gewechselt.",
     titel: (name: string) => `Du hast jetzt\u00a0${name}.`,
-    schild: ["ALEXANDER DER GROSSE", "War mit Starter auch nicht lange zufrieden."],
+    schild: (bisher: string) => ["ALEXANDER DER GROSSE", `War mit ${bisher} auch nicht lange zufrieden.`] as const,
     anrede: "Hallo,",
     einleitung: "dein Tarif ist gewechselt.",
     bisher: "Bisher",
@@ -74,7 +77,7 @@ const TARIF_WORTE = {
     betreff: (name: string) => `You're now on Hermes ${name}`,
     vorschau: "Your plan has changed.",
     titel: (name: string) => `You're on\u00a0${name} now.`,
-    schild: ["ALEXANDER THE GREAT", "Wasn't happy with Starter for long either."],
+    schild: (bisher: string) => ["ALEXANDER THE GREAT", `Wasn't happy with ${bisher} for long either.`] as const,
     anrede: "Hello,",
     einleitung: "your plan has changed.",
     bisher: "Previous",
@@ -84,8 +87,6 @@ const TARIF_WORTE = {
     knopf: "Go to your account",
   },
 } as const;
-
-const PRO = "business";
 
 export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Mailtext {
   const { alterTarif } = TARIF_DATEN.parse(daten);
@@ -99,7 +100,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
     vorschau: worte.vorschau,
     titel: worte.titel(neu.name),
     bueste: "alexander",
-    ...(neu.slug === PRO ? { schild: worte.schild } : {}),
+    ...(alt && istHoehererTarif(neu.slug, alt.slug) ? { schild: worte.schild(alt.name) } : {}),
     inhalt: [
       { art: "absatz", text: worte.anrede },
       { art: "absatz", text: worte.einleitung },
@@ -177,6 +178,7 @@ const KUENDIGUNG_WORTE = {
     art: ["Art", "ordentliche Kündigung"] as const,
     endet: "Endet am",
     schluss: "Bis dahin kannst du Hermes unverändert nutzen. Danach wird nichts mehr abgebucht.",
+    nummer: "Mit dem Vertragsende geben wir deine Hermes-Nummer frei. Leitest du dein Handy auf sie um, schalt die Umleitung vorher aus: Wähl ##61# oder ändere sie in der Telefon-App.",
   },
   en: {
     betreff: "Confirmation of your cancellation",
@@ -190,6 +192,7 @@ const KUENDIGUNG_WORTE = {
     art: ["Type", "ordinary cancellation"] as const,
     endet: "Ends on",
     schluss: "Until then you can use Hermes as before. After that, nothing more will be charged.",
+    nummer: "When the contract ends, we release your Hermes number. If your phone forwards calls to it, switch the forwarding off before then: dial ##61# or change it in your phone app.",
   },
 } as const;
 
@@ -216,6 +219,7 @@ export function kuendigung({ sprache, planSlug, daten }: OffeneKundenmail): Mail
         ],
       },
       absatz(worte.schluss),
+      absatz(worte.nummer),
     ],
   });
 }

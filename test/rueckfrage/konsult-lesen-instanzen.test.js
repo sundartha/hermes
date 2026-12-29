@@ -6,6 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { anrufLesenDauertZuLange, anrufLesenWiederSchnell } from "../gemeinsam/lesefrist-ablaufen-lassen.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -36,17 +37,7 @@ const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
 const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
 const HTTP_OK = 200;
-const HTTP_SERVER_ERROR = 500;
 const HALTEFRIST_MS = 22_000;
-const LESEFRIST_LAEUFT_AB_SQL = `CREATE FUNCTION lesefrist_laeuft_ab() RETURNS boolean LANGUAGE plpgsql AS $$
-  BEGIN
-    IF current_setting('lock_timeout') <> '0' THEN
-      RAISE EXCEPTION 'canceling statement due to lock timeout' USING ERRCODE = 'lock_not_available';
-    END IF;
-    RETURN true;
-  END $$;
-  CREATE POLICY lesefrist_laeuft_ab ON call AS RESTRICTIVE FOR SELECT USING (lesefrist_laeuft_ab())`;
-const LESEN_WIEDER_FREI_SQL = "DROP POLICY lesefrist_laeuft_ab ON call; DROP FUNCTION lesefrist_laeuft_ab()";
 
 function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -126,11 +117,11 @@ const mitZweiInstanzen = (t, anrufId, lauf) => mitInstanzen(t, { anrufId, mitA: 
 const mitInstanzB = (t, anrufId, lauf) => mitInstanzen(t, { anrufId, mitA: false }, lauf);
 
 const waehrendDatenbankNichtAntwortet = async (sql, arbeit) => {
-  await sql(LESEFRIST_LAEUFT_AB_SQL);
+  await anrufLesenDauertZuLange(sql);
   try {
     return await arbeit();
   } finally {
-    await sql(LESEN_WIEDER_FREI_SQL);
+    await anrufLesenWiederSchnell(sql);
   }
 };
 
@@ -229,7 +220,7 @@ test(
 );
 
 test(
-  "Antwortet die Datenbank beim Lesen nicht, liefert der Abruf 500 statt none oder des Endes",
+  "Antwortet die Datenbank beim Lesen nicht, liefert der Abruf none statt eines Fehlers oder des Endes",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
@@ -241,7 +232,8 @@ test(
         await keineOffenenTransaktionen();
         return roh;
       });
-      assert.equal(antwort.status, HTTP_SERVER_ERROR);
+      assert.equal(antwort.status, HTTP_OK);
+      assert.deepEqual(await antwort.json(), KEIN_EREIGNIS);
     });
   },
 );
@@ -265,14 +257,15 @@ test(
 );
 
 test(
-  "Faellt die Lesung auf der Instanz aus, die den Anruf kennt, liefert der Abruf 500 statt none",
+  "Faellt die Lesung auf der Instanz aus, die den Anruf kennt, liefert der Abruf none statt eines Fehlers oder des Endes",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitZweiInstanzen(t, "call_kl_5", async ({ a, sql, holeRoh }) => {
       await sql(BEENDEN_SQL, ["call_kl_5"]);
       const antwort = await waehrendDatenbankNichtAntwortet(sql, () => holeRoh(a));
-      assert.equal(antwort.status, HTTP_SERVER_ERROR);
+      assert.equal(antwort.status, HTTP_OK);
+      assert.deepEqual(await antwort.json(), KEIN_EREIGNIS);
     });
   },
 );

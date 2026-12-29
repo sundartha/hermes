@@ -51,8 +51,7 @@ const UEBERSETZUNG_GERUNDET_MIKRO_USD = 109;
 const BRIEFING_MIT_CACHE_MIKRO_USD = 19_200;
 
 const ELEVENLABS_MIKRO_USD = 120_000;
-const TELNYX_ZWEI_MINUTEN_MIKRO_USD = 80_200;
-const OHNE_KI_GESAMT_MIKRO_USD = ELEVENLABS_MIKRO_USD + TELNYX_ZWEI_MINUTEN_MIKRO_USD;
+const GERECHNETER_ALTBETRAG_TELNYX_MIKRO_USD = 80_200;
 
 const TAKT_VORLADEN = [
   "const echt = globalThis.setInterval;",
@@ -212,12 +211,12 @@ const kiZeile = (callId, zweck, kosten) => {
 const sichtZeile = (ki) => ({
   tenant_id: BOOTSTRAP_TENANT_ID,
   elevenlabs: ELEVENLABS_MIKRO_USD,
-  telnyx: TELNYX_ZWEI_MINUTEN_MIKRO_USD,
+  telnyx: null,
   ki,
-  gesamt: OHNE_KI_GESAMT_MIKRO_USD + ki,
+  gesamt: ELEVENLABS_MIKRO_USD + ki,
 });
 
-const legeKostenzeileAn = (srv, callId) => srv.sql(KOSTENZEILE_ANLEGEN, [callId, BOOTSTRAP_TENANT_ID, ELEVENLABS_MIKRO_USD, TELNYX_ZWEI_MINUTEN_MIKRO_USD]);
+const legeKostenzeileAn = (srv, callId) => srv.sql(KOSTENZEILE_ANLEGEN, [callId, BOOTSTRAP_TENANT_ID, ELEVENLABS_MIKRO_USD, GERECHNETER_ALTBETRAG_TELNYX_MIKRO_USD]);
 
 const laeufeBisher = (srv) => Math.max(0, ...[...srv.stdout.matchAll(TAKT_ZEILEN)].map((treffer) => Number(treffer[1])));
 
@@ -357,7 +356,7 @@ async function uebersetzungenVorbereiten(srv) {
   await srv.sql(BRIEFING_ANLEGEN, ["ki_test_briefing", BOOTSTRAP_TENANT_ID, "call_kk_stoerung", MODELL, BRIEFING_MIT_CACHE_MIKRO_USD]);
 }
 
-test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf; die Sicht zeigt nur Anrufe mit Kostenzeile und ohne Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf; die Sicht zeigt jeden Anruf mit den Beträgen, die da sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = { ...seedState({ calls: Object.entries(ANRUFE).map(beendeterAnruf) }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
   await mitDienst({ seed, env: UEBERSETZUNG_ENV }, async (srv) => {
     await uebersetzungenVorbereiten(srv);
@@ -384,8 +383,12 @@ test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf
     const stand = await sicht(srv);
     assert.deepEqual(stand.call_kk_uebersetzt, sichtZeile(UEBERSETZUNG_GERUNDET_MIKRO_USD), "die Übersetzung kommt nach der Kostenzeile und zählt trotzdem");
     assert.deepEqual(stand.call_kk_ohne_ki, sichtZeile(0), "ohne KI-Antworten ist ki_mikro_usd 0");
-    assert.equal(stand.call_kk_ohne_zeile, undefined, "ohne Zeile in anruf_kosten zeigt die Sicht nichts");
-    assert.equal(stand.call_kk_nutzung, undefined, "mit Vermerk nutzung zeigt die Sicht für den Anruf nichts");
+    assert.deepEqual(
+      stand.call_kk_ohne_zeile,
+      { tenant_id: BOOTSTRAP_TENANT_ID, elevenlabs: null, telnyx: null, ki: UEBERSETZUNG_GERUNDET_MIKRO_USD, gesamt: UEBERSETZUNG_GERUNDET_MIKRO_USD },
+      "ohne Betrag von ElevenLabs zeigt die Sicht die Kosten der Übersetzung allein",
+    );
+    assert.deepEqual(stand.call_kk_nutzung, sichtZeile(0), "mit Vermerk nutzung bleiben die übrigen Beträge des Anrufs sichtbar");
 
     await srv.sql(STOERUNG_FUNKTION);
     await srv.sql(stoerungAn("anruf_ki_kosten", "call_kk_stoerung"));
@@ -399,7 +402,7 @@ test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf
     );
     await warteLaeufe(t, srv);
     const mitVermerk = await sicht(srv);
-    assert.equal(mitVermerk.call_kk_stoerung, undefined, "solange der Vermerk besteht, zeigt die Sicht den Anruf nicht");
+    assert.deepEqual(mitVermerk.call_kk_stoerung, sichtZeile(BRIEFING_MIT_CACHE_MIKRO_USD), "solange der Vermerk besteht, zählt die Sicht nur die abgelegte Antwort");
     assert.deepEqual(mitVermerk.call_kk_ohne_ki, sichtZeile(0), "andere Anrufe desselben Kunden zeigt die Sicht weiter");
 
     await srv.sql(stoerungAus("anruf_ki_kosten"));
@@ -421,7 +424,7 @@ test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf
     assert.equal(await zusammenfassungEs(srv, "call_kk_preis"), uebersetzt(ANRUFE.call_kk_preis.summary), "ohne Modellpreis kommt die Übersetzung unverändert");
     assert.deepEqual(await kiZeilen(srv, "call_kk_preis"), [], "ohne Modellpreis wird kein Ersatzpreis genommen und keine Zeile geschrieben");
     assert.deepEqual((await vermerke(srv, "call_kk_preis")).map(({ grund, zweck }) => ({ grund, zweck })), [{ grund: "preis", zweck: "uebersetzung" }], "ohne Modellpreis steht ein Vermerk mit grund preis");
-    assert.equal((await sicht(srv)).call_kk_preis, undefined, "mit Vermerk preis zeigt die Sicht den Anruf nicht");
+    assert.deepEqual((await sicht(srv)).call_kk_preis, sichtZeile(0), "mit Vermerk preis bleiben die übrigen Beträge des Anrufs sichtbar");
 
     assert.deepEqual(await kundenstand(srv), vorher, "Ablegen, Vermerk und Nachholen buchen nichts in Nutzung, Kostendecke oder die Kosten des Anrufs");
   });
@@ -452,7 +455,7 @@ test("ki-kosten: meldet der Anbieter keine Nutzung und scheitert der Vermerk, ho
       "nach der Störung steht genau ein Vermerk mit grund nutzung, und kein Lauf löst ihn auf",
     );
     assert.deepEqual(await kiZeilen(srv, id), [], "auch nach der Störung steht keine Zeile in anruf_ki_kosten");
-    assert.equal((await sicht(srv))[id], undefined, "die Sicht zeigt den Anruf ohne gemeldete Nutzung nicht");
+    assert.deepEqual((await sicht(srv))[id], sichtZeile(0), "die Sicht zählt für die Antwort ohne gemeldete Nutzung nichts");
   });
 });
 

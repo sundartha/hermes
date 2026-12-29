@@ -1,10 +1,10 @@
 import { findPlan, resolvePeriodStartIso } from "../begriffe/eingang.ts";
 import { kontingentFuerTarif, mitZusatzminuten, restminuten } from "./restminuten.ts";
 
-export function quotaView({ usedMinutes, zusatzminuten = 0, planSlug, currentPeriodStart, currentPeriodEnd, minutenJeTarif }) {
+export function quotaView({ usedMinutes, zusatzminuten = 0, planSlug, preisKennung, currentPeriodStart, currentPeriodEnd, minutenJeTarif }) {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) return null;
-  const includedMinutes = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, planSlug), zusatzminuten) ?? 0;
+  const includedMinutes = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, planSlug, preisKennung), zusatzminuten) ?? 0;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const remainingMinutes = periodStartIso
     ? restminuten({ kontingent: includedMinutes, gebuchteMinuten: usedMinutes, laufende: [], jetztMs: 0 })
@@ -13,7 +13,7 @@ export function quotaView({ usedMinutes, zusatzminuten = 0, planSlug, currentPer
 }
 
 export async function tenantQuotaView(store, tenantId, { abo, minutenJeTarif }) {
-  const { planSlug, currentPeriodStart, currentPeriodEnd } = abo;
+  const { planSlug, preisKennung, currentPeriodStart, currentPeriodEnd } = abo;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const mitTarif = periodStartIso && planSlug;
   const usedMinutes = mitTarif ? await store.gebuchteSprachminuten(tenantId, periodStartIso) : 0;
@@ -22,6 +22,7 @@ export async function tenantQuotaView(store, tenantId, { abo, minutenJeTarif }) 
     usedMinutes,
     zusatzminuten,
     planSlug,
+    preisKennung,
     currentPeriodStart,
     currentPeriodEnd,
     minutenJeTarif,

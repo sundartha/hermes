@@ -384,11 +384,11 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       freigeben: () => frageKind(child, { art: "speichernFreigeben" }),
     }),
     stop: () => kindUndFahrzeugBeenden(child, fahrzeug),
-    neustart: () => kindNeuStarten({ child, vorbereitet }),
+    neustart: ({ env = {} } = {}) => kindNeuStarten({ child, vorbereitet, env }),
   };
 }
 
-async function kindNeuStarten({ child, vorbereitet }) {
+async function kindNeuStarten({ child, vorbereitet, env }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
   try {
     await frageKind(child, { art: "abbild", datei: abbild });
@@ -398,7 +398,7 @@ async function kindNeuStarten({ child, vorbereitet }) {
   }
   await kindBeenden(child);
   const { optionen } = vorbereitet;
-  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } });
+  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, ...env, [ABBILD_VARIABLE]: abbild } } });
 }
 
 export async function starteHermesAufPglite(optionen = {}) {

@@ -5,29 +5,30 @@ import {
   betragAngekuendigt,
   eingerichtetesMittel,
   felderZumZuruecknehmen,
-  hindernisFuerStarter,
+  herabstufungsZeitplan,
+  hindernisFuerHerabstufung,
+  istVorgemerkt,
   mussGekuendigtWerden,
-  proVorschauWeg,
-  schrittBeiLaufendemPro,
-  starterVorgemerkt,
-  starterVormerkungZuLoesen,
-  starterZeitplan,
+  schrittImLaufendenTarif,
   vertragsdatum,
+  vorgemerkteHerabstufung,
+  vormerkungZuLoesen,
   vorschauGilt,
   wechselbetragAus,
+  wechselvorschauWeg,
   zeitplanZuErneuern,
 } from "../../src/billing/abo-entscheidung.ts";
 import { UNBEKANNTER_PREIS, VORPERIODE, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
+import { FOLGEPERIODE, PERIODE, PLUS, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
 
 const JETZT = PERIODE.beginn + 86_400;
-const CONFIG = Object.freeze({ billing: { stripeStarterPriceId: STARTER.id, stripeBusinessPriceId: PRO.id } });
+const CONFIG = Object.freeze({ billing: { stripeStarterPriceId: STARTER.id, stripePlusPriceId: PLUS.id, stripeBusinessPriceId: PRO.id } });
 const ZUM_PERIODENENDE = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende });
 const NICHT_MOEGLICH = Object.freeze({ ok: false, fehler: "upgrade_not_possible" });
 const UNKLAR = Object.freeze({ ok: false, fehler: "subscription_unclear" });
 
 const zweiPosten = { data: [...posten(STARTER).data, { ...posten(PRO).data[0], id: "si_zusatz" }] };
-const wegFuer = (felder, config = CONFIG) => proVorschauWeg({ laufend: laufendVon(felder), config, jetzt: JETZT });
+const wegFuer = (felder, { ziel = "business", config = CONFIG } = {}) => wechselvorschauWeg({ laufend: laufendVon(felder), plan: ziel, config, jetzt: JETZT });
 
 for (const { fall, felder } of [
   { fall: "ohne Vormerkung", felder: {} },
@@ -67,9 +68,39 @@ for (const { fall, felder, config, erwartet } of [
   },
 ]) {
   test(`Keine Vorschau auf Pro, ${fall}`, () => {
-    assert.deepEqual(wegFuer(felder, config), erwartet);
+    assert.deepEqual(wegFuer(felder, { config }), erwartet);
   });
 }
+
+const PLUS_DANACH_STARTER = Object.freeze({ schedule: zeitplan(phase(PLUS, PERIODE), phase(STARTER, FOLGEPERIODE)) });
+const PRO_DANACH_PLUS = Object.freeze({ schedule: zeitplan(phase(PRO, PERIODE), phase(PLUS, FOLGEPERIODE)) });
+
+for (const { fall, felder, ziel, preis } of [
+  { fall: "Starter zu Plus", felder: {}, ziel: "plus", preis: PLUS },
+  { fall: "Plus zu Pro", felder: { preis: PLUS }, ziel: "business", preis: PRO },
+  { fall: "gekündigtes Plus zu Pro", felder: { preis: PLUS, ...ZUM_PERIODENENDE }, ziel: "business", preis: PRO },
+  { fall: "Plus zu Pro im ersten Monat nach dem Wechsel von Pro, der Zeitplan hängt noch am Abo", felder: { preis: PLUS, schedule: zeitplan(phase(PRO, VORPERIODE), phase(PLUS, PERIODE)) }, ziel: "business", preis: PRO },
+]) {
+  test(`Vorschau auf einen höheren Tarif, ${fall}: Stripe nennt den Betrag für genau diesen Tarif`, () => {
+    assert.deepEqual(wegFuer(felder, { ziel }), { ok: true, wert: { erfragen: { abo: "sub_1", posten: "si_1", preis: preis.id } } });
+  });
+}
+
+for (const { fall, felder, ziel, erwartet } of [
+  { fall: "Plus läuft ohne Vormerkung, Ziel Plus: es gibt nichts zu wechseln", felder: { preis: PLUS }, ziel: "plus", erwartet: NICHT_MOEGLICH },
+  { fall: "Pro läuft, Ziel Plus: nach unten geht es erst zum Ende des bezahlten Monats", felder: { preis: PRO }, ziel: "plus", erwartet: NICHT_MOEGLICH },
+  { fall: "gekündigtes Pro, Ziel Plus: nicht 0 Cent", felder: { preis: PRO, ...ZUM_PERIODENENDE }, ziel: "plus", erwartet: NICHT_MOEGLICH },
+  { fall: "Plus mit vorgemerktem Starter, Ziel Pro: erst bei Plus bleiben, sonst ginge die Vormerkung bei einer abgelehnten Karte verloren", felder: { preis: PLUS, ...PLUS_DANACH_STARTER }, ziel: "business", erwartet: NICHT_MOEGLICH },
+  { fall: "Plus, dessen Zeitplan zu einem unbekannten Preis wechselt, Ziel Pro: unklar statt geraten", felder: { preis: PLUS, schedule: zeitplan(phase(PLUS, PERIODE), phase(UNBEKANNTER_PREIS, FOLGEPERIODE)) }, ziel: "business", erwartet: UNKLAR },
+]) {
+  test(`Keine Vorschau auf einen höheren Tarif, ${fall}`, () => {
+    assert.deepEqual(wegFuer(felder, { ziel }), erwartet);
+  });
+}
+
+test("Vorschau auf Plus, Plus mit vorgemerktem Starter: 0 Cent, denn Plus ist schon bezahlt", () => {
+  assert.deepEqual(wegFuer({ preis: PLUS, ...PLUS_DANACH_STARTER }, { ziel: "plus" }), { ok: true, wert: { vorschau: { amountCents: 0, currency: "eur", prorationDate: JETZT } } });
+});
 
 const zeile = (amount, parent) => ({ object: "line_item", amount, currency: "eur", parent });
 const teilbetrag = (amount) => zeile(amount, { type: "subscription_item_details", subscription_item_details: { proration: true } });
@@ -138,7 +169,7 @@ for (const { fall, felder, erwartet } of [
   });
 }
 
-for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
+for (const { fall, felder, ziel = "starter", hebtKuendigungAuf = false, erwartet } of [
   { fall: "laufendes Pro: möglich", felder: { preis: PRO }, erwartet: null },
   { fall: "gekündigtes Pro, der Kunde weiß, dass die Kündigung entfällt: möglich", felder: { preis: PRO, ...ZUM_PERIODENENDE }, hebtKuendigungAuf: true, erwartet: null },
   { fall: "gekündigtes Pro, der Kunde weiß nichts davon: erst bestätigen", felder: { preis: PRO, ...ZUM_PERIODENENDE }, erwartet: "cancellation_pending" },
@@ -148,9 +179,14 @@ for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
   { fall: "Pro mit überfälliger Zahlung: erst bezahlen", felder: { preis: PRO, status: "past_due" }, erwartet: "downgrade_not_possible" },
   { fall: "Pro mit unbezahlter Rechnung: erst bezahlen", felder: { preis: PRO, status: "unpaid" }, erwartet: "downgrade_not_possible" },
   { fall: "Pro mit einem zweiten Posten, der sonst verloren ginge", felder: { items: { data: zweiPosten.data.toReversed() } }, erwartet: "downgrade_not_possible" },
+  { fall: "laufendes Plus zu Starter: möglich", felder: { preis: PLUS }, erwartet: null },
+  { fall: "laufendes Pro zu Plus: möglich", felder: { preis: PRO }, ziel: "plus", erwartet: null },
+  { fall: "gekündigtes Pro zu Plus, der Kunde weiß nichts davon: erst bestätigen", felder: { preis: PRO, ...ZUM_PERIODENENDE }, ziel: "plus", erwartet: "cancellation_pending" },
+  { fall: "Plus zu Plus: läuft schon", felder: { preis: PLUS }, ziel: "plus", erwartet: "already_on_plan" },
+  { fall: "Starter zu Plus: das ist kein Wechsel nach unten", felder: {}, ziel: "plus", erwartet: "downgrade_not_possible" },
 ]) {
-  test(`Wechsel zu Starter, ${fall}`, () => {
-    assert.equal(hindernisFuerStarter(laufendVon(felder), hebtKuendigungAuf), erwartet);
+  test(`Wechsel zu einem kleineren Tarif, ${fall}`, () => {
+    assert.equal(hindernisFuerHerabstufung(laufendVon(felder), { plan: ziel, liftsCancellation: hebtKuendigungAuf }), erwartet);
   });
 }
 
@@ -160,19 +196,39 @@ const DANACH_PRO = Object.freeze({ schedule: zeitplan(phase(PRO, PERIODE), phase
 const DANACH_UNBEKANNT = Object.freeze({ schedule: zeitplan(phase(PRO, PERIODE), phase(UNBEKANNTER_PREIS, FOLGEPERIODE)) });
 const JA = Object.freeze({ ok: true, wert: true });
 const NEIN = Object.freeze({ ok: true, wert: false });
+const ZU_SPAET = Object.freeze({ ok: false, fehler: "already_on_plan" });
+
+const ok = (wert) => ({ ok: true, wert });
+const VORGEMERKT_STARTER = Object.freeze(ok("starter"));
+const NICHTS_VORGEMERKT = Object.freeze(ok(null));
 
 for (const { fall, felder, erwartet } of [
-  { fall: "ab dem nächsten Monat Starter: ja", felder: DANACH_STARTER, erwartet: JA },
-  { fall: "ohne Zeitplan: nein", felder: {}, erwartet: NEIN },
-  { fall: "der Zeitplan endet mit Pro: nein", felder: { schedule: zeitplan(phase(PRO, PERIODE)) }, erwartet: NEIN },
-  { fall: "auch der nächste Monat ist Pro: nein", felder: DANACH_PRO, erwartet: NEIN },
-  { fall: "Starter beginnt erst im übernächsten Monat: nein", felder: { schedule: zeitplan(phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE), phase(STARTER, UEBERNAECHSTE_PERIODE)) }, erwartet: NEIN },
-  { fall: "die Kündigung zum Periodenende steht noch: nein", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: NEIN },
-  { fall: "eine Kündigung zu einem festen Datum steht noch: nein", felder: { ...DANACH_STARTER, cancel_at: FOLGEPERIODE.ende }, erwartet: NEIN },
+  { fall: "ab dem nächsten Monat Starter: Starter", felder: DANACH_STARTER, erwartet: VORGEMERKT_STARTER },
+  { fall: "ohne Zeitplan: nichts", felder: {}, erwartet: NICHTS_VORGEMERKT },
+  { fall: "der Zeitplan endet mit Pro: nichts", felder: { schedule: zeitplan(phase(PRO, PERIODE)) }, erwartet: NICHTS_VORGEMERKT },
+  { fall: "auch der nächste Monat ist Pro: nichts", felder: DANACH_PRO, erwartet: NICHTS_VORGEMERKT },
+  { fall: "Starter beginnt erst im übernächsten Monat: nichts", felder: { schedule: zeitplan(phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE), phase(STARTER, UEBERNAECHSTE_PERIODE)) }, erwartet: NICHTS_VORGEMERKT },
+  { fall: "die Kündigung zum Periodenende steht noch: nichts", felder: { ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: NICHTS_VORGEMERKT },
+  { fall: "eine Kündigung zu einem festen Datum steht noch: nichts", felder: { ...DANACH_STARTER, cancel_at: FOLGEPERIODE.ende }, erwartet: NICHTS_VORGEMERKT },
   { fall: "danach kommt ein unbekannter Preis: unklar statt geraten", felder: DANACH_UNBEKANNT, erwartet: UNKLAR },
+  { fall: "ab dem nächsten Monat Plus: Plus", felder: PRO_DANACH_PLUS, erwartet: ok("plus") },
+  { fall: "Plus läuft, ab dem nächsten Monat Starter: Starter", felder: { preis: PLUS, ...PLUS_DANACH_STARTER }, erwartet: VORGEMERKT_STARTER },
+  { fall: "Plus läuft, ab dem nächsten Monat Pro: nichts, denn das ist kein kleinerer Tarif", felder: { preis: PLUS, schedule: zeitplan(phase(PLUS, PERIODE), phase(PRO, FOLGEPERIODE)) }, erwartet: NICHTS_VORGEMERKT },
 ]) {
-  test(`Ist Starter zum Ende des bezahlten Pro-Monats vorgemerkt? ${fall}`, () => {
-    assert.deepEqual(starterVorgemerkt(laufendVon({ preis: PRO, ...felder }), CONFIG, JETZT), erwartet);
+  test(`Welcher kleinere Tarif ist zum Ende des bezahlten Monats vorgemerkt? ${fall}`, () => {
+    assert.deepEqual(vorgemerkteHerabstufung(laufendVon({ preis: PRO, ...felder }), CONFIG, JETZT), erwartet);
+  });
+}
+
+for (const { fall, laufend, erwartet } of [
+  { fall: "Starter ist vorgemerkt: ja", laufend: laufendVon({ preis: PRO, ...DANACH_STARTER }), erwartet: true },
+  { fall: "stattdessen ist Plus vorgemerkt: nein", laufend: laufendVon({ preis: PRO, ...PRO_DANACH_PLUS }), erwartet: false },
+  { fall: "nichts ist vorgemerkt: nein", laufend: laufendVon({ preis: PRO }), erwartet: false },
+  { fall: "danach kommt ein unbekannter Preis: nein", laufend: laufendVon({ preis: PRO, ...DANACH_UNBEKANNT }), erwartet: false },
+  { fall: "bei Stripe läuft kein Abo mehr: nein", laufend: null, erwartet: false },
+]) {
+  test(`Hat Stripe den Wechsel zu Starter angenommen? ${fall}`, () => {
+    assert.equal(istVorgemerkt({ laufend, plan: "starter", config: CONFIG, jetzt: JETZT }), erwartet);
   });
 }
 
@@ -183,16 +239,22 @@ for (const { fall, felder, erwartet } of [
   { fall: "Pro ist nur gekündigt: nichts zu tun", felder: { preis: PRO, ...ZUM_PERIODENENDE }, erwartet: NEIN },
   { fall: "der Zeitplan bleibt bei Pro: nichts zu tun", felder: { preis: PRO, ...DANACH_PRO }, erwartet: NEIN },
   { fall: "danach kommt ein unbekannter Preis: unklar statt einer Erfolgsmeldung", felder: { preis: PRO, ...DANACH_UNBEKANNT }, erwartet: UNKLAR },
-  { fall: "Starter gilt inzwischen: zu spät", felder: {}, erwartet: { ok: false, fehler: "already_on_plan" } },
+  { fall: "Starter gilt inzwischen: zu spät", felder: {}, erwartet: ZU_SPAET },
+  { fall: "Plus gilt inzwischen: zu spät", felder: { preis: PLUS }, erwartet: ZU_SPAET },
+  { fall: "Plus ist vorgemerkt: die Vormerkung muss weg", felder: { preis: PRO, ...PRO_DANACH_PLUS }, erwartet: JA },
 ]) {
   test(`Bei Pro bleiben, ${fall}`, () => {
-    assert.deepEqual(starterVormerkungZuLoesen(laufendVon(felder), CONFIG, JETZT), erwartet);
+    assert.deepEqual(vormerkungZuLoesen({ laufend: laufendVon(felder), plan: "business", config: CONFIG, jetzt: JETZT }), erwartet);
   });
 }
 
+test("Bei Plus bleiben, Starter ist vorgemerkt: die Vormerkung muss weg", () => {
+  assert.deepEqual(vormerkungZuLoesen({ laufend: laufendVon({ preis: PLUS, ...PLUS_DANACH_STARTER }), plan: "plus", config: CONFIG, jetzt: JETZT }), JA);
+});
+
 const gemerkt = (zeitpunkt, kuendigung) => ({ metadata: { pro_auftrag: `${zeitpunkt}:${kuendigung}` } });
 const schrittFuer = ({ felder, hebtKuendigungAuf }) =>
-  schrittBeiLaufendemPro({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
+  schrittImLaufendenTarif({ laufend: laufendVon({ preis: PRO, ...felder }), auftrag: { prorationDate: JETZT, liftsCancellation: hebtKuendigungAuf }, config: CONFIG, jetzt: JETZT });
 const schritt = (wert) => ({ ok: true, wert });
 const UNGESEHEN = Object.freeze({ ok: false, fehler: "cancellation_pending" });
 
@@ -224,11 +286,17 @@ for (const { fall, felder, hebtKuendigungAuf = false, erwartet } of [
   });
 }
 
+test("Auftrag Plus, während Plus schon läuft und Starter vorgemerkt ist: aufheben", () => {
+  const laufend = laufendVon({ preis: PLUS, ...PLUS_DANACH_STARTER });
+  assert.deepEqual(schrittImLaufendenTarif({ laufend, auftrag: { prorationDate: JETZT, liftsCancellation: false }, config: CONFIG, jetzt: JETZT }), schritt("aufheben"));
+});
+
 const vorhanden = (laufende, ...phases) => ({ id: "sub_sched_1", current_phase: { start_date: laufende.start_date, end_date: laufende.end_date }, phases });
 const PRO_JETZT = phase(PRO, PERIODE);
 const FRISCH_ANGELEGT = vorhanden(PRO_JETZT, PRO_JETZT);
 const PRO_SEIT_LANGEM = phase(PRO, { beginn: VORPERIODE.beginn, ende: FOLGEPERIODE.ende });
-const zeitplanFuer = (zeitplanBeiStripe, felder = {}, config = CONFIG) => starterZeitplan({ laufend: laufendVon({ preis: PRO, ...felder }), zeitplan: zeitplanBeiStripe, config });
+const zeitplanFuer = (zeitplanBeiStripe, felder = {}, { ziel = "starter", config = CONFIG } = {}) =>
+  herabstufungsZeitplan({ laufend: laufendVon({ preis: PRO, ...felder }), plan: ziel, zeitplan: zeitplanBeiStripe, config });
 
 const PRO_DANN_STARTER = Object.freeze({
   end_behavior: "release",
@@ -257,6 +325,18 @@ for (const { fall, beiStripe, beginn } of [
   });
 }
 
+for (const { fall, laufend, ziel, beiStripe, erwartet } of [
+  { fall: "von Pro zu Plus", laufend: PRO, ziel: "plus", beiStripe: FRISCH_ANGELEGT, erwartet: { jetzt: PRO.id, danach: PLUS.id } },
+  { fall: "von Pro zu Plus, bisher war Starter vorgemerkt", laufend: PRO, ziel: "plus", beiStripe: vorhanden(PRO_JETZT, PRO_JETZT, phase(STARTER, FOLGEPERIODE)), erwartet: { jetzt: PRO.id, danach: PLUS.id } },
+  { fall: "von Plus zu Starter", laufend: PLUS, ziel: "starter", beiStripe: vorhanden(phase(PLUS, PERIODE), phase(PLUS, PERIODE)), erwartet: { jetzt: PLUS.id, danach: STARTER.id } },
+]) {
+  test(`Zeitplan für den Wechsel zu einem kleineren Tarif, ${fall}: der bezahlte Monat bleibt, danach gilt genau der gewählte Tarif`, () => {
+    const { felder } = zeitplanFuer(beiStripe, { preis: laufend }, { ziel });
+    assert.deepEqual({ jetzt: felder["phases[0][items][0][price]"], danach: felder["phases[1][items][0][price]"] }, erwartet);
+    assert.deepEqual(Object.keys(felder).filter((feld) => feld.startsWith("phases[2]")), []);
+  });
+}
+
 test("Zeitplan für den Wechsel zu Starter, das Abo hat kein eigenes Zahlungsmittel: der Zeitplan nennt keines, Stripe bucht weiter von dem des Kunden ab", () => {
   const ohneKarte = Object.entries(PRO_DANN_STARTER).filter(([feld]) => feld !== "default_settings[default_payment_method]");
   assert.deepEqual(zeitplanFuer(FRISCH_ANGELEGT, { default_payment_method: null }).felder, Object.fromEntries(ohneKarte));
@@ -282,7 +362,11 @@ for (const { art, kennung } of [
 }
 
 test("Zeitplan für den Wechsel zu Starter, während kein Starter-Preis eingestellt ist: ein Fehler statt einer Phase ohne Preis", () => {
-  assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, {}, { billing: { ...CONFIG.billing, stripeStarterPriceId: "" } }), /nicht schreibbar/);
+  assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, {}, { config: { billing: { ...CONFIG.billing, stripeStarterPriceId: "" } } }), /nicht schreibbar/);
+});
+
+test("Zeitplan für den Wechsel zu Starter, Stripe nennt kein Ende des bezahlten Monats: ein Fehler statt eines Zeitplans ohne Ende", () => {
+  assert.throws(() => zeitplanFuer(FRISCH_ANGELEGT, { items: posten(PRO, null) }), /nicht schreibbar/);
 });
 
 const einrichtung = (felder) => ({ id: "seti_1", object: "setup_intent", customer: "cus_1", status: "succeeded", payment_method: "pm_neu", ...felder });
@@ -310,15 +394,16 @@ for (const { fall, beiStripe, erwartet } of [
 const PRO_MIT_ZUSATZ = Object.freeze({ data: [...posten(PRO).data, { ...posten(STARTER).data[0], id: "si_zusatz" }] });
 
 for (const { fall, felder, erwartet } of [
-  { fall: "kein Zeitplan am Abo: nein", felder: { preis: PRO }, erwartet: NEIN },
-  { fall: "erster Monat nach dem Wechsel zu Starter, der Zeitplan hängt noch am Abo: nein, es folgt keine Phase mehr", felder: ALTER_ZEITPLAN, erwartet: NEIN },
-  { fall: "die letzte Phase beginnt genau jetzt: nein, sie läuft schon", felder: { schedule: zeitplan(phase(STARTER, { beginn: JETZT, ende: PERIODE.ende })) }, erwartet: NEIN },
-  { fall: "Starter ist vorgemerkt: ja, sonst zahlt die alte Karte den ersten Starter-Monat", felder: { preis: PRO, ...DANACH_STARTER }, erwartet: JA },
-  { fall: "Starter ist vorgemerkt, und davor liegt eine vergangene Phase: ja", felder: { preis: PRO, schedule: zeitplan(phase(STARTER, VORPERIODE), phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)) }, erwartet: JA },
+  { fall: "kein Zeitplan am Abo: nein", felder: { preis: PRO }, erwartet: NICHTS_VORGEMERKT },
+  { fall: "erster Monat nach dem Wechsel zu Starter, der Zeitplan hängt noch am Abo: nein, es folgt keine Phase mehr", felder: ALTER_ZEITPLAN, erwartet: NICHTS_VORGEMERKT },
+  { fall: "die letzte Phase beginnt genau jetzt: nein, sie läuft schon", felder: { schedule: zeitplan(phase(STARTER, { beginn: JETZT, ende: PERIODE.ende })) }, erwartet: NICHTS_VORGEMERKT },
+  { fall: "Starter ist vorgemerkt: ja, sonst zahlt die alte Karte den ersten Starter-Monat", felder: { preis: PRO, ...DANACH_STARTER }, erwartet: VORGEMERKT_STARTER },
+  { fall: "Starter ist vorgemerkt, und davor liegt eine vergangene Phase: ja", felder: { preis: PRO, schedule: zeitplan(phase(STARTER, VORPERIODE), phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)) }, erwartet: VORGEMERKT_STARTER },
   { fall: "am Abo hängt ein zweiter Posten, der verloren ginge: unklar", felder: { preis: PRO, items: PRO_MIT_ZUSATZ, ...DANACH_STARTER }, erwartet: UNKLAR },
   { fall: "das Abo ist gekündigt, neue Phasen würden die Kündigung löschen: unklar", felder: { preis: PRO, ...DANACH_STARTER, ...ZUM_PERIODENENDE }, erwartet: UNKLAR },
   { fall: "danach geht Pro weiter, nicht Starter: unklar", felder: { preis: PRO, ...DANACH_PRO }, erwartet: UNKLAR },
   { fall: "danach kommt ein unbekannter Preis: unklar", felder: { preis: PRO, ...DANACH_UNBEKANNT }, erwartet: UNKLAR },
+  { fall: "Plus ist vorgemerkt: ja, und zwar auf Plus", felder: { preis: PRO, ...PRO_DANACH_PLUS }, erwartet: ok("plus") },
 ]) {
   test(`Neues Zahlungsmittel, muss Hermes auch den Zeitplan darauf umschreiben? ${fall}`, () => {
     assert.deepEqual(zeitplanZuErneuern(laufendVon(felder), CONFIG, JETZT), erwartet);

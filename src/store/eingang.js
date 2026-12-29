@@ -6,6 +6,7 @@ import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as ueberni
 import { macheFristenSql } from "./fristen-sql.js";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
+import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
 import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
@@ -83,6 +84,7 @@ async function createPgBackend() {
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
+    anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     preisliste: makePostgresPreisliste(runner),
@@ -124,9 +126,16 @@ export const anrufstartMarker = {
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
 };
 
+const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
+
+export const anrufstartFehler = {
+  ablegen: (meldung) => aktiveAnrufstartFehler().ablegen(meldung),
+  grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
+};
+
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
-export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
+export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
 const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
@@ -334,6 +343,7 @@ export const {
   kontoLoeschen,
   exportTenantDataGelesen,
   anrufeFuerAnsicht,
+  anrufFuerAnsicht,
   zaehleAnrufeSeit,
   updateSettings,
   resolveProfile,

@@ -74,6 +74,8 @@ services:
         value: "60000"
       - key: ELEVENLABS_VOICE_ID
         sync: false
+      - key: ELEVENLABS_WEBHOOK_SECRET
+        sync: false
       - key: EL_CONSULT_ACK_MS
         value: "5000"
       - key: EL_CONSULT_ANSWER_MS
@@ -132,10 +134,14 @@ services:
         value: "true"
       - key: METRICS_ENABLED
         value: "true"
+      - key: MINUTEN_BESTAND_STARTER
+        value: "30"
+      - key: MINUTEN_PLUS
+        value: "60"
       - key: MINUTEN_PRO
         value: "120"
       - key: MINUTEN_STARTER
-        value: "30"
+        value: "25"
       - key: MULTI_TENANT
         value: "true"
       - key: NUMBER_MONTHLY_COST_CENTS
@@ -210,6 +216,8 @@ services:
         sync: false
       - key: STRIPE_CUSTOMER_RETRY_DELAY_MS
         value: "2000"
+      - key: STRIPE_PLUS_PRICE_ID
+        sync: false
       - key: STRIPE_STARTER_PRICE_ID
         sync: false
       - key: TELNYX_ACCOUNT_SID
@@ -305,6 +313,8 @@ services:
       - key: HERMES_ADRESSE
         value: "https://hermes-staging-erpv.onrender.com"
       - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: STRIPE_PLUS_PRICE_ID
         sync: false
       - key: STRIPE_STARTER_PRICE_ID
         sync: false

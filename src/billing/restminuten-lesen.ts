@@ -10,6 +10,7 @@ import type { MinutenJeTarif } from "../config.ts";
 
 interface Abo {
   planSlug?: string | null | undefined;
+  preisKennung?: string | null | undefined;
   currentPeriodStart?: number | null | undefined;
   currentPeriodEnd?: number | null | undefined;
 }
@@ -37,7 +38,7 @@ async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, ten
     const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
     const zusatzminuten = await store.zusatzminuten(tenantId, periodenbeginn);
     return rechne({
-      kontingent: mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug), zusatzminuten),
+      kontingent: mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten),
       gebuchteMinuten,
       laufende,
       jetztMs,

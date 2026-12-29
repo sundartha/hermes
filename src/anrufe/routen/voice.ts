@@ -645,29 +645,26 @@ type GelesenerAnruf = Awaited<ReturnType<typeof lesenMitFehler>>;
 async function beantworteKostenmeldung(
   req: Aufruf,
   { meldung, gelesen: { call, fehler: unlesbar }, antworte }: { meldung: Kostenmeldung; gelesen: GelesenerAnruf; antworte: MeldeErledigt },
-): Promise<Anruf | null> {
+): Promise<void> {
+  if (unlesbar) {
+    antworte(false);
+    return;
+  }
   if (!call) {
-    if (!unlesbar) {
-      const gesucht = { callId: queryText(req.query.callId), CallSid: VOICE_KOERPER.safeParse(req.body).data?.CallSid };
-      console.warn(TELNYX_KOSTEN_LOG_PREFIX, "Anruf unbekannt", JSON.stringify(gesucht));
-    }
-    antworte(!unlesbar);
-    return null;
+    const gesucht = { callId: queryText(req.query.callId), CallSid: VOICE_KOERPER.parse(req.body).CallSid };
+    console.warn(TELNYX_KOSTEN_LOG_PREFIX, "Anruf unbekannt", JSON.stringify(gesucht));
+    antworte(true);
+    return;
   }
   try {
     await telnyxKostenErfassen({ tenantId: call.tenantId, callId: call.id, meldung });
   } catch (fehler) {
     console.error(TELNYX_KOSTEN_LOG_PREFIX, `ablegen fehlgeschlagen call=${call.id}: ${fehlerText(fehler)}`);
     antworte(false);
-    return null;
+    return;
   }
   antworte(true);
-  return call;
 }
-
-const vorspannVerarbeitet = (call: Anruf, ereignis: string | null | undefined): void => {
-  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis }));
-};
 
 async function antworteAufVorspannEreignis(
   req: Aufruf,
@@ -680,8 +677,7 @@ async function antworteAufVorspannEreignis(
   const gelesen = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
   const meldung = ereignisse.parseKostenmeldung(req.body);
   if (meldung) {
-    const abgerechnet = await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
-    if (abgerechnet) vorspannVerarbeitet(abgerechnet, null);
+    await beantworteKostenmeldung(req, { meldung, gelesen, antworte });
     return;
   }
   const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
@@ -700,7 +696,7 @@ async function antworteAufVorspannEreignis(
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
     return;
   }
-  vorspannVerarbeitet(call, ereignis.ereignis);
+  console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
 }
 
 async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {

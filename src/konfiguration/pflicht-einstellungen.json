@@ -100,6 +100,11 @@
     "zweck": "Stimme des Sprachagenten bei ElevenLabs; ohne sie gilt die Stimme des Agenten."
   },
   {
+    "name": "ELEVENLABS_WEBHOOK_SECRET",
+    "pflicht": [],
+    "zweck": "Signaturschlüssel für Meldungen von ElevenLabs; ohne ihn werden sie abgewiesen, und ein beim Wählen abgelehnter Anruf endet erst über die Frist."
+  },
+  {
     "name": "EXA_API_KEY",
     "pflicht": [],
     "zweck": "Exa-Zugang für die Recherche des Agenten; ohne ihn bleibt die Recherche aus."
@@ -255,9 +260,24 @@
     "zweck": "Minuten je Abrechnungsperiode im Tarif Starter; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
   },
   {
+    "name": "MINUTEN_BESTAND_STARTER",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Starter für Abos, die nicht auf dem ersten Preis aus STRIPE_STARTER_PRICE_ID laufen: Bestandskunden behalten ihre Minuten. Ohne Wert gilt MINUTEN_STARTER auch für sie."
+  },
+  {
+    "name": "MINUTEN_PLUS",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Plus; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
     "name": "MINUTEN_PRO",
     "pflicht": ["produktion", "staging"],
     "zweck": "Minuten je Abrechnungsperiode im Tarif Pro; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
+    "name": "STRIPE_PLUS_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preise des Plus-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "STRIPE_STARTER_PRICE_ID",

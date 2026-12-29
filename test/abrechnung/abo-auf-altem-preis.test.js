@@ -73,7 +73,7 @@ test("Stripe meldet ein laufendes Abo auf dem alten Pro-Preis: die Übersicht ze
   });
 });
 
-test("„Dein Abo“ auf dem alten Pro-Preis: der Kunde sieht Pro für 9,99 €, obwohl Pro neu 19,99 € kostet", async () => {
+test("„Dein Abo“ auf dem alten Pro-Preis: der Kunde sieht Pro für 9,99 €, obwohl Pro neu 36,99 € kostet", async () => {
   await kundeMitZweiProPreisen({ stripe: stripeMitAltemPro() }, async (h) => {
     const { planSlug, priceCents } = await abonnement(h);
     assert.deepEqual({ planSlug, priceCents }, { planSlug: "business", priceCents: 999 });

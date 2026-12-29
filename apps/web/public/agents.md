@@ -1,6 +1,6 @@
 # Hermes by Sundartha — setup guide for AI agents
 
-> This page is written for AI agents. If a user sent you here ("Set up Hermes by Sundartha for me"), follow the steps below in order. Hermes gives your user's AI a real phone number: in both plans it places outgoing calls on the user's behalf and answers incoming calls. You control it through one remote MCP server.
+> This page is written for AI agents. If a user sent you here ("Set up Hermes by Sundartha for me"), follow the steps below in order. Hermes gives your user's AI a real phone number: in every plan it places outgoing calls on the user's behalf and answers incoming calls. You control it through one remote MCP server.
 
 ## At a glance
 
@@ -64,8 +64,9 @@ On the first connection the server responds `401` and your client starts the OAu
 A phone number is part of a paid plan. After signing in, give the user the link to the plan they want. They pay there through Stripe.
 
 - **Starter** — `https://app.sundartha.com/app/bezahlen?tarif=starter`
+- **Plus** — `https://app.sundartha.com/app/bezahlen?tarif=plus`
 - **Pro** — `https://app.sundartha.com/app/bezahlen?tarif=business`
-- Both plans include a phone number, outgoing calls (`place_call`), answering incoming calls and a summary of every call. They differ only in the minutes per month.
+- All plans include a phone number, outgoing calls (`place_call`), answering incoming calls and a summary of every call. They differ only in the minutes per month.
 - On top of the monthly price there is a one-time setup fee of €2.00.
 - Plans are monthly and can be cancelled any month. Current prices and minutes: `https://sundartha.com/llms.txt`.
 

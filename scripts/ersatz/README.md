@@ -24,7 +24,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
-| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
+| `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
 
 ### Ersatz
 
@@ -53,7 +53,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `SESSION_SECRET` | zufällig erzeugt |
 | `DATABASE_URL` | im Lastmodus die Datenbank `hermes_last`; der Wert steht am Dienst und nicht in der Gruppe, `scripts/last/modus.mjs` stellt ihn um. Nie die Datenbank einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
-| `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
+| `MINUTEN_STARTER`, `MINUTEN_BESTAND_STARTER`, `MINUTEN_PLUS`, `MINUTEN_PRO` | Minutenkontingent je Tarif, für Starter getrennt nach neuem und früherem Preis, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
 | `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
 | `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/konfiguration/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
@@ -147,7 +147,7 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand in `hermes_last` (siehe „Reihe gegen Staging“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
 
-- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
+- Im Lastmodus `MINUTEN_STARTER` und `MINUTEN_BESTAND_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
 ## Lasttest
@@ -275,7 +275,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
 - Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
 - Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
-- Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
+- Alle Anrufe sind ausgehend.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 
@@ -374,7 +374,7 @@ Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echt
 
 ## `POST /ersatz/stripe-bestand`
 
-Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "einrichtungen", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen", "zahlungsausgaenge"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
+Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "einrichtungen", "kunden", "abos", "zeitplaene", "rechnungen", "wechselvorschauen", "zahlungsausgaenge"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der drei Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Ein Abo braucht mindestens einen Posten mit `price`, `current_period_start` und `current_period_end`, ein Zeitplan mindestens eine Phase mit Posten samt `price`. Unbekannte Liste, Eintrag ohne `id` oder unvollständiger Eintrag: `400`, voller Speicher: `429`; in allen Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
 
 Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
 
@@ -421,6 +421,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `cpu` | CPU-Last des Ersatzes in Prozent der CPU aus `cpuAnzahl`, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
 | `cpuAnzahl` | CPU, die der Ersatz hat, auch unter 1: `RENDER_CPU_COUNT` (setzt Render selbst), ohne gültigen Wert die Kerne des Rechners |
 | `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
+| `gehalteneAnfragen` | Anfragen, deren Antwort wegen `ausbleibt` gerade aussteht; abgebrochene zählen nicht |
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |

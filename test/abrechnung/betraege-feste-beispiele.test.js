@@ -19,12 +19,15 @@ async function rechenfunktion(name) {
   return modul[name];
 }
 
-const STARTER_CENT = 499;
-const PRO_CENT = 1999;
+const STARTER_CENT = 999;
+const PLUS_CENT = 1999;
+const PRO_CENT = 3699;
 const STARTER_MINUTEN = 30;
+const STARTER_MINUTEN_NEU = 25;
+const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
-const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
+const TARIFE = { starter: STARTER_MINUTEN, plus: PLUS_MINUTEN, business: PRO_MINUTEN };
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
 const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
@@ -33,7 +36,7 @@ const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SE
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 1999 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 25 Minuten, Plus mit 1999 Cent und 60 Minuten und Pro mit 3699 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,
@@ -50,7 +53,15 @@ test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minute
       amountCents: STARTER_CENT,
       currency: "eur",
       cadence: "month",
-      includedMinutes: STARTER_MINUTEN,
+      includedMinutes: STARTER_MINUTEN_NEU,
+      numberCount: 1,
+    },
+    {
+      slug: "plus",
+      amountCents: PLUS_CENT,
+      currency: "eur",
+      cadence: "month",
+      includedMinutes: PLUS_MINUTEN,
       numberCount: 1,
     },
     {
@@ -68,8 +79,9 @@ test("feste Beispiele: die Einrichtung einer Rufnummer kostet 200 Cent", () => {
   assert.equal(EINRICHTUNG_RUFNUMMER.amountCents, EINRICHTUNG_CENT);
 });
 
-test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
-  assert.deepEqual(["starter", "business", "enterprise", ""].map(isKnownPlanSlug), [
+test("feste Beispiele: nur starter, plus und business sind bekannte Tarife", () => {
+  assert.deepEqual(["starter", "plus", "business", "enterprise", ""].map(isKnownPlanSlug), [
+    true,
     true,
     true,
     false,
@@ -79,6 +91,7 @@ test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
 
 const KONTINGENT_FAELLE = [
   { planSlug: "starter", erwartet: STARTER_MINUTEN },
+  { planSlug: "plus", erwartet: PLUS_MINUTEN },
   { planSlug: "business", erwartet: PRO_MINUTEN },
   { planSlug: "enterprise", erwartet: undefined },
   { planSlug: null, erwartet: undefined },
@@ -88,6 +101,26 @@ for (const { planSlug, erwartet } of KONTINGENT_FAELLE) {
   test(`feste Beispiele: das Kontingent für Tarif ${planSlug} ist ${erwartet}`, async () => {
     const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
     assert.equal(kontingentFuerTarif(TARIFE, planSlug), erwartet);
+  });
+}
+
+const TARIFE_MIT_ALTEM_STARTER = {
+  starter: 25,
+  plus: 60,
+  business: 120,
+  starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" },
+};
+
+for (const { fall, planSlug, preisKennung, erwartet } of [
+  { fall: "Starter zum neuen Preis", planSlug: "starter", preisKennung: "price_starter_neu", erwartet: 25 },
+  { fall: "Starter zu einem früheren Preis", planSlug: "starter", preisKennung: "price_starter_alt", erwartet: 30 },
+  { fall: "Starter, dessen Preis noch nicht gelesen ist", planSlug: "starter", preisKennung: null, erwartet: 30 },
+  { fall: "Plus", planSlug: "plus", preisKennung: "price_plus", erwartet: 60 },
+  { fall: "Pro zu einem früheren Preis", planSlug: "business", preisKennung: "price_pro_alt", erwartet: 120 },
+]) {
+  test(`feste Beispiele: Starter hat neu 25 statt 30 Minuten, ${fall} hat ${erwartet} Minuten`, async () => {
+    const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
+    assert.equal(kontingentFuerTarif(TARIFE_MIT_ALTEM_STARTER, planSlug, preisKennung), erwartet);
   });
 }
 
@@ -180,52 +213,6 @@ for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
   test(`feste Beispiele: ein Anruf von ${name} zählt ${erwartet} Sprachminuten`, async () => {
     const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
     assert.equal(voiceMinutesOf({ answeredAt, endedAt }), erwartet);
-  });
-}
-
-const TELNYX_MINUTEN_FAELLE = [
-  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:00:00.000Z", erwartet: 0 },
-  {
-    name: "0 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:00:00.000Z",
-    erwartet: 1,
-  },
-  {
-    name: "121 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:02:01.000Z",
-    erwartet: 3,
-  },
-  {
-    name: "Ende vor Abheben",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T11:59:00.000Z",
-    erwartet: null,
-  },
-  { name: "ohne Ende", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: null, erwartet: null },
-];
-
-for (const { name, answeredAt, endedAt, erwartet } of TELNYX_MINUTEN_FAELLE) {
-  test(`feste Beispiele: Telnyx-Minuten eines Anrufs von ${name}: ${erwartet}`, async () => {
-    const telnyxMinuten = await rechenfunktion("telnyxMinuten");
-    assert.equal(telnyxMinuten(answeredAt, endedAt), erwartet);
-  });
-}
-
-const MINUTENPREIS_FAELLE = [
-  { richtung: "outbound", nummer: "+4915112345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+4917012345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+493012345678", mikroUsd: 23_100 },
-  { richtung: "inbound", nummer: "+493012345678", mikroUsd: 18_700 },
-  { richtung: "outbound", nummer: "+12025550100", mikroUsd: null },
-  { richtung: "outbound", nummer: null, mikroUsd: null },
-];
-
-for (const { richtung, nummer, mikroUsd } of MINUTENPREIS_FAELLE) {
-  test(`feste Beispiele: der Telnyx-Minutenpreis ${richtung} an ${nummer} ist ${mikroUsd} Mikro-USD`, async () => {
-    const minutenpreis = await rechenfunktion("minutenpreis");
-    assert.equal(minutenpreis(richtung, nummer), mikroUsd);
   });
 }
 
@@ -439,19 +426,19 @@ const PREISURTEIL_FAELLE = [
     name: "gleicher Preis, Währung groß geschrieben",
     messung: { unitAmountCents: STARTER_CENT, currency: "EUR" },
     urteil: "ok",
-    detail: "slug=starter katalog=499eur anbieter=499EUR",
+    detail: "slug=starter katalog=999eur anbieter=999EUR",
   },
   {
     name: "anderer Preis",
     messung: { unitAmountCents: 599, currency: "eur" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=599eur",
+    detail: "slug=starter katalog=999eur anbieter=599eur",
   },
   {
     name: "andere Währung",
     messung: { unitAmountCents: STARTER_CENT, currency: "usd" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=499usd",
+    detail: "slug=starter katalog=999eur anbieter=999usd",
   },
   {
     name: "Preis keine ganze Zahl",

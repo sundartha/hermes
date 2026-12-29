@@ -75,20 +75,20 @@ export function resumeSubscription() {
   return apiRequest(`${SUBSCRIPTION_PATH}/resume`, { method: "POST" });
 }
 
-export function fetchUpgradePreview() {
-  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade-preview`);
+export function fetchUpgradePreview(plan) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade-preview?plan=${encodeURIComponent(plan)}`);
 }
 
-export function upgradeSubscription({ prorationDate, liftsCancellation }) {
-  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { prorationDate, liftsCancellation } });
+export function upgradeSubscription({ plan, prorationDate, liftsCancellation }) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { plan, prorationDate, liftsCancellation } });
 }
 
-export function downgradeSubscription(liftsCancellation) {
-  return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST", body: { liftsCancellation } });
+export function downgradeSubscription({ plan, liftsCancellation }) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST", body: { plan, liftsCancellation } });
 }
 
-export function keepPro() {
-  return apiRequest(`${SUBSCRIPTION_PATH}/keep-pro`, { method: "POST" });
+export function keepPlan(plan) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/keep-pro`, { method: "POST", body: { plan } });
 }
 
 export function buyMinutePack({ paket, auftrag, fassung }) {
@@ -106,8 +106,8 @@ export function confirmPaymentMethod({ setupIntentId, announcedCents }) {
   return apiRequest(`${PAYMENT_METHOD_PATH}/confirm`, { method: "POST", body: { setupIntentId, announcedCents } });
 }
 
-export function abortUpgrade() {
-  return apiRequest(`${SUBSCRIPTION_PATH}/abort-upgrade`, { method: "POST" });
+export function abortUpgrade(plan) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/abort-upgrade`, { method: "POST", body: { plan } });
 }
 
 export function fetchPlans() {

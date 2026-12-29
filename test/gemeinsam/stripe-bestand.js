@@ -2,6 +2,7 @@ export const PERIODE = Object.freeze({ beginn: 1767225600, ende: 1893456000 });
 export const VORPERIODE = Object.freeze({ beginn: 1764547200, ende: PERIODE.beginn });
 export const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 1896134400 });
 export const STARTER = Object.freeze({ id: "price_starter_nachbau", unit_amount: 499, currency: "eur" });
+export const PLUS = Object.freeze({ id: "price_plus_nachbau", unit_amount: 1999, currency: "eur" });
 export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, currency: "eur" });
 export const PAKET_PREISE = Object.freeze({
   klein: { id: "price_paket_klein_nachbau", unit_amount: 599, currency: "eur", type: "one_time" },
@@ -54,7 +55,7 @@ export const wechselvorschauVon = (name, felder = {}) => ({ id: kennungenVon(nam
 export const starterBestand = (name, bestand = {}) => {
   const { kunde, karte } = kennungenVon(name);
   return {
-    preise: [STARTER, PRO],
+    preise: [STARTER, PLUS, PRO],
     zahlungsmittel: [{ id: karte, type: "card", card: KARTE }],
     kunden: [{ id: kunde, invoice_settings: { default_payment_method: null } }],
     abos: [aboVon(name)],

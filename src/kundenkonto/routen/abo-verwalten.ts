@@ -5,7 +5,7 @@ import {
   aboStandFuer,
   einrichtungBeginnen,
   EINRICHTUNG_NICHT_GEFUNDEN,
-  proVorschauFuer,
+  wechselvorschauFuer,
   ZAHLUNG_GESCHEITERT,
   type AbgleichAbhaengigkeiten,
   type AboAuftrag,
@@ -13,13 +13,14 @@ import {
 } from "../../billing/eingang.ts";
 import {
   ok,
+  pruefeAbfrage,
   pruefeKoerper,
   HTTP_CONFLICT,
   HTTP_NOT_FOUND,
   HTTP_PAYMENT_REQUIRED,
   antworteFehler,
 } from "../../utils/eingang.ts";
-import { PRO_AUFTRAG, STARTER_AUFTRAG, ZAHLUNGSMITTEL_AUFTRAG } from "../abo-auftrag-eingaben.ts";
+import { HERABSTUFUNG, HOCHSTUFUNG, HOEHERER_TARIF, ZAHLUNGSMITTEL_AUFTRAG } from "../abo-auftrag-eingaben.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 
 export const ABO_STAND_PATH = "/api/self-service/billing/subscription";
@@ -36,6 +37,8 @@ interface Abhaengigkeiten {
 const OHNE_EINGABE = [
   { pfad: "cancel", art: "cancel" },
   { pfad: "resume", art: "resume" },
+] as const;
+const MIT_TARIF = [
   { pfad: "keep-pro", art: "keep_pro" },
   { pfad: "abort-upgrade", art: "abort_upgrade" },
 ] as const;
@@ -52,7 +55,7 @@ async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
   return { tenant, customerId };
 }
 
-type Antwortbar = Awaited<ReturnType<typeof aboStandFuer | typeof proVorschauFuer | typeof einrichtungBeginnen | typeof aboAuftragAusfuehren>>;
+type Antwortbar = Awaited<ReturnType<typeof aboStandFuer | typeof wechselvorschauFuer | typeof einrichtungBeginnen | typeof aboAuftragAusfuehren>>;
 
 function antworte(res: Response, ergebnis: Antwortbar): void {
   if (!ergebnis.ok) {
@@ -70,10 +73,12 @@ async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res
   antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey }) : stand);
 }
 
-async function zeigeProVorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
+async function zeigeWechselvorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
+  const abfrage = pruefeAbfrage(res, { schema: HOEHERER_TARIF }, req.query);
+  if (!abfrage) return;
   const { billing, config } = abhaengigkeiten;
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
-  antworte(res, await proVorschauFuer({ billing, config, customerId }));
+  antworte(res, await wechselvorschauFuer({ billing, config, customerId, ...abfrage }));
 }
 
 async function beginneZahlungsmittel(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
@@ -99,7 +104,7 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
   router.get(
     `${ABO_STAND_PATH}/upgrade-preview`,
     abhaengigkeiten.webAuthPendingMw,
-    asyncBilling((req, res) => zeigeProVorschau(abhaengigkeiten, req, res), billingUnavailable),
+    asyncBilling((req, res) => zeigeWechselvorschau(abhaengigkeiten, req, res), billingUnavailable),
   );
 
   for (const { pfad, art } of OHNE_EINGABE) {
@@ -110,11 +115,22 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     );
   }
 
+  for (const { pfad, art } of MIT_TARIF) {
+    router.post(
+      `${ABO_STAND_PATH}/${pfad}`,
+      abhaengigkeiten.webAuthPendingMw,
+      asyncBilling(async (req, res) => {
+        const eingabe = pruefeKoerper(res, { schema: HOEHERER_TARIF }, req.body);
+        if (eingabe) await beauftrage(abhaengigkeiten, { art, ...eingabe }, { req, res });
+      }, billingUnavailable),
+    );
+  }
+
   router.post(
     `${ABO_STAND_PATH}/downgrade`,
     abhaengigkeiten.webAuthPendingMw,
     asyncBilling(async (req, res) => {
-      const eingabe = pruefeKoerper(res, { schema: STARTER_AUFTRAG }, req.body);
+      const eingabe = pruefeKoerper(res, { schema: HERABSTUFUNG }, req.body);
       if (eingabe) await beauftrage(abhaengigkeiten, { art: "downgrade", ...eingabe }, { req, res });
     }, billingUnavailable),
   );
@@ -123,7 +139,7 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     `${ABO_STAND_PATH}/upgrade`,
     abhaengigkeiten.webAuthPendingMw,
     asyncBilling(async (req, res) => {
-      const eingabe = pruefeKoerper(res, { schema: PRO_AUFTRAG }, req.body);
+      const eingabe = pruefeKoerper(res, { schema: HOCHSTUFUNG }, req.body);
       if (eingabe) await beauftrage(abhaengigkeiten, { art: "upgrade", ...eingabe }, { req, res });
     }, billingUnavailable),
   );

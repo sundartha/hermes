@@ -1863,8 +1863,12 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
     stripeStarterPriceId: "",
+    stripePlusPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
+    stripeMinutesSmallPriceId: "",
+    stripeMinutesMediumPriceId: "",
+    stripeMinutesLargePriceId: "",
     stripePublishableKey: "",
     stripeWebhookSecret: "",
   });
@@ -1881,6 +1885,7 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     PROVIDER_CURRENCY: "eur",
     PLATFORM_ALERT_SMS_TO: "+4915",
     STRIPE_STARTER_PRICE_ID: "preis-a",
+    STRIPE_PLUS_PRICE_ID: "preis-plus",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
   });
@@ -1891,8 +1896,19 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.providerCurrency, "EUR");
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
+  assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
+});
+
+test("Rohwerte Abrechnung: MINUTEN_BESTAND_STARTER gilt neben dem ersten, also verkauften Preis aus STRIPE_STARTER_PRICE_ID", () => {
+  const ist = ladeAbrechnungRohwerte({
+    MINUTEN_STARTER: "25",
+    MINUTEN_BESTAND_STARTER: "30",
+    STRIPE_STARTER_PRICE_ID: "preis-neu, preis-alt",
+  });
+  assert.deepEqual(ist.fehler, []);
+  assert.deepEqual(ist.billing.minutenJeTarif, { starter: 25, starterAlterPreis: { minuten: 30, verkaufterPreis: "preis-neu" } });
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {
