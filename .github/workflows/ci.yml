@@ -1135,11 +1135,26 @@ jobs:
     steps:
       - name: Alle Pflicht-Jobs erfolgreich
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          ERGEBNISSE: |
+            {
+              "pruefungen": "${{ needs.pruefungen.result }}",
+              "semgrep": "${{ needs.semgrep.result }}",
+              "tests": "${{ needs.tests.result }}",
+              "webtests": "${{ needs.webtests.result }}",
+              "wiederholung": "${{ needs.wiederholung.result }}",
+              "lastlauf": "${{ needs.lastlauf.result }}",
+              "widget-browser": "${{ needs.widget-browser.result }}",
+              "nachgestellter-anruf": "${{ needs.nachgestellter-anruf.result }}",
+              "widget-auswahl": "${{ needs.widget-auswahl.result }}",
+              "website-auswahl": "${{ needs.website-auswahl.result }}",
+              "verteilung": "${{ needs.verteilung.result }}"
+            }
+          WEBSITE_BETROFFEN: ${{ needs.website-auswahl.outputs.betroffen }}
+          TEILE_DER_TESTS: ${{ needs.verteilung.outputs.anzahl }}
           AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | (.["website-auswahl"].outputs.betroffen == "false") as $ohne_website | (.verteilung.outputs.anzahl == "0") as $ohne_tests | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not)) and (.key != "tests" or ($ohne_tests | not))) or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" --arg betroffen "$WEBSITE_BETROFFEN" --arg teile "$TEILE_DER_TESTS" '["pruefungen", "tests"] as $pflicht | ($betroffen == "false") as $ohne_website | ($teile == "0") as $ohne_tests | to_entries[] | select(.value != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not)) and (.key != "tests" or ($ohne_tests | not))) or .value != "skipped") end)) | "\(.key): \(.value)"' <<< "$ERGEBNISSE")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1
