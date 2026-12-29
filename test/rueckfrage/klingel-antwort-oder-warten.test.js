@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as ops from "../../src/store/state-ops.js";
+import { takeOpeningAnswerOrWaitImZustand } from "../../src/store/eingang.js";
 
 const ANRUF = "call_10122_tabelle";
 const VOR_DEM_GESPRAECH_GEFRAGT = "2026-01-01T09:58:00.000Z";
@@ -74,7 +74,7 @@ const zustandMit = (consults) => ({
 });
 
 function abruf(zustand, callId = ANRUF) {
-  const { facts, questions, waitFor } = ops.takeOpeningAnswerOrWait(zustand, callId);
+  const { facts, questions, waitFor } = takeOpeningAnswerOrWaitImZustand(zustand, callId);
   return { facts, questions, waitFor };
 }
 
