@@ -219,14 +219,24 @@ function stripeBestand() {
 
 const desKunden = (eintraege, { searchParams }) => eintraege.filter(({ customer }) => customer === searchParams.get("customer"));
 
-function sitzungenAuflisten(stripe, adresse) {
-  const status = adresse.searchParams.get("status");
-  return liste(desKunden(stripe.sitzungen, adresse).filter((sitzung) => !status || sitzung.status === status));
-}
-
 function kundeAufgeklappt(stripe, abo) {
   const kunde = stripe.kunden.find(({ id }) => id === abo.customer);
   return kunde && "address" in kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
+}
+
+function aboAufgeklappt(stripe, sitzung, mitKunde) {
+  const abo = stripe.abos.find(({ id }) => id === sitzung.subscription);
+  if (!abo) return sitzung;
+  return { ...sitzung, subscription: mitKunde ? kundeAufgeklappt(stripe, abo) : abo };
+}
+
+function sitzungenAuflisten(stripe, adresse) {
+  const status = adresse.searchParams.get("status");
+  const aufklappen = adresse.searchParams.getAll("expand[]");
+  const mitKunde = aufklappen.includes("data.subscription.customer");
+  const mitAbo = aufklappen.some((pfad) => pfad === "data.subscription" || pfad.startsWith("data.subscription."));
+  const gefunden = desKunden(stripe.sitzungen, adresse).filter((sitzung) => !status || sitzung.status === status);
+  return liste(mitAbo ? gefunden.map((sitzung) => aboAufgeklappt(stripe, sitzung, mitKunde)) : gefunden);
 }
 
 function abosAuflisten(stripe, adresse) {

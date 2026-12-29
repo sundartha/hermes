@@ -21,6 +21,8 @@ const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentM
 const einVersuch: (url: string, optionen: AnfrageOptionen) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
+const ABO_DER_SITZUNG =
+  "expand[]=data.subscription&expand[]=data.subscription.customer&expand[]=data.subscription.default_payment_method";
 const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
@@ -237,8 +239,8 @@ async function stripeJson(
   return res.json();
 }
 
-async function leseSitzungen(op: string, customerId: string, status: "open" | "complete") {
-  const abfrage = `customer=${encodeURIComponent(customerId)}&status=${status}&limit=100`;
+async function leseSitzungen(op: string, customerId: string, auswahl: string) {
+  const abfrage = `customer=${encodeURIComponent(customerId)}&limit=100&${auswahl}`;
   const json = await stripeJson(op, `${CHECKOUT_SESSIONS_PATH}?${abfrage}`);
   if (json.has_more === true) throw new Error(`${op}: mehr als eine Seite Sitzungen`);
   return SITZUNGEN_EINES_KUNDEN.parse(json.data);
@@ -325,11 +327,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    return leseSitzungen("listOpenCheckoutSessions", customerId, "open");
+    return leseSitzungen("listOpenCheckoutSessions", customerId, "status=open");
   },
 
   async listCompletedCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    return leseSitzungen("listCompletedCheckoutSessions", customerId, "complete");
+    return leseSitzungen("listCompletedCheckoutSessions", customerId, `status=complete&${ABO_DER_SITZUNG}`);
   },
 
   async expireCheckoutSession(sessionId: string): Promise<void> {
