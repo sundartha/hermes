@@ -14,6 +14,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -518,6 +519,7 @@ export async function seedeMandant(
     sub,
   ]);
   await sql(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [id, MANDANT_PROFIL]);
+  await saeeFestePreisliste(sql);
 }
 
 export function mandantenAbruf(srv, sub) {

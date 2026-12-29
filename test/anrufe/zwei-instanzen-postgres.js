@@ -4,6 +4,7 @@ import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
@@ -82,9 +83,10 @@ async function starteInstanzen(anzahl, env) {
 const quelleWennGewuenscht = (t, db, gewuenscht) => (gewuenscht ? postgresAenderungen(t, db.adresse) : undefined);
 const mitQuelle = (aenderungen) => (aenderungen ? { aenderungen } : {});
 
-async function initialisiereSchema(env) {
+async function initialisiereSchema(env, sql) {
   const erste = await startServer({ env });
   await erste.stop();
+  await saeeFestePreisliste(sql);
 }
 
 export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env = {}, aenderungen: gewuenscht }, lauf) {
@@ -105,7 +107,7 @@ export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env 
   let instanzen = [];
   let aenderungen;
   try {
-    await initialisiereSchema(umgebung);
+    await initialisiereSchema(umgebung, verwaltung.query.bind(verwaltung));
     await seedeAnrufe(sql, anrufe);
     aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     instanzen = await starteInstanzen(anzahl, umgebung);
@@ -143,7 +145,7 @@ export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {}, aender
   };
   let aenderungen;
   try {
-    await initialisiereSchema(umgebung);
+    await initialisiereSchema(umgebung, verwaltung.query.bind(verwaltung));
     await seedeAnrufe(sql, anrufe);
     aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     return await lauf({ sql, signer, modell, starte, ...mitQuelle(aenderungen) });
@@ -176,7 +178,7 @@ export async function mitInstanzHinterRelais(t, { anrufe = [], env = {}, aenderu
   const gestartet = [];
   let aenderungen;
   try {
-    await initialisiereSchema(umgebung);
+    await initialisiereSchema(umgebung, verwaltung.query.bind(verwaltung));
     await seedeAnrufe(verwaltung.query.bind(verwaltung), anrufe);
     aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     gestartet.push(await startServer({ env: umgebung }));
@@ -211,7 +213,7 @@ export async function mitZweiInstanzenUndCommitRelais(t, { anrufe = [], relaisBe
   const gestartet = [];
   let aenderungen;
   try {
-    await initialisiereSchema(umgebungFuer(db.adresse));
+    await initialisiereSchema(umgebungFuer(db.adresse), verwaltung.query.bind(verwaltung));
     await seedeAnrufe(verwaltung.query.bind(verwaltung), anrufe);
     aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     for (const name of ["a", "b"]) {

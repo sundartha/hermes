@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PREISLISTE_ERFRAGEN, sendeGanz, starteTelnyxMitPreisliste, telnyxNenntPreisliste, ZWEI_FASSUNGEN } from "./preisliste-anbieter.js";
 
@@ -21,7 +22,7 @@ async function starteMitGeladenerPreisliste(t) {
   const betterStack = await starteBetterStackAttrappe();
   t.after(() => betterStack.close());
   const telnyx = await starteTelnyxMitPreisliste(t, sendeGanz(ZWEI_FASSUNGEN.alt));
-  const srv = await starteHermesAufPglite({ env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url } });
+  const srv = await starteHermesAufPglite({ vorStart: LEERE_PREISLISTE, env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url } });
   t.after(() => srv.stop());
   await haltAn(srv);
   assert.notEqual(await srv.preislisteStand(), null, "beim Start ist die Preisliste geladen");

@@ -102,6 +102,7 @@ function makeDeps(o = {}) {
     internalIdentity: o.internalIdentity ?? (() => null),
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
   };
 }
 

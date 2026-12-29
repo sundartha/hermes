@@ -6,7 +6,7 @@ import { GERMAN_STOPWORDS } from "./deutsch-erkennung.mjs";
 const ZEITGRENZE_MS = 180_000;
 const HILFE = "ausgelieferte-ablehnungen.js";
 const NEUE_FASSUNG = "gateRejectionTextsAufPglite";
-const GATE_FAELLE = 9;
+const GATE_FAELLE = 10;
 
 async function neueFassung() {
   const { gateRejectionTextsAufPglite } = await import("./ausgelieferte-ablehnungen.js");
@@ -19,7 +19,7 @@ async function neueFassung() {
 }
 
 test(
-  "Ablehnungen auf pglite: 9 Gate-Faelle liefern je einen nicht leeren englischen Text",
+  "Ablehnungen auf pglite: 10 Gate-Faelle liefern je einen nicht leeren englischen Text",
   { timeout: ZEITGRENZE_MS },
   async () => {
     const gateRejectionTextsAufPglite = await neueFassung();
