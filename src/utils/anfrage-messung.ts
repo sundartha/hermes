@@ -47,8 +47,9 @@ function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }
     return { route: pfad, ohneMuster: false };
   }
   const muster = pfadMuster(req.originalUrl);
+  const schonBekannt = Object.values(bekannte).some((menge: Set<string>) => menge.has(muster));
+  if (muster === UNBEKANNT || schonBekannt) return { route: muster, ohneMuster: true };
   const ohneRoute = status === HTTP_TOO_MANY_REQUESTS ? bekannte.abgewiesen : bekannte.uebrige;
-  if (muster === UNBEKANNT || bekannte.erreichteRouten.has(muster) || ohneRoute.has(muster)) return { route: muster, ohneMuster: true };
   if (ohneRoute.size >= MAX_MUSTER_OHNE_ROUTE) return { route: ANDERE, ohneMuster: true };
   ohneRoute.add(muster);
   return { route: muster, ohneMuster: true };
