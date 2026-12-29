@@ -71,7 +71,6 @@ const FESTHALTEN_SQL = `WITH zeilen AS (
   INSERT INTO kundenkennzahl (zeitraum, kennzahl, merkmal, auspraegung, zaehler, nenner)
   SELECT gesamt.zeitraum, $2, merkmal, auspraegung, zaehler, nenner FROM zeilen CROSS JOIN gesamt WHERE merkmal <> 'gesamt'`;
 
-
 const FUER_EXPORT_SQL = `SELECT zeitraum::text AS zeitraum, kennzahl, merkmal, auspraegung, zaehler::float8 AS zaehler, nenner::float8 AS nenner
   FROM kundenkennzahl WHERE nenner > 0`;
 

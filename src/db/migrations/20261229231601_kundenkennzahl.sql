@@ -17,5 +17,3 @@ ALTER TABLE kundenkennzahl FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS kundenkennzahl_global ON kundenkennzahl;
 CREATE POLICY kundenkennzahl_global ON kundenkennzahl USING (true) WITH CHECK (true);
-
-GRANT SELECT ON kundenkennzahl TO hermes_system_leser;
