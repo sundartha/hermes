@@ -22,11 +22,19 @@ function tabellenzeile({ land, festnetz, handy }) {
   return zeile;
 }
 
+function zeigeOderMeldeAusfall(zeige) {
+  try {
+    zeige();
+  } catch {
+    ergebnis.hidden = true;
+    zeigeStatus("minutenverbrauch.nichtVerfuegbar");
+  }
+}
+
 function zeigeUebersicht(uebersicht) {
-  const zeichneZeilen = () => tabellenkoerper.replaceChildren(...verbrauchszeilen(uebersicht, auswahl.value).map(tabellenzeile));
   const zeichne = () => {
     for (const option of auswahl.options) option.textContent = landName(option.value);
-    zeichneZeilen();
+    tabellenkoerper.replaceChildren(...verbrauchszeilen(uebersicht, auswahl.value).map(tabellenzeile));
   };
   auswahl.replaceChildren(
     ...uebersicht.nummernlaender.map((land) => {
@@ -36,13 +44,12 @@ function zeigeUebersicht(uebersicht) {
     }),
   );
   zeichne();
-  auswahl.addEventListener("change", zeichneZeilen);
-  document.addEventListener(LANG_EVENT, zeichne);
+  auswahl.addEventListener("change", () => zeigeOderMeldeAusfall(zeichne));
+  document.addEventListener(LANG_EVENT, () => zeigeOderMeldeAusfall(zeichne));
   status.replaceChildren();
   ergebnis.hidden = false;
 }
 
 zeigeStatus("minutenverbrauch.laedt");
 const uebersicht = await ladeMinutenverbrauch();
-if (uebersicht) zeigeUebersicht(uebersicht);
-else zeigeStatus("minutenverbrauch.nichtVerfuegbar");
+zeigeOderMeldeAusfall(() => zeigeUebersicht(uebersicht));
