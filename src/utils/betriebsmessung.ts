@@ -2,6 +2,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { Observable } from "@opentelemetry/api";
 import { addiereZeitanteil } from "./anfrage-zeitanteile.ts";
 import { MS_PER_SECOND } from "./timer.ts";
+import { wartezeitS, type Wartespanne } from "./wartezeit.ts";
 import { monotonMs } from "./zeitquelle.ts";
 
 type Attribute = Readonly<Record<string, string>>;
@@ -70,6 +71,10 @@ interface SpeichernZaehler {
   fehlgeschlagen: Zaehler;
 }
 
+interface Wartezeit extends Wartespanne {
+  strecke: (typeof WARTESTRECKE)[keyof typeof WARTESTRECKE];
+}
+
 interface AnrufEnde {
   richtung: string;
   ergebnis: string;
@@ -99,6 +104,7 @@ const SPEICHERN_GRENZEN_S = Object.freeze({
   g9: 2.5,
   g10: 5,
 });
+const WARTEZEIT_GRENZEN_S = Object.freeze({ g1: 0.25, g2: 0.5, g3: 1, g4: 2, g5: 4, g6: 8, g7: 15, g8: 30, g9: 60 });
 const NAMEN = Object.freeze({
   eventloopP99: "hermes.eventloop.delay.p99",
   eventloopMax: "hermes.eventloop.delay.max",
@@ -121,7 +127,10 @@ const NAMEN = Object.freeze({
   stripeAboKonflikt: "hermes.stripe.subscription_conflict",
   nummernkaufAufgegeben: "hermes.number_order.given_up",
   fristenRundeMax: "hermes.deadline.round.max",
+  wartezeit: "hermes.wartezeit",
 });
+
+export const WARTESTRECKE = Object.freeze({ auflegenBisErgebnis: "auflegen_bis_ergebnis" });
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
 
@@ -129,6 +138,7 @@ export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschl
 
 let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
+let wartezeitHistogramm: Histogramm | null = null;
 let fristenRundeSeitMs: number | null = null;
 let laengsteFristenRundeMs: number | null = null;
 
@@ -278,6 +288,23 @@ function speichernMessung(meter: Meter): Beenden {
   };
 }
 
+function wartezeitMessung(meter: Meter): Beenden {
+  wartezeitHistogramm = meter.createHistogram(NAMEN.wartezeit, {
+    unit: "s",
+    advice: { explicitBucketBoundaries: Object.values(WARTEZEIT_GRENZEN_S) },
+  });
+  return () => {
+    wartezeitHistogramm = null;
+  };
+}
+
+export function messeWartezeit({ strecke, von, bis }: Wartezeit): void {
+  fangeFehler("wartezeit", () => {
+    const sekunden = wartezeitS({ von, bis });
+    if (sekunden !== null) wartezeitHistogramm?.record(sekunden, { strecke });
+  });
+}
+
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
   const beginn = monotonMs();
   let fehlgeschlagen = true;
@@ -335,6 +362,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
+    const beendeWartezeit = wartezeitMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
@@ -343,6 +371,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     return () => {
       beendeAnrufe();
       beendeSpeichern();
+      beendeWartezeit();
       beendeEventloop();
     };
   });
