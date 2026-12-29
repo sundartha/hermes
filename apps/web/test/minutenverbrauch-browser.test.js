@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { LOOK_FUNCTIONS, assertContrast, tooSmall } from "./lesbarkeit.js";
+import { NO_ANSWER, assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertReadable, focusLook, inPage } from "./startseite-im-browser.js";
+
+const GATEWAY = "https://app.sundartha.com";
+const OVERVIEW = `${GATEWAY}/api/minutenverbrauch`;
+const PAGE = "/minutenverbrauch";
+const HTTP_OK = 200;
+const HTTP_UNAVAILABLE = 503;
+const LOADING_DEADLINE_MS = 30_000;
+const LATE_ANSWER_MS = 29_000;
+const MOST_TAB_STOPS = 20;
+const PHONE = Object.freeze({ width: 320, height: 640 });
+const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+const CHROME = findChrome();
+const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+
+const WORDS = {
+  de: {
+    browserLanguage: "de-DE",
+    choice: "Land deiner Hermes-Nummer",
+    columns: ["Land", "Festnetz", "Handy"],
+    loading: "Die Übersicht wird geladen …",
+    unavailable: "Die Übersicht ist gerade nicht verfügbar. Bitte versuche es später noch einmal.",
+    explains: [/wie viele Minuten eine Gesprächsminute verbraucht/, /zu Beginn des Anrufs/],
+    necessaryOnly: "Nur notwendige",
+  },
+  en: {
+    browserLanguage: "en-US",
+    choice: "Country of your Hermes number",
+    columns: ["Country", "Landline", "Mobile"],
+    loading: "The overview is loading …",
+    unavailable: "The overview is not available right now. Please try again later.",
+    explains: [/how many minutes one minute of talk time uses/, /at the start of the call/],
+    necessaryOnly: "Necessary only",
+  },
+};
+
+const COUNTRIES = `{ "nummernlaender": ["US", "CA", "GB"], "laender": [
+  { "land": "AT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] }, "CA": { "festnetz": [1, 1], "handy": [1, 1] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } },
+  { "land": "IE", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 5] }, "CA": { "festnetz": [1, 1], "handy": [1, 5] }, "GB": { "festnetz": [1, 1], "handy": [1, 5] } } },
+  { "land": "IT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [3, 3] }, "CA": { "festnetz": [1, 1], "handy": [3, 3] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } },
+  { "land": "PK", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] }, "CA": { "festnetz": [1, 1], "handy": [1, 1] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } }
+] }`;
+const LONG_NAMES = ["AN", "BA", "BQ", "CD", "CF", "GS", "HK", "IO", "MK", "PS", "ST", "TC", "TF", "UM", "VC", "VG", "VI"];
+const LONG_LIST = `{ "nummernlaender": ["US"], "laender": [
+  ${LONG_NAMES.map((land) => `{ "land": "${land}", "verbrauch": { "US": { "festnetz": [10, 18], "handy": [10, 18] } } }`).join(",\n  ")}
+] }`;
+
+const ALLOW_WEBSITE = Object.freeze({ "Access-Control-Allow-Origin": "*" });
+const json = (status, body) => ({ status, headers: { ...ALLOW_WEBSITE, "Content-Type": "application/json" }, body });
+const COUNTRIES_ANSWER = json(HTTP_OK, COUNTRIES);
+const overviewIs = (reply) => (request) => (request.url === OVERVIEW ? reply : null);
+
+const FAILURES = {
+  "Hermes meldet 503": json(HTTP_UNAVAILABLE, `{ "error": "nicht_verfuegbar" }`),
+  "Hermes ist nicht erreichbar": NO_ANSWER,
+  "Statt der Daten kommt eine fremde Webseite": { status: HTTP_OK, headers: { ...ALLOW_WEBSITE, "Content-Type": "text/html" }, body: "<h1>Starting</h1>" },
+};
+
+function whatIsShown() {
+  const main = document.querySelector("main");
+  const table = [...main.querySelectorAll("table")].find(isShown);
+  const rows = [...(table?.tBodies ?? [])].flatMap((body) => [...body.rows]).filter(isShown);
+  const choice = [...main.querySelectorAll("select")].find(isShown);
+  return {
+    text: shownText(main),
+    hasTable: Boolean(table),
+    rows: rows.map((row) => [...row.cells].map(shownText)),
+    numberCountry: choice?.selectedOptions[0].text,
+    numberCountries: [...(choice?.options ?? [])].map(({ text }) => text),
+  };
+}
+const look = (tab) => tab.evaluate(`(() => { ${[isShown, shownText, whatIsShown].map(String).join("\n")}\n return whatIsShown(); })()`);
+
+async function lookWhenLoaded(tab, lang) {
+  await tab.until("Der Ladehinweis ist weg", `!document.querySelector("main").innerText.includes(${JSON.stringify(WORDS[lang].loading)})`);
+  await tab.settle();
+  return look(tab);
+}
+
+async function clickLabel(tab, scope, label) {
+  assert.ok(await tab.evaluate(clickByText(`${scope} button`, label)), `kein sichtbarer Knopf „${label}“ in ${scope}`);
+  await tab.settle();
+}
+
+const LOOK_OF_CHOICE = `(${focusLook})(document.querySelector("main select"))`;
+async function tabToChoice(tab) {
+  for (let stop = 0; stop < MOST_TAB_STOPS; stop += 1) {
+    await tab.press("Tab");
+    if (await tab.evaluate(`document.activeElement.matches("main select")`)) return;
+  }
+  assert.fail(`Nach ${MOST_TAB_STOPS} Tabulatortasten ist die Auswahl des Nummernlands nicht erreicht`);
+}
+
+async function chooseUkWithKeyboard(tab) {
+  await tabToChoice(tab);
+  await tab.press("ArrowRight");
+  await tab.press("ArrowRight");
+}
+
+function assertUnavailable(seen, lang) {
+  assert.ok(seen.text.includes(WORDS[lang].unavailable), `Es fehlt „${WORDS[lang].unavailable}“, gesehen: ${seen.text}`);
+  assert.equal(seen.hasTable, false, "Trotz des Fehlers steht eine Tabelle da");
+  assert.ok(!seen.text.includes(WORDS[lang].loading), "Trotz des Fehlers steht der Ladehinweis noch da");
+}
+
+function assertLoading(seen) {
+  assert.ok(seen.text.includes(WORDS.de.loading), `Es fehlt „${WORDS.de.loading}“, gesehen: ${seen.text}`);
+  assert.equal(seen.hasTable, false, "Vor der Antwort steht schon eine Tabelle da");
+}
+
+function choiceTests(visit) {
+  test("Mit einer Nummer aus den USA verbraucht Italien im Festnetz 1 und auf dem Handy 3 Minuten, nach Wahl von UK mit der Tastatur auf dem Handy 1", () =>
+    visit({}, async (tab) => {
+      const first = await lookWhenLoaded(tab, "de");
+      assert.deepEqual(first.numberCountries, ["USA", "Kanada", "UK"]);
+      assert.equal(first.numberCountry, "USA");
+      assert.deepEqual(first.rows, [["Irland", "1", "1 bis 5"], ["Italien", "1", "3"], ["Österreich", "1", "1"], ["Pakistan", "1", "1"]]);
+
+      const unfocused = await tab.evaluate(LOOK_OF_CHOICE);
+      await chooseUkWithKeyboard(tab);
+
+      const second = await look(tab);
+      assert.equal(second.numberCountry, "UK");
+      assert.deepEqual(second.rows, [["Irland", "1", "1 bis 5"], ["Italien", "1", "1"], ["Österreich", "1", "1"], ["Pakistan", "1", "1"]]);
+      assert.notEqual(await tab.evaluate(LOOK_OF_CHOICE), unfocused, "Die Auswahl sieht mit Fokus genauso aus wie ohne");
+    }));
+
+  test("„EN“ wechselt Ländernamen, Reihenfolge und Text ohne Neuladen und behält das gewählte Nummernland", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      await chooseUkWithKeyboard(tab);
+      const loadsBefore = tab.loads();
+
+      await clickLabel(tab, "footer", "EN");
+
+      const seen = await look(tab);
+      assert.equal(seen.numberCountry, "UK");
+      assert.deepEqual(seen.numberCountries, ["US", "Canada", "UK"]);
+      assert.deepEqual(seen.rows, [["Austria", "1", "1"], ["Ireland", "1", "1 to 5"], ["Italy", "1", "1"], ["Pakistan", "1", "1"]]);
+      assert.equal(tab.loads(), loadsBefore, "Der Sprachwechsel hat die Seite neu geladen");
+    }));
+}
+
+function languageTests(visit) {
+  for (const [lang, { choice, columns, explains }] of Object.entries(WORDS)) {
+    test(`Browser spricht „${lang}“: Über der Tabelle steht, was die Zahl bedeutet und dass der Wert zu Beginn des Anrufs gilt`, () =>
+      visit({ lang }, async (tab) => {
+        const { text, rows } = await lookWhenLoaded(tab, lang);
+        assert.ok(rows.length > 0, `Keine Tabelle zu sehen, gesehen: ${text}`);
+        const [aboveTable] = text.split(rows[0].join(" "));
+        for (const fact of explains) assert.match(aboveTable, fact);
+      }));
+
+    test(`Browser spricht „${lang}“: Ein Vorleseprogramm nennt die Auswahl und die drei Spalten beim Namen`, () =>
+      visit({ lang }, async (tab) => {
+        await lookWhenLoaded(tab, lang);
+        const spoken = await tab.readAloud(`document.querySelector("main")`);
+        const named = (wanted) => spoken.filter(({ role }) => role === wanted).map(({ name }) => name);
+        assert.deepEqual({ choice: named("combobox"), columns: named("columnheader") }, { choice: [choice], columns });
+      }));
+
+    for (const size of [PHONE, DESKTOP]) {
+      test(`Browser spricht „${lang}“, ${size.width} px breit: Auch lange Ländernamen und Spannen sind ganz zu lesen, ohne seitliches Scrollen`, () =>
+        visit({ lang, size, reply: json(HTTP_OK, LONG_LIST) }, async (tab) => {
+          const where = `${PAGE} bei ${size.width} px`;
+          const { rows } = await lookWhenLoaded(tab, lang);
+          assert.equal(rows.length, LONG_NAMES.length, "Es stehen nicht alle Länder da");
+          await clickLabel(tab, '[role="dialog"]', WORDS[lang].necessaryOnly);
+          const seen = await tab.evaluate(inPage("whatIsShown()", { scope: "main" }));
+          assertReadable(seen, where);
+          assert.deepEqual(tooSmall(seen.texts), [], `${where}: zu kleine Schrift`);
+          assertContrast(await tab.evaluate(inPage("textLooks()", { scope: "main", functions: LOOK_FUNCTIONS })), where);
+        }));
+    }
+  }
+}
+
+function noTableTests(visit) {
+  for (const [failure, reply] of Object.entries(FAILURES)) {
+    test(`${failure}: Auf Deutsch und Englisch steht „gerade nicht verfügbar“ da und keine Tabelle`, () =>
+      visit({ reply }, async (tab) => {
+        assertUnavailable(await lookWhenLoaded(tab, "de"), "de");
+        await clickLabel(tab, "footer", "EN");
+        assertUnavailable(await look(tab), "en");
+      }));
+  }
+
+  test("Antwortet Hermes nicht, steht 30 Sekunden lang der Ladehinweis da, danach „gerade nicht verfügbar“", () =>
+    visit({ reply: new Promise(() => {}), clockStopped: true }, async (tab) => {
+      await uhrVorstellen(tab, LOADING_DEADLINE_MS - 1);
+      assertLoading(await look(tab));
+      await uhrVorstellen(tab, 1);
+      assertUnavailable(await look(tab), "de");
+    }));
+
+  test("Antwortet Hermes erst nach 29 Sekunden, ersetzt die Tabelle den Ladehinweis", () => {
+    const { promise: reply, resolve: answerNow } = Promise.withResolvers();
+    return visit({ reply, clockStopped: true }, async (tab) => {
+      await uhrVorstellen(tab, LATE_ANSWER_MS);
+      assertLoading(await look(tab));
+      answerNow(COUNTRIES_ANSWER);
+      const { rows } = await lookWhenLoaded(tab, "de");
+      assert.deepEqual(rows[1], ["Italien", "1", "3"]);
+    });
+  });
+
+  test("Ohne JavaScript sagt die Seite, dass die Übersicht JavaScript braucht, statt endlos zu laden", () =>
+    visit({ lang: "en", scripts: false }, async (tab) => {
+      const { text, hasTable } = await look(tab);
+      assert.match(text, /JavaScript/);
+      assert.ok(!text.includes(WORDS.en.loading), `Die Seite behauptet zu laden: ${text}`);
+      assert.equal(hasTable, false, "Ohne Daten steht eine leere Tabelle da");
+    }));
+}
+
+describe("Übersicht „Minutenverbrauch je Land“ im Browser", { skip: SKIP }, () => {
+  let site;
+  let server;
+  let browser;
+
+  before(async () => {
+    site = buildSite("minutenverbrauch-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY } });
+    server = await serveSite(site.distDir);
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+    removeBuild(site?.workDir);
+  });
+
+  async function visit({ size = DESKTOP, lang = "de", reply = COUNTRIES_ANSWER, scripts = true, clockStopped = false }, check) {
+    const tab = await browser.openTab({ ...size, browserLanguage: WORDS[lang].browserLanguage, answer: overviewIs(reply) });
+    try {
+      if (clockStopped) await uhrAnhalten(tab);
+      assert.equal(await tab.open(PAGE, { scripts }), HTTP_OK, `Die Website hat keine Seite ${PAGE}`);
+      await check(tab);
+      assert.deepEqual(tab.scriptErrors, [], "Auf der Seite ist ein Skript abgestürzt");
+    } finally {
+      await tab.close();
+    }
+  }
+
+  choiceTests(visit);
+  languageTests(visit);
+  noTableTests(visit);
+
+  test("Die Seite holt genau einmal Daten, nur den Minutenverbrauch von Hermes, und hält die Content-Security-Policy ein", () =>
+    visit({}, async (tab) => {
+      const { hasTable } = await lookWhenLoaded(tab, "de");
+      assert.equal(hasTable, true, "Keine Tabelle zu sehen");
+      assert.deepEqual(tab.requests.filter((url) => !url.startsWith(server.origin)), [OVERVIEW]);
+      await assertClean(tab);
+    }));
+});
