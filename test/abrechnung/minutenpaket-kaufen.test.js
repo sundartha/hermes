@@ -228,6 +228,14 @@ test("Der Preis bei Stripe ist höher als der gezeigte: der Kunde zahlt nichts",
   assert.deepEqual(await rechnungenVon("preis"), [{ status: "void", bezahlt: 0 }]);
 });
 
+test("Ein Kunde mit französischem Browser sieht die Pakete mit dem englischen Wortlaut der Zustimmung", async () => {
+  const kunde = await kundeMitStarter("franzoesisch");
+
+  const { status, body } = await kunde.hole("/api/self-service/state?sprache=fr");
+
+  assert.deepEqual({ status, zustimmung: body.minutePacks.zustimmung }, { status: 200, zustimmung: widerrufZustimmung("en") });
+});
+
 test("Die Übersicht nennt drei Pakete mit Minuten und Preis und den Wortlaut der Zustimmung", async () => {
   const kunde = await kundeMitStarter("angebot");
 

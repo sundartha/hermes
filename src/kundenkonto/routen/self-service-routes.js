@@ -245,7 +245,7 @@ async function leseZustand({ bereiche, config, store }, { tenant, sprache, email
     accountEmail: newestAccountIfUnanimousEmail(kunde.konten)?.email ?? null,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
-    minutePacks: minutenpaketAngebot(config, language),
+    minutePacks: minutenpaketAngebot(config, seitenSprache(language)),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
     calls: data.calls.map(anrufMitMinuten),
