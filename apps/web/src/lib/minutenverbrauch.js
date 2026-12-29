@@ -72,3 +72,13 @@ export function uhrgroesse(verbrauch, groesster) {
 }
 
 export const minutenwort = ({ bis }) => t(bis === 1 ? "minutenverbrauch.minute" : "minutenverbrauch.minuten");
+
+const anfangsbuchstabe = (name) => ohneAkzente(name).charAt(0).toUpperCase();
+
+export function registerbuchstaben(namen) {
+  return namen.map((name, stelle) => {
+    const buchstabe = anfangsbuchstabe(name);
+    const davor = stelle > 0 ? anfangsbuchstabe(namen[stelle - 1]) : "";
+    return buchstabe === davor ? "" : buchstabe;
+  });
+}

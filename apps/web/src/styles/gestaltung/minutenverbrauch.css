@@ -1,5 +1,6 @@
 /* Minutenverbrauch je Land (pages/minutenverbrauch.astro). Die Bühne zeigt das gewählte Land mit zwei Sanduhren, gezeichnet wie
-   die Uhren der Tarife (startseite/desktop/drei-uhren.css). Der Zettel daneben trägt alle Länder. Unter 1000 px steht die Bühne
+   die Uhren der Tarife (startseite/desktop/drei-uhren.css): Jede steht in einer Nische, dazwischen Hermes mit der Feder. Der Zettel
+   daneben trägt alle Länder, gebaut wie der Zettel der Wünsche (startseite/desktop/wuensche.css). Unter 1000 px steht die Bühne
    oben und bleibt beim Scrollen stehen, darüber links neben dem Zettel. --gr setzt scripts/minutenverbrauch.js je Uhr.
    Die Regeln nennen .titelband oder .seite mit, damit sie unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
 .mv-band,
@@ -46,9 +47,12 @@
   margin: 0;
 }
 
+/* flow-root: Der Abstand unter dem Zettel bleibt Wand und fällt nicht aus dem Kasten. */
 .seite > .mv {
+  display: flow-root;
   max-width: none;
   margin: 0;
+  background: var(--aubergine) var(--korn-dunkel);
 }
 
 /* ---------------------------------------------------------------- Bühne */
@@ -62,8 +66,11 @@
   box-shadow: 0 0.25rem 0 rgba(30, 10, 8, 0.22);
 }
 
+/* --uh: Höhe der größten Uhr. --nh: Höhe ihrer Nische. --hh: Höhe über dem Brett, mit Hermes mehr als die Nische. */
 .mv-fest {
-  --uh: 4rem;
+  --uh: 3.5rem;
+  --nh: calc(var(--uh) * 1.1);
+  --hh: var(--nh);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -101,6 +108,17 @@
   visibility: hidden;
 }
 
+/* Antwortet Hermes nicht oder läuft kein JavaScript, stehen Uhren und Hermes allein da: ohne Satz und ohne leere Zahlen. */
+.mv-buehne[data-aus] :is(.mv-satz, .mv-wert, .mv-netz) {
+  visibility: hidden;
+}
+
+@media (scripting: none) {
+  .mv-buehne :is(.mv-satz, .mv-wert, .mv-netz) {
+    visibility: hidden;
+  }
+}
+
 .seite .mv .mv-land {
   min-height: 1em;
   margin: 0;
@@ -117,13 +135,13 @@
   color: var(--still);
 }
 
-/* Das Regal: zwei Uhren nebeneinander, darunter das Brett. Schmal steht der Verbrauch neben seiner Uhr. */
+/* Das Regal: zwei Nischen nebeneinander, darunter das Brett. Schmal steht der Verbrauch neben seiner Uhr. */
 .mv-regal {
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 0.75rem;
-  margin-top: 0.5rem;
+  margin-top: 0.625rem;
   padding-bottom: 0.3125rem;
 }
 
@@ -141,17 +159,32 @@
   display: grid;
   grid-template: "glas wert" 1fr "glas netz" auto / auto minmax(0, 1fr);
   align-items: end;
-  column-gap: 0.5rem;
+  column-gap: 0.625rem;
+}
+
+/* Die Nische bleibt gleich groß, die Uhr darin wächst mit dem Verbrauch: So liest man die Größe ab. */
+.mv-nische {
+  grid-area: glas;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: calc(var(--uh) * 0.8);
+  height: var(--nh);
+  border: max(1px, 0.09375rem) solid var(--ocker);
+  border-bottom: 0;
+  border-radius: calc(var(--uh) * 0.4) calc(var(--uh) * 0.4) 0 0;
+  background: linear-gradient(rgba(20, 6, 10, 0.46), rgba(20, 6, 10, 0.2));
 }
 
 .mv-glas {
-  grid-area: glas;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   width: calc(var(--uh) * 0.75);
   height: var(--uh);
-  transform: scale(var(--gr, 0.6));
+  /* --gr reicht von 0,6 bis 1. In der Nische wirkt die kleinste Uhr mit 0,71 schon richtig, die größte füllt sie fast aus. */
+  transform: scale(calc(0.275 + var(--gr, 0.6) * 0.725));
   transform-origin: 50% 100%;
   transition: transform 0.7s var(--weich);
 }
@@ -182,24 +215,25 @@
   stroke-linecap: round;
 }
 
+/* Je mehr Minuten ein Ziel verbraucht, desto schneller rieselt der Sand. */
 .mv .su-strahl {
   fill: none;
   stroke: var(--gold);
   stroke-width: 1.8;
   stroke-dasharray: 3 2.5;
-  animation: mv-rieselt 0.5s linear infinite;
+  animation: mv-rieselt calc(1.2s - var(--gr, 0.6) * 0.95s) linear infinite;
 }
 
 @keyframes mv-rieselt {
   to { stroke-dashoffset: -5.5; }
 }
 
+/* Zahl, Wort und Netz stehen immer untereinander: So bleibt die Bühne gleich hoch, auch wenn aus „1“ „3 bis 5“ wird. */
 .mv-wert {
   grid-area: wert;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.3em;
+  flex-direction: column;
+  gap: 0.0625rem;
   line-height: 1;
 }
 
@@ -211,31 +245,41 @@
 }
 
 .mv-wert i {
-  font: italic 400 1.0625rem/1 var(--serif);
+  min-height: 1em;
+  font: italic 400 1rem/1 var(--serif);
   color: var(--gold);
 }
 
 .mv-netz {
   grid-area: netz;
-  padding-bottom: 0.3125rem;
-  font: 600 0.9375rem/1.2 var(--sans);
+  padding: 0.125rem 0 0.25rem;
+  font: 600 0.875rem/1.2 var(--sans);
   font-variant-caps: all-small-caps;
   letter-spacing: 0.12em;
   color: var(--still);
 }
 
-/* Hermes mit der Feder steht nur am Rechner unter dem Regal (ab 1000 px), sonst fehlt der Platz. */
+/* Hermes steht ab 560 px zwischen den Nischen auf dem Brett, wenn das Fenster hoch genug ist. Am Handy fehlt der Platz. */
 .mv-bote {
   display: none;
 }
 
+.mv .wunsch-feder {
+  transform-box: view-box;
+  transform-origin: 668px 332px;
+}
+
 /* ---------------------------------------------------------------- Zettel */
 
+/* Ein Zettel wie bei den Wünschen der Startseite: Papier mit ockerfarbener Kante und hartem Schatten vor der Wand. */
 .mv-blatt {
   position: relative;
-  padding: 1.125rem var(--rand) 3rem;
+  margin: 0.875rem 0.875rem 2.25rem 0.625rem;
+  padding: 1rem 0.875rem 2rem;
+  border-top: 0.375rem solid var(--ocker);
   background: var(--papier) var(--korn-hell);
   color: var(--text);
+  box-shadow: 0.375rem 0.375rem 0 rgba(30, 10, 8, 0.34);
 }
 
 .seite .mv p {
@@ -253,7 +297,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem 0.75rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.875rem;
 }
 
 .mv-nummer label {
@@ -267,20 +311,21 @@
   max-width: 14rem;
   min-height: 2.75rem;
   padding: 0 2.25rem 0 0.75rem;
-  border: 1px solid var(--text);
+  border: max(1px, 0.09375rem) solid var(--tinte);
   border-radius: 0.125rem;
-  background: var(--wandweiss)
+  background: #fffdf7
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%231e1b17' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.500-4.500'/%3E%3C/svg%3E")
     right 0.75rem center / 0.75rem 0.5rem no-repeat;
   color: var(--tinte);
   font: 500 1rem/1.2 var(--sans);
+  box-shadow: 0.1875rem 0.1875rem 0 rgba(30, 10, 8, 0.22);
   appearance: none;
   cursor: pointer;
 }
 
 .mv-nummer select:focus-visible {
   outline: 0.125rem solid var(--rot);
-  outline-offset: 0.125rem;
+  outline-offset: 0.1875rem;
 }
 
 /* Feste Spalten und Umbruch im Wort: Auch lange Ländernamen passen bei 320 px ohne seitliches Scrollen. */
@@ -323,6 +368,7 @@
 }
 
 .verbrauch tbody th {
+  position: relative;
   font: 400 1.25rem/1.15 var(--serif);
   color: var(--tinte);
   hyphens: auto;
@@ -337,6 +383,25 @@
 
 .verbrauch tbody td > span:first-child {
   display: block;
+}
+
+/* Register wie im Adressbuch: Über dem ersten Land jedes Buchstabens steht der Buchstabe. Er kommt aus data-anfang und ist Schmuck,
+   kein Text der Zelle. */
+.verbrauch tbody tr[data-anfang] {
+  --kopf: 2.25rem;
+}
+
+.verbrauch tbody tr[data-anfang] > * {
+  padding-top: 2.625rem;
+}
+
+.verbrauch tbody th[data-anfang]::before {
+  content: attr(data-anfang);
+  position: absolute;
+  top: 0.8125rem;
+  left: 0.625rem;
+  font: italic 400 1.625rem/1 var(--serif);
+  color: #9a6f1f;
 }
 
 /* Rauten wie in der Borte: gefüllt bis zum kleinsten Verbrauch, hohl bis zum größten. */
@@ -364,17 +429,25 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.verbrauch tbody tr[data-gewaehlt] {
-  background-color: rgba(201, 153, 63, 0.2);
+/* Gewählt und unter dem Zeiger: Die Farbe beginnt unter dem Registerbuchstaben (--kopf), nicht über ihm. */
+.verbrauch tbody tr > * {
+  --farbe: transparent;
+  background: linear-gradient(var(--farbe), var(--farbe)) 0 var(--kopf, 0px) / 100% 100% no-repeat;
 }
 
-.verbrauch tbody tr[data-gewaehlt] th {
-  box-shadow: inset 0.25rem 0 0 var(--ocker);
+.verbrauch tbody tr[data-gewaehlt] > * {
+  --farbe: rgba(201, 153, 63, 0.2);
+}
+
+.verbrauch tbody tr[data-gewaehlt] > th {
+  background:
+    linear-gradient(var(--ocker), var(--ocker)) 0 var(--kopf, 0px) / 0.25rem 100% no-repeat,
+    linear-gradient(var(--farbe), var(--farbe)) 0 var(--kopf, 0px) / 100% 100% no-repeat;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .verbrauch tbody tr:hover {
-    background-color: rgba(201, 153, 63, 0.11);
+  .verbrauch tbody tr:not([data-gewaehlt]):hover > * {
+    --farbe: rgba(201, 153, 63, 0.11);
   }
 }
 
@@ -416,9 +489,10 @@
     bottom: -1.375rem;
   }
 
+  /* Suche, Land und Satz stehen als Block mittig neben dem Regal. */
   .mv-fest {
-    --uh: clamp(5.5rem, 13vh, 8.5rem);
-    grid-template: "suche regal" auto "land regal" auto "satz regal" 1fr / minmax(0, 0.85fr) minmax(0, 1fr);
+    --uh: clamp(5.5rem, min(13vh, 17vw), 8.5rem);
+    grid-template: ". regal" 1fr "suche regal" auto "land regal" auto "satz regal" auto ". regal" 1fr / minmax(0, 0.85fr) minmax(0, 1fr);
     column-gap: clamp(1.5rem, 5vw, 3.5rem);
     padding-block: 1.25rem 1.375rem;
   }
@@ -426,59 +500,69 @@
   .mv-suche {
     grid-area: suche;
     min-height: 3rem;
-    margin-bottom: 1rem;
+    margin-bottom: 1.125rem;
   }
 
   .seite .mv .mv-land {
     grid-area: land;
-    font-size: clamp(2.25rem, 5vw, 3.25rem);
+    font-size: clamp(2.25rem, 5.6vw, 3.5rem);
   }
 
   .mv-satz {
     grid-area: satz;
-    margin-top: 0.375rem;
+    margin-top: 0.5rem;
     font-size: 0.9375rem;
   }
 
   /* Wie bei den Tarifen: Die Uhren stehen auf dem Brett, der Verbrauch steht darunter. */
   .mv-regal {
     grid-area: regal;
-    align-self: end;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     margin: 0;
     padding: 0;
   }
 
   .mv-regal::after {
-    inset: var(--uh) -0.75rem auto;
+    inset: var(--hh) -0.75rem auto;
     height: 0.4375rem;
   }
 
   .mv-uhr {
-    grid-template: "glas" var(--uh) "wert" auto "netz" auto / minmax(0, 1fr);
+    grid-area: 1 / 1;
+    grid-template: "glas" var(--hh) "wert" auto "netz" auto / minmax(0, 1fr);
     justify-items: center;
+    column-gap: 0;
     text-align: center;
   }
 
+  .mv-uhr + .mv-uhr {
+    grid-area: 1 / 3;
+  }
+
   .mv-wert {
-    justify-content: center;
-    margin-top: 1.125rem;
+    align-items: center;
+    gap: 0.125rem;
+    margin-top: 1rem;
   }
 
   .mv-wert b {
-    font-size: 2.25rem;
+    font-size: 2.125rem;
   }
 
   .mv-wert i {
-    font-size: 1.375rem;
+    font-size: 1.1875rem;
   }
 
   .mv-netz {
-    padding: 0.25rem 0 0;
-    font-size: 1rem;
+    padding: 0.375rem 0 0;
+    font-size: 0.9375rem;
   }
 
   .mv-blatt {
-    padding-top: 1.5rem;
+    margin: 1.375rem var(--rand) 3rem;
+    padding: 1.375rem clamp(1.125rem, 3vw, 2rem) 2.5rem;
+    border-top-width: 0.4375rem;
+    box-shadow: 0.5625rem 0.5625rem 0 rgba(30, 10, 8, 0.34);
   }
 
   .verbrauch {
@@ -495,6 +579,19 @@
     font-size: 1.4375rem;
   }
 
+  .verbrauch tbody tr[data-anfang] {
+    --kopf: 2.625rem;
+  }
+
+  .verbrauch tbody tr[data-anfang] > * {
+    padding-top: 3.125rem;
+  }
+
+  .verbrauch tbody th[data-anfang]::before {
+    top: 1rem;
+    font-size: 1.875rem;
+  }
+
   .verbrauch tbody td > span:first-child {
     display: inline-block;
     min-width: 4.25rem;
@@ -506,9 +603,30 @@
   }
 }
 
+@media (min-width: 560px) and (min-height: 760px) {
+  .mv-fest {
+    --hh: calc(var(--uh) * 1.28);
+  }
+
+  .mv-bote {
+    grid-area: 1 / 2;
+    display: block;
+    height: var(--hh);
+    margin-inline: 0.5rem;
+  }
+
+  /* Die Füße stehen in der Zeichnung 4 von 258 Einheiten über dem unteren Rand: Um so viel ist sie höher, damit sie auf dem Brett stehen. */
+  .mv .wunsch-bild {
+    display: block;
+    width: auto;
+    height: calc(var(--hh) * 258 / 254);
+    overflow: visible;
+  }
+}
+
 /* ---------------------------------------------------------------- Ab 1000 px: Bühne links, Zettel rechts */
 @media (min-width: 1000px) {
-  .mv {
+  .seite > .mv {
     display: grid;
     grid-template-columns: minmax(23rem, 36%) minmax(0, 1fr);
   }
@@ -516,23 +634,25 @@
   .mv-buehne {
     position: relative;
     z-index: auto;
+    background: none;
     box-shadow: none;
   }
 
+  /* Steht die Bühne beim Scrollen, rückt sie in hohen Fenstern etwas nach unten, damit sie nicht oben am Rand klebt. */
   .mv-fest {
-    --uh: clamp(7rem, 17vh, 11rem);
+    --uh: clamp(5.5rem, min(18vh, 9vw), 11.5rem);
     position: sticky;
-    top: 0;
-    grid-template: "suche" auto "land" auto "satz" auto "regal" auto "bote" auto / minmax(0, 1fr);
+    top: clamp(0px, calc((100vh - 46rem) / 2), 6rem);
+    grid-template: "suche" auto "land" auto "satz" auto "regal" auto / minmax(0, 1fr);
     padding: 2rem clamp(1.75rem, 3vw, 3.5rem) 2.5rem var(--rand);
   }
 
   .mv-suche {
-    margin-bottom: clamp(1.25rem, 3vh, 2rem);
+    margin-bottom: clamp(1.25rem, 5vh, 3.25rem);
   }
 
   .seite .mv .mv-land {
-    font-size: clamp(2.75rem, 4.2vw, 4.5rem);
+    font-size: clamp(2.75rem, 4.2vw, 4.75rem);
     line-height: 0.98;
   }
 
@@ -541,7 +661,7 @@
   }
 
   .mv-regal {
-    margin-top: clamp(0.5rem, 2vh, 1.5rem);
+    margin-top: clamp(1rem, 6.5vh, 4.5rem);
   }
 
   .mv-regal::after {
@@ -550,24 +670,26 @@
   }
 
   .mv-wert {
+    gap: 0.25rem;
     margin-top: 1.5rem;
   }
 
   .mv-wert b {
-    font-size: clamp(2.5rem, 3.4vw, 3.75rem);
+    font-size: clamp(2.25rem, 2.9vw, 3.5rem);
   }
 
   .mv-wert i {
-    font-size: clamp(1.5rem, 1.9vw, 2.125rem);
+    font-size: clamp(1.25rem, 1.6vw, 1.875rem);
   }
 
   .mv-netz {
-    padding-top: 0.5rem;
-    font-size: 1.125rem;
+    padding-top: 0.625rem;
+    font-size: 1.0625rem;
   }
 
   .mv-blatt {
-    padding: 2rem var(--rand) 4rem clamp(1.75rem, 3vw, 3.5rem);
+    margin: 2rem var(--rand) 4rem 0;
+    padding: 1.75rem clamp(1.5rem, 2.6vw, 3rem) 3.5rem;
   }
 
   .verbrauch {
@@ -587,22 +709,24 @@
   }
 }
 
-@media (min-width: 1000px) and (min-height: 760px) {
+/* Neben dem Zettel ist auch in niedrigeren Fenstern Platz für Hermes. */
+@media (min-width: 1000px) and (min-height: 640px) {
+  .mv-fest {
+    --hh: calc(var(--uh) * 1.36);
+  }
+
   .mv-bote {
-    grid-area: bote;
+    grid-area: 1 / 2;
     display: block;
-    margin-top: clamp(1.25rem, 3.5vh, 2.5rem);
+    height: var(--hh);
+    margin-inline: 0.5rem;
   }
 
   .mv .wunsch-bild {
     display: block;
-    height: clamp(11rem, 24vh, 17rem);
-    margin: 0 auto;
+    width: auto;
+    height: calc(var(--hh) * 258 / 254);
     overflow: visible;
-  }
-
-  .mv .wunsch-hochkant {
-    display: none;
   }
 }
 

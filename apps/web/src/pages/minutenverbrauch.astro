@@ -1,8 +1,9 @@
 ---
 // Minutenverbrauch je Land: links die Bühne (Suche, gewähltes Land, zwei Sanduhren wie bei den Tarifen der Startseite),
 // rechts der Zettel mit allen Ländern. Schmal steht die Bühne oben und bleibt beim Scrollen stehen.
-// Am Rechner steht Hermes mit der Feder darunter (das Bild der Wünsche auf der Startseite) und schreibt mit.
-// Die Uhren stehen von Anfang an da, die Zahlen setzt scripts/minutenverbrauch.js, sobald Hermes geantwortet hat.
+// Zwischen den Uhren steht Hermes mit der Feder auf dem Brett (die Figur der Wünsche auf der Startseite) und schreibt mit,
+// am Handy fehlt ihm der Platz.
+// Uhren und Hermes stehen von Anfang an da, die Zahlen setzt scripts/minutenverbrauch.js, sobald Hermes geantwortet hat.
 import Rahmen from "../layouts/Rahmen.astro";
 import Text from "../components/geschichte/Text.astro";
 import Sanduhr from "../components/startseite/desktop/Sanduhr.astro";
@@ -46,13 +47,13 @@ const SAND_OBEN = 0.86;
         <div class="mv-regal">
           {netze.map((netz) => (
             <div class="mv-uhr" data-verbrauch-netz={netz}>
-              <span class="mv-glas" aria-hidden="true"><Sanduhr kennung={`sanduhr-${netz}`} anteil={SAND_OBEN} /></span>
+              <span class="mv-nische" aria-hidden="true"><span class="mv-glas"><Sanduhr kennung={`sanduhr-${netz}`} anteil={SAND_OBEN} /></span></span>
               <span class="mv-wert"><b data-wert>–</b> <i data-wort></i></span>
               <Text class="mv-netz" schluessel={`minutenverbrauch.${netz}`} />
             </div>
           ))}
+          <div class="mv-bote"><WunschBild freistehend /></div>
         </div>
-        <div class="mv-bote"><WunschBild /></div>
       </div>
     </div>
     <div class="mv-blatt">

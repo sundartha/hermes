@@ -140,6 +140,11 @@ async function clickCountry(tab, country) {
 const HEIGHT_OF_GLASS = (network) => `document.querySelectorAll("main h2 ~ * svg")[${network}].getBoundingClientRect().height`;
 const [LANDLINE, MOBILE] = [0, 1];
 
+const REGISTER_LETTERS = `[...document.querySelectorAll("main tbody th")].map((name) => {
+  const { content } = getComputedStyle(name, "::before");
+  return [name.innerText, content === "none" ? "" : JSON.parse(content)];
+})`;
+
 function stageTests(visit) {
   test("Steht Deutschland in der Übersicht, zeigt die Bühne zuerst Deutschland mit einer Minute je Gesprächsminute", () =>
     visit({ reply: json(HTTP_OK, WITH_GERMANY) }, async (tab) => {
@@ -161,6 +166,12 @@ function stageTests(visit) {
       assert.deepEqual(rows, [["Italien", "1", "3"]]);
       assert.equal(stage, "Italien Eine Gesprächsminute verbraucht 1 Minute Festnetz 3 Minuten Handy");
       await tab.until("Die Sanduhr fürs Handy ist größer als die fürs Festnetz", `${HEIGHT_OF_GLASS(MOBILE)} > ${HEIGHT_OF_GLASS(LANDLINE)}`);
+    }));
+
+  test("Im Register der Tabelle steht über Irland ein I, über Österreich ein O und über Pakistan ein P, über Italien steht nichts", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      assert.deepEqual(await tab.evaluate(REGISTER_LETTERS), [["Irland", "I"], ["Italien", ""], ["Österreich", "O"], ["Pakistan", "P"]]);
     }));
 
   test("Ein Klick auf Pakistan in der Tabelle zeigt Pakistan auf der Bühne, die Tabelle bleibt vollständig", () =>
@@ -197,6 +208,7 @@ function assertUnavailable(seen, lang) {
   assert.ok(seen.text.includes(WORDS[lang].unavailable), `Es fehlt „${WORDS[lang].unavailable}“, gesehen: ${seen.text}`);
   assert.equal(seen.hasTable, false, "Trotz des Fehlers steht eine Tabelle da");
   assert.equal(seen.hasSearch, false, "Trotz des Fehlers steht die Suche da, obwohl es nichts zu durchsuchen gibt");
+  assert.equal(seen.stage, "", "Trotz des Fehlers stehen auf der Bühne ein Satz oder leere Zahlen, obwohl es keinen Verbrauch zu zeigen gibt");
   assert.ok(!seen.text.includes(WORDS[lang].loading), "Trotz des Fehlers steht der Ladehinweis noch da");
 }
 

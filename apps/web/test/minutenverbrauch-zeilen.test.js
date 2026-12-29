@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groessterVerbrauch, minutenwort, passendeLaender, uhrgroesse, verbrauchsangaben, verbrauchszeilen } from "../src/lib/minutenverbrauch.js";
+import { groessterVerbrauch, minutenwort, passendeLaender, registerbuchstaben, uhrgroesse, verbrauchsangaben, verbrauchszeilen } from "../src/lib/minutenverbrauch.js";
 import { withLang } from "./lang-helper.js";
 
 const ZWEI = 2;
@@ -150,3 +150,16 @@ for (const { sprache, spanne, wort } of WOERTER) {
 test("Die größte Sanduhr gehört zum höchsten Verbrauch der ganzen Übersicht", () => {
   assert.equal(groessterVerbrauch(verbrauchsangaben(WELT, "US")), FUENF);
 });
+
+const REGISTER = [
+  { namen: ["Afghanistan", "Albanien", "Belgien"], buchstaben: ["A", "", "B"], warum: "nur das erste Land eines Buchstabens trägt ihn" },
+  { namen: ["Ägypten", "Albanien", "Oman", "Österreich"], buchstaben: ["A", "", "O", ""], warum: "Ä steht bei A, Ö bei O" },
+  { namen: ["Åland Islands", "Austria", "Côte d’Ivoire", "São Tomé & Príncipe"], buchstaben: ["A", "", "C", "S"], warum: "Akzente zählen nicht" },
+  { namen: ["Zypern"], buchstaben: ["Z"], warum: "ein einzelner Treffer der Suche trägt seinen Buchstaben" },
+  { namen: [], buchstaben: [], warum: "ohne Länder gibt es kein Register" },
+];
+for (const { namen, buchstaben, warum } of REGISTER) {
+  test(`Im Register der Liste ${namen.join(", ") || "ohne Länder"} stehen die Buchstaben ${buchstaben.map((buchstabe) => buchstabe || "–").join(" ") || "keine"}: ${warum}`, () => {
+    assert.deepEqual(registerbuchstaben(namen), buchstaben);
+  });
+}

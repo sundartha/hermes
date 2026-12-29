@@ -1,11 +1,13 @@
 import { LANG_EVENT, t } from "../lib/i18n.js";
-import { groessterVerbrauch, ladeMinutenverbrauch, minutenwort, passendeLaender, uhrgroesse, verbrauchsangaben } from "../lib/minutenverbrauch.js";
+import { groessterVerbrauch, ladeMinutenverbrauch, minutenwort, passendeLaender, registerbuchstaben, uhrgroesse, verbrauchsangaben } from "../lib/minutenverbrauch.js";
 import { el } from "../lib/render.js";
 import { landName } from "../lib/subscribe.js";
 
 const ZUERST_GEZEIGT = "DE";
 const MEISTE_RAUTEN = 12;
 const WENDEN_MS = 700;
+const SCHREIBEN_MS = 900;
+const FEDERZUG = ["rotate(0deg)", "rotate(-4deg)", "rotate(3deg) translateX(3px)", "rotate(-2deg) translateX(1px)", "rotate(2deg) translateX(4px)", "rotate(0deg)"];
 const NETZE = ["festnetz", "handy"];
 
 const status = document.querySelector("[data-verbrauch-status]");
@@ -17,6 +19,7 @@ const auswahl = ergebnis.querySelector("select");
 const tabelle = ergebnis.querySelector("table");
 const [tabellenkoerper] = tabelle.tBodies;
 const keinTreffer = ergebnis.querySelector("[data-verbrauch-leer]");
+const feder = buehne.querySelector(".wunsch-feder");
 const ruhig = matchMedia("(prefers-reduced-motion: reduce)");
 
 function zeigeStatus(key) {
@@ -35,18 +38,23 @@ function verbrauchszelle({ von, bis, text }) {
   return zelle;
 }
 
-function tabellenzeile({ code, land, festnetz, handy }, gewaehlt) {
+function tabellenzeile({ code, land, festnetz, handy }, gewaehlt, buchstabe) {
   const name = el(document, "th", "", land);
   name.scope = "row";
   const zeile = el(document, "tr");
   zeile.dataset.land = code;
   if (code === gewaehlt) zeile.dataset.gewaehlt = "";
+  if (buchstabe) {
+    zeile.dataset.anfang = buchstabe;
+    name.dataset.anfang = buchstabe;
+  }
   zeile.append(name, verbrauchszelle(festnetz), verbrauchszelle(handy));
   return zeile;
 }
 
 function leereBuehne() {
   delete buehne.dataset.bereit;
+  buehne.dataset.aus = "";
   delete ziel.dataset.land;
   ziel.textContent = "";
   for (const wert of buehne.querySelectorAll("[data-wert]")) wert.textContent = "–";
@@ -68,6 +76,11 @@ function wendeUhr(uhr) {
   uhr.querySelector("svg").animate({ rotate: ["180deg", "0deg"] }, { duration: WENDEN_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
 }
 
+function schreibeMit() {
+  if (ruhig.matches) return;
+  feder.animate({ transform: FEDERZUG }, { duration: SCHREIBEN_MS, easing: "ease-in-out" });
+}
+
 function zeigeAufDerBuehne(angabe, groesster) {
   const neuesLand = ziel.dataset.land !== angabe.code;
   ziel.dataset.land = angabe.code;
@@ -79,6 +92,7 @@ function zeigeAufDerBuehne(angabe, groesster) {
     uhr.style.setProperty("--gr", uhrgroesse(angabe[netz].bis, groesster));
     if (neuesLand && buehne.dataset.bereit !== undefined) wendeUhr(uhr);
   }
+  if (neuesLand && buehne.dataset.bereit !== undefined) schreibeMit();
 }
 
 function zeigeUebersicht(uebersicht) {
@@ -93,7 +107,8 @@ function zeigeUebersicht(uebersicht) {
     const passend = passendeLaender(angaben, suche.value);
     const aufDerBuehne = angaben.find(({ code }) => code === gewaehlt) ?? passend[0] ?? angaben[0];
     gewaehlt = aufDerBuehne.code;
-    tabellenkoerper.replaceChildren(...passend.map((angabe) => tabellenzeile(angabe, gewaehlt)));
+    const buchstaben = registerbuchstaben(passend.map(({ land }) => land));
+    tabellenkoerper.replaceChildren(...passend.map((angabe, stelle) => tabellenzeile(angabe, gewaehlt, buchstaben[stelle])));
     tabelle.hidden = passend.length === 0;
     keinTreffer.hidden = passend.length > 0;
     zeigeAufDerBuehne(aufDerBuehne, groessterVerbrauch(angaben));
@@ -130,6 +145,7 @@ function zeigeUebersicht(uebersicht) {
   });
   status.replaceChildren();
   ergebnis.hidden = false;
+  delete buehne.dataset.aus;
   buehne.dataset.bereit = "";
 }
 
