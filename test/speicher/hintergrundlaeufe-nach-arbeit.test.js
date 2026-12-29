@@ -431,6 +431,14 @@ test("Anrufkosten: haben 10 oder 200 Kunden je einen fälligen Anruf, findet der
   assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
 });
 
+test("Telnyx-Kosten: fehlt bei 10 oder 200 Kunden je einem Anruf der Betrag, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitBeendetenAnrufen);
+  const fehlende = (welt) => imDienst(welt, () => speicher.anrufkosten.telnyxFehlende({ seitIso: iso(T - KOSTEN_FENSTER_MS), bisIso: iso(T - STUNDE_MS) }));
+  const [wenige, viele] = await gleichVieleAbfragen(welten, fehlende, "je Kunde ein Anruf ohne Telnyx-Betrag");
+  assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
+  assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
+});
+
 test("Anrufkosten: solange die Auswertung der Anrufe offen ist, liefert der Lauf keinen, bei 10 und bei 200 Kunden mit gleich vielen Abfragen", async () => {
   const welten = await beideWelten(welteMitLaufenderAuswertung);
   const offene = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein Anruf mit offener Auswertung");
