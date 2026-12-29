@@ -9,6 +9,9 @@ import { EREIGNISSE, GRUEN, ROT, bashSchritt, brichtAb, gruppe, laufendeSchritte
 
 const AUSFUEHRBAR = 0o755;
 const PROGRAMM = "scripts/last/vergleich.mjs";
+const VERGLEICH = { name: "vergleich", programm: PROGRAMM };
+const ANSTURM = { name: "ansturm", programm: "scripts/last/ansturm.mjs" };
+const LASTTREIBER_HOECHSTENS_MIN = 62;
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
 const NUTZT_TOKEN = /\bgithub\.token\b/;
 const NACHT_ENDET_UTC = 5;
@@ -19,15 +22,17 @@ const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_di
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
 const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
+const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000" };
 
-async function startAufruf(inputs, lageBei = (temp) => kontext(inputs, temp)) {
+async function startAufruf(inputs, { lageBei = (temp) => kontext(inputs, temp), gesucht: { name, programm } = VERGLEICH } = {}) {
   const ablauf = ladeAblauf();
-  const job = ablauf.jobs.vergleich;
+  const job = ablauf.jobs[name];
+  assert.ok(job, `der Ablauf „Lasttest“ hat einen Job ${name}`);
   const ordner = neuerTempOrdner();
   const lage = lageBei(ordner);
-  assert.ok(laeuft(job.if, lage), "der Job vergleich läuft bei diesem Start");
-  const schritt = laufendeSchritte(job, lage).find(({ run }) => run?.includes(PROGRAMM));
-  assert.ok(schritt, `der Job vergleich startet ${PROGRAMM}`);
+  assert.ok(laeuft(job.if, lage), `der Job ${name} läuft bei diesem Start`);
+  const schritt = laufendeSchritte(job, lage).find(({ run }) => run?.includes(programm));
+  assert.ok(schritt, `der Job ${name} startet ${programm}`);
   const aufruf = join(ordner, "aufruf");
   writeFileSync(join(ordner, "node"), `#!/bin/sh\nprintf '%s\\0' "$@" > '${aufruf}'\n`, { mode: AUSFUEHRBAR });
   const umgebung = runnerUmgebung({ ...umgebungVon(ablauf, lage), ...umgebungVon(job, lage), ...umgebungVon(schritt, lage), RUNNER_TEMP: ordner, PATH: `${ordner}${delimiter}${process.env.PATH}` });
@@ -90,7 +95,7 @@ test("Lasttest: der Vergleich und die Reihe gegen Staging starten je einmal jede
 });
 
 test("Lasttest: nachts läuft der Vergleich ohne Angaben, also mit Produktion und Stand des Laufs", async () => {
-  const { argumente } = await startAufruf({}, nachts);
+  const { argumente } = await startAufruf({}, { lageBei: nachts });
   assert.ok(argumente[0].endsWith(PROGRAMM), argumente.join(" "));
   assert.deepEqual(argumente.filter((argument) => /^--(alt|neu|bestand)=./.test(argument)), [], "der Zeitplan nennt keinen Stand und keinen Bestand");
 });
@@ -106,6 +111,56 @@ for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
     assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
   });
 }
+
+test("Ansturm von Hand: ohne eigene Angabe kaufen 1000 Käufer", () => {
+  const { on: ausloeser } = ladeAblauf();
+  const { kaeufer } = ausloeser.workflow_dispatch.inputs;
+  assert.ok(kaeufer, "es gibt die Eingabe kaeufer");
+  assert.equal(String(kaeufer.default), "1000");
+});
+
+const KAEUFER_ANGABEN = [
+  { fall: "eine Zahl", kaeufer: "250" },
+  { fall: "eine negative Zahl", kaeufer: "-1" },
+  { fall: "ein leeres Feld", kaeufer: "" },
+  { fall: "Zeichen, die eine Shell ausführen würde", kaeufer: '$(touch getroffen); "`touch getroffen`\' ; exit 9 #' },
+];
+
+for (const { fall, kaeufer } of KAEUFER_ANGABEN) {
+  test(`Ansturm von Hand: ${fall} als Zahl der Käufer kommt unverändert beim Programm an`, async () => {
+    const { argumente } = await startAufruf({ ...ANSTURM_VON_HAND, kaeufer }, { gesucht: ANSTURM });
+    assert.ok(argumente[0].endsWith(ANSTURM.programm), argumente.join(" "));
+    assert.ok(argumente.includes(`--kaeufer=${kaeufer}`), `die Zahl der Käufer kommt an: ${JSON.stringify(argumente)}`);
+  });
+}
+
+for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
+  test(`Ansturm: endet er ${ausgang}, liegt sein Ergebnisordner als Artefakt lasttest-ansturm am Lauf`, async () => {
+    const aufruf = await startAufruf(ANSTURM_VON_HAND, { gesucht: ANSTURM });
+    const ablage = laufendeSchritte(aufruf.job, aufruf.lage, status).filter(nutztAktion("upload-artifact"));
+    assert.deepEqual(ablage.map((schritt) => schritt.with.name), ["lasttest-ansturm"]);
+    const [{ with: angaben }] = ablage;
+    const abgelegt = textMitAusdruecken(angaben.path, aufruf.lage).trim();
+    assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
+  });
+}
+
+test("Ansturm: GitHub bricht den Job nicht ab, solange Käufer noch bis zu 62 Minuten auf ihre Rufnummer warten", () => {
+  const { ansturm } = ladeAblauf().jobs;
+  const frist = ansturm?.["timeout-minutes"];
+  assert.ok(frist > LASTTREIBER_HOECHSTENS_MIN, `der Aufbau und bis zu ${LASTTREIBER_HOECHSTENS_MIN} Minuten Last passen in die Frist, sie war ${frist} Minuten`);
+});
+
+test("Ansturm: der Job, der misst, bekommt kein Geheimnis, keine Variable und kein Token und darf im Repo nur lesen", () => {
+  const ablauf = ladeAblauf();
+  const { ansturm } = ablauf.jobs;
+  assert.ok(ansturm, "der Ablauf „Lasttest“ hat einen Job ansturm");
+  assert.doesNotMatch(JSON.stringify(ansturm), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  assert.doesNotMatch(JSON.stringify(ansturm), NUTZT_TOKEN);
+  assert.deepEqual(ansturm.permissions ?? ablauf.permissions, { contents: "read" });
+  const checkout = ansturm.steps.find(nutztAktion("checkout"));
+  assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
+});
 
 test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze Geschichte holt", () => {
   const { steps } = ladeAblauf().jobs.vergleich;
@@ -159,6 +214,13 @@ for (const [start, lage, weiterer] of VERGLEICHE) {
     assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
   });
 }
+
+test("Ansturm von Hand: er wartet nicht auf Staging und belegt es nicht", () => {
+  const lage = reihenlage.VON_HAND("ansturm");
+  const belegt = [...gruppen(workflow("staging.yml"), lage), ...gruppen(ladeAblauf(), reihenlage.VON_HAND("voll"))];
+  assert.ok(belegt.includes("staging-belegt"), "die Abläufe für Staging belegen eine Gruppe");
+  assert.deepEqual(gruppen(ladeAblauf(), lage).filter((name) => belegt.includes(name)), []);
+});
 
 test("Lasttest: nachts belegt die Reihe Staging wie der Deploy, der Vergleich startet trotzdem ohne zu warten", async () => {
   const ablauf = ladeAblauf();
