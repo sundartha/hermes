@@ -25,7 +25,7 @@ const TTS_PFAD = "/v1/text-to-speech/";
 const AUFTRAG = "Tisch fuer zwei reservieren (Leitungsplatz)";
 const AUDIO_BYTES = 200_000;
 const KENNUNG = "lp";
-const KUNDEN_ANZAHL = 28;
+const KUNDEN_ANZAHL = 33;
 
 const kundeVon = (index) => `t_lp_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
@@ -162,8 +162,8 @@ test("Anbieter voll: laufen vier ausgehende ElevenLabs-Anrufe, wird der fuenfte 
   await wartetUngewaehlt(srv, await rufeAn(srv, kunde));
 });
 
-test("Anbieter voll in Produktion: acht ausgehende ElevenLabs-Anrufe laufen gleichzeitig, der neunte wird angenommen und wartet ungewaehlt", GRENZE, async (t) => {
-  const { srv, weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 2, 2, 2], { srv: umgebung.produktion, weitereKunden: 1 });
+test("Anbieter voll in Produktion: achtzehn ausgehende ElevenLabs-Anrufe laufen gleichzeitig, der neunzehnte wird angenommen und wartet ungewaehlt", GRENZE, async (t) => {
+  const { srv, weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 2, 2, 2, 2, 2, 2, 2, 2], { srv: umgebung.produktion, weitereKunden: 1 });
   await wartetUngewaehlt(srv, await rufeAn(srv, kunde));
 });
 
