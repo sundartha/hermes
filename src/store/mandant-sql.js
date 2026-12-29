@@ -18,6 +18,7 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripePaymentMethodType: "stripe_payment_method_type",
   stripeSubscriptionId: "stripe_subscription_id",
   stripePlanSlug: "stripe_plan_slug",
+  stripePreisKennung: "stripe_price_id",
   stripeCurrentPeriodEnd: "stripe_current_period_end",
   stripeCurrentPeriodStart: "stripe_current_period_start",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",

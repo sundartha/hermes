@@ -27,8 +27,8 @@ const T0 = Date.parse("2026-09-11T00:00:00.000Z");
 
 const GESUNDE_PREISE = Object.freeze({
   [STARTER_PRICE]: { unitAmountCents: 999, currency: "eur" },
-  [PLUS_PRICE]: { unitAmountCents: 1599, currency: "eur" },
-  [BUSINESS_PRICE]: { unitAmountCents: 2799, currency: "eur" },
+  [PLUS_PRICE]: { unitAmountCents: 1999, currency: "eur" },
+  [BUSINESS_PRICE]: { unitAmountCents: 3699, currency: "eur" },
 });
 
 function fakeConfig(overrides = {}) {

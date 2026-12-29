@@ -20,9 +20,10 @@ async function rechenfunktion(name) {
 }
 
 const STARTER_CENT = 999;
-const PLUS_CENT = 1599;
-const PRO_CENT = 2799;
+const PLUS_CENT = 1999;
+const PRO_CENT = 3699;
 const STARTER_MINUTEN = 30;
+const STARTER_MINUTEN_NEU = 25;
 const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
@@ -35,7 +36,7 @@ const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SE
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 30 Minuten, Plus mit 1599 Cent und 60 Minuten und Pro mit 2799 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 25 Minuten, Plus mit 1999 Cent und 60 Minuten und Pro mit 3699 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,
@@ -52,7 +53,7 @@ test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 30 Minute
       amountCents: STARTER_CENT,
       currency: "eur",
       cadence: "month",
-      includedMinutes: STARTER_MINUTEN,
+      includedMinutes: STARTER_MINUTEN_NEU,
       numberCount: 1,
     },
     {
@@ -100,6 +101,26 @@ for (const { planSlug, erwartet } of KONTINGENT_FAELLE) {
   test(`feste Beispiele: das Kontingent für Tarif ${planSlug} ist ${erwartet}`, async () => {
     const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
     assert.equal(kontingentFuerTarif(TARIFE, planSlug), erwartet);
+  });
+}
+
+const TARIFE_MIT_ALTEM_STARTER = {
+  starter: 25,
+  plus: 60,
+  business: 120,
+  starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" },
+};
+
+for (const { fall, planSlug, preisKennung, erwartet } of [
+  { fall: "Starter zum neuen Preis", planSlug: "starter", preisKennung: "price_starter_neu", erwartet: 25 },
+  { fall: "Starter zu einem früheren Preis", planSlug: "starter", preisKennung: "price_starter_alt", erwartet: 30 },
+  { fall: "Starter, dessen Preis noch nicht gelesen ist", planSlug: "starter", preisKennung: null, erwartet: 30 },
+  { fall: "Plus", planSlug: "plus", preisKennung: "price_plus", erwartet: 60 },
+  { fall: "Pro zu einem früheren Preis", planSlug: "business", preisKennung: "price_pro_alt", erwartet: 120 },
+]) {
+  test(`feste Beispiele: Starter hat neu 25 statt 30 Minuten, ${fall} hat ${erwartet} Minuten`, async () => {
+    const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
+    assert.equal(kontingentFuerTarif(TARIFE_MIT_ALTEM_STARTER, planSlug, preisKennung), erwartet);
   });
 }
 

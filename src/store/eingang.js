@@ -50,7 +50,6 @@ async function createPgBackend() {
   const { rolleVorhanden: rolleImKatalog } = await import("../db/migrate.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
-  const { makePostgresKonsultPlaetze } = await import("./konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -88,7 +87,6 @@ async function createPgBackend() {
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
-    konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql(schreiber),
     ...macheLeitungNachfrageSql(schreiber),
@@ -161,13 +159,6 @@ export const vorspannZustand = {
   entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
   speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
   legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
-};
-
-const aktiveKonsultPlaetze = () => geoeffnetesBackend().konsultPlaetze;
-
-export const konsultPlaetze = {
-  belegen: (anfrage) => aktiveKonsultPlaetze().belegen(anfrage),
-  freigeben: (platzId) => aktiveKonsultPlaetze().freigeben(platzId),
 };
 
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./eigene-kennung.ts")).EIGENE_KENNUNG) });
@@ -254,7 +245,6 @@ export const {
   identitaetSetzenFallsLeer,
   rueckfrageGelesen,
   anrufStaende,
-  zustellzeitGelesen,
   ausfallSql,
   nummernSql,
   nummernkaufSql,
@@ -343,6 +333,7 @@ export const {
   kontoLoeschStand,
   kontoLoeschen,
   exportTenantDataGelesen,
+  anrufeFuerAnsicht,
   zaehleAnrufeSeit,
   updateSettings,
   resolveProfile,
@@ -456,7 +447,6 @@ export {
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
-export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";

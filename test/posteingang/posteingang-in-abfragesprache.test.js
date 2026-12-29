@@ -43,7 +43,7 @@ let srv;
 before(async () => {
   modell = await starteUebersetzer();
   srv = await starteHermes(modell, [
-    ...["call_deutsch_gefragt", "call_ohne_sprache", "call_modell_faellt_aus", "call_modell_schweigt", "call_wird_uebersetzt"].map((id) => eingehenderAnruf(id)),
+    ...["call_deutsch_gefragt", "call_ohne_sprache", "call_modell_faellt_aus", "call_modell_schweigt", "call_wird_uebersetzt", "call_ablage_unlesbar"].map((id) => eingehenderAnruf(id)),
     ...FORMFALSCH.map(({ id }) => eingehenderAnruf(id)),
     ...ZU_ZWEIT.map((id) => eingehenderAnruf(id)),
     deutschGespeichert("call_deutsch_gespeichert"),
@@ -156,6 +156,14 @@ test("Fällt das Übersetzungsmodell aus, kommt der Anruf in der gespeicherten S
   });
   assert.deepEqual(ergebnisseZu(await posteingang({ language: "de" }), "call_modell_faellt_aus"), [ERGEBNIS_ENGLISCH]);
   assert.deepEqual(ergebnisseZu(await posteingang({ language: "de" }), "call_modell_faellt_aus"), [], "zweiter Abruf");
+});
+
+test("Sind die gespeicherten Übersetzungen nicht lesbar, kommt der Anruf in der gespeicherten Sprache und danach nicht noch einmal", GRENZE, async (t) => {
+  await kommenInDenPosteingang("call_ablage_unlesbar");
+  await srv.stoeren.mitFehler(/\bFROM zusammenfassung_uebersetzt\b/);
+  t.after(() => srv.stoeren.aufheben());
+  assert.deepEqual(ergebnisseZu(await posteingang({ language: "de" }), "call_ablage_unlesbar"), [ERGEBNIS_ENGLISCH]);
+  assert.deepEqual(ergebnisseZu(await posteingang({ language: "de" }), "call_ablage_unlesbar"), [], "zweiter Abruf");
 });
 
 test("Antwortet das Übersetzungsmodell nicht innerhalb von 20 Sekunden, kommt der Anruf in der gespeicherten Sprache und danach nicht noch einmal", GRENZE, async (t) => {

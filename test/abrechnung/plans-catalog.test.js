@@ -30,9 +30,9 @@ test("jeder Plan: Ganzzahl-Cents > 0, eur, ganzzahlige Mengen > 0", () => {
   }
 });
 
-test("konkrete Spec-Betraege: starter 999, plus 1599, business 2799", () => {
+test("konkrete Spec-Betraege: starter 999, plus 1999, business 3699", () => {
   const bySlug = Object.fromEntries(PLAN_CATALOG.map((p) => [p.slug, p.amountCents]));
-  assert.deepEqual(bySlug, { starter: 999, plus: 1599, business: 2799 });
+  assert.deepEqual(bySlug, { starter: 999, plus: 1999, business: 3699 });
 });
 
 test("subscribe.js teilt referenziell DIESELBE Slug-Quelle (eine Quelle, G5/S2)", () => {

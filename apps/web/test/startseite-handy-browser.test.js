@@ -28,9 +28,9 @@ const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 const OFFER = {
   en: {
     starter: { price: "€9.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "€27.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    pro: { price: "€36.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ €2 one-time setup fee",
-    perDay: "93 cents a day",
+    perDay: "€1.23 a day",
     vat: "VAT",
     necessaryOnly: "Necessary only",
     title: /AI assistant/,
@@ -38,9 +38,9 @@ const OFFER = {
   },
   de: {
     starter: { price: "9,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "27,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    pro: { price: "36,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ 2 € einmalige Setup-Gebühr",
-    perDay: "93 Cent am Tag",
+    perDay: "1,23 € am Tag",
     vat: "Mehrwertsteuer",
     necessaryOnly: "Nur notwendige",
     title: /KI-Assistent/,

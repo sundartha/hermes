@@ -1,97 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import pg from "pg";
 
-import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import {
+  FRAGEN,
+  GRENZE,
+  TAKT_MS,
+  andereInstanzFragt,
+  andereInstanzSetzt,
+  anhaltbar,
+  datenbank,
+  datenbankRuhig,
+  gemeinsameAbfrage,
+  laufenderAnruf,
+  speicher,
+  zeitAnhalten,
+} from "./warten-auf-pglite.js";
 
-const GRENZE = { timeout: 240_000 };
-const TAKT_MS = 250;
+const { makeConsultDelivery } = await import("../../src/consult/eingang.ts");
+
 const HALTEZEIT_MS = 5_000;
 const TAKTE_BIS_ZUR_HALTEZEIT = 20;
 const ANLAUF_TAKTE = 3;
-const RUHIGE_RUNDEN = 5;
-const FRAGEN = ["Passt Donnerstag um zehn?"];
 const RUECKFRAGE = { event: "consult", eventId: "c0", questions: FRAGEN };
 const NICHTS_NEUES = { event: "none", eventId: null, questions: [] };
 const ENDE = { event: "done", eventId: null, questions: [] };
 const WARTET = "wartet noch";
 
-Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite, sqlWieHermes } = await import("../abrechnung/server-mit-testdatenbank.js");
-poolAufPglite(await pgliteAlsRolleOhneSuperuser());
-
-const datenbank = { ausgeliehen: 0, offen: 0 };
-const PglitePool = pg.Pool;
-pg.Pool = class GezaehlterPool extends PglitePool {
-  async connect() {
-    datenbank.ausgeliehen += 1;
-    datenbank.offen += 1;
-    const verbindung = await super.connect();
-    const loslassen = verbindung.release;
-    verbindung.release = (...werte) => {
-      verbindung.release = loslassen;
-      datenbank.offen -= 1;
-      loslassen(...werte);
-    };
-    return verbindung;
-  }
-};
-
-const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
-const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-const { makeAnrufAenderungen, makeConsultDelivery } = await import("../../src/consult/eingang.ts");
-
-const naechsteRunde = () => new Promise((fertig) => setImmediate(fertig));
-
-async function datenbankRuhig() {
-  for (let ruhig = 0; ruhig < RUHIGE_RUNDEN; ruhig += 1) {
-    await naechsteRunde();
-    if (datenbank.offen > 0) ruhig = -1;
-  }
-}
-
-const echtenWeckerLoeschen = clearTimeout;
-
-function uhrDieBeimLoeschenKeinenAnderenWeckerTrifft(t) {
-  let vergangen = 0;
-  const wecker = new Set();
-  steuereTestUhr({ art: "anhalten" });
-  t.mock.method(globalThis, "setTimeout", (aufwachen, ms) => {
-    const gestellt = { faellig: vergangen + ms, aufwachen };
-    wecker.add(gestellt);
-    return gestellt;
-  });
-  t.mock.method(globalThis, "clearTimeout", (gestellt) => {
-    if (!wecker.delete(gestellt)) echtenWeckerLoeschen(gestellt);
-  });
-  return {
-    vorstellen(ms) {
-      vergangen += ms;
-      steuereTestUhr({ art: "vorstellen", ms });
-      for (const gestellt of [...wecker].filter(({ faellig }) => faellig <= vergangen)) {
-        wecker.delete(gestellt);
-        gestellt.aufwachen();
-      }
-    },
-  };
-}
-
 function welt(t, { liesStaende = speicher.anrufStaende, rueckfrageGelesen = speicher.rueckfrageGelesen } = {}) {
-  const uhr = uhrDieBeimLoeschenKeinenAnderenWeckerTrifft(t);
-  const aenderungen = makeAnrufAenderungen({ liesStaende, tickMs: TAKT_MS });
+  const { vergehen, takte } = zeitAnhalten(t);
+  const aenderungen = gemeinsameAbfrage(liesStaende);
   const zustellung = makeConsultDelivery({ store: speicher, aenderungen, rueckfrageGelesen, holdMs: HALTEZEIT_MS, tickMs: TAKT_MS });
-  const vergehen = async (ms) => {
-    uhr.vorstellen(ms);
-    await datenbankRuhig();
-  };
   return {
     zustellung,
     vergehen,
-    async takte(anzahl) {
-      for (let takt = 0; takt < anzahl; takt += 1) await vergehen(TAKT_MS);
-    },
+    takte,
     async warte({ callId, tenantId }, signal) {
       const wartender = { antwort: WARTET };
       zustellung.waitForEvent({ callId, tenantId, afterEventId: null, signal }).then(
@@ -100,46 +42,6 @@ function welt(t, { liesStaende = speicher.anrufStaende, rueckfrageGelesen = spei
       );
       await datenbankRuhig();
       return wartender;
-    },
-  };
-}
-
-let laufendeNummer = 0;
-async function laufenderAnruf() {
-  laufendeNummer += 1;
-  const tenantId = `kunde_${laufendeNummer}`;
-  await alsKunde(tenantId, "INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [tenantId]);
-  const { id: callId } = speicher.createCall({ direction: "outbound", from: "+4930555000700", to: "+4915112340000", goal: "Termin", tenantId });
-  await speicher.persistCall(callId);
-  return { callId, tenantId };
-}
-
-async function alsKunde(tenantId, text, werte) {
-  await sqlWieHermes("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
-  const { rows } = await sqlWieHermes(text, werte);
-  await sqlWieHermes("SELECT set_config('app.current_tenant', '', false)");
-  return rows;
-}
-
-const andereInstanzFragt = ({ callId, tenantId }) =>
-  alsKunde(tenantId, "UPDATE call SET consults = $2::jsonb WHERE id = $1", [callId, JSON.stringify([{ id: "c0", seq: 0, questions: FRAGEN, status: "open" }])]);
-
-const andereInstanzSetzt = ({ callId, tenantId }, { status, auswertung }) =>
-  alsKunde(tenantId, "UPDATE call SET status = $2, auswertung = $3 WHERE id = $1", [callId, status, auswertung]);
-
-function anhaltbar(liesStaende) {
-  const lage = { gestartet: 0, tor: null, oeffnen: () => {} };
-  return {
-    lage,
-    anhalten() {
-      lage.tor = new Promise((oeffnen) => {
-        lage.oeffnen = oeffnen;
-      });
-    },
-    async liesStaende(callIds) {
-      lage.gestartet += 1;
-      await lage.tor;
-      return liesStaende(callIds);
     },
   };
 }
@@ -219,6 +121,36 @@ test("Warten zwei Kunden auf derselben Instanz, bekommt nur der Kunde die Rückf
   assert.equal(kundeB.antwort, WARTET);
   await takte(TAKTE_BIS_ZUR_HALTEZEIT);
   assert.deepEqual(kundeB.antwort, NICHTS_NEUES);
+});
+
+test("Warten fünf Assistenten eines Kunden auf denselben Anruf, bekommen alle fünf die Rückfrage", GRENZE, async (t) => {
+  const { warte, takte } = welt(t);
+  const anruf = await laufenderAnruf();
+  const wartende = [];
+  for (let nr = 0; nr < 5; nr += 1) wartende.push(await warte(anruf));
+  await takte(ANLAUF_TAKTE);
+  await andereInstanzFragt(anruf);
+  await takte(2);
+  assert.deepEqual(
+    wartende.map(({ antwort }) => antwort),
+    [RUECKFRAGE, RUECKFRAGE, RUECKFRAGE, RUECKFRAGE, RUECKFRAGE],
+  );
+});
+
+test("Wartet ein Kunde auf fünf Anrufe gleichzeitig, bekommt jeder Abruf die Rückfrage aus seinem eigenen Anruf", GRENZE, async (t) => {
+  const { warte, takte } = welt(t);
+  const fragen = ["Passt Montag?", "Passt Dienstag?", "Passt Mittwoch?", "Passt Donnerstag?", "Passt Freitag?"];
+  const anrufe = [await laufenderAnruf()];
+  while (anrufe.length < fragen.length) anrufe.push(await laufenderAnruf(anrufe[0].tenantId));
+  const wartende = [];
+  for (const anruf of anrufe) wartende.push(await warte(anruf));
+  await takte(ANLAUF_TAKTE);
+  for (const [nr, anruf] of anrufe.entries()) await andereInstanzFragt(anruf, [fragen[nr]]);
+  await takte(2);
+  assert.deepEqual(
+    wartende.map(({ antwort }) => antwort.questions ?? antwort),
+    [["Passt Montag?"], ["Passt Dienstag?"], ["Passt Mittwoch?"], ["Passt Donnerstag?"], ["Passt Freitag?"]],
+  );
 });
 
 test("Bricht einer von zwei Assistenten am selben Anruf sein Warten ab, bekommt der andere die Rückfrage trotzdem", GRENZE, async (t) => {

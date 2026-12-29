@@ -150,10 +150,6 @@ const eigeneNummerSeed = () =>
       },
     ],
   });
-const eigeneNummerEnv = (gepinnt) => ({
-  OWNER_SELF_CALL_ENABLED: "true",
-  OWNER_SELF_CALL_TENANT_IDS: gepinnt ? BOOTSTRAP_TENANT_ID : "",
-});
 
 async function startVon(srv, ziel) {
   const anruf = await anrufAn(srv, ziel);
@@ -170,8 +166,8 @@ async function mitOffenlegung(srv, ziel) {
   assert.notEqual((await anrufAn(srv, ziel)).calleeIsOwner, true);
 }
 
-test("GW0-EIGENE-NUMMER: nur die eigene Nummer eines gepinnten Tenants spart den Offenlegungssatz, der Rueckfall bleibt", async () => {
-  await aufDemElWeg({ env: eigeneNummerEnv(true), seed: eigeneNummerSeed() }, async ({ srv }) => {
+test("GW0-EIGENE-NUMMER: nur die gespeicherte eigene Nummer des Kunden spart den Offenlegungssatz, der Rueckfall bleibt", async () => {
+  await aufDemElWeg({ seed: eigeneNummerSeed() }, async ({ srv }) => {
     assert.equal((await rufeAn(srv, { to: EIGENE_NUMMER })).status, HTTP_OK);
     assert.equal((await rufeAn(srv, { objective: "Fremder Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Fremder Anruf (GW0)." })).status, HTTP_OK);
     const { eroeffnung, variablen } = await startVon(srv, EIGENE_NUMMER);
@@ -180,13 +176,6 @@ test("GW0-EIGENE-NUMMER: nur die eigene Nummer eines gepinnten Tenants spart den
     assert.ok(!eroeffnung.includes(DISCLOSURE_JONAS), "der Offenlegungssatz entfaellt");
     assert.ok(variablen.callee_relation.includes(DISCLOSURE_JONAS), "der Pflicht-Rueckfall traegt den vollen Satz");
     await mitOffenlegung(srv, TELNYX_TEST_PEER_NUMBER);
-  });
-});
-
-test("GW0-EIGENE-NUMMER ohne Pin: die eigene Nummer eines nicht gepinnten Tenants bekommt den Offenlegungssatz", async () => {
-  await aufDemElWeg({ env: eigeneNummerEnv(false), seed: eigeneNummerSeed() }, async ({ srv }) => {
-    assert.equal((await rufeAn(srv, { to: EIGENE_NUMMER })).status, HTTP_OK);
-    await mitOffenlegung(srv, EIGENE_NUMMER);
   });
 });
 

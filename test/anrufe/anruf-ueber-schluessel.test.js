@@ -120,7 +120,6 @@ function werkzeugRouter(store, gefragt) {
   return makeElevenLabsWebhookRoutes({
     store: freigegeben,
     config,
-    consultSlots: { withOpenSlot: async (_id, _mandant, run) => ({ granted: true, value: await run() }) },
     onConsultRaised: async (anfrage) => {
       gefragt.push(anfrage.callId);
       return { kind: "answered", facts: ["Ja, passt."] };

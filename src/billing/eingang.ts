@@ -18,6 +18,8 @@ export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";
+export { telnyxKostenErfassen } from "./telnyx-kosten.ts";
+export type { Kostenmeldung } from "./telnyx-kosten.ts";
 export {
   bookEstimatedTokenUsage,
   bookLookupSearchFee,
@@ -35,7 +37,7 @@ export {
   PREIS_URTEIL,
   priceDriftBucket,
 } from "./price-drift-watch.ts";
-export { machePreislisteLauf, pruefungFaellig } from "./preisliste-lauf.ts";
+export { machePreislisteLauf, preislisteGeschrumpft, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";

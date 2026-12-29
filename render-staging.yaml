@@ -74,6 +74,8 @@ services:
         value: "60000"
       - key: ELEVENLABS_VOICE_ID
         sync: false
+      - key: ELEVENLABS_WEBHOOK_SECRET
+        sync: false
       - key: EL_CONSULT_ACK_MS
         value: "5000"
       - key: EL_CONSULT_ANSWER_MS
@@ -96,10 +98,6 @@ services:
         value: "2"
       - key: INBOUND_OUTAGE_ALERT_WINDOW_MS
         value: "21600000"
-      - key: INBOUND_OWNER_GREETING_ENABLED
-        sync: false
-      - key: INBOUND_OWNER_GREETING_TENANT_IDS
-        sync: false
       - key: IN_CALL_CONSULT_ENABLED
         value: "true"
       - key: LLM_BACKOFF_MS
@@ -136,12 +134,14 @@ services:
         value: "true"
       - key: METRICS_ENABLED
         value: "true"
+      - key: MINUTEN_BESTAND_STARTER
+        value: "30"
       - key: MINUTEN_PLUS
         value: "60"
       - key: MINUTEN_PRO
         value: "120"
       - key: MINUTEN_STARTER
-        value: "30"
+        value: "25"
       - key: MULTI_TENANT
         value: "true"
       - key: NUMBER_MONTHLY_COST_CENTS
@@ -162,10 +162,6 @@ services:
         value: "2592000000"
       - key: OUTBOUND_FROZEN
         value: "false"
-      - key: OWNER_SELF_CALL_ENABLED
-        sync: false
-      - key: OWNER_SELF_CALL_TENANT_IDS
-        sync: false
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
@@ -229,6 +225,10 @@ services:
       - key: TELNYX_CALL_CONTROL_APP_ID
         sync: false
       - key: TELNYX_CONNECTION_ID
+        sync: false
+      - key: TELNYX_SIP_TRUNK_PASSWORD
+        sync: false
+      - key: TELNYX_SIP_TRUNK_USERNAME
         sync: false
       - key: TOOL_FOLLOW_UP_ENABLED
         value: "true"

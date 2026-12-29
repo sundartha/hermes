@@ -1,6 +1,6 @@
 # Notruf N3: Minutengrenze eines Mandanten oder Kostenalarm
 
-Prüfliste: Kennung N3 in `docs/betrieb/launch-pruefliste.md`. Die pro-Tenant-Minutengrenze (Zustand Aktiv und Restminuten) sperrt beide Richtungen, auch Inbound (Quelle des Kontingents: `src/konfiguration/minuten-je-tarif.ts`, Schlüssel `MINUTEN_STARTER`, `MINUTEN_PLUS` und `MINUTEN_PRO`). Sie wird in diesem Notfall nie gelockert, umgangen oder per Datenbankeingriff ausgehebelt.
+Prüfliste: Kennung N3 in `docs/betrieb/launch-pruefliste.md`. Die pro-Tenant-Minutengrenze (Zustand Aktiv und Restminuten) sperrt beide Richtungen, auch Inbound (Quelle des Kontingents: `src/konfiguration/minuten-je-tarif.ts`, Schlüssel `MINUTEN_STARTER`, `MINUTEN_BESTAND_STARTER`, `MINUTEN_PLUS` und `MINUTEN_PRO`). Sie wird in diesem Notfall nie gelockert, umgangen oder per Datenbankeingriff ausgehebelt.
 
 ## Symptom
 

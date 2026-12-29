@@ -14,6 +14,7 @@ export const RUNBOOK_ANKER = Object.freeze({
   sperre: "sperre",
 });
 
+export const VEROEFFENTLICHT_DATEI = "docs/mcp-vertrag-veroeffentlicht.json";
 export const VERTRAG_ARTEN = Object.freeze(["erstfassung", "additiv", "bruch"]);
 export const MIN_BEGRUENDUNG_ZEICHEN = 40;
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -395,19 +396,15 @@ function sollArt(abweichungen) {
   return abweichungen.some((eintrag) => eintrag.art === "bruch") ? "bruch" : "additiv";
 }
 
-function artBefunde(kette, index, standZu) {
-  const wo = `aenderungen[${index}]`;
-  const alt = standZu(kette[index - 1].stand_sha256);
-  const neu = standZu(kette[index].stand_sha256);
-  if (!alt || !neu) {
-    return [`${wo}: Stand des Eintrags oder seines Vorgaengers nicht auffindbar - je Ketteneintrag ein Commit`];
-  }
+function artBefunde(alt, neu) {
+  const wo = `aenderungen[${neu.aenderungen.length - 1}]`;
+  const { art } = neu.aenderungen.at(-1);
   const abweichungen = klassifiziere(alt, neu);
   const soll = sollArt(abweichungen);
   if (soll === null) return [`${wo}: keine Aenderung eines Vertragsmerkmals gegenueber dem Vorgaenger`];
-  if (kette[index].art === soll) return [];
+  if (art === soll) return [];
   const brueche = abweichungen.filter((eintrag) => eintrag.art === "bruch").map(befundZeile);
-  return [`${wo}: art "${kette[index].art}", die Klassifikation ergibt "${soll}"`, ...brueche];
+  return [`${wo}: art "${art}", die Klassifikation ergibt "${soll}"`, ...brueche];
 }
 
 function praefixBefunde(kette, { quelle, aenderungen }) {
@@ -419,12 +416,19 @@ function praefixBefunde(kette, { quelle, aenderungen }) {
   return [`aenderungen[${index}]: weicht vom committeten Stand ${quelle} ab - bestehende Eintraege nie aendern, nur anhaengen`];
 }
 
-export function pruefeKette(vertrag, { standZu, fruehereKetten }) {
+function anhangBefunde(vertrag, { quelle, vertrag: alt }) {
+  const geaendert = praefixBefunde(vertrag.aenderungen, { quelle, aenderungen: alt.aenderungen });
+  if (geaendert.length > 0) return geaendert;
+  const neue = vertrag.aenderungen.length - alt.aenderungen.length;
+  if (neue === 0) return [];
+  if (neue === 1) return artBefunde(alt, vertrag);
+  return [`aenderungen: ${neue} neue Eintraege gegenueber ${quelle} - je PR nur einer, oder master-Ref veraltet: git fetch`];
+}
+
+export function pruefeKette(vertrag, frueher) {
   const kette = vertrag.aenderungen ?? [];
   if (kette.length === 0) return ["aenderungen: leer - mindestens die Erstfassung gehoert hinein"];
-  const befunde = [...kette.flatMap(eintragBefunde), ...katalogBefunde(vertrag)];
-  befunde.push(...fruehereKetten.flatMap((frueher) => praefixBefunde(kette, frueher)));
-  for (let i = 1; i < kette.length; i++) befunde.push(...artBefunde(kette, i, standZu));
+  const befunde = [...kette.flatMap(eintragBefunde), ...katalogBefunde(vertrag), ...anhangBefunde(vertrag, frueher)];
   for (let i = 1; i < kette.length; i++) {
     if (kette[i].stand_sha256 === kette[i - 1].stand_sha256) {
       befunde.push(`aenderungen[${i}]: gleicher stand_sha256 wie der Vorgaenger - Eintrag ohne Aenderung`);
@@ -437,85 +441,56 @@ export function pruefeKette(vertrag, { standZu, fruehereKetten }) {
   return befunde;
 }
 
-const kettenIndex = (vertrag, hash) => (vertrag.aenderungen ?? []).findIndex((eintrag) => eintrag.stand_sha256 === hash);
-const markeVon = (frueher) => frueher.vertrag.veroeffentlichung ?? null;
-const gleicheMarke = (links, rechts) =>
-  Boolean(links && rechts) && links.stand_sha256 === rechts.stand_sha256 && links.datum === rechts.datum;
+const kettenIndex = (vertrag, hash) => vertrag.aenderungen.findIndex((eintrag) => eintrag.stand_sha256 === hash);
+const bruecheZwischen = (alt, neu) => klassifiziere(alt, neu).filter((eintrag) => eintrag.art === "bruch").map(befundZeile);
 
-function markenRueckschritt(vertrag, marke, frueher) {
-  const veroeffentlichung = markeVon(frueher);
-  if (kettenIndex(vertrag, marke.stand_sha256) < kettenIndex(vertrag, veroeffentlichung.stand_sha256)) {
-    return `veroeffentlichung: zeigt auf einen aelteren Stand als in ${frueher.quelle} - nur vorwaerts`;
+function markenBefunde(marke, { quelle, vertrag }) {
+  const index = kettenIndex(vertrag, marke.stand_sha256);
+  if (index === -1) {
+    return [
+      `veroeffentlichung: ${marke.stand_sha256} steht nicht in der Aenderungskette von ${quelle} - ` +
+        "erst den Stand auf master bringen, die Marke erst nach der Freigabe setzen",
+    ];
   }
-  if (marke.stand_sha256 === veroeffentlichung.stand_sha256 && (marke.datum ?? "") < (veroeffentlichung.datum ?? "")) {
-    return `veroeffentlichung: zeigt bei gleichem Stand auf ein frueheres datum als in ${frueher.quelle} - nur vorwaerts`;
+  const bisher = vertrag.veroeffentlichung;
+  if (!bisher) return [];
+  if (index < kettenIndex(vertrag, bisher.stand_sha256)) {
+    return [`veroeffentlichung: zeigt auf einen aelteren Stand als in ${quelle} - nur vorwaerts`];
   }
-  return null;
+  if (marke.stand_sha256 === bisher.stand_sha256 && (marke.datum ?? "") < bisher.datum) {
+    return [`veroeffentlichung: zeigt bei gleichem Stand auf ein frueheres datum als in ${quelle} - nur vorwaerts`];
+  }
+  return [];
 }
 
-function markenHistorieBefunde(vertrag, marke, fruehereVertraege) {
-  const befunde = [];
-  for (const frueher of fruehereVertraege) {
-    if (!markeVon(frueher)) continue;
-    if (!marke) {
-      befunde.push(`veroeffentlichung: entfernt, stand in ${frueher.quelle} - die Marke wandert nur vorwaerts`);
-      continue;
-    }
-    const rueckschritt = markenRueckschritt(vertrag, marke, frueher);
-    if (rueckschritt) befunde.push(rueckschritt);
+function sperrBefunde({ vertrag, veroeffentlicht }, frueher) {
+  if (!veroeffentlicht) return [`veroeffentlichung: ${VEROEFFENTLICHT_DATEI} fehlt - die Datei gehoert in denselben PR wie die Marke`];
+  const ist = standSha256(veroeffentlicht);
+  if (ist !== vertrag.veroeffentlichung.stand_sha256) {
+    return [`veroeffentlichung: ${VEROEFFENTLICHT_DATEI} passt nicht zum stand_sha256 der Marke (${ist})`];
   }
+  const vorgerueckt = frueher.veroeffentlicht ? bruecheZwischen(frueher.veroeffentlicht, veroeffentlicht) : [];
+  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.sperre}`;
+  return [
+    ...vorgerueckt.map((zeile) => `veroeffentlichung: bricht den in ${frueher.quelle} veroeffentlichten Stand (${wo}): ${zeile}`),
+    ...bruecheZwischen(veroeffentlicht, vertrag).map((zeile) => `gesperrt nach der Veroeffentlichung (${wo}): ${zeile}`),
+  ];
+}
+
+function befundeOhneMarke(veroeffentlicht, { quelle, vertrag }) {
+  const befunde = [];
+  if (vertrag.veroeffentlichung) {
+    befunde.push(`veroeffentlichung: entfernt, stand in ${quelle} - die Marke wandert nur vorwaerts`);
+  }
+  if (veroeffentlicht) befunde.push(`veroeffentlichung: ${VEROEFFENTLICHT_DATEI} vorhanden, aber keine Marke gesetzt`);
   return befunde;
 }
 
-function markenBruchBefunde(vertrag, marke, standZu) {
-  if (!ISO_DATUM.test(marke.datum ?? "")) return ["veroeffentlichung: datum nicht JJJJ-MM-TT"];
-  if (kettenIndex(vertrag, marke.stand_sha256) === -1) {
-    return ["veroeffentlichung: stand_sha256 ist kein Stand der Aenderungskette"];
-  }
-  const live = standZu(marke.stand_sha256);
-  if (!live) return ["veroeffentlichung: veroeffentlichter Stand nicht auffindbar - je Ketteneintrag ein Commit"];
-  const gesperrt = klassifiziere(live, vertrag).filter((eintrag) => eintrag.art === "bruch");
-  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.sperre}`;
-  return gesperrt.map((eintrag) => `gesperrt nach der Veroeffentlichung (${wo}): ${befundZeile(eintrag)}`);
-}
-
-function istVorlauf(frueher, marke, { bisher, standZu }) {
-  const vertrag = frueher.vertrag;
-  if (standSha256(vertrag) !== marke.stand_sha256) return false;
-  if (!gleicheMarke(markeVon(frueher), bisher)) return false;
-  return markenBruchBefunde(vertrag, bisher, standZu).length === 0;
-}
-
-function spaetereMarke(vertrag, links, rechts) {
-  const abstand = kettenIndex(vertrag, rechts.stand_sha256) - kettenIndex(vertrag, links.stand_sha256);
-  if (abstand !== 0) return abstand > 0 ? rechts : links;
-  return (rechts.datum ?? "") > (links.datum ?? "") ? rechts : links;
-}
-
-function bisherigeMarke(vertrag, marke, fruehereVertraege) {
-  const andere = fruehereVertraege.map(markeVon).filter((frueher) => frueher && !gleicheMarke(frueher, marke));
-  return andere.reduce((neueste, frueher) => spaetereMarke(vertrag, neueste, frueher), andere[0]);
-}
-
-function vorlaufBefunde(vertrag, marke, { standZu, fruehereVertraege }) {
-  const bisher = bisherigeMarke(vertrag, marke, fruehereVertraege);
-  if (!bisher) return [];
-  if (fruehereVertraege.some((frueher) => istVorlauf(frueher, marke, { bisher, standZu }))) return [];
-  return [
-    `veroeffentlichung: ${marke.stand_sha256} war nie unter der bisherigen Marke committet und dort sperrfrei - ` +
-      "erst den Stand unter der alten Marke committen, die Marke erst nach der Freigabe vorruecken",
-  ];
-}
-
-export function veroeffentlichungsBefunde(vertrag, umgebung) {
-  const marke = vertrag.veroeffentlichung ?? null;
-  const befunde = markenHistorieBefunde(vertrag, marke, umgebung.fruehereVertraege);
-  if (!marke) return befunde;
-  return [
-    ...befunde,
-    ...markenBruchBefunde(vertrag, marke, umgebung.standZu),
-    ...vorlaufBefunde(vertrag, marke, umgebung),
-  ];
+export function veroeffentlichungsBefunde({ vertrag, veroeffentlicht }, frueher) {
+  const marke = vertrag.veroeffentlichung;
+  if (!marke) return befundeOhneMarke(veroeffentlicht, frueher);
+  const datum = ISO_DATUM.test(marke.datum ?? "") ? [] : ["veroeffentlichung: datum nicht JJJJ-MM-TT"];
+  return [...datum, ...markenBefunde(marke, frueher), ...sperrBefunde({ vertrag, veroeffentlicht }, frueher)];
 }
 
 export const interneKennungen = (text) => [...text.matchAll(INTERNE_KENNUNG)].map(([kennung]) => kennung);

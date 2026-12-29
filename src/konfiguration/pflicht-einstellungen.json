@@ -100,6 +100,11 @@
     "zweck": "Stimme des Sprachagenten bei ElevenLabs; ohne sie gilt die Stimme des Agenten."
   },
   {
+    "name": "ELEVENLABS_WEBHOOK_SECRET",
+    "pflicht": [],
+    "zweck": "Signaturschlüssel für Meldungen von ElevenLabs; ohne ihn werden sie abgewiesen, und ein beim Wählen abgelehnter Anruf endet erst über die Frist."
+  },
+  {
     "name": "EXA_API_KEY",
     "pflicht": [],
     "zweck": "Exa-Zugang für die Recherche des Agenten; ohne ihn bleibt die Recherche aus."
@@ -255,6 +260,11 @@
     "zweck": "Minuten je Abrechnungsperiode im Tarif Starter; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
   },
   {
+    "name": "MINUTEN_BESTAND_STARTER",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Starter für Abos, die nicht auf dem ersten Preis aus STRIPE_STARTER_PRICE_ID laufen: Bestandskunden behalten ihre Minuten. Ohne Wert gilt MINUTEN_STARTER auch für sie."
+  },
+  {
     "name": "MINUTEN_PLUS",
     "pflicht": ["produktion", "staging"],
     "zweck": "Minuten je Abrechnungsperiode im Tarif Plus; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
@@ -293,6 +303,16 @@
     "name": "TELNYX_CALL_CONTROL_APP_ID",
     "pflicht": [],
     "zweck": "Telnyx-Anwendung für die Anrufsteuerung; ohne sie bleibt die Steuerung über sie aus."
+  },
+  {
+    "name": "TELNYX_SIP_TRUNK_PASSWORD",
+    "pflicht": [],
+    "zweck": "SIP-Passwort unserer Telnyx-Verbindung, mit dem ElevenLabs ausgehend wählt; ohne es bleiben Nummern bei ElevenLabs ohne Ausgang."
+  },
+  {
+    "name": "TELNYX_SIP_TRUNK_USERNAME",
+    "pflicht": [],
+    "zweck": "SIP-Benutzer unserer Telnyx-Verbindung, mit dem ElevenLabs ausgehend wählt; ohne ihn bleiben Nummern bei ElevenLabs ohne Ausgang."
   },
   {
     "name": "WEBHOOK_ZUSTELLUNG_SECRET",

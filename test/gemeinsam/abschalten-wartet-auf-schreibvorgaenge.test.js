@@ -380,15 +380,6 @@ const BETRIEBS_SCHREIBER = [
 const ANRUF_SCHREIBER = [
   LEITUNGSPLATZ_BELEGEN,
   {
-    name: "das Freigeben eines Rückfrageplatzes,",
-    schreibt: /DELETE FROM konsult_platz WHERE platz_id/,
-    vorher: async ({ store, callId, tenantId }) => ({
-      platzId: await store.konsultPlaetze.belegen({ callId, tenantId, jeAnruf: 5, jeMandant: 5, haltefristMs: 600_000 }),
-    }),
-    starte: ({ store, platzId }) => store.konsultPlaetze.freigeben(platzId),
-    beweis: async ({ sql, platzId }) => !(await zeileDa(sql, "SELECT 1 FROM konsult_platz WHERE platz_id = $1", [platzId])),
-  },
-  {
     name: "der Vermerk eines Wählversuchs,",
     schreibt: /INSERT INTO anrufstart_marker/,
     starte: ({ store, callId, tenantId }) => store.anrufstartMarker.setze({ callId, tenantId, jetztIso: ZEITPUNKT }),
@@ -413,6 +404,12 @@ const ANRUF_SCHREIBER = [
     starte: ({ store, callId, tenantId }) =>
       store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: false }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "der von Telnyx gemeldete Betrag eines Anrufs,",
+    schreibt: /INSERT INTO anruf_telnyx_kosten/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxAblegen({ callId, tenantId, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }] }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_telnyx_kosten WHERE call_id = $1 AND kosten_mikro_usd = 42100", [callId]),
   },
   {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",

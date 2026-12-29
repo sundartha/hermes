@@ -4,6 +4,7 @@ import {
   pruefeAbfrage,
   pruefeKoerper,
   fehlerText,
+  istFristfehler,
   zaehleAnrufAbgelehnt,
   zaehleAnrufGestartet,
   anrufpauseGilt,
@@ -49,7 +50,7 @@ import {
 } from "../../i18n/eingang.ts";
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
-import { CONSULT_EVENT } from "../../consult/delivery.ts";
+import { CONSULT_EVENT, NO_EVENT } from "../../consult/delivery.ts";
 import { isConsultEventId, newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,
@@ -66,7 +67,7 @@ import {
 } from "../outbound-gates.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../gates-bestanden.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
-import { ownerSelfCallGranted } from "../callee-is-owner.ts";
+import { calleeIsOwner } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
@@ -189,8 +190,6 @@ interface Konfiguration {
   tenancy: { assistantContextEnabled: boolean };
   server: { publicUrl: string };
   voice: {
-    ownerSelfCallEnabled: unknown;
-    ownerSelfCallTenantIds: unknown;
     elevenLabsInbound: WegAufruf["config"]["voice"]["elevenLabsInbound"];
   };
   telephony: { telnyxCallControlAppId: string | undefined };
@@ -431,16 +430,6 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   );
   if (outcome !== CONSULT_ANSWER.ACCEPTED) return antworteFehler(res, HTTP_CONFLICT, outcome);
   return res.json({ accepted: true, merged_facts: mergedFacts });
-}
-
-function resolveCalleeIsOwner({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
-  return ownerSelfCallGranted({
-    to: ctx.to,
-    ownNumber: ctx.kunde?.privateNumber ?? null,
-    tenantId: ctx.tenantId,
-    enabled: config.voice.ownerSelfCallEnabled,
-    allowedTenantIds: config.voice.ownerSelfCallTenantIds,
-  });
 }
 
 function denialDimensions({ grund, country, language }: { grund: string; country: string | null; language: string | undefined }) {
@@ -875,9 +864,8 @@ async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
   if (briefed) Object.assign(ctx, { context: briefed.context, mandate: ctx.mandate ?? briefed.mandate });
 }
 
-function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
+function anrufFelder({ ctx, eingabe }: Anlage) {
   const { koerper, openingLine, requestedLanguage } = eingabe;
-  const calleeIsOwnerOfThisCall = resolveCalleeIsOwner({ config, ctx });
   return {
     id: ctx.callId,
     direction: "outbound",
@@ -895,7 +883,7 @@ function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
     requestedBy: ctx.requestedBy,
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
-    calleeIsOwner: calleeIsOwnerOfThisCall,
+    calleeIsOwner: calleeIsOwner({ to: ctx.to, ownNumber: ctx.kunde?.privateNumber }),
   };
 }
 
@@ -915,7 +903,7 @@ async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt |
     }
     const wartet = vorab?.wartet === true;
     await ergaenzeBriefing(anlage);
-    const felder = anrufFelder(config, anlage);
+    const felder = anrufFelder(anlage);
     const stoppeSperre = vorlauf.starte("ms_sperre");
     const claim = await jeSchluessel(String(ctx.tenantId), () =>
       claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
@@ -1115,7 +1103,10 @@ export function makeCallRoutes(deps: Abhaengigkeiten): Router {
     legeAnrufAn(req, res).catch(next);
   });
   router.get("/api/calls/:id/consult", internalOnly, (req, res, next) => {
-    liefereConsultEreignis(werk, req, res).catch(next);
+    liefereConsultEreignis(werk, req, res).catch((err: unknown) => {
+      if (istFristfehler(err)) res.json(NO_EVENT);
+      else next(err);
+    });
   });
   router.post("/api/calls/:id/consult/answer", internalOnly, (req, res, next) => {
     beantworteConsult(werk, req, res).catch(next);

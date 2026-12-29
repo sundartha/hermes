@@ -18,7 +18,7 @@ import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
-import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { LLM_SCHLUESSEL_BEISPIEL, SIP_PASSWORT_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { rohwerteLlm } from "../../src/konfiguration/rohwerte-llm.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
@@ -1595,16 +1595,14 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     apiBase: EL_STANDARD_BASIS,
     environment: "production",
     erwarteterMedienweg: "livekit",
+    trunkBenutzer: "",
+    trunkPasswort: "",
   });
   assert.equal(ist.voice.elevenLabsToolToken, "");
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, false);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 2);
   assert.equal(ist.voice.callerSubstanceMinLen, 2);
   assert.equal(ist.voice.toolFollowUpEnabled, false);
-  assert.equal(ist.voice.ownerSelfCallEnabled, false);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, []);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, false);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, []);
   assert.equal(ist.voice.sttProfile, "accurate");
 });
 
@@ -1641,13 +1639,11 @@ const SICHERHEIT_STIMME_GESETZT = {
   EL_BRIDGE_START_DEADLINE_MS: "400",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
+  TELNYX_SIP_TRUNK_USERNAME: "  nutzer  ",
+  TELNYX_SIP_TRUNK_PASSWORD: `  ${SIP_PASSWORT_BEISPIEL}  `,
   STT_SPEECH_TIMEOUT_SEC: "5",
   CALLER_SUBSTANCE_MIN_LEN: "3",
   TOOL_FOLLOW_UP_ENABLED: "true",
-  OWNER_SELF_CALL_ENABLED: "true",
-  OWNER_SELF_CALL_TENANT_IDS: "t1,t2",
-  INBOUND_OWNER_GREETING_ENABLED: "true",
-  INBOUND_OWNER_GREETING_TENANT_IDS: "t3",
   STT_PROFILE: " schnell ",
 };
 
@@ -1690,17 +1686,23 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     apiBase: "https://el.test",
     environment: "staging",
     erwarteterMedienweg: "sipgo",
+    trunkBenutzer: "nutzer",
+    trunkPasswort: SIP_PASSWORT_BEISPIEL,
   });
   assert.equal(ist.voice.elevenLabsToolToken, "werkzeug");
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
   assert.equal(ist.voice.toolFollowUpEnabled, true);
-  assert.equal(ist.voice.ownerSelfCallEnabled, true);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, ["t1", "t2"]);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, true);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, ["t3"]);
   assert.equal(ist.voice.sttProfile, "schnell");
+});
+
+test("Zugangsdaten der Telnyx-Verbindung, die nur aus Leerzeichen bestehen, gelten als nicht gesetzt", () => {
+  const { trunkBenutzer, trunkPasswort } = ladeSicherheitStimmeRohwerte({
+    TELNYX_SIP_TRUNK_USERNAME: "   ",
+    TELNYX_SIP_TRUNK_PASSWORD: "   ",
+  }).voice.elevenLabsOutbound;
+  assert.deepEqual({ trunkBenutzer, trunkPasswort }, { trunkBenutzer: "", trunkPasswort: "" });
 });
 
 const SICHERHEIT_STIMME_GRENZEN = [
@@ -1777,8 +1779,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
     "TOOL_FOLLOW_UP_ENABLED",
-    "OWNER_SELF_CALL_ENABLED",
-    "INBOUND_OWNER_GREETING_ENABLED",
     "ELEVENLABS_ENVIRONMENT",
     "ELEVENLABS_ERWARTETER_MEDIENWEG",
   ];
@@ -1896,6 +1896,16 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
+});
+
+test("Rohwerte Abrechnung: MINUTEN_BESTAND_STARTER gilt neben dem ersten, also verkauften Preis aus STRIPE_STARTER_PRICE_ID", () => {
+  const ist = ladeAbrechnungRohwerte({
+    MINUTEN_STARTER: "25",
+    MINUTEN_BESTAND_STARTER: "30",
+    STRIPE_STARTER_PRICE_ID: "preis-neu, preis-alt",
+  });
+  assert.deepEqual(ist.fehler, []);
+  assert.deepEqual(ist.billing.minutenJeTarif, { starter: 25, starterAlterPreis: { minuten: 30, verkaufterPreis: "preis-neu" } });
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {

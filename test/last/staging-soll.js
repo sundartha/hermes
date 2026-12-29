@@ -12,13 +12,14 @@ export const ART_GRENZEN = "grenzen";
 export const INSTANZ_A = "srv-last-a";
 export const INSTANZ_B = "srv-last-b";
 export const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
-export const PRODUKTION = Object.freeze({ MAX_CALLS_PER_HOUR: 20, PER_TARGET_WINDOW_MS: EIN_TAG_MS, MINUTEN_STARTER: 30 });
+export const PRODUKTION = Object.freeze({ MAX_CALLS_PER_HOUR: 20, PER_TARGET_WINDOW_MS: EIN_TAG_MS, MINUTEN_STARTER: 25 });
 export const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
 export const JE_ZIEL = 3;
 export const WIRKSAM = Object.freeze({
   ...PRODUKTION,
   [ZIEL_GRENZE]: JE_ZIEL,
   AUSGEHEND_JE_KUNDE: JE_KUNDE_GLEICHZEITIG,
+  MINUTEN_BESTAND_STARTER: 30,
   MINUTEN_PLUS: 61,
   MINUTEN_PRO: 121,
   FRISTEN_TAKT_MS: 14_000,
@@ -32,6 +33,7 @@ export const WIRKSAM = Object.freeze({
 });
 export const SOLL_OHNE_GRENZEN = Object.freeze({
   MINUTEN_STARTER: 200,
+  MINUTEN_BESTAND_STARTER: 200,
   MAX_CALLS_PER_HOUR: 60,
   LOGIN_RATE_LIMIT_PER_MIN: 1000,
   RATE_LIMIT_PER_MIN: 20_000,

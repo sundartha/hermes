@@ -203,10 +203,10 @@ nie gemessen.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
   (`src/anrufe/outbound-gates.ts#gate "owner_name"`).
 - Eng begrenzte Ausnahme: ruft der Mandant seine EIGENE hinterlegte Nummer an, entfaellt nur der
-  lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzungen: exakte
-  String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`), ein
-  ausdruecklich freigeschalteter Mandant (`src/anrufe/callee-is-owner.ts#ownerSelfCallGranted`) und ein Schalter, der
-  per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
+  lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzung: exakte
+  String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`). Hinterlegt wird
+  nur eine Nummer, die der Mandant durch einen Anruf an seine Hermes-Nummer bestaetigt hat
+  (`src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
@@ -805,8 +805,7 @@ src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
 elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
 src/elevenlabs/outbound.js#dynamicVariables | eroeffnung
 src/anrufe/callee-is-owner.ts#calleeIsOwner | to === ownNumber
-src/anrufe/callee-is-owner.ts#ownerSelfCallGranted | export function ownerSelfCallGranted
-src/config.ts#rawConfig.ownerSelfCallEnabled | fallback: false
+src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
 src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing
