@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { env } from "node:process";
+import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -13,6 +14,7 @@ const HOECHSTENS_KAEUFER = 5000;
 const STANDARD_KAEUFER = "1000";
 const GANZE_ZAHL = /^\d+$/;
 const JSON_EINRUECKUNG = 2;
+const MELDUNGEN_TAKT_MS = 500;
 const AUFRUF = `Aufruf: ansturm.mjs [--kaeufer=<ganze Zahl von 1 bis ${HOECHSTENS_KAEUFER}>] --ergebnisse <Ordner> [-- <k6-Befehl>]`;
 
 function zerlege(argumente) {
@@ -39,10 +41,18 @@ function leseArgumente(argumente) {
   return { kaeufer: values.kaeufer, ergebnisse: values.ergebnisse, k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
 
+export async function zaehleAbgewieseneStripeMeldungen({ ersatz, signal }) {
+  for (;;) {
+    const { offeneStripeMeldungen, abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz });
+    if (offeneStripeMeldungen === 0) return abgewieseneStripeMeldungen;
+    await warte(MELDUNGEN_TAKT_MS, undefined, { signal });
+  }
+}
+
 async function messeAnsturm(aufbau, { kaeufer, k6Befehl, signal }) {
   const { kaeuferBelege, commit } = await messeLast(aufbau, { kaeufer, k6Befehl, signal });
-  const { abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz: aufbau.ersatz });
-  return { commit, ...fasseAnsturmZusammen(kaeuferBelege, kaeufer), abgewieseneStripeMeldungen };
+  const ergebnis = fasseAnsturmZusammen(kaeuferBelege, kaeufer);
+  return { commit, ...ergebnis, abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
 }
 
 function legeBerichtAn(ergebnisse) {

@@ -1,9 +1,11 @@
 import { NUMMER_FRIST_MIN } from "./arten.mjs";
+import { KAUFSCHRITTE } from "./ergebnis.js";
 import { istZahl, nichtGemessen } from "./messwert.mjs";
 
 const P95_PROZENT = 95;
 const PROZENT = 100;
 const MS_JE_SEKUNDE = 1000;
+const SCHRITTFOLGE = Object.values(KAUFSCHRITTE);
 const NIEMAND_DA = "kein Käufer kam an";
 const EINE_NACHKOMMASTELLE = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
@@ -20,12 +22,27 @@ function fasseRufnummernZusammen(angekommene) {
   return { anzahl: zeiten.length, alleNachMs: zeiten.length === angekommene.length ? Math.max(...zeiten) : null };
 }
 
+function fasseGescheiterteZusammen(gescheiterte, ohneErgebnis) {
+  const gruppen = new Map();
+  for (const { schritt, grund } of gescheiterte) {
+    const schluessel = `${schritt}: ${grund}`;
+    const anzahl = (gruppen.get(schluessel)?.anzahl ?? 0) + 1;
+    gruppen.set(schluessel, { schritt, grund, anzahl });
+  }
+  const nachSchritt = [...gruppen.values()].sort((links, rechts) => SCHRITTFOLGE.indexOf(links.schritt) - SCHRITTFOLGE.indexOf(rechts.schritt));
+  const alle = ohneErgebnis > 0 ? [...nachSchritt, { grund: "ohne Ergebnis", anzahl: ohneErgebnis }] : nachSchritt;
+  return alle.sort((links, rechts) => rechts.anzahl - links.anzahl);
+}
+
 export function fasseAnsturmZusammen(belege, kaeufer) {
+  if (belege.length === 0) throw new Error(`Der Lasttreiber hat keinen der ${kaeufer} Käufer gemeldet`);
   const angekommene = belege.filter(({ angekommen }) => angekommen === true);
+  const gescheiterte = belege.filter(({ angekommen }) => angekommen === false);
   const niemand = angekommene.length === 0;
   return {
     kaeufer,
     angekommen: angekommene.length,
+    gescheitert: fasseGescheiterteZusammen(gescheiterte, kaeufer - angekommene.length - gescheiterte.length),
     wartezeitMs: niemand ? nichtGemessen(NIEMAND_DA) : fasseWartezeitZusammen(angekommene.map(({ wartezeitMs }) => wartezeitMs)),
     rufnummern: niemand ? nichtGemessen(NIEMAND_DA) : fasseRufnummernZusammen(angekommene),
   };
@@ -35,7 +52,13 @@ function beschreibe(messwert, gemessen) {
   return messwert.nichtGemessen === undefined ? gemessen(messwert) : `nicht gemessen (${messwert.nichtGemessen})`;
 }
 
-export function beschreibeAnsturm({ kaeufer, angekommen, wartezeitMs, rufnummern, abgewieseneStripeMeldungen }) {
+function beschreibeGescheiterte(gescheitert) {
+  if (gescheitert.length === 0) return [];
+  const zeilen = gescheitert.map(({ schritt, grund, anzahl }) => `- ${schritt === undefined ? grund : `${schritt}: ${grund}`}: ${anzahl} Käufer`);
+  return ["Nicht angekommen, nach Schritt und Grund:", "", ...zeilen, ""];
+}
+
+export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, abgewieseneStripeMeldungen }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
@@ -43,6 +66,7 @@ export function beschreibeAnsturm({ kaeufer, angekommen, wartezeitMs, rufnummern
   return [
     `${angekommen} von ${kaeufer} Käufern kamen angemeldet in ihrem Konto an.`,
     "",
+    ...beschreibeGescheiterte(gescheitert),
     `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
     `- Rufnummern: ${nummern}`,
     `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
