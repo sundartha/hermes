@@ -15,7 +15,7 @@ Object.assign(process.env, BASE_ENV, {
 });
 
 let store = null;
-const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen: [], appRolleDatenbankAnlegen: true });
+const db = await datenbankOhneSonderrechte(() => store, { appRolleDatenbankAnlegen: true });
 poolAufPglite(db);
 store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");

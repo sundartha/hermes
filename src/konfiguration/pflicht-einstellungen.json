@@ -135,11 +135,6 @@
     "zweck": "Adresse des Herzschlag-Dienstes, der das Lebenszeichen des Servers empfängt; ohne sie bleibt der Herzschlag aus."
   },
   {
-    "name": "KENNZAHLEN_DATABASE_URL",
-    "pflicht": [],
-    "zweck": "Datenbank für Kennzahlen; ohne sie werden keine Kennzahlen dort abgelegt."
-  },
-  {
     "name": "LLM_API_KEY",
     "pflicht": [],
     "zweck": "Schlüssel des Sprachmodell-Anbieters im OpenAI-Format; Pflicht nur, wenn LLM_PROVIDER openai-kompatibel ist (Startwache in src/konfiguration/pruefungen-start.ts)."

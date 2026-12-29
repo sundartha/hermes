@@ -16,6 +16,10 @@ const LAST_K6 = "k6";
 const LAST_ABGEBROCHEN = "abgebrochen";
 const LAST_HERMES_ENDET = "hermes-endet";
 const LAST_KUNDIN = "kundin";
+const LAST_KAUF = "kauf";
+const MAIL_VERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
+const MAIL_FRIST_MS = 180_000;
+const PDF_BEGINN = "%PDF-";
 const EXIT_ROT = 1;
 const ROLLE_SQL = "SELECT rolname AS name, rolsuper AS superuser, rolbypassrls AS bypassrls FROM pg_roles WHERE rolname = current_user";
 const BESTAND_SQL = `SELECT (SELECT coalesce(json_agg(email ORDER BY email), '[]') FROM account) AS kunden,
@@ -73,6 +77,34 @@ function protokollVon({ id }) {
   return `${stdout}\n${stderr}`.split("\n").map((zeile) => zeile.trim()).filter(Boolean);
 }
 
+async function schalteMitschriftEin() {
+  const { ZUGANGS_KOPF } = await import("./ersatz-starten.js");
+  const kopf = { "content-type": "application/json", ...ZUGANGS_KOPF };
+  const antwort = await abrufMitFrist(`${ersatz}/ersatz/einstellungen`, { method: "POST", headers: kopf, body: JSON.stringify({ mitschrift: "an" }) });
+  if (!antwort.ok) throw new Error(`der Ersatz-Server schaltet die Mitschrift nicht ein: HTTP ${antwort.status}`);
+}
+
+const istPdf = ({ content }) => Buffer.from(content, "base64").toString("latin1").startsWith(PDF_BEGINN);
+
+function empfaengerMitPdf(mails) {
+  return mails.map(({ inhalt }) => JSON.parse(inhalt)).filter(({ attachment = [] }) => attachment.some(istPdf)).map(({ to }) => to[0].email);
+}
+
+async function warteAufMailsMitPdf(anzahl) {
+  const { leseAnfragen } = await import("../gemeinsam/nachbau.js");
+  const nachbau = { hole: (pfad, optionen) => abrufMitFrist(`${ersatz}${pfad}`, optionen) };
+  const frist = AbortSignal.timeout(MAIL_FRIST_MS);
+  let mails = await leseAnfragen(nachbau, MAIL_VERSAND);
+  while (empfaengerMitPdf(mails).length < anzahl && !frist.aborted) {
+    const mindestens = mails.length + 1;
+    mails = await leseAnfragen(nachbau, { ...MAIL_VERSAND, mindestens }, frist).catch((fehler) => {
+      if (frist.aborted) return mails;
+      throw fehler;
+    });
+  }
+  return empfaengerMitPdf(mails);
+}
+
 async function laeuftBisZumAbbruch(danach) {
   const offen = createServer().listen(0, "127.0.0.1");
   await once(offen, "listening");
@@ -81,7 +113,7 @@ async function laeuftBisZumAbbruch(danach) {
 }
 
 const konfigDatei = dateiAus("LAST_KONFIG");
-const { art, gespraechMs, ziele, ersatz } = JSON.parse(readFileSync(konfigDatei, "utf8"));
+const { art, gespraechMs, ziele, ersatz, kaeufer } = JSON.parse(readFileSync(konfigDatei, "utf8"));
 const alle = laufendeContainer();
 const hermes = containerMit(alle, "PORT", new URL(ziele[0]).port);
 const rollenAdresse = hermes.umgebung.DATABASE_URL;
@@ -109,15 +141,17 @@ if (last === LAST_KUNDIN) {
   writeFileSync(dateiAus("LAST_ERGEBNIS"), "{}");
   process.exit(0);
 }
-if (last !== LAST_K6) process.exit(EXIT_ROT);
+if (last !== LAST_K6 && last !== LAST_KAUF) process.exit(EXIT_ROT);
 
 beobachtung.appStatus = (await abrufMitFrist(`${ziele[0]}/app/`, { redirect: "manual" })).status;
 beobachtung.rolle = await ersteZeile(rollenAdresse, ROLLE_SQL);
 const { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten } = await (await abrufMitFrist(`${ersatz}/status`)).json();
 beobachtung.ersatzWerte = { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten };
+if (last === LAST_KAUF) await schalteMitschriftEin();
 const vorher = await ersteZeile(verwaltung, ANRUFE_SQL);
 const status = fahreK6();
 const nachher = await ersteZeile(verwaltung, ANRUFE_SQL);
 beobachtung.neueAnrufe = nachher.zahl - vorher.zahl;
+if (last === LAST_KAUF && status === 0) beobachtung.mailsMitPdf = await warteAufMailsMitPdf(kaeufer);
 halteFest();
 process.exit(status);

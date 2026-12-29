@@ -7,6 +7,7 @@ import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_SERVERFEHLER = 500;
+const HTTP_NOCH_EINMAL = 503;
 const MS_JE_S = 1_000;
 const ANSAGE_BYTES = 200_000;
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
@@ -214,10 +215,18 @@ export async function meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetz
   return antwort.status;
 }
 
+export async function stelleZuUndBei503Erneut(zustellungen, zugleich) {
+  const [antworten] = await Promise.all([Promise.all(zustellungen.map((stelleZu) => stelleZu())), zugleich?.()]);
+  for (const [i, stelleZu] of zustellungen.entries()) {
+    if (antworten[i] === HTTP_NOCH_EINMAL) antworten[i] = await stelleZu();
+  }
+  return antworten;
+}
+
 export const beideLeitungenAufgelegt = ([fuerErste, fuerZweite], angaben) =>
-  Promise.all([
-    meldeLeitungAufgelegt(fuerErste, { ...angaben, leitung: calleeVon(angaben.callId) }),
-    meldeLeitungAufgelegt(fuerZweite, { ...angaben, leitung: elVon(angaben.callId) }),
+  stelleZuUndBei503Erneut([
+    () => meldeLeitungAufgelegt(fuerErste, { ...angaben, leitung: calleeVon(angaben.callId) }),
+    () => meldeLeitungAufgelegt(fuerZweite, { ...angaben, leitung: elVon(angaben.callId) }),
   ]);
 
 export async function werkzeug(srv, name, argumente = {}) {

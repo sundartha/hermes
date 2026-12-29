@@ -20,6 +20,7 @@ const NUMMERN_SEITENGROESSE = "250";
 const KOSTEN_SEITENGROESSE = "50";
 const RECHNUNGEN_SEITENGROESSE = "12";
 const KUNDEN_ERSTE_STUFE = 1000;
+const KUNDEN_IM_GROESSTEN_ANSTURM = 5000;
 const ERSTE_BESTANDSNUMMER = 4_930_100_000_000;
 
 const istErfolg = (status) => status >= 200 && status < 300;
@@ -197,4 +198,13 @@ test("ERSATZ-TELNYX-9: haben schon 1000 Kunden eine Nummer, bekommt auch der nae
     const treffer = await nummerZu(ersatz, bestandsNummer(kunde));
     assert.deepEqual(treffer.map((eintrag) => eintrag.phone_number), [bestandsNummer(kunde)], `die Nummer von Kunde ${kunde + 1} ist ueber filter[phone_number] zu finden`);
   }
+});
+
+test("ERSATZ-TELNYX-10: haben 5000 Kunden je eine Nummer bestellt, findet Hermes auch die Bestellung des ersten noch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  await legeVieleAn(KUNDEN_IM_GROESSTEN_ANSTURM, (kunde) => kaufeBestandsnummer(ersatz, kunde));
+
+  const gefunden = erwarteErfolgMitData(await rufe(ersatz, abfrage(BESTELLUNG_PFAD, { "filter[customer_reference]": "kauf-bestand-0" })), `GET ${BESTELLUNG_PFAD}`);
+
+  assert.deepEqual(gefunden.map(({ customer_reference: referenz }) => referenz), ["kauf-bestand-0"]);
 });

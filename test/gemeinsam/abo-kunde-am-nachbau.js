@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import express from "express";
 
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { signiertSenden } from "../helpers/stripe-meldung-senden.js";
 import { ZUGANGS_KOPF } from "../last/ersatz-starten.js";
@@ -88,6 +89,7 @@ async function starteHermes(t, { config, wireWebLogin, sendeAlarm, sendeVorfall,
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
   });
   await zeitplaeneAnmelden();
+  await offeneArbeitAbwarten();
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });

@@ -5,7 +5,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { andereInstanzSchreibtZuerst, andereInstanzSpeichertEnde, liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
-import { GESCHEITERT, LAEUFT_NOCH, folgenVon, meldeLeitungAufgelegt, meldeRueckfall, werkzeug } from "./gespraech-nach-auflegen.js";
+import { GESCHEITERT, LAEUFT_NOCH, folgenVon, meldeLeitungAufgelegt, meldeRueckfall, stelleZuUndBei503Erneut, werkzeug } from "./gespraech-nach-auflegen.js";
 import { VORSPANN_ZUSTAND_SQL, calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
 import { eingehend, endeVon, endstatus, starteWelt, verbunden, warte } from "./welt-nach-auflegen.js";
 
@@ -13,7 +13,6 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_KONFLIKT = 409;
-const HTTP_NOCH_EINMAL = 503;
 const ENDE_VOR_MS = 20_000;
 const ANDERES_ENDE = Object.freeze({ status: "failed", grund: "busy" });
 const ZIEL = "+4915112392777";
@@ -182,9 +181,8 @@ const MIT_ODER_OHNE_VORSPANN = [
 ];
 
 async function telnyxMeldetGleichzeitig(callId, { leitungen, zugleich }) {
-  const [erste] = await Promise.all([Promise.all(leitungen.map((leitungVon) => meldeAufgelegt(callId, leitungVon))), zugleich?.(callId)]);
-  const letzte = await Promise.all(erste.map((status, i) => (status === HTTP_NOCH_EINMAL ? meldeAufgelegt(callId, leitungen[i]) : status)));
-  assert.deepEqual(letzte, leitungen.map(() => HTTP_OK), `Hermes bestätigt jede Meldung spätestens bei der zweiten Zustellung mit 200; erste Antworten ${erste}, letzte ${letzte}`);
+  const antworten = await stelleZuUndBei503Erneut(leitungen.map((leitungVon) => () => meldeAufgelegt(callId, leitungVon)), () => zugleich?.(callId));
+  assert.deepEqual(antworten, leitungen.map(() => HTTP_OK), `Hermes bestätigt jede Meldung spätestens bei der zweiten Zustellung mit 200, bekam: ${antworten}`);
 }
 
 async function erwarteEinmalAbgeschlossen(t, callId) {

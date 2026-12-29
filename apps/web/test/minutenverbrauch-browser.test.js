@@ -24,6 +24,7 @@ const WORDS = {
   de: {
     browserLanguage: "de-DE",
     choice: "Land deiner Hermes-Nummer",
+    search: "Land suchen",
     columns: ["Land", "Festnetz", "Handy"],
     loading: "Die Übersicht wird geladen …",
     unavailable: "Die Übersicht ist gerade nicht verfügbar. Bitte versuche es später noch einmal.",
@@ -33,6 +34,7 @@ const WORDS = {
   en: {
     browserLanguage: "en-US",
     choice: "Country of your Hermes number",
+    search: "Search country",
     columns: ["Country", "Landline", "Mobile"],
     loading: "The overview is loading …",
     unavailable: "The overview is not available right now. Please try again later.",
@@ -46,6 +48,11 @@ const COUNTRIES = `{ "nummernlaender": ["US", "CA", "GB"], "laender": [
   { "land": "IE", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 5] }, "CA": { "festnetz": [1, 1], "handy": [1, 5] }, "GB": { "festnetz": [1, 1], "handy": [1, 5] } } },
   { "land": "IT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [3, 3] }, "CA": { "festnetz": [1, 1], "handy": [3, 3] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } },
   { "land": "PK", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] }, "CA": { "festnetz": [1, 1], "handy": [1, 1] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } }
+] }`;
+const WITH_GERMANY = `{ "nummernlaender": ["US"], "laender": [
+  { "land": "AT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] } } },
+  { "land": "CU", "verbrauch": { "US": { "festnetz": [6, 6], "handy": [6, 6] } } },
+  { "land": "DE", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] } } }
 ] }`;
 const LONG_NAMES = ["AN", "BA", "BQ", "CD", "CF", "GP/BL/MF", "GS", "HK", "IO", "MK", "PS", "ST", "TC", "TF", "UM", "VC", "VG", "VI"];
 const LONG_LIST = `{ "nummernlaender": ["US"], "laender": [
@@ -71,12 +78,15 @@ const FAILURES = {
 
 function whatIsShown() {
   const main = document.querySelector("main");
+  const search = [...main.querySelectorAll("input")].find(isShown);
   const table = [...main.querySelectorAll("table")].find(isShown);
   const rows = [...(table?.tBodies ?? [])].flatMap((body) => [...body.rows]).filter(isShown);
   const choice = [...main.querySelectorAll("select")].find(isShown);
   return {
     text: shownText(main),
     hasTable: Boolean(table),
+    hasSearch: Boolean(search),
+    stage: shownText(main.querySelector("h2").parentElement),
     rows: rows.map((row) => [...row.cells].map(shownText)),
     numberCountry: choice?.selectedOptions[0].text,
     numberCountries: [...(choice?.options ?? [])].map(({ text }) => text),
@@ -113,15 +123,99 @@ async function chooseUkWithKeyboard(tab) {
   await tab.press("ArrowRight");
 }
 
+async function search(tab, typed) {
+  await tab.evaluate(`document.querySelector("main input").focus()`);
+  await tab.cdp("Input.insertText", { text: typed });
+}
+
+async function clickCountry(tab, country) {
+  const clicked = await tab.evaluate(`(() => {
+    const name = [...document.querySelectorAll("main tbody th")].find((cell) => cell.innerText === ${JSON.stringify(country)});
+    name?.click();
+    return Boolean(name);
+  })()`);
+  assert.ok(clicked, `In der Tabelle steht kein Land „${country}“`);
+}
+
+const HEIGHT_OF_GLASS = (network) => `document.querySelectorAll("main h2 ~ * svg")[${network}].getBoundingClientRect().height`;
+const [LANDLINE, MOBILE] = [0, 1];
+
+const REGISTER_LETTERS = `[...document.querySelectorAll("main tbody th")].map((name) => {
+  const { content } = getComputedStyle(name, "::before");
+  return [name.innerText, content === "none" ? "" : JSON.parse(content)];
+})`;
+
+function stageTests(visit) {
+  test("Steht Deutschland in der Übersicht, zeigt die Bühne zuerst Deutschland mit einer Minute je Gesprächsminute", () =>
+    visit({ reply: json(HTTP_OK, WITH_GERMANY) }, async (tab) => {
+      const { stage } = await lookWhenLoaded(tab, "de");
+      assert.equal(stage, "Deutschland Eine Gesprächsminute verbraucht 1 Minute Festnetz 1 Minute Handy");
+    }));
+
+  test("Ohne Deutschland in der Übersicht zeigt die Bühne das erste Land der Liste", () =>
+    visit({}, async (tab) => {
+      const { stage } = await lookWhenLoaded(tab, "de");
+      assert.equal(stage, "Irland Eine Gesprächsminute verbraucht 1 Minute Festnetz 1 bis 5 Minuten Handy");
+    }));
+
+  test("Wer „ita“ sucht, sieht nur noch Italien in der Tabelle und groß auf der Bühne, die Sanduhr fürs Handy wird größer als die fürs Festnetz", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      await search(tab, "ita");
+      const { rows, stage } = await look(tab);
+      assert.deepEqual(rows, [["Italien", "1", "3"]]);
+      assert.equal(stage, "Italien Eine Gesprächsminute verbraucht 1 Minute Festnetz 3 Minuten Handy");
+      await tab.until("Die Sanduhr fürs Handy ist größer als die fürs Festnetz", `${HEIGHT_OF_GLASS(MOBILE)} > ${HEIGHT_OF_GLASS(LANDLINE)}`);
+    }));
+
+  test("Im Register der Tabelle steht über Irland ein I, über Österreich ein O und über Pakistan ein P, über Italien steht nichts", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      assert.deepEqual(await tab.evaluate(REGISTER_LETTERS), [["Irland", "I"], ["Italien", ""], ["Österreich", "O"], ["Pakistan", "P"]]);
+    }));
+
+  test("Ein Klick auf Pakistan in der Tabelle zeigt Pakistan auf der Bühne, die Tabelle bleibt vollständig", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      await clickCountry(tab, "Pakistan");
+      const { rows, stage } = await look(tab);
+      assert.equal(stage, "Pakistan Eine Gesprächsminute verbraucht 1 Minute Festnetz 1 Minute Handy");
+      assert.deepEqual(rows.map(([country]) => country), ["Irland", "Italien", "Österreich", "Pakistan"]);
+    }));
+
+  test("„EN“ nennt das Land auf der Bühne und den Verbrauch auf Englisch, die Suche bleibt stehen", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      await search(tab, "ita");
+      await clickLabel(tab, "footer", "EN");
+      const { rows, stage } = await look(tab);
+      assert.deepEqual(rows, [["Italy", "1", "3"]]);
+      assert.equal(stage, "Italy One minute of talk time uses 1 minute Landline 3 minutes Mobile");
+    }));
+
+  test("Findet die Suche kein Land, steht „Kein Land gefunden.“ da und keine leere Tabelle, die Bühne zeigt weiter das letzte Land", () =>
+    visit({}, async (tab) => {
+      await lookWhenLoaded(tab, "de");
+      await search(tab, "Atlantis");
+      const { text, hasTable, stage } = await look(tab);
+      assert.ok(text.includes("Kein Land gefunden."), `Es fehlt „Kein Land gefunden.“, gesehen: ${text}`);
+      assert.equal(hasTable, false, "Ohne Treffer steht eine leere Tabelle da");
+      assert.equal(stage, "Irland Eine Gesprächsminute verbraucht 1 Minute Festnetz 1 bis 5 Minuten Handy");
+    }));
+}
+
 function assertUnavailable(seen, lang) {
   assert.ok(seen.text.includes(WORDS[lang].unavailable), `Es fehlt „${WORDS[lang].unavailable}“, gesehen: ${seen.text}`);
   assert.equal(seen.hasTable, false, "Trotz des Fehlers steht eine Tabelle da");
+  assert.equal(seen.hasSearch, false, "Trotz des Fehlers steht die Suche da, obwohl es nichts zu durchsuchen gibt");
+  assert.equal(seen.stage, "", "Trotz des Fehlers stehen auf der Bühne ein Satz oder leere Zahlen, obwohl es keinen Verbrauch zu zeigen gibt");
   assert.ok(!seen.text.includes(WORDS[lang].loading), "Trotz des Fehlers steht der Ladehinweis noch da");
 }
 
 function assertLoading(seen) {
   assert.ok(seen.text.includes(WORDS.de.loading), `Es fehlt „${WORDS.de.loading}“, gesehen: ${seen.text}`);
   assert.equal(seen.hasTable, false, "Vor der Antwort steht schon eine Tabelle da");
+  assert.equal(seen.hasSearch, false, "Vor der Antwort steht schon die Suche da");
 }
 
 function choiceTests(visit) {
@@ -158,7 +252,7 @@ function choiceTests(visit) {
 }
 
 function languageTests(visit) {
-  for (const [lang, { choice, columns, explains }] of Object.entries(WORDS)) {
+  for (const [lang, { choice, search: searchName, columns, explains }] of Object.entries(WORDS)) {
     test(`Browser spricht „${lang}“: Über der Tabelle steht, was die Zahl bedeutet und dass der Wert zu Beginn des Anrufs gilt`, () =>
       visit({ lang }, async (tab) => {
         const { text, rows } = await lookWhenLoaded(tab, lang);
@@ -167,12 +261,12 @@ function languageTests(visit) {
         for (const fact of explains) assert.match(aboveTable, fact);
       }));
 
-    test(`Browser spricht „${lang}“: Ein Vorleseprogramm nennt die Auswahl und die drei Spalten beim Namen`, () =>
+    test(`Browser spricht „${lang}“: Ein Vorleseprogramm nennt die Suche, die Auswahl und die drei Spalten beim Namen`, () =>
       visit({ lang }, async (tab) => {
         await lookWhenLoaded(tab, lang);
         const spoken = await tab.readAloud(`document.querySelector("main")`);
         const named = (wanted) => spoken.filter(({ role }) => role === wanted).map(({ name }) => name);
-        assert.deepEqual({ choice: named("combobox"), columns: named("columnheader") }, { choice: [choice], columns });
+        assert.deepEqual({ search: named("searchbox"), choice: named("combobox"), columns: named("columnheader") }, { search: [searchName], choice: [choice], columns });
       }));
 
     for (const size of [PHONE, DESKTOP]) {
@@ -259,6 +353,7 @@ describe("Übersicht „Minutenverbrauch je Land“ im Browser", { skip: SKIP },
   }
 
   choiceTests(visit);
+  stageTests(visit);
   languageTests(visit);
   noTableTests(visit);
 

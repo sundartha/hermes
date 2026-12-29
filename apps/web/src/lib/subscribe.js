@@ -44,6 +44,12 @@ export function landNamen(codes) {
   return new Intl.ListFormat(dateLocale()).format(codes.map(landName));
 }
 
+const LAND_IN_JEDER_SPRACHE = ["de", "en"].flatMap((sprache) => ["short", "long"].map((style) => new Intl.DisplayNames([sprache], { type: "region", style })));
+
+export function landNamenInJederSprache(code) {
+  return LAND_IN_JEDER_SPRACHE.map((namen) => namen.of(code));
+}
+
 const MS_PER_DAY = 86_400_000;
 const SHORT_DAY = Object.freeze({ weekday: "short", day: "numeric", month: "short" });
 const LONG_DAY = Object.freeze({ day: "numeric", month: "long" });
