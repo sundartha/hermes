@@ -15,6 +15,7 @@ import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
 const HTTP_OK = 200;
 const START_PFAD = "/v1/convai/sip-trunk/outbound-call";
 const KONVERSATION_PFAD = "/v1/convai/conversations/";
+const KONVERSATIONSLISTE_PFAD = "/v1/convai/conversations?";
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUDIO_BYTES = 200_000;
@@ -116,10 +117,20 @@ async function bindeGespraech({ url, agentId }, callId, { streamToken, from }) {
 }
 
 const callIdVon = (befehl) => befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
-const jsonAntwort = (res, payload) => {
-  res.writeHead(HTTP_OK, { "content-type": "application/json" });
+const jsonAntwort = (res, payload, status = HTTP_OK) => {
+  res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(payload));
 };
+
+async function beantworteAuftrag(res, { startantwort, kennung }) {
+  const angenommen = { success: true, message: "Success", conversation_id: kennung, sip_call_id: "sip_gw0" };
+  const { status, koerper } = (await startantwort?.()) ?? { status: HTTP_OK, koerper: angenommen };
+  jsonAntwort(res, koerper, status);
+}
+
+const gespraechsliste = (gespraeche) => ({ conversations: Object.keys(gespraeche).map((kennung) => ({ conversation_id: kennung })), has_more: false });
+
+const startdatenVon = (variablen) => (variablen ? { conversation_initiation_client_data: { dynamic_variables: variablen } } : {});
 
 function beendetBeimAnbieter(anfragen, callId) {
   assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
@@ -146,7 +157,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {} } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -201,7 +212,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung } 
     const konversation = anfrage.pfad.slice(KONVERSATION_PFAD.length);
     const beendet = anfrage.methode === "GET" && aufgelegteAnrufe.has(konversation.slice(KONVERSATION_VORSATZ.length));
     const abgeschlossen = beendet ? { status: "done", metadata: { call_duration_secs: 1, error: null } } : {};
-    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...abgeschlossen });
+    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen });
   }
 
   function beantworte(anfrage, res) {
@@ -212,8 +223,8 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung } 
     const aufgelegt = AUFLEGEN.exec(anfrage.pfad);
     if (anfrage.pfad === WAHL_PFAD) return beantworteWahl(anfrage, res);
     if (aufgelegt) return beantworteAufgelegt(aufgelegt, res);
-    if (anfrage.pfad.startsWith(START_PFAD))
-      return jsonAntwort(res, { success: true, message: "Success", conversation_id: gespraechskennung ?? `conv_gw0_${anfragen.length}`, sip_call_id: "sip_gw0" });
+    if (anfrage.pfad.startsWith(START_PFAD)) return beantworteAuftrag(res, { startantwort, kennung: gespraechskennung ?? `conv_gw0_${anfragen.length}` });
+    if (anfrage.pfad.startsWith(KONVERSATIONSLISTE_PFAD)) return jsonAntwort(res, gespraechsliste(gespraeche));
     return beantworteKonversation(anfrage, res);
   }
 

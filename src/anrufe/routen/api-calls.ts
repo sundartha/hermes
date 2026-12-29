@@ -337,6 +337,11 @@ function providerStatusOf(err: unknown): number | string | undefined {
   return typeof status === "number" || typeof status === "string" ? status : undefined;
 }
 
+function startgrundOf(err: unknown): string {
+  const startgrund: unknown = Reflect.get(Object(err), "startgrund");
+  return typeof startgrund === "string" ? startgrund : startRejectionReason(providerStatusOf(err));
+}
+
 const nachrichtOf = (fehler: unknown): unknown => Reflect.get(Object(fehler), "message");
 
 function beschreibungOf(fehler: unknown): unknown {
@@ -707,7 +712,7 @@ function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anr
 
 async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), auflegenAusser: [] } as const;
+  const ende = { endstatus: "failed", fehlergrund: startgrundOf(err), auflegenAusser: [] } as const;
   await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
