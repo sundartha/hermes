@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { mailadresseVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { PERIODE } from "../gemeinsam/stripe-bestand.js";
 import { ZIEL } from "../helpers/rueckkehr-ziel.js";
-import { ABOS_AUFLISTEN, FEHLER_VON_STRIPE } from "./bezahlseite-ablauf.js";
+import { ABOS_AUFLISTEN, FEHLER_VON_STRIPE, KASSEN_AUFLISTEN } from "./bezahlseite-ablauf.js";
 import { FEHLER_VON_WORKOS, KEINE_ABOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
 const {
@@ -59,6 +59,7 @@ for (const { womit, name, cookieAus } of [
 for (const { ausfall, name, vorher, stoerung } of [
   { ausfall: "WorkOS antwortet mit 500", name: "workos_gestoert", vorher: () => {}, stoerung: ({ customer }) => ({ methode: "GET", pfad: `${WORKOS_NUTZER}/external_id/${customer}`, ...FEHLER_VON_WORKOS }) },
   { ausfall: "Stripe zeigt die Kasse nicht", name: "kasse_nicht_lesbar", vorher: () => {}, stoerung: ({ id }) => ({ methode: "GET", pfad: `/v1/checkout/sessions/${id}`, ...FEHLER_VON_STRIPE }) },
+  { ausfall: "Stripe listet die Kassen des Käufers mit ihrem Abo nicht auf", name: "kassen_nicht_lesbar", vorher: () => {}, stoerung: () => ({ ...KASSEN_AUFLISTEN, ...FEHLER_VON_STRIPE }) },
   { ausfall: "Stripe nennt die Abos nicht, obwohl der Kauf schon gemeldet ist", name: "abos_nicht_lesbar", vorher: stripeMeldetKauf, stoerung: () => ({ ...ABOS_AUFLISTEN, ...FEHLER_VON_STRIPE }) },
 ]) {
   test(`Bezahlt, aber ${ausfall}: Der Käufer erfährt ohne Anmeldung, dass es gleich weitergeht, statt neu kaufen zu sollen, und nach der Störung meldet erneutes Laden ihn an`, async () => {
