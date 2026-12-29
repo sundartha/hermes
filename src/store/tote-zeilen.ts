@@ -1,6 +1,5 @@
 const ALLE_TABELLEN = "alle Tabellen";
-// Postgres räumt erst ab 50 toten Zeilen plus 20 % der Tabelle auf. In kleineren Tabellen ist ein hoher Anteil deshalb normal.
-const MINDESTZEILEN = 1000;
+const MINDESTZEILEN_FUER_AUSSAGEKRAEFTIGEN_ANTEIL = 1000;
 
 export interface Tabellenzeilen {
   tabelle: string;
@@ -21,7 +20,7 @@ function anteilVon({ tabelle, lebend, tot }: Tabellenzeilen): ToteZeilen {
 }
 
 export function toteZeilen(tabellen: Tabellenzeilen[]): ToteZeilen[] {
-  const grosse = tabellen.filter(({ lebend, tot }) => lebend + tot >= MINDESTZEILEN);
+  const grosse = tabellen.filter(({ lebend, tot }) => lebend + tot >= MINDESTZEILEN_FUER_AUSSAGEKRAEFTIGEN_ANTEIL);
   const summe = (feld: "lebend" | "tot"): number => grosse.reduce((bisher, tabelle) => bisher + tabelle[feld], 0);
   const betroffene = grosse
     .filter(({ tot }) => tot > 0)
