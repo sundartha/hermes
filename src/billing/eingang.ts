@@ -62,6 +62,8 @@ export {
   tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
+export { macheMinutenverbrauch, makeMinutenverbrauchRoutes, meldeMinutenverbrauchFehler } from "./minutenverbrauch.ts";
+export { verbrauchsuebersicht } from "./verbrauchsuebersicht.ts";
 export { mountWiderruf } from "./widerruf.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";

@@ -1,4 +1,4 @@
-import type { Preiszeile } from "../begriffe/eingang.ts";
+import type { BeschriebenePreiszeile } from "../begriffe/eingang.ts";
 import { fehlerText, imHintergrund, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
 import { lesePreisliste } from "./preisliste-csv.ts";
 
@@ -20,14 +20,14 @@ interface Vorfall {
 
 interface Fassung {
   link: string;
-  preiszeilen: AsyncIterable<Preiszeile>;
+  preiszeilen: AsyncIterable<BeschriebenePreiszeile>;
   bisherGeprueftAtMs: number | null;
   geprueftAtMs: number;
 }
 
 interface Abhaengigkeiten {
   speicher: {
-    stand: () => Promise<{ geprueftAm: string; zeilen: number } | null>;
+    stand: () => Promise<{ geprueftAm: string; zeilen: number; ohneBeschreibungen: boolean } | null>;
     hatPreise: () => Promise<boolean>;
     uebernimm: (fassung: Fassung) => Promise<void>;
   };
@@ -59,7 +59,7 @@ export function preislisteGeschrumpft({ zeilenBisher, zeilenNeu }: { zeilenBishe
   return zeilenBisher !== null && zeilenNeu < zeilenBisher * MINDESTANTEIL;
 }
 
-async function* nichtGeschrumpft(preiszeilen: AsyncIterable<Preiszeile>, zeilenBisher: number | null): AsyncGenerator<Preiszeile> {
+async function* nichtGeschrumpft(preiszeilen: AsyncIterable<BeschriebenePreiszeile>, zeilenBisher: number | null): AsyncGenerator<BeschriebenePreiszeile> {
   let zeilenNeu = 0;
   for await (const zeile of preiszeilen) {
     zeilenNeu += 1;
@@ -88,7 +88,8 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     const stand = await speicher.stand();
     const geprueftAtMs = stand && Date.parse(stand.geprueftAm);
     const jetztMs = jetzt();
-    return { stand, geprueftAtMs, jetztMs, faellig: pruefungFaellig({ geprueftAtMs, jetztMs }) };
+    const faellig = stand?.ohneBeschreibungen === true || pruefungFaellig({ geprueftAtMs, jetztMs });
+    return { stand, geprueftAtMs, jetztMs, faellig };
   }
 
   async function ladeWennFaellig(): Promise<void> {

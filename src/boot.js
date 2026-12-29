@@ -23,7 +23,7 @@ import {
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { meldePreislisteFehler, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -530,7 +530,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, preislisteLauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, preislisteLauf, minutenverbrauch, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -607,7 +607,7 @@ export async function bootServer({
     );
     void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
     void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
-    imHintergrund(preislisteLauf.pruefen, meldePreislisteFehler);
+    pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch);
     starteLebenszeichen(config.server);
   });
   const beendeBeiFehlerBeimBelegen = (err) => {
