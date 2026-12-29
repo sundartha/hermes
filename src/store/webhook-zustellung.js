@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { geltendeFristMs } from "../db/antwortfrist.ts";
 import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND, imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 
@@ -14,7 +15,7 @@ const KENNUNG_BYTES = 16;
 async function zugriffFristMs() {
   const { config } = await import("../config.ts");
   const { webhookZustellungZugriffFristMs } = config.store;
-  return webhookZustellungZugriffFristMs;
+  return geltendeFristMs(webhookZustellungZugriffFristMs);
 }
 const FRIST_SQLSTATES = new Set(["57014", "55P03"]);
 

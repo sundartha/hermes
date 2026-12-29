@@ -1,7 +1,8 @@
 import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs } from "../begriffe/eingang.ts";
+import { bisZeitpunkt } from "../store/eingang.js";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {
@@ -18,6 +19,7 @@ interface Antwort {
 }
 
 interface Antwortkanal {
+  locals: { eingangMs?: number };
   statusCode: number;
   status: (code: number) => unknown;
   type: (contentType: string) => unknown;
@@ -88,12 +90,14 @@ interface IdempotenzAbhaengigkeiten extends Zeitgeber {
   store: WebhookStore;
   keepAliveXml: (call: Anruf) => string | Promise<string>;
   elPasswort: Geheimnis;
+  stoerungsantwort: (req: Anfrage) => Promise<Antwort>;
 }
 
 interface WachParameter {
   weg: string;
   anchorsOf: (req: Anfrage) => Anker | Promise<Anker>;
-  seenBefore: (req: Anfrage, anchors: Anker) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
+  seenBefore: (req: Anfrage, res: Antwortkanal) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
+  lesefehlerAntwort?: (req: Anfrage) => Promise<Antwort>;
   ablage?: Ablage | null;
   geheimnis: Geheimnis;
 }
@@ -220,12 +224,12 @@ async function versuche<T>(arbeit: () => T | Promise<T>): Promise<{ wert: T } | 
 
 const LESEFEHLER_PRAEFIX: Record<string, string> = { incoming: "[incoming]" };
 
-function antworteMitLesefehler({ weg, req, res, err }: { weg: string; req: Anfrage; res: Antwortkanal; err: unknown }): unknown {
+const leererServerfehler = (): Promise<Antwort> => Promise.resolve({ status: HTTP_SERVER_ERROR, body: "" });
+
+function meldeLesefehler({ weg, req, err }: { weg: string; req: Anfrage; err: unknown }): void {
   const praefix = LESEFEHLER_PRAEFIX[weg];
   const callId = ankerTeil(req.query?.callId) || "-";
   console.error(praefix, `Anruf lesen fehlgeschlagen (callId=${callId}):`, Reflect.get(Object(err), "message"));
-  res.status(HTTP_SERVER_ERROR);
-  return res.send("");
 }
 
 interface WartendeParameter {
@@ -382,7 +386,7 @@ function rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen }: 
   });
 }
 
-export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, pause }: IdempotenzAbhaengigkeiten): Waechter {
+export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, stoerungsantwort, jetzt, pause }: IdempotenzAbhaengigkeiten): Waechter {
   const deliveries = new Map<string, Wartende>();
 
   function pendingFor(anchors: Anker): Wartende | null {
@@ -405,11 +409,15 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     for (const anchor of anchors) if (deliveries.get(anchor) === pending) deliveries.delete(anchor);
   }
 
-  function makeGuard({ weg, anchorsOf, seenBefore, ablage = null, geheimnis }: WachParameter): Wache {
+  function makeGuard({ weg, anchorsOf, seenBefore, lesefehlerAntwort = leererServerfehler, ablage = null, geheimnis }: WachParameter): Wache {
+    const antworteAufLesefehler = async (req: Anfrage, err: unknown): Promise<Antwort> => {
+      meldeLesefehler({ weg, req, err });
+      return lesefehlerAntwort(req);
+    };
     const pruefeZustellung = async (req: Anfrage, res: Antwortkanal, next: Weiter): Promise<unknown> => {
       const ankunft = jetzt();
       const gelesenAnker = await versuche(() => anchorsOf(req));
-      if ("fehler" in gelesenAnker) return antworteMitLesefehler({ weg, req, res, err: gelesenAnker.fehler });
+      if ("fehler" in gelesenAnker) return replayAnswer(res, await antworteAufLesefehler(req, gelesenAnker.fehler));
       const anchors = gelesenAnker.wert;
       if (!anchors.length) return next();
       const pending = pendingFor(anchors);
@@ -423,12 +431,13 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
       const fremdeAntwort = gefunden && geheimnisEin(gefunden, geheimnis);
       if (fremdeAntwort) return liefereAusAblage({ deferred, weg, res, antwort: fremdeAntwort });
       const freigeben = freigabeFuer({ ablage, weg, angenommen, bindung });
-      const gelesenBekannt = await versuche(() => seenBefore(req, anchors));
+      const gelesenBekannt = await versuche(() => seenBefore(req, res));
       if ("fehler" in gelesenBekannt) {
+        const antwort = await antworteAufLesefehler(req, gelesenBekannt.fehler);
         releaseAnchors(anchors, deferred.answer);
-        deferred.settle({ status: HTTP_SERVER_ERROR, body: "" });
+        deferred.settle(antwort);
         freigeben(FREIGABE_GRUND.LESEFEHLER);
-        return antworteMitLesefehler({ weg, req, res, err: gelesenBekannt.fehler });
+        return replayAnswer(res, antwort);
       }
       const known = gelesenBekannt.wert;
       if (known) {
@@ -454,7 +463,9 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     ablage: store.webhookZustellung ?? null,
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
-    seenBefore: (req) => leseAnruf(signierterCallSid(req)),
+    seenBefore: (req, res) =>
+      bisZeitpunkt(nachschlagenBisMs(res.locals.eingangMs ?? jetzt()), async () => leseAnruf(signierterCallSid(req))),
+    lesefehlerAntwort: stoerungsantwort,
   });
 
   const ohneNeustartSchicht = { seenBefore: () => undefined };

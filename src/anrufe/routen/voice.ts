@@ -411,16 +411,18 @@ async function schlageNach({ to, from }: { to: string; from: unknown }, deps: Vo
   return { art: "Gespraech", numberRecord, maxDurationS: await eingehendeHoechstdauerS(tenantId, deps) };
 }
 
-async function sendTechnischesEnde(
-  { res, call, provider }: { res: Antwort; call: AnrufOderLeer; provider: string },
+async function technischeStoerung(
+  { to, provider, call, eingangMs }: { to: string; provider: string; call?: Anruf | undefined; eingangMs?: number | undefined },
   { directiveSynth, render }: VoiceDeps,
-): Promise<void> {
+) {
+  console.log(`${INBOUND_LOG_PREFIX} ${TECHNISCHE_STOERUNG} to=${e164Endung(to)}`);
+  zaehleAnrufAbgelehnt(TECHNISCHE_STOERUNG);
   const locale = kundentext(call?.language, (paket) => paket);
   const errorDirectives = [sayD(locale.turnErrorSpeech, locale.voiceProfile), hangupD()];
   const outDirectives = call
-    ? await directiveSynth.synthesizeDirectiveAudio(call, errorDirectives, res.locals.eingangMs)
+    ? await directiveSynth.synthesizeDirectiveAudio(call, errorDirectives, eingangMs)
     : errorDirectives;
-  res.type("text/xml").send(render(outDirectives, provider));
+  return { status: HTTP_OK, contentType: "text/xml", body: render(outDirectives, provider) };
 }
 
 const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === ANRUF_AKTIV && store.anrufHierBewacht(call.id);
@@ -896,9 +898,8 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {
     console.error("[incoming]", fehlerText(err));
-    console.log(`${INBOUND_LOG_PREFIX} ${TECHNISCHE_STOERUNG} to=${e164Endung(to)}`);
-    zaehleAnrufAbgelehnt(TECHNISCHE_STOERUNG);
-    await sendTechnischesEnde({ res, call, provider }, deps);
+    const { status, contentType, body } = await technischeStoerung({ to, provider, call, eingangMs: res.locals.eingangMs }, deps);
+    res.status(status).type(contentType).send(body);
   }
 }
 
@@ -1019,6 +1020,8 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     store,
     keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
     elPasswort: () => elZugangVon(config).password,
+    stoerungsantwort: ({ headers = {}, body }) =>
+      technischeStoerung({ to: normNum(VOICE_KOERPER.parse(body ?? {}).To), provider: providerFromHeaders(headers) ?? DEFAULT_PROVIDER }, voiceDeps),
     jetzt: () => jetztMs(),
     pause: (ms) => schlafe(ms),
   });
