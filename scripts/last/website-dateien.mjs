@@ -48,9 +48,7 @@ function nurLateinischeSchrift(regel) {
 
 function verweiseDesCodes(contents, loader) {
   const { metafile } = buildSync({ stdin: { contents, loader }, bundle: true, external: ["*"], format: "esm", metafile: true, write: false, logLevel: "silent" });
-  const importe = Object.values(metafile.inputs).flatMap(({ imports }) => imports);
-  const sofortGeladene = importe.filter(({ kind }) => kind !== "dynamic-import");
-  return sofortGeladene.map(({ path }) => path);
+  return Object.values(metafile.inputs).flatMap(({ imports }) => imports.map(({ path }) => path));
 }
 
 const VERWEISE_JE_ENDUNG = Object.freeze({

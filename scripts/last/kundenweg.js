@@ -12,6 +12,8 @@ import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 const HTTP_OK = 200;
 const HTTP_DAUERHAFT_WEITER = 301;
 const HTTP_WEITERLEITUNG = 302;
+const HTTP_UNVERAENDERT = 304;
+const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_BEGRENZT = 429;
 const HTTP_VERBOTEN = 403;
 const HTTP_KONFLIKT = 409;
@@ -20,6 +22,7 @@ const HTTP_OHNE_ANTWORT = 0;
 const SITZUNGS_COOKIE = "__Host-session";
 const KAUF_COOKIE = "__Host-kauf";
 const JSON_KOPF = { "Content-Type": "application/json" };
+const DATEI_GELADEN = [HTTP_OK, HTTP_UNVERAENDERT];
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const ANKUNFT_TAKT_S = 4;
 const ANKUNFT_FRIST_MS = 60_000;
@@ -52,7 +55,9 @@ const ROUTE_ABO = "route_abo";
 const ROUTE_KONTOSTAND = "route_kontostand";
 const ROUTE_ABRECHNUNG = "route_abrechnung";
 const PFAD_ABRECHNUNG = "/api/self-service/billing/status";
+const PFAD_BESTEHENDES_ABO = "/api/self-service/billing/subscription";
 const SKRIPT_ODER_STYLESHEET = /\.(?:js|css)(?:\?|$)/;
+const DAUERHAFT_IM_SPEICHER = /^\/_astro\//;
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
   return `k6-${aufrufkennung}-${szenario}-${nummer}@last.invalid`;
@@ -509,52 +514,75 @@ function websiteGescheitert(kunde, pfad, antwort) {
   return gescheitertAn(KAUFSCHRITTE.website, antwort);
 }
 
-function oeffneSeite(kunde, browser, seite) {
-  const { konfig, hilfen } = kunde;
-  const antwort = holeSeite(kunde, seite);
-  if (antwort.status !== HTTP_OK) {
-    browser.gescheitert.push(seite);
-    return websiteGescheitert(kunde, seite, antwort);
-  }
-  const neu = konfig.website[seite].filter((datei) => !browser.angefragt.has(datei));
-  neu.forEach((datei) => browser.angefragt.add(datei));
-  const antworten = hilfen.sendenGleichzeitig(neu.map((datei) => ({ methode: "GET", url: `${konfig.ziele[0]}${datei}`, kopf: {}, erwartet: HTTP_OK, ohneInhalt: true })));
-  const gescheitert = neu.map((datei, stelle) => ({ datei, antwort: antworten[stelle] })).filter((geladen) => geladen.antwort.status !== HTTP_OK);
+function brauchtAnfrage(browser, datei) {
+  return !(browser.marken.has(datei) && DAUERHAFT_IM_SPEICHER.test(datei));
+}
+
+function dateiAnfrage({ konfig }, browser, datei) {
+  const marke = browser.marken.get(datei);
+  const kopf = marke ? { "If-None-Match": marke } : {};
+  return { methode: "GET", url: `${konfig.ziele[0]}${datei}`, kopf, erwartet: DATEI_GELADEN, ohneInhalt: true };
+}
+
+function ladeDateien(kunde, browser, dateien) {
+  const noetig = dateien.filter((datei) => brauchtAnfrage(browser, datei));
+  const antworten = kunde.hilfen.sendenGleichzeitig(noetig.map((datei) => dateiAnfrage(kunde, browser, datei)));
+  const ergebnisse = noetig.map((datei, stelle) => ({ datei, antwort: antworten[stelle] }));
+  const istGeladen = ({ antwort }) => DATEI_GELADEN.includes(antwort.status);
+  ergebnisse.filter(istGeladen).forEach(({ datei, antwort }) => browser.marken.set(datei, kopfWert(antwort, "ETag")));
+  const gescheitert = ergebnisse.filter((ergebnis) => !istGeladen(ergebnis));
   browser.gescheitert.push(...gescheitert.map(({ datei }) => datei));
   const unverzichtbar = gescheitert.find(({ datei }) => SKRIPT_ODER_STYLESHEET.test(datei));
   return unverzichtbar ? websiteGescheitert(kunde, unverzichtbar.datei, unverzichtbar.antwort) : {};
 }
 
-function oeffneBezahlseite(kunde, browser) {
-  const start = oeffneSeite(kunde, browser, KAUFSEITEN.start);
-  if (start.gescheitert) return start;
-  const bezahlseite = oeffneSeite(kunde, browser, KAUFSEITEN.bezahlen);
-  if (!bezahlseite.gescheitert) kunde.hilfen.senden({ methode: "GET", url: `${kunde.konfig.ziele[0]}/api/plans`, kopf: {}, erwartet: HTTP_OK });
-  return bezahlseite;
+function oeffneSeite(kunde, browser, { seite, dateien = kunde.konfig.website[seite] }) {
+  const antwort = holeSeite(kunde, seite);
+  if (antwort.status === HTTP_OK) return ladeDateien(kunde, browser, dateien);
+  browser.gescheitert.push(seite);
+  return websiteGescheitert(kunde, seite, antwort);
 }
 
-function oeffneKontoseite(kunde, browser, sitzung) {
-  const kontoseite = oeffneSeite(kunde, browser, KAUFSEITEN.konto);
-  if (!kontoseite.gescheitert) {
+function oeffneBezahlseite(kunde, browser) {
+  const start = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.start });
+  if (start.gescheitert) return start;
+  const bezahlseite = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.bezahlen });
+  if (bezahlseite.gescheitert) return bezahlseite;
+  const abo = kunde.hilfen.senden({ methode: "GET", url: `${kunde.konfig.ziele[0]}${PFAD_BESTEHENDES_ABO}`, kopf: {}, erwartet: HTTP_NICHT_ANGEMELDET });
+  return abo.status === HTTP_NICHT_ANGEMELDET ? {} : websiteGescheitert(kunde, PFAD_BESTEHENDES_ABO, abo);
+}
+
+function zahlungNochOffen(antwort) {
+  return antwort.status === HTTP_VERBOTEN || (antwort.status === HTTP_OK && lesJson(antwort)?.subscription?.zustand !== "aktiv");
+}
+
+function frageKontoWieWebsite(kunde, { sitzung, wartetAufZahlung }) {
+  const antwort = frageKonto(kunde, sitzung);
+  const um = Date.now();
+  if (wartetAufZahlung && zahlungNochOffen(antwort)) {
     const url = `${kunde.konfig.ziele[0]}${PFAD_ABRECHNUNG}`;
     kunde.hilfen.senden({ route: ROUTE_ABRECHNUNG, methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
   }
-  return kontoseite;
+  return { antwort, um };
 }
 
-function frageKontoBis(kunde, sitzung, { stand = frageKonto(kunde, sitzung), fertig, pauseS, endeMs }) {
+function frageKontoBis(kunde, besuch, { stand = frageKontoWieWebsite(kunde, besuch), fertig, pauseS, endeMs }) {
   let letzter = stand;
-  for (let versuch = 1; !fertig(letzter) && Date.now() + pauseS(versuch) * MS_JE_SEKUNDE <= endeMs; versuch += 1) {
+  for (let versuch = 1; !fertig(letzter.antwort) && Date.now() + pauseS(versuch) * MS_JE_SEKUNDE <= endeMs; versuch += 1) {
     sleep(pauseS(versuch));
-    letzter = frageKonto(kunde, sitzung);
+    letzter = frageKontoWieWebsite(kunde, besuch);
   }
   return letzter;
+}
+
+function rueckkehrStand(zurueck) {
+  return parameterVon(kopfWert(zurueck, "Location") ?? "", "sub");
 }
 
 function ohneSitzung(kunde, zurueck) {
   fehler(kunde, ROUTE_ABO, "rueckkehr_ohne_sitzung");
   const ziel = kopfWert(zurueck, "Location") ?? "";
-  const sub = parameterVon(ziel, "sub");
+  const sub = rueckkehrStand(zurueck);
   const grund = `nicht angemeldet (${sub === undefined ? ziel.split(/[?#]/)[0] : `sub=${sub}`})`;
   return { gescheitert: { schritt: KAUFSCHRITTE.rueckkehr, grund } };
 }
@@ -575,29 +603,31 @@ function kommeAn(kunde, browser, email) {
   if (kauf.gescheitert) return kauf;
   const wert = cookieWert(kauf.zurueck, SITZUNGS_COOKIE);
   if (!wert) return ohneSitzung(kunde, kauf.zurueck);
-  const sitzung = `${SITZUNGS_COOKIE}=${wert}`;
-  const kontoseite = oeffneKontoseite(kunde, browser, sitzung);
+  const besuch = { sitzung: `${SITZUNGS_COOKIE}=${wert}`, wartetAufZahlung: rueckkehrStand(kauf.zurueck) === "pending" };
+  const dateien = kunde.konfig.website[KAUFSEITEN.konto];
+  const kontoseite = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.konto, dateien: dateien.filter((datei) => SKRIPT_ODER_STYLESHEET.test(datei)) });
   if (kontoseite.gescheitert) return kontoseite;
-  const imEigenenKonto = (stand) => stand.status === HTTP_OK && lesJson(stand)?.accountEmail === email;
-  const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
-  if (imEigenenKonto(stand)) return { sitzung, stand, wartezeitMs: Date.now() - kauf.bezahltUm };
-  return kontoVerfehlt(kunde, stand);
+  const imEigenenKonto = (antwort) => antwort.status === HTTP_OK && lesJson(antwort)?.accountEmail === email;
+  const stand = frageKontoBis(kunde, besuch, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
+  ladeDateien(kunde, browser, dateien.filter((datei) => !SKRIPT_ODER_STYLESHEET.test(datei)));
+  if (imEigenenKonto(stand.antwort)) return { besuch, stand, wartezeitMs: stand.um - kauf.bezahltUm };
+  return kontoVerfehlt(kunde, stand.antwort);
 }
 
 export function kaeufer(kunde) {
   const nummer = exec.vu.idInTest - 1;
   const besucher = mitAbsender(kunde, absenderAdresse(nummer));
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
-  const browser = { angefragt: new Set(), gescheitert: [] };
-  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const browser = { marken: new Map(), gescheitert: [] };
+  const { gescheitert, besuch, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
   melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;
-  const letzter = frageKontoBis(besucher, sitzung, { stand, fertig: aktiveNummer, pauseS: pauseBisNaechsteAbfrageS, endeMs });
-  if (aktiveNummer(letzter)) melde({ rufnummerNachMs: Date.now() - beginnMs });
-  else meldeNummerFehlt(kunde, letzter.status);
+  const letzter = frageKontoBis(besucher, besuch, { stand, fertig: aktiveNummer, pauseS: pauseBisNaechsteAbfrageS, endeMs });
+  if (aktiveNummer(letzter.antwort)) melde({ rufnummerNachMs: letzter.um - beginnMs });
+  else meldeNummerFehlt(kunde, letzter.antwort.status);
 }
 
 export function bestandEmail(index) {
