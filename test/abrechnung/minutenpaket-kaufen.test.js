@@ -122,6 +122,17 @@ test("Der Kunde bricht die Freigabe ab und kauft neu: die erste Rechnung ist sto
   assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "void", bezahlt: 0 }, { status: "paid", bezahlt: 1299 }]);
 });
 
+test("Der Betreiber schreibt eine nie freigegebene Rechnung bei Stripe ab: der Kunde kann danach wieder Minuten kaufen", async () => {
+  const kunde = await kundeMitStarter("abgeschrieben", karteGeht("abgeschrieben", "freigabe"));
+  await kaufe(kunde);
+  const [rechnung] = (await beiStripe("abgeschrieben")).rechnungen;
+  await nachbau.legeStripeBestandAn({ rechnungen: [{ ...rechnung, status: "uncollectible" }], ...karteGeht("abgeschrieben", "gelingt") });
+
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
 test("Eine Lastschrift läuft noch: „processing“, auch bei einem zweiten Kauf, ohne zweite Rechnung; kommt das Geld an, bringt Stripes Meldung die Minuten genau einmal", async () => {
   const kunde = await kundeMitStarter("lastschrift", karteGeht("lastschrift", "laeuft"));
 
@@ -150,6 +161,17 @@ test("Stripe bucht ab, aber die Antwort geht verloren: der Kunde sieht einen Feh
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });
 
+test("Stripe bucht ab, die Antwort geht verloren, und der Kunde bestellt neu statt zu wiederholen: er bekommt die bezahlten Minuten und zahlt kein zweites Mal", async () => {
+  const kunde = await kundeMitStarter("neu_bestellt");
+  await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });
+  assert.deepEqual(await kaufe(kunde), NICHT_VERFUEGBAR);
+
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("neu_bestellt"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
 test("Stripe bucht ab, die Antwort geht verloren, und der Kunde kommt nicht wieder: der stündliche Abgleich bringt die Minuten", async () => {
   const kunde = await kundeMitStarter("stuendlich");
   await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });
@@ -170,6 +192,27 @@ test("Stripe fällt vor dem Bezahlen aus: derselbe Auftrag schließt den Kauf mi
   assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
 
   assert.deepEqual(await rechnungenVon("ausfall"), EINMAL_599);
+});
+
+test("Stripe fällt vor dem Bezahlen aus, und der Kunde bestellt neu statt zu wiederholen: er zahlt nur die neue Bestellung", async () => {
+  const kunde = await kundeMitStarter("ausfall_neu");
+  await nachbau.bestelle({ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL });
+  assert.deepEqual(await kaufe(kunde), NICHT_VERFUEGBAR);
+
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  const rechnungen = await rechnungenVon("ausfall_neu");
+  assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "draft", bezahlt: 0 }, { status: "paid", bezahlt: 599 }]);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Der Betreiber sieht bei Stripe an der Rechnung, welcher Kunde welches Paket gekauft hat", async () => {
+  const auftrag = randomUUID();
+  await kaufe(await kundeMitStarter("merkmale"), { auftrag });
+
+  const [{ metadata }] = (await beiStripe("merkmale")).rechnungen;
+
+  assert.deepEqual(metadata, { tenant_ref: "t_sub-merkmale", minutenpaket: "small", auftrag });
 });
 
 test("Beginnt ein neuer Abrechnungsmonat, sind gekaufte Minuten verfallen, der Tarif zählt wieder voll", async () => {
@@ -220,13 +263,18 @@ for (const { fall, name, felder } of [
   });
 }
 
-test("Der Preis bei Stripe ist höher als der gezeigte: der Kunde zahlt nichts", async (t) => {
-  const kunde = await kundeMitStarter("preis", { preise: [STARTER, { ...PAKET_PREISE.klein, unit_amount: 699 }] });
-  t.after(() => nachbau.legeStripeBestandAn({ preise: [PAKET_PREISE.klein] }));
+for (const { abweichung, preis, name } of [
+  { abweichung: "Der Preis bei Stripe ist höher als der gezeigte", preis: { unit_amount: 699 }, name: "preis" },
+  { abweichung: "Der Preis bei Stripe steht in Dollar statt in Euro", preis: { currency: "usd" }, name: "waehrung" },
+]) {
+  test(`${abweichung}: der Kunde zahlt nichts`, async (t) => {
+    const kunde = await kundeMitStarter(name, { preise: [STARTER, { ...PAKET_PREISE.klein, ...preis }] });
+    t.after(() => nachbau.legeStripeBestandAn({ preise: [PAKET_PREISE.klein] }));
 
-  assert.deepEqual(await kaufe(kunde), abgewiesen("price_mismatch"));
-  assert.deepEqual(await rechnungenVon("preis"), [{ status: "void", bezahlt: 0 }]);
-});
+    assert.deepEqual(await kaufe(kunde), abgewiesen("price_mismatch"));
+    assert.deepEqual(await rechnungenVon(name), [{ status: "void", bezahlt: 0 }]);
+  });
+}
 
 test("Ein Kunde mit französischem Browser sieht die Pakete mit dem englischen Wortlaut der Zustimmung", async () => {
   const kunde = await kundeMitStarter("franzoesisch");
@@ -249,14 +297,19 @@ test("Die Übersicht nennt drei Pakete mit Minuten und Preis und den Wortlaut de
   });
 });
 
-test("Fehlt der Preis eines Pakets in den Einstellungen, bietet Hermes keine Pakete an und verkauft keines", async () => {
-  const bei = await weiteresHermes({ stripeMinutesLargePriceId: "" });
-  const kunde = await kundeMitStarter("ohne_preis");
+for (const { fehlt, einstellung, name } of [
+  { fehlt: "der Preis eines Pakets", einstellung: { stripeMinutesLargePriceId: "" }, name: "ohne_preis" },
+  { fehlt: "der öffentliche Schlüssel von Stripe", einstellung: { stripePublishableKey: "" }, name: "ohne_schluessel" },
+]) {
+  test(`Fehlt ${fehlt} in den Einstellungen, bietet Hermes keine Pakete an und verkauft keines`, async () => {
+    const bei = await weiteresHermes(einstellung);
+    const kunde = await kundeMitStarter(name);
 
-  assert.equal((await kunde.hole(UEBERSICHT, bei)).body.minutePacks, null);
-  assert.deepEqual(await kaufe(kunde, {}, bei), abgewiesen("packs_unavailable"));
-  assert.deepEqual(await rechnungenVon("ohne_preis"), []);
-});
+    assert.equal((await kunde.hole(UEBERSICHT, bei)).body.minutePacks, null);
+    assert.deepEqual(await kaufe(kunde, {}, bei), abgewiesen("packs_unavailable"));
+    assert.deepEqual(await rechnungenVon(name), []);
+  });
+}
 
 for (const { sprache, betreff, gueltigBis } of [
   { sprache: "de", betreff: "Deine Bestellbestätigung: 10 Minuten für Hermes", gueltigBis: "Gültig bis: 01.01.2030" },

@@ -25,13 +25,23 @@ const FAELLE = [
 ];
 
 const { speicher, db } = await oeffneFassadeAufPglite();
+const abo = { stripePlanSlug: "starter", stripeCurrentPeriodStart: PERIODENBEGINN, stripeCurrentPeriodEnd: PERIODENENDE, stripeAboZustand: "aktiv" };
+
+async function kaufeZehnMinuten(kunde, paket) {
+  await speicher.minutenpaketAnlegen(kunde, { ...paket, zustimmungWortlaut: "Zustimmung" });
+  await paketGutschreiben(
+    { store: speicher, billing: {}, config: { billing: { minutenJeTarif: KONTINGENT_JE_TARIF } } },
+    { tenant: kunde, currentPeriodEnd: PERIODENENDE },
+    { ...paket, bezahltAt: null, storniertAt: null },
+  );
+}
 
 for (const { kennung, ziel, minutenfaktor, verbraucht, minutenLaenger, endetInMinuten } of FAELLE) {
   test(`Kauft der Kunde während eines Gesprächs ${ziel} 10 Minuten, kann er ${minutenLaenger} Minuten länger sprechen`, async () => {
     const kunde = `t_paket_${kennung}`;
     const anruf = `call_paket_${kennung}`;
     const paket = { ...PAKET, rechnung: `in_${kennung}` };
-    await legeMandantAn(db, kunde, { stripePlanSlug: "starter", stripeCurrentPeriodStart: PERIODENBEGINN, stripeCurrentPeriodEnd: PERIODENENDE, stripeAboZustand: "aktiv" });
+    await legeMandantAn(db, kunde, abo);
     await legeAnrufeAn(db, [{ id: anruf, tenantId: kunde, direction: "outbound", status: "active", from: "+14155550123", to: "+493023125117", startedAt: ABGEHOBEN, answeredAt: ABGEHOBEN, endedAt: null, maxDurationS: 300, minutenfaktor }]);
     await speicher.recordUsageEventBestaetigt({ id: `ue_${kennung}`, tenantId: kunde, callId: null, kind: USAGE_EVENT_KIND.VOICE_MINUTE, quantity: verbraucht, costCents: 0, occurredAt: alsIso(JETZT - TAG_MS) });
     const minutenBisZumEnde = async () => {
@@ -40,13 +50,17 @@ for (const { kennung, ziel, minutenfaktor, verbraucht, minutenLaenger, endetInMi
     };
     assert.equal(await minutenBisZumEnde(), 3, "Ausgangslage: Das Gespräch darf 5 Minuten dauern und läuft seit 2 Minuten");
 
-    await speicher.minutenpaketAnlegen(kunde, { ...paket, zustimmungWortlaut: "Zustimmung" });
-    await paketGutschreiben(
-      { store: speicher, billing: {}, config: { billing: { minutenJeTarif: KONTINGENT_JE_TARIF } } },
-      { tenant: kunde, currentPeriodEnd: PERIODENENDE },
-      { ...paket, bezahltAt: null, storniertAt: null },
-    );
+    await kaufeZehnMinuten(kunde, paket);
 
     assert.equal(await minutenBisZumEnde(), endetInMinuten);
   });
 }
+
+test("Kauft der Kunde Minuten, während es beim Angerufenen noch klingelt, bekommt der Anruf kein Ende gesetzt", async () => {
+  await legeMandantAn(db, "t_paket_klingelt", abo);
+  await legeAnrufeAn(db, [{ id: "call_paket_klingelt", tenantId: "t_paket_klingelt", direction: "outbound", status: "active", from: "+14155550123", to: "+493023125117", startedAt: ABGEHOBEN, answeredAt: null, endedAt: null, maxDurationS: 300, minutenfaktor: 1 }]);
+
+  await kaufeZehnMinuten("t_paket_klingelt", { ...PAKET, rechnung: "in_klingelt" });
+
+  assert.deepEqual((await db.query(FRIST_SQL, ["call_paket_klingelt"])).rows, []);
+});
