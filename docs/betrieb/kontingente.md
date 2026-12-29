@@ -10,6 +10,7 @@ Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von
 - Ein Anbieter lehnt Anrufstarts wegen Auslastung ab (Quelle: `startRejectionReason` und `CHANNEL_LIMIT_MARK` in `src/begriffe/failure-reason.ts`).
 - Die Prüfspur `gleichzeitig_limit` ist etwas anderes: Dort greift die Grenze je Kunde (`AUSGEHEND_JE_KUNDE`), kein Anbieterkontingent.
 - Ebenso der Grund `gleichzeitig_eingehend` in der Kennzahl `hermes.call.denied`: Dort greift die Grenze eingehender Anrufe je Kunde (`EINGEHEND_JE_KUNDE`).
+- Auch der Grund `technische_stoerung` in `hermes.call.denied` ist kein Kontingent, siehe „Technische Störung bei eingehenden Anrufen“.
 
 ## Prüfen
 
@@ -38,6 +39,12 @@ Damit ein Kunde nicht alle Plätze belegt, laufen bei ihm höchstens zwei ausgeh
 
 - Der dritte eingehende Anrufer hört „This line is currently unavailable. Please try again later. Goodbye.“, dann legt Hermes auf. Beim Kunden entsteht kein Anruf. Im Log steht `[inbound] gleichzeitig_eingehend to=…`, in `hermes.call.denied` der Grund `gleichzeitig_eingehend`.
 - Kann Hermes die Belegung nicht rechtzeitig lesen, nimmt es den eingehenden Anruf an, ohne ihn zu zählen. Im Log steht `[leitungsplaetze] Eingehend nicht gezaehlt:`.
+
+## Technische Störung bei eingehenden Anrufen
+
+Antwortet die Datenbank bei der Suche nach der angerufenen Nummer langsam, wartet Hermes bis 13,5 Sekunden nach Eintreffen des Anrufs und nimmt ihn dann an (`nachschlagenBisMs` in `src/begriffe/turn-budget.ts`). Dauert es länger oder scheitert die Annahme an einem Fehler, hört der Anrufer die Ansage für ein technisches Problem, dann legt Hermes auf. Im Log steht `[inbound] technische_stoerung to=…`, in `hermes.call.denied` der Grund `technische_stoerung`.
+
+Die 13,5 Sekunden setzen voraus, dass Telnyx mindestens 15 Sekunden auf die Antwort wartet. In der TeXML-Application bei Telnyx muss „Hang-up on timeout“ (`first_command_timeout`) deshalb aus sein oder mindestens 15 Sekunden betragen. Steht dort weniger, legt Telnyx auf, bevor der Anrufer etwas hört; dann wird `PROVIDER_WEBHOOK_HARDCUT_MS` angepasst.
 
 ## Minuten je Tarif
 
