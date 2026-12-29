@@ -455,7 +455,7 @@
     {
       "type": "table",
       "title": "Abstand zur Grenze",
-      "description": "Wie nah die Telefonleitungen je Dienst an ihre Grenze kamen, der höchste Anteil oben. „Höchstens belegt“ ist der Höchststand im gewählten Zeitraum, der Anteil teilt ihn durch die jetzige Kapazität. Ausgehende Anrufe lehnt Hermes schon vor 100 % ab, weil ein Teil der Leitungen für eingehende Anrufe reserviert ist. Den Verlauf zeigen „Leitungen belegt je Anbieter“ und „Leitungen Kapazität je Anbieter“ unter „Betrieb“.",
+      "description": "Wie nah die Telefonleitungen je Dienst an ihre Grenze kamen, der höchste Anteil oben. „Höchstens belegt“ ist der Höchststand im gewählten Zeitraum, der Anteil teilt ihn durch die jetzige Kapazität. Ausgehende Anrufe bekommen schon vor 100 % keine Leitung mehr, weil ein Teil für eingehende Anrufe reserviert ist. Sie warten dann bis zu 2 Minuten auf eine freie Leitung. Erst wenn keine frei wird oder kein Warteplatz mehr frei ist, scheitern sie. Den Verlauf zeigen „Leitungen belegt je Anbieter“ und „Leitungen Kapazität je Anbieter“ unter „Betrieb“.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -544,7 +544,7 @@
     {
       "type": "table",
       "title": "Benutzte Werkzeuge",
-      "description": "Wie oft Assistenten jedes Werkzeug von Hermes im gewählten Zeitraum aufgerufen haben, das meistbenutzte oben. Gescheiterte Aufrufe zählen mit. „andere“ ist jeder Assistent außer ChatGPT. Nicht benutzte Werkzeuge fehlen.",
+      "description": "Wie oft jedes Werkzeug von Hermes im gewählten Zeitraum aufgerufen wurde, das meistbenutzte oben. Gescheiterte Aufrufe zählen mit. Die Anrufkarte fragt Stand und Ergebnis eines Anrufs selbst ab. Auch diese Aufrufe zählen mit, deshalb steht get_call_status oft oben, ohne dass ein Assistent es so oft benutzt hat. „andere“ ist jeder Assistent außer ChatGPT. Nicht benutzte Werkzeuge fehlen.",
       "gridPos": {
         "h": 8,
         "w": 12,
