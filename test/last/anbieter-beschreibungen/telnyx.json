@@ -700,6 +700,119 @@
     },
     "type": "object"
    },
+   "CallInitiated": {
+    "properties": {
+     "event_type": {
+      "enum": [
+       "call.initiated"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "payload": {
+      "properties": {
+       "call_control_id": {
+        "type": "string"
+       },
+       "call_leg_id": {
+        "type": "string"
+       },
+       "call_screening_result": {
+        "type": "string"
+       },
+       "call_session_id": {
+        "type": "string"
+       },
+       "caller_id_name": {
+        "type": "string"
+       },
+       "client_state": {
+        "type": "string"
+       },
+       "connection_codecs": {
+        "type": "string"
+       },
+       "connection_id": {
+        "type": "string"
+       },
+       "custom_headers": {
+        "items": {
+         "$ref": "#/components/schemas/CustomSipHeader"
+        },
+        "type": "array"
+       },
+       "direction": {
+        "enum": [
+         "incoming",
+         "outgoing"
+        ],
+        "type": "string"
+       },
+       "from": {
+        "type": "string"
+       },
+       "offered_codecs": {
+        "type": "string"
+       },
+       "shaken_stir_attestation": {
+        "type": "string"
+       },
+       "shaken_stir_validated": {
+        "type": "boolean"
+       },
+       "sip_headers": {
+        "items": {
+         "$ref": "#/components/schemas/InboundSipHeader"
+        },
+        "type": "array"
+       },
+       "start_time": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "state": {
+        "enum": [
+         "parked",
+         "bridging"
+        ],
+        "type": "string"
+       },
+       "tags": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "record_type": {
+      "enum": [
+       "event"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallInitiatedEvent": {
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/CallInitiated"
+     }
+    },
+    "type": "object"
+   },
    "CallPlaybackEnded": {
     "properties": {
      "event_type": {
@@ -3626,6 +3739,46 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/CallHangupEvent"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "callInitiated": {
+   "post": {
+    "operationId": "CallInitiated",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CallInitiatedEvent"
        }
       }
      },

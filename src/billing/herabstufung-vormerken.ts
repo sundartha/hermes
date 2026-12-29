@@ -1,4 +1,4 @@
-import { starterZeitplan } from "./abo-entscheidung.ts";
+import { herabstufungsZeitplan } from "./abo-entscheidung.ts";
 import type { LaufendesAbo } from "./abo-lage.ts";
 import type { priceIdForPlan } from "./subscribe.ts";
 
@@ -9,16 +9,18 @@ export interface ZeitplanSchreiber {
   updateSubscriptionSchedule: (scheduleId: string, felder: Record<string, string>) => Promise<unknown>;
 }
 
-export async function schreibeStarterZeitplan({
+export async function schreibeHerabstufung({
   billing,
   config,
   laufend,
+  plan,
 }: {
   billing: ZeitplanSchreiber;
   config: Config;
   laufend: LaufendesAbo;
+  plan: string;
 }): Promise<void> {
   const vorhanden = laufend.abo.schedule ?? (await billing.createSubscriptionSchedule(laufend.stand.aboKennung));
-  const { id, felder } = starterZeitplan({ laufend, zeitplan: vorhanden, config });
+  const { id, felder } = herabstufungsZeitplan({ laufend, plan, zeitplan: vorhanden, config });
   await billing.updateSubscriptionSchedule(id, felder);
 }

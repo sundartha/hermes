@@ -13,13 +13,14 @@ const ZWEITER_KAUF_S = Date.UTC(2027, 2, 10, 12, 0) / 1000;
 const ZWEITER_KAUF_IN_BERLIN = "10.03.2027";
 const ZWEITES_ABO = "sub_vertrag_kauf_2";
 const WEITERE_LAEUFE = 3;
-const ZUSTIMMUNG_AM_HAEKCHEN = "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt.";
+const BETREFF = "Deine Bestellbestätigung für Hermes";
+const HINWEIS_AUF_PDF = "Die Widerrufsbelehrung und unsere AGB hängen als PDF an dieser E-Mail.";
 
-const vertragsbestaetigungen = (hermes) => hermes.mailsAnKunden().filter((mail) => mail.text.includes("Muster-Widerrufsformular"));
+const vertragsbestaetigungen = (hermes) => hermes.mailsAnKunden().filter((mail) => mail.subject === BETREFF);
 
 function vertragskopf(text) {
-  const ende = text.indexOf(ZUSTIMMUNG_AM_HAEKCHEN);
-  assert.ok(ende > 0, "Testaufbau: der Zustimmungstext steht in der Mail, davor steht der Vertragsinhalt");
+  const ende = text.indexOf(HINWEIS_AUF_PDF);
+  assert.ok(ende > 0, "Testaufbau: der Hinweis auf das PDF steht in der Mail, davor steht der Vertragsinhalt");
   return text.slice(0, ende);
 }
 

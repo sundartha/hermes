@@ -1,80 +1,108 @@
 import { fetchPlans, fetchUpgradePreview } from "../../../lib/api.js";
 import { fuelleText, getLang, t } from "../../../lib/i18n.js";
-import { formatPlanPrice } from "../../../lib/plans.js";
+import { PLAN_CATALOG, formatPlanPrice, planName } from "../../../lib/plans.js";
 import { fill, periodEndDay } from "../../../lib/subscribe.js";
 
 const element = (id) => document.getElementById(id);
+const alle = (auswahl) => document.querySelectorAll(auswahl);
 const geld = ({ amountCents, currency }) => formatPlanPrice(amountCents, currency, getLang());
+const rang = (slug) => PLAN_CATALOG.findIndex((tarif) => tarif.slug === slug);
 
-let angebot = null;
+const hochstufungen = new Map();
 let gesperrt = false;
 let lauf = 0;
 
-async function monatspreis(slug) {
-  const tarif = (await fetchPlans()).find((eintrag) => eintrag.slug === slug);
-  if (!tarif) throw new Error(`${slug} fehlt in /api/plans`);
-  return geld(tarif);
+const block = (art, slug) => document.querySelector(`[data-${art}="${slug}"]`);
+
+const angabe = (ort, name) => ort.querySelector(`[data-angabe="${name}"]`);
+
+function trageEin(ort, texte) {
+  for (const [name, text] of Object.entries(texte)) angabe(ort, name).textContent = text;
 }
 
-async function ladeProAngebot({ subscription: { cancelAt }, publishableKey }) {
-  const [vorschau, preis] = await Promise.all([fetchUpgradePreview(), monatspreis("business")]);
-  const { prorationDate } = vorschau;
-  return { prorationDate, publishableKey, hebtKuendigungAuf: Boolean(cancelAt), betrag: geld(vorschau), preis };
+async function ladeHochstufung(tarif, { subscription, publishableKey }) {
+  const vorschau = await fetchUpgradePreview(tarif.slug);
+  return {
+    ziel: tarif.slug,
+    laufend: subscription.planSlug,
+    prorationDate: vorschau.prorationDate,
+    creditCents: vorschau.creditCents,
+    publishableKey,
+    hebtKuendigungAuf: Boolean(subscription.cancelAt),
+    betrag: geld(vorschau),
+    abzug: geld({ amountCents: vorschau.creditCents, currency: vorschau.currency }),
+  };
 }
 
-function zeichneProAngebot(geladen) {
-  angebot = geladen;
-  const { betrag, preis, hebtKuendigungAuf } = angebot;
-  element("aboProPreis").textContent = preis;
-  fuelleText(element("aboProText"), "buchen.proText", { betrag, preis });
-  element("aboProKuendigung").hidden = !hebtKuendigungAuf;
-  element("zuPro").textContent = fill(t("buchen.zuPro"), { betrag });
-  element("zuPro").disabled = false;
-  element("aboPro").hidden = false;
+function zeichneHochstufung(tarif, angebot) {
+  const { betrag, abzug, creditCents, hebtKuendigungAuf } = angebot;
+  const ziel = planName(tarif.slug);
+  const preis = geld(tarif);
+  const { includedMinutes: minuten } = tarif;
+  const ort = block("hochstufung", tarif.slug);
+  hochstufungen.set(tarif.slug, angebot);
+  trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten }) });
+  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { minuten, betrag, abzug, ziel, preis });
+  ort.querySelector(".hebt-auf").hidden = !hebtKuendigungAuf;
+  const knopf = ort.querySelector("button");
+  knopf.textContent = fill(t("buchen.hochKnopf"), { betrag, ziel });
+  knopf.disabled = false;
+  ort.hidden = false;
 }
 
-async function ladeStarterAngebot({ subscription: { cancelAt, currentPeriodEnd } }) {
-  return { preis: await monatspreis("starter"), tag: periodEndDay(currentPeriodEnd), hebtKuendigungAuf: Boolean(cancelAt) };
+function zeichneHerabstufung(tarif, { subscription: { planSlug, cancelAt, currentPeriodEnd } }) {
+  const ort = block("herabstufung", tarif.slug);
+  const ziel = planName(tarif.slug);
+  trageEin(ort, { text: fill(t("buchen.herabText"), { ziel, preis: geld(tarif), tag: periodEndDay(currentPeriodEnd), tarif: planName(planSlug) }) });
+  ort.querySelector(".hebt-auf").hidden = !cancelAt;
+  ort.querySelector("button").textContent = fill(t("buchen.herabKnopf"), { ziel });
+  ort.hidden = false;
+  element("aboTarifZeile").hidden = false;
 }
 
-function zeichneStarterAngebot({ preis, tag, hebtKuendigungAuf }) {
-  element("aboStarterText").textContent = fill(t("buchen.starterText"), { preis, tag });
-  element("aboStarterKuendigung").hidden = !hebtKuendigungAuf;
-  element("aboStarter").hidden = false;
-}
-
-function moeglichesAngebot({ subscription, publishableKey }) {
-  const { zustand, planSlug, scheduledChange, currentPeriodEnd } = subscription;
-  if (zustand !== "aktiv") return null;
-  if (planSlug === "starter" && publishableKey && !gesperrt) return { lade: ladeProAngebot, zeichne: zeichneProAngebot };
-  if (planSlug === "business" && currentPeriodEnd && !scheduledChange) return { lade: ladeStarterAngebot, zeichne: zeichneStarterAngebot };
-  return null;
+function moeglicheRichtungen({ subscription, publishableKey }) {
+  const { zustand, scheduledChange, currentPeriodEnd } = subscription;
+  if (zustand !== "aktiv" || scheduledChange) return { hoch: false, herab: false };
+  return { hoch: Boolean(publishableKey) && !gesperrt, herab: Boolean(currentPeriodEnd) };
 }
 
 export function verwirfAngebot() {
   lauf += 1;
-  angebot = null;
-  element("aboPro").hidden = true;
-  element("aboStarter").hidden = true;
+  hochstufungen.clear();
+  for (const ort of alle("[data-hochstufung], [data-herabstufung], #aboTarifZeile")) ort.hidden = true;
 }
 
-export async function zeigeAngebot(stand) {
-  verwirfAngebot();
-  const meinLauf = lauf;
-  const moeglich = moeglichesAngebot(stand);
-  if (!moeglich) return;
+async function zeigeHochstufung(tarif, stand, meinLauf) {
   try {
-    const geladen = await moeglich.lade(stand);
-    if (meinLauf === lauf) moeglich.zeichne(geladen);
+    const angebot = await ladeHochstufung(tarif, stand);
+    if (meinLauf === lauf) zeichneHochstufung(tarif, angebot);
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
   }
 }
 
-export function nimmAngebotAn() {
+export async function zeigeAngebot(stand) {
+  verwirfAngebot();
+  const meinLauf = lauf;
+  const { hoch, herab } = moeglicheRichtungen(stand);
+  if (!hoch && !herab) return;
+  const { planSlug, priceCents } = stand.subscription;
+  try {
+    const tarife = await fetchPlans();
+    if (meinLauf !== lauf) return;
+    const hoehere = tarife.filter(({ slug }) => rang(slug) > rang(planSlug));
+    const kleinereUndGuenstigere = tarife.filter(({ slug, amountCents }) => rang(slug) < rang(planSlug) && amountCents < priceCents);
+    if (herab) for (const tarif of kleinereUndGuenstigere) zeichneHerabstufung(tarif, stand);
+    if (hoch) for (const tarif of hoehere) zeigeHochstufung(tarif, stand, meinLauf);
+  } catch (fehler) {
+    console.error("[bezahlen]", fehler);
+  }
+}
+
+export function nimmAngebotAn(slug) {
   gesperrt = true;
-  element("zuPro").disabled = true;
-  return angebot;
+  for (const knopf of alle("[data-hochstufung] button")) knopf.disabled = true;
+  return hochstufungen.get(slug);
 }
 
 export function erlaubeNeuesAngebot() {

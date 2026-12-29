@@ -21,7 +21,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / 1000;
 const PERIODENENDE = Date.UTC(2099, 0, 31) / 1000;
 const IN_DER_PERIODE = "2026-01-02T00:00:00.000Z";
 const GEBUCHTE_MINUTEN = 10;
-const HOECHSTENS_ANWEISUNGEN = 12;
+const HOECHSTENS_ANWEISUNGEN = 13;
 
 const STARTER = Object.freeze({
   subscriptionId: "sub_kontostand",

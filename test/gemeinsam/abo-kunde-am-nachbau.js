@@ -14,7 +14,7 @@ import {
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "./erfundene-geheimnisse.js";
 import { einrichtungPfad, starteNachbau } from "./nachbau.js";
-import { PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
+import { PAKET_PREISE, PLUS, PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
 import request from "./testserver-anfrage.mjs";
 import { importNachUmgebung } from "./umgebung-import.js";
 
@@ -43,8 +43,13 @@ const umgebung = (nachbau) => ({
   STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: STARTER.id,
+  STRIPE_PLUS_PRICE_ID: PLUS.id,
   STRIPE_BUSINESS_PRICE_ID: PRO.id,
+  STRIPE_MINUTES_SMALL_PRICE_ID: PAKET_PREISE.klein.id,
+  STRIPE_MINUTES_MEDIUM_PRICE_ID: PAKET_PREISE.mittel.id,
+  STRIPE_MINUTES_LARGE_PRICE_ID: PAKET_PREISE.gross.id,
   MINUTEN_STARTER: "30",
+  MINUTEN_PLUS: "60",
   MINUTEN_PRO: "120",
   BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL,
   MAIL_FROM: "absender@abo-kunde.invalid",
@@ -109,7 +114,7 @@ async function ausDatenbank(bisher, neu) {
 
 export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -177,6 +182,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
+    legeAnrufAn: (anruf) => legeAnrufeAn(db, [anruf]),
     angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),
     gesperrterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "suspended" }),
     meldetSichNeuAn: async (name) => alsAngemeldet(await neueSitzung(name)),

@@ -35,8 +35,11 @@ const FIRST_DATE = 1_799_000_123;
 const SECOND_DATE = 1_799_000_987;
 const FIRST_CENTS = 355;
 const SECOND_CENTS = 348;
-const FIRST_PREVIEW = upgradePreview(FIRST_CENTS, FIRST_DATE);
-const SECOND_PREVIEW = upgradePreview(SECOND_CENTS, SECOND_DATE);
+const FIRST_CREDIT = 676;
+const SECOND_CREDIT = 683;
+const CREDIT_AT = Object.freeze({ [FIRST_DATE]: FIRST_CREDIT, [SECOND_DATE]: SECOND_CREDIT });
+const FIRST_PREVIEW = upgradePreview(FIRST_CENTS, FIRST_DATE, FIRST_CREDIT);
+const SECOND_PREVIEW = upgradePreview(SECOND_CENTS, SECOND_DATE, SECOND_CREDIT);
 const FIRST_AMOUNT = Object.freeze({ de: "3,55 €", en: "€3.55" });
 const PRO_PRICE = Object.freeze({ de: "10,31 €", en: "€10.31" });
 const PAYMENT_SECRET = "pi_attrappe_secret_attrappe";
@@ -134,7 +137,7 @@ async function order(tab, pattern = SWITCH.de) {
 
 const datesOf = (requests) => requests.map(({ body }) => body.prorationDate);
 const bodiesOf = (requests) => requests.map(({ body }) => body);
-const orderAt = (prorationDate, liftsCancellation) => ({ prorationDate, liftsCancellation });
+const orderAt = (prorationDate, liftsCancellation) => ({ plan: "business", prorationDate, creditCents: CREDIT_AT[prorationDate], liftsCancellation });
 
 async function shownPro(tab, lang = "de") {
   const seen = await look(tab, "Das Abo ist jetzt Pro", showsPlan("Pro"));
@@ -167,7 +170,7 @@ describe("/app, Fenster „Dein Abo“: Ein Starter-Kunde sieht das Angebot für
 
         await pressWithKeyboard(tab, SWITCH[lang]);
         await shownPro(tab, lang);
-        assert.deepEqual(upgradeRequests, [{ method: "POST", body: { prorationDate: FIRST_DATE, liftsCancellation: false } }]);
+        assert.deepEqual(upgradeRequests, [{ method: "POST", body: orderAt(FIRST_DATE, false) }]);
         assert.deepEqual(orders, [], "Der Wechsel legt eine zweite Bestellung an");
         assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird geladen, obwohl die Bank nichts verlangt");
       });
@@ -289,7 +292,7 @@ describe("/app, Fenster „Dein Abo“: Die Bank verlangt für den Wechsel eine 
         const seen = await look(tab, "Eine Meldung sagt, dass Starter bleibt", messageMatches(STARTER_STAYS[lang]));
         assert.match(seen.title, /\bStarter\b/);
         assert.equal(upgradeRequests.length, 1, "Ein zweiter Auftrag wäre ein neuer Zahlungsversuch");
-        assert.deepEqual(abortRequests.map(({ method }) => method), ["POST"], "Die offene Rechnung für Pro bleibt bei Stripe bezahlbar");
+        assert.deepEqual(abortRequests, [{ method: "POST", body: { plan: "business" } }], "Die offene Rechnung für Pro bleibt bei Stripe bezahlbar");
         assert.deepEqual(downgradeRequests, [], "Wird Pro in diesem Moment doch bezahlt, merkt dieser Auftrag ungefragt Starter vor");
       });
     });

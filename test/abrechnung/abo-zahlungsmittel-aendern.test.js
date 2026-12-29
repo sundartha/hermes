@@ -28,6 +28,7 @@ const BEGINNEN = "/api/self-service/billing/payment-method";
 const UEBERNEHMEN = `${BEGINNEN}/confirm`;
 const STAND = "/api/self-service/billing/subscription";
 const ZU_PRO = `${STAND}/upgrade`;
+const VORSCHAU = `${STAND}/upgrade-preview`;
 
 const ERLEDIGT = Object.freeze({ status: 200, body: { status: "done" } });
 const NICHT_GEFUNDEN = Object.freeze({ status: 404, body: { error: "setup_not_found" } });
@@ -55,7 +56,11 @@ const STARTER_AM_MONATSENDE = Object.freeze({ planSlug: "starter", at: PERIODE.e
 const jetztS = () => Math.floor(jetztMs() / 1000);
 const starterKunde = (name, bestand) => angemeldeterKunde(name, mitEingerichteterKarte(name, starterBestand(name, bestand)), kopieVon(name));
 const proKunde = (name, bestand) => angemeldeterKunde(name, mitEingerichteterKarte(name, bestand), kopieVon(name, { planSlug: "business" }));
-const wechsleZuPro = (kunde) => kunde.sende(ZU_PRO, { body: { prorationDate: jetztS() } });
+async function wechsleZuPro(kunde) {
+  const { status, body } = await kunde.hole(VORSCHAU);
+  assert.equal(status, 200, `der Kunde sieht das Angebot, Antwort: ${JSON.stringify(body)}`);
+  return kunde.sende(ZU_PRO, { body: { prorationDate: body.prorationDate, creditCents: body.creditCents } });
+}
 const uebernimm = (kunde, setupIntentId) => kunde.sende(UEBERNEHMEN, { body: { setupIntentId } });
 const uebernimmNeueKarte = (kunde, name) => uebernimm(kunde, kennungenVon(name).einrichtung);
 

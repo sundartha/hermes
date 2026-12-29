@@ -115,6 +115,14 @@ html:has(.kb-zettel[open]) {
   stroke-linecap: square;
 }
 
+/* Im Fenster stehen feste Maße: Die Knöpfe wachsen hier nicht mit der Seite. */
+.kb .kb-zettel .kb-knopf {
+  --tief: 4px;
+  min-height: 50px;
+  padding: 0 24px;
+  font-size: 16px;
+}
+
 @media (min-width: 700px) {
   .kb-zettel {
     top: 50%;

@@ -2,22 +2,32 @@ export const PLAN_CATALOG = Object.freeze([
   Object.freeze({
     slug: "starter",
     name: "Starter",
-    amountCents: 499,
+    amountCents: 999,
     currency: "eur",
     cadence: "month",
-    includedMinutes: 30,
+    includedMinutes: 25,
     numberCount: 1,
     featured: false,
   }),
   Object.freeze({
+    slug: "plus",
+    name: "Plus",
+    amountCents: 1999,
+    currency: "eur",
+    cadence: "month",
+    includedMinutes: 60,
+    numberCount: 1,
+    featured: true,
+  }),
+  Object.freeze({
     slug: "business",
     name: "Pro",
-    amountCents: 1999,
+    amountCents: 3699,
     currency: "eur",
     cadence: "month",
     includedMinutes: 120,
     numberCount: 1,
-    featured: true,
+    featured: false,
   }),
 ]);
 
@@ -39,6 +49,12 @@ export function formatPlanPrice(amountCents, currency, lang) {
 
 export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
+}
+
+const smallestMinutes = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+
+export function talkTimeBars(plan) {
+  return Math.round(plan.includedMinutes / smallestMinutes);
 }
 
 export function planName(slug) {

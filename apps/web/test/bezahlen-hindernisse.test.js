@@ -96,7 +96,7 @@ async function assertRetryIsOffered(tab) {
 describe("/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
   for (const { search, tarif } of [
     { search: "?tarif=starter", tarif: "starter" },
-    { search: "", tarif: "business" },
+    { search: "", tarif: "plus" },
   ]) {
     test(`Adresse „${search}“: Abgebucht wurde nichts, und „Anmelden und weiter“ behält den Tarif ${tarif}`, async () => {
       await visit({ search, ready: ACCOUNT_EXISTS }, async ({ tab }) => {

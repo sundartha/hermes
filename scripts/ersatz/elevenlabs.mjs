@@ -139,7 +139,8 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
       };
     });
   };
-  const convai = erzeugeConvaiPfade(nummernabfragen);
+  let beauftrage;
+  const convai = erzeugeConvaiPfade(nummernabfragen, (auftrag) => beauftrage(auftrag));
   const beender = [];
   const liste = (abfrage, antwort) => {
     const seit = Number(abfrage.get("call_start_after_unix")) || 0;
@@ -168,6 +169,7 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
+    beiAuftrag: (folge) => (beauftrage = folge),
     zugang: (methode, pfad) => {
       if (pfad === DAUER_PFAD) return "bearer";
       return methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null;

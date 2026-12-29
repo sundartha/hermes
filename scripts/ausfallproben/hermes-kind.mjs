@@ -53,6 +53,7 @@ export function kindUmgebung({ weicheUrl, datenVerzeichnis, datenbankUrl, kennun
     STRIPE_SECRET_KEY: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
     STRIPE_WEBHOOK_SECRET: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
     STRIPE_STARTER_PRICE_ID: "price_ausfallprobe_starter",
+    STRIPE_PLUS_PRICE_ID: "price_ausfallprobe_plus",
     STRIPE_BUSINESS_PRICE_ID: "price_ausfallprobe_business",
     STRIPE_NUMBER_SETUP_PRICE_ID: "price_ausfallprobe_einrichtung",
     WORKOS_API_BASE: weicheUrl,

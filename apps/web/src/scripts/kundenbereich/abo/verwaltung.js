@@ -69,13 +69,17 @@ function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
       ["p", fill(t("buchen.wechselText"), { tarif: planName(planSlug) })],
     ],
   );
-  element("beiProBleiben").hidden = zustand !== "aktiv";
+  element("beimTarifBleiben").hidden = zustand !== "aktiv";
+  element("beimTarifBleiben").textContent = fill(t("buchen.bleiben"), { tarif: planName(planSlug) });
 }
 
 function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt, scheduledChange }) {
   element("aboKuendigenZeile").hidden = Boolean(cancelAt);
   element("aboKuendigung").hidden = true;
   element("aboKuendigungWechsel").hidden = !scheduledChange;
+  element("aboKuendigungWechsel").textContent = scheduledChange
+    ? fill(t("buchen.kuendigungHebtWechselAuf"), { ziel: planName(scheduledChange.planSlug), tarif: planName(planSlug) })
+    : "";
   const schluessel = currentPeriodEnd ? "buchen.kuendigungEnde" : "buchen.kuendigungEndeOffen";
   element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: planName(planSlug), tag: periodEndDay(currentPeriodEnd) });
 }
@@ -128,8 +132,8 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publish
 }
 
 const ANGABEN_DES_KUNDEN = [
-  "#aboMonat, #aboMittel, #aboMittelSofort, #aboOffenBetraege, #aboKuendigungEnde",
-  "#aboProPreis, #aboProText, #zuPro, #aboStarterText",
+  "#aboMonat, #aboMittel, #aboMittelSofort, #aboOffenBetraege, #aboKuendigungEnde, #aboKuendigungWechsel, #beimTarifBleiben",
+  "[data-angabe], [data-hochstufung] button, [data-herabstufung] button",
   "#aboAbbuchung :is(dt, dd), :is(#aboEndtag, #aboOffenZeile) dd, #aboEnde h3, #aboWechsel :is(h3, p)",
 ].join();
 
