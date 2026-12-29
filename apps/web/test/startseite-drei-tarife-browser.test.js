@@ -22,7 +22,7 @@ const SIZES = [
   { width: 1366, height: 600 },
   { width: 1440, height: 900 },
 ];
-const AMOUNTS = { "en-US": ["€9.99", "€19.99", "€36.99"], "de-DE": ["9,99 €", "19,99 €", "36,99 €"] };
+const AMOUNTS = { "en-US": ["€7.99", "€14.99", "€27.99"], "de-DE": ["7,99 €", "14,99 €", "27,99 €"] };
 
 const IN_EVERY_PLAN = {
   "en-US": ["Makes and takes calls", "Own number, usually US", "Sums up every call", "Claude, ChatGPT & more"],
@@ -37,8 +37,8 @@ const SMALL_PRINT = {
   "de-DE": ["Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."],
 };
 const HOURGLASS = {
-  "en-US": { starter: "25 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €19.99 a month", pro: "120 minutes PRO €36.99 a month" },
-  "de-DE": { starter: "25 Minuten STARTER 9,99 € im Monat", plus: "60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", pro: "120 Minuten PRO 36,99 € im Monat" },
+  "en-US": { starter: "20 minutes STARTER €7.99 a month", plus: "50 minutes PLUS RECOMMENDED €14.99 a month", pro: "100 minutes PRO €27.99 a month" },
+  "de-DE": { starter: "20 Minuten STARTER 7,99 € im Monat", plus: "50 Minuten PLUS EMPFOHLEN 14,99 € im Monat", pro: "100 Minuten PRO 27,99 € im Monat" },
 };
 const BUYING = {
   "en-US": {

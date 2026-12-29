@@ -270,7 +270,7 @@ for (const [modus, { auftrag: verlangt, start }] of BEIDE_MODI) {
 
 const alteWerteBleiben = (alt) => ({ stand }) => statusAntwort({ ...stand, grenzen: { ...stand.grenzen, MAX_CALLS_PER_HOUR: Number(alt.werte.MAX_CALLS_PER_HOUR) } });
 
-const nurErsterMinutenwert = ({ stand }) => statusAntwort({ ...stand, grenzen: { ...stand.grenzen, MINUTEN_STARTER: [25] } });
+const nurErsterMinutenwert = ({ stand }) => statusAntwort({ ...stand, grenzen: { ...stand.grenzen, MINUTEN_STARTER: [20] } });
 
 for (const [name, { auftrag: verlangt, start }, lage] of [
   ["wird der Deploy des Lastmodus nicht fertig", ZU_LAST, { zeiten: { bauMs: NIE } }],
