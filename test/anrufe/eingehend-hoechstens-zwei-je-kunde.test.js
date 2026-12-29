@@ -141,22 +141,27 @@ const rufeAusgehendAn = async (kunde, to) => {
 const NUTZUNG_SQL = `SELECT (SELECT calls::int FROM usage WHERE tenant_id = $1) AS anrufe,
   (SELECT COALESCE(sum(quantity), 0)::int FROM usage_event WHERE tenant_id = $1) AS minuten`;
 
-async function sichtDesKunden(kunde) {
+async function nutzungVon(kunde) {
+  const { rows } = await umgebung.srv.sql(NUTZUNG_SQL, [kunde]);
+  return rows[0];
+}
+
+async function sichtDesKunden(t, kunde) {
+  await umgebung.srv.warteBis(t, async () => (await nutzungVon(kunde)).anrufe >= ZWEI_ANRUFE.nutzung.anrufe);
   const token = await umgebung.idp.sign({ sub: subVon(kunde) });
   const ergebnis = await readToolResult(await mcpPost(`${umgebung.srv.localUrl}/mcp`, token, toolCall("list_calls", { language: "en" })));
   assert.ok(ergebnis.structuredContent?.calls, `list_calls antwortet: ${JSON.stringify(ergebnis)}`);
-  const { rows } = await umgebung.srv.sql(NUTZUNG_SQL, [kunde]);
-  return { anrufliste: ergebnis.structuredContent.calls.length, nutzung: rows[0] };
+  return { anrufliste: ergebnis.structuredContent.calls.length, nutzung: await nutzungVon(kunde) };
 }
 
 const ZWEI_ANRUFE = { anrufliste: 2, nutzung: { anrufe: 2, minuten: 0 } };
 
-test("Laufen bei einem Kunden zwei eingehende Anrufe, hoert der dritte Anrufer die Ansage und wird aufgelegt, beim Kunden entsteht nichts", GRENZE, async () => {
+test("Laufen bei einem Kunden zwei eingehende Anrufe, hoert der dritte Anrufer die Ansage und wird aufgelegt, beim Kunden entsteht nichts", GRENZE, async (t) => {
   const kunde = neuerKunde();
   await mitZweiLaufenden(kunde);
-  assert.deepEqual(await sichtDesKunden(kunde), ZWEI_ANRUFE, "Vorbedingung: der Kunde sieht zwei Anrufe");
+  assert.deepEqual(await sichtDesKunden(t, kunde), ZWEI_ANRUFE, "Vorbedingung: der Kunde sieht zwei Anrufe");
   await wirdAbgewiesen(kunde, "der dritte gleichzeitige Anruf");
-  assert.deepEqual(await sichtDesKunden(kunde), ZWEI_ANRUFE, "der abgewiesene Anruf steht weder in der Anrufliste noch in der Nutzung");
+  assert.deepEqual(await sichtDesKunden(t, kunde), ZWEI_ANRUFE, "der abgewiesene Anruf steht weder in der Anrufliste noch in der Nutzung");
 });
 
 test("Endet einer der zwei Anrufe, wird genau ein weiterer eingehender Anruf angenommen", GRENZE, async () => {
@@ -210,12 +215,12 @@ test("Meldet Telnyx denselben Anruf zweimal, belegt er nur einen Platz und wird 
   await wirdAbgewiesen(kunde, "der dritte Anruf");
 });
 
-test("Meldet Telnyx das Ende des abgewiesenen Anrufs, antwortet Hermes 200 und es entsteht kein Anruf", GRENZE, async () => {
+test("Meldet Telnyx das Ende des abgewiesenen Anrufs, antwortet Hermes 200 und es entsteht kein Anruf", GRENZE, async (t) => {
   const kunde = neuerKunde();
   await mitZweiLaufenden(kunde);
   const abgewiesen = await wirdAbgewiesen(kunde, "der dritte gleichzeitige Anruf");
   assert.equal(await telnyxMeldetEnde(abgewiesen), HTTP_OK);
-  assert.deepEqual(await sichtDesKunden(kunde), ZWEI_ANRUFE);
+  assert.deepEqual(await sichtDesKunden(t, kunde), ZWEI_ANRUFE);
   await wirdAbgewiesen(kunde, "das Ende des abgewiesenen Anrufs macht keinen Platz frei");
 });
 
