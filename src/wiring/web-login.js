@@ -1,7 +1,6 @@
 import {
   jetztDatum,
   createGeteilterRateLimiter,
-  createRateLimiter,
   HTTP_SERVER_ERROR,
   imHintergrund,
   MS_PER_DAY,
@@ -306,7 +305,7 @@ export async function wireWebLogin({
     auditStore, sipRegistrar: nummern?.sipRegistrar,
     mandantFuerStripeKunde,
   };
-  app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
+  app.post(stripeWebhookPath, makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
 
   console.log("[boot] Web-Login aktiv");
 
