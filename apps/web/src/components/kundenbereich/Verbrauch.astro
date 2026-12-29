@@ -1,14 +1,26 @@
 ---
-// Zeile der Karte: wie viel Gesprächszeit übrig ist, nur in Prozent. Kennt der Server sie nicht, fehlt die Zeile.
+// Zeile der Karte: wie viel Gesprächszeit übrig ist, nur in Prozent, dazu die Sanduhr der Tarife. Wie hoch der Sand steht, sagt --anteil. Kennt der Server sie nicht, fehlt die Zeile. Den Knopf zu den Minutenpaketen zeigt minuten.js.
 import { t } from "../../lib/i18n.js";
+const GLAS = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48C29 40 17 31 17 12Z";
 ---
 
 <section class="kb-posten" id="kb-verbrauch" aria-labelledby="kb-verbrauch-titel" hidden>
   <h2 id="kb-verbrauch-titel" data-i18n="konto.uebrigTitel">{t("konto.uebrigTitel", "en")}</h2>
   <p class="kb-wert" id="kb-anteil"></p>
   <p class="kb-bis" id="kb-verbrauch-bis"></p>
-  <div class="kb-mass" id="kb-mass" role="img"></div>
+  <div class="kb-mass" id="kb-mass" role="img">
+    <svg viewBox="0 4 64 88" aria-hidden="true" focusable="false">
+      <clipPath id="kb-uhr-oben"><path d="M17 12H47C47 31 35 40 34 48H30C29 40 17 31 17 12Z" /></clipPath>
+      <clipPath id="kb-uhr-unten"><path d="M30 48H34C35 56 47 65 47 84H17C17 65 29 56 30 48Z" /></clipPath>
+      <path class="kb-uhr-glas" d={GLAS} />
+      <g clip-path="url(#kb-uhr-oben)"><rect class="kb-uhr-sand ist-oben" x="15" y="14" width="34" height="34" /></g>
+      <g clip-path="url(#kb-uhr-unten)"><rect class="kb-uhr-sand ist-unten" x="15" y="54" width="34" height="30" /></g>
+      <path class="kb-uhr-rand" d={GLAS} />
+      <path class="kb-uhr-holz" d="M8 6.5A2.5 2.5 0 0 1 10.5 4H53.5A2.5 2.5 0 0 1 56 6.5V12H8ZM8 84H56V89.5A2.5 2.5 0 0 1 53.5 92H10.5A2.5 2.5 0 0 1 8 89.5ZM11 12H14.500V84H11ZM49.500 12H53V84H49.500Z" />
+    </svg>
+  </div>
   <p class="kb-dazu" id="kb-verbrauch-neu"></p>
+  <button class="kb-minuten-dazu" id="kb-minuten-oeffnen" type="button" aria-haspopup="dialog" data-i18n="minuten.dazu" hidden>{t("minuten.dazu", "en")}</button>
 </section>
 
 <script>

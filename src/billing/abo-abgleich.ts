@@ -10,6 +10,8 @@ import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";
 import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
+import { offenePaketeNachfuehren, type GutschriftDienste } from "./minutenpaket-gutschrift.ts";
+import { paketrestMitnehmen, type RestSpeicher } from "./minutenpaket-rest.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
@@ -22,6 +24,7 @@ interface AboPatch {
   zustand: string;
   subscriptionId: string | null;
   planSlug?: string;
+  preisKennung?: string | null;
   currentPeriodStart?: number;
   currentPeriodEnd?: number;
   endetAm?: number | null;
@@ -33,6 +36,9 @@ interface Gelesen {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
     planSlug?: string | null | undefined;
+    preisKennung?: string | null | undefined;
+    currentPeriodStart?: number | null | undefined;
+    currentPeriodEnd?: number | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };
@@ -58,9 +64,11 @@ type Store = {
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
-  CleanupArgs["store"];
+  CleanupArgs["store"] &
+  RestSpeicher &
+  GutschriftDienste["store"];
 
-interface Billing {
+interface Billing extends Pick<GutschriftDienste["billing"], "retrieveInvoice" | "voidInvoice"> {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
@@ -73,7 +81,7 @@ export interface AbgleichAbhaengigkeiten {
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
-    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
+    config: { billing: Record<"stripeStarterPriceId" | "stripePlusPriceId" | "stripeBusinessPriceId", string> & GutschriftDienste["config"]["billing"]; server: { publicUrl: string } };
     accounts: ActivationArgs["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
@@ -117,7 +125,10 @@ async function zahlungsartBinden(
 async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   const patch: AboPatch = { zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) {
-    if (zustand.planSlug) patch.planSlug = zustand.planSlug;
+    if (zustand.planSlug) {
+      patch.planSlug = zustand.planSlug;
+      patch.preisKennung = zustand.preisKennung;
+    }
     if (zustand.currentPeriodStart != null) patch.currentPeriodStart = zustand.currentPeriodStart;
     if (zustand.currentPeriodEnd != null) patch.currentPeriodEnd = zustand.currentPeriodEnd;
     patch.endetAm = zustand.endetAm;
@@ -374,7 +385,9 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await vertragFreigeben(auftrag, zustand);
   await tarifwechselVormerken(auftrag, zustand, davor);
   await zahlungsproblemVormerken(auftrag, zustand, davor);
+  await paketrestMitnehmen(auftrag.deps, { tenant: auftrag.tenant, davor, zustand });
   await kopieSchreiben(auftrag, zustand);
+  await offenePaketeNachfuehren(auftrag.deps, { tenant: auftrag.tenant, currentPeriodEnd: zustand.currentPeriodEnd });
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;

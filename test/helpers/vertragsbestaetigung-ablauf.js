@@ -142,6 +142,8 @@ const BREVO_STOERUNGEN = Object.freeze({
   },
 });
 
+const anhaengeAus = ({ attachment = [] }) => attachment.map(({ name, content }) => ({ name, inhalt: content }));
+
 function brevoAntwort(stand, koerper, aenderungen) {
   const schluessel = koerper.headers?.IdempotencyKey ?? null;
   stand.brevoAnfragen.push({
@@ -155,6 +157,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
       subject: koerper.subject,
       text: koerper.textContent,
       html: koerper.htmlContent,
+      anhaenge: anhaengeAus(koerper),
     });
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
@@ -172,6 +175,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     subject: koerper.subject,
     text: koerper.textContent,
     html: koerper.htmlContent,
+    anhaenge: anhaengeAus(koerper),
     messageId,
   });
   aenderungen.emit("aenderung", "mail");

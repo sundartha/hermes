@@ -31,6 +31,10 @@ const cardTextsBetween = (first, last) => inPage(`(() => {
   const texts = shownTexts(shownCard());
   return texts.slice(texts.indexOf(${JSON.stringify(first)}), texts.indexOf(${JSON.stringify(last)}) + 1);
 })()`);
+const cardTextsFrom = (first) => inPage(`(() => {
+  const texts = shownTexts(shownCard());
+  return texts.slice(texts.indexOf(${JSON.stringify(first)}));
+})()`);
 const CLICK_COPY_CODE = inPage(`(() => {
   const copyButton = (holder) => [...holder.querySelectorAll("button")].find((button) => isShown(button) && /kopieren/i.test(button.textContent));
   let holder = [...document.querySelectorAll("dialog[open] *")].findLast((one) => isShown(one) && oneLine(one.textContent) === ${JSON.stringify(CODE)});
@@ -75,11 +79,15 @@ function cardTests() {
     ["Am Rechner, eigenes Handy verbunden", { size: DESKTOP, privateNumber: PHONE_CONNECTED }, connected, german, "Abo"],
     ["Auf Englisch", { lang: "en", privateNumber: PHONE_CONNECTED }, ["Your phone", PHONE_CONNECTED, "Change"], english, "Subscription"],
   ]) {
-    test(`${who}: Zwischen Handy und Abo steht in der Karte genau „${row.join(" | ")}“, der Code selbst noch nicht`, async () => {
+    test(`${who}: Auf das Handy folgt in der Karte das Abo, darunter steht „${row.join(" | ")}“, der Code selbst noch nicht`, async () => {
       await withCustomer(options, async (tab) => {
         const [phoneTitle, phoneValue] = phoneRow;
         const seen = await lookWhen(tab, `In der Karte steht „${phoneValue}“`, cardSays(phoneValue));
-        assert.deepEqual(await tab.evaluate(cardTextsBetween(phoneTitle, nextTitle)), [...phoneRow, ...row, nextTitle]);
+        assert.deepEqual(await tab.evaluate(cardTextsBetween(phoneTitle, nextTitle)), [...phoneRow, nextTitle]);
+        const fromSubscription = await tab.evaluate(cardTextsFrom(nextTitle));
+        const start = fromSubscription.indexOf(row[0]);
+        assert.notEqual(start, -1, `Nach „${nextTitle}“ fehlt „${row[0]}“ (gesehen: ${fromSubscription.join(" | ")})`);
+        assert.deepEqual(fromSubscription.slice(start, start + row.length), row);
         assert.ok(!allTexts(seen).includes(CODE_WITHOUT_END), "Der Code steht schon auf der Seite, bevor der Kunde ihn öffnet");
       });
     });
@@ -89,7 +97,7 @@ function cardTests() {
     test(`Ohne aktive Hermes-Nummer (${numberStatus}) gibt es keinen Code: Die Zeile „${TITLE}“ fehlt`, async () => {
       await withCustomer({ numberStatus }, async (tab) => {
         await tab.until("Die Zeile zum Handy steht in der Karte", cardSays("Noch keins"));
-        assert.deepEqual(await tab.evaluate(cardTextsBetween("Dein Handy", "Abo")), ["Dein Handy", "Noch keins", "Verbinden", "Abo"]);
+        assert.equal(await tab.evaluate(cardSays(TITLE)), false, `„${TITLE}“ steht in der Karte`);
       });
     });
   }

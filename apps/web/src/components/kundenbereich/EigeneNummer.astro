@@ -1,18 +1,45 @@
 ---
 // Eigenes Handy des Kunden verbinden (vorlage/handy/dashboard.html). Satz, Nummer und sichtbare Knöpfe setzt eigene-nummer.js.
+// Die Bühne mit dem geflügelten Handy und den drei Stufen (verbinden, anrufen, bestätigen) ist nur Schmuck:
+// Was sie zeigt, liest handy-fenster.css aus data-ansicht. Der QR-Code liegt am Rechner auf der Bühne.
 import "../../styles/kundenbereich/felder.css";
+import "../../styles/kundenbereich/handy-fenster.css";
 import { t } from "../../lib/i18n.js";
 ---
 
-<section class="kb-feld" aria-labelledby="kb-eigene-titel">
+<section class="kb-feld kb-handyweg" id="kb-eigene" aria-labelledby="kb-eigene-titel">
+  <div class="kb-hb" aria-hidden="true">
+    <div class="kb-hb-scheibe">
+      <svg class="kb-hb-handy" viewBox="0 0 100 170" focusable="false">
+        <rect class="kb-hb-schatten" x="11" y="9" width="84" height="158" rx="16"></rect>
+        <rect class="kb-hb-gehaeuse" x="6" y="4" width="84" height="158" rx="16"></rect>
+        <rect class="kb-hb-glas" x="13" y="18" width="70" height="124" rx="6"></rect>
+        <rect class="kb-hb-hoerer" x="38" y="9.5" width="20" height="3" rx="1.5"></rect>
+        <circle class="kb-hb-taste" cx="48" cy="152" r="4"></circle>
+        <g class="kb-hb-zeichen" data-fuer="ruhe"><circle cx="48" cy="80" r="10"></circle><circle class="kb-hb-voll" cx="48" cy="80" r="3"></circle></g>
+        <g class="kb-hb-zeichen" data-fuer="ruf" transform="translate(29 61) scale(1.6)">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+        </g>
+        <g class="kb-hb-zeichen" data-fuer="frage"><path d="M37.5 71a10.5 10.5 0 1 1 15.6 9.2c-3.8 2.1-5.1 4.2-5.1 8.3"></path><circle class="kb-hb-voll" cx="48" cy="98.5" r="3"></circle></g>
+        <g class="kb-hb-zeichen" data-fuer="haken"><path d="M33 81l11 11 20-23"></path></g>
+        <g class="kb-hb-zeichen" data-fuer="uhr"><path d="M37 64h22M37 96h22M40 64c0 10 8 11.5 8 16s-8 6-8 16M56 64c0 10-8 11.5-8 16s8 6 8 16"></path></g>
+      </svg>
+      <img class="kb-hb-fluegel" src="/assets/home/reel-fluegel-klein.webp" alt="" width="217" height="329" />
+    </div>
+    <ol class="kb-stufen">
+      <li></li>
+      <li></li>
+      <li></li>
+    </ol>
+  </div>
   <div class="kb-feld-text">
     <h3 id="kb-eigene-titel" data-i18n="konto.eigeneTitel">{t("konto.eigeneTitel", "en")}</h3>
     <div id="kb-eigene-ansage" aria-live="polite" tabindex="-1">
       <p id="kb-eigene-satz"></p>
       <b id="kb-eigene-nummer" hidden></b>
     </div>
-    <img class="kb-qr" id="kb-eigene-qr" alt={t("konto.eigeneQr", "en")} data-i18n-attr="alt:konto.eigeneQr" width="160" height="160" hidden />
   </div>
+  <img class="kb-qr" id="kb-eigene-qr" alt={t("konto.eigeneQr", "en")} data-i18n-attr="alt:konto.eigeneQr" width="160" height="160" hidden />
   <div class="kb-knopfreihe">
     <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-verbinden" type="button" data-i18n="konto.eigeneVerbinden" hidden>{t("konto.eigeneVerbinden", "en")}</button>
     <a class="kb-knopf kb-knopf-dunkel" id="kb-eigene-anrufen" hidden></a>

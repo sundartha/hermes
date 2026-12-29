@@ -29,7 +29,7 @@ const BASIS = webLoginBasisKonfiguration("https://api.workos.test");
 const NUMMER_IN_ARBEIT = async () => ({ ok: true, wert: { reason: "queued" } });
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ preise, veroeffentlichbarerSchluessel }) {
+function konfiguration({ preise, minuten, veroeffentlichbarerSchluessel }) {
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
@@ -43,7 +43,7 @@ function konfiguration({ preise, veroeffentlichbarerSchluessel }) {
       stripeStarterPriceId: preise.starter,
       stripeBusinessPriceId: preise.business,
       stripeNumberSetupPriceId: "price_einrichtung_verwalten",
-      minutenJeTarif: MINUTEN,
+      minutenJeTarif: minuten,
     },
     safety: { ...config.safety, ...BASIS.safety },
     mail: { ...config.mail, smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@abo-verwalten.invalid" },
@@ -112,13 +112,14 @@ export async function mitAngemeldetemKunden(
     kontoStatus = "active",
     kopie,
     preise = PREIS_KENNUNG,
+    minuten = MINUTEN,
     veroeffentlichbarerSchluessel = STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   },
   lauf,
 ) {
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
-  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, protokoll, preise, veroeffentlichbarerSchluessel });
+  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, protokoll, preise, minuten, veroeffentlichbarerSchluessel });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };

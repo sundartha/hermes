@@ -18,7 +18,6 @@ export function oeffneKuendigung({ subscription }) {
 }
 
 const KUENDIGEN = {
-  knopfId: "jetztKuendigen",
   sende: cancelSubscription,
   erreicht: ({ cancelAt }) => Boolean(cancelAt),
   zeige(gefunden) {
@@ -30,7 +29,6 @@ const KUENDIGEN = {
 };
 
 const ZURUECKNEHMEN = {
-  knopfId: "zuruecknehmen",
   sende: resumeSubscription,
   erreicht: ({ cancelAt }) => !cancelAt,
   zeige: zeigeStandNachAuftrag,
@@ -41,5 +39,5 @@ element("aboKuendigenOeffnen").addEventListener("click", () => {
   verbergeMeldung();
   oeffneBereich();
 });
-verbinde(KUENDIGEN);
-verbinde(ZURUECKNEHMEN);
+verbinde(element("jetztKuendigen"), () => KUENDIGEN);
+verbinde(element("zuruecknehmen"), () => ZURUECKNEHMEN);

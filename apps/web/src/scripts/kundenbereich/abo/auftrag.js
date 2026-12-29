@@ -12,19 +12,19 @@ async function schicke(sende) {
   }
 }
 
-async function fuehreAusUndGlaubeDemFrischenStand({ sende, erreicht, zeige, texte, grund }) {
+async function fuehreAusUndGlaubeDemFrischenStand({ sende, erreicht, zeige, texte, grund, werte }) {
   verbergeMeldung();
   const { angenommen, code, gefunden } = await imAuftrag(async () => ({ ...(await schicke(sende)), gefunden: await standDesAbos() }));
   zeige(gefunden);
   const { ansicht, stand } = gefunden;
-  if (stand ? erreicht(stand.subscription) : angenommen) return melde(texte.erledigt);
+  if (stand ? erreicht(stand.subscription) : angenommen) return melde(texte.erledigt, { werte });
   if (stand) {
-    const { text, gescheitert } = grund?.(stand.subscription, code) ?? { text: texte.gescheitert, gescheitert: true };
-    return melde(text, { gescheitert });
+    const { text, ...art } = grund?.(stand.subscription, code) ?? { text: texte.gescheitert, gescheitert: true };
+    return melde(text, art);
   }
-  if (ansicht !== "frei") melde(texte.ungewiss);
+  if (ansicht !== "frei") melde(texte.ungewiss, { werte });
 }
 
-export function verbinde(auftrag) {
-  document.getElementById(auftrag.knopfId).addEventListener("click", () => fuehreAusUndGlaubeDemFrischenStand(auftrag));
+export function verbinde(knopf, auftragBeimKlick) {
+  knopf.addEventListener("click", () => fuehreAusUndGlaubeDemFrischenStand(auftragBeimKlick()));
 }

@@ -8,7 +8,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_LESEN_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { HTTP_OK, HTTP_PAYMENT_REQUIRED, ZIEL, aufbau, mitServer, rufe } from "../helpers/ausgehende-sperren.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { findPlan } from "../../src/begriffe/plans.ts";
 import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 
 const NAME = "tarif";
@@ -19,8 +18,8 @@ const STRIPE_KUNDE = "cus_tarifwechsel";
 const ABO = "sub_tarifwechsel";
 const STARTER_PREIS = "price_starter_tarifwechsel";
 const BUSINESS_PREIS = "price_business_tarifwechsel";
-const STARTER_MINUTEN = findPlan("starter").includedMinutes;
-const BUSINESS_MINUTEN = findPlan("business").includedMinutes;
+const STARTER_MINUTEN = 30;
+const BUSINESS_MINUTEN = 120;
 const MS_PER_S = 1000;
 const TAG_S = 86_400;
 const PERIODE_BEGANN_VOR_TAGEN = 5;

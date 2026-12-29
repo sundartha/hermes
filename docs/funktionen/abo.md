@@ -37,6 +37,10 @@ Der Kunde sieht die Tarife auf der Preisseite und bucht über Stripe. Stripe ruf
         },
         {
           "pfad": "koerper.1.slug",
+          "gleich": "plus"
+        },
+        {
+          "pfad": "koerper.2.slug",
           "gleich": "business"
         }
       ]
