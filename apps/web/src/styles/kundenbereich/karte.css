@@ -180,15 +180,16 @@
 /* Gesprächszeit: eine kleine Bühne wie die von Caesar. Die Sanduhr der Tarife steht auf dem Boden vor einer Münze, der Sand oben ist der Rest. Bis wann er reicht, steht als Inschrift im Boden. */
 #kb-verbrauch {
   --seite: 1.25rem;
-  grid-template: 1fr auto auto auto 1fr auto / auto minmax(0, 1fr);
-  column-gap: 2rem;
+  grid-template: 1fr auto auto auto 1fr auto auto / minmax(0, 1fr) auto auto minmax(0, 1fr);
+  column-gap: 1.5rem;
   padding: 1rem var(--seite) 0;
   background: var(--rot);
+  text-align: center;
   color: var(--wandweiss);
 }
 
 #kb-verbrauch > * {
-  grid-column: 2;
+  grid-column: 3;
 }
 
 #kb-verbrauch > h2 {
@@ -222,20 +223,20 @@
   display: none;
 }
 
-/* Der Knopf zu den Minutenpaketen steht rechts im Boden, auf schmalen Zetteln in einer eigenen Zeile. Ein Tipp irgendwo auf die Bühne öffnet sie. */
+/* Der Knopf zu den Minutenpaketen steht in jeder Breite mittig unter dem Datum. Ein Tipp irgendwo auf die Bühne öffnet sie. */
 #kb-verbrauch > .kb-minuten-dazu {
-  grid-area: 6 / 1 / 7 / -1;
-  justify-self: end;
+  grid-area: 7 / 1 / 8 / -1;
+  justify-self: stretch;
   z-index: 1;
-  min-height: 2.25rem;
-  padding: 0;
+  min-height: 2.75rem;
+  margin-inline: calc(-1 * var(--seite));
+  padding: 0 0.5rem;
   border: 0;
-  background: none;
+  background: var(--aubergine-tief);
   color: var(--gold);
-  font: 600 0.9375rem/1.2 var(--sans);
+  font: 600 0.875rem/1.2 var(--sans);
   text-decoration: underline 1px currentColor;
   text-underline-offset: 0.3em;
-  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -245,31 +246,20 @@
   inset: 0;
 }
 
-#kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > :is(.kb-bis, .kb-dazu:not(:empty)) {
-  padding-block: 0.4375rem;
-}
-
-#kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
-  padding-right: 11.5rem;
-}
-
-/* Wird die Zeit knapp, ist der Boden aus Gold. */
-#kb-verbrauch:has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
+/* Wird die Zeit knapp, ist der Knopf aus Gold. */
+#kb-verbrauch > .kb-minuten-dazu.ist-knapp {
   background: var(--gold);
   color: var(--aubergine-tief);
-}
-
-#kb-verbrauch > .kb-minuten-dazu.ist-knapp {
-  color: var(--aubergine-tief);
+  text-decoration: none;
 }
 
 #kb-verbrauch > .kb-mass {
   position: relative;
   isolation: isolate;
-  grid-area: 1 / 1 / 6 / 2;
+  grid-area: 1 / 2 / 6 / 3;
   align-self: end;
   width: 5rem;
-  margin-inline: 1.5rem;
+  margin-inline: 1rem;
 }
 
 .kb-mass::before {
@@ -322,57 +312,24 @@
   transform: translateY(var(--anteil, 0%));
 }
 
-/* Vollbild: Beschriftung, Prozent und Knopf stehen an einer Kante. Der Knopf ist ein goldenes Feld im Boden, links davon steht, bis wann die Zeit reicht. */
+/* Vollbild: Der Boden ist flacher, damit die Seite ohne Scrollen passt. */
 @media (min-width: 1000px) {
-  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) {
-    --feld: 1.125rem;
-    --luft: 1.25rem;
-    column-gap: calc(var(--luft) + var(--feld));
-  }
-
   #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-mass {
-    width: 4.5rem;
-    margin-inline: 1.75rem;
+    width: 3.75rem;
   }
 
-  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > :is(.kb-bis, .kb-dazu:not(:empty)) {
-    grid-column: 1;
-    display: grid;
-    align-items: center;
-    width: 0;
-    min-width: calc(100% + var(--seite) + var(--luft));
-    min-height: 3rem;
-    margin-right: 0;
-    padding: 0 0.25rem 0 var(--seite);
-    background: var(--aubergine-tief);
-    line-height: 1.25;
-    color: #e6d3c4;
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-wert {
+    font-size: 3.75rem;
+  }
+
+  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > :is(.kb-bis, .kb-dazu) {
+    min-height: 0;
+    padding-bottom: 0;
   }
 
   #kb-verbrauch > .kb-minuten-dazu {
-    grid-area: 6 / 2 / 7 / 3;
-    place-self: stretch;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-inline: calc(-1 * var(--feld)) calc(-1 * var(--seite));
-    padding: 0 1rem 0 var(--feld);
-    border-top: 2px solid var(--ocker);
-    background: var(--gold);
-    color: var(--aubergine-tief);
-    font-size: 1rem;
-    text-decoration: none;
-  }
-
-  #kb-verbrauch > .kb-minuten-dazu::before {
-    content: "";
-    order: 1;
-    width: 0.5rem;
-    aspect-ratio: 1;
-    border: solid currentColor;
-    border-width: 2px 2px 0 0;
-    transform: rotate(45deg);
+    min-height: 2.125rem;
+    font-size: 0.9375rem;
   }
 }
 
@@ -417,8 +374,8 @@
   }
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) {
-    grid-template: auto 1fr auto auto 1fr auto / auto minmax(0, 1fr);
-    column-gap: 0.875rem;
+    grid-template: auto 1fr auto auto 1fr auto auto / minmax(0, 1fr) auto auto minmax(0, 1fr);
+    column-gap: 0.4375rem;
     padding-top: 0.75rem;
   }
 
@@ -427,7 +384,7 @@
   }
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-mass {
-    grid-area: 2 / 1 / 6 / 2;
+    grid-area: 2 / 2 / 6 / 3;
     width: 3.75rem;
     margin: 0.5rem 0 0;
   }
@@ -438,31 +395,6 @@
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-wert {
     font-size: 2.25rem;
-  }
-
-  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu {
-    grid-area: 7 / 1 / auto / -1;
-    justify-self: stretch;
-    min-height: 2.75rem;
-    margin-inline: calc(-1 * var(--seite));
-    padding-inline: 0.5rem;
-    background: var(--aubergine-tief);
-    white-space: normal;
-    font-size: 0.8125rem;
-  }
-
-  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])):has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
-    padding-right: var(--seite);
-  }
-
-  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu.ist-knapp {
-    background: var(--gold);
-    text-decoration: none;
-  }
-
-  #kb-verbrauch:not(:has(~ #kb-assistent[hidden])):has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
-    background: var(--aubergine-tief);
-    color: #e6d3c4;
   }
 
   #kb-verbrauch:not([hidden]) ~ #kb-assistent {
@@ -556,9 +488,8 @@
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) {
     grid-area: 1 / 5 / 3 / 7;
-    grid-template: auto auto auto 1fr auto / minmax(0, 1fr);
+    grid-template: auto auto auto 1fr auto auto / minmax(0, 1fr);
     justify-items: center;
-    text-align: center;
   }
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > * {
@@ -584,31 +515,6 @@
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > :is(.kb-bis, .kb-dazu) {
     grid-area: 5 / 1;
     justify-self: stretch;
-  }
-
-  #kb-verbrauch > .kb-minuten-dazu {
-    grid-area: 7 / 1 / auto / -1;
-    justify-self: stretch;
-    min-height: 2.75rem;
-    margin-inline: calc(-1 * var(--seite));
-    padding-inline: 0.5rem;
-    background: var(--aubergine-tief);
-    white-space: normal;
-    font-size: 0.875rem;
-  }
-
-  #kb-verbrauch:has(> .kb-minuten-dazu:not([hidden])) > .kb-dazu:not(:empty) {
-    padding-right: var(--seite);
-  }
-
-  #kb-verbrauch > .kb-minuten-dazu.ist-knapp {
-    background: var(--gold);
-    text-decoration: none;
-  }
-
-  #kb-verbrauch:has(> .ist-knapp) > :is(.kb-bis, .kb-dazu) {
-    background: var(--aubergine-tief);
-    color: #e6d3c4;
   }
 
   #kb-verbrauch:not(:has(~ #kb-assistent[hidden])) > .kb-minuten-dazu {
