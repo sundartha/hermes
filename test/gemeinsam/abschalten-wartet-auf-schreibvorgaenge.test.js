@@ -22,7 +22,7 @@ const KI_PREISE = Object.freeze({
 });
 const TOKENS = Object.freeze({ inputUncachedTokens: 1_000, inputCacheWriteTokens: 0, inputCacheReadTokens: 0, outputTokens: 0, model: MODELL });
 
-const ANRUF_LESEN = /FROM anruf_schluessel/;
+const ANRUF_LESEN = /\bFROM call WHERE id = \$1/;
 const VERBRAUCH_BUCHEN = /^\s*INSERT INTO usage\b/;
 const TRANSKRIPT_ANHAENGEN = /INSERT INTO transcript_segment/;
 const ANRUF_ANLEGEN = /^\s*INSERT INTO call\b/;

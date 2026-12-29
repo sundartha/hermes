@@ -172,7 +172,7 @@ for (const { aufruf, ausfuehren, meldung } of OHNE_ANSCHLUSS) {
 mitZweiKunden("liest ein Arbeitsschritt einen Anruf, sieht er die Aenderung, die er selbst gerade daran gemacht hat", async ({ store, imSchrittVonA }) => {
   const ziel = await imSchrittVonA(async (client) => {
     await client.query("UPDATE call SET goal = 'Tisch fuer vier' WHERE id = $1", [ANRUF_VON_A]);
-    return (await store.leseCall(ANRUF_VON_A)).goal;
+    return (await store.leseCall(ANRUF_VON_A, { mandant: A })).goal;
   });
 
   assert.equal(ziel, "Tisch fuer vier");
@@ -369,7 +369,7 @@ const gebuehrMitFuenfSekunden = (store) => store.addResearchFeeCostCents(A, 7);
 
 const FUNKTIONEN_MIT_ENGERER_FRIST = [
   { funktion: "dem Lesen des Verbrauchs", ausfuehren: (store) => store.usageOf(A) },
-  { funktion: "dem Lesen eines Anrufs", ausfuehren: (store) => store.leseCall(ANRUF_VON_A) },
+  { funktion: "dem Lesen eines Anrufs", ausfuehren: (store) => store.leseCall(ANRUF_VON_A, { mandant: A }) },
 ];
 
 for (const { funktion, ausfuehren } of FUNKTIONEN_MIT_ENGERER_FRIST) {
@@ -391,7 +391,7 @@ const FRIST_BEIM_LESEN_MELDEN_SQL = `CREATE FUNCTION frist_melden() RETURNS bool
 mitZweiKunden("liest ein Arbeitsschritt einen Anruf, hat die Datenbank dafuer 800 ms je Anweisung und je Sperre, vier Fuenftel der Zugriffsfrist von 1000 ms", async ({ store, imSchrittVonA, sql }) => {
   await sql(FRIST_BEIM_LESEN_MELDEN_SQL);
 
-  const schritt = imSchrittVonA(() => store.leseCall(ANRUF_VON_A));
+  const schritt = imSchrittVonA(() => store.leseCall(ANRUF_VON_A, { mandant: A }));
 
   await assert.rejects(schritt, { message: "Frist 800ms 800ms" });
 });
@@ -490,7 +490,7 @@ mitZweiKunden("nach einem Arbeitsschritt mit 5 Sekunden Zeitgrenze, der einen An
 
   await imSchrittVonA(async (client) => {
     await fristenSetzen(client, { anweisung: "5s", sperre: "5s" });
-    await store.leseCall(ANRUF_VON_A);
+    await store.leseCall(ANRUF_VON_A, { mandant: A });
   });
 
   assert.deepEqual(await verbindung(), { anweisung: "30s", sperre: "0", nummer });
