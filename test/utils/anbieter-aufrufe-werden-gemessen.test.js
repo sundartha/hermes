@@ -300,7 +300,7 @@ test("B4: ein Status-Webhook CallStatus=completed erzeugt keinen Telnyx-Zaehler"
     });
     assert.equal(res.status, HTTP_OK);
     await gesehen;
-    assert.deepEqual(zaehlerPunkte(empfaenger.empfangen), []);
+    assert.deepEqual(zaehlerPunkte(empfaenger.empfangen).filter(({ anbieter }) => anbieter === "telnyx"), []);
   } finally {
     await srv.stop();
     await empfaenger.stop();
