@@ -40,7 +40,7 @@ export {
 export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
-export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+export { kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
   liesRestminuten,

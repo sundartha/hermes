@@ -13,7 +13,7 @@ import {
   ZEIT,
   ZUSAMMENFASSUNG_DEUTSCH,
 } from "./anrufansicht-auf-postgres.js";
-import { eingehenderAnruf } from "./uebersetzer-attrappe.js";
+import { deutschGespeichert, eingehenderAnruf } from "./uebersetzer-attrappe.js";
 
 const START = { timeout: 240_000 };
 const GRENZE = { timeout: 60_000 };
@@ -25,6 +25,26 @@ const LISTE = "/api/state";
 const LISTE_AUF_DEUTSCH = "/api/state?language=de&result_language=de";
 
 const queuedJeAnruf = ({ calls }) => Object.fromEntries(calls.map(({ id, queued }) => [id, queued === true]));
+
+async function langsameAnrufeKommenTrotzdem(t, hermes) {
+  const { datenbank, verwaltung } = hermes;
+  await t.test("Braucht die Datenbank vier Sekunden für die Anrufe, zeigt Hermes die Liste trotzdem", GRENZE, async (t) => {
+    const abrufen = await kundeMit(hermes, { kunde: "t_langsame_anrufe", nummer: "+4930555000611", anrufe: [eingehenderAnruf("anruf_langsam")] });
+    await verwaltung.query("BEGIN");
+    t.after(() => verwaltung.query("ROLLBACK"));
+    await verwaltung.query("LOCK TABLE call IN ACCESS EXCLUSIVE MODE");
+    datenbank.anweisungen = [];
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const abruf = abrufen(LISTE);
+    await warteBis(t, { quellen: [datenbank] }, () => datenbank.anweisungen.some((sql) => /\bFROM call c\b/.test(sql)));
+    t.mock.timers.tick(4000);
+    await verwaltung.query("ROLLBACK");
+
+    const { status, text, body } = await abruf;
+    assert.equal(status, HTTP_OK, text);
+    assert.deepEqual(body.calls.map(({ id }) => id), ["anruf_langsam"]);
+  });
+}
 
 test("Die Anrufliste und der Agentenstatus lesen in einer kurzen Transaktion", START, async (t) => {
   const hermes = await starteAnrufansicht(t);
@@ -81,6 +101,22 @@ test("Die Anrufliste und der Agentenstatus lesen in einer kurzen Transaktion", S
     assert.equal(status, HTTP_OK, text);
     assert.deepEqual(["t_konto@kunde.invalid", "sub_t_konto", "konten"].filter((wert) => text.includes(wert)), []);
   });
+
+  await t.test("Sind alle Anrufe schon in der gewünschten Sprache, kommt die Liste auch, wenn die gespeicherten Übersetzungen nicht lesbar sind", GRENZE, async (t) => {
+    const abrufen = await kundeMit(hermes, { kunde: "t_schon_deutsch", nummer: "+4930555000610", anrufe: [deutschGespeichert("anruf_deutsch")] });
+    datenbank.stoerung = /\bFROM zusammenfassung_uebersetzt\b/;
+    t.after(() => {
+      datenbank.stoerung = null;
+    });
+    const { status, text, body } = await abrufen(LISTE_AUF_DEUTSCH);
+    assert.equal(status, HTTP_OK, text);
+    assert.deepEqual(
+      body.calls.map(({ id, summary }) => ({ id, summary })),
+      [{ id: "anruf_deutsch", summary: "Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt." }],
+    );
+  });
+
+  await langsameAnrufeKommenTrotzdem(t, hermes);
 
   for (const { lage, anweisung, kunde, nummer } of [
     { lage: "Sind die Einstellungen des Kunden nicht lesbar", anweisung: /\bJOIN settings\b/, kunde: "t_ohne_einstellungen", nummer: "+4930555000605" },

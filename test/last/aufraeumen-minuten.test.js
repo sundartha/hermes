@@ -58,6 +58,14 @@ test("Lastlauf aufraeumen: sind fuer 61 Sekunden ab dem Abheben 2 Minuten gebuch
   assert.equal(lauf.gewartetMin, 0);
 });
 
+test("Lastlauf aufraeumen: sind fuer 61 Sekunden mit Minutenfaktor 3 genau 6 Minuten gebucht, ist er gruen", async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    anrufe: { [AUSGEHEND]: { ...GESPRAECH_61_S, minutenfaktor: 3, gebucht: 6 } },
+  });
+  if (!lauf) return;
+  istGruen(lauf);
+});
+
 const anrufDes = (kunde, eigenes) => ({ anrufe: { [kunde]: eigenes } });
 const ABWEICHUNGEN = [
   [

@@ -1,4 +1,4 @@
-import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS } from "../begriffe/eingang.ts";
+import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS, OUTBOUND_WEG } from "../begriffe/eingang.ts";
 import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
@@ -76,6 +76,7 @@ function playTts(
 
 function ausgehend(
   env: {
+    OUTBOUND_WEG?: string | undefined;
     ELEVENLABS_AGENT_ID?: string | undefined;
     ELEVENLABS_RESULT_POLL_MS?: string | undefined;
     VORSPANN_WIEDERGABE_FRIST_MS?: string | undefined;
@@ -90,6 +91,7 @@ function ausgehend(
   { enumEnv, numEnv }: Pick<Helfer, "enumEnv" | "numEnv">,
   zugang: Zugang,
 ): {
+  weg: string;
   agentId: string;
   resultPollMs: number;
   vorspannWiedergabeFristMs: number;
@@ -104,6 +106,10 @@ function ausgehend(
   trunkPasswort: string;
 } {
   return {
+    weg: enumEnv("OUTBOUND_WEG", env.OUTBOUND_WEG, {
+      allowed: Object.values(OUTBOUND_WEG),
+      fallback: OUTBOUND_WEG.TELNYX_VORSPANN,
+    }),
     agentId: (env.ELEVENLABS_AGENT_ID ?? "").trim(),
     resultPollMs: numEnv("ELEVENLABS_RESULT_POLL_MS", env.ELEVENLABS_RESULT_POLL_MS, {
       fallback: ELEVENLABS_RESULT_POLL_STANDARD_MS,

@@ -212,7 +212,32 @@ const ANRUF_MINUTEN_FAELLE = [
 for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
   test(`feste Beispiele: ein Anruf von ${name} zählt ${erwartet} Sprachminuten`, async () => {
     const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
-    assert.equal(voiceMinutesOf({ answeredAt, endedAt }), erwartet);
+    assert.equal(voiceMinutesOf({ answeredAt, endedAt, minutenfaktor: 1 }), erwartet);
+  });
+}
+
+test("feste Beispiele: ein Anruf von 3:20 Minuten mit Minutenfaktor 3 verbraucht 12 Minuten, erst aufgerundet, dann malgenommen", async () => {
+  const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
+  const anruf = { answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:03:20.000Z", minutenfaktor: 3 };
+  assert.equal(voiceMinutesOf(anruf), 12);
+});
+
+const MINUTENFAKTOR_FAELLE = [
+  { preisMikroUsd: 0, faktor: 1 },
+  { preisMikroUsd: 40_100, faktor: 1 },
+  { preisMikroUsd: 70_000, faktor: 1 },
+  { preisMikroUsd: 70_001, faktor: 2 },
+  { preisMikroUsd: 70_100, faktor: 2 },
+  { preisMikroUsd: 220_000, faktor: 2 },
+  { preisMikroUsd: 220_001, faktor: 3 },
+  { preisMikroUsd: 250_100, faktor: 3 },
+];
+
+for (const { preisMikroUsd, faktor } of MINUTENFAKTOR_FAELLE) {
+  test(`feste Beispiele: kostet die Telefonminute ${preisMikroUsd} Mikro-USD, verbraucht eine Gesprächsminute ${faktor} Paketminuten`, async () => {
+    const minutenfaktor = await rechenfunktion("minutenfaktor");
+    const { MINUTENFAKTOR_SAETZE } = await import("../../src/config.ts");
+    assert.equal(minutenfaktor(preisMikroUsd, MINUTENFAKTOR_SAETZE), faktor);
   });
 }
 

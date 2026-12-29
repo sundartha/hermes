@@ -89,7 +89,7 @@ const ENDE_SQL = `WITH beendet AS (
       CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
-  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id, twilio_sid, provider, auswertung),
+  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id, twilio_sid, provider, auswertung, minutenfaktor),
 ergebnis AS (INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
   SELECT id, 'abfrage', tenant_id, $10::timestamptz FROM beendet WHERE auswertung = '${AUSWERTUNG.OFFEN}'
   ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = NULL, versuche = 0, instanz = NULL),

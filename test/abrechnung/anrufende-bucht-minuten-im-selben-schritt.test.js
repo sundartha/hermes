@@ -78,7 +78,7 @@ async function zweiteInstanz(speicher) {
   return zweite;
 }
 
-async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id }) {
+async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id, minutenfaktor }) {
   const call = speicher.store.createCall({
     id,
     direction: "outbound",
@@ -87,6 +87,7 @@ async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id }) {
     goal: "Test",
     tenantId: MANDANT,
     provider: "telnyx",
+    minutenfaktor,
   });
   Object.assign(call, { status: "completed", answeredAt: angenommen, endedAt: ende });
   await assert.doesNotReject(
@@ -96,7 +97,7 @@ async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id }) {
   return call.id;
 }
 
-async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN } = {}) {
+async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN, minutenfaktor } = {}) {
   const call = speicher.store.createCall({
     direction: "outbound",
     from: "+4915112345678",
@@ -104,6 +105,7 @@ async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN } = {}) {
     goal: "Test",
     tenantId: MANDANT,
     provider: "telnyx",
+    minutenfaktor,
   });
   if (angenommen) call.answeredAt = angenommen;
   await speicher.store.persistCall(call.id);
@@ -189,6 +191,18 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
       );
     });
   }
+
+  test("3:20 Minuten Gespräch mit Faktor 3 buchen beim Ende 12 Minuten, ein zweites Ende ändert daran nichts", async () => {
+    const speicher = await speicherMitMandant();
+    const callId = await laufenderAnruf(speicher, { minutenfaktor: 3 });
+
+    await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 200));
+    await speicher.store.setCallEndedAt(callId, "completed", EIN_ENDE_SPAETER);
+
+    assert.deepEqual(await speicher.ereignisse(callId), [
+      minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 12 }),
+    ]);
+  });
 
   test("Ein zweites Ende desselben Anrufs bucht nichts dazu und ändert weder Menge noch Ende", async () => {
     const speicher = await speicherMitMandant();
@@ -353,6 +367,20 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
     await speicher.store.setCallEndedAt(callId, "completed", EIN_ENDE_SPAETER);
 
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
+  });
+
+  test("3:20 Minuten Gespräch mit Faktor 3 sind mit dem Einfügen als 12 Minuten gebucht", async () => {
+    const speicher = await speicherMitMandant();
+
+    const callId = await schonBeendetAngelegterAnruf(speicher, {
+      angenommen: ANGENOMMEN,
+      ende: nachSekunden(ANGENOMMEN, 200),
+      minutenfaktor: 3,
+    });
+
+    assert.deepEqual(await speicher.ereignisse(callId), [
+      minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 12 }),
+    ]);
   });
 
   test("Ohne Abhebezeit wird der beendete Anruf eingefügt, ohne ein Ereignis zu schreiben", async () => {

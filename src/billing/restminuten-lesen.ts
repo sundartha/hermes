@@ -54,6 +54,7 @@ export const liesRestsekunden = (auftrag: LeseAuftrag): Promise<number> => liesR
 interface AbgehobenerAnruf {
   id: string;
   tenantId: string;
+  minutenfaktor: number;
 }
 
 interface HoechstdauerSpeicher extends RestminutenSpeicher {
@@ -67,12 +68,15 @@ interface HoechstdauerAuftrag {
   abgehobenAt: string;
 }
 
-export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
-  const abgehobenMs = Date.parse(abgehobenAt);
-  const dauerS =
-    call.tenantId === BOOTSTRAP_TENANT_ID
-      ? ELEVENLABS_HOECHSTDAUER_S
-      : ((await liesRestminuten({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs: abgehobenMs })) * MS_PER_MINUTE) / MS_PER_SECOND;
+async function dauerAusRestminutenS({ store, minutenJeTarif, call }: HoechstdauerAuftrag, jetztMs: number): Promise<number> {
+  const rest = await liesRestminuten({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
+  return (Math.floor(rest / call.minutenfaktor) * MS_PER_MINUTE) / MS_PER_SECOND;
+}
+
+export async function setzeHoechstdauerAbAbheben(auftrag: HoechstdauerAuftrag): Promise<number> {
+  const { store, call } = auftrag;
+  const abgehobenMs = Date.parse(auftrag.abgehobenAt);
+  const dauerS = call.tenantId === BOOTSTRAP_TENANT_ID ? ELEVENLABS_HOECHSTDAUER_S : await dauerAusRestminutenS(auftrag, abgehobenMs);
   if (dauerS <= 0) return 0;
   await store.setzeHoechstdauerFrist?.({
     callId: call.id,

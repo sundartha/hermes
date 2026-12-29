@@ -15,6 +15,7 @@ export * from "./bootstrap-halt.ts";
 export * from "./call-result.ts";
 export * from "./directives.ts";
 export * from "./failure-reason.ts";
+export * from "./ausgangsweg.ts";
 export * from "./inbound-bridge-state.ts";
 export * from "./inbound-path-decision.ts";
 export * from "./kontakt.ts";

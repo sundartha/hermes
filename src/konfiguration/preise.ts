@@ -22,6 +22,11 @@ export const EXCHANGE_RATE_DEFAULTS = Object.freeze({
   usdToEur: 0.92,
 });
 
+export const MINUTENFAKTOR_SAETZE = Object.freeze({
+  kiKosten: { mikroUsdJeMinute: 80_000, asOf: "2026-12-27", source: "vier gemessene Anrufe, #9912" },
+  erloes: { mikroUsdJeMinute: 150_000, asOf: "2026-12-28", source: "Nettoerlös je Paketminute aus beiden Tarifen, #9912" },
+});
+
 const ANTHROPIC_PRICING_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing.md";
 const DEEPSEEK_PRICING_SOURCE = "https://api-docs.deepseek.com/quick_start/pricing";
 

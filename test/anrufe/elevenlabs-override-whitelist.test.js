@@ -96,6 +96,39 @@ test("EL-OVERRIDE: ein leeres Override-Objekt setzt nichts und geht durch", asyn
   assert.doesNotThrow(() => assertEroeffnungGeprueft(body, CALL_ID, {}), "ein leeres Objekt setzt keinen Pfad - nichts zu verbieten");
 });
 
+const KI_SATZ = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const KI_ANREDE = "Hey, hier ist Hermes, dein KI-Assistent.";
+const MIT_KI_SATZ = `Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ${KI_SATZ}`;
+const dritter = { calleeIsOwner: false, kiHinweis: KI_SATZ };
+const eigeneNummer = { calleeIsOwner: true, kiHinweis: KI_ANREDE };
+
+const ERSTER_SATZ_WENN_ELEVENLABS_WAEHLT = [
+  { fall: "ein Dritter hört den KI-Satz", angerufener: dritter, satz: MIT_KI_SATZ, erlaubt: true },
+  { fall: "ein Dritter hört keinen KI-Satz", angerufener: dritter, satz: "Hallo, hier ist Hermes. Es geht um einen Termin.", erlaubt: false },
+  { fall: "ein Dritter wird vor dem KI-Satz etwas gefragt", angerufener: dritter, satz: `Hallo, haben Sie kurz Zeit? Ach ja, ${KI_SATZ}`, erlaubt: false },
+  { fall: "der erste Satz an einen Dritten fehlt", angerufener: dritter, satz: undefined, erlaubt: false },
+  { fall: "der erste Satz an einen Dritten ist leer", angerufener: dritter, satz: "", erlaubt: false },
+  { fall: "die bestätigte eigene Nummer hört die direkte Anrede mit KI-Hinweis", angerufener: eigeneNummer, satz: `${KI_ANREDE} Es geht um Folgendes: Termin vereinbaren.`, erlaubt: true },
+  { fall: "die bestätigte eigene Nummer hört keinen KI-Hinweis", angerufener: eigeneNummer, satz: "Hey, es geht um Folgendes: Termin vereinbaren.", erlaubt: false },
+];
+
+function auftragMitErstemSatz(satz) {
+  const body = bodyWithOverride({ agent: { language: "de", ...(satz === undefined ? {} : { first_message: satz }) } });
+  body.conversation_initiation_client_data.dynamic_variables = { eroeffnung: MIT_KI_SATZ, opening_line: "Es geht um Folgendes: Termin vereinbaren." };
+  return body;
+}
+
+for (const { fall, angerufener, satz, erlaubt } of ERSTER_SATZ_WENN_ELEVENLABS_WAEHLT) {
+  test(`Wählt ElevenLabs den Anruf und ${fall}, ist der Auftrag ${erlaubt ? "erlaubt" : "verboten"}`, () => {
+    const pruefe = () => assertEroeffnungGeprueft(auftragMitErstemSatz(satz), CALL_ID, { ...angerufener, elevenLabsWaehlt: true });
+    if (erlaubt) assert.doesNotThrow(pruefe);
+    else assert.throws(pruefe, /KI-Satz/);
+  });
+}
+
+test("Auf dem heutigen Weg bleibt ein erster Satz des Agenten an einen Dritten verboten, auch mit KI-Satz", () => {
+  assert.throws(() => assertEroeffnungGeprueft(auftragMitErstemSatz(MIT_KI_SATZ), CALL_ID, dritter), /agent\.first_message/);
+});
 
 function truePfade(wert, prefix = []) {
   if (wert === true) return [prefix.join(".")];
