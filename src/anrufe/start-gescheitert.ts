@@ -7,7 +7,6 @@ interface Anruf {
   twilioSid: string;
   direction?: string;
   callControlId?: string | null;
-  elevenlabsConversationId?: string | null;
 }
 
 interface Wege {
@@ -35,8 +34,7 @@ export function makeStartGescheitert({ store, beendeGescheitertenStart }: Wege):
   async function wendeAn(conversationId: string): Promise<void> {
     const grund = await store.anrufstartFehler.grundZu(conversationId);
     if (!grund) return;
-    const anrufe = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
-    const call = anrufe.find((anruf) => anruf.elevenlabsConversationId === conversationId);
+    const [call] = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
     if (call?.direction !== "outbound" || call.callControlId) return;
     await beendeGescheitertenStart(call, grund);
     console.log(`[el-meldung] anrufstart gescheitert call=${call.id} grund=${grund}`);

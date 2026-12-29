@@ -784,10 +784,8 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
   async function speichereKennung(call, conversationId) {
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
-      return true;
     } catch (fehler) {
       console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
-      return false;
     }
   }
 
@@ -800,9 +798,9 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
   }
 
   return async function haltAnrufStartFest(call, conversationId) {
-    const gespeichert = await speichereKennung(call, conversationId);
+    await speichereKennung(call, conversationId);
     if (!elevenLabsWaehlt(call)) await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
-    if (gespeichert) await wendeFruehenStartfehlerAn(call, conversationId);
+    await wendeFruehenStartfehlerAn(call, conversationId);
   };
 }
 
