@@ -1,3 +1,4 @@
+import { merkbar } from "../../geschichte/masse.js";
 import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
 import { ASSISTENT_EVENT } from "../assistenten.js";
 
@@ -12,6 +13,9 @@ export const naehere = (dt, tempo) => 1 - Math.exp(-dt * tempo);
 
 const ueberDenBuchstaben = (nochQuer, breite, hoechstens) => Math.min(Math.abs(nochQuer), hoechstens * breite);
 
+const seitenstelle = merkbar(() => scrollY);
+export const schriftgroesse = merkbar((element) => parseFloat(getComputedStyle(element).fontSize));
+
 export function neuerNamensplatz(fassung, { mass, zielBei }) {
   const anrufer = fassung.querySelector("[data-anrufer]");
   const name = anrufer.querySelector(".ki-name");
@@ -21,10 +25,10 @@ export function neuerNamensplatz(fassung, { mass, zielBei }) {
     const dt = Math.max(0, jetzt - zuletzt) / SEKUNDE_MS;
     zuletzt = jetzt;
     const [links, oben] = zielBei(name, anrufer.dataset.anrufer);
-    const ziel = [links, oben + scrollY];
+    const ziel = [links, oben + seitenstelle()];
     ort = (ort ?? ziel).map((wert, achse) => mische(wert, ziel[achse], naehere(dt, mass.nachfuehren)));
-    const breite = parseFloat(getComputedStyle(name).fontSize) * mass.breiteJeSchrift;
-    return { links: ort[0], oben: ort[1] - scrollY - ueberDenBuchstaben(links - ort[0], breite, mass.hoechstensAnheben), breite, dreh: mass.dreh };
+    const breite = schriftgroesse(name) * mass.breiteJeSchrift;
+    return { links: ort[0], oben: ort[1] - seitenstelle() - ueberDenBuchstaben(links - ort[0], breite, mass.hoechstensAnheben), breite, dreh: mass.dreh };
   };
 }
 
@@ -51,7 +55,7 @@ export function neuerAuftakt(logo, { mass, beimAbheben }) {
     const schwung = Math.max(bogenBei(strecke(anteil, mass.querVon, 1)) * mass.bogen * lage.breite, tief * ueberDenBuchstaben(lage.links - links, breite, mass.hoechstensAnheben));
     return {
       links,
-      oben: mische(ort.oben - scrollY, lage.oben, tief) - schwung,
+      oben: mische(ort.oben - seitenstelle(), lage.oben, tief) - schwung,
       breite,
       dreh: mische(mass.logoDreh, lage.dreh, quer),
       luft: Math.max(lage.luft, luftBei(anteil)),

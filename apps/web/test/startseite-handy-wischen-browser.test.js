@@ -5,7 +5,8 @@ import { callTools, CLOSE_PX, FINGER } from "./gespraech-im-browser.js";
 import { HOME } from "./halte-im-browser.js";
 import { isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { HALF, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
-import { ask, assertOnePartFillsWindow, describeOnPhone, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
+import { reportLateLikeIphone } from "./verspaetete-scrollposition.js";
+import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
 
 const OTHER_PAGE = UNKNOWN_ADDRESS;
 const ALL_SCRIPTS = /\.js$/;
@@ -23,6 +24,9 @@ const INSIDE_START_PX = 150;
 const KNOB_PULL_PX = 40;
 const PART_OF_SCENE = 0.3;
 const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.getAttribute("aria-label") === "Skip this section")`;
+const WORLD_PLACE = `getComputedStyle(document.querySelector('[data-geschichte="desktop"] [data-teil="welt"]')).transform`;
+const WORLD_SETTLES_MS = 1500;
+const FINGER_HOLDS_MS = 700;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
@@ -227,4 +231,37 @@ function storyTests(onPhone) {
     }));
 }
 
-describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
+function lateScrollPositionTests(onPhone) {
+  test("Meldet das Handy seine Scroll-Position verspätet wie Safari auf dem iPhone, führt jeder kurze Wisch trotzdem genau einen Halt weiter und zurück", () =>
+    onPhone(PHONE, async (tab) => {
+      const scenes = await ask(tab, "sceneStops()");
+      const stops = [0, ...scenes];
+      await reportLateLikeIphone(tab);
+      await tab.reload();
+      const places = [];
+      for (let step = 1; step < stops.length; step += 1) places.push(await flick(tab, SHORT_SWIPE_PX));
+      for (let step = 1; step < stops.length; step += 1) places.push(await flick(tab, -SHORT_SWIPE_PX));
+      assert.deepEqual(places.map(Math.round), [...scenes, ...stops.slice(0, -1).toReversed()]);
+    }));
+}
+
+function restingFingerTests(onPhone) {
+  test("Hält der Finger mitten im Wisch still, bleibt die Szene unter ihm stehen, erst nach dem Loslassen geht es zur nächsten", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, scene, next] = await ask(tab, "sceneStops()");
+      await goTo(tab, scene);
+      const worldPlace = () => tab.evaluate(WORLD_PLACE);
+      let underFinger = null;
+      await tab.swipe(-LONG_SWIPE_PX, {
+        beforeLettingGo: async () => {
+          await pause(WORLD_SETTLES_MS);
+          underFinger = await worldPlace();
+          await pause(FINGER_HOLDS_MS);
+          assert.equal(await worldPlace(), underFinger, "Die Szene fährt unter dem ruhenden Finger weiter");
+        },
+      });
+      assert.equal(Math.round(await ask(tab, "whenScrollingRests()")), next);
+    }));
+}
+
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
