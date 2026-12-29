@@ -131,8 +131,8 @@ describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SK
     { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Minuten im Monat", back: /^Zurück zu den Preisen$/ },
     { lang: "en", browserLanguage: "en-US", size: PHONE, minutes: "minutes of calls a month", back: /^Back to pricing$/ },
   ]) {
-    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs: Starter 25, Plus 60, Pro 120`, async () => {
-      for (const [tarif, expected] of [["starter", "25"], ["plus", "60"], ["business", "120"]]) {
+    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs: Starter 20, Plus 50, Pro 100`, async () => {
+      for (const [tarif, expected] of [["starter", "20"], ["plus", "50"], ["business", "100"]]) {
         await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
           const { text } = await shownOrder(tab);
           assert.deepEqual([...text.matchAll(new RegExp(`(\\d+) ${minutes}`, "g"))].map(([, found]) => found), [expected], `${tarif} (gesehen: „${text}“)`);

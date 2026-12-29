@@ -112,11 +112,11 @@ services:
       - key: METRIKEN_OTLP_URL
         sync: false
       - key: MINUTEN_PLUS
-        value: "60"
+        value: "50,60"
       - key: MINUTEN_PRO
-        value: "120"
+        value: "100,120"
       - key: MINUTEN_STARTER
-        value: "25,30"
+        value: "20,25,30"
       - key: MULTI_TENANT
         value: "true"
       - key: OAUTH_AUDIENCE
@@ -164,7 +164,7 @@ services:
       - key: SMTP_USER
         sync: false
       - key: STRIPE_BUSINESS_PRICE_ID
-        value: "price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3"
+        value: "price_1Us70c3d0y9L6EpqQQltSg1z,price_1Urn743d0y9L6Epqn6jzHmtl,price_1UrZnh3d0y9L6EpqWihNmws0,price_1Tp38M3d0y9L6EpqLprdGYw3"
       - key: STRIPE_MINUTES_LARGE_PRICE_ID
         value: "price_1UrnCQ3d0y9L6EpqW6KGKPnq"
       - key: STRIPE_MINUTES_MEDIUM_PRICE_ID
@@ -174,13 +174,13 @@ services:
       - key: STRIPE_NUMBER_SETUP_PRICE_ID
         sync: false
       - key: STRIPE_PLUS_PRICE_ID
-        value: "price_1Urn5d3d0y9L6EpqNuoD3ELq"
+        value: "price_1Us7253d0y9L6EpqLeJ7umWl,price_1Urn5d3d0y9L6EpqNuoD3ELq"
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_STARTER_PRICE_ID
-        value: "price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI"
+        value: "price_1Us70F3d0y9L6EpqSb2QtE7I,price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI"
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: TELNYX_ACCOUNT_SID

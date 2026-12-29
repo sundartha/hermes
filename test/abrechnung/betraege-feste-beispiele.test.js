@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
+import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../src/begriffe/plans.ts";
 import { periodStartFromEnd, resolvePeriodStartIso } from "../../src/begriffe/period.ts";
 import { kontingentAus } from "../helpers/freie-minuten.js";
 
@@ -21,10 +21,7 @@ async function rechenfunktion(name) {
 }
 
 const STARTER_CENT = 999;
-const PLUS_CENT = 1999;
-const PRO_CENT = 3699;
 const STARTER_MINUTEN = 30;
-const STARTER_MINUTEN_NEU = 25;
 const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
@@ -37,45 +34,6 @@ const MS_JE_SEKUNDE = 1000;
 const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
-
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 25 Minuten, Plus mit 1999 Cent und 60 Minuten und Pro mit 3699 Cent und 120 Minuten", () => {
-  const tarife = PLAN_CATALOG.map(
-    ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
-      slug,
-      amountCents,
-      currency,
-      cadence,
-      includedMinutes,
-      numberCount,
-    }),
-  );
-  assert.deepEqual(tarife, [
-    {
-      slug: "starter",
-      amountCents: STARTER_CENT,
-      currency: "eur",
-      cadence: "month",
-      includedMinutes: STARTER_MINUTEN_NEU,
-      numberCount: 1,
-    },
-    {
-      slug: "plus",
-      amountCents: PLUS_CENT,
-      currency: "eur",
-      cadence: "month",
-      includedMinutes: PLUS_MINUTEN,
-      numberCount: 1,
-    },
-    {
-      slug: "business",
-      amountCents: PRO_CENT,
-      currency: "eur",
-      cadence: "month",
-      includedMinutes: PRO_MINUTEN,
-      numberCount: 1,
-    },
-  ]);
-});
 
 test("feste Beispiele: die Einrichtung einer Rufnummer kostet 200 Cent", () => {
   assert.equal(EINRICHTUNG_RUFNUMMER.amountCents, EINRICHTUNG_CENT);

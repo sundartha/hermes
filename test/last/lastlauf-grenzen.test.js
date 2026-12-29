@@ -283,7 +283,7 @@ test("Lastlauf grenzen: weder Ergebnis noch Protokoll oder Zusammenfassung entha
 for (const { name, soll, ist } of [
   { name: "MAX_CALLS_PER_HOUR", soll: 20, ist: 64 },
   { name: "PER_TARGET_WINDOW_MS", soll: 86_400_000, ist: 86_400_044 },
-  { name: "MINUTEN_STARTER", soll: "25,30", ist: [25, 31] },
+  { name: "MINUTEN_STARTER", soll: "20,25,30", ist: [20, 25, 31] },
 ]) {
   test(`Lastlauf grenzen: weicht ${name} auf Staging vom Wert der Produktion ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
     const meldung = await abbruchVorK6(mitWerten({ [name]: ist }));
