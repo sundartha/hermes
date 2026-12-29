@@ -55,3 +55,4 @@ Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht o
 
 - `audit_log` (Compliance, `src/db/migrations/0001_ausgang.sql`)
 - `stripe_ereignis_register`
+- `stripe_kunde_abgleich`: eine Zeile je Stripe-Kunde mit Kundennummer, Zeitpunkt der letzten Meldung, Zeitpunkt des letzten Lesens und Ergebnis des Abgleichs; der Lauf, der erledigte Zeilen löscht, kommt mit #10224 (`src/store/stripe-abgleich-sql.ts`)

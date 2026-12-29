@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 const NACHKOMMASTELLEN = 3;
+const ALS_ANTEIL = "percentunit";
 const OHNE_EINHEIT = new Set([undefined, "none", "short"]);
 
 function alsTabelle({ refId, reihen }, anzahlAbfragen) {
@@ -58,7 +59,8 @@ function lesbarerName(wert, namen) {
 
 function alsText(wert, { unit: einheit, mappings: namen = [] }) {
   if (typeof wert === "string") return lesbarerName(wert, namen);
-  const gerundet = Number(wert.toFixed(NACHKOMMASTELLEN));
+  const gerundet = Number((einheit === ALS_ANTEIL ? wert * 100 : wert).toFixed(NACHKOMMASTELLEN));
+  if (einheit === ALS_ANTEIL) return `${gerundet} %`;
   return OHNE_EINHEIT.has(einheit) ? gerundet : `${gerundet} ${einheit}`;
 }
 

@@ -60,6 +60,7 @@ import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
+import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
@@ -193,6 +194,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
     ...minutenpaketMethoden({ runner, schreiber }),
+    stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };

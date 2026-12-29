@@ -136,6 +136,15 @@ export const anrufstartFehler = {
   grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
 };
 
+const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
+
+export const stripeAbgleich = {
+  melde: (kunde) => aktiverStripeAbgleich().melde(kunde),
+  uhr: () => aktiverStripeAbgleich().uhr(),
+  ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
+  erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
+};
+
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);

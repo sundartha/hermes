@@ -498,12 +498,13 @@ async function beendeRueckkehr(dienste, req, res) {
 const ZUSTAENDE_MIT_SITZUNG = Object.freeze([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
 
 async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
-  const { mandantFuerStripeKunde, abgleichDienste, accounts, config, audit } = dienste;
+  const { store, mandantFuerStripeKunde, abgleichDienste, accounts, config, audit } = dienste;
+  const seit = await store.stripeAbgleich.uhr();
   const mandant = await mandantFuerStripeKunde(customerId);
   if (!mandant) return { ziel: CHECKOUT_RETURN.SUB_FAILED };
   if (mandant.vergeben) return { ziel: CHECKOUT_RETURN.SUB_ACCOUNT_EXISTS };
   const tenant = mandant.id;
-  const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+  const abgleich = await aboAbgleichen({ tenant, seit, gelesen: mandant.gelesen, deps: abgleichDienste(req) });
   const { ergebnis } = abgleich;
   audit("self_service_subscribe", req, `tenant=${tenant} kauf=ohne_anmeldung outcome=${ergebnis ?? "stripe_error"}`);
   const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(true);
@@ -624,7 +625,7 @@ export function makeSelfServiceRoutes({
   router.get(
     "/api/self-service/billing/return",
     (req, res, next) => {
-      kaufRueckkehr({ billing, config, sessions, accounts, audit, abgleichDienste, mandantFuerStripeKunde }, { req, res, next }).catch(next);
+      kaufRueckkehr({ store, billing, config, sessions, accounts, audit, abgleichDienste, mandantFuerStripeKunde }, { req, res, next }).catch(next);
     },
     webAuthPendingMw,
     asyncBilling(
