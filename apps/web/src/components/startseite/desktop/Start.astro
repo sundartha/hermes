@@ -4,7 +4,7 @@
 import Telefon from "./Telefon.astro";
 import Stimmen from "./Stimmen.astro";
 import Ueberschrift from "../Ueberschrift.astro";
-import NummerKnopf from "../NummerKnopf.astro";
+import VerbindenKnopf from "../VerbindenKnopf.astro";
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/desktop/start.css";
@@ -17,7 +17,7 @@ import "../../../styles/startseite/desktop/lebendig.css";
     <div class="start-text">
       <Ueberschrift />
       <Text tag="p" class="start-lede" schluessel="start.ledeBreit" />
-      <NummerKnopf />
+      <VerbindenKnopf class="k k-hell verbinden" logos />
     </div>
     <div class="start-buehne">
       <button class="start-caesar" type="button" aria-label={t("start.caesarAria", "en")} data-i18n-attr="aria-label:start.caesarAria">
