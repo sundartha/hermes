@@ -30,6 +30,13 @@ const BESTAND = {
 };
 const ALLE_HERMES_TESTS = ["test/a.test.js", "test/b.test.js"];
 
+const VIELE = 3000;
+
+function vieleTestdateien(ordner) {
+  const pfade = Array.from({ length: VIELE }, (_, nummer) => `${ordner}/anruf-endet-wenn-der-kunde-auflegt-${nummer}.test.js`);
+  return Object.fromEntries(pfade.map((pfad) => [pfad, LEER]));
+}
+
 const HILFE_GEAENDERT = { "test/a-hilfe.js": "export const neu = 1;\n" };
 const NOTIZ_GEAENDERT = { "notizen/heute.md": "Neue Notiz\n" };
 
@@ -114,6 +121,13 @@ for (const { geaendertIst, aenderung } of [
     assert.deepEqual(lauf, { tests: "success", dateien: ALLE_HERMES_TESTS, ci: "grün" }, protokoll);
   });
 }
+
+test("Sind alle Jobs grün, ist CI auch bei je 3000 zusätzlichen Hermes- und Website-Testdateien grün", async (t) => {
+  const viele = { ...vieleTestdateien("test/anrufe"), ...vieleTestdateien("apps/web/test") };
+  const platz = probe(t, { ...BESTAND, ...viele }, NOTIZ_GEAENDERT);
+  const lauf = await ciLauf(platz, { ereignis: "merge_group" }).catch((fehler) => ({ dateien: [], ci: `startet nicht: ${fehler.message}` }));
+  assert.deepEqual({ ci: lauf.ci, hermesTests: lauf.dateien.length }, { ci: "grün", hermesTests: 3002 }, lauf.protokoll);
+});
 
 test("Ruft ein anderes Repo die CI an seinem PR auf, laufen alle seine Tests, auch wenn nur eine Hilfe geändert ist", async (t) => {
   const inputs = { ...AUFRUF_EINGABEN, testdateien: "test/*.test.js" };

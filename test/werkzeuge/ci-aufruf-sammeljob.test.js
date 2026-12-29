@@ -15,7 +15,7 @@ function urteil(needs, inputs) {
   const schritt = SAMMELJOB.steps.find((eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(schritt, "ci hat den Schritt Alle Pflicht-Jobs erfolgreich");
   const kontext = { github: EREIGNISSE.pull_request, inputs, needs };
-  const umgebung = { ...runnerUmgebung(), ...umgebungVon(schritt, kontext), NEEDS: JSON.stringify(needs) };
+  const umgebung = { ...runnerUmgebung(), ...umgebungVon(schritt, kontext) };
   return bashSchritt(schritt, { cwd: process.cwd(), umgebung });
 }
 
