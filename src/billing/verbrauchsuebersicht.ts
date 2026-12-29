@@ -1,4 +1,4 @@
-import { eigeneNummernJeLand, isDenied, preisAusVorwahlen, type BeschriebenePreiszeile } from "../begriffe/eingang.ts";
+import { eigeneNummernJeLand, preisAusVorwahlen, type BeschriebenePreiszeile } from "../begriffe/eingang.ts";
 import { minutenfaktorSaetze } from "./konfiguration-bei-bedarf.ts";
 import { minutenfaktor } from "./restminuten.ts";
 
@@ -62,7 +62,7 @@ export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsue
   for await (const { eigene, mitKuerzeren } of jeVorwahl(zeilen)) {
     const anschluesse = eigene.flatMap((zeile) => {
       const art = anschlussartVon(zeile);
-      return art && zeile.land !== KEIN_LAND && !isDenied(`+${zeile.zielvorwahl}`) ? [{ land: zeile.land, art }] : [];
+      return art && zeile.land !== KEIN_LAND ? [{ land: zeile.land, art }] : [];
     });
     if (anschluesse.length === 0) continue;
     for (const nummer of eigeneNummern) {
