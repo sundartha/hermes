@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
-import { pdfText, pdfZeilen } from "../helpers/pdf-anhang.js";
+import { pdfText, pdfSeiten } from "../helpers/pdf-anhang.js";
 import { rechtstext } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const woerter = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -72,6 +72,7 @@ for (const { sprache, dateiname, vorDenRechtstexten, belehrung, agbTitel, anbiet
 const DRUCKRAND_PT = 40;
 const FLIESSTEXT_PT = 9.5;
 const LESBARER_ZEILENABSTAND = 1.5;
+const VOLLE_SEITE = 0.8;
 
 function abstaendeImFliesstext(zeilen) {
   const paare = zeilen.slice(1).map((zeile, stelle) => [zeilen[stelle], zeile]);
@@ -81,7 +82,7 @@ function abstaendeImFliesstext(zeilen) {
 
 for (const sprache of ["de", "en"]) {
   test(`Rechtstexte als PDF (${sprache}): jede Zeile steht auf einer A4-Seite innerhalb des Druckrands`, async () => {
-    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
     assert.deepEqual([...new Set(seiten.map(({ breite, hoehe }) => `${Math.round(breite)}x${Math.round(hoehe)}`))], ["595x842"]);
     const ausserhalb = seiten.flatMap(({ breite, hoehe, zeilen }) =>
       zeilen.filter(
@@ -92,8 +93,20 @@ for (const sprache of ["de", "en"]) {
     assert.deepEqual(ausserhalb, []);
   });
 
+  test(`Rechtstexte als PDF (${sprache}): die zwei goldenen Linien gehen genau von Rand zu Rand`, async () => {
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
+    const raender = seiten.flatMap(({ breite, linien }) => linien.map(({ links, rechts }) => [Math.round(links), Math.round(breite - rechts)]));
+    assert.deepEqual(raender, [[52, 52], [52, 52]]);
+  });
+
+  test(`Rechtstexte als PDF (${sprache}): jede Seite vor der letzten ist bis unten beschrieben`, async () => {
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
+    const halbLeere = seiten.slice(0, -1).filter(({ hoehe, zeilen }) => zeilen.at(-1).grundlinie < VOLLE_SEITE * hoehe);
+    assert.deepEqual(halbLeere, []);
+  });
+
   test(`Rechtstexte als PDF (${sprache}): die Zeilen im Fließtext haben anderthalbfachen Abstand und sind gut lesbar`, async () => {
-    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
     const abstaende = seiten.flatMap(({ zeilen }) => abstaendeImFliesstext(zeilen));
     assert.ok(abstaende.length > 0, "das PDF hat Fließtext");
     const kleinster = Math.min(...abstaende);
@@ -101,7 +114,7 @@ for (const sprache of ["de", "en"]) {
   });
 
   test(`Rechtstexte als PDF (${sprache}): keine Überschrift steht allein am Ende einer Seite`, async () => {
-    const seiten = await pdfZeilen(abomail(sprache).anhang);
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
     const letzteZeilen = seiten.map(({ zeilen }) => zeilen.at(-1)).filter(({ groesse }) => groesse > FLIESSTEXT_PT);
     assert.deepEqual(letzteZeilen, []);
   });

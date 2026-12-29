@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
 
 const oeffnen = ({ inhalt }) => getDocumentProxy(new Uint8Array(Buffer.from(inhalt, "base64")));
 
@@ -8,7 +8,14 @@ export async function pdfText(anhang) {
   return seiten.join("\n").replace(/([-/])\n/g, "$1");
 }
 
-export async function pdfZeilen(anhang) {
+async function linienDer(seite) {
+  const { OPS } = await getResolvedPDFJS();
+  const { fnArray, argsArray } = await seite.getOperatorList();
+  const formen = argsArray.filter((_, stelle) => fnArray[stelle] === OPS.constructPath);
+  return formen.map(([, , { 0: links, 2: rechts }]) => ({ links, rechts }));
+}
+
+export async function pdfSeiten(anhang) {
   const pdf = await oeffnen(anhang);
   const seiten = await Promise.all(Array.from({ length: pdf.numPages }, (_, stelle) => pdf.getPage(stelle + 1)));
   return Promise.all(
@@ -21,7 +28,7 @@ export async function pdfZeilen(anhang) {
         const bisher = zeilen.get(vonUnten) ?? { text: "", groesse, links, rechts: 0, grundlinie: hoehe - vonUnten };
         zeilen.set(vonUnten, { ...bisher, text: bisher.text + text, rechts: Math.max(bisher.rechts, links + width) });
       }
-      return { breite, hoehe, zeilen: [...zeilen.values()] };
+      return { breite, hoehe, zeilen: [...zeilen.values()], linien: await linienDer(seite) };
     }),
   );
 }
