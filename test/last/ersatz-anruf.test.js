@@ -15,7 +15,8 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { ersatzStartEndet, rohAnfrage, starteErsatz, unfertigeAnfrage, warteAufMeldungen } from "./ersatz-starten.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
+import { ersatzStartEndet, rohAnfrage, starteErsatz, unfertigeAnfrage } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;

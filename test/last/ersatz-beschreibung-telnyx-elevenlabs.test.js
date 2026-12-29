@@ -13,7 +13,8 @@ import {
   pruefeWert,
   TELNYX_PORTAL,
 } from "./anbieter-pruefung.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF, warteAufMeldungen } from "./ersatz-starten.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
+import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;

@@ -7,7 +7,8 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, warteAufMeldungen, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
+import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 60_000;

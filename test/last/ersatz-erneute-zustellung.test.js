@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
 import {
   antworteMit,
   starteEmpfaenger,
@@ -10,7 +11,6 @@ import {
   telnyxSignaturGueltig,
   waehleAngerufenen,
   waehleElBein,
-  warteAufMeldungen,
   ZUGANGS_KOPF,
 } from "./ersatz-starten.js";
 
