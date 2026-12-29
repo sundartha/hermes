@@ -1,7 +1,7 @@
 import type { Response } from "express";
 import { z } from "zod";
 import { verifyStripeSignature } from "../billing/webhook.ts";
-import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis } from "../billing/abo-abgleich.ts";
+import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis, type MandantFuerStripeKunde } from "../billing/abo-abgleich.ts";
 import { provisionAuditDetail } from "../billing/provision-outcome.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -23,7 +23,7 @@ type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
   sendeAlarm: Alarm;
   config: Konfiguration;
   messaging: unknown;
-  mandantFuerStripeKunde: (kunde: string) => Promise<{ id?: string | undefined } | null | undefined> | { id?: string | undefined } | null | undefined;
+  mandantFuerStripeKunde: MandantFuerStripeKunde;
 };
 
 interface Anfrage {
@@ -93,9 +93,18 @@ async function abgleichFuer(
   req: unknown,
 ): Promise<Verlauf> {
   try {
-    const mandant = (meldung.kunde ? await mandantFuerStripeKunde(meldung.kunde) : null)?.id ?? null;
-    if (mandant === null) return { art: "kein_mandant" };
-    const abgleich = await aboAbgleichen({ tenant: mandant, deps: { ...deps, req } });
+    const { kunde } = meldung;
+    if (!kunde) return { art: "kein_mandant" };
+    const { stripeAbgleich } = deps.store;
+    const seit = await stripeAbgleich.melde(kunde);
+    const nachgesehenAm = await stripeAbgleich.uhr();
+    const gefunden = await mandantFuerStripeKunde(kunde);
+    const mandant = gefunden?.id;
+    if (mandant === undefined) {
+      await stripeAbgleich.erledige(kunde, { gelesenAm: nachgesehenAm });
+      return { art: "kein_mandant" };
+    }
+    const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen: gefunden?.gelesen, deps: { ...deps, req } });
     return abgleich.stripeFehler ? { art: "fehler" } : { art: "ok", mandant, abgleich };
   } catch (err) {
     console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(meldung.ereignis)}: ${err instanceof Error ? err.message : String(err)}`);

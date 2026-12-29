@@ -126,7 +126,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     () => import("../helpers/nummern-in-datenbank.js"),
     () => import("../../src/store/eingang.js"),
   );
-  const { store, runner, db } = await makePgTestStore();
+  const { store, runner, db } = await makePgTestStore({ mitHalt: true });
   const protokoll = [];
   const starte = (einstellungen = {}, provision, speicher = store) => starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
   const { adresse, versendeKundenmails, stuendlicherAbgleich } = await starte({ abrechnung }, ersteProvision);

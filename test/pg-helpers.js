@@ -13,6 +13,7 @@ import { mitSchritten } from "../src/store/eingang.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
+import { mitAntwortHalt } from "./gemeinsam/antwort-halt.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
@@ -130,7 +131,10 @@ export async function bisDatenbankRuhig(runner) {
   } while (offen.size);
 }
 
-export async function makePgTestStore() {
+const haltbar = (db, ohneAusleihe) =>
+  mitAntwortHalt((text, werte, onNotice) => db.query(text, werte, { onNotice }), (freigabe) => ohneAusleihe(() => freigabe)).query;
+
+export async function makePgTestStore({ mitHalt = false } = {}) {
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
@@ -138,7 +142,7 @@ export async function makePgTestStore() {
   const ausleihen = sitzungsSperre();
   const runner = mitSchritten({
     withClient: (fn) => {
-      const lauf = inAusleihe(ausleihen, (ohneAusleihe) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql), ohneAusleihe }));
+      const lauf = inAusleihe(ausleihen, (ohneAusleihe) => fn({ query: mitHalt ? haltbar(db, ohneAusleihe) : (t, p) => db.query(t, p), exec: (sql) => db.exec(sql), ohneAusleihe }));
       offen.add(lauf);
       const fertig = () => offen.delete(lauf);
       lauf.then(fertig, fertig);
