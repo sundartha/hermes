@@ -978,6 +978,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     telnyxApiBase: "https://api.telnyx.com",
     telnyxConnectionId: "",
     telnyxCallControlAppId: "",
+    telnyxSipTrunkConnectionId: "",
     telnyxAccountSid: "",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1014,6 +1015,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     TELNYX_API_BASE: "https://telnyx.test/",
     TELNYX_CONNECTION_ID: "c1",
     TELNYX_CALL_CONTROL_APP_ID: "  app1  ",
+    TELNYX_SIP_TRUNK_CONNECTION_ID: "  trunk1  ",
     TELNYX_ACCOUNT_SID: "sid1",
     MULTI_TENANT: "true",
     MCP_UI_ENABLED: "false",
@@ -1046,6 +1048,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     telnyxApiBase: "https://telnyx.test",
     telnyxConnectionId: "c1",
     telnyxCallControlAppId: "app1",
+    telnyxSipTrunkConnectionId: "trunk1",
     telnyxAccountSid: "sid1",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1585,6 +1588,7 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     tokenTtlMs: 60000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "telnyx_vorspann",
     agentId: "",
     resultPollMs: 5000,
     vorspannWiedergabeFristMs: 20000,
@@ -1637,6 +1641,7 @@ const SICHERHEIT_STIMME_GESETZT = {
   VORSPANN_KLINGEL_FRIST_MS: "250",
   ANRUFSTART_WARTEFRIST_MS: "500",
   EL_BRIDGE_START_DEADLINE_MS: "400",
+  OUTBOUND_WEG: "elevenlabs",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   TELNYX_SIP_TRUNK_USERNAME: "  nutzer  ",
@@ -1676,6 +1681,7 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     tokenTtlMs: 6000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "elevenlabs",
     agentId: "agent",
     resultPollMs: 200,
     vorspannWiedergabeFristMs: 300,
@@ -1779,6 +1785,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
     "TOOL_FOLLOW_UP_ENABLED",
+    "OUTBOUND_WEG",
     "ELEVENLABS_ENVIRONMENT",
     "ELEVENLABS_ERWARTETER_MEDIENWEG",
   ];
@@ -1792,6 +1799,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
   assert.equal(ist.safety.mcpOriginEnforce, true);
   assert.equal(ist.safety.skipTwilioSignatureCheck, false);
   assert.equal(ist.safety.fakeOriginate, false);
+  assert.equal(ist.voice.elevenLabsOutbound.weg, "telnyx_vorspann");
   assert.equal(ist.voice.elevenLabsOutbound.environment, "production");
   assert.equal(ist.voice.elevenLabsOutbound.erwarteterMedienweg, "");
 });
