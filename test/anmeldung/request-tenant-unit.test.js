@@ -43,6 +43,7 @@ const HERKUNFT = [
   ...LOCAL_ADDRS.flatMap((remoteAddress) => [
     { fall: `${remoteAddress} ohne X-Forwarded-For`, remoteAddress, headers: {}, erwartet: BOOTSTRAP_TENANT_ID },
     { fall: `${remoteAddress} mit X-Forwarded-For`, remoteAddress, headers: UEBER_PROXY, erwartet: TENANT_REJECT },
+    { fall: `${remoteAddress} mit ungültiger CF-Connecting-IP`, remoteAddress, headers: { "cf-connecting-ip": "quatsch" }, erwartet: TENANT_REJECT },
   ]),
   ...EXTERNE_ADRESSEN.flatMap((remoteAddress) => [
     { fall: `${remoteAddress} ohne X-Forwarded-For`, remoteAddress, headers: {}, erwartet: TENANT_REJECT },
