@@ -38,6 +38,8 @@ const OFFENES_PROFIL = Object.freeze({
 });
 const KUNDE = Object.freeze({ ownerName: "Alice", firstName: "Alice", country: "DE", privateNumber: null, profile: OFFENES_PROFIL });
 
+const PREIS_MIT_FAKTOR_1 = 40_100;
+
 function defaultStore() {
   return {
     anrufpauseGelesen: async () => false,
@@ -62,6 +64,7 @@ function defaultStore() {
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
     activeCallsForSql: async () => [],
+    preisliste: { preisJeMinute: async () => PREIS_MIT_FAKTOR_1 },
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
     tryReserveOutboundBudget: () => true,
@@ -665,6 +668,20 @@ test("minutes: der Betreiber-Mandant ist ausgenommen", async () => {
   assert.equal(denial, null, "Betreiber ohne Abo und ohne Kontingent wird nicht minuten-gesperrt");
 });
 
+test("minutes: der Betreiber ruft auch an, wenn der Preis des Ziels nicht lesbar ist, ein Kunde nicht", async () => {
+  const preisliste = {
+    preisJeMinute: async () => {
+      throw new Error("db weg");
+    },
+  };
+  const gates = makeOutboundGates(makeDeps({ store: { preisliste } })).gates.filter((g) => g.name === "minutes");
+
+  const betreiber = await minutenUrteil(gates, baseCtx({ tenantId: BOOTSTRAP_TENANT_ID }));
+  const kunde = await minutenUrteil(gates, baseCtx());
+
+  assert.deepEqual({ betreiber, kunde: kunde?.body.error }, { betreiber: null, kunde: "gate_error" });
+});
+
 test("kunde_lesen: Kette und zweite Quotenpruefung im Claim-Lock lesen den Kunden genau einmal je Anruf", async () => {
   const gelesen = [];
   const { gates, callQuotaDenial } = makeOutboundGates(
@@ -736,7 +753,7 @@ async function pgMinutenTore() {
   const a = await pgSpeicher(verbindung.laeufer);
   const b = await pgSpeicher(runner);
   const torVon = (store) => {
-    const [minuten] = makeOutboundGates({ ...makeDeps({ config: { minutenJeTarif: KONTINGENT_JE_TARIF } }), store }).gates.filter((g) => g.name === "minutes");
+    const [minuten] = makeOutboundGates({ ...makeDeps({ config: { minutenJeTarif: KONTINGENT_JE_TARIF } }), store: { ...store, preisliste: defaultStore().preisliste } }).gates.filter((g) => g.name === "minutes");
     return () => minuten.run(baseCtx({ tenantId: PG_KUNDE }));
   };
   const bucht = (menge, kennung) =>

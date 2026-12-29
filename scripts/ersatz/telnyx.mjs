@@ -36,6 +36,7 @@ const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
+const KOSTEN_USD = Object.freeze({ callee: "0.0421", el: "0.0012" });
 
 function privaterSchluessel(wert) {
   if (!wert) return generateKeyPairSync("ed25519").privateKey;
@@ -55,13 +56,19 @@ function erzeugeSender(privat, hermes) {
   };
 }
 
-async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
+async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, angaben = {} }) {
   const roh = JSON.stringify({
-    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
+    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...angaben } },
   });
   const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfade[bein] ?? anruf.webhookPfade.callee, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
+
+const kostenAngaben = (betrag) => ({
+  status: "success",
+  total_cost: betrag,
+  cost_parts: [{ call_part: "sip-trunking", cost: betrag, currency: "USD" }],
+});
 
 function zeigeSchluessel(antwort, oeffentlich) {
   antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
@@ -273,6 +280,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" });
+    await sendeEreignis(anruf, { bein, typ: "call.cost", angaben: kostenAngaben(KOSTEN_USD[bein]) });
   }
 
   async function hebeAb(anruf, bein) {
@@ -295,7 +303,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     }
     elevenlabs.setzeVariablen(anruf.konversation, bindung.variablen);
     if (abgebrochen()) return;
-    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
+    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", angaben: { status: "completed" } });
     if (abgebrochen()) return;
     await hebeAb(anruf, "el");
     if (abgebrochen()) return;

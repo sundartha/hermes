@@ -1032,6 +1032,7 @@ function anrufStammFelder(zeile) {
     languageExplicit: zeile.language_explicit === true,
     recipientName: zeile.recipient_name ?? null,
     maxDurationS: zeile.max_duration_s,
+    minutenfaktor: Number(zeile.minutenfaktor),
     requestedBy: zeile.requested_by,
     provider: zeile.provider,
     status: zeile.status,
@@ -1101,7 +1102,7 @@ function pruefeAnrufZustand(zeile) {
 const ANSICHT_SPALTEN = [
   "id", "tenant_id", "twilio_sid", "direction", "from_e164", "to_e164", "goal", "opening_line", "opening_line_sha256",
   "briefing", "constraints", "context", "mandate", "caller_name", "language", "language_explicit", "recipient_name",
-  "max_duration_s", "requested_by", "provider", "status", "started_at", "answered_at", "answered_unclear_reason", "ended_at",
+  "max_duration_s", "minutenfaktor", "requested_by", "provider", "status", "started_at", "answered_at", "answered_unclear_reason", "ended_at",
   "appointment_date", "appointment_time", "amount", "currency", "callee_confirmed_timezone",
   "callee_confirmed_timezone_origin", "callee_confirmed_timezone_at", "menu_only", "auswertung", "summary",
   "failure_reason", "billed_at", "call_control_id", "assistant_id", "callee_is_owner", "caller_is_owner",
@@ -1224,6 +1225,7 @@ function callRowValues(call, tenantId) {
     call.consultPolledAtMs ?? 0,
     call.languageExplicit === true,
     call.recipientName ?? null,
+    call.minutenfaktor,
   ];
 }
 
@@ -1278,8 +1280,8 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           el_detector_counts, webhook_anchors, el_bound_at, el_fallback_at,
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
-          recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65)
+          recipient_name, minutenfaktor)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );

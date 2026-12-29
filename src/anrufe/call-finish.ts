@@ -37,6 +37,7 @@ interface Anruf {
   bridgedAt?: string | null;
   startedAt: string;
   endedAt: string;
+  minutenfaktor: number;
   tenantId: string;
   summary?: string | null;
   auswertung?: string | null;

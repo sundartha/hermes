@@ -27,6 +27,7 @@ test("Kostenprofil bekannt: jedes echte Profil ja, fremde Werte nein, Zeichenket
     [KOSTENPROFIL.TELNYX_INBOUND_BUDGET, true],
     [KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI, true],
     [KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, true],
+    ["telnyx_outbound_el_waehlt", true],
     [["telnyx_budget"], true],
     ["constructor", false],
     ["__proto__", false],
@@ -63,6 +64,7 @@ test("Pflichttraeger je Profil: nur Traeger mit Beleg-Einsammler, fremde Profile
     "elevenlabs_convai",
     "telnyx_call_records",
   ]);
+  assert.deepEqual(pflichtTraegerFuerProfil("telnyx_outbound_el_waehlt"), ["elevenlabs_convai", "telnyx_call_records"]);
   for (const fremd of ["constructor", "__proto__", "", undefined, null])
     assert.deepEqual(pflichtTraegerFuerProfil(fremd), []);
 });

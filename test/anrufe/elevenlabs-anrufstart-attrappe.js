@@ -146,7 +146,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -213,7 +213,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
     if (anfrage.pfad === WAHL_PFAD) return beantworteWahl(anfrage, res);
     if (aufgelegt) return beantworteAufgelegt(aufgelegt, res);
     if (anfrage.pfad.startsWith(START_PFAD))
-      return jsonAntwort(res, { success: true, conversation_id: `conv_gw0_${anfragen.length}`, sip_call_id: "sip_gw0" });
+      return jsonAntwort(res, { success: true, message: "Success", conversation_id: gespraechskennung ?? `conv_gw0_${anfragen.length}`, sip_call_id: "sip_gw0" });
     return beantworteKonversation(anfrage, res);
   }
 
@@ -232,6 +232,10 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
     ereignisse,
     wartestellen: () => wartestellen.map((stelle) => ({ ...stelle })),
     starts: () => startsVon(anfragen),
+    elevenLabsAuftraege: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === START_PFAD).map(({ body }) => body),
+    telnyxWahlen: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === WAHL_PFAD).map(({ body }) => body),
+    sprachausgaben: () => anfragen.filter(({ pfad }) => pfad.startsWith(TTS_PFAD)).length,
+    gespraechsabfragen: (konversation) => anfragen.filter(({ methode, pfad }) => methode === "GET" && pfad === KONVERSATION_PFAD + konversation).length,
     beendetGespraech: (konversation) => gespraechBeendetBeimAnbieter(anfragen, konversation),
     beendetAnruf: (callId) => beendetBeimAnbieter(anfragen, callId),
     verbinde: (ziel) => instanzen.set(ziel.host, ziel),
