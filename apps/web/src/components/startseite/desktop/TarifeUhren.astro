@@ -31,8 +31,8 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
           <label class="uhr-wahl">
             <input type="radio" name="tarif-uhr" value={tarif.slug} checked={tarif.featured} />
             <span class="uhr-glas"><Sanduhr kennung={`sanduhr-regal-${tarif.slug}`} anteil={SAND_OBEN} schild={hatMehr(tarif) && { zahl: `drei.mal.${tarif.slug}`, wort: "drei.soViel" }} /></span>
-            <Text class="minuten" schluessel={`drei.minuten.${tarif.slug}`} />
             {hatMehr(tarif) && <Text class="uhr-vorlesen" schluessel={`drei.vielfach.${tarif.slug}`} />}
+            <Text class="minuten" schluessel={`drei.minuten.${tarif.slug}`} />
             <Text class="uhr-name" schluessel={`drei.name.${tarif.slug}`} />
             <span class="uhr-preis"><Text tag="b" schluessel={`drei.preis.${tarif.slug}`} /><Text schluessel="tarif.imMonat" /></span>
           </label>

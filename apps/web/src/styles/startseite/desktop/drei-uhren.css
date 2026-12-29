@@ -138,9 +138,11 @@
 }
 
 /* Das Schild am Hals der Uhr sagt, wie viel mehr Gesprächszeit sie fasst als die kleinste. Papier wie der Zettel daneben, die Öse golden wie dessen Nadel.
-   Kurz (nur die Zahl) ist die Regel. Wo die Uhren groß genug sind, dass auch das Wort lesbar bleibt, hängt das lange Schild: siehe --schild-kurz und --schild-lang. */
-[data-fassung="desktop"] .uhren .su-schild-kurz { display: var(--schild-kurz, inline); }
-[data-fassung="desktop"] .uhren .su-schild-lang { display: var(--schild-lang, none); }
+   Kurz (nur die Zahl, eng an der Uhr) ist die Regel. Wo die Uhren groß genug sind, dass auch das Wort lesbar bleibt, hängt das lange Schild
+   neben der Uhr: Dort stehen --schild-kurz, --schild-lang, --schild-lage und --schild-zahl am Abschnitt. */
+[data-fassung="desktop"] .uhren .su-nur-kurz { display: var(--schild-kurz, inline); }
+[data-fassung="desktop"] .uhren .su-nur-lang { display: var(--schild-lang, none); }
+[data-fassung="desktop"] .uhren .su-schild-lage { transform: var(--schild-lage, translate(49px, 55px) rotate(7deg)); }
 
 [data-fassung="desktop"] .uhren .su-schnur {
   fill: none;
@@ -158,6 +160,7 @@
   fill: var(--aubergine);
   font: 400 13.5px / 1 var(--serif);
   letter-spacing: -0.02em;
+  translate: 0 var(--schild-zahl, 0);
 }
 
 [data-fassung="desktop"] .uhren .su-schild-wort {
@@ -166,13 +169,20 @@
   letter-spacing: 0.01em;
 }
 
-/* Derselbe Inhalt als Satz für Vorleseprogramme: Die Zeichnung selbst ist für sie ausgeblendet. */
+/* Derselbe Inhalt als Satz für Vorleseprogramme: Die Zeichnung selbst ist für sie ausgeblendet.
+   Er liegt winzig mitten in der Minutenzahl. Der Flügel weicht jeder Schrift aus, auch dieser:
+   Frei über der Uhr hätte der unsichtbare Satz seine Bahn verschoben. */
 [data-fassung="desktop"] .uhren .uhr-vorlesen {
   position: absolute;
+  grid-row: 2 / 3;
+  bottom: 0.25rem;
+  left: 50%;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+  font-size: 1px;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -457,6 +467,8 @@
     --uh: calc(17.5 * var(--e));
     --schild-kurz: none;
     --schild-lang: inline;
+    --schild-lage: translate(56px, 54.5px) rotate(8deg);
+    --schild-zahl: 2.8px;
   }
 }
 
@@ -514,6 +526,8 @@
   [data-fassung="desktop"] .uhren {
     --schild-kurz: none;
     --schild-lang: inline;
+    --schild-lage: translate(56px, 54.5px) rotate(8deg);
+    --schild-zahl: 2.8px;
   }
 }
 

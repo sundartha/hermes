@@ -101,7 +101,7 @@ function reachableLinks() {
 
 function tagsOnShelf() {
   return inScope("label").filter((label) => label.querySelector("svg text")).map((label) => {
-    const [tag] = [...label.querySelectorAll("svg g")].filter((group) => isShown(group) && group.querySelector(":scope > text"));
+    const [tag] = [...label.querySelectorAll("svg g")].filter((group) => group.querySelector(":scope > text"));
     const paper = tag.getBoundingClientRect();
     const [minutes] = [...label.children].filter((line) => isShown(line) && !line.querySelector("svg") && !isOnlyForScreenReaders(line));
     const below = minutes.getBoundingClientRect();
