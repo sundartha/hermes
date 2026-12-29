@@ -1,5 +1,6 @@
 import {
   HTTP_BAD_REQUEST,
+  HTTP_REQUEST_TIMEOUT,
   HTTP_SERVER_ERROR,
   HTTP_STATUS_MAX,
   HTTP_TOO_MANY_REQUESTS,
@@ -123,6 +124,7 @@ function statusNumber(value: Zahlenwert, max: number): number | null {
 }
 
 const START_NO_STATUS_DETAIL = "no-status";
+const START_REJECTED_DETAIL = "rejected";
 
 export function startRejectionReason(providerStatus: Zahlenwert): string {
   const code = statusNumber(providerStatus, HTTP_STATUS_MAX);
@@ -133,6 +135,12 @@ export function startRejectionReason(providerStatus: Zahlenwert): string {
 function startBase(code: number): string {
   if (code === HTTP_TOO_MANY_REQUESTS) return AT_CAPACITY;
   return code >= HTTP_SERVER_ERROR ? RESULT_UNKNOWN : NOT_PLACED;
+}
+
+export function elevenLabsAuftragGrund({ status, success }: { status: Zahlenwert; success?: unknown }): string {
+  if (success === false) return reasonOf(NOT_PLACED, detailOf(SOURCE_START, START_REJECTED_DETAIL));
+  if (status === HTTP_REQUEST_TIMEOUT) return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_START, status));
+  return startRejectionReason(status);
 }
 
 export function providerErrorReason(error: { reason?: unknown; code?: Zahlenwert } | null | undefined): string | null {
