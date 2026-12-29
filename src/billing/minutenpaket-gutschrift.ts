@@ -23,7 +23,6 @@ export interface GutschriftDienste {
 
 export interface Paketkunde {
   tenant: string;
-  sprache: "de" | "en";
   currentPeriodEnd: number | null;
 }
 
@@ -53,8 +52,8 @@ async function laufendeVerlaengern({ store, config }: GutschriftDienste, tenant:
 
 export async function paketGutschreiben(
   dienste: GutschriftDienste,
-  { tenant, sprache, currentPeriodEnd }: Paketkunde,
-  { rechnung, minuten, preisCents }: BestelltesPaket,
+  { tenant, currentPeriodEnd }: Paketkunde,
+  { rechnung, minuten, preisCents, sprache }: BestelltesPaket,
 ): Promise<void> {
   if (currentPeriodEnd === null) throw new Error(`Minutenpaket ohne Abrechnungsmonat rechnung=${rechnung}`);
   const jetzt = jetztDatum();

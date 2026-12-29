@@ -6,6 +6,7 @@ export interface BestelltesPaket {
   paket: string;
   minuten: number;
   preisCents: number;
+  sprache: "de" | "en";
   bestelltAt: Date;
   bezahltAt: Date | null;
   storniertAt: Date | null;
@@ -20,6 +21,7 @@ interface Zeile {
   paket: string;
   minuten: number;
   preis_cents: number;
+  sprache: "de" | "en";
   bestellt_at: Date;
   bezahlt_at: Date | null;
   storniert_at: Date | null;
@@ -44,9 +46,9 @@ export interface MinutenpaketSpeicher {
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
-const SPALTEN = "rechnung, auftrag, paket, minuten, preis_cents, bestellt_at, bezahlt_at, storniert_at";
-const ANLEGEN_SQL = `INSERT INTO minutenpaket (rechnung, tenant_id, auftrag, paket, minuten, preis_cents, bestellt_at, zustimmung_wortlaut)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
+const SPALTEN = "rechnung, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, bezahlt_at, storniert_at";
+const ANLEGEN_SQL = `INSERT INTO minutenpaket (rechnung, tenant_id, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, zustimmung_wortlaut)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`;
 const ZUM_AUFTRAG_SQL = `SELECT ${SPALTEN} FROM minutenpaket WHERE tenant_id = $1 AND auftrag = $2`;
 const OFFENE_SQL = `SELECT ${SPALTEN} FROM minutenpaket
   WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL ORDER BY bestellt_at`;
@@ -69,6 +71,7 @@ const alsPaket = (zeile: Zeile): BestelltesPaket => ({
   paket: zeile.paket,
   minuten: zeile.minuten,
   preisCents: zeile.preis_cents,
+  sprache: zeile.sprache,
   bestelltAt: zeile.bestellt_at,
   bezahltAt: zeile.bezahlt_at,
   storniertAt: zeile.storniert_at,
@@ -88,8 +91,8 @@ export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): Mi
       }),
     );
   return {
-    async minutenpaketAnlegen(tenantId, { rechnung, auftrag, paket, minuten, preisCents, bestelltAt, zustimmungWortlaut }) {
-      const werte = [rechnung, tenantId, auftrag, paket, minuten, preisCents, bestelltAt, zustimmungWortlaut];
+    async minutenpaketAnlegen(tenantId, { rechnung, auftrag, paket, minuten, preisCents, sprache, bestelltAt, zustimmungWortlaut }) {
+      const werte = [rechnung, tenantId, auftrag, paket, minuten, preisCents, sprache, bestelltAt, zustimmungWortlaut];
       await schreibe(ANLEGEN_SQL, tenantId, werte);
     },
     async minutenpaketZumAuftrag(tenantId, auftrag) {

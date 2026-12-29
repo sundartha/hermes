@@ -256,7 +256,7 @@ test("Nach dem Kauf ist eine Bestätigung mit Minuten, Preis und Enddatum vorgem
   await stelleZu(stripeEreignis("invoice.paid", (await beiStripe("mail")).rechnungen[0]));
 
   const { rows } = await sql("SELECT sprache, daten FROM kundenmail WHERE tenant_id = $1 AND anlass = 'minutenpaket'", [mandantVon("mail")]);
-  assert.deepEqual(rows, [{ sprache: "en", daten: { minuten: 10, preisCents: 599, gueltigBis: "2030-01-01T00:00:00.000Z" } }]);
+  assert.deepEqual(rows, [{ sprache: "de", daten: { minuten: 10, preisCents: 599, gueltigBis: "2030-01-01T00:00:00.000Z" } }]);
 });
 
 test("Eine Freigabe bleibt liegen: nach zwei Stunden storniert der Abgleich die Rechnung", async () => {

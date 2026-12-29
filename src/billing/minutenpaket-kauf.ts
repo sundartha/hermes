@@ -24,6 +24,7 @@ const BETRAG = z.object({ total: z.number().int(), currency: z.string() });
 export interface PaketAuftrag {
   paket: Minutenpaket["slug"];
   auftrag: string;
+  sprache: "de" | "en";
   zustimmungWortlaut: string;
 }
 
@@ -113,7 +114,7 @@ function hindernis({ stand, abo }: LaufendesAbo): string | null {
   return zahlungsmittelVon(abo) ? null : OHNE_ZAHLUNGSMITTEL;
 }
 
-async function neuBestellen(kasse: Kasse, { paket: slug, auftrag, zustimmungWortlaut }: PaketAuftrag): Promise<PaketErgebnis> {
+async function neuBestellen(kasse: Kasse, { paket: slug, auftrag, sprache, zustimmungWortlaut }: PaketAuftrag): Promise<PaketErgebnis> {
   const { dienste, kunde, laufend } = kasse;
   const paket = paketZu(slug);
   if (!paket || !paketeKaufbar(dienste.config)) return fehler(NICHT_KAUFBAR);
@@ -127,7 +128,7 @@ async function neuBestellen(kasse: Kasse, { paket: slug, auftrag, zustimmungWort
     mitSteuer: laufend.abo.automatic_tax.enabled,
     schluessel: `minutenpaket:${kunde.tenant}:${auftrag}`,
   });
-  const bestellt = { rechnung, auftrag, paket: slug, minuten: paket.minutes, preisCents: paket.amountCents, bestelltAt: jetztDatum() };
+  const bestellt = { rechnung, auftrag, paket: slug, minuten: paket.minutes, preisCents: paket.amountCents, sprache, bestelltAt: jetztDatum() };
   await dienste.store.minutenpaketAnlegen(kunde.tenant, { ...bestellt, zustimmungWortlaut });
   return berechnenUndBezahlen(kasse, { ...bestellt, bezahltAt: null, storniertAt: null });
 }
@@ -136,8 +137,8 @@ async function kaufen(dienste: PaketDienste, { tenant, customerId }: { tenant: s
   const gelesen = await gebuchtesAbo({ billing: dienste.billing, config: dienste.config, customerId });
   if (!gelesen.ok) return gelesen;
   const { kunde: stripeKunde, ...laufend } = gelesen.wert;
-  const { sprache, currentPeriodEnd } = laufend.stand;
-  const kasse = { dienste, kunde: { tenant, stripeKunde, sprache, currentPeriodEnd }, laufend };
+  const { currentPeriodEnd } = laufend.stand;
+  const kasse = { dienste, kunde: { tenant, stripeKunde, currentPeriodEnd }, laufend };
   const bestellt = await dienste.store.minutenpaketZumAuftrag(tenant, auftrag.auftrag);
   if (!bestellt) return neuBestellen(kasse, auftrag);
   return bestellt.paket === auftrag.paket ? fortsetzen(kasse, bestellt) : fehler(ANDERES_PAKET);

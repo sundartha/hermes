@@ -17,7 +17,7 @@ const ABGEHOBEN = alsIso(JETZT - 2 * MINUTE_MS);
 const PERIODENBEGINN = inSekunden(JETZT - 5 * TAG_MS);
 const PERIODENENDE = inSekunden(JETZT + 25 * TAG_MS);
 const FRIST_SQL = "SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'";
-const PAKET = Object.freeze({ auftrag: "7f3b0f52-6f0e-4a55-9d43-0a1f6b1d8c11", paket: "small", minuten: 10, preisCents: 599, bestelltAt: new Date(JETZT) });
+const PAKET = Object.freeze({ auftrag: "7f3b0f52-6f0e-4a55-9d43-0a1f6b1d8c11", paket: "small", minuten: 10, preisCents: 599, sprache: "de", bestelltAt: new Date(JETZT) });
 
 const FAELLE = [
   { kennung: "normal", ziel: "zu einem normalen Ziel", minutenfaktor: 1, verbraucht: 25, minutenLaenger: 10, endetInMinuten: 13 },
@@ -43,7 +43,7 @@ for (const { kennung, ziel, minutenfaktor, verbraucht, minutenLaenger, endetInMi
     await speicher.minutenpaketAnlegen(kunde, { ...paket, zustimmungWortlaut: "Zustimmung" });
     await paketGutschreiben(
       { store: speicher, billing: {}, config: { billing: { minutenJeTarif: KONTINGENT_JE_TARIF } } },
-      { tenant: kunde, sprache: "de", currentPeriodEnd: PERIODENENDE },
+      { tenant: kunde, currentPeriodEnd: PERIODENENDE },
       { ...paket, bezahltAt: null, storniertAt: null },
     );
 

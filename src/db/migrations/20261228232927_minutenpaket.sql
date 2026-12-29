@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS minutenpaket (
   paket TEXT NOT NULL,
   minuten INTEGER NOT NULL CHECK (minuten > 0),
   preis_cents INTEGER NOT NULL CHECK (preis_cents > 0),
+  sprache TEXT NOT NULL CHECK (sprache IN ('de', 'en')),
   zustimmung_wortlaut TEXT NOT NULL,
   bestellt_at TIMESTAMPTZ NOT NULL,
   bezahlt_at TIMESTAMPTZ,

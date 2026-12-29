@@ -28,7 +28,8 @@ async function bestelle({ konto, dienste, audit }: Abhaengigkeiten, req: Request
   const eingabe = pruefeKoerper(res, { schema: BESTELLUNG }, req.body);
   if (!eingabe) return;
   const { paket, auftrag, sprache, zustimmung } = eingabe;
-  const aktuell = widerrufZustimmung(seitenSprache(sprache));
+  const kaufsprache = seitenSprache(sprache);
+  const aktuell = widerrufZustimmung(kaufsprache);
   const hindernis = zustimmungHindernis(zustimmung, aktuell);
   if (hindernis) {
     res.status(hindernis.status).json(hindernis.koerper);
@@ -37,7 +38,7 @@ async function bestelle({ konto, dienste, audit }: Abhaengigkeiten, req: Request
   const tenant = ANGEMELDET.parse(req).tenant.tenantId;
   const { customerId } = await konto.tenantStripe(tenant);
   const melde = (ausgang: string) => void audit("self_service_minute_pack", req, `tenant=${tenant} pack=${paket} outcome=${ausgang}`);
-  const ergebnis = await minutenpaketKaufen({ paket, auftrag, zustimmungWortlaut: aktuell.text }, { tenant, customerId, dienste, melde });
+  const ergebnis = await minutenpaketKaufen({ paket, auftrag, sprache: kaufsprache, zustimmungWortlaut: aktuell.text }, { tenant, customerId, dienste, melde });
   if (ergebnis.ok) res.json(ergebnis.wert);
   else antworteFehler(res, ergebnis.fehler === ZAHLUNG_GESCHEITERT ? HTTP_PAYMENT_REQUIRED : HTTP_CONFLICT, ergebnis.fehler);
 }

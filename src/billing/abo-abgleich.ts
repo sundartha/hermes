@@ -381,7 +381,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await tarifwechselVormerken(auftrag, zustand, davor);
   await zahlungsproblemVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
-  await offenePaketeNachfuehren(auftrag.deps, { tenant: auftrag.tenant, sprache: zustand.sprache, currentPeriodEnd: zustand.currentPeriodEnd });
+  await offenePaketeNachfuehren(auftrag.deps, { tenant: auftrag.tenant, currentPeriodEnd: zustand.currentPeriodEnd });
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
