@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { wiederholungsTests } from "../../tools/pruefen.mjs";
+import { EREIGNISSE, bashSchritt, runnerUmgebung, umgebungVon } from "../helpers/workflow-ausdruck.js";
 
 test("nur Testdateien werden wiederholt, sortiert", () => {
   const dateien = ["src/a.js", "test/b/z.test.js", "test/b/a.test.ts", "test/b/hilfe.js", "tools/pruefen.mjs"];
@@ -38,25 +39,36 @@ function schreibe(wurzel, pfad, inhalt) {
   writeFileSync(join(wurzel, pfad), inhalt);
 }
 
+function npmErsetzen(ordner, attrappe) {
+  const bin = join(ordner, "bin");
+  schreibe(ordner, "bin/npm", attrappe);
+  chmodSync(join(bin, "npm"), 0o755);
+  return `${bin}${delimiter}${process.env.PATH}`;
+}
+
+function repoMitPr(ordner, geaenderte) {
+  const repo = join(ordner, "repo");
+  schreibe(repo, "apps/web/test/alt.test.js", "alt\n");
+  git(repo, "init", "-q", "-b", "master");
+  git(repo, "config", "user.email", "t@example.invalid");
+  git(repo, "config", "user.name", "t");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "basis");
+  const basis = git(repo, "rev-parse", "HEAD");
+  for (const pfad of geaenderte) schreibe(repo, pfad, "neu\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "pr");
+  return { repo, basis };
+}
+
 function wiederholungMit(geaenderte, { roterWeblauf = 0 } = {}) {
   const ordner = mkdtempSync(join(tmpdir(), "wiederholung-"));
   try {
-    const repo = join(ordner, "repo");
     const protokoll = join(ordner, "npm.log");
-    schreibe(ordner, "bin/npm", NPM_ATTRAPPE);
-    chmodSync(join(ordner, "bin/npm"), 0o755);
+    const pfadMitAttrappe = npmErsetzen(ordner, NPM_ATTRAPPE);
     writeFileSync(protokoll, "");
-    schreibe(repo, "apps/web/test/alt.test.js", "alt\n");
-    git(repo, "init", "-q", "-b", "master");
-    git(repo, "config", "user.email", "t@example.invalid");
-    git(repo, "config", "user.name", "t");
-    git(repo, "add", ".");
-    git(repo, "commit", "-qm", "basis");
-    const basis = git(repo, "rev-parse", "HEAD");
-    for (const pfad of geaenderte) schreibe(repo, pfad, "neu\n");
-    git(repo, "add", ".");
-    git(repo, "commit", "-qm", "pr");
-    const umgebung = { ...process.env, PATH: `${join(ordner, "bin")}${delimiter}${process.env.PATH}`, NPM_PROTOKOLL: protokoll, ROTER_WEBLAUF: String(roterWeblauf) };
+    const { repo, basis } = repoMitPr(ordner, geaenderte);
+    const umgebung = { ...process.env, PATH: pfadMitAttrappe, NPM_PROTOKOLL: protokoll, ROTER_WEBLAUF: String(roterWeblauf) };
     delete umgebung.PUBLIC_GATEWAY_URL;
     const { status, stdout } = spawnSync(process.execPath, [PRUEFEN, "wiederholung", "--basis", basis], { cwd: repo, env: umgebung, encoding: "utf8" });
     return { status, stdout, aufrufe: readFileSync(protokoll, "utf8").split("\n").filter(Boolean) };
@@ -154,24 +166,17 @@ function torSchritt(schritt) {
   return tor;
 }
 
+function mitEchtenWerkzeugen(skript) {
+  return skript.replaceAll("node tools/", `node ${join(WURZEL, "tools")}/`);
+}
+
 function ausgabenDesTors(tor, geaenderte) {
   const ordner = mkdtempSync(join(tmpdir(), "wiederholung-tor-"));
   try {
-    const repo = join(ordner, "repo");
-    schreibe(repo, "README.md", "basis\n");
-    git(repo, "init", "-q", "-b", "master");
-    git(repo, "config", "user.email", "t@example.invalid");
-    git(repo, "config", "user.name", "t");
-    git(repo, "add", ".");
-    git(repo, "commit", "-qm", "basis");
-    const basis = git(repo, "rev-parse", "HEAD");
-    for (const pfad of geaenderte) schreibe(repo, pfad, "neu\n");
-    git(repo, "add", ".");
-    git(repo, "commit", "-qm", "pr");
+    const { repo, basis } = repoMitPr(ordner, geaenderte);
     const ausgabe = join(ordner, "ausgabe");
     writeFileSync(ausgabe, "");
-    const skript = tor.run.replaceAll("node tools/", `node ${join(WURZEL, "tools")}/`);
-    const { status, stderr } = spawnSync("bash", ["-c", skript], { cwd: repo, env: { ...process.env, BASIS: basis, GITHUB_OUTPUT: ausgabe }, encoding: "utf8" });
+    const { status, stderr } = spawnSync("bash", ["-c", mitEchtenWerkzeugen(tor.run)], { cwd: repo, env: { ...process.env, BASIS: basis, GITHUB_OUTPUT: ausgabe }, encoding: "utf8" });
     assert.equal(status, 0, stderr);
     return Object.fromEntries(readFileSync(ausgabe, "utf8").split("\n").filter((zeile) => zeile.includes("=")).map((zeile) => [zeile.slice(0, zeile.indexOf("=")), zeile.slice(zeile.indexOf("=") + 1)]));
   } finally {
@@ -192,4 +197,41 @@ test("Ändert ein PR keine Testdatei, startet der Job wiederholung weder Postgre
       assert.equal(auswerten(schritt.if, mitTest), true, `„${schritt.name}“ läuft, wenn der PR ${testdatei} ändert`);
     }
   }
+});
+
+const NPM_MIT_DATENBANK_ATTRAPPE = `#!/bin/sh
+printf 'HERMES_TESTDATENBANK=%s HERMES_TEST_POSTGRES_URL=%s npm %s\\n' "$HERMES_TESTDATENBANK" "$HERMES_TEST_POSTGRES_URL" "$*" >> "$NPM_PROTOKOLL"
+exit "$NPM_EXIT"
+`;
+
+async function wiederholungsSchrittDerCi(geaenderte, { npmExit }) {
+  const ordner = mkdtempSync(join(tmpdir(), "wiederholung-ci-"));
+  try {
+    const protokoll = join(ordner, "npm.log");
+    writeFileSync(protokoll, "");
+    const pfadMitAttrappe = npmErsetzen(ordner, NPM_MIT_DATENBANK_ATTRAPPE);
+    const { repo, basis } = repoMitPr(ordner, geaenderte);
+    const job = wiederholungsJob();
+    const schritt = job.steps.find((kandidat) => kandidat.name === "Neue und geänderte Tests wiederholen");
+    assert.ok(schritt, "Der Job wiederholung hat den Schritt „Neue und geänderte Tests wiederholen“");
+    const kontext = { github: EREIGNISSE.pull_request };
+    const ausWorkflow = Object.assign({}, ...[CI, job, schritt].map((ebene) => umgebungVon(ebene, kontext)));
+    const umgebung = runnerUmgebung({ ...ausWorkflow, BASIS: basis, PATH: pfadMitAttrappe, NPM_PROTOKOLL: protokoll, NPM_EXIT: String(npmExit) });
+    const { status, ausgabe } = await bashSchritt({ ...schritt, run: mitEchtenWerkzeugen(schritt.run) }, { cwd: repo, umgebung });
+    return { status, ausgabe, aufrufe: readFileSync(protokoll, "utf8").split("\n").filter(Boolean) };
+  } finally {
+    rmSync(ordner, { recursive: true, force: true });
+  }
+}
+
+test("Die CI wiederholt eine neue oder geänderte Testdatei auf dem echten Postgres des Jobs", async () => {
+  const { status, ausgabe, aufrufe } = await wiederholungsSchrittDerCi(["test/b/a.test.js"], { npmExit: 0 });
+  assert.equal(status, 0, ausgabe);
+  assert.deepEqual(aufrufe, ["HERMES_TESTDATENBANK=postgres HERMES_TEST_POSTGRES_URL=postgres://postgres@localhost:5432/postgres npm test -- test/b/a.test.js -- --test-concurrency=4"]);
+});
+
+test("Ist eine geänderte Testdatei in der Wiederholung rot, wird der CI-Schritt rot und sagt, wie man sie lokal auf Postgres nachstellt", async () => {
+  const { status, ausgabe } = await wiederholungsSchrittDerCi(["test/b/a.test.js"], { npmExit: 1 });
+  assert.equal(status, 1, ausgabe);
+  assert.match(ausgabe, /HERMES_TESTDATENBANK=postgres/);
 });
