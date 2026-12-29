@@ -3,6 +3,7 @@ import {
   HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
+  imHintergrund,
   jetztDatum,
   jetztMs,
 } from "../utils/eingang.ts";
@@ -11,6 +12,7 @@ import {
   fertigesAnbieterErgebnis,
   AUSWERTUNG,
   anrufStart,
+  elevenLabsWaehlt,
   eroeffnungsVariablen,
   offenlegungssatz,
   providerVoicemailMessage,
@@ -47,11 +49,13 @@ import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { assertEroeffnungGeprueft } from "./eroeffnungs-waechter.ts";
 import { REQUEST_TIMEOUT_MS, endConversation, fetchConversation, listConversations } from "./convai.ts";
+import { makeAnrufBeauftragung } from "./anruf-beauftragen.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
+import { begruessungHinweis } from "./begruessung-hinweis.ts";
 import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
 import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
@@ -300,9 +304,12 @@ export function dynamicVariables({
   tenantToken,
   eroeffnungGesagt = "",
   callLimitS = "",
+  environment,
 }) {
+  const gesagt = eroeffnungGesagt || eroeffnung;
   return {
-    eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
+    eroeffnung_gesagt: gesagt,
+    begruessung_hinweis: begruessungHinweis({ umgebung: environment, agentBegruesst: elevenLabsWaehlt(call), gesagt }),
     consult_available: werkzeugTor(consultAllowed),
     lookup_available: werkzeugTor(lookupAllowed),
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
@@ -503,11 +510,13 @@ export function initiationContent({
 }) {
   const openingLine = gepruefteZeile(call);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
+  const hoechstdauerS = callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND;
   const start = anrufStart({
     sprachen: locale,
     dritt: drittEroeffnung({ begruessung, owner, firstName, openingLine }).text,
     ownerEroeffnung: ownerFirstMessage({ call, begruessung, firstName, openingLine }),
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
+    elevenLabsWaehlt: elevenLabsWaehlt(call),
   });
   return nurSprechtext({
     dynamic_variables: {
@@ -522,11 +531,15 @@ export function initiationContent({
         lookupAllowed,
         tenantToken,
         eroeffnungGesagt,
-        callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+        callLimitS: String(hoechstdauerS),
+        environment,
       }),
       ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
     },
-    conversation_config_override: start.override,
+    conversation_config_override: {
+      ...start.override,
+      ...(elevenLabsWaehlt(call) ? { conversation: { max_duration_seconds: hoechstdauerS } } : {}),
+    },
     ...(environment === "production" ? {} : { environment }),
   });
 }
@@ -744,6 +757,7 @@ function begruessungsRahmen(call, ownerEroeffnung) {
 }
 
 function kiSatzDesAnrufs({ begruessung, ownerName, firstName }, call) {
+  if (ownerFirstMessage({ call, begruessung, firstName, openingLine: call.openingLine })) return besitzerEroeffnung(begruessung, firstName);
   const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
   return drittEroeffnung({ begruessung, owner, firstName, openingLine: call.openingLine }).kiSatz;
 }
@@ -761,6 +775,7 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     assertEroeffnungGeprueft(pruefkoerper, call.id, {
       calleeIsOwner: call.calleeIsOwner === true,
       kiHinweis: kiSatzDesAnrufs(anfrage, call),
+      elevenLabsWaehlt: elevenLabsWaehlt(call),
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
     meldeVorspannEroeffnung({ callId: call.id, text: uebergebeneEroeffnung(gesendet) });
@@ -775,14 +790,20 @@ function makeInitInhalt(inhaltsAnfrageFor) {
   };
 }
 
-function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schreibeAbfrageFrist, wendeStartfehlerAn, beende }) {
+function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeStartfehlerAn }) {
   async function speichereKennung(call, conversationId) {
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
-      return true;
     } catch (fehler) {
       console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
-      return false;
+    }
+  }
+
+  async function stelleErgebnisFaellig(call) {
+    try {
+      await store.ergebnisVerschieben(call, jetztDatum().toISOString());
+    } catch (fehler) {
+      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
     }
   }
 
@@ -794,12 +815,15 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
     }
   }
 
-  async function haltAnrufStartFest(call, conversationId) {
-    const gespeichert = await speichereKennung(call, conversationId);
-    await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
-    if (gespeichert) await wendeFruehenStartfehlerAn(call, conversationId);
-  }
+  return async function haltAnrufStartFest(call, conversationId) {
+    await speichereKennung(call, conversationId);
+    if (elevenLabsWaehlt(call)) await stelleErgebnisFaellig(call);
+    else await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
+    await wendeFruehenStartfehlerAn(call, conversationId);
+  };
+}
 
+function macheAnrufstartAuftragMit(verbindung, { store, config, settings, haltAnrufStartFest, beende }) {
   return makeAnrufstartAuftrag({
     ...verbindung,
     store,
@@ -826,11 +850,22 @@ function makeAbfrageFrist(store) {
   };
 }
 
-function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }) {
+function makeFetchConversationSoft({ settings, meldeMedienweg }) {
+  return async function fetchConversationSoft(conversationId, callId, timeoutMs) {
+    const ausgang = await fetchConversationOutcome({ account: settings(), conversationId, callId, timeoutMs });
+    meldeMedienweg({ conversation: ausgang.conversation, callId, conversationId });
+    return ausgang;
+  };
+}
+
+const makeHoleGespraech = (fetchConversationSoft) => async ({ id, elevenlabsConversationId }) =>
+  elevenlabsConversationId ? (await fetchConversationSoft(elevenlabsConversationId, id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null;
+
+function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }) {
   const wege = {
     store,
     ergebnisSchreiben,
-    holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
+    holeGespraech,
     sichereGespraech: (call, conversation) =>
       persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
@@ -854,6 +889,7 @@ export function makeElevenLabsOutbound({
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
   wendeStartfehlerAn = async () => {},
+  hatAusgang,
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
@@ -866,12 +902,8 @@ export function makeElevenLabsOutbound({
   const meldeMedienweg = makeMedienwegWache(() => settings().erwarteterMedienweg);
   const stimmenAnzahlFuer = (callId) => ermittleStimmenAnzahl({ store, config, callId });
 
-  async function fetchConversationSoft(conversationId, callId, timeoutMs) {
-    const ausgang = await fetchConversationOutcome({ account: settings(), conversationId, callId, timeoutMs });
-    meldeMedienweg({ conversation: ausgang.conversation, callId, conversationId });
-    return ausgang;
-  }
-
+  const fetchConversationSoft = makeFetchConversationSoft({ settings, meldeMedienweg });
+  const holeGespraech = makeHoleGespraech(fetchConversationSoft);
   const laufendeKetten = new Set();
 
   async function pollConversationResult(callId, conversationId) {
@@ -884,17 +916,18 @@ export function makeElevenLabsOutbound({
   }
 
   const schreibeAbfrageFrist = makeAbfrageFrist(store);
-  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }));
+  const haltAnrufStartFest = makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeStartfehlerAn });
+  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }));
 
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
     if (call?.auswertung === AUSWERTUNG.OFFEN) {
-      schreibeErgebnis(call).catch(meldeErgebnisabrufFehler(callId));
+      imHintergrund(() => schreibeErgebnis(call), meldeErgebnisabrufFehler(callId));
       return;
     }
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
-    pollConversationResult(callId, conversationId).catch(meldeErgebnisabrufFehler(callId));
+    imHintergrund(() => pollConversationResult(callId, conversationId), meldeErgebnisabrufFehler(callId));
   }
 
   async function pollTakt(callId, conversationId) {
@@ -933,11 +966,20 @@ export function makeElevenLabsOutbound({
   return {
     macheAnrufstartAuftrag: (verbindung) =>
       macheAnrufstartAuftragMit(verbindung, {
-        store, config, settings, schreibeAbfrageFrist, wendeStartfehlerAn,
+        store, config, settings, haltAnrufStartFest,
         beende: { beendeAnruf, terminateAndBillCall, billThunk, finishCall, endActiveCall, endCarrierCall },
       }),
+    anrufBeauftragung: makeAnrufBeauftragung({
+      store,
+      konto: settings,
+      nurErfunden: () => config.safety.fakeOriginate,
+      hatAusgang,
+      initInhaltFor,
+      haltAnrufStartFest,
+    }),
     initInhaltFor,
     endActiveCall,
+    holeGespraech,
     abfrageDurchLauf,
   };
 }

@@ -16,20 +16,20 @@ const SEITEN = Object.freeze({
     agb: "agb/index.html",
     datenschutz: "datenschutz/index.html",
     belehrung: "Widerrufsrecht für Verbraucher",
-    daten: "Nutzungs- und Zahlungsdaten",
-    zwecke: "Zwecke und Rechtsgrundlagen",
-    empfaenger: "Empfänger und Auftragsverarbeiter",
-    speicherdauer: "Speicherdauer",
+    daten: "Welche Daten wir von Kunden verarbeiten",
+    zwecke: "Wofür und auf welcher Grundlage",
+    empfaenger: "Wer Daten bekommt",
+    speicherdauer: "Wie lange wir speichern",
     widerruf: /Widerruf/,
   },
   en: {
     agb: "legal/terms/index.html",
     datenschutz: "legal/privacy/index.html",
     belehrung: "Right of withdrawal for consumers",
-    daten: "Usage and payment data",
+    daten: "Which customer data we process",
     zwecke: "Purposes and legal bases",
-    empfaenger: "Recipients and processors",
-    speicherdauer: "Retention period",
+    empfaenger: "Who receives data",
+    speicherdauer: "How long we keep data",
     widerruf: /withdrawal/i,
   },
 });
@@ -107,7 +107,7 @@ const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
         satz: "Zum Eintrag „hermes-gespraeche“ siehe den Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
       },
       {
-        in: "Speicherdauer",
+        in: "Wie lange wir speichern",
         satz: "Für Gespräche auf der Website gilt der Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
       },
     ],
@@ -121,10 +121,25 @@ const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
         satz: "For the entry “hermes-gespraeche”, see the section “When you talk to Hermes on the website”.",
       },
       {
-        in: "Retention period",
+        in: "How long we keep data",
         satz: "For conversations on the website, see the section “When you talk to Hermes on the website”.",
       },
     ],
+  },
+});
+
+const FREIGEGEBENER_TEXT_ZUR_STATISTIK = Object.freeze({
+  de: {
+    zweck:
+      "Ebenfalls auf ein berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO) stützen wir Statistiken, mit denen wir den Dienst verbessern. Dafür zählen wir Konto- und Anrufdaten zu Summen zusammen, zum Beispiel wie viele Anrufe in einer Woche ein Ergebnis hatten. Die Summen enthalten keine Namen, Rufnummern oder Gesprächsinhalte und lassen keinen Rückschluss auf einzelne Personen zu.",
+    speicherdauer:
+      "Die Summen aus den Statistiken, mit denen wir den Dienst verbessern, speichern wir ohne Frist, auch wenn die Anrufe, aus denen sie entstanden sind, gelöscht sind.",
+  },
+  en: {
+    zweck:
+      "We also rely on a legitimate interest (Art. 6(1)(f) GDPR) for statistics that help us improve the service. For this we add up account and call data into totals, for example how many calls in a week produced a result. The totals contain no names, phone numbers or call content and do not allow conclusions about individual people.",
+    speicherdauer:
+      "We store the totals from the statistics that help us improve the service without a time limit, even after the calls they were derived from have been deleted.",
   },
 });
 
@@ -163,12 +178,17 @@ function seite(pfad) {
   );
 }
 
-function abschnitt(pfad, ueberschrift, teil = "main") {
+function inhalt(pfad, ueberschrift, teil = "main") {
   const ueberschriften = [...seite(pfad).querySelectorAll(`${teil} h2`)];
   const h2 = ueberschriften.find((node) => node.textContent.trim() === ueberschrift);
   assert.ok(h2, `Testaufbau: ${pfad} hat den Abschnitt „${ueberschrift}“`);
-  return ohneUmbruch(h2.nextElementSibling?.textContent ?? "");
+  return h2.nextElementSibling;
 }
+
+const ABSAETZE = "p, li";
+const absaetze = (pfad, ueberschrift, teil) =>
+  [...inhalt(pfad, ueberschrift, teil).querySelectorAll(ABSAETZE)].map((node) => ohneUmbruch(node.textContent));
+const abschnitt = (pfad, ueberschrift, teil) => absaetze(pfad, ueberschrift, teil).join(" ");
 
 function saetzeZumWiderruf(text, sprache) {
   const nenntWiderruf = SEITEN[sprache].widerruf;
@@ -243,8 +263,7 @@ for (const sprache of ["de", "en"]) {
   });
 
   test(`${sprache}: ${seiten.datenschutz} nennt beim E-Mail-Versand über Brevo auch die Eingangsbestätigung und die Mails zum Widerruf`, () => {
-    const empfaenger = abschnitt(seiten.datenschutz, seiten.empfaenger);
-    const brevo = empfaenger.split(" — ").find((eintrag) => eintrag.includes("Brevo"));
+    const brevo = absaetze(seiten.datenschutz, seiten.empfaenger).find((eintrag) => eintrag.startsWith("Brevo"));
     assert.ok(brevo, `Testaufbau: unter „${seiten.empfaenger}“ gibt es einen Eintrag zu Brevo`);
     assert.match(
       brevo,
@@ -318,4 +337,28 @@ for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
       assert.ok(text.endsWith(` ${verweis.satz}`), `am Ende fehlt „${verweis.satz}“`);
     });
   }
+}
+
+for (const sprache of ["de", "en"]) {
+  const { zwecke, speicherdauer } = SEITEN[sprache];
+  const statistik = FREIGEGEBENER_TEXT_ZUR_STATISTIK[sprache];
+  const teil = `main div[data-lang-only="${sprache}"]`;
+
+  test(`${sprache}: datenschutz/index.html nennt unter „${zwecke}“ genau einmal und im freigegebenen Wortlaut die Statistik zur Verbesserung des Dienstes und ihre Rechtsgrundlage`, () => {
+    const text = abschnitt("datenschutz/index.html", zwecke, teil);
+    assert.equal(
+      anzahl(text, statistik.zweck),
+      1,
+      `unter „${zwecke}“ fehlt der freigegebene Text zur Statistik oder steht dort mehrfach: „${statistik.zweck}“`,
+    );
+  });
+
+  test(`${sprache}: datenschutz/index.html sagt unter „${speicherdauer}“ genau einmal, dass die Summen der Statistik ohne Frist gespeichert bleiben, auch wenn die Anrufe gelöscht sind`, () => {
+    const text = abschnitt("datenschutz/index.html", speicherdauer, teil);
+    assert.equal(
+      anzahl(text, statistik.speicherdauer),
+      1,
+      `unter „${speicherdauer}“ fehlt der Satz zu den Summen der Statistik oder steht dort mehrfach: „${statistik.speicherdauer}“`,
+    );
+  });
 }

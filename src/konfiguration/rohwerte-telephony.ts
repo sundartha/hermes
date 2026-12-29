@@ -9,6 +9,7 @@ export function rohwerteTelephony(
     TELNYX_API_BASE?: string | undefined;
     TELNYX_CONNECTION_ID?: string | undefined;
     TELNYX_CALL_CONTROL_APP_ID?: string | undefined;
+    TELNYX_SIP_TRUNK_CONNECTION_ID?: string | undefined;
     TELNYX_ACCOUNT_SID?: string | undefined;
   },
   { stripTrailingSlash, textEnv }: Pick<ReturnType<typeof umgebungMit>, "stripTrailingSlash" | "textEnv">,
@@ -18,6 +19,7 @@ export function rohwerteTelephony(
   telnyxApiBase: string;
   telnyxConnectionId: string;
   telnyxCallControlAppId: string;
+  telnyxSipTrunkConnectionId: string;
   telnyxAccountSid: string;
 } {
   return {
@@ -26,6 +28,7 @@ export function rohwerteTelephony(
     telnyxApiBase: stripTrailingSlash(textEnv(env.TELNYX_API_BASE, TELNYX_API_BASE_STANDARD)),
     telnyxConnectionId: env.TELNYX_CONNECTION_ID ?? "",
     telnyxCallControlAppId: (env.TELNYX_CALL_CONTROL_APP_ID ?? "").trim(),
+    telnyxSipTrunkConnectionId: (env.TELNYX_SIP_TRUNK_CONNECTION_ID ?? "").trim(),
     telnyxAccountSid: env.TELNYX_ACCOUNT_SID ?? "",
   };
 }

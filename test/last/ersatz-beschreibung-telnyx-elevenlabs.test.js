@@ -13,6 +13,7 @@ import {
   pruefeWert,
   TELNYX_PORTAL,
 } from "./anbieter-pruefung.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
 import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -30,6 +31,8 @@ const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 const GESPRAECHE_PFAD = "/v1/convai/conversations";
 const NUMMERN_PFAD = "/v1/convai/phone-numbers";
 const GEHEIMNISSE_PFAD = "/v1/convai/secrets";
+const AUFTRAG_PFAD = "/v1/convai/sip-trunk/outbound-call";
+const VERBINDUNG = "verbindung_beschreibung";
 const TEXML_KONTO = "acct_ersatz_beschreibung";
 const AGENT_ID = "agent_ersatz_beschreibung";
 const ANRUFER = "+4915112340791";
@@ -41,6 +44,7 @@ const LAUFENDES_GESPRAECH_MS = 600_000;
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const SIP_BENUTZER = "hermes-sip-beschreibung";
 const SIP_PASSWORT = "sip-passwort-beschreibung";
+const KOSTENFORMULAR = `${STATUS_PFAD} mit CallbackSource=call-cost-events`;
 const FORMULAR = "application/x-www-form-urlencoded";
 const EL_KOPF = Object.freeze({ "xi-api-key": ERSATZ_ZUGANG_TESTWERT });
 const INIT_ANTWORT = Object.freeze({
@@ -49,9 +53,11 @@ const INIT_ANTWORT = Object.freeze({
 });
 
 const TELNYX_EREIGNISSE = Object.freeze({
+  "call.initiated": "callInitiated",
   "call.answered": "callAnswered",
   "call.hangup": "callHangup",
   "call.playback.ended": "callPlaybackEnded",
+  "call.cost": "callCost",
 });
 const TEXML_MELDUNGEN = Object.freeze({
   [EL_BEIN_PFAD]: { webhook: "TexmlCallAnsweredWebhook", status: "in-progress" },
@@ -60,6 +66,8 @@ const TEXML_MELDUNGEN = Object.freeze({
 const UNGEPRUEFT = Object.freeze({
   [EINGANG_PFAD]:
     "TeXML-Abruf an /voice/incoming: die Telnyx-Beschreibung hat dafür kein Ereignisschema",
+  [KOSTENFORMULAR]:
+    "Kosten eines eingehenden Anrufs: die Telnyx-Beschreibung hat dafür kein Ereignisschema, Felder gemessen in #9956",
   [RUECKFALL_PFAD]: "TeXML-Abruf an die Umleitungsadresse aus <Redirect>: kein Ereignisschema",
   [UMLEITUNG_PFAD]: "TeXML-Abruf an die Umleitungsadresse aus Url: kein Ereignisschema",
   [INIT_PFAD]:
@@ -101,6 +109,7 @@ async function starteMitAttrappe(t) {
       HERMES_ADRESSE: hermes.url,
       ELEVENLABS_AGENT_ID: AGENT_ID,
       ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
+      TELNYX_SIP_TRUNK_CONNECTION_ID: VERBINDUNG,
     },
     { gespraechMs: LAUFENDES_GESPRAECH_MS },
   );
@@ -324,6 +333,21 @@ async function legeNummerAn(ersatz) {
   return kennung;
 }
 
+const beauftrageAnruf = async (ersatz) =>
+  ersatz.hole(
+    AUFTRAG_PFAD,
+    json(
+      "POST",
+      {
+        agent_id: AGENT_ID,
+        agent_phone_number_id: await legeNummerAn(ersatz),
+        to_number: ZIEL,
+        async: true,
+      },
+      EL_KOPF,
+    ),
+  );
+
 async function legeGeheimnisAn(ersatz) {
   const koerper = await jsonVonErsatz(
     ersatz.hole(
@@ -418,6 +442,7 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
       method: "DELETE",
       headers: EL_KOPF,
     }),
+  [`POST ${AUFTRAG_PFAD}`]: beauftrageAnruf,
   "GET /v1/convai/settings": (ersatz) => ersatz.hole("/v1/convai/settings", { headers: EL_KOPF }),
   "GET /v1/convai/secrets": async (ersatz) => {
     await legeGeheimnisAn(ersatz);
@@ -447,7 +472,10 @@ async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe, fassungen = [l
     (eintrag) => eintrag.dienst === dienst && ohneHilfswege(eintrag),
   );
   assert.ok(eintraege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${dienst}`);
-  const befunde = [];
+  const genannt = new Set(eintraege.map(schluesselVon));
+  const befunde = Object.keys(aufrufe)
+    .filter((schluessel) => !genannt.has(schluessel))
+    .map((schluessel) => `${dienst} ${schluessel}: Weg fehlt in GET ${PFADE_PFAD} des Ersatz`);
   for (const eintrag of eintraege) {
     const aufruf = aufrufe[schluesselVon(eintrag)];
     if (!aufruf) {
@@ -527,13 +555,12 @@ function pruefeMeldung({ fassung, webhook, meldung }) {
   return [...befunde, ...pruefeWert({ fassung, schemaTeile, wert, weg })];
 }
 
+const artVon = ({ pfad, formular }) =>
+  formular?.CallbackSource === "call-cost-events" ? KOSTENFORMULAR : pfad;
+
 function webhookFuer(meldung) {
   if (meldung.pfad === VORSPANN_PFAD) return TELNYX_EREIGNISSE[meldung.ereignis] ?? null;
-  return TEXML_MELDUNGEN[meldung.pfad]?.webhook ?? null;
-}
-
-async function warteAufMeldungen(t, hermes, bedingung) {
-  return warteBis(t, { quellen: [hermes.quelle] }, () => bedingung(hermes.meldungen()));
+  return TEXML_MELDUNGEN[artVon(meldung)]?.webhook ?? null;
 }
 
 test(
@@ -594,12 +621,19 @@ test(
     const lauf = { ...(await starteMitAttrappe(t)), t };
     const { ersatz, hermes } = lauf;
     const gespraech = await gespraechMitBindung(lauf, t);
-    await warteAufMeldungen(t, hermes, (meldungen) =>
-      meldungen.some((meldung) => meldung.ereignis === "call.playback.ended"),
-    );
+    await warteAufMeldungen(t, hermes, {
+      worauf: "call.playback.ended",
+      bedingung: (meldungen) =>
+        meldungen.some((meldung) => meldung.ereignis === "call.playback.ended"),
+    });
     await jsonVonErsatz(
       ersatz.hole(gespraechsPfad(gespraech), { method: "DELETE", headers: EL_KOPF }),
       "DELETE des Gesprächs",
+    );
+    const auftrag = await jsonVonErsatz(beauftrageAnruf(ersatz), `POST ${AUFTRAG_PFAD}`);
+    await jsonVonErsatz(
+      ersatz.hole(gespraechsPfad(auftrag.conversation_id), { method: "DELETE", headers: EL_KOPF }),
+      "DELETE des von ElevenLabs gewählten Gesprächs",
     );
     const callSid = await eingehenderAnruf(lauf, t);
     await jsonVonErsatz(
@@ -613,14 +647,19 @@ test(
       }),
       "POST TeXML-Umleitung",
     );
-    await warteAufMeldungen(t, hermes, (meldungen) => {
+    const alleArten = (meldungen) => {
       const ereignisse = new Set(meldungen.map((meldung) => meldung.ereignis));
-      const pfade = new Set(meldungen.map((meldung) => meldung.pfad));
+      const pfade = new Set(meldungen.map(artVon));
       return (
         Object.keys(TELNYX_EREIGNISSE).every((ereignis) => ereignisse.has(ereignis)) &&
         Object.keys(TEXML_MELDUNGEN).every((pfad) => pfade.has(pfad)) &&
+        pfade.has(KOSTENFORMULAR) &&
         pfade.has(UMLEITUNG_PFAD)
       );
+    };
+    await warteAufMeldungen(t, hermes, {
+      worauf: `je eine Meldung ${[...Object.keys(TELNYX_EREIGNISSE), ...Object.keys(TEXML_MELDUNGEN), KOSTENFORMULAR, UMLEITUNG_PFAD].join(", ")}`,
+      bedingung: alleArten,
     });
     const fassung = ladeFassung("telnyx");
     const befunde = [];
@@ -628,7 +667,7 @@ test(
     for (const meldung of hermes.meldungen()) {
       const webhook = webhookFuer(meldung);
       if (webhook) befunde.push(...pruefeMeldung({ fassung, webhook, meldung }));
-      else if (!UNGEPRUEFT[meldung.pfad]) unbenannt.push(`${meldung.methode} ${meldung.pfad}`);
+      else if (!UNGEPRUEFT[artVon(meldung)]) unbenannt.push(`${meldung.methode} ${artVon(meldung)}`);
     }
     for (const [pfad, grund] of Object.entries(UNGEPRUEFT))
       t.diagnostic(`ungeprüft ${pfad}: ${grund}`);

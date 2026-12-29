@@ -28,7 +28,7 @@ export {
   estimatedAbortUsage,
 } from "./llm-usage.js";
 export { planUsagePercent, quotaView, tenantQuotaView } from "./meter.js";
-export { makeMetering, voiceMinutesOf } from "./metering.ts";
+export { gesprocheneMinuten, makeMetering, voiceMinutesOf } from "./metering.ts";
 export type { Nachbuchung } from "./metering.ts";
 export { requirePublicUrl } from "./payment-gate.ts";
 export {
@@ -38,16 +38,17 @@ export {
   priceDriftBucket,
 } from "./price-drift-watch.ts";
 export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
-export { proVorschauFuer } from "./pro-wechsel.ts";
+export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
-export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+export { hoechstminuten, kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
+  liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
-  setzeHoechstdauerAbAbheben,
+  setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
-export type { RestminutenSpeicher } from "./restminuten-lesen.ts";
+export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";
 export { statuszeileAusKopie } from "./statuszeile.ts";
 export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";
@@ -60,6 +61,8 @@ export {
   tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
+export { macheMinutenverbrauch, makeMinutenverbrauchRoutes, meldeMinutenverbrauchFehler } from "./minutenverbrauch.ts";
+export { verbrauchsuebersicht } from "./verbrauchsuebersicht.ts";
 export { mountWiderruf } from "./widerruf.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";
@@ -71,3 +74,7 @@ export {
   recordElevenLabsKostenBelege,
 } from "./kosten-beleg.ts";
 export { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
+export { minutenpaketAngebot } from "./minutenpaket-angebot.ts";
+export { paketGutschreiben } from "./minutenpaket-gutschrift.ts";
+export { minutenpaketKaufen } from "./minutenpaket-kauf.ts";
+export type { PaketDienste } from "./minutenpaket-kauf.ts";

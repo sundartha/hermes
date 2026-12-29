@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7c2b4a_kunde";
@@ -9,25 +10,15 @@ const FREMD = "t_h7c2b4a_fremd";
 const ABSENDER = "+4930555000300";
 const ZIEL = "+4915112349922";
 const VOR_MS = 5_000;
-const LESEFEHLER = "Lesen kaputt (h7c2b4a-test)";
 
 const kontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-function runnerFuer(db, zustand) {
-  return {
-    withClient: (arbeit) =>
-      arbeit({
-        query: (text, params) => {
-          if (zustand.lesenKaputt && String(text).includes("anruf_schluessel")) return Promise.reject(new Error(LESEFEHLER));
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-}
+const runnerFuer = (db) => ({
+  withClient: (arbeit) => arbeit({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
+});
 
-async function neueInstanz(db, zustand = {}) {
-  const store = makePgStore(runnerFuer(db, zustand));
+async function neueInstanz(db) {
+  const store = makePgStore(runnerFuer(db));
   await store.init();
   return store;
 }
@@ -39,10 +30,9 @@ async function aufbau() {
     await kontext(db, id);
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
   }
-  const zustandB = {};
   const a = await neueInstanz(db);
-  const b = await neueInstanz(db, zustandB);
-  return { db, a, b, zustandB };
+  const b = await neueInstanz(db);
+  return { db, a, b };
 }
 
 async function anrufMitOffenerFrage(db, store, tenantId) {
@@ -74,11 +64,11 @@ test("H7c2b4a-1: verwaisteSchliessen schliesst die offene Rueckfrage eines Anruf
   assert.equal(await frageStatus(db, FREMD, fremder), "open");
 });
 
-test("H7c2b4a-2: verwaisteSchliessen wirft bei Lesefehler und schliesst nichts, nie als nicht gefunden", async () => {
-  const { db, a, b, zustandB } = await aufbau();
+test("H7c2b4a-2: verwaisteSchliessen wirft bei Lesefehler und schliesst nichts, nie als nicht gefunden", async (t) => {
+  const { db, a, b } = await aufbau();
   const callId = await anrufMitOffenerFrage(db, a, KUNDE);
-  zustandB.lesenKaputt = true;
-  await assert.rejects(abschluss(b, callId), { message: LESEFEHLER });
-  zustandB.lesenKaputt = false;
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  await assert.rejects(abschluss(b, callId), { message: stoerung.meldung });
+  await stoerung.beheben();
   assert.equal(await frageStatus(db, KUNDE, callId), "open");
 });

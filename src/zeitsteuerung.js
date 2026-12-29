@@ -1,8 +1,9 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
+import { meldeMinutenverbrauchFehler } from "./billing/eingang.ts";
 import { PREISLISTE_TAKT_MS } from "./billing/preisliste-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
+import { imHintergrund, MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
@@ -32,10 +33,20 @@ export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
   });
 }
 
-export const meldePreislisteFehler = (err) => console.error("[preisliste] Prüfung gescheitert:", err.message);
+const meldePreislisteFehler = (err) => console.error("[preisliste] Prüfung gescheitert:", err.message);
 
 export async function startePreisliste(preislisteLauf, zeitplan) {
   await zeitplan.plane("preisliste", PREISLISTE_TAKT_MS, { lauf: preislisteLauf.pruefen, beiFehler: meldePreislisteFehler });
+}
+
+export function pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch) {
+  imHintergrund(async () => {
+    try {
+      await preislisteLauf.pruefen();
+    } finally {
+      imHintergrund(minutenverbrauch.lies, meldeMinutenverbrauchFehler);
+    }
+  }, meldePreislisteFehler);
 }
 
 const TEILLAEUFE = [

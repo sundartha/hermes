@@ -12,7 +12,7 @@ const ZAHLUNGSMITTEL = z.object({ id: z.string(), type: z.string() }).passthroug
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
-const PREIS = z.object({ id: z.string(), unit_amount: z.number().int(), currency: z.string() });
+const PREIS = z.object({ id: z.string(), unit_amount: z.number().int(), currency: z.string(), product: z.string() });
 const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
@@ -123,7 +123,7 @@ export function abbuchungsplan({
   return wechsel.ok ? ok({ wechsel: wechsel.wert, quelle: vorschauquelle(laufend) }) : wechsel;
 }
 
-function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): AboStand["paymentMethod"] {
+export function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): AboStand["paymentMethod"] {
   const mittel = default_payment_method ?? customer.invoice_settings.default_payment_method;
   if (!mittel) return null;
   const angaben = MIT_LETZTEN_VIER.safeParse(mittel[mittel.type]);

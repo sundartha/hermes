@@ -44,9 +44,12 @@ import {
   profileAuditDetail,
   provisionAuditDetail,
   tenantQuotaView,
+  minutenpaketAngebot,
   statuszeileAusKopie,
   hasCardOnFile,
   laeuftEinAbo,
+  gesprocheneMinuten,
+  voiceMinutesOf,
 } from "../../billing/eingang.ts";
 import {
   cookieAttrs,
@@ -61,6 +64,7 @@ import {
 } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
+import { makeMinutenpaketRoute } from "./minutenpaket.ts";
 import {
   KUNDENZUSTAND,
   EINRICHTUNG_RUFNUMMER,
@@ -218,6 +222,12 @@ async function zeigeZustand(dienste, req, res) {
   res.json(zustand);
 }
 
+const anrufMitMinuten = (call) => ({
+  ...publicCall(call),
+  talkedMinutes: gesprocheneMinuten(call),
+  usedMinutes: voiceMinutesOf(call),
+});
+
 async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
   const data = await store.anrufeFuerAnsicht(tenant);
   const kunde = await store.kundeMitAbo(tenant);
@@ -235,9 +245,10 @@ async function leseZustand({ bereiche, config, store }, { tenant, sprache, email
     accountEmail: newestAccountIfUnanimousEmail(kunde.konten)?.email ?? null,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
+    minutePacks: minutenpaketAngebot(config, seitenSprache(language)),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
-    calls: data.calls.map(publicCall),
+    calls: data.calls.map(anrufMitMinuten),
     actionItems: data.actionItems,
     notifications: data.notifications,
     calendar: await upcomingCalendar(store, tenant),
@@ -534,7 +545,8 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, store, konto: bereiche.konto, billing, config, abgleichDienste }));
+  router.use(makeMinutenpaketRoute({ webAuthMw, konto: bereiche.konto, dienste: { store, billing, config }, audit }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
     zeigeZustand({ bereiche, config, store }, req, res).catch(next);

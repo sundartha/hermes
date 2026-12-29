@@ -142,6 +142,8 @@ const BREVO_STOERUNGEN = Object.freeze({
   },
 });
 
+const anhaengeAus = ({ attachment = [] }) => attachment.map(({ name, content }) => ({ name, inhalt: content }));
+
 function brevoAntwort(stand, koerper, aenderungen) {
   const schluessel = koerper.headers?.IdempotencyKey ?? null;
   stand.brevoAnfragen.push({
@@ -155,6 +157,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
       subject: koerper.subject,
       text: koerper.textContent,
       html: koerper.htmlContent,
+      anhaenge: anhaengeAus(koerper),
     });
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
@@ -172,6 +175,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     subject: koerper.subject,
     text: koerper.textContent,
     html: koerper.htmlContent,
+    anhaenge: anhaengeAus(koerper),
     messageId,
   });
   aenderungen.emit("aenderung", "mail");
@@ -230,7 +234,7 @@ function gestoerterClient(client, stoerungen) {
           if (treffer < 0) return ziel.query(sql, ...weiteres);
           const [{ vorher }] = stoerungen.splice(treffer, 1);
           if (!vorher) return Promise.reject(new Error("Absturz beim Schreiben in die Datenbank"));
-          return vorher().then(() => ziel.query(sql, ...weiteres));
+          return ziel.ohneAusleihe(vorher).then(() => ziel.query(sql, ...weiteres));
         };
       }
       const wert = Reflect.get(ziel, name);

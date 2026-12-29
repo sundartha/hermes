@@ -27,6 +27,7 @@ export interface AnrufStartEingabe {
   ownerEroeffnung: string;
   eroeffnungGesagt: boolean;
   eingehend?: boolean | undefined;
+  elevenLabsWaehlt?: boolean | undefined;
 }
 
 interface Override {
@@ -52,12 +53,12 @@ function overrideVon({ language, voiceId }: { language: string; voiceId: string 
   };
 }
 
-export function anrufStart({ sprachen, dritt, ownerEroeffnung, eroeffnungGesagt, eingehend }: AnrufStartEingabe): AnrufStart {
+export function anrufStart({ sprachen, dritt, ownerEroeffnung, eroeffnungGesagt, eingehend, elevenLabsWaehlt }: AnrufStartEingabe): AnrufStart {
   const gemeinsam = { sprache: sprachen.language };
   const providerSprache = { language: sprachen.providerLanguage, voiceId: sprachen.voiceId };
   if (eroeffnungGesagt) {
     return { ...gemeinsam, sprecher: "vorspann", eroeffnung: "", firstMessage: "", override: overrideVon(providerSprache, "") };
   }
-  const erste = ownerEroeffnung || (eingehend ? dritt : "") || null;
+  const erste = ownerEroeffnung || (eingehend || elevenLabsWaehlt ? dritt : "") || null;
   return { ...gemeinsam, sprecher: "agent", eroeffnung: ownerEroeffnung || dritt, firstMessage: erste, override: overrideVon(providerSprache, erste) };
 }

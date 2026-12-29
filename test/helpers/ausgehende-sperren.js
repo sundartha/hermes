@@ -23,6 +23,7 @@ export const ZAHLUNG_ENV = {
   STRIPE_API_BASE: "http://127.0.0.1:9",
   NUMBER_SETUP_FEE_CENTS: "500",
   STRIPE_STARTER_PRICE_ID: "price_test_starter",
+  STRIPE_PLUS_PRICE_ID: "price_test_plus",
   STRIPE_BUSINESS_PRICE_ID: "price_test_business",
 };
 

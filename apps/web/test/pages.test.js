@@ -13,7 +13,6 @@ import {
 } from "../src/lib/legal.js";
 import { withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
-import { PLAN_CATALOG, formatPlanPrice } from "../src/lib/plans.js";
 import { LOGIN_URL } from "../src/lib/routes.js";
 import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
@@ -31,6 +30,7 @@ const MARKETING_PAGES = [
   "widerruf/index.html",
   "widerruf/rueckgaengig/index.html",
   "support/index.html",
+  "minutenverbrauch/index.html",
 ];
 const LEGAL_PAGES = [
   "impressum/index.html",
@@ -47,7 +47,7 @@ const REDIRECTS = {
 };
 const SIGN_IN_REDIRECT = "auth/login/index.html";
 const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
-const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "kuendigen/index.html", "widerruf/index.html"];
+const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
 const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
 const ALL_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
 
@@ -200,6 +200,7 @@ test("sitemap.xml nennt nur Seiten, die es gibt und die Suchmaschinen aufnehmen 
   const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
   const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => join(new URL(address).pathname, "index.html").slice(1));
   assert.ok(listed.includes("index.html"), "sitemap.xml nennt die Startseite nicht");
+  assert.ok(listed.includes("minutenverbrauch/index.html"), "sitemap.xml nennt die Übersicht zum Minutenverbrauch nicht");
   assert.deepEqual(listed.filter((page) => !FOR_SEARCH_ENGINES.includes(page)), []);
 });
 
@@ -223,37 +224,37 @@ test("Weichen: /so-funktionierts führt zu „Loslegen“, /preise und /registri
   }
 });
 
-test("Die Startseite nennt jeden Tarif mit dem Preis aus dem Katalog", () => {
+test("Die Startseite nennt Starter und Pro mit dem Preis aus dem Katalog", () => {
   const text = homeDocument().body.textContent;
-  for (const plan of PLAN_CATALOG) {
-    const price = formatPlanPrice(plan.amountCents, plan.currency, "en");
-    assert.ok(text.includes(plan.name), `Startseite: Tarif ${plan.name} fehlt`);
-    assert.ok(text.includes(price), `Startseite: Preis ${price} für ${plan.name} fehlt`);
+  for (const [name, price] of [["Starter", "€9.99"], ["Pro", "€36.99"]]) {
+    assert.ok(text.includes(name), `Startseite: Tarif ${name} fehlt`);
+    assert.ok(text.includes(price), `Startseite: Preis ${price} für ${name} fehlt`);
   }
 });
 
-const FORMER_PRO_PRICE = /(?<![\d.,])9[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*9[.,]99(?!\d)|"9\.99"/;
+const FORMER_PRICE = /(?<![\d.,])4[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*4[.,]99(?!\d)|"4\.99"/;
 
 for (const { text, former } of [
-  { text: "9,99 €", former: true },
-  { text: "€9.99", former: true },
-  { text: '"price":"9.99"', former: true },
+  { text: "4,99 €", former: true },
+  { text: "€4.99", former: true },
+  { text: '"price":"4.99"', former: true },
+  { text: "9,99 €", former: false },
   { text: "19,99 €", former: false },
-  { text: "€19.99", former: false },
+  { text: "€36.99", former: false },
   { text: '"price":"19.99"', former: false },
 ]) {
-  test(`Die Suche nach dem alten Preis von Pro ${former ? "findet" : "übergeht"} ${text}`, () => assert.equal(FORMER_PRO_PRICE.test(text), former));
+  test(`Die Suche nach früheren Preisen ${former ? "findet" : "übergeht"} ${text}`, () => assert.equal(FORMER_PRICE.test(text), former));
 }
 
-test("Keine Seite und keine Textdatei der Website nennt für Pro noch den alten Preis 9,99 €", () => {
+test("Keine Seite und keine Textdatei der Website nennt noch einen früheren Preis (4,99 €)", () => {
   const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => /\.(html|md|txt)$/.test(name));
   for (const name of ["index.html", "index.md", "llms.txt", "agb/index.html"]) assert.ok(files.includes(name), `${name} fehlt im Build, die Prüfung sucht dort nichts`);
-  assert.deepEqual(files.filter((name) => FORMER_PRO_PRICE.test(readDist(name))), [], "Diese Dateien nennen noch den alten Preis");
+  assert.deepEqual(files.filter((name) => FORMER_PRICE.test(readDist(name))), [], "Diese Dateien nennen noch einen früheren Preis");
 });
 
-test("llms.txt nennt KI-Assistenten Starter für €4.99 und Pro für €19.99 im Monat", () => {
-  const prices = [...readDist("llms.txt").matchAll(/\b(Starter|Pro)\b[^\n€]*(€\d+\.\d{2})/g)].map(([, plan, price]) => `${plan}: ${price}`);
-  assert.deepEqual([...new Set(prices)], ["Starter: €4.99", "Pro: €19.99"]);
+test("llms.txt nennt KI-Assistenten Starter für €9.99, Plus für €19.99 und Pro für €36.99 im Monat", () => {
+  const prices = [...readDist("llms.txt").matchAll(/\b(Starter|Plus|Pro)\b[^\n€]*(€\d+\.\d{2})/g)].map(([, plan, price]) => `${plan}: ${price}`);
+  assert.deepEqual([...new Set(prices)], ["Starter: €9.99", "Plus: €19.99", "Pro: €36.99"]);
 });
 
 function textKeysOf(html) {
@@ -329,16 +330,16 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   for (const { heading, plan, plans } of [
     {
       heading: "Tarife und Vergütung",
-      plan: /(?:Starter|Pro) zu .+? Gesprächsminuten/g,
-      plans: ["Starter zu 4,99 € je Monat mit 30 Gesprächsminuten", "Pro zu 19,99 € je Monat mit 120 Gesprächsminuten"],
+      plan: /(?:Starter|Plus|Pro) zu .+? Gesprächsminuten/g,
+      plans: ["Starter zu 9,99 € je Monat mit 25 Gesprächsminuten", "Plus zu 19,99 € je Monat mit 60 Gesprächsminuten", "Pro zu 36,99 € je Monat mit 120 Gesprächsminuten"],
     },
     {
       heading: "Plans and fees",
-      plan: /(?:Starter|Pro) at .+? call minutes/g,
-      plans: ["Starter at €4.99 per month with 30 call minutes", "Pro at €19.99 per month with 120 call minutes"],
+      plan: /(?:Starter|Plus|Pro) at .+? call minutes/g,
+      plans: ["Starter at €9.99 per month with 25 call minutes", "Plus at €19.99 per month with 60 call minutes", "Pro at €36.99 per month with 120 call minutes"],
     },
   ]) {
-    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" beide Tarife mit Preis und Minuten: ${plans.join(", ")}`, () => {
+    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" alle drei Tarife mit Preis und Minuten: ${plans.join(", ")}`, () => {
       const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
       assert.ok(title, `Abschnitt "${heading}" fehlt`);
       const text = title.nextElementSibling.textContent;
@@ -347,13 +348,55 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   }
 }
 
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, statement } of [
+    {
+      heading: "Gesprächsminuten",
+      statement:
+        "Bei Anrufen zu bestimmten Zielen verbraucht eine Gesprächsminute mehrere deiner Minuten. " +
+        "Wie viele, zeigt die Übersicht unter https://sundartha.com/minutenverbrauch; maßgeblich ist der Wert, der zu Beginn des Anrufs gilt.",
+    },
+    { heading: "Gesprächsminuten", statement: "Einen automatischen Aufpreis gibt es nicht." },
+    {
+      heading: "Call minutes",
+      statement:
+        "For calls to certain destinations, one minute of talk time uses several of your minutes. " +
+        "The overview at https://sundartha.com/minutenverbrauch shows how many; the value that applies at the start of the call is decisive.",
+    },
+    { heading: "Call minutes", statement: "There is never an automatic surcharge." },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} sagt unter "${heading}": ${statement}`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent.replace(/\s+/g, " ");
+      assert.ok(text.includes(statement), `"${statement}" fehlt in: ${text}`);
+    });
+  }
+}
+
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, fee } of [
+    { heading: "Tarife und Vergütung", fee: "einmalige Einrichtungsgebühr von 2,00 €" },
+    { heading: "Plans and fees", fee: "one-time setup fee of €2.00" },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" die ${fee}`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent.replace(/\s+/g, " ");
+      assert.ok(text.includes(fee), `"${fee}" fehlt in: ${text}`);
+    });
+  }
+}
+
 test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
   const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
   const last = blocks.findLastIndex((node) => node.tagName === "H2");
   assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
-  const after = blocks.slice(last + 1).map((node) => node.textContent.trim());
-  assert.equal(after.length, 1, `nach der Überschrift steht nur ihr eigener Text, gefunden: ${JSON.stringify(after)}`);
-  assert.ok(after[0], "der Abschnitt hat einen Text");
+  const own = blocks[last].nextElementSibling;
+  const after = blocks.slice(last + 1);
+  assert.ok(after.length > 0, "der Abschnitt hat einen Text");
+  assert.deepEqual(after.filter((node) => !own.contains(node)).map((node) => node.textContent), [], "nach dem letzten Abschnitt folgt noch Text");
+  assert.ok(after.every((node) => node.textContent.trim()), "im letzten Abschnitt steht ein leerer Absatz");
 });
 
 const PUBLIC_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES];

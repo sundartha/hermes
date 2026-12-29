@@ -9,9 +9,11 @@ import Anrufe from "../../components/kundenbereich/Anrufe.astro";
 import OhneAnrufe from "../../components/kundenbereich/OhneAnrufe.astro";
 import Karte from "../../components/kundenbereich/Karte.astro";
 import AboFenster from "../../components/kundenbereich/AboFenster.astro";
+import MinutenFenster from "../../components/kundenbereich/MinutenFenster.astro";
 import Handy from "../../components/kundenbereich/Handy.astro";
 import Rufumleitung from "../../components/kundenbereich/Rufumleitung.astro";
 import EmailBerichtigen from "../../components/kundenbereich/EmailBerichtigen.astro";
+import Gespraechsdaten from "../../components/kundenbereich/Gespraechsdaten.astro";
 import Fuss from "../../components/kundenbereich/Fuss.astro";
 import Verbinden from "../../components/kundenbereich/Verbinden.astro";
 import { t } from "../../lib/i18n.js";
@@ -30,20 +32,24 @@ import { t } from "../../lib/i18n.js";
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
   </head>
   <body class="kb">
-    <Kopfband />
+    <div class="kb-saal">
+      <Kopfband />
+      <main class="kb-blatt">
+        <div class="kb-zwei">
+          <Anrufe />
+          <OhneAnrufe />
+          <Karte />
+        </div>
+      </main>
+    </div>
     <div class="borte" aria-hidden="true"></div>
-    <main class="kb-blatt">
-      <div class="kb-zwei">
-        <Anrufe />
-        <OhneAnrufe />
-        <Karte />
-      </div>
-      <Fuss />
-    </main>
+    <Fuss />
     <Verbinden />
     <Handy />
     <Rufumleitung />
+    <MinutenFenster />
     <AboFenster />
     <EmailBerichtigen />
+    <Gespraechsdaten />
   </body>
 </html>

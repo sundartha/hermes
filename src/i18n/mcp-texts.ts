@@ -5,6 +5,18 @@ function countedText(lang: string, singular: (count: number) => string, plural: 
   return (count: number) => (new Intl.PluralRules(lang).select(count) === "one" ? singular(count) : plural(count));
 }
 
+const minutes = countedText(
+  "en",
+  (count) => `${String(count)} minute`,
+  (count) => `${String(count)} minutes`,
+);
+
+const areLeft = countedText(
+  "en",
+  (count) => `${String(count)} is left`,
+  (count) => `${String(count)} are left`,
+);
+
 function joinWithAnd(items: string[], and: string) {
   const front = items.slice(0, -1);
   return front.length === 0 ? items.join("") : `${front.join(", ")} ${and} ${items.slice(-1).join()}`;
@@ -102,6 +114,10 @@ export const MCP_TEXTS = Object.freeze({
       "permission is granted.",
     callAlreadyRunningHint:
       "This call was already running - the running call is returned, no second call was started.",
+    notEnoughMinutes: (planMinutesPerCallMinute: number, planMinutesLeft: number) =>
+      `Each minute to this destination uses ${String(planMinutesPerCallMinute)} plan minutes, but only ${areLeft(planMinutesLeft)}. No call was placed.`,
+    planMinutesHint: (planMinutesPerCallMinute: number, maxCallMinutes: number) =>
+      `Each minute of this call uses ${minutes(planMinutesPerCallMinute)} of the user's plan, so it can last up to ${minutes(maxCallMinutes)}. Tell the user.`,
     consultAnswerAccepted: countedText(
       "en",
       (count: number) => `${String(count)} detail passed on to the call.`,

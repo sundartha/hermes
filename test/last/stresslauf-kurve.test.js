@@ -173,7 +173,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
 }
 
-const PLACE_CALL_BUDGET_MS = 4680;
+const PLACE_CALL_BUDGET_MS = 2000;
 const APP_LOGIN_BUDGET_MS = 1500;
 const ergebnis = ({ fehler = 0.1, p95 = 200, statusP95 = 100, wartezeit = 3, verloren = 0 } = {}) => ({
   fehlerquoteProzent: fehler,
@@ -413,15 +413,15 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Ev
 });
 
 const mitRouten = (abweichend) => {
-  const gemessen = { route_place_call: 3300, route_anruf_status: 100, route_kontostand: 90, route_app_login: 80, ...abweichend };
-  const budgets = { route_place_call: PLACE_CALL_BUDGET_MS, route_anruf_status: 500, route_kontostand: 1000, route_app_login: APP_LOGIN_BUDGET_MS };
+  const gemessen = { route_place_call: 900, route_anruf_status: 100, route_anruf_ergebnis: 95, route_kontostand: 90, route_app_login: 80, ...abweichend };
+  const budgets = { route_place_call: PLACE_CALL_BUDGET_MS, route_anruf_status: 500, route_anruf_ergebnis: 500, route_kontostand: 1000, route_app_login: APP_LOGIN_BUDGET_MS };
   return { ...ergebnis(), routen: Object.entries(budgets).map(([name, budgetMs]) => ({ name, budgetMs, istMs: gemessen[name] })) };
 };
 
 const ANTEIL_VON_HERMES = [
-  ["place_call braucht 3300 ms, das ist die uebliche Wartezeit auf Sprachausgabe und Waehlen", {}, 100, undefined],
-  ["place_call braucht 4680 ms, davon 1000 ms in Hermes", { route_place_call: 4680 }, 1000, undefined],
-  ["place_call braucht 4681 ms, davon 1001 ms in Hermes", { route_place_call: 4681 }, 1001, 1001],
+  ["place_call braucht 900 ms, das ist die uebliche Wartezeit auf ElevenLabs", {}, 100, undefined],
+  ["place_call braucht 2000 ms, davon 1000 ms in Hermes", { route_place_call: 2000 }, 1000, undefined],
+  ["place_call braucht 2001 ms, davon 1001 ms in Hermes", { route_place_call: 2001 }, 1001, 1001],
   ["der Login braucht 1500 ms, davon 1000 ms in Hermes", { route_app_login: 1500 }, 1000, undefined],
   ["der Login braucht 1501 ms, davon 1001 ms in Hermes", { route_app_login: 1501 }, 1001, 1001],
   ["der Kontostand wartet auf keinen Anbieter und braucht 1001 ms", { route_kontostand: 1001 }, 1001, 1001],
@@ -433,6 +433,24 @@ for (const [name, routen, httpP95Ms, engpassWert] of ANTEIL_VON_HERMES) {
     const lauf = await laufeOhneAbbruch(optionen);
     assert.deepEqual([...new Set(lauf.kurve.map((eintrag) => eintrag.httpP95Ms))], [httpP95Ms], "die Kurve zeigt den Anteil von Hermes ohne die nachgespielte Wartezeit der Anbieter");
     assert.deepEqual(lauf.engpass, engpassWert === undefined ? undefined : { stufe: 5, groesse: "http_p95", wert: engpassWert, grenze: 1000 });
+  });
+}
+
+const ERSTE_STUFE = 0;
+const UEBERLASTSTUFE = STUFEN_JE_MINUTE.length;
+const ANTEIL_BEI_GET_CALL_RESULT = [
+  ["in der Ueberlast 5000 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5000, 1000, undefined],
+  ["in der Ueberlast 5001 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5001, 1001, undefined],
+  ["im Anstieg 1000 ms, alles davon in Hermes", ERSTE_STUFE, 1000, 1000, undefined],
+  ["im Anstieg 1001 ms, alles davon in Hermes", ERSTE_STUFE, 1001, 1001, { stufe: 5, groesse: "http_p95", wert: 1001, grenze: 1000 }],
+];
+
+for (const [name, langsameStufe, gemessenMs, httpP95Ms, engpass] of ANTEIL_BEI_GET_CALL_RESULT) {
+  test(`Stresslauf: get_call_result braucht ${name}: die Kurve nennt ${httpP95Ms} ms`, async () => {
+    const { optionen } = aufbau({ ergebnisJeStufe: (_stufe, nummer) => mitRouten(nummer === langsameStufe ? { route_anruf_ergebnis: gemessenMs } : {}) });
+    const lauf = await laufeOhneAbbruch(optionen);
+    assert.equal(lauf.kurve[langsameStufe].httpP95Ms, httpP95Ms);
+    assert.deepEqual(lauf.engpass, engpass);
   });
 }
 

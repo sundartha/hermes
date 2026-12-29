@@ -20,6 +20,11 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_TAGE[datei]);
   });
 
+  test(`${datei}: Hermes darf die Höchstdauer je Anruf vorgeben, sonst gelten die Restminuten des Kunden bei ElevenLabs nicht`, () => {
+    const { conversation_config_override: erlaubt } = ladeAgentDatei(datei).platform_settings.overrides;
+    assert.equal(erlaubt.conversation.max_duration_seconds, true);
+  });
+
   test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {
     assert.equal(ladeAgentDatei(datei).platform_settings?.privacy?.record_voice, false);
   });
@@ -70,9 +75,13 @@ for (const datei of AGENT_DATEIEN) {
   });
 }
 
-test("Nur staging.json traegt den Init-Webhook, mit Verweis auf das Geheimnis per Namen", () => {
+test("Nur der Staging-Agent hat eigene Webhooks: den für die Gesprächsdaten, mit Verweis auf das Geheimnis per Namen, und einen, der allein gescheiterte Anrufstarts meldet", () => {
   assert.deepEqual(ladeAgentDatei("staging.json").platform_settings.workspace_overrides, {
     conversation_initiation_client_data_webhook: INIT_WEBHOOK,
+    webhooks: {
+      post_call_webhook_id: "f434c79fc4f444b5857e27e3949d35a6",
+      events: ["call_initiation_failure"],
+    },
   });
   assert.equal(Object.hasOwn(ladeAgentDatei("produktion.json").platform_settings, "workspace_overrides"), false);
 });

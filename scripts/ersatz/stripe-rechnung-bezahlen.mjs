@@ -33,7 +33,7 @@ export function erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmitte
       const hindernis = hindernisFuer(rechnung, form);
       if (hindernis) return lehneAb(antwort, hindernis);
       if (!zahlungen.platzFrei(id)) return vollBeiStripe(antwort, "zu viele Zahlungen");
-      const { ausgang, code } = versuchZu(ausgaenge.get(id)?.zahlung ?? GELINGT, form.get(OHNE_KUNDE) === "false");
+      const { ausgang, code } = versuchZu((ausgaenge.get(id) ?? ausgaenge.get(form.get(ZAHLUNGSMITTEL)))?.zahlung ?? GELINGT, form.get(OHNE_KUNDE) === "false");
       const zahlung = zahlungen.zieheEin(rechnung, { ausgang, zahlungsmittel: form.get(ZAHLUNGSMITTEL) });
       if (code) return antworteJson(antwort, HTTP_NICHT_BEZAHLT, { error: { type: "card_error", code, message: "die Zahlung ist nicht gelungen", payment_intent: zahlung } });
       return antworteJson(antwort, HTTP_OK, rechnungen.get(id));

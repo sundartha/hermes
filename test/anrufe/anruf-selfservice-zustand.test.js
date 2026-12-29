@@ -7,6 +7,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "ss-zustand-web-secret-0123456789";
 const SESSION_TTL_SECONDS = 3600;
@@ -19,6 +20,9 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', $5, '+4930555000401', '+4915112345678', 'Testziel', $4, 600, 'telnyx')`;
 const SEGMENT_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
+const PERIODENBEGINN_SEKUNDEN = Date.parse("2026-12-01T00:00:00.000Z") / 1000;
+const ABO_SQL = `UPDATE tenant SET stripe_plan_slug = 'starter', stripe_current_period_start = $2, abo_zustand = 'aktiv'
+  WHERE id = $1`;
 const GESPRAECH = Object.freeze([
   ["caller", "Hallo, hier ist der Anrufer."],
   ["agent", "Guten Tag, hier ist die KI-Assistentin."],
@@ -32,6 +36,21 @@ async function legeAnrufAn(db, mandant, { id, zeilen = [], status = "completed" 
   for (const [rolle, text] of zeilen) {
     await db.query(SEGMENT_SQL, [id, mandant.id, rolle, text, new Date().toISOString()]);
   }
+}
+
+async function beendeGespraechVon3Minuten20(store, mandant, { minutenfaktor }) {
+  const anruf = store.createCall({
+    direction: "outbound",
+    from: "+4930555000401",
+    to: "+4915112345678",
+    goal: "Testziel",
+    tenantId: mandant.id,
+    provider: "telnyx",
+    minutenfaktor,
+  });
+  anruf.answeredAt = "2026-12-02T10:00:00.000Z";
+  await store.persistCall(anruf.id);
+  await store.setCallEndedAt(anruf.id, "completed", "2026-12-02T10:03:20.000Z");
 }
 
 async function setup() {
@@ -54,7 +73,7 @@ async function setup() {
       webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
       webAuthPendingMw: webAuthAllowPending({ secret: SECRET, sessions, accounts }),
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: false }),
+      config: withConfigNamespaces({ paymentEnabled: false, minutenJeTarif: KONTINGENT_JE_TARIF }),
       billing: {},
       accounts,
       provision: async () => {},
@@ -66,6 +85,7 @@ async function setup() {
   const base = `http://127.0.0.1:${server.address().port}`;
   return {
     db,
+    store,
     close: () => new Promise((resolve) => server.close(resolve)),
     leseZustand: async (mandant) => {
       const res = await request("GET", `${base}/api/self-service/state`, { cookie: cookies[mandant.id] });
@@ -130,3 +150,22 @@ test("SELFSERVICE-ZUSTAND-LESEFEHLER: faellt das Lesen der Anrufe aus, antwortet
     assert.equal(zustand.text.includes("call_ss_eins"), false);
   });
 });
+
+for (const { minutenfaktor, verbraucht } of [
+  { minutenfaktor: 3, verbraucht: 12 },
+  { minutenfaktor: 1, verbraucht: 4 },
+]) {
+  test(`Ein Gespräch von 3:20 Minuten mit Minutenfaktor ${minutenfaktor} steht im Kundenbereich mit 4 gesprochenen und ${verbraucht} verbrauchten Minuten, und genau ${verbraucht} sind gebucht`, async () => {
+    await mitAufbau(async ({ db, store, leseZustand }) => {
+      await db.query(ABO_SQL, [MANDANT_A.id, PERIODENBEGINN_SEKUNDEN]);
+      await beendeGespraechVon3Minuten20(store, MANDANT_A, { minutenfaktor });
+      const { status, body } = await leseZustand(MANDANT_A);
+      assert.equal(status, HTTP_OK);
+      const [{ talkedMinutes, usedMinutes }] = body.calls;
+      assert.deepEqual(
+        { talkedMinutes, usedMinutes, gebucht: body.quota.usedMinutes },
+        { talkedMinutes: 4, usedMinutes: verbraucht, gebucht: verbraucht },
+      );
+    });
+  });
+}

@@ -19,21 +19,25 @@ async function rechenfunktion(name) {
   return modul[name];
 }
 
-const STARTER_CENT = 499;
-const PRO_CENT = 1999;
+const STARTER_CENT = 999;
+const PLUS_CENT = 1999;
+const PRO_CENT = 3699;
 const STARTER_MINUTEN = 30;
+const STARTER_MINUTEN_NEU = 25;
+const PLUS_MINUTEN = 60;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
-const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
+const TARIFE = { starter: STARTER_MINUTEN, plus: PLUS_MINUTEN, business: PRO_MINUTEN };
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
+const ABGEHOBEN_VOR_61_SEKUNDEN = "2026-07-01T12:08:59.000Z";
 const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
 const MS_JE_SEKUNDE = 1000;
 const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
 const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
 
-test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 1999 Cent und 120 Minuten", () => {
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 999 Cent und 25 Minuten, Plus mit 1999 Cent und 60 Minuten und Pro mit 3699 Cent und 120 Minuten", () => {
   const tarife = PLAN_CATALOG.map(
     ({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
       slug,
@@ -50,7 +54,15 @@ test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minute
       amountCents: STARTER_CENT,
       currency: "eur",
       cadence: "month",
-      includedMinutes: STARTER_MINUTEN,
+      includedMinutes: STARTER_MINUTEN_NEU,
+      numberCount: 1,
+    },
+    {
+      slug: "plus",
+      amountCents: PLUS_CENT,
+      currency: "eur",
+      cadence: "month",
+      includedMinutes: PLUS_MINUTEN,
       numberCount: 1,
     },
     {
@@ -68,8 +80,9 @@ test("feste Beispiele: die Einrichtung einer Rufnummer kostet 200 Cent", () => {
   assert.equal(EINRICHTUNG_RUFNUMMER.amountCents, EINRICHTUNG_CENT);
 });
 
-test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
-  assert.deepEqual(["starter", "business", "enterprise", ""].map(isKnownPlanSlug), [
+test("feste Beispiele: nur starter, plus und business sind bekannte Tarife", () => {
+  assert.deepEqual(["starter", "plus", "business", "enterprise", ""].map(isKnownPlanSlug), [
+    true,
     true,
     true,
     false,
@@ -79,6 +92,7 @@ test("feste Beispiele: nur starter und business sind bekannte Tarife", () => {
 
 const KONTINGENT_FAELLE = [
   { planSlug: "starter", erwartet: STARTER_MINUTEN },
+  { planSlug: "plus", erwartet: PLUS_MINUTEN },
   { planSlug: "business", erwartet: PRO_MINUTEN },
   { planSlug: "enterprise", erwartet: undefined },
   { planSlug: null, erwartet: undefined },
@@ -88,6 +102,26 @@ for (const { planSlug, erwartet } of KONTINGENT_FAELLE) {
   test(`feste Beispiele: das Kontingent für Tarif ${planSlug} ist ${erwartet}`, async () => {
     const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
     assert.equal(kontingentFuerTarif(TARIFE, planSlug), erwartet);
+  });
+}
+
+const TARIFE_MIT_ALTEM_STARTER = {
+  starter: 25,
+  plus: 60,
+  business: 120,
+  starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" },
+};
+
+for (const { fall, planSlug, preisKennung, erwartet } of [
+  { fall: "Starter zum neuen Preis", planSlug: "starter", preisKennung: "price_starter_neu", erwartet: 25 },
+  { fall: "Starter zu einem früheren Preis", planSlug: "starter", preisKennung: "price_starter_alt", erwartet: 30 },
+  { fall: "Starter, dessen Preis noch nicht gelesen ist", planSlug: "starter", preisKennung: null, erwartet: 30 },
+  { fall: "Plus", planSlug: "plus", preisKennung: "price_plus", erwartet: 60 },
+  { fall: "Pro zu einem früheren Preis", planSlug: "business", preisKennung: "price_pro_alt", erwartet: 120 },
+]) {
+  test(`feste Beispiele: Starter hat neu 25 statt 30 Minuten, ${fall} hat ${erwartet} Minuten`, async () => {
+    const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
+    assert.equal(kontingentFuerTarif(TARIFE_MIT_ALTEM_STARTER, planSlug, preisKennung), erwartet);
   });
 }
 
@@ -103,7 +137,7 @@ const REST_FAELLE = [
     eingabe: {
       kontingent: 30,
       gebuchteMinuten: 10,
-      laufende: [{ answeredAt: ABGEHOBEN_VOR_90_SEKUNDEN }],
+      laufende: [{ answeredAt: ABGEHOBEN_VOR_90_SEKUNDEN, minutenfaktor: 1 }],
     },
     minuten: 18,
     sekunden: 1110,
@@ -113,10 +147,32 @@ const REST_FAELLE = [
     eingabe: {
       kontingent: 30,
       gebuchteMinuten: 10,
-      laufende: [{ answeredAt: ABGEHOBEN_VOR_59_SEKUNDEN }, { answeredAt: null }],
+      laufende: [
+        { answeredAt: ABGEHOBEN_VOR_59_SEKUNDEN, minutenfaktor: 1 },
+        { answeredAt: null, minutenfaktor: 1 },
+      ],
     },
     minuten: 19,
     sekunden: 1141,
+  },
+  {
+    name: "30 Minuten Kontingent, nichts gebucht, zwei Anrufe seit 61 Sekunden mit Minutenfaktor 3 und 1",
+    eingabe: {
+      kontingent: 30,
+      gebuchteMinuten: 0,
+      laufende: [
+        { answeredAt: ABGEHOBEN_VOR_61_SEKUNDEN, minutenfaktor: 3 },
+        { answeredAt: ABGEHOBEN_VOR_61_SEKUNDEN, minutenfaktor: 1 },
+      ],
+    },
+    minuten: 22,
+    sekunden: 1556,
+  },
+  {
+    name: "30 Minuten Kontingent, nichts gebucht, ein noch nicht abgehobener Anruf mit Minutenfaktor 3",
+    eingabe: { kontingent: 30, gebuchteMinuten: 0, laufende: [{ answeredAt: null, minutenfaktor: 3 }] },
+    minuten: 30,
+    sekunden: 1800,
   },
   {
     name: "Kontingent aufgebraucht und überzogen",
@@ -179,7 +235,51 @@ const ANRUF_MINUTEN_FAELLE = [
 for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
   test(`feste Beispiele: ein Anruf von ${name} zählt ${erwartet} Sprachminuten`, async () => {
     const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
-    assert.equal(voiceMinutesOf({ answeredAt, endedAt }), erwartet);
+    assert.equal(voiceMinutesOf({ answeredAt, endedAt, minutenfaktor: 1 }), erwartet);
+  });
+}
+
+test("feste Beispiele: ein Anruf von 3:20 Minuten mit Minutenfaktor 3 verbraucht 12 Minuten, erst aufgerundet, dann malgenommen", async () => {
+  const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
+  const anruf = { answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:03:20.000Z", minutenfaktor: 3 };
+  assert.equal(voiceMinutesOf(anruf), 12);
+});
+
+const ABGEHOBEN = "2026-07-01T12:00:00.000Z";
+const GESPROCHENE_MINUTEN_FAELLE = [
+  { name: "1 Sekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:00:01.000Z", erwartet: 1 },
+  { name: "genau 3 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.000Z", erwartet: 3 },
+  { name: "3 Minuten und 1 Millisekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.001Z", erwartet: 4 },
+  { name: "3:20 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 4 },
+  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "läuft noch", answeredAt: ABGEHOBEN, endedAt: null, erwartet: 0 },
+  { name: "unlesbare Zeit", answeredAt: "kaputt", endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "Ende vor dem Abheben", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T11:58:00.000Z", erwartet: 0 },
+];
+
+for (const { name, answeredAt, endedAt, erwartet } of GESPROCHENE_MINUTEN_FAELLE) {
+  test(`feste Beispiele: gesprochene Minuten, auf volle Minuten aufgerundet: ${name} → ${erwartet}`, async () => {
+    const gesprocheneMinuten = await rechenfunktion("gesprocheneMinuten");
+    assert.equal(gesprocheneMinuten({ answeredAt, endedAt }), erwartet);
+  });
+}
+
+const MINUTENFAKTOR_FAELLE = [
+  { preisMikroUsd: 0, faktor: 1 },
+  { preisMikroUsd: 40_100, faktor: 1 },
+  { preisMikroUsd: 70_000, faktor: 1 },
+  { preisMikroUsd: 70_001, faktor: 2 },
+  { preisMikroUsd: 70_100, faktor: 2 },
+  { preisMikroUsd: 220_000, faktor: 2 },
+  { preisMikroUsd: 220_001, faktor: 3 },
+  { preisMikroUsd: 250_100, faktor: 3 },
+];
+
+for (const { preisMikroUsd, faktor } of MINUTENFAKTOR_FAELLE) {
+  test(`feste Beispiele: kostet die Telefonminute ${preisMikroUsd} Mikro-USD, verbraucht eine Gesprächsminute ${faktor} Paketminuten`, async () => {
+    const minutenfaktor = await rechenfunktion("minutenfaktor");
+    const { MINUTENFAKTOR_SAETZE } = await import("../../src/config.ts");
+    assert.equal(minutenfaktor(preisMikroUsd, MINUTENFAKTOR_SAETZE), faktor);
   });
 }
 
@@ -393,19 +493,19 @@ const PREISURTEIL_FAELLE = [
     name: "gleicher Preis, Währung groß geschrieben",
     messung: { unitAmountCents: STARTER_CENT, currency: "EUR" },
     urteil: "ok",
-    detail: "slug=starter katalog=499eur anbieter=499EUR",
+    detail: "slug=starter katalog=999eur anbieter=999EUR",
   },
   {
     name: "anderer Preis",
     messung: { unitAmountCents: 599, currency: "eur" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=599eur",
+    detail: "slug=starter katalog=999eur anbieter=599eur",
   },
   {
     name: "andere Währung",
     messung: { unitAmountCents: STARTER_CENT, currency: "usd" },
     urteil: "abweichung",
-    detail: "slug=starter katalog=499eur anbieter=499usd",
+    detail: "slug=starter katalog=999eur anbieter=999usd",
   },
   {
     name: "Preis keine ganze Zahl",

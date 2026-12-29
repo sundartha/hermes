@@ -1,4 +1,6 @@
+import { cappedEndedAtMs, ELEVENLABS_HOECHSTDAUER_S, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
 import type { AnrufZustand } from "../begriffe/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
@@ -25,6 +27,7 @@ type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
 interface Endevermerk {
   endstatus: AnrufZustand;
+  abgehobenUm?: string;
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
   grundVorAnspruch?: boolean;
@@ -72,6 +75,18 @@ export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, g
   return store.setCallEndedAt(callId, endstatus, zeitpunkt);
 }
 
+interface Anrufzeiten {
+  answeredAt?: string | null | undefined;
+  startedAt?: string | null | undefined;
+  maxDurationS?: number | null | undefined;
+}
+
+export function endeUmAus(call: Anrufzeiten, gemeldetUm: string | undefined): string {
+  const seit = call.answeredAt ?? call.startedAt;
+  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
+  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+}
+
 async function zeitpunktAufloesen(zeitpunkt: Zeitpunkt | undefined): Promise<string | undefined> {
   return typeof zeitpunkt === "function" ? zeitpunkt() : zeitpunkt;
 }
@@ -93,7 +108,7 @@ interface Endeauftrag {
 
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (!store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
-  const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAusser, auflegenAuchVerloren = false } = ende;
+  const { endstatus, fehlergrund, zeitpunkt, abgehobenUm, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAusser, auflegenAuchVerloren = false } = ende;
   const anspruch = beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
     callId: call.id,
@@ -101,6 +116,7 @@ function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: Ende
     grund: fehlergrund ?? null,
     auflegen,
     auflegenAusser,
+    abgehobenUm,
     auflegenAuchVerloren,
     meldeErledigt,
     ...(zeitpunkt === undefined ? {} : { zeitpunkt: () => zeitpunktAufloesen(zeitpunkt) }),

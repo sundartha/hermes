@@ -142,7 +142,7 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
         await pressWithKeyboard(tab, TO_STARTER[lang]);
         const after = await starterIsNext(tab, lang);
         assert.ok(after.overflow <= 0, `waagrechter Überlauf von ${after.overflow} px`);
-        assert.deepEqual(downgradeRequests, [{ method: "POST", body: { liftsCancellation: false } }]);
+        assert.deepEqual(downgradeRequests, [{ method: "POST", body: { plan: "starter", liftsCancellation: false } }]);
         assert.deepEqual([...keepProRequests, ...upgradeRequests, ...orders], [], "Der Wechsel zu Starter bestellt noch etwas anderes");
         assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird geladen, obwohl nichts bezahlt wird");
       });
@@ -172,7 +172,7 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
         await pressWithKeyboard(tab, TO_STARTER[lang]);
         const { text } = await starterIsNext(tab, lang);
         assert.doesNotMatch(text, ENDS[lang], "Die Kündigung steht noch da");
-        assert.deepEqual(downgradeRequests, [{ method: "POST", body: { liftsCancellation: true } }]);
+        assert.deepEqual(downgradeRequests, [{ method: "POST", body: { plan: "starter", liftsCancellation: true } }]);
       });
     });
   }
@@ -210,12 +210,12 @@ describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter klappt nicht", { 
       assert.doesNotMatch(seen.text, STARTER_FROM.de);
       await look(tab, "Der Knopf zum Wechsel zu Starter steht wieder da", isUsable(TO_STARTER.de));
       assert.match(await offerText(tab, TO_STARTER.de), LIFTS_CANCELLATION.de);
-      assert.deepEqual(downgradeRequests.map(({ body }) => body), [{ liftsCancellation: false }]);
+      assert.deepEqual(downgradeRequests.map(({ body }) => body), [{ plan: "starter", liftsCancellation: false }]);
 
       answerWith(downgradeLeadsTo(STARTER_NEXT, { before: PRO_CANCELLED }));
       await press(tab, TO_STARTER.de);
       await starterIsNext(tab);
-      assert.deepEqual(downgradeRequests.map(({ body }) => body), [{ liftsCancellation: false }, { liftsCancellation: true }]);
+      assert.deepEqual(downgradeRequests.map(({ body }) => body), [{ plan: "starter", liftsCancellation: false }, { plan: "starter", liftsCancellation: true }]);
     });
   });
 
@@ -301,7 +301,7 @@ describe("/app, Fenster „Dein Abo“: Starter ist vorgemerkt, der Kunde bleibt
 
         await pressWithKeyboard(tab, STAY_ON_PRO[lang]);
         await proStays(tab, lang);
-        assert.deepEqual(keepProRequests.map(({ method }) => method), ["POST"]);
+        assert.deepEqual(keepProRequests, [{ method: "POST", body: { plan: "business" } }]);
         assert.deepEqual([...upgradeRequests, ...downgradeRequests, ...orders], [], "„Bei Pro bleiben“ bestellt noch etwas anderes");
         assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird geladen, obwohl nichts bezahlt wird");
       });

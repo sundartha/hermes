@@ -34,12 +34,12 @@ interface AboLesung {
 }
 
 interface Speicher {
-  imArbeitsschritt: <T>(zu: { tenantId: string } | { callId: string }, arbeit: () => Promise<T>) => Promise<T>;
+  imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
   kundeMitAbo: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown; aboLesung: AboLesung }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  anrufFuerAnsicht: (callId: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
+  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -189,7 +189,7 @@ interface AnrufAnfrage {
 }
 
 async function leseAnruf({ store, tenant, callId, tenantId, sprache }: AnrufAnfrage) {
-  const anruf = await store.anrufFuerAnsicht(callId);
+  const anruf = await store.anrufFuerAnsicht(callId, { mandant: tenantId });
   if (!anruf || !tenant.tenantOwnsCall(anruf, tenantId)) return null;
   const anrufe = await markiereWartende(store, [anruf]);
   if (!sprache) return { anrufe, gespeichert: null };
@@ -199,7 +199,7 @@ async function leseAnruf({ store, tenant, callId, tenantId, sprache }: AnrufAnfr
 
 async function zeigeAnruf(anfrage: AnrufAnfrage, ergebnisseIn: ErgebnisseIn, res: Response): Promise<void> {
   const { store, callId, tenantId, sprache } = anfrage;
-  const gelesen = await store.imArbeitsschritt({ callId }, () => leseAnruf(anfrage));
+  const gelesen = await store.imArbeitsschritt({ tenantId, callId }, () => leseAnruf(anfrage));
   if (!gelesen) {
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;

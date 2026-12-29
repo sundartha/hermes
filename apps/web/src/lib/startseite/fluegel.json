@@ -61,7 +61,7 @@
     "decke": { "hoeheUeberFuss": 0.94, "seitenrand": 2, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
     "plaetze": [
       { "an": ".sw-buehne", "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
-      { "an": ".tk-pro", "quer": 0.79, "hoch": 0.47, "breite": 0.24, "dreh": 10 },
+      { "an": ".tk-pro", "quer": 0.84, "hoch": 0.47, "breite": 0.24, "dreh": 10 },
       { "an": ".ab-hoch", "quer": 0.19, "hoch": 0.929, "breite": 0.075, "dreh": -22, "seite": -1 },
       { "an": ".fr h2 em", "quer": 1.17, "hoch": 0.82, "breite": 0.22, "dreh": 12 },
       { "an": ".sl-fluegel", "quer": 0.5, "hoch": 0.96, "breite": 1, "dreh": 0 }

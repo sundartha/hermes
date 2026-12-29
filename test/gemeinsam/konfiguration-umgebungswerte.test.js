@@ -978,6 +978,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     telnyxApiBase: "https://api.telnyx.com",
     telnyxConnectionId: "",
     telnyxCallControlAppId: "",
+    telnyxSipTrunkConnectionId: "",
     telnyxAccountSid: "",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1014,6 +1015,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     TELNYX_API_BASE: "https://telnyx.test/",
     TELNYX_CONNECTION_ID: "c1",
     TELNYX_CALL_CONTROL_APP_ID: "  app1  ",
+    TELNYX_SIP_TRUNK_CONNECTION_ID: "  trunk1  ",
     TELNYX_ACCOUNT_SID: "sid1",
     MULTI_TENANT: "true",
     MCP_UI_ENABLED: "false",
@@ -1046,6 +1048,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     telnyxApiBase: "https://telnyx.test",
     telnyxConnectionId: "c1",
     telnyxCallControlAppId: "app1",
+    telnyxSipTrunkConnectionId: "trunk1",
     telnyxAccountSid: "sid1",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1585,6 +1588,7 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     tokenTtlMs: 60000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "telnyx_vorspann",
     agentId: "",
     resultPollMs: 5000,
     vorspannWiedergabeFristMs: 20000,
@@ -1638,6 +1642,7 @@ const SICHERHEIT_STIMME_GESETZT = {
   VORSPANN_KLINGEL_FRIST_MS: "250",
   ANRUFSTART_WARTEFRIST_MS: "500",
   EL_BRIDGE_START_DEADLINE_MS: "400",
+  OUTBOUND_WEG: "elevenlabs",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   TELNYX_SIP_TRUNK_USERNAME: "  nutzer  ",
@@ -1677,6 +1682,7 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     tokenTtlMs: 6000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "elevenlabs",
     agentId: "agent",
     resultPollMs: 200,
     vorspannWiedergabeFristMs: 300,
@@ -1781,6 +1787,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
     "TOOL_FOLLOW_UP_ENABLED",
+    "OUTBOUND_WEG",
     "ELEVENLABS_ENVIRONMENT",
     "ELEVENLABS_ERWARTETER_MEDIENWEG",
   ];
@@ -1794,6 +1801,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
   assert.equal(ist.safety.mcpOriginEnforce, true);
   assert.equal(ist.safety.skipTwilioSignatureCheck, false);
   assert.equal(ist.safety.fakeOriginate, false);
+  assert.equal(ist.voice.elevenLabsOutbound.weg, "telnyx_vorspann");
   assert.equal(ist.voice.elevenLabsOutbound.environment, "production");
   assert.equal(ist.voice.elevenLabsOutbound.erwarteterMedienweg, "");
 });
@@ -1865,8 +1873,12 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
     stripeStarterPriceId: "",
+    stripePlusPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
+    stripeMinutesSmallPriceId: "",
+    stripeMinutesMediumPriceId: "",
+    stripeMinutesLargePriceId: "",
     stripePublishableKey: "",
     stripeWebhookSecret: "",
   });
@@ -1883,6 +1895,7 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     PROVIDER_CURRENCY: "eur",
     PLATFORM_ALERT_SMS_TO: "+4915",
     STRIPE_STARTER_PRICE_ID: "preis-a",
+    STRIPE_PLUS_PRICE_ID: "preis-plus",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
   });
@@ -1893,8 +1906,19 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.providerCurrency, "EUR");
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
+  assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
+});
+
+test("Rohwerte Abrechnung: MINUTEN_BESTAND_STARTER gilt neben dem ersten, also verkauften Preis aus STRIPE_STARTER_PRICE_ID", () => {
+  const ist = ladeAbrechnungRohwerte({
+    MINUTEN_STARTER: "25",
+    MINUTEN_BESTAND_STARTER: "30",
+    STRIPE_STARTER_PRICE_ID: "preis-neu, preis-alt",
+  });
+  assert.deepEqual(ist.fehler, []);
+  assert.deepEqual(ist.billing.minutenJeTarif, { starter: 25, starterAlterPreis: { minuten: 30, verkaufterPreis: "preis-neu" } });
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {

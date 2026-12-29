@@ -5,6 +5,7 @@ import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const PROD_SAFE = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  MINUTEN_BESTAND_STARTER: "30",
   DASHBOARD_PASSWORD: "prod-geheim",
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
 };

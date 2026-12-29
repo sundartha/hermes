@@ -51,6 +51,7 @@ export const ABGEBROCHEN = /^Staging-Lastlauf abgebrochen: \S/;
 
 export const WERTE_LAST = Object.freeze({
   MINUTEN_STARTER: "200",
+  MINUTEN_BESTAND_STARTER: "200",
   MAX_CALLS_PER_HOUR: "60",
   LOGIN_RATE_LIMIT_PER_MIN: "1000",
   RATE_LIMIT_PER_MIN: "20000",
@@ -63,7 +64,7 @@ export const WERTE_LAST = Object.freeze({
 });
 export const WERTE_GRENZEN = Object.freeze({
   ...WERTE_LAST,
-  MINUTEN_STARTER: "30",
+  MINUTEN_STARTER: "25",
   MAX_CALLS_PER_HOUR: "20",
   PER_TARGET_WINDOW_MS: "86400000",
   PER_TARGET_CALL_CAP: "3",

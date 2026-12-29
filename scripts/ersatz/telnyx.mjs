@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 
 import { erzeugeEingehend } from "./eingehend.mjs";
+import { erzeugeElevenlabsWaehlt, leitungsangaben } from "./elevenlabs-waehlt.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
 import { PREISLISTE_PFAD, TARIFE_PFAD, zeigePreisliste, zeigeTarife } from "./telnyx-preisliste.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
@@ -36,6 +37,7 @@ const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
+const KOSTEN_USD = Object.freeze({ callee: "0.0421", el: "0.0012" });
 
 function privaterSchluessel(wert) {
   if (!wert) return generateKeyPairSync("ed25519").privateKey;
@@ -55,13 +57,19 @@ function erzeugeSender(privat, hermes) {
   };
 }
 
-async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
+async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, angaben = {} }) {
   const roh = JSON.stringify({
-    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
+    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...leitungsangaben(anruf, typ), ...angaben } },
   });
   const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfade[bein] ?? anruf.webhookPfade.callee, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
+
+const kostenAngaben = (betrag) => ({
+  status: "success",
+  total_cost: betrag,
+  cost_parts: [{ call_part: "sip-trunking", cost: betrag, currency: "USD" }],
+});
 
 function zeigeSchluessel(antwort, oeffentlich) {
   antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
@@ -129,10 +137,11 @@ async function warteBefristet(versprechen, fristMs) {
 
 const bindungsToken = (koerper) => (koerper.custom_headers ?? []).find((kopf) => kopf.name === BINDUNGS_KOPF)?.value;
 
-function neuerAnruf(callId, koerper, dauerMs) {
+function neuerAnruf({ callId, koerper, dauerMs, leitung }) {
   return {
     callId,
     dauerMs,
+    leitung,
     von: koerper.from,
     konversation: `${KONVERSATION_VORSATZ}${callId}`,
     webhookPfade: { callee: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`) },
@@ -244,11 +253,24 @@ const festeWegeVon = ({ umgebung, oeffentlich, eingehend, waehle }) =>
     [WAHL_PFAD, ({ roh, antwort }) => waehle(jsonVon(roh), antwort)],
   ]);
 
+function hermesAdresse(umgebung) {
+  const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+  if (!hermes) console.warn("[ersatz] ohne HERMES_ADRESSE spielt der Ersatz keine Anrufe durch");
+  else if (!umgebung.TELNYX_SIP_TRUNK_CONNECTION_ID) console.warn("[ersatz] ohne TELNYX_SIP_TRUNK_CONNECTION_ID ordnet Hermes Anrufe, die ElevenLabs waehlt, keiner Leitung zu");
+  return hermes;
+}
+
+const erzeugeBeendigung = ({ anrufe, eingehend, legeAuf }) => (konversation) => {
+  const anruf = [...anrufe.values()].find((kandidat) => kandidat.konversation === konversation);
+  if (!anruf) return eingehend.beendeKonversation(konversation);
+  for (const bein of ["el", "callee"].filter((kandidat) => anruf.gewaehlt.has(kandidat))) legeAuf(anruf, bein).catch(meldeFehler);
+  return undefined;
+};
+
 export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
-  const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
-  if (!hermes) console.warn("[ersatz] ohne HERMES_ADRESSE spielt der Ersatz keine Anrufe durch");
+  const hermes = hermesAdresse(umgebung);
   const anrufe = new Map();
   const timer = new Map();
 
@@ -272,12 +294,18 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     if (anruf.aufgelegt.has(bein)) return;
     anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
-    await sendeEreignis(anruf, { bein, typ: "call.hangup" });
+    await sendeEreignis(anruf, { bein, typ: "call.hangup" }).catch(meldeFehler);
+    await sendeEreignis(anruf, { bein, typ: "call.cost", angaben: kostenAngaben(KOSTEN_USD[bein]) });
   }
 
   async function hebeAb(anruf, bein) {
     anruf.abgehoben.add(bein);
     await sendeEreignis(anruf, { bein, typ: "call.answered" });
+  }
+
+  function fuehreGespraech(anruf, mandantenToken) {
+    const mitRueckfrage = Math.random() * PROZENT < werte.rueckfrageAnteil;
+    planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, mandantenToken) : undefined);
   }
 
   async function nimmAn(anruf) {
@@ -295,17 +323,23 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     }
     elevenlabs.setzeVariablen(anruf.konversation, bindung.variablen);
     if (abgebrochen()) return;
-    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
+    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", angaben: { status: "completed" } });
     if (abgebrochen()) return;
     await hebeAb(anruf, "el");
     if (abgebrochen()) return;
-    const mitRueckfrage = Math.random() * PROZENT < werte.rueckfrageAnteil;
-    planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
+    fuehreGespraech(anruf, bindung.variablen?.tenant_token);
   }
 
   function brichAb(anruf, fehler) {
     meldeFehler(fehler);
     legeAuf(anruf, "callee").catch(meldeFehler);
+  }
+
+  function nimmAuf({ callId, koerper, leitung, ablauf }) {
+    const anruf = neuerAnruf({ callId, koerper, leitung, dauerMs: elevenlabs.dauerFuerGespraech(koerper.to) });
+    anrufe.set(callId, anruf);
+    if (hermes) ablauf(anruf).catch((fehler) => brichAb(anruf, fehler));
+    return anruf;
   }
 
   function waehle(koerper, antwort) {
@@ -315,21 +349,12 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     const callId = befehl.slice(BEFEHL_VORSATZ.length, el ? -EL_ENDUNG.length : undefined);
     const bekannt = anrufe.get(callId);
     if (el && bekannt) ergaenzeElBein(bekannt, koerper);
-    if (!el && !bekannt) {
-      const anruf = neuerAnruf(callId, koerper, elevenlabs.dauerFuerGespraech(koerper.to));
-      anrufe.set(callId, anruf);
-      if (hermes) nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
-    }
+    if (!el && !bekannt) nimmAuf({ callId, koerper, ablauf: nimmAn });
     antworteJson(antwort, HTTP_OK, { data: leitungsDaten(el ? "el" : "callee", callId, { is_alive: false }) });
   }
 
-  const beendeVonAussen = (konversation) => {
-    const anruf = [...anrufe.values()].find((kandidat) => kandidat.konversation === konversation);
-    if (!anruf) return eingehend.beendeKonversation(konversation);
-    for (const bein of ["el", "callee"]) legeAuf(anruf, bein).catch(meldeFehler);
-    return undefined;
-  };
-  elevenlabs.beiBeendigung(beendeVonAussen);
+  elevenlabs.beiBeendigung(erzeugeBeendigung({ anrufe, eingehend, legeAuf }));
+  elevenlabs.beiAuftrag(erzeugeElevenlabsWaehlt({ verbindung: umgebung.TELNYX_SIP_TRUNK_CONNECTION_ID, elevenlabs, nimmAuf, sendeEreignis, hebeAb, fuehreGespraech }));
 
   const festeWege = festeWegeVon({ umgebung, oeffentlich, eingehend, waehle });
 

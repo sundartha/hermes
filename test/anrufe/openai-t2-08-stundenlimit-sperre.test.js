@@ -97,7 +97,7 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
     env: { ...briefingEnv(llm.server.address().port), MAX_CALLS_PER_HOUR: String(LIMIT) },
   });
   try {
-    const targets = Array.from({ length: TOTAL_REQUESTS }, (_unused, index) => `+4915112340${String(T1_TARGET_SUFFIX_START + index)}`);
+    const targets = Array.from({ length: TOTAL_REQUESTS }, (_unused, index) => `+49151123400${String(T1_TARGET_SUFFIX_START + index)}`);
     const responses = await Promise.all(targets.map((to) => postDe(srv.localUrl, to)));
     const statuses = responses.map((response) => response.status);
     const okCount = statuses.filter((status) => status === HTTP_OK).length;
@@ -169,11 +169,11 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
   try {
     const targetsA = Array.from(
       { length: TENANT_A_REQUESTS },
-      (_unused, index) => `+4915112350${String(T2_TARGET_SUFFIX_START + index)}`,
+      (_unused, index) => `+49151123500${String(T2_TARGET_SUFFIX_START + index)}`,
     );
     const [responsesA, responseB] = await Promise.all([
       Promise.all(targetsA.map((to) => postDe(srv.localUrl, to, SUB_A))),
-      postDe(srv.localUrl, "+491511235099", SUB_B),
+      postDe(srv.localUrl, "+4915112350099", SUB_B),
     ]);
     const statusesA = responsesA.map((response) => response.status);
     const okA = statusesA.filter((status) => status === HTTP_OK).length;
@@ -254,6 +254,7 @@ function speicherMitGates({ numbers }) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
+    zusatzminuten: async () => 0,
     budgetExceeded: () => false,
     tryReserveOutboundBudget: () => true,
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),
@@ -293,6 +294,7 @@ async function startTestApp({ store, config, waehleWirft = null }) {
     internalIdentity: () => null,
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
     audit,
   });
   await db.query("DELETE FROM leitungsplatz");

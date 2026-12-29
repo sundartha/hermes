@@ -15,10 +15,6 @@ import { kundentext } from "../../i18n/eingang.ts";
 import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
 import { speicherBereiche } from "../../store/eingang.js";
 import {
-  klingelRueckfrageWartbar,
-  zustellbareKlingelAntwort,
-} from "../../store/eingang.js";
-import {
   safeEqual,
   imHintergrund,
   HTTP_BAD_REQUEST,
@@ -87,7 +83,6 @@ interface Anruf {
   transcript?: TranscriptLine[] | null;
   elevenlabsConversationId?: unknown;
   elBoundAt?: unknown;
-  consults?: unknown;
 }
 
 interface Speicher {
@@ -225,37 +220,15 @@ function denyBoundCall({
   });
 }
 
-const ABGEHOLT = z.object({ facts: z.array(z.string()), questions: z.array(z.string()) });
-const RUECKFRAGEN = z.array(z.object({ id: z.string(), questions: z.array(z.string()) }));
-
-async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<boolean> {
-  const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
-  return (
-    call.direction === "outbound" &&
-    zustellbar.length > 0 &&
-    consultAllowedForCall(call, await store.resolveProfile(call.tenantId))
-  );
-}
-
-async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<z.infer<typeof ABGEHOLT>> {
-  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id));
-}
-
-async function lieferKlingelAntwort(
-  { call, res, store }: { call: Anruf; res: Response; store: Speicher },
-): Promise<boolean> {
-  if (!(await klingelAntwortZustellbar(call, store))) return false;
-  const { facts, questions } = await klingelAntwortAbholen(call, store);
-  if (!facts.length) return false;
-  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
-  const locale = kundentext(call.language, (paket) => paket);
-  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, locale, questions));
-  return true;
-}
+const KLINGEL_SCHRITT = z.object({
+  facts: z.array(z.string()),
+  questions: z.array(z.string()),
+  waitFor: z.string().nullable(),
+});
 
 type KlingelWarten = (anfrage: { callId: string; consultId: string }) => Promise<KonsultErgebnis>;
 
-async function wartetAufKlingelRueckfrage(
+async function klingelWegBedient(
   { call, res, store, onOpeningAwaited }: {
     call: Anruf;
     res: Response;
@@ -263,21 +236,18 @@ async function wartetAufKlingelRueckfrage(
     onOpeningAwaited: KlingelWarten;
   },
 ): Promise<boolean> {
-  if (call.direction !== "outbound" || !klingelRueckfrageWartbar(call)) return false;
+  if (call.direction !== "outbound") return false;
   if (!consultAllowedForCall(call, await store.resolveProfile(call.tenantId))) return false;
-  const consultId = z.string().nullable().parse(await speicherBereiche(store).rueckfrage.claimOpeningWait(call.id));
-  if (!consultId) return false;
-  const outcome = await onOpeningAwaited({ callId: call.id, consultId });
-  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
-  const questions = RUECKFRAGEN.parse(call.consults).find((consult) => consult.id === consultId)?.questions;
+  const { facts, questions, waitFor } = KLINGEL_SCHRITT.parse(
+    await speicherBereiche(store).rueckfrage.takeOpeningAnswerOrWait(call.id),
+  );
+  if (!facts.length && !waitFor) return false;
+  const outcome = waitFor
+    ? await onOpeningAwaited({ callId: call.id, consultId: waitFor })
+    : { kind: CONSULT_RESULT.ANSWERED, facts };
+  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=${waitFor ? `klingel_warten_${outcome.kind}` : "klingel_antwort"}`);
   res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket), questions));
   return true;
-}
-
-async function klingelWegBedient(
-  umfeld: { call: Anruf; res: Response; store: Speicher; onOpeningAwaited: KlingelWarten },
-): Promise<boolean> {
-  return (await lieferKlingelAntwort(umfeld)) || (await wartetAufKlingelRueckfrage(umfeld));
 }
 
 async function leseOderAnhaengen(

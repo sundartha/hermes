@@ -10,7 +10,7 @@ const lowestCents = Math.min(...PLAN_CATALOG.map((plan) => plan.amountCents));
 const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 const centsPerDay = Math.round(pro.amountCents / DAYS_PER_MONTH);
-const talkTimeFactor = pro.includedMinutes / starter.includedMinutes;
+const talkTimeFactor = `${pro.includedMinutes / starter.includedMinutes}`;
 
 export default {
   en: {
@@ -65,9 +65,9 @@ export default {
     "tarif.imMonat": "a month",
     "tarif.setup": [`+ €${setupEuros} one-time `, { tag: "span", text: "setup fee", className: "nw" }],
     "tarif.starterMenge": "Talk time for everyday calls",
-    "tarif.proSatz": `For anyone who never wants to wait on hold again. That’s ${centsPerDay} cents a day.`,
+    "tarif.proSatz": `For anyone who never wants to wait on hold again. That’s ${price(centsPerDay, "en")} a day.`,
     "tarif.proSatzKurz": "For anyone who never wants to wait on hold again.",
-    "tarif.imMonatPro": `a month · that’s ${centsPerDay} cents a day`,
+    "tarif.imMonatPro": `a month · that’s ${price(centsPerDay, "en")} a day`,
     "tarif.allesStarter": "Everything in Starter",
     "tarif.proKnopf": `Choose ${pro.name}`,
     "tarif.proName": [`${pro.name} `, { tag: "small", text: "recommended" }],
@@ -79,6 +79,7 @@ export default {
     "tarif.punkt3": "Answers your calls",
     "tarif.punkt4": "A summary of every call",
     "tarif.mwst": "All prices include VAT.",
+    "tarif.verbrauch": [{ tag: "a", text: "Some destinations use several minutes per minute of talk time.", href: "/minutenverbrauch" }],
     "fragen.titel": ["Five questions, ", { tag: "em", text: "five answers." }],
     "fragen.f1": "Will the other person know an AI is calling?",
     "fragen.a1": "Yes, in the first sentence. Hermes says why it’s calling and then: “I’m Hermes, Julius’s AI assistant.” It never pretends to be anything else.",
@@ -157,20 +158,21 @@ export default {
     "tarif.imMonat": "im Monat",
     "tarif.setup": [`+ ${setupEuros} € einmalige `, { tag: "span", text: "Setup-Gebühr", className: "nw" }],
     "tarif.starterMenge": "Gesprächszeit für den Alltag",
-    "tarif.proSatz": `Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind ${centsPerDay} Cent am Tag.`,
+    "tarif.proSatz": `Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind ${price(centsPerDay, "de")} am Tag.`,
     "tarif.proSatzKurz": "Für alle, die nie wieder in einer Warteschleife hängen wollen.",
-    "tarif.imMonatPro": `im Monat · das sind ${centsPerDay} Cent am Tag`,
+    "tarif.imMonatPro": `im Monat · das sind ${price(centsPerDay, "de")} am Tag`,
     "tarif.allesStarter": "Alles aus Starter",
     "tarif.proKnopf": `${pro.name} wählen`,
     "tarif.proName": [`${pro.name} `, { tag: "small", text: "empfohlen" }],
     "tarif.proPreis": price(pro.amountCents, "de"),
-    "tarif.proMenge": `${talkTimeFactor}× so viel Gesprächszeit`,
+    "tarif.proMenge": `${talkTimeFactor.replace(".", ",")}× so viel Gesprächszeit`,
     "tarif.beide": "In beiden Tarifen",
     "tarif.punkt1": "Eigene Telefonnummer für deinen Assistenten",
     "tarif.punkt2": "Ruft im Auftrag deines Assistenten an",
     "tarif.punkt3": "Nimmt deine Anrufe an",
     "tarif.punkt4": "Zusammenfassung zu jedem Anruf",
     "tarif.mwst": "Alle Preise inklusive Mehrwertsteuer.",
+    "tarif.verbrauch": [{ tag: "a", text: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.", href: "/minutenverbrauch" }],
     "fragen.titel": ["Fünf Fragen, ", { tag: "em", text: "fünf Antworten." }],
     "fragen.f1": "Merkt mein Gegenüber, dass eine KI anruft?",
     "fragen.a1": "Ja, im ersten Satz. Hermes nennt den Anlass und sagt dann: „Ich bin Hermes, der KI-Assistent von Julius.“ Verstellt wird nichts.",

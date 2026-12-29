@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nowSeconds } from "../helpers.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { findPlan } from "../../src/begriffe/plans.ts";
 import {
   ANBIETER_WIRD_GEWAEHLT,
   HTTP_OK,
@@ -36,12 +35,12 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
     for (const zu of ["+431234", "+4312345678901234"]) {
       const antwort = await rufe(srv, "a", { to: zu });
       assert.equal(antwort.status, HTTP_BAD_REQUEST, zu);
-      assert.deepEqual(antwort.body, { error: E164_FEHLER }, zu);
+      assert.deepEqual(antwort.body, { error: E164_FEHLER, reason: "format" }, zu);
     }
     for (const zu of ["+43123/4567", "+43123:4567", "+43123abc4567", "+4312345678/"]) {
       const antwort = await rufe(srv, "a", { to: zu });
       assert.equal(antwort.status, HTTP_BAD_REQUEST, `${zu} hat ein Zeichen, das keine Ziffer ist, und wird abgelehnt`);
-      assert.deepEqual(antwort.body, { error: E164_FEHLER }, zu);
+      assert.deepEqual(antwort.body, { error: E164_FEHLER, reason: "format" }, zu);
     }
     for (const zu of ["+431234567", "+431234567890123"]) {
       const antwort = await rufe(srv, "a", { to: zu });
@@ -60,7 +59,7 @@ test("3395-R4: Plan-Minuten - verbraucht, ohne Tarif oder ohne Periode gesperrt 
     { name: "gueltig", tenant: periode },
   ];
   await mitServer({ seed: aufbau(zeilen), env: { ...ZAHLUNG_ENV, ...ANBIETER_WIRD_GEWAEHLT } }, async (srv) => {
-    await srv.sql(MINUTEN_GEBUCHT_SQL, ["ue_verbraucht", "t-verbraucht", USAGE_EVENT_KIND.VOICE_MINUTE, findPlan("starter").includedMinutes, isoVor(MIN_S)]);
+    await srv.sql(MINUTEN_GEBUCHT_SQL, ["ue_verbraucht", "t-verbraucht", USAGE_EVENT_KIND.VOICE_MINUTE, 30, isoVor(MIN_S)]);
     for (const name of ["verbraucht", "ohneplan", "ohneperiode"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
       assert.deepEqual(await neueAnrufe(srv), [], name);

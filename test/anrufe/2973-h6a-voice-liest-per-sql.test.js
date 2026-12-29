@@ -7,6 +7,7 @@ import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
@@ -45,7 +46,7 @@ async function zeile(db, id) {
   return (await db.query("SELECT status, answered_at FROM call WHERE id = $1", [id])).rows[0];
 }
 
-const kaputtMachen = (db) => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
+const sucheGestoert = (t, db) => stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
 
 function routen(store, protokoll) {
   const app = express();
@@ -141,7 +142,7 @@ test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der D
 
 test("H6a-6: ein Endstatus an /voice/status mit Lesefehler antwortet 503, damit Telnyx erneut zustellt, protokolliert und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b, call } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   protokoll.anbindung = { call: null, logUnknown: false, fehlgeschlagen: true };
   const { zeilen } = fehlerzeilen(t);
@@ -149,6 +150,7 @@ test("H6a-6: ein Endstatus an /voice/status mit Lesefehler antwortet 503, damit 
     const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "completed" });
     assert.equal(antwort.status, 503);
   });
+  await stoerung.beheben();
   assert.ok(zeilen.some((zeile) => zeile.includes(`[voice/status] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
   const gespeichert = await zeile(db, call.id);
   assert.equal(gespeichert.status, "active");
@@ -167,20 +169,21 @@ test("H6a-7: das Vorspann-Ereignis auf Instanz B erreicht den Ablauf mit dem Anr
 
 test("H6a-8: das Vorspann-Ereignis mit Lesefehler antwortet 503, damit Telnyx erneut zustellt, protokolliert und startet keinen Ablauf", async (t) => {
   const { db, b, call } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   const { zeilen } = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post(`/voice/vorspann?callId=${call.id}`, { event: "x" });
     assert.equal(antwort.status, 503);
   });
+  await stoerung.beheben();
   assert.ok(zeilen.some((zeile) => zeile.includes(`[vorspann] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
   assert.deepEqual(protokoll.vorspann, []);
 });
 
 test("H6a-9: das EL-Bein-Ereignis mit Lesefehler antwortet 200, protokolliert und setzt keine Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b, call } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   const log = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
@@ -188,18 +191,20 @@ test("H6a-9: das EL-Bein-Ereignis mit Lesefehler antwortet 200, protokolliert un
     assert.equal(antwort.status, 200);
   });
   await protokolliert(t, log, `[el-bein] Anruf lesen fehlgeschlagen (callId=${call.id})`);
+  await stoerung.beheben();
   assert.deepEqual(protokoll.fristen, []);
 });
 
 test("H6a-10: ein Ereignis ohne Anruf-Kennung und mit Lesefehler wird mit callId=- protokolliert und mit 503 beantwortet", async (t) => {
   const { db, b } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   const { zeilen } = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post("/voice/vorspann", { event: "x" });
     assert.equal(antwort.status, 503);
   });
+  await stoerung.beheben();
   assert.ok(zeilen.some((zeile) => zeile.includes("[vorspann] Anruf lesen fehlgeschlagen (callId=-)")));
   assert.deepEqual(protokoll.vorspann, []);
 });
@@ -263,7 +268,7 @@ test("H6a-12b: ein EL-Bein-Ereignis ohne Annahme setzt auf der bewachenden Insta
 
 test("H6a-13: ein Endstatus an /voice/status ohne Anruf-Kennung und mit Lesefehler antwortet 503 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   const log = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
@@ -271,11 +276,12 @@ test("H6a-13: ein Endstatus an /voice/status ohne Anruf-Kennung und mit Lesefehl
     assert.equal(antwort.status, 503);
   });
   await protokolliert(t, log, "[voice/status] Anruf lesen fehlgeschlagen (callId=-)");
+  await stoerung.beheben();
 });
 
 test("H6a-14: das EL-Bein-Ereignis ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await sucheGestoert(t, db);
   const protokoll = neuesProtokoll();
   const log = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
@@ -283,5 +289,6 @@ test("H6a-14: das EL-Bein-Ereignis ohne Anruf-Kennung und mit Lesefehler antwort
     assert.equal(antwort.status, 200);
   });
   await protokolliert(t, log, "[el-bein] Anruf lesen fehlgeschlagen (callId=-)");
+  await stoerung.beheben();
   assert.deepEqual(protokoll.fristen, []);
 });

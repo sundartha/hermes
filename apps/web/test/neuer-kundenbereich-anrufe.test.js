@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import {
   NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
 } from "./neuer-kundenbereich-blatt.js";
@@ -21,6 +22,9 @@ const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const DECLINED = "Abgelehnt";
+const NEXT_IDEA = "Was soll Hermes als Nächstes tun?";
+const ITALIAN_IDEA = "Lass Hermes beim Italiener für Samstag reservieren.";
+const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
 const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
@@ -35,6 +39,7 @@ const SHORT_PULL = 24;
 const SECOND_PULL = 120;
 const SLOW_MOTION = 0.2;
 const TWICE = 2;
+const ONE_TOO_MANY = 3;
 const MANY_TIMES = 20;
 const BESIDE_WINDOW = 15;
 const INTO_TEXT = 60;
@@ -64,6 +69,8 @@ const OUTBOUND = Object.freeze({
   startedAt: "2027-01-10T14:32:05+01:00",
   answeredAt: "2027-01-10T14:32:10+01:00",
   endedAt: "2027-01-10T14:36:10+01:00",
+  talkedMinutes: 4,
+  usedMinutes: 4,
   transcript: [],
   result: {
     reached: "person",
@@ -88,6 +95,8 @@ const INBOUND = Object.freeze({
   startedAt: "2027-01-09T09:15:00+01:00",
   answeredAt: "2027-01-09T09:15:02+01:00",
   endedAt: "2027-01-09T09:17:02+01:00",
+  talkedMinutes: 2,
+  usedMinutes: 2,
   result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 });
 
@@ -102,6 +111,8 @@ const LIVE = Object.freeze({
   startedAt: "2027-01-10T14:55:00+01:00",
   answeredAt: "2027-01-10T14:55:05+01:00",
   endedAt: null,
+  talkedMinutes: 0,
+  usedMinutes: 0,
   transcript: [
     { role: "agent", text: "Haben Sie im Februar etwas frei?", at: "2027-01-10T14:55:10+01:00" },
     { role: "caller", text: "Einen Moment, ich schaue nach.", at: "2027-01-10T14:55:20+01:00" },
@@ -117,13 +128,15 @@ const earlier = (name, date) => ({
   startedAt: `${date}T10:00:00+01:00`,
   answeredAt: `${date}T10:00:05+01:00`,
   endedAt: `${date}T10:03:05+01:00`,
+  talkedMinutes: 3,
+  usedMinutes: 3,
 });
 const SIX = Object.freeze([
   OUTBOUND, INBOUND, earlier("Cicero", "2027-01-08"), earlier("Seneca", "2027-01-07"), earlier("Livia", "2027-01-06"), earlier("Nerva", "2027-01-05"),
 ]);
 const NEWEST = Object.freeze(["Trattoria Lucullus", "Brutus", "Cicero", "Seneca"]);
 const OLDER = Object.freeze(["Livia", "Nerva"]);
-const JUST_ARRIVED = Object.freeze({ ...earlier("Augustus", "2027-01-09"), startedAt: "2027-01-10T14:58:00+01:00", answeredAt: null, endedAt: "2027-01-10T14:59:00+01:00" });
+const JUST_ARRIVED = Object.freeze({ ...earlier("Augustus", "2027-01-09"), startedAt: "2027-01-10T14:58:00+01:00", answeredAt: null, endedAt: "2027-01-10T14:59:00+01:00", talkedMinutes: 0, usedMinutes: 0 });
 
 const having = (options) => ({ language } = {}) => account({ language, ...options });
 const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
@@ -131,6 +144,7 @@ const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
 const row = (name) => `callRow(${JSON.stringify(name)})`;
 const rowText = (name) => inPage(`oneLine(${row(name)}.textContent)`);
+const headIn = (name) => inPage(`${row(name)}.querySelector("img").src`);
 const rowIsShown = (name) => inPage(`Boolean(${row(name)})`);
 const rowHasFocus = (name) => inPage(`${row(name)} === document.activeElement`);
 const clickRow = (name) => inPage(`${row(name)}.click()`);
@@ -139,13 +153,16 @@ const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").include
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsHaveHeading = (heading) => inPage(`Boolean(openSheet()?.texts.includes(${JSON.stringify(heading)}))`);
 
-async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, calls, ...options }, check) {
-  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
+async function withCalls({ size = DESKTOP, lang = "de", timeZone = TIME_ZONE, scripts = [], calls, ...options }, check) {
+  await withTab({ size, lang, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK, ...scripts] }, async (tab) => {
     await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: timeZone });
     await openPage(tab);
     await check(tab);
   });
 }
+
+const copyIdea = (sentence) =>
+  `[...document.querySelectorAll("li")].find((idea) => idea.checkVisibility() && idea.innerText.includes(${JSON.stringify(sentence)})).querySelector("button").click()`;
 
 async function seeRow(tab, name) {
   return lookWhen(tab, `Der Anruf „${name}“ steht in der Liste`, rowIsShown(name));
@@ -222,6 +239,51 @@ function listTests() {
 function assertNoNumber(texts, rawWord) {
   assertSilentAbout(texts, rawWord);
   assert.ok(!texts.includes(NUMBER_HEADING), `Die Überschrift „${NUMBER_HEADING}“ steht da, obwohl es keine Nummer gibt (gesehen: ${texts.join(" | ")})`);
+}
+
+function nextIdeaTests() {
+  for (const [count, shown] of [[1, true], [TWICE, true], [ONE_TOO_MANY, false]]) {
+    test(`Bei ${count} Anrufen ${shown ? "stehen am Rechner darunter Ideen für den nächsten Auftrag" : "stehen keine Ideen mehr unter der Liste"}`, async () => {
+      await withCalls({ calls: SIX.slice(0, count) }, async (tab) => {
+        const { texts } = await seeRow(tab, OUTBOUND.recipientName);
+        assert.equal(texts.includes(NEXT_IDEA), shown, `Gesehen: ${texts.join(" | ")}`);
+      });
+    });
+  }
+
+  test("„Satz kopieren“ legt genau die Idee darüber in die Zwischenablage und sagt, was damit zu tun ist", async () => {
+    await withCalls({ calls: [OUTBOUND], scripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await seeRow(tab, OUTBOUND.recipientName);
+      await tab.evaluate(copyIdea(ITALIAN_IDEA));
+      await tab.until("Die Seite sagt, dass der Satz in der Zwischenablage liegt", textIsShown(COPIED_HINT));
+      assert.deepEqual(await tab.evaluate("window.__kopiert"), [ITALIAN_IDEA]);
+    });
+  });
+}
+
+function headTests() {
+  test("Dieselbe Nummer trägt in der Liste immer denselben Kopf, auch wenn einmal Hermes anruft und einmal die Gegenseite", async () => {
+    const calledBack = { ...INBOUND, id: "call_rueckruf", callerName: "Küche Lucullus", from: OUTBOUND.to };
+    const somebodyElse = { ...INBOUND, from: "+493023125316" };
+    await withCalls({ calls: [OUTBOUND, somebodyElse, calledBack] }, async (tab) => {
+      await seeRow(tab, calledBack.callerName);
+      const [first, other, again] = await Promise.all([OUTBOUND.recipientName, somebodyElse.callerName, calledBack.callerName].map((name) => tab.evaluate(headIn(name))));
+      assert.equal(again, first, "Der Rückruf derselben Nummer zeigt einen anderen Kopf");
+      assert.notEqual(other, first, "Eine andere Nummer zeigt denselben Kopf");
+    });
+  });
+
+  test("Auf einem kleinen Notebook steht auch die Nummer eines nicht zustande gekommenen Anrufs ganz und in einer Zeile da", async () => {
+    await withCalls({ size: DESKTOP, calls: [{ ...INBOUND, callerName: null, status: "failed", answeredAt: null }] }, async (tab) => {
+      await seeRow(tab, INBOUND.from);
+      const shown = await tab.evaluate(inPage(`((name) => {
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return { lines: text.getClientRects().length, isCut: name.scrollWidth > name.clientWidth };
+      })(${row(INBOUND.from)}.querySelector("b"))`));
+      assert.deepEqual(shown, { lines: 1, isCut: false }, "Die Nummer ist abgeschnitten oder umgebrochen");
+    });
+  });
 }
 
 function rowTests() {
@@ -328,7 +390,7 @@ function rowTests() {
   });
 }
 
-const NOT_ANSWERED = Object.freeze({ answeredAt: null, summary: null, result: null });
+const NOT_ANSWERED = Object.freeze({ answeredAt: null, talkedMinutes: 0, usedMinutes: 0, summary: null, result: null });
 
 function statusTests() {
   for (const size of [PHONE, DESKTOP]) {
@@ -385,7 +447,7 @@ function statusTests() {
   });
 
   test("Fehlt der Zeitpunkt des Abnehmens, erfindet die Seite keine Dauer", async () => {
-    await withCalls({ calls: [{ ...OUTBOUND, answeredAt: null }] }, async (tab) => {
+    await withCalls({ calls: [{ ...OUTBOUND, answeredAt: null, talkedMinutes: 0, usedMinutes: 0 }] }, async (tab) => {
       await seeRow(tab, OUTBOUND.recipientName);
       const text = await tab.evaluate(rowText(OUTBOUND.recipientName));
       assert.ok(text.includes("14:32"), `Der Zeitpunkt fehlt: ${text}`);
@@ -393,10 +455,103 @@ function statusTests() {
     });
   });
 
-  test("Ein Gespräch von 20 Sekunden steht nicht als „0 Min.“ oder „kein Gespräch“ da", async () => {
-    await withCalls({ calls: [{ ...OUTBOUND, endedAt: "2027-01-10T14:32:30+01:00" }] }, async (tab) => {
+  test("Ein Gespräch von 20 Sekunden steht geöffnet als „1 Minute“ da", async () => {
+    await withCalls({ calls: [{ ...OUTBOUND, endedAt: "2027-01-10T14:32:30+01:00", talkedMinutes: 1, usedMinutes: 1 }] }, async (tab) => {
       await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
-      assert.doesNotMatch((await shownDetails(tab)).join(" "), /(?<!\d)0 Min|kein Gespräch/);
+      assert.match((await shownDetails(tab)).join(" "), /(?<!\d)1 Minute(?!n)/);
+    });
+  });
+}
+
+const TALKED_3_20 = Object.freeze({ ...OUTBOUND, endedAt: "2027-01-10T14:35:30+01:00", talkedMinutes: 4, usedMinutes: 4 });
+const USED_12 = Object.freeze({ ...TALKED_3_20, usedMinutes: 12 });
+const TALKED_4_USED_12 = "4 Minuten gesprochen, 12 Minuten verbraucht";
+const NARROWEST_DESKTOP = Object.freeze({ width: 1100, height: 800 });
+
+async function rowAndDetails(tab, call) {
+  await seeRow(tab, call.recipientName);
+  const rowSays = await tab.evaluate(rowText(call.recipientName));
+  await openCall(tab, { name: call.recipientName, says: call.summary });
+  return { rowSays, detailsSay: (await shownDetails(tab)).join(" ") };
+}
+
+function assertOnceInBoth({ rowSays, detailsSay }, sentence) {
+  for (const [place, text] of [["In der Zeile", rowSays], ["Im Fenster", detailsSay]]) {
+    assert.equal(text.split(sentence).length - 1, 1, `${place} steht „${sentence}“ nicht genau einmal (gesehen: ${text})`);
+  }
+}
+
+const cutOffInRow = (name, text) => inPage(`(() => {
+  const holder = [...${row(name)}.querySelectorAll("*")].findLast((one) => isShown(one) && oneLine(one.textContent).includes(${JSON.stringify(text)}));
+  return holder ? holder.scrollWidth > holder.clientWidth : "nicht zu sehen";
+})()`);
+
+function usedMinutesTests() {
+  for (const [title, options, sentence] of [
+    ["390 px: Hat ein Anruf mehr Minuten verbraucht als gesprochen, stehen in Zeile und Fenster beide Zahlen", { size: PHONE }, TALKED_4_USED_12],
+    ["1280 px: Hat ein Anruf mehr Minuten verbraucht als gesprochen, stehen in Zeile und Fenster beide Zahlen", { size: DESKTOP }, TALKED_4_USED_12],
+    ["Auch auf Englisch stehen gesprochene und verbrauchte Minuten in Zeile und Fenster", { lang: "en" }, "4 minutes talked, 12 minutes used"],
+  ]) {
+    test(title, async () => {
+      await withCalls({ ...options, calls: [USED_12] }, async (tab) => {
+        assertOnceInBoth(await rowAndDetails(tab, USED_12), sentence);
+      });
+    });
+  }
+
+  test("Ein Gespräch von 3:20 Minuten ohne Mehrverbrauch zeigt aufgerundet „4 Min.“ in der Zeile und „4 Minuten“ im Fenster, ohne Zusatz", async () => {
+    await withCalls({ calls: [TALKED_3_20] }, async (tab) => {
+      const { rowSays, detailsSay } = await rowAndDetails(tab, TALKED_3_20);
+      assert.match(rowSays, /(?<!\d)4 Min\./);
+      assert.match(detailsSay, /(?<!\d)4 Minuten/);
+      assert.doesNotMatch(`${rowSays} ${detailsSay}`, /gesprochen|verbraucht/);
+    });
+  });
+
+  test("Ein nach dem Abheben abgebrochener Anruf mit Mehrverbrauch zeigt „Abgebrochen“ und beide Zahlen", async () => {
+    const call = { ...USED_12, status: "cancelled" };
+    await withCalls({ calls: [call] }, async (tab) => {
+      const shown = await rowAndDetails(tab, call);
+      assertOnceInBoth(shown, `${CANCELLED} · ${TALKED_4_USED_12}`);
+      assertOnceInBoth(shown, CANCELLED);
+    });
+  });
+
+  test("Ein nach dem Abheben abgebrochener Anruf ohne Mehrverbrauch zeigt nur „Abgebrochen“ und keine Minuten", async () => {
+    const call = { ...TALKED_3_20, status: "cancelled" };
+    await withCalls({ calls: [call] }, async (tab) => {
+      const shown = await rowAndDetails(tab, call);
+      assertOnceInBoth(shown, CANCELLED);
+      assert.doesNotMatch(`${shown.rowSays} ${shown.detailsSay}`, NOTHING_LIKE_A_DURATION);
+    });
+  });
+
+  test("Schickt der Server keine Minuten mit, bleibt die Dauer leer, statt dass die Seite selbst eine ausrechnet", async () => {
+    const call = { ...TALKED_3_20, talkedMinutes: undefined, usedMinutes: undefined };
+    await withCalls({ calls: [call] }, async (tab) => {
+      const { rowSays, detailsSay } = await rowAndDetails(tab, call);
+      assert.doesNotMatch(`${rowSays} ${detailsSay}`, /\d\s*Min|NaN|undefined/);
+    });
+  });
+
+  const longest = { ...USED_12, status: "failed" };
+  const longestText = `${NOT_REACHED} · ${TALKED_4_USED_12}`;
+  for (const size of [NARROWEST_DESKTOP, DESKTOP]) {
+    test(`${size.width} px: Neben dem längsten Text zu den Minuten bleiben Name und Anliegen ganz lesbar`, async () => {
+      await withCalls({ size, calls: [longest] }, async (tab) => {
+        await seeRow(tab, longest.goal);
+        for (const text of [longestText, longest.recipientName, longest.goal]) {
+          assert.equal(await tab.evaluate(cutOffInRow(longest.goal, text)), false, `„${text}“ ist in der Zeile nicht ganz zu lesen`);
+        }
+      });
+    });
+  }
+
+  test("390 px: Mit dem längsten Text zu den Minuten wird die Seite nicht breiter als der Bildschirm", async () => {
+    await withCalls({ size: PHONE, calls: [longest] }, async (tab) => {
+      const seen = await seeRow(tab, longest.recipientName);
+      assertSays([await tab.evaluate(rowText(longest.recipientName))], longestText);
+      assert.equal(seen.scrollWidth, PHONE.width);
     });
   });
 }
@@ -431,7 +586,7 @@ function detailTests() {
 
   for (const size of [PHONE, DESKTOP]) {
     test(`${size.width} px: Was der Server nicht kennt, fehlt im geöffneten Anruf samt Überschrift`, async () => {
-      const bare = { ...INBOUND, callerName: null, from: null, answeredAt: null, result: null };
+      const bare = { ...INBOUND, callerName: null, from: null, answeredAt: null, talkedMinutes: 0, usedMinutes: 0, result: null };
       await withCalls({ size, calls: [bare] }, async (tab) => {
         await openCall(tab, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
         const details = await shownDetails(tab);
@@ -891,7 +1046,10 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
 
   listTests();
   rowTests();
+  headTests();
+  nextIdeaTests();
   statusTests();
+  usedMinutesTests();
   detailTests();
   answerTests();
   stepTests();

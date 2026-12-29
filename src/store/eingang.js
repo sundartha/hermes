@@ -124,6 +124,9 @@ const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
 export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
+  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
+  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
+  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
 };
 
 const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
@@ -141,7 +144,9 @@ const aktivePreisliste = () => geoeffnetesBackend().preisliste;
 
 export const preisliste = {
   stand: () => aktivePreisliste().stand(),
+  hatPreise: () => aktivePreisliste().hatPreise(),
   preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
+  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
@@ -305,7 +310,7 @@ export const {
   answerConsult,
   markConsultAskDelivered,
   takeLateOpeningAnswer,
-  claimOpeningWait,
+  takeOpeningAnswerOrWait,
   ackConsult,
   timeOutStagedConsult,
   expireOpenConsults,
@@ -373,6 +378,14 @@ export const {
   kundenmailVormerken,
   kundenmailFreigeben,
   kundenmailVerwerfen,
+  minutenpaketAnlegen,
+  minutenpaketZumAuftrag,
+  offeneMinutenpakete,
+  kundenMitOffenemMinutenpaket,
+  minutenpaketGutschreiben,
+  minutenpaketStornieren,
+  zusatzminuten,
+  paketrestMitnehmen,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,
@@ -440,7 +453,6 @@ export {
   hasPrunedSomething,
   inputTokensOf,
   isConsultEventId,
-  klingelRueckfrageWartbar,
   numberBusyReason,
   numbersDueForMonthMeter,
   requestNumber,
@@ -449,9 +461,9 @@ export {
   tenantHasLiveNumber,
   tenantNumbersForErase,
   tokenCostMicroCents,
-  zustellbareKlingelAntwort,
   newId as newIdImZustand,
   pendingConsult as pendingConsultImZustand,
+  takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
   tenantInactive as tenantInactiveImZustand,
   tenantSubscription as tenantSubscriptionImZustand,

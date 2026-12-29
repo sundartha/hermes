@@ -1,10 +1,11 @@
 ---
-// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy, Rufumleitung, Abo und, solange sie sich berichtigen lässt, die E-Mail.
+// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy, Rufumleitung, Abo, die E-Mail, solange sie sich berichtigen lässt, und was von Gesprächen gespeichert bleibt.
 // Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js, den Assistenten verbinden.js, das Handy eigene-nummer.js, die Rufumleitung rufumleitung.js.
 import "../../styles/kundenbereich/karte.css";
 import Abo from "./Abo.astro";
 import AssistentWahl from "./AssistentWahl.astro";
 import EmailZeile from "./EmailZeile.astro";
+import GespraechsdatenZeile from "./GespraechsdatenZeile.astro";
 import Verbrauch from "./Verbrauch.astro";
 import { t } from "../../lib/i18n.js";
 ---
@@ -29,13 +30,14 @@ import { t } from "../../lib/i18n.js";
     <p class="kb-wert kb-ziffern" id="kb-handy-wert"></p>
     <button class="kb-tun" id="kb-handy-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-handy-zeile"></button>
   </section>
+  <Abo />
   <section class="kb-posten" id="kb-umleitung-zeile" aria-labelledby="kb-umleitung-zeile-titel" hidden>
     <h2 id="kb-umleitung-zeile-titel" data-i18n="konto.umTitel">{t("konto.umTitel", "en")}</h2>
     <p class="kb-wert" data-i18n="konto.umWert">{t("konto.umWert", "en")}</p>
     <button class="kb-tun" id="kb-umleitung-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-umleitung-zeile-titel" data-i18n="konto.umZeigen">{t("konto.umZeigen", "en")}</button>
   </section>
-  <Abo />
   <EmailZeile />
+  <GespraechsdatenZeile />
 </aside>
 
 <script>

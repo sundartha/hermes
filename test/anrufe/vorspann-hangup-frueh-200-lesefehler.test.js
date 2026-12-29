@@ -137,11 +137,13 @@ async function auflegenMitLangsamemLesefehler({ srv, sql, signer, callId, tabell
   await verstrichen(LANGSAMES_LESEN_MS);
   await sql(`ALTER TABLE ${tabelle} RENAME TO ${tabelle}_weg`);
   await sql("COMMIT");
-  return (await antwort).status;
+  const { status } = await antwort;
+  await sql(`ALTER TABLE ${tabelle}_weg RENAME TO ${tabelle}`);
+  return status;
 }
 
 for (const { fall, tabelle } of [
-  { fall: "der Anruf", tabelle: "anruf_schluessel" },
+  { fall: "der Anruf", tabelle: "call" },
   { fall: "der Vorspann-Zustand", tabelle: "vorspann_zustand" },
 ])
   test(`Dauert das Lesen beim Auflegen länger als eine halbe Sekunde und ist ${fall} dann nicht lesbar, bekommt Telnyx 503, und die nächste Zustellung beendet den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -154,7 +156,6 @@ for (const { fall, tabelle } of [
       assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
       assert.deepEqual(aufrufe.auflegen, []);
 
-      await sql(`ALTER TABLE ${tabelle}_weg RENAME TO ${tabelle}`);
       assert.equal((await ereignis(signer, frisch, { callId, art: "call.hangup" })).status, HTTP_OK);
       assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "failed");
       await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(GEBUCHT_SQL, [callId])).rows[0].gebucht);

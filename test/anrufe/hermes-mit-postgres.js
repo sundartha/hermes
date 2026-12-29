@@ -14,6 +14,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -23,7 +24,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const TRENNEN_JE_RUNDE_MS = 1_000;
-const ZIEL_VORWAHL = "+49151123401";
+const ZIEL_VORWAHL = "+4915112340";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
 const REGISTRIERUNG = "phnum_pg_seed";
@@ -288,16 +289,16 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf
   }
 }
 
-export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf) {
+export async function mitZweiHermesAufPostgres(t, { env = {}, envJeInstanz = [{}, {}], mandantGepinnt, startantwort }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe({ t });
+  const anbieter = await starteAnrufstartAttrappe({ t, startantwort });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const warten = {};
-  const starte = async () => {
-    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung(env, mandantGepinnt), warten });
+  const starte = async (eigeneEnv) => {
+    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung({ ...env, ...eigeneEnv }, mandantGepinnt), warten });
     gestartet.push(instanz);
     return instanz;
   };
@@ -305,8 +306,8 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt }, 
     await (await starte()).stop();
     await seedeBootstrapMandant(sql);
     warten.aenderungen = await postgresAenderungen(t, db.adresse);
-    const a = await starte();
-    const b = await starte();
+    const a = await starte(envJeInstanz[0]);
+    const b = await starte(envJeInstanz[1]);
     return await lauf({ a, b, starte, anbieter, db, sql, aenderungen: warten.aenderungen });
   } catch (fehler) {
     gibInstanzAusgabeAus(gestartet);
@@ -518,6 +519,7 @@ export async function seedeMandant(
     sub,
   ]);
   await sql(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [id, MANDANT_PROFIL]);
+  await saeeFestePreisliste(sql);
 }
 
 export function mandantenAbruf(srv, sub) {

@@ -12,9 +12,11 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 
 export const BETREIBER_MAIL = "betreiber@kv2.invalid";
 export const LOGIN_SUB = "kv2-betreiber";
@@ -221,28 +223,6 @@ function leserAbfrage(db, text, params) {
     await transaktion.exec("SET LOCAL ROLE kennzahlen_leser");
     return abfrageAn(transaktion)(text, params);
   });
-}
-
-function sitzungsSperre() {
-  let frei = Promise.resolve();
-  return async function ausleihen() {
-    const vorgaenger = frei;
-    let freigeben;
-    frei = new Promise((erfuellen) => {
-      freigeben = erfuellen;
-    });
-    await vorgaenger;
-    return freigeben;
-  };
-}
-
-async function inAusleihe(ausleihen, arbeit) {
-  const freigeben = await ausleihen();
-  try {
-    return await arbeit();
-  } finally {
-    freigeben();
-  }
 }
 
 const HINTER_SPERRE = new Set(["query", "exec", "transaction"]);
@@ -472,6 +452,7 @@ async function hermesAufbauen({
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store, db);
+  await saeeFestePreisliste((text, werte) => db.query(text, werte));
   server = await serverImportieren();
   const basis = `http://127.0.0.1:${server.address().port}`;
 

@@ -4,9 +4,9 @@ import test from "node:test";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import {
   ABRECHNUNG_SQL,
+  ANRUFE_SPERRE_SQL,
   HTTP_OK,
   NUTZUNG_SQL,
-  SCHLUESSEL_SPERRE_SQL,
   ZUSTAND_FEHLT,
   elAuflegen,
   ereignis,
@@ -49,7 +49,7 @@ test("Ein spätes zweites Auflegen auf einer Instanz, die den Anrufstatus nicht 
     const lesefehler = `[vorspann] Anruf lesen fehlgeschlagen (callId=${callId})`;
     await srv.sql("BEGIN");
     try {
-      await srv.sql(SCHLUESSEL_SPERRE_SQL);
+      await srv.sql(ANRUFE_SPERRE_SQL);
       assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" })).status, HTTP_NICHT_ERREICHBAR);
       await srv.warteBis(t, () => zaehleMarke([srv.b], lesefehler) === 1);
     } finally {

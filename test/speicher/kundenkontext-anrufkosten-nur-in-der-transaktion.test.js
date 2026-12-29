@@ -71,6 +71,16 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
     assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
   });
 
+  await t.test("nach dem Lesen und Vermerken fehlender Telnyx-Kosten hängt kein Kundenkontext an der Verbindung", async () => {
+    const gelesen = await danach(w, () => w.anrufkosten.telnyxFehlende(ALLE_OFFENEN));
+    assert.deepEqual(gelesen.ergebnis.map((anruf) => anruf.id), [w.anrufA.id, w.anrufB.id]);
+    assert.equal(gelesen.sichtbar, 0, KEIN_KONTEXT);
+    const vermerkt = await danach(w, () => w.anrufkosten.telnyxFehltVermerken({ tenantId: KUNDE_A, callId: w.anrufA.id }));
+    assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
+    const offen = await w.anrufkosten.telnyxFehlende(ALLE_OFFENEN);
+    assert.deepEqual(offen.map((anruf) => anruf.id), [w.anrufB.id], "der vermerkte Anruf von A kommt nicht wieder");
+  });
+
   await t.test("nach dem Ablegen der von Telnyx gemeldeten Kosten hängt kein Kundenkontext an der Verbindung", async () => {
     const abgelegt = await danach(w, () =>
       w.anrufkosten.telnyxAblegen({ tenantId: KUNDE_A, callId: w.anrufA.id, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }, { bein: "cc_b", kostenMikroUsd: 1_200 }] }),

@@ -1,10 +1,11 @@
-import type { Preiszeile } from "../begriffe/eingang.ts";
-import { fehlerText, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
+import type { BeschriebenePreiszeile } from "../begriffe/eingang.ts";
+import { fehlerText, imHintergrund, MS_PER_DAY, MS_PER_HOUR } from "../utils/eingang.ts";
 import { lesePreisliste } from "./preisliste-csv.ts";
 
 export const PREISLISTE_TAKT_MS = MS_PER_HOUR;
 
 const VORFALL_LADEN = "preisliste:laden";
+const VORFALL_ANRUF = "preisliste:anruf";
 const VORFALL_VERALTET = "preisliste:veraltet";
 const VERALTET_NACH_TAGEN = 3;
 const VERALTET_NACH_MS = VERALTET_NACH_TAGEN * MS_PER_DAY;
@@ -19,14 +20,15 @@ interface Vorfall {
 
 interface Fassung {
   link: string;
-  preiszeilen: AsyncIterable<Preiszeile>;
+  preiszeilen: AsyncIterable<BeschriebenePreiszeile>;
   bisherGeprueftAtMs: number | null;
   geprueftAtMs: number;
 }
 
 interface Abhaengigkeiten {
   speicher: {
-    stand: () => Promise<{ geprueftAm: string; zeilen: number } | null>;
+    stand: () => Promise<{ geprueftAm: string; zeilen: number; ohneBeschreibungen: boolean } | null>;
+    hatPreise: () => Promise<boolean>;
     uebernimm: (fassung: Fassung) => Promise<void>;
   };
   anbieter: {
@@ -42,6 +44,7 @@ interface Abhaengigkeiten {
 
 export interface PreislisteLauf {
   pruefen: () => Promise<void>;
+  meldeAusfallBeimAnruf: (fehler: unknown) => void;
 }
 
 export function pruefungFaellig({ geprueftAtMs, jetztMs }: { geprueftAtMs: number | null; jetztMs: number }): boolean {
@@ -56,7 +59,7 @@ export function preislisteGeschrumpft({ zeilenBisher, zeilenNeu }: { zeilenBishe
   return zeilenBisher !== null && zeilenNeu < zeilenBisher * MINDESTANTEIL;
 }
 
-async function* nichtGeschrumpft(preiszeilen: AsyncIterable<Preiszeile>, zeilenBisher: number | null): AsyncGenerator<Preiszeile> {
+async function* nichtGeschrumpft(preiszeilen: AsyncIterable<BeschriebenePreiszeile>, zeilenBisher: number | null): AsyncGenerator<BeschriebenePreiszeile> {
   let zeilenNeu = 0;
   for await (const zeile of preiszeilen) {
     zeilenNeu += 1;
@@ -66,11 +69,15 @@ async function* nichtGeschrumpft(preiszeilen: AsyncIterable<Preiszeile>, zeilenB
     throw new Error(`Preisliste: weniger als die Hälfte der bisherigen Zeilen (bisher ${String(zeilenBisher)}, neu ${String(zeilenNeu)})`);
 }
 
+function meldungGescheitert(fehler: unknown): void {
+  console.error("[preisliste] Meldung gescheitert:", fehlerText(fehler));
+}
+
 async function ohneAbbruch(melden: () => Promise<void>): Promise<void> {
   try {
     await melden();
   } catch (fehler) {
-    console.error("[preisliste] Meldung gescheitert:", fehlerText(fehler));
+    meldungGescheitert(fehler);
   }
 }
 
@@ -81,7 +88,8 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     const stand = await speicher.stand();
     const geprueftAtMs = stand && Date.parse(stand.geprueftAm);
     const jetztMs = jetzt();
-    return { stand, geprueftAtMs, jetztMs, faellig: pruefungFaellig({ geprueftAtMs, jetztMs }) };
+    const faellig = stand?.ohneBeschreibungen === true || pruefungFaellig({ geprueftAtMs, jetztMs });
+    return { stand, geprueftAtMs, jetztMs, faellig };
   }
 
   async function ladeWennFaellig(): Promise<void> {
@@ -92,12 +100,12 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     await speicher.uebernimm({ link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs: jetztMs });
   }
 
-  async function meldeFehler(fehler: unknown): Promise<void> {
-    const zeile = `Hermes Betriebsmeldung\nPreisliste von Telnyx nicht übernommen: ${fehlerText(fehler)}`;
-    await melde({ bucket: VORFALL_LADEN, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
+  async function meldeFehler(bucket: string, was: string, fehler: unknown): Promise<void> {
+    const zeile = `Hermes Betriebsmeldung\n${was}: ${fehlerText(fehler)}`;
+    await melde({ bucket, aktion: "preisliste_fehler", zeile, nowMs: jetzt() });
   }
 
-  async function meldeStand(): Promise<void> {
+  async function meldeAlter(): Promise<void> {
     const { geprueftAtMs, jetztMs, faellig } = await liesFaelligkeit();
     const behoben = { aktion: "preisliste_behoben", zeile: "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder erfolgreich geprüft", nowMs: jetztMs };
     if (!faellig) await entwarne({ bucket: VORFALL_LADEN, ...behoben });
@@ -109,14 +117,25 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
     await meldeEinmal({ bucket: VORFALL_VERALTET, aktion: "preisliste_veraltet", zeile, nowMs: jetztMs });
   }
 
+  async function entwarneAnruf(): Promise<void> {
+    if (!(await speicher.hatPreise())) return;
+    const zeile = "Hermes Betriebsmeldung\nPreisliste von Telnyx wieder lesbar, Anrufe von Kunden sind wieder möglich";
+    await entwarne({ bucket: VORFALL_ANRUF, aktion: "preisliste_behoben", zeile, nowMs: jetzt() });
+  }
+
+  async function meldeStand(): Promise<void> {
+    await ohneAbbruch(meldeAlter);
+    await ohneAbbruch(entwarneAnruf);
+  }
+
   async function pruefeUndMelde(): Promise<void> {
     try {
       if (schluesselVorhanden) await ladeWennFaellig();
     } catch (fehler) {
-      await ohneAbbruch(() => meldeFehler(fehler));
+      await ohneAbbruch(() => meldeFehler(VORFALL_LADEN, "Preisliste von Telnyx nicht übernommen", fehler));
       throw fehler;
     } finally {
-      await ohneAbbruch(meldeStand);
+      await meldeStand();
     }
   }
 
@@ -126,6 +145,12 @@ export function machePreislisteLauf({ speicher, anbieter, melde, meldeEinmal, en
         laufend = null;
       });
       await laufend;
+    },
+    meldeAusfallBeimAnruf(fehler) {
+      imHintergrund(
+        () => meldeFehler(VORFALL_ANRUF, "Preisliste von Telnyx fehlt oder ist nicht lesbar, deshalb starten keine Anrufe von Kunden", fehler),
+        meldungGescheitert,
+      );
     },
   };
 }

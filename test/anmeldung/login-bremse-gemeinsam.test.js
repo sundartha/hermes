@@ -4,20 +4,25 @@ import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { letzteZeilen } from "../gemeinsam/instanz-ausgabe.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {
   beenden,
   prozessAnAdresse,
   zweiProzesseAnAdresse,
 } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { uhrStellen } from "../helpers/test-uhr.js";
 
 const ZEITGRENZE_MS = 180_000;
+const ZEITPUNKT = "2026-03-02T10:00:00.000Z";
 const GRENZE = 10;
 const HAELFTE = 5;
 const FENSTER_MS = 60_000;
 const HTTP_FOUND = 302;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;
+const HTTP_UNAVAILABLE = 503;
+const GEZEIGTE_AUSGABEZEILEN = 15;
 const RETRY_AFTER_MAX_S = 60;
 const LOGIN_PFAD = "/auth/login";
 const CALLBACK_PFAD = "/auth/callback";
@@ -43,13 +48,37 @@ function neueAdresse() {
   return `${ADRESSBEREICH}${letzteAdresse}`;
 }
 
-async function abruf(prozess, absender, pfad = LOGIN_PFAD) {
+async function prozessMitStehenderUhr(t, adresse, umgebung) {
+  const prozess = await prozessAnAdresse(t, adresse, umgebung);
+  await uhrStellen(prozess, ZEITPUNKT);
+  return prozess;
+}
+
+async function zweiProzesseMitStehenderUhr(t, adresse) {
+  const { a, b } = await zweiProzesseAnAdresse(t, adresse, UMGEBUNG);
+  for (const prozess of [a, b]) await uhrStellen(prozess, ZEITPUNKT);
+  return { a, b };
+}
+
+async function abrufAuchAbgewiesen(prozess, absender, pfad = LOGIN_PFAD) {
   const antwort = await abrufMitFrist(`${prozess.localUrl}${pfad}`, {
     redirect: "manual",
     headers: { [KOPF_ABSENDER]: absender },
   });
   const text = await antwort.text();
   return { status: antwort.status, headers: antwort.headers, text };
+}
+
+const anstehendeAusgabeGelesen = () => new Promise((fertig) => setImmediate(fertig));
+
+async function abruf(prozess, absender, pfad) {
+  const antwort = await abrufAuchAbgewiesen(prozess, absender, pfad);
+  if (antwort.status === HTTP_UNAVAILABLE) {
+    await anstehendeAusgabeGelesen();
+    const ausgabe = letzteZeilen(prozess.stdout).slice(-GEZEIGTE_AUSGABEZEILEN);
+    assert.fail(["Hermes hat die Anmeldung mit 503 abgewiesen, letzte Zeilen seiner Ausgabe:", ...ausgabe].join("\n"));
+  }
+  return antwort;
 }
 
 async function status(prozess, absender, pfad) {
@@ -81,7 +110,7 @@ before(
       return;
     }
     const { adresse } = await echteDatenbankMitRolle(datei);
-    sitzung = { adresse, ...(await zweiProzesseAnAdresse(datei, adresse, UMGEBUNG)) };
+    sitzung = { adresse, ...(await zweiProzesseMitStehenderUhr(datei, adresse)) };
     assert.deepEqual(
       await statusAlle([sitzung.a, sitzung.b], neueAdresse()),
       [HTTP_FOUND, HTTP_FOUND],
@@ -126,9 +155,9 @@ function abgelaufeneZeilenAnlegen(adresse) {
   return mitVerbindung(adresse, (verbindung) =>
     verbindung.query(
       `INSERT INTO login_bremse (schluessel, anzahl, beginn_ms)
-       SELECT 'abgelaufen-' || n, $1, extract(epoch FROM now()) * 1000 - $2::bigint
+       SELECT 'abgelaufen-' || n, $1, $2
        FROM generate_series(1, $3) AS n`,
-      [GRENZE - 1, ABGELAUFEN_VOR_MS, ABGELAUFENE_ZEILEN],
+      [GRENZE - 1, Date.parse(ZEITPUNKT) - ABGELAUFEN_VOR_MS, ABGELAUFENE_ZEILEN],
     ),
   );
 }
@@ -224,7 +253,7 @@ fall(
 fall(
   "Login-Bremse: die Tabelle enthält weder die Adresse noch deren SHA-256 oder HMAC mit dem Sitzungsgeheimnis, und ein anderes Geheimnis ergibt einen anderen Schlüssel",
   async ({ t, absender }) => {
-    const anderesGeheimnis = await prozessAnAdresse(t, sitzung.adresse, {
+    const anderesGeheimnis = await prozessMitStehenderUhr(t, sitzung.adresse, {
       ...UMGEBUNG,
       SESSION_SECRET: ANDERES_GEHEIMNIS,
     });
@@ -247,7 +276,7 @@ fall(
   "Login-Bremse: scheitert das Zählen, erreicht die Anfrage die Login-Route nicht",
   async ({ absender }) => {
     await ohneBremsentabelle(sitzung.adresse, async () => {
-      const antwort = await abruf(sitzung.a, absender);
+      const antwort = await abrufAuchAbgewiesen(sitzung.a, absender);
       assert.notEqual(antwort.status, HTTP_FOUND, "ohne Zähler kein Redirect zum Anbieter");
       const cookies = antwort.headers.getSetCookie().join("\n");
       assert.ok(!cookies.includes("pkce_verifier"), "kein Anmelde-Cookie ohne Zähler");
@@ -270,7 +299,7 @@ fall(
   async ({ t, absender }) => {
     await bisZurGrenze(absender);
     await Promise.all([beenden(sitzung.a), beenden(sitzung.b)]);
-    const neu = await zweiProzesseAnAdresse(t, sitzung.adresse, UMGEBUNG);
+    const neu = await zweiProzesseMitStehenderUhr(t, sitzung.adresse);
     assert.equal(await status(neu.a, absender), HTTP_TOO_MANY, "11. Anfrage an neues A");
     assert.equal(await status(neu.b, absender), HTTP_TOO_MANY, "12. Anfrage an neues B");
   },

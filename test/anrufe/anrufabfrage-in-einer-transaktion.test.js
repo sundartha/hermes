@@ -35,7 +35,6 @@ const aufDeutsch = (id) => `/api/calls/${id}?language=de`;
 const EINSTELLUNGEN_LESEN = /\bJOIN settings\b/;
 
 const NICHT_LESBAR = [
-  { lage: "Ist der Kunde des Anrufs nicht lesbar", anweisung: /\bFROM anruf_schluessel\b/, kunde: "t_ohne_schluessel", nummer: "+4930555000709" },
   { lage: "Ist der Anruf nicht lesbar", anweisung: /\bFROM call\b/, kunde: "t_ohne_anruf", nummer: "+4930555000710" },
   { lage: "Sind die Leitungsplätze nicht lesbar", anweisung: /\bFROM leitungsplatz\b/, kunde: "t_ohne_plaetze", nummer: "+4930555000711", felder: laufend({}) },
   { lage: "Sind die Einstellungen des Kunden nicht lesbar", anweisung: EINSTELLUNGEN_LESEN, kunde: "t_ohne_einstellungen", nummer: "+4930555000712" },
@@ -185,17 +184,17 @@ test("Status und Ergebnis eines Anrufs lesen in einer kurzen Transaktion", START
     assert.deepEqual(offenBeimWarten, [], "offene Transaktionen beim Warten und ihre letzte Anweisung");
   });
 
-  await t.test("Schon die Suche nach dem Kunden eines Anrufs bricht die Datenbank nach 4 Sekunden ab, wie das Lesen des Anrufs", GRENZE, async (t) => {
+  await t.test("Dauert das Lesen des Anrufs zu lange, bricht die Datenbank es nach 4 Sekunden ab", GRENZE, async (t) => {
     const abrufen = await kundeMit(hermes, { kunde: "t_frist", nummer: "+4930555000708", anrufe: [eingehenderAnruf("anruf_frist")] });
     mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
-    Object.assign(datenbank, { fristenBei: /\bFROM (anruf_schluessel|call)\b/, fristen: [] });
+    Object.assign(datenbank, { fristenBei: /\bFROM call\b/, fristen: [] });
     t.after(() => {
       datenbank.fristenBei = null;
     });
     const { status, text } = await abrufen(einzeln("anruf_frist"));
     assert.equal(status, HTTP_OK, text);
     const fristen = await Promise.all(datenbank.fristen);
-    assert.ok(fristen.length > 0, "Ausgangslage: der Abruf hat Kunde und Anruf gesucht");
+    assert.ok(fristen.length > 0, "Ausgangslage: der Abruf hat den Anruf gelesen");
     assert.deepEqual(fristen, fristen.map(() => ({ anweisung: "4s", sperre: "4s" })));
   });
 

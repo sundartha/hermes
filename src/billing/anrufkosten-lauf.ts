@@ -12,12 +12,13 @@ import { kiKostenMikroUsd } from "./ki-kosten.ts";
 
 const WARTEZEIT_MINUTEN = 2;
 const FENSTER_STUNDEN = 72;
+const TELNYX_FRIST_MS = MS_PER_HOUR;
 const WARTEZEIT_MS = WARTEZEIT_MINUTEN * MS_PER_MINUTE;
 const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const ANRUFKOSTEN_TAKT_MS = MS_PER_MINUTE;
 
-const QUELLE = Object.freeze({ ELEVENLABS: KOSTEN_QUELLE.elevenlabs, SPEICHER: KOSTEN_QUELLE.speicher });
+const QUELLE = Object.freeze({ ELEVENLABS: KOSTEN_QUELLE.elevenlabs, SPEICHER: KOSTEN_QUELLE.speicher, TELNYX: KOSTEN_QUELLE.telnyx });
 
 interface OffenerAnruf {
   id: string;
@@ -26,10 +27,17 @@ interface OffenerAnruf {
   elevenlabsLoeschenOffen: boolean;
 }
 
+interface Zeitraum {
+  seitIso: string;
+  bisIso: string;
+}
+
 interface Anrufkosten {
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   kiAntwortAblegen: (antwort: OffeneKiAntwort, kostenMikroUsd: number) => Promise<void>;
-  offeneAnrufe: (anfrage: { seitIso: string; bisIso: string }) => Promise<OffenerAnruf[]>;
+  telnyxFehlende: (anfrage: Zeitraum) => Promise<{ id: string; tenantId: string }[]>;
+  telnyxFehltVermerken: (anruf: { tenantId: string; callId: string }) => Promise<boolean>;
+  offeneAnrufe: (anfrage: Zeitraum) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: {
     tenantId: string;
     callId: string;
@@ -70,6 +78,14 @@ type Betrag = { wert: number; loeschen: boolean } | { grund: string };
 function meldeFehlt(quelle: string, grund: string, callId: string): void {
   console.warn(`[anrufkosten] quelle=${quelle} grund=${grund} call=${callId}`);
   zaehleKostenFehlend(quelle);
+}
+
+function meldeSpeicherfehler(err: unknown, callId: string): void {
+  meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), callId);
+}
+
+function beendetVor(mindestensMs: number, jetztMs: number): Zeitraum {
+  return { seitIso: new Date(jetztMs - FENSTER_MS).toISOString(), bisIso: new Date(jetztMs - mindestensMs).toISOString() };
 }
 
 function sollGeloeschtWerden(metadata: unknown): boolean {
@@ -123,7 +139,7 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
       if (anruf.elevenlabsLoeschenOffen && gespraechId !== null) await loesche(anruf, gespraechId);
       else await legeKostenAb(anruf);
     } catch (err) {
-      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), anruf.id);
+      meldeSpeicherfehler(err, anruf.id);
     }
   }
 
@@ -135,7 +151,7 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
       await speicher.kiAntwortAblegen(vermerk, kosten);
       return true;
     } catch (err) {
-      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), vermerk.callId);
+      meldeSpeicherfehler(err, vermerk.callId);
       return false;
     }
   }
@@ -145,7 +161,7 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
     try {
       offene = await speicher.offeneKiAntworten();
     } catch (err) {
-      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
+      meldeSpeicherfehler(err, "-");
       return;
     }
     const grenze = jetzt() - FENSTER_MS;
@@ -155,20 +171,32 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
     }
   }
 
+  async function telnyxFehltMelden(tenantId: string, callId: string): Promise<void> {
+    try {
+      if (await speicher.telnyxFehltVermerken({ tenantId, callId })) meldeFehlt(QUELLE.TELNYX, "keine_kostenmeldung", callId);
+    } catch (err) {
+      meldeSpeicherfehler(err, callId);
+    }
+  }
+
+  async function telnyxFehlendeMelden(): Promise<void> {
+    try {
+      for (const { id, tenantId } of await speicher.telnyxFehlende(beendetVor(TELNYX_FRIST_MS, jetzt()))) await telnyxFehltMelden(tenantId, id);
+    } catch (err) {
+      meldeSpeicherfehler(err, "-");
+    }
+  }
+
   let laeuft = false;
 
   async function einLauf(): Promise<void> {
     await kiNachholen();
-    const jetztMs = jetzt();
-    const iso = (ms: number) => new Date(ms).toISOString();
+    await telnyxFehlendeMelden();
     let offene: OffenerAnruf[];
     try {
-      offene = await speicher.offeneAnrufe({
-        seitIso: iso(jetztMs - FENSTER_MS),
-        bisIso: iso(jetztMs - WARTEZEIT_MS),
-      });
+      offene = await speicher.offeneAnrufe(beendetVor(WARTEZEIT_MS, jetzt()));
     } catch (err) {
-      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
+      meldeSpeicherfehler(err, "-");
       return;
     }
     for (const anruf of offene) await verarbeite(anruf);

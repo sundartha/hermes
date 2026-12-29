@@ -49,7 +49,7 @@ export function rechnungNeu({ id = kennung("in"), ...angaben }) {
 
 export const aboDer = (rechnung) => rechnung.parent?.subscription_details?.subscription;
 
-export const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
+const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
 
 function naechsteRechnung(abo, { zeitplan, preisZu }) {
   const [{ current_period_start: beginn, current_period_end: ende }] = abo.items.data;

@@ -74,6 +74,22 @@ test("Brevo-Mail ohne HTML-Fassung: das Feld für HTML fehlt ganz", async () => 
   assert.ok(!("htmlContent" in body), `htmlContent: ${body.htmlContent}`);
 });
 
+test("Brevo-Mail mit PDF: Brevo bekommt den Anhang mit Dateiname und Inhalt in Base64", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo", anhang: { name: "AGB.pdf", inhalt: "JVBERi0=" } });
+
+  const [{ opts }] = _fetch.calls;
+  assert.deepEqual(JSON.parse(opts.body).attachment, [{ name: "AGB.pdf", content: "JVBERi0=" }]);
+});
+
+test("Brevo-Mail ohne Anhang: das Feld für Anhänge fehlt ganz", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo", anhang: null });
+
+  const [{ opts }] = _fetch.calls;
+  assert.ok(!("attachment" in JSON.parse(opts.body)), opts.body);
+});
+
 test("Pflichttest 2: Provider-Fehler -> sendMail wirft, Fehlermeldung ohne Key/Empfaengeradresse", async () => {
   const _fetch = fakeFetch([errorResponse(401)]);
   const mailer = makeBrevoMailer(mailConfig(), { _fetch });
@@ -158,3 +174,18 @@ test("Brevo-Mail: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", (
 
 test("Brevo-Kontoprüfung: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
   pruefeNaht(() => verifyBrevoAccount(mailConfig()), [KONTO_PRUEFEN_FRIST_MS]));
+
+for (const { fall, basis, to, anfragen } of [
+  { fall: "Das echte Brevo bekommt keine Mail an einen erfundenen Kunden aus dem Lasttest", basis: "https://api.brevo.com", to: "k6-1-kunde-27@last.invalid", anfragen: 0 },
+  { fall: "Das echte Brevo bekommt die Mail an einen Kunden", basis: "https://api.brevo.com", to: "kunde@example.test", anfragen: 1 },
+  { fall: "Der Nachbau im Lasttest bekommt die Mail an den erfundenen Kunden", basis: "http://127.0.0.1:4010", to: "k6-1-kunde-27@last.invalid", anfragen: 1 },
+]) {
+  test(fall, async () => {
+    const _fetch = fakeFetch([okResponse()]);
+    const mailer = makeBrevoMailer(mailConfig({ brevoApiBase: basis }), { _fetch });
+
+    await mailer.sendMail({ to, subject: "Betreff", text: "Text" }).catch(() => {});
+
+    assert.equal(_fetch.calls.length, anfragen, "Anfragen an Brevo");
+  });
+}

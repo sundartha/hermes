@@ -27,27 +27,27 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee"] },
+    { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€9.99", "a month", "+ €2 one-time setup fee"] },
     {
       button: "Choose Pro",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "€19.99", "a month", "that’s 67 cents a day", "+ €2 one-time setup fee", "4× the talk time"],
+      says: ["Pro", "€36.99", "a month", "that’s €1.23 a day", "+ €2 one-time setup fee", "4.8× the talk time"],
     },
   ],
   de: [
-    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "4,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr"] },
+    { button: "Starter wählen", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "9,99 €", "im Monat", "+ 2 € einmalige Setup-Gebühr"] },
     {
       button: "Pro wählen",
       href: `${APP}/app/bezahlen?tarif=business`,
-      says: ["Pro", "19,99 €", "im Monat", "das sind 67 Cent am Tag", "+ 2 € einmalige Setup-Gebühr", "4× so viel Gesprächszeit"],
+      says: ["Pro", "36,99 €", "im Monat", "das sind 1,23 € am Tag", "+ 2 € einmalige Setup-Gebühr", "4,8× so viel Gesprächszeit"],
     },
   ],
 };
 const PLAN_CARDS = '[data-fassung="desktop"] article';
-const AMOUNTS = { en: ["€4.99", "€19.99"], de: ["4,99 €", "19,99 €"] };
+const AMOUNTS = { en: ["€9.99", "€36.99"], de: ["9,99 €", "36,99 €"] };
 const PAGE_HEAD = {
-  en: { title: "Hermes: Your AI assistant is calling", price: "€4.99" },
-  de: { title: "Hermes: Dein KI-Assistent ruft an", price: "4,99 €" },
+  en: { title: "Hermes: Your AI assistant is calling", price: "€9.99" },
+  de: { title: "Hermes: Dein KI-Assistent ruft an", price: "9,99 €" },
 };
 
 function planCards() {
@@ -265,7 +265,7 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       }
     }));
 
-  test("nennt in keiner Sprache Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
+  test("nennt in keiner Sprache eine Zahl von Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       for (const lang of ["en", "de"]) {

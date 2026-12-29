@@ -2,18 +2,18 @@
 .kb-kis {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .kb .kb-kis .kb-knopf {
   justify-content: center;
-  gap: 10px;
-  padding: 0 5px;
+  gap: 0.625rem;
+  padding: 0 0.3125rem;
 }
 
 .kb-kis .lk {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 /* Nur in der großen Wahl: In der Karte ist neben „Andere KI“ kein Platz für drei Logos. */
@@ -26,50 +26,43 @@
 }
 
 .kb-logos .lk + .lk {
-  margin-left: -8px;
+  margin-left: -0.5rem;
 }
 
 .kb-posten > .kb-kis {
-  margin-top: 6px;
-}
-
-.kb-neu h2 {
-  max-width: 13em;
-  margin: 0;
-  font: 400 clamp(34px, 4vw, 46px)/1.05 var(--serif);
-  text-wrap: balance;
+  margin-top: 0.375rem;
 }
 
 .kb-kis.ist-gross {
-  gap: 16px;
-  margin-top: 26px;
+  gap: 1rem;
+  margin-top: 1.625rem;
 }
 
 .kb .ist-gross .kb-knopf {
   flex-direction: column;
-  min-height: 124px;
-  box-shadow: 0 6px 0 var(--aubergine-tief);
-  font-size: 20px;
+  min-height: 7.75rem;
+  font-size: 1.25rem;
 }
 
 .ist-gross .lk {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: 0.625rem;
 }
 
 .kb-probe {
-  margin: 26px 0 0;
-  padding-top: 24px;
+  margin: 1.625rem 0 0;
+  padding-top: 1.5rem;
   border-top: 1px solid var(--linie);
   color: var(--text);
 }
 
 .kb-probe q {
   display: block;
-  margin-top: 4px;
-  font: italic 400 30px/1.2 var(--serif);
+  margin-top: 0.25rem;
+  font: italic 400 1.875rem/1.2 var(--serif);
   color: var(--tinte);
+  text-wrap: balance;
 }
 
 .kb-vb-text {
@@ -85,19 +78,44 @@
   font: 500 16px/1.45 var(--sans);
 }
 
-@media (max-width: 1099px) {
-  .kb-neu {
-    padding-top: 16px;
-  }
-}
-
-@media (max-width: 600px) {
+@media (max-width: 559.98px) {
   .kb-kis.ist-gross {
-    gap: 12px;
+    gap: 0.75rem;
   }
 
   .kb .ist-gross .kb-knopf {
-    min-height: 112px;
-    font-size: 18px;
+    min-height: 7rem;
+    font-size: 1.125rem;
+  }
+}
+
+/* Die Knöpfe beginnen auf der Höhe der Karte. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  .kb-kis.ist-gross {
+    margin-top: 2.125rem;
+  }
+
+  .kb .ist-gross .kb-knopf {
+    gap: 1rem;
+    min-height: 14rem;
+    font-size: 1.625rem;
+  }
+
+  .ist-gross .lk {
+    width: 4rem;
+    height: 4rem;
+    border-radius: 0.875rem;
+  }
+
+  .kb-probe {
+    margin-top: 2.25rem;
+    padding-top: 2rem;
+    font-size: 1.125rem;
+  }
+
+  .kb-probe q {
+    margin-top: 0.5rem;
+    font-size: 2.875rem;
+    line-height: 1.12;
   }
 }

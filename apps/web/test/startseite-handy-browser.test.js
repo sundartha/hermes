@@ -27,24 +27,26 @@ const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 
 const OFFER = {
   en: {
-    starter: { price: "€4.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "€19.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "€9.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "€36.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ €2 one-time setup fee",
-    perDay: "67 cents a day",
+    perDay: "€1.23 a day",
     vat: "VAT",
+    higherUse: "Some destinations use several minutes per minute of talk time.",
     necessaryOnly: "Necessary only",
     title: /AI assistant/,
-    fromPrice: "from €4.99 a month",
+    fromPrice: "from €9.99 a month",
   },
   de: {
-    starter: { price: "4,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "19,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "9,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "36,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ 2 € einmalige Setup-Gebühr",
-    perDay: "67 Cent am Tag",
+    perDay: "1,23 € am Tag",
     vat: "Mehrwertsteuer",
+    higherUse: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
     necessaryOnly: "Nur notwendige",
     title: /KI-Assistent/,
-    fromPrice: "ab 4,99 € im Monat",
+    fromPrice: "ab 9,99 € im Monat",
   },
 };
 
@@ -60,7 +62,8 @@ function describePlans(section, tolerance) {
   const place = (element) => {
     const box = element.getBoundingClientRect();
     const middle = (start, end) => (start + end) / [start, end].length;
-    const center = [middle(box.left, box.right), middle(box.top, box.bottom)];
+    const [firstLine] = element.getClientRects();
+    const center = [middle(firstLine.left, firstLine.right), middle(firstLine.top, firstLine.bottom)];
     const hit = document.elementFromPoint(...center);
     const inWindow = box.width > 0 && box.top >= -tolerance && box.left >= -tolerance && box.bottom <= innerHeight + tolerance && box.right <= innerWidth + tolerance;
     return { center, seen: inWindow && element.contains(hit), box: `${Math.round(box.top)} bis ${Math.round(box.bottom)}`, covering: hit?.cloneNode().outerHTML };
@@ -80,7 +83,7 @@ function describePlans(section, tolerance) {
       checked: radio.checked,
       ...place(radio.labels[0]),
     })),
-    links: [...section.querySelectorAll("a")].filter(shown).map((link) => ({ text: words(link.innerText), href: link.href, ...place(link) })),
+    planButtons: [...section.querySelectorAll('a[href*="/app/bezahlen"]')].filter(shown).map((link) => ({ text: words(link.innerText), href: link.href, ...place(link) })),
   };
 }
 
@@ -130,13 +133,13 @@ function assertChosen(plans, name, lang = "en") {
   const { button, href } = OFFER[lang][name];
   const cards = { starter: cardOf(plans, "Starter").checked, pro: cardOf(plans, "Pro").checked };
   assert.deepEqual(cards, { starter: name === "starter", pro: name === "pro" }, "Die falsche Karte ist gewählt");
-  assert.deepEqual(plans.links.map(({ text, href: target }) => ({ text, href: target })), [{ text: button, href }], "Der eine sichtbare Knopf passt nicht zum gewählten Tarif");
+  assert.deepEqual(plans.planButtons.map(({ text, href: target }) => ({ text, href: target })), [{ text: button, href }], "Der eine sichtbare Knopf passt nicht zum gewählten Tarif");
   assert.equal(plans.text.includes(OFFER[lang].perDay), name === "pro", `Der Satz „${OFFER[lang].perDay}“ gehört nur zu Pro`);
 }
 
 function assertSentenceChanged(earlier, later) {
   const known = new Set(earlier.pieces.map(({ text }) => text));
-  const added = later.pieces.map(({ text }) => text).filter((text) => !known.has(text) && text !== later.links[0].text);
+  const added = later.pieces.map(({ text }) => text).filter((text) => !known.has(text) && text !== later.planButtons[0].text);
   assert.ok(added.length > 0, "Nach der Wahl von Starter steht über dem Knopf kein eigener Satz zu Starter");
 }
 
@@ -164,8 +167,9 @@ function assertSeen(element, what) {
 function assertFitsWindow(plans, { lang, withVat }) {
   assertSeen(cardOf(plans, "Starter"), "Karte Starter");
   assertSeen(cardOf(plans, "Pro"), "Karte Pro");
-  assertSeen(plans.links[0], "Der Knopf");
+  assertSeen(plans.planButtons[0], "Der Knopf");
   if (withVat) assertSeen(plans.pieces.find(({ text }) => text.includes(OFFER[lang].vat)), "Der Mehrwertsteuer-Satz");
+  if (withVat) assertSeen(plans.pieces.find(({ text }) => text === OFFER[lang].higherUse), "Der Satz zu Zielen mit höherem Verbrauch");
 }
 
 async function assertFillsWindow(tab) {
@@ -189,7 +193,7 @@ function assertSpokenOnce(spoken, lang) {
   for (const name of PLAN_NAMES) {
     assert.equal(radios.filter((radio) => radio.includes(name)).length, 1, `Tarif „${name}“ wird nicht genau einmal vorgelesen: ${radios.join(" | ")}`);
   }
-  assert.deepEqual(named("link"), [offer.pro.button], "Vorgelesen wird nicht genau der Knopf des gewählten Tarifs");
+  assert.deepEqual(named("link"), [offer.pro.button, offer.higherUse], "Vorgelesen werden nicht genau der Knopf des gewählten Tarifs und der Verweis auf die Übersicht je Land");
   const texts = named("StaticText");
   for (const phrase of [offer.vat, offer.perDay]) {
     assert.equal(texts.filter((text) => text.includes(phrase)).length, 1, `„${phrase}“ wird nicht genau einmal vorgelesen`);

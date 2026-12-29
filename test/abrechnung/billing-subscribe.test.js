@@ -13,6 +13,7 @@ import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 const TENANT = "t_x";
 const CONFIG = withConfigNamespaces({
   stripeStarterPriceId: "price_starter",
+  stripePlusPriceId: "price_plus",
   stripeBusinessPriceId: "price_business",
 });
 
@@ -22,6 +23,7 @@ function fakeStore({ sub = null } = {}) {
 
 test("priceIdForPlan: bekannte Slugs -> Price, unbekannt/unkonfiguriert -> null", () => {
   assert.equal(priceIdForPlan("starter", CONFIG), "price_starter");
+  assert.equal(priceIdForPlan("plus", CONFIG), "price_plus");
   assert.equal(priceIdForPlan("business", CONFIG), "price_business");
   assert.equal(priceIdForPlan("enterprise", CONFIG), null, "unbekannter Slug -> null");
   assert.equal(priceIdForPlan("starter", withConfigNamespaces({})), null, "fehlende Price-Id -> null");
@@ -42,9 +44,9 @@ for (const { fall, einstellung, verkauft } of VERKAUFSPREIS) {
   });
 }
 
-test("Pro hat zwei Preise, Starter einen: jeder der drei Preise wird als sein Tarif erkannt", () => {
-  const tarife = tarifZuPreis(withConfigNamespaces({ stripeStarterPriceId: "s", stripeBusinessPriceId: "neu, alt" }));
-  assert.deepEqual(tarife, new Map([["s", "starter"], ["neu", "business"], ["alt", "business"]]));
+test("Pro hat zwei Preise, Starter und Plus je einen: jeder der vier Preise wird als sein Tarif erkannt", () => {
+  const tarife = tarifZuPreis(withConfigNamespaces({ stripeStarterPriceId: "s", stripePlusPriceId: "p", stripeBusinessPriceId: "neu, alt" }));
+  assert.deepEqual(tarife, new Map([["s", "starter"], ["p", "plus"], ["neu", "business"], ["alt", "business"]]));
 });
 
 test("priceIdForPlan: liest config.billing[key] vom ECHTEN config-Singleton (kein Bracket-Blindflug)", () => {

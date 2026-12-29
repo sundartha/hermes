@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { ausgangsTrunkKoerper } from "../../src/nummern/ausgangs-trunk.ts";
 import { antworteJson, HOECHSTENS_EINTRAEGE, HOECHSTENS_KUNDEN, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, findeInRouten, jsonVon, weg } from "./hilfe.mjs";
 
 const NUMMERN_VORLAGE = "/v1/convai/phone-numbers";
@@ -8,6 +9,7 @@ const EINSTELLUNGEN_VORLAGE = "/v1/convai/settings";
 const GEHEIMNISSE_VORLAGE = "/v1/convai/secrets";
 const GEHEIMNIS_VORLAGE = "/v1/convai/secrets/{secret_id}";
 const AGENT_VORLAGE = "/v1/convai/agents/{agent_id}";
+const AUFTRAG_VORLAGE = "/v1/convai/sip-trunk/outbound-call";
 const MS_JE_SEKUNDE = 1000;
 
 const unbekannt = (antwort) => antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekannt" });
@@ -44,30 +46,59 @@ function uebernehme(eintrag, koerper) {
   return eintrag;
 }
 
-export function erzeugeConvaiPfade(nummernabfragen) {
+const VERGEBENE_KENNUNG = /^phnum_[0-9a-f-]+_(\d+)$/;
+const FRUEHERER_ZUGANG = "ersatz";
+const FRUEHERER_AUSGANG = Object.freeze({
+  ...ausgangsTrunkKoerper({ benutzer: FRUEHERER_ZUGANG, passwort: FRUEHERER_ZUGANG }).outbound_trunk_config,
+  credentials: Object.freeze({ password: FRUEHERER_ZUGANG }),
+});
+
+const neueKennung = (rufnummer) => `phnum_${randomUUID()}_${String(rufnummer ?? "").replaceAll(/\D/g, "")}`;
+
+function ausFruehererLaufzeit(kennung) {
+  const [, ziffern] = VERGEBENE_KENNUNG.exec(kennung) ?? [];
+  if (!ziffern) return undefined;
+  return uebernehme({ ...NUMMER_STANDARD }, { phone_number_id: kennung, phone_number: `+${ziffern}`, outbound_trunk_config: FRUEHERER_AUSGANG });
+}
+
+export function erzeugeConvaiPfade(nummernabfragen, beauftrage) {
   const nummern = new Map();
+  const geloescht = new Set();
   const geheimnisse = new Map();
   const angelegt = Math.floor(Date.now() / MS_JE_SEKUNDE);
 
+  const findeNummer = (kennung) => nummern.get(kennung) ?? (geloescht.has(kennung) ? undefined : ausFruehererLaufzeit(kennung));
+
   const nummerLesen = ({ antwort, treffer }) => {
     nummernabfragen.zaehle();
-    return nummern.has(treffer[1]) ? ok(antwort, nummern.get(treffer[1])) : unbekannt(antwort);
+    const eintrag = findeNummer(treffer[1]);
+    return eintrag ? ok(antwort, eintrag) : unbekannt(antwort);
   };
   const nummerAendern = ({ antwort, treffer, koerper }) => {
-    const eintrag = nummern.get(treffer[1]);
+    const eintrag = findeNummer(treffer[1]);
     if (!eintrag) return unbekannt(antwort);
+    nummern.set(treffer[1], eintrag);
     return ok(antwort, uebernehme(eintrag, { ...koerper, phone_number_id: treffer[1] }));
   };
   const nummernListe = ({ antwort }) => {
     nummernabfragen.zaehle();
     return ok(antwort, [...nummern.values()]);
   };
-  const nummerLoeschen = ({ antwort, treffer }) => (nummern.delete(treffer[1]) ? ok(antwort, {}) : unbekannt(antwort));
+  const nummerLoeschen = ({ antwort, treffer }) => {
+    if (!findeNummer(treffer[1])) return unbekannt(antwort);
+    nummern.delete(treffer[1]);
+    geloescht.add(treffer[1]);
+    return ok(antwort, {});
+  };
   const nummerAnlegen = ({ antwort, koerper }) => {
     if (nummern.size >= HOECHSTENS_KUNDEN) return voll(antwort);
-    const kennung = `phnum_${randomUUID()}`;
+    const kennung = neueKennung(koerper.phone_number);
     nummern.set(kennung, uebernehme({ ...NUMMER_STANDARD }, { ...koerper, phone_number_id: kennung }));
     return ok(antwort, { phone_number_id: kennung });
+  };
+  const anrufBeauftragen = ({ antwort, koerper }) => {
+    const nummer = findeNummer(String(koerper.agent_phone_number_id));
+    return nummer ? beauftrage({ von: nummer.phone_number, koerper, antwort }) : unbekannt(antwort);
   };
   const geheimnisAnlegen = ({ antwort, koerper }) => {
     if (geheimnisse.size >= HOECHSTENS_EINTRAEGE) return voll(antwort);
@@ -95,6 +126,7 @@ export function erzeugeConvaiPfade(nummernabfragen) {
     [weg("GET", NUMMER_VORLAGE), nummerLesen],
     [weg("PATCH", NUMMER_VORLAGE), nummerAendern],
     [weg("DELETE", NUMMER_VORLAGE), nummerLoeschen],
+    [weg("POST", AUFTRAG_VORLAGE), anrufBeauftragen],
     [weg("GET", EINSTELLUNGEN_VORLAGE), ({ antwort }) => ok(antwort, {})],
     [weg("GET", GEHEIMNISSE_VORLAGE), geheimnisListe],
     [weg("POST", GEHEIMNISSE_VORLAGE), geheimnisAnlegen],

@@ -22,7 +22,7 @@ const KI_PREISE = Object.freeze({
 });
 const TOKENS = Object.freeze({ inputUncachedTokens: 1_000, inputCacheWriteTokens: 0, inputCacheReadTokens: 0, outputTokens: 0, model: MODELL });
 
-const ANRUF_LESEN = /FROM anruf_schluessel/;
+const ANRUF_LESEN = /\bFROM call WHERE id = \$1/;
 const VERBRAUCH_BUCHEN = /^\s*INSERT INTO usage\b/;
 const TRANSKRIPT_ANHAENGEN = /INSERT INTO transcript_segment/;
 const ANRUF_ANLEGEN = /^\s*INSERT INTO call\b/;
@@ -410,6 +410,12 @@ const ANRUF_SCHREIBER = [
     schreibt: /INSERT INTO anruf_telnyx_kosten/,
     starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxAblegen({ callId, tenantId, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }] }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_telnyx_kosten WHERE call_id = $1 AND kosten_mikro_usd = 42100", [callId]),
+  },
+  {
+    name: "der Vermerk, dass ein Telnyx-Betrag fehlt,",
+    schreibt: /UPDATE call SET telnyx_kosten_fehlen_gemeldet_am/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxFehltVermerken({ callId, tenantId }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND telnyx_kosten_fehlen_gemeldet_am IS NOT NULL", [callId]),
   },
   {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",

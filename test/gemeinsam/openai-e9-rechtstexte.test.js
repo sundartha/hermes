@@ -30,9 +30,12 @@ function offenMarkerCount(fileName) {
   return countOccurrences(documentText(legalDocument(fileName)), OFFEN_MARKER);
 }
 
-test("Datenschutzerklaerung nennt Zoho nicht als EU-Verarbeiter, solange der SMTP-Ersatzweg offen ist", () => {
-  const text = documentText(legalDocument(PRIVACY_FILE));
-  assert.ok(!text.includes("Zoho"), "Zoho darf nicht mehr genannt werden - der Ersatzweg-Anbieter ist [OFFEN]");
+test("Datenschutzerklaerung nennt beide E-Mail-Dienste: Brevo fuer den Versand, Zoho fuer das Postfach", () => {
+  for (const [sprache, doc] of Object.entries({ de: privacy, en: privacyEn })) {
+    for (const dienst of ["Brevo", "Zoho"]) {
+      assert.ok(documentText(doc).includes(`- **${dienst}**`), `${dienst} fehlt unter den Empfaengern (${sprache})`);
+    }
+  }
 });
 
 test("Datenschutzerklaerung nennt Microsoft/Azure als Unterauftragsverarbeiter auf dem Telnyx-Weg", () => {
@@ -52,15 +55,15 @@ test("Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr", () => {
 });
 
 const NACHSCHLAGEN_ABSCHNITT = Object.freeze({
-  de: { doc: privacy, anfang: "Nachschlagen im Gespräch: Exa", nurAusgehend: /ausgehend/i },
-  en: { doc: privacyEn, anfang: "Look-up during the call: Exa", nurAusgehend: /outbound/i },
+  de: { doc: privacy, anfang: "- **Exa**", nurAusgehend: /ausgehend/i },
+  en: { doc: privacyEn, anfang: "- **Exa**", nurAusgehend: /outbound/i },
 });
 
 function exaPassage(doc, anfang) {
   const text = documentText(doc);
   const start = text.indexOf(anfang);
   if (start < 0) return null;
-  const ende = text.indexOf(" — ", start + anfang.length);
+  const ende = text.indexOf("\n", start);
   return text.slice(start, ende < 0 ? undefined : ende);
 }
 

@@ -15,8 +15,9 @@ test("jeder Katalog-Slug traegt ALLE PROFILE_FIELDS, kein undefined, kein Fremdf
   }
 });
 
-test("5.1: starter und business sind feld-gleich (nur includedMinutes unterscheidet)", () => {
+test("5.1: starter, plus und business sind feld-gleich (nur includedMinutes unterscheidet)", () => {
   assert.deepEqual(planProfileFor("starter"), planProfileFor("business"));
+  assert.deepEqual(planProfileFor("plus"), planProfileFor("business"));
   for (const slug of CATALOG_SLUGS) {
     const profile = planProfileFor(slug);
     assert.equal(profile.allowCalendar, false, `${slug}: allowCalendar != false`);

@@ -22,7 +22,8 @@ const ANRUF_FRIST_MS = 90000;
 const TAKT_S = 0.5;
 const ENDSTATUS = ["completed", "failed", "cancelled", "no_answer", "busy"];
 const ZIEL_VORWAHL = "+49151";
-const LAUFNUMMER_STELLEN = 6;
+const NUTZER_STELLEN = 3;
+const LAUFNUMMER_STELLEN = 5;
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const JSON_KOPF = { "Content-Type": "application/json" };
 
@@ -207,7 +208,7 @@ export function anruf() {
   const ziel = konfig.ziele[(nummer + lauf) % konfig.ziele.length];
   const token = konfig.tokens[(nummer - 1) % konfig.tokens.length];
   const beginn = Date.now();
-  const to = `${ZIEL_VORWAHL}${nummer}${String(lauf).padStart(LAUFNUMMER_STELLEN, "0")}`;
+  const to = `${ZIEL_VORWAHL}${String(nummer).padStart(NUTZER_STELLEN, "0")}${String(lauf).padStart(LAUFNUMMER_STELLEN, "0")}`;
   const argumente = { to, objective: `Lastlauf Auftrag ${to}`, language: "de", opening_sentence: LAST_BEGRUESSUNGSSATZ };
   const angelegt = werkzeugErgebnis({ route: "route_place_call", ziel, token, name: "place_call", argumente });
   if (!angelegt) return;
@@ -306,7 +307,7 @@ export function grenzeMinuten() {
 
 function ergebnisAus(daten) {
   if (konfig.nachschau) return zaehleNachschau(daten);
-  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN, konfig.wartezeiten);
+  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN, konfig);
   if (Object.hasOwn(szenarien, "kunde")) ergebnis.kundenwege = zaehleKundenwege(daten);
   return ergebnis;
 }

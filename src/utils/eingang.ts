@@ -28,7 +28,7 @@ export {
   schreibeRenderEnvVar,
 } from "./render-api.ts";
 export { makeKeyedSingleFlight, makeSingleFlight } from "./single-flight.ts";
-export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumber, maskNumbersInText, safeEqual } from "./util.ts";
+export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumber, maskNumbersInText, safeEqual, sha256Hex } from "./util.ts";
 export { ERGEBNIS, beginneMessung, umhuelleAnbieter } from "./anbieter-messung.ts";
 export { anfrageKennungMiddleware, mitAnfrageKennung, mitKennung, setzeKennungInLogzeilen } from "./anfrage-kennung.ts";
 export { anfrageMessung } from "./anfrage-messung.ts";
@@ -39,9 +39,11 @@ export { operatorRoutes } from "./betreiber-routen.ts";
 export {
   KOSTEN_QUELLE,
   VERSAEUMTE_FRIST,
+  WARTESTRECKE,
   messeAnrufEnde,
   messeFristenRunde,
   messeSpeichern,
+  messeWartezeit,
   zaehleAboKonflikt,
   zaehleAnrufAbgelehnt,
   zaehleAnrufGestartet,

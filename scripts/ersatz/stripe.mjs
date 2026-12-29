@@ -4,6 +4,7 @@ import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, 
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
+import { einmalrechnungsWege } from "./stripe-einmalrechnung.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
 import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
@@ -20,8 +21,9 @@ const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
 const SEKUNDEN_JE_TAG = 86_400;
-const PREIS_STARTER_CENT = 499;
-const PREIS_BUSINESS_CENT = 1999;
+const PREIS_STARTER_CENT = 999;
+const PREIS_PLUS_CENT = 1999;
+const PREIS_BUSINESS_CENT = 3699;
 const PAUSE_ERSTE_MS = 50;
 const PAUSE_KURZ_MS = 500;
 const PAUSE_MITTEL_MS = 2000;
@@ -131,6 +133,14 @@ const zeigeSitzungen = (antwort, sitzungen, abfrage) => {
   return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
 };
 
+function betragJePreis(umgebung) {
+  const betraege = new Map([
+    [umgebung.STRIPE_PLUS_PRICE_ID, PREIS_PLUS_CENT],
+    [umgebung.STRIPE_BUSINESS_PRICE_ID, PREIS_BUSINESS_CENT],
+  ]);
+  return (id) => betraege.get(id) ?? PREIS_STARTER_CENT;
+}
+
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
@@ -150,7 +160,7 @@ export function erzeugeStripe(umgebung) {
     return ereignis;
   };
 
-  const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
+  const betragVon = betragJePreis(umgebung);
   const preisZu = (id) => preise.get(id) ?? preisNeu({ id, unit_amount: betragVon(id) });
   const aboMitPreisen = ({ items, ...angaben }) => aboNeu({ ...angaben, items: { data: items.data.map((posten) => ({ ...posten, price: preisZu(posten.price) })) } });
 
@@ -179,6 +189,7 @@ export function erzeugeStripe(umgebung) {
   const einrichtungen = erzeugeEinrichtungen({ kunden: kunden.speicher, zahlungsmittel });
   const zahlungen = erzeugeZahlungen({ abos, rechnungen });
   const bezahlung = erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmittel });
+  const einmalrechnungen = einmalrechnungsWege({ kunden: kunden.speicher, rechnungen, zahlungen, preisZu });
   const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
   const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
@@ -215,6 +226,7 @@ export function erzeugeStripe(umgebung) {
     [weg("POST", ZEITPLAN_VORLAGE), ({ antwort, pfad, roh }) => zeitplanWege.aendere(antwort, decodeURIComponent(ZEITPLAN_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", ZEITPLAN_LOESEN_VORLAGE), ({ antwort, pfad }) => zeitplanWege.loese(antwort, decodeURIComponent(ZEITPLAN_LOESEN_MUSTER.exec(pfad)[1]))],
     [weg("GET", RECHNUNGEN), ({ antwort, abfrage }) => rechnungsWege.liste(antwort, abfrage)],
+    ...einmalrechnungen,
     [weg("GET", RECHNUNG_VORLAGE), ({ antwort, pfad, abfrage }) => rechnungsWege.zeige(antwort, decodeURIComponent(RECHNUNG_MUSTER.exec(pfad)[1]), abfrage)],
     [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
     [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],

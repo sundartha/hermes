@@ -251,7 +251,7 @@ test("EL-START T7: die Zeitzone des Auftraggebers, die des Angerufenen und das h
 
 const HYPOTHESE_NUMMER = "+12125550147";
 const HYPOTHESE_ZONE = "America/New_York";
-const OHNE_ZONE_NUMMER = "+15555550147";
+const OHNE_ZONE_NUMMER = "+18005550147";
 const GENANNTE_ZONE = /[A-Z][A-Za-z]+\/[A-Z][A-Za-z]+|(?:Eastern|Central|Mountain|Arizona|Pacific|Hawaii) time/;
 
 async function usLauf(nummer) {

@@ -1,11 +1,12 @@
 ---
 // Ein Rechtstext in der neuen Gestaltung: beide Fassungen unter derselben Adresse, der Wortlaut
-// unverändert aus src/data/legal/. Titel und Beschreibung im <head> kommen aus dem Wörterbuch,
+// unverändert aus src/data/legal/ (eine Zeile ist ein Absatz, „- “ ein Listenpunkt, **…** fett). Titel und Beschreibung im <head> kommen aus dem Wörterbuch,
 // weil sie mit der Sprache umschalten.
 import Unterseite from "../../layouts/Unterseite.astro";
 import BiText from "./BiText.astro";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { BINDING_LEGAL_LANGUAGE, LEGAL_TRANSLATION_NOTICE, requireLegalDocument } from "../../lib/legal.js";
+import { legalTextBlocks } from "../../lib/legal-text.js";
 import { t } from "../../lib/i18n.js";
 
 const { slug, noindex = false } = Astro.props;
@@ -28,7 +29,19 @@ const [en, de] = ["en", "de"].map((lang) => ({ lang, ...requireLegalDocument(LEG
       {doc.sections.map((section) => (
         <>
           <h2>{section.heading}</h2>
-          <p>{section.text}</p>
+          <div class="rechtstext">
+            {legalTextBlocks(section.text).map((block) =>
+              block.type === "list" ? (
+                <ul>
+                  {block.items.map((item) => (
+                    <li>{item.map((part) => (part.bold ? <strong>{part.text}</strong> : part.text))}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{block.parts.map((part) => (part.bold ? <strong>{part.text}</strong> : part.text))}</p>
+              ),
+            )}
+          </div>
         </>
       ))}
       {doc.note && <p>{doc.note}</p>}

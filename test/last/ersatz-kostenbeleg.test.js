@@ -4,6 +4,7 @@ import test from "node:test";
 import { mandantenAbruf, mitHermesAufPostgresMitMandanten, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -27,6 +28,7 @@ const MANDANT = Object.freeze({ id: "tenant_ersatz_kosten", sub: "sub-ersatz-kos
 const AUSGEWERTET_SQL = "SELECT status, failure_reason, auswertung, elevenlabs_conversation_id FROM call WHERE id = $1 AND status <> 'active' AND auswertung IS DISTINCT FROM 'offen'";
 const DREI_MINUTEN_FRUEHER_SQL = `UPDATE call SET answered_at = ${frueher("answered_at")}, ended_at = ${frueher("ended_at")} WHERE id = $1`;
 const KOSTEN_SQL = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs_mikro_usd FROM anruf_kosten WHERE call_id = $1";
+const GESAMT_SQL = "SELECT telnyx_mikro_usd::float8 AS telnyx_mikro_usd, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
 
 function frueher(spalte) {
   return `to_char((${spalte}::timestamptz - interval '3 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
@@ -47,7 +49,7 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
 const kostenMeldung = (srv, callId) =>
   srv.stdout.split("\n").find((zeile) => zeile.includes("[anrufkosten] quelle=") && zeile.includes(`call=${callId}`));
 
-test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server bekommt nach seinem Ende einen Kostenbeleg mit einem Betrag von ElevenLabs", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server hat am Ende einen Betrag von ElevenLabs und die gemeldeten 0,0433 USD von Telnyx, und seine Kosten gelten als vollständig", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(
@@ -73,6 +75,13 @@ test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server bekommt nac
     });
     assert.ok(ergebnis.beleg, `Hermes legt den Kostenbeleg ab, statt ihn abzulehnen: ${ergebnis.meldung}`);
     assert.ok(ergebnis.beleg.elevenlabs_mikro_usd > 0, `der Beleg nennt einen Betrag über 0, bekam ${ergebnis.beleg.elevenlabs_mikro_usd}`);
+    const gelesen = {};
+    const vollstaendig = async () => {
+      [gelesen.kosten] = (await sql(GESAMT_SQL, [callId])).rows;
+      return gelesen.kosten.vollstaendig && gelesen.kosten;
+    };
+    const gesamt = await warteAuf(() => `vollständige Kosten, zuletzt ${JSON.stringify(gelesen.kosten)}`, () => warte(t, vollstaendig), t.signal);
+    assert.equal(gesamt.telnyx_mikro_usd, 43_300, "beide Leitungen zusammen: 0,0421 + 0,0012 USD");
   });
 });
 

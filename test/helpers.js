@@ -103,6 +103,7 @@ export function elFakeFuerStart(env) {
 
 export const PLAN_PRICE_BOOT_ENV = Object.freeze({
   STRIPE_STARTER_PRICE_ID: "price_test_starter",
+  STRIPE_PLUS_PRICE_ID: "price_test_plus",
   STRIPE_BUSINESS_PRICE_ID: "price_test_business",
 });
 
@@ -134,6 +135,7 @@ export const BASE_ENV = {
   LLM_PRICES: "",
   LLM_MODEL: "claude-haiku-4-5",
   MINUTEN_STARTER: "30",
+  MINUTEN_PLUS: "60",
   MINUTEN_PRO: "120",
   LLM_REQUEST_TIMEOUT_MS: "3500",
   LLM_MAX_RETRIES: "2",
@@ -357,7 +359,7 @@ function ensureOwnerNumber(seed, ownerNumber = OWNER_TEST_NUMBER) {
         tenantId: BOOTSTRAP_TENANT_ID,
         nummer: ownerNumber.e164,
         id: "num_owner_seed",
-        registrierung: OWNER_TEST_REGISTRIERUNG,
+        registrierung: ownerNumber.providerAgentPhoneNumberId ?? OWNER_TEST_REGISTRIERUNG,
         anbieter: ownerNumber.provider,
       }),
     );

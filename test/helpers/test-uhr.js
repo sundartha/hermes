@@ -14,6 +14,13 @@ export async function uhrVorstellen(srv, ms) {
   );
 }
 
+export async function uhrStellen(srv, zeitpunkt) {
+  await assert.doesNotReject(
+    srv.uhr.stellen(zeitpunkt),
+    "die Starthilfe des Tests stellt mit uhr.stellen(zeitpunkt) die Zeitquelle des Kindprozesses auf einen festen Zeitpunkt und haelt sie dort an",
+  );
+}
+
 export async function alleUhrenAnhalten(srv) {
   await srv.uhr.messuhrAnhalten();
   await uhrAnhalten(srv);

@@ -18,7 +18,7 @@ async function bereit() {
   return { store, runner, zeilen, metering: makeMetering({ store }) };
 }
 
-const beendeterAnruf = (id) => ({ id, tenantId: MANDANT, answeredAt: ANGENOMMEN, endedAt: NACH_90_SEKUNDEN });
+const beendeterAnruf = (id) => ({ id, tenantId: MANDANT, answeredAt: ANGENOMMEN, endedAt: NACH_90_SEKUNDEN, minutenfaktor: 1 });
 
 test("Sind die Sprachminuten eines Anrufs gebucht, steht ihre Zeile in usage_event, ohne dass jemand auf Hintergrundarbeit wartet", async () => {
   const { metering, zeilen } = await bereit();

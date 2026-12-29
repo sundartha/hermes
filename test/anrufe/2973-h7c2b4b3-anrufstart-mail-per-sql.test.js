@@ -102,6 +102,7 @@ test("H7c2b4b3-3: Ein freies Gespraech und das Gespraech des eigenen Anrufs gelt
   assert.equal(await b.anderesAnrufMitKonversation(frei.call.id, KONVERSATION), true);
   const nurHier = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   nurHier.elevenlabsConversationId = ANDERE_KONVERSATION;
+  await b.persistCall(nurHier.id);
   assert.equal(await b.anderesAnrufMitKonversation(nurHier.id, ANDERE_KONVERSATION), false);
   assert.equal(await b.anderesAnrufMitKonversation(gebunden.id, ANDERE_KONVERSATION), true);
 });

@@ -33,10 +33,12 @@ import {
   createQueue,
   elevenlabsNummern,
   handleProvisionJob,
+  hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
+import { macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -74,6 +76,7 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall: (fehler) => preislisteLauf.meldeAusfallBeimAnruf(fehler),
 });
 
 const metering = makeMetering({ store });
@@ -116,6 +119,8 @@ const preislisteLauf = machePreislisteLauf({
   schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
   jetzt: jetztMs,
 });
+
+const minutenverbrauch = macheMinutenverbrauch(store.preisliste);
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
@@ -189,6 +194,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
   wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
+  hatAusgang: (registrierung) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -199,6 +205,7 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
+  holeGespraech: elevenLabsOutbound.holeGespraech,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
@@ -227,6 +234,7 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
+  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   classifyQueuedProvisioningJobs,
@@ -304,6 +312,7 @@ const deps = {
   nachbuchlauf,
   anrufkostenLauf,
   preislisteLauf,
+  minutenverbrauch,
   nachholliste,
   messaging,
   anrufAenderungen,

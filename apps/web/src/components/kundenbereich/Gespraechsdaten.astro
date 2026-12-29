@@ -1,0 +1,30 @@
+---
+// Das Fenster dazu, was von einem Gespräch gespeichert bleibt. Die Fristen stehen in der Datenschutzerklärung („Speicherdauer“)
+// und in docs/AUFBEWAHRUNG.md. Ändert sich dort etwas, ändern sich konto.datenWortlaut und konto.datenBleibt mit.
+import "../../styles/kundenbereich/felder.css";
+import { LEGAL_CONTENT } from "../../lib/legal-content.js";
+import { legalFooterLinks } from "../../lib/legal.js";
+import { t } from "../../lib/i18n.js";
+import Fenster from "./Fenster.astro";
+
+const privacyHref = (language) => legalFooterLinks(LEGAL_CONTENT, language).find(({ slug }) => slug === "privacy").href;
+---
+
+<Fenster id="kb-gespraechsdaten" titel="konto.datenTitel">
+  <div class="kb-feld">
+    <div class="kb-feld-text">
+      <p data-i18n="konto.datenWortlaut">{t("konto.datenWortlaut", "en")}</p>
+    </div>
+    <div class="kb-feld-text">
+      <p data-i18n="konto.datenBleibt">{t("konto.datenBleibt", "en")}</p>
+    </div>
+    <div class="kb-feld-text">
+      <p data-i18n="konto.datenAssistent">{t("konto.datenAssistent", "en")}</p>
+    </div>
+    <a href={privacyHref("en")} data-href-de={privacyHref("de")} data-i18n="fuss.datenschutz">{t("fuss.datenschutz", "en")}</a>
+  </div>
+</Fenster>
+
+<script>
+  import "../../scripts/kundenbereich/gespraechsdaten.js";
+</script>

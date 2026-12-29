@@ -86,6 +86,7 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
+    kundenMitOffenemMinutenpaket: async () => speicher.kundenMitOffenemMinutenpaket(),
   };
 }
 
@@ -256,7 +257,7 @@ export function speicherBereiche(speicher) {
       markConsultAskDelivered: async (callId, eventId) =>
         speicher.markConsultAskDelivered(callId, eventId),
       takeLateOpeningAnswer: async (callId) => speicher.takeLateOpeningAnswer(callId),
-      claimOpeningWait: async (callId) => speicher.claimOpeningWait(callId),
+      takeOpeningAnswerOrWait: async (callId) => speicher.takeOpeningAnswerOrWait(callId),
       pendingConsult: async (callId, nachEventId) => speicher.pendingConsult(callId, nachEventId),
       timeOutStagedConsult: async (callId, eingabe) =>
         speicher.timeOutStagedConsult(callId, eingabe),

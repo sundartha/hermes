@@ -11,6 +11,7 @@ import {
   type Rechnung,
   type Vorschauquelle,
 } from "./abo-lage.ts";
+import type { Gutschrift, Tarifwechsel } from "./abo-entscheidung.ts";
 import { KUNDENZUSTAND } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 
@@ -24,10 +25,10 @@ export interface AboLeser {
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   listCustomerInvoices: (
     customerId: string,
-    nur?: { subscription: string; status: "open" },
+    nur?: { subscription: string; status: "open" | "paid" },
   ) => Promise<unknown>;
   previewNextInvoice: (quelle: Vorschauquelle) => Promise<unknown>;
-  previewPlanChange: (wechsel: { abo: string; posten: string; preis: string; prorationDate: number }) => Promise<unknown>;
+  previewPlanChange: (wechsel: Tarifwechsel & { gutschrift: Gutschrift }) => Promise<unknown>;
 }
 
 interface Auftrag {
