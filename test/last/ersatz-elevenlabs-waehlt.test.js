@@ -21,6 +21,13 @@ async function starteWelt(t, einstellungen, behandle = nimmAllesAn) {
   return { t, hermes, ersatz: await starteErsatz(t, umgebung, einstellungen) };
 }
 
+async function starteWeltOhneAntwortAufMeldungen(t) {
+  const offen = [];
+  const welt = await starteWelt(t, LAUFENDES_GESPRAECH, (_meldung, antwort) => offen.push(antwort));
+  t.after(() => offen.forEach((antwort) => antwort.destroy()));
+  return welt;
+}
+
 async function sende({ ersatz }, weg, koerper) {
   const [methode, pfad] = weg.split(" ");
   const antwort = await ersatz.hole(pfad, {
@@ -69,6 +76,11 @@ async function fuehreGespraech(welt) {
 
 const legeAuf = (welt, leitung) => sende(welt, `POST /v2/calls/${leitung}/actions/hangup`, {});
 
+async function gespraechsstand(welt, gespraech) {
+  const { status, koerper } = await sende(welt, `GET /v1/convai/conversations/${gespraech}`);
+  return { antwort: status, stand: koerper.status };
+}
+
 test("Gibt Hermes ElevenLabs einen Anruf in Auftrag, meldet der Ersatz-Server wie Telnyx Wahl, Abheben, Auflegen und Kosten derselben Leitung in dieser Reihenfolge", ZEITGRENZE, async (t) => {
   const welt = await starteWelt(t, KURZES_GESPRAECH);
 
@@ -109,9 +121,7 @@ test("Wählt ElevenLabs, kommt jede Meldung gültig signiert an /voice/vorspann 
 });
 
 test("Der Ersatz-Server nennt die Gesprächskennung sofort, auch wenn Hermes die erste Meldung noch nicht beantwortet hat", ZEITGRENZE, async (t) => {
-  const offen = [];
-  const welt = await starteWelt(t, KURZES_GESPRAECH, (_meldung, antwort) => offen.push(antwort));
-  t.after(() => offen.forEach((antwort) => antwort.destroy()));
+  const welt = await starteWeltOhneAntwortAufMeldungen(t);
 
   const { status, koerper } = await erteileAuftrag(welt);
 
@@ -119,16 +129,33 @@ test("Der Ersatz-Server nennt die Gesprächskennung sofort, auch wenn Hermes die
   assert.match(String(koerper.conversation_id), /^conv_/);
 });
 
+test("Nennt der Ersatz-Server eine Gesprächskennung, ist das Gespräch sofort abrufbar, auch wenn Hermes die Wahl noch nicht beantwortet hat", ZEITGRENZE, async (t) => {
+  const welt = await starteWeltOhneAntwortAufMeldungen(t);
+
+  const gespraech = await beginneAnruf(welt);
+
+  assert.deepEqual(await gespraechsstand(welt, gespraech), { antwort: 200, stand: "in-progress" });
+});
+
 test("Legt Hermes die Leitung auf, ist das Gespräch auch bei ElevenLabs beendet, und das Auflegen wird gemeldet", ZEITGRENZE, async (t) => {
   const welt = await starteWelt(t, LAUFENDES_GESPRAECH);
   const { gespraech, leitung } = await fuehreGespraech(welt);
-  const stand = async () => (await sende(welt, `GET /v1/convai/conversations/${gespraech}`)).koerper.status;
-  assert.equal(await stand(), "in-progress", "vor dem Auflegen");
+  assert.deepEqual(await gespraechsstand(welt, gespraech), { antwort: 200, stand: "in-progress" }, "vor dem Auflegen");
 
   assert.equal((await legeAuf(welt, leitung)).status, 200);
 
   assert.equal((await warteAuf(welt, "call.hangup")).bein, leitung);
-  assert.equal(await stand(), "done", "nach dem Auflegen");
+  assert.deepEqual(await gespraechsstand(welt, gespraech), { antwort: 200, stand: "done" }, "nach dem Auflegen");
+});
+
+test("Legt Hermes die Leitung auf, bevor es die Wahl beantwortet hat, ist das Gespräch bei ElevenLabs beendet und nicht unbekannt", ZEITGRENZE, async (t) => {
+  const welt = await starteWeltOhneAntwortAufMeldungen(t);
+  const gespraech = await beginneAnruf(welt);
+  const { bein: leitung } = await warteAuf(welt, "call.initiated");
+
+  assert.equal((await legeAuf(welt, leitung)).status, 200);
+
+  assert.deepEqual(await gespraechsstand(welt, gespraech), { antwort: 200, stand: "done" });
 });
 
 test("Legt Hermes eine schon beendete Leitung noch einmal auf, antwortet der Ersatz-Server wie Telnyx mit 422 und 90018", ZEITGRENZE, async (t) => {
