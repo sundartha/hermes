@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { frueher, gemessen, mitRessourcen, ROUTE, zeigeVerlauf } from "./lasttest-verlauf-welt.js";
 import { VOLL } from "./lasttest-zusammenfassung-welt.js";
-import { hielt, OHNE_EREIGNISSCHLEIFE, stressDateien } from "./stress-dateien.js";
+import { hielt, OHNE_EREIGNISSCHLEIFE, POOL_STAUT, stressDateien } from "./stress-dateien.js";
 
 const RESSOURCEN = {
   serverCpu: { zeile: /^(?=.*CPU)(?=.*Server)/i, frueher: [40, 42, 41], durchschnitt: "41 %", spanne: "40 bis 42 %", knapp: 45, zuViel: 46, einheit: " %" },
@@ -81,19 +81,66 @@ for (const [fall, vorher, dieser, erwartet] of [
   });
 }
 
+const OHNE_ZAHL_VERLORENER = { verloreneAnrufe: undefined };
+const zeileDerStufe = async (dieser) => {
+  const { dieser: jetzt, urteil } = einzigeZeile(await zeigeStress(await stressHielt(60, 70, 70), dieser), STUFE);
+  return { jetzt, urteil };
+};
+
+for (const stufe of [5, 30]) {
+  test(`Stresslauf: fehlt nur bei ${stufe} Anrufen je Minute die Ereignisschleife und halten alle weiteren Stufen, zeigt der Verlauf 100 als höchste Stufe`, async () => {
+    const dieser = await stressDateien(ergebnis(), { [stufe]: OHNE_EREIGNISSCHLEIFE });
+    assert.deepEqual(await zeileDerStufe(dieser), { jetzt: "100", urteil: "auffällig" });
+  });
+}
+
 const OHNE_MESSUNG = [
-  ["in der ersten Stufe fehlt die Ereignisschleife", { endetBei: 5, dort: OHNE_EREIGNISSCHLEIFE }, null],
-  ["bei 30 Anrufen je Minute fehlt die Ereignisschleife", { endetBei: 30, dort: OHNE_EREIGNISSCHLEIFE }, 20],
-  ["bei 30 Anrufen je Minute fehlt die Zahl verlorener Anrufe", { endetBei: 30, dort: { verloreneAnrufe: undefined } }, 20],
-  ["bei 30 Anrufen je Minute fehlen beide", { endetBei: 30, dort: { ...OHNE_EREIGNISSCHLEIFE, verloreneAnrufe: undefined } }, 20],
+  ["bei 30 Anrufen je Minute fehlt die Ereignisschleife, und bei 40 reißt die erste Grenze", { 30: OHNE_EREIGNISSCHLEIFE, 40: POOL_STAUT }, 20],
+  ["bei 100 Anrufen je Minute fehlt die Ereignisschleife", { 100: OHNE_EREIGNISSCHLEIFE }, 90],
+  ["in der ersten Stufe fehlt die Zahl verlorener Anrufe", { 5: OHNE_ZAHL_VERLORENER }, null],
+  ["bei 30 Anrufen je Minute fehlt die Zahl verlorener Anrufe", { 30: OHNE_ZAHL_VERLORENER }, 20],
+  ["bei 30 Anrufen je Minute fehlen Ereignisschleife und Zahl verlorener Anrufe", { 30: { ...OHNE_EREIGNISSCHLEIFE, ...OHNE_ZAHL_VERLORENER } }, 20],
 ];
 
-for (const [fall, ende, inDerDatei] of OHNE_MESSUNG) {
-  test(`Stresslauf: endet die Steigerung nur, weil Messwerte fehlen (${fall}), ist die höchste Stufe nicht vergleichbar statt schlechter`, async () => {
-    const dieser = await stressDateien(ergebnis(), ende);
+for (const [fall, imAnstieg, inDerDatei] of OHNE_MESSUNG) {
+  test(`Stresslauf: ist über der höchsten gehaltenen Stufe nicht alles gemessen (${fall}), ist sie nicht vergleichbar statt schlechter`, async () => {
+    const dieser = await stressDateien(ergebnis(), imAnstieg);
     assert.equal(dieser.hoechsteStufeOhneEngpass, inDerDatei);
-    const { dieser: jetzt, urteil } = einzigeZeile(await zeigeStress(await stressHielt(60, 70, 70), dieser), STUFE);
-    assert.deepEqual({ jetzt, urteil }, { jetzt: NICHT_GEMESSEN, urteil: "nicht vergleichbar" });
+    assert.deepEqual(await zeileDerStufe(dieser), { jetzt: NICHT_GEMESSEN, urteil: "nicht vergleichbar" });
+  });
+}
+
+const WERTE_DER_STUFE = { fehlerquoteProzent: 0, httpP95Ms: 188, eventloopP99Ms: 20, dbPoolWartend: 0, warteschlangeAlterS: 1, schwellen: [] };
+const FRUEHERES_FORMAT = [
+  [
+    "endete er bei 5, weil das Alter der Warteschlange fehlte",
+    { stufe: 5, groesse: "warteschlangenalter", wert: null, grenze: 120, nichtGemessen: "staging_meldet_keinen_wert" },
+    null,
+    [
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 5, warteschlangeAlterS: null, ressourcen: { server: { warteschlangeAlterS: { nichtGemessen: "staging_meldet_keinen_wert" } } } },
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 10, httpP95Ms: 1996, schwellen: ["route_ueber_budget:route_anruf_ergebnis"], stufenart: "ueberlast" },
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 5, stufenart: "erholung" },
+    ],
+    { jetzt: NICHT_GEMESSEN, urteil: "nicht vergleichbar" },
+  ],
+  [
+    "endete er bei 10, weil ein Datenbankzugriff wartete",
+    { stufe: 10, groesse: "db_pool_wartend", wert: 1, grenze: 0 },
+    5,
+    [
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 5 },
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 10, dbPoolWartend: 1 },
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 20, stufenart: "ueberlast" },
+      { ...WERTE_DER_STUFE, anrufeJeMinute: 5, stufenart: "erholung" },
+    ],
+    { jetzt: "5", urteil: "auffällig" },
+  ],
+];
+
+for (const [fall, engpass, hoechsteStufeOhneEngpass, kurve, erwartet] of FRUEHERES_FORMAT) {
+  test(`Stresslauf: ein früherer Lauf, dessen Steigerung schon an der ersten Grenze aufhörte, bleibt lesbar: ${fall}, steht im Verlauf „${erwartet.jetzt}“`, async () => {
+    const dieser = { ...gemessen(150), engpass, hoechsteStufeOhneEngpass, kurve: JSON.stringify(kurve) };
+    assert.deepEqual(await zeileDerStufe(dieser), erwartet);
   });
 }
 
@@ -108,7 +155,7 @@ for (const [fall, verdirb] of [["fehlt", () => undefined], ["ist abgeschnitten",
 }
 
 test("Stresslauf: ein früherer Lauf mit Messlücke verdeckt keinen Einbruch der höchsten Stufe, seine Antwortzeiten zählen weiter", async () => {
-  const luecke = await stressDateien(ergebnis(190), { endetBei: 5, dort: OHNE_EREIGNISSCHLEIFE });
+  const luecke = await stressDateien(ergebnis(190), { 5: OHNE_ZAHL_VERLORENER });
   const [neuer, ...alte] = await stressHielt(30, 60, 70, 70);
   const seite = await zeigeStress([...alte, luecke], neuer);
   const { spanne, dieser, urteil } = einzigeZeile(seite, STUFE);
@@ -118,7 +165,7 @@ test("Stresslauf: ein früherer Lauf mit Messlücke verdeckt keinen Einbruch der
 });
 
 test("Stresslauf: gehen in der letzten Stufe Anrufe verloren, zählt sie als gemessen, auch wenn dort zugleich ein Messwert fehlt", async () => {
-  const dieser = await stressDateien(ergebnis(), { endetBei: 30, dort: { ...OHNE_EREIGNISSCHLEIFE, verloreneAnrufe: 3 } });
+  const dieser = await stressDateien(ergebnis(), { 30: { ...OHNE_EREIGNISSCHLEIFE, verloreneAnrufe: 3 } });
   const { dieser: jetzt, urteil } = einzigeZeile(await zeigeStress(await stressHielt(60, 70, 70), dieser), STUFE);
   assert.deepEqual({ jetzt, urteil }, { jetzt: "20", urteil: "auffällig" });
 });

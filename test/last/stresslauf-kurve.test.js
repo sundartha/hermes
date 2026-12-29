@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { test } from "node:test";
 
-import { ersterEngpass, GRENZEN } from "../../scripts/last/engpass.mjs";
 import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -29,49 +28,6 @@ const K6_TAKTE = 3;
 const RUHE_RUNDEN = 20;
 const CPU_JE_ANRUF_JE_MINUTE = 2;
 const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
-const PUNKT = Object.freeze({
-  anrufeJeMinute: 20,
-  fehlerquoteProzent: 0.1,
-  httpP95Ms: 200,
-  eventloopP99Ms: 20,
-  dbPoolWartend: 0,
-  warteschlangeAlterS: 1,
-});
-const punkt = (aenderung = {}) => ({ ...PUNKT, ...aenderung });
-
-const ENGPASS_FAELLE = [
-  ["Kurve leer", [], {}, undefined],
-  ["keine Grenze gerissen", [punkt(), punkt({ anrufeJeMinute: 30 })], {}, undefined],
-  ["Fehlerquote genau 0,5 reisst", [punkt(), punkt({ anrufeJeMinute: 30, fehlerquoteProzent: 0.5 })], {}, { stufe: 30, groesse: "fehlerquote", wert: 0.5, grenze: 0.5 }],
-  ["Fehlerquote knapp darunter haelt", [punkt({ fehlerquoteProzent: 0.49 })], {}, undefined],
-  ["http p95 genau 1000 haelt", [punkt({ httpP95Ms: 1000 })], {}, undefined],
-  ["http p95 1001 reisst", [punkt(), punkt({ anrufeJeMinute: 30, httpP95Ms: 1001 })], {}, { stufe: 30, groesse: "http_p95", wert: 1001, grenze: 1000 }],
-  ["Eventloop p99 200 haelt", [punkt({ eventloopP99Ms: 200 })], {}, undefined],
-  ["Eventloop p99 201 reisst", [punkt({ eventloopP99Ms: 201 })], {}, { stufe: 20, groesse: "eventloop_p99", wert: 201, grenze: 200 }],
-  ["ein wartender Pool-Zugriff reisst", [punkt({ dbPoolWartend: 1 })], {}, { stufe: 20, groesse: "db_pool_wartend", wert: 1, grenze: 0 }],
-  ["Warteschlangenalter 120 s haelt", [punkt({ warteschlangeAlterS: 120 })], {}, undefined],
-  ["Warteschlangenalter 121 s reisst", [punkt({ warteschlangeAlterS: 121 })], {}, { stufe: 20, groesse: "warteschlangenalter", wert: 121, grenze: 120 }],
-  [
-    "zwei Groessen in derselben Stufe: feste Reihenfolge, die erste zaehlt",
-    [punkt(), punkt({ anrufeJeMinute: 30, dbPoolWartend: 2, eventloopP99Ms: 500 })],
-    {},
-    { stufe: 30, groesse: "eventloop_p99", wert: 500, grenze: 200 },
-  ],
-  [
-    "fruehere Stufe gewinnt vor spaeterer Groesse",
-    [punkt({ anrufeJeMinute: 20, dbPoolWartend: 1 }), punkt({ anrufeJeMinute: 30, fehlerquoteProzent: 2 })],
-    {},
-    { stufe: 20, groesse: "db_pool_wartend", wert: 1, grenze: 0 },
-  ],
-  ["fehlender Messwert reisst", [punkt({ eventloopP99Ms: null })], {}, { stufe: 20, groesse: "eventloop_p99", wert: null, grenze: 200 }],
-  ["Messwert NaN reisst", [punkt({ httpP95Ms: Number.NaN })], {}, { stufe: 20, groesse: "http_p95", wert: null, grenze: 1000 }],
-];
-
-for (const [name, kurve, , erwartet] of ENGPASS_FAELLE) {
-  test(`A7 ersterEngpass: ${name}`, () => {
-    assert.deepEqual(ersterEngpass(kurve, GRENZEN), erwartet);
-  });
-}
 
 globalThis.__k6 = { antwort: null, zaehler: [], exec: { scenario: { name: "kunde", iterationInTest: 0 }, vu: { idInTest: 1, iterationInScenario: 0 } } };
 globalThis.__ENV = { LAST_KONFIG: "k", LAST_ERGEBNIS: "e" };
@@ -120,7 +76,10 @@ const ruhe = async () => {
 const ERHOLT = Object.freeze({ erholt: true, gruende: [], anrufeOhneEndstatus: 0 });
 const RUHENDER_RECHNER = () => [{ model: "erfunden", speed: 1, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }];
 const RUHIG = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
-const istErholung = (stufe, nummer) => stufe === STUFEN_JE_MINUTE[0] && nummer > 0;
+const ANSTIEG = "anstieg";
+const UEBERLAST = "ueberlast";
+const ERHOLUNG = "erholung";
+const stufenart = (k6) => (k6.at(-1).belege ? UEBERLAST : k6.at(-2)?.belege ? ERHOLUNG : ANSTIEG);
 const istHoechstwert = (frage) => frage.startsWith("max_over_time(");
 
 function messwert(frage, { eventloop, pool, alter, poolAmEnde = pool, alterAmEnde = alter }) {
@@ -148,7 +107,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
       }
       const nummer = stand.k6.length - 1;
       stand.metrikUrls.push({ adresse, frage, nummer, imK6: stand.imK6, kopf: optionen.headers, umleitung: optionen.redirect, frist: optionen.signal instanceof AbortSignal });
-      const wert = messwert(frage, metrik(stand.k6[nummer].rate, nummer));
+      const wert = messwert(frage, metrik(stand.k6[nummer].rate, stufenart(stand.k6)));
       const result = wert === null ? [] : [{ value: [0, String(wert)] }];
       return new Response(JSON.stringify({ status: "success", data: { result } }), { status: HTTP_OK });
     }
@@ -167,7 +126,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     }
     stand.imK6 = false;
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
-    const werte = ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
+    const werte = ergebnisJeStufe(konfiguration.rate, stufenart(stand.k6));
     return konfiguration.belege ? { ...werte, anrufe: [] } : werte;
   };
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
@@ -175,9 +134,10 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
 
 const PLACE_CALL_BUDGET_MS = 2000;
 const APP_LOGIN_BUDGET_MS = 1500;
-const ergebnis = ({ fehler = 0.1, p95 = 200, statusP95 = 100, wartezeit = 3, verloren = 0 } = {}) => ({
+const ergebnis = ({ fehler = 0.1, p95 = 200, statusP95 = 100, wartezeit = 3, verloren = 0, abgelehnt = 0 } = {}) => ({
   fehlerquoteProzent: fehler,
   verloreneAnrufe: verloren,
+  abgelehnt,
   wartezeitSekunden: wartezeit,
   kundenwege: { bestandskunden: 0, neukunden: 1 },
   routen: [
@@ -206,7 +166,7 @@ test("A5 Stufen: ohne Engpass steigt der Lauf von 5 ueber 10 in Zehnerschritten 
   assert.ok(stand.k6.every((konfig) => konfig.art === "stress" && konfig.kundenweg === true && konfig.ziele[0] === STAGING_ADRESSE));
   assert.ok(stand.k6.every((konfig) => konfig.webhooks === undefined && konfig.tokens === undefined), "keine Stufe bekommt Webhooks oder ein festes Token");
   assert.equal(lauf.kurve.length, GEFAHRENE_STUFEN.length);
-  assert.equal(lauf.engpass, undefined);
+  assert.deepEqual([lauf.ersteGrenze, lauf.versagen, lauf.luecken], [undefined, undefined, []]);
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
 
@@ -218,30 +178,30 @@ test("A5 Stufen: jede Stufe hat eine eigene Aufrufkennung, auch bei gleicher Uhr
   assert.equal(new Set(kennungen).size, GEFAHRENE_STUFEN.length, `jede Stufe hat eine andere Aufrufkennung, waren ${kennungen.join(", ")}`);
 });
 
-test("A5 Stufen: reisst bei 40 eine Grenze, faehrt der Lauf noch 50 als Ueberlast und dann 5", async () => {
+test("A5 Stufen: reisst bei 40 die Fehlerquote, steigt die Last nicht weiter, der Lauf wiederholt 40 als Ueberlast und endet mit 5", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe >= 40 ? 0.7 : 0.1 }) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 50, 5]);
+  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 40, 5]);
   assert.equal(lauf.kurve.length, 7);
-  assert.deepEqual(lauf.engpass, { stufe: 40, groesse: "fehlerquote", wert: 0.7, grenze: 0.5 });
+  assert.deepEqual(lauf.versagen, { stufe: 40, gruende: ["fehlerquote (Wert 0.7, Grenze 0.5)"] });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
 
-test("A5 Stufen: eine gerissene Lauf-Schwelle ohne Kurvengroesse beendet den Anstieg ebenfalls", async () => {
+test("A5 Stufen: ein verlorener Anruf beendet den Anstieg ebenfalls", async () => {
   const { stand, optionen } = aufbau({
     ergebnisJeStufe: (stufe) => ({ ...ergebnis(), verloreneAnrufe: stufe >= 40 ? 1 : 0 }),
   });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 50, 5]);
-  assert.equal(lauf.engpass, undefined);
+  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 40, 5]);
+  assert.deepEqual(lauf.versagen, { stufe: 40, gruende: ["verlorene_anrufe"] });
   assert.deepEqual(lauf.kurve[4].schwellen, ["verlorene_anrufe"]);
   assert.deepEqual(lauf.kurve[0].schwellen, []);
 });
 
-test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot, auch wenn Hermes sich nach der Ueberlast mit 10 erholt", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: (stufe, nummer) => ergebnis({ fehler: nummer === 0 ? 1 : 0.1 }) });
+test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot, auch wenn Hermes sich danach erholt", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: (stufe, art) => ergebnis({ fehler: art === ANSTIEG ? 1 : 0.1 }) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 5]);
+  assert.deepEqual(raten(stand), [5, 5, 5]);
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fehlerquote"] });
   assert.equal(lauf.ergebnis.fehlerquoteProzent, 1, "das Ergebnis bleibt das der ersten Stufe");
   assert.equal(lauf.hoechsteStufeOhneEngpass, null, "keine Stufe hat gehalten");
@@ -257,48 +217,118 @@ test("Stresslauf: reissen erste Stufe und Erholungsstufe, nennt das Urteil erst 
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fehlerquote", "nicht_erholt:fehlerquote"] });
 });
 
-const ERSTER_RISS = [
-  ["die Fehlerquote bei 30", { ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe >= 30 ? 0.7 : 0.1 }) }, [5, 10, 20, 30, 40, 5], 20, 30],
-  ["ein wartender Datenbankzugriff bei 30", { metrik: (stufe) => ({ ...RUHIG, pool: stufe === 30 ? 1 : 0 }) }, [5, 10, 20, 30, 40, 5], 20, 30],
-  ["ein verlorener Anruf bei 30", { ergebnisJeStufe: (stufe) => ergebnis({ verloren: stufe === 30 ? 1 : 0 }) }, [5, 10, 20, 30, 40, 5], 20, undefined],
-  ["die Fehlerquote erst bei 100", { ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe === 100 ? 0.7 : 0.1 }) }, GEFAHRENE_STUFEN, 90, 100],
-  ["nichts", {}, GEFAHRENE_STUFEN, 100, undefined],
+const KEINE_GRENZE = "Keine Grenze gerissen bis 100 Anrufe je Minute";
+const KEIN_VERSAGEN = "Kein Versagen bis 100 Anrufe je Minute";
+const kurvenTeil = (zusammenfassung) => zusammenfassung.split("## Ressourcen")[0];
+const satzMit = (zusammenfassung, muster) => kurvenTeil(zusammenfassung).split("\n").filter((zeile) => muster.test(zeile));
+const UEBER_GRENZE = /^(Erste|Keine) Grenze/;
+const UEBER_VERSAGEN = /^(Kein )?Versagen/;
+const abStufe = (ab, werte) => (stufe) => ergebnis(stufe >= ab ? werte : {});
+const metrikAb = (ab, werte) => (stufe) => (stufe >= ab ? { ...RUHIG, ...werte } : RUHIG);
+const BIS_30 = [5, 10, 20, 30, 30, 5];
+
+const LANGSAMER_ODER_VERSAGT = [
+  ["ist ab 20 nur die Statusabfrage zu langsam", { ergebnisJeStufe: abStufe(20, { statusP95: 501 }) }, GEFAHRENE_STUFEN, 10, "Erste Grenze bei 20 Anrufen je Minute: route_ueber_budget:route_anruf_status", KEIN_VERSAGEN],
+  ["ist ab 20 nur die Wartezeit zu lang", { ergebnisJeStufe: abStufe(20, { wartezeit: 121 }) }, GEFAHRENE_STUFEN, 10, "Erste Grenze bei 20 Anrufen je Minute: wartezeit", KEIN_VERSAGEN],
+  ["ist ab 20 nur die Ereignisschleife zu langsam", { metrik: metrikAb(20, { eventloop: 201 }) }, GEFAHRENE_STUFEN, 10, "Erste Grenze bei 20 Anrufen je Minute: eventloop_p99 (Wert 201, Grenze 200)", KEIN_VERSAGEN],
+  ["ist ab 20 nur der aelteste Auftrag zu alt", { metrik: metrikAb(20, { alter: 121 }) }, GEFAHRENE_STUFEN, 10, "Erste Grenze bei 20 Anrufen je Minute: warteschlangenalter (Wert 121, Grenze 120)", KEIN_VERSAGEN],
+  ["wartet nur bei 30 ein Datenbankzugriff", { metrik: (stufe) => ({ ...RUHIG, pool: stufe === 30 ? 1 : 0 }) }, GEFAHRENE_STUFEN, 20, "Erste Grenze bei 30 Anrufen je Minute: db_pool_wartend (Wert 1, Grenze 0)", KEIN_VERSAGEN],
+  ["reisst ab 30 die Fehlerquote", { ergebnisJeStufe: abStufe(30, { fehler: 0.7 }) }, BIS_30, 20, "Erste Grenze bei 30 Anrufen je Minute: fehlerquote (Wert 0.7, Grenze 0.5)", "Versagen bei 30 Anrufen je Minute: fehlerquote (Wert 0.7, Grenze 0.5)"],
+  ["geht bei 30 ein Anruf verloren", { ergebnisJeStufe: abStufe(30, { verloren: 1 }) }, BIS_30, 20, "Erste Grenze bei 30 Anrufen je Minute: verlorene_anrufe", "Versagen bei 30 Anrufen je Minute: verlorene_anrufe"],
+  ["weist Hermes bei 30 drei Anrufe ab", { ergebnisJeStufe: abStufe(30, { abgelehnt: 3 }) }, BIS_30, 20, "Erste Grenze bei 30 Anrufen je Minute: abgelehnte_anrufe (Wert 3, Grenze 0)", "Versagen bei 30 Anrufen je Minute: abgelehnte_anrufe (Wert 3, Grenze 0)"],
+  [
+    "warten ab 20 Datenbankzugriffe und geht bei 40 ein Anruf verloren",
+    { ergebnisJeStufe: abStufe(40, { verloren: 1 }), metrik: metrikAb(20, { pool: 2 }) },
+    [5, 10, 20, 30, 40, 40, 5],
+    10,
+    "Erste Grenze bei 20 Anrufen je Minute: db_pool_wartend (Wert 2, Grenze 0)",
+    "Versagen bei 40 Anrufen je Minute: verlorene_anrufe",
+  ],
+  ["reisst die Fehlerquote erst bei 100", { ergebnisJeStufe: abStufe(100, { fehler: 0.7 }) }, GEFAHRENE_STUFEN, 90, "Erste Grenze bei 100 Anrufen je Minute: fehlerquote (Wert 0.7, Grenze 0.5)", "Versagen bei 100 Anrufen je Minute: fehlerquote (Wert 0.7, Grenze 0.5)"],
+  ["haelt Hermes alles aus", {}, GEFAHRENE_STUFEN, 100, KEINE_GRENZE, KEIN_VERSAGEN],
 ];
 
-for (const [name, werte, erwarteteRaten, hoechste, engpassStufe] of ERSTER_RISS) {
-  test(`Stresslauf: reisst ${name}, folgen Ueberlast und Erholung, und ${hoechste} ist die hoechste Stufe ohne Engpass`, async () => {
+for (const [name, werte, erwarteteRaten, hoechste, grenze, versagen] of LANGSAMER_ODER_VERSAGT) {
+  test(`Stresslauf: ${name}, faehrt der Lauf ${erwarteteRaten.join(", ")}, und der Bericht sagt "${grenze}" und "${versagen}"`, async () => {
     const { stand, optionen } = aufbau(werte);
     const lauf = await laufeOhneAbbruch(optionen);
     assert.deepEqual(raten(stand), erwarteteRaten);
-    assert.equal(lauf.hoechsteStufeOhneEngpass, hoechste);
-    assert.equal(lauf.engpass?.stufe, engpassStufe);
     assert.deepEqual(lauf.erholung, ERHOLT);
     const { code, zeilen, zusammenfassung } = melde(lauf);
     assert.equal(code, 0);
+    assert.deepEqual([satzMit(zusammenfassung, UEBER_GRENZE), satzMit(zusammenfassung, UEBER_VERSAGEN)], [[grenze], [versagen]]);
     assert.equal(JSON.parse(zeilen[0]).hoechsteStufeOhneEngpass, hoechste);
     assert.match(zusammenfassung, new RegExp(`^.*höchste Stufe ohne Engpass: ${hoechste}\\b`, "im"));
   });
 }
 
-test("Stresslauf: reisst erst die Wiederholung von 100, gibt es keinen Engpass, und nur der Kurvenpunkt der Ueberlaststufe zeigt den Riss", async () => {
-  const wiederholung = STUFEN_JE_MINUTE.length;
-  const { optionen } = aufbau({ metrik: (stufe, nummer) => ({ ...RUHIG, pool: nummer === wiederholung ? 4 : 0 }) });
+test("Stresslauf: ergebnis.json nennt erste Grenze, Versagen und nicht gemessene Werte je mit Stufe und Gruenden", async () => {
+  const { optionen } = aufbau({
+    ergebnisJeStufe: abStufe(40, { abgelehnt: 3 }),
+    metrik: (stufe) => ({ ...RUHIG, eventloop: stufe === 10 ? null : RUHIG.eventloop, pool: stufe === 20 ? 2 : 0 }),
+  });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.equal(lauf.engpass, undefined);
+  const { ersteGrenze, versagen, luecken } = JSON.parse(melde(lauf, { ERGEBNIS_DATEI: "ergebnis.json", ART: "stress" }).dateien["ergebnis.json"]);
+  assert.deepEqual(
+    { ersteGrenze, versagen, luecken },
+    {
+      ersteGrenze: { stufe: 20, gruende: ["db_pool_wartend (Wert 2, Grenze 0)"] },
+      versagen: { stufe: 40, gruende: ["abgelehnte_anrufe (Wert 3, Grenze 0)"] },
+      luecken: [{ stufe: 10, gruende: [`eventloop_p99 (${fehlenderWert(lauf.kurve[1], "eventloopP99Ms")})`] }],
+    },
+  );
+});
+
+const OB_ANRUFE_SCHEITERTEN = [
+  ["die Fehlerquote", { fehlerquoteProzent: undefined }],
+  ["die Zahl verlorener Anrufe", { verloreneAnrufe: undefined }],
+];
+const nurIm30erAnstieg = (werte) => (stufe, art) => (stufe === 30 && art === ANSTIEG ? { ...ergebnis(), ...werte } : ergebnis());
+
+for (const [name, werte] of OB_ANRUFE_SCHEITERTEN) {
+  test(`Stresslauf: fehlt bei 30 ${name}, steigt die Last nicht weiter, und der Bericht behauptet weder ein Versagen noch das Gegenteil`, async () => {
+    const { stand, optionen } = aufbau({ ergebnisJeStufe: nurIm30erAnstieg(werte) });
+    const lauf = await laufeOhneAbbruch(optionen);
+    assert.deepEqual(raten(stand), BIS_30);
+    assert.equal(lauf.hoechsteStufeOhneEngpass, 20);
+    const { zusammenfassung } = melde(lauf);
+    assert.deepEqual(satzMit(zusammenfassung, UEBER_VERSAGEN), []);
+    const satz = satzMit(zusammenfassung, /ob Anrufe scheiterten/).join("\n");
+    for (const teil of [/\b30\b/, /nicht gemessen/, /stieg deshalb nicht weiter/]) assert.match(satz, teil);
+  });
+}
+
+test("Stresslauf: fehlt bei 30 die Zahl verlorener Anrufe, weist Hermes dort aber 4 Anrufe ab, nennt der Bericht das Versagen", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: nurIm30erAnstieg({ verloreneAnrufe: undefined, abgelehnt: 4 }) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(raten(stand), BIS_30);
+  assert.deepEqual(satzMit(melde(lauf).zusammenfassung, UEBER_VERSAGEN), ["Versagen bei 30 Anrufen je Minute: abgelehnte_anrufe (Wert 4, Grenze 0)"]);
+});
+
+test("Stresslauf: verliert erst die Wiederholung von 100 einen Anruf, nennt der Bericht 100 als Versagen", async () => {
+  const { optionen } = aufbau({ ergebnisJeStufe: (stufe, art) => ergebnis({ verloren: art === UEBERLAST ? 1 : 0 }) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.equal(lauf.hoechsteStufeOhneEngpass, 100);
+  assert.deepEqual(satzMit(melde(lauf).zusammenfassung, UEBER_VERSAGEN), ["Versagen bei 100 Anrufen je Minute: verlorene_anrufe"]);
+});
+
+test("Stresslauf: reisst erst die Wiederholung von 100, gibt es keine erste Grenze, und nur der Kurvenpunkt der Ueberlaststufe zeigt den Riss", async () => {
+  const { optionen } = aufbau({ metrik: (stufe, art) => ({ ...RUHIG, pool: art === UEBERLAST ? 4 : 0 }) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.equal(lauf.ersteGrenze, undefined);
   assert.equal(lauf.hoechsteStufeOhneEngpass, 100);
   assert.deepEqual(lauf.kurve.map((eintrag) => eintrag.dbPoolWartend), [...STUFEN_JE_MINUTE.map(() => 0), 4, 0]);
   const { code, zusammenfassung } = melde(lauf);
   assert.equal(code, 0);
-  assert.match(zusammenfassung, /Kein Engpass bis 100 Anrufe je Minute/);
+  assert.deepEqual(satzMit(zusammenfassung, UEBER_GRENZE), [KEINE_GRENZE]);
 });
 
-const MIT_RISS_BEI_30 = Object.freeze([5, 10, 20, 30, 40, 5]);
-const reisstBei30 = (inErholung = {}, inUeberlast = {}) => (stufe, nummer) => {
-  if (istErholung(stufe, nummer)) return ergebnis(inErholung);
-  if (stufe === 40) return ergebnis(inUeberlast);
+const reisstBei30 = (inErholung = {}, inUeberlast = {}) => (stufe, art) => {
+  if (art === ERHOLUNG) return ergebnis(inErholung);
+  if (art === UEBERLAST) return ergebnis(inUeberlast);
   return ergebnis({ fehler: stufe === 30 ? 0.7 : 0.1 });
 };
-const inErholung = (werte) => (stufe, nummer) => (istErholung(stufe, nummer) ? { ...RUHIG, ...werte } : RUHIG);
+const inErholung = (werte) => (stufe, art) => (art === ERHOLUNG ? { ...RUHIG, ...werte } : RUHIG);
 const zeileMit = (text, wort) => text.split("\n").find((zeile) => zeile.includes(wort)) ?? assert.fail(`keine Zeile mit ${wort} in: ${text}`);
 
 test("Stresslauf: war der Stau zu Beginn der Erholungsstufe noch da, ist an ihrem Ende aber abgebaut, gilt Hermes als erholt", async () => {
@@ -343,30 +373,30 @@ for (const [name, ergebnisWerte, endwerte, gruende] of NICHT_ERHOLT) {
 test("Stresslauf: Fehlerquote und verlorene Anrufe der Ueberlaststufe stehen im Ergebnis und in der Zusammenfassung, machen den Lauf aber nicht rot", async () => {
   const { optionen } = aufbau({ ergebnisJeStufe: reisstBei30({}, { fehler: 12.5, verloren: 7 }) });
   const lauf = await laufeOhneAbbruch(optionen);
-  const erwartet = { anrufeJeMinute: 40, fehlerquoteProzent: 12.5, verloreneAnrufe: 7 };
+  const erwartet = { anrufeJeMinute: 30, fehlerquoteProzent: 12.5, verloreneAnrufe: 7 };
   assert.deepEqual(lauf.ueberlast, erwartet);
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
   const { code, zeilen, zusammenfassung } = melde(lauf);
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(zeilen[0]).ueberlast, erwartet);
   const zeile = zeileMit(zusammenfassung, "Überlast");
-  for (const wert of [/\b40\b/, /\b12[.,]5\b/, /\b7\b/]) assert.match(zeile, wert);
+  for (const wert of [/\b30\b/, /\b12[.,]5\b/, /\b7\b/]) assert.match(zeile, wert);
 });
 
 test("Stresslauf: startet in der Ueberlast kein Anruf, sind ihre Werte nicht messbar statt 0", async () => {
   const ohneAnruf = { ...ergebnis(), fehlerquoteProzent: undefined, verloreneAnrufe: undefined };
-  const { optionen } = aufbau({ ergebnisJeStufe: (stufe, nummer) => (stufe === 40 ? ohneAnruf : reisstBei30()(stufe, nummer)) });
+  const { optionen } = aufbau({ ergebnisJeStufe: (stufe, art) => (art === UEBERLAST ? ohneAnruf : reisstBei30()(stufe, art)) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(lauf.ueberlast, { anrufeJeMinute: 40, fehlerquoteProzent: null, verloreneAnrufe: null });
+  assert.deepEqual(lauf.ueberlast, { anrufeJeMinute: 30, fehlerquoteProzent: null, verloreneAnrufe: null });
   assert.match(zeileMit(melde(lauf).zusammenfassung, "Überlast"), /nicht messbar/);
 });
 
 const OHNE_REIHE = Object.freeze({ eventloop: null, pool: null, alter: null });
 
 test("Stresslauf: meldet Hermes in der Ueberlast keine Messwerte, laeuft der Test weiter und kann die Erholung noch feststellen", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30(), metrik: (stufe) => (stufe === 40 ? OHNE_REIHE : RUHIG) });
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30(), metrik: (stufe, art) => (art === UEBERLAST ? OHNE_REIHE : RUHIG) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 5]);
+  assert.deepEqual(raten(stand), BIS_30);
   const { eventloopP99Ms, dbPoolWartend, warteschlangeAlterS } = lauf.kurve.at(-2);
   assert.deepEqual([eventloopP99Ms, dbPoolWartend, warteschlangeAlterS], [null, null, null]);
   assert.deepEqual(lauf.erholung, ERHOLT);
@@ -385,7 +415,7 @@ test("Stresslauf: die Kurvendatei enthaelt alle Stufen in Fahrreihenfolge und ke
   const kurve = JSON.parse(melde(await laufeOhneAbbruch(optionen)).dateien["kurve.json"]);
   assert.deepEqual(
     kurve.map((eintrag) => [eintrag.anrufeJeMinute, eintrag.stufenart]),
-    [[5, undefined], [10, undefined], [20, undefined], [30, undefined], [40, "ueberlast"], [5, "erholung"]],
+    [[5, undefined], [10, undefined], [20, undefined], [30, undefined], [30, "ueberlast"], [5, "erholung"]],
   );
 });
 
@@ -407,6 +437,7 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Ev
     eventloopP99Ms: 11,
     dbPoolWartend: 0,
     warteschlangeAlterS: 12,
+    abgelehnteAnrufe: 0,
     ersatzCpuHoechstProzent: 20,
     schwellen: [],
   });
@@ -427,37 +458,50 @@ const ANTEIL_VON_HERMES = [
   ["der Kontostand wartet auf keinen Anbieter und braucht 1001 ms", { route_kontostand: 1001 }, 1001, 1001],
 ];
 
-for (const [name, routen, httpP95Ms, engpassWert] of ANTEIL_VON_HERMES) {
-  test(`Stresslauf: ${name}: ${engpassWert === undefined ? "kein Engpass" : "Engpass http_p95"}, die Kurve nennt ${httpP95Ms} ms`, async () => {
+const gruendeHttpP95 = ({ ersteGrenze }) => (ersteGrenze?.gruende ?? []).filter((grund) => grund.startsWith("http_p95"));
+
+for (const [name, routen, httpP95Ms, zuViel] of ANTEIL_VON_HERMES) {
+  test(`Stresslauf: ${name}: ${zuViel === undefined ? "keine Grenze" : "erste Grenze http_p95"}, die Kurve nennt ${httpP95Ms} ms`, async () => {
     const { optionen } = aufbau({ ergebnisJeStufe: () => mitRouten(routen) });
     const lauf = await laufeOhneAbbruch(optionen);
     assert.deepEqual([...new Set(lauf.kurve.map((eintrag) => eintrag.httpP95Ms))], [httpP95Ms], "die Kurve zeigt den Anteil von Hermes ohne die nachgespielte Wartezeit der Anbieter");
-    assert.deepEqual(lauf.engpass, engpassWert === undefined ? undefined : { stufe: 5, groesse: "http_p95", wert: engpassWert, grenze: 1000 });
+    assert.equal(lauf.ersteGrenze?.stufe, zuViel === undefined ? undefined : 5);
+    assert.deepEqual(gruendeHttpP95(lauf), zuViel === undefined ? [] : [`http_p95 (Wert ${zuViel}, Grenze 1000)`]);
   });
 }
 
 const ERSTE_STUFE = 0;
 const UEBERLASTSTUFE = STUFEN_JE_MINUTE.length;
+const ROUTE_ZU_LANGSAM = "route_ueber_budget:route_anruf_ergebnis";
+const inUeberlast = (stufe, art) => art === UEBERLAST;
+const inErsterStufe = (stufe, art) => stufe === 5 && art === ANSTIEG;
 const ANTEIL_BEI_GET_CALL_RESULT = [
-  ["in der Ueberlast 5000 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5000, 1000, undefined],
-  ["in der Ueberlast 5001 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5001, 1001, undefined],
-  ["im Anstieg 1000 ms, alles davon in Hermes", ERSTE_STUFE, 1000, 1000, undefined],
-  ["im Anstieg 1001 ms, alles davon in Hermes", ERSTE_STUFE, 1001, 1001, { stufe: 5, groesse: "http_p95", wert: 1001, grenze: 1000 }],
+  ["in der Ueberlast 5000 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, inUeberlast, 5000, 1000, undefined],
+  ["in der Ueberlast 5001 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, inUeberlast, 5001, 1001, undefined],
+  ["im Anstieg 1000 ms, alles davon in Hermes", ERSTE_STUFE, inErsterStufe, 1000, 1000, [ROUTE_ZU_LANGSAM]],
+  ["im Anstieg 1001 ms, alles davon in Hermes", ERSTE_STUFE, inErsterStufe, 1001, 1001, ["http_p95 (Wert 1001, Grenze 1000)", ROUTE_ZU_LANGSAM]],
 ];
 
-for (const [name, langsameStufe, gemessenMs, httpP95Ms, engpass] of ANTEIL_BEI_GET_CALL_RESULT) {
+for (const [name, langsameStufe, langsam, gemessenMs, httpP95Ms, gruende] of ANTEIL_BEI_GET_CALL_RESULT) {
   test(`Stresslauf: get_call_result braucht ${name}: die Kurve nennt ${httpP95Ms} ms`, async () => {
-    const { optionen } = aufbau({ ergebnisJeStufe: (_stufe, nummer) => mitRouten(nummer === langsameStufe ? { route_anruf_ergebnis: gemessenMs } : {}) });
+    const { optionen } = aufbau({ ergebnisJeStufe: (stufe, art) => mitRouten(langsam(stufe, art) ? { route_anruf_ergebnis: gemessenMs } : {}) });
     const lauf = await laufeOhneAbbruch(optionen);
     assert.equal(lauf.kurve[langsameStufe].httpP95Ms, httpP95Ms);
-    assert.deepEqual(lauf.engpass, engpass);
+    const genannt = lauf.ersteGrenze?.gruende;
+    assert.deepEqual(genannt?.toSorted(), gruende);
   });
 }
 
-test("Stresslauf: fehlt der Messwert von place_call, gilt das als Engpass und nicht als 0 ms", async () => {
-  const { optionen } = aufbau({ ergebnisJeStufe: () => mitRouten({ route_place_call: undefined }) });
+test("Stresslauf: fehlt der Messwert von place_call in jeder Stufe, gilt er als nicht gemessen statt als Grenze oder 0 ms, und der Lauf ist rot", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => mitRouten({ route_place_call: undefined }) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(lauf.engpass, { stufe: 5, groesse: "http_p95", wert: null, grenze: 1000 });
+  assert.deepEqual(raten(stand), GEFAHRENE_STUFEN);
+  assert.equal(lauf.ersteGrenze, undefined);
+  assert.deepEqual(lauf.luecken.map(({ stufe }) => stufe), STUFEN_JE_MINUTE);
+  const [inStufe5] = lauf.luecken;
+  assert.match(inStufe5.gruende.join(", "), /route_place_call/);
+  assert.equal(lauf.hoechsteStufeOhneEngpass, null);
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["messwert_fehlt:route_place_call", "nicht_erholt:messwert_fehlt:route_place_call"] });
 });
 
 test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend genau seiner Stufe", async (t) => {
@@ -518,9 +562,9 @@ test("Stresslauf: der Stau am Ende der Erholungsstufe wird gleich nach der Last 
   const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
   let gefragtBeiAntwort;
   const abfrage = async (url, anfrage) => {
-    if (url === `${ERSATZ}/status` && !stand.imK6 && raten(stand).length === MIT_RISS_BEI_30.length) {
+    if (url === `${ERSATZ}/status` && !stand.imK6 && raten(stand).length === BIS_30.length) {
       await ruhe();
-      gefragtBeiAntwort = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === MIT_RISS_BEI_30.length - 1).length;
+      gefragtBeiAntwort = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === BIS_30.length - 1).length;
     }
     return optionen.abfrage(url, anfrage);
   };
@@ -528,29 +572,31 @@ test("Stresslauf: der Stau am Ende der Erholungsstufe wird gleich nach der Last 
   assert.equal(gefragtBeiAntwort, 2, "wartende Datenbankzugriffe und Warteschlangenalter sind gefragt, waehrend der Ersatz-Server noch nicht geantwortet hat");
 });
 
-test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfassung", async () => {
+test("A6 Ausgabe: Kurve als JSON-Artefakt, erste Grenze samt Stufe in der Zusammenfassung", async () => {
   const { optionen } = aufbau({ metrik: (stufe) => ({ ...RUHIG, pool: stufe === 30 ? 3 : 0 }) });
   const lauf = await laufeOhneAbbruch(optionen);
   const { code, dateien, zeilen, zusammenfassung } = melde(lauf);
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(dateien["kurve.json"]), lauf.kurve);
-  assert.match(zusammenfassung, /Erster Engpass: db_pool_wartend bei 30 Anrufen je Minute \(Wert 3, Grenze 0\)/);
+  assert.match(zusammenfassung, /^Erste Grenze bei 30 Anrufen je Minute: db_pool_wartend \(Wert 3, Grenze 0\)$/m);
   assert.equal(zeilen.length, 1);
 });
 
-test("A6 Ausgabe: ohne Engpass nennt die Zusammenfassung die hoechste gehaltene Stufe, die Kurve liegt unter dem Standardnamen", async () => {
+test("A6 Ausgabe: reisst nichts, sagt die Zusammenfassung das bis 100 Anrufe je Minute, die Kurve liegt unter dem Standardnamen", async () => {
   const { optionen } = aufbau({});
   const lauf = await laufeOhneAbbruch(optionen);
   const { dateien } = melde(lauf, { GITHUB_STEP_SUMMARY: "z.md" });
   assert.match(dateien["z.md"], /^## Kapazitätskurve\n\n/);
-  assert.match(dateien["z.md"], /Kein Engpass bis 100 Anrufe je Minute/);
+  assert.deepEqual(satzMit(dateien["z.md"], UEBER_GRENZE), [KEINE_GRENZE]);
   assert.deepEqual(JSON.parse(dateien["kapazitaetskurve.json"]), lauf.kurve);
 });
 
-test("A6 Ausgabe: eine gerissene Lauf-Schwelle ohne Engpass steht mit Stufe in der Zusammenfassung", async () => {
+test("A6 Ausgabe: sind bei 30 Anrufe verloren und die Wartezeit zu lang, nennt die erste Grenze beides und das Versagen nur den verlorenen Anruf", async () => {
   const { optionen } = aufbau({ ergebnisJeStufe: (stufe) => (stufe === 30 ? ergebnis({ verloren: 1, wartezeit: 121 }) : ergebnis()) });
   const { zusammenfassung } = melde(await laufeOhneAbbruch(optionen));
-  assert.match(zusammenfassung, /Schwelle gerissen bei 30 Anrufen je Minute: verlorene_anrufe, wartezeit/);
+  const [grenze] = satzMit(zusammenfassung, UEBER_GRENZE);
+  for (const teil of [/^Erste Grenze bei 30 Anrufen je Minute: /, /verlorene_anrufe/, /wartezeit/]) assert.match(grenze, teil);
+  assert.deepEqual(satzMit(zusammenfassung, UEBER_VERSAGEN), ["Versagen bei 30 Anrufen je Minute: verlorene_anrufe"]);
 });
 
 test("A6 Ausgabe: ohne GITHUB_STEP_SUMMARY wird nur die Kurve geschrieben", async () => {
@@ -602,9 +648,10 @@ for (const [name, antwort, grund] of METRIK_FEHLER) {
 const GRAFANA_AUSFALL = METRIK_FEHLER.filter(([name]) => name !== "Antwort ohne Reihe");
 const mitAusfall = ({ stand, optionen }, faelltAus, antwort) => ({
   ...optionen,
-  abfrage: async (url, anfrage) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && faelltAus(raten(stand)) ? antwort() : optionen.abfrage(url, anfrage)),
+  abfrage: async (url, anfrage) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && faelltAus(stand.k6) ? antwort() : optionen.abfrage(url, anfrage)),
 });
-const nurInStufe = (gesucht) => (gefahren) => gefahren.at(-1) === gesucht;
+const nurInStufe20 = (gefahren) => gefahren.at(-1)?.rate === 20;
+const nurInUeberlast = (gefahren) => gefahren.length > 0 && stufenart(gefahren) === UEBERLAST;
 const serverwerte = ({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }) => [eventloopP99Ms, dbPoolWartend, warteschlangeAlterS];
 const OHNE_WERTE = [null, null, null];
 
@@ -614,33 +661,40 @@ function fehlenderWert({ ressourcen }, name) {
 }
 
 function nenntFehlendenWert(zusammenfassung, { groesse, stufe, grund }) {
-  const kurvenTeil = zusammenfassung.split("## Ressourcen")[0];
-  assert.doesNotMatch(kurvenTeil, /Erster Engpass|\bnull\b/, "ein fehlender Messwert ist kein Engpass");
-  const zeile = zeileMit(kurvenTeil, "nicht gemessen");
-  for (const teil of [groesse, String(stufe), grund]) assert.ok(zeile.includes(teil), `${teil} steht in: ${zeile}`);
+  assert.doesNotMatch(kurvenTeil(zusammenfassung), /\bnull\b/);
+  const saetze = satzMit(zusammenfassung, /nicht gemessen/);
+  assert.ok(
+    saetze.some((satz) => new RegExp(`\\b${stufe}\\b`).test(satz) && satz.includes(`${groesse} (${grund})`)),
+    `"${groesse} (${grund})" steht mit Stufe ${stufe} als nicht gemessen da, war: ${saetze.join(" | ")}`,
+  );
 }
 
+const nenntKeineGrenze = (zusammenfassung) => assert.doesNotMatch(kurvenTeil(zusammenfassung), /Erste Grenze bei/, "ein fehlender Messwert ist keine Grenze");
+
 for (const [name, antwort, grund] of METRIK_FEHLER) {
-  test(`Stresslauf: liefert Grafana nach Stufe 20 keine Messwerte (${name}), steigt die Last nicht weiter, der Lauf endet mit Urteil und nennt den fehlenden Wert statt eines Engpasses`, async () => {
+  test(`Stresslauf: liefert Grafana nach Stufe 20 keine Messwerte (${name}), steigt die Last weiter bis 100, und der Bericht nennt den fehlenden Wert statt einer Grenze`, async () => {
     const welt = aufbau({});
-    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe(20), antwort));
-    assert.deepEqual(raten(welt.stand), [5, 10, 20, 30, 5]);
-    assert.equal(lauf.hoechsteStufeOhneEngpass, 10);
-    assert.deepEqual(lauf.kurve.map(serverwerte), [5, 10, 20, 30, 5].map((stufe) => (stufe === 20 ? OHNE_WERTE : [RUHIG.eventloop, RUHIG.pool, RUHIG.alter])));
+    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe20, antwort));
+    assert.deepEqual(raten(welt.stand), GEFAHRENE_STUFEN);
+    assert.equal(lauf.hoechsteStufeOhneEngpass, 100);
+    assert.deepEqual(lauf.kurve.map(serverwerte), GEFAHRENE_STUFEN.map((stufe) => (stufe === 20 ? OHNE_WERTE : [RUHIG.eventloop, RUHIG.pool, RUHIG.alter])));
     const { code, zusammenfassung } = melde(lauf);
     assert.deepEqual([lauf.urteil, code], [{ gruen: true, gruende: [] }, 0]);
     const nichtGemessen = fehlenderWert(lauf.kurve[2], "eventloopP99Ms");
     if (name !== "Antwort ohne Reihe") assert.ok(nichtGemessen.startsWith(grund), nichtGemessen);
     nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: nichtGemessen });
+    nenntKeineGrenze(zusammenfassung);
   });
 }
 
 test("Stresslauf: fehlen in Stufe 20 nur die wartenden Datenbankzugriffe, nennt die Zusammenfassung genau diese Groesse", async () => {
   const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? { ...RUHIG, pool: null } : RUHIG) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
+  assert.deepEqual(raten(stand), GEFAHRENE_STUFEN);
   assert.deepEqual(serverwerte(lauf.kurve[2]), [RUHIG.eventloop, null, RUHIG.alter]);
-  nenntFehlendenWert(melde(lauf).zusammenfassung, { groesse: "db_pool_wartend", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "dbPoolWartend") });
+  const { zusammenfassung } = melde(lauf);
+  nenntFehlendenWert(zusammenfassung, { groesse: "db_pool_wartend", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "dbPoolWartend") });
+  nenntKeineGrenze(zusammenfassung);
 });
 
 const SCHWELLE_OHNE_MESSWERT = [
@@ -657,30 +711,30 @@ for (const [name, werte, schwelle] of SCHWELLE_OHNE_MESSWERT) {
     const lauf = await laufeOhneAbbruch(optionen);
     const { zusammenfassung } = melde(lauf);
     nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "eventloopP99Ms") });
-    assert.match(zeileMit(zusammenfassung.split("## Ressourcen")[0], schwelle), /\b20\b/, "die gerissene Schwelle steht mit ihrer Stufe da");
+    assert.deepEqual(satzMit(zusammenfassung, UEBER_GRENZE), [`Erste Grenze bei 20 Anrufen je Minute: ${schwelle}`]);
   });
 }
 
-test("Stresslauf: fehlt ein Messwert und reisst in derselben Stufe eine andere Groesse, nennt die Zusammenfassung die gemessene als Engpass", async () => {
+test("Stresslauf: fehlt ein Messwert und reisst in derselben Stufe eine andere Groesse, nennt die Zusammenfassung die gemessene als erste Grenze", async () => {
   const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? { ...RUHIG, eventloop: null, pool: 3 } : RUHIG) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
-  assert.match(melde(lauf).zusammenfassung, /Erster Engpass: db_pool_wartend bei 20 Anrufen je Minute \(Wert 3, Grenze 0\)/);
+  assert.deepEqual(raten(stand), GEFAHRENE_STUFEN);
+  assert.deepEqual(satzMit(melde(lauf).zusammenfassung, UEBER_GRENZE), ["Erste Grenze bei 20 Anrufen je Minute: db_pool_wartend (Wert 3, Grenze 0)"]);
 });
 
 for (const [name, antwort] of GRAFANA_AUSFALL) {
   test(`Stresslauf: faellt Grafana nur nach der Ueberlaststufe aus (${name}), wird die Erholung trotzdem festgestellt`, async () => {
     const welt = aufbau({ ergebnisJeStufe: reisstBei30() });
-    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe(40), antwort));
-    assert.deepEqual(raten(welt.stand), MIT_RISS_BEI_30);
+    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInUeberlast, antwort));
+    assert.deepEqual(raten(welt.stand), BIS_30);
     assert.deepEqual(serverwerte(lauf.kurve.at(-2)), OHNE_WERTE);
     assert.deepEqual([lauf.erholung, melde(lauf).code], [ERHOLT, 0]);
   });
 }
 
 const OHNE_BELEG = [
-  ["erst nach der Erholungsstufe", MIT_RISS_BEI_30, (gefahren) => gefahren.length === MIT_RISS_BEI_30.length, reisstBei30()],
-  ["ab der ersten Stufe", [5, 10, 5], (gefahren) => gefahren.length > 0, () => ergebnis()],
+  ["erst nach der Erholungsstufe", BIS_30, (gefahren) => gefahren.length === BIS_30.length, reisstBei30()],
+  ["ab der ersten Stufe", GEFAHRENE_STUFEN, (gefahren) => gefahren.length > 0, () => ergebnis()],
 ];
 
 for (const [wann, erwarteteRaten, faelltAus, ergebnisJeStufe] of OHNE_BELEG) {
