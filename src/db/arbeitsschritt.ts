@@ -41,6 +41,7 @@ export interface Offen {
 
 interface Zugang {
   readonly offen: Offen | null;
+  verwerfen: Verwerfen;
   oeffnen?: <Ergebnis>(fristen: Fristen | null, arbeit: Arbeit<Ergebnis>) => Promise<Ergebnis>;
 }
 
@@ -89,6 +90,10 @@ export function alsSchritt<Ergebnis>(client: Verbindung, fristen: Fristen | null
   return oeffnen ? oeffnen(fristen, arbeit) : arbeit();
 }
 
+export function verbindungVerwerfen(client: Verbindung, fehler: unknown): void {
+  client[ZUGANG]?.verwerfen(fehler);
+}
+
 export function mitSchritten(runner: Laeufer): Laeufer {
   const laufend = new AsyncLocalStorage<Ebene>();
 
@@ -132,6 +137,7 @@ export function mitSchritten(runner: Laeufer): Laeufer {
         return abfragen(ebene, sql, werte);
       },
       [ZUGANG]: {
+        verwerfen: schritt.verwerfen,
         offen: {
           schritt,
           anschliessen: (arbeit) =>
@@ -154,6 +160,7 @@ export function mitSchritten(runner: Laeufer): Laeufer {
       ...verbindung,
       query: (sql, werte) => (eigene ? abfragen(eigene, sql, werte) : verbindung.query(sql, werte)),
       [ZUGANG]: {
+        verwerfen,
         get offen(): Offen | null {
           const ebene = eigene;
           return ebene && { schritt: ebene.schritt, anschliessen: (arbeit) => anschliessen(ebene, arbeit) };
