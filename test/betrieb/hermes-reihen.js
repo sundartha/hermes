@@ -60,6 +60,7 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     zaehler("hermes_transcript_overdue_total", {}, menge),
     zaehler("hermes_werkzeug_aufrufe_total", { werkzeug: "place_call", assistent: "chatgpt", ergebnis: "ok" }, menge),
     verteilung("hermes_http_server_duration_milliseconds", { route: "/api/calls", method: "GET", status_class: "2xx" }, inMs),
+    verteilung("hermes_http_server_duration_milliseconds", { route: "/api/self-service/billing/checkout-session", method: "POST", status_class: "2xx" }, inMs),
     verteilung("hermes_anbieter_dauer_milliseconds", { ...telnyx, vorgang: "anruf-waehlen" }, inMs),
     verteilung("hermes_call_duration_seconds", ausgehend, inS(GRENZEN_GESPRAECH_S)),
     verteilung("hermes_call_answer_time_seconds", ausgehend, inS(GRENZEN_ANNAHME_S)),
