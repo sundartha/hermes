@@ -36,11 +36,11 @@ function stelleUhrAuf(zeitpunkt) {
   steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
 }
 
-async function legeAnrufAn({ id, kunde = KUNDE_A, richtung = "outbound", beginn, abgehoben = null, ende = null, grund = null, nummer = null, zusammenfassung = null }) {
+async function legeAnrufAn({ id, kunde = KUNDE_A, richtung = "outbound", beginn, abgehoben = null, ende = null, status = ende === null ? "active" : "completed", grund = null, nummer = null, zusammenfassung = null }) {
   await db.query(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, failure_reason, to_e164, summary)
      VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [id, kunde, richtung, ende === null ? "active" : "completed", beginn, abgehoben, ende, grund, nummer, zusammenfassung],
+    [id, kunde, richtung, status, beginn, abgehoben, ende, grund, nummer, zusammenfassung],
   );
 }
 
@@ -96,6 +96,7 @@ test("Jeder Anruf des Tages steht unter seiner Richtung und seinem eigenen Grund
   await legeAnrufAn({ id: "nicht-gewaehlt", beginn, ende, grund: "not-placed:start-401" });
   await legeAnrufAn({ id: "nicht-erreichbar", beginn, ende, grund: "unreachable:invite-404" });
   await legeAnrufAn({ id: "ausgelastet", beginn, ende, grund: "at-capacity:queue-timeout" });
+  await legeAnrufAn({ id: "vom-kunden-abgebrochen", beginn, ende, status: "cancelled" });
   await legeAnrufAn({ id: "eingehend", richtung: "inbound", beginn, abgehoben: "2027-03-02T09:01:00.000Z", ende });
   const naechsterExport = await starteServerMessung(t);
 
@@ -103,6 +104,7 @@ test("Jeder Anruf des Tages steht unter seiner Richtung und seinem eigenen Grund
     "outbound not-placed": 1,
     "outbound unreachable": 1,
     "outbound at-capacity": 1,
+    "outbound canceled": 1,
     "inbound angenommen": 1,
   });
 });
