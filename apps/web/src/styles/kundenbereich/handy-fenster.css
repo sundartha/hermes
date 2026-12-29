@@ -1,8 +1,15 @@
-/* Das Fenster „Dein Handy“ im Look der Startseite: oben eine dunkle Bühne mit den drei Stufen (verbinden, anrufen, bestätigen),
-   darunter Satz, Nummer und QR-Code. Welche Stufe gilt, steht in data-ansicht (eigene-nummer.js). */
+/* Das Fenster „Dein Handy“ im Look der Startseite: eine dunkle Bühne mit dem geflügelten Handy auf der roten Scheibe
+   und den drei Stufen (verbinden, anrufen, bestätigen), daneben Satz, Nummer und Knöpfe.
+   Welche Stufe gilt und was das Handy zeigt, steht in data-ansicht (eigene-nummer.js).
+   Am Rechner liegt der QR-Code auf der Bühne, dort, wo sonst das Handy steht. */
 .kb-handyweg {
   --stufe: 1;
-  --kreis: 2.75rem;
+  --kreis: 2.25rem;
+  --scheibe: 118px;
+  --oben: 26px;
+  --qr: 192px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .kb-handyweg[data-ansicht="wartet"],
@@ -19,17 +26,187 @@
   --stufe: 4;
 }
 
+.kb-handyweg:has(> .kb-qr:not([hidden])) {
+  --scheibe: 216px;
+}
+
+/* Die Bühne */
+.kb-hb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  grid-area: 1 / 1;
+  margin: -16px -20px 22px;
+  padding: var(--oben) 20px 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 70% at 50% 0%, rgba(227, 185, 106, 0.2), transparent 70%),
+    linear-gradient(to bottom, var(--aubergine), #3d1620);
+  border-bottom: 3px solid var(--ocker);
+}
+
+.kb-hb-scheibe {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--scheibe);
+  height: var(--scheibe);
+  border-radius: 50%;
+  background: var(--rot);
+  box-shadow:
+    0 0 0 2px var(--aubergine),
+    0 0 0 4px var(--gold);
+}
+
+.kb-hb-handy {
+  position: relative;
+  width: auto;
+  height: calc(var(--scheibe) * 1.02);
+  overflow: visible;
+  rotate: -7deg;
+  translate: -6% -1%;
+}
+
+.kb-hb-schatten {
+  fill: rgba(30, 8, 12, 0.42);
+}
+
+.kb-hb-gehaeuse {
+  fill: var(--wandweiss);
+}
+
+.kb-hb-glas {
+  fill: #2b1219;
+}
+
+.kb-hb-hoerer {
+  fill: #cbbd9f;
+}
+
+.kb-hb-taste {
+  fill: none;
+  stroke: #cbbd9f;
+  stroke-width: 1.5;
+}
+
+.kb-hb-zeichen {
+  display: none;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kb-hb-zeichen[data-fuer="ruf"] {
+  stroke-width: 2;
+}
+
+.kb-hb-zeichen[data-fuer="ruhe"] {
+  stroke-width: 2.5;
+}
+
+.kb-hb-zeichen .kb-hb-voll {
+  fill: var(--gold);
+  stroke: none;
+}
+
+.kb-handyweg:not([data-ansicht]) [data-fuer="ruhe"],
+.kb-handyweg[data-ansicht="nicht_verbunden"] [data-fuer="ruhe"],
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) [data-fuer="ruf"],
+.kb-handyweg[data-ansicht="abgelaufen"] [data-fuer="uhr"],
+.kb-handyweg[data-ansicht="gesehen"] [data-fuer="frage"],
+.kb-handyweg[data-ansicht="verbunden"] [data-fuer="haken"] {
+  display: inline;
+}
+
+/* Der Flügel sitzt am Handy und schwebt leicht. */
+.kb-hb-fluegel {
+  position: absolute;
+  top: -14%;
+  right: -14%;
+  width: 44%;
+  height: auto;
+  filter: drop-shadow(3px 4px 0 rgba(30, 8, 12, 0.3));
+  animation: kb-schweben 4.5s ease-in-out infinite alternate;
+}
+
+@keyframes kb-schweben {
+  from {
+    translate: 0 2px;
+    rotate: -2deg;
+  }
+
+  to {
+    translate: 0 -5px;
+    rotate: 3deg;
+  }
+}
+
+/* Solange Hermes auf den Anruf wartet, gehen von der Scheibe Ringe aus. */
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::before,
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  opacity: 0;
+  animation: kb-ruf 2.4s ease-out infinite;
+}
+
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
+  animation-delay: 1.2s;
+}
+
+@keyframes kb-ruf {
+  from {
+    opacity: 0.85;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.45;
+  }
+}
+
+/* Mit QR-Code weicht das Handy; der Code liegt auf der Scheibe, der Flügel an seiner Ecke. */
+.kb-handyweg:has(> .kb-qr:not([hidden])) .kb-hb-handy {
+  visibility: hidden;
+}
+
+.kb-handyweg:has(> .kb-qr:not([hidden])) .kb-hb-fluegel {
+  top: -12%;
+  right: -15%;
+  width: 32%;
+  z-index: 2;
+}
+
+.kb-handyweg .kb-qr {
+  grid-area: 1 / 1;
+  z-index: 1;
+  box-sizing: border-box;
+  place-self: start center;
+  width: var(--qr);
+  height: var(--qr);
+  margin: calc(var(--oben) - 16px + (var(--scheibe) - var(--qr)) / 2) 0 0;
+  padding: 10px;
+  border: 2px solid var(--tinte);
+  background: #fff;
+  box-shadow: 5px 5px 0 rgba(30, 8, 12, 0.45);
+}
+
+/* Die drei Stufen */
 .kb-stufen {
   position: relative;
   display: flex;
   justify-content: space-between;
-  margin: -16px -20px 20px;
-  padding: 18px max(20px, 16%) 20px;
+  width: min(100%, 15rem);
+  margin: 0;
+  padding: 0;
   list-style: none;
-  background:
-    radial-gradient(120% 140% at 50% 0%, rgba(227, 185, 106, 0.16), transparent 60%),
-    var(--aubergine);
-  border-bottom: 3px solid var(--ocker);
   counter-reset: stufe;
 }
 
@@ -37,9 +214,9 @@
 .kb-stufen::before {
   content: "";
   position: absolute;
-  top: calc(18px + var(--kreis) / 2 - 1px);
-  left: calc(max(20px, 16%) + var(--kreis) / 2);
-  right: calc(max(20px, 16%) + var(--kreis) / 2);
+  top: calc(var(--kreis) / 2 - 1px);
+  left: calc(var(--kreis) / 2);
+  right: calc(var(--kreis) / 2);
   height: 2px;
   background: linear-gradient(
     to right,
@@ -56,9 +233,9 @@
   height: var(--kreis);
   border: 2px solid rgba(239, 231, 216, 0.4);
   border-radius: 50%;
-  background: var(--aubergine);
-  color: rgba(239, 231, 216, 0.6);
-  font: 400 1.375rem/1 var(--serif);
+  background: #4a1c27;
+  color: rgba(239, 231, 216, 0.62);
+  font: 400 1.125rem/1 var(--serif);
   counter-increment: stufe;
   transition:
     background-color 0.3s var(--weich),
@@ -98,51 +275,26 @@
   border-color: var(--gold);
   background: var(--gold);
   color: var(--aubergine);
-  scale: 1.14;
+  scale: 1.16;
 }
 
-/* Solange Hermes auf den Anruf wartet, pulsiert die zweite Stufe. */
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-stufen li:nth-child(2)::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
-  animation: kb-ruf 1.8s ease-out infinite;
-}
-
-@keyframes kb-ruf {
-  from {
-    opacity: 0.9;
-    scale: 1;
-  }
-
-  to {
-    opacity: 0;
-    scale: 1.9;
-  }
-}
-
+/* Satz, Nummer, Knöpfe */
 .kb-handyweg .kb-feld-text {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px 24px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .kb-handyweg .kb-feld-text h3 {
-  font: 400 1.75rem/1.1 var(--serif);
+  font: 400 clamp(1.75rem, 7vw, 2.125rem) / 1.08 var(--serif);
 }
 
 .kb-handyweg .kb-feld-text p {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 16px;
   line-height: 1.45;
 }
 
 /* Die Nummer steht wie auf einem Zettel der Karte: heller Grund, goldene Kante. */
 .kb-handyweg .kb-feld-text b:not([hidden]) {
-  display: block;
   width: fit-content;
   max-width: 100%;
   margin-top: 14px;
@@ -153,43 +305,51 @@
   line-height: 1.2;
 }
 
-/* Der QR-Code liegt in einem Rahmen mit dem harten Schatten der Knöpfe. */
-.kb-handyweg .kb-qr {
-  box-sizing: content-box;
-  width: 168px;
-  height: 168px;
-  margin: 0 4px 4px 0;
-  padding: 10px;
-  border: 2px solid var(--tinte);
-  background: #fff;
-  box-shadow: 4px 4px 0 var(--ocker);
-}
-
-.kb-handyweg[data-ansicht="verbunden"] .kb-feld-text h3::after {
-  content: "";
-  display: inline-block;
-  width: 0.5em;
-  height: 0.26em;
-  margin: 0 0 0.28em 0.5em;
-  border: solid var(--ocker);
-  border-width: 0 0 3px 3px;
-  rotate: -45deg;
-}
-
-@media (min-width: 560px) {
-  .kb-handyweg .kb-feld-text:has(.kb-qr:not([hidden])) {
-    grid-template: auto 1fr / minmax(0, 1fr) auto;
+@media (min-width: 700px) {
+  #kb-handy {
+    max-width: 780px;
   }
 
-  .kb-handyweg .kb-feld-text > :not(.kb-qr) {
-    grid-column: 1;
+  .kb-handyweg {
+    --scheibe: 172px;
+    --oben: 40px;
+    grid-template: 1fr auto auto 1fr / 280px minmax(0, 1fr);
+    column-gap: 32px;
+    min-height: 340px;
+    margin: -16px 0 -30px -20px;
+    padding: 28px 12px 30px 0;
+  }
+
+  .kb-handyweg:has(> .kb-qr:not([hidden])) {
+    --scheibe: 224px;
+    min-height: 390px;
+  }
+
+  .kb-hb {
+    grid-area: 1 / 1 / -1 / 2;
+    justify-content: space-between;
+    margin: -28px 0 -30px;
+    padding-bottom: 26px;
+    border-bottom: 0;
+    border-right: 3px solid var(--ocker);
   }
 
   .kb-handyweg .kb-qr {
-    grid-area: 1 / 2 / span 2;
-    align-self: center;
+    grid-area: 1 / 1 / -1 / 2;
+    margin-top: calc(var(--oben) - 28px + (var(--scheibe) - var(--qr)) / 2);
   }
 
+  .kb-handyweg > .kb-feld-text {
+    grid-area: 2 / 2;
+  }
+
+  .kb-handyweg > .kb-knopfreihe {
+    grid-area: 3 / 2;
+  }
+
+  .kb-handyweg > .kb-notiz {
+    grid-area: 4 / 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -197,8 +357,9 @@
     transition: none;
   }
 
-  .kb-handyweg .kb-stufen li:nth-child(2)::after {
+  .kb-hb-fluegel,
+  .kb-handyweg .kb-hb-scheibe::before,
+  .kb-handyweg .kb-hb-scheibe::after {
     animation: none;
-    opacity: 0;
   }
 }
