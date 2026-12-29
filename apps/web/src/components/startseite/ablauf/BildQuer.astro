@@ -8,13 +8,14 @@ import Schatten from "../Schatten.astro";
 import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
 import { GROSS, KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
-import { hinterDieKarte } from "../../../lib/startseite/ablauf-weg.js";
+import { reiseDesZettels } from "../../../lib/startseite/ablauf-weg.js";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
 
 const { vorsilbe } = Astro.props;
 const bilder = "/assets/gestaltung/geschichte";
 const hinweg = "M612 262C652 258 640 326 682 316";
+const zurTaverne = "C716 326 752 290 786 292C820 296 836 356 880 352C930 348 968 296 1032 326";
 const taverne = "translate(950 430) scale(1) translate(0 -330)";
 ---
 
@@ -29,7 +30,6 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
   <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
   <svg class="ab-l" viewBox="0 0 1200 500" aria-hidden="true" focusable="false">
     <path class="ab-schnur ab-c1" d={hinweg}/>
-    <Zettel class="ab-her" weg={hinterDieKarte(hinweg, [586, 262])} />
     <g transform="translate(272 96)">
       <Schatten {...GROSS}><rect width="346" height="268" rx="16" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-c-kopf" x="62" y="40" schluessel="ablauf.deinAssistent" />
@@ -46,7 +46,7 @@ const taverne = "translate(950 430) scale(1) translate(0 -330)";
     <g transform={`${taverne} rotate(-2 125 26)`}><Schatten {...KLEIN}><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/></Schatten><Text tag="text" class="ab-schild" x="125" y="31.500" text-anchor="middle" schluessel="ablauf.schild" /></g>
     <path class="ab-schnur ab-c2" d="M801 226C812 300 838 356 880 352C925 348 930 336 972 334"/>
     <Anrufer vorsilbe={vorsilbe} transform="translate(770 430) scale(1.1) translate(-641 -500)" schnur="M659 321Q668 326 676 318" />
-    <Zettel class="ab-hin" weg={hinweg} />
+    <Zettel {...reiseDesZettels(hinweg, zurTaverne)} />
     <g class="ab-s5" data-kehrt-zurueck>
       <Schatten {...GROSS}><path d="M822 44h176v82H982l10 24-36-24H822z" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-b-text" x="910" y="79" text-anchor="middle" schluessel="ablauf.wirt1" />
