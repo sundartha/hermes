@@ -8,7 +8,8 @@ const kopf = (inhalt) => ({ "index.html": `<!DOCTYPE html><html><head>${inhalt}<
 const rumpf = (inhalt) => ({ "index.html": `<!DOCTYPE html><html><head></head><body>${inhalt}</body></html>` });
 const mitStylesheet = (css, dateien = {}) => ({ ...kopf('<link rel="stylesheet" href="/_astro/a.css">'), "_astro/a.css": css, ...dateien });
 const mitSkript = (js, dateien = {}) => ({ ...kopf('<script type="module" src="/_astro/a.js"></script>'), "_astro/a.js": js, ...dateien });
-const schrift = (bereich) => `@font-face{font-family:Serif;src:url(/schrift.woff2)format("woff2")${bereich}}`;
+const schriftregel = (bereich) => `@font-face{font-family:Haus Schrift;src:url(/schrift.woff2)format("woff2")${bereich}}`;
+const schrift = (bereich) => `${schriftregel(bereich)}p{font-family:"Haus Schrift",serif}`;
 
 for (const [fall, website, erwartet] of [
   ["Skripte, Stylesheets, Symbole und Bilder der Seite", { "index.html": '<link rel="stylesheet" href="/_astro/a.css"><link rel="icon" href="/favicon.svg?v=2"><script type="module" src="/_astro/a.js"></script><img src="/bild.png" alt="">', "_astro/a.css": "p{margin:0}", "_astro/a.js": "export{};", "bild.png": "", "favicon.svg": "" }, ["/_astro/a.css", "/_astro/a.js", "/bild.png", "/favicon.svg?v=2"]],
@@ -19,6 +20,8 @@ for (const [fall, website, erwartet] of [
   ["eine Schrift mit lateinischen Zeichen", mitStylesheet(schrift(";unicode-range:U+??,U+131,U+2000-206F"), { "schrift.woff2": "" }), ["/_astro/a.css", "/schrift.woff2"]],
   ["eine Schrift mit lateinischen Zeichen in der langen Schreibweise", mitStylesheet(schrift(";unicode-range:U+0000-00FF,U+0131"), { "schrift.woff2": "" }), ["/_astro/a.css", "/schrift.woff2"]],
   ["keine Schrift, deren Zeichen die Seite nicht braucht", mitStylesheet(schrift(";unicode-range:U+100-2BA,U+1E00-1E9F"), { "schrift.woff2": "" }), ["/_astro/a.css"]],
+  ["eine Schrift, die ein anderes Stylesheet der Seite über eine Variable benutzt", { ...kopf('<link rel="stylesheet" href="/_astro/a.css"><link rel="stylesheet" href="/_astro/b.css">'), "_astro/a.css": schriftregel(""), "_astro/b.css": ':root{--haus:"Haus Schrift",serif}p{font-family:var(--haus)}', "schrift.woff2": "" }, ["/_astro/a.css", "/_astro/b.css", "/schrift.woff2"]],
+  ["keine Schrift, die kein Stylesheet der Seite benutzt", mitStylesheet(`${schriftregel("")}p{font-family:Andere,serif}`, { "schrift.woff2": "" }), ["/_astro/a.css"]],
   ["keine Bilder, die der Browser erst beim Scrollen lädt", rumpf('<img src="/spaet.png" alt="" loading="lazy">'), []],
   ["keine fremden Adressen", rumpf('<script src="https://js.example.invalid/v3"></script><img src="//bilder.example.invalid/a.png" alt="">'), []],
   ["keine Bilder, die schon in der Seite oder im Stylesheet stehen", { ...mitStylesheet("p{background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E\")}"), "index.html": '<link rel="stylesheet" href="/_astro/a.css"><img src="data:image/png;base64,iVBORw0KGgo=" alt="">' }, ["/_astro/a.css"]],

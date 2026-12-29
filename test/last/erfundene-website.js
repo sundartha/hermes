@@ -20,7 +20,7 @@ export function erfundeneWebsite() {
     "index.html": seite("/_astro/start.js"),
     "app/bezahlen/index.html": seite("/_astro/bezahlen.js"),
     "app/index.html": seite("/_astro/konto.js"),
-    "_astro/gemeinsam.css": "@font-face{font-family:Schrift;src:url(/assets/schrift.woff2)format(\"woff2\")}",
+    "_astro/gemeinsam.css": "@font-face{font-family:Schrift;src:url(/assets/schrift.woff2)format(\"woff2\")}body{font-family:Schrift}",
     "_astro/start.js": "export{};",
     "_astro/bezahlen.js": "export{};",
     "_astro/konto.js": "export{};",

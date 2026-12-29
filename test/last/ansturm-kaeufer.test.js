@@ -277,6 +277,23 @@ for (const [fall, langsam, zustand, sekunden] of [
   });
 }
 
+const langsamesKonto = (t, sekunden) => (email) => nachSekunden(t, sekunden, konto(email, true))();
+const RECHTZEITIG = { angekommen: true, wartezeitMs: 60_000, rufnummerNachMs: 60_000 };
+const ZU_SPAET = { angekommen: false, schritt: "Konto", grund: "Zeitüberschreitung" };
+
+for (const [fall, skriptSekunden, kontoSekunden, erwartet] of [
+  ["Sieht der Käufer sein Konto genau 60 Sekunden nach dem Bezahlen, ist er angekommen", 0, 60, RECHTZEITIG],
+  ["Sieht der Käufer sein Konto erst 61 Sekunden nach dem Bezahlen, ist er nicht angekommen", 0, 61, ZU_SPAET],
+  ["Brauchen ein Skript des Kontos 31 und die Kontoabfrage 30 Sekunden, ist der Käufer nicht angekommen", 31, 30, ZU_SPAET],
+  ["Braucht ein Skript des Kontos 90 Sekunden, ist der Käufer nicht angekommen, auch wenn sein Konto danach sofort antwortet", 90, 0, ZU_SPAET],
+]) {
+  test(fall, async (t) => {
+    const stoerung = { [`${HERMES}/_astro/konto.js`]: nachSekunden(t, skriptSekunden, jsonAntwort({})) };
+    const { belege } = await fahreKaeufer(t, { zustand: langsamesKonto(t, kontoSekunden), stoerung });
+    assert.deepEqual(belege(), [{ kaeufer: 0, ...erwartet }]);
+  });
+}
+
 for (const [bildSekunden, nummerNachS] of [
   [3, 4],
   [10, 10],
