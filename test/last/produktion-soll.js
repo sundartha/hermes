@@ -13,6 +13,9 @@ export const STAGING_INZWISCHEN = Object.freeze({ plan: "16c-32gb", numInstances
 
 export const produktionsDienst = (details = {}) => ({ id: PRODUKTION_DIENST, name: "hermes", serviceDetails: { url: "https://vodafone-agent.onrender.com", plan: STAGING_STAND.serverPlan, numInstances: 1, ...details } });
 export const produktionsDatenbank = (felder = {}) => ({ id: PRODUKTION_DATENBANK_ID, name: DATENBANK_NAME, plan: STAGING_STAND.datenbankPlan, ...felder });
+export const PRODUKTION_IN_RENDER_GROESSE = Object.freeze({
+  produktion: { dienst: { status: 200, koerper: produktionsDienst({ plan: "0.5c-512mb", numInstances: 2 }) }, datenbanken: [produktionsDatenbank({ plan: "0.1c-256mb" })] },
+});
 const stagingDatenbank = { id: DATENBANK_ID, name: "hermes-staging-db", plan: STAGING_INZWISCHEN.datenbankPlan };
 const stagingDienst = { id: STAGING_DIENST, name: "hermes-staging", serviceDetails: STAGING_INZWISCHEN };
 

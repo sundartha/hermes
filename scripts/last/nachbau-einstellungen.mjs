@@ -81,7 +81,9 @@ const ERFUNDENE_ZUGAENGE = Object.freeze({
 
 const mailversandUeber = (ersatz) => ({ BREVO_API_BASE: ersatz, BREVO_API_KEY: ERSATZ_ZUGANG, MAIL_FROM: "hermes@last.invalid" });
 
-export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand, bremsenWieProduktion = false }) {
+const serverImVerbund = ({ anzahl, nummer }) => ({ SERVER_INSTANCES: String(anzahl), QUEUE_BACKEND: "pgboss", RENDER_INSTANCE_ID: `nachbau-${nummer}` });
+
+export function hermesEinstellungen({ hermes, port = new URL(hermes).port, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand, bremsenWieProduktion = false, verbund }) {
   return {
     ...OHNE_BREMSWERTE,
     ...(!bremsenWieProduktion && BREMSEN),
@@ -98,7 +100,8 @@ export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenban
     EXA_API_BASE: ersatz,
     ...(mailversand && mailversandUeber(ersatz)),
     TELNYX_PUBLIC_KEY: telnyxSchluessel,
-    PORT: new URL(hermes).port,
+    ...(verbund && serverImVerbund(verbund)),
+    PORT: port,
     PUBLIC_URL: hermes,
     DATABASE_URL: datenbank,
     BOOTSTRAP_E164: OWNER_TEST_NUMBER.e164,

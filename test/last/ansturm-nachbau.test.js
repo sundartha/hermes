@@ -20,18 +20,42 @@ const ABBAU_SCHEITERT = `"rm "*) echo "Container lässt sich nicht entfernen" >&
 const ERLAUBTER_BEREICH = /\b1\b.*\b5\.?000\b/;
 const BAUBEFEHL = /npm (?=.*apps\/web).*\brun build\b/;
 
+const MIB = 1024 * 1024;
+const GROESSE_DER_PRODUKTION = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
+const ZWEI_SERVER = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.5, speicherMb: 1024 } });
+
 const gelesen = (datei) => (existsSync(datei) ? readFileSync(datei, "utf8") : "");
 
-test("Ansturm im Nachbau: 3 Käufer kaufen bei einem Hermes in Containern", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank in der Größe der Produktion", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const ergebnisse = neuerTempOrdner();
   const zusammenfassung = join(neuerTempOrdner(), "zusammenfassung.md");
   const docker = echtesDockerMitEingriff(t);
   const { k6Befehl, beobachtung: leseBeobachtung } = mitBeobachter("kauf");
-  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad: docker.pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", `--groesse=${JSON.stringify(GROESSE_DER_PRODUKTION)}`, "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad: docker.pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
   const beobachtung = leseBeobachtung(lauf);
   assert.equal(lauf.status, 0, `der Ansturm endet mit 0:\n${lauf.ausgabe}`);
   const ergebnis = JSON.parse(readFileSync(join(ergebnisse, "ergebnis.json"), "utf8"));
+
+  await t.test("es laufen zwei Hermes mit je 0,5 CPU und 512 MB und eine Datenbank mit 0,1 CPU und 256 MB", () => {
+    const { server, container } = beobachtung;
+    const hermes = { nanoCpus: 500_000_000, speicher: 512 * MIB, speicherMitAuslagerung: 512 * MIB };
+    assert.deepEqual({ server: server.map(({ grenzen }) => grenzen), datenbank: container.postgres.grenzen }, { server: [hermes, hermes], datenbank: { nanoCpus: 100_000_000, speicher: 256 * MIB, speicherMitAuslagerung: 256 * MIB } });
+  });
+
+  await t.test("das Ergebnis nennt die gemessene Größe", () => {
+    assert.deepEqual(ergebnis.groesse, GROESSE_DER_PRODUKTION);
+  });
+
+  await t.test("unter der Adresse der Käufer antworten beide Server, und der Ersatz-Server schickt seine Meldungen an dieselbe Adresse", () => {
+    const { instanzen, ersatzKenntHermesUnterDerselbenAdresse } = beobachtung;
+    assert.deepEqual({ antwortende: instanzen.length, ersatzKenntHermesUnterDerselbenAdresse }, { antwortende: 2, ersatzKenntHermesUnterDerselbenAdresse: true }, `/healthz nannte die Instanzen ${instanzen.join(", ")}`);
+  });
+
+  await t.test("beide Server wissen, dass sie zu zweit sind, und teilen sich wie in der Produktion eine Warteschlange in der Datenbank", () => {
+    const einstellungen = beobachtung.server.map(({ umgebung: { SERVER_INSTANCES, QUEUE_BACKEND } }) => ({ SERVER_INSTANCES, QUEUE_BACKEND }));
+    assert.deepEqual(einstellungen, [{ SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }, { SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }]);
+  });
 
   await t.test("alle 3 kommen in ihrem Konto an, und Hermes weist keine Stripe-Meldung ab", () => {
     const { kaeufer, angekommen, abgewieseneStripeMeldungen } = ergebnis;
@@ -82,6 +106,42 @@ for (const kaeufer of ["0", "-1", "1,5", "abc", "5001"]) {
     assert.match(lauf.ausgabe, ERLAUBTER_BEREICH, `die Meldung nennt den Bereich von 1 bis 5000:\n${lauf.ausgabe}`);
     assert.doesNotMatch(lauf.ausgabe, STAPELZEILE, "die Meldung ist ein Satz und kein Absturz");
     assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+  });
+}
+
+for (const [fall, groesse] of [
+  ["leer, weil der Job davor keine Größe geliefert hat", ""],
+  ["kein JSON", "0.5c-512mb"],
+  ["ohne Datenbank", JSON.stringify({ server: GROESSE_DER_PRODUKTION.server })],
+  ["mit 0 Servern", JSON.stringify({ ...GROESSE_DER_PRODUKTION, server: { anzahl: 0, cpu: 0.5, speicherMb: 512 } })],
+  ["mit einer Datenbank ohne CPU", JSON.stringify({ ...GROESSE_DER_PRODUKTION, datenbank: { cpu: 0, speicherMb: 256 } })],
+]) {
+  test(`Ansturm im Nachbau: ist die Größe ${fall}, lehnt das Programm sie ab, statt still eine andere zu messen`, async (t) => {
+    const { pfad, aufrufe } = dockerMitschrift();
+    const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", `--groesse=${groesse}`, "--website", erfundeneWebsite(), "--ergebnisse", neuerTempOrdner()], { pfad, programm: PROGRAMM });
+    assert.notEqual(lauf.status, 0);
+    assert.match(lauf.ausgabe, /--groesse braucht/, `die Meldung sagt, was --groesse braucht:\n${lauf.ausgabe}`);
+    assert.doesNotMatch(lauf.ausgabe, STAPELZEILE, "die Meldung ist ein Satz und kein Absturz");
+    assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+  });
+}
+
+for (const { fall, last, groesse, genannt } of [
+  { fall: "der zweite Server", last: "zweiter-server-endet", groesse: [`--groesse=${JSON.stringify(ZWEI_SERVER)}`], genannt: "Hermes 2" },
+  { fall: "der Verteiler vor einem einzelnen Server", last: "verteiler-endet", groesse: [], genannt: "Verteiler" },
+]) {
+  test(`Ansturm im Nachbau: fällt während der Last ${fall} aus, endet der Lauf rot und nennt ihn mit seinen letzten Protokollzeilen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    if (ohneDocker(t)) return;
+    const ergebnisse = neuerTempOrdner();
+    const docker = echtesDockerMitEingriff(t);
+    const { k6Befehl, beobachtung } = mitBeobachter(last);
+    const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", ...groesse, "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad: docker.pfad, programm: PROGRAMM });
+    const letzteZeile = beobachtung(lauf).protokoll.at(-1);
+    assert.notEqual(lauf.status, 0, lauf.ausgabe);
+    assert.match(gelesen(join(ergebnisse, "bericht.md")), new RegExp(`^Kein Ergebnis\\. ${genannt} ist während der Last ausgefallen`), lauf.ausgabe);
+    assert.ok(letzteZeile && lauf.ausgabe.includes(letzteZeile), `die Meldung zeigt die letzte Protokollzeile (${letzteZeile}):\n${lauf.ausgabe}`);
+    assert.ok(!existsSync(join(ergebnisse, "ergebnis.json")), "ohne alle Teile ist die Messung wertlos und wird nicht geschrieben");
+    assert.deepEqual(docker.uebrig(), [], "es gibt keinen Container des Aufbaus mehr");
   });
 }
 
