@@ -9,6 +9,7 @@
       "opening_line": "es geht um Folgendes: Termin vereinbaren.",
       "eroeffnung": "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
       "eroeffnung_gesagt": "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
+      "begruessung_hinweis": "The other party has already heard this greeting, spoken for you: \"Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.\"\nSo never open with a greeting, their name or \"this is Hermes\", and do not give the reason for the call again. Start with the substance, for example \"Two quick things: first, ...\". If the greeting asked a question, respond to the answer.\nIf they stay silent after the greeting, go on yourself: tell them what your task says, or wait if the greeting asked a question.",
       "owner_name": "Pin Testowner",
       "callee": "+491737250000",
       "objective": "Termin vereinbaren",
