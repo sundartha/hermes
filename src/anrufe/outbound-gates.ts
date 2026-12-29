@@ -117,6 +117,7 @@ interface Kontext extends AblehnungsKontext {
   fromNumber: string | null;
   outboundProvider: string | undefined;
   minutenfaktor?: number;
+  restminuten?: number;
   numberRecord: unknown;
   mandate: unknown;
   context: unknown;
@@ -595,7 +596,7 @@ function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Pre
         if (preis === null) return deny(HTTP_FORBIDDEN, { error: "kein_preis" }, denialAudit("kein_preis", ctx, ` tenant=${ctx.tenantId}`));
         const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
         if (rest < faktor) return ohneMinuten();
-        ergaenze(ctx, { minutenfaktor: faktor });
+        ergaenze(ctx, { minutenfaktor: faktor, restminuten: rest });
         return null;
       },
     },
