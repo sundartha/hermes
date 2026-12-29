@@ -26,7 +26,7 @@ const anrufeUndMinutenSeitSql = (beginn) => {
   return `WITH gebucht AS (
     SELECT call_id, sum(quantity) AS minuten, bool_or(occurred_at::timestamptz >= ${ab}) AS im_lauf
     FROM usage_event WHERE kind = ${pg.escapeLiteral(USAGE_EVENT_KIND.VOICE_MINUTE)} GROUP BY call_id)
-  SELECT call.id, status, auswertung, result, answered_at, ended_at,
+  SELECT call.id, status, auswertung, result, answered_at, ended_at, minutenfaktor,
     call.started_at::timestamptz >= ${ab} AS im_lauf, gebucht.call_id AS beleg_anruf, gebucht.minuten AS gebucht
   FROM call FULL JOIN gebucht ON gebucht.call_id = call.id
   WHERE call.started_at::timestamptz >= ${ab} OR gebucht.im_lauf ORDER BY call.id, gebucht.call_id`;
@@ -71,7 +71,7 @@ function minutenAbweichung(kunde, zeilen) {
       gebucht: Number(zeile.gebucht ?? 0),
       erwartet: Math.max(
         0,
-        voiceMinutesOf({ answeredAt: zeile.answered_at, endedAt: zeile.ended_at }),
+        voiceMinutesOf({ answeredAt: zeile.answered_at, endedAt: zeile.ended_at, minutenfaktor: Number(zeile.minutenfaktor) }),
       ),
     }))
     .filter(({ gebucht, erwartet }) => gebucht !== erwartet)

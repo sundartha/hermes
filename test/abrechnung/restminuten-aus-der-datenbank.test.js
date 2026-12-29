@@ -213,7 +213,7 @@ const ANRUF_BEENDET_ISO = "2026-01-03T11:10:00.000Z";
 test("Haengt das Speichern, ist eine Sprachminute aus dem Rueckfallweg der Abrechnung sofort gebucht und das Minuten-Tor lehnt bei 25 + 10 von 30 Minuten ab", GRENZE, async (t) => {
   const { a } = await zweiInstanzen({ gebuchtInPeriode: KONTINGENT - 5 });
   await speichernHaengt(t, a);
-  const anruf = { id: "call_restminuten_rueckfall", tenantId: KUNDE, answeredAt: ANRUF_ABGEHOBEN_ISO, endedAt: ANRUF_BEENDET_ISO };
+  const anruf = { id: "call_restminuten_rueckfall", tenantId: KUNDE, answeredAt: ANRUF_ABGEHOBEN_ISO, endedAt: ANRUF_BEENDET_ISO, minutenfaktor: 1 };
 
   await vorDerFreigabe(t, makeMetering({ store: a.store }).recordVoiceMinuteMeter(anruf), "Buchung der 10 Sprachminuten ohne ue_voice-Zeile");
 
@@ -253,10 +253,22 @@ test("Ein beendeter, nicht abgerechneter Anruf ohne Minutenbuchung zaehlt auf be
     tenantId: KUNDE,
     answeredAt: ANRUF_ABGEHOBEN_ISO,
     endedAt: ANRUF_BEENDET_ISO,
+    minutenfaktor: 1,
   });
 
   assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT, "20 + 10 Minuten, der Anruf zaehlt mit seiner Buchung genau einmal, nicht 40");
   assert.equal(await storeB.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT);
+});
+
+const TEURER_ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, minutenfaktor)
+  VALUES ($1, $2, 'token_teuer', 'outbound', 'completed', $3, $3, $4, 3)`;
+
+test("Ein beendeter Anruf von 3:20 Minuten mit Faktor 3 zaehlt schon vor seiner Buchung mit 12 Minuten: von 30 bleiben 18", GRENZE, async () => {
+  const { db, a } = await zweiInstanzen();
+
+  await inMandant(db, { sql: TEURER_ANRUF_ANLEGEN, werte: ["call_restminuten_teuer", KUNDE, ANRUF_ABGEHOBEN_ISO, "2026-01-03T11:03:20.000Z"] });
+
+  assert.equal(await restminutenVon(a.store), 18);
 });
 
 test("Ein abgerechneter Anruf ohne Minutenbuchung zaehlt nicht noch einmal", GRENZE, async () => {
