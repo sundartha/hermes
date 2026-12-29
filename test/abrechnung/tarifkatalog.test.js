@@ -6,16 +6,10 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const VON_AUSSEN = Object.freeze({ "X-Forwarded-For": "203.0.113.9" });
-const STARTER_PREIS_CENT = 999;
-const PLUS_PREIS_CENT = 1999;
-const BUSINESS_PREIS_CENT = 3699;
-const STARTER_MINUTEN = 25;
-const PLUS_MINUTEN = 60;
-const BUSINESS_MINUTEN = 120;
 const KATALOG = [
-  { slug: "starter", amountCents: STARTER_PREIS_CENT, currency: "eur", includedMinutes: STARTER_MINUTEN },
-  { slug: "plus", amountCents: PLUS_PREIS_CENT, currency: "eur", includedMinutes: PLUS_MINUTEN },
-  { slug: "business", amountCents: BUSINESS_PREIS_CENT, currency: "eur", includedMinutes: BUSINESS_MINUTEN },
+  { slug: "starter", amountCents: 799, currency: "eur", cadence: "month", includedMinutes: 20, numberCount: 1, featured: false },
+  { slug: "plus", amountCents: 1499, currency: "eur", cadence: "month", includedMinutes: 50, numberCount: 1, featured: true },
+  { slug: "business", amountCents: 2799, currency: "eur", cadence: "month", includedMinutes: 100, numberCount: 1, featured: false },
 ];
 
 test("S3: findPlan(bekannt) -> Katalog-Objekt", () => {
@@ -58,12 +52,20 @@ describe("Katalog über HTTP", () => {
     const plans = await res.json();
     assert.ok(Array.isArray(plans), "Antwort ist kein Array");
     assert.deepEqual(
-      plans.map(({ slug, amountCents, currency, includedMinutes }) => ({ slug, amountCents, currency, includedMinutes })),
+      plans.map(({ slug, amountCents, currency, cadence, includedMinutes, numberCount, featured }) => ({
+        slug,
+        amountCents,
+        currency,
+        cadence,
+        includedMinutes,
+        numberCount,
+        featured,
+      })),
       KATALOG,
     );
   }
 
-  test("GET /api/plans liefert den Spec-Katalog (oeffentlich, ohne Login)", () => assertKatalog({}));
+  test("GET /api/plans nennt ohne Anmeldung Starter für 7,99 € mit 20, Plus für 14,99 € mit 50 und Pro für 27,99 € mit 100 Minuten", () => assertKatalog({}));
 
   test("GET /api/plans liefert denselben Katalog auch von außen ohne Anmeldung", () => assertKatalog(VON_AUSSEN));
 });

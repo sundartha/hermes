@@ -90,7 +90,7 @@ for (const { anlass, daten, zeilen } of [
       "Tarif: Hermes Pro",
       "Vertragsschluss: 24.12.2026",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer, 100 Gesprächsminuten im Monat",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
     ],
@@ -98,7 +98,7 @@ for (const { anlass, daten, zeilen } of [
   {
     anlass: "tarifwechsel",
     daten: { alterTarif: "starter" },
-    zeilen: ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Enthalten: 120 Gesprächsminuten im Monat"],
+    zeilen: ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Enthalten: 100 Gesprächsminuten im Monat"],
   },
   {
     anlass: "ruecknahme",

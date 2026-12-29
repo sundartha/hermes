@@ -592,7 +592,7 @@ test("IEX-A2-9e: Synthese wirft bei englischem Anruf -> Fehlersatz ohne Aufloesu
   });
 });
 
-test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf -> technischer Abbruchsatz in der Sprache des Anrufs", async () => {
+test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei deutschem Anruf -> technischer Abbruchsatz in der Sprache des Anrufs", async () => {
   const state = baueRouteState();
   const spione = neueSpione();
   const fassade = baueRouteStore(state, spione);
@@ -601,9 +601,9 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
     budgetExceeded: () => false,
     tenantPrivateNumber: () => null,
     tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
-    beanspruecheEingehend: async ({ felder }) => ops.createCall(state, { ...felder, language: "en" }),
-    recordCostProfile: async () => {
-      throw new Error("kostenprofil kaputt");
+    beanspruecheEingehend: async ({ felder }) => ops.createCall(state, { ...felder, language: "de" }),
+    kundeOderRueckfall: async () => {
+      throw new Error("kunde nicht lesbar");
     },
   };
   const ohneElZugang = withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG });
@@ -611,8 +611,8 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
     await mitRoute(baueRouter({ store, spione, ersetzt: { config: ohneElZugang, lifecycle: { armMaxDurationTimer: () => {} } } }), async (post) => {
       const text = await post("/voice/incoming", { CallSid: "CAiex9f", From: INBOUND_FROM, To: INBOUND_TO });
       const abbruch = (language) => renderDirectives([say(localeFor(language).turnErrorSpeech, localeFor(language).voiceProfile), hangup()]);
-      assert.equal(text, abbruch("en"));
-      assert.notEqual(text, abbruch("de"));
+      assert.equal(text, abbruch("de"));
+      assert.notEqual(text, abbruch("en"));
     });
   });
   assert.equal(state.calls.length, EINMAL, "der Anruf war beim Scheitern schon angelegt");

@@ -151,7 +151,6 @@ interface Bereiche {
   };
   mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: unknown }> };
   konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
-  einstellungen: { recordCostProfile: (callId: string, profil: string) => Promise<unknown> };
 }
 
 interface Ereignisse {
@@ -847,7 +846,7 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
 }
 
 async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Promise<void> {
-  const { bereiche, config, audit, render, providerFromHeaders } = deps;
+  const { config, audit, render, providerFromHeaders } = deps;
   const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
   const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? jetztMs());
   let to = "";
@@ -887,13 +886,12 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       language,
       costProfile: pfad.kostenprofil,
     };
-    const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS, weg: pfad.weg }, deps);
+    const angelegt = await bisZeitpunkt(nachschlagenBis, () => erzeugeInboundCall({ leg: inboundLeg, maxDurationS, weg: pfad.weg }, deps));
     if (!angelegt) {
       sendNichtErreichbarAnsage({ res, provider, locale, to, grund: ABWEISUNG_GRUND.GLEICHZEITIG }, deps);
       return;
     }
     call = angelegt;
-    await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
     armiereAbAbheben({ call: angelegt, sid: body.CallSid }, deps);
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {

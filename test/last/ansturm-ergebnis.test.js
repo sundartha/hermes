@@ -48,7 +48,7 @@ test("Kommt niemand an, sind Wartezeit und Rufnummern nicht gemessen statt 0", (
   assert.deepEqual({ wartezeitMs: Object.keys(wartezeitMs), rufnummern: Object.keys(rufnummern) }, { wartezeitMs: ["nichtGemessen"], rufnummern: ["nichtGemessen"] });
 });
 
-const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), abgewieseneStripeMeldungen });
+const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), dateienJeKaeufer: 69, abgewieseneStripeMeldungen });
 
 test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgewiesene Stripe-Meldungen, auch wenn es keine gab", () => {
   const seite = text([angekommen(1000, 20_000), angekommen(3000, 95_000), angekommen(8000, 143_000)]);
@@ -101,9 +101,9 @@ for (const [fall, belege, kaeufer, erwartet] of [
   ],
   [
     "bei gleicher Zahl steht der frühere Schritt des Kaufs oben",
-    [gescheitert("Konto", ABGEWIESEN), gescheitert("Rückkehr", ABGEWIESEN), gescheitert("Bezahlen", ABGEWIESEN), gescheitert("Zustimmen", ABGEWIESEN), gescheitert("Kasse öffnen", ABGEWIESEN)],
-    5,
-    ["Kasse öffnen", "Zustimmen", "Bezahlen", "Rückkehr", "Konto"].map((schritt) => ({ schritt, grund: ABGEWIESEN, anzahl: 1 })),
+    [gescheitert("Konto", ABGEWIESEN), gescheitert("Rückkehr", ABGEWIESEN), gescheitert("Bezahlen", ABGEWIESEN), gescheitert("Zustimmen", ABGEWIESEN), gescheitert("Kasse öffnen", ABGEWIESEN), gescheitert("Website", ABGEWIESEN)],
+    6,
+    ["Website", "Kasse öffnen", "Zustimmen", "Bezahlen", "Rückkehr", "Konto"].map((schritt) => ({ schritt, grund: ABGEWIESEN, anzahl: 1 })),
   ],
   [
     "Käufer, von denen der Lasttreiber nichts meldet, stehen als „ohne Ergebnis“ dabei",
@@ -133,7 +133,22 @@ test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {
 
 test("Fehlt von Käufern jede Meldung, nennt der Text sie „ohne Ergebnis“ und erfindet keinen Schritt", () => {
   const ergebnis = fasseAnsturmZusammen(nummeriert([angekommen(1000, 20_000)]), 3);
-  const seite = beschreibeAnsturm({ ...ergebnis, abgewieseneStripeMeldungen: 0 });
+  const seite = beschreibeAnsturm({ ...ergebnis, dateienJeKaeufer: 69, abgewieseneStripeMeldungen: 0 });
   assert.match(seite, /ohne Ergebnis[^\n\d]*2\b/);
   assert.doesNotMatch(seite, /undefined|null/);
+});
+
+for (const [fall, belege, erwartet] of [
+  ["lädt alles, sind es 0", [angekommen(1000, 20_000), angekommen(1000, 20_000)], 0],
+  ["zählen die von angekommenen und von gescheiterten Käufern zusammen", [{ ...angekommen(1000, 20_000), gescheiterteLadevorgaenge: 2 }, angekommen(1000, 20_000), { ...gescheitert("Website", ABGEWIESEN), gescheiterteLadevorgaenge: 5 }], 7],
+]) {
+  test(`Gescheiterte Ladevorgänge der Website: ${fall}`, () => {
+    assert.equal(fasseAnsturmZusammen(nummeriert(belege), belege.length).gescheiterteLadevorgaenge, erwartet);
+  });
+}
+
+test("Der Text nennt die Dateien der Website je Käufer und die gescheiterten Ladevorgänge", () => {
+  const seite = text([{ ...angekommen(1000, 20_000), gescheiterteLadevorgaenge: 3 }]);
+  assert.match(seite, /Dateien der Website je Käufer: 69\b/);
+  assert.match(seite, /Gescheiterte Ladevorgänge: 3\b/);
 });

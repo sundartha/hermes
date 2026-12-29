@@ -77,3 +77,11 @@ for (const [datei, name] of [
     assert.deepEqual(variable(datei, name, "TELNYX_SIP_TRUNK_CONNECTION_ID"), { key: "TELNYX_SIP_TRUNK_CONNECTION_ID", sync: false });
   });
 }
+
+test("Auf Staging hat jeder Preis dieselben Minuten wie in der Produktion: neue Kunden mit Starter 20, Plus 50, Pro 100, dahinter die Minuten der Bestandskunden", () => {
+  const minuten = (name) => variable("render-staging.yaml", "hermes-staging", name)?.value;
+  assert.deepEqual(
+    { starter: minuten("MINUTEN_STARTER"), plus: minuten("MINUTEN_PLUS"), pro: minuten("MINUTEN_PRO") },
+    { starter: "20,25,30", plus: "50,60", pro: "100,120" },
+  );
+});
