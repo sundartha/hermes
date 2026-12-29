@@ -791,6 +791,28 @@
           "legendFormat": "{{strecke}}"
         }
       ]
+    },
+    {
+      "id": 36,
+      "type": "timeseries",
+      "title": "Werkzeugaufrufe je Sekunde",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 130
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (werkzeug, assistent, ergebnis) (rate(hermes_werkzeug_aufrufe_total[5m]))",
+          "legendFormat": "{{werkzeug}} {{assistent}} {{ergebnis}}"
+        }
+      ]
     }
   ]
 }

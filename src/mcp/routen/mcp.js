@@ -6,6 +6,7 @@ import { registerTools } from "../mcp-tools.js";
 import { registerNoTenantStubs } from "../mcp-no-tenant.js";
 import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
+import { zaehleWerkzeugaufrufe } from "../werkzeug-zaehlung.ts";
 import { consultAllowedFor, consultToreFor } from "../../consult/gate.ts";
 import { ANON_IDENTITY, makeMcpAuth, TENANT_REJECT } from "../../kundenkonto/eingang.ts";
 import {
@@ -51,12 +52,6 @@ function logAndResolveIdentity({ req, scopedTenant }) {
       mcpRequestLabel(req.body),
     );
   return req.auth ? req.auth.email || req.auth.sub || ANON_IDENTITY : null;
-}
-
-function logAndDetectChatgptEgress(req) {
-  const chatgptEgress = isChatGptEgressIp(req.ip);
-  console.log("[mcp] client-class", chatgptEgress ? "chatgpt" : "andere");
-  return chatgptEgress;
 }
 
 export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }) {
@@ -105,10 +100,9 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
       });
       const server = new McpServer(HERMES_SERVER_INFO, serverOptions);
       const uiEnabled = config.tenancy.mcpUiEnabled;
-      const uiHost = {
-        enabled: uiEnabled,
-        chatgptEgress: uiEnabled ? logAndDetectChatgptEgress(req) : false,
-      };
+      const chatgpt = isChatGptEgressIp(req.ip);
+      if (uiEnabled) console.log("[mcp] client-class", chatgpt ? "chatgpt" : "andere");
+      const uiHost = { enabled: uiEnabled, chatgptEgress: uiEnabled && chatgpt };
       const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
       register(server, {
         texte,
@@ -119,6 +113,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
         uiHost,
       });
       applyToolSecuritySchemes(server);
+      zaehleWerkzeugaufrufe(server, { chatgpt });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => {
         transport.close();

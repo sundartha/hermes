@@ -81,6 +81,12 @@ interface Wartezeit extends Wartespanne {
   strecke: (typeof WARTESTRECKE)[keyof typeof WARTESTRECKE];
 }
 
+export interface Werkzeugaufruf {
+  werkzeug: string;
+  ergebnis: "ok" | "fehler";
+  assistent: "chatgpt" | "andere";
+}
+
 interface AnrufEnde {
   richtung: string;
   ergebnis: string;
@@ -139,6 +145,7 @@ const NAMEN = Object.freeze({
   nummernkaufAufgegeben: "hermes.number_order.given_up",
   fristenRundeMax: "hermes.deadline.round.max",
   wartezeit: "hermes.wartezeit",
+  werkzeugAufrufe: "hermes.werkzeug.aufrufe",
 });
 
 export const WARTESTRECKE = Object.freeze({
@@ -154,6 +161,7 @@ export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschl
 let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
 let wartezeitHistogramm: Histogramm | null = null;
+let werkzeugZaehler: Zaehler | null = null;
 let fristenRundeSeitMs: number | null = null;
 let laengsteFristenRundeMs: number | null = null;
 
@@ -343,6 +351,17 @@ export function messeWartezeit({ strecke, von, bis }: Wartezeit): void {
   });
 }
 
+function werkzeugMessung(meter: Meter): Beenden {
+  werkzeugZaehler = meter.createCounter(NAMEN.werkzeugAufrufe);
+  return () => {
+    werkzeugZaehler = null;
+  };
+}
+
+export function zaehleWerkzeugaufruf({ werkzeug, ergebnis, assistent }: Werkzeugaufruf): void {
+  fangeFehler("werkzeugaufruf", () => werkzeugZaehler?.add(1, { werkzeug, ergebnis, assistent }));
+}
+
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
   const beginn = monotonMs();
   let fehlgeschlagen = true;
@@ -401,6 +420,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
     const beendeWartezeit = wartezeitMessung(meter);
+    const beendeWerkzeuge = werkzeugMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
@@ -411,6 +431,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
       beendeAnrufe();
       beendeSpeichern();
       beendeWartezeit();
+      beendeWerkzeuge();
       beendeEventloop();
     };
   });
