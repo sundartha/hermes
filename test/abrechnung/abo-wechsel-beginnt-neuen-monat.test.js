@@ -37,12 +37,12 @@ const anrufSeit = (name, abgehobenVorS) =>
     [randomUUID(), mandantVon(name), new Date(jetztMs() - 120_000).toISOString(), abgehobenVorS === null ? null : new Date(jetztMs() - abgehobenVorS * 1000).toISOString()],
   );
 
-async function starterKunde(name, { monat = zehnTageAlterMonat(), zeile = {}, zahlung = "gelingt" } = {}) {
+async function starterKunde(name, { monat = zehnTageAlterMonat(), zeile = {}, rechnung = {}, zahlung = "gelingt" } = {}) {
   const lines = { object: "list", has_more: false, url: "/v1/invoices", data: [{ ...monatszeile(STARTER.unit_amount, monat), ...zeile }] };
   const bestand = starterBestand(name, {
     preise: [STARTER, PLUS, PRO_FUER_36_99],
     abos: [aboVon(name, { items: postenZu(STARTER, monat) })],
-    rechnungen: [rechnungVon(name, { lines })],
+    rechnungen: [rechnungVon(name, { lines, ...rechnung })],
     ...zielpreis(name, PLUS, { zahlung }),
   });
   return angemeldeterKunde(name, bestand, kopieVon(name, { currentPeriodStart: monat.beginn, currentPeriodEnd: monat.ende }));
@@ -155,6 +155,20 @@ async function kundeOhneBezahltenMonat(name) {
 
 test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgrade_not_possible statt eines geratenen Abzugs", async () => {
   const kunde = await kundeOhneBezahltenMonat("unbezahlt");
+
+  assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Die Rechnung des laufenden Monats ist gestellt, aber noch offen: 409 upgrade_not_possible, denn was nicht bezahlt ist, wird nicht abgezogen", async () => {
+  const kunde = await starterKunde("rechnung_offen", { rechnung: { status: "open", amount_remaining: STARTER.unit_amount } });
+
+  assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Stripe nennt kein Ende des laufenden Monats: 409 upgrade_not_possible, statt dem Kunden den Abzug still zu streichen", async () => {
+  const kunde = await starterKunde("ohne_ende");
+  const abo = aboVon("ohne_ende", { items: { data: [{ id: "si_ohne_ende", price: STARTER, current_period_start: zehnTageAlterMonat().beginn }] } });
+  await nachbau.bestelle({ methode: "GET", pfad: "/v1/subscriptions", status: 200, inhalt: JSON.stringify({ object: "list", data: [abo], has_more: false }) });
 
   assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
 });
