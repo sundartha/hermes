@@ -6,7 +6,7 @@ import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene
 import { STARTER } from "../gemeinsam/stripe-bestand.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { LAENDER_MIT_EIGENER_NUMMER } from "../helpers/laender-mit-eigener-nummer.js";
-import { KASSE_OEFFNEN } from "./bezahlseite-ablauf.js";
+import { KASSE_OEFFNEN, zustimmungenAn } from "./bezahlseite-ablauf.js";
 import { BEREIT, kurz, starteKaufOhneAnmeldung } from "./kauf-ohne-anmeldung-ablauf.js";
 
 const EIN_TAG_S = 86_400;
@@ -44,15 +44,14 @@ test("Ein Besucher öffnet die Kasse und drückt den Knopf: Er kann bezahlen, se
   const geoeffnet = await kasseBeiStripe(koerper.kasse);
   assert.deepEqual(zahlungsfelder, { kasse: koerper.kasse, clientSecret: geoeffnet.client_secret, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: null });
   assert.deepEqual(nummernlaender.toSorted(), LAENDER_MIT_EIGENER_NUMMER, "er erfährt vor dem Bezahlen, in welchen Ländern es eine eigene Landesnummer gibt");
-  assert.equal(geoeffnet.metadata.zustimmung_am, undefined, "beim Öffnen hat er noch nicht zugestimmt");
+  assert.deepEqual(zustimmungenAn(geoeffnet), {}, "beim Öffnen hat er noch nicht zugestimmt");
   const [, ...schutz] = setCookie.find((zeile) => zeile.startsWith("__Host-kauf=")).split("; ");
   assert.deepEqual(schutz.sort(), ["HttpOnly", `Max-Age=${EIN_TAG_S}`, "Path=/", "SameSite=Lax", "Secure"], "die Kasse ist an diesen Browser gebunden");
 
   assert.deepEqual(kurz(await browser.drueckeKnopf({ email })), BEREIT);
-  const { customer, metadata } = await kasseBeiStripe(koerper.kasse);
-  assert.equal(metadata.zustimmung_wortlaut, zustimmung.text);
-  assert.ok(Number.isFinite(Date.parse(metadata.zustimmung_am)), `Zeitpunkt der Zustimmung: ${metadata.zustimmung_am}`);
-  assert.equal(customer, null, "die Kasse hat noch keinen Stripe-Kunden");
+  const freigegeben = await kasseBeiStripe(koerper.kasse);
+  assert.deepEqual(Object.values(zustimmungenAn(freigegeben)), [zustimmung.text]);
+  assert.equal(freigegeben.customer, null, "die Kasse hat noch keinen Stripe-Kunden");
   assert.deepEqual({ mandanten: await mandanten(), stripeKunden: await neueStripeKunden() }, vorher);
   assert.deepEqual(await kontenZu(email), []);
   assert.deepEqual((await workos(`?${new URLSearchParams({ email })}`)).data, []);

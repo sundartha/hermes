@@ -68,6 +68,8 @@ async function liesRest(rechne: typeof restminuten, auftrag: LeseAuftrag): Promi
   }
 }
 
+export const liesRestminutenOderFehler = (auftrag: LeseAuftrag): Promise<number> => liesRestOderFehler(restminuten, auftrag);
+
 export const liesRestminuten = (auftrag: LeseAuftrag): Promise<number> => liesRest(restminuten, auftrag);
 
 export const liesRestsekunden = (auftrag: LeseAuftrag): Promise<number> => liesRest(restsekunden, auftrag);

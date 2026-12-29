@@ -3,18 +3,15 @@ import { after, test } from "node:test";
 
 import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { BEREIT, FEHLER_VON_STRIPE, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, kaufCookieMit, starteBezahlseite } from "./bezahlseite-ablauf.js";
+import { BEREIT, FEHLER_VON_STRIPE, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, kaufCookieMit, starteBezahlseite, zustimmungenAn } from "./bezahlseite-ablauf.js";
 
 const { nachbau, drueckt, kasseBeiStripe, kundeOhneAbo, offeneKasse } = await starteBezahlseite({ after });
 
 const STRIPE_METADATEN_HOECHSTLAENGE = 500;
 
-async function zustimmungBeiStripe({ kasse }) {
-  const { metadata } = await kasseBeiStripe(kasse);
-  return { wortlaut: metadata.zustimmung_wortlaut, am: metadata.zustimmung_am };
-}
+const zustimmungBeiStripe = async ({ kasse }) => zustimmungenAn(await kasseBeiStripe(kasse));
 
-const NICHT_FESTGEHALTEN = Object.freeze({ wortlaut: undefined, am: undefined });
+const NICHT_FESTGEHALTEN = Object.freeze({});
 
 test("Kunde drückt „Zahlungspflichtig abonnieren“: der gezeigte Wortlaut und der Zeitpunkt des Knopfdrucks stehen an seiner Kasse bei Stripe, und er kann bezahlen", async () => {
   const kunde = await kundeOhneAbo("zugestimmt");
@@ -24,7 +21,7 @@ test("Kunde drückt „Zahlungspflichtig abonnieren“: der gezeigte Wortlaut un
 
   assert.deepEqual(await drueckt(kunde, offen), BEREIT);
 
-  assert.deepEqual(await zustimmungBeiStripe(offen), { wortlaut: offen.zustimmung.text, am: new Date(angehalteneZeit()).toISOString() });
+  assert.deepEqual(await zustimmungBeiStripe(offen), { [`zustimmung_${angehalteneZeit()}`]: offen.zustimmung.text });
 });
 
 test("Knopf ohne Zustimmung: 400 consent_required, an der Kasse steht keine", async () => {

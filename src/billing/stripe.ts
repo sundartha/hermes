@@ -27,6 +27,7 @@ const SITZUNG = z.object({
   customer: z.string().nullish().catch(null),
   metadata: z.record(z.string(), z.string()).catch({}),
 });
+const KASSE = SITZUNG.transform(({ status, customer, metadata }) => ({ status, customerId: customer ?? null, metadata }));
 const NEUE_RECHNUNG = z.object({ id: z.string().min(1) });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const STRIPE_KONFIG = z.object({
@@ -342,21 +343,12 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async retrieveCheckoutSession(sessionId: string) {
-    const json = await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
-    const { status, customer, metadata } = SITZUNG.parse(json);
-    return { status, customerId: customer ?? null, metadata };
+    return KASSE.parse(await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`));
   },
 
-  async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>): Promise<void> {
-    const body = new URLSearchParams();
-    for (const [name, wert] of Object.entries(metadata)) body.set(`metadata[${name}]`, wert);
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}`, {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
-    });
-    await assertOkWithDetail(res, "setCheckoutSessionMetadata");
+  async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>) {
+    const felder = Object.fromEntries(Object.entries(metadata).map(([name, wert]) => [`metadata[${name}]`, wert]));
+    return KASSE.parse(await stripeSchreiben("setCheckoutSessionMetadata", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`, felder));
   },
 
   async retrievePaymentMethodType(paymentMethodId: string) {
