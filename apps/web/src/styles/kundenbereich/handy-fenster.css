@@ -1,0 +1,204 @@
+/* Das Fenster „Dein Handy“ im Look der Startseite: oben eine dunkle Bühne mit den drei Stufen (verbinden, anrufen, bestätigen),
+   darunter Satz, Nummer und QR-Code. Welche Stufe gilt, steht in data-ansicht (eigene-nummer.js). */
+.kb-handyweg {
+  --stufe: 1;
+  --kreis: 2.75rem;
+}
+
+.kb-handyweg[data-ansicht="wartet"],
+.kb-handyweg[data-ansicht="unterdrueckt"],
+.kb-handyweg[data-ansicht="abgelaufen"] {
+  --stufe: 2;
+}
+
+.kb-handyweg[data-ansicht="gesehen"] {
+  --stufe: 3;
+}
+
+.kb-handyweg[data-ansicht="verbunden"] {
+  --stufe: 4;
+}
+
+.kb-stufen {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin: -16px -20px 20px;
+  padding: 18px max(20px, 16%) 20px;
+  list-style: none;
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgba(227, 185, 106, 0.16), transparent 60%),
+    var(--aubergine);
+  border-bottom: 3px solid var(--ocker);
+  counter-reset: stufe;
+}
+
+/* Die Linie zwischen den Kreisen: golden bis zur geltenden Stufe, dahinter blass. */
+.kb-stufen::before {
+  content: "";
+  position: absolute;
+  top: calc(18px + var(--kreis) / 2 - 1px);
+  left: calc(max(20px, 16%) + var(--kreis) / 2);
+  right: calc(max(20px, 16%) + var(--kreis) / 2);
+  height: 2px;
+  background: linear-gradient(
+    to right,
+    var(--gold) calc((var(--stufe) - 1) * 50%),
+    rgba(239, 231, 216, 0.28) calc((var(--stufe) - 1) * 50%)
+  );
+}
+
+.kb-stufen li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--kreis);
+  height: var(--kreis);
+  border: 2px solid rgba(239, 231, 216, 0.4);
+  border-radius: 50%;
+  background: var(--aubergine);
+  color: rgba(239, 231, 216, 0.6);
+  font: 400 1.375rem/1 var(--serif);
+  counter-increment: stufe;
+  transition:
+    background-color 0.3s var(--weich),
+    border-color 0.3s var(--weich),
+    scale 0.3s var(--weich);
+}
+
+.kb-stufen li::before {
+  content: counter(stufe, upper-roman);
+}
+
+/* Erledigte Stufen: goldener Rand und ein Haken. */
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"], [data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(1),
+.kb-handyweg:is([data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(2),
+.kb-handyweg[data-ansicht="verbunden"] .kb-stufen li:nth-child(3) {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"], [data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(1)::before,
+.kb-handyweg:is([data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(2)::before,
+.kb-handyweg[data-ansicht="verbunden"] .kb-stufen li:nth-child(3)::before {
+  content: "";
+  width: 0.7em;
+  height: 0.36em;
+  margin-top: -0.2em;
+  border: solid currentColor;
+  border-width: 0 0 2.5px 2.5px;
+  rotate: -45deg;
+}
+
+/* Die geltende Stufe: gefüllt und etwas größer. */
+.kb-handyweg:not([data-ansicht]) .kb-stufen li:nth-child(1),
+.kb-handyweg[data-ansicht="nicht_verbunden"] .kb-stufen li:nth-child(1),
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"]) .kb-stufen li:nth-child(2),
+.kb-handyweg[data-ansicht="gesehen"] .kb-stufen li:nth-child(3) {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--aubergine);
+  scale: 1.14;
+}
+
+/* Solange Hermes auf den Anruf wartet, pulsiert die zweite Stufe. */
+.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-stufen li:nth-child(2)::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  animation: kb-ruf 1.8s ease-out infinite;
+}
+
+@keyframes kb-ruf {
+  from {
+    opacity: 0.9;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+
+.kb-handyweg .kb-feld-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px 24px;
+  margin-bottom: 18px;
+}
+
+.kb-handyweg .kb-feld-text h3 {
+  font: 400 1.75rem/1.1 var(--serif);
+}
+
+.kb-handyweg .kb-feld-text p {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+/* Die Nummer steht wie auf einem Zettel der Karte: heller Grund, goldene Kante. */
+.kb-handyweg .kb-feld-text b:not([hidden]) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 8px 18px 9px 16px;
+  border-left: 4px solid var(--ocker);
+  background: var(--wandweiss);
+  font-size: clamp(26px, 7.4vw, 34px);
+  line-height: 1.2;
+}
+
+/* Der QR-Code liegt in einem Rahmen mit dem harten Schatten der Knöpfe. */
+.kb-handyweg .kb-qr {
+  box-sizing: content-box;
+  width: 168px;
+  height: 168px;
+  margin: 0 4px 4px 0;
+  padding: 10px;
+  border: 2px solid var(--tinte);
+  background: #fff;
+  box-shadow: 4px 4px 0 var(--ocker);
+}
+
+.kb-handyweg[data-ansicht="verbunden"] .kb-feld-text h3::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.26em;
+  margin: 0 0 0.28em 0.5em;
+  border: solid var(--ocker);
+  border-width: 0 0 3px 3px;
+  rotate: -45deg;
+}
+
+@media (min-width: 560px) {
+  .kb-handyweg .kb-feld-text:has(.kb-qr:not([hidden])) {
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
+  }
+
+  .kb-handyweg .kb-feld-text > :not(.kb-qr) {
+    grid-column: 1;
+  }
+
+  .kb-handyweg .kb-qr {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-stufen li {
+    transition: none;
+  }
+
+  .kb-handyweg .kb-stufen li:nth-child(2)::after {
+    animation: none;
+    opacity: 0;
+  }
+}
