@@ -1,15 +1,8 @@
-import { isDenied } from "./number-denylist.ts";
-
 export function normNum(rawNumber: unknown): string {
   return typeof rawNumber === "string" ? rawNumber.replace(/[\s\-()]/g, "") : "";
 }
 
 export const E164 = /^\+[1-9]\d{6,14}$/;
-
-export function gemerkterAnrufer(from: unknown): string {
-  const nummer = normNum(from);
-  return E164.test(nummer) && !isDenied(nummer) ? nummer : "";
-}
 
 const NANP_ISO_COUNTRIES = Object.freeze([
   "US",
@@ -103,11 +96,6 @@ const NANP_NSN_PATTERN = /^[2-9]\d{2}[2-9]\d{6}$/;
 const DIALING_HOME_COUNTRY_CODES = [...TRUNK_ZERO_COUNTRY_CODES, NANP_COUNTRY_CODE];
 
 const NO_NATIONAL_ELEVEN_RANGE_COUNTRIES: readonly unknown[] = ["+49", "+33"];
-
-export function hasTrunkZeroAfterCountryCode(e164: unknown): boolean {
-  if (typeof e164 !== "string" || !e164) return false;
-  return TRUNK_ZERO_COUNTRY_CODES.some((code) => e164.startsWith(code + NATIONAL_TRUNK_PREFIX));
-}
 
 export function homeCountryCode(
   candidateNumbers: Iterable<unknown>,

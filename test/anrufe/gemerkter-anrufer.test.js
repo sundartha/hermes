@@ -12,7 +12,9 @@ const FAELLE = [
   { anrufer: "", gemerkt: "", lage: "leer" },
   { anrufer: undefined, gemerkt: "", lage: "nicht mitgeschickt" },
   { anrufer: "015112345678", gemerkt: "", lage: "ohne Ländervorwahl" },
-  { anrufer: "+18095550123", gemerkt: "", lage: "gesperrter teurer Bereich" },
+  { anrufer: "+18095550123", gemerkt: "+18095550123", lage: "gewöhnliche Nummer in der Dominikanischen Republik" },
+  { anrufer: "+19005551234", gemerkt: "", lage: "Bezahlnummer" },
+  { anrufer: "+49015112345678", gemerkt: "", lage: "überzählige Null, keine gültige Nummer" },
 ];
 
 for (const { anrufer, gemerkt, lage } of FAELLE) {
