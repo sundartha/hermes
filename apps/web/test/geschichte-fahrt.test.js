@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { neueFahrt } from "../src/scripts/geschichte/fahrt.js";
 import { neueFluegelzeit } from "../src/scripts/geschichte/fluegelzeit.js";
 import { ohneHalt, strecke } from "../src/scripts/geschichte/rechnen.js";
-import { schlussBei, schlusssatzBei } from "../src/scripts/geschichte/schluss.js";
+import { schlussBei, schlusssatzBei, titelBei } from "../src/scripts/geschichte/schluss.js";
 
 const START = 100;
 const STATION = 500;
@@ -115,6 +115,15 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
       return sunkAt(CONVERSATION_ALREADY_FAR_AHEAD);
     };
     assert.deepEqual([sunkAt(IN_THE_GARDEN), sunkOnTheWay(JUST_LEFT), sunkOnTheWay(NEARLY_THERE), sunkAt(CLOSING_SENTENCE)], [0, 0, 1, 1]);
+  });
+
+  test("Auf dem Rückweg zum Titelbild erscheint die Schrift erst, wenn der Flügel über ihr ist, auch wenn die Szene schon früher steht", () => {
+    const flight = neueFahrt();
+    const visibleWithWingAt = (part) => {
+      flight.fahre([0, FIRST_SCENE], part, 0);
+      return titelBei(TIMES, 0, flight);
+    };
+    assert.deepEqual([visibleWithWingAt(HALF), visibleWithWingAt(0)], [0, 1]);
   });
 
   test("Der Schlusssatz erscheint erst, wenn der Flügel an ihm vorbei ist, und ist auf dem Rückweg weg, bevor der Flügel wieder darüberfliegt", () => {
