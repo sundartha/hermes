@@ -265,7 +265,7 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       }
     }));
 
-  test("nennt in keiner Sprache Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
+  test("nennt in keiner Sprache eine Zahl von Gesprächsminuten, eine Bewertungsnote oder Sterne", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       for (const lang of ["en", "de"]) {

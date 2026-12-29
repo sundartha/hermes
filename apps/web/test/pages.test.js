@@ -349,6 +349,35 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   }
 }
 
+for (const page of ["agb/index.html", "legal/terms/index.html"]) {
+  for (const { heading, start } of [
+    {
+      heading: "Inklusivminuten",
+      start:
+        "Die im Tarif enthaltenen Gesprächsminuten gelten je Abrechnungszeitraum und verfallen mit dessen Ende. " +
+        "Bei Anrufen zu bestimmten Auslandszielen verbraucht eine Gesprächsminute mehrere Inklusivminuten. " +
+        "Wie viele, zeigt die Übersicht auf der Website; maßgeblich ist der Wert, der zu Beginn des Anrufs gilt. " +
+        "Ist das Kontingent aufgebraucht, erhält der Nutzer einen Hinweis; ein automatischer Aufpreis entsteht nicht.",
+    },
+    {
+      heading: "Included minutes",
+      start:
+        "The call minutes included in the plan apply per billing period and expire at its end. " +
+        "For calls to certain international destinations, one minute of talk time uses several included minutes. " +
+        "The overview on the website shows how many; the value that applies at the start of the call is decisive. " +
+        "Once the allowance has been used up, the user receives a notice; no automatic surcharge is incurred.",
+    },
+  ]) {
+    test(`AGB: /${page.replace("/index.html", "")} sagt unter "${heading}", dass bestimmte Auslandsziele mehrere Inklusivminuten je Gesprächsminute verbrauchen und kein Aufpreis entsteht`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const { textContent } = title.nextElementSibling;
+      const text = textContent.replace(/\s+/g, " ").trim();
+      assert.equal(text.slice(0, start.length), start);
+    });
+  }
+}
+
 test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
   const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
   const last = blocks.findLastIndex((node) => node.tagName === "H2");
