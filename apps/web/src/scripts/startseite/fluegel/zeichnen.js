@@ -123,6 +123,7 @@ function ladeBild(stift, quelle) {
   stift.texParameteri(stift.TEXTURE_2D, stift.TEXTURE_WRAP_T, stift.CLAMP_TO_EDGE);
 }
 
+const faehrtDieSeite = () => document.documentElement.hasAttribute("data-faehrt");
 const stufeFuer = (massstab) => Math.min(1, VERDOPPELT ** Math.ceil(Math.log2(massstab * devicePixelRatio)));
 
 export function neueZeichnung(bild) {
@@ -152,7 +153,7 @@ export function neueZeichnung(bild) {
   };
   const stelleSchaerfeEin = (massstab) => {
     const [breit, hoch] = mass.map((laenge) => Math.ceil(laenge * stufeFuer(massstab)));
-    if (flaeche.width === breit) return;
+    if (flaeche.width === breit || (breit < flaeche.width && faehrtDieSeite())) return;
     Object.assign(flaeche, { width: breit, height: hoch });
     stift.viewport(0, 0, breit, hoch);
   };
