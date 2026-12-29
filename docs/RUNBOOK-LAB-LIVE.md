@@ -118,6 +118,8 @@ ohne die Var bricht der Build ab).
      `notfall`. Sonst gelten die Anfragegrenzen je Server voll, und ohne
      `QUEUE_BACKEND` hat jeder Server eine eigene Warteschlange im Speicher.
      Zurueck auf zwei geht es ueber "Einen Wert der Produktion aendern".
+   - **Edge Caching:** Vor einem Rollback auf einen Stand ohne `no-store` bei
+     404 zuerst ausschalten, siehe "Edge Caching bei Render".
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
      beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
      dem naechsten Handstart in die Produktion.
@@ -298,6 +300,29 @@ zaehlt weiter nicht als gruener Staging-Lauf fuer einen Produktions-Deploy. Soll
 jedem Merge mit ausgelieferten Pfaden bauen und pruefen, geht
 `STAGING_BAU_SCHWELLE` in `tools/deploy-weg/einstellungen.mjs` per Pull Request
 auf 1.
+
+## Edge Caching bei Render
+
+Handschritt fuer Antonio: Cloudflare liefert die unveraenderlichen Dateien der
+Website selbst aus, statt jede bei Hermes abzurufen.
+
+1. Erst einschalten, wenn die Produktion 404-Antworten mit `no-store` schickt.
+   `curl -sI https://app.sundartha.com/_astro/fehlt.js` zeigt dann 404 und
+   `cache-control: no-store`. Ohne diese Kopfzeile speichert Cloudflare eine 404
+   drei Minuten lang. Beim Ausrollen laufen alter und neuer Stand kurz
+   nebeneinander: Fragt jemand den alten nach einer neuen Datei, bekaemen alle in
+   der Naehe so lange eine kaputte Seite.
+2. Render-Dashboard -> `Hermes` -> Settings -> Edge Caching -> Cacheable File
+   Types: "Common static files". Nicht "All files", das speichert auch
+   dynamische Antworten ohne `Cache-Control`, zum Beispiel `/healthz`.
+
+Die Einstellung steht nicht in `render.yaml`, weil Render dafuer kein Feld
+beschreibt (https://render.com/docs/blueprint-spec).
+
+**Ruecknahme:** Cacheable File Types auf "None" stellen, auch vor einem Rollback
+auf einen Stand, der 404 noch ohne `no-store` schickt.
+
+Quelle: https://render.com/docs/web-service-caching
 
 ## Blueprint einmal verbinden
 
