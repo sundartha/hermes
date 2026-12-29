@@ -128,7 +128,7 @@ test("Scheitert das Laden der Preisliste dreimal innerhalb von zwei Stunden, bek
   assert.deepEqual(vorfaelle(hermes), [{ id: KENNUNG, status: "alert" }]);
 });
 
-test("Gelingt das Laden der Preisliste wieder, ist der Vorfall behoben, und der nächste Fehler wird sofort neu gemeldet", ZEITGRENZE, async (t) => {
+test("Gelingt das Laden der Preisliste wieder, erfährt der Betreiber, dass der Vorfall behoben ist, und der nächste Fehler wird sofort neu gemeldet", ZEITGRENZE, async (t) => {
   const laengerAlsDerTest = String(7 * TAG_MS);
   const hermes = await starteMitPreisliste(t, sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_PREISE)), {
     OUTAGE_ALERT_DEBOUNCE_MS: laengerAlsDerTest,
@@ -138,6 +138,8 @@ test("Gelingt das Laden der Preisliste wieder, ist der Vorfall behoben, und der 
     { id: KENNUNG, status: "alert" },
     { id: KENNUNG, status: "resolved" },
   ]);
+  const [, entwarnung] = hermes.betterStack.meldungen;
+  assert.match(entwarnung.text, /Preisliste von Telnyx wieder erfolgreich geprüft/);
 
   await hermes.telnyx.nenneNeueFassung(sendeNichtGefunden);
   await laufNach(hermes, TAG_MS);
