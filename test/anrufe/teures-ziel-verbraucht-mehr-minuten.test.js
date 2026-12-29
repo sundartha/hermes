@@ -196,9 +196,11 @@ for (const { name, schonGebucht, ziel } of REST_VERBRAUCHT_FAELLE) {
     const minutenLesen = await halteDatenbankAn(t, srv, { tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde.id}'` });
 
     await angerufenerHebtAb(srv, callId, t.signal);
+    await minutenLesen.erreicht(t);
     await uhrVorstellen(srv, 2 * MS_JE_SEKUNDE);
     await minutenLesen.beheben();
     await anrufBeendet(t, callId);
+    await srv.hintergrund.abwarten();
 
     assert.deepEqual({ befehle: befehleAnAngerufenen(callId), gebucht: await gebuchteMinuten(callId) }, { befehle: ["hangup"], gebucht: [] });
   });

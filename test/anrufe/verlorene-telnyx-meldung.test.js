@@ -38,7 +38,7 @@ async function standVon(srv, callId) {
   };
 }
 
-async function beendet(t, srv, callId) {
+async function anrufEndet(t, srv, callId) {
   let stand;
   await warteAuf(
     () => `Hermes beendet den Anruf, der Anruf ist aber noch „${stand?.status}“`,
@@ -49,6 +49,11 @@ async function beendet(t, srv, callId) {
       }),
     t.signal,
   );
+  return stand;
+}
+
+async function beendet(t, srv, callId) {
+  const stand = await anrufEndet(t, srv, callId);
   await srv.hintergrund.abwarten();
   return stand;
 }
@@ -108,6 +113,8 @@ for (const { fall, antwortBis, wartezeitMs } of [
     const fristenlauf = srv.hintergrund.starte("fristen");
     await srv.warteBis(t, async () => anbieter.gespraechsabfragen("conv_1") > 0 || (await standVon(srv, callId)).status !== "active", [anbieter.ereignisse]);
     await uhrVorstellen(srv, wartezeitMs);
+    await anrufEndet(t, srv, callId);
+    testende.resolve();
     await fristenlauf;
 
     const beendetUm = spaeter(abgehobenUm, ZWEI_STUNDEN_MS);

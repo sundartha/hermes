@@ -170,6 +170,7 @@ test("Wird ein schon erteilter Auftrag aus der Warteschlange erneut zugestellt, 
   for (const abfragen of [1, 2, 3]) {
     await uhrVorstellen(srv, 2_000);
     await srv.warteBis(t, () => anbieter.gespraechsabfragen(VERGLEICHSGESPRAECH) >= vorher + abfragen, [anbieter.ereignisse]);
+    await srv.hintergrund.abwarten();
   }
   assert.equal(anbieter.gespraechsabfragen("conv_1"), abfragenBeimUebernehmen, "Abfragen zu conv_1, nachdem das Vergleichsgespräch dreimal abgefragt wurde");
   assert.equal((await anrufAnsZiel(srv)).status, "active");
