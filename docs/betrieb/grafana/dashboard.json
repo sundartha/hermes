@@ -668,6 +668,28 @@
           "expr": "max(hermes_deadline_round_max_milliseconds)"
         }
       ]
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Wartezeit je Strecke p95 (s)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 112
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, strecke) (rate(hermes_wartezeit_seconds_bucket[5m])))",
+          "legendFormat": "{{strecke}}"
+        }
+      ]
     }
   ]
 }

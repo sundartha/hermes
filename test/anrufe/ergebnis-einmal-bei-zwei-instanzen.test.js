@@ -2,82 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { nowSeconds } from "../helpers.js";
 import {
   AUFGABE, FERTIG, ZUSAMMENFASSUNG,
-  beideLeitungenAufgelegt, folgenVon, legeEingehendenAnrufAn, legeVerbundenenAnrufAn, letzteZeile, meldeEndstatus, meldeLeitungAufgelegt, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
+  folgenVon, legeVerbundenenAnrufAn, letzteZeile, meldeLeitungAufgelegt, werkzeug,
 } from "./gespraech-nach-auflegen.js";
 import { ENDE_SQL, calleeVon } from "./leitung-nachfrage-attrappe.js";
-import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
+import { auflegenAnBeidenInstanzen, bisGemeldet, eingehendAufgelegtAnBeidenInstanzen, mitZweiInstanzen } from "./zwei-instanzen-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const MS_JE_S = 1_000;
-const TAKT_MS = 50;
-const ABSTAND_MS = 100;
 const ANRUFE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_${nr}_ende`);
 const EINGEHENDE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_eingehend_${nr}_ende`);
 const NICHT_VERBUNDENE_JE_FALL = 10;
 const WEITERE_ABFRAGEN = 4;
 const NICHT_VERBUNDEN_SQL = "UPDATE call SET bridged_at = NULL, elevenlabs_conversation_id = NULL WHERE id = $1";
-const ZUSAMMENFASSUNGEN_AN_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
-  VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false)
-  ON CONFLICT (tenant_id) DO UPDATE SET allow_summaries = true`;
-
-async function mitZweiInstanzen(t, lauf) {
-  const db = await echteDatenbankMitRolle(t);
-  if (!db) return;
-  const anbieter = await starteTelnyxUndGespraeche();
-  t.after(() => anbieter.close());
-  const modell = await starteModell();
-  t.after(() => modell.close());
-  const signer = makeTelnyxSigner();
-  const starte = async () => {
-    const instanz = await starteHermesAufEchtemPostgres(db.adresse, umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }));
-    t.after(() => instanz.stop());
-    return instanz;
-  };
-  await (await starte()).stop();
-  const aenderungen = await postgresAenderungen(t, db.adresse);
-  const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
-  verwaltung.pathname = new URL(db.adresse).pathname;
-  await mitVerbindung(verwaltung.href, async (verbindung) => {
-    const sql = (text, werte) => verbindung.query(text, werte);
-    await sql(ZUSAMMENFASSUNGEN_AN_SQL, [BOOTSTRAP_TENANT_ID]);
-    const instanzen = [await starte(), await starte()];
-    const quellen = [aenderungen, anbieter.ereignisse, modell.ereignisse, ...instanzen.map(({ ereignisse }) => ereignisse)];
-    await lauf({ instanzen, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
-  });
-}
-
-const auflegenAnBeidenInstanzen = ({ instanzen, sql, signer }, anrufe) =>
-  Promise.all(
-    anrufe.map(async (callId) => {
-      const jetztMs = nowSeconds() * MS_JE_S;
-      await legeVerbundenenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
-      assert.deepEqual(await beideLeitungenAufgelegt(instanzen, { callId, signer, jetztMs }), [HTTP_OK, HTTP_OK]);
-    }),
-  );
-
-const bisGemeldet = ({ sql, warte }, anrufe) =>
-  warte(async () => {
-    const folgen = await Promise.all(anrufe.map((callId) => folgenVon(sql, callId)));
-    return folgen.every(({ meldungen }) => meldungen.length > 0);
-  });
-
-const eingehendAufgelegtAnBeidenInstanzen = ({ instanzen, sql, signer }, anrufe) =>
-  Promise.all(
-    anrufe.map(async (callId) => {
-      const jetztMs = nowSeconds() * MS_JE_S;
-      await legeEingehendenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
-      const antworten = await Promise.all(instanzen.map((instanz) => meldeEndstatus(instanz, { callId, signer, jetztMs })));
-      assert.ok(antworten.includes(HTTP_OK), `${callId}: mindestens eine Instanz bestätigt das Ende: ${antworten}`);
-      assert.equal(await meldeEndstatus(instanzen[0], { callId, signer, jetztMs }), HTTP_OK, `${callId}: spätestens die nächste Zustellung wird bestätigt`);
-    }),
-  );
 
 test("arbeiten zwei Instanzen an denselben beendeten Anrufen, wird jedes Gespräch erst bewertet, wenn ElevenLabs es fertig hat, und dann genau einmal", { timeout: ZEITGRENZE_MS }, (t) =>
   mitZweiInstanzen(t, async (welt) => {

@@ -171,11 +171,13 @@ test("Tragen die Anrufe zweier Kunden dieselbe Anbieterkennung, bekommt jeder Ku
   assert.deepEqual([(await alsA(anfrage)).koerper.id, (await alsB(anfrage)).koerper.id], [vonA, vonB]);
 });
 
-test("Ist die Zeile eines hier bewachten Anrufs geloescht, endet die Bewachung, sobald sein eigener Kunde danach fragt", async () => {
-  const { db, a } = await zweiInstanzenUndZweiKunden();
-  const callId = await anrufVon(a, KUNDE_A);
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE_A]);
-  await db.query("DELETE FROM call WHERE id = $1", [callId]);
-  assert.equal(await a.leseCall(callId, { mandant: KUNDE_A }), null);
-  assert.equal(a.anrufHierBewacht(callId), false);
-});
+for (const { weg, methode, ende, koerper } of KUNDENWEGE) {
+  test(`${weg}: Ist der Anruf auf einer anderen Instanz geloescht, bekommt sein Kunde 404, und die Bewachung endet`, async (t) => {
+    const { a, b } = await zweiInstanzenUndZweiKunden();
+    const callId = await anrufVon(a, KUNDE_A);
+    const rufe = await starteRouten(t, a, KUNDE_A);
+    await b.eraseTenantData(KUNDE_A);
+    const { status } = await rufe({ methode, pfad: `/api/calls/${callId}${ende}`, koerper });
+    assert.deepEqual({ status, bewacht: a.anrufHierBewacht(callId) }, { status: 404, bewacht: false });
+  });
+}
