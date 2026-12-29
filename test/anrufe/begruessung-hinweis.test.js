@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { buildInitiationResponse, elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { pinCallMitZeile, pinConfig, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
@@ -31,7 +30,7 @@ function konfigurationIn(umgebung) {
 const variablenAusgehend = ({ umgebung, kostenprofil, eroeffnungGesagt }) =>
   sendeAnrufstart({
     makeElevenLabsOutbound,
-    consultAllowedForCall,
+    consultAllowedForCall: () => false,
     config: konfigurationIn(umgebung),
     call: { ...pinCallMitZeile(), costProfile: kostenprofil },
     eroeffnungGesagt,
