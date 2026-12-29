@@ -157,7 +157,7 @@ const beendeteAnfragen = (export_, route) => {
 test("Legt der Assistent auf, bevor das Werkzeug fertig ist, zählt der Aufruf danach trotzdem genau einmal", ZEITGRENZE, async (t) => {
   const eigene = await starteWelt();
   const { srv, empfaenger } = eigene;
-  const beendet = (route) => warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.some((export_) => beendeteAnfragen(export_, route) === 1));
+  const exportiert = (bedingung) => warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.some(bedingung));
   try {
     const verbindung = new AbortController();
     await srv.stoeren.haengend(EINEN_ANRUF_LESEN);
@@ -166,11 +166,11 @@ test("Legt der Assistent auf, bevor das Werkzeug fertig ist, zählt der Aufruf d
     await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
     verbindung.abort();
     await abgebrochen;
-    await beendet("/mcp");
+    await exportiert((export_) => beendeteAnfragen(export_, "/mcp") === 1);
     assert.deepEqual(await werkzeugaufrufeBisJetzt(t, empfaenger), {}, "solange das Werkzeug arbeitet, ist nichts gezählt");
 
     await srv.stoeren.aufheben();
-    await beendet("/api/calls/:id");
+    await exportiert((export_) => metrikenVon(export_).some(({ name }) => name === WERKZEUGAUFRUFE));
 
     assert.deepEqual(await werkzeugaufrufeBisJetzt(t, empfaenger), { "get_call_status ok andere": 1 });
   } finally {
