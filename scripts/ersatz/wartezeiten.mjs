@@ -16,6 +16,8 @@ export const WARTEZEITEN = Object.freeze({
         p95Ms: 2650,
         quelle: `${PRODUKTION}: Durchschnitt 1,48 s bis zum vollständigen Ton; die Zeit bis zum ersten Tonstück ist nicht gemessen`,
       },
+      { methode: "GET", vorlage: "/v1/convai/phone-numbers/{phone_number_id}", medianMs: 200, p95Ms: 500, quelle: ANNAHME },
+      { methode: "POST", vorlage: "/v1/convai/sip-trunk/outbound-call", medianMs: 200, p95Ms: 500, quelle: ANNAHME },
     ],
   },
   anthropic: { standard: { medianMs: 1500, p95Ms: 4000, quelle: ANNAHME }, wege: [] },
