@@ -10,7 +10,6 @@ export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_VERARBEITBAR = 422;
 export const HTTP_NICHT_UMGESETZT = 501;
-const HTTP_NICHT_VERFUEGBAR = 503;
 
 const HERMES_FRIST_MS = 30_000;
 const ZUSTELLUNGEN_HOECHSTENS = 4;
@@ -70,8 +69,13 @@ export async function sendeAnHermes(hermes, optionen) {
 }
 
 export async function stelleZu(sende, uebrig = ZUSTELLUNGEN_HOECHSTENS) {
-  const ergebnis = await sende();
-  if (ergebnis.status !== HTTP_NICHT_VERFUEGBAR || uebrig <= 1) return ergebnis;
+  const letzter = uebrig <= 1;
+  try {
+    const ergebnis = await sende();
+    if (ergebnis.status < HTTP_FEHLER || letzter) return ergebnis;
+  } catch (fehler) {
+    if (letzter) throw fehler;
+  }
   await wartePause(ZUSTELL_PAUSE_MS);
   return stelleZu(sende, uebrig - 1);
 }

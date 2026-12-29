@@ -162,6 +162,8 @@ services:
         value: "2592000000"
       - key: OUTBOUND_FROZEN
         value: "false"
+      - key: OUTBOUND_WEG
+        value: "elevenlabs"
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
@@ -225,6 +227,8 @@ services:
       - key: TELNYX_CALL_CONTROL_APP_ID
         sync: false
       - key: TELNYX_CONNECTION_ID
+        sync: false
+      - key: TELNYX_SIP_TRUNK_CONNECTION_ID
         sync: false
       - key: TELNYX_SIP_TRUNK_PASSWORD
         sync: false
@@ -317,4 +321,6 @@ services:
       - key: STRIPE_PLUS_PRICE_ID
         sync: false
       - key: STRIPE_STARTER_PRICE_ID
+        sync: false
+      - key: TELNYX_SIP_TRUNK_CONNECTION_ID
         sync: false

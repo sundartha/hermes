@@ -61,7 +61,8 @@ export const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 const ANLASS_UNBEKANNT = "anlass_unbekannt";
 const KEIN_EMPFAENGER = "KEIN_EMPFAENGER";
 const EMPFAENGER_UNEINDEUTIG = "EMPFAENGER_UNEINDEUTIG";
-const ENDGUELTIG: ReadonlySet<string> = new Set([ANLASS_UNBEKANNT, KEIN_EMPFAENGER]);
+const EMPFAENGER_AUS_LASTTEST = "EMPFAENGER_AUS_LASTTEST";
+const ENDGUELTIG: ReadonlySet<string> = new Set([ANLASS_UNBEKANNT, KEIN_EMPFAENGER, EMPFAENGER_AUS_LASTTEST]);
 
 const ANTWORT = z.object({ messageId: z.string() });
 
@@ -121,6 +122,7 @@ export async function kundenmailLauf(dienste: KundenmailDienste): Promise<void> 
     offen = await ablage.naechsteOffene(jetztDatum());
   }
   for (const { id, tenantId, anlass, grund } of await ablage.gescheiterteAlarmieren(jetztDatum())) {
+    if (grund === EMPFAENGER_AUS_LASTTEST) continue;
     const detail = `id=${id} tenant=${tenantId} anlass=${anlass}${grund ? ` grund=${grund}` : ""}`;
     dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail });
   }
