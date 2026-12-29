@@ -75,15 +75,16 @@ test("W5-1: aktiver Subscriber (kyc=card) waehlt beliebiges Ziel OHNE ALLOWED_NU
   }
 });
 
-test("W5-2: aktiver Subscriber -> Denylist (Notruf/Premium) trotzdem 403, kein Call", async () => {
+test("W5-2: aktiver Subscriber -> Notruf trotzdem 400, Bezahlnummer trotzdem 403, kein Call", async () => {
   const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "card" }) });
   try {
-    for (const to of [DENY_EMERGENCY, DENY_PREMIUM]) {
-      const res = await placeCall(srv, SUB_A, to);
-      assert.equal(res.status, 403, `${to} muss trotz Abo gesperrt bleiben (Denylist)`);
-      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-    }
-    assert.equal((await outboundCalls(srv)).length, 0, "Denylist-Sperre VOR createCall -> kein Call");
+    const notruf = await placeCall(srv, SUB_A, DENY_EMERGENCY);
+    assert.equal(notruf.status, 400, "der Notruf wird trotz Abo abgelehnt");
+    assert.deepEqual(await notruf.json(), { error: "invalid_e164", reason: "format" });
+    const bezahlnummer = await placeCall(srv, SUB_A, DENY_PREMIUM);
+    assert.equal(bezahlnummer.status, 403, "die Bezahlnummer bleibt trotz Abo gesperrt");
+    assert.equal((await bezahlnummer.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
+    assert.equal((await outboundCalls(srv)).length, 0, "beide Ablehnungen kommen VOR createCall -> kein Call");
   } finally {
     await srv.stop();
   }
