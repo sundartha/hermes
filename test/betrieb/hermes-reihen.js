@@ -29,6 +29,7 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
   const inS = (grenzen) => ({ grenzen, wert: dauerS, jeMinute: menge });
   const telnyx = { anbieter: "telnyx" };
   const ausgehend = { direction: "outbound" };
+  const kundenMitErgebnis = { kennzahl: "kunden_mit_ergebnis", zeitraum: "2027-01-04", merkmal: "gesamt", auspraegung: "gesamt" };
   return [
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "angenommen" }, menge),
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "laufend" }, menge),
@@ -37,6 +38,8 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     stand("hermes_today_cost_usd", ausgehend, menge),
     stand("hermes_today_signups", {}, menge),
     stand("hermes_subscriptions", { plan: "plus" }, menge),
+    stand("hermes_customers_part", kundenMitErgebnis, menge),
+    stand("hermes_customers_base", kundenMitErgebnis, menge * 2),
     stand("hermes_eventloop_delay_p99_milliseconds", {}, menge),
     stand("hermes_eventloop_delay_max_milliseconds", {}, menge),
     stand("hermes_db_pool_open", {}, menge),
