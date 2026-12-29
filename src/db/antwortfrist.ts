@@ -4,7 +4,7 @@ import { innerhalbFrist, jetztMs } from "../utils/eingang.ts";
 
 const ABGELAUFEN = "Datenbankarbeit vor der Antwort: Frist abgelaufen";
 
-const geltendesEnde = new AsyncLocalStorage<number>();
+const geltendesEnde = new AsyncLocalStorage<number | undefined>();
 
 const fristfehler = (): Error => Object.assign(new Error(ABGELAUFEN), { frist: true });
 
@@ -24,6 +24,10 @@ export async function bisZeitpunkt<Ergebnis>(endeMs: number, arbeit: () => Promi
   );
   if (!rechtzeitig) throw fristfehler();
   return lauf;
+}
+
+export function ohneZeitpunkt<Ergebnis>(arbeit: () => Ergebnis): Ergebnis {
+  return geltendesEnde.run(undefined, arbeit);
 }
 
 export function geltendeFristMs<Standard extends number | undefined>(standardMs: Standard): number | Standard {
