@@ -114,7 +114,7 @@ async function ausDatenbank(bisher, neu) {
 
 export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }, { macheTagessummen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -122,6 +122,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),
     () => import("../helpers/nummern-in-datenbank.js"),
+    () => import("../../src/store/tagessummen-sql.ts"),
   );
   const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
@@ -181,6 +182,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     hermesMitAnmeldung: async (anmeldung) => (await starte({ anmeldung }, ersteProvision)).adresse,
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
+    tagessummen: macheTagessummen(runner),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
     legeAnrufAn: (anruf) => legeAnrufeAn(db, [anruf]),
     angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),
@@ -200,8 +202,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
       return { abos, rechnungen };
     },
     async zahlungZu(rechnung) {
-      const { payments } = await liesBeiStripe(`/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent`);
-      const [{ payment }] = payments.data;
+      const { payments: { data: [{ payment }] } } = await liesBeiStripe(`/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent`);
       return payment.payment_intent;
     },
     einrichtungZu: (clientSecret) => liesBeiStripe(einrichtungPfad(clientSecret)),

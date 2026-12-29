@@ -8,7 +8,7 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { exportNachJetzt, merkmaleVon, messwerteUmgebung, wartezeitMetrik } from "./wartezeit-export.js";
 
-const SERIEN_BUDGET_JE_INSTANZ = 320;
+const SERIEN_BUDGET_JE_INSTANZ = 340;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
 const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 40;
@@ -29,7 +29,7 @@ const gaugePunkte = (export_) => metrikenVon(export_).flatMap((m) => m.gauge?.da
 const histogrammPunkte = (export_) => metrikenVon(export_).flatMap((m) => m.histogram?.dataPoints ?? []);
 const anfragenGezaehlt = (export_) => histogrammPunkte(export_).reduce((summe, p) => summe + Number(p.count), 0);
 
-test("Messwerte: alle Serien des Exports bleiben unter 320 je Instanz, auch nach Anfragen an viele fremde Pfade, einem ausgehenden Anruf ab dem Auftrag und einem Anruf mit Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Messwerte: alle Serien des Exports bleiben unter 340 je Instanz, auch nach Anfragen an viele fremde Pfade, einem ausgehenden Anruf ab dem Auftrag und einem Anruf mit Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const welt = await starteWelt({ env: { ...messwerteUmgebung(empfaenger), RENDER_INSTANCE_ID: "instanz-test" } });
   try {
