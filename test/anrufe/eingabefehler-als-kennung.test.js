@@ -16,6 +16,9 @@ const MCP_ANRUF_NICHT_GEFUNDEN =
 const MCP_ANTWORT_ABGELEHNT =
   "Answer rejected (format or length). The question stays open - please answer more briefly.";
 const MCP_ANFRAGE_ABGELEHNT = "The request was rejected. Please check the input and try again.";
+const MCP_NUMMER_UNGUELTIG =
+  "The destination number is not a valid phone number in international format. " +
+  "Emergency numbers and short codes cannot be called in any notation, so do not retry them. No call was placed.";
 const KENNUNG = /^[a-z0-9_]+$/;
 const MANDANT = "owner";
 const ZIEL = "+4915112345678";
@@ -118,14 +121,20 @@ const ANRUFSTART_FAELLE = [
   {
     ausloeser: "Zielnummer mit Null nach der Ländervorwahl",
     koerper: { to: "+4901737123456" },
-    antwort: { error: "invalid_e164" },
-    mcpText: "'to' must be E.164, e.g. +4917212345678",
+    antwort: { error: "invalid_e164", reason: "format" },
+    mcpText: MCP_NUMMER_UNGUELTIG,
+  },
+  {
+    ausloeser: "Zielnummer mit zu wenigen Ziffern",
+    koerper: { to: "+431234" },
+    antwort: { error: "invalid_e164", reason: "format" },
+    mcpText: MCP_NUMMER_UNGUELTIG,
   },
   {
     ausloeser: "Zielnummer mit Sonderzeichen",
     koerper: { to: `${ZIEL};id` },
-    antwort: { error: "invalid_e164" },
-    mcpText: "'to' must be E.164, e.g. +4917212345678",
+    antwort: { error: "invalid_e164", reason: "format" },
+    mcpText: MCP_NUMMER_UNGUELTIG,
   },
   {
     ausloeser: "Sprache ist kein Sprachcode",

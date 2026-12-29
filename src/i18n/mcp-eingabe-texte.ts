@@ -16,7 +16,6 @@ export const MCP_EINGABE_TEXTE: Readonly<Record<string, EingabeText>> = Object.f
   list_entry_too_long: (einzelheiten) => `${feldName(einzelheiten)}: entry too long (max. ${String(einzelheiten.max)} characters)`,
   not_an_object: (einzelheiten) => `${feldName(einzelheiten)} must be an object`,
   to_and_objective_required: () => "to and objective are required",
-  invalid_e164: () => "'to' must be E.164, e.g. +4917212345678",
   invalid_language: () => "language must be an ISO language code such as de, es or pt-br",
   invalid_event_id: () => "event_id is invalid",
   invalid_status: () => "status is invalid",

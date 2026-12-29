@@ -44,6 +44,14 @@ function zeigtAnderenBenutzer(ausgang: Ausgang, benutzer: string | undefined) {
   return Boolean(benutzer) && typeof ausgang.username === "string" && ausgang.username !== benutzer;
 }
 
+export function hatUnserenAusgang(
+  registrierung: { outbound_trunk?: Ausgang | null } | null | undefined,
+  { trunkBenutzer, trunkPasswort }: { trunkBenutzer?: string | undefined; trunkPasswort?: string | undefined },
+): boolean {
+  const soll = ausgangsTrunkKoerper({ benutzer: trunkBenutzer, passwort: trunkPasswort }).outbound_trunk_config;
+  return traegtAusgang({ registrierung, benutzer: soll?.credentials.username });
+}
+
 export function traegtAusgang({
   registrierung,
   benutzer,

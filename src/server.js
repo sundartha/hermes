@@ -33,6 +33,7 @@ import {
   createQueue,
   elevenlabsNummern,
   handleProvisionJob,
+  hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
   resolveProvisionRetry,
@@ -193,6 +194,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
   wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
+  hatAusgang: (registrierung) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -232,6 +234,7 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
+  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   classifyQueuedProvisioningJobs,

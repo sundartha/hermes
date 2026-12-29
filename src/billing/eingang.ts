@@ -46,7 +46,6 @@ export {
   liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
-  setzeHoechstdauerAbAbheben,
   setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
 export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";

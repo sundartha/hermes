@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Anruf auslösen (`place_call`): Hermes prüft Ziel und Auftrag und startet das Gespräch über ElevenLabs, ohne Bestätigungsschritt. Die Antwort nennt, wie viele Paketminuten jede Gesprächsminute verbraucht (`plan_minutes_per_call_minute`) und wie viele Minuten das Gespräch höchstens dauern kann (`max_call_minutes`). Verbraucht eine Gesprächsminute mehr als eine Paketminute, steht ein Satz dabei, den der Assistent dem Kunden weitergibt.
+- Anruf auslösen (`place_call`): Hermes prüft Ziel und Auftrag und startet das Gespräch über ElevenLabs, ohne Bestätigungsschritt. Die Antwort nennt, wie viele Paketminuten jede Gesprächsminute verbraucht (`plan_minutes_per_call_minute`) und wie viele Minuten das Gespräch höchstens dauern kann (`max_call_minutes`). Verbraucht eine Gesprächsminute mehr als eine Paketminute, steht ein Satz dabei, den der Assistent dem Kunden weitergibt. Reichen die Restminuten nicht für eine Gesprächsminute, startet kein Anruf, und die Ablehnung nennt den Verbrauch je Gesprächsminute und die Restminuten.
 - Stand und Ergebnis lesen (`get_call_status`, `list_calls`, `get_call_result`, Route `GET /api/calls/:id`).
 - Anruf abbrechen (`cancel_call`).
 

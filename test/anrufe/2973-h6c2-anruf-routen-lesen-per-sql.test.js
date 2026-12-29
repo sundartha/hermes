@@ -5,6 +5,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 config.tenancy.consultEnabled = true;
@@ -48,8 +49,6 @@ async function zeile(db, id) {
   await setzeKontext(db, KUNDE);
   return (await db.query("SELECT status, ended_at, consults, billed_at FROM call WHERE id = $1", [id])).rows[0];
 }
-
-const kaputtMachen = (db) => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
 
 function routen(store, mandant) {
   const app = express();
@@ -166,15 +165,16 @@ for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
   });
 }
 
-test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async () => {
+test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async (t) => {
   const { db, b, call } = await zweiInstanzen();
-  await kaputtMachen(db);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), lesenDesAnrufs(call.id));
   await ohneLog(() =>
     mitServer(routen(b, KUNDE), async (post) => {
       const antwort = await post(`/api/calls/${call.id}/cancel`);
       assert.equal(antwort.status, 500);
     }),
   );
+  await stoerung.beheben();
   assert.equal((await zeile(db, call.id)).status, "active");
 });
 
