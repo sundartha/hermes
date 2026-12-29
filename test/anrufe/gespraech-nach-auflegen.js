@@ -1,4 +1,4 @@
-import { calleeVon, EINGEHEND_SQL, elVon, nachfrageUmgebung, sidVon, VERBUNDEN_SQL } from "./leitung-nachfrage-attrappe.js";
+import { calleeVon, EINGEHEND_SQL, elVon, gewaehlteLeitung, nachfrageUmgebung, sidVon, VERBUNDEN_SQL } from "./leitung-nachfrage-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -8,8 +8,10 @@ const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_SERVERFEHLER = 500;
 const MS_JE_S = 1_000;
+const ANSAGE_BYTES = 200_000;
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const VORSPANN_PFAD = "/v1/text-to-speech/";
+const WAHL_PFAD = "/v2/calls";
 const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/?]+)\/actions\/hangup$/;
 const HOECHSTDAUER_S = 3_600;
 const ABGEHOBEN_VOR_MS = 60_000;
@@ -69,6 +71,11 @@ function sende(antwort, { status, rumpf }) {
   antwort.end(JSON.stringify(rumpf));
 }
 
+function sendeAnsage(antwort) {
+  antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+  antwort.end(Buffer.alloc(ANSAGE_BYTES, 1));
+}
+
 async function leseRumpf(anfrage) {
   const teile = [];
   for await (const teil of anfrage) teile.push(teil);
@@ -81,8 +88,9 @@ export async function starteTelnyxUndGespraeche() {
   const auflegebefehle = [];
   let vorspann = null;
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
-    await leseRumpf(anfrage);
-    if (vorspann && anfrage.url.startsWith(VORSPANN_PFAD)) return sende(antwort, await vorspann());
+    const rumpf = await leseRumpf(anfrage);
+    if (anfrage.url === WAHL_PFAD) return sende(antwort, { status: HTTP_OK, rumpf: { data: { call_control_id: gewaehlteLeitung(rumpf) } } });
+    if (anfrage.url.startsWith(VORSPANN_PFAD)) return vorspann ? sende(antwort, await vorspann()) : sendeAnsage(antwort);
     if (AUFLEGEN_PFAD.test(anfrage.url)) auflegebefehle.push(decodeURIComponent(AUFLEGEN_PFAD.exec(anfrage.url)[1]));
     if (!anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, { status: HTTP_OK, rumpf: { data: { result: "ok" } } });
     const [kennung] = anfrage.url.slice(GESPRAECH_PFAD.length).split("?");

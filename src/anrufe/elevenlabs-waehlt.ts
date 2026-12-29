@@ -9,6 +9,7 @@ export interface Leitungsmeldung {
   von?: string;
   an?: string;
   gemeldetUm?: string | undefined;
+  gewaehltUm?: string | undefined;
   hangupCause?: string;
   sipHangupCause?: string;
 }

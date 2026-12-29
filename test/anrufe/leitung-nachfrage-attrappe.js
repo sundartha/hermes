@@ -57,7 +57,7 @@ function gespraechAus(pfad) {
   return decodeURIComponent(kennung);
 }
 
-function gewaehlteLeitung(rumpf) {
+export function gewaehlteLeitung(rumpf) {
   const befehl = JSON.parse(rumpf).command_id;
   const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
   return befehl.endsWith("-el") ? elVon(callId) : calleeVon(callId);
