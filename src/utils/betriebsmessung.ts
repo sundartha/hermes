@@ -57,6 +57,8 @@ interface Tagessummen {
   anrufe: { richtung: string; ergebnis: string; anzahl: number }[];
   richtungen: { richtung: string; gespraechSekunden: number; kostenUsd: number }[];
   rueckfragen: number;
+  anmeldungen: number;
+  abos: { tarif: string; anzahl: number }[];
 }
 
 interface AnrufZaehler {
@@ -125,6 +127,8 @@ const NAMEN = Object.freeze({
   gespraechsdauerHeute: "hermes.today.talk_time",
   rueckfragenHeute: "hermes.today.consults",
   kostenHeute: "hermes.today.cost_usd",
+  anmeldungenHeute: "hermes.today.signups",
+  abos: "hermes.subscriptions",
   anrufGestartet: "hermes.call.started",
   anrufAbgelehnt: "hermes.call.denied",
   anrufBeendet: "hermes.call.ended",
@@ -275,6 +279,8 @@ function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): 
   const gespraechsdauer = meter.createObservableGauge(NAMEN.gespraechsdauerHeute, { unit: "s" });
   const rueckfragen = meter.createObservableGauge(NAMEN.rueckfragenHeute);
   const kosten = meter.createObservableGauge(NAMEN.kostenHeute);
+  const anmeldungen = meter.createObservableGauge(NAMEN.anmeldungenHeute);
+  const abos = meter.createObservableGauge(NAMEN.abos);
   meter.addBatchObservableCallback(
     (ergebnis) =>
       fangeFehlerAsync("tagessummen", async () => {
@@ -287,8 +293,10 @@ function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): 
           ergebnis.observe(kosten, kostenUsd, { direction: richtung });
         }
         ergebnis.observe(rueckfragen, summen.rueckfragen);
+        ergebnis.observe(anmeldungen, summen.anmeldungen);
+        for (const { tarif, anzahl } of summen.abos) ergebnis.observe(abos, anzahl, { plan: tarif });
       }),
-    [anrufe, gespraechsdauer, rueckfragen, kosten],
+    [anrufe, gespraechsdauer, rueckfragen, kosten, anmeldungen, abos],
   );
 }
 
