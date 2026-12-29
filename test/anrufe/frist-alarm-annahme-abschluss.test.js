@@ -3,8 +3,9 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -46,7 +47,7 @@ function exportMit(t, empfaenger, pruefung) {
   return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.findLast(pruefung));
 }
 
-async function mitDienst(t, { fristMs, vorElAntwort, umgebung = {} }, lauf) {
+async function mitDienst(t, { fristMs, vorElAntwort, umgebung = {}, calls = [] }, lauf) {
   const attrappe = await starteAttrappe(vorElAntwort);
   const empfaenger = await startEmpfaenger();
   const signer = makeTelnyxSigner();
@@ -59,7 +60,7 @@ async function mitDienst(t, { fristMs, vorElAntwort, umgebung = {} }, lauf) {
     METRIKEN_INTERVALL_MS: "50",
     ...umgebung,
   };
-  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
+  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }], calls });
   let srv;
   try {
     srv = await starteHermesAufPglite({ env, seed });
@@ -198,6 +199,24 @@ test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bi
     await erwarteVersaeumt(dienst, ALLE_DREI, { el_angenommen: 0, abschluss: 1 });
     assert.equal((await anrufIn(dienst, nieAngenommen)).failureReason, "no-answer", "Ein nie abgehobener Anruf hat keine Hoechstdauer, ihn beendet die Klingelfrist");
     assert.equal((await anrufIn(dienst, ohneAbschluss)).failureReason, "max-duration-cap");
+  });
+});
+
+test("frist-alarm-annahme-abschluss: endet ein eingehender Anruf an seiner Hoechstdauer, bekommt der Betreiber keinen Alarm wegen versaeumten Abschlusses", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const eingehend = seedLaufenderAnruf({
+    id: "call_eingehend_hoechstdauer",
+    direction: "inbound",
+    provider: "telnyx",
+    costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
+    twilioSid: "v3:eingehend-hoechstdauer",
+    elevenlabsConversationId: "conv_eingehend_hoechstdauer",
+    maxDurationS: 600,
+  });
+  await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung: serverUhrUmgebung(660_000), calls: [eingehend] }, async (dienst) => {
+    assert.equal((await anrufIn(dienst, eingehend.id)).status, "active");
+    await stelleServerUhrVor(dienst.srv);
+    await erwarteVersaeumt(dienst, 1, { el_angenommen: 0, abschluss: 0 });
+    assert.equal((await anrufIn(dienst, eingehend.id)).failureReason, "max-duration-cap");
   });
 });
 
