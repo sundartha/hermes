@@ -320,7 +320,7 @@ Tarif erkannt. Bestehende Abos behalten ihren Preis.
 3. Direkt danach den Stand mit dem neuen Betrag ausliefern, `Hermes` und die Website
    `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`). Der Betrag steht in `src/begriffe/plans.ts`,
    `apps/web/src/lib/plans.js` und in den AGB (`apps/web/src/data/legal/terms.de.json` und
-   `terms.en.json`), die auch in der Vertragsmail stehen.
+   `terms.en.json`), die auch als PDF an der Vertragsmail hängen.
 
 Staging baut nach dem Merge von selbst. Dort Schritt 1 und 2 im Testmodus und beim Dienst
 `hermes-staging` schon vor dem Merge des neuen Betrags erledigen.

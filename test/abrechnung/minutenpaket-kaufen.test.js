@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 
 import { widerrufZustimmung } from "../../src/i18n/widerruf-zustimmung-text.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const KAUFEN = "/api/self-service/billing/minute-packs";
@@ -21,7 +21,7 @@ const ABGELEHNT = Object.freeze({ status: 402, body: { error: "payment_failed" }
 const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 const abgewiesen = (error) => ({ status: 409, body: { error } });
 
-const { nachbau, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, sql } = await starteHermesMitNachbau({ after });
+const { nachbau, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, mailsAn } = await starteHermesMitNachbau({ after });
 
 const bestandVon = (name, bestand) => {
   const { kunde, karte } = kennungenVon(name);
@@ -250,14 +250,23 @@ test("Fehlt der Preis eines Pakets in den Einstellungen, bietet Hermes keine Pak
   assert.deepEqual(await rechnungenVon("ohne_preis"), []);
 });
 
-test("Nach dem Kauf ist eine Bestätigung mit Minuten, Preis und Enddatum vorgemerkt, auch bei doppelter Meldung nur eine", async () => {
-  const kunde = await kundeMitStarter("mail");
-  await kaufe(kunde);
-  await stelleZu(stripeEreignis("invoice.paid", (await beiStripe("mail")).rechnungen[0]));
+for (const { sprache, betreff, gueltigBis } of [
+  { sprache: "de", betreff: "Deine Bestellbestätigung: 10 Minuten für Hermes", gueltigBis: "Gültig bis: 01.01.2030" },
+  { sprache: "en", betreff: "Your order confirmation: 10 minutes for Hermes", gueltigBis: "Valid until: 1 Jan 2030" },
+]) {
+  test(`Nach dem Kauf bekommt der Kunde eine Bestellbestätigung in der Sprache des Kaufs (${sprache}) mit Preis und Enddatum, auch bei doppelter Meldung nur eine`, async () => {
+    const name = `mail_${sprache}`;
+    const kunde = await kundeMitStarter(name);
+    assert.deepEqual(await kaufe(kunde, { sprache, zustimmung: { fassung: widerrufZustimmung(sprache).fassung } }), ERLEDIGT_10);
+    await stelleZu(stripeEreignis("invoice.paid", (await beiStripe(name)).rechnungen[0]));
 
-  const { rows } = await sql("SELECT sprache, daten FROM kundenmail WHERE tenant_id = $1 AND anlass = 'minutenpaket'", [mandantVon("mail")]);
-  assert.deepEqual(rows, [{ sprache: "de", daten: { minuten: 10, preisCents: 599, gueltigBis: "2030-01-01T00:00:00.000Z" } }]);
-});
+    const mails = await mailsAn(name);
+
+    assert.deepEqual(mails.map((mail) => mail.betreff), [betreff]);
+    assert.ok(mails[0].text.includes(gueltigBis), mails[0].text);
+    assert.match(mails[0].text, /5[.,]99/);
+  });
+}
 
 test("Eine Freigabe bleibt liegen: nach zwei Stunden storniert der Abgleich die Rechnung", async () => {
   await kaufe(await kundeMitStarter("liegt", karteGeht("liegt", "freigabe")));
