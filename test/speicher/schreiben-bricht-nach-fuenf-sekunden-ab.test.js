@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { macheRueckfrageSql } from "../pg-helpers.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
 
@@ -40,4 +41,34 @@ test("die Zustellung einer Rueckfrage wird unter dem Kunden des Anrufs vermerkt,
   await rueckfragen.zustellungSetzen(callId, KUNDE, "c1");
 
   assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
+});
+
+test("eine von Telnyx gemeldete Leitung wird unter dem Kunden des Anrufs eingetragen, und das Eintragen bricht nach 5 Sekunden ab, statt die Verbindung zu blockieren", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  const callId = await gespeicherterAnruf(store, KUNDE);
+  const marker = makePostgresAnrufstartMarker({ withClient: (arbeit) => arbeit(db) });
+  const nummern = { von: "+4930111", an: "+4930222" };
+  const vermerkt = await marker.vermerkeAuftrag({ callId, tenantId: KUNDE, ...nummern, inhaltVonIso: null, jetztIso: "2026-01-01T10:00:00.000Z" });
+  assert.equal(vermerkt, true, "der Anruf ist beauftragt");
+  await db.exec(beobachtungSql("UPDATE ON call"));
+  await alsKunde(db, ANDERER);
+
+  await marker.ordneLeitungZu({ leitung: "leitung-1", ...nummern });
+
+  assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
+});
+
+test("das Belegen der zwei Plaetze eines ausgehenden Anrufs bricht nach 5 Sekunden ab, statt die Sperre fuer alle Kunden zu halten", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  const callId = await gespeicherterAnruf(store, KUNDE);
+  await db.exec(beobachtungSql("INSERT ON leitungsplatz"));
+
+  const plaetze = makePostgresLeitungsplaetze({ withClient: (arbeit) => arbeit(db) });
+  const ergebnis = await plaetze.belegenAusgehend({ callId, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 });
+
+  assert.deepEqual(ergebnis, { entscheidung: "frei" });
+  const fristen = (await beobachtet(db)).map(({ anweisung, sperre }) => ({ anweisung, sperre }));
+  assert.deepEqual(fristen, [{ anweisung: "5s", sperre: "5s" }, { anweisung: "5s", sperre: "5s" }]);
 });
