@@ -36,8 +36,9 @@ async function zweiInstanzenUndZweiKunden() {
 
 async function anrufVon(store, tenantId, felder = {}) {
   const call = store.createCall({ direction: "outbound", from: "+4930555000340", to: "+4915112349340", goal: "Termin vereinbaren", tenantId, provider: "telnyx" });
+  const angelegteId = call.id;
   Object.assign(call, felder);
-  await store.persistCall(call.id);
+  await store.persistCall(angelegteId);
   return call.id;
 }
 
