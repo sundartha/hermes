@@ -264,6 +264,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       auflegen,
       erzeugeVorspann: vorspannErzeuger,
       vorspannAblauf,
+      anrufBeauftragung: elevenLabsOutbound?.anrufBeauftragung,
       terminateAndBillCall,
       hangUpAction,
       elevenLabsHangUpAction,
