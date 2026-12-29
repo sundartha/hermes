@@ -738,7 +738,7 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /app: eigenes Handy verbinden", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-eigene-nummer-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   cardTests();

@@ -61,7 +61,7 @@ const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 const PAYMENT_REFUSED = json(HTTP.paymentRequired, { error: "payment_failed" });
 const needsApproval = (clientSecret) => json(HTTP.ok, { status: "requires_action", clientSecret });
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-zahlungsmittel-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow(
     { subscription: RUNNING_SUBSCRIPTION, setup: SETUP, browserLanguage: BROWSER_LANGUAGE[lang], ...given },

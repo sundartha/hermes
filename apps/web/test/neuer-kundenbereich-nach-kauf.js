@@ -69,8 +69,8 @@ export function assertNoSecondPurchase(seen, { tab, orders }) {
   assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Bestellung an");
 }
 
-export function accountPage(buildName) {
-  const visitSite = paymentPage(buildName);
+export function accountPage() {
+  const visitSite = paymentPage();
   const visit = (given, check) => visitSite({ page: ACCOUNT_PAGE, beforeScripts: [HIDEABLE_TAB], testuhr: true, ...given }, check);
   return { visit, comesBackFromPayment: (given, check) => visit({ search: PENDING, ...given }, check) };
 }

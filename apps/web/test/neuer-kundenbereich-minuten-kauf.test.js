@@ -200,7 +200,7 @@ function obstacles() {
 }
 
 describe("Minutenpaket kaufen im Kundenbereich", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-minuten-kauf-"));
+  before(startAccountSite);
   after(stopAccountSite);
   purchases();
   obstacles();

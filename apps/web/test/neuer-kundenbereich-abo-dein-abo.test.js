@@ -51,7 +51,7 @@ const DUE_AMOUNT = Object.freeze({ de: "6,12 €", en: "€6.12" });
 const TAX = Object.freeze({ de: /inklusive Mehrwertsteuer/, en: /VAT included/ });
 const CANCELLATION = Object.freeze({ de: /Kündigung/i, en: /cancellation/i });
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-dein-abo-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow(
     {

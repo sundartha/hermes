@@ -290,7 +290,7 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /app: Karte mit Gesprächszeit und Abo", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-abo-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   overviewTests();
