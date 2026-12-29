@@ -54,7 +54,6 @@ test("Die Kasse verlangt genau Tarif und Einrichtung der Rufnummer mit Steuer, z
       "line_items[1][quantity]": "1",
       "automatic_tax[enabled]": "true",
       billing_address_collection: "auto",
-      "tax_id_collection[enabled]": "true",
       "name_collection[individual][enabled]": "true",
       "name_collection[individual][optional]": "true",
       payment_method_collection: "always",

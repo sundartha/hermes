@@ -40,16 +40,16 @@ const LANGUAGES = [
 
 const LEGAL_TEXTS = {
   imprint: {
-    de: { title: /Impressum/, heading: /^Impressum$/, content: /Anbieter des Telefon-Assistenten Hermes/ },
-    en: { title: /Imprint/, heading: /^Imprint$/, content: /provider of the Hermes phone assistant/ },
+    de: { title: /Impressum/, heading: /^Impressum$/, content: /gemeinsam vertretungsberechtigte Geschäftsführer/ },
+    en: { title: /Imprint/, heading: /^Imprint$/, content: /managing directors with joint power/ },
   },
   privacy: {
-    de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Verantwortlich für die Verarbeitung ist/ },
-    en: { title: /Privacy/, heading: /^Privacy$/, content: /The controller responsible for the processing is/ },
+    de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Wir zeichnen keine Gespräche als Ton auf/ },
+    en: { title: /Privacy/, heading: /^Privacy$/, content: /We do not make audio recordings of calls/ },
   },
   terms: {
-    de: { title: /AGB|Geschäftsbedingungen/, heading: /^Allgemeine Geschäftsbedingungen$/, content: /Diese Bedingungen gelten für die Nutzung/ },
-    en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the use/ },
+    de: { title: /AGB|Geschäftsbedingungen/, heading: /^Allgemeine Geschäftsbedingungen$/, content: /Diese Bedingungen gelten für den Telefon-Assistenten/ },
+    en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the telephone assistant/ },
   },
 };
 const LEGAL_PAGES = { "/impressum": "imprint", "/datenschutz": "privacy", "/agb": "terms", "/legal/imprint": "imprint", "/legal/privacy": "privacy", "/legal/terms": "terms" };
@@ -432,13 +432,16 @@ function assertSameWording(shown, expected, path) {
   assert.equal(shown[index], expected[index], `${path}: Der Wortlaut weicht ab Absatz ${index + 1} vom vorgegebenen Text ab`);
 }
 
+const ohneAuszeichnung = (line) => line.replace(/^- /, "").replaceAll("**", "");
+const absaetzeVon = ({ heading, text }) => [heading, ...text.split("\n").map(ohneAuszeichnung)];
+
 function legalPageTests(look) {
   for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
       test(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, async () => {
         const { contentLines, sectionHeadings } = await look(path, { ...DESKTOP, browserLanguage });
         const { title, sections, note = "" } = legalDocument(slug, lang);
-        const wording = [title, ...sections.flatMap(({ heading, text }) => [heading, text]), note].map(plain).filter(Boolean);
+        const wording = [title, ...sections.flatMap(absaetzeVon), note].map(plain).filter(Boolean);
         assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
         assert.deepEqual(sectionHeadings, sections.map(({ heading }) => plain(heading)), `${path}: Screenreader finden die Abschnitte nicht als Überschriften`);
         const notices = contentLines.filter((line) => line === LEGAL_TRANSLATION_NOTICE).length;
