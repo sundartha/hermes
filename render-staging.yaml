@@ -135,11 +135,11 @@ services:
       - key: METRICS_ENABLED
         value: "true"
       - key: MINUTEN_PLUS
-        value: "60"
+        value: "50,60"
       - key: MINUTEN_PRO
-        value: "120"
+        value: "100,120"
       - key: MINUTEN_STARTER
-        value: "25,30"
+        value: "20,25,30"
       - key: MULTI_TENANT
         value: "true"
       - key: NUMBER_MONTHLY_COST_CENTS

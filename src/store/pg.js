@@ -37,7 +37,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { geltendeFristMs } from "../db/antwortfrist.ts";
+import { geltendeFristMs, ohneZeitpunkt } from "../db/antwortfrist.ts";
 import { offenerSchritt } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
@@ -60,6 +60,7 @@ import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
+import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
@@ -193,6 +194,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
     ...minutenpaketMethoden({ runner, schreiber }),
+    stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };
@@ -251,9 +253,9 @@ function macheAnspruch({ runner, wache, schreibvorgaenge, schreibeJeAnruf }) {
     zeilenZuAnrufen,
     schreibeAnrufZeile,
     baueAnruf: (felder) => ops.neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG }),
-    uebernehme: async (call) => {
+    uebernehme: (call) => {
       wache.eintragen(call, true);
-      await anrufZaehlen(runner, call.tenantId);
+      return { gezaehlt: ohneZeitpunkt(() => anrufZaehlen(runner, call.tenantId)) };
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
     schreibeJeAnruf,

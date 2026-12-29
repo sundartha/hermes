@@ -81,12 +81,11 @@ function numEnvMit(fehlerliste: string[]) {
 function zahlenListeEnvMit(fehlerliste: string[], numEnv: ReturnType<typeof numEnvMit>) {
   return (name: string, raw: string, { min }: { min: number }): number[] => {
     if (raw === "") return [];
-    const eintraege = raw.split(",").map((eintrag) => eintrag.trim());
+    const eintraege = raw.split(",");
     if (eintraege.includes("")) {
       fehlerliste.push(`${name}="${raw}" enthaelt einen leeren Eintrag (erwartet: ganze Zahlen, durch Komma getrennt).`);
-      return [];
     }
-    return eintraege.map((eintrag) => numEnv(name, eintrag, { min })).filter((zahl) => zahl !== undefined);
+    return eintraege.map((eintrag) => numEnv(name, eintrag, { fallback: 0, min }));
   };
 }
 

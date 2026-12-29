@@ -73,7 +73,7 @@ export function kontingentFuerTarif(
   const tarif = TARIFE_MIT_MINUTEN.find((name) => name === planSlug);
   if (tarif === undefined) return undefined;
   const { minuten, preise } = tarife[tarif];
-  return minuten[preise.indexOf(preisKennung ?? "")] ?? minuten.at(-1);
+  return minuten[preise.findIndex((preis) => preis === preisKennung)] ?? minuten.at(-1);
 }
 
 export function mitZusatzminuten(kontingent: number | undefined, zusatzminuten: number): number | undefined {

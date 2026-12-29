@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
+import type { GeleseneAbos, kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
 import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
 import { aboNachKauf, hatZustimmung, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
@@ -18,7 +18,7 @@ class AboUnklar extends Error {}
 
 const FREMDES_KONTO = Object.freeze({ vergeben: true } as const);
 
-export type KaufErgebnis = { id: string; vergeben?: undefined } | { id?: undefined; vergeben: true } | null;
+export type KaufErgebnis = { id: string; vergeben?: undefined; gelesen?: GeleseneAbos } | { id?: undefined; vergeben: true } | null;
 
 type Sitzung = z.infer<typeof SITZUNG>;
 
@@ -34,7 +34,10 @@ interface Nutzer {
 }
 
 interface Abhaengigkeiten {
-  store: SperreStore & { findTenantByCustomer: (kunde: string) => Promise<{ id: string } | null | undefined> };
+  store: SperreStore & {
+    findTenantByCustomer: (kunde: string) => Promise<{ id: string } | null | undefined>;
+    stripeAbgleich: { uhr: () => Promise<string> };
+  };
   billing: {
     listCompletedCheckoutSessions: (kunde: string) => Promise<unknown[]>;
     setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<unknown>;
@@ -61,7 +64,7 @@ interface Abhaengigkeiten {
 
 interface BezahlterKauf {
   sitzung: Sitzung;
-  abos: unknown[];
+  gelesen: GeleseneAbos;
 }
 
 interface Kauf extends KaeuferName {
@@ -88,14 +91,15 @@ async function kaufAlarmieren({ billing, alarm }: Abhaengigkeiten, sitzung: Sitz
   }
 }
 
-async function bezahlterKauf({ billing }: Abhaengigkeiten, kunde: string): Promise<BezahlterKauf | null> {
+async function bezahlterKauf({ store, billing }: Abhaengigkeiten, kunde: string): Promise<BezahlterKauf | null> {
+  const gelesenAm = await store.stripeAbgleich.uhr();
   const sitzungen = SITZUNGEN.parse(await billing.listCompletedCheckoutSessions(kunde));
   const sitzung = sitzungen.find(istBezahltOhneKonto);
-  return sitzung ? { sitzung, abos: sitzungen.flatMap(({ subscription }) => subscription ?? []) } : null;
+  return sitzung ? { sitzung, gelesen: { abos: sitzungen.flatMap(({ subscription }) => subscription ?? []), gelesenAm } } : null;
 }
 
-function kaufAuswerten({ abrechnung, config }: Abhaengigkeiten, kunde: string, { sitzung, abos }: BezahlterKauf): Kauf | null {
-  const zustand = abrechnung.kundenzustandAus(abos, { tarifZuPreis: abrechnung.tarifZuPreis(config), kennungInKopie: null });
+function kaufAuswerten({ abrechnung, config }: Abhaengigkeiten, kunde: string, { sitzung, gelesen }: BezahlterKauf): Kauf | null {
+  const zustand = abrechnung.kundenzustandAus(gelesen.abos, { tarifZuPreis: abrechnung.tarifZuPreis(config), kennungInKopie: null });
   const abo = aboNachKauf(zustand.ergebnis);
   if (abo === "beendet") return null;
   if (abo === "unklar") throw new AboUnklar(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
@@ -209,7 +213,9 @@ async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<Kauf
   if (!bezahlt) return null;
   try {
     const kauf = kaufAuswerten(deps, kunde, bezahlt);
-    return kauf ? await kontoEintragen(deps, kauf) : null;
+    if (!kauf) return null;
+    const konto = await kontoEintragen(deps, kauf);
+    return konto?.id ? { ...konto, gelesen: bezahlt.gelesen } : konto;
   } catch (error) {
     const ursache = error instanceof AboUnklar ? URSACHE.ABO_UNKLAR : URSACHE.GESCHEITERT;
     if (!(await deps.store.findTenantByCustomer(kunde))) await kaufAlarmieren(deps, bezahlt.sitzung, { ursache, kunde });

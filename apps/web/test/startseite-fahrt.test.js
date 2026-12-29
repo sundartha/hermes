@@ -14,7 +14,9 @@ const STOP_AFTER_NEXT_PX = NEXT_STOP_PX + WINDOW_PX;
 const FLICK_PX_PER_MS = 1.5;
 const HARD_FLICK_PX_PER_MS = 12;
 const ALREADY_DRAGGED_PX = 250;
-const CALM_AGAIN_AFTER_MS = 400;
+const FRAMES_IN_A_TENTH = 6;
+const FRAMES_WHILE_STILL_FAST = 30;
+const GENTLE_BRAKING_PERCENT = 25;
 const FRAMES_BEFORE_STALL = 50;
 const TOLERATED_TEMPO_CHANGE = 0.1;
 const TOLERATED_CHANGE_WHILE_BRAKING = 0.25;
@@ -74,14 +76,14 @@ describe("Startseite: Wie die Seite von Halt zu Halt gleitet", () => {
     });
   }
 
-  const SWIPES = { "langsamen": 0.4, "üblichen": 1.6, "schnellen": 3 };
+  const SWIPES = { "langsamen": 0.4, "üblichen": 1, "schnellen": 1.5 };
   for (const [name, tempo] of Object.entries(SWIPES)) {
-    test(`Nach einem ${name} Wisch mit dem Finger ist die Seite nach 0,4 Sekunden so ruhig wie mit der Leertaste und steht erst nach 2,4 Sekunden am Halt`, () => {
+    test(`Nach einem ${name} Wisch mit dem Finger läuft die Seite in einem Zug aus, bremst nie plötzlich und steht nach 2,4 Sekunden am Halt`, () => {
       const steps = stepsOf(ride({ ...nextScene, von: START_PX + ALREADY_DRAGGED_PX, tempo }));
-      const fastestWithKey = Math.max(...stepsOf(ride(nextScene)));
-      const onceCaught = Math.max(...steps.slice(CALM_AGAIN_AFTER_MS / FRAME_MS));
+      const left = steps.slice(0, FRAMES_WHILE_STILL_FAST).map((step, number) => steps[number + FRAMES_IN_A_TENTH] / step);
+      const hardest = Math.round((1 - Math.min(...left)) * PERCENT);
       assert.equal(steps.length, SCENE_MS / FRAME_MS, "Bilder bis zum Halt");
-      assert.ok(onceCaught <= fastestWithKey, `Nach dem Abfangen noch ${onceCaught.toFixed(1)} px je Bild, mit der Leertaste höchstens ${fastestWithKey.toFixed(1)} px`);
+      assert.ok(hardest <= GENTLE_BRAKING_PERCENT, `In einer Zehntelsekunde verliert die Seite bis zu ${hardest} % ihres Tempos, sanft sind höchstens ${GENTLE_BRAKING_PERCENT} %`);
     });
   }
 

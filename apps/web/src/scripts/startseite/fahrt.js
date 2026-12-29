@@ -1,8 +1,7 @@
 const LAENGSTES_BILD_MS = 50;
 const KUERZESTE_FAHRT_MS = 250;
 const VOLLE_DAUER_AB = 0.5;
-const BREMSEN_MS = { beimUmkehren: 300, nachDemWisch: 400 };
-const ABFANGWEG_HOECHSTENS = 0.5;
+const UMKEHREN_MS = 300;
 const ZUG_GILT_MS = 80;
 const ZUG_RUHT_MS = 60;
 const ZUG_MINDESTENS_MS = 10;
@@ -15,7 +14,6 @@ const KURVE = [
 const SUCHSCHRITTE = 30;
 const HALB = 0.5;
 const AM_SCHNELLSTEN = 0.4;
-const ABFANGEN_POTENZ = 3;
 
 const weg = (zeit) => KURVE.reduce((summe, { faktor, potenz }) => summe + faktor * zeit ** potenz, 0);
 const schnelle = (zeit) => KURVE.reduce((summe, { faktor, potenz }) => summe + faktor * potenz * zeit ** (potenz - 1), 0);
@@ -35,7 +33,7 @@ function einstieg(schwung) {
 }
 
 function umkehren(tempo) {
-  const dauer = BREMSEN_MS.beimUmkehren;
+  const dauer = UMKEHREN_MS;
   const rest = (ms) => Math.max(0, 1 - ms / dauer);
   return {
     strecke: 0,
@@ -44,24 +42,18 @@ function umkehren(tempo) {
   };
 }
 
-function abfangen({ strecke, tempo, dauer }) {
-  const bremsen = Math.min(BREMSEN_MS.nachDemWisch, dauer, (ABFANGWEG_HOECHSTENS * ABFANGEN_POTENZ * strecke) / tempo);
-  const jeMs = schwungAb(AM_SCHNELLSTEN) / dauer;
-  const zuviel = (tempo - jeMs * strecke) / (1 - (jeMs * bremsen) / ABFANGEN_POTENZ);
-  const abgefangen = (zuviel * bremsen) / ABFANGEN_POTENZ;
-  const rest = (ms) => Math.max(0, 1 - ms / bremsen);
-  return {
-    strecke: abgefangen,
-    weg: (ms) => abgefangen * (1 - rest(ms) ** ABFANGEN_POTENZ),
-    tempo: (ms) => zuviel * rest(ms) ** (ABFANGEN_POTENZ - 1),
-  };
-}
-
 const OHNE_BREMSE = { strecke: 0, weg: () => 0, tempo: () => 0 };
 
-function bremseFuer({ strecke, tempo, dauer }, schwung) {
-  if (schwung < 0) return umkehren(tempo);
-  return schwung > schwungAb(AM_SCHNELLSTEN) ? abfangen({ strecke, tempo, dauer }) : OHNE_BREMSE;
+function auslaufen({ von, ziel, dauer }, schwung) {
+  let vergangen = 0;
+  const rest = () => Math.max(0, 1 - vergangen / dauer);
+  return {
+    weiter(ms) {
+      vergangen += Math.min(LAENGSTES_BILD_MS, ms);
+      return rest() === 0 ? ziel : ziel - (ziel - von) * rest() ** schwung;
+    },
+    tempo: () => (((ziel - von) * schwung) / dauer) * rest() ** (schwung - 1),
+  };
 }
 
 export const dauerFuerWeg = ({ ganz, weg: strecke, hoehe }) => Math.max(KUERZESTE_FAHRT_MS, ganz * Math.sqrt(Math.min(1, strecke / (VOLLE_DAUER_AB * hoehe))));
@@ -69,8 +61,9 @@ export const dauerFuerWeg = ({ ganz, weg: strecke, hoehe }) => Math.max(KUERZEST
 export function neueFahrt({ von, ziel, tempo, dauer }) {
   if (dauer === 0 || von === ziel) return { weiter: () => ziel, tempo: () => 0 };
   const schwung = (tempo * dauer) / (ziel - von);
+  if (schwung > schwungAb(AM_SCHNELLSTEN)) return auslaufen({ von, ziel, dauer }, schwung);
   const beginn = einstieg(schwung);
-  const bremse = bremseFuer({ strecke: ziel - von, tempo, dauer }, schwung);
+  const bremse = schwung < 0 ? umkehren(tempo) : OHNE_BREMSE;
   const ganz = (ziel - von - bremse.strecke) / (1 - weg(beginn));
   let vergangen = 0;
   let zeit = beginn;

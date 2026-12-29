@@ -117,7 +117,7 @@ export function neuerAnruf(
     provider,
     reserveCents,
     calleeIsOwner,
-    callerIsOwner, instanz, id,
+    callerIsOwner, instanz, id, costProfile,
     minutenfaktor = 1,
   },
 ) {
@@ -171,7 +171,7 @@ export function neuerAnruf(
     elevenlabsConversationId: null,
     elBoundAt: null, elFallbackAt: null,
     sipCallId: null, instanz: instanz || null,
-    costProfile: null,
+    costProfile: costProfile || null,
     appointmentDate: null,
     appointmentTime: null,
     amount: null,

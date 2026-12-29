@@ -203,7 +203,7 @@ function startfehlerBei(einstellungen) {
 }
 
 for (const name of ["MINUTEN_STARTER", "MINUTEN_PLUS", "MINUTEN_PRO"]) {
-  for (const wert of ["abc", "-1", "2.5", "25,abc", "25,-1", "25,2.5", "25,,30", "25,", ",30", ","]) {
+  for (const wert of ["abc", "-1", "2.5", "25,abc", "25,-1", "25,2.5", "25,,30", "25, ,30", "25,", ",30", ","]) {
     test(`${name}="${wert}" ist keine Liste ganzer Zahlen ab 0: ein Startfehler nennt die Variable`, () => {
       const fehler = startfehlerBei({ [name]: wert });
       assert.ok(fehler.some((zeile) => zeile.includes(name)), `erwartet: ein Startfehler mit ${name}, gemeldet: ${JSON.stringify(fehler)}`);

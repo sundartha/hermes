@@ -20,6 +20,15 @@ type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
 type CardStore = Parameters<typeof bindPaymentMethodOnTenant>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
 
+export interface GeleseneAbos {
+  abos: unknown[];
+  gelesenAm: string;
+}
+
+type Kaufmandant = { id?: string | undefined; gelesen?: GeleseneAbos | undefined } | null | undefined;
+
+export type MandantFuerStripeKunde = (kunde: string) => Promise<Kaufmandant> | Kaufmandant;
+
 interface AboPatch {
   zustand: string;
   subscriptionId: string | null;
@@ -62,6 +71,12 @@ type Store = {
     jetzt: Date;
   }) => Promise<unknown>;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
+  stripeAbgleich: {
+    melde: (kunde: string) => Promise<string>;
+    uhr: () => Promise<string>;
+    ergebnisSeit: (kunde: string, zeit: string) => Promise<AbgleichErgebnis | null>;
+    erledige: (kunde: string, gelesen: { gelesenAm: string; ergebnis?: AbgleichErgebnis }) => Promise<void>;
+  };
 } & ActivationArgs["store"] &
   CardStore &
   CleanupArgs["store"] &
@@ -78,6 +93,8 @@ type Audit = (action: string, req: unknown, detail: string) => unknown;
 
 export interface AbgleichAbhaengigkeiten {
   tenant: string;
+  seit?: string | undefined;
+  gelesen?: GeleseneAbos | undefined;
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
@@ -404,23 +421,10 @@ function anwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gele
     : laufendAnwenden(auftrag, zustand, gelesen);
 }
 
-async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
+async function standAnwenden(auftrag: AbgleichAbhaengigkeiten, abos: unknown[], gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
-  const { store, billing, config } = deps;
-  if (!(await store.ensureTenant(tenant))) throw new Error(`Kunde ${tenant} nicht in der Datenbank lesbar`);
-  const gelesen = await store.aboGelesen(tenant);
-  const kunde = gelesen.stripe.customerId;
-  if (!kunde) return { ergebnis: null, stripeFehler: false, aktivierung: null };
-  let abos: unknown[];
-  try {
-    abos = await billing.listCustomerSubscriptions(kunde);
-  } catch (fehler) {
-    const grund = fehler instanceof Error ? fehler.message : String(fehler);
-    console.error(`[abo-abgleich] Stripe nicht erreichbar tenant=${tenant}: ${grund}`);
-    return { ergebnis: null, stripeFehler: true, aktivierung: null };
-  }
   const zustand = kundenzustandAus(abos, {
-    tarifZuPreis: tarifZuPreis(config),
+    tarifZuPreis: tarifZuPreis(deps.config),
     kennungInKopie: gelesen.abo.subscriptionId,
   });
   if (zustand.ergebnis === ABGLEICH_ERGEBNIS.WEISS_NICHT || zustand.ergebnis === ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE) {
@@ -431,6 +435,38 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErg
   return anwenden(auftrag, zustand, gelesen);
 }
 
-export function aboAbgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
-  return nacheinanderJeSchluessel(auftrag.deps.store, `abgleich:${auftrag.tenant}`, () => abgleichen(auftrag));
+async function abosLesen({ tenant, deps }: AbgleichAbhaengigkeiten, kunde: string): Promise<GeleseneAbos | null> {
+  const gelesenAm = await deps.store.stripeAbgleich.uhr();
+  try {
+    return { abos: await deps.billing.listCustomerSubscriptions(kunde), gelesenAm };
+  } catch (fehler) {
+    const grund = fehler instanceof Error ? fehler.message : String(fehler);
+    console.error(`[abo-abgleich] Stripe nicht erreichbar tenant=${tenant}: ${grund}`);
+    return null;
+  }
+}
+
+async function abgleichen(auftrag: AbgleichAbhaengigkeiten, abWann: string): Promise<AbgleichErgebnis> {
+  const { tenant, deps } = auftrag;
+  const { store } = deps;
+  const { stripeAbgleich } = store;
+  if (!(await store.ensureTenant(tenant))) throw new Error(`Kunde ${tenant} nicht in der Datenbank lesbar`);
+  const gelesen = await store.aboGelesen(tenant);
+  const kunde = gelesen.stripe.customerId;
+  if (!kunde) return { ergebnis: null, stripeFehler: false, aktivierung: null };
+  const vorhanden = await stripeAbgleich.ergebnisSeit(kunde, abWann);
+  if (vorhanden) return vorhanden;
+  const stand = auftrag.gelesen ?? (await abosLesen(auftrag, kunde));
+  if (!stand) return { ergebnis: null, stripeFehler: true, aktivierung: null };
+  const inzwischenNeuer = await stripeAbgleich.ergebnisSeit(kunde, stand.gelesenAm);
+  if (inzwischenNeuer) return inzwischenNeuer;
+  const ergebnis = await standAnwenden(auftrag, stand.abos, gelesen);
+  await stripeAbgleich.erledige(kunde, { gelesenAm: stand.gelesenAm, ergebnis });
+  return ergebnis;
+}
+
+export async function aboAbgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
+  const { store } = auftrag.deps;
+  const abWann = auftrag.gelesen?.gelesenAm ?? auftrag.seit ?? (await store.stripeAbgleich.uhr());
+  return nacheinanderJeSchluessel(store, `abgleich:${auftrag.tenant}`, () => abgleichen(auftrag, abWann));
 }

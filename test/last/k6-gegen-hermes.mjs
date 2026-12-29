@@ -8,7 +8,7 @@ const MS_JE_SEKUNDE = 1000;
 const ZUSTAND_PFAD = "/api/self-service/state";
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 const SITZUNGS_COOKIE = "__Host-session";
-const ANFRAGE = fileURLToPath(new URL("./anfrage-einzeln.mjs", import.meta.url));
+const ANFRAGEN = fileURLToPath(new URL("./anfragen-gleichzeitig.mjs", import.meta.url));
 
 const { konfig, hermes, szenario = "neukunden", anzahl = 1, nurBisAnkunft = false } = JSON.parse(process.argv[AUFTRAG_STELLE]);
 const [oeffentlich] = konfig.ziele;
@@ -29,7 +29,7 @@ class Treiberzeit extends Date {
 }
 globalThis.Date = Treiberzeit;
 
-const sendeSynchron = (anfrage) => JSON.parse(execFileSync(process.execPath, [ANFRAGE], { input: JSON.stringify(anfrage), encoding: "utf8" }));
+const sendeSynchron = (anfragen) => JSON.parse(execFileSync(process.execPath, [ANFRAGEN], { input: JSON.stringify(anfragen), encoding: "utf8" }));
 
 function alsK6Cookies(zeilen) {
   const paare = zeilen.map((zeile) => zeile.split(";")[0].split(/=(.*)/s));
@@ -44,6 +44,19 @@ function merkeAntwort({ pfad, kopf }, { status, body }, cookies) {
   durchlauf.antworten.push({ pfad, status, absender: kopfWert(kopf, "x-forwarded-for") });
   if (pfad === ZUSTAND_PFAD && status === HTTP_OK) durchlauf.konto = JSON.parse(body).accountEmail ?? null;
   if (pfad === RUECKKEHR_PFAD && cookies[SITZUNGS_COOKIE]) durchlauf.sitzung = `${SITZUNGS_COOKIE}=${cookies[SITZUNGS_COOKIE][0].value}`;
+}
+
+function sendeAlle(anfragen) {
+  const ziele = anfragen.map(([methode, adresse, koerper, { headers: kopf }]) => {
+    const beiHermes = adresse.startsWith(oeffentlich);
+    return { beiHermes, methode, url: beiHermes ? `${hermes}${adresse.slice(oeffentlich.length)}` : adresse, koerper, kopf };
+  });
+  return sendeSynchron(ziele).map(({ setCookie, ...antwort }, stelle) => {
+    const { beiHermes, url, kopf } = ziele[stelle];
+    const cookies = alsK6Cookies(setCookie);
+    if (beiHermes) merkeAntwort({ pfad: new URL(url).pathname, kopf }, antwort, cookies);
+    return { ...antwort, cookies, timings: { duration: 1 } };
+  });
 }
 
 const exec = {
@@ -64,15 +77,8 @@ globalThis.__k6 = {
     if (nurBisAnkunft && durchlauf.konto) throw new KaufwegZuEnde();
     uhr.geschlafenMs += sekunden * MS_JE_SEKUNDE;
   },
-  antwort: (...argumente) => {
-    const [methode, adresse, koerper, optionen] = argumente;
-    const beiHermes = adresse.startsWith(oeffentlich);
-    const url = beiHermes ? `${hermes}${adresse.slice(oeffentlich.length)}` : adresse;
-    const { setCookie, ...antwort } = sendeSynchron({ methode, url, koerper, kopf: optionen.headers });
-    const cookies = alsK6Cookies(setCookie);
-    if (beiHermes) merkeAntwort({ pfad: new URL(url).pathname, kopf: optionen.headers }, antwort, cookies);
-    return { ...antwort, cookies, timings: { duration: 1 } };
-  },
+  antwort: (...anfrage) => sendeAlle([anfrage])[0],
+  stapel: sendeAlle,
 };
 globalThis.__ENV = { LAST_KONFIG: "konfig", LAST_ERGEBNIS: "ergebnis" };
 globalThis.open = () => JSON.stringify(konfig);
