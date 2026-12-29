@@ -16,7 +16,7 @@ Object.assign(process.env, BASE_ENV, {
 });
 
 let store = null;
-const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen: [], appRolleDatenbankAnlegen: true });
+const db = await datenbankOhneSonderrechte(() => store, { appRolleDatenbankAnlegen: true });
 poolAufPglite(db);
 const PgPool = pg.Pool;
 pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
