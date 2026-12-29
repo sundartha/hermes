@@ -277,7 +277,7 @@
     {
       "type": "table",
       "title": "Fehler je Dienst",
-      "description": "Welcher Anteil der Aufrufe bei fremden Diensten im gewählten Zeitraum fehlschlug, der höchste Anteil oben. Als fehlgeschlagen zählen Fehler, Zeitüberschreitung, Drosselung (429) und erreichte Kanalgrenze. Das Abfragen und Beenden von Gesprächen bei ElevenLabs zählt nicht mit, wie im Alarm „anbieter-fehlerquote“: Die vielen Abfragen würden gescheiterte Anrufaufträge verdecken. Scheitern nur diese beiden Vorgänge, zeigt es diese Tabelle nicht. Die Zahl der Aufrufe ist bei ElevenLabs deshalb kleiner als in „Daran liegt es“.",
+      "description": "Welcher Anteil der Aufrufe bei fremden Diensten im gewählten Zeitraum fehlschlug, der höchste Anteil oben. Als fehlgeschlagen zählen Fehler, Zeitüberschreitung, Drosselung (429) und erreichte Kanalgrenze. Das Abfragen und Beenden von Gesprächen bei ElevenLabs zählt nicht mit, wie im Alarm „anbieter-fehlerquote“: Die vielen Abfragen würden gescheiterte Anrufaufträge verdecken. Scheitern nur diese beiden Vorgänge, zeigt es diese Tabelle nicht. Die Zahl der Aufrufe ist bei ElevenLabs deshalb kleiner als in „Daran liegt es“. Weist Stripe eine Anfrage ab (429) und gelingt die Wiederholung, zählt die Abweisung trotzdem als fehlgeschlagen.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -450,6 +450,157 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Abstand zur Grenze",
+      "description": "Wie nah die Telefonleitungen je Dienst an ihre Grenze kamen, der höchste Anteil oben. „Höchstens belegt“ ist der Höchststand im gewählten Zeitraum, der Anteil teilt ihn durch die jetzige Kapazität. Ausgehende Anrufe bekommen schon vor 100 % keine Leitung mehr, weil ein Teil für eingehende Anrufe reserviert ist. Sie warten dann bis zu 2 Minuten auf eine freie Leitung. Erst wenn keine frei wird oder kein Warteplatz mehr frei ist, scheitern sie. Den Verlauf zeigen „Leitungen belegt je Anbieter“ und „Leitungen Kapazität je Anbieter“ unter „Betrieb“.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (anbieter) (max_over_time(hermes_lines_occupied{instance=~\"${umgebung}-.+\"}[$__range])) / (max by (anbieter) (hermes_lines_capacity{instance=~\"${umgebung}-.+\"}) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (anbieter) (max_over_time(hermes_lines_occupied{instance=~\"${umgebung}-.+\"}[$__range]))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (anbieter) (hermes_lines_capacity{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "anbieter": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "anbieter": "Dienst",
+              "Value #A": "Anteil belegt",
+              "Value #B": "Höchstens belegt",
+              "Value #C": "Kapazität"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil belegt",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil belegt"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Benutzte Werkzeuge",
+      "description": "Wie oft jedes Werkzeug von Hermes im gewählten Zeitraum aufgerufen wurde, das meistbenutzte oben. Gescheiterte Aufrufe zählen mit. Die Anrufkarte fragt Stand und Ergebnis eines Anrufs selbst ab. Auch diese Aufrufe zählen mit, deshalb steht get_call_status oft oben, ohne dass ein Assistent es so oft benutzt hat. „andere“ ist jeder Assistent außer ChatGPT. Nicht benutzte Werkzeuge fehlen.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (werkzeug, assistent) (max_over_time(hermes_werkzeug_aufrufe_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_werkzeug_aufrufe_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_werkzeug_aufrufe_total{instance=~\"${umgebung}-.+\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "werkzeug": 0,
+              "assistent": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "werkzeug": "Werkzeug",
+              "assistent": "Assistent",
+              "Value": "Aufrufe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Aufrufe",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
       }
     },
     {

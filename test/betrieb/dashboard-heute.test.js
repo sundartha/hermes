@@ -32,13 +32,17 @@ const HEUTE = [
 const serverMeldet = (instanz) => HEUTE.flatMap(([name, labels, wert]) => sendetVon(DIENSTE.produktion, instanz).stand(name, labels, wert));
 const ZWEI_SERVER = [...serverMeldet("a"), ...serverMeldet("b")];
 
-test("Das Dashboard beginnt mit dem Abschnitt Überblick und darin mit „Hier wartet der Kunde“ und „Daran liegt es“ daneben, darunter stehen die Fehler je Dienst und je Adresse, danach folgen Heute und Betrieb", () => {
+test("Das Dashboard beginnt mit dem Abschnitt Überblick und darin mit „Hier wartet der Kunde“ und „Daran liegt es“ daneben, darunter stehen die Fehler je Dienst und je Adresse, dann „Abstand zur Grenze“ und „Benutzte Werkzeuge“, danach folgen Heute und Betrieb", () => {
   assert.deepEqual(
     vonObenNachUnten.filter(({ type }) => type === "row").map(({ title }) => title),
     ["Überblick", "Heute", "Betrieb"],
     "Abschnitte von oben nach unten",
   );
-  assert.deepEqual(vonObenNachUnten.slice(0, 5).map(({ title }) => title), ["Überblick", "Hier wartet der Kunde", "Daran liegt es", "Fehler je Dienst", "Fehler je Adresse"], "oberste Zeile und die ersten vier Panels");
+  assert.deepEqual(
+    vonObenNachUnten.slice(0, 7).map(({ title }) => title),
+    ["Überblick", "Hier wartet der Kunde", "Daran liegt es", "Fehler je Dienst", "Fehler je Adresse", "Abstand zur Grenze", "Benutzte Werkzeuge"],
+    "oberste Zeile und die ersten sechs Panels",
+  );
 });
 
 const ANGEZEIGT = [
