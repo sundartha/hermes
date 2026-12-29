@@ -129,7 +129,7 @@ nie gemessen.
   - Globaler Notaus: Gate `outbound_frozen` (`src/anrufe/outbound-gates.ts#gate "outbound_frozen"`).
   - Verifikation des Kontos: Gate `kyc` (`src/anrufe/outbound-gates.ts#gate "kyc"`), Mindeststufe
     `KYC_OUTBOUND_MIN = KYC_LEVEL.CARD` (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`).
-  - Sperrliste und Land-Gate: `deniedPrefix` bzw. `countryGateAllowed` in `numberGateError`
+  - Sperrliste und Land-Gate: `nummernsperre` bzw. `countryGateAllowed` in `numberGateError`
     (`src/anrufe/outbound-gates.ts#numberGateError`, `src/anrufe/outbound-gates.ts#countryGateAllowed`),
     ausgefuehrt im Gate `number_gate` (`src/anrufe/outbound-gates.ts#gate "number_gate"`).
   - Stundenlimit pro Mandant und Wiederholungs-Grenze je Ziel im Zeitfenster:
@@ -791,7 +791,7 @@ src/anrufe/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen"
 src/anrufe/outbound-gates.ts#gate "kyc" | name: "kyc"
 src/anrufe/outbound-gates.ts#allowlistError | function allowlistError(
 src/begriffe/mandant.ts#KYC_OUTBOUND_MIN | KYC_OUTBOUND_MIN = KYC_LEVEL.CARD
-src/anrufe/outbound-gates.ts#numberGateError | deniedPrefix(to)
+src/anrufe/outbound-gates.ts#numberGateError | nummernsperre(to)
 src/anrufe/outbound-gates.ts#countryGateAllowed | function countryGateAllowed
 src/anrufe/outbound-gates.ts#gate "number_gate" | name: "number_gate"
 src/anrufe/outbound-gates.ts#callQuotaError | function callQuotaError

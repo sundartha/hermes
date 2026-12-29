@@ -29,7 +29,7 @@ const frueherAnruf = (name, to) =>
 
 const SPERREN_AM_EINGANG = [
   { fall: "Sondernummer auf der Sperrliste", mandant: "sonder", koerper: { to: GESPERRTE_SONDERNUMMER }, status: HTTP_FORBIDDEN, kennung: "denylist" },
-  { fall: "Notruf", mandant: "notruf", koerper: { to: NOTRUF }, status: HTTP_FORBIDDEN, kennung: "denylist" },
+  { fall: "Notruf", mandant: "notruf", koerper: { to: NOTRUF }, status: HTTP_BAD_REQUEST, kennung: "format", fehler: "invalid_e164" },
   { fall: "Land nicht freigegeben", mandant: "land", koerper: { to: ZIEL_AUSSERHALB_DER_LAENDER }, status: HTTP_FORBIDDEN, kennung: "land" },
   { fall: "Stundenlimit erreicht", mandant: "stunde", status: HTTP_TOO_MANY, kennung: "stundenlimit" },
   { fall: "Kunde ohne Profil", mandant: "ohneprofil", status: HTTP_TOO_MANY, kennung: "stundenlimit" },
@@ -53,15 +53,15 @@ function saat() {
   return seed;
 }
 
-function erwarteKennung(antwort, { fall, status, kennung }, zielnummer) {
+function erwarteKennung(antwort, { fall, status, kennung, fehler = kennung }, zielnummer) {
   assert.equal(antwort.status, status, `${fall}: Status wie heute (${JSON.stringify(antwort.body)})`);
   assert.equal(antwort.body.reason, kennung, `${fall}: reason wie heute`);
-  assert.equal(antwort.body.error, kennung, `${fall}: error ist die Kennung des Sperrgrunds, kein Satz`);
+  assert.equal(antwort.body.error, fehler, `${fall}: error ist die Kennung der Ablehnung, kein Satz`);
   assert.match(antwort.body.error, KENNUNG, `${fall}: error besteht nur aus Kleinbuchstaben, Ziffern und _`);
   assert.ok(!antwort.body.error.includes(zielnummer), `${fall}: error nennt die Zielnummer nicht`);
 }
 
-test("POST /api/calls: Ziel- und Mengensperren nennen in error den Sperrgrund aus reason, ohne Zielnummer, Status bleibt, kein neuer Anruf entsteht und keiner geht an den Anbieter", async (t) => {
+test("POST /api/calls: Ziel- und Mengensperren nennen in error eine Kennung und in reason den Sperrgrund, ohne Zielnummer, Status bleibt, kein neuer Anruf entsteht und keiner geht an den Anbieter", async (t) => {
   await mitServer({ seed: saat(), env: { ...ANBIETER_WIRD_GEWAEHLT, ALLOWED_COUNTRY_CODES: "+43,+49", PER_TARGET_CALL_CAP: "1" } }, async (srv) => {
     for (const zeile of SPERREN_AM_EINGANG) {
       const zielnummer = zeile.koerper?.to ?? ZIEL;

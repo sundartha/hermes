@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7a_kunde";
@@ -101,16 +102,16 @@ test("H7a-4: die Rueckfrage-Abfrage von A steht fuer B in consultPolledAtMs", as
   assert.equal((await zeile(db, KUNDE, call.id)).abfrage, (await a.leseCall(call.id)).consultPolledAtMs);
 });
 
-test("H7a-5: ein Lesefehler beim Zaehlen wirft und zaehlt nichts, nie 0 oder 'nicht gefunden'", async () => {
+test("H7a-5: ein Lesefehler beim Zaehlen wirft und zaehlt nichts, nie 0 oder 'nicht gefunden'", async (t) => {
   const { db, a, b } = await zweiInstanzen();
   const call = await angelegt(a);
   await a.countNoSpeechTurn(call.id);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
   await ohneLog(async () => {
-    await assert.rejects(b.countNoSpeechTurn(call.id));
-    await assert.rejects(b.clearNoSpeechStreak(call.id));
+    await assert.rejects(b.countNoSpeechTurn(call.id), { message: stoerung.meldung });
+    await assert.rejects(b.clearNoSpeechStreak(call.id), { message: stoerung.meldung });
   });
-  await db.exec("ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel");
+  await stoerung.beheben();
   assert.deepEqual(await zeile(db, KUNDE, call.id), { stille: 1, abfrage: 0 });
 });
 

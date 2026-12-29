@@ -3,6 +3,7 @@ import {
   HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
+  imHintergrund,
   jetztDatum,
   jetztMs,
 } from "../utils/eingang.ts";
@@ -54,6 +55,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
+import { begruessungHinweis } from "./begruessung-hinweis.ts";
 import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
 import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
@@ -302,9 +304,12 @@ export function dynamicVariables({
   tenantToken,
   eroeffnungGesagt = "",
   callLimitS = "",
+  environment,
 }) {
+  const gesagt = eroeffnungGesagt || eroeffnung;
   return {
-    eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
+    eroeffnung_gesagt: gesagt,
+    begruessung_hinweis: begruessungHinweis({ umgebung: environment, agentBegruesst: elevenLabsWaehlt(call), gesagt }),
     consult_available: werkzeugTor(consultAllowed),
     lookup_available: werkzeugTor(lookupAllowed),
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
@@ -527,6 +532,7 @@ export function initiationContent({
         tenantToken,
         eroeffnungGesagt,
         callLimitS: String(hoechstdauerS),
+        environment,
       }),
       ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
     },
@@ -916,12 +922,12 @@ export function makeElevenLabsOutbound({
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
     if (call?.auswertung === AUSWERTUNG.OFFEN) {
-      schreibeErgebnis(call).catch(meldeErgebnisabrufFehler(callId));
+      imHintergrund(() => schreibeErgebnis(call), meldeErgebnisabrufFehler(callId));
       return;
     }
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
-    pollConversationResult(callId, conversationId).catch(meldeErgebnisabrufFehler(callId));
+    imHintergrund(() => pollConversationResult(callId, conversationId), meldeErgebnisabrufFehler(callId));
   }
 
   async function pollTakt(callId, conversationId) {

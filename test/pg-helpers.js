@@ -11,9 +11,11 @@ import { macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
+import { inAusleihe, sitzungsSperre } from "./gemeinsam/sitzungs-sperre.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -122,6 +124,7 @@ export async function bisDatenbankRuhig(runner) {
   if (!offen) throw new Error("bisDatenbankRuhig: Laeufer stammt nicht aus makePgTestStore");
   do {
     await new Promise((weiter) => setImmediate(weiter));
+    await offeneArbeitAbwarten();
     await Promise.allSettled([...offen]);
   } while (offen.size);
 }
@@ -131,9 +134,10 @@ export async function makePgTestStore() {
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
   const offen = new Set();
+  const ausleihen = sitzungsSperre();
   const runner = mitSchritten({
     withClient: (fn) => {
-      const lauf = Promise.resolve(fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
+      const lauf = inAusleihe(ausleihen, (ohneAusleihe) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql), ohneAusleihe }));
       offen.add(lauf);
       const fertig = () => offen.delete(lauf);
       lauf.then(fertig, fertig);

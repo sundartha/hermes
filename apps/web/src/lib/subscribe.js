@@ -36,6 +36,10 @@ export function landName(code) {
   return new Intl.DisplayNames([dateLocale()], { type: "region", style: "short" }).of(code);
 }
 
+export function vergleicheNamen(einer, anderer) {
+  return new Intl.Collator(dateLocale()).compare(einer, anderer);
+}
+
 export function landNamen(codes) {
   return new Intl.ListFormat(dateLocale()).format(codes.map(landName));
 }

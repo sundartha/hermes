@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
@@ -121,7 +121,7 @@ test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine n
 
 test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-lesefrist";
-  const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
+  const halt = await halteServerAn(t, sucheUeberAlleKunden("call"));
   assert.deepEqual(await eingang(sid), { status: HTTP_SERVER_ERROR, xml: "" });
   assert.equal(await halt.halte(), 1);
   assert.deepEqual(await zeilenMitSid(sid), []);
@@ -211,7 +211,7 @@ test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter 
 test("9962: braucht die Datenbank 800 ms, um nach einer frueheren Meldung des Anrufs zu suchen, nimmt Hermes den eingehenden Anruf trotzdem an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:9962-langsames-nachschlagen";
   await lesefristSetzen(t, REICHLICHE_LESEFRIST_MS);
-  const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
+  const halt = await halteServerAn(t, sucheUeberAlleKunden("call"));
   const testuhrVorstellen = await testuhrFuerDenRestDerDateiAnhalten();
   const antwort = eingang(sid);
   await halt.erreicht(t);

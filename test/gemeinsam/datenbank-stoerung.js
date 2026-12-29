@@ -184,7 +184,7 @@ export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, bei = LESEN
   return { treffer, beheben };
 }
 
-export const lesenDesAnrufs = (callId) => ({ tabelle: "call", bei: LESEN, wenn: `gelesen.id = ${alsText(callId)}` });
+export const lesenDesAnrufs = (callId) => ({ tabelle: "call", bei: LESEN, wenn: `gelesen.id = ${alsText(callId)} AND current_setting('role') <> ${alsText(SYSTEM_LESER)}` });
 
 export const sucheUeberAlleKunden = (tabelle) => ({ tabelle, bei: LESEN, rolle: SYSTEM_LESER });
 
@@ -204,8 +204,8 @@ export const hermesImSelbenProzess = (sql) => ({
   },
 });
 
-export async function halteDatenbankAn(t, { sql, halt, warteBis }, { tabelle, bei, wenn }) {
-  const bestellung = { was: "Der bestellte Haltepunkt wurde nie erreicht", tabelle, bei, wenn };
+export async function halteDatenbankAn(t, { sql, halt, warteBis }, { tabelle, bei, wenn, rolle }) {
+  const bestellung = { was: "Der bestellte Haltepunkt wurde nie erreicht", tabelle, bei, wenn, rolle };
   bestellungPruefen(bestellung);
   const name = neuerName(bei);
   const { treffer, beheben } = await bestellen(t, sql, { name, bestellung, eingriff: haltMelden(name), zaehlwerk: mitHalt(halt, name) });

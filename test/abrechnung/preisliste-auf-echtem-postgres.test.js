@@ -20,9 +20,9 @@ import {
 
 const ZEITGRENZE = Object.freeze({ timeout: 180_000 });
 const ZEITGRENZE_GROSSE_LISTE = Object.freeze({ timeout: 300_000 });
-const GROSSE_LISTE_ZEILEN = 200_000;
+const GROSSE_LISTE_ZEILEN = 400_000;
 const ZEILEN_JE_STUECK = 1_000;
-const BESCHREIBUNG = "Beschreibung ".repeat(80);
+const LANDESNAME = "Landesname ".repeat(95);
 const BYTES_JE_KIB = 1024;
 
 const preiseIn = (db) =>
@@ -104,11 +104,11 @@ test("Wird Hermes beim Laden der Preisliste abgeschaltet, endet es ohne auf sie 
 function* grosseListe() {
   yield KOPFZEILE;
   for (let beginn = 0; beginn < GROSSE_LISTE_ZEILEN; beginn += ZEILEN_JE_STUECK) {
-    yield Array.from({ length: ZEILEN_JE_STUECK }, (_leer, stelle) => `DE,Germany,,${49_000_000 + beginn + stelle},${BESCHREIBUNG},60,60,0.0100,,NO\n`).join("");
+    yield Array.from({ length: ZEILEN_JE_STUECK }, (_leer, stelle) => `DE,${LANDESNAME},,${49_000_000 + beginn + stelle},Germany,60,60,0.0100,,NO\n`).join("");
   }
 }
 
-test("Lädt Hermes 200.000 Preise, wächst sein Speicher um weniger als die halbe Datei", ZEITGRENZE_GROSSE_LISTE, async (t) => {
+test("Lädt Hermes 400.000 Preise, wächst sein Speicher um weniger als die halbe Datei", ZEITGRENZE_GROSSE_LISTE, async (t) => {
   const db = await angelegteDatenbank(t);
   if (!db) return;
   const freigabe = Promise.withResolvers();
@@ -121,7 +121,7 @@ test("Lädt Hermes 200.000 Preise, wächst sein Speicher um weniger als die halb
   await geladen();
   const gewachsenBytes = ((await speicherSpitzeDesKindes(srv.child)) - vorher) * BYTES_JE_KIB;
 
-  assert.equal(await preiseIn(db), 200_000);
+  assert.equal(await preiseIn(db), 400_000);
   const dateiBytes = grosseListe().reduce((summe, stueck) => summe + Buffer.byteLength(stueck), 0);
   assert.ok(gewachsenBytes < dateiBytes / 2, `der Speicher wächst um ${gewachsenBytes} Bytes, die Datei hat ${dateiBytes} Bytes`);
 });

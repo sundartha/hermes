@@ -24,7 +24,7 @@ for (const datei of AGENT_DATEIEN) {
   test(`EL-VORLAGE-VARIABLEN: der Anrufstart fuer den Agenten aus ${datei} schickt jeden Platzhalter mit, den die Datei benutzt, und weiter call_limit_s`, async () => {
     const benutzt = templatePlaceholderNames([datei]);
     const gesendet = await sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall, config: konfigFuer(datei) });
-    assert.ok(benutzt.has("eroeffnung_gesagt"), `Vorbedingung: ${datei} benutzt eroeffnung_gesagt`);
+    assert.ok(benutzt.has("owner_name"), `Vorbedingung: ${datei} benutzt owner_name`);
 
     const fehlend = [...benutzt].filter((name) => !Object.hasOwn(gesendet, name));
     assert.deepEqual(
@@ -51,7 +51,7 @@ const AUFTRAG_PLATZHALTER = {
     "background",
     "may_agree",
     "open_points",
-    "eroeffnung_gesagt",
+    "begruessung_hinweis",
   ],
   "produktion.json": [
     "objective",

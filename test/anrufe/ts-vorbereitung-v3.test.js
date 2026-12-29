@@ -20,7 +20,6 @@ import {
   reasonWithoutCarrier,
   startRejectionReason,
 } from "../../src/begriffe/failure-reason.ts";
-import { deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 
 const INBOUND_EL = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
@@ -111,19 +110,6 @@ test("3399-v3: Doppelankuendigung nur bei Cue-Paar mit gemeinsamen Woertern, auc
   ]);
   assert.deepEqual(findeB1Treffer([agent("Gut, hier ein Gedicht. Hallo.")]), []);
   assert.deepEqual(findeB1Treffer(undefined), []);
-});
-
-test("3399-v3: Rufnummern-Sperre nennt das greifende Praefix", () => {
-  const tabelle = [
-    ["112", "112"],
-    ["+4990012345", "+49900"],
-    ["+1976555", "+1976"],
-    ["+53123", "+53"],
-    ["+4930123456", null],
-  ];
-  for (const [nummer, erwartet] of tabelle) assert.equal(deniedPrefix(nummer), erwartet, nummer);
-  assert.equal(isDenied("+4930123456"), false);
-  assert.equal(isDenied("+53123"), true);
 });
 
 test("3399-v3: Recherche-Fakten werden bereinigt, leere verworfen, erst danach auf drei gekuerzt", () => {

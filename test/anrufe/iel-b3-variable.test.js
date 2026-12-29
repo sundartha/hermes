@@ -11,6 +11,7 @@ const VARIABLE = "inbound_situation";
 const LETZTER_SCHLUESSEL = "tenant_token";
 const BESTANDS_SCHLUESSEL = Object.freeze([
   "eroeffnung_gesagt",
+  "begruessung_hinweis",
   "consult_available",
   "lookup_available",
   "opening_line",
