@@ -3,6 +3,7 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
+import * as belegzeilen from "../../scripts/last/ergebnis.js";
 import { hermesEinstellungen } from "../../scripts/last/nachbau-einstellungen.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { FASSUNG, jsonAntwort, KASSE, KASSE_BEREIT, KASSE_BEZAHLEN, KASSE_OEFFNEN, KASSE_RUECKKEHR, KAUF, KAUF_COOKIE } from "./kasse-attrappe.mjs";
@@ -106,11 +107,24 @@ function kaufwege(zustand) {
   };
 }
 
-async function fahreKaeufer(t, { nummer = 0, zustand }) {
+class LaufZuEnde extends Error {}
+
+const imRahmenVonK6 = (zeile) => `time="2027-01-15T08:00:00Z" level=info msg="${zeile}" source=console`;
+const zeilenAus = (mitschnitt) => mitschnitt.mock.calls.map(({ arguments: [zeile] }) => String(zeile));
+
+function fahreBisZumEnde(ablauf) {
+  try {
+    ablauf();
+  } catch (fehler) {
+    if (!(fehler instanceof LaufZuEnde)) throw fehler;
+  }
+}
+
+async function fahreKaeufer(t, { nummer = 0, zustand, laufEndetNachMin = Infinity }) {
   uhr.vergangenMs = 0;
   t.mock.timers.enable({ apis: ["Date"], now: LAST_BEGINN });
-  t.mock.method(console, "error", () => undefined);
-  t.mock.method(console, "log", () => undefined);
+  const fehlerausgabe = t.mock.method(console, "error", () => undefined);
+  const ausgabe = t.mock.method(console, "log", () => undefined);
   const wege = kaufwege(zustand);
   const ersteAnfrage = { nachS: null, absender: null };
   const k6 = globalThis.__k6;
@@ -120,6 +134,7 @@ async function fahreKaeufer(t, { nummer = 0, zustand }) {
   k6.schlafe = (sekunden) => {
     uhr.vergangenMs += sekunden * MS_JE_SEKUNDE;
     t.mock.timers.setTime(LAST_BEGINN + uhr.vergangenMs);
+    if (vergangenMin() >= laufEndetNachMin) throw new LaufZuEnde();
   };
   k6.antwort = (...anfrage) => {
     const [, adresse, koerper, { headers }] = anfrage;
@@ -132,9 +147,10 @@ async function fahreKaeufer(t, { nummer = 0, zustand }) {
   const { options, ...ablaeufe } = await ladeTreiber();
   const { kaeufer } = options.scenarios;
   assert.ok(kaeufer, `der Lasttreiber hat das Szenario kaeufer, hat aber ${Object.keys(options.scenarios).join(", ")}`);
-  ablaeufe[kaeufer.exec]();
+  fahreBisZumEnde(ablaeufe[kaeufer.exec]);
   const fehler = k6.zaehler.filter(([name]) => name === "ablauf_fehler").length;
-  return { ersteAnfrage, fehler, dauerMin: vergangenMin() };
+  const belege = () => belegzeilen.leseKaeuferBelege(zeilenAus(ausgabe).map(imRahmenVonK6));
+  return { ersteAnfrage, fehler, fehlerzeilen: zeilenAus(fehlerausgabe), belege, dauerMin: vergangenMin() };
 }
 
 const konto = (accountEmail, nummerDa) => jsonAntwort({ accountEmail, agent: nummerDa ? { numberStatus: "active", number: "+12025550123" } : { numberStatus: "pending", number: null } });
@@ -178,3 +194,41 @@ test("Bekommt ein angekommener Käufer keine Rufnummer, hört er 60 Minuten nach
   const { dauerMin } = await fahreKaeufer(t, { nummer: 500, zustand: (email) => konto(email, false) });
   assert.ok(dauerMin > 59 && dauerMin <= 60, `aufgehört nach ${dauerMin} Minuten`);
 });
+
+test("Der Lasttreiber meldet je Käufer die Wartezeit ab dem Bezahlen und die Zeit bis zur Rufnummer ab Beginn der Last", async (t) => {
+  const zustand = (email) => (uhr.vergangenMs < 42_000 ? jsonAntwort({}, HTTP_NICHT_ANGEMELDET) : konto(email, uhr.vergangenMs >= 98_000));
+  const { belege } = await fahreKaeufer(t, { nummer: 500, zustand });
+  assert.deepEqual(belege(), [{ kaeufer: 500, angekommen: true, wartezeitMs: 12_000, rufnummerNachMs: 98_000 }], "er bezahlt nach 30 Sekunden, ist nach 42 Sekunden im Konto und hat nach 98 Sekunden eine Nummer");
+});
+
+test("Endet der Lauf, während ein Käufer noch auf seine Rufnummer wartet, bleibt seine Ankunft gemeldet", async (t) => {
+  const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, false), laufEndetNachMin: 5 });
+  assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: 0 }]);
+});
+
+test("Ein Käufer, dessen Konto sich nie öffnet, wird als nicht angekommen und ohne Wartezeit gemeldet", async (t) => {
+  const { belege } = await fahreKaeufer(t, { zustand: () => jsonAntwort({}, HTTP_NICHT_ANGEMELDET) });
+  assert.deepEqual(belege().map(({ kaeufer, angekommen, wartezeitMs }) => ({ kaeufer, angekommen, wartezeitMs })), [{ kaeufer: 0, angekommen: false, wartezeitMs: undefined }]);
+});
+
+for (const [fall, zustand, grund] of [
+  ["antwortet Hermes bis zuletzt, aber ohne Nummer, fehlt die Nummer", (email) => konto(email, false), "nummer_fehlt"],
+  ["bremst Hermes die Abfragen bis zuletzt mit 429, liegt es an der Bremse", (email) => (vergangenMin() < 1 ? konto(email, false) : jsonAntwort({}, HTTP_ZU_VIELE)), "kontostand_begrenzt"],
+  ["antwortet Hermes bis zuletzt mit 503, liegt es am Konto", (email) => (vergangenMin() < 1 ? konto(email, false) : jsonAntwort({}, HTTP_NICHT_VERFUEGBAR)), "HTTP 503"],
+  ["bremst Hermes nur zwischendurch, zählt die letzte Antwort", (email) => (vergangenMin() > 1 && vergangenMin() < 5 ? jsonAntwort({}, HTTP_ZU_VIELE) : konto(email, false)), "nummer_fehlt"],
+]) {
+  test(`Hat ein angekommener Käufer nach 60 Minuten keine Rufnummer, nennt die Fehlerzeile den Grund: ${fall}`, async (t) => {
+    const { fehlerzeilen } = await fahreKaeufer(t, { zustand });
+    assert.deepEqual(fehlerzeilen, [`ablauf_fehler | kaeufer | route_kontostand | ${grund}`]);
+  });
+}
+
+for (const [versuch, sekunden] of [
+  [1, 4],
+  [90, 4],
+  [91, 30],
+]) {
+  test(`Nach der ${versuch}. Abfrage der Rufnummer wartet der Käufer wie die Website ${sekunden} Sekunden`, () => {
+    assert.equal(arten.pauseBisNaechsteAbfrageS(versuch), sekunden);
+  });
+}
