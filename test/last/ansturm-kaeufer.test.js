@@ -25,12 +25,10 @@ const HTTP_ZU_VIELE = 429;
 const HTTP_NICHT_VERFUEGBAR = 503;
 
 const WEBSITE = Object.freeze({
-  "/": ["/_astro/gemeinsam.css", "/_astro/start.js", "/assets/schrift.woff2", "/assets/fluegel.png"],
   "/app/bezahlen": ["/_astro/gemeinsam.css", "/_astro/bezahlen.js", "/assets/schrift.woff2"],
   "/app": ["/_astro/gemeinsam.css", "/_astro/konto.js", "/assets/schrift.woff2", "/assets/fluegel.png", "/assets/caesar.webp"],
 });
 const BESTEHENDES_ABO = "/api/self-service/billing/subscription";
-const ZAHLUNGSSTAND = "/api/self-service/billing/status";
 
 const uhr = { vergangenMs: 0 };
 const vergangenMin = () => uhr.vergangenMs / MS_JE_MINUTE;
@@ -108,7 +106,6 @@ test("Ein Käufer lädt wie ein Browser höchstens 6 Dateien gleichzeitig von ei
 
 const alsCookie = (name, value) => ({ [name]: [{ name, value }] });
 
-const ohneSchraegstrichAmEnde = (adresse) => (adresse === `${HERMES}/` ? adresse : adresse.replace(/\/$/, ""));
 const dateiMit = (marke) => ({ kopf }) => {
   const unveraendert = kopf["If-None-Match"] === marke;
   return { ...jsonAntwort({}, unveraendert ? HTTP_UNVERAENDERT : 200), headers: { Etag: marke } };
@@ -120,7 +117,6 @@ function kaufwege(zustand) {
   return {
     ...Object.fromEntries(seitenUndDateien.map((pfad) => [`${HERMES}${pfad}`, dateiMit(`"${pfad}"`)])),
     [`${HERMES}${BESTEHENDES_ABO}`]: () => jsonAntwort({}, HTTP_NICHT_ANGEMELDET),
-    [`${HERMES}${ZAHLUNGSSTAND}`]: () => jsonAntwort({ zustand: "zahlung_offen" }),
     [`${HERMES}${KASSE_OEFFNEN}`]: () => ({ ...jsonAntwort({ kasse: KASSE, zustimmung: { fassung: FASSUNG } }), cookies: alsCookie(KAUF_COOKIE, KAUF) }),
     [`${HERMES}${KASSE_BEREIT}`]: () => jsonAntwort({ bereit: true }),
     [`${ERSATZ}${KASSE_BEZAHLEN}`]: ({ koerper }) => {
@@ -167,7 +163,7 @@ async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNa
     const [, adresse, koerper, { headers }] = anfrage;
     ersteAnfrage.nachS ??= uhr.vergangenMs / MS_JE_SEKUNDE;
     ersteAnfrage.absender ??= headers["X-Forwarded-For"];
-    const ziel = ohneSchraegstrichAmEnde(adresse.split("?")[0]);
+    const ziel = adresse.split("?")[0].replace(/\/$/, "");
     const pfad = ziel.replace(HERMES, "").replace(ERSATZ, "");
     angefragt.push(pfad);
     if (headers["If-None-Match"] !== undefined) nachgefragt.push({ pfad, marke: headers["If-None-Match"] });
@@ -249,28 +245,22 @@ function abschnitte(angefragt) {
   return { vorDerKasse: angefragt.slice(0, kasse), anDerKasse: angefragt.slice(kasse, rueckkehr + 1), nachDerRueckkehr: angefragt.slice(rueckkehr + 1) };
 }
 
-test("Ein Käufer lädt vor dem Kauf die Startseite und die Bezahlseite, danach sein Konto, und jede Datei unter /_astro/ nur einmal", async (t) => {
+test("Ein Käufer beginnt auf der Bezahlseite und nicht auf der Startseite, die ein anderer Server ausliefert, öffnet nach dem Bezahlen sein Konto und lädt jede Datei unter /_astro/ nur einmal", async (t) => {
   const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true) });
   const { vorDerKasse, anDerKasse, nachDerRueckkehr } = abschnitte(angefragt);
-  assert.deepEqual([...vorDerKasse].sort(), ["/", "/_astro/bezahlen.js", "/_astro/gemeinsam.css", "/_astro/start.js", BESTEHENDES_ABO, "/app/bezahlen", "/assets/fluegel.png", "/assets/schrift.woff2", "/assets/schrift.woff2"]);
-  assert.deepEqual(vorDerKasse.filter((pfad) => Object.hasOwn(WEBSITE, pfad)), ["/", "/app/bezahlen"], "zuerst die Startseite, dann die Bezahlseite");
+  assert.deepEqual([...vorDerKasse].sort(), ["/_astro/bezahlen.js", "/_astro/gemeinsam.css", BESTEHENDES_ABO, "/app/bezahlen", "/assets/schrift.woff2"]);
   assert.deepEqual(anDerKasse, [KASSE_OEFFNEN, KASSE_BEREIT, KASSE_BEZAHLEN, KASSE_RUECKKEHR]);
   assert.deepEqual([...nachDerRueckkehr].sort(), ["/_astro/konto.js", ZUSTAND, "/app", "/assets/caesar.webp", "/assets/fluegel.png", "/assets/schrift.woff2"]);
 });
 
-test("Dateien außerhalb von /_astro/ fragt der Käufer wie ein Browser auf jeder weiteren Seite nach, und „unverändert“ (HTTP 304) gilt als geladen", async (t) => {
+test("Dateien außerhalb von /_astro/ fragt der Käufer wie ein Browser im Konto noch einmal nach, und „unverändert“ (HTTP 304) gilt als geladen", async (t) => {
   const { nachgefragt, belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, true) });
-  const nachPfad = nachgefragt.toSorted((links, rechts) => links.pfad.localeCompare(rechts.pfad));
-  assert.deepEqual(nachPfad, [
-    { pfad: "/assets/fluegel.png", marke: '"/assets/fluegel.png"' },
-    { pfad: "/assets/schrift.woff2", marke: '"/assets/schrift.woff2"' },
-    { pfad: "/assets/schrift.woff2", marke: '"/assets/schrift.woff2"' },
-  ], "das Bild noch einmal im Konto, die Schrift auf der Bezahlseite und im Konto, je mit dem ETag der ersten Antwort");
+  assert.deepEqual(nachgefragt, [{ pfad: "/assets/schrift.woff2", marke: '"/assets/schrift.woff2"' }], "die Schrift der Bezahlseite noch einmal im Konto, mit dem ETag der ersten Antwort");
   assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: 0, rufnummerNachMs: 0 }], "kein Ladevorgang gilt als gescheitert");
 });
 
-const nach10Sekunden = (t, antwort) => () => {
-  uhr.vergangenMs += 10_000;
+const nachSekunden = (t, sekunden, antwort) => () => {
+  uhr.vergangenMs += sekunden * MS_JE_SEKUNDE;
   t.mock.timers.setTime(LAST_BEGINN + uhr.vergangenMs);
   return antwort;
 };
@@ -282,32 +272,34 @@ for (const [fall, langsam, zustand, sekunden] of [
   ["ein Skript des Kontos braucht 10 Sekunden, vorher zeigt die Seite nichts", "/_astro/konto.js", offenBisSekunde(0), 10],
 ]) {
   test(`Nach dem Bezahlen sieht der Käufer Konto und Rufnummer nach ${sekunden} Sekunden: ${fall}`, async (t) => {
-    const { belege } = await fahreKaeufer(t, { zustand, stoerung: { [`${HERMES}${langsam}`]: nach10Sekunden(t, jsonAntwort({})) } });
+    const { belege } = await fahreKaeufer(t, { zustand, stoerung: { [`${HERMES}${langsam}`]: nachSekunden(t, 10, jsonAntwort({})) } });
     assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: sekunden * MS_JE_SEKUNDE, rufnummerNachMs: sekunden * MS_JE_SEKUNDE }]);
   });
 }
 
-const rueckkehrMit = (sub) => ({ ...jsonAntwort({}, HTTP_WEITERLEITUNG), headers: { Location: `/app?sub=${sub}&tarif=starter` }, cookies: alsCookie("__Host-session", "sitzung") });
-const mitOffenerZahlung = (email) => jsonAntwort({ ...JSON.parse(konto(email, true).body), subscription: { zustand: "zahlung_offen" } });
-
-for (const [fall, sub, zustand, abfragen] of [
-  ["bei offener Zahlung einmal, solange das Konto gesperrt ist", "pending", offenBisSekunde(4), [ZUSTAND, ZAHLUNGSSTAND, ZUSTAND]],
-  ["bei offener Zahlung einmal, wenn das Konto offen, das Abo aber noch nicht aktiv ist", "pending", mitOffenerZahlung, [ZUSTAND, ZAHLUNGSSTAND]],
-  ["nicht, wenn das Abo schon bei der ersten Abfrage aktiv ist", "pending", offenBisSekunde(0), [ZUSTAND]],
-  ["nicht, wenn die Zahlung schon bei der Rückkehr bestätigt ist", "ok", offenBisSekunde(4), [ZUSTAND, ZUSTAND]],
+for (const [bildSekunden, nummerNachS] of [
+  [3, 4],
+  [10, 10],
 ]) {
-  test(`Das Konto fragt wie die Website nach dem Stand der Zahlung: ${fall}`, async (t) => {
-    const { angefragt } = await fahreKaeufer(t, { zustand, stoerung: { [`${HERMES}${KASSE_RUECKKEHR}`]: () => rueckkehrMit(sub) } });
-    assert.deepEqual(abschnitte(angefragt).nachDerRueckkehr.filter((pfad) => pfad.startsWith("/api/")), abfragen);
+  test(`Der Käufer fragt 4 Sekunden nach der letzten Antwort wieder nach seiner Rufnummer, nur ein langsameres Bild hält ihn auf: Lädt ein Bild des Kontos ${bildSekunden} Sekunden, sieht er die nach 3 Sekunden vergebene Nummer nach ${nummerNachS} Sekunden`, async (t) => {
+    const zustand = (email) => konto(email, uhr.vergangenMs >= 3 * MS_JE_SEKUNDE);
+    const { belege } = await fahreKaeufer(t, { zustand, stoerung: { [`${HERMES}/assets/caesar.webp`]: nachSekunden(t, bildSekunden, jsonAntwort({})) } });
+    assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: 0, rufnummerNachMs: nummerNachS * MS_JE_SEKUNDE }]);
   });
 }
+
+test("Nach der Rückkehr vom Bezahlen fragt der Käufer nur sein Konto ab und nie den Stand der Zahlung, auch wenn die Zahlung noch offen und das Konto gesperrt ist", async (t) => {
+  const mitOffenerZahlung = { ...jsonAntwort({}, HTTP_WEITERLEITUNG), headers: { Location: "/app?sub=pending&tarif=starter" }, cookies: alsCookie("__Host-session", "sitzung") };
+  const { angefragt } = await fahreKaeufer(t, { zustand: offenBisSekunde(4), stoerung: { [`${HERMES}${KASSE_RUECKKEHR}`]: () => mitOffenerZahlung } });
+  assert.deepEqual(abschnitte(angefragt).nachDerRueckkehr.filter((pfad) => pfad.startsWith("/api/")), [ZUSTAND, ZUSTAND]);
+});
 
 const ohneAntwort = (fehlercode) => ({ status: 0, body: null, error_code: fehlercode, headers: {}, cookies: {}, timings: { duration: 60_000 } });
 const FEHLT = jsonAntwort({}, 404);
 
 for (const [fall, stoerung, gescheiterteLadevorgaenge] of [
-  ["fehlt ein Bild, das Startseite und Konto zeigen, scheitert es zweimal", { [`${HERMES}/assets/fluegel.png`]: () => FEHLT }, 2],
-  ["fehlt eine Schrift aller drei Seiten, und ein Bild des Kontos kommt nicht rechtzeitig", { [`${HERMES}/assets/schrift.woff2`]: () => FEHLT, [`${HERMES}/assets/caesar.webp`]: () => ohneAntwort(1050) }, 4],
+  ["fehlt ein Bild des Kontos", { [`${HERMES}/assets/fluegel.png`]: () => FEHLT }, 1],
+  ["fehlt eine Schrift, die Bezahlseite und Konto brauchen, und ein Bild des Kontos kommt nicht rechtzeitig", { [`${HERMES}/assets/schrift.woff2`]: () => FEHLT, [`${HERMES}/assets/caesar.webp`]: () => ohneAntwort(1050) }, 3],
 ]) {
   test(`Der Käufer kommt trotzdem an, und der Lasttreiber meldet die gescheiterten Ladevorgänge: ${fall}`, async (t) => {
     const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung });
@@ -316,8 +308,8 @@ for (const [fall, stoerung, gescheiterteLadevorgaenge] of [
 }
 
 for (const [fall, pfad, antwort, grund] of [
-  ["antwortet Hermes auf die Startseite mit 503", "/", jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Serverfehler (HTTP 503)"],
-  ["bremst Hermes ein Skript der Startseite mit 429", "/_astro/start.js", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
+  ["antwortet Hermes auf die Bezahlseite mit 503", "/app/bezahlen", jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Serverfehler (HTTP 503)"],
+  ["bremst Hermes ein Skript der Bezahlseite mit 429", "/_astro/bezahlen.js", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
   ["kommt ein Stylesheet nicht rechtzeitig", "/_astro/gemeinsam.css", ohneAntwort(1050), "Zeitüberschreitung"],
   ["bremst Hermes die Bezahlseite mit 429", "/app/bezahlen", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
   ["fehlt nach dem Bezahlen ein Skript des Kontos", "/_astro/konto.js", FEHLT, "unerwartete Antwort (HTTP 404)"],
@@ -340,8 +332,8 @@ for (const [fall, antwort, grund] of [
   });
 }
 
-test("Lädt schon die Startseite nicht, öffnet der Käufer keine Kasse", async (t) => {
-  const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}/`]: () => jsonAntwort({}, HTTP_NICHT_VERFUEGBAR) } });
+test("Lädt schon die Bezahlseite nicht, öffnet der Käufer keine Kasse", async (t) => {
+  const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}/app/bezahlen`]: () => jsonAntwort({}, HTTP_NICHT_VERFUEGBAR) } });
   assert.deepEqual(angefragt.filter((pfad) => pfad.startsWith("/api/self-service") || pfad.startsWith("/ersatz")), []);
 });
 

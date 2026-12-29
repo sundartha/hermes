@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { ersatzEinstellungen, hermesEinstellungen } from "../../scripts/last/nachbau-einstellungen.mjs";
-import { dateienDerSeite } from "../../scripts/last/website-dateien.mjs";
+import { leseWebsite } from "../../scripts/last/website-dateien.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -13,7 +13,7 @@ import { BASE_ENV } from "../helpers.js";
 import { ZAHLUNGSSTATUS, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
-import { erfundeneWebsite, SEITEN_UND_DATEIEN } from "./erfundene-website.js";
+import { erfundeneWebsite, KAUFSEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { KASSE_OEFFNEN } from "./kasse-attrappe.mjs";
 
 const ZEITGRENZE_MS = 180_000;
@@ -47,8 +47,7 @@ async function starteNachbauAufPglite(t, { zusatz = {}, ...auswahl }) {
 }
 
 async function kaufeMitDemLasttreiber({ srv, ersatz, website: ordner }, { anzahl, nurBisAnkunft }) {
-  const website = Object.fromEntries(["/", "/app/bezahlen", "/app"].map((seite) => [seite, [...dateienDerSeite(ordner, seite)]]));
-  const konfig = { website, art: "ansturm", kundenweg: true, kaeufer: anzahl, ziele: [BASE_ENV.PUBLIC_URL], ersatz: ersatz.url, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: AUFRUFKENNUNG };
+  const konfig = { website: leseWebsite(ordner), art: "ansturm", kundenweg: true, kaeufer: anzahl, ziele: [BASE_ENV.PUBLIC_URL], ersatz: ersatz.url, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: AUFRUFKENNUNG };
   const auftrag = { konfig, hermes: srv.localUrl, szenario: "kaeufer", anzahl, nurBisAnkunft };
   const { stdout, stderr } = await promisify(execFile)(process.execPath, [TREIBER, JSON.stringify(auftrag)], { env: kindUmgebung(), timeout: ZEITGRENZE_MS });
   return { kaeufer: JSON.parse(stdout.trim().split("\n").at(-1)), fehlerzeilen: stderr };
@@ -79,8 +78,8 @@ test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in 
   assert.equal(fehlerzeilen, "", "der Lasttreiber kommt ohne Fehlerzeile vom Öffnen der Kasse bis zur Nummer");
   const [{ sitzung, antworten }] = kaeufer;
   const vonDerWebsite = (gesucht) => antworten.filter(({ pfad, status }) => status === gesucht && !pfad.startsWith("/api/")).map(({ pfad }) => pfad.replace(/(?<=\w)\/$/, ""));
-  assert.deepEqual(vonDerWebsite(HTTP_OK).sort(), [...SEITEN_UND_DATEIEN].sort(), "Hermes liefert ihm die drei Seiten und jede ihrer Dateien genau einmal aus");
-  assert.deepEqual(vonDerWebsite(HTTP_UNVERAENDERT).sort(), ["/assets/schrift.woff2", "/assets/schrift.woff2", "/favicon.svg", "/favicon.svg"], "Schrift und Symbol fragt er auf der zweiten und dritten Seite nach, und Hermes meldet sie als unverändert");
+  assert.deepEqual(vonDerWebsite(HTTP_OK).sort(), [...KAUFSEITEN_UND_DATEIEN].sort(), "Hermes liefert ihm Bezahlseite und Konto und jede ihrer Dateien genau einmal aus");
+  assert.deepEqual(vonDerWebsite(HTTP_UNVERAENDERT).sort(), ["/assets/schrift.woff2", "/favicon.svg"], "Schrift und Symbol fragt er im Konto noch einmal nach, und Hermes meldet sie als unverändert");
   assert.ok(sitzung, "die Rückkehr vom Bezahlen meldet den Käufer an");
   const { status, planSlug, hasCard } = await lies(nachbau.srv, ZAHLUNGSSTATUS, sitzung);
   assert.deepEqual({ status, planSlug, hasCard }, { status: "active", planSlug: "starter", hasCard: true });

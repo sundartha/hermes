@@ -18,8 +18,8 @@ for (const { wann, scheitertNachMs } of [
   { wann: "genau am Ende der Frist", scheitertNachMs: 500 },
   { wann: "kurz nach dem Ende der Frist", scheitertNachMs: 501 },
 ]) {
-  test(`Bricht die Datenbank das Nachschlagen ${wann} ab, meldet Hermes die abgelaufene Frist`, async () => {
-    await assert.rejects(nachschlagenMit500MsFrist({ scheitertNachMs }), { frist: true });
+  test(`Bricht die Datenbank das Nachschlagen ${wann} ab, meldet Hermes die abgelaufene Frist und als Ursache den Fehler der Datenbank`, async () => {
+    await assert.rejects(nachschlagenMit500MsFrist({ scheitertNachMs }), { frist: true, cause: new Error(ABBRUCH_DER_DATENBANK) });
   });
 }
 

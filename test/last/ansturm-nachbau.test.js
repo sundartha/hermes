@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
-import { erfundeneWebsite, SEITEN_UND_DATEIEN } from "./erfundene-website.js";
+import { erfundeneWebsite, KAUFSEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { dockerMitschrift, echtesDockerMitEingriff, mitBeobachter, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";
 
@@ -51,7 +51,7 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei einem Hermes in Containern", { ti
 
   await t.test("jeder Käufer lädt die ganze Website, und Hermes liefert jede Datei aus", () => {
     const { dateienJeKaeufer, gescheiterteLadevorgaenge } = ergebnis;
-    assert.deepEqual({ dateienJeKaeufer, gescheiterteLadevorgaenge }, { dateienJeKaeufer: SEITEN_UND_DATEIEN.length, gescheiterteLadevorgaenge: 0 });
+    assert.deepEqual({ dateienJeKaeufer, gescheiterteLadevorgaenge }, { dateienJeKaeufer: KAUFSEITEN_UND_DATEIEN.length, gescheiterteLadevorgaenge: 0 });
   });
 
   await t.test("die Seite des Laufs sagt, wie viele ankamen", () => {

@@ -7,7 +7,7 @@ const seite = (skript) => `<!DOCTYPE html><html><head>
 <script type="module" src="${skript}"></script>
 </head><body><p>Hermes</p></body></html>`;
 
-export const SEITEN_UND_DATEIEN = Object.freeze(["/", "/app", "/app/bezahlen", "/_astro/bezahlen.js", "/_astro/gemeinsam.css", "/_astro/konto.js", "/_astro/start.js", "/assets/schrift.woff2", "/favicon.svg"]);
+export const KAUFSEITEN_UND_DATEIEN = Object.freeze(["/app", "/app/bezahlen", "/_astro/bezahlen.js", "/_astro/gemeinsam.css", "/_astro/konto.js", "/assets/schrift.woff2", "/favicon.svg"]);
 
 export function schreibeWebsite(dateien) {
   const ordner = neuerTempOrdner();
