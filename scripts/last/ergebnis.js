@@ -8,6 +8,7 @@ const FELDER_VOR_TEXT = 3;
 const BELEG_MARKE = "anruf_beleg | ";
 const GRENZ_MARKE = "grenz_beleg | ";
 const KUNDEN_MARKE = "kunden_beleg | ";
+const KAEUFER_MARKE = "kaeufer_beleg | ";
 const als = {
   zahl: Number,
   text: String,
@@ -39,6 +40,7 @@ const GRENZ_FELDER = Object.freeze({
   ende: als.zahl,
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
+const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl });
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
@@ -213,12 +215,7 @@ export function belegZeile(beleg) {
 }
 
 export function leseAnrufBelege(zeilen) {
-  const anrufe = new Map();
-  for (const zeile of zeilen) {
-    const beleg = liesZeile(BELEG_MARKE, BELEG_FELDER, zeile);
-    if (beleg !== undefined) anrufe.set(beleg.kennung, { ...OFFENER_BELEG, ...anrufe.get(beleg.kennung), ...beleg });
-  }
-  return [...anrufe.values()];
+  return fuegeZusammen(liesAlle(BELEG_MARKE, BELEG_FELDER, zeilen), "kennung").map((beleg) => ({ ...OFFENER_BELEG, ...beleg }));
 }
 
 export function grenzZeile(beleg) {
@@ -227,6 +224,12 @@ export function grenzZeile(beleg) {
 
 function liesAlle(marke, felder, zeilen) {
   return zeilen.map((zeile) => liesZeile(marke, felder, zeile)).filter((beleg) => beleg !== undefined);
+}
+
+function fuegeZusammen(belege, schluessel) {
+  const gesammelt = new Map();
+  for (const beleg of belege) gesammelt.set(beleg[schluessel], { ...gesammelt.get(beleg[schluessel]), ...beleg });
+  return [...gesammelt.values()];
 }
 
 export function leseGrenzBelege(zeilen) {
@@ -239,4 +242,12 @@ export function kundenZeile(beleg) {
 
 export function leseKundenBelege(zeilen) {
   return liesAlle(KUNDEN_MARKE, KUNDEN_FELDER, zeilen);
+}
+
+export function kaeuferZeile(beleg) {
+  return zeileAus(KAEUFER_MARKE, KAEUFER_FELDER, beleg);
+}
+
+export function leseKaeuferBelege(zeilen) {
+  return fuegeZusammen(liesAlle(KAEUFER_MARKE, KAEUFER_FELDER, zeilen), "kaeufer");
 }

@@ -11,6 +11,7 @@ export {
   createRateLimiter,
   createSameOriginGuard,
   errorHandler,
+  keepNotFoundOutOfCaches,
   makeFixedWindowCounter,
   mcpErlaubteOrigins,
   normalisierterOrigin,
@@ -36,6 +37,7 @@ export { anfrage } from "./anfrage.ts";
 export { anrufpauseGilt } from "./anrufpause.ts";
 export type { PausenSpeicher } from "./anrufpause.ts";
 export { operatorRoutes } from "./betreiber-routen.ts";
+export { uebernehmeBesucherAdresse } from "./besucher-adresse.ts";
 export {
   KOSTEN_QUELLE,
   VERSAEUMTE_FRIST,
@@ -84,7 +86,7 @@ export {
   lehneEingabeAb,
 } from "./http.ts";
 export { innerhalbFrist } from "./innerhalb-frist.ts";
-export { ersetzeLogGeheimnisse, merkeLogGeheimnis, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
+export { ersetzeLogGeheimnisse, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
 export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";

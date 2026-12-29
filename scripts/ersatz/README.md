@@ -126,7 +126,7 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 - **Budget:** Wartet eine Route auf einen Anbieter, steigt ihr Budget um die hinterlegte p95-Wartezeit dieser Wege. Das betrifft `route_place_call` (ElevenLabs nach dem Ausgang der Nummer fragen und den Anruf beauftragen, also `OUTBOUND_WEG=elevenlabs`) und `route_app_login` (Anmeldung bei WorkOS). `route_anruf_ergebnis` wartet nur in Läufen mit Belegen auf das Sprachmodell, also in der Art `ausfall` und in der Überlaststufe von `stress`: Nur dort lesen die Testkunden auch das Ergebnis eingehender Anrufe, und das wird übersetzt. In allen anderen Läufen bleibt ihr Budget bei 500 ms. Budgets und Zuordnung stehen in `scripts/last/ergebnis.js`, die Wartezeiten in `scripts/ersatz/wartezeiten.mjs`. `istMs` und `mittelMs` bleiben die vollen Messwerte.
 - **Kapazitätskurve:** `httpP95Ms` ist die höchste p95 der Routen mit Budget, nach Abzug derselben Wartezeit.
-- **Heutige Methode:** Mit `OUTBOUND_WEG=telnyx_vorspann` wartet `place_call` länger, nämlich auf Sprachausgabe und Wählen. `route_place_call` kann dann rot werden, ohne dass etwas kaputt ist. Das betrifft auch Staging, bis dort umgestellt ist (`docs/RUNBOOK-OUTBOUND.md`, „Anrufweg umstellen“), und Vergleiche mit einem Stand, der den neuen Weg nicht kennt.
+- **Bisherige Methode:** Mit `OUTBOUND_WEG=telnyx_vorspann` wartet `place_call` länger, nämlich auf Sprachausgabe und Wählen. `route_place_call` kann dann rot werden, ohne dass etwas kaputt ist. Das betrifft auch Staging, solange es auf die bisherige Methode zurückgestellt ist (`docs/RUNBOOK-OUTBOUND.md`, „Anrufweg umstellen“), und Vergleiche mit einem Stand, der den neuen Weg nicht kennt.
 - **Ältere Ergebnisse** von `route_place_call` und `route_app_login` aus Läufen ohne Wartezeiten sind nicht vergleichbar. Dasselbe gilt für `httpP95Ms` der Überlaststufe aus Läufen, in denen das Budget von `route_anruf_ergebnis` die Wartezeit noch nicht enthielt.
 - **Wenige Anrufe:** Die p95 liegt dann fast beim höchsten Wert. Ein kurzer Lauf kann deshalb selten rot werden, ohne dass Hermes langsamer ist.
 - **Leere Datenbank:** Der erste Anruf wartet zusätzlich einmal auf das Sprachmodell, das die Oberflächentexte erzeugt. Im Nachbau trifft das jeden Stand.
@@ -155,7 +155,15 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 ## Lasttest
 
-Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
+Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, `ansturm` schickt neue Käufer durch den Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
+
+### Ansturm neuer Käufer
+
+Mit `ansturm` misst der Ablauf den Commit des Laufs, die Zahl der Käufer steht in `kaeufer`. Er wartet nicht auf Staging und legt seinen Ergebnisordner als Artefakt `lasttest-ansturm` ab. Auf dem eigenen Rechner macht dasselbe der folgende Befehl.
+
+`node scripts/last/ansturm.mjs [--kaeufer=<1 bis 5000>] --ergebnisse <Ordner> [-- <k6-Befehl>]` schickt neue Käufer (ohne Angabe 1000) innerhalb von 60 Sekunden durch den Kauf ohne Anmeldung. Hermes läuft dafür im Nachbau, mit den Bremsen der Produktion und mit Mailversand an den Ersatz-Server.
+
+`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst oder danach der Abbau gescheitert ist. Den Text und den Grund nennt auch `bericht.md` im Ergebnisordner.
 
 ### Zwei Stände vergleichen
 
@@ -201,7 +209,7 @@ Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchsch
 - Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
 - Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich und der Ablauf „Bestand“ warten nie auf Staging.
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich, ein Ansturm und der Ablauf „Bestand“ warten nie auf Staging.
 
 Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Die Last läuft nur dort, die normale Datenbank bleibt unberührt.
 
@@ -398,7 +406,9 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. `name` ist der Name auf der Karte, das freiwillige Feld `individual_name` der Name aus dem Namensfeld der Kasse; beide stehen unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. `name` ist der Name auf der Karte, das freiwillige Feld `individual_name` der Name aus dem Namensfeld der Kasse; beide stehen unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `bezahleKasse` in `scripts/last/kundenweg.js`).
+
+Jeder Zustellversuch der Meldung trägt in `X-Forwarded-For` die nächste der [Webhook-Adressen, die Stripe veröffentlicht](https://stripe.com/files/ips/ips_webhooks.txt). Sonst träfe die Bremse je Absenderadresse alle Meldungen gemeinsam, was es im echten Betrieb nicht gibt.
 
 ## `POST /ersatz/stripe-bestand`
 
@@ -456,6 +466,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `mitschrift` | `an`, wenn der Ersatz Anfragen für `GET /ersatz/anfragen` aufhebt, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
+| `abgewieseneStripeMeldungen` | Zustellversuche der Stripe-Meldungen seit dem Start, die Hermes mit `429` abgewiesen hat; jede Wiederholung zählt einzeln |
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

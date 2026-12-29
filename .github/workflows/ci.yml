@@ -270,6 +270,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Werkzeuge aus hermes auschecken
@@ -338,7 +339,9 @@ jobs:
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
         if: ${{ !inputs.hermes_ref }}
-        run: node tools/testverteilung.mjs verteilen --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        env:
+          BASIS: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node tools/testverteilung.mjs verteilen ${BASIS:+--basis "$BASIS"} --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Web-Testdateien nach Dauer auf Teile verteilen
         id: verteilen_web
@@ -372,6 +375,7 @@ jobs:
     needs: verteilung
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
+      && needs.verteilung.outputs.anzahl != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1122,7 +1126,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl, website-auswahl]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl, website-auswahl, verteilung]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1132,11 +1136,26 @@ jobs:
     steps:
       - name: Alle Pflicht-Jobs erfolgreich
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          ERGEBNISSE: |
+            {
+              "pruefungen": "${{ needs.pruefungen.result }}",
+              "semgrep": "${{ needs.semgrep.result }}",
+              "tests": "${{ needs.tests.result }}",
+              "webtests": "${{ needs.webtests.result }}",
+              "wiederholung": "${{ needs.wiederholung.result }}",
+              "lastlauf": "${{ needs.lastlauf.result }}",
+              "widget-browser": "${{ needs.widget-browser.result }}",
+              "nachgestellter-anruf": "${{ needs.nachgestellter-anruf.result }}",
+              "widget-auswahl": "${{ needs.widget-auswahl.result }}",
+              "website-auswahl": "${{ needs.website-auswahl.result }}",
+              "verteilung": "${{ needs.verteilung.result }}"
+            }
+          WEBSITE_BETROFFEN: ${{ needs.website-auswahl.outputs.betroffen }}
+          TEILE_DER_TESTS: ${{ needs.verteilung.outputs.anzahl }}
           AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | (.["website-auswahl"].outputs.betroffen == "false") as $ohne_website | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not))) or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" --arg betroffen "$WEBSITE_BETROFFEN" --arg teile "$TEILE_DER_TESTS" '["pruefungen", "tests"] as $pflicht | ($betroffen == "false") as $ohne_website | ($teile == "0") as $ohne_tests | to_entries[] | select(.value != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not)) and (.key != "tests" or ($ohne_tests | not))) or .value != "skipped") end)) | "\(.key): \(.value)"' <<< "$ERGEBNISSE")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

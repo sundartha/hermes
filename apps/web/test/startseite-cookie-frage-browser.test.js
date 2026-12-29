@@ -16,7 +16,7 @@ const SIZES = [{ width: 320, height: 454 }, { width: 320, height: 568 }, { width
 const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
 const ALL_THREE = [{ width: 1800, height: 1043 }, { width: 900, height: 1043 }, PHONE];
 const SMALLEST_SHARE_OF_PHONE = 0.9;
-const LANGUAGES = Object.freeze({ "en-US": "Get a number, from €9.99", "de-DE": "Nummer holen, ab 9,99 €" });
+const LANGUAGES = Object.freeze({ "en-US": "Connect your assistant", "de-DE": "Assistenten verbinden" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
 function placeOf(element) {
@@ -24,13 +24,16 @@ function placeOf(element) {
   return { left, top, right, bottom };
 }
 
+function buttonOnStart(label) {
+  return [...document.querySelectorAll("#top button")].find((candidate) => shownText(candidate) === label);
+}
+
 function questionAndRest(mainButton) {
-  const link = [...document.querySelectorAll("main a")].find((candidate) => shownText(candidate) === mainButton);
   const inWindow = ({ top, bottom }) => top >= 0 && bottom <= innerHeight + 1;
   const question = placeOf(document.querySelector("[data-consent-root]"));
   const parts = {
     Überschrift: placeOf(document.querySelector("h1")),
-    Knopf: placeOf(link),
+    Knopf: placeOf(buttonOnStart(mainButton)),
     Telefon: placeOf(document.querySelector(".telefon")),
     "Anmelden": placeOf(document.querySelector("header a:last-of-type")),
   };
@@ -75,7 +78,7 @@ function settingsInFooter() {
   return { inWindow: top >= 0 && bottom <= innerHeight, covered: others.filter(covers).map(shownText) };
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, shownText, placeOf, buttonOnStart, questionAndRest, looksOf, signCoversPhone, settingsPlace, stage, settingsInFooter].map(String).join("\n")} return ${call}; })()`;
 const QUESTION_SHOWN = inPage(`isShown(document.querySelector("[data-consent-root]"))`);
 const SETTINGS_SHOWN = inPage(`isShown(document.querySelector("[data-consent-prefs]"))`);
 
@@ -115,6 +118,7 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
     for (const [browserLanguage, mainButton] of Object.entries(LANGUAGES)) {
       test(`${size.width}×${size.height}, ${browserLanguage}: Die Frage steht ganz im ersten Bild und verdeckt weder Überschrift, Knopf, Telefon noch „Anmelden“`, () =>
         inTab({ ...size, browserLanguage }, async (tab) => {
+          assert.ok(await tab.evaluate(inPage(`Boolean(buttonOnStart(${JSON.stringify(mainButton)}))`)), `Im Startbild fehlt der Knopf „${mainButton}“`);
           assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
         }));
     }

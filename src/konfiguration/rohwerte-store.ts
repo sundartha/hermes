@@ -15,7 +15,6 @@ export function rohwerteStore(
     DATABASE_URL?: string | undefined;
     ELEVENLABS_PLAETZE?: string | undefined;
     ELEVENLABS_PLAETZE_RESERVE?: string | undefined;
-    KENNZAHLEN_DATABASE_URL?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
     TELNYX_PLAETZE?: string | undefined;
     TELNYX_PLAETZE_RESERVE?: string | undefined;
@@ -29,7 +28,6 @@ export function rohwerteStore(
   }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "textEnv" | "plaetzeEnv">,
 ): {
   databaseUrl: string;
-  kennzahlenDatabaseUrl: string;
   queueBackend: string;
   webhookZustellungLoeschtaktMs: number | undefined;
   webhookZustellungZugriffFristMs: number;
@@ -56,7 +54,6 @@ export function rohwerteStore(
   });
   return {
     databaseUrl: env.DATABASE_URL ?? "",
-    kennzahlenDatabaseUrl: env.KENNZAHLEN_DATABASE_URL ?? "",
     queueBackend: textEnv(env.QUEUE_BACKEND, "memory").toLowerCase(),
     webhookZustellungLoeschtaktMs: numEnv(
       "WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS",

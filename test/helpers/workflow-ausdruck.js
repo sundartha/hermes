@@ -81,14 +81,10 @@ export function laeuft(bedingung, kontext, status = GRUEN) {
 }
 
 export function textMitAusdruecken(vorlage, kontext, status = GRUEN) {
-  return String(vorlage)
-    .split(/\$\{\{|\}\}/)
-    .map((teil, index) => {
-      if (index % 2 === 0) return teil;
-      const wert = auswerten(teil, kontext, status);
-      return wert === undefined || wert === null ? "" : String(wert);
-    })
-    .join("");
+  return String(vorlage).replace(/\$\{\{([\s\S]*?)\}\}/g, (ganz, ausdruck) => {
+    const wert = auswerten(ausdruck, kontext, status);
+    return wert === undefined || wert === null ? "" : String(wert);
+  });
 }
 
 export function gruppe(concurrency, kontext) {

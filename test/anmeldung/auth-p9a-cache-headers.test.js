@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
 
 const WEB_DIST = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-webdist-p9a-"));
 fs.writeFileSync(
@@ -74,6 +75,39 @@ test("AUTH-P9A-5 - /api/plans traegt weiterhin no-store (middleware.js unberuehr
   const res = await abrufMitFrist(`${srv.localUrl}/api/plans`);
   assert.equal(res.status, HTTP_OK);
   assert.equal(res.headers.get("cache-control"), "no-store");
+});
+
+const assertNotFoundIsNeverStored = (res, request) => {
+  assert.equal(res.status, HTTP_NOT_FOUND, request);
+  assert.equal(res.headers.get("cache-control"), "no-store", `${request}: ohne no-store speichert Cloudflare die 404 und zeigt sie minutenlang allen Besuchern`);
+};
+
+test("Fehlt beim Ausrollen eine Programmdatei der Website, speichert Cloudflare die 404 nicht", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/_astro/fehlt.js`);
+  assertNotFoundIsNeverStored(res, "GET /_astro/fehlt.js");
+});
+
+test("Auch wer nur die Kopfzeilen einer fehlenden Programmdatei abfragt (HEAD), bekommt eine 404, die niemand speichert", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/_astro/fehlt.js`, { method: "HEAD" });
+  assertNotFoundIsNeverStored(res, "HEAD /_astro/fehlt.js");
+});
+
+test("Die 404 auf eine unbekannte Adresse speichert Cloudflare nicht", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/gibtsnicht`);
+  assertNotFoundIsNeverStored(res, "GET /gibtsnicht");
+});
+
+test("Auch eine 404, die eine eigene Route schickt (unbekannte Sprachausgabe), speichert Cloudflare nicht", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/voice/tts/fehlt`);
+  assertNotFoundIsNeverStored(res, "GET /voice/tts/fehlt");
+  assert.equal(await res.text(), "");
+});
+
+test("Eine unbekannte Adresse antwortet mit 404 und nennt die Adresse als HTML-Text", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/gibtsnicht`);
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.match(await res.text(), /Cannot GET \/gibtsnicht/);
 });
 
 const fromStripe = (address) => abrufMitFrist(`${srv.localUrl}${address}`, { headers: { Origin: "https://js.stripe.com" } });

@@ -2,6 +2,7 @@ import path from "path";
 import express from "express";
 import {
   securityHeaders,
+  keepNotFoundOutOfCaches,
   createRateLimiter,
   errorHandler,
   makeFixedWindowCounter,
@@ -9,6 +10,7 @@ import {
   RATE_SWEEP_INTERVAL_MS,
   anteiligesLimit,
   makeHealthzRoutes,
+  uebernehmeBesucherAdresse,
   anfrageKennungMiddleware,
   anfrageMessung,
   KEINE_TELEMETRIE,
@@ -69,6 +71,8 @@ const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
+const WEBHOOKS_PATH_PREFIX = "/webhooks/";
+const OHNE_GRENZE_JE_ADRESSE = [VOICE_PATH_PREFIX, WEBHOOKS_PATH_PREFIX];
 const SIGNIERTE_PFADE = [STRIPE_WEBHOOK_PATH, ELEVENLABS_MELDUNGEN_PATH];
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
 const INSTANZ_KOPF = "x-hermes-instanz";
@@ -122,9 +126,11 @@ export function installGlobalMiddleware({
   telemetrie = KEINE_TELEMETRIE,
   abschaltweiche = OFFENE_WEICHE,
 }) {
+  app.use(uebernehmeBesucherAdresse);
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
+  app.use(keepNotFoundOutOfCaches);
   app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
@@ -135,7 +141,7 @@ export function installGlobalMiddleware({
   app.use((req, res, next) => {
     if (istInitWebhookAnfrage(req)) return initSchranke(req, res, next);
     if (isMcpPost(req)) return next();
-    if (req.path.startsWith(VOICE_PATH_PREFIX) || isTrustedLocalCaller(req)) return next();
+    if (OHNE_GRENZE_JE_ADRESSE.some((anfang) => req.path.startsWith(anfang)) || isTrustedLocalCaller(req)) return next();
     rateLimiter(req, res, next);
   });
 

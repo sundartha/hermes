@@ -15,7 +15,7 @@ function urteil(needs, inputs) {
   const schritt = SAMMELJOB.steps.find((eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(schritt, "ci hat den Schritt Alle Pflicht-Jobs erfolgreich");
   const kontext = { github: EREIGNISSE.pull_request, inputs, needs };
-  const umgebung = { ...runnerUmgebung(), ...umgebungVon(schritt, kontext), NEEDS: JSON.stringify(needs) };
+  const umgebung = { ...runnerUmgebung(), ...umgebungVon(schritt, kontext) };
   return bashSchritt(schritt, { cwd: process.cwd(), umgebung });
 }
 
@@ -76,6 +76,32 @@ for (const [fall, needs, genannt] of [
 ]) {
   test(`In hermes ist CI rot und nennt den Job, wenn ${fall}`, async () => {
     const lauf = await urteil(needs, {});
+    assert.equal(lauf.status, 1, `CI ist rot: ${lauf.ausgabe}`);
+    assert.match(lauf.ausgabe, new RegExp(genannt));
+  });
+}
+
+function mitVerteilung(tests, verteilung, anzahl) {
+  const outputs = anzahl === undefined ? {} : { anzahl };
+  return { ...alle("success", { tests }), verteilung: { result: verteilung, outputs } };
+}
+
+test("Überspringt hermes die Tests, weil die Änderung keine Testdatei erreicht, ist CI grün", async () => {
+  const lauf = await urteil(mitVerteilung("skipped", "success", "0"), {});
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+});
+
+for (const [fall, needs, genannt, inputs = {}] of [
+  ["In hermes sind die Tests übersprungen, obwohl die Verteilung 3 Teile meldet", mitVerteilung("skipped", "success", "3"), "tests: skipped"],
+  ["In hermes sind die Tests übersprungen, und die Verteilung meldet keine Anzahl", mitVerteilung("skipped", "success"), "tests: skipped"],
+  ["In hermes sind die Tests übersprungen, und die Verteilung meldet eine leere Anzahl", mitVerteilung("skipped", "success", ""), "tests: skipped"],
+  ["In hermes scheitert die Verteilung, nachdem sie 0 Teile gemeldet hat", mitVerteilung("skipped", "failure", "0"), "verteilung: failure"],
+  ["In hermes ist ein Test rot, obwohl die Verteilung 0 Teile meldet", mitVerteilung("failure", "success", "0"), "tests: failure"],
+  ["In hermes werden die Tests abgebrochen, obwohl die Verteilung 0 Teile meldet", mitVerteilung("cancelled", "success", "0"), "tests: cancelled"],
+  ["Im Aufruf aus einem anderen Repo sind die Tests übersprungen, und die Verteilung meldet 0 Teile", mitVerteilung("skipped", "success", "0"), "tests: skipped", AUFRUF_EINGABEN],
+]) {
+  test(`${fall}: CI ist rot und nennt den Job`, async () => {
+    const lauf = await urteil(needs, inputs);
     assert.equal(lauf.status, 1, `CI ist rot: ${lauf.ausgabe}`);
     assert.match(lauf.ausgabe, new RegExp(genannt));
   });

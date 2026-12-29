@@ -3,11 +3,11 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien, nachschauSzenario } from "./arten.mjs";
+import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kaeuferSzenario, kundenSzenarien, nachschauSzenario } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien, zaehleKundenwege, zaehleNachschau } from "./ergebnis.js";
 import { ueberGrenze, ueberRestminuten } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
-import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, schaueNach, webBesuch } from "./kundenweg.js";
+import { ausgangOffen, bestandskunde as bestandskundeWeg, kaeufer as kaeuferWeg, kundenweg, neukunde, schaueNach, webBesuch } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -54,6 +54,7 @@ const SZENARIEN = {
 function szenarienFuerLauf() {
   if (konfig.nachschau) return { nachschau: nachschauSzenario(konfig.nachschau.length) };
   if (konfig.bestand) return { bestand: szenarioFuer(konfig.bestand) };
+  if (konfig.kaeufer) return { kaeufer: kaeuferSzenario(konfig.kaeufer) };
   return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 }
 
@@ -283,6 +284,10 @@ export function nachschau() {
 
 export function neukunden() {
   neukunde(alsKunde());
+}
+
+export function kaeufer() {
+  kaeuferWeg(alsKunde());
 }
 
 function ueber(name) {

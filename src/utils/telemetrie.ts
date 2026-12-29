@@ -1,4 +1,5 @@
 import { schalteScharf } from "./betriebsmessung.ts";
+import { HTTP_TOO_MANY_REQUESTS } from "./http.ts";
 import { MS_PER_MINUTE } from "./timer.ts";
 import type { PushMetricExporter } from "@opentelemetry/sdk-metrics";
 
@@ -86,6 +87,7 @@ export const anbieterMesser = Object.freeze({
 });
 
 function statusKlasse(code: number) {
+  if (code === HTTP_TOO_MANY_REQUESTS) return String(code);
   const stelle = Math.floor(code / STATUS_KLASSE_STELLE);
   return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${String(stelle)}xx` : ANDERE;
 }

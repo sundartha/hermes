@@ -591,8 +591,6 @@ export async function bootServer({
   };
   const instanzTakt = await starteInstanzTaktMitWarnung(config, store, uebernimmVerwaisteArbeit);
 
-  if (config.store.kennzahlenDatabaseUrl) await store.starteKennzahlenLauf();
-
   await expireOrphanedConsults(store);
 
   imHintergrund(() => starteNummerntausch({ store, config, numberProvisioning, audit: auditStore }), meldeStartlaufFehler("[nummerntausch]"));
