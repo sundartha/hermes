@@ -211,6 +211,9 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   getCall: (callId: string) => Anruf | null | undefined;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
+  anrufstartMarker: {
+    vermerkeAuftrag: (auftrag: { callId: string; tenantId: string; von: string; an: string; inhaltVonIso: string; jetztIso: string }) => Promise<boolean>;
+  };
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
 
@@ -665,14 +668,29 @@ async function bereiteAuftragVor(store: Speicher, beauftragung: AnrufBeauftragun
   }
 }
 
-async function lasseElevenLabsWaehlen({ store, vorspannAblauf, anrufBeauftragung }: Werk, { id }: Anruf): Promise<Wahlausgang> {
+async function vermerkeAuftrag({ store, anrufstart: { uhr } }: Werk, call: Anruf, inhaltVonIso: string): Promise<Wahlausgang> {
+  try {
+    const { id: callId, tenantId, from: von, to: an } = call;
+    const jetztIso = new Date(uhr.jetztMs()).toISOString();
+    const erster = await store.anrufstartMarker.vermerkeAuftrag({ callId, tenantId, von, an, inhaltVonIso, jetztIso });
+    return erster ? {} : { abbruch: {} };
+  } catch (fehler) {
+    console.error(`[place_call] Auftrag an ElevenLabs nicht vermerkt call=${call.id}:`, beschreibungOf(fehler));
+    return { abbruch: { grund: GRUND_AUFTRAG_FEHLER } };
+  }
+}
+
+async function lasseElevenLabsWaehlen(werk: Werk, { id }: Anruf): Promise<Wahlausgang> {
+  const { store, vorspannAblauf, anrufBeauftragung, anrufstart: { uhr } } = werk;
   if (!anrufBeauftragung) throw new Error("Der Anrufstart ist nicht verdrahtet (deps.anrufBeauftragung fehlt)");
+  const inhaltVonIso = new Date(uhr.jetztMs()).toISOString();
   const vorbereitet = await bereiteAuftragVor(store, anrufBeauftragung, id);
   if (!vorbereitet) return { abbruch: { grund: GRUND_AUFTRAG_FEHLER } };
   const { call, auftrag } = vorbereitet;
   if ((await vorspannAblauf.pruefe({ call })).grund) return { abbruch: {} };
-  await anrufBeauftragung.erteile(call, auftrag);
-  return {};
+  const vermerkt = await vermerkeAuftrag(werk, call, inhaltVonIso);
+  if (!vermerkt.abbruch) await anrufBeauftragung.erteile(call, auftrag);
+  return vermerkt;
 }
 
 function makeWaehleAnruf(werk: Werk): WaehleAnruf {

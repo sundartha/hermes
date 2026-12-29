@@ -8,14 +8,15 @@ export const PRIVATE_NUMMER = "+4915112997422";
 export const WERKZEUG_GEHEIMNIS = "werkzeug-geheimnis-9974";
 export const NEUER_WEG = { OUTBOUND_WEG: "elevenlabs", TELNYX_SIP_TRUNK_CONNECTION_ID: "trunk_9974" };
 
-const EIGENE_NUMMER = "+4915112997400";
+export const EIGENE_NUMMER = "+4915112997400";
 
 export async function starteHermes(t, { env, calls = [], startantwort, gespraeche }) {
   const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche });
   t.after(() => anbieter.schliessen());
+  const signer = makeTelnyxSigner();
   const srv = await starteHermesAufPglite({
     env: {
-      ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "9974" }),
+      ...vorspannUmgebung({ attrappe: anbieter, signer, publicUrl: "https://agent.test", kennung: "9974" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       ELEVENLABS_TOOL_TOKEN: WERKZEUG_GEHEIMNIS,
       ...env,
@@ -27,5 +28,5 @@ export async function starteHermes(t, { env, calls = [], startantwort, gespraech
     ownerNumber: { e164: EIGENE_NUMMER, provider: "telnyx", providerAgentPhoneNumberId: "phnum_eigen_9974" },
   });
   t.after(() => srv.stop());
-  return { srv, anbieter };
+  return { srv, anbieter, signer };
 }
