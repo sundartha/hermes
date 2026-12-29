@@ -29,14 +29,14 @@ const SAME_IN_BOTH_LANGUAGES = ["Starter", "Plus", "Pro", "Claude", "ChatGPT", "
 const TO = Object.freeze({ starter: `${APP}/app/bezahlen?tarif=starter`, plus: `${APP}/app/bezahlen?tarif=plus`, pro: `${APP}/app/bezahlen?tarif=business` });
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: TO.starter, says: ["25 minutes STARTER €9.99 a month", "With any plan: + €2 one-time setup fee"] },
-    { button: "Choose Plus", href: TO.plus, says: ["60 minutes PLUS RECOMMENDED €19.99 a month", "With any plan: + €2 one-time setup fee"] },
-    { button: "Choose Pro", href: TO.pro, says: ["120 minutes PRO €36.99 a month", "With any plan: + €2 one-time setup fee"] },
+    { button: "Choose Starter", href: TO.starter, says: ["25 minutes STARTER €9.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Plus", href: TO.plus, says: ["60 minutes PLUS RECOMMENDED €19.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Pro", href: TO.pro, says: ["120 minutes PRO €36.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
   ],
   de: [
-    { button: "Starter wählen", href: TO.starter, says: ["25 Minuten STARTER 9,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
-    { button: "Plus wählen", href: TO.plus, says: ["60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
-    { button: "Pro wählen", href: TO.pro, says: ["120 Minuten PRO 36,99 € im Monat", "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr"] },
+    { button: "Starter wählen", href: TO.starter, says: ["25 Minuten STARTER 9,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Plus wählen", href: TO.plus, says: ["60 Minuten PLUS EMPFOHLEN 19,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Pro wählen", href: TO.pro, says: ["120 Minuten PRO 36,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
   ],
 };
 const PLAN_CARDS = "#preise article, #preise label";

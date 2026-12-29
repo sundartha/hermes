@@ -17,10 +17,6 @@
   color: var(--gold);
 }
 
-[data-fassung="desktop"] .uhren :is(.sub, .tarif-aufgebraucht) {
-  color: var(--still);
-}
-
 [data-fassung="desktop"] .uhren .uhr-frage {
   font: 400 italic var(--f-frage) / 1.15 var(--serif);
   text-wrap: balance;
@@ -213,7 +209,8 @@
   white-space: nowrap;
 }
 
-/* Kaufen: der Knopf. Die Setup-Gebühr gilt für alle drei Tarife und steht einmal darunter. */
+/* Kaufen: der Knopf. Mehrwertsteuer, Setup-Gebühr und der Verweis auf den Verbrauch je Ziel gelten für alle drei Tarife
+   und stehen einmal darunter. */
 [data-fassung="desktop"] .uhren .uhr-kauf {
   grid-row: 5;
   display: grid;
@@ -242,13 +239,17 @@
   outline-color: var(--wandweiss);
 }
 
-[data-fassung="desktop"] .uhren .uhr-setup {
+[data-fassung="desktop"] .uhren .uhr-klein {
   grid-row: 6;
   grid-column: 1 / -1;
   margin-top: calc(0.8 * var(--luecke));
   font: 500 var(--f-klein) / 1.3 var(--sans);
   color: var(--still);
   text-align: center;
+}
+
+[data-fassung="desktop"] .uhren .sub-verbrauch {
+  margin-left: 1.2em;
 }
 
 /* Was in allen Tarifen steckt, steht einmal da: ein Zettel aus Papier, mit einer Nadel an die Wand gesteckt. */
@@ -342,16 +343,16 @@
     --f-name: calc(0.875 * var(--e));
     --f-preis: calc(2.7 * var(--e));
     --f-klein: max(0.6875rem, calc(0.8125 * var(--e)));
-    --f-punkt: calc(1.125 * var(--e));
-    --punkt-abstand: calc(0.8 * var(--e));
-    --zettel-rand: calc(1.8 * var(--e)) calc(1.6 * var(--e)) calc(1.7 * var(--e));
+    --f-punkt: calc(1.5 * var(--e));
+    --punkt-abstand: calc(1.1 * var(--e));
+    --zettel-rand: calc(2.2 * var(--e)) calc(1.8 * var(--e)) calc(2.2 * var(--e));
   }
 
   [data-fassung="desktop"] .uhren .wrap {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr auto auto;
+    grid-template-rows: auto auto 1fr;
     column-gap: calc(4.5 * var(--e));
   }
 
@@ -365,7 +366,7 @@
 
   [data-fassung="desktop"] .uhren .regal {
     grid-column: 1;
-    grid-row: 3 / span 3;
+    grid-row: 3;
     align-self: start;
     margin-top: calc(0.6 * var(--e));
   }
@@ -380,21 +381,6 @@
     align-self: center;
     margin-top: calc(3 * var(--e));
     rotate: 1.2deg;
-  }
-
-  [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    grid-column: 2;
-    grid-row: 4;
-    margin-top: calc(1.5 * var(--e));
-    font-size: calc(0.875 * var(--e));
-    text-wrap: pretty;
-  }
-
-  [data-fassung="desktop"] .uhren .sub {
-    grid-column: 2;
-    grid-row: 5;
-    margin-top: calc(0.5 * var(--e));
-    font-size: calc(0.875 * var(--e));
   }
 
   [data-fassung="desktop"] .uhren .tarif-flugplatz {
@@ -423,7 +409,7 @@
 /* Hochkant ab 560 px (halber Bildschirm, Tablet): das Regal über die ganze Breite, darunter die Punkte in zwei Spalten. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(166 * var(--h));
+    --uh: calc(222 * var(--h));
     --kopf: calc(30 * var(--h));
     --brett: calc(9 * var(--h));
     --luecke: calc(15 * var(--h));
@@ -434,8 +420,8 @@
     --f-name: calc(15.5 * var(--h));
     --f-preis: calc(46 * var(--h));
     --f-klein: max(0.6875rem, calc(14.5 * var(--h)));
-    --f-punkt: calc(17 * var(--h));
-    --punkt-abstand: calc(9 * var(--h)) calc(28 * var(--h));
+    --f-punkt: calc(19 * var(--h));
+    --punkt-abstand: calc(11 * var(--h)) calc(28 * var(--h));
     --zettel-rand: calc(18 * var(--h)) calc(24 * var(--h)) calc(16 * var(--h));
   }
 
@@ -454,40 +440,11 @@
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(16 * var(--h));
+    margin-top: calc(26 * var(--h));
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    margin-top: calc(13 * var(--h));
-  }
-
-  [data-fassung="desktop"] .uhren .sub {
-    margin-top: calc(6 * var(--h));
-    font-size: max(0.6875rem, min(calc(14.5 * var(--h)), calc((91vw - 15px) / 54)));
-  }
-
-  [data-fassung="desktop"] .uhren .sub-verbrauch {
-    display: block;
-  }
-}
-
-/* Niedrige Fenster hochkant (etwa 600 × 620): Die kleinste Schrift ist hier schon erreicht, deshalb rücken die Abstände zusammen, damit auch der
-   zweizeilige Satz unter dem Zettel ins Fenster passt. */
-@media (min-width: 560px) and (max-width: 679.98px) and (max-aspect-ratio: 1/1) and (max-height: 700px) {
-  [data-fassung="desktop"] .preise.uhren {
-    padding: calc(8 * var(--h)) 0;
-  }
-
-  [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(14 * var(--h));
-  }
-
-  [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    margin-top: calc(10 * var(--h));
   }
 }
 
@@ -495,7 +452,7 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .uhren {
     /* Auf niedrigen Bildschirmen bleibt der Knopf 44 px hoch: was er dort mehr braucht, geben die Uhren ab. */
-    --uh: calc(131 * var(--u) + 0.26 * var(--luft) - 3.7 * max(0px, 2.75rem - 46 * var(--u)));
+    --uh: calc(192 * var(--u) + 0.2 * var(--luft) - 3.7 * max(0px, 2.75rem - 46 * var(--u)));
     --kopf: calc(24 * var(--u));
     --brett: calc(6 * var(--u));
     --luecke: calc(9 * var(--u) + 0.012 * var(--luft));
@@ -506,9 +463,9 @@
     --f-name: max(0.6875rem, calc(12 * var(--u)));
     --f-preis: calc(27 * var(--u));
     --f-klein: max(0.6875rem, calc(12 * var(--u)));
-    --f-punkt: max(0.6875rem, calc(13 * var(--u)));
-    --punkt-abstand: calc(4 * var(--u) + 0.012 * var(--luft));
-    --zettel-rand: calc(13 * var(--u) + 0.015 * var(--luft)) calc(13 * var(--u)) calc(12 * var(--u) + 0.015 * var(--luft));
+    --f-punkt: max(0.6875rem, calc(12.5 * var(--u)));
+    --punkt-abstand: calc(8 * var(--u) + 0.012 * var(--luft)) calc(8 * var(--u));
+    --zettel-rand: calc(13 * var(--u) + 0.015 * var(--luft)) calc(11 * var(--u)) calc(12 * var(--u) + 0.015 * var(--luft));
   }
 
   [data-fassung="desktop"] .uhren .uhr-frage {
@@ -516,7 +473,7 @@
   }
 
   [data-fassung="desktop"] .uhren .regal {
-    margin: calc(2 * var(--u) + 0.03 * var(--luft)) calc(4 * var(--u)) 0;
+    margin: calc(14 * var(--u) + 0.08 * var(--luft)) calc(4 * var(--u)) 0;
   }
 
   [data-fassung="desktop"] .uhren .minuten {
@@ -539,7 +496,7 @@
 
   [data-fassung="desktop"] .uhren .uhr-kauf {
     grid-column: 1 / -1;
-    margin-top: calc(14 * var(--u) + 0.04 * var(--luft));
+    margin-top: calc(18 * var(--u) + 0.04 * var(--luft));
     transition:
       opacity 0.35s,
       visibility 0s;
@@ -581,18 +538,21 @@
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(13 * var(--u) + 0.05 * var(--luft));
+    margin-top: calc(32 * var(--u) + 0.1 * var(--luft));
   }
 
-  [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
-    margin-top: calc(7 * var(--u) + 0.05 * var(--luft));
-    text-align: center;
+  [data-fassung="desktop"] .uhren .uhr-alle ul {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
   }
 
-  [data-fassung="desktop"] .uhren .sub {
-    margin-top: calc(4 * var(--u));
-    font-size: max(0.6875rem, calc(12 * var(--u)));
-    text-align: center;
+  [data-fassung="desktop"] .uhren .uhr-alle li {
+    padding-left: 1.35em;
+  }
+
+  [data-fassung="desktop"] .uhren .uhr-klein > * {
+    display: block;
+    margin-left: 0;
   }
 }
 

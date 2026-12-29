@@ -17,12 +17,12 @@ const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 
 const GERMAN = {
   browserLanguage: "de-DE",
-  sentence: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
+  sentence: "Manche Ziele verbrauchen mehr Minuten.",
   necessaryOnly: "Nur notwendige",
 };
 const ENGLISH = {
   browserLanguage: "en-US",
-  sentence: "Some destinations use several minutes per minute of talk time.",
+  sentence: "Some destinations use more minutes.",
   necessaryOnly: "Necessary only",
 };
 

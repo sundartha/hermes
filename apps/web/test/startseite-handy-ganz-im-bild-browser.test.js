@@ -45,25 +45,14 @@ function largestGapInPlans() {
   return Math.max(...gaps) / innerHeight;
 }
 
-function sentencesUnderPlans() {
-  const list = document.querySelector("#preise ul");
-  const paper = list.parentElement.getBoundingClientRect();
-  const isBelow = (paragraph) => paragraph.getBoundingClientRect().top >= paper.bottom;
-  return [...document.querySelectorAll("#preise p")].filter(isBelow).map((paragraph) => {
-    const boxes = [];
-    const texts = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const text = document.createRange();
-      text.selectNodeContents(texts.currentNode);
-      boxes.push(...text.getClientRects());
-    }
-    const lines = new Set(boxes.map(({ bottom }) => Math.round(bottom)));
-    return { lines: lines.size, endsWithPaper: boxes.every(({ right }) => right <= paper.right) };
-  });
+function linesOfSmallPrint() {
+  const text = document.createRange();
+  text.selectNodeContents(document.querySelector("#preise .uhr-klein"));
+  return new Set([...text.getClientRects()].map(({ bottom }) => Math.round(bottom))).size;
 }
 
 function filledShareOfWindow(id) {
-  const content = [...document.getElementById(id).querySelectorAll("h2, p, summary, a, img")].filter(isShown);
+  const content = [...document.getElementById(id).querySelectorAll("h2, p, li, summary, a, img")].filter(isShown);
   const rows = content.map((element) => element.getBoundingClientRect());
   return (Math.max(...rows.map(({ bottom }) => bottom)) - Math.min(...rows.map(({ top }) => top))) / innerHeight;
 }
@@ -113,7 +102,7 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, sentencesUnderPlans, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -139,9 +128,9 @@ function halfWindowAndQuestionTests(onHome) {
 
   for (const size of HALF_WINDOWS.filter(({ width }) => width >= NARROWEST_WITH_NOTE_IN_ONE_LINE)) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster stehen die Hinweise unter den Tarifen in je zwei Zeilen und enden spätestens mit dem Zettel`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht das Kleingedruckte der Tarife in einer Zeile`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage("sentencesUnderPlans()")), [{ lines: 2, endsWithPaper: true }, { lines: 2, endsWithPaper: true }]);
+          assert.equal(await tab.evaluate(inPage("linesOfSmallPrint()")), 1);
         }));
     }
   }

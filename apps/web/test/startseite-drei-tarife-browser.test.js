@@ -26,20 +26,16 @@ const SIZES = [
 const AMOUNTS = { "en-US": ["€9.99", "€19.99", "€36.99"], "de-DE": ["9,99 €", "19,99 €", "36,99 €"] };
 
 const IN_EVERY_PLAN = {
-  "en-US": ["A phone number of its own, usually US (+1)", "Makes calls for you and answers yours", "A summary of every call", "For Claude, ChatGPT and other AI assistants"],
-  "de-DE": ["Eigene Telefonnummer, zurzeit meist US (+1)", "Ruft für dich an und nimmt deine Anrufe an", "Zusammenfassung zu jedem Anruf", "Für Claude, ChatGPT und andere KI-Assistenten"],
+  "en-US": ["Makes and takes calls", "Own number, usually US", "Sums up every call", "Claude, ChatGPT & more"],
+  "de-DE": ["Ruft an und nimmt ab", "Eigene Nummer, meist US", "Fasst alles zusammen", "Claude, ChatGPT & mehr"],
 };
 const DEVICES = [
   ["Computer", {}],
   ["Handy", PHONE],
 ];
 const SMALL_PRINT = {
-  "en-US": ["With any plan: + €2 one-time setup fee", "Out of minutes? Hermes pauses until your next billing month. You only pay extra if you add minutes yourself.", "Minutes count for incoming and outgoing calls. All prices include VAT. Some destinations use several minutes per minute of talk time."],
-  "de-DE": [
-    "Bei jedem Tarif: + 2 € einmalige Setup-Gebühr",
-    "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nur, wenn du Minuten dazubuchst.",
-    "Die Minuten zählen für ein- und ausgehende Anrufe. Alle Preise inklusive Mehrwertsteuer. Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
-  ],
+  "en-US": ["Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."],
+  "de-DE": ["Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."],
 };
 const HOURGLASS = {
   "en-US": { starter: "25 minutes STARTER €9.99 a month", plus: "60 minutes PLUS RECOMMENDED €19.99 a month", pro: "120 minutes PRO €36.99 a month" },
@@ -78,9 +74,7 @@ function plans() {
   return {
     hourglasses: inScope("label").map((label) => `${shownText(label)} ${shownText(label.nextElementSibling)}`.trim()),
     inEveryPlan: inScope("li").map(shownText),
-    smallPrint: inScope("p")
-      .filter((line) => line.matches(".uhr-setup, .tarif-aufgebraucht, .sub"))
-      .map(shownText),
+    smallPrint: inScope(".uhr-klein").map(shownText),
     links: inScope(`a:not([href="/minutenverbrauch"])`).map((link) => ({ text: shownText(link), href: link.href })),
   };
 }
@@ -160,7 +154,7 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
           assert.deepEqual(inEveryPlan, IN_EVERY_PLAN[browserLanguage]);
         }));
 
-    test(`Computer, ${browserLanguage}: Unter den Tarifen steht, dass Minuten ein- und ausgehend zählen, extra nur kostet, was man selbst dazubucht, und die Preise die Mehrwertsteuer enthalten`, () =>
+    test(`Computer, ${browserLanguage}: Das Kleingedruckte nennt nur Mehrwertsteuer, Setup-Gebühr und den Mehrverbrauch mancher Ziele`, () =>
       onHome({ browserLanguage }, async (tab) => {
         const { smallPrint } = await ask(tab, "plans()");
         assert.deepEqual(smallPrint, SMALL_PRINT[browserLanguage]);

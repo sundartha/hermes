@@ -11,7 +11,7 @@ import "../../../styles/startseite/knoepfe.css";
 import "../../../styles/startseite/desktop/tarife.css";
 import "../../../styles/startseite/desktop/drei-uhren.css";
 
-const points = ["drei.punkt1", "drei.punkt2", "drei.punkt3", "drei.punkt4"];
+const points = ["drei.punkt2", "drei.punkt1", "drei.punkt3", "drei.punkt4"];
 const KLEINER_JE_HALBIERUNG = 0.17;
 const SAND_OBEN = 0.86;
 const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeistenMinuten(tarif))).toFixed(3);
@@ -38,13 +38,11 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
           </div>
         </article>
       ))}
-      <Text tag="p" class="uhr-setup" schluessel="drei.setupEinmal" />
+      <p class="uhr-klein"><Text schluessel="drei.setupEinmal" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>
     </div>
     <div class="uhr-alle">
       <Text tag="h3" schluessel="drei.inAllen" />
       <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
     </div>
-    <Text tag="p" class="tarif-aufgebraucht" schluessel="tarif.aufgebraucht" />
-    <p class="sub"><Text schluessel="drei.klein" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>
   </div>
 </section>
