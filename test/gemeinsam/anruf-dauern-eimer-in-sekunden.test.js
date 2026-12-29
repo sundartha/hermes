@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { messeAnrufEnde } from "../../src/utils/betriebsmessung.ts";
+import { messeAnrufEnde } from "../../src/utils/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { OTLP_MESSWERTE_TOKEN } from "./erfundene-geheimnisse.js";
 import { metrikenVon, startEmpfaenger } from "./otlp-empfaenger.js";
