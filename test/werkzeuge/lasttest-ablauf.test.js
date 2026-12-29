@@ -4,6 +4,8 @@ import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { arbeitsplatz, jobAusfuehren } from "../helpers/workflow-aufruf.js";
+import { mitSchrittenDerBauAktion } from "../helpers/website-bau-aktion.js";
 import * as reihenlage from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, GRUEN, ROT, bashSchritt, brichtAb, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
@@ -144,6 +146,32 @@ for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
     assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
   });
 }
+
+const NPM_BAUT = `case "$*" in
+*"run build"*)
+  echo "Website gebaut für $PUBLIC_GATEWAY_URL" >> "$PROTOKOLL"
+  mkdir -p "$GITHUB_WORKSPACE/apps/web/dist"
+  touch "$GITHUB_WORKSPACE/apps/web/dist/index.html" ;;
+esac`;
+const NODE_STARTET = `if [ -f apps/web/dist/index.html ]; then echo "Ansturm startet mit der Website aus apps/web/dist" >> "$PROTOKOLL"
+else echo "Ansturm startet ohne Website" >> "$PROTOKOLL"
+fi`;
+
+test("Ansturm: vor der Messung baut der Job die Website des Laufs mit derselben Adresse wie die Produktion", async (t) => {
+  const { ansturm } = ladeAblauf().jobs;
+  const installiert = ansturm.steps.find(({ uses }) => uses === "./.github/actions/node-npm-ci");
+  assert.notEqual(String(installiert.with?.web), "false", "der Job installiert auch die Pakete unter apps/web, sonst fehlt das Programm zum Bauen");
+  const platz = arbeitsplatz("ansturm-website");
+  t.after(platz.aufraeumen);
+  for (const [befehl, skript] of Object.entries({ npm: NPM_BAUT, node: NODE_STARTET })) {
+    writeFileSync(join(platz.bin, befehl), `#!/usr/bin/env bash\n${skript}\n`, { mode: AUSFUEHRBAR });
+  }
+  const protokoll = join(platz.ordner, "protokoll");
+  const ablauf = { jobs: { ansturm: mitSchrittenDerBauAktion(ansturm) } };
+  const { rot } = await jobAusfuehren(ablauf, "ansturm", { kontext: kontext(ANSTURM_VON_HAND), platz, zusatzUmgebung: { PROTOKOLL: protokoll } });
+  assert.equal(rot, false);
+  assert.deepEqual(readFileSync(protokoll, "utf8").trim().split("\n"), ["Website gebaut für https://app.sundartha.com", "Ansturm startet mit der Website aus apps/web/dist"]);
+});
 
 test("Ansturm: GitHub bricht den Job nicht ab, solange Käufer noch bis zu 62 Minuten auf ihre Rufnummer warten", () => {
   const { ansturm } = ladeAblauf().jobs;
