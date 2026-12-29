@@ -120,7 +120,7 @@ export function stripeAbsender(nummer) {
   return WEBHOOK_ADRESSEN[nummer % WEBHOOK_ADRESSEN.length];
 }
 
-function meldungsZusteller(hermes, geheimnis, abgewieseneMeldungen) {
+function meldungsZusteller(hermes, geheimnis, { abgewieseneMeldungen, offeneMeldungen }) {
   let gesendet = 0;
   const stelleZu = async (roh) => {
     const kopf = { "content-type": "application/json", "stripe-signature": signiere(geheimnis, roh), "x-forwarded-for": stripeAbsender(gesendet) };
@@ -130,14 +130,18 @@ function meldungsZusteller(hermes, geheimnis, abgewieseneMeldungen) {
     if (status < ERFOLG_AB || status >= ERFOLG_BIS) throw new Error(`Hermes antwortet ${status}`);
   };
 
-  const meldeAnHermes = (ereignis, versuch = 0) => {
+  const versuche = (ereignis, versuch) => {
     const erneut = (fehler) => {
       console.error(KONTEXT, `Meldung ${ereignis.id} Versuch ${versuch + 1} von ${MELDUNG_PAUSEN_MS.length}:`, fehler.message);
-      if (versuch + 1 < MELDUNG_PAUSEN_MS.length) meldeAnHermes(ereignis, versuch + 1);
+      if (versuch + 1 < MELDUNG_PAUSEN_MS.length) versuche(ereignis, versuch + 1);
+      else offeneMeldungen.zaehleAb();
     };
-    setTimeout(() => stelleZu(JSON.stringify(ereignis)).catch(erneut), MELDUNG_PAUSEN_MS[versuch]).unref();
+    setTimeout(() => stelleZu(JSON.stringify(ereignis)).then(offeneMeldungen.zaehleAb, erneut), MELDUNG_PAUSEN_MS[versuch]).unref();
   };
-  return meldeAnHermes;
+  return (ereignis) => {
+    offeneMeldungen.zaehle();
+    versuche(ereignis, 0);
+  };
 }
 
 const zeigeEinzeln = (antwort, speicher, id) => {
@@ -165,7 +169,7 @@ function betragJePreis(umgebung) {
   return (id) => betraege.get(id) ?? PREIS_STARTER_CENT;
 }
 
-export function erzeugeStripe(umgebung, { abgewieseneMeldungen }) {
+export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen }) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
   const abos = new Map();
@@ -175,7 +179,7 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen }) {
   const rechnungen = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
-  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS, abgewieseneMeldungen);
+  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS, { abgewieseneMeldungen, offeneMeldungen });
 
   const legeEreignisAn = (sitzung) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };

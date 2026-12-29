@@ -40,7 +40,11 @@ const GRENZ_FELDER = Object.freeze({
   ende: als.zahl,
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
-const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl });
+const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text });
+const HTTP_OHNE_ANTWORT = 0;
+const HTTP_ZU_VIELE = 429;
+const HTTP_SERVERFEHLER_AB = 500;
+const K6_ZEITUEBERSCHREITUNG = 1050;
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
@@ -58,6 +62,8 @@ const SCHWAERZUNGEN = Object.freeze([
   [NUMMER, "<nummer>"],
 ]);
 const K6_RAHMEN_ENDE = /" source=console\s*$/;
+
+export const KAUFSCHRITTE = Object.freeze({ kasse: "Kasse öffnen", zustimmen: "Zustimmen", bezahlen: "Bezahlen", rueckkehr: "Rückkehr", konto: "Konto" });
 
 export const CI_ROUTEN = Object.freeze({
   route_mcp_anmeldung: 500,
@@ -176,10 +182,19 @@ export function baueErgebnis(daten, liste = CI_ROUTEN, konfiguration = {}) {
   };
 }
 
-export function fehlerZeile({ szenario, route, text }) {
+function sichererText(text) {
   const geschwaerzt = SCHWAERZUNGEN.reduce((roh, [muster, ersatz]) => roh.replace(muster, ersatz), String(text));
-  const einzeilig = geschwaerzt.replace(/\s+/g, " ").replace(/"/g, "'");
-  return `${FEHLER_MARKE}${szenario} | ${route} | ${einzeilig.slice(0, FEHLERTEXT_MAX)}`;
+  return geschwaerzt.replace(/\s+/g, " ").replace(/"/g, "'").slice(0, FEHLERTEXT_MAX);
+}
+
+export function fehlerZeile({ szenario, route, text }) {
+  return `${FEHLER_MARKE}${szenario} | ${route} | ${sichererText(text)}`;
+}
+
+export function grundFuer({ status, fehlercode }) {
+  if (status === HTTP_OHNE_ANTWORT) return fehlercode === K6_ZEITUEBERSCHREITUNG ? "Zeitüberschreitung" : `keine Verbindung (${fehlercode})`;
+  if (status === HTTP_ZU_VIELE) return `abgewiesen (HTTP ${status})`;
+  return `${status >= HTTP_SERVERFEHLER_AB ? "Serverfehler" : "unerwartete Antwort"} (HTTP ${status})`;
 }
 
 function fehlertextAus(zeile) {
@@ -245,7 +260,7 @@ export function leseKundenBelege(zeilen) {
 }
 
 export function kaeuferZeile(beleg) {
-  return zeileAus(KAEUFER_MARKE, KAEUFER_FELDER, beleg);
+  return zeileAus(KAEUFER_MARKE, KAEUFER_FELDER, { ...beleg, grund: beleg.grund && sichererText(beleg.grund) });
 }
 
 export function leseKaeuferBelege(zeilen) {

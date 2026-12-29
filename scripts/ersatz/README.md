@@ -163,7 +163,7 @@ Mit `ansturm` misst der Ablauf den Commit des Laufs, die Zahl der Käufer steht 
 
 `node scripts/last/ansturm.mjs [--kaeufer=<1 bis 5000>] --ergebnisse <Ordner> [-- <k6-Befehl>]` schickt neue Käufer (ohne Angabe 1000) innerhalb von 60 Sekunden durch den Kauf ohne Anmeldung. Hermes läuft dafür im Nachbau, mit den Bremsen der Produktion und mit Mailversand an den Ersatz-Server.
 
-`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst oder danach der Abbau gescheitert ist. Den Text und den Grund nennt auch `bericht.md` im Ergebnisordner.
+`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, an welchem Schritt und aus welchem Grund die übrigen scheiterten, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Käufer, von denen der Lasttreiber nichts meldet, stehen als „ohne Ergebnis“ dabei. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last, danach auf die letzten Wiederholungen der Stripe-Meldungen. Meldet der Lasttreiber keinen einzigen Käufer, ist der Lauf rot. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst oder danach der Abbau gescheitert ist. Den Text und den Grund nennt auch `bericht.md` im Ergebnisordner.
 
 ### Zwei Stände vergleichen
 
@@ -467,6 +467,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `mitschrift` | `an`, wenn der Ersatz Anfragen für `GET /ersatz/anfragen` aufhebt, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
 | `abgewieseneStripeMeldungen` | Zustellversuche der Stripe-Meldungen seit dem Start, die Hermes mit `429` abgewiesen hat; jede Wiederholung zählt einzeln |
+| `offeneStripeMeldungen` | Stripe-Meldungen, die Hermes noch nicht angenommen hat und die der Ersatz noch zustellt oder wiederholt |
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

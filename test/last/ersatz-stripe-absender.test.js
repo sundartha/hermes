@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import * as stripe from "../../scripts/ersatz/stripe.mjs";
-import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { kaufeAmErsatz } from "./ersatz-kauf-melden.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
@@ -21,19 +20,8 @@ for (const [nummer, adresse] of [
   });
 }
 
-async function sende(ersatz, pfad, { typ, koerper }) {
-  const antwort = await ersatz.hole(pfad, { method: "POST", headers: { ...ZUGANGS_KOPF, "content-type": typ }, body: koerper });
-  const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `POST ${pfad}: ${text}`);
-  return JSON.parse(text);
-}
-
 async function meldeEinenKauf(t, hermesAntwortet) {
-  const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, hermesAntwortet[empfaenger.meldungen().length - 1]));
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
-  const felder = { mode: "subscription", ui_mode: "elements", return_url: "https://agent.test/rueckkehr", "line_items[0][price]": PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID };
-  const { id } = await sende(ersatz, "/v1/checkout/sessions", { typ: "application/x-www-form-urlencoded", koerper: new URLSearchParams(felder).toString() });
-  await sende(ersatz, "/ersatz/kasse-bezahlen", { typ: "application/json", koerper: JSON.stringify({ kasse: id, email: "kaeufer@last.invalid" }) });
+  const { ersatz, empfaenger } = await kaufeAmErsatz(t, hermesAntwortet);
   const meldungen = await warteBis(t, { quellen: [empfaenger.quelle] }, () => (empfaenger.meldungen().length === hermesAntwortet.length ? empfaenger.meldungen() : null));
   return { ersatz, meldungen };
 }
