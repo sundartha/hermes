@@ -48,7 +48,7 @@ function largestGapInPlans() {
 function linesOfSmallPrint() {
   const text = document.createRange();
   text.selectNodeContents(document.querySelector("#preise .uhr-klein"));
-  return new Set([...text.getClientRects()].map(({ bottom }) => Math.round(bottom))).size;
+  return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size;
 }
 
 function filledShareOfWindow(id) {

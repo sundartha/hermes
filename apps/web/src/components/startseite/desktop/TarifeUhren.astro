@@ -1,6 +1,6 @@
 ---
 // Drei Tarife als drei Sanduhren auf einem Regal: klein, mittel und groß, je nach Gesprächszeit. Die Tarife
-// unterscheiden sich nur in Minuten und Preis, deshalb steht alles Übrige einmal daneben. Die Wahl läuft über
+// unterscheiden sich nur in Minuten und Preis, deshalb steht alles Übrige einmal daneben: der Zettel und darunter das Kleingedruckte. Die Wahl läuft über
 // Radioknöpfe und CSS (:has), also auch ohne JavaScript. Am Handy zeigt nur die gewählte Uhr ihren Knopf.
 import Text from "../../geschichte/Text.astro";
 import Sanduhr from "./Sanduhr.astro";
@@ -38,11 +38,13 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
           </div>
         </article>
       ))}
-      <p class="uhr-klein"><Text schluessel="drei.setupEinmal" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>
     </div>
-    <div class="uhr-alle">
-      <Text tag="h3" schluessel="drei.inAllen" />
-      <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
+    <div class="uhr-neben">
+      <div class="uhr-alle">
+        <Text tag="h3" schluessel="drei.inAllen" />
+        <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
+      </div>
+      <p class="uhr-klein"><Text schluessel="drei.setupEinmal" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>
     </div>
   </div>
 </section>
