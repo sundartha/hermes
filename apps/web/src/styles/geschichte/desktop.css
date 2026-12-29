@@ -809,10 +809,13 @@
   scroll-snap-stop: always;
 }
 
-/* Hier führt immer finger.js. Sonst beginnt Safari unter Last selbst zu scrollen und kämpft mit der Fahrt. */
+/* Hier führt immer finger.js. Sonst beginnt Safari unter Last selbst zu scrollen und kämpft mit der Fahrt.
+   Text lässt sich hier nicht markieren: Wer den Finger kurz liegen lässt, bekäme sonst eine Lupe statt der nächsten Szene. */
 @media (pointer: coarse) {
   [data-fassung="desktop"] > [data-halte] {
     touch-action: pan-x pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
   }
 }
 
