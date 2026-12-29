@@ -63,7 +63,7 @@ export const WERTE_LAST = Object.freeze({
 });
 export const WERTE_GRENZEN = Object.freeze({
   ...WERTE_LAST,
-  MINUTEN_STARTER: "25,30",
+  MINUTEN_STARTER: "20,25,30",
   MAX_CALLS_PER_HOUR: "20",
   PER_TARGET_WINDOW_MS: "86400000",
   PER_TARGET_CALL_CAP: "3",
