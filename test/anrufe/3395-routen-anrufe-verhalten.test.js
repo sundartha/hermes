@@ -106,7 +106,7 @@ test("3395-R1: POST /api/calls lehnt unvollstaendige und falsch formatierte Anfr
   }
   const nullNachVorwahl = await post(KUNDE_EINGABEN, "/api/calls", { to: "+4901511234567", objective: "x", opening_sentence: "Es geht um Folgendes: x." });
   assert.equal(nullNachVorwahl.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(await nullNachVorwahl.json(), { error: "invalid_e164" }, "die Formatablehnung trägt die Kennung invalid_e164 statt eines Satzes");
+  assert.deepEqual(await nullNachVorwahl.json(), { error: "invalid_e164", reason: "format" }, "die Formatablehnung trägt die Kennung invalid_e164 und den Grund format statt eines Satzes");
 });
 
 test("3395-R2: Sprachwahl - unbekannte Sprache wird mit Kennung abgelehnt, bekannte wird angenommen", GRENZE, async (t) => {

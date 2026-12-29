@@ -14,7 +14,7 @@ export { handleProvisionJob } from "./provisioning.ts";
 export { nummernOhneKonto, runNummernAbgleich } from "./nummern-abgleich.ts";
 
 export { elevenlabsNummern } from "./nummern-port.ts";
-export { ausgangsTrunkKoerper, traegtAusgang } from "./ausgangs-trunk.ts";
+export { ausgangsTrunkKoerper, hatUnserenAusgang, traegtAusgang } from "./ausgangs-trunk.ts";
 export {
   belegAusAbruffehler,
   belegeInboundTrunk,

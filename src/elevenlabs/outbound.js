@@ -883,6 +883,7 @@ export function makeElevenLabsOutbound({
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
   wendeStartfehlerAn = async () => {},
+  hatAusgang,
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
@@ -966,6 +967,7 @@ export function makeElevenLabsOutbound({
       store,
       konto: settings,
       nurErfunden: () => config.safety.fakeOriginate,
+      hatAusgang,
       initInhaltFor,
       haltAnrufStartFest,
     }),

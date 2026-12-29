@@ -57,7 +57,6 @@ export { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-ueberg
 export {
   E164_FORMAT_ERROR,
   GATE_ERROR_GRUND,
-  isTrunkZeroFormatError,
   leitungsplatzAblehnung,
   makeOutboundGates,
   runOutboundGates,
