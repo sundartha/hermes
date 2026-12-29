@@ -1,6 +1,7 @@
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
+import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
 import { macheFristenSql } from "./fristen-sql.js";
@@ -103,6 +104,7 @@ async function createPgBackend() {
     starteInstanzTakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
+    datenbankzustand: macheDatenbankzustand(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -159,7 +161,7 @@ export const preisliste = {
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen, macheDatenbankzustand };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -268,6 +270,7 @@ export const {
   rueckfrageGelesen,
   anrufStaende,
   tagessummen,
+  datenbankzustand,
   ausfallSql,
   nummernSql,
   nummernkaufSql,
