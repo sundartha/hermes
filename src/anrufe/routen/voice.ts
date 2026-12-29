@@ -674,7 +674,7 @@ async function beantworteKostenmeldung(
 }
 
 async function leseCallZurLeitung(store: Speicher, leitung: string): Promise<Anruf> {
-  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung });
+  const { callId } = await store.anrufstartMarker.ordneLeitungZu({ leitung });
   const call = callId ? await leseCall(store, callId) : null;
   if (!call) throw new Error(`Noch kein Anruf zur Leitung ${leitung}`);
   return call;

@@ -289,7 +289,7 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf
   }
 }
 
-export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, startantwort }, lauf) {
+export async function mitZweiHermesAufPostgres(t, { env = {}, envJeInstanz = [{}, {}], mandantGepinnt, startantwort }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
@@ -297,8 +297,8 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, st
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const warten = {};
-  const starte = async () => {
-    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung(env, mandantGepinnt), warten });
+  const starte = async (eigeneEnv) => {
+    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung({ ...env, ...eigeneEnv }, mandantGepinnt), warten });
     gestartet.push(instanz);
     return instanz;
   };
@@ -306,8 +306,8 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, st
     await (await starte()).stop();
     await seedeBootstrapMandant(sql);
     warten.aenderungen = await postgresAenderungen(t, db.adresse);
-    const a = await starte();
-    const b = await starte();
+    const a = await starte(envJeInstanz[0]);
+    const b = await starte(envJeInstanz[1]);
     return await lauf({ a, b, starte, anbieter, db, sql, aenderungen: warten.aenderungen });
   } catch (fehler) {
     gibInstanzAusgabeAus(gestartet);
