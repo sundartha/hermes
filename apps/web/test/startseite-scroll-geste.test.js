@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { stelleUnterDemFinger, zielImFreien, zielNachDemLoslassen } from "../src/scripts/startseite/finger.js";
+import { gewichtig, stelleUnterDemFinger, zielImFreien, zielNachDemLoslassen } from "../src/scripts/startseite/finger.js";
 import { neueGeste } from "../src/scripts/startseite/geste.js";
 import { haltMitElement, naechsterHalt, rolleBis, zoneAus } from "../src/scripts/startseite/zonen.js";
 
@@ -93,6 +93,19 @@ describe("Startseite: Wie weit ein Wisch oder ein Raddreh führt", () => {
   ];
   for (const { name, limits, pulled, place } of PULLS) {
     test(name, () => assert.equal(stelleUnterDemFinger(limits, pulled), place));
+  }
+});
+
+describe("Startseite: Wie schwer die Szene unter dem Finger liegt", () => {
+  const WEIGHTS = [
+    { name: "Beim ersten Pixel folgt sie dem Finger genau", pulled: 1, moved: 1 },
+    { name: "Nach einem Viertel des Fensters bleibt sie etwas zurück", pulled: 200, moved: 153 },
+    { name: "Auch nach dem ganzen Fenster ist sie noch nicht halb weiter", pulled: 800, moved: 321 },
+    { name: "Nach oben gezogen liegt sie genauso schwer", pulled: -200, moved: -153 },
+    { name: "Ohne Zug bleibt sie liegen", pulled: 0, moved: 0 },
+  ];
+  for (const { name, pulled, moved } of WEIGHTS) {
+    test(name, () => assert.equal(Math.round(gewichtig(pulled, WINDOW_PX)), moved));
   }
 });
 

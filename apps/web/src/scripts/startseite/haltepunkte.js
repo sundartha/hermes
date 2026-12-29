@@ -70,7 +70,7 @@ class Anhalten {
 
   setzeFahrt(fahrt) {
     this.fahrt = fahrt;
-    seite.toggleAttribute("data-faehrt", fahrt !== null);
+    seite.toggleAttribute("data-faehrt", fahrt !== null || this.gezogen);
   }
 
   zonen() {

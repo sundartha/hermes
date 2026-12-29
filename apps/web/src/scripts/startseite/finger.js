@@ -3,6 +3,7 @@ import { rolltSelbst } from "./rollt-selbst.js";
 const FLINK_PX_JE_MS = 0.2;
 const WEIT_GENUG = 0.08;
 const TEMPO_AUS_MS = 80;
+const SCHWER_AB = 0.45;
 
 function gehoertAnderen(ereignis, quer, hoch) {
   return ereignis.defaultPrevented || quer > hoch || (window.visualViewport?.scale ?? 1) > 1 || rolltSelbst(ereignis.target);
@@ -20,6 +21,11 @@ export function zielImFreien({ zurueck, vor }, { tempo, stelle }) {
 
 export function stelleUnterDemFinger({ ab, zurueck, vor }, gezogen) {
   return Math.max(Math.min(zurueck, ab), Math.min(Math.max(vor, ab), ab + gezogen));
+}
+
+export function gewichtig(gezogen, hoehe) {
+  const weite = SCHWER_AB * hoehe;
+  return Math.sign(gezogen) * weite * (1 - Math.exp(-Math.abs(gezogen) / weite));
 }
 
 function tempoAus(spur) {
@@ -53,7 +59,8 @@ export function lassMitFingerWischen(seite) {
     seite.nimmInDieHand();
     ereignis.preventDefault();
     finger.spur.push({ hoch: beruehrung.clientY, zeit: ereignis.timeStamp });
-    seite.zieheZu(stelleUnterDemFinger(finger.grenzen, finger.hoch - beruehrung.clientY));
+    const gezogen = finger.hoch - beruehrung.clientY;
+    seite.zieheZu(stelleUnterDemFinger(finger.grenzen, finger.grenzen.frei ? gezogen : gewichtig(gezogen, innerHeight)));
   };
 
   const zielVon = ({ grenzen, hoch, spur }) => {
