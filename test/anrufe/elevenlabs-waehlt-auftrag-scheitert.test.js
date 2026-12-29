@@ -10,7 +10,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { ENDET_BESETZT, kundeSieht, LAEUFT, sendeMeldung, signaturkopf, startGescheitert } from "./elevenlabs-meldung-senden.js";
-import { NEUER_WEG, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
+import { ALLE_PLAETZE_BELEGEN_SQL, AUFTRAG_SCHON_ERTEILT_SQL, NEUER_WEG, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997433";
@@ -18,19 +18,7 @@ const VERGLEICHSANRUF = "call_vergleich_9974";
 const VERGLEICHSGESPRAECH = "conv_vergleich_9974";
 const MELDUNG_ZU_CONV_1 = JSON.stringify(startGescheitert("1"));
 
-const ALLE_PLAETZE_BELEGEN_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
-  SELECT 'voll_' || nr, 'elevenlabs', 't_voll_' || nr, 'infinity' FROM generate_series(1, 4) AS nr`;
 const PLAETZE_FREIGEBEN_SQL = "DELETE FROM leitungsplatz WHERE call_id LIKE 'voll_%'";
-const AUFTRAG_SCHON_ERTEILT_SQL = [
-  `CREATE FUNCTION weg_schon_gewaehlt() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
-     NEW.cost_profile := 'telnyx_outbound_el_waehlt';
-     RETURN NEW; END $f$`,
-  "CREATE TRIGGER weg_schon_gewaehlt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION weg_schon_gewaehlt()",
-  `CREATE FUNCTION start_schon_versucht() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
-     INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES (NEW.id, NEW.tenant_id, clock_timestamp());
-     RETURN NULL; END $f$`,
-  "CREATE TRIGGER start_schon_versucht AFTER INSERT ON call FOR EACH ROW EXECUTE FUNCTION start_schon_versucht()",
-];
 
 const anrufAnsZiel = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.to === ZIEL);
 
