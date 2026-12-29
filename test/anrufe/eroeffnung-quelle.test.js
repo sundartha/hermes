@@ -14,7 +14,7 @@ const PLATZHALTER = "{{x}}";
 
 const SPRACHEN = [
   { sprache: "de", ziel: "+4915112345678", auftrag: "Termin vereinbaren", vorname: "Mika", kiHinweis: /KI-Assistent/, ohneVorname: /meinen Auftraggeber/ },
-  { sprache: "en", ziel: "+447700900123", auftrag: "arrange an appointment", vorname: "Robin", kiHinweis: /AI assistant/, ohneVorname: /the person I represent/ },
+  { sprache: "en", ziel: "+447400123456", auftrag: "arrange an appointment", vorname: "Robin", kiHinweis: /AI assistant/, ohneVorname: /the person I represent/ },
   { sprache: "fr", ziel: "+33612345678", auftrag: "prendre rendez-vous", vorname: "Camille", kiHinweis: /assistant IA/, ohneVorname: /mon mandant/ },
 ];
 const SCHLUSSZEICHEN = { ...SPRACHEN[0], auftrag: "Termin vereinbaren!!", vorname: "Toni" };
