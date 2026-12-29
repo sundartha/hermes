@@ -49,7 +49,7 @@ const STUFEN = [
   {
     name: "sperrliste",
     behebt: { tenant: { ownerName: "Alice Beispiel" } },
-    erwartet: gesperrt(HTTP_FORBIDDEN, "denylist", (name) => ` praefix=+49180${nurAnrufer(name)}`),
+    erwartet: gesperrt(HTTP_FORBIDDEN, "denylist", (name) => ` art=SHARED_COST${nurAnrufer(name)}`),
   },
   {
     name: "format",

@@ -146,6 +146,7 @@ export const preisliste = {
   stand: () => aktivePreisliste().stand(),
   hatPreise: () => aktivePreisliste().hatPreise(),
   preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
+  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 

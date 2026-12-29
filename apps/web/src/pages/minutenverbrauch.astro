@@ -1,0 +1,34 @@
+---
+import Unterseite from "../layouts/Unterseite.astro";
+import "../styles/gestaltung/minutenverbrauch.css";
+import { t } from "../lib/i18n.js";
+
+const spalten = ["minutenverbrauch.land", "minutenverbrauch.festnetz", "minutenverbrauch.handy"];
+---
+
+<Unterseite
+  title={t("minutenverbrauch.titel", "en")}
+  titleKey="minutenverbrauch.titel"
+  description={t("minutenverbrauch.beschreibung", "en")}
+  descriptionKey="minutenverbrauch.beschreibung"
+>
+  <h1 slot="titel" data-i18n="minutenverbrauch.ueberschrift">{t("minutenverbrauch.ueberschrift", "en")}</h1>
+  <p data-i18n="minutenverbrauch.erklaerung">{t("minutenverbrauch.erklaerung", "en")}</p>
+  <noscript><p>{t("minutenverbrauch.ohneSkript", "en")}</p></noscript>
+  <div role="status" data-verbrauch-status></div>
+  <div data-verbrauch-ergebnis hidden>
+    <div class="field">
+      <label for="nummernland" data-i18n="minutenverbrauch.nummernland">{t("minutenverbrauch.nummernland", "en")}</label>
+      <select id="nummernland" autocomplete="off"></select>
+    </div>
+    <table class="verbrauch">
+      <thead>
+        <tr>{spalten.map((key) => <th scope="col" data-i18n={key}>{t(key, "en")}</th>)}</tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <script>
+    import "../scripts/minutenverbrauch.js";
+  </script>
+</Unterseite>

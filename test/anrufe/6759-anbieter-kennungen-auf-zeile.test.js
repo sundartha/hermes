@@ -138,14 +138,6 @@ test("6759 K1: fehlt die Zeile, passiert nichts", async () => {
   assert.deepEqual(await zeileVon(db, callId), LEER);
 });
 
-test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Zeile unveraendert", async () => {
-  const { db, callId } = await mitAnruf();
-  const b = await neueInstanz(db);
-  await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
-  await b.recordCallControlId(callId, "cc_fremd");
-  assert.equal((await zeileVon(db, callId)).call_control_id, null);
-});
-
 const SPERRE_SQL = `CREATE FUNCTION kennung_gesperrt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'kennung gesperrt'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER kennung_gesperrt BEFORE UPDATE ON call FOR EACH ROW

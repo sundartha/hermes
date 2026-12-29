@@ -1,68 +1,20 @@
-export const EMERGENCY_SHORT_CODES = ["110", "112", "911", "999"];
-const PREMIUM_PREFIXES = [
-  "+870",
-  "+881",
-  "+882",
-  "+883",
-  "+979",
-  "+878",
-  "+49900",
-  "+490900",
-  "+49137",
-  "+49180",
-  "+49118",
-  "+49700",
-  "+44118",
-  "+4470",
-  "+449",
-  "+44843",
-  "+44844",
-  "+44845",
-  "+44870",
-  "+44871",
-  "+33118",
-  "+33899",
-  "+33892",
-  "+33810",
-  "+33820",
-  "+1900",
-  "+1976",
-];
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+import { E164, normNum } from "./rufnummern.ts";
 
-const HIGH_COST_COUNTRY_PREFIXES = [
-  "+1809", "+1829", "+1849",
-  "+1876",
-  "+1268", "+1284", "+1473", "+1649", "+1664", "+1767",
-  "+53",
-  "+509",
-  "+232",
-  "+236",
-  "+239",
-  "+240",
-  "+247",
-  "+252",
-  "+290",
-  "+291",
-  "+246",
-  "+670",
-  "+850",
-  "+672",
-  "+674",
-  "+675",
-  "+677",
-  "+678",
-  "+681",
-  "+682",
-  "+683",
-  "+686",
-  "+688",
-  "+690",
-];
+const GESPERRTE_ARTEN: readonly unknown[] = ["PREMIUM_RATE", "SHARED_COST", "PERSONAL_NUMBER", "PAGER"];
 
-const DENIED_PREFIXES = [...PREMIUM_PREFIXES, ...HIGH_COST_COUNTRY_PREFIXES];
+export type Nummernsperre = { grund: "format" } | { grund: "denylist"; art: string };
 
-export function deniedPrefix(to: string): string | null {
-  if (EMERGENCY_SHORT_CODES.includes(to)) return to;
-  return DENIED_PREFIXES.find((prefix) => to.startsWith(prefix)) ?? null;
+export function nummernsperre(to: string): Nummernsperre | null {
+  const nummer = E164.test(to) ? parsePhoneNumberFromString(to) : undefined;
+  const unveraendertGelesen = nummer?.number === to;
+  if (!unveraendertGelesen || !nummer.isValid()) return { grund: "format" };
+  if (nummer.isNonGeographic()) return { grund: "denylist", art: "NON_GEOGRAPHIC" };
+  const art = nummer.getType();
+  return art && GESPERRTE_ARTEN.includes(art) ? { grund: "denylist", art } : null;
 }
-export const isDenied = (to: string): boolean => deniedPrefix(to) !== null;
+
+export function gemerkterAnrufer(from: unknown): string {
+  const nummer = normNum(from);
+  return nummernsperre(nummer) ? "" : nummer;
+}

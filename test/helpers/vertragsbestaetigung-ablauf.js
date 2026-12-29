@@ -234,7 +234,7 @@ function gestoerterClient(client, stoerungen) {
           if (treffer < 0) return ziel.query(sql, ...weiteres);
           const [{ vorher }] = stoerungen.splice(treffer, 1);
           if (!vorher) return Promise.reject(new Error("Absturz beim Schreiben in die Datenbank"));
-          return vorher().then(() => ziel.query(sql, ...weiteres));
+          return ziel.ohneAusleihe(vorher).then(() => ziel.query(sql, ...weiteres));
         };
       }
       const wert = Reflect.get(ziel, name);

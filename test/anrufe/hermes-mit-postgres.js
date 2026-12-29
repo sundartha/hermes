@@ -24,7 +24,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const TRENNEN_JE_RUNDE_MS = 1_000;
-const ZIEL_VORWAHL = "+49151123401";
+const ZIEL_VORWAHL = "+4915112340";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
 const REGISTRIERUNG = "phnum_pg_seed";

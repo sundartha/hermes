@@ -86,7 +86,7 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
   try {
     const mcp = async (to) =>
       readToolResult(await mcpPost(`${offen.localUrl}/mcp`, null, toolCall("place_call", { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" })));
-    const gesperrt = await mcp("+4990012345678");
+    const gesperrt = await mcp("+4990090012345");
     assert.equal(gesperrt.isError, true);
     assert.equal(
       gesperrt.content[0].text,

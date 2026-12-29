@@ -157,6 +157,25 @@ test("Hat der Kunde keine Restminuten, bleibt der Grund minutes, auch wenn die P
   });
 });
 
+const ABLEHNUNGEN_VOR_DER_PREISABFRAGE = [
+  { was: "eine Bezahlnummer", to: "+19005551234", antwort: { status: 403, body: { error: "denylist", reason: "denylist" } } },
+  { was: "der Notruf", to: "112", antwort: { status: 400, body: { error: "invalid_e164", reason: "format" } } },
+];
+
+for (const { was, to, antwort } of ABLEHNUNGEN_VOR_DER_PREISABFRAGE) {
+  test(`Bei leerer Preisliste wird ${was} (${to}) wegen der Nummer abgelehnt, ohne Preisabfrage: keine Wahl, keine Meldung an den Betreiber`, GRENZE, async (t) => {
+    await mitHermes(t, async ({ srv, betterStack }) => {
+      await leerePreisliste(srv.sql);
+
+      assert.deepEqual(await rufe(srv, "kunde", { to }), antwort);
+
+      await srv.hintergrund.abwarten();
+      assert.deepEqual(await nichtsGewaehlt(srv), { wahlen: 0, anrufe: 0 });
+      assert.deepEqual(vorfaelle(betterStack), []);
+    });
+  });
+}
+
 test("Das Betreiberkonto ruft auch bei leerer Preisliste an", GRENZE, async (t) => {
   await mitHermes(t, async ({ srv }) => {
     await leerePreisliste(srv.sql);
