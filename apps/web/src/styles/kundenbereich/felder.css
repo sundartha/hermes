@@ -1,10 +1,4 @@
-/* Eigene Nummer und Rufumleitung im Fenster: erst worum es geht, darunter Knöpfe oder Code. */
-.kb-feld ~ .kb-feld {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--linie);
-}
-
+/* Der Inhalt eines Fensters (eigene Nummer, Rufumleitung, E-Mail): erst worum es geht, darunter Knöpfe, Code oder Eingabe. */
 .kb-feld h3,
 .kb-feld label {
   margin: 0;

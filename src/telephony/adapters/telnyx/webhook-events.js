@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseSpeakEvent } from "./speak-events.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../call-control-ereignis.ts";
+import { MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents } from "../../../begriffe/eingang.ts";
 
 const EREIGNIS_VON_TYP = Object.freeze({
   "call.initiated": CALL_CONTROL_EREIGNIS.ANGELEGT,
@@ -44,6 +45,51 @@ export function parseWiedergabeStatus(body) {
   return body?.data?.payload?.status ?? null;
 }
 
+const KOSTEN_EREIGNIS = "call.cost";
+const KOSTEN_GESCHEITERT = "error";
+const KOSTEN_WAEHRUNG = "USD";
+const KOSTEN_NUTZLAST = z.object({
+  call_control_id: z.string().min(1),
+  status: z.string().optional().refine((status) => status !== KOSTEN_GESCHEITERT),
+  total_cost: z.union([z.string(), z.number()]),
+  cost_parts: z.array(z.object({ currency: z.literal(KOSTEN_WAEHRUNG).nullish() })).nullish(),
+});
+
+function mikroUsdAus(betrag) {
+  const mikroCent = parseDecimalToMicroCents(String(betrag));
+  return mikroCent === null ? null : Math.round(mikroCent / MIKRO_CENT_JE_MIKRO_USD);
+}
+
+const KOSTEN_FORMULAR = "call-cost-events";
+const KOSTEN_FORMULARFELD = /^CallCost\[(.*)\]$/;
+
+function postenAusEreignis(nutzlast) {
+  const { success, data } = KOSTEN_NUTZLAST.safeParse(nutzlast);
+  return success ? [{ bein: data.call_control_id, betrag: data.total_cost }] : [];
+}
+
+function postenAusFormular(felder) {
+  return Object.entries(felder).flatMap(([feld, betrag]) => {
+    const treffer = KOSTEN_FORMULARFELD.exec(feld);
+    return treffer ? [{ bein: treffer[1], betrag }] : [];
+  });
+}
+
+function kostenpostenAus(body) {
+  if (body?.data?.event_type === KOSTEN_EREIGNIS) return postenAusEreignis(body.data.payload);
+  if (body?.CallbackSource === KOSTEN_FORMULAR) return postenAusFormular(body);
+  return null;
+}
+
+export function parseKostenmeldung(body) {
+  const posten = kostenpostenAus(body);
+  if (posten === null) return null;
+  const betraege = posten
+    .map(({ bein, betrag }) => ({ bein, kostenMikroUsd: mikroUsdAus(betrag) }))
+    .filter(({ bein, kostenMikroUsd }) => bein !== "" && kostenMikroUsd !== null);
+  return { betraege, fehlend: Math.max(posten.length, 1) - betraege.length };
+}
+
 const SAFE_CAUSE_TOKEN = /^[A-Za-z0-9_.:-]{1,48}$/;
 function safeCauseToken(value) {
   const text = z.string().safeParse(value);
@@ -75,4 +121,5 @@ export const telnyxWebhookEvents = {
   parseSpeakOutcome,
   parseCallControlEvent,
   parseWiedergabeStatus,
+  parseKostenmeldung,
 };

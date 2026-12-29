@@ -1,4 +1,4 @@
-import { fertigesAnbieterErgebnis, KOSTEN_UNBESTIMMBAR, type KostenUnbestimmbar } from "../begriffe/eingang.ts";
+import { fertigesAnbieterErgebnis, MIKRO_CENT_JE_MIKRO_USD } from "../begriffe/eingang.ts";
 import { elBelegBetrag } from "./kosten-beleg.ts";
 import {
   KOSTEN_QUELLE,
@@ -9,26 +9,19 @@ import {
   MS_PER_MINUTE,
 } from "../utils/eingang.ts";
 import { kiKostenMikroUsd } from "./ki-kosten.ts";
-import { bepreisteZiele, minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 
 const WARTEZEIT_MINUTEN = 2;
 const FENSTER_STUNDEN = 72;
-const MIKRO_CENT_JE_MIKRO_USD = 100;
 const WARTEZEIT_MS = WARTEZEIT_MINUTEN * MS_PER_MINUTE;
 const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const ANRUFKOSTEN_TAKT_MS = MS_PER_MINUTE;
 
-const QUELLE = Object.freeze({ ELEVENLABS: KOSTEN_QUELLE.elevenlabs, TELNYX: KOSTEN_QUELLE.telnyx, SPEICHER: KOSTEN_QUELLE.speicher });
+const QUELLE = Object.freeze({ ELEVENLABS: KOSTEN_QUELLE.elevenlabs, SPEICHER: KOSTEN_QUELLE.speicher });
 
 interface OffenerAnruf {
   id: string;
   tenantId: string;
-  direction: string;
-  toE164: string | null;
-  answeredAt: string | null;
-  answeredUnclearReason: string | null;
-  endedAt: string;
   elevenlabsConversationId: string | null;
   elevenlabsLoeschenOffen: boolean;
 }
@@ -36,17 +29,14 @@ interface OffenerAnruf {
 interface Anrufkosten {
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   kiAntwortAblegen: (antwort: OffeneKiAntwort, kostenMikroUsd: number) => Promise<void>;
-  offeneAnrufe: (anfrage: { seitIso: string; bisIso: string; bepreisteZiele: ReturnType<typeof bepreisteZiele> }) => Promise<OffenerAnruf[]>;
+  offeneAnrufe: (anfrage: { seitIso: string; bisIso: string }) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: {
     tenantId: string;
     callId: string;
     elevenlabsMikroUsd: number;
-    telnyxMinuten: number;
-    telnyxMikroUsd: number;
     elevenlabsLoeschenOffen: boolean;
   }) => Promise<void>;
   gespraechGeloescht: (anruf: { tenantId: string; callId: string }) => Promise<void>;
-  unbestimmbarVermerken: (anruf: { tenantId: string; callId: string; grund: KostenUnbestimmbar }) => Promise<boolean>;
 }
 
 interface OffeneKiAntwort {
@@ -101,15 +91,6 @@ async function elevenlabsBetrag(leseGespraech: Abhaengigkeiten["leseGespraech"],
   return { wert: Math.round(ergebnis.mikroCents / MIKRO_CENT_JE_MIKRO_USD), loeschen: sollGeloeschtWerden(gespraech.metadata) };
 }
 
-function telnyxKosten(anruf: OffenerAnruf): { minuten: number; mikroUsd: number } | { grund: KostenUnbestimmbar } {
-  if (anruf.answeredUnclearReason !== null) return { grund: KOSTEN_UNBESTIMMBAR.ANNAHME_UNKLAR };
-  const minuten = telnyxMinuten(anruf.answeredAt, anruf.endedAt);
-  if (minuten === null) return { grund: KOSTEN_UNBESTIMMBAR.ZEITEN_UNBRAUCHBAR };
-  if (minuten === 0) return { minuten, mikroUsd: 0 };
-  const preis = minutenpreis(anruf.direction, anruf.toE164);
-  return preis === null ? { grund: KOSTEN_UNBESTIMMBAR.KEIN_MINUTENPREIS } : { minuten, mikroUsd: minuten * preis };
-}
-
 export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech, jetzt }: Abhaengigkeiten): { sammeln: () => Promise<void> } {
   async function loesche(anruf: OffenerAnruf, gespraechId: string): Promise<void> {
     const { accepted, status } = await loescheGespraech(gespraechId);
@@ -121,12 +102,6 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
   }
 
   async function legeKostenAb(anruf: OffenerAnruf): Promise<void> {
-    const telnyx = telnyxKosten(anruf);
-    if ("grund" in telnyx) {
-      const neu = await speicher.unbestimmbarVermerken({ tenantId: anruf.tenantId, callId: anruf.id, grund: telnyx.grund });
-      if (neu) meldeFehlt(QUELLE.TELNYX, telnyx.grund, anruf.id);
-      return;
-    }
     const gespraechId = anruf.elevenlabsConversationId;
     const elevenlabs: Betrag = gespraechId === null ? { wert: 0, loeschen: false } : await elevenlabsBetrag(leseGespraech, gespraechId);
     if ("grund" in elevenlabs) {
@@ -137,8 +112,6 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
       tenantId: anruf.tenantId,
       callId: anruf.id,
       elevenlabsMikroUsd: elevenlabs.wert,
-      telnyxMinuten: telnyx.minuten,
-      telnyxMikroUsd: telnyx.mikroUsd,
       elevenlabsLoeschenOffen: elevenlabs.loeschen,
     });
     if (gespraechId !== null && elevenlabs.loeschen) await loesche(anruf, gespraechId);
@@ -193,7 +166,6 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech
       offene = await speicher.offeneAnrufe({
         seitIso: iso(jetztMs - FENSTER_MS),
         bisIso: iso(jetztMs - WARTEZEIT_MS),
-        bepreisteZiele: bepreisteZiele(),
       });
     } catch (err) {
       meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");

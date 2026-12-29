@@ -9,7 +9,7 @@ export const ABGLEICH_ERGEBNIS = Object.freeze({
   ZWEI_LAUFENDE: "zwei_laufende",
 });
 
-type Zustand = (typeof KUNDENZUSTAND)[keyof typeof KUNDENZUSTAND];
+type Zustand = Exclude<(typeof KUNDENZUSTAND)[keyof typeof KUNDENZUSTAND], typeof KUNDENZUSTAND.OHNE_ABO>;
 
 const ZUSTAND_JE_STATUS: Readonly<Record<string, Zustand>> = Object.freeze({
   active: KUNDENZUSTAND.AKTIV,

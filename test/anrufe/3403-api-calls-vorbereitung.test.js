@@ -192,8 +192,6 @@ const konfiguration = () =>
     assistantContextEnabled: false,
     paymentEnabled: false,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     telnyxElevenLabs: {},
     telnyxAssistant: { enabled: false },
     voiceEngine: "budget",

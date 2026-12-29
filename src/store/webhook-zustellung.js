@@ -53,7 +53,7 @@ const GRUND = "Die Annahme muss vor der Antwort gespeichert sein, eine doppelte 
 const fristFehler = () => Object.assign(new Error("webhook_zustellung: Zugriffsfrist abgelaufen"), { frist: true });
 
 async function inTransaktion(client, verwerfen, { frist, arbeit, speichern, nurFrist = false }) {
-  const anweisung = { query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
+  const anweisung = { ...client, query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
   if (nurFrist) return arbeit(anweisung, verwerfen);
   if (frist.abgelaufen) throw fristFehler();
   return inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: frist.ms, speichern }, async () => {

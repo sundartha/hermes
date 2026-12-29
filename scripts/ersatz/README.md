@@ -275,7 +275,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
 - Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
 - Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
-- Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
+- Alle Anrufe sind ausgehend.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 
@@ -309,6 +309,10 @@ Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telny
 | unbekannt | `404` mit `errors[].detail` |
 
 Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendete Anrufe vergisst der Ersatz wie unter „Auflegen“.
+
+## Preisliste
+
+`GET /v2/tariffs` verlangt den Schlüssel und nennt unter `data.global_conversational.tariff_link` die Adresse `/telnyx/preisliste.csv` am Ersatz selbst (`ERSATZ_ADRESSE`). Diese Datei gibt es ohne Schlüssel. Sie enthält wenige Zeilen der echten Liste, siehe `scripts/ersatz/telnyx-preisliste.mjs`.
 
 ## Erneute Zustellung
 
@@ -366,7 +370,7 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. `name` ist der Name auf der Karte, das freiwillige Feld `individual_name` der Name aus dem Namensfeld der Kasse; beide stehen unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
 
 ## `POST /ersatz/stripe-bestand`
 
@@ -416,6 +420,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `cpu` | CPU-Last des Ersatzes in Prozent der CPU aus `cpuAnzahl`, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
 | `cpuAnzahl` | CPU, die der Ersatz hat, auch unter 1: `RENDER_CPU_COUNT` (setzt Render selbst), ohne gültigen Wert die Kerne des Rechners |
 | `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
+| `gehalteneAnfragen` | Anfragen, deren Antwort wegen `ausbleibt` gerade aussteht; abgebrochene zählen nicht |
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |

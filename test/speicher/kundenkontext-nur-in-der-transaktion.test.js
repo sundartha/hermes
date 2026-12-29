@@ -151,7 +151,7 @@ test("kundenkontext: nach dem Export der Anrufe eines Kunden hängt kein Kundenk
   const alle = await danach(() => w.store.exportTenantDataGelesen(kunde));
   assert.deepEqual(alle.ergebnis.calls.map((call) => call.id), [anruf.id]);
   assert.equal(alle.sichtbar, 0, KEIN_KONTEXT);
-  const neueste = await danach(() => w.store.exportTenantDataGelesen(kunde, { anrufe: 5 }));
+  const neueste = await danach(() => w.store.anrufeFuerAnsicht(kunde, { hoechstens: 5 }));
   assert.deepEqual(neueste.ergebnis.calls.map((call) => call.id), [anruf.id]);
   assert.equal(neueste.sichtbar, 0, KEIN_KONTEXT);
 });

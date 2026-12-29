@@ -54,9 +54,10 @@ export { pruefeAbfrage, pruefeKoerper } from "./eingabe-pruefen.ts";
 export { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 export { fehler, ok } from "./ergebnis.ts";
 export type { Ergebnis } from "./ergebnis.ts";
-export { fehlerText } from "./fehler-text.ts";
+export { fehlerText, istFristfehler } from "./fehler-text.ts";
 export { makeHealthzRoutes } from "./healthz-route.js";
 export { halteLauftakteAn, imHintergrund, offeneArbeitAbwarten, starteGeplantenLauf, stelleLauftakt } from "./hintergrundarbeit.ts";
+export { hmacSignaturGueltig } from "./hmac-signatur.ts";
 export { hoechstensGleichzeitig } from "./hoechstens-gleichzeitig.ts";
 export {
   HTTP_BAD_GATEWAY,
@@ -78,12 +79,13 @@ export {
   antworteFehler,
   lehneEingabeAb,
 } from "./http.ts";
-export { konsultPlatzFrei, makeKonsultPlaetze } from "./konsult-plaetze.ts";
+export { innerhalbFrist } from "./innerhalb-frist.ts";
 export { ersetzeLogGeheimnisse, merkeLogGeheimnis, merkeLogGeheimnisse } from "./log-geheimnisse.ts";
 export { SCHADEN_FEHLER, meldeSchaden } from "./lokale-gesundheit.ts";
 export { LOG_PREFIX } from "./messzeilen-marke.ts";
 export { lastDayOfMonth, monthStart, monthsForward, oneMonthBack, yearMonthKey } from "./month.ts";
 export { omitKeys } from "./object.ts";
+export { inPaketen } from "./pakete.ts";
 export {
   POOL_GRENZEN,
   hauptPoolOptionen,

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 const NAMENSBYTES = 6;
-const NAME_MIT_PROZESS = /^hermes_(?:pg|test)_(\d+)_[0-9a-f]+(?:_\w+)?$/;
+const NAME_MIT_PROZESS = /^hermes_(?:pg|test)_p(\d+)_z[0-9a-f]+(?:_\w+)?$/;
 const SPERRE_AUFRAEUMEN = "hermes_pg_aufraeumen";
 const NOCH_BENUTZT = "55006";
 const BESITZT_NOCH_ETWAS = "2BP01";
@@ -12,7 +12,7 @@ const ROLLEN_SQL = "SELECT rolname AS name FROM pg_roles";
 
 export function nameMitProzess(art) {
   const testprozess = process.env[PROZESS_VARIABLE] ?? process.pid;
-  return `hermes_${art}_${testprozess}_${randomBytes(NAMENSBYTES).toString("hex")}`;
+  return `hermes_${art}_p${testprozess}_z${randomBytes(NAMENSBYTES).toString("hex")}`;
 }
 
 function laeuftNoch(prozess) {

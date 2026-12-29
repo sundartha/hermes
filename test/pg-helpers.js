@@ -8,6 +8,7 @@ import path from "node:path";
 import * as pgSpeicher from "../src/store/pg.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
+import { mitSchritten } from "../src/store/eingang.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
@@ -129,7 +130,7 @@ export async function makePgTestStore() {
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
   const offen = new Set();
-  const runner = {
+  const runner = mitSchritten({
     withClient: (fn) => {
       const lauf = Promise.resolve(fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
       offen.add(lauf);
@@ -137,7 +138,7 @@ export async function makePgTestStore() {
       lauf.then(fertig, fertig);
       return lauf;
     },
-  };
+  });
   offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
@@ -219,7 +220,7 @@ export async function pgliteAlsRolleOhneSuperuser() {
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
-export const liesUeberAlleKunden = (runner, abfrage, werte) => pgSpeicher.liesUeberAlleKunden(runner, abfrage, werte);
+export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
 
 export { BOOTSTRAP_TENANT_ID };
 export { makePgStore };
@@ -357,6 +358,8 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
+    preislisteStand: () => frageKind(child, { art: "preislisteStand" }),
+    preisJeMinute: ({ von, nach }) => frageKind(child, { art: "preisJeMinute", von, nach }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: uhrDesKindes(child),
@@ -381,11 +384,11 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       freigeben: () => frageKind(child, { art: "speichernFreigeben" }),
     }),
     stop: () => kindUndFahrzeugBeenden(child, fahrzeug),
-    neustart: () => kindNeuStarten({ child, vorbereitet }),
+    neustart: ({ env = {} } = {}) => kindNeuStarten({ child, vorbereitet, env }),
   };
 }
 
-async function kindNeuStarten({ child, vorbereitet }) {
+async function kindNeuStarten({ child, vorbereitet, env }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
   try {
     await frageKind(child, { art: "abbild", datei: abbild });
@@ -395,7 +398,7 @@ async function kindNeuStarten({ child, vorbereitet }) {
   }
   await kindBeenden(child);
   const { optionen } = vorbereitet;
-  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } });
+  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, ...env, [ABBILD_VARIABLE]: abbild } } });
 }
 
 export async function starteHermesAufPglite(optionen = {}) {

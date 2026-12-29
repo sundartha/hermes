@@ -57,7 +57,6 @@ const AGENT_STIMME = "agentStimme0001";
 const MODELL = "eleven_v3_conversational";
 const LESE_TOKEN = "gelesenes-init-token-0123456789abcdef";
 const LESE_PASSWORT = "gelesenes-sip-passwort-0123456789abcdef";
-const TENANT_ID = "tenant-geheim-4711";
 const INIT_HEADER = "x-hermes-init-token";
 const WEBHOOK_SCHLUESSEL = "conversation_initiation_client_data_webhook";
 const TENANT_TOKEN = "TTOKEN-QWERTZ-9876543210-hmac-wert";
@@ -98,7 +97,6 @@ function renderEnvGruen() {
     ELEVENLABS_INBOUND_SIP_USER: "gelesener-user",
     ELEVENLABS_INBOUND_SIP_PASSWORD: LESE_PASSWORT,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: LESE_TOKEN,
-    OWNER_SELF_CALL_TENANT_IDS: TENANT_ID,
     ELEVENLABS_VOICE_ID: AGENT_STIMME,
     ELEVENLABS_MODEL: MODELL,
     PUBLIC_URL: "https://app.sundartha.com",

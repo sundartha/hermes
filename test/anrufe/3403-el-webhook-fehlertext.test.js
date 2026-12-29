@@ -30,7 +30,6 @@ test("Recherche-Webhook: scheitert er, nachdem die Antwort schon begonnen hat, e
     makeElevenLabsWebhookRoutes({
       store,
       config,
-      consultSlots: {},
       onConsultRaised: () => {},
       auditFor: () => {},
     }),

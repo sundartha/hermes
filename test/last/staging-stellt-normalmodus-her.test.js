@@ -12,34 +12,40 @@ const HTTP_SERVERFEHLER = 500;
 const FRIST_OHNE_ZURUECKSTELLEN_MIN = 30;
 const ZURUECKSTELLEN_HOECHSTENS_MIN = 20;
 
+const NORMALMODUS = "Staging in den Normalmodus stellen";
 const BAUEN = "Staging bauen";
 const PRUEFEN = "Staging prüfen";
-const ANRUFPROBE = "Anrufprobe";
+const MONATSPRUEFUNG = "monatliche Prüfung der Prüfung";
+const ALARMPROBE = "Probemeldung nach Slack";
 const NACHTLAUF_MELDEN = "roten Nachtlauf melden";
 const DEPLOY_MELDEN = "roten Staging-Deploy melden";
-const LEBENSZEICHEN = "Lebenszeichen";
+const LEBENSZEICHEN = "Lebenszeichen des Nachtlaufs";
 const PROGRAMME = [
+  [NORMALMODUS, /^node scripts\/last\/modus\.mjs normal$/],
   [BAUEN, /^node tools\/deploy-weg\.mjs staging-bauen /],
   [PRUEFEN, /^node tools\/deploy-weg\.mjs staging /],
-  [ANRUFPROBE, /^node scripts\/anruf-probe\/probe\.mjs$/],
+  [MONATSPRUEFUNG, /^node tools\/deploy-weg\.mjs pruefung$/],
+  [ALARMPROBE, /^node tools\/deploy-weg\.mjs alarmprobe$/],
   [NACHTLAUF_MELDEN, /^node tools\/deploy-weg\.mjs hoertest --anlass nachtlauf /],
   [DEPLOY_MELDEN, /^node tools\/deploy-weg\.mjs hoertest --anlass staginglauf /],
-  [LEBENSZEICHEN, /^node tools\/deploy-weg\.mjs heartbeat /],
+  [LEBENSZEICHEN, /^node tools\/deploy-weg\.mjs heartbeat --name nachtlauf$/],
 ];
 
-const vonHand = (alarmprobe) => {
-  const inputs = { alarmprobe, absichtlich_rot: false };
+const vonHand = (gewaehlt) => {
+  const inputs = { alarmprobe: false, absichtlich_rot: false, ...gewaehlt };
   return { github: { ...EREIGNISSE.push, event_name: "workflow_dispatch", event: { inputs } }, inputs };
 };
 const PUSH = { github: EREIGNISSE.push };
 const NACHTS = { github: EREIGNISSE.schedule };
-const VON_HAND = vonHand(false);
-const NUR_ALARMPROBE = vonHand(true);
+const VON_HAND = vonHand({});
+const ABSICHTLICH_ROT = vonHand({ absichtlich_rot: true });
+const NUR_ALARMPROBE = vonHand({ alarmprobe: true });
 
 const LAEUFE = [
   { anlass: "nach einem Merge", start: PUSH, arbeit: [BAUEN, PRUEFEN], meldung: [DEPLOY_MELDEN] },
-  { anlass: "im Nachtlauf", start: NACHTS, arbeit: [BAUEN, PRUEFEN, ANRUFPROBE], meldung: [NACHTLAUF_MELDEN] },
-  { anlass: "von Hand gestartet", start: VON_HAND, arbeit: [BAUEN, PRUEFEN, ANRUFPROBE], meldung: [] },
+  { anlass: "im Nachtlauf", start: NACHTS, arbeit: [BAUEN, PRUEFEN, MONATSPRUEFUNG, LEBENSZEICHEN], meldung: [NACHTLAUF_MELDEN] },
+  { anlass: "von Hand gestartet", start: VON_HAND, arbeit: [BAUEN, PRUEFEN], meldung: [] },
+  { anlass: "von Hand gestartet und absichtlich rot", start: ABSICHTLICH_ROT, arbeit: [BAUEN, PRUEFEN], meldung: [] },
 ];
 
 async function leseGemeldet({ abfrage }) {
@@ -51,24 +57,34 @@ async function leseGemeldet({ abfrage }) {
 async function fahreStaging(render, start) {
   const beiSchritt = [];
   const vorSchritt = async ({ run }) => {
-    const [name] = PROGRAMME.find(([, befehl]) => befehl.test(run)) ?? [];
-    if (name !== undefined) beiSchritt.push({ name, bei: render.stand(), gemeldet: await leseGemeldet(render) });
+    const [name] = PROGRAMME.find(([, befehl]) => befehl.test(run)) ?? [`unerwartetes Programm: ${run}`];
+    beiSchritt.push({ name, bei: render.stand(), gemeldet: await leseGemeldet(render) });
   };
   const lauf = await fahreJob(render, ABLAUF.jobs.staging, { ablauf: ABLAUF, start, vorSchritt });
-  return { ...lauf, beiSchritt, gelaufen: beiSchritt.map(({ name }) => name) };
+  const gelaufen = beiSchritt.map(({ name }) => name);
+  return { ...lauf, gelaufen, nachNormalmodus: beiSchritt.slice(gelaufen.indexOf(NORMALMODUS) + 1) };
 }
 
-const ohneLebenszeichen = (namen) => namen.filter((name) => name !== LEBENSZEICHEN);
+for (const { anlass, start, programme } of [
+  ...LAEUFE.map(({ arbeit, ...lauf }) => ({ ...lauf, programme: [NORMALMODUS, ...arbeit] })),
+  { anlass: "von Hand nur mit Alarmprobe gestartet", start: NUR_ALARMPROBE, programme: [ALARMPROBE] },
+]) {
+  test(`Ablauf staging ${anlass}: ruft niemanden an, es startet nur: ${programme.join(", ")}`, async (t) => {
+    const { gelaufen, faerbtRot, ausgabe } = await fahreStaging(await starteRender(t), start);
+    assert.equal(faerbtRot, false, ausgabe);
+    assert.deepEqual(gelaufen, programme);
+  });
+}
 
 for (const { anlass, start, arbeit } of LAEUFE) {
   for (const [rest, stand] of [["einer Reihe", LAST], ["der Art grenzen", GRENZEN]]) {
-    test(`Ablauf staging ${anlass}: ist Staging im Lastmodus ${rest} zurückgeblieben, läuft es vor dem Bauen und vor jeder Probe wieder im Normalmodus`, async (t) => {
+    test(`Ablauf staging ${anlass}: ist Staging im Lastmodus ${rest} zurückgeblieben, läuft es vor dem Bauen und vor allem, was danach kommt, wieder im Normalmodus`, async (t) => {
       const render = await starteRender(t, { start: stand });
       assert.equal((await leseGemeldet(render)).commit, COMMIT, "Staging läuft schon mit dem Commit dieses Laufs, nur im falschen Modus");
-      const { beiSchritt, gelaufen, faerbtRot, ausgabe } = await fahreStaging(render, start);
+      const { nachNormalmodus, faerbtRot, ausgabe } = await fahreStaging(render, start);
       assert.equal(faerbtRot, false, ausgabe);
-      assert.deepEqual(ohneLebenszeichen(gelaufen), arbeit);
-      for (const { name, bei, gemeldet } of beiSchritt) {
+      assert.deepEqual(nachNormalmodus.map(({ name }) => name), arbeit);
+      for (const { name, bei, gemeldet } of nachNormalmodus) {
         assert.deepEqual(gemeldet, { commit: COMMIT, anrufeJeStunde: Number(NORMAL.werte.MAX_CALLS_PER_HOUR) }, `das meldet Staging, wenn „${name}“ beginnt`);
         assert.deepEqual(bei, NORMAL, `so steht Staging bei Render, wenn „${name}“ beginnt`);
       }
@@ -78,9 +94,8 @@ for (const { anlass, start, arbeit } of LAEUFE) {
 
   test(`Ablauf staging ${anlass}: steht Staging schon im Normalmodus, wird das nur gelesen und nichts zusätzlich ausgeliefert`, async (t) => {
     const render = await starteRender(t);
-    const { gelaufen, faerbtRot, ausgabe } = await fahreStaging(render, start);
+    const { faerbtRot, ausgabe } = await fahreStaging(render, start);
     assert.equal(faerbtRot, false, ausgabe);
-    assert.deepEqual(ohneLebenszeichen(gelaufen), arbeit);
     assert.ok(render.gelesen().length > 0, "der Ablauf liest den Modus bei Render");
     assert.deepEqual(render.aenderungen(), []);
     assert.deepEqual(render.auftraege(), []);
@@ -92,7 +107,7 @@ for (const { anlass, start, meldung } of LAEUFE) {
     const render = await starteRender(t, { start: LAST, stoerung: (anfrage) => (anfrage.startsWith("POST /env-groups/evg-echt3/") ? [HTTP_SERVERFEHLER, {}] : undefined) });
     const { gelaufen, faerbtRot, ausgabe, aufDerSeite } = await fahreStaging(render, start);
     assert.equal(faerbtRot, true, "der Lauf ist rot");
-    assert.deepEqual(gelaufen, meldung);
+    assert.deepEqual(gelaufen, [NORMALMODUS, ...meldung]);
     assert.match(aufDerSeite, /umstellen_gescheitert: .*staging-echt verknüpfen.*HTTP 500/, "die Seite des Laufs nennt den gescheiterten Schritt");
     pruefeOhneWerte(ausgabe + aufDerSeite);
   });

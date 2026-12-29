@@ -9,14 +9,19 @@ const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const GATEWAY_DIENST = "Hermes";
 
-function gatewayVariablen() {
-  const { services } = parse(fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8"));
-  const gateway = services.find((dienst) => dienst.name === GATEWAY_DIENST);
-  if (!gateway) throw new Error(`Der Dienst ${GATEWAY_DIENST} fehlt in render.yaml`);
-  return gateway.envVars;
+function variablenAus(datei, name) {
+  const { services } = parse(fs.readFileSync(path.join(REPO_ROOT, datei), "utf8"));
+  const gefunden = services.find((dienst) => dienst.name === name);
+  if (!gefunden) throw new Error(`Der Dienst ${name} fehlt in ${datei}`);
+  return gefunden.envVars;
 }
 
-const GATEWAY_VARIABLEN = gatewayVariablen();
+export function warteschlangeAus(datei, name) {
+  const eintraege = variablenAus(datei, name).filter(({ key }) => key === "QUEUE_BACKEND");
+  return Object.fromEntries(eintraege.map(({ key, value }) => [key, value]));
+}
+
+const GATEWAY_VARIABLEN = variablenAus("render.yaml", GATEWAY_DIENST);
 const DASHBOARD_ONLY_KEYS = GATEWAY_VARIABLEN.filter((variable) => variable.sync === false).map((variable) => variable.key);
 
 export const RENDER_ENV = Object.freeze(
@@ -38,6 +43,7 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
 
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
   DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
+  QUEUE_BACKEND: "pg-boss braucht echtes Postgres, pglite reicht nicht; k4-verdrahtung-serverstart startet mit dem ausgelieferten Wert",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
 });
 

@@ -80,7 +80,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2147483647
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Basis ist der Elternteil des Merge-Commits
@@ -213,7 +213,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2147483647
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Basis ist der Elternteil des Merge-Commits
@@ -363,7 +363,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2147483647
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Hauptzweig ist der Elternteil des Merge-Commits
@@ -573,7 +573,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2147483647
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Hauptzweig ist der Elternteil des Merge-Commits
@@ -673,7 +673,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2147483647
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Hauptzweig ist der Elternteil des Merge-Commits

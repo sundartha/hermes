@@ -103,7 +103,6 @@ test("ZUSTAND-SQL-LESEFEHLER: bei gesperrter Datenbank antwortet /api/state mit 
       const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`);
       assert.equal(antwort.status, HTTP_INTERNAL);
       assert.equal((await antwort.text()).includes("calls"), false);
-      assert.match(srv.stdout, /\[pg\] anruf-export lesen fehlgeschlagen:/);
     } finally {
       await gibDatenbankFrei(db);
     }

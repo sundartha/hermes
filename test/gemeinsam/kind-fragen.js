@@ -39,6 +39,8 @@ export const hintergrundDesKindes = (child) =>
     abwarten: () => frageKind(child, { art: "offeneArbeitAbwarten" }),
   });
 
+export const speicherSpitzeDesKindes = (child) => frageKind(child, { art: "speicherSpitzeKiB" });
+
 export const uhrDesKindes = (child, { auchMittenImZugriff = false } = {}) =>
   Object.freeze({
     anhalten: () => frageKind(child, { art: "uhrAnhalten" }),

@@ -34,8 +34,6 @@ async function mitMandanten(t, lauf) {
   const env = {
     ...abgelehnt.env,
     PER_TARGET_CALL_CAP: String(ZIEL_DECKEL),
-    OWNER_SELF_CALL_ENABLED: "true",
-    OWNER_SELF_CALL_TENANT_IDS: MANDANT_A.id,
   };
   return mitHermesAufPostgresMitMandanten(t, { env, mandanten: [MANDANT_A, MANDANT_B] }, (hermes) =>
     lauf({
@@ -56,7 +54,7 @@ async function viertenAbgelehnt(mandant, ziel) {
   assert.equal((await res.json()).reason, "ziel_limit");
 }
 
-test("PG-EIGENE-NUMMER: gepinnte eigene Nummer 4. Anruf durch, externe Nummer 4. Anruf ziel_limit", async (t) => {
+test("PG-EIGENE-NUMMER: eigene Nummer 4. Anruf durch, externe Nummer 4. Anruf ziel_limit", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, async ({ a }) => {
     await dreiAnrufe(a, EIGENE_NUMMER);

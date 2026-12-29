@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { PREIS } from "./kauf-ohne-anmeldung.js";
-import { aboBeiStripe, HTTP_STOERUNG, ZUSTIMMUNG } from "./kauf-ohne-anmeldung-anbieter.js";
+import { ZUSTIMMUNG } from "./kauf-ohne-anmeldung-anbieter.js";
 
 export const KUNDE = "cus_kauf_ohne_konto";
 const EMAIL_WIE_EINGETIPPT = "Max.Muster@Kunde.DE";
@@ -12,7 +12,7 @@ export const kaufe = ({ anbieter }, angaben = {}) =>
 
 export const mandantZu = ({ mandanten }, kunde = KUNDE) => mandanten.filter((mandant) => mandant.stripe_customer_id === kunde);
 
-export const abostand = ({ status, abo_zustand: zustand, stripe_plan_slug: tarif, stripe_subscription_id: abo }) => ({ status, zustand, tarif, abo });
+const abostand = ({ status, abo_zustand: zustand, stripe_plan_slug: tarif, stripe_subscription_id: abo }) => ({ status, zustand, tarif, abo });
 
 export async function genauEinKonto(hermes, { abo }) {
   const bestand = await hermes.bestand();
@@ -31,18 +31,6 @@ export async function genauEinKonto(hermes, { abo }) {
   assert.deepEqual([...new Set(hermes.bestellt)], [mandant.id], "die Nummer ist für diesen Mandanten bestellt");
   return mandant;
 }
-
-export const verlorenGegangen = ({ anbieter }, meldung) => anbieter.stripe.ereignisse.push(meldung);
-
-export const WORKOS_AUSFAELLE = [
-  ["antwortet mit 500", () => ({ status: HTTP_STOERUNG, koerper: { message: "Internal Server Error" } })],
-  [
-    "antwortet gar nicht",
-    () => {
-      throw new TypeError("fetch failed");
-    },
-  ],
-];
 
 export const KONTEN_SPERREN = `
   CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
@@ -63,7 +51,7 @@ export const MANDANT_SPERREN = `
   CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
   CREATE TRIGGER test_sperre BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
 
-export const ersetze = (liste, inhalt) => liste.splice(0, liste.length, ...inhalt);
+const ersetze = (liste, inhalt) => liste.splice(0, liste.length, ...inhalt);
 
 export async function angemeldetGekauft(hermes, { kauf: angaben = {}, stripeKunde = KUNDE, gespeichert = null, abos = null } = {}) {
   const { stripe } = hermes.anbieter;
@@ -74,40 +62,3 @@ export async function angemeldetGekauft(hermes, { kauf: angaben = {}, stripeKund
   if (abos) ersetze(stripe.abos, abos(kauf.abo));
   return { kauf, kommtZurueck: (angaben = {}) => hermes.zurueck({ ...kauf, ...angaben }, [angemeldet]) };
 }
-
-export const mandantOhneKonto = ({ db }, { nutzer }) => db.query("DELETE FROM account WHERE sub = $1", [nutzer.id]);
-
-export const FREMDE_KONTEN = [
-  ["einem Nutzer, den es nur bei WorkOS gibt", async ({ anbieter }) => void anbieter.workos.anlegen({ email: EMAIL })],
-  ["einem Konto ohne Abo", (hermes) => bestehendesKonto(hermes)],
-  ["einem Konto mit eigenem Stripe-Kunden", (hermes) => bestehendesKonto(hermes, { stripeKunde: "cus_schon_da" })],
-  [
-    "einem Konto, dessen Nutzer bei WorkOS fehlt",
-    async (hermes) => {
-      const { nutzer } = await bestehendesKonto(hermes);
-      hermes.anbieter.workos.vergessen(nutzer.id);
-    },
-  ],
-  [
-    "einem Konto, dessen Nutzer bei WorkOS fehlt, während der Käufer dort schon einen Nutzer hat",
-    async (hermes) => {
-      const { nutzer } = await bestehendesKonto(hermes);
-      hermes.anbieter.workos.vergessen(nutzer.id);
-      hermes.anbieter.workos.anlegen({ email: EMAIL, kennung: KUNDE });
-    },
-  ],
-  ["dem Käufer selbst, dessen Mandant aber schon einen anderen Stripe-Kunden hat", (hermes) => bestehendesKonto(hermes, { stripeKunde: "cus_schon_da", kennung: KUNDE })],
-];
-
-export const KEIN_KAUF_OHNE_ANMELDUNG = [
-  ["die Sitzung stammt von einem angemeldeten Käufer", { metadata: ZUSTIMMUNG }],
-  ["die Bezahlung ist noch offen", { sitzung: "open" }],
-  ["die Sitzung ist abgelaufen", { sitzung: "expired" }],
-  ["das Abo ist schon beendet", { aboStatus: "canceled" }],
-];
-
-export const UNKLARE_ABOS = [
-  ["der Preis gehört zu keinem Tarif", (abo) => [{ ...abo, items: aboBeiStripe({ id: abo.id, kunde: KUNDE, preis: "price_unbekannt" }).items }]],
-  ["zwei Abos laufen", (abo) => [abo, aboBeiStripe({ id: "sub_zweites", kunde: KUNDE, preis: PREIS.business })]],
-  ["Stripe zeigt noch kein Abo", () => []],
-];

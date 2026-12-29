@@ -1,12 +1,13 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
-import { EMAIL_HINDERNIS, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
+import { aboNachKauf, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
 
-const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
-const KAUF_OHNE_KONTO = z.object({ id: z.string().min(1), subscription: z.string().nullish(), metadata: MERKMAL }).passthrough();
+const SITZUNG = z
+  .object({ id: z.string().min(1), status: z.string(), subscription: z.string().nullish(), metadata: z.record(z.string(), z.string()) })
+  .passthrough();
 const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish(), individual_name: z.string().nullish() }) });
-const BEZAHLT: ReadonlySet<string> = new Set([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
 
 const URSACHE = Object.freeze({ VERGEBEN: "konto_vergeben", ABO_UNKLAR: "abo_unklar", GESCHEITERT: "konto_gescheitert" });
 
@@ -16,7 +17,7 @@ const FREMDES_KONTO = Object.freeze({ vergeben: true } as const);
 
 export type KaufErgebnis = { id: string; vergeben?: undefined } | { id?: undefined; vergeben: true } | null;
 
-type Sitzung = z.infer<typeof KAUF_OHNE_KONTO>;
+type Sitzung = z.infer<typeof SITZUNG>;
 
 interface Befund {
   ursache: (typeof URSACHE)[keyof typeof URSACHE];
@@ -53,16 +54,14 @@ interface Abhaengigkeiten {
     tarifZuPreis: typeof tarifZuPreis;
   };
   config: Parameters<typeof tarifZuPreis>[0];
-  applyTenantIdentity: (tenant: string, name: { firstName: string | undefined; lastName: string | undefined }) => Promise<void>;
+  applyTenantIdentity: (tenant: string, name: KaeuferName) => Promise<void>;
 }
 
-interface Kauf {
+interface Kauf extends KaeuferName {
   kunde: string;
   sitzung: Sitzung;
   sprache: string;
   email: string;
-  firstName: string | undefined;
-  lastName: string | undefined;
 }
 
 async function kaufAlarmieren({ billing, alarm }: Abhaengigkeiten, sitzung: Sitzung, { ursache, kunde, mandant }: Befund): Promise<void> {
@@ -82,26 +81,25 @@ async function kaufAlarmieren({ billing, alarm }: Abhaengigkeiten, sitzung: Sitz
 
 async function bezahlteSitzung({ billing }: Abhaengigkeiten, kunde: string): Promise<Sitzung | undefined> {
   const sitzungen = await billing.listCompletedCheckoutSessions(kunde);
-  return sitzungen.flatMap((eine) => KAUF_OHNE_KONTO.safeParse(eine).data ?? [])[0];
+  return sitzungen.flatMap((eine) => SITZUNG.safeParse(eine).data ?? []).find(istBezahltOhneKonto);
 }
 
 async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeiten, kunde: string, sitzung: Sitzung): Promise<Kauf | null> {
   const abos = await billing.listCustomerSubscriptions(kunde);
   const zustand = abrechnung.kundenzustandAus(abos, { tarifZuPreis: abrechnung.tarifZuPreis(config), kennungInKopie: null });
-  if (zustand.ergebnis === KUNDENZUSTAND.BEENDET) return null;
-  if (!BEZAHLT.has(zustand.ergebnis)) throw new AboUnklar(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
-  if (!sitzung.metadata.zustimmung_am) {
+  const abo = aboNachKauf(zustand.ergebnis);
+  if (abo === "beendet") return null;
+  if (abo === "unklar") throw new AboUnklar(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
+  if (!sitzung.metadata["zustimmung_am"]) {
     console.warn(`[kauf-konto] bezahlt ohne festgehaltene Zustimmung kunde=${kunde} abo=${String(sitzung.subscription)}`);
   }
-  const { email, name, individual_name: angegeben } = KAEUFER.parse(sitzung).customer_details;
-  const [vorname, ...nachname] = (angegeben ?? name ?? "").trim().split(/\s+/);
+  const { email, ...namen } = KAEUFER.parse(sitzung).customer_details;
   return {
     kunde,
     sitzung,
     sprache: zustand.sprache,
     email: normalizeEmail(email),
-    firstName: vorname === "" ? undefined : vorname,
-    lastName: nachname.length > 0 ? nachname.join(" ") : undefined,
+    ...nameAus(namen),
   };
 }
 

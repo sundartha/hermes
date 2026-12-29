@@ -38,6 +38,7 @@ export function pruefeBestellung(koerper, kenntWeg) {
 
 export function erzeugeBestellungen(kenntWeg) {
   const bestellungen = new Map();
+  const gehaltene = new Set();
   let vergeben = 0;
 
   const nimmAn = ({ methode, pfad, feld, enthaelt, anzahl, wirkt, ...antwortweise }) => {
@@ -85,11 +86,16 @@ export function erzeugeBestellungen(kenntWeg) {
       const { ziel, treffer } = finde(anfrage.methode, anfrage.pfad);
       return ziel(anfrage, treffer[1]);
     },
-    nimmNaechste(anfrage) {
+    nimmNaechste(anfrage, antwort) {
       const naechste = [...bestellungen.values()].find(({ uebrig, passt }) => uebrig > 0 && passt(anfrage));
       if (naechste) naechste.uebrig -= 1;
+      if (naechste?.ausbleibt) gehaltene.add(antwort);
       return naechste;
     },
-    halte: ({ zurueckgenommen, wirktBeimZuruecknehmen }, antwort) => wirktBeimZuruecknehmen ? zurueckgenommen : Promise.race([zurueckgenommen, new Promise((fertig) => antwort.once("close", fertig))]),
+    async halte({ zurueckgenommen, wirktBeimZuruecknehmen }, antwort) {
+      await (wirktBeimZuruecknehmen ? zurueckgenommen : Promise.race([zurueckgenommen, new Promise((fertig) => antwort.once("close", fertig))]));
+      gehaltene.delete(antwort);
+    },
+    gehalteneAnfragen: () => [...gehaltene].filter(({ destroyed }) => !destroyed).length,
   };
 }

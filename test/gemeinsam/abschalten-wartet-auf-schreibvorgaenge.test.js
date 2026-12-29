@@ -380,15 +380,6 @@ const BETRIEBS_SCHREIBER = [
 const ANRUF_SCHREIBER = [
   LEITUNGSPLATZ_BELEGEN,
   {
-    name: "das Freigeben eines Rückfrageplatzes,",
-    schreibt: /DELETE FROM konsult_platz WHERE platz_id/,
-    vorher: async ({ store, callId, tenantId }) => ({
-      platzId: await store.konsultPlaetze.belegen({ callId, tenantId, jeAnruf: 5, jeMandant: 5, haltefristMs: 600_000 }),
-    }),
-    starte: ({ store, platzId }) => store.konsultPlaetze.freigeben(platzId),
-    beweis: async ({ sql, platzId }) => !(await zeileDa(sql, "SELECT 1 FROM konsult_platz WHERE platz_id = $1", [platzId])),
-  },
-  {
     name: "der Vermerk eines Wählversuchs,",
     schreibt: /INSERT INTO anrufstart_marker/,
     starte: ({ store, callId, tenantId }) => store.anrufstartMarker.setze({ callId, tenantId, jetztIso: ZEITPUNKT }),
@@ -411,22 +402,22 @@ const ANRUF_SCHREIBER = [
     name: "der Einkaufspreis eines Anrufs,",
     schreibt: /INSERT INTO anruf_kosten/,
     starte: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: false }),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, elevenlabsLoeschenOffen: false }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "der von Telnyx gemeldete Betrag eines Anrufs,",
+    schreibt: /INSERT INTO anruf_telnyx_kosten/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.telnyxAblegen({ callId, tenantId, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }] }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_telnyx_kosten WHERE call_id = $1 AND kosten_mikro_usd = 42100", [callId]),
   },
   {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",
     schreibt: /UPDATE anruf_kosten SET/,
     vorher: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
     starte: ({ store, callId, tenantId }) => store.anrufkosten.gespraechGeloescht({ callId, tenantId }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
-  },
-  {
-    name: "der Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind,",
-    schreibt: /UPDATE call SET kosten_unbestimmbar/,
-    starte: ({ store, callId, tenantId }) => store.anrufkosten.unbestimmbarVermerken({ callId, tenantId, grund: "kein_minutenpreis" }),
-    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND kosten_unbestimmbar = 'kein_minutenpreis'", [callId]),
   },
   {
     name: "die Übernahme eines Anrufs von einer anderen Instanz,",

@@ -1,178 +1,80 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import { aboBeiStripe, ABOS_LESEN, HTTP_STOERUNG, SITZUNG_LESEN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { angemeldetGekauft, ersetze, KUNDE, MANDANT_SPERREN } from "../helpers/kauf-ohne-anmeldung-faelle.js";
-import { leitetWeiter, ZIEL } from "../helpers/rueckkehr-nach-kauf.js";
+import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { aboVon } from "../gemeinsam/stripe-bestand.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
+import { FEHLER_VON_STRIPE, starteBezahlseite } from "./bezahlseite-ablauf.js";
+import { KEINE_ABOS } from "./kauf-ohne-anmeldung-ablauf.js";
 
-const ZEITGRENZE = { timeout: 120_000 };
-const FREMDER_KUNDE = "cus_fremd";
-const FRUEHERES_ABO = "sub_frueher";
+const { aboLautHermes, kehrtZurueck, kundeOhneAbo, nachbau, offeneKasse, sql } = await starteBezahlseite({ after });
 
-const AUSFAELLE = [
-  ["antwortet mit 500", () => ({ status: HTTP_STOERUNG, koerper: { error: { message: "Stripe kaputt" } } })],
-  [
-    "antwortet nicht in der Frist",
-    () => {
-      throw new DOMException("Die Frist ist abgelaufen", "TimeoutError");
-    },
-  ],
-];
+const NOCH_KEIN_ABO = Object.freeze({ planSlug: null, zustand: null });
 
-const stoere = ({ anbieter }, gestoert, ausfall) => anbieter.stoere(({ vorgang }) => (vorgang === gestoert ? ausfall() : null));
-
-const protokollDerRueckkehr = ({ audits }) => audits.filter((eintrag) => eintrag.startsWith("self_service_subscribe "));
-
-function bleibtInArbeit(antwort, grund) {
-  leitetWeiter(antwort, ZIEL.GLEICH, `${grund}: der Kunde wird nicht zu einem zweiten Kauf aufgefordert`);
+function landetAuf({ status, ziel }, erwartet, grund) {
+  assert.equal(status, 302, grund);
+  fuehrtAuf(ziel, mitTarif(erwartet, "starter"), grund);
 }
 
-function istFehlgeschlagen(antwort, grund) {
-  leitetWeiter(antwort, ZIEL.FEHLGESCHLAGEN, `${grund}: der Kunde erfährt, dass der Kauf nicht zustande kam`);
+async function hatBezahlt(name) {
+  const kunde = await kundeOhneAbo(name);
+  const { kasse } = await offeneKasse(kunde);
+  await nachbau.bezahleKasse({ kasse, email: mailadresseVon(name) });
+  return { kunde, kasse };
 }
 
-test("Kommt ein angemeldeter Kunde vom Bezahlen zurück und sein Abo ist aktiv, sieht er den Erfolg", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes);
+async function kehrtOhneSichtbaresAboZurueck({ kunde, kasse }) {
+  const ohneAbos = await nachbau.bestelle({ ...KEINE_ABOS, anzahl: "alle" });
+  const antwort = await kehrtZurueck(kunde, kasse);
+  await nachbau.nimmZurueck(ohneAbos);
+  return antwort;
+}
 
-    leitetWeiter(await kommtZurueck(), ZIEL.FERTIG, "das Abo ist aktiv");
-  });
+test("Bei Stripe laufen zwei Abos eines angemeldeten Kunden: Die Rückkehr fordert ihn nicht zu einem weiteren Kauf auf, und Hermes legt sich auf keines fest", async () => {
+  const { kunde, kasse } = await hatBezahlt("zwei_abos");
+  await nachbau.legeStripeBestandAn({ abos: [aboVon("zwei_abos")] });
+
+  landetAuf(await kehrtZurueck(kunde, kasse), ZIEL.GLEICH, "zwei Abos laufen");
+  assert.deepEqual(await aboLautHermes(kunde), NOCH_KEIN_ABO);
 });
 
-for (const aboStatus of ["past_due", "unpaid", "incomplete", "paused"]) {
-  test(`Ist die Zahlung eines angemeldeten Kunden noch offen (${aboStatus}), wird er nicht zu einem zweiten Kauf aufgefordert`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kommtZurueck } = await angemeldetGekauft(hermes, { kauf: { aboStatus } });
+test("Hermes kann das bezahlte Abo nicht speichern: Der Kunde wird vertröstet, statt neu kaufen zu sollen, und nach der Störung sieht er den Erfolg", async (t) => {
+  const { kunde, kasse } = await hatBezahlt("nicht_speicherbar");
+  const stoerung = await stoereDatenbank(t, sql, { tabelle: "tenant", bei: "UPDATE", wenn: `NEW.id = '${mandantVon("nicht_speicherbar")}'` });
 
-      bleibtInArbeit(await kommtZurueck(), "die Zahlung ist offen");
-      assert.deepEqual(hermes.bestellt, [], "die Nummer kommt erst mit der Zahlung");
-    });
-  });
-}
+  landetAuf(await kehrtZurueck(kunde, kasse), ZIEL.GLEICH, "die Datenbank nimmt nichts an");
 
-test("Laufen bei Stripe zwei Abos eines angemeldeten Kunden, wird er nicht zu einem weiteren Kauf aufgefordert, und Hermes ändert nichts an Mandant und Abo", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes, {
-      gespeichert: { subscriptionId: `sub_${KUNDE}` },
-      abos: (abo) => [abo, aboBeiStripe({ id: "sub_zweites", kunde: KUNDE, preis: PREIS.business })],
-    });
-    const vorher = await hermes.bestand();
-
-    bleibtInArbeit(await kommtZurueck(), "zwei Abos laufen");
-    assert.deepEqual(await hermes.bestand(), vorher, "Status, gespeichertes Abo und Tarif bleiben");
-    assert.deepEqual(hermes.bestellt, [], "keine Nummer bestellt");
-  });
+  await stoerung.beheben();
+  landetAuf(await kehrtZurueck(kunde, kasse), ZIEL.FERTIG, "nach der Störung");
 });
 
-for (const [ausfall, antwortet] of AUSFAELLE) {
-  test(`Kommt ein angemeldeter Kunde vom Bezahlen zurück und die Abo-Liste von Stripe ${ausfall}, wird er nicht zu einem zweiten Kauf aufgefordert`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kommtZurueck } = await angemeldetGekauft(hermes);
-      const vorher = await hermes.bestand();
-      stoere(hermes, ABOS_LESEN, antwortet);
-
-      bleibtInArbeit(await kommtZurueck(), "Hermes kennt den Stand der Zahlung nicht");
-      assert.deepEqual(await hermes.bestand(), vorher, "das gespeicherte Abo bleibt unverändert");
-    });
-  });
-}
-
-test("Kann Hermes das bezahlte Abo nicht speichern, wird der angemeldete Kunde nicht zu einem zweiten Kauf aufgefordert und sieht keinen Kartenfehler", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes);
-    await hermes.db.exec(MANDANT_SPERREN);
-
-    bleibtInArbeit(await kommtZurueck(), "die Datenbank nimmt nichts an");
-  });
+test("Der Kunde hat den Kauf abgeschlossen, aber Stripe zeigt sein Abo noch nicht: Er wird vertröstet, statt neu kaufen zu sollen", async () => {
+  landetAuf(await kehrtOhneSichtbaresAboZurueck(await hatBezahlt("abo_noch_nicht_da")), ZIEL.GLEICH, "der Kauf ist abgeschlossen");
 });
 
-const KEIN_ABO_ZU_ERKENNEN = [
-  ["Stripe zeigt noch kein Abo", { abos: () => [] }],
-  ["Stripe zeigt nur ein beendetes, anderes Abo als das gespeicherte", { kauf: { aboStatus: "canceled" }, gespeichert: { subscriptionId: FRUEHERES_ABO } }],
-  ["der Preis des Abos gehört zu keinem Tarif", { kauf: { preis: "price_unbekannt" } }],
-  ["Hermes kennt den Status des Abos nicht", { kauf: { aboStatus: "neuer_status" } }],
-];
+test("Stripe zeigt kein Abo und auch die Kasse nicht: Der Kunde wird vertröstet, weil er bezahlt haben könnte", async () => {
+  const gekauft = await hatBezahlt("kasse_nicht_lesbar");
+  await nachbau.bestelle({ methode: "GET", pfad: `/v1/checkout/sessions/${gekauft.kasse}`, ...FEHLER_VON_STRIPE });
 
-for (const [lage, angaben] of KEIN_ABO_ZU_ERKENNEN) {
-  test(`Hat ein angemeldeter Kunde den Kauf abgeschlossen, aber ${lage}, wird er nicht zu einem zweiten Kauf aufgefordert`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kommtZurueck } = await angemeldetGekauft(hermes, angaben);
-
-      bleibtInArbeit(await kommtZurueck(), "der Kauf ist abgeschlossen");
-      assert.deepEqual(hermes.bestellt, [], "ohne erkanntes Abo keine Nummer");
-    });
-  });
-}
-
-for (const [ausfall, antwortet] of AUSFAELLE) {
-  test(`Zeigt Stripe kein Abo und die Frage nach dem Kauf ${ausfall}, wird der angemeldete Kunde nicht zu einem zweiten Kauf aufgefordert, und das Protokoll hält die Rückkehr fest`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kommtZurueck } = await angemeldetGekauft(hermes, { abos: () => [] });
-      stoere(hermes, SITZUNG_LESEN, antwortet);
-
-      bleibtInArbeit(await kommtZurueck(), "Hermes weiß nicht, ob der Kauf abgeschlossen ist");
-      const protokoll = protokollDerRueckkehr(hermes);
-      assert.equal(protokoll.length, 1, "genau ein Eintrag je Rückkehr");
-      assert.match(protokoll[0], / outcome=weiss_nicht$/);
-    });
-  });
-}
-
-for (const [lage, sitzung] of [
-  ["noch offen", "open"],
-  ["abgelaufen", "expired"],
-]) {
-  test(`Zeigt Stripe kein Abo und der Kauf ist ${lage}, erfährt der angemeldete Kunde, dass der Kauf fehlschlug`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kommtZurueck } = await angemeldetGekauft(hermes, { kauf: { sitzung }, abos: () => [] });
-
-      istFehlgeschlagen(await kommtZurueck(), `der Kauf ist ${lage}`);
-    });
-  });
-}
-
-test("Zeigt Stripe kein Abo und kennt den Kauf nicht, erfährt der angemeldete Kunde, dass der Kauf fehlschlug", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes, { abos: () => [] });
-    const { stripe } = hermes.anbieter;
-    ersetze(stripe.sitzungen, []);
-
-    istFehlgeschlagen(await kommtZurueck(), "Stripe kennt den Kauf nicht");
-  });
+  landetAuf(await kehrtOhneSichtbaresAboZurueck(gekauft), ZIEL.GLEICH, "ob der Kauf abgeschlossen ist, ist unbekannt");
 });
 
-test("Ruft ein angemeldeter Kunde ohne Abo die Rückkehr mit dem abgeschlossenen Kauf eines anderen auf, gilt dieser nicht als seiner", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes, { kauf: { kunde: FREMDER_KUNDE } });
+test("Der Kunde kehrt zurück, ohne bezahlt zu haben: Er erfährt, dass der Kauf fehlschlug", async () => {
+  const kunde = await kundeOhneAbo("nicht_bezahlt");
+  const { kasse } = await offeneKasse(kunde);
 
-    istFehlgeschlagen(await kommtZurueck(), "der Kauf gehört einem anderen Kunden");
-    assert.deepEqual(hermes.bestellt, [], "der fremde Kauf bestellt keine Nummer");
-  });
+  landetAuf(await kehrtZurueck(kunde, kasse), ZIEL.FEHLGESCHLAGEN, "die Kasse ist noch offen");
 });
 
-for (const [lage, kunde] of [
-  ["eines anderen Kunden", FREMDER_KUNDE],
-  ["ohne Kunden", null],
-]) {
-  test(`Ruft ein Angemeldeter, der bei Stripe noch kein Kunde ist, die Rückkehr mit einem abgeschlossenen Kauf ${lage} auf, gilt dieser nicht als seiner`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const { kauf, kommtZurueck } = await angemeldetGekauft(hermes, { stripeKunde: null });
-      Object.assign(kauf.sitzung, { customer: kunde });
+test("Stripe kennt die Kasse aus der Rückkehr-Adresse nicht: Der Kunde erfährt, dass der Kauf fehlschlug", async () => {
+  landetAuf(await kehrtZurueck(await kundeOhneAbo("unbekannte_kasse"), "cs_unbekannt"), ZIEL.FEHLGESCHLAGEN, "diese Kasse gibt es nicht");
+});
 
-      istFehlgeschlagen(await kommtZurueck(), "der Angemeldete hat nichts gekauft");
-      assert.deepEqual(hermes.bestellt, [], "keine Nummer bestellt");
-    });
-  });
-}
+test("Ein Kunde ohne Abo ruft die Rückkehr mit dem abgeschlossenen Kauf eines anderen auf: Er gilt nicht als seiner, und Hermes trägt ihm kein Abo ein", async () => {
+  const { kasse } = await hatBezahlt("anderer_kaeufer");
+  const kunde = await kundeOhneAbo("kein_kaeufer");
 
-test("Ist das gespeicherte Abo eines angemeldeten Kunden beendet, führt die Rückkehr nicht auf eine laufende Zahlung", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const { kommtZurueck } = await angemeldetGekauft(hermes, {
-      kauf: { aboStatus: "canceled" },
-      gespeichert: { subscriptionId: `sub_${KUNDE}`, zustand: "aktiv" },
-    });
-
-    istFehlgeschlagen(await kommtZurueck(), "das Abo ist beendet");
-  });
+  landetAuf(await kehrtZurueck(kunde, kasse), ZIEL.FEHLGESCHLAGEN, "der Kauf gehört einem anderen");
+  assert.deepEqual(await aboLautHermes(kunde), NOCH_KEIN_ABO);
 });

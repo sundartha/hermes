@@ -88,9 +88,12 @@ async function mitServer({ calls }, run) {
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postRueckfall = (srv, id) => post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle: "frist" })}`);
-const markerCodes = async (srv) => (await srv.leseSpeicher()).outageAlerts.map((marker) => marker.code);
+async function markerCodes(srv) {
+  const { outageAlerts } = await srv.leseSpeicher();
+  return outageAlerts.map(({ code }) => code).filter((code) => !code.startsWith("preisliste:"));
+}
 const meldungErschienen = (t, srv) => srv.warteBis(t, () => meldezeilen(srv.stdout).length > NIE);
-const markerAngelegt = (t, srv) => srv.warteBis(t, async () => (await srv.leseSpeicher()).outageAlerts.length > NIE);
+const markerAngelegt = (t, srv) => srv.warteBis(t, async () => (await markerCodes(srv)).length > NIE);
 
 test("3330-AK1: eingehende EL-Rueckfaelle und ein nicht zustande gekommener ausgehender EL-Anruf im Fenster zaehlen nicht zur Klasse outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3330_ak1";

@@ -1,6 +1,5 @@
 import { appendFileSync } from "node:fs";
 
-import { urteilen } from "../../scripts/anruf-probe/urteil.mjs";
 import { AUTOMATION_LOGIN } from "../github.mjs";
 import { Abbruch, zeileBauen } from "./ausgabe.mjs";
 import { anbieterStoerungen, anfrage, githubZugang } from "./netz.mjs";
@@ -9,7 +8,6 @@ import { ECHTE_UHR } from "./takt.mjs";
 
 const NACHTLAUF_TITEL = "Staging-Nachtlauf rot";
 const STAGINGLAUF_TITEL = "Staging-Deploy rot";
-const PROBE_TITEL = "Staging-Anrufprobe rot";
 const NACHTLAUF_MELDUNGEN = Object.freeze({
   ersetzt: "nachtlauf_ersetzt",
   angelegt: "nachtlauf_angelegt",
@@ -18,7 +16,6 @@ const STAGINGLAUF_MELDUNGEN = Object.freeze({
   ersetzt: "staginglauf_ersetzt",
   angelegt: "staginglauf_angelegt",
 });
-const PROBE_MELDUNGEN = Object.freeze({ ersetzt: "probe_ersetzt", angelegt: "probe_angelegt" });
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_NICHT_OK_AB = 300;
@@ -41,28 +38,6 @@ function staginglaufText({ commit, laufUrl }) {
     "Lauf: " + laufUrl,
     "",
     "Das ist kein Hörtest und keine Freigabe für Live. Die Ursache steht im Lauf.",
-    "",
-  ].join("\n");
-}
-
-function probeText({ commit, laufUrl, seit, grund, messungGrund }) {
-  if (grund !== undefined) {
-    return [
-      "Die Anrufprobe gegen Staging ist nicht gelaufen: " + grund + " (Commit " + commit + ").",
-      "Seit: " + seit,
-      "Lauf: " + laufUrl,
-      "",
-      "Das ist kein Hörtest und keine Freigabe für Live. Es fand kein Anruf statt.",
-      "",
-    ].join("\n");
-  }
-  return [
-    "Die Anrufprobe gegen Staging ist rot, auch die Wiederholung (Commit " + commit + ").",
-    "Seit: " + seit,
-    ...(messungGrund === undefined ? [] : ["Messung warf: " + messungGrund]),
-    "Lauf: " + laufUrl,
-    "",
-    "Das ist kein Hörtest und keine Freigabe für Live. Der gerissene Wert steht im Lauf.",
     "",
   ].join("\n");
 }
@@ -126,11 +101,9 @@ const SEKUNDEN_JE_MINUTE = 60;
 const ENTPRELLEN_MINUTEN = 60;
 const VORFALL_ENTPRELLEN_MS = ENTPRELLEN_MINUTEN * SEKUNDEN_JE_MINUTE * MS_JE_SEKUNDE;
 
-function vorfallText({ titel, commit, laufUrl, seit, grund, gestoert }) {
+function vorfallText({ titel, commit, laufUrl, gestoert }) {
   return [
     titel + " (Commit " + commit + ").",
-    ...(grund === undefined ? [] : ["Grund: " + grund, "Es fand kein Anruf statt."]),
-    ...(seit === undefined ? [] : ["Seit: " + seit]),
     "Umgebung: Staging.",
     ...gestoert.map((name) => "Anbieter meldet gerade Störung: " + name),
     "Lauf: " + laufUrl,
@@ -188,31 +161,18 @@ export async function alarmprobe({ einstellungen, ausgabe }) {
   });
 }
 
-const HEARTBEAT_PROBE_MELDUNGEN = Object.freeze({
-  uebersprungen: "heartbeat_probe_uebersprungen",
-  gemeldet: "heartbeat_probe_gemeldet",
-  nichtZugestellt: "heartbeat_probe_nicht_zugestellt",
-});
-const HEARTBEAT_NACHTLAUF_MELDUNGEN = Object.freeze({
-  uebersprungen: "heartbeat_uebersprungen",
-  gemeldet: "heartbeat_gemeldet",
-  nichtZugestellt: "heartbeat_nicht_zugestellt",
-});
-
-export async function heartbeatMelden({ einstellungen, werte, ausgabe }) {
-  const probe = werte.get("--name") === "probe";
-  const meldungen = probe ? HEARTBEAT_PROBE_MELDUNGEN : HEARTBEAT_NACHTLAUF_MELDUNGEN;
-  const adresse = probe ? einstellungen.heartbeatProbeUrl : einstellungen.heartbeatNachtlaufUrl;
+export async function heartbeatMelden({ einstellungen, ausgabe }) {
+  const adresse = einstellungen.heartbeatNachtlaufUrl;
   if (adresse === null) {
-    ausgabe.melde(meldungen.uebersprungen);
+    ausgabe.melde("heartbeat_uebersprungen");
     return true;
   }
   const { status } = await anfrage(adresse, { fristMs: HEARTBEAT_FRIST_MS });
   if (status < HTTP_OK || status >= HTTP_NICHT_OK_AB) {
-    ausgabe.melde(meldungen.nichtZugestellt, { http: status });
+    ausgabe.melde("heartbeat_nicht_zugestellt", { http: status });
     return true;
   }
-  ausgabe.melde(meldungen.gemeldet);
+  ausgabe.melde("heartbeat_gemeldet");
   return true;
 }
 
@@ -233,12 +193,6 @@ const ANLAESSE = Object.freeze({
     text: staginglaufText,
     vorfallId: "deploy-staging",
   },
-  probe: {
-    titel: PROBE_TITEL,
-    meldungen: PROBE_MELDUNGEN,
-    text: probeText,
-    vorfallId: "probe-staging",
-  },
 });
 
 export async function hoertestIssueAnlegenOderErsetzen({
@@ -246,16 +200,13 @@ export async function hoertestIssueAnlegenOderErsetzen({
   anlass,
   commit,
   teile,
-  seit,
-  grund,
-  messungGrund,
   ausgabe,
 }) {
   const { titel, meldungen, text, vorfallId } = ANLAESSE[anlass];
-  const body = text({ commit, teile, seit, grund, messungGrund, laufUrl: laufAdresse(einstellungen) });
+  const body = text({ commit, teile, laufUrl: laufAdresse(einstellungen) });
   const vorher = await issueSchreiben({ einstellungen, titel, body, meldungen, ausgabe });
   if (vorfallId === undefined) return;
-  const vorfall = { id: vorfallId, titel, commit, seit, grund };
+  const vorfall = { id: vorfallId, titel, commit };
   await vorfallMelden({ einstellungen, vorfall, vorher, ausgabe });
 }
 
@@ -276,7 +227,6 @@ const SCHICHTEN = Object.freeze([
     rotErzeugen: () =>
       !fruehwarnungOk({ stand: UEBER_SCHWELLE, basis: 0, eigene: 0, ausgabe: STUMM }),
   },
-  { id: "3", name: "Anrufprobe", rotErzeugen: () => !urteilen(null).gruen },
 ]);
 
 function zugestellt(status) {

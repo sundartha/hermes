@@ -9,15 +9,16 @@ import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
 import { makeLeitungNachfrage } from "./anrufe/leitung-nachfrage.ts";
 import { audit, anfrage, setzeKennungInLogzeilen, starteTelemetrie, jetztDatum, jetztMs } from "./utils/eingang.ts";
-import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
+import { voiceControl, messaging, numberProvisioning, preisliste } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
 import { makeOutageWatch } from "./anrufe/outage-report.ts";
-import { meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
+import { entwarne, meldeEinmal, meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
+import { machePreislisteLauf } from "./billing/preisliste-lauf.ts";
 import { makeElConfigRead } from "./anrufe/outbound-config-soll.ts";
 import { umleitenOderAuflegen } from "./anrufe/inbound-bridges.ts";
 import { makeInboundBridges } from "./anrufe/inbound-fristen.ts";
@@ -25,6 +26,7 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
+import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
@@ -50,7 +52,7 @@ import {
   OWNER_ID,
   TENANT_REJECT,
 } from "./kundenkonto/request-tenant.js";
-import { makeConsultDelivery } from "./consult/delivery.ts";
+import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
@@ -102,6 +104,16 @@ const anrufkostenLauf = macheAnrufkostenLauf({
       conversationId,
       timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
     }),
+  jetzt: jetztMs,
+});
+
+const preislisteLauf = machePreislisteLauf({
+  speicher: store.preisliste,
+  anbieter: preisliste(),
+  melde: (vorfall) => meldeVollBefund({ store, config, audit: durableAudit, messaging, mailer, ...vorfall }),
+  meldeEinmal: (vorfall) => meldeEinmal({ store, config, audit: durableAudit, messaging, mailer, ...vorfall }),
+  entwarne: (vorfall) => entwarne({ store, config, audit: durableAudit, ...vorfall }),
+  schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
   jetzt: jetztMs,
 });
 
@@ -176,6 +188,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   consultAllowedForCall,
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
+  wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -190,6 +203,8 @@ const lifecycle = makeCallLifecycle({
   cappedEndedAtMs,
   classifyCallTime,
 });
+
+const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
 
 const inboundBridges = makeInboundBridges({
   store,
@@ -244,7 +259,8 @@ const vorspannAblauf = makeVorspannAblauf({
   now: jetztMs,
 });
 
-const consultDelivery = makeConsultDelivery({ store, webhookHoldMs: config.tenancy.elConsultAnswerMs });
+const anrufAenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: CONSULT_POLL_TICK_MS });
+const consultDelivery = makeConsultDelivery({ store, aenderungen: anrufAenderungen });
 
 const voiceRender = makeVoiceRender();
 
@@ -271,6 +287,7 @@ const deps = {
   audit,
   callFinish,
   lifecycle,
+  startGescheitert,
   provisioning,
   outboundGates,
   callQuotaDenial,
@@ -286,8 +303,10 @@ const deps = {
   priceDriftWatch,
   nachbuchlauf,
   anrufkostenLauf,
+  preislisteLauf,
   nachholliste,
   messaging,
+  anrufAenderungen,
   consultDelivery,
   elevenLabsOutbound,
   anrufstartVerdrahtung,

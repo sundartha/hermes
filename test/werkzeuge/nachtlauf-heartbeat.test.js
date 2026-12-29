@@ -97,12 +97,13 @@ test("Heartbeat: Better Stack nicht erreichbar, Exit 0 und nicht zugestellt (HTT
 test("Heartbeat: unbekannter oder fehlender oder doppelter Name bricht mit Exit 1 ab und sendet nichts", async () => {
   const faelle = [
     ["heartbeat", "--name", "testanruf"],
+    ["heartbeat", "--name", "probe"],
     ["heartbeat"],
     ["heartbeat", "--name", "nachtlauf", "--name", "nachtlauf"],
   ];
   for (const argumente of faelle) {
     const { empfangen, code, ausgabe } = await aufrufen({ argumente });
-    assert.equal(code, 1);
+    assert.equal(code, 1, `${argumente.join(" ")}: ${ausgabe}`);
     assert.equal(empfangen.length, 0);
     assert.match(ausgabe, /Aufruf: node tools\/deploy-weg\.mjs/);
   }
@@ -115,24 +116,22 @@ const schrittMit = (befehl) => {
   return treffer[0];
 };
 const PRUEFUNG = schrittMit(/deploy-weg\.mjs staging /);
-const PROBE = schrittMit(/probe\.mjs$/);
 const MONATSPRUEFUNG = schrittMit(/deploy-weg\.mjs pruefung$/);
 const HEARTBEAT = schrittMit(/heartbeat --name nachtlauf/);
 
 const LAGEN = [
-  { lage: "alles grün", ereignis: "schedule", pruefung: "success", probe: "success", monat: "success", sendet: true },
-  { lage: "nur die Anrufprobe rot", ereignis: "schedule", pruefung: "success", probe: "failure", monat: "skipped", sendet: true },
-  { lage: "Staging-Prüfung rot", ereignis: "schedule", pruefung: "failure", probe: "skipped", monat: "skipped", sendet: false },
-  { lage: "Staging-Prüfung nicht gelaufen, weil schon der Bau rot war", ereignis: "schedule", pruefung: "skipped", probe: "skipped", monat: "skipped", sendet: false },
-  { lage: "monatliche Prüfung der Prüfung rot", ereignis: "schedule", pruefung: "success", probe: "success", monat: "failure", sendet: false },
-  { lage: "alles grün", ereignis: "push", pruefung: "success", probe: "skipped", monat: "skipped", sendet: false },
-  { lage: "alles grün", ereignis: "workflow_dispatch", pruefung: "success", probe: "success", monat: "skipped", sendet: false },
+  { lage: "alles grün", ereignis: "schedule", pruefung: "success", monat: "success", sendet: true },
+  { lage: "Staging-Prüfung rot", ereignis: "schedule", pruefung: "failure", monat: "skipped", sendet: false },
+  { lage: "Staging-Prüfung nicht gelaufen, weil schon der Bau rot war", ereignis: "schedule", pruefung: "skipped", monat: "skipped", sendet: false },
+  { lage: "monatliche Prüfung der Prüfung rot", ereignis: "schedule", pruefung: "success", monat: "failure", sendet: false },
+  { lage: "alles grün", ereignis: "push", pruefung: "success", monat: "skipped", sendet: false },
+  { lage: "alles grün", ereignis: "workflow_dispatch", pruefung: "success", monat: "skipped", sendet: false },
 ];
 
-for (const { lage, ereignis, pruefung, probe, monat, sendet } of LAGEN) {
+for (const { lage, ereignis, pruefung, monat, sendet } of LAGEN) {
   test(`Nachtlauf-Heartbeat bei ${ereignis}, ${lage}: ${sendet ? "geht raus" : "bleibt aus"}`, () => {
-    const steps = { [PRUEFUNG.id]: { outcome: pruefung }, [PROBE.id]: { outcome: probe }, [MONATSPRUEFUNG.id]: { outcome: monat } };
-    const status = pruefung === "success" && probe !== "failure" && monat !== "failure" ? GRUEN : ROT;
+    const steps = { [PRUEFUNG.id]: { outcome: pruefung }, [MONATSPRUEFUNG.id]: { outcome: monat } };
+    const status = pruefung === "success" && monat !== "failure" ? GRUEN : ROT;
     assert.equal(laeuft(HEARTBEAT.if, { github: { event_name: ereignis }, inputs: {}, steps }, status), sendet);
   });
 }

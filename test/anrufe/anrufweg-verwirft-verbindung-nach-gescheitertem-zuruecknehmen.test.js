@@ -14,7 +14,7 @@ import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 const KUNDE = "t_abriss";
 const ANRUF = "call_abriss";
 const ABRISS = "Verbindung beim Zuruecknehmen abgerissen";
-const TABELLEN = ["call", "leitungsplatz", "konsult_platz", "webhook_zustellung", "number"];
+const TABELLEN = ["call", "leitungsplatz", "webhook_zustellung", "number", "telnyx_preis"];
 const SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION nicht_gespeichert() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Nicht gespeichert: %', TG_TABLE_NAME; END $$;
   ${TABELLEN.map((tabelle) => `CREATE TRIGGER nicht_gespeichert BEFORE INSERT ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION nicht_gespeichert();`).join("\n")}`;
@@ -62,6 +62,10 @@ datenbank.zustand.abriss = true;
 
 const meldungAnnehmen = () => speicher.webhookZustellung.annehmen({ anker: ["abriss"], callSid: "CA_abriss" });
 
+async function* einePreiszeile() {
+  yield { land: "IT", zielvorwahl: "393", herkunft: [], mikroUsd: 250_100, genau: false };
+}
+
 const WEGE = [
   [
     "ein ausgehender Anruf",
@@ -76,11 +80,20 @@ const WEGE = [
       }),
   ],
   ["ein Leitungsplatz", () => speicher.leitungsplaetze.belegenAusgehend({ callId: ANRUF, tenantId: KUNDE, weg: "elevenlabs", hoechstzahlKunde: 5 })],
-  ["ein Platz fuer eine Rueckfrage", () => speicher.konsultPlaetze.belegen({ callId: ANRUF, tenantId: KUNDE, jeAnruf: 2, jeMandant: 4, haltefristMs: 60_000 })],
   ["eine Meldung von Telnyx", meldungAnnehmen],
   [
     "eine neue Nummer",
     () => speicher.speicherBereiche(speicher).nummernkauf.legeNummerAn({ tenantId: KUNDE, number: { id: "num_abriss", provider: "telnyx", status: "provisioning", country: "DE" }, hoechstens: 1 }),
+  ],
+  [
+    "die Preisliste von Telnyx",
+    () =>
+      speicher.preisliste.uebernimm({
+        link: "https://preise.test/liste.csv",
+        preiszeilen: einePreiszeile(),
+        bisherGeprueftAtMs: null,
+        geprueftAtMs: Date.UTC(2026, 11, 28),
+      }),
   ],
 ];
 

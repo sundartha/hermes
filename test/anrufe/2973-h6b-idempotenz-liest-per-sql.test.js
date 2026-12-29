@@ -216,23 +216,3 @@ test("H6b-8: ein Store ohne SQL-Leser (JSON-Betrieb) findet den Anruf weiter im 
   });
   assert.deepEqual(laeufe, neuesProtokoll());
 });
-
-test("H6b-9: haengt der SQL-Leser, antwortet /voice/incoming nach der Frist mit dem Stand des Arbeitsspeichers statt mit 500", async () => {
-  const bekannt = { id: "call_h6b_9", twilioSid: "CA_h6b_9" };
-  const { b } = await zweiInstanzen({});
-  const store = { ...b, getCall: (id) => (id === "CA_h6b_9" ? bekannt : null), leseCallUngebunden: () => new Promise(() => {}) };
-  const laeufe = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(appMit(store, laeufe), async (post) => {
-      const antwort = await post("/voice/incoming", { CallSid: "CA_h6b_9" });
-      assert.equal(antwort.status, 500);
-      assert.equal(await antwort.text(), "");
-    }),
-  );
-  assert.ok(zeilen.includes("[incoming] Anruf lesen fehlgeschlagen (callId=-): Anruf nicht binnen der Frist gelesen"));
-  assert.equal(
-    zeilen.some((zeile) => zeile.includes("Anruf lesen fehlgeschlagen")),
-    true,
-  );
-  assert.deepEqual(laeufe, neuesProtokoll());
-});

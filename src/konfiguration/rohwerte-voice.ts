@@ -84,6 +84,8 @@ function ausgehend(
     EL_BRIDGE_START_DEADLINE_MS?: string | undefined;
     ELEVENLABS_ENVIRONMENT?: string | undefined;
     ELEVENLABS_ERWARTETER_MEDIENWEG?: string | undefined;
+    TELNYX_SIP_TRUNK_USERNAME?: string | undefined;
+    TELNYX_SIP_TRUNK_PASSWORD?: string | undefined;
   },
   { enumEnv, numEnv }: Pick<Helfer, "enumEnv" | "numEnv">,
   zugang: Zugang,
@@ -98,6 +100,8 @@ function ausgehend(
   apiBase: string;
   environment: string;
   erwarteterMedienweg: string;
+  trunkBenutzer: string;
+  trunkPasswort: string;
 } {
   return {
     agentId: (env.ELEVENLABS_AGENT_ID ?? "").trim(),
@@ -139,6 +143,8 @@ function ausgehend(
             allowed: ["livekit", "sipgo"],
             fallback: "",
           }),
+    trunkBenutzer: (env.TELNYX_SIP_TRUNK_USERNAME ?? "").trim(),
+    trunkPasswort: (env.TELNYX_SIP_TRUNK_PASSWORD ?? "").trim(),
   };
 }
 
@@ -147,14 +153,11 @@ export function rohwerteVoice(
     Parameters<typeof playTts>[0] &
     Parameters<typeof ausgehend>[0] & {
       ELEVENLABS_TOOL_TOKEN?: string | undefined;
+      ELEVENLABS_WEBHOOK_SECRET?: string | undefined;
       ELEVENLABS_TENANT_TOKEN_REQUIRED?: string | undefined;
       STT_SPEECH_TIMEOUT_SEC?: string | undefined;
       CALLER_SUBSTANCE_MIN_LEN?: string | undefined;
       TOOL_FOLLOW_UP_ENABLED?: string | undefined;
-      OWNER_SELF_CALL_ENABLED?: string | undefined;
-      OWNER_SELF_CALL_TENANT_IDS?: string | undefined;
-      INBOUND_OWNER_GREETING_ENABLED?: string | undefined;
-      INBOUND_OWNER_GREETING_TENANT_IDS?: string | undefined;
       STT_PROFILE?: string | undefined;
     },
   helfer: Helfer,
@@ -162,22 +165,20 @@ export function rohwerteVoice(
 ): {
   elevenLabsPlayTts: ReturnType<typeof playTts>;
   elevenLabsToolToken: string;
+  elevenLabsWebhookSecret: string;
   elevenLabsTenantTokenRequired: boolean;
   elevenLabsOutbound: ReturnType<typeof ausgehend>;
   sttSpeechTimeoutSec: number;
   callerSubstanceMinLen: number;
   toolFollowUpEnabled: boolean;
-  ownerSelfCallEnabled: boolean;
-  ownerSelfCallTenantIds: string[];
-  inboundOwnerGreetingEnabled: boolean;
-  inboundOwnerGreetingTenantIds: string[];
   sttProfile: string;
 } {
   const zugang = elevenLabsZugang(env, helfer);
-  const { boolEnv, csvEnv, numEnv, textEnv } = helfer;
+  const { boolEnv, numEnv, textEnv } = helfer;
   return {
     elevenLabsPlayTts: playTts(env, helfer, zugang),
     elevenLabsToolToken: (env.ELEVENLABS_TOOL_TOKEN ?? "").trim(),
+    elevenLabsWebhookSecret: (env.ELEVENLABS_WEBHOOK_SECRET ?? "").trim(),
     elevenLabsTenantTokenRequired: boolEnv(
       "ELEVENLABS_TENANT_TOKEN_REQUIRED",
       env.ELEVENLABS_TENANT_TOKEN_REQUIRED,
@@ -195,18 +196,6 @@ export function rohwerteVoice(
     toolFollowUpEnabled: boolEnv("TOOL_FOLLOW_UP_ENABLED", env.TOOL_FOLLOW_UP_ENABLED, {
       fallback: false,
     }),
-    ownerSelfCallEnabled: boolEnv(
-      "OWNER_SELF_CALL_ENABLED",
-      env.OWNER_SELF_CALL_ENABLED,
-      { fallback: false },
-    ),
-    ownerSelfCallTenantIds: csvEnv(env.OWNER_SELF_CALL_TENANT_IDS),
-    inboundOwnerGreetingEnabled: boolEnv(
-      "INBOUND_OWNER_GREETING_ENABLED",
-      env.INBOUND_OWNER_GREETING_ENABLED,
-      { fallback: false },
-    ),
-    inboundOwnerGreetingTenantIds: csvEnv(env.INBOUND_OWNER_GREETING_TENANT_IDS),
     sttProfile: textEnv(env.STT_PROFILE, standardSttProfile).trim(),
   };
 }

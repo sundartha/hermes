@@ -42,7 +42,7 @@ const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.j
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
-const { voiceControl, messaging, numberProvisioning } = await import("../../src/telephony/registry.ts");
+const { voiceControl, messaging, numberProvisioning, preisliste } = await import("../../src/telephony/registry.ts");
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));
 
@@ -319,6 +319,7 @@ const VORGAENGE = [
   ["nummer-kaufen", () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100" })],
   ["bestellungen-nachfragen", () => numberProvisioning("telnyx").bestellungenZurReferenz("hermes-num_x")],
   ["nummer-freigeben", () => numberProvisioning("telnyx").releaseNumber("pn_x")],
+  ["preisliste-abfragen", () => preisliste("telnyx").preislisteLink()],
 ];
 
 test("R3: jede gemessene Telnyx-Methode zaehlt unter ihrem festen Vorgangsnamen", async () => {
@@ -434,6 +435,18 @@ test("SMS: ein 429 von Telnyx zaehlt als 429", async () => {
   });
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "sms-senden", ergebnis: "429", wert: 1 },
+  ]);
+});
+
+test("Drosselt Telnyx die Abfrage der Preisliste mit 429, sieht der Betreiber sie als 429 und nicht als fehler", async () => {
+  telnyxAntwort = { verzoegerungMs: 0, ...SUCHE_429 };
+  const exporte = await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
+    await preisliste("telnyx").preislisteLink().catch(() => {});
+    await telemetrie.spuele();
+    return empfaenger.empfangen;
+  });
+  assert.deepEqual(zaehlerPunkte(exporte), [
+    { anbieter: "telnyx", vorgang: "preisliste-abfragen", ergebnis: "429", wert: 1 },
   ]);
 });
 

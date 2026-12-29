@@ -21,16 +21,19 @@ import {
   BEKANNTER_PLAN,
   BEREIT_KOERPER,
   CHECKOUT_KOERPER,
+  istBezahltOhneKonto,
+  istEigenerKauf,
   istKaufOhneKonto,
   KAEUFER_EMAIL,
   kassenLage,
+  zielNachAbgleich,
+  zielOhneErkanntesAbo,
   zustimmungHindernis,
 } from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
-  ABGLEICH_ERGEBNIS,
   neueCheckoutSitzung,
   requirePublicUrl,
   priceIdForPlan,
@@ -49,6 +52,7 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
+  newestAccountIfUnanimousEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
@@ -205,30 +209,22 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
 }
 
 async function zeigeZustand(dienste, req, res) {
-  const { bereiche, store } = dienste;
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
-  const data = await bereiche.konto.exportTenantDataGelesen(tenant);
-  const kunde = await store.kundeMitAbo(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
-  await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
+  const zustand = await dienste.store.imArbeitsschritt({ tenantId: tenant }, () =>
+    leseZustand(dienste, { tenant, sprache: abfrage.sprache, emailBerichtigbar: Boolean(kaufUnbestaetigt) }),
+  );
+  res.json(zustand);
 }
 
-async function zustandAntworten({ accounts, config, store }, ergebnis) {
-  const { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar } = ergebnis;
+async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
+  const data = await store.anrufeFuerAnsicht(tenant);
+  const kunde = await store.kundeMitAbo(tenant);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
-  const language = localeFor(abfrage.sprache).language;
-  let accountEmail = null;
-  if (accounts) {
-    try {
-      const account = await accounts.accountByTenant(tenant);
-      accountEmail = account?.email ?? null;
-    } catch (fehler) {
-      console.error("[self-service] accountEmail lookup:", fehler.message);
-    }
-  }
-  res.json({
+  const language = localeFor(sprache).language;
+  return {
     settings: ctx.settings,
     language,
     formatLocale: localeFor(language).dateLocale,
@@ -236,7 +232,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
     personaStyleIds: PERSONA_STYLE_IDS,
     privateNumber: gekuerzteNummer(kunde.privateNumber),
     handyFenster: kunde.handyFenster,
-    accountEmail,
+    accountEmail: newestAccountIfUnanimousEmail(kunde.konten)?.email ?? null,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
@@ -249,7 +245,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
       ownerName: ctx.ownerName,
       sprache: language,
     }),
-  });
+  };
 }
 
 async function speichereEinstellungen({ bereiche, audit }, req, res) {
@@ -320,7 +316,7 @@ async function schliesseFruehereKasse(dienste, req) {
 }
 
 async function bezahltOhneKontoUndLaeuft(billing, kasse) {
-  if (kasse?.status !== "complete" || !istKaufOhneKonto(kasse)) return false;
+  if (!kasse || !istBezahltOhneKonto(kasse)) return false;
   return aboLaeuftBeiStripe(billing, kasse.customerId);
 }
 
@@ -437,25 +433,10 @@ async function meldeBereit(dienste, req, res) {
   return gibKundenFrei(dienste, req, { res, kasse, festhalten });
 }
 
-const ZIEL_JE_ERGEBNIS = Object.freeze({
-  [KUNDENZUSTAND.AKTIV]: CHECKOUT_RETURN.SUB_OK,
-  [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
-  [ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE]: CHECKOUT_RETURN.SUB_PENDING,
-  [KUNDENZUSTAND.BEENDET]: CHECKOUT_RETURN.SUB_FAILED,
-});
-
-async function zielNachAbgleich({ ergebnis, stripeFehler }, kaufAbgeschlossen) {
-  if (stripeFehler) return CHECKOUT_RETURN.SUB_PENDING;
-  const ziel = ZIEL_JE_ERGEBNIS[ergebnis];
-  if (ziel) return ziel;
-  return (await kaufAbgeschlossen()) ? CHECKOUT_RETURN.SUB_PENDING : CHECKOUT_RETURN.SUB_FAILED;
-}
-
 async function eigenerKaufAbgeschlossen({ bereiche, billing }, tenant, sessionId) {
   const { customerId } = await bereiche.konto.tenantStripe(tenant);
   if (!customerId) return false;
-  const kasse = await leseKaufSitzung(billing, sessionId);
-  return kasse?.status === "complete" && kasse.customerId === customerId;
+  return istEigenerKauf(await leseKaufSitzung(billing, sessionId), customerId);
 }
 
 async function beendeRueckkehr(dienste, req, res) {
@@ -472,7 +453,7 @@ async function beendeRueckkehr(dienste, req, res) {
     `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
       (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
   );
-  const ziel = await zielNachAbgleich(abgleich, () => eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
+  const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(await eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
   res.redirect(rueckkehrZiel(ziel, abfrage.plan));
 }
 
@@ -487,7 +468,7 @@ async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
   const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
   const { ergebnis } = abgleich;
   audit("self_service_subscribe", req, `tenant=${tenant} kauf=ohne_anmeldung outcome=${ergebnis ?? "stripe_error"}`);
-  const ziel = await zielNachAbgleich(abgleich, () => true);
+  const ziel = zielNachAbgleich(abgleich) ?? zielOhneErkanntesAbo(true);
   if (!ZUSTAENDE_MIT_SITZUNG.includes(ergebnis)) return { ziel };
   if (angemeldet?.acct.tenantId === tenant) return { ziel };
   const sitzung = await accounts.sitzungAusKauf({ tenantId: tenant, ttlSeconds: config.auth.sessionTtlSeconds });
@@ -556,7 +537,7 @@ export function makeSelfServiceRoutes({
   router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
-    zeigeZustand({ bereiche, accounts, config, store }, req, res).catch(next);
+    zeigeZustand({ bereiche, config, store }, req, res).catch(next);
   });
 
   router.post("/api/self-service/settings", webAuthMw, (req, res) =>

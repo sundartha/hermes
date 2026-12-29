@@ -11,6 +11,7 @@ const LEITUNG_PFAD = /^\/v2\/calls\/([^/?]+)$/;
 const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/?]+)\/actions\/hangup$/;
 const TEXML_PFAD = /^\/v2\/texml\/Accounts\/acct_[^/]+\/Calls\/([^/?]+)$/;
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
+const GESPRAECHSLISTE_PFAD = "/v1/convai/conversations?";
 
 const leitungsdaten = (felder) => ({ status: HTTP_OK, rumpf: JSON.stringify({ data: { record_type: "call", ...felder } }) });
 
@@ -62,7 +63,7 @@ function gewaehlteLeitung(rumpf) {
   return befehl.endsWith("-el") ? elVon(callId) : calleeVon(callId);
 }
 
-export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "processing" }) } = {}) {
+export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "processing" }), gespraechsliste = async () => [] } = {}) {
   const stand = { sonst: OHNE_ANGABE, leitungen: new Map(), auflegeAntworten: new Map(), abfragen: [], auflegen: [], gehalten: [] };
 
   function beantworteAbfrage(antwort, leitung) {
@@ -97,6 +98,10 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     if (aufgelegt) return beantworteAuflegen(antwort, decodeURIComponent(aufgelegt[1]));
     if (anfrage.url === WAHL_PFAD) return sende(antwort, json({ data: { call_control_id: gewaehlteLeitung(rumpf) } }));
     if (anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, json(await gespraech(stand, gespraechAus(anfrage.url))));
+    if (anfrage.url.startsWith(GESPRAECHSLISTE_PFAD)) {
+      const kennungen = await gespraechsliste();
+      return sende(antwort, json({ conversations: kennungen.map((kennung) => ({ conversation_id: kennung })), has_more: false }));
+    }
     return sende(antwort, json({ data: { result: "ok" } }));
   }
 
