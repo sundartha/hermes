@@ -40,6 +40,7 @@ process.env.STRIPE_API_BASE = `http://127.0.0.1:${stripeStub.address().port}`;
 process.env.STRIPE_SECRET_KEY = STRIPE_LESEN_SCHLUESSEL;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { mitVergehendenPausen } = await import("../helpers/pausen-vergehen.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
@@ -89,11 +90,13 @@ async function webhookLauf() {
   const body = ereignis({ id: `evt_lesen_${zaehler}`, tenantId });
   const zeit = Math.floor(Date.now() / MS_JE_SEKUNDE);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${body}`).digest("hex");
-  const res = await laufendesHermes().anfrage(WEBHOOK_PFAD, {
-    method: "POST",
-    headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
-    body,
-  });
+  const res = await mitVergehendenPausen(() =>
+    laufendesHermes().anfrage(WEBHOOK_PFAD, {
+      method: "POST",
+      headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
+      body,
+    }),
+  );
   return { status: res.status, koerper: await res.json() };
 }
 
@@ -129,14 +132,15 @@ for (const fall of FAELLE) {
     ]);
   });
 
-  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, Stripe 429 zaehlt 429`, async () => {
+  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, fuenfmal Stripe 429 zaehlt einmal 429`, async () => {
     const fehler = await ruf(fall, { status: HTTP_FEHLER, text: "kaputt" });
     assert.deepEqual(zaehlungVon(fehler.exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "fehler", wert: fehler.aufrufe },
     ]);
     const gedrosselt = await ruf(fall, { status: HTTP_ZU_VIELE, text: "zu viele" });
+    assert.equal(gedrosselt.aufrufe, 5, "Hermes wiederholt den abgewiesenen Aufruf viermal");
     assert.deepEqual(zaehlungVon(gedrosselt.exporte, fall.vorgang), [
-      { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "429", wert: gedrosselt.aufrufe },
+      { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "429", wert: 1 },
     ]);
   });
 
