@@ -6,7 +6,7 @@ import { b64encode } from "k6/encoding";
 
 import { absenderAdresse, ANTEILE, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
-import { belegZeile, kaeuferZeile, kundenZeile } from "./ergebnis.js";
+import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
@@ -131,8 +131,13 @@ function sendeKaufschritt(kunde, { pfad, werte, ...anfrage }) {
   return kunde.hilfen.senden({ route: ROUTE_ABO, url, koerper: werte && JSON.stringify(werte), ...anfrage });
 }
 
-function kaufAbbruch(kunde, { status }) {
-  return fehler(kunde, ROUTE_ABO, status === HTTP_BEGRENZT ? "abo_begrenzt" : `HTTP ${status}`);
+function gescheitertAn(schritt, antwort) {
+  return { gescheitert: { schritt, grund: grundFuer({ status: antwort.status, fehlercode: antwort.error_code }) } };
+}
+
+function kaufAbbruch(kunde, schritt, antwort) {
+  fehler(kunde, ROUTE_ABO, antwort.status === HTTP_BEGRENZT ? "abo_begrenzt" : `HTTP ${antwort.status}`);
+  return gescheitertAn(schritt, antwort);
 }
 
 function hatSchonEinAbo(antwort) {
@@ -145,24 +150,27 @@ function oeffneKasse(kunde, kopf) {
 }
 
 function bezahleKasse(kunde, geoeffnet, { sitzung, kaeufer }) {
-  if (geoeffnet.status !== HTTP_OK) return kaufAbbruch(kunde, geoeffnet);
+  if (geoeffnet.status !== HTTP_OK) return kaufAbbruch(kunde, KAUFSCHRITTE.kasse, geoeffnet);
   const { kasse, zustimmung } = lesJson(geoeffnet) ?? {};
   const kaufCookie = `${KAUF_COOKIE}=${cookieWert(geoeffnet, KAUF_COOKIE)}`;
   const kopf = { ...JSON_KOPF, Cookie: sitzung ? `${sitzung}; ${kaufCookie}` : kaufCookie };
   const werte = { kasse, sprache: SPRACHE, email: kaeufer?.email, zustimmung: { fassung: zustimmung?.fassung } };
   const bereit = sendeKaufschritt(kunde, { pfad: "checkout-bereit", werte, kopf, erwartet: HTTP_OK });
-  if (bereit.status !== HTTP_OK) return kaufAbbruch(kunde, bereit);
+  if (bereit.status !== HTTP_OK) return kaufAbbruch(kunde, KAUFSCHRITTE.zustimmen, bereit);
   const bezahlt = sendeAnErsatz(kunde, { pfad: "/ersatz/kasse-bezahlen", werte: { kasse, ...kaeufer } });
-  if (bezahlt.status !== HTTP_OK) return fehler(kunde, ROUTE_ABO, `HTTP ${bezahlt.status}`);
+  if (bezahlt.status !== HTTP_OK) {
+    fehler(kunde, ROUTE_ABO, `HTTP ${bezahlt.status}`);
+    return gescheitertAn(KAUFSCHRITTE.bezahlen, bezahlt);
+  }
   const bezahltUm = Date.now();
   const pfad = mitParametern("return", { session_id: kasse, plan: TARIF });
   const zurueck = sendeKaufschritt(kunde, { methode: "GET", pfad, kopf: { Cookie: kopf.Cookie }, erwartet: HTTP_WEITERLEITUNG });
-  return zurueck.status === HTTP_WEITERLEITUNG ? { bezahltUm, zurueck } : kaufAbbruch(kunde, zurueck);
+  return zurueck.status === HTTP_WEITERLEITUNG ? { bezahltUm, zurueck } : kaufAbbruch(kunde, KAUFSCHRITTE.rueckkehr, zurueck);
 }
 
 function schliesseAboAb(kunde, sitzung) {
   const geoeffnet = oeffneKasse(kunde, { Cookie: sitzung });
-  return hatSchonEinAbo(geoeffnet) || bezahleKasse(kunde, geoeffnet, { sitzung }) !== null;
+  return hatSchonEinAbo(geoeffnet) || !bezahleKasse(kunde, geoeffnet, { sitzung }).gescheitert;
 }
 
 function aktiveNummer(antwort) {
@@ -491,27 +499,43 @@ function frageKontoBis(kunde, sitzung, { stand = frageKonto(kunde, sitzung), fer
   return letzter;
 }
 
+function ohneSitzung(kunde, zurueck) {
+  fehler(kunde, ROUTE_ABO, "rueckkehr_ohne_sitzung");
+  const ziel = kopfWert(zurueck, "Location") ?? "";
+  const sub = parameterVon(ziel, "sub");
+  const grund = `nicht angemeldet (${sub === undefined ? ziel.split(/[?#]/)[0] : `sub=${sub}`})`;
+  return { gescheitert: { schritt: KAUFSCHRITTE.rueckkehr, grund } };
+}
+
+function kontoVerfehlt(kunde, stand) {
+  if (stand.status === HTTP_OK) {
+    fehler(kunde, ROUTE_KONTOSTAND, "falsches_konto");
+    return { gescheitert: { schritt: KAUFSCHRITTE.konto, grund: "falsches Konto" } };
+  }
+  fehler(kunde, ROUTE_KONTOSTAND, `HTTP ${stand.status}`);
+  return gescheitertAn(KAUFSCHRITTE.konto, stand);
+}
+
 function kommeAn(kunde, email) {
   const kauf = bezahleKasse(kunde, oeffneKasse(kunde), { kaeufer: { email, name: KAEUFER_NAME } });
-  if (!kauf) return null;
+  if (kauf.gescheitert) return kauf;
   const wert = cookieWert(kauf.zurueck, SITZUNGS_COOKIE);
-  if (!wert) return fehler(kunde, ROUTE_ABO, "rueckkehr_ohne_sitzung");
+  if (!wert) return ohneSitzung(kunde, kauf.zurueck);
   const sitzung = `${SITZUNGS_COOKIE}=${wert}`;
   const imEigenenKonto = (stand) => stand.status === HTTP_OK && lesJson(stand)?.accountEmail === email;
   const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
   if (imEigenenKonto(stand)) return { sitzung, stand, wartezeitMs: Date.now() - kauf.bezahltUm };
-  return fehler(kunde, ROUTE_KONTOSTAND, stand.status === HTTP_OK ? "falsches_konto" : `HTTP ${stand.status}`);
+  return kontoVerfehlt(kunde, stand);
 }
 
 export function kaeufer(kunde) {
   const nummer = exec.vu.idInTest - 1;
   const besucher = mitAbsender(kunde, absenderAdresse(nummer));
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
-  const angekommen = kommeAn(besucher, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: angekommen !== null, wartezeitMs: angekommen?.wartezeitMs });
-  if (!angekommen) return;
-  const { sitzung, stand } = angekommen;
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert });
+  if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;
   const letzter = frageKontoBis(besucher, sitzung, { stand, fertig: aktiveNummer, pauseS: pauseBisNaechsteAbfrageS, endeMs });

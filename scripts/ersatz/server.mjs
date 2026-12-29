@@ -91,6 +91,7 @@ function erzeugeZaehler() {
   let anzahl = 0;
   return {
     zaehle: () => (anzahl += 1),
+    zaehleAb: () => (anzahl -= 1),
     beginneVonVorn: () => (anzahl = 0),
     anzahl: () => anzahl,
   };
@@ -110,17 +111,17 @@ function messeCpu(cpuAnzahl) {
   return () => messung.wert;
 }
 
-function erzeugeAnbieter(umgebung, { werte, nummernabfragen, gescheitertesAuflegen, abgewieseneMeldungen }) {
+function erzeugeAnbieter(umgebung, { werte, nummernabfragen, gescheitertesAuflegen, abgewieseneMeldungen, offeneMeldungen }) {
   const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
   const telnyx = erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen });
-  const stripe = erzeugeStripe(umgebung, { abgewieseneMeldungen });
+  const stripe = erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen });
   return [telnyx, elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), stripe, erzeugeExa(), erzeugeBrevo()];
 }
 
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const verzoegerung = erzeugeVerzoegerung(werte);
-  const zaehler = { nummernabfragen: erzeugeZaehler(), gescheitertesAuflegen: erzeugeZaehler(), abgewieseneMeldungen: erzeugeZaehler() };
+  const zaehler = { nummernabfragen: erzeugeZaehler(), gescheitertesAuflegen: erzeugeZaehler(), abgewieseneMeldungen: erzeugeZaehler(), offeneMeldungen: erzeugeZaehler() };
   const anbieter = erzeugeAnbieter(umgebung, { werte, ...zaehler });
   const passtZuAnbieter = passtAufWege(anbieter.flatMap(({ wege }) => wege));
   const kenntWeg = (methode, pfad) => typeof pfad === "string" && !pfad.includes("?") && !istSteuerweg(pfad) && passtZuAnbieter(methode, pfad);
@@ -145,6 +146,7 @@ function erzeugeBehandlung(umgebung) {
       ...einstellbareWerte(werte),
       gescheiterteAuflegebefehle: zaehler.gescheitertesAuflegen.anzahl(),
       abgewieseneStripeMeldungen: zaehler.abgewieseneMeldungen.anzahl(),
+      offeneStripeMeldungen: zaehler.offeneMeldungen.anzahl(),
       nummernabfragen: zaehler.nummernabfragen.anzahl(),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),

@@ -120,12 +120,12 @@ function fahreBisZumEnde(ablauf) {
   }
 }
 
-async function fahreKaeufer(t, { nummer = 0, zustand, laufEndetNachMin = Infinity }) {
+async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNachMin = Infinity }) {
   uhr.vergangenMs = 0;
   t.mock.timers.enable({ apis: ["Date"], now: LAST_BEGINN });
   const fehlerausgabe = t.mock.method(console, "error", () => undefined);
   const ausgabe = t.mock.method(console, "log", () => undefined);
-  const wege = kaufwege(zustand);
+  const wege = { ...kaufwege(zustand), ...stoerung };
   const ersteAnfrage = { nachS: null, absender: null };
   const k6 = globalThis.__k6;
   k6.zaehler = [];
@@ -210,6 +210,27 @@ test("Ein Käufer, dessen Konto sich nie öffnet, wird als nicht angekommen und 
   const { belege } = await fahreKaeufer(t, { zustand: () => jsonAntwort({}, HTTP_NICHT_ANGEMELDET) });
   assert.deepEqual(belege().map(({ kaeufer, angekommen, wartezeitMs }) => ({ kaeufer, angekommen, wartezeitMs })), [{ kaeufer: 0, angekommen: false, wartezeitMs: undefined }]);
 });
+
+const ohneAntwort = (fehlercode) => ({ status: 0, body: null, error_code: fehlercode, headers: {}, cookies: {}, timings: { duration: 60_000 } });
+const zurueckNach = (ziel) => ({ ...jsonAntwort({}, HTTP_WEITERLEITUNG), headers: { Location: ziel } });
+
+for (const [fall, weg, antwort, schritt, grund] of [
+  ["weist Hermes das Öffnen der Kasse mit 429 ab", `${HERMES}${KASSE_OEFFNEN}`, jsonAntwort({}, HTTP_ZU_VIELE), "Kasse öffnen", "abgewiesen (HTTP 429)"],
+  ["antwortet Hermes beim Öffnen der Kasse nicht rechtzeitig", `${HERMES}${KASSE_OEFFNEN}`, ohneAntwort(1050), "Kasse öffnen", "Zeitüberschreitung"],
+  ["antwortet Hermes auf die Zustimmung mit 503", `${HERMES}${KASSE_BEREIT}`, jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Zustimmen", "Serverfehler (HTTP 503)"],
+  ["ist die Zahlungsseite nicht erreichbar", `${ERSATZ}${KASSE_BEZAHLEN}`, ohneAntwort(1212), "Bezahlen", "keine Verbindung (1212)"],
+  ["antwortet Hermes auf die Rückkehr nicht rechtzeitig", `${HERMES}${KASSE_RUECKKEHR}`, ohneAntwort(1050), "Rückkehr", "Zeitüberschreitung"],
+  ["führt die Rückkehr ohne Sitzung zu einer offenen Zahlung", `${HERMES}${KASSE_RUECKKEHR}`, zurueckNach("/app?sub=pending&plan=starter"), "Rückkehr", "nicht angemeldet (sub=pending)"],
+  ["führt die Rückkehr ohne Sitzung zur Anmeldung", `${HERMES}${KASSE_RUECKKEHR}`, zurueckNach("/auth/login"), "Rückkehr", "nicht angemeldet (/auth/login)"],
+  ["lehnt sein Konto die Sitzung eine Minute lang ab", `${HERMES}${ZUSTAND}`, jsonAntwort({}, HTTP_NICHT_ANGEMELDET), "Konto", "unerwartete Antwort (HTTP 401)"],
+  ["antwortet sein Konto bis zuletzt nicht rechtzeitig", `${HERMES}${ZUSTAND}`, ohneAntwort(1050), "Konto", "Zeitüberschreitung"],
+  ["landet er im Konto eines anderen", `${HERMES}${ZUSTAND}`, konto("jemand.anderes@last.invalid", true), "Konto", "falsches Konto"],
+]) {
+  test(`Scheitert ein Käufer, meldet der Lasttreiber Schritt und Grund: ${fall}`, async (t) => {
+    const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [weg]: () => antwort } });
+    assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: false, schritt, grund }]);
+  });
+}
 
 for (const [fall, zustand, grund] of [
   ["antwortet Hermes bis zuletzt, aber ohne Nummer, fehlt die Nummer", (email) => konto(email, false), "nummer_fehlt"],
