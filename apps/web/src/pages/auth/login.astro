@@ -1,12 +1,11 @@
 ---
-// Fallback fuer getippte/gebookmarkte sundartha.com/auth/login-Links.
+// Fallback fuer Links auf /auth/login, die keine Weiterleitung erfasst.
 //
-// Befund 2026-08-26: die Blueprint-Route "redirect /auth/* -> Gateway" in
-// render.yaml greift auf dem Static-Service NICHT (sundartha.com/auth/login
-// und das Labor lieferten 404 - beide Static-Services sind offenbar nicht
-// blueprint-verwaltet, nur die Header stimmen). Diese statische Seite faengt
-// den haeufigsten Deep-Link ab: Meta-Refresh auf LOGIN_URL (CSP-konform, kein
-// Inline-Script) plus sichtbarer Link, falls der Browser Refresh unterdrueckt.
+// In der Produktion leitet Render /auth/* nach render.yaml an app.sundartha.com
+// weiter, auch /auth/login. Diese Seite faengt den Rest ab: /auth/login/ mit
+// Schraegstrich und Staging, dessen Blueprint keine Weiterleitung hat.
+// Meta-Refresh auf LOGIN_URL (CSP-konform, kein Inline-Script) plus sichtbarer
+// Link, falls der Browser Refresh unterdrueckt.
 // noindex: reine Weiche, kein Inhalt.
 import { LOGIN_URL } from "../../lib/routes.js";
 ---
