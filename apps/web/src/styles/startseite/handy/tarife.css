@@ -258,11 +258,11 @@
   text-align: center;
 }
 
-.pr .pr-ausland {
+.pr .pr-verbrauch {
   margin-top: calc(3 * var(--u));
 }
 
-.pr-ausland a {
+.pr-verbrauch a {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.2em;

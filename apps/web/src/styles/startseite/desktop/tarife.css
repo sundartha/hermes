@@ -34,11 +34,11 @@
   color: var(--leise);
 }
 
-[data-fassung="desktop"] .preise .sub-ausland {
+[data-fassung="desktop"] .preise .sub-verbrauch {
   margin-top: calc(0.25 * var(--e));
 }
 
-[data-fassung="desktop"] .sub-ausland a {
+[data-fassung="desktop"] .sub-verbrauch a {
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: max(1px, 0.0625rem);
