@@ -142,7 +142,7 @@ test("Nimmt ElevenLabs den Auftrag an, steht die Gesprächskennung am laufenden 
   assert.deepEqual({ id, status, elevenlabsConversationId }, { id: antwort.call_id, status: "active", elevenlabsConversationId: "conv_1" });
   assert.equal(antwort.status, "dialing");
 
-  await setzeFrist(srv.sql, { callId: VERGLEICHSANRUF, art: "abfrage", inZeit: "-1 second" });
+  await setzeFrist(srv.sql, { callId: VERGLEICHSANRUF, art: "abfrage", inZeit: "-1 hour" });
   for (const abfragen of [1, 2, 3]) {
     await uhrVorstellen(srv, 2_000);
     await srv.warteBis(t, () => anbieter.gespraechsabfragen(VERGLEICHSGESPRAECH) >= abfragen, [anbieter.ereignisse]);
@@ -159,6 +159,17 @@ test("Werden ausgehende Anrufe nach der Annahme, aber vor der Wahl gesperrt, bek
   assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
   assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });
   assert.equal((await anrufAn(srv, DRITTER)).status, "failed");
+});
+
+test("Lässt sich der Auftrag an ElevenLabs nicht vorbereiten, weil kein Agent eingetragen ist, wird niemand angerufen, und der Anruf endet als nicht gewählt", ZEITGRENZE, async (t) => {
+  const { srv, anbieter } = await starteHermes(t, { env: { ...NEUER_WEG, ELEVENLABS_AGENT_ID: "" } });
+
+  const ergebnis = await platziere(srv);
+
+  assert.equal(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.deepEqual(beimAnbieter(anbieter), { auftraegeAnElevenLabs: 0, wahlenBeiTelnyx: 0, sprachausgaben: 0 });
+  const { status, failureReason } = await anrufAn(srv, DRITTER);
+  assert.deepEqual({ status, failureReason }, { status: "failed", failureReason: "not-placed:auftrag-nicht-vorbereitet" });
 });
 
 test("Mit FAKE_ORIGINATE wählt auch der neue Weg niemanden an, der Anruf bekommt eine erfundene Gesprächskennung", ZEITGRENZE, async (t) => {
