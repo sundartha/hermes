@@ -29,10 +29,20 @@ function endeBeiAlphabetischemStart(dateien, dauer, gleichzeitig) {
   return Math.max(...plaetze);
 }
 
-export function verteile(dateien, dauern, { teile, gleichzeitig }) {
-  const gemessen = dateien.filter((datei) => Number.isFinite(dauern[datei])).map((datei) => dauern[datei]);
+function dauerJeDatei(bestand, dauern) {
+  const gemessen = bestand.filter((datei) => Number.isFinite(dauern[datei])).map((datei) => dauern[datei]);
   const ersatz = gemessen.length === 0 ? KLEINSTE_DAUER : median(gemessen);
-  const dauer = (datei) => Math.max(KLEINSTE_DAUER, Number.isFinite(dauern[datei]) ? dauern[datei] : ersatz);
+  return (datei) => Math.max(KLEINSTE_DAUER, Number.isFinite(dauern[datei]) ? dauern[datei] : ersatz);
+}
+
+export function teileFuerAuswahl(dateien, dauern, { bestand, teile }) {
+  const dauer = dauerJeDatei(bestand, dauern);
+  const arbeit = (liste) => liste.reduce((summe, datei) => summe + dauer(datei), 0);
+  return Math.min(teile, dateien.length, Math.ceil((teile * arbeit(dateien)) / arbeit(bestand)));
+}
+
+export function verteile(dateien, dauern, { teile, gleichzeitig, bestand = dateien }) {
+  const dauer = dauerJeDatei(bestand, dauern);
   const faecher = Array.from({ length: Math.min(teile, dateien.length) }, () => ({ summe: 0, dateien: [] }));
   for (const datei of [...dateien].sort((links, rechts) => dauer(rechts) - dauer(links) || links.localeCompare(rechts))) {
     const moeglich = faecher.map((fach) => ({ fach, ende: endeBeiAlphabetischemStart([...fach.dateien, datei], dauer, gleichzeitig) }));
@@ -105,7 +115,9 @@ function verteilen(argumente) {
   const dauern = values.dauern === undefined ? {} : dauernAus(values.dauern);
   if (values.dauern !== undefined && !liste.some((datei) => Number.isFinite(dauern[datei]))) warne("keine Dauer für die Testdateien vorhanden, jede Datei zählt gleich");
   const dateien = values.basis === undefined ? liste : erreichteTests(liste, values.basis);
-  const verteilung = verteile(dateien, dauern, { teile: Number(values.teile), gleichzeitig: Number(values.gleichzeitig) });
+  const hoechstens = Number(values.teile);
+  const teile = values.basis === undefined ? hoechstens : teileFuerAuswahl(dateien, dauern, { bestand: liste, teile: hoechstens });
+  const verteilung = verteile(dateien, dauern, { teile, gleichzeitig: Number(values.gleichzeitig), bestand: liste });
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
   else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
 }
