@@ -245,6 +245,25 @@ test("feste Beispiele: ein Anruf von 3:20 Minuten mit Minutenfaktor 3 verbraucht
   assert.equal(voiceMinutesOf(anruf), 12);
 });
 
+const ABGEHOBEN = "2026-07-01T12:00:00.000Z";
+const GESPROCHENE_MINUTEN_FAELLE = [
+  { name: "1 Sekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:00:01.000Z", erwartet: 1 },
+  { name: "genau 3 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.000Z", erwartet: 3 },
+  { name: "3 Minuten und 1 Millisekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.001Z", erwartet: 4 },
+  { name: "3:20 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 4 },
+  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "läuft noch", answeredAt: ABGEHOBEN, endedAt: null, erwartet: 0 },
+  { name: "unlesbare Zeit", answeredAt: "kaputt", endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "Ende vor dem Abheben", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T11:58:00.000Z", erwartet: 0 },
+];
+
+for (const { name, answeredAt, endedAt, erwartet } of GESPROCHENE_MINUTEN_FAELLE) {
+  test(`feste Beispiele: gesprochene Minuten, auf volle Minuten aufgerundet: ${name} → ${erwartet}`, async () => {
+    const gesprocheneMinuten = await rechenfunktion("gesprocheneMinuten");
+    assert.equal(gesprocheneMinuten({ answeredAt, endedAt }), erwartet);
+  });
+}
+
 const MINUTENFAKTOR_FAELLE = [
   { preisMikroUsd: 0, faktor: 1 },
   { preisMikroUsd: 40_100, faktor: 1 },

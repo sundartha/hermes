@@ -56,6 +56,10 @@ export function gespraechsgrenzeS({ betreiber, restminuten: rest, minutenfaktor:
   return Math.min(Math.floor(rest / faktor) * SEKUNDEN_JE_MINUTE, ELEVENLABS_HOECHSTDAUER_S);
 }
 
+export function hoechstminuten({ gespeichertS, ...grenze }: { gespeichertS: number | null | undefined } & Parameters<typeof gespraechsgrenzeS>[0]): number {
+  return Math.floor((gespeichertS ?? gespraechsgrenzeS(grenze)) / SEKUNDEN_JE_MINUTE);
+}
+
 export function minutenfaktor(preisMikroUsd: number, saetze: MinutenfaktorSaetze): number {
   return Math.ceil((saetze.kiKosten.mikroUsdJeMinute + preisMikroUsd) / saetze.erloes.mikroUsdJeMinute);
 }

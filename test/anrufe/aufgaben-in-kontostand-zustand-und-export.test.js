@@ -147,14 +147,20 @@ for (const { name, pfad, anrufe, erwartet } of ANSICHTEN) {
 }
 
 const AUSZUG = "/api/tenant-data/export";
+const WIE_IM_EXPORT = { umfang: "Feld für Feld wie im Datenexport", zusatzGefuellt: {}, zusatzUnbekannt: {} };
+const EXPORT_UND_MINUTEN = {
+  umfang: "Feld für Feld wie im Datenexport und zusätzlich mit gesprochenen und verbrauchten Minuten",
+  zusatzGefuellt: { talkedMinutes: 1, usedMinutes: 1 },
+  zusatzUnbekannt: { talkedMinutes: 0, usedMinutes: 0 },
+};
 const LISTEN = [
-  { name: "Kontostand", pfad: "/api/self-service/state" },
-  { name: "Zustand für den Assistenten", pfad: "/api/state" },
+  { name: "Kontostand", pfad: "/api/self-service/state", ...EXPORT_UND_MINUTEN },
+  { name: "Zustand für den Assistenten", pfad: "/api/state", ...WIE_IM_EXPORT },
 ];
 const einzelnAbgerufen = (abrufen, kennungen) => Promise.all(kennungen.map((id) => abrufen(`/api/calls/${id}`)));
 const ANRUFANSICHTEN = [
-  ...LISTEN.map(({ name, pfad }) => ({ name, liesAnrufe: async (abrufen) => (await abrufen(pfad)).calls })),
-  { name: "Einzelner Anruf", liesAnrufe: einzelnAbgerufen },
+  ...LISTEN.map(({ pfad, ...ansicht }) => ({ ...ansicht, liesAnrufe: async (abrufen) => (await abrufen(pfad)).calls })),
+  { name: "Einzelner Anruf", ...WIE_IM_EXPORT, liesAnrufe: einzelnAbgerufen },
 ];
 const VERLAUF_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, $5)";
 
@@ -236,15 +242,15 @@ async function legeVolleAnrufeAn(db) {
   }
 }
 
-for (const { name, liesAnrufe } of ANRUFANSICHTEN) {
-  test(`${name}: Ein laufender und ein beendeter Anruf mit lauter gefüllten Feldern stehen Feld für Feld wie im Datenexport da`, async (t) => {
+for (const { name, umfang, zusatzGefuellt, zusatzUnbekannt, liesAnrufe } of ANRUFANSICHTEN) {
+  test(`${name}: Ein laufender und ein beendeter Anruf mit lauter gefüllten Feldern stehen ${umfang} da`, async (t) => {
     const abrufen = await starte(t, undefined, legeVolleAnrufeAn);
     const auszug = (await abrufen(AUSZUG)).calls;
     const leereFelder = auszug.flatMap((anruf) => Object.keys(anruf).filter((feld) => !anruf[feld]));
     assert.deepEqual(leereFelder, [], "Ausgangslage: jedes sichtbare Feld hat einen Wert, ein neues gehört in jedesFeld");
 
     const calls = await liesAnrufe(abrufen, [LAUFEND, BEENDET]);
-    assert.deepEqual(calls, auszug);
+    assert.deepEqual(calls, auszug.map((anruf) => ({ ...anruf, ...zusatzGefuellt })));
     assert.deepEqual(
       calls.map(({ id, transcript, stimmenAnzahl }) => ({ id, transcript, stimmenAnzahl })),
       [
@@ -254,12 +260,13 @@ for (const { name, liesAnrufe } of ANRUFANSICHTEN) {
     );
   });
 
-  test(`${name}: Ein Anruf, zu dem noch nichts bekannt ist, steht Feld für Feld wie im Datenexport da`, async (t) => {
+  test(`${name}: Ein Anruf, zu dem noch nichts bekannt ist, steht ${umfang} da`, async (t) => {
     const abrufen = await starte(t, undefined, (db) =>
       legeAnrufAn(db, { id: "anruf_leer", tenantId: KUNDE, streamToken: "strom_leer", direction: "inbound", status: "active", startedAt: ZEIT }),
     );
     const calls = await liesAnrufe(abrufen, ["anruf_leer"]);
-    assert.deepEqual(calls, (await abrufen(AUSZUG)).calls);
+    const auszug = (await abrufen(AUSZUG)).calls;
+    assert.deepEqual(calls, auszug.map((anruf) => ({ ...anruf, ...zusatzUnbekannt })));
     assert.deepEqual(
       calls.map(({ id, transcript, actionItemIds, result }) => ({ id, transcript, actionItemIds, result })),
       [{ id: "anruf_leer", transcript: [], actionItemIds: [], result: null }],

@@ -48,6 +48,8 @@ import {
   statuszeileAusKopie,
   hasCardOnFile,
   laeuftEinAbo,
+  gesprocheneMinuten,
+  voiceMinutesOf,
 } from "../../billing/eingang.ts";
 import {
   cookieAttrs,
@@ -220,6 +222,12 @@ async function zeigeZustand(dienste, req, res) {
   res.json(zustand);
 }
 
+const anrufMitMinuten = (call) => ({
+  ...publicCall(call),
+  talkedMinutes: gesprocheneMinuten(call),
+  usedMinutes: voiceMinutesOf(call),
+});
+
 async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
   const data = await store.anrufeFuerAnsicht(tenant);
   const kunde = await store.kundeMitAbo(tenant);
@@ -240,7 +248,7 @@ async function leseZustand({ bereiche, config, store }, { tenant, sprache, email
     minutePacks: minutenpaketAngebot(config, language),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
-    calls: data.calls.map(publicCall),
+    calls: data.calls.map(anrufMitMinuten),
     actionItems: data.actionItems,
     notifications: data.notifications,
     calendar: await upcomingCalendar(store, tenant),

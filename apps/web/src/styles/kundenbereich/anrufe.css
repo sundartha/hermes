@@ -390,11 +390,18 @@
     padding: 1.125rem 0;
   }
 
+  /* Ein langer Name bekommt eine zweite Zeile. */
   .kb-wer b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     font-size: 1.8125rem;
+    white-space: normal;
   }
 
   .kb-wann {
+    max-width: 11.25rem;
+    text-wrap: balance;
     text-align: right;
   }
 
@@ -436,7 +443,7 @@
 }
 
 /* Ist die Liste schmal, etwa auf kleinen Notebooks, stehen Zeitpunkt und Dauer unter dem Anliegen, damit Name und Nummer ganz dastehen. */
-@container (max-width: 31rem) {
+@container (max-width: 32rem) {
   .kb-anrufe .kb-zeile {
     grid-template-columns: var(--muenze) minmax(0, 1fr);
     grid-template-areas: "bild wer" "bild wann";
@@ -449,7 +456,9 @@
   }
 
   .kb-wann {
+    max-width: none;
     text-align: left;
+    text-wrap: wrap;
   }
 
   .kb-wann b,
