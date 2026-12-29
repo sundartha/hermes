@@ -39,7 +39,7 @@ const ROUNDING_PX = 1;
 
 const TRY_AGAIN = /^Erneut versuchen$/i;
 
-const visit = paymentPage("bezahlen-midas-");
+const visit = paymentPage();
 const VIEWS = [
   { what: "Beim Buchen", given: {}, reach: shownOrder },
 ];

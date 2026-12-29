@@ -13,7 +13,6 @@ const PRODUKTION = join(ROOT, "test/last/vergleich-produktion.mjs");
 const AUTOR = ["-c", "user.name=vergleich-test", "-c", "user.email=vergleich-test@last.invalid"];
 const AUSFUEHRBAR = 0o755;
 const DATEI_MODUS = "100644";
-const NPM_EIGENER_ZWISCHENSPEICHER = "node-compile-cache";
 const HTTP_OK = 200;
 const REPOSITORY = "sundartha/hermes";
 const LAUF_TOKEN = "lauf-token-nur-im-test";
@@ -71,6 +70,22 @@ export function npmOhneInstallation(pfad) {
   return befehlImPfad("npm", "exit 0", pfad);
 }
 
+export function npmMitPaketenDesLaufs(pfad) {
+  const pakete = join(ROOT, "node_modules");
+  const ohneCacheAndererTests = `'${pakete}/'[!.]* '${pakete}/.bin' '${pakete}/.package-lock.json'`;
+  const skript = `if [ "$1" != ci ]; then
+  echo "npm-Ersatz: erwartet ist npm ci, aufgerufen wurde npm $*" >&2
+  exit 1
+fi
+if ! cmp package-lock.json '${join(ROOT, "package-lock.json")}' >&2; then
+  echo "npm-Ersatz: der Stand braucht andere Pakete, als im Lauf installiert sind" >&2
+  exit 1
+fi
+mkdir node_modules
+exec cp -a ${ohneCacheAndererTests} node_modules`;
+  return befehlImPfad("npm", skript, pfad);
+}
+
 export function npmAufBeidenSeiten({ pfad, commit, tut }) {
   const mitschrift = join(neuerTempOrdner(), "staende");
   const skript = `stand=$(git rev-parse HEAD)
@@ -124,7 +139,7 @@ export async function vergleiche(t, { repo, staende = [], vorgaben = OHNE_BESTAN
     davor,
     programm: join(repo, "scripts/last/vergleich.mjs"),
     vorspann: ["--import", PRODUKTION],
-    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, GITHUB_REPOSITORY: REPOSITORY, GH_TOKEN: LAUF_TOKEN, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
+    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, GITHUB_REPOSITORY: REPOSITORY, GH_TOKEN: LAUF_TOKEN, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen, npm_config_offline: "true" },
     cwd: repo,
   });
   return {
@@ -136,7 +151,7 @@ export async function vergleiche(t, { repo, staende = [], vorgaben = OHNE_BESTAN
     protokoll: zeilenAus(protokoll),
     dateien: existsSync(ergebnisse) ? readdirSync(ergebnisse).sort() : [],
     lies: (name) => gelesen(join(ergebnisse, name)),
-    uebrigeOrdner: readdirSync(arbeitsordner).filter((name) => name !== NPM_EIGENER_ZWISCHENSPEICHER),
+    uebrigeOrdner: readdirSync(arbeitsordner),
   };
 }
 

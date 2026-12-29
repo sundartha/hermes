@@ -6,6 +6,7 @@ import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
+import { wiederholeFristenBis } from "./fristen-wiederholen.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, sendeMeldung, stelleMeldungZu } from "./telnyx-leitung-melden.js";
 
@@ -51,6 +52,12 @@ async function anrufEndet(t, srv, callId) {
   );
   return stand;
 }
+
+const wiederholeFristenBisZumEnde = (t, srv, callId) =>
+  wiederholeFristenBis(t, srv, {
+    was: "Hermes beendet den nie als abgehoben gemeldeten Anruf",
+    bedingung: async () => (await standVon(srv, callId)).status !== "active",
+  });
 
 async function beendet(t, srv, callId) {
   const stand = await anrufEndet(t, srv, callId);
@@ -124,8 +131,9 @@ for (const { fall, antwortBis, wartezeitMs } of [
 
 async function meldeWaehrendDerFrage(t, { anruf, antwort, angaben }) {
   const { srv, anbieter } = anruf;
-  const fristenlauf = srv.hintergrund.starte("fristen");
-  await srv.warteBis(t, () => anbieter.gespraechsabfragen("conv_1") > 0, [anbieter.ereignisse]);
+  const hatGefragt = () => anbieter.gespraechsabfragen("conv_1") > 0;
+  const fristenlauf = wiederholeFristenBis(t, srv, { was: "Hermes fragt bei ElevenLabs nach dem Gespräch", bedingung: hatGefragt });
+  await srv.warteBis(t, hatGefragt, [anbieter.ereignisse]);
   assert.equal(await sendeMeldung(srv, meldungZu(anruf, angaben)), 200);
   antwort.resolve({ status: 200, koerper: { status: "in-progress", transcript: [], metadata: {} } });
   await fristenlauf;
@@ -172,7 +180,7 @@ test("Geht die Meldung vom Abheben verloren und meldet Telnyx nur das Auflegen, 
   assert.equal(await melde(anruf, { typ: "call.hangup", um: beendetUm, ursache: NACH_GESPRAECH_AUFGELEGT }), 503, "Auflegen ohne Abheben");
 
   await uhrVorstellen(srv, ZEHN_MINUTEN_MS);
-  await srv.hintergrund.starte("fristen");
+  await wiederholeFristenBisZumEnde(t, srv, callId);
 
   assert.deepEqual(await beendet(t, srv, callId), { status: "completed", grund: null, abgehobenUm, beendetUm, minuten: 2, buchungen: 1 });
   assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"]);
@@ -184,7 +192,7 @@ test("Hat niemand abgehoben und nennt auch ElevenLabs keine Gesprächszeit, ende
   assert.equal(await melde(anruf, { typ: "call.hangup", ursache: NACH_GESPRAECH_AUFGELEGT }), 503, "Auflegen ohne Abheben");
 
   await uhrVorstellen(srv, ZEHN_MINUTEN_MS);
-  await srv.hintergrund.starte("fristen");
+  await wiederholeFristenBisZumEnde(t, srv, callId);
 
   const { status, grund, abgehobenUm, minuten } = await beendet(t, srv, callId);
   assert.deepEqual({ status, grund, abgehobenUm, minuten }, { status: "failed", grund: "no-answer", abgehobenUm: null, minuten: 0 });

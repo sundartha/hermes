@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nummernEintrag, TRUNK_BENUTZER, vorhandenerAusgang } from "../gemeinsam/el-nummernkonto.js";
 import { SIP_PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -102,6 +103,20 @@ test("Pausiert der Betreiber alle Anrufe, während Hermes nach dem Ausgang fragt
   await antwort;
 
   assert.equal((await anrufAnsZiel(srv)).status, "failed");
+  assert.deepEqual(beauftragt(anbieter), NIEMAND);
+});
+
+test("Bricht der Kunde den Anruf ab, während Hermes nach dem Ausgang fragt, wird niemand angerufen, und die Antwort nennt den Abbruch", ZEITGRENZE, async (t) => {
+  const { srv, anbieter, antwort, freigeben } = await anrufWaehrendNummernabfrage(t);
+  const { id } = await anrufAnsZiel(srv);
+
+  const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST" });
+  assert.equal(abbruch.status, 200, "Antwort auf den Abbruch");
+  freigeben();
+
+  const { status, koerper } = await antwort;
+  assert.deepEqual({ status, koerper }, { status: 409, koerper: { error: "call_aborted_before_dial", callId: id } });
+  assert.equal((await anrufAnsZiel(srv)).status, "cancelled");
   assert.deepEqual(beauftragt(anbieter), NIEMAND);
 });
 

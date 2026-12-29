@@ -8,6 +8,7 @@ import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
+import { wiederholeFristenBis } from "./fristen-wiederholen.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -85,7 +86,10 @@ test("Endet ein abgehobener Anruf erst an der Höchstdauer, zählt er als versä
 
   await srv.sql(GRENZE_ERREICHT_SQL, [ohneAbschluss]);
   await uhrVorstellen(srv, KLINGELN_VORBEI_MS);
-  await srv.hintergrund.starte("fristen");
+  await wiederholeFristenBis(t, srv, {
+    was: "Hermes beendet den nie abgehobenen Anruf",
+    bedingung: async () => (await gespeichert(srv, nieAbgehoben)).status !== "active",
+  });
   await srv.hintergrund.abwarten();
 
   const letzter = () => empfaenger.exporte.at(-1);

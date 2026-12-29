@@ -4,7 +4,6 @@
   "schemaVersion": 39,
   "panels": [
     {
-      "id": 32,
       "type": "row",
       "title": "Heute",
       "collapsed": false,
@@ -17,7 +16,6 @@
       "panels": []
     },
     {
-      "id": 29,
       "type": "bargauge",
       "title": "Anrufe heute",
       "gridPos": {
@@ -48,7 +46,6 @@
       }
     },
     {
-      "id": 30,
       "type": "stat",
       "title": "Laufende Anrufe, heute begonnen",
       "gridPos": {
@@ -78,7 +75,6 @@
       }
     },
     {
-      "id": 33,
       "type": "stat",
       "title": "Gesprächsdauer heute",
       "gridPos": {
@@ -114,7 +110,6 @@
       }
     },
     {
-      "id": 34,
       "type": "stat",
       "title": "Rückfragen heute",
       "gridPos": {
@@ -143,7 +138,6 @@
       }
     },
     {
-      "id": 35,
       "type": "stat",
       "title": "Kosten heute (USD)",
       "gridPos": {
@@ -179,7 +173,63 @@
       }
     },
     {
-      "id": 31,
+      "type": "stat",
+      "title": "Anmeldungen heute",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_today_signups)",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Laufende Abos je Tarif",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (plan) (hermes_subscriptions)",
+          "instant": true,
+          "legendFormat": "{{plan}}"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
       "type": "row",
       "title": "Betrieb",
       "collapsed": false,
@@ -187,19 +237,18 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 25
       },
       "panels": []
     },
     {
-      "id": 1,
       "type": "timeseries",
       "title": "HTTP-Antwortzeit p95",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -213,14 +262,13 @@
       ]
     },
     {
-      "id": 2,
       "type": "timeseries",
       "title": "Anbieter-Dauer p95",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -234,14 +282,13 @@
       ]
     },
     {
-      "id": 3,
       "type": "timeseries",
       "title": "Anbieter-Aufrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -255,14 +302,13 @@
       ]
     },
     {
-      "id": 4,
       "type": "timeseries",
       "title": "Event-Loop-Verzögerung p99",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -276,14 +322,13 @@
       ]
     },
     {
-      "id": 5,
       "type": "timeseries",
       "title": "Event-Loop-Verzögerung max",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 34
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -297,14 +342,13 @@
       ]
     },
     {
-      "id": 6,
       "type": "timeseries",
       "title": "DB-Pool offen",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 34
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -318,14 +362,13 @@
       ]
     },
     {
-      "id": 7,
       "type": "timeseries",
       "title": "DB-Pool wartend",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 42
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -339,14 +382,13 @@
       ]
     },
     {
-      "id": 8,
       "type": "timeseries",
       "title": "Warteschlange Länge",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 42
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -360,14 +402,13 @@
       ]
     },
     {
-      "id": 9,
       "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 50
+        "y": 58
       },
       "datasource": {
         "type": "prometheus",
@@ -381,14 +422,13 @@
       ]
     },
     {
-      "id": 10,
       "type": "timeseries",
       "title": "Leitungen belegt je Anbieter",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 50
+        "y": 58
       },
       "datasource": {
         "type": "prometheus",
@@ -403,14 +443,13 @@
       ]
     },
     {
-      "id": 11,
       "type": "timeseries",
       "title": "Leitungen Kapazität je Anbieter",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 58
+        "y": 66
       },
       "datasource": {
         "type": "prometheus",
@@ -425,14 +464,13 @@
       ]
     },
     {
-      "id": 12,
       "type": "timeseries",
       "title": "Gestartete Anrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 58
+        "y": 66
       },
       "datasource": {
         "type": "prometheus",
@@ -447,14 +485,13 @@
       ]
     },
     {
-      "id": 13,
       "type": "timeseries",
       "title": "Abgelehnte Anrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 66
+        "y": 74
       },
       "datasource": {
         "type": "prometheus",
@@ -469,14 +506,13 @@
       ]
     },
     {
-      "id": 14,
       "type": "timeseries",
       "title": "Beendete Anrufe je Sekunde nach Ergebnis und Grund",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 66
+        "y": 74
       },
       "datasource": {
         "type": "prometheus",
@@ -491,14 +527,13 @@
       ]
     },
     {
-      "id": 15,
       "type": "timeseries",
       "title": "Gespraechsdauer p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 82
       },
       "datasource": {
         "type": "prometheus",
@@ -513,14 +548,13 @@
       ]
     },
     {
-      "id": 16,
       "type": "timeseries",
       "title": "Zeit bis zur Annahme p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 82
       },
       "datasource": {
         "type": "prometheus",
@@ -535,14 +569,13 @@
       ]
     },
     {
-      "id": 17,
       "type": "timeseries",
       "title": "Speichern p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 82
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -556,14 +589,13 @@
       ]
     },
     {
-      "id": 18,
       "type": "timeseries",
       "title": "Speichern fehlgeschlagen (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 82
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -577,14 +609,13 @@
       ]
     },
     {
-      "id": 19,
       "type": "timeseries",
       "title": "Anrufe ohne Annahme oder Abschluss in der Frist (je 15 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 90
+        "y": 98
       },
       "datasource": {
         "type": "prometheus",
@@ -599,14 +630,13 @@
       ]
     },
     {
-      "id": 20,
       "type": "timeseries",
       "title": "HTTP-Antwortzeit p95 je Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 98
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -621,14 +651,13 @@
       ]
     },
     {
-      "id": 21,
       "type": "timeseries",
       "title": "HTTP-Anfragen je Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 98
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -643,14 +672,13 @@
       ]
     },
     {
-      "id": 22,
       "type": "timeseries",
       "title": "Anfragen ohne Route",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 106
+        "y": 114
       },
       "datasource": {
         "type": "prometheus",
@@ -665,14 +693,13 @@
       ]
     },
     {
-      "id": 23,
       "type": "timeseries",
       "title": "Fehlende Anrufkosten je Quelle (je 15 min, Telnyx je 30 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 106
+        "y": 114
       },
       "datasource": {
         "type": "prometheus",
@@ -687,14 +714,13 @@
       ]
     },
     {
-      "id": 24,
       "type": "timeseries",
       "title": "Stripe: Kunden mit zwei laufenden Abos (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 114
+        "y": 122
       },
       "datasource": {
         "type": "prometheus",
@@ -708,14 +734,13 @@
       ]
     },
     {
-      "id": 25,
       "type": "timeseries",
       "title": "Nummernkauf aufgegeben (je 5 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 114
+        "y": 122
       },
       "datasource": {
         "type": "prometheus",
@@ -729,14 +754,13 @@
       ]
     },
     {
-      "id": 26,
       "type": "timeseries",
       "title": "Transkripte nach 24 Stunden nicht gelöscht (je 15 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 122
+        "y": 130
       },
       "datasource": {
         "type": "prometheus",
@@ -750,14 +774,13 @@
       ]
     },
     {
-      "id": 27,
       "type": "timeseries",
       "title": "Längste Fristen-Runde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 122
+        "y": 130
       },
       "datasource": {
         "type": "prometheus",
@@ -771,14 +794,13 @@
       ]
     },
     {
-      "id": 28,
       "type": "timeseries",
       "title": "Wartezeit je Strecke p95 (s)",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 130
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -793,14 +815,13 @@
       ]
     },
     {
-      "id": 36,
       "type": "timeseries",
       "title": "Werkzeugaufrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 130
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",

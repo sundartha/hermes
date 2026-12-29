@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, GATEWAY_URL as APP, removeBuild } from "./gebaute-seite.js";
 import { account } from "./neuer-kundenbereich-im-browser.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
@@ -10,7 +9,6 @@ import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSessio
 const PAGE = "/app/bezahlen";
 export const ACCOUNT_PAGE = "/app";
 export const OWN_SUBSCRIPTION = "#kundenportal";
-const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
 const CANCEL = `${SUBSCRIPTION}/cancel`;
 const RESUME = `${SUBSCRIPTION}/resume`;
@@ -203,14 +201,14 @@ async function openGivenPage(tab, { page, search, testuhr }) {
   assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
 }
 
-export function paymentPage(buildName) {
+export function paymentPage() {
   let site;
   let server;
   let browser;
 
   before(async () => {
     if (SKIP) return;
-    site = buildSite(buildName, "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir, { csp: gatewayCsp() });
     browser = await startBrowser(CHROME, server.origin);
   });
@@ -307,8 +305,8 @@ export function paymentPage(buildName) {
   };
 }
 
-export function subscriptionWindow(buildName) {
-  const visit = paymentPage(buildName);
+export function subscriptionWindow() {
+  const visit = paymentPage();
   return (given, check) => visit({ page: ACCOUNT_PAGE, search: OWN_SUBSCRIPTION, ...given }, check);
 }
 

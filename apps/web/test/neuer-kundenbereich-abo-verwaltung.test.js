@@ -24,7 +24,7 @@ const HELPS = /(?:neu|änder|ander).{0,30}Zahlungsmittel|Zahlungsmittel.{0,40}(?
 const HELPS_EN = /(?:new|different|another|change|update).{0,30}payment method/i;
 const PAYMENT_FAILED = /Zahlung.{0,40}(?:nicht geklappt|offen)|offene Zahlung/i;
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-verwaltung-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow({ subscription: RUNNING_SUBSCRIPTION, browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 

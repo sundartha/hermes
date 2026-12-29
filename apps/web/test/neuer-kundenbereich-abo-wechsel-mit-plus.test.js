@@ -50,7 +50,7 @@ const PAYMENT_REFUSED = json(HTTP.paymentRequired, { error: "payment_failed" });
 const NEEDS_APPROVAL = json(HTTP.ok, { status: "requires_action", clientSecret: "pi_attrappe_secret_attrappe" });
 const conflict = (error) => json(HTTP.conflict, { error });
 
-const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-wechsel-mit-plus-");
+const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow({ subscription: RUNNING_SUBSCRIPTION, plans: PLAN_PRICES, preview: (plan) => PREVIEWS[plan], browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 

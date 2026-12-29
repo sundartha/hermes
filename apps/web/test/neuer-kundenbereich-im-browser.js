@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, GATEWAY_URL as GATEWAY, removeBuild } from "./gebaute-seite.js";
 import { answerAsStripe } from "./stripe-attrappe.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
-export const GATEWAY = "https://app.sundartha.com";
+export { GATEWAY };
 export const LOGIN_TARGET = `${GATEWAY}/auth/login`;
 export const PAGE = "/app";
 export const PAYMENT_PATH = "/app/bezahlen";
@@ -347,8 +346,8 @@ function respond({ method, path, query, body }) {
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
 }
 
-export async function startAccountSite(prefix) {
-  site = buildSite(prefix, "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY } });
+export async function startAccountSite() {
+  site = builtSite();
   server = await serveSite(site.distDir, { csp: gatewayCsp(), respond });
   browser = await startBrowser(CHROME, server.origin);
 }

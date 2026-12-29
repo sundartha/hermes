@@ -28,7 +28,7 @@ async function withOpenWindow({ size = PHONE, lang = "de", row = ROW, ...options
 }
 
 describe("Neuer Kundenbereich /app: Was mit den Gesprächen gespeichert wird", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-gespraechsdaten-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   for (const [who, options, row] of [

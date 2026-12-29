@@ -49,6 +49,8 @@ const WEITERE_TAGESZAHLEN = [
   { zahl: "die Gesprächsdauer je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_talk_time_seconds\)/ },
   { zahl: "die Rückfragen", abfrage: /max ?\(hermes_today_consults\)/ },
   { zahl: "die Kosten in USD je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_cost_usd\)/ },
+  { zahl: "die Anmeldungen", abfrage: /max ?\(hermes_today_signups\)/ },
+  { zahl: "die Abos je Tarif", abfrage: /max by \(plan\) ?\(hermes_subscriptions\)/ },
 ];
 
 for (const { zahl, abfrage } of WEITERE_TAGESZAHLEN) {
@@ -60,13 +62,6 @@ for (const { zahl, abfrage } of WEITERE_TAGESZAHLEN) {
 test("Nach einem Ausfall zeigt der Abschnitt Heute keinen alten Wert: Jede Abfrage liest nur den jetzigen Stand", () => {
   assert.notDeepEqual(abfragenHeute, [], "der Abschnitt Heute hat Abfragen");
   assert.deepEqual(abfragenHeute.filter(({ instant }) => instant !== true).map(({ title }) => title), [], "Panels mit Verlauf statt jetzigem Stand");
-});
-
-test("Ein Verweis auf ein Panel führt immer zum selben: Jede Panel-Nummer kommt im Dashboard nur einmal vor", () => {
-  const mitGleicherNummer = panels
-    .filter(({ id }) => panels.filter((anderes) => anderes.id === id).length > 1)
-    .map(({ id, title }) => `${id}: ${title}`);
-  assert.deepEqual(mitGleicherNummer, [], "Panels, die sich eine Nummer teilen");
 });
 
 test("Der Betreiber sieht jedes Panel ganz: Keine zwei Panels im Dashboard überdecken sich", () => {
