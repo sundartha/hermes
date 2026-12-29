@@ -36,7 +36,7 @@ const HEUTE = Object.freeze({
     mailbox: `Guten Tag, hier spricht ein KI-Assistent im Auftrag von ${OWNER}. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin vereinbaren. Ich versuche es später noch einmal. Auf Wiederhören.`,
   },
   en: {
-    to: "+447700900123",
+    to: "+447400123456",
     grund: "Here's what I'm calling about: arrange an appointment.",
     eroeffnung: `Hello, this is Hermes. Here's what I'm calling about: arrange an appointment – I am the AI assistant of ${OWNER}, and I will summarise this conversation for ${OWNER_TEST_FIRST_NAME}.`,
     mailbox: `Hello, this is an AI assistant calling on behalf of ${OWNER}. This conversation will be summarised for the person I represent. I am leaving this message because nobody picked up. Here's what I'm calling about: arrange an appointment. I will try again later. Goodbye.`,
