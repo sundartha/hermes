@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { SZENARIO_ORDNER, TESTDATEI } from "./pruefen.mjs";
+import { TESTNAME, testAuswahl } from "./test-auswahl.mjs";
+import { standGegen } from "./website-auswahl.mjs";
 
 export const TEILE = 40;
 const KLEINSTE_DAUER = 1;
@@ -13,7 +15,6 @@ const HAELFTE = 2;
 const DAUER_DATEI = /^dauer(?:-\d+)?\.json$/;
 const PRUEFEN = fileURLToPath(new URL("./pruefen.mjs", import.meta.url));
 const AUSGABE_PUFFER = 67108864;
-const AUFRUF_TESTDATEI = /\.test\.[cm]?[jt]s$/;
 const OBERSTE_EBENE = 0;
 
 function median(werte) {
@@ -71,7 +72,7 @@ function ausgabeVon(befehl, argumente) {
 
 function testListeAusMuster(muster) {
   const pfade = muster.map((eintrag) => `:(glob)${eintrag}`);
-  return ausgabeVon("git", ["ls-files", "-z", "--", ...pfade]).split("\0").filter((pfad) => AUFRUF_TESTDATEI.test(pfad));
+  return ausgabeVon("git", ["ls-files", "-z", "--", ...pfade]).split("\0").filter((pfad) => TESTNAME.test(pfad));
 }
 
 export function testListe() {
@@ -81,21 +82,29 @@ export function testListe() {
   return ausgabeVon("git", ["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !browser.has(pfad) && !pfad.startsWith(SZENARIO_ORDNER));
 }
 
+function erreichteTests(liste, basis) {
+  const { alle, dateien } = testAuswahl(standGegen(basis));
+  if (alle) return liste;
+  const erreicht = new Set(dateien);
+  return liste.filter((datei) => erreicht.has(datei));
+}
+
 function alsAusgaben(verteilung) {
   const nummern = [...verteilung.keys()].map((index) => index + 1);
   return `teile=${JSON.stringify(nummern)}\nanzahl=${nummern.length}\nverteilung=${JSON.stringify(verteilung)}\n`;
 }
 
 function verteilen(argumente) {
-  const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, dauern: { type: "string" }, gleichzeitig: { type: "string", default: "1" }, teile: { type: "string", default: String(TEILE) } } });
-  const dateien = positionals.length > 0 ? positionals : testListe();
-  if (dateien.length === 0) {
+  const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, basis: { type: "string" }, dauern: { type: "string" }, gleichzeitig: { type: "string", default: "1" }, teile: { type: "string", default: String(TEILE) } } });
+  const liste = positionals.length > 0 ? positionals : testListe();
+  if (liste.length === 0) {
     console.error("Keine Testdatei gefunden.");
     process.exitCode = 1;
     return;
   }
   const dauern = values.dauern === undefined ? {} : dauernAus(values.dauern);
-  if (values.dauern !== undefined && !dateien.some((datei) => Number.isFinite(dauern[datei]))) warne("keine Dauer für die Testdateien vorhanden, jede Datei zählt gleich");
+  if (values.dauern !== undefined && !liste.some((datei) => Number.isFinite(dauern[datei]))) warne("keine Dauer für die Testdateien vorhanden, jede Datei zählt gleich");
+  const dateien = values.basis === undefined ? liste : erreichteTests(liste, values.basis);
   const verteilung = verteile(dateien, dauern, { teile: Number(values.teile), gleichzeitig: Number(values.gleichzeitig) });
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
   else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
@@ -106,7 +115,7 @@ function main() {
   if (befehl === "liste") console.log(testListe().join("\n"));
   else if (befehl === "verteilen") verteilen(argumente);
   else {
-    console.error("Nutzung: node tools/testverteilung.mjs <liste | verteilen [--dauern <Datei oder Ordner>] [--teile <Anzahl>] [--gleichzeitig <Dateien je Teil, die zugleich laufen>] [--ausgabe <Datei für GITHUB_OUTPUT>] [<Testdatei> ...]>");
+    console.error("Nutzung: node tools/testverteilung.mjs <liste | verteilen [--basis <Rev, gegen den die Änderung die Testdateien auswählt>] [--dauern <Datei oder Ordner>] [--teile <Anzahl>] [--gleichzeitig <Dateien je Teil, die zugleich laufen>] [--ausgabe <Datei für GITHUB_OUTPUT>] [<Testdatei> ...]>");
     process.exitCode = 1;
   }
 }

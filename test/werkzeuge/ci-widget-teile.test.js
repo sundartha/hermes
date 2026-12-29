@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -62,6 +63,7 @@ function probeOrdner(auswahl) {
   for (const pfad of [bin, join(arbeit, "tools"), runnerTemp]) mkdirSync(pfad, { recursive: true });
   const protokoll = join(ordner, "aufrufe.jsonl");
   writeFileSync(protokoll, "");
+  cpSync(resolve(WURZEL, "tools"), join(arbeit, "tools"), { recursive: true });
   writeFileSync(
     join(arbeit, "tools/pruefen.mjs"),
     `import { appendFileSync } from "node:fs";
