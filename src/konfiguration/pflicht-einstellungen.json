@@ -290,6 +290,11 @@
     "zweck": "Telnyx-Anwendung für die Anrufsteuerung; ohne sie bleibt die Steuerung über sie aus."
   },
   {
+    "name": "TELNYX_SIP_TRUNK_CONNECTION_ID",
+    "pflicht": [],
+    "zweck": "Kennung der Telnyx-Verbindung, über die ElevenLabs ausgehend wählt; ohne sie startet mit OUTBOUND_WEG=elevenlabs kein ausgehender Anruf."
+  },
+  {
     "name": "TELNYX_SIP_TRUNK_PASSWORD",
     "pflicht": [],
     "zweck": "SIP-Passwort unserer Telnyx-Verbindung, mit dem ElevenLabs ausgehend wählt; ohne es bleiben Nummern bei ElevenLabs ohne Ausgang."

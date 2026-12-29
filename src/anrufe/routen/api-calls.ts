@@ -34,6 +34,7 @@ import {
   CONSULT_ANSWER_MODE,
   resolveProfileFrom,
   NOT_PLACED,
+  OUTBOUND_WEG,
   WARTEFRIST_REASON,
   startRejectionReason,
   type AnspruchAnfrage,
@@ -82,6 +83,7 @@ import {
   beginneAnrufstartMessung,
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
+  type AnrufBeauftragung,
   ladeSprachdienste,
   metrics,
 } from "../../elevenlabs/registry.ts";
@@ -141,7 +143,9 @@ interface Abbruch {
   grund?: string | null;
 }
 
-type Wahlausgang = { callControlId: string; abbruch?: undefined } | { callControlId?: undefined; abbruch: Abbruch };
+interface Wahlausgang {
+  abbruch?: Abbruch;
+}
 
 interface Wartet {
   wartet: true;
@@ -191,8 +195,9 @@ interface Konfiguration {
   server: { publicUrl: string };
   voice: {
     elevenLabsInbound: WegAufruf["config"]["voice"]["elevenLabsInbound"];
+    elevenLabsOutbound?: { weg?: string };
   };
-  telephony: { telnyxCallControlAppId: string | undefined };
+  telephony: WegAufruf["config"]["telephony"];
   safety: { outboundFrozen: boolean };
 }
 
@@ -272,6 +277,7 @@ interface Abhaengigkeiten {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
+  anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
   hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
@@ -364,6 +370,7 @@ function elevenLabsCallNotWired(): never {
 
 const GRUND_WARTESCHLANGE = "warteschlange";
 const GRUND_TOR_FEHLER = "tor-fehler";
+const GRUND_AUFTRAG_FEHLER = "auftrag-nicht-vorbereitet";
 
 function anrufstartNichtVerdrahtet(): never {
   throw new Error("Der Anrufstart-Auftrag ist nicht verdrahtet (deps.anrufstart fehlt)");
@@ -628,22 +635,48 @@ async function haltKennungFest({ store, auflegen }: Werk, call: Anruf, callContr
   }
 }
 
+async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): Promise<Wahlausgang> {
+  const { vorspannAblauf, anrufstart: { uhr } } = werk;
+  const messung = beginneAnrufstartMessung(uhr.jetztMs);
+  const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(werk, call)));
+  if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
+  if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
+  const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
+  messung.melde(call);
+  await haltKennungFest(werk, call, gewaehlt.callControlId);
+  return {};
+}
+
+async function bereiteAuftragVor(store: Speicher, beauftragung: AnrufBeauftragung<Anruf>, callId: string) {
+  try {
+    const call = await leseAnruf(store, callId);
+    if (!call) throw new Error("Anruf nicht lesbar");
+    return { call, auftrag: await beauftragung.bereiteVor(call) };
+  } catch (fehler) {
+    console.error(`[place_call] Auftrag an ElevenLabs nicht vorbereitet call=${callId}:`, beschreibungOf(fehler));
+    return null;
+  }
+}
+
+async function lasseElevenLabsWaehlen({ store, vorspannAblauf, anrufBeauftragung }: Werk, { id }: Anruf): Promise<Wahlausgang> {
+  if (!anrufBeauftragung) throw new Error("Der Anrufstart ist nicht verdrahtet (deps.anrufBeauftragung fehlt)");
+  const vorbereitet = await bereiteAuftragVor(store, anrufBeauftragung, id);
+  if (!vorbereitet) return { abbruch: { grund: GRUND_AUFTRAG_FEHLER } };
+  const { call, auftrag } = vorbereitet;
+  if ((await vorspannAblauf.pruefe({ call })).grund) return { abbruch: {} };
+  await anrufBeauftragung.erteile(call, auftrag);
+  return {};
+}
+
 function makeWaehleAnruf(werk: Werk): WaehleAnruf {
-  const { config, store, bereiche, vorspannAblauf, anrufstart: { uhr } } = werk;
+  const { config, store, bereiche, anrufstart: { uhr } } = werk;
   return async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = await outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
     await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
-    const messung = beginneAnrufstartMessung(uhr.jetztMs);
-    const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(werk, call)));
-    if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
-    if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
-    const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
-    messung.melde(call);
-    await haltKennungFest(werk, call, gewaehlt.callControlId);
-    return { callControlId: gewaehlt.callControlId };
+    return wahl.weg === OUTBOUND_WEG.ELEVENLABS ? lasseElevenLabsWaehlen(werk, call) : waehleUeberVorspann(werk, call, vorlauf);
   };
 }
 

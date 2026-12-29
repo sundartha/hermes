@@ -12,6 +12,7 @@ import type * as Sprachdienste from "./sprachdienste.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
 export { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
+export type { AnrufBeauftragung } from "./anruf-beauftragen.ts";
 export { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 export { LOG_TAG, beginneAnrufstartMessung, beginneTeilzeiten, eroeffnungsFelder, meldeAuftragBisKlingeln, meldeFirstMessageErgebnis, type Teilzeiten } from "./anrufstart-messung.ts";
 export {

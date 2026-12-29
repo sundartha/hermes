@@ -7,6 +7,7 @@ interface Pfadbaum {
 interface Eroeffnungskontext {
   calleeIsOwner?: unknown;
   kiHinweis?: string | null;
+  elevenLabsWaehlt?: boolean;
 }
 
 interface Override {
@@ -46,8 +47,8 @@ export function overrideValueAtPath(override: Pfadbaum | undefined, pfad: string
   return pfad.split(OVERRIDE_PATH_SEPARATOR).reduce((knoten, schluessel) => knoten?.[schluessel], override);
 }
 
-function erlaubtePfadeFuer(calleeIsOwner: unknown): readonly string[] {
-  return calleeIsOwner === true ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
+function erlaubtePfadeFuer({ calleeIsOwner, elevenLabsWaehlt }: Eroeffnungskontext): readonly string[] {
+  return calleeIsOwner === true || elevenLabsWaehlt === true ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
 }
 
 export function verboteneOverridePfade(override: unknown, erlaubt: readonly string[]): string[] {
@@ -58,11 +59,11 @@ export function verboteneOverridePfade(override: unknown, erlaubt: readonly stri
 function assertOverrideWhitelisted(
   body: Anrufkoerper | undefined,
   callId: string,
-  { calleeIsOwner = false }: Eroeffnungskontext = {},
+  kontext: Eroeffnungskontext,
 ): void {
   const override = overrideOf(body);
   if (override === undefined || override === null) return;
-  const erlaubt = erlaubtePfadeFuer(calleeIsOwner);
+  const erlaubt = erlaubtePfadeFuer(kontext);
   const verboten = verboteneOverridePfade(override, erlaubt);
   if (verboten.length === 0) return;
   console.error(
@@ -94,11 +95,23 @@ function assertEroeffnungVariable(body: Anrufkoerper | undefined, callId: string
     throw keineEroeffnungFehler(callId);
 }
 
+function assertErsterSatz(body: Anrufkoerper | undefined, callId: string, kiHinweis: string | null): void {
+  const satz = eroeffnungOderNull(overrideOf(body)?.agent?.first_message);
+  if (satz !== null && kiSatzVorErsterFrage(satz, kiHinweis ?? "")) return;
+  throw new Error(
+    `Anrufstart abgebrochen (call=${callId}): agent.first_message fehlt oder traegt nicht den KI-Satz vor der ersten Frage (Artikel 50 EU AI Act).`,
+  );
+}
+
 function assertDisclosureCarried(
   body: Anrufkoerper | undefined,
   callId: string,
-  { kiHinweis = null }: Eroeffnungskontext = {},
+  { kiHinweis = null, elevenLabsWaehlt }: Eroeffnungskontext,
 ): void {
+  if (elevenLabsWaehlt === true) {
+    assertErsterSatz(body, callId, kiHinweis);
+    return;
+  }
   if (kiHinweis === null) return;
   if (!overrideOf(body)?.agent?.first_message) assertEroeffnungVariable(body, callId, kiHinweis);
 }
