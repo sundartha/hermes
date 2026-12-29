@@ -268,7 +268,7 @@ export function pruefePanels(wurzel) {
   const { namen, befunde } = kennzahlNamen(wurzel);
   if (namen.length === 0) return ["keine Kennzahlen in den Quellen gefunden"];
   const ausdruecke = JSON.parse(fs.readFileSync(datei, "utf8")).panels.flatMap((panel) =>
-    panel.targets.map((ziel) => ziel.expr),
+    (panel.targets ?? []).map((ziel) => ziel.expr),
   );
   const ohnePanel = namen
     .filter((name) => !ausdruecke.some((ausdruck) => deckt(ausdruck, name)))
