@@ -12,7 +12,7 @@ import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const EREIGNISLISTE = Object.freeze({ methode: "GET", pfad: "/v1/events" });
-const ALLE_ZEITPLAENE = ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "kundenwunsch", "session-aufbewahrung", "widerruf"];
+const ALLE_ZEITPLAENE = ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "kundenwunsch", "session-aufbewahrung", "stripe-offen", "widerruf"];
 
 async function verdrahte({ store, runner }) {
   const geplant = [];
