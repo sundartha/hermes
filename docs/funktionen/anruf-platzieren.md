@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Anruf auslösen (`place_call`): Hermes prüft Ziel und Auftrag und startet das Gespräch über ElevenLabs, ohne Bestätigungsschritt.
+- Anruf auslösen (`place_call`): Hermes prüft Ziel und Auftrag und startet das Gespräch über ElevenLabs, ohne Bestätigungsschritt. Die Antwort nennt, wie viele Paketminuten jede Gesprächsminute verbraucht (`plan_minutes_per_call_minute`) und wie viele Minuten das Gespräch höchstens dauern kann (`max_call_minutes`). Verbraucht eine Gesprächsminute mehr als eine Paketminute, steht ein Satz dabei, den der Assistent dem Kunden weitergibt. Reichen die Restminuten nicht für eine Gesprächsminute, startet kein Anruf, und die Ablehnung nennt den Verbrauch je Gesprächsminute und die Restminuten.
 - Stand und Ergebnis lesen (`get_call_status`, `list_calls`, `get_call_result`, Route `GET /api/calls/:id`).
 - Anruf abbrechen (`cancel_call`).
 
@@ -79,6 +79,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
 
 ## Stolperfallen
 
+- Ein Kundenanruf startet nur, wenn für das Ziel ein Preis in der Preisliste von Telnyx steht. Fehlt er, lehnt Hermes mit `kein_preis` ab. Ist die ganze Liste leer oder nicht lesbar, lehnt Hermes mit `gate_error` ab, und der Betreiber bekommt die Meldung `preisliste:anruf`. Der stündliche Lauf meldet sie als behoben, sobald wieder Preise lesbar sind. Das Betreiberkonto braucht keinen Preis.
 - Zwei Anrufe mit gleichem `objective` an dieselbe Nummer weist Hermes als Doppelung ab; jedes Rezept nimmt je Anruf einen eigenen Auftrag.
 - Einen Post-Call-Webhook von ElevenLabs gibt es nicht; Hermes fragt den Konversationsstatus ab. Ohne `anbieter elevenlabs-ende` bleibt der Anruf aktiv.
 - `cancel_call` antwortet mit Text, der JSON enthält; der Status steht deshalb in `ergebnis.0.text`.

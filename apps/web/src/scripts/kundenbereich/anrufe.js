@@ -10,7 +10,7 @@ import {
 } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { el } from "../../lib/render.js";
-import { callLongTime, callShortTime, dueTime, fill, talkMinutes } from "../../lib/subscribe.js";
+import { callLongTime, callShortTime, dueTime, fill, mehrverbrauch } from "../../lib/subscribe.js";
 import { wireSheet } from "./blatt.js";
 import { section } from "./sitzung.js";
 
@@ -55,15 +55,17 @@ function subjectOf(call) {
 
 const rowOf = (id) => [...list.children].find((item) => item.dataset.id === id)?.querySelector(".kb-zeile");
 
-function shortLength(call) {
-  const minutes = talkMinutes(call);
-  return statusText(call) || (minutes ? fill(t("konto.min"), { minuten: minutes }) : "");
+function outcome(call, length) {
+  const extra = mehrverbrauch(call);
+  if (extra) return [statusText(call), extra].filter(Boolean).join(" · ");
+  return statusText(call) || (call.talkedMinutes ? length : "");
 }
 
-function longLength(call) {
-  const minutes = talkMinutes(call);
-  if (statusText(call) || !minutes) return "";
-  return minutes === 1 ? t("konto.dauer1") : fill(t("konto.dauerN"), { minuten: minutes });
+const shortOutcome = (call) => outcome(call, fill(t("konto.min"), { minuten: call.talkedMinutes }));
+
+function longOutcome(call) {
+  const { talkedMinutes } = call;
+  return outcome(call, talkedMinutes === 1 ? t("konto.dauer1") : fill(t("konto.dauerN"), { minuten: talkedMinutes }));
 }
 
 function directionIcon(call) {
@@ -128,7 +130,7 @@ function step(call, { who, what, until }) {
 
 function report(call) {
   const answer = call.result?.counterpartyAnswer;
-  const facts = [directionText(call), callLongTime(call.startedAt), statusText(call) || longLength(call)].filter(Boolean).join(" · ");
+  const facts = [directionText(call), callLongTime(call.startedAt), longOutcome(call)].filter(Boolean).join(" · ");
   const paragraphs = [["kb-summe", callSummary(call)], ["kb-umstand", facts]];
   return [
     ...paragraphs.filter(([, text]) => text).map(([className, text]) => node("p", className, text)),
@@ -149,7 +151,7 @@ function row(call) {
   const who = node("span", "kb-wer");
   who.append(node("b", null, nameOf(call)), " ", node("span", null, subjectOf(call)));
   const when = node("span", "kb-wann");
-  when.append(node("b", null, callShortTime(call.startedAt)), " ", node("span", null, shortLength(call)));
+  when.append(node("b", null, callShortTime(call.startedAt)), " ", node("span", null, shortOutcome(call)));
   button.append(directionIcon(call), node("span", "kb-nur-vorlesen", directionText(call)), " ", who, " ", when);
   button.addEventListener("click", () => openCall(call.id));
   return button;

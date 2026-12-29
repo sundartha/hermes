@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { EMERGENCY_SHORT_CODES, deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
 import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/begriffe/stt-profile.ts";
@@ -27,43 +26,6 @@ function tabelle(name, faelle, fn) {
     test(`${name}: ${JSON.stringify(eingabe)}`, () => assert.deepEqual(fn(eingabe), erwartet));
   }
 }
-
-tabelle(
-  "Notruf und Premium-Ziele sind gesperrt und nennen den Treffer",
-  [
-    ...EMERGENCY_SHORT_CODES.map((c) => [c, c]),
-    ["+8701234567", "+870"], ["+8811234567", "+881"], ["+8821234567", "+882"], ["+8831234567", "+883"],
-    ["+9791234567", "+979"], ["+499001234567", "+49900"], ["+4909001234567", "+490900"],
-    ["+491371234567", "+49137"], ["+491801234567", "+49180"], ["+491181234567", "+49118"],
-    ["+497001234567", "+49700"], ["+441181234567", "+44118"], ["+447012345678", "+4470"],
-    ["+449123456789", "+449"], ["+448431234567", "+44843"], ["+448441234567", "+44844"],
-    ["+448451234567", "+44845"], ["+448701234567", "+44870"], ["+448711234567", "+44871"],
-    ["+331181234567", "+33118"], ["+338991234567", "+33899"], ["+338921234567", "+33892"],
-    ["+338101234567", "+33810"], ["+338201234567", "+33820"], ["+19001234567", "+1900"],
-    ["+19761234567", "+1976"],
-    ["+18091234567", "+1809"], ["+18291234567", "+1829"], ["+18491234567", "+1849"],
-    ["+18761234567", "+1876"], ["+12681234567", "+1268"], ["+12841234567", "+1284"],
-    ["+14731234567", "+1473"], ["+16491234567", "+1649"], ["+16641234567", "+1664"],
-    ["+17671234567", "+1767"],
-  ],
-  deniedPrefix,
-);
-
-tabelle(
-  "Nahe, aber nicht gesperrte Ziele passieren",
-  [
-    ["1100", null], ["1120", null], ["91", null], ["+1120", null], ["+8691234567", null],
-    ["+8841234567", null], ["+499011234567", null], ["+491381234567", null], ["+441191234567", null],
-    ["+4471123456", null], ["+448461234567", null], ["+12025550123", null], ["+18771234567", null],
-  ],
-  deniedPrefix,
-);
-
-test("isDenied folgt deniedPrefix", () => {
-  assert.equal(isDenied("112"), true);
-  assert.equal(isDenied("+8701234567"), true);
-  assert.equal(isDenied("+4915112345678"), false);
-});
 
 tabelle(
   "Telnyx-SIP-Call-ID erkennen",

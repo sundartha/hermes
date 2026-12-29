@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { nowSeconds } from "../helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
@@ -29,8 +30,6 @@ const SEGMENT_SQL =
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const DATENBANK_SQL = "SELECT current_database() AS name";
-const SCHLUESSEL_UMBENENNEN_SQL = "ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg";
-const SCHLUESSEL_ZURUECK_SQL = "ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel";
 
 async function legeAnruf(sql, { id, tenantId, status, goal, startedAt }) {
   const werte = [id, tenantId, `tok_${id}`, status, ABSENDER, ZIEL, goal, startedAt, KURZE_HOECHSTDAUER_S];
@@ -108,14 +107,11 @@ test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und ni
       goal: "Termin beim Zahnarzt",
       startedAt: new Date().toISOString(),
     });
-    await sql(SCHLUESSEL_UMBENENNEN_SQL);
-    try {
-      const antwort = await lies(b, FERNER_ANRUF);
-      assert.equal(antwort.status, HTTP_SERVER_ERROR);
-      assert.ok(b.stdout.includes("[pg] leseCall fehlgeschlagen:"), b.stdout);
-    } finally {
-      await sql(SCHLUESSEL_ZURUECK_SQL);
-    }
+    const stoerung = await stoereDatenbank(t, sql, lesenDesAnrufs(FERNER_ANRUF));
+    const antwort = await lies(b, FERNER_ANRUF);
+    await stoerung.beheben();
+    assert.equal(antwort.status, HTTP_SERVER_ERROR);
+    assert.ok(b.stdout.includes(stoerung.meldung), `der Betreiber sieht die Ursache im Protokoll:\n${b.stdout}`);
     assert.equal((await lies(b, FERNER_ANRUF)).status, HTTP_OK);
   });
 });

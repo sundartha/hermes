@@ -1,3 +1,4 @@
+import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import type { AnrufZustand } from "../begriffe/eingang.ts";
 
 interface Anruf {
@@ -7,21 +8,48 @@ interface Anruf {
   twilioSid: string;
   direction?: string;
   callControlId?: string | null;
-  elevenlabsConversationId?: string | null;
+  answeredAt?: string | null;
+  costProfile?: unknown;
 }
 
-export interface StartGescheitertWege {
-  store: { aktiveAnrufeMitSchluessel: (schluessel: "konversation", wert: string) => Promise<Anruf[]> };
+interface Wege {
+  store: {
+    aktiveAnrufeMitSchluessel: (schluessel: "konversation", wert: string) => Promise<Anruf[]>;
+    anrufstartFehler: {
+      ablegen: (meldung: Startfehler) => Promise<void>;
+      grundZu: (conversationId: string) => Promise<string | null>;
+    };
+  };
   beendeGescheitertenStart: (call: Anruf, fehlergrund: string) => Promise<void>;
 }
 
-export async function beendeAnrufZurKonversation(
-  { store, beendeGescheitertenStart }: StartGescheitertWege,
-  { conversationId, grund }: { conversationId: string; grund: string },
-): Promise<void> {
-  const anrufe = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
-  const call = anrufe.find((anruf) => anruf.elevenlabsConversationId === conversationId);
-  if (call?.direction !== "outbound" || call.callControlId) return;
-  await beendeGescheitertenStart(call, grund);
-  console.log(`[el-meldung] anrufstart gescheitert call=${call.id} grund=${grund}`);
+interface Startfehler {
+  conversationId: string;
+  grund: string;
+}
+
+export interface StartGescheitert {
+  melde: (meldung: Startfehler) => Promise<void>;
+  wendeAn: (conversationId: string) => Promise<void>;
+}
+
+const hatBegonnen = (call: Anruf): boolean => Boolean(elevenLabsWaehlt(call) ? call.answeredAt : call.callControlId);
+
+export function makeStartGescheitert({ store, beendeGescheitertenStart }: Wege): StartGescheitert {
+  async function wendeAn(conversationId: string): Promise<void> {
+    const grund = await store.anrufstartFehler.grundZu(conversationId);
+    if (!grund) return;
+    const [call] = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
+    if (call?.direction !== "outbound" || hatBegonnen(call)) return;
+    await beendeGescheitertenStart(call, grund);
+    console.log(`[el-meldung] anrufstart gescheitert call=${call.id} grund=${grund}`);
+  }
+
+  return {
+    async melde(meldung) {
+      await store.anrufstartFehler.ablegen(meldung);
+      await wendeAn(meldung.conversationId);
+    },
+    wendeAn,
+  };
 }

@@ -14,7 +14,7 @@ import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
 import { makeOutageWatch } from "./anrufe/outage-report.ts";
-import { entwarne, meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
+import { entwarne, meldeEinmal, meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
@@ -26,16 +26,19 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
+import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
 import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,
   elevenlabsNummern,
   handleProvisionJob,
+  hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
+import { macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -73,6 +76,7 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall: (fehler) => preislisteLauf.meldeAusfallBeimAnruf(fehler),
 });
 
 const metering = makeMetering({ store });
@@ -110,10 +114,13 @@ const preislisteLauf = machePreislisteLauf({
   speicher: store.preisliste,
   anbieter: preisliste(),
   melde: (vorfall) => meldeVollBefund({ store, config, audit: durableAudit, messaging, mailer, ...vorfall }),
+  meldeEinmal: (vorfall) => meldeEinmal({ store, config, audit: durableAudit, messaging, mailer, ...vorfall }),
   entwarne: (vorfall) => entwarne({ store, config, audit: durableAudit, ...vorfall }),
   schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
   jetzt: jetztMs,
 });
+
+const minutenverbrauch = macheMinutenverbrauch(store.preisliste);
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
@@ -186,6 +193,8 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   consultAllowedForCall,
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
+  wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
+  hatAusgang: (registrierung) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -196,10 +205,13 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
+  holeGespraech: elevenLabsOutbound.holeGespraech,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
 });
+
+const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
 
 const inboundBridges = makeInboundBridges({
   store,
@@ -222,6 +234,7 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
+  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   classifyQueuedProvisioningJobs,
@@ -282,6 +295,7 @@ const deps = {
   audit,
   callFinish,
   lifecycle,
+  startGescheitert,
   provisioning,
   outboundGates,
   callQuotaDenial,
@@ -298,6 +312,7 @@ const deps = {
   nachbuchlauf,
   anrufkostenLauf,
   preislisteLauf,
+  minutenverbrauch,
   nachholliste,
   messaging,
   anrufAenderungen,

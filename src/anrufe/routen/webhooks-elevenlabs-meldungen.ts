@@ -11,8 +11,7 @@ import {
   jetztMs,
   MS_PER_SECOND,
 } from "../../utils/eingang.ts";
-import { beendeAnrufZurKonversation } from "../start-gescheitert.ts";
-import type { StartGescheitertWege } from "../start-gescheitert.ts";
+import type { StartGescheitert } from "../start-gescheitert.ts";
 
 const SIGNATUR_KOPF = "elevenlabs-signature";
 const SIGNATUR_TOLERANZ_S = 1800;
@@ -29,7 +28,8 @@ const START_GESCHEITERT = z.object({
   }),
 });
 
-interface Abhaengigkeiten extends StartGescheitertWege {
+interface Abhaengigkeiten {
+  startGescheitert: StartGescheitert;
   config: { voice: { elevenLabsWebhookSecret: string } };
 }
 
@@ -44,7 +44,7 @@ function signaturGueltig(req: Request & { rawBody?: Buffer }, geheimnis: string)
   });
 }
 
-async function verarbeite(koerper: unknown, wege: StartGescheitertWege): Promise<void> {
+async function verarbeite(koerper: unknown, startGescheitert: StartGescheitert): Promise<void> {
   const meldung = START_GESCHEITERT.safeParse(koerper);
   if (!meldung.success) return;
   const { conversation_id: conversationId, failure_reason: failureReason, metadata } = meldung.data.data;
@@ -53,17 +53,17 @@ async function verarbeite(koerper: unknown, wege: StartGescheitertWege): Promise
     sipStatus: metadata?.body?.sip_status_code,
     fehlertext: metadata?.body?.error_reason,
   });
-  await beendeAnrufZurKonversation(wege, { conversationId, grund });
+  await startGescheitert.melde({ conversationId, grund });
 }
 
-async function handleMeldung(req: Request, res: Response, { config, ...wege }: Abhaengigkeiten): Promise<void> {
+async function handleMeldung(req: Request, res: Response, { config, startGescheitert }: Abhaengigkeiten): Promise<void> {
   if (!signaturGueltig(req, config.voice.elevenLabsWebhookSecret)) {
     console.log("[el-meldung] abgelehnt grund=signatur");
     antworteFehler(res, HTTP_FORBIDDEN, "invalid_signature");
     return;
   }
   try {
-    await verarbeite(req.body, wege);
+    await verarbeite(req.body, startGescheitert);
   } catch (fehler) {
     console.error("[el-meldung] nicht verarbeitet:", fehler instanceof Error ? fehler.message : String(fehler));
     antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");

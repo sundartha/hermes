@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { AUSWERTUNG } from "../../src/begriffe/auswertung.ts";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { warteBis } from "../pg-helpers.js";
 import {
   POLL_MS,
   RUHE_TAKTE,
+  baueElMitStore,
   baueHarness,
+  baueStore,
   beendeSchleifen,
+  isoVor,
   makeAnbieter,
   mitAnbieter,
   okAntwort,
@@ -70,6 +75,61 @@ test("Abfrage durch den Lauf: ein zweiter Aufruf waehrend der laufenden Abfrage 
 
   assert.equal(anbieter.maxOffen, 1);
 });
+
+const GESPRAECH_MIT_EINER_ZEILE = { ...CONVERSATION_IN_PROGRESS, transcript: [{ role: "agent", message: "Guten Tag, hier spricht die KI." }] };
+
+function laufenderAnruf(state) {
+  const call = seedAusgehenderElCall(state, { answeredVorS: GESPRAECH_S, mitGespraech: true });
+  return { call, store: baueStore(state, {}) };
+}
+
+function beendeterAnrufOhneAuswertung(state) {
+  const { call, store } = laufenderAnruf(state);
+  Object.assign(call, { status: "completed", endedAt: isoVor(0), auswertung: AUSWERTUNG.OFFEN, naechsteAbfrage: "läuft" });
+  const ergebnisBeanspruchen = async () => ({ auswertbar: true, gespraechGesichert: false });
+  const ergebnisVerschieben = async () => {
+    call.naechsteAbfrage = "geplant";
+  };
+  return { call, store: { ...store, ergebnisBeanspruchen, ergebnisVerschieben } };
+}
+
+for (const { lage, seedAnruf, ergebnis, erwartet } of [
+  {
+    lage: "Das Gespräch läuft noch, danach steht die neue Zeile im Transkript",
+    seedAnruf: laufenderAnruf,
+    ergebnis: (call) => call.transcript.map(({ role, text }) => ({ role, text })),
+    erwartet: [{ role: "agent", text: "Guten Tag, hier spricht die KI." }],
+  },
+  {
+    lage: "Der Anruf ist beendet, sein Ergebnis fehlt noch, danach ist die nächste Abfrage geplant",
+    seedAnruf: beendeterAnrufOhneAuswertung,
+    ergebnis: (call) => call.naechsteAbfrage,
+    erwartet: "geplant",
+  },
+])
+  test(`Eine Gesprächsabfrage zählt als laufende Arbeit, bis ElevenLabs geantwortet hat und das Ergebnis geschrieben ist: ${lage}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const state = leererZustand();
+    const { call, store } = seedAnruf(state);
+    const anbieter = makeAnbieter();
+    const antworten = haltAbrufFest(anbieter);
+    t.after(() => antworten(okAntwort(GESPRAECH_MIT_EINER_ZEILE)));
+
+    await mitAnbieter({ state, anbieter }, async () => {
+      await baueElMitStore(store).abfrageDurchLauf(call.id);
+      await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 1);
+
+      let fertig = false;
+      const ende = offeneArbeitAbwarten().then(() => {
+        fertig = true;
+      });
+      await new Promise((weiter) => setImmediate(weiter));
+      assert.equal(fertig, false, "Hermes meldet keine laufende Arbeit mehr, obwohl ElevenLabs noch nicht geantwortet hat");
+
+      antworten(okAntwort(GESPRAECH_MIT_EINER_ZEILE));
+      await ende;
+      assert.deepEqual(ergebnis(call), erwartet);
+    });
+  });
 
 test("Schleifen beenden: solange eine Anfrage beim Anbieter offen ist, endet es auch nach der Ruhezeit nicht, nach der Antwort schon", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = makeAnbieter();

@@ -62,6 +62,7 @@ import {
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
+import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
 const BODY_LIMIT = "100kb";
@@ -159,12 +160,14 @@ function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} 
   app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }));
 }
 
-export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
+export function registerPublicRoutes({ app, config, store, minutenverbrauch, healthzOptionen = {} }) {
   app.use(makeHealthzRoutes({ config, poolZustand: store.poolZustand, ...healthzOptionen }));
 
   app.get(SECURITY_TXT_PATH, (_req, res) => res.type("text/plain").send(SECURITY_TXT_BODY));
 
   app.get("/api/plans", (_req, res) => res.json(PLAN_CATALOG));
+
+  app.use(makeMinutenverbrauchRoutes(minutenverbrauch));
 
   app.get(OPENAI_CHALLENGE_PATH, (_req, res) => {
     const token = config.server.openaiAppsChallengeToken;
@@ -264,6 +267,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       auflegen,
       erzeugeVorspann: vorspannErzeuger,
       vorspannAblauf,
+      anrufBeauftragung: elevenLabsOutbound?.anrufBeauftragung,
       terminateAndBillCall,
       hangUpAction,
       elevenLabsHangUpAction,
@@ -373,7 +377,7 @@ export async function buildApp(deps) {
     telemetrie,
     abschaltweiche: abschaltweiche?.middleware,
   });
-  registerPublicRoutes({ app, config, store, healthzOptionen });
+  registerPublicRoutes({ app, config, store, minutenverbrauch: deps.minutenverbrauch, healthzOptionen });
   registerPathRedirects({ app });
   registerInternRoutes({ app, config, store, texte: deps.texte, healthzOptionen });
 
@@ -433,7 +437,7 @@ export async function buildApp(deps) {
 
   app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
 
-  app.use(makeElevenLabsMeldungenRoute({ store, config, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart }));
+  app.use(makeElevenLabsMeldungenRoute({ config, startGescheitert: deps.startGescheitert }));
 
   registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
 

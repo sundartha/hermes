@@ -96,6 +96,39 @@ test("EL-OVERRIDE: ein leeres Override-Objekt setzt nichts und geht durch", asyn
   assert.doesNotThrow(() => assertEroeffnungGeprueft(body, CALL_ID, {}), "ein leeres Objekt setzt keinen Pfad - nichts zu verbieten");
 });
 
+const KI_SATZ = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const KI_ANREDE = "Hey, hier ist Hermes, dein KI-Assistent.";
+const MIT_KI_SATZ = `Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ${KI_SATZ}`;
+const dritter = { calleeIsOwner: false, kiHinweis: KI_SATZ };
+const eigeneNummer = { calleeIsOwner: true, kiHinweis: KI_ANREDE };
+
+const ERSTER_SATZ_WENN_ELEVENLABS_WAEHLT = [
+  { fall: "ein Dritter hört den KI-Satz", angerufener: dritter, satz: MIT_KI_SATZ, erlaubt: true },
+  { fall: "ein Dritter hört keinen KI-Satz", angerufener: dritter, satz: "Hallo, hier ist Hermes. Es geht um einen Termin.", erlaubt: false },
+  { fall: "ein Dritter wird vor dem KI-Satz etwas gefragt", angerufener: dritter, satz: `Hallo, haben Sie kurz Zeit? Ach ja, ${KI_SATZ}`, erlaubt: false },
+  { fall: "der erste Satz an einen Dritten fehlt", angerufener: dritter, satz: undefined, erlaubt: false },
+  { fall: "der erste Satz an einen Dritten ist leer", angerufener: dritter, satz: "", erlaubt: false },
+  { fall: "die bestätigte eigene Nummer hört die direkte Anrede mit KI-Hinweis", angerufener: eigeneNummer, satz: `${KI_ANREDE} Es geht um Folgendes: Termin vereinbaren.`, erlaubt: true },
+  { fall: "die bestätigte eigene Nummer hört keinen KI-Hinweis", angerufener: eigeneNummer, satz: "Hey, es geht um Folgendes: Termin vereinbaren.", erlaubt: false },
+];
+
+function auftragMitErstemSatz(satz) {
+  const body = bodyWithOverride({ agent: { language: "de", ...(satz === undefined ? {} : { first_message: satz }) } });
+  body.conversation_initiation_client_data.dynamic_variables = { eroeffnung: MIT_KI_SATZ, opening_line: "Es geht um Folgendes: Termin vereinbaren." };
+  return body;
+}
+
+for (const { fall, angerufener, satz, erlaubt } of ERSTER_SATZ_WENN_ELEVENLABS_WAEHLT) {
+  test(`Wählt ElevenLabs den Anruf und ${fall}, ist der Auftrag ${erlaubt ? "erlaubt" : "verboten"}`, () => {
+    const pruefe = () => assertEroeffnungGeprueft(auftragMitErstemSatz(satz), CALL_ID, { ...angerufener, elevenLabsWaehlt: true });
+    if (erlaubt) assert.doesNotThrow(pruefe);
+    else assert.throws(pruefe, /KI-Satz/);
+  });
+}
+
+test("Auf dem heutigen Weg bleibt ein erster Satz des Agenten an einen Dritten verboten, auch mit KI-Satz", () => {
+  assert.throws(() => assertEroeffnungGeprueft(auftragMitErstemSatz(MIT_KI_SATZ), CALL_ID, dritter), /agent\.first_message/);
+});
 
 function truePfade(wert, prefix = []) {
   if (wert === true) return [prefix.join(".")];
@@ -105,19 +138,28 @@ function truePfade(wert, prefix = []) {
   return Object.entries(wert).flatMap(([schluessel, kind]) => truePfade(kind, [...prefix, schluessel]));
 }
 
+const VOM_AUFTRAG_GESETZT = ["agent.first_message", "agent.language", "conversation.max_duration_seconds", "tts.voice_id"];
+
 for (const datei of AGENT_DATEIEN) {
-  test(`EL-OVERRIDE TEIL 3 ${datei}: die Code-Whitelist und platform_settings.overrides nennen exakt dieselben zwei Pfade`, () => {
+  test(`${datei}: Der Agent lässt genau die vier Angaben überschreiben, die Hermes je Anruf setzt: erster Satz, Sprache, Höchstdauer und Stimme`, () => {
     const { overrides } = ladeAgentDatei(datei).platform_settings;
-    assert.ok(overrides?.conversation_config_override, `${datei}: platform_settings.overrides.conversation_config_override fehlt`);
+    assert.deepEqual(truePfade(overrides.conversation_config_override).toSorted(), VOM_AUFTRAG_GESETZT);
+  });
+}
 
-    const kartePfade = truePfade(overrides.conversation_config_override).sort();
-    const codePfade = [...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS].sort();
+function auftragMitHoechstdauer() {
+  const body = auftragMitErstemSatz(MIT_KI_SATZ);
+  body.conversation_initiation_client_data.conversation_config_override.conversation = { max_duration_seconds: 720 };
+  return body;
+}
 
-    assert.deepEqual(
-      kartePfade,
-      codePfade,
-      `${datei} erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/eroeffnungs-waechter.ts#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein`,
-    );
+test("Wählt ElevenLabs den Anruf, darf der Auftrag die Höchstdauer des Gesprächs setzen", () => {
+  assert.doesNotThrow(() => assertEroeffnungGeprueft(auftragMitHoechstdauer(), CALL_ID, { ...dritter, elevenLabsWaehlt: true }));
+});
+
+for (const [angerufener, kontext] of [["einem Dritten", dritter], ["der bestätigten eigenen Nummer", eigeneNummer]]) {
+  test(`Auf dem heutigen Weg bleibt eine Höchstdauer im Startinhalt bei ${angerufener} verboten, dort begrenzt Telnyx das Gespräch`, () => {
+    assert.throws(() => assertEroeffnungGeprueft(auftragMitHoechstdauer(), CALL_ID, kontext), /conversation\.max_duration_seconds/);
   });
 }
 

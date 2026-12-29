@@ -165,7 +165,7 @@ test("AL-P9-11: ueber die MCP-Route uebergebene open_questions stehen am Call-Da
 const HTTP_OK = 200;
 const JSON_EINRUECKUNG = 2;
 const GATEWAY_CALL_ID = "call_gateway_a9";
-const GESTARTET = Object.freeze({ callId: GATEWAY_CALL_ID });
+const GESTARTET = Object.freeze({ callId: GATEWAY_CALL_ID, minutenfaktor: 1, hoechstminuten: 30 });
 
 async function mitGateway(antworten, lauf) {
   const anfragen = [];
@@ -198,7 +198,12 @@ const werkzeugHandler = (optionen) => captureToolHandlers(mitTexterzeugung({ lan
 const anrufStarts = (anfragen) =>
   anfragen.filter((anfrage) => anfrage.methode === "POST" && anfrage.pfad === "/api/calls");
 
-const startText = (callId) => JSON.stringify({ call_id: callId, status: "dialing" }, null, JSON_EINRUECKUNG);
+const startText = (callId, { faktor = 1, hoechstminuten = 30 } = {}) =>
+  JSON.stringify(
+    { call_id: callId, status: "dialing", plan_minutes_per_call_minute: faktor, max_call_minutes: hoechstminuten },
+    null,
+    JSON_EINRUECKUNG,
+  );
 
 test("a9-02: place_call schickt alle Argumente an den Anrufstart und holt keine Bestaetigung", async () => {
   await mitGateway({ anruf: GESTARTET }, async (anfragen) => {
@@ -233,3 +238,16 @@ test("a9-04: place_call haengt die Hinweise je auf einer eigenen Zeile hinter di
     assert.equal(ergebnis.structuredContent.deduplicated, true);
   });
 });
+
+for (const { fehlt, anruf, faktor, hoechstminuten } of [
+  { fehlt: "die Höchstdauer", anruf: { callId: GATEWAY_CALL_ID, minutenfaktor: 3 }, faktor: 3, hoechstminuten: null },
+  { fehlt: "der Faktor", anruf: { callId: GATEWAY_CALL_ID, hoechstminuten: 10 }, faktor: null, hoechstminuten: 10 },
+])
+  test(`Fehlt in der Antwort auf den Anrufstart ${fehlt}, meldet place_call den laufenden Anruf trotzdem, mit null statt der Zahl und ohne Satz zum Verbrauch`, async () => {
+    await mitGateway({ anruf }, async () => {
+      const ergebnis = await werkzeugHandler({}).get("place_call")({ ...PLACE_CALL_INPUT });
+      const { plan_minutes_per_call_minute, max_call_minutes } = ergebnis.structuredContent;
+      assert.deepEqual({ plan_minutes_per_call_minute, max_call_minutes }, { plan_minutes_per_call_minute: faktor, max_call_minutes: hoechstminuten });
+      assert.equal(ergebnis.content[0].text, startText(GATEWAY_CALL_ID, { faktor, hoechstminuten }));
+    });
+  });

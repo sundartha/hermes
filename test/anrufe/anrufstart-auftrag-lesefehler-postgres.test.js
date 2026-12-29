@@ -102,7 +102,7 @@ const schliessen = (server) => new Promise((fertig) => server.close(fertig));
 
 function stoerbarerRunner(runner) {
   const stoerung = { noch: 0 };
-  const haelt = (text) => stoerung.noch > 0 && text.includes("FROM anruf_schluessel WHERE call_id");
+  const haelt = (text) => stoerung.noch > 0 && /\bFROM call\b/.test(text);
   return {
     stoerung,
     runner: {

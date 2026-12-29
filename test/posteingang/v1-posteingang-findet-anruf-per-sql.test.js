@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 
 function runnerFuer(db, fehlerBei = null) {
   return {
@@ -55,12 +56,11 @@ test("Instanz B schaltet einen Aktionspunkt zu einem Anruf um, den nur A geladen
   assert.deepEqual(rows, [{ done: true }]);
 });
 
-test("Schlaegt das Lesen des Anrufs fehl, lehnt addActionItem ab und es entsteht kein Punkt", async () => {
-  let kaputt = false;
-  const { b, callId } = await spaeterAngelegterAnruf((text) => kaputt && /FROM anruf_schluessel/.test(text));
-  kaputt = true;
-  await assert.rejects(() => b.addActionItem(callId, "Verloren", "todo"), /Lesefehler/);
-  kaputt = false;
+test("Schlaegt das Lesen des Anrufs fehl, lehnt addActionItem ab und es entsteht kein Punkt", async (t) => {
+  const { b, db, callId } = await spaeterAngelegterAnruf();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  await assert.rejects(() => b.addActionItem(callId, "Verloren", "todo"), { message: stoerung.meldung });
+  await stoerung.beheben();
   assert.deepEqual(await aufgabenAmAnruf(b, callId), []);
 });
 

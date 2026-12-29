@@ -135,17 +135,11 @@ const serverEnv = ({ attrappe, signer, mandanten }) => ({
   ...serverUhrUmgebung(),
 });
 
-const mitUngueltigerNummer = (saat, { id }) => ({
-  ...saat,
-  numbers: saat.numbers.map((nummer) => (nummer.tenantId === id ? { ...nummer, e164: UNGUELTIGE_NUMMER } : nummer)),
-});
-
 before(async () => {
   umgebung.mandanten = vorspannMandanten({ kennung: "elbein", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
-  umgebung.ohneGueltigeNummer = umgebung.mandanten.naechster();
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung), seed: seedState(mitUngueltigerNummer(umgebung.mandanten.saat, umgebung.ohneGueltigeNummer)) });
+  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung), seed: seedState(umgebung.mandanten.saat) });
 });
 
 beforeEach(() => {
@@ -369,10 +363,10 @@ test("3365-D4: Passwort und Bindungs-Token stehen nur im Dial-Koerper, nie in Pf
   assert.equal(wahl.custom_headers[0].value, geheimnisse[1]);
 });
 
-test("3365-K8: aktive Nummer ohne gueltige E.164 -> keine EL-Wahl, Angerufener aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-K8: Absendernummer beim Abheben keine gueltige E.164 -> keine EL-Wahl, Angerufener aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  umgebung.mandant = umgebung.ohneGueltigeNummer;
   const callId = await neuerAnruf();
+  await srv.sql("UPDATE call SET from_e164 = $2 WHERE id = $1", [callId, UNGUELTIGE_NUMMER]);
   assert.equal((await anrufIn(callId)).from, UNGUELTIGE_NUMMER);
   await sendeEreignis(callId, "call.answered");
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);

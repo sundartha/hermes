@@ -6,6 +6,7 @@ import pg from "pg";
 import { config } from "../../src/config.ts";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { leerePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 import { legeLaufendenAnrufAn } from "./laufender-anruf.js";
@@ -51,6 +52,7 @@ function merkeVerworfene(verworfen) {
 Object.assign(config.store, pgSpeicherKonfiguration("postgres://abriss.invalid/hermes"));
 config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
 const db = await neueHermesDatenbank();
+await leerePreisliste((text, werte) => db.query(text, werte));
 const datenbank = mitAbrissBeimZuruecknehmen(db);
 const verworfen = [];
 poolAufPglite(datenbank);

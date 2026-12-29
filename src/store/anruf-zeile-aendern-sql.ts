@@ -38,34 +38,39 @@ type Aenderung = Ziel & {
   anwenden: (bestand: { calls: Anruf[] }, callId: string) => unknown;
 };
 
+interface Fundstelle {
+  callId: string;
+  tenantId: string;
+}
+
 interface Abhaengigkeiten {
   schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
-  schluesselZu: (client: Client, id: string) => Promise<{ callId: string; tenantId: string } | null>;
+  findeAnrufZuKennung: (client: Client, kennung: string, rahmen: { verwerfen?: Verwerfen | undefined; fristMs: number }) => Promise<Fundstelle | null>;
   anrufAusZeile: (client: Client, zeile: unknown) => Promise<Anruf>;
 }
 
 export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<Anruf | null>;
 
-export function macheAnrufZeileAendern({ schreibeMitVerbindung, schluesselZu, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
-  async function gesperrtAendern(client: Client, aenderung: Aenderung): Promise<Anruf | null> {
-    const { callId, anwenden, kopie } = aenderung;
-    const schluessel = await schluesselZu(client, callId);
-    if (!schluessel) return null;
-    await kundeFestlegen(client, schluessel.tenantId);
-    const [zeile] = (await client.query(SPERREN_SQL, [schluessel.tenantId, schluessel.callId])).rows;
+export function macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKennung, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
+  async function gesperrtAendern(client: Client, { tenantId, callId }: Fundstelle, aenderung: Aenderung): Promise<Anruf | null> {
+    const { anwenden, kopie } = aenderung;
+    await kundeFestlegen(client, tenantId);
+    const [zeile] = (await client.query(SPERREN_SQL, [tenantId, callId])).rows;
     if (!zeile) return null;
     const anruf = await anrufAusZeile(client, zeile);
     if (anwenden({ calls: [anruf] }, anruf.id) === false) return anruf;
     const paare: readonly Spaltenpaar[] = aenderung.spalten ?? SPALTEN[aenderung.feld];
     const werte = paare.map(([, eigenschaft]) => [eigenschaft, anruf[eigenschaft] ?? null] as const);
     const zeilenwerte = paare.map(([, eigenschaft, wandeln]) => (wandeln ? wandeln(anruf[eigenschaft] ?? null) : (anruf[eigenschaft] ?? null)));
-    await client.query(schreibenSql(paare), [schluessel.tenantId, anruf.id, ...zeilenwerte]);
+    await client.query(schreibenSql(paare), [tenantId, anruf.id, ...zeilenwerte]);
     if (kopie) Object.assign(kopie, Object.fromEntries(werte));
     return anruf;
   }
 
   return (aenderung) =>
-    schreibeMitVerbindung(aenderung.callId, (client, verwerfen) =>
-      inTransaktion(client, { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => gesperrtAendern(client, aenderung)),
-    );
+    schreibeMitVerbindung(aenderung.callId, async (client, verwerfen) => {
+      const rahmen = { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS };
+      const gefunden = await findeAnrufZuKennung(client, aenderung.callId, rahmen);
+      return gefunden && inTransaktion(client, rahmen, () => gesperrtAendern(client, gefunden, aenderung));
+    });
 }

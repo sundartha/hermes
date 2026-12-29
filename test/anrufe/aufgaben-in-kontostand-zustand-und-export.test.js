@@ -147,9 +147,20 @@ for (const { name, pfad, anrufe, erwartet } of ANSICHTEN) {
 }
 
 const AUSZUG = "/api/tenant-data/export";
+const WIE_IM_EXPORT = { umfang: "Feld für Feld wie im Datenexport", zusatzGefuellt: {}, zusatzUnbekannt: {} };
+const EXPORT_UND_MINUTEN = {
+  umfang: "Feld für Feld wie im Datenexport und zusätzlich mit gesprochenen und verbrauchten Minuten",
+  zusatzGefuellt: { talkedMinutes: 1, usedMinutes: 1 },
+  zusatzUnbekannt: { talkedMinutes: 0, usedMinutes: 0 },
+};
 const LISTEN = [
-  { name: "Kontostand", pfad: "/api/self-service/state" },
-  { name: "Zustand für den Assistenten", pfad: "/api/state" },
+  { name: "Kontostand", pfad: "/api/self-service/state", ...EXPORT_UND_MINUTEN },
+  { name: "Zustand für den Assistenten", pfad: "/api/state", ...WIE_IM_EXPORT },
+];
+const einzelnAbgerufen = (abrufen, kennungen) => Promise.all(kennungen.map((id) => abrufen(`/api/calls/${id}`)));
+const ANRUFANSICHTEN = [
+  ...LISTEN.map(({ pfad, ...ansicht }) => ({ ...ansicht, liesAnrufe: async (abrufen) => (await abrufen(pfad)).calls })),
+  { name: "Einzelner Anruf", ...WIE_IM_EXPORT, liesAnrufe: einzelnAbgerufen },
 ];
 const VERLAUF_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, $5)";
 
@@ -231,15 +242,15 @@ async function legeVolleAnrufeAn(db) {
   }
 }
 
-for (const { name, pfad } of LISTEN) {
-  test(`${name}: Ein laufender und ein beendeter Anruf mit lauter gefüllten Feldern stehen Feld für Feld wie im Datenexport da`, async (t) => {
+for (const { name, umfang, zusatzGefuellt, zusatzUnbekannt, liesAnrufe } of ANRUFANSICHTEN) {
+  test(`${name}: Ein laufender und ein beendeter Anruf mit lauter gefüllten Feldern stehen ${umfang} da`, async (t) => {
     const abrufen = await starte(t, undefined, legeVolleAnrufeAn);
     const auszug = (await abrufen(AUSZUG)).calls;
     const leereFelder = auszug.flatMap((anruf) => Object.keys(anruf).filter((feld) => !anruf[feld]));
     assert.deepEqual(leereFelder, [], "Ausgangslage: jedes sichtbare Feld hat einen Wert, ein neues gehört in jedesFeld");
 
-    const { calls } = await abrufen(pfad);
-    assert.deepEqual(calls, auszug);
+    const calls = await liesAnrufe(abrufen, [LAUFEND, BEENDET]);
+    assert.deepEqual(calls, auszug.map((anruf) => ({ ...anruf, ...zusatzGefuellt })));
     assert.deepEqual(
       calls.map(({ id, transcript, stimmenAnzahl }) => ({ id, transcript, stimmenAnzahl })),
       [
@@ -249,12 +260,13 @@ for (const { name, pfad } of LISTEN) {
     );
   });
 
-  test(`${name}: Ein Anruf, zu dem noch nichts bekannt ist, steht Feld für Feld wie im Datenexport da`, async (t) => {
+  test(`${name}: Ein Anruf, zu dem noch nichts bekannt ist, steht ${umfang} da`, async (t) => {
     const abrufen = await starte(t, undefined, (db) =>
       legeAnrufAn(db, { id: "anruf_leer", tenantId: KUNDE, streamToken: "strom_leer", direction: "inbound", status: "active", startedAt: ZEIT }),
     );
-    const { calls } = await abrufen(pfad);
-    assert.deepEqual(calls, (await abrufen(AUSZUG)).calls);
+    const calls = await liesAnrufe(abrufen, ["anruf_leer"]);
+    const auszug = (await abrufen(AUSZUG)).calls;
+    assert.deepEqual(calls, auszug.map((anruf) => ({ ...anruf, ...zusatzUnbekannt })));
     assert.deepEqual(
       calls.map(({ id, transcript, actionItemIds, result }) => ({ id, transcript, actionItemIds, result })),
       [{ id: "anruf_leer", transcript: [], actionItemIds: [], result: null }],
@@ -277,28 +289,10 @@ for (const { name, pfad } of LISTEN) {
       const abrufen = await starte(t, undefined, (db) =>
         legeAnrufAn(db, { id: "anruf_aelter", tenantId: KUNDE, streamToken: "strom_aelter", direction: "outbound", status: "completed", startedAt: ZEIT, endedAt: ZEIT, ...felder }),
       );
-      const { calls } = await abrufen(pfad);
+      const calls = await liesAnrufe(abrufen, ["anruf_aelter"]);
       assert.deepEqual(calls.map((anruf) => anruf.result), [erwartet]);
     });
   }
-
-  test(`${name}: Zeigen Aufgabe, Meldung und Verlauf eines anderen Kunden auf den eigenen Anruf, erscheinen sie nicht`, async (t) => {
-    const eigene = aufgabe("aufgabe_eigen", LAUFEND);
-    const eigeneMeldung = meldung("meldung_eigen", LAUFEND);
-    const abrufen = await starte(t, undefined, async (db) => {
-      await db.query("INSERT INTO tenant (id) VALUES ($1)", [FREMDER]);
-      await legeAnrufAn(db, jedesFeld(LAUFEND, "active"), VERLAUF);
-      for (const [tenantId, eintrag] of [[KUNDE, eigene], [FREMDER, aufgabe("aufgabe_fremd", LAUFEND)]]) await legeAufgabeAn(db, tenantId, eintrag);
-      for (const [tenantId, { id, title, body, callId, at, reason }] of [[KUNDE, eigeneMeldung], [FREMDER, meldung("meldung_fremd", LAUFEND)]])
-        await db.query(MELDUNG_SQL, [id, tenantId, title, body, callId, at, reason]);
-      await db.query(VERLAUF_SQL, [LAUFEND, FREMDER, "caller", "Fremder Satz", ZEIT]);
-    });
-    const { calls, actionItems, notifications } = await abrufen(pfad);
-    assert.deepEqual(
-      { actionItems, notifications, anrufe: calls.map(({ id, actionItemIds, transcript }) => ({ id, actionItemIds, transcript })) },
-      { actionItems: [eigene], notifications: [eigeneMeldung], anrufe: [{ id: LAUFEND, actionItemIds: [eigene.id], transcript: VERLAUF }] },
-    );
-  });
 
   test(`${name}: Der Verlauf beendeter Anrufe und das Zugangszeichen des Tonstroms verlassen die Datenbank nicht`, async (t) => {
     const geliefert = [];
@@ -313,7 +307,7 @@ for (const { name, pfad } of LISTEN) {
       (db) => legeAnrufAn(db, jedesFeld(BEENDET, "completed"), VERLAUF),
     );
     geliefert.length = 0;
-    const { calls } = await abrufen(pfad);
+    const calls = await liesAnrufe(abrufen, [BEENDET]);
     assert.deepEqual(calls.map((anruf) => anruf.id), [BEENDET]);
     const daten = JSON.stringify(geliefert);
     assert.ok(daten.includes(BEENDET), "Ausgangslage: die Datenbank hat den Anruf geliefert");
@@ -321,3 +315,32 @@ for (const { name, pfad } of LISTEN) {
     assert.deepEqual(unnoetig, [], "gelesen, obwohl die Ansicht es nicht zeigt");
   });
 }
+
+const EIGENE_AUFGABE = aufgabe("aufgabe_eigen", LAUFEND);
+const EIGENE_MELDUNG = meldung("meldung_eigen", LAUFEND);
+
+async function legeFremdesAmEigenenAnrufAn(db) {
+  await db.query("INSERT INTO tenant (id) VALUES ($1)", [FREMDER]);
+  await legeAnrufAn(db, jedesFeld(LAUFEND, "active"), VERLAUF);
+  for (const [tenantId, eintrag] of [[KUNDE, EIGENE_AUFGABE], [FREMDER, aufgabe("aufgabe_fremd", LAUFEND)]]) await legeAufgabeAn(db, tenantId, eintrag);
+  for (const [tenantId, { id, title, body, callId, at, reason }] of [[KUNDE, EIGENE_MELDUNG], [FREMDER, meldung("meldung_fremd", LAUFEND)]])
+    await db.query(MELDUNG_SQL, [id, tenantId, title, body, callId, at, reason]);
+  await db.query(VERLAUF_SQL, [LAUFEND, FREMDER, "caller", "Fremder Satz", ZEIT]);
+}
+
+for (const { name, pfad } of LISTEN) {
+  test(`${name}: Zeigen Aufgabe, Meldung und Verlauf eines anderen Kunden auf den eigenen Anruf, erscheinen sie nicht`, async (t) => {
+    const abrufen = await starte(t, undefined, legeFremdesAmEigenenAnrufAn);
+    const { calls, actionItems, notifications } = await abrufen(pfad);
+    assert.deepEqual(
+      { actionItems, notifications, anrufe: calls.map(({ id, actionItemIds, transcript }) => ({ id, actionItemIds, transcript })) },
+      { actionItems: [EIGENE_AUFGABE], notifications: [EIGENE_MELDUNG], anrufe: [{ id: LAUFEND, actionItemIds: [EIGENE_AUFGABE.id], transcript: VERLAUF }] },
+    );
+  });
+}
+
+test("Einzelner Anruf: Zeigen Aufgabe und Verlauf eines anderen Kunden auf den eigenen Anruf, erscheinen sie nicht", async (t) => {
+  const abrufen = await starte(t, undefined, legeFremdesAmEigenenAnrufAn);
+  const { id, actionItemIds, transcript } = await abrufen(`/api/calls/${LAUFEND}`);
+  assert.deepEqual({ id, actionItemIds, transcript }, { id: LAUFEND, actionItemIds: [EIGENE_AUFGABE.id], transcript: VERLAUF });
+});

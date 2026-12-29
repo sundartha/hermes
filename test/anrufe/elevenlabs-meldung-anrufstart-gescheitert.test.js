@@ -1,23 +1,18 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { after, before, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS, ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { ANGERUFENE_NUMMER, ANRUFENDE_NUMMER, ausApi, ENDET_BESETZT, kundeSieht as kundeSiehtAuf, LAEUFT, sendeMeldung as sende, signaturkopf, startGescheitert } from "./elevenlabs-meldung-senden.js";
 import { ENDE_SQL, gespraechVon, nachfrageUmgebung, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
-const PFAD = "/webhooks/elevenlabs/meldungen";
 const RUHIGER_TAKT_MS = 600_000;
-const ANGERUFENE_NUMMER = "+4915799988877";
-const ANRUFENDE_NUMMER = "+4930555444333";
-const SIP_FEHLERTEXT = "INVITE failed: sip status: 486: Busy Here geheimer-fehlertext";
 const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   VALUES ($1, 'elevenlabs', $2, 'infinity')`;
 const PLAETZE_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
@@ -88,66 +83,12 @@ after(async () => {
   await umgebung.attrappe?.close();
 });
 
-const startGescheitert = (callId, { failure_reason = "busy", sip_status_code = 486, error_reason = SIP_FEHLERTEXT } = {}) => ({
-  type: "call_initiation_failure",
-  event_timestamp: nowSeconds(),
-  data: {
-    agent_id: "agent_meldungen",
-    conversation_id: gespraechVon(callId),
-    failure_reason,
-    metadata: {
-      type: "sip",
-      body: {
-        from_number: ANRUFENDE_NUMMER,
-        to_number: ANGERUFENE_NUMMER,
-        sip_status_code,
-        error_reason,
-        call_sid: "sip-kennung-aus-der-meldung",
-        call_direction: "outbound",
-      },
-    },
-  },
-});
-
-function signaturkopf(rohtext, { geheimnis = ELEVENLABS_MELDUNGEN_GEHEIMNIS, alterS = 0 } = {}) {
-  const zeit = nowSeconds() - alterS;
-  return `t=${zeit},v0=${crypto.createHmac("sha256", geheimnis).update(`${zeit}.${rohtext}`).digest("hex")}`;
-}
-
-async function sende(srv, rohtext, kopf) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${PFAD}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(kopf && { "elevenlabs-signature": kopf }) },
-    body: rohtext,
-  });
-  const koerper = await antwort.text();
-  await srv.hintergrund.abwarten();
-  return { status: antwort.status, koerper };
-}
-
 function melde(meldung, signatur) {
   const rohtext = JSON.stringify(meldung);
   return sende(umgebung.srv, rohtext, signaturkopf(rohtext, signatur));
 }
 
-async function ausApi(srv, pfad) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`);
-  assert.equal(antwort.status, 200, `GET ${pfad}`);
-  return antwort.json();
-}
-
-async function kundeSieht(callId, srv = umgebung.srv) {
-  const { status, failureReason } = await ausApi(srv, `/api/calls/${callId}`);
-  const { notifications } = await ausApi(srv, "/api/state");
-  return {
-    status,
-    grund: failureReason ?? null,
-    benachrichtigungen: notifications.filter((eine) => eine.callId === callId).length,
-  };
-}
-
-const LAEUFT = { status: "active", grund: null, benachrichtigungen: 0 };
-const ENDET_BESETZT = { status: "failed", grund: "busy", benachrichtigungen: 1 };
+const kundeSieht = (callId, srv = umgebung.srv) => kundeSiehtAuf(srv, callId);
 
 async function ausDatenbank(sql, callId) {
   const { rows } = await umgebung.srv.sql(sql, [callId]);
@@ -158,6 +99,7 @@ const plaetze = async (callId) => (await ausDatenbank(PLAETZE_SQL, callId)).anza
 
 test("ElevenLabs meldet „besetzt“: Der Anruf endet sofort, der Kunde bekommt eine Benachrichtigung mit dem Grund, der Leitungsplatz ist frei und keine Minute ist gebucht", GRENZE, async () => {
   await umgebung.srv.sql(PLATZ_SQL, [BESETZT, seedCall().tenantId]);
+  await umgebung.srv.sql("DELETE FROM anruf_schluessel WHERE art = 'el_konversation' AND call_id = $1", [BESETZT]);
   assert.equal(await plaetze(BESETZT), 1, "Vorbedingung: der Anruf belegt einen Leitungsplatz");
 
   assert.equal((await melde(startGescheitert(BESETZT))).status, 200);

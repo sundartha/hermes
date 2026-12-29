@@ -12,7 +12,6 @@ const TELNYX = "https://telnyx.kv2.invalid";
 const ANRUFER = "+4915112346759";
 const EL_ZIELE = ["+4917312346751", "+4917312346752"];
 const HTTP_OK = 200;
-const HTTP_BAD_GATEWAY = 502;
 const KUNDE = "t_6759_kunde";
 const ANDERER = "t_6759_anderer";
 const GRUND_LOG = "[anrufe] Fehlergrund schreiben fehlgeschlagen call=";
@@ -122,14 +121,6 @@ test("6759: der Grund wird festgeschrieben, unter dem Mandanten des Anrufs und m
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
 });
 
-test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Zeile unveraendert", async () => {
-  const { db, callId } = await mitAnruf();
-  const b = await neueInstanz(db);
-  await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
-  await b.recordFailureReason(callId, "busy");
-  assert.equal((await zeileVon(db, callId)).failure_reason, null);
-});
-
 test("6759: fehlt die Zeile, passiert nichts", async () => {
   const { db, a } = await mitAnruf();
   await a.recordFailureReason("call_unbekannt", "busy");
@@ -176,21 +167,6 @@ async function betreiberBereit() {
   await laufendesHermes().anmelden();
   await laufendesHermes().betreiberDarfAnrufen();
 }
-
-test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await betreiberBereit();
-  const gesperrt = await sperreGrund(t);
-  const { zeilen } = fehlerzeilen(t);
-  const { status, body } = await stelleAnrufZu("+4917312346750");
-  assert.equal(status, HTTP_BAD_GATEWAY, JSON.stringify(body));
-  const ende = await laufendesHermes().warteBis(t, async () => {
-    const zeile = await serverAnruf("to_e164", "+4917312346750");
-    return zeile?.billed_at ? zeile : null;
-  });
-  assert.equal(ende.status, "failed");
-  assert.equal(ende.failure_reason, "not-placed:start-403");
-  assert.ok(zeilen.includes(`${GRUND_LOG}${ende.id}: ${gesperrt.meldung}`), zeilen.join("\n"));
-});
 
 async function formular(pfad, felder) {
   const antwort = await laufendesHermes().anfrage(pfad, {

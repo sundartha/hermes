@@ -6,7 +6,7 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import {
   EINGEHEND_SQL, ENDE_SQL, VERBUNDEN_SQL,
   calleeVon, elVon, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs,
@@ -90,6 +90,38 @@ function meldeStatus(callId, felder = { CallStatus: "completed" }) {
 function meldeAufgelegt(callId, leitung, zeitangabe) {
   const daten = { id: `evt-9428-${(zaehler += 1)}`, event_type: "call.hangup", ...zeitangabe, payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } };
   return sendeSigniert(`/voice/vorspann?callId=${callId}`, "application/json", JSON.stringify({ data: daten }));
+}
+
+const ENDSTATUS_WEGE = [
+  { weg: "mit der Anruf-Id in der Adresse", pfad: (callId) => `/voice/status?callId=${callId}`, felder: () => ({ CallStatus: "completed" }) },
+  { weg: "nur mit der Anbieterkennung", pfad: () => "/voice/status", felder: (callId) => ({ CallStatus: "completed", CallSid: sidVon(callId) }) },
+];
+const meldeEndstatus = ({ pfad, felder }, callId) => sendeSigniert(pfad(callId), "application/x-www-form-urlencoded", new URLSearchParams(felder(callId)).toString());
+
+for (const { weg, ...meldung } of ENDSTATUS_WEGE) {
+  test(`Meldet Telnyx das Ende eines Anrufs ${weg}, ist genau dieser Anruf danach beendet, auch wenn ihn eine andere Instanz angelegt hat`, GRENZE, async () => {
+    const id = await laufenderAnruf({ verbunden: false });
+    const anderer = await laufenderAnruf({ verbunden: false });
+    await umgebung.srv.sql("DELETE FROM anruf_schluessel WHERE call_id = ANY($1)", [[id, anderer]]);
+    assert.equal(await meldeEndstatus(meldung, id), HTTP_OK);
+    assert.deepEqual([(await stand(id)).status, (await stand(anderer)).status], ["completed", "active"]);
+  });
+
+  test(`Meldet Telnyx das Ende eines unbekannten Anrufs ${weg}, bekommt es 200, und kein laufender Anruf endet`, GRENZE, async () => {
+    const laufend = await laufenderAnruf({ verbunden: false });
+    assert.equal(await meldeEndstatus(meldung, "call_9483_gibt_es_nicht"), HTTP_OK);
+    assert.equal((await stand(laufend)).status, "active");
+  });
+
+  test(`Ist die Suche nach dem Anruf nicht lesbar, wenn Telnyx sein Ende ${weg} meldet, bekommt es 503, und die naechste Zustellung beendet den Anruf`, GRENZE, async (t) => {
+    const id = await laufenderAnruf({ verbunden: false });
+    const stoerung = await stoereDatenbank(t, umgebung.srv.sql, sucheUeberAlleKunden("call"));
+    assert.equal(await meldeEndstatus(meldung, id), HTTP_NICHT_ERREICHBAR);
+    await stoerung.beheben();
+    assert.equal((await stand(id)).status, "active");
+    assert.equal(await meldeEndstatus(meldung, id), HTTP_OK);
+    assert.equal((await stand(id)).status, "completed");
+  });
 }
 
 for (const status of ["completed", "failed"])

@@ -1,15 +1,8 @@
-import { isDenied } from "./number-denylist.ts";
-
 export function normNum(rawNumber: unknown): string {
   return typeof rawNumber === "string" ? rawNumber.replace(/[\s\-()]/g, "") : "";
 }
 
 export const E164 = /^\+[1-9]\d{6,14}$/;
-
-export function gemerkterAnrufer(from: unknown): string {
-  const nummer = normNum(from);
-  return E164.test(nummer) && !isDenied(nummer) ? nummer : "";
-}
 
 const NANP_ISO_COUNTRIES = Object.freeze([
   "US",
@@ -48,18 +41,29 @@ export interface Kaufzeile {
   readonly vorwahl: string;
   readonly nummernart: "local" | "national" | "mobile";
   readonly freigabe?: string;
+  readonly beispielnummer: string;
 }
 
 const LAENDERLISTE: readonly [Kaufzeile, ...Kaufzeile[]] = Object.freeze([
-  Object.freeze({ land: "US", vorwahl: "+1", nummernart: "local" }),
-  Object.freeze({ land: "CA", vorwahl: "+1", nummernart: "local" }),
-  Object.freeze({ land: "GB", vorwahl: "+44", nummernart: "national", freigabe: "941bda4d-2d99-40f4-8ccf-dc91aba0eb19" }),
+  Object.freeze({ land: "US", vorwahl: "+1", nummernart: "local", beispielnummer: "+14155550100" }),
+  Object.freeze({ land: "CA", vorwahl: "+1", nummernart: "local", beispielnummer: "+16045550100" }),
+  Object.freeze({
+    land: "GB",
+    vorwahl: "+44",
+    nummernart: "national",
+    freigabe: "941bda4d-2d99-40f4-8ccf-dc91aba0eb19",
+    beispielnummer: "+443301234567",
+  }),
 ] as const);
 
 export const AUSWEICHZEILE: Kaufzeile = LAENDERLISTE[0];
 
 export function kauflaender(): string[] {
   return LAENDERLISTE.map((zeile) => zeile.land);
+}
+
+export function eigeneNummernJeLand(): { land: string; ziffern: string }[] {
+  return LAENDERLISTE.map(({ land, beispielnummer }) => ({ land, ziffern: beispielnummer.slice(1) }));
 }
 
 function landText(land: unknown): string {
@@ -92,11 +96,6 @@ const NANP_NSN_PATTERN = /^[2-9]\d{2}[2-9]\d{6}$/;
 const DIALING_HOME_COUNTRY_CODES = [...TRUNK_ZERO_COUNTRY_CODES, NANP_COUNTRY_CODE];
 
 const NO_NATIONAL_ELEVEN_RANGE_COUNTRIES: readonly unknown[] = ["+49", "+33"];
-
-export function hasTrunkZeroAfterCountryCode(e164: unknown): boolean {
-  if (typeof e164 !== "string" || !e164) return false;
-  return TRUNK_ZERO_COUNTRY_CODES.some((code) => e164.startsWith(code + NATIONAL_TRUNK_PREFIX));
-}
 
 export function homeCountryCode(
   candidateNumbers: Iterable<unknown>,

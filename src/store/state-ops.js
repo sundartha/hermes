@@ -118,6 +118,7 @@ export function neuerAnruf(
     reserveCents,
     calleeIsOwner,
     callerIsOwner, instanz, id,
+    minutenfaktor = 1,
   },
 ) {
   return {
@@ -139,6 +140,7 @@ export function neuerAnruf(
     language: language || RUECKFALL_SPRACHE,
     languageExplicit: languageExplicit === true,
     maxDurationS: maxDurationS || null,
+    minutenfaktor,
     requestedBy: requestedBy || null,
     tenantId: requireTenantId(tenantId),
     status: ANRUF_AKTIV,
@@ -211,8 +213,8 @@ function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   return { call, changed };
 }
 
-export function markAnswered(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt", zeitpunktDer(state));
+export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
+  return setOnceTimestamp(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {
@@ -231,9 +233,10 @@ export function endCallRecord(state, callId, status = "completed") {
   return setCallEndedAt(state, callId, status, zeitpunktDer(state));
 }
 
-export function endCallRecordMitGrund(state, callId, { status, grund, endedAt }) {
+export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
   const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
+  if (ergebnis.changed && abgehobenUm) setOnceTimestamp(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
 }
 

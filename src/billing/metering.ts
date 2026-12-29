@@ -5,6 +5,7 @@ import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
 interface Minutenanruf {
   answeredAt?: string | null | undefined;
   endedAt?: string | null | undefined;
+  minutenfaktor: number;
 }
 
 type Anruf = Minutenanruf & { id: string; tenantId: string };
@@ -47,10 +48,14 @@ interface Speicher {
   recordUsageEventBestaetigt: (ereignis: Verbrauchsereignis) => Promise<void>;
 }
 
+export function gesprocheneMinuten({ answeredAt, endedAt }: Pick<Minutenanruf, "answeredAt" | "endedAt">): number {
+  if (!answeredAt || !endedAt) return 0;
+  const minuten = Math.ceil((new Date(endedAt).getTime() - new Date(answeredAt).getTime()) / MS_PER_MINUTE);
+  return Number.isFinite(minuten) ? Math.max(0, minuten) : 0;
+}
+
 export function voiceMinutesOf(call: Minutenanruf): number {
-  if (!call.answeredAt || !call.endedAt) return 0;
-  const minutes = Math.ceil((new Date(call.endedAt).getTime() - new Date(call.answeredAt).getTime()) / MS_PER_MINUTE);
-  return Number.isFinite(minutes) ? minutes : 0;
+  return gesprocheneMinuten(call) * call.minutenfaktor;
 }
 
 interface Messung {

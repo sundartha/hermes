@@ -31,6 +31,8 @@ const PLACE_CALL_MOCK = {
   preview: { status: "awaiting_confirmation", to: PLACE_CALL_ARGS.to, objective: PLACE_CALL_ARGS.objective },
   confirmed: true,
   callId: "call_1",
+  minutenfaktor: 1,
+  hoechstminuten: 30,
 };
 
 const CAPABLE_CAPS = {
@@ -240,7 +242,7 @@ test("T-P1-UI-AC3: place_call Stufe-0-only bei Master-Schalter aus / kein hostHi
       assert.equal(result.content[0].type, "text", `${label}: Text-Fallback bleibt nutzbar (AC8)`);
       assert.deepEqual(
         JSON.parse(result.content[0].text),
-        { call_id: "call_1", status: "dialing" },
+        { call_id: "call_1", status: "dialing", plan_minutes_per_call_minute: 1, max_call_minutes: 30 },
         `${label}: Text-Block byte-identisch zum Bestand`,
       );
       assert.ok(result.structuredContent, `${label}: structuredContent bleibt (Byte-Invariante 6.4)`);
@@ -1092,7 +1094,7 @@ test("T-W2-place-shape: place_call laeuft jetzt ueber registerTool, traegt _meta
     assert.ok(result.structuredContent, "structuredContent jetzt vorhanden (W0 kannte undefined)");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "answered_at", "call_id", "context_received", "deduplicated", "duration_s", "failure_reason",
-      "last_transcript_lines", "objective", "recipient_name", "result_summary", "server_time", "started_at", "status", "to",
+      "last_transcript_lines", "max_call_minutes", "objective", "plan_minutes_per_call_minute", "recipient_name", "result_summary", "server_time", "started_at", "status", "to",
     ]);
     assert.equal(result.structuredContent.call_id, "call_1");
     assert.equal(result.structuredContent.status, "dialing");

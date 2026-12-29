@@ -1,6 +1,6 @@
 {
  "quelle": "https://telnyx.com/openapi.json",
- "abgerufen": "2026-12-21",
+ "abgerufen": "2026-12-29",
  "sha256": "6101f45d58e1a6c0a21c9d8aab8a91c577031bef972ce063b7cac47622110a7a",
  "openapi": "3.1.0",
  "info": {
@@ -436,6 +436,114 @@
    "CallControlCommandResult": {
     "properties": {
      "result": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallCost": {
+    "properties": {
+     "event_type": {
+      "enum": [
+       "call.cost"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "payload": {
+      "properties": {
+       "billed_duration_secs": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "billing_group_id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "call_control_id": {
+        "type": "string"
+       },
+       "call_leg_id": {
+        "type": "string"
+       },
+       "call_session_id": {
+        "type": "string"
+       },
+       "client_state": {
+        "type": "string"
+       },
+       "connection_id": {
+        "type": "string"
+       },
+       "cost_parts": {
+        "items": {
+         "$ref": "#/components/schemas/CallCostPart"
+        },
+        "type": "array"
+       },
+       "occurred_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "status": {
+        "enum": [
+         "success",
+         "error"
+        ],
+        "type": "string"
+       },
+       "total_cost": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "record_type": {
+      "enum": [
+       "event"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallCostEvent": {
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/CallCost"
+     }
+    },
+    "type": "object"
+   },
+   "CallCostPart": {
+    "properties": {
+     "billed_duration_secs": {
+      "type": "integer"
+     },
+     "call_part": {
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "rate": {
       "type": "string"
      }
     },
@@ -3438,6 +3546,46 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/CallAnsweredEvent"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "callCost": {
+   "post": {
+    "operationId": "CallCost",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CallCostEvent"
        }
       }
      },

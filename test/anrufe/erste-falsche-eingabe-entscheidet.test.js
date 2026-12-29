@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall } from "../helpers.js";
-import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, ZIEL, anrufeVon, aufbau, mitServer, rufe } from "../helpers/ausgehende-sperren.js";
+import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, anrufeVon, aufbau, mitServer, rufe } from "../helpers/ausgehende-sperren.js";
 
 const HTTP_NOT_FOUND = 404;
 const NULL_NACH_DER_VORWAHL = "+4901511234567";
@@ -18,12 +18,11 @@ const ANRUFSTART_ALLES_FALSCH = {
 const ANRUFSTART_STUFEN = [
   { behebt: {}, status: HTTP_BAD_REQUEST, body: { error: "to_and_objective_required" } },
   { behebt: { objective: "Termin" }, status: HTTP_BAD_REQUEST, body: { error: "invalid_opening_sentence" } },
-  { behebt: { opening_sentence: "Es geht um Folgendes: Termin." }, status: HTTP_BAD_REQUEST, body: { error: "invalid_e164" } },
-  { behebt: { to: ZIEL }, status: HTTP_BAD_REQUEST, body: { error: "invalid_language", code: "invalid_language" } },
+  { behebt: { opening_sentence: "Es geht um Folgendes: Termin." }, status: HTTP_BAD_REQUEST, body: { error: "invalid_language", code: "invalid_language" } },
   { behebt: { language: "de" }, status: HTTP_BAD_REQUEST, body: { error: "klammer_im_sprechtext", reason: "klammer_im_sprechtext" } },
 ];
 
-test("POST /api/calls: sind mehrere Eingaben falsch, nennt die Antwort immer die erste der festen Reihenfolge, und alle kommen vor den Sperren des Kontos", async () => {
+test("POST /api/calls: sind mehrere Eingaben falsch, nennt die Antwort immer die erste der festen Reihenfolge, und eine ungültige Zielnummer kommt erst nach den Sperren des Kontos", async () => {
   const seed = aufbau([
     { name: "klammer", tenant: { kycLevel: "otp", ownerName: "Alice [Beispiel]" } },
     { name: "sauber", tenant: { kycLevel: "otp" } },
@@ -37,7 +36,7 @@ test("POST /api/calls: sind mehrere Eingaben falsch, nennt die Antwort immer die
     assert.deepEqual(
       await rufe(srv, "sauber", koerper),
       { status: HTTP_FORBIDDEN, body: { error: "kyc", reason: "kyc" } },
-      "erst wenn jede Eingabe stimmt, entscheidet die Sperre des Kontos",
+      "die Zielnummer ist noch ungültig, trotzdem entscheidet zuerst die Sperre des Kontos",
     );
     assert.deepEqual([...(await anrufeVon(srv, "klammer")), ...(await anrufeVon(srv, "sauber"))], [], "keine Ablehnung legt einen Anruf an");
   });

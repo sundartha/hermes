@@ -15,6 +15,8 @@ const LESE_FRIST_MS = 1500;
 const KONTO_SID = "ersatz_konto";
 const VERBINDUNGS_ID = "ersatz_verbindung";
 const MELDUNGS_QUELLE = "call-progress-events";
+const KOSTEN_QUELLE = "call-cost-events";
+const KOSTEN_USD = Object.freeze({ anrufer: "0.0052", el: "0.0014" });
 const ENTITAETEN = Object.freeze({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" });
 
 const entschluessle = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (treffer) => ENTITAETEN[treffer]);
@@ -49,6 +51,13 @@ function statusFelder(anruf, status) {
   };
 }
 
+const kostenFelder = (anruf) => ({
+  ...statusFelder(anruf, "completed"),
+  CallbackSource: KOSTEN_QUELLE,
+  [`CallCost[${anruf.sid}]`]: KOSTEN_USD.anrufer,
+  ...(anruf.elVerbunden ? { [`CallCost[${anruf.sid}_el]`]: KOSTEN_USD.el } : {}),
+});
+
 export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }) {
   const anrufe = new Map();
   const melde = (fehler) => console.error("[ersatz] eingehend:", fehler.message);
@@ -66,6 +75,8 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
     const felder = { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) };
     await stelleZu(() => sendeFormular(STATUS_PFAD, felder));
+    const kosten = kostenFelder(anruf);
+    await stelleZu(() => sendeFormular(STATUS_PFAD, kosten));
   }
 
   async function binde(anruf, token) {
@@ -99,6 +110,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
     const plan = liesTexml(eingang.text);
     if (anruf.beendetUm || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
+    Object.assign(anruf, { elVerbunden: true });
     const angenommen = await sendeFormular(pfadMitAbfrage(plan.rueckruf), statusFelder(anruf, "in-progress"));
     if (anruf.beendetUm) return undefined;
     if (angenommen.status !== HTTP_OK) {
@@ -113,7 +125,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
   return {
     starte({ from, to }) {
       if ([...anrufe.values()].filter((kandidat) => !kandidat.beendetUm).length >= HOECHSTENS_EINTRAEGE) return null;
-      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendetUm: null, folgeNummer: 0, dauerMs: elevenlabs.dauerFuerGespraech(from) };
+      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendetUm: null, elVerbunden: false, folgeNummer: 0, dauerMs: elevenlabs.dauerFuerGespraech(from) };
       anrufe.set(anruf.sid, anruf);
       ablauf(anruf).catch((fehler) => {
         melde(fehler);
