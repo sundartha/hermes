@@ -34,6 +34,17 @@
   color: var(--leise);
 }
 
+[data-fassung="desktop"] .preise .sub-ausland {
+  margin-top: calc(0.25 * var(--e));
+}
+
+[data-fassung="desktop"] .sub-ausland a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, 0.0625rem);
+  text-underline-offset: 0.2em;
+}
+
 [data-fassung="desktop"] .tarife {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
