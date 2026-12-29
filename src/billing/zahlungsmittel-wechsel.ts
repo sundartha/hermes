@@ -1,7 +1,5 @@
 import { z } from "zod";
 import {
-  HTTP_BAD_REQUEST,
-  HTTP_PAYMENT_REQUIRED,
   MS_PER_SECOND,
   fehler,
   ok,
@@ -16,9 +14,9 @@ import {
   befundAus,
   koennteNeuesMittelBelasten,
   type AuftragsErgebnis,
-  type RechnungsBefund,
 } from "./rechnung-ergebnis.ts";
 import { schreibeHerabstufung, type ZeitplanSchreiber } from "./herabstufung-vormerken.ts";
+import { rechnungBezahlen, type RechnungsZahler } from "./rechnung-bezahlen.ts";
 
 const BETRAG_NICHT_ANGEKUENDIGT = "amount_not_announced";
 
@@ -28,8 +26,7 @@ type Config = Parameters<typeof zeitplanZuErneuern>[1];
 
 const jetztS = (): number => jetztMs() / MS_PER_SECOND;
 
-export interface ZahlungsmittelSchreiber extends ZeitplanSchreiber {
-  retrieveInvoice: (invoiceId: string) => Promise<unknown>;
+export interface ZahlungsmittelSchreiber extends ZeitplanSchreiber, RechnungsZahler {
   createSetupIntent: (customerId: string) => Promise<unknown>;
   retrieveSetupIntent: (setupIntentId: string) => Promise<unknown>;
   setSubscriptionPaymentMethod: (
@@ -38,7 +35,6 @@ export interface ZahlungsmittelSchreiber extends ZeitplanSchreiber {
   ) => Promise<unknown>;
   voidInvoice: (invoiceId: string) => Promise<unknown>;
   listCustomerInvoices: AboLeser["listCustomerInvoices"];
-  payInvoice: (invoiceId: string, paymentMethodId: string) => Promise<unknown>;
 }
 
 interface Uebernahme {
@@ -86,22 +82,6 @@ async function zeitplanNeuSchreiben(
   if (zeitplan.wert) await schreibeHerabstufung({ billing, config, laufend: frisch, plan: zeitplan.wert });
   else await billing.setSubscriptionPaymentMethod(frisch.stand.aboKennung, zahlungsmittel);
   return ok(null);
-}
-
-async function rechnungBezahlen(
-  { tenant, billing }: Uebernahme,
-  rechnung: string,
-  zahlungsmittel: string,
-): Promise<RechnungsBefund> {
-  try {
-    await billing.payInvoice(rechnung, zahlungsmittel);
-  } catch (err) {
-    const status: unknown = Reflect.get(Object(err), "providerStatus");
-    if (status !== HTTP_PAYMENT_REQUIRED && status !== HTTP_BAD_REQUEST) throw err;
-    const grund = err instanceof Error ? err.message : String(err);
-    console.error(`[abo-auftrag] Zahlung abgelehnt tenant=${tenant}: ${grund}`);
-  }
-  return befundAus(await billing.retrieveInvoice(rechnung));
 }
 
 async function rechnungenBezahlen(

@@ -4,6 +4,11 @@ export const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 18961344
 export const STARTER = Object.freeze({ id: "price_starter_nachbau", unit_amount: 499, currency: "eur", product: "prod_starter" });
 export const PLUS = Object.freeze({ id: "price_plus_nachbau", unit_amount: 1999, currency: "eur", product: "prod_plus" });
 export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, currency: "eur", product: "prod_pro" });
+export const PAKET_PREISE = Object.freeze({
+  klein: { id: "price_paket_klein_nachbau", unit_amount: 599, currency: "eur", type: "one_time" },
+  mittel: { id: "price_paket_mittel_nachbau", unit_amount: 1299, currency: "eur", type: "one_time" },
+  gross: { id: "price_paket_gross_nachbau", unit_amount: 2299, currency: "eur", type: "one_time" },
+});
 export const STARTER_MIT_STEUER = 594;
 export const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 

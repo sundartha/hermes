@@ -1,6 +1,6 @@
-import { BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
-import { gespraechsgrenzeS, kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+import { gespraechsgrenzeS, kontingentFuerTarif, mitZusatzminuten, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";
 
@@ -17,6 +17,7 @@ export interface NutzungsSpeicher {
 }
 
 export interface RestminutenSpeicher extends NutzungsSpeicher {
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
   tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
 }
 
@@ -53,7 +54,8 @@ async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJe
   const abo = await store.tenantSubscription(tenantId);
   const periodenbeginn = resolvePeriodStartIso(abo);
   if (!periodenbeginn) return 0;
-  const kontingent = kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung);
+  const zusatzminuten = await store.zusatzminuten(tenantId, periodenbeginn);
+  const kontingent = mitZusatzminuten(kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung), zusatzminuten);
   return restImZeitraum({ store, tenantId, abIso: periodenbeginn, kontingent, jetztMs }, rechne);
 }
 
@@ -111,6 +113,22 @@ export async function setzeHoechstdauerOderFehler({ store, minutenJeTarif, call,
     maxDurationS: dauerS,
   });
   return dauerS;
+}
+
+export async function verlaengereLaufendeAnrufe({ store, minutenJeTarif, tenantId, jetztMs }: Omit<LeseAuftrag, "store"> & { store: HoechstdauerSpeicher }): Promise<void> {
+  const restS = await liesRestsekunden({ store, minutenJeTarif, tenantId, jetztMs });
+  for (const { id, answeredAt, minutenfaktor } of await store.activeCallsForSql(tenantId)) {
+    if (id === undefined || answeredAt == null) continue;
+    const abgehobenMs = new Date(answeredAt).getTime();
+    const bisherS = Math.floor((jetztMs - abgehobenMs) / MS_PER_SECOND);
+    const dauerS = Math.min(bisherS + Math.floor(restS / minutenfaktor), ELEVENLABS_HOECHSTDAUER_S);
+    await store.setzeHoechstdauerFrist?.({
+      callId: id,
+      tenantId,
+      faelligAt: new Date(abgehobenMs + dauerS * MS_PER_SECOND).toISOString(),
+      maxDurationS: dauerS,
+    });
+  }
 }
 
 export function abgehobenAtVon(ergebnis: unknown): string | null {

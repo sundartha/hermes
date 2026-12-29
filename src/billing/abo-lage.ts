@@ -123,7 +123,7 @@ export function abbuchungsplan({
   return wechsel.ok ? ok({ wechsel: wechsel.wert, quelle: vorschauquelle(laufend) }) : wechsel;
 }
 
-function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): AboStand["paymentMethod"] {
+export function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): AboStand["paymentMethod"] {
   const mittel = default_payment_method ?? customer.invoice_settings.default_payment_method;
   if (!mittel) return null;
   const angaben = MIT_LETZTEN_VIER.safeParse(mittel[mittel.type]);

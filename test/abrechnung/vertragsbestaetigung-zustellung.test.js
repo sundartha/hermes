@@ -149,7 +149,7 @@ test("Alarm: ist eine freigegebene Bestätigung 60 Minuten nach der Freigabe nic
     assert.ok(String(detail).includes("anlass=vertrag"), `der Alarm nennt den Anlass vertrag: ${detail}`);
     assert.ok(String(detail).includes(`tenant=${KAUF.tenant}`), `der Alarm nennt den Mandanten: ${detail}`);
     assert.ok(!String(detail).includes(KAUF.mail), "der Alarm nennt die Empfängeradresse nicht");
-    assert.ok(!`${prefix}${detail}`.includes("Muster-Widerrufsformular"), "der Alarm enthält keinen Mailtext");
+    assert.ok(!`${prefix}${detail}`.includes("Dein Vertrag mit Hermes."), "der Alarm enthält keinen Mailtext");
 
     for (let lauf = 0; lauf < 3; lauf += 1) {
       vorstellen(NACH_DER_RESERVIERUNG_MS);

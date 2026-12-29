@@ -57,6 +57,8 @@ const TABELLEN_MIT_TENANT_ISOLATION = [
   "calendar_event",
   "call",
   "call_cost_evidence",
+  "minutenpaket",
+  "minutenpaket_rest",
   "notification",
   "number",
   "number_assignment",

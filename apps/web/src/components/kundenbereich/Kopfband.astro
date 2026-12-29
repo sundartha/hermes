@@ -1,5 +1,6 @@
 ---
-// Kopf des Kundenbereichs (vorlage/kundenbereich): Marke, Konto und Überschrift, sonst der Stand nach dem Bezahlen, abgelaufene Anmeldung, fehlende Freischaltung oder Fehler.
+// Kopf des Kundenbereichs im Look der Startseite (Abschnitt „Fragen“): Marke, Konto, Überschrift, Flügel und Caesar auf seiner Bühne.
+// Breit steht er als Säule links, sonst als Band oben. Statt der Überschrift steht dort der Stand nach dem Bezahlen, abgelaufene Anmeldung, fehlende Freischaltung oder Fehler.
 // Alles mit Kundendaten füllt kopfband.js.
 import "../../styles/kundenbereich/kopfband.css";
 import NachKauf from "./NachKauf.astro";
@@ -12,7 +13,7 @@ import { t } from "../../lib/i18n.js";
   <div class="kb-innen">
     <div class="kb-leiste">
       <a class="kb-marke" href="/">
-        <img src="/assets/hermes-wing.png" alt="" width="28" height="28" />
+        <img src="/assets/home/reel-fluegel-klein.webp" alt="" width="217" height="329" />
         <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
       </a>
       <div class="kb-konto">
@@ -41,9 +42,16 @@ import { t } from "../../lib/i18n.js";
         <p data-i18n="konto.fehlerText">{t("konto.fehlerText", "en")}</p>
         <button class="kb-knopf" id="kb-nochmal" type="button" data-i18n="konto.nochmal">{t("konto.nochmal", "en")}</button>
       </section>
-
-      <img class="kb-bueste" src="/mail/bueste-caesar.png" alt={t("konto.bueste", "en")} data-i18n-attr="alt:konto.bueste" width="470" height="600" />
     </div>
+
+    <img class="kb-fluegel" src="/assets/home/reel-fluegel-klein.webp" alt="" width="217" height="329" />
+    <div class="kb-buehne">
+      <picture class="kb-bueste">
+        <source srcset="/assets/gestaltung/kundenbereich/caesar.webp" media="(min-width: 560px)" />
+        <img src="/assets/gestaltung/kundenbereich/caesar-klein.webp" alt={t("konto.bueste", "en")} data-i18n-attr="alt:konto.bueste" width="332" height="550" />
+      </picture>
+    </div>
+    <p class="kb-schild" aria-hidden="true" data-i18n="konto.schild"><b>Gaius Julius </b><b>Caesar </b>{t("konto.schild", "en").at(-1)}</p>
   </div>
 </header>
 

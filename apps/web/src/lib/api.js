@@ -91,6 +91,11 @@ export function keepPlan(plan) {
   return apiRequest(`${SUBSCRIPTION_PATH}/keep-pro`, { method: "POST", body: { plan } });
 }
 
+export function buyMinutePack({ paket, auftrag, fassung }) {
+  const body = { paket, auftrag, sprache: getLang(), zustimmung: { fassung } };
+  return apiRequest("/api/self-service/billing/minute-packs", { method: "POST", body });
+}
+
 const PAYMENT_METHOD_PATH = "/api/self-service/billing/payment-method";
 
 export function startPaymentMethodSetup() {
@@ -201,6 +206,7 @@ function listFrom(data, key) {
   return Array.isArray(value) ? value : [];
 }
 export const callsFrom = (data) => listFrom(data, "calls");
+export const minutePacksFrom = (data) => data?.minutePacks ?? null;
 
 export function callCounterparty(call) {
   const c = call || {};

@@ -1876,6 +1876,9 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     stripePlusPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
+    stripeMinutesSmallPriceId: "",
+    stripeMinutesMediumPriceId: "",
+    stripeMinutesLargePriceId: "",
     stripePublishableKey: "",
     stripeWebhookSecret: "",
   });

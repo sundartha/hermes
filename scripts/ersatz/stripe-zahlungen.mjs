@@ -67,18 +67,21 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     reaktiviere(rechnung);
   };
 
+  const zieheEin = (rechnung, { ausgang = GELINGT, zahlungsmittel = null }) => {
+    const zahlung = { ...(zahlungZu(rechnung.id) ?? zahlungNeu(rechnung)), payment_method: zahlungsmittel, status: STATUS_JE_AUSGANG[ausgang] };
+    zahlungen.set(zahlung.id, zahlung);
+    if (!versuche.has(rechnung.id)) versuche.set(rechnung.id, versuchNeu(rechnung, zahlung));
+    if (ausgang === GELINGT) bezahle(rechnung);
+    return zahlung;
+  };
+
   return {
     speicher: zahlungen,
     platzFrei: (rechnungId) => versuche.has(rechnungId) || Boolean(aufGebaut(zahlungen)),
     laeuftFuer,
     listeZu: (rechnungId) => liste(`${RECHNUNGEN}/${rechnungId}/payments`, versuche.has(rechnungId) ? [versuche.get(rechnungId)] : []),
-    zieheEin(rechnung, { ausgang = GELINGT, zahlungsmittel }) {
-      const zahlung = { ...(zahlungZu(rechnung.id) ?? zahlungNeu(rechnung)), payment_method: zahlungsmittel, status: STATUS_JE_AUSGANG[ausgang] };
-      zahlungen.set(zahlung.id, zahlung);
-      if (!versuche.has(rechnung.id)) versuche.set(rechnung.id, versuchNeu(rechnung, zahlung));
-      if (ausgang === GELINGT) bezahle(rechnung);
-      return zahlung;
-    },
+    zieheEin,
+    bereiteVor: (rechnung) => zieheEin(rechnung, { ausgang: ABGELEHNT }),
     storniere(rechnung) {
       const { id, status } = rechnung;
       if (status !== "open") return `nur eine offene Rechnung laesst sich stornieren, diese ist ${status}`;

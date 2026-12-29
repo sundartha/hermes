@@ -4,6 +4,7 @@ import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, 
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
+import { einmalrechnungsWege } from "./stripe-einmalrechnung.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
 import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
@@ -188,6 +189,7 @@ export function erzeugeStripe(umgebung) {
   const einrichtungen = erzeugeEinrichtungen({ kunden: kunden.speicher, zahlungsmittel });
   const zahlungen = erzeugeZahlungen({ abos, rechnungen });
   const bezahlung = erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmittel });
+  const einmalrechnungen = einmalrechnungsWege({ kunden: kunden.speicher, rechnungen, zahlungen, preisZu });
   const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
   const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
@@ -224,6 +226,7 @@ export function erzeugeStripe(umgebung) {
     [weg("POST", ZEITPLAN_VORLAGE), ({ antwort, pfad, roh }) => zeitplanWege.aendere(antwort, decodeURIComponent(ZEITPLAN_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", ZEITPLAN_LOESEN_VORLAGE), ({ antwort, pfad }) => zeitplanWege.loese(antwort, decodeURIComponent(ZEITPLAN_LOESEN_MUSTER.exec(pfad)[1]))],
     [weg("GET", RECHNUNGEN), ({ antwort, abfrage }) => rechnungsWege.liste(antwort, abfrage)],
+    ...einmalrechnungen,
     [weg("GET", RECHNUNG_VORLAGE), ({ antwort, pfad, abfrage }) => rechnungsWege.zeige(antwort, decodeURIComponent(RECHNUNG_MUSTER.exec(pfad)[1]), abfrage)],
     [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
     [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],

@@ -20,6 +20,7 @@ const SITZUNG = z.object({
   customer: z.string().nullish().catch(null),
   metadata: z.record(z.string(), z.string()).catch({}),
 });
+const NEUE_RECHNUNG = z.object({ id: z.string().min(1) });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const STRIPE_KONFIG = z.object({
   billing: z.object({
@@ -57,6 +58,13 @@ interface Antwort {
 
 type Kopfzeilen = Record<string, string>;
 
+export interface EinmalRechnung {
+  kunde: string;
+  merkmale: Readonly<Record<string, string>>;
+  mitSteuer: boolean;
+  schluessel: string;
+}
+
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
@@ -65,6 +73,7 @@ const EREIGNISSE_JE_SEITE = "100";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
+const INVOICE_ITEMS_PATH = "/v1/invoiceitems";
 const SCHEDULES_PATH = "/v1/subscription_schedules";
 const SETUP_INTENTS_PATH = "/v1/setup_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
@@ -442,6 +451,37 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async voidInvoice(invoiceId: string): Promise<void> {
     await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
+  },
+
+  async createOneTimeInvoice({ kunde, merkmale, mitSteuer, schluessel }: EinmalRechnung): Promise<string> {
+    const body = new URLSearchParams({
+      customer: kunde,
+      collection_method: "charge_automatically",
+      auto_advance: "false",
+      pending_invoice_items_behavior: "exclude",
+      "automatic_tax[enabled]": String(mitSteuer),
+    });
+    for (const [name, wert] of Object.entries(merkmale)) body.set(`metadata[${name}]`, wert);
+    const json = await stripeJson("createOneTimeInvoice", INVOICES_PATH, {
+      method: "POST",
+      body,
+      kopfzeilen: { "Idempotency-Key": schluessel },
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
+    });
+    return NEUE_RECHNUNG.parse(json).id;
+  },
+
+  async addInvoiceItem({ kunde, rechnung, preis, schluessel }: { kunde: string; rechnung: string; preis: string; schluessel: string }): Promise<void> {
+    await stripeJson("addInvoiceItem", INVOICE_ITEMS_PATH, {
+      method: "POST",
+      body: new URLSearchParams({ customer: kunde, invoice: rechnung, "pricing[price]": preis }),
+      kopfzeilen: { "Idempotency-Key": schluessel },
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async finalizeInvoice(invoiceId: string): Promise<void> {
+    await stripeSchreiben("finalizeInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/finalize`, { auto_advance: "false" });
   },
 
   async payInvoice(invoiceId: string, paymentMethodId: string): Promise<void> {
