@@ -8,6 +8,7 @@ import {
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
   elevenLabsWaehlt,
+  gespraechBegann,
 } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import {
@@ -265,7 +266,7 @@ export function makeCallLifecycle({
     loescheOhneAuflegeweg(call, { store, hangUpAction, auflegen, endActiveCall }, grund);
 
   async function terminateExpiredCall(call: Call): Promise<void> {
-    if (call.bridgedAt) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
+    if (gespraechBegann(call)) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
     await ohneWeg(call, CAP_FAILURE_REASON);
     const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
