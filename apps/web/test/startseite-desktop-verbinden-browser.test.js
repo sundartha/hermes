@@ -45,8 +45,8 @@ const OPENERS = Object.freeze({
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €9.99 a month · cancel any month" },
-  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 9,99 € im Monat · monatlich kündbar" },
+  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €7.99 a month · cancel any month" },
+  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 7,99 € im Monat · monatlich kündbar" },
 });
 const FORMER_BUTTON_TEXT = /get a number|nummer holen/iu;
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
@@ -263,7 +263,7 @@ function copyTests(inTab) {
 }
 
 function placeTests(inTab) {
-  test("Der Schluss nennt den Preis „from €9.99 a month · cancel any month“ / „ab 9,99 € im Monat · monatlich kündbar“, und seine Bilder sind geladen", () =>
+  test("Der Schluss nennt den Preis „from €7.99 a month · cancel any month“ / „ab 7,99 € im Monat · monatlich kündbar“, und seine Bilder sind geladen", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       for (const lang of ["en", "de"]) {
