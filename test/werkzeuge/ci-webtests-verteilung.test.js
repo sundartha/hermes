@@ -484,7 +484,7 @@ test("Teil 2 der Web-Tests startet genau seine Dateien, ohne Überspringen, mit 
     "--ohne-ueberspringen",
     "--chrome-pruefen",
     "--",
-    "--test-concurrency=4",
+    "--test-concurrency=8",
   ]);
   assert.equal(rot, false, "Sind die Tests grün, ist der Teil grün");
 });
