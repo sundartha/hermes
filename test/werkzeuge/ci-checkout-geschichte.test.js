@@ -31,6 +31,8 @@ const WERKZEUG_FAELLE = [
   { titel: "Mutanten zählen am PR", job: "mutanten", ereignis: "pull_request", werkzeug: /pruefen\.mjs mutation --zaehlen/ },
   { titel: "Widget-Auswahl am PR", job: "widget-auswahl", ereignis: "pull_request", werkzeug: /pruefen\.mjs widget-browser/ },
   { titel: "Widget-Auswahl in der Merge-Schlange", job: "widget-auswahl", ereignis: "merge_group", werkzeug: /pruefen\.mjs widget-browser/ },
+  { titel: "Website-Auswahl am PR", job: "website-auswahl", ereignis: "pull_request", werkzeug: /website-auswahl\.mjs/ },
+  { titel: "Website-Auswahl in der Merge-Schlange", job: "website-auswahl", ereignis: "merge_group", werkzeug: /website-auswahl\.mjs/ },
 ];
 const INSTALLATION = ["curl", "sha256sum", "tar", "python3"];
 const WERKZEUG_ATTRAPPE = `#!/bin/bash

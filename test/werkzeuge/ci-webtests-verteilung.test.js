@@ -29,6 +29,7 @@ const UPLOAD = "actions/upload-artifact@";
 const WARNUNG = /::warning::/;
 const ZEITGRENZE = { timeout: 240_000 };
 const HERMES = {};
+const WEBSITE_BETROFFEN = { betroffen: "true", dateien: JSON.stringify("/apps/web/") };
 const DREI_TEILE = [
   ["apps/web/test/a.test.js"],
   ["apps/web/test/b.test.js", "apps/web/test/tief/c.test.js"],
@@ -157,10 +158,11 @@ function verteilungLaufen(github, artefakte) {
 }
 
 function webKontext(github, ausgaben) {
-  const needs = [WEBTESTS.needs ?? []]
-    .flat()
-    .map((name) => [name, { result: "success", outputs: name === "verteilung" ? ausgaben : {} }]);
-  return { github, inputs: HERMES, needs: Object.fromEntries(needs) };
+  const needs = {
+    verteilung: { result: "success", outputs: ausgaben },
+    "website-auswahl": { result: "success", outputs: WEBSITE_BETROFFEN },
+  };
+  return { github, inputs: HERMES, needs };
 }
 
 function mitAufgeloestenBefehlen(job, kontext) {

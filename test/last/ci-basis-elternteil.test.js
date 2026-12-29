@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 const WORKFLOW = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const JOBS_MIT_BASIS = ["pruefungen", "semgrep", "wiederholung", "widget-auswahl"];
+const JOBS_MIT_BASIS = ["pruefungen", "semgrep", "wiederholung", "widget-auswahl", "website-auswahl"];
 
 function schrittBasis(job) {
   const schritte = WORKFLOW.jobs[job].steps;

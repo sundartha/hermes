@@ -53,3 +53,30 @@ test("Im Kontext hermes urteilt Alle Pflicht-Jobs erfolgreich für jedes Ergebni
   }
   assert.equal((await urteil(alle("success", { webtests: "skipped" }), {})).status, 1, "In hermes macht webtests: skipped CI rot");
 });
+
+function mitWebsite(webtests, auswahl, betroffen) {
+  const outputs = betroffen === undefined ? {} : { betroffen };
+  return { ...alle("success", { webtests }), "website-auswahl": { result: auswahl, outputs } };
+}
+
+test("Überspringt hermes die Website-Tests, weil die Änderung die Website nicht erreicht, ist CI grün", async () => {
+  const lauf = await urteil(mitWebsite("skipped", "success", "false"), {});
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+});
+
+for (const [fall, needs, genannt] of [
+  ["die Website-Tests übersprungen sind, obwohl die Änderung die Website erreicht", mitWebsite("skipped", "success", "true"), "webtests: skipped"],
+  ["die Website-Tests übersprungen sind und die Auswahl nichts ausgibt", mitWebsite("skipped", "success"), "webtests: skipped"],
+  ["die Website-Tests übersprungen sind und die Auswahl ein leeres Ergebnis ausgibt", mitWebsite("skipped", "success", ""), "webtests: skipped"],
+  ["die Auswahl der Website-Tests scheitert", mitWebsite("skipped", "failure", "false"), "website-auswahl: failure"],
+  ["die Auswahl der Website-Tests abgebrochen wird", mitWebsite("skipped", "cancelled", "false"), "website-auswahl: cancelled"],
+  ["die Auswahl der Website-Tests übersprungen wird", mitWebsite("skipped", "skipped"), "website-auswahl: skipped"],
+  ["ein Website-Test rot ist", mitWebsite("failure", "success", "true"), "webtests: failure"],
+  ["die Website-Tests abgebrochen werden", mitWebsite("cancelled", "success", "true"), "webtests: cancelled"],
+]) {
+  test(`In hermes ist CI rot und nennt den Job, wenn ${fall}`, async () => {
+    const lauf = await urteil(needs, {});
+    assert.equal(lauf.status, 1, `CI ist rot: ${lauf.ausgabe}`);
+    assert.match(lauf.ausgabe, new RegExp(genannt));
+  });
+}
