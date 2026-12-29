@@ -22,11 +22,11 @@ const jetztS = () => Math.floor(jetztMs() / 1000);
 const zehnTageAlterMonat = () => ({ beginn: jetztS() - 10 * TAG_S, ende: jetztS() + 20 * TAG_S });
 const zielpreis = (name, { id: price }, vorgabe) => ({ wechselvorschauen: [{ id: kennungenVon(name).abo, price, ...vorgabe }] });
 
-async function verbrauche(name, minuten) {
+async function verbrauche(name, minuten, vorS = 3600) {
   await sql(
     `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
      VALUES ($1, $2, NULL, $3, $4, 0, $5, false)`,
-    [randomUUID(), mandantVon(name), USAGE_EVENT_KIND.VOICE_MINUTE, minuten, new Date(jetztMs() - 3_600_000).toISOString()],
+    [randomUUID(), mandantVon(name), USAGE_EVENT_KIND.VOICE_MINUTE, minuten, new Date(jetztMs() - vorS * 1000).toISOString()],
   );
 }
 
@@ -85,6 +85,13 @@ for (const { fall, name, verbraucht, zeile, abzug, zahlt } of [
     assert.deepEqual(await minutenVon(kunde), { enthalten: 60, uebrig: 60 });
   });
 }
+
+test("30 Minuten aus dem Vormonat zählen nicht mit: nach 10 von 30 Tagen ohne einen Anruf in diesem Monat bleibt es bei zwei Dritteln Abzug", async () => {
+  const kunde = await starterKunde("vormonat");
+  await verbrauche("vormonat", 30, 11 * TAG_S);
+
+  assert.equal((await zeigeAngebot(kunde, "plus")).creditCents, 333);
+});
 
 test("Starter zu Plus am zehnten Tag: der neue Monat beginnt heute und endet nicht mehr mit dem alten", async () => {
   const kunde = await starterKunde("neuer_monat");
