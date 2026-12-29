@@ -13,7 +13,7 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { WARTENDE_HINTER_SQL } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { prozessAnAdresse, zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 import { PLAN_PRICE_BOOT_ENV, startTelnyxProvisioningMock } from "../helpers.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
@@ -53,18 +53,19 @@ export async function aufbau(t, zusatz = {}) {
   const anbieter = anbieterMitKaeufen({ workosSchluessel: WORKOS_VERWALTUNG_SCHLUESSEL });
   const [server, telnyx] = [await starteAnbieterServer(anbieter.serverAntwort), await startTelnyxProvisioningMock()];
   t.after(() => Promise.all([server.close(), telnyx.close()]));
-  const { a, b } = await zweiProzesseAnAdresse(t, db.adresse, {
+  const umgebung = {
     ...UMGEBUNG,
     STRIPE_API_BASE: server.url,
     WORKOS_API_BASE: server.url,
     BETTERSTACK_ALERT_URL: `${server.url}${ALARM_PFAD}`,
     TELNYX_API_BASE: telnyx.url,
     ...zusatz,
-  });
+  };
+  const { a, b } = await zweiProzesseAnAdresse(t, db.adresse, umgebung);
   const verwaltung = adresseFuer(process.env[POSTGRES_VARIABLE], new URL(db.adresse).pathname.slice(1));
   const sql = async (text, werte) => (await mitVerbindung(verwaltung, (verbindung) => verbindung.query(text, werte))).rows;
   const kauf = anbieter.stripe.kaufAnlegen({ kunde: KUNDE, preis: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID, email: EMAIL });
-  return { a, b, anbieter, telnyx, sql, kauf, verwaltung, aenderungen: await postgresAenderungen(t, db.adresse) };
+  return { a, b, weitererServer: () => prozessAnAdresse(t, db.adresse, umgebung), anbieter, telnyx, sql, kauf, verwaltung, aenderungen: await postgresAenderungen(t, db.adresse) };
 }
 
 export const melde = (prozess, ereignis) =>

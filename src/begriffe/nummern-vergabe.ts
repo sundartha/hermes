@@ -26,6 +26,8 @@ export const kaufSchluessel = (numberId: string): string => `provision_${numberI
 
 export const PROVISION_NUMBER_JOB = "provision_number";
 
+export const STRIPE_KUNDE_JOB = "stripe_kunde";
+
 export const NUMBER_SWAP_JOB = "number_swap";
 export const SWAP_ATTEMPTS_MAX = 3;
 
