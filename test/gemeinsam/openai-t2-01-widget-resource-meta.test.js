@@ -139,8 +139,9 @@ function twoTenantSeed() {
 const [CHATGPT_NETZ] = chatgptEgressStand().prefixes;
 const [CHATGPT_IP] = CHATGPT_NETZ.ipv4Prefix.split("/");
 const CLAUDE_IP = "160.79.104.10";
+const CLOUDFLARE_IP = "172.68.0.1";
 
-async function leseVonIp(baseUrl, token, { uri, forwardedFor }) {
+async function leseVonIp(baseUrl, token, { uri, forwardedFor, weitereKoepfe = {} }) {
   const res = await abrufMitFrist(`${baseUrl}/mcp`, {
     method: "POST",
     headers: {
@@ -148,6 +149,7 @@ async function leseVonIp(baseUrl, token, { uri, forwardedFor }) {
       Accept: "application/json, text/event-stream",
       Authorization: `Bearer ${token}`,
       "X-Forwarded-For": forwardedFor,
+      ...weitereKoepfe,
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri } }),
   });
@@ -209,6 +211,26 @@ describe("Widgets mit OAuth-Anmeldung", () => {
       const { _meta: meta } = await leseVonIp(srv.localUrl, tokenDe, { uri, forwardedFor: CLAUDE_IP });
       assert.deepEqual(meta, EXPECTED_META, uri);
     }
+  });
+
+  test("kommt ChatGPT ueber Cloudflare, steht unsere Domain trotzdem in _meta.ui.domain", async () => {
+    const { resources: [{ uri }] } = await httpAnfrage(srv.localUrl, tokenDe)("resources/list");
+    const { _meta: meta } = await leseVonIp(srv.localUrl, tokenDe, {
+      uri,
+      forwardedFor: CLOUDFLARE_IP,
+      weitereKoepfe: { "CF-Connecting-IP": CHATGPT_IP },
+    });
+    assert.deepEqual(meta, { ...EXPECTED_META, ui: { csp: LEERE_CSP, domain: PROBE_ORIGIN } });
+  });
+
+  test("kommt Claude ueber Cloudflare, fehlt _meta.ui.domain", async () => {
+    const { resources: [{ uri }] } = await httpAnfrage(srv.localUrl, tokenDe)("resources/list");
+    const { _meta: meta } = await leseVonIp(srv.localUrl, tokenDe, {
+      uri,
+      forwardedFor: CLOUDFLARE_IP,
+      weitereKoepfe: { "CF-Connecting-IP": CLAUDE_IP },
+    });
+    assert.deepEqual(meta, EXPECTED_META);
   });
 });
 
