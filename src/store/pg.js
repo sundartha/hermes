@@ -582,7 +582,7 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
   const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
   const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
-  const klingelWarten = aufZeile(rueckfragen, ops.claimOpeningWait);
+  const klingelAntwortOderWarten = aufZeile(rueckfragen, ops.takeOpeningAnswerOrWait);
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
@@ -595,9 +595,7 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     answerConsult: antwort,
     markConsultAskDelivered: askGeliefert,
     takeLateOpeningAnswer: klingelAntwort,
-    async claimOpeningWait(callId) {
-      return (await klingelWarten(callId)).consultId ?? null;
-    },
+    takeOpeningAnswerOrWait: klingelAntwortOderWarten,
     ackConsult: bestaetigt,
     timeOutStagedConsult: abgelaufen,
     async expireOpenConsults(callId) {
