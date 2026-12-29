@@ -271,12 +271,14 @@ async function fremdeInstanzSperrt(db, schluessel) {
     );
 }
 
-test("zwei gleichzeitige Stripe-Meldungen zum selben Kunden: Hermes liest das Abo bei Stripe nacheinander, nie überlappend", async () => {
+test("eine zweite Stripe-Meldung kommt, während Hermes das Abo desselben Kunden noch liest: Hermes liest es danach noch einmal, nie überlappend", async () => {
   await mitStripe(async ({ attrappe, melde }) => {
-    const antworten = await Promise.all([melde(), melde()]);
+    const erste = melde();
+    await attrappe.ersteLesung;
+    const antworten = await Promise.all([erste, melde()]);
     for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK, antwort.koerper);
 
-    assert.equal(attrappe.abolesungen.length, 2, "jede Meldung führt zu einem Abgleich mit Stripe");
+    assert.equal(attrappe.abolesungen.length, 2, "das laufende Lesen kennt die zweite Meldung noch nicht");
     assert.equal(
       attrappe.hoechstensGleichzeitig(),
       1,
