@@ -596,14 +596,14 @@ test("minutes: Minuten vor dem Periodenbeginn zaehlen nicht - gelesen wird ab de
 });
 
 test("minutes: ohne gebuchte Minuten verbraucht allein ein laufender, abgehobener Anruf die Restminuten -> 402 grund=minutes", async () => {
-  const laufend = [{ id: "call_laufend", answeredAt: PERIODENBEGINN_ISO }];
+  const laufend = [{ id: "call_laufend", answeredAt: PERIODENBEGINN_ISO, minutenfaktor: 1 }];
   const denial = await minutenTor({ store: { activeCallsForSql: async () => laufend } }).urteil();
   assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `der laufende Anruf zaehlt seine angefangenen Minuten, bekommen ${JSON.stringify(denial)}`);
   assert.equal(denial.body.error, "minutes");
 });
 
 test("minutes: ein laufender, noch nicht abgehobener Anruf zaehlt keine Minute", async () => {
-  const klingelt = [{ id: "call_klingelt", answeredAt: null }];
+  const klingelt = [{ id: "call_klingelt", answeredAt: null, minutenfaktor: 1 }];
   const denial = await minutenTor({ store: { activeCallsForSql: async () => klingelt } }).urteil();
   assert.equal(denial, null, `Klingelzeit zaehlt nie, bekommen ${JSON.stringify(denial)}`);
 });

@@ -24,6 +24,7 @@ interface Anrufkoerper {
 export const OVERRIDE_ALLOWED_LEAF_PATHS = Object.freeze(["agent.language", "tts.voice_id"]);
 export const OVERRIDE_FIRST_MESSAGE_LEAF_PATHS: readonly [string] = Object.freeze(["agent.first_message"]);
 export const OVERRIDE_ALL_LEAF_PATHS = Object.freeze([...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS]);
+const WENN_ELEVENLABS_WAEHLT_PFADE = Object.freeze([...OVERRIDE_ALL_LEAF_PATHS, "conversation.max_duration_seconds"]);
 const OVERRIDE_PATH_SEPARATOR = ".";
 
 function overrideOf(body: Anrufkoerper | undefined): Override | null | undefined {
@@ -48,7 +49,8 @@ export function overrideValueAtPath(override: Pfadbaum | undefined, pfad: string
 }
 
 function erlaubtePfadeFuer({ calleeIsOwner, elevenLabsWaehlt }: Eroeffnungskontext): readonly string[] {
-  return calleeIsOwner === true || elevenLabsWaehlt === true ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
+  if (elevenLabsWaehlt === true) return WENN_ELEVENLABS_WAEHLT_PFADE;
+  return calleeIsOwner === true ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
 }
 
 export function verboteneOverridePfade(override: unknown, erlaubt: readonly string[]): string[] {

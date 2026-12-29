@@ -22,6 +22,14 @@ const SUCHE_ABLEGEN_SQL = `INSERT INTO anruf_suche_kosten (id, tenant_id, call_i
   VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
 const TELNYX_ABLEGEN_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bein, tenant_id, kosten_mikro_usd)
   VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
+const TELNYX_FEHLENDE_SQL = `SELECT call.id, call.tenant_id
+  FROM call JOIN anruf_telnyx_stand ON anruf_telnyx_stand.call_id = call.id
+  WHERE call.status <> $1 AND call.ended_at >= $2 COLLATE "C" AND call.ended_at <= $3 COLLATE "C"
+    AND call.answered_at IS NOT NULL AND call.telnyx_kosten_fehlen_gemeldet_am IS NULL
+    AND NOT anruf_telnyx_stand.vollstaendig
+  ORDER BY call.tenant_id, call.ended_at`;
+const TELNYX_FEHLT_VERMERKEN_SQL = `UPDATE call SET telnyx_kosten_fehlen_gemeldet_am = now()
+  WHERE id = $1 AND tenant_id = $2 AND telnyx_kosten_fehlen_gemeldet_am IS NULL RETURNING id`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen ORDER BY tenant_id, erfasst_am`;
 
 interface KiZeile {
@@ -110,15 +118,22 @@ export interface TelnyxKosten {
   betraege: TelnyxBetrag[];
 }
 
+export interface AnrufKennung {
+  tenantId: string;
+  callId: string;
+}
+
 export interface Anrufkosten {
   telnyxAblegen: (kosten: TelnyxKosten) => Promise<void>;
+  telnyxFehlende: (anfrage: OffeneAnrufeAnfrage) => Promise<{ id: string; tenantId: string }[]>;
+  telnyxFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
   sucheAblegen: (suche: SucheKosten) => Promise<void>;
   kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
   kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   offeneAnrufe: (anfrage: OffeneAnrufeAnfrage) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: KostenZeile) => Promise<void>;
-  gespraechGeloescht: (anruf: { tenantId: string; callId: string }) => Promise<void>;
+  gespraechGeloescht: (anruf: AnrufKennung) => Promise<void>;
 }
 
 const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
@@ -161,6 +176,17 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
   return {
     telnyxAblegen: ({ tenantId, callId, betraege }) =>
       inTransaktion(tenantId, betraege.map(({ bein, kostenMikroUsd }) => [TELNYX_ABLEGEN_SQL, [callId, bein, tenantId, kostenMikroUsd]])),
+    telnyxFehlende: async ({ seitIso, bisIso }) =>
+      (await liesUeberAlleKunden(runner, TELNYX_FEHLENDE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(
+        ({ id, tenant_id: tenantId }) => ({ id, tenantId }),
+      ),
+    telnyxFehltVermerken: ({ tenantId, callId }) =>
+      schreiber.withClient((client) =>
+        imMandantenArbeit(client, { tenantId }, async () => {
+          const { rows } = await client.query(TELNYX_FEHLT_VERMERKEN_SQL, [callId, tenantId]);
+          return rows.length > 0;
+        }),
+      ),
     sucheAblegen: (suche) =>
       imKontext(suche.tenantId, SUCHE_ABLEGEN_SQL, [suche.id, suche.tenantId, suche.callId, suche.kostenMikroUsd]),
     kiAntwortAblegen: (antwort, kostenMikroUsd) =>
@@ -184,6 +210,8 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
 export function macheAnrufkostenFassade(offenes: () => Anrufkosten): Anrufkosten {
   return {
     telnyxAblegen: (kosten) => offenes().telnyxAblegen(kosten),
+    telnyxFehlende: (anfrage) => offenes().telnyxFehlende(anfrage),
+    telnyxFehltVermerken: (anruf) => offenes().telnyxFehltVermerken(anruf),
     sucheAblegen: (suche) => offenes().sucheAblegen(suche),
     kiAntwortAblegen: (antwort, kosten) => offenes().kiAntwortAblegen(antwort, kosten),
     kiAntwortVormerken: (antwort, grund) => offenes().kiAntwortVormerken(antwort, grund),

@@ -7,6 +7,8 @@ import {
   type AnrufZustand,
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
+  elevenLabsWaehlt,
+  gespraechBegann,
 } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import {
@@ -145,7 +147,7 @@ function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: numb
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {
-  if (!call.elevenlabsConversationId || !endActiveCall) return;
+  if (!call.elevenlabsConversationId || !endActiveCall || elevenLabsWaehlt(call)) return;
   await endActiveCall(call.id).catch((fehler: unknown) => {
     console.error(EL_ENDE_FEHLER, call.id, Reflect.get(Object(fehler), "message"));
   });
@@ -264,7 +266,7 @@ export function makeCallLifecycle({
     loescheOhneAuflegeweg(call, { store, hangUpAction, auflegen, endActiveCall }, grund);
 
   async function terminateExpiredCall(call: Call): Promise<void> {
-    if (call.bridgedAt) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
+    if (gespraechBegann(call)) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
     await ohneWeg(call, CAP_FAILURE_REASON);
     const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");

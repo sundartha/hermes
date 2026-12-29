@@ -138,19 +138,28 @@ function truePfade(wert, prefix = []) {
   return Object.entries(wert).flatMap(([schluessel, kind]) => truePfade(kind, [...prefix, schluessel]));
 }
 
+const VOM_AUFTRAG_GESETZT = ["agent.first_message", "agent.language", "conversation.max_duration_seconds", "tts.voice_id"];
+
 for (const datei of AGENT_DATEIEN) {
-  test(`EL-OVERRIDE TEIL 3 ${datei}: die Code-Whitelist und platform_settings.overrides nennen exakt dieselben zwei Pfade`, () => {
+  test(`${datei}: Der Agent lässt genau die vier Angaben überschreiben, die Hermes je Anruf setzt: erster Satz, Sprache, Höchstdauer und Stimme`, () => {
     const { overrides } = ladeAgentDatei(datei).platform_settings;
-    assert.ok(overrides?.conversation_config_override, `${datei}: platform_settings.overrides.conversation_config_override fehlt`);
+    assert.deepEqual(truePfade(overrides.conversation_config_override).toSorted(), VOM_AUFTRAG_GESETZT);
+  });
+}
 
-    const kartePfade = truePfade(overrides.conversation_config_override).sort();
-    const codePfade = [...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS].sort();
+function auftragMitHoechstdauer() {
+  const body = auftragMitErstemSatz(MIT_KI_SATZ);
+  body.conversation_initiation_client_data.conversation_config_override.conversation = { max_duration_seconds: 720 };
+  return body;
+}
 
-    assert.deepEqual(
-      kartePfade,
-      codePfade,
-      `${datei} erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/eroeffnungs-waechter.ts#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein`,
-    );
+test("Wählt ElevenLabs den Anruf, darf der Auftrag die Höchstdauer des Gesprächs setzen", () => {
+  assert.doesNotThrow(() => assertEroeffnungGeprueft(auftragMitHoechstdauer(), CALL_ID, { ...dritter, elevenLabsWaehlt: true }));
+});
+
+for (const [angerufener, kontext] of [["einem Dritten", dritter], ["der bestätigten eigenen Nummer", eigeneNummer]]) {
+  test(`Auf dem heutigen Weg bleibt eine Höchstdauer im Startinhalt bei ${angerufener} verboten, dort begrenzt Telnyx das Gespräch`, () => {
+    assert.throws(() => assertEroeffnungGeprueft(auftragMitHoechstdauer(), CALL_ID, kontext), /conversation\.max_duration_seconds/);
   });
 }
 

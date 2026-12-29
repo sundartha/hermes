@@ -141,6 +141,10 @@ BEGIN
     EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
     IF spalten IS NOT NULL THEN EXECUTE format('REVOKE SELECT %s ON %s FROM %s', spalten, tabelle, vorher::regrole); END IF;
   END LOOP;
+  FOR tabelle IN SELECT c.oid FROM pg_class c, aclexplode(c.relacl) recht
+    WHERE c.relkind = 'v' AND recht.grantee = vorher AND recht.privilege_type = 'SELECT' LOOP
+    EXECUTE format('GRANT SELECT ON %s TO ${SYSTEM_LESER}', tabelle);
+  END LOOP;
   FOR mitglied IN SELECT DISTINCT member FROM pg_auth_members WHERE roleid = vorher LOOP
     EXECUTE format('GRANT ${SYSTEM_LESER} TO %s WITH INHERIT FALSE, SET TRUE', mitglied);
   END LOOP;

@@ -1,8 +1,10 @@
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 
 export interface LaufenderAnruf {
   answeredAt?: string | number | null | undefined;
+  minutenfaktor: number;
 }
 
 export interface RestEingabe {
@@ -36,13 +38,18 @@ function ganzesKontingent(kontingent: number | undefined): number {
 }
 
 export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
-  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE), 0);
+  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE) * anruf.minutenfaktor, 0);
   return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten);
 }
 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
-  const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND), 0);
+  const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND) * anruf.minutenfaktor, 0);
   return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
+}
+
+export function gespraechsgrenzeS({ betreiber, restminuten: rest, minutenfaktor: faktor }: { betreiber: boolean; restminuten: number; minutenfaktor: number }): number {
+  if (betreiber) return ELEVENLABS_HOECHSTDAUER_S;
+  return Math.min(Math.floor(rest / faktor) * SEKUNDEN_JE_MINUTE, ELEVENLABS_HOECHSTDAUER_S);
 }
 
 export function minutenfaktor(preisMikroUsd: number, saetze: MinutenfaktorSaetze): number {
