@@ -164,7 +164,7 @@ export function makeProvisioningLauf({
 }
 
 export type TaktWarteschlange = LaufAbhaengigkeiten["queue"] & {
-  start?: () => Promise<unknown>;
+  start?: (arten?: readonly string[]) => Promise<unknown>;
   stop?: () => Promise<unknown>;
 };
 
@@ -222,7 +222,7 @@ export function makeProvisioningTakt({
     if (anrufstartHandler)
       anrufstartTakt = starteTakt(beginneAnrufstartTakt, ANRUFSTART_TAKT_MS).unref();
     if (typeof queue.start !== "function") return;
-    await queue.start();
+    await queue.start([PROVISION_NUMBER_JOB]);
     if (config.provisioning.provisioningEnabled)
       takt = starteTakt(
         macheTakt(runProvisioningDrainExclusive, "[provision-takt]"),
