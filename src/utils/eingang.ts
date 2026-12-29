@@ -39,9 +39,11 @@ export { operatorRoutes } from "./betreiber-routen.ts";
 export {
   KOSTEN_QUELLE,
   VERSAEUMTE_FRIST,
+  WARTESTRECKE,
   messeAnrufEnde,
   messeFristenRunde,
   messeSpeichern,
+  messeWartezeit,
   zaehleAboKonflikt,
   zaehleAnrufAbgelehnt,
   zaehleAnrufGestartet,
