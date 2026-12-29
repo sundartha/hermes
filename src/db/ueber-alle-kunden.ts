@@ -1,3 +1,4 @@
+import { geltendeFristMs } from "./antwortfrist.ts";
 import { verbindungVerwerfen } from "./arbeitsschritt.ts";
 import { inEigenerTransaktion } from "./im-mandanten-arbeit.ts";
 import { innerhalbVerbindungsfrist } from "./verbindungsfrist.ts";
@@ -6,6 +7,7 @@ const SYSTEM_LESER = "hermes_system_leser";
 const GRUND = "Wechselt die Datenbankrolle";
 const VERBINDUNG_TOT = "Lesen ueber alle Kunden: Datenbank antwortet nicht, Verbindung verworfen";
 const VORRANG_DER_DATENBANKFRIST = 2;
+const ABSTAND_NACH_ANTWORTFRIST_MS = 1_500;
 
 const ERBENDE_EINTRAEGE_SQL = `SELECT quote_ident(pg_get_userbyid(m.member)) AS mitglied, quote_ident(pg_get_userbyid(m.grantor)) AS vergebender
   FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid JOIN pg_roles a ON a.rolname = current_user
@@ -29,19 +31,26 @@ export interface Angaben {
   fristMs?: number | undefined;
 }
 
-export function liesUeberAlleKundenMitVerbindung<Zeile>(
+function verbindungsgrenzeMs(fristMs: number | undefined): number | undefined {
+  const restMs = geltendeFristMs(undefined);
+  if (restMs !== undefined) return restMs + ABSTAND_NACH_ANTWORTFRIST_MS;
+  return fristMs === undefined ? undefined : VORRANG_DER_DATENBANKFRIST * fristMs;
+}
+
+export async function liesUeberAlleKundenMitVerbindung<Zeile>(
   client: Leser<Zeile>,
   festeAbfrage: string,
   { werte = [], fristMs }: Angaben = {},
 ): Promise<Zeile[]> {
+  const grenzeMs = verbindungsgrenzeMs(fristMs);
   const lesen = inEigenerTransaktion(client, { grund: GRUND, fristMs }, async () => {
     await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
     const { rows } = await client.query(festeAbfrage, werte);
     return rows;
   });
-  if (fristMs === undefined) return lesen;
+  if (grenzeMs === undefined) return lesen;
   return innerhalbVerbindungsfrist(lesen, {
-    fristMs: VORRANG_DER_DATENBANKFRIST * fristMs,
+    fristMs: grenzeMs,
     meldung: VERBINDUNG_TOT,
     verwerfen: (fehler) => { verbindungVerwerfen(client, fehler); },
   });

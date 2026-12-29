@@ -3,6 +3,15 @@ export const TURN_NETWORK_RESERVE_MS = 1500;
 
 const LLM_BACKOFF_FACTOR = 2;
 
+export function nachschlagenBisMs(eingangMs: number): number {
+  return eingangMs + PROVIDER_WEBHOOK_HARDCUT_MS - TURN_NETWORK_RESERVE_MS;
+}
+
+export function restfristMs({ endeMs, jetztMs }: { endeMs: number; jetztMs: number }): number | null {
+  const restMs = Math.floor(endeMs - jetztMs);
+  return restMs > 0 ? restMs : null;
+}
+
 interface Zugparameter {
   requestTimeoutMs: number;
   maxRetries: number;

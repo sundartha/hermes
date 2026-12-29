@@ -14,8 +14,8 @@ export interface NummernBeleg {
 
 interface Entscheidungsfall {
   config: { voice: { elevenLabsInbound: InboundZugang } };
-  tenantId: unknown;
-  numberRecord: NummernBeleg | null | undefined;
+  tenantId?: unknown;
+  numberRecord?: NummernBeleg | null | undefined;
 }
 
 interface Mangel {
