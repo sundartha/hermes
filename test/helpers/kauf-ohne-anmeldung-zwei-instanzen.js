@@ -11,6 +11,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { WARTENDE_HINTER_SQL } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 import { PLAN_PRICE_BOOT_ENV, startTelnyxProvisioningMock } from "../helpers.js";
@@ -79,12 +80,7 @@ export async function genauEinKonto({ a, b, sql, anbieter }) {
   );
 }
 
-const WARTENDE_SQL = `WITH RECURSIVE wartend AS (
-    SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))
-    UNION
-    SELECT andere.pid FROM pg_stat_activity andere JOIN wartend ON wartend.pid = ANY(pg_blocking_pids(andere.pid))
-    WHERE andere.datname = current_database()
-  ) SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM wartend`;
+const WARTENDE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM (${WARTENDE_HINTER_SQL}) AS hinter`;
 
 const BLOCKIERTE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM pg_stat_activity
   WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
