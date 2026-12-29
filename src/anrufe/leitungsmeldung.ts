@@ -3,7 +3,7 @@ import { abgehobenAtVon, setzeHoechstdauerOderFehler } from "../billing/eingang.
 import type { HoechstdauerSpeicher } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
-import { jetztDatum } from "../utils/eingang.ts";
+import { jetztDatum, messeWartezeit, WARTESTRECKE } from "../utils/eingang.ts";
 import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
@@ -11,9 +11,14 @@ import { abgehobenUm, folgeDerLeitungsmeldung, standVon } from "./elevenlabs-wae
 import type { Anruf, Folge, Leitungsmeldung } from "./elevenlabs-waehlt.ts";
 import { AuflegenNichtVermerkt, type LeitungAuflegen } from "./leitung-auflegen.ts";
 
+interface Zuordnung {
+  callId: string | null;
+  beauftragtUm: string | null;
+}
+
 export interface Leitungsspeicher extends HoechstdauerSpeicher {
   anrufstartMarker: {
-    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<string | null>;
+    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<Zuordnung>;
   };
   markAnswered: (callId: string, abgehobenUm?: string) => unknown;
 }
@@ -80,9 +85,10 @@ export async function verarbeiteLeitungsmeldung<Fertig, Speicher extends Leitung
   meldung: Leitungsmeldung,
 ): Promise<{ callId: string | null; folge: Folge }> {
   const { store, auflegen, elevenLabsWaehlt, leseCall } = wege;
-  const { ereignis, callControlId: leitung, von, an, gemeldetUm } = meldung;
+  const { ereignis, callControlId: leitung, von, an, gemeldetUm, gewaehltUm } = meldung;
   if (!ereignis || !leitung) return { callId: null, folge: "uebergehen" };
-  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
+  const { callId, beauftragtUm } = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
+  if (beauftragtUm) messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: beauftragtUm, bis: gewaehltUm });
   const call = callId ? await leseCall(callId) : null;
   const folge = folgeDerLeitungsmeldung({ anruf: standVon(call), elevenLabsWaehlt, ereignis });
   if (folge === "verarbeiten" && call) await verarbeite(call, { ...meldung, leitung }, wege);
