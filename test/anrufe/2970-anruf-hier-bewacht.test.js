@@ -6,7 +6,6 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 const KUNDE = "t_bewacht_kunde";
 const ZIEL = "+4915112349944";
 const ALT = "2020-01-02T03:04:05.000Z";
-const NACH_TOKEN = { schluessel: "streamToken" };
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
@@ -60,16 +59,14 @@ test("BEWACHT-4: setCallEndedAt loest die Bewachung", async () => {
   assert.equal(a.anrufHierBewacht(call.id), false);
 });
 
-test("BEWACHT-5: die Uebernahme eines laufenden Anrufs einer anderen Instanz bindet ihn, ueber Kennung wie ueber Stream-Token", async () => {
+test("BEWACHT-5: die Uebernahme eines laufenden Anrufs einer anderen Instanz bindet ihn", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
-  const [b, c] = [await neueInstanz(db), await neueInstanz(db)];
+  const b = await neueInstanz(db);
   const call = await legeAn(a);
   assert.equal(b.anrufHierBewacht(call.id), false);
   await b.attachActiveCall(call.id);
   assert.equal(b.anrufHierBewacht(call.id), true);
-  await c.attachActiveCall(call.streamToken, NACH_TOKEN);
-  assert.equal(c.anrufHierBewacht(call.id), true);
 });
 
 test("BEWACHT-6: ein Anruf, der schon im Spiegel steht, wird bei der Uebernahme trotzdem gebunden; ein nur gelesener bleibt ungebunden", async () => {

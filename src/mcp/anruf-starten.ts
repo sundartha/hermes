@@ -38,6 +38,8 @@ interface Platziert {
   startedAt?: string | number | null;
   context_received?: KontextEmpfangen | null;
   deduplicated?: unknown;
+  minutenfaktor?: number | null;
+  hoechstminuten?: number | null;
 }
 
 interface PlaceCallKontext {
@@ -71,6 +73,11 @@ function normalizeContextReceived(cr: KontextEmpfangen | null | undefined) {
     recipient_relationship: !!cr?.recipient_relationship,
     desired_outcome: !!cr?.desired_outcome,
   };
+}
+
+function verbrauchsHinweis(faktor: number | null, hoechstminuten: number | null): string | null {
+  if (faktor === null || hoechstminuten === null || faktor <= 1) return null;
+  return MCP_TEXTS.en.planMinutesHint(faktor, hoechstminuten);
 }
 
 function bereinigterName(name: string | undefined): string | null {
@@ -130,13 +137,21 @@ export function registerPlaceCall({
         result_summary: null,
         context_received: normalizeContextReceived(placed.context_received),
         deduplicated: !!placed.deduplicated,
+        plan_minutes_per_call_minute: placed.minutenfaktor ?? null,
+        max_call_minutes: placed.hoechstminuten ?? null,
       };
-      const started = jsonText({ call_id: data.call_id, status: data.status });
+      const started = jsonText({
+        call_id: data.call_id,
+        status: data.status,
+        plan_minutes_per_call_minute: data.plan_minutes_per_call_minute,
+        max_call_minutes: data.max_call_minutes,
+      });
       const geschlosseneTore = Object.entries(consultTore)
         .filter(([, offen]) => !offen)
         .map(([tor]) => tor);
       const hinweise = [
         data.deduplicated ? MCP_TEXTS.en.callAlreadyRunningHint : null,
+        verbrauchsHinweis(data.plan_minutes_per_call_minute, data.max_call_minutes),
         consultAllowed ? MCP_TEXTS.en.consultPermissionHint : null,
         geschlosseneTore.length > 0 ? MCP_TEXTS.en.consultNotReleasedHint(geschlosseneTore) : null,
       ].filter(Boolean);
