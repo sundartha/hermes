@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
-import { BOT, LAUF_LINK, UMGEBUNG, fakeGithub, issue, masterLaeufe, neulauf, vorLaeufen } from "../helpers/wackel-github.js";
+import { BOT, LAUF_LINK, ROTE_TESTS, UMGEBUNG, fakeGithub, issue, masterLaeufe, neulauf, vorLaeufen } from "../helpers/wackel-github.js";
 
 const ciIssues = await ladeCiIssues();
 
@@ -84,6 +84,7 @@ for (const [name, felder] of FREMDE_ISSUES) {
 }
 
 const TESTTITEL = [
+  ["Titel mit Testdatei", "Wackelig: test/anmeldung/sitzung.test.js"],
   ["Mutation-Titel einer Testdatei", "Wackelig: test/anmeldung/sitzung.test.js (Mutation)"],
   ["Titel mit Testdatei und Testname", "Wackelig: test/anmeldung/sitzung.test.js › Sitzung verfaellt nach Ablauf"],
 ];
@@ -127,7 +128,7 @@ function assertWiedereroeffnet(gesendet, nummer, zaehler) {
   const oeffnen = gesendet.filter(({ methode }) => methode === "PATCH");
   assert.deepEqual(oeffnen.map(({ pfad, koerper }) => [pfad, koerper.state]), [[`/issues/${nummer}`, "open"]], `nur #${nummer} wird wiedereroeffnet`);
   const kommentare = gesendet.filter(({ methode }) => methode === "POST");
-  assert.deepEqual(kommentare.map(({ pfad, koerper }) => [pfad, koerper.body]), [[`/issues/${nummer}/comments`, `Neulauf-Wackler Nr. ${zaehler}: ${LAUF_LINK}`]]);
+  assert.deepEqual(kommentare.map(({ pfad, koerper }) => [pfad, koerper.body]), [[`/issues/${nummer}/comments`, `Neulauf-Wackler Nr. ${zaehler}: ${LAUF_LINK}${ROTE_TESTS}`]]);
 }
 
 for (const state_reason of ["completed", "not_planned"]) {

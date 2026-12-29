@@ -44,7 +44,11 @@ const KANADA_IM_INLAND_TEURER = [
 ];
 const FRANKREICH_NUR_HANDY = [zeile("FR 336 France - Mobile", ALLE, 62_500), zeile("FR 3375076 France - Mobile Globalstar", ALLE, 2_600_000)];
 const JAMAIKA = [zeile("JM 1658 Jamaica", ALLE, 332_800), zeile("JM 1876 Jamaica", ALLE, 600_000)];
-const HANDYPREIS_NUR_AUS_GROSSBRITANNIEN = [zeile("IT 39 Italy", ALLE, 10_100), zeile("IT 393 Italy - Mobile", ["44"], 250_100)];
+const HANDYPREIS_NUR_AUS_GROSSBRITANNIEN = [
+  zeile("IT 39 Italy", ALLE, 250_100),
+  zeile("IT 391 Italy", ALLE, 10_100),
+  zeile("IT 393 Italy - Mobile", ["44"], 10_100),
+];
 
 const FAELLE = [
   { fall: "Italien, Handy kostet aus den USA mehr als Festnetz", zeilen: ITALIEN, land: "IT", von: "US", erwartet: { festnetz: [1, 1], handy: [3, 3] } },
@@ -57,7 +61,7 @@ const FAELLE = [
   { fall: "Kanada, der Inlandspreis gilt für kanadische Nummern", zeilen: KANADA_IM_INLAND_TEURER, land: "CA", von: "CA", erwartet: { festnetz: [1, 3], handy: [1, 3] } },
   { fall: "Kanada, der Inlandspreis gilt trotz gleicher Vorwahl +1 nicht für Nummern aus den USA", zeilen: KANADA_IM_INLAND_TEURER, land: "CA", von: "US", erwartet: { festnetz: [1, 1], handy: [1, 1] } },
   { fall: "Frankreich, ohne Festnetzzeile gilt die Spanne der Handys, das Satellitennetz zählt nicht", zeilen: FRANKREICH_NUR_HANDY, land: "FR", von: "US", erwartet: { festnetz: [1, 1], handy: [1, 1] } },
-  { fall: "Italien, gilt der Handypreis nur für britische Nummern, zählt aus den USA der Preis der kürzeren Vorwahl", zeilen: HANDYPREIS_NUR_AUS_GROSSBRITANNIEN, land: "IT", von: "US", erwartet: { festnetz: [1, 1], handy: [1, 1] } },
+  { fall: "Italien, gilt der Handypreis nur für britische Nummern, zählt aus den USA der Preis der kürzeren Vorwahl 39, nicht der von 391", zeilen: HANDYPREIS_NUR_AUS_GROSSBRITANNIEN, land: "IT", von: "US", erwartet: { festnetz: [1, 3], handy: [3, 3] } },
   { fall: "Jamaika, beide Vorwahlen des Landes sind anrufbar und zählen mit", zeilen: JAMAIKA, land: "JM", von: "US", erwartet: { festnetz: [3, 5], handy: [3, 5] } },
   { fall: "Kuba ist teuer, aber anrufbar und steht mit seinem Verbrauch da", zeilen: [zeile("CU 53 Cuba", ALLE, 725_000)], land: "CU", von: "US", erwartet: { festnetz: [6, 6], handy: [6, 6] } },
   { fall: "ZZ ist kein Land und fehlt", zeilen: [zeile("ZZ 888 International Networks", ALLE, FAKTOR_1)], land: "ZZ", von: "US", erwartet: undefined },

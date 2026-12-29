@@ -20,8 +20,8 @@ const UEBERNEHMEN_SQL = `
   WHERE tenant_id = $2 AND id = $3 AND status = 'active' AND instanz IS NOT DISTINCT FROM $4`;
 
 export function uebernimmAnruf(runner, { callId, tenantId, alt, kennung }) {
-  return runner.withClient((client, verwerfen) =>
-    imMandantenArbeit(client, { tenantId, verwerfen }, async () => {
+  return runner.withClient((client) =>
+    imMandantenArbeit(client, { tenantId }, async () => {
       const { rowCount } = await client.query(UEBERNEHMEN_SQL, [kennung, tenantId, callId, alt ?? null]);
       return rowCount === 1;
     }),

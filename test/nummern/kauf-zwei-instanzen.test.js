@@ -469,9 +469,8 @@ test("Steht eine Nummer nicht in der Datenbank, wird sie weder gesucht noch geka
   assert.deepEqual(telnyx.bestellungen, []);
 });
 
-test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler, kauft nichts und protokolliert den zweiten", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fehlerzeilen = [];
-  t.mock.method(console, "error", (...zeile) => fehlerzeilen.push(zeile.join(" ")));
+test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler und kauft nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const numberId = await angelegteNummer(umgebung);
@@ -492,10 +491,6 @@ test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehle
   ausfall = false;
   assert.deepEqual(ergebnis, { fehler: "Anspruchsausfall" });
   assert.deepEqual(telnyx.bestellungen, []);
-  assert.ok(
-    fehlerzeilen.some((zeile) => zeile.includes("nummernkauf-anspruch") && zeile.includes("Verbindung weg")),
-    "das Protokoll nennt den Fehler des Zurueckrollens beim Nummernkauf-Anspruch",
-  );
 });
 
 const STATUS_SETZEN = "UPDATE number SET status = $2 WHERE id = $1";

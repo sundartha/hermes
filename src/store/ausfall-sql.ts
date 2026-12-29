@@ -1,6 +1,6 @@
 import { newId } from "./zustand/grundlagen.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const GRUND = "Der Marker gilt für alle Instanzen und muss vor dem Versand stehen";
@@ -80,7 +80,7 @@ type Pruefung = (marker: Marker | undefined) => boolean;
 type Entscheide<T> = (marker: Marker | undefined) => Entscheidung<T>;
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber?: Abhaengigkeiten["runner"];
 }
 
@@ -152,9 +152,9 @@ interface AusfallSql {
 
 export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten): AusfallSql {
   const inTransaktion = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    schreiber.withClient(async (client, verwerfen) => {
+    schreiber.withClient(async (client) => {
       try {
-        return await inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => arbeit(client));
+        return await inEigenerTransaktion(client, { grund: GRUND }, () => arbeit(client));
       } catch (fehler) {
         console.error(FEHLER, fehlerText(fehler));
         throw fehler;

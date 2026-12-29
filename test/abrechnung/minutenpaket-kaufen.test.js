@@ -4,13 +4,16 @@ import { after, test } from "node:test";
 
 import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const KAUFEN = "/api/self-service/billing/minute-packs";
 const UEBERSICHT = "/api/self-service/state?sprache=de";
 const { text: WORTLAUT, fassung } = widerrufZustimmung("de");
 const ZWEI_STUNDEN_MS = 7_200_000;
+const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
+const RECHNUNG_ANLEGEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices" });
+const RECHNUNG_LESEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices/{invoice}" });
 const RECHNUNG_BEZAHLEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/pay" });
 const RECHNUNG_ABSCHLIESSEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/finalize" });
 const AUSFALL = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
@@ -21,7 +24,7 @@ const ABGELEHNT = Object.freeze({ status: 402, body: { error: "payment_failed" }
 const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 const abgewiesen = (error) => ({ status: 409, body: { error } });
 
-const { nachbau, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, mailsAn } = await starteHermesMitNachbau({ after });
+const { nachbau, protokoll, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, mailsAn } = await starteHermesMitNachbau({ after });
 
 const bestandVon = (name, bestand) => {
   const { kunde, karte } = kennungenVon(name);
@@ -45,6 +48,15 @@ const MIT_10_MEHR = Object.freeze({ gesamt: 40, uebrig: 40 });
 
 const rechnungenVon = async (name) => (await beiStripe(name)).rechnungen.map(({ status, amount_paid: bezahlt }) => ({ status, bezahlt }));
 const EINMAL_599 = Object.freeze([{ status: "paid", bezahlt: 599 }]);
+
+async function zweiStundenSpaeter(geschieht) {
+  steuereTestUhr({ art: "vorstellen", ms: ZWEI_STUNDEN_MS });
+  try {
+    await geschieht();
+  } finally {
+    steuereTestUhr({ art: "vorstellen", ms: -ZWEI_STUNDEN_MS });
+  }
+}
 
 for (const { paket, minuten, cent } of [
   { paket: "small", minuten: 10, cent: 599 },
@@ -206,6 +218,95 @@ test("Stripe fällt vor dem Bezahlen aus, und der Kunde bestellt neu statt zu wi
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });
 
+test("Stripe fällt vor dem Bezahlen aus, der Kunde bestellt neu und zahlt, dann kommt der alte Auftrag noch einmal: 402, keine zweite Abbuchung", async () => {
+  const kunde = await kundeMitStarter("alter_auftrag");
+  const alterAuftrag = randomUUID();
+  await nachbau.bestelle({ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL });
+  assert.deepEqual(await kaufe(kunde, { auftrag: alterAuftrag }), NICHT_VERFUEGBAR);
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  assert.deepEqual(await kaufe(kunde, { auftrag: alterAuftrag }), ABGELEHNT);
+
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Stripe fällt vor dem Bezahlen aus, und danach fehlt das Zahlungsmittel: derselbe Auftrag nennt den Grund, und die Rechnung bleibt ein Entwurf", async () => {
+  const kunde = await kundeMitStarter("karte_entfernt");
+  const auftrag = randomUUID();
+  await nachbau.bestelle({ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL });
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+  await nachbau.legeStripeBestandAn({ abos: [aboVon("karte_entfernt", { default_payment_method: null })] });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), abgewiesen("payment_method_missing"));
+
+  assert.deepEqual(await rechnungenVon("karte_entfernt"), [{ status: "draft", bezahlt: 0 }]);
+});
+
+test("Derselbe Auftrag kommt nach dem Kauf mit einem anderen Paket: 409 order_mismatch, und es bleibt bei der ersten Abbuchung", async () => {
+  const kunde = await kundeMitStarter("anderes_paket");
+  const auftrag = randomUUID();
+  assert.deepEqual(await kaufe(kunde, { auftrag, paket: "small" }), ERLEDIGT_10);
+
+  assert.deepEqual(await kaufe(kunde, { auftrag, paket: "large" }), abgewiesen("order_mismatch"));
+
+  assert.deepEqual(await rechnungenVon("anderes_paket"), EINMAL_599);
+});
+
+test("Stripe antwortet beim Kauf eines Kunden nicht: ein anderer Kunde kauft trotzdem, und der erste Kauf gelingt, sobald Stripe antwortet", ZEITGRENZE, async (t) => {
+  const wartender = await kundeMitStarter("wartender");
+  const nachbar = await kundeMitStarter("nachbar");
+  const bisher = (await nachbau.anfragen(RECHNUNG_ABSCHLIESSEN)).length;
+  const angehalten = await nachbau.bestelle({ ...RECHNUNG_ABSCHLIESSEN, ausbleibt: true });
+
+  const ersterKauf = kaufe(wartender);
+  await nachbau.warteAufAnfragen(t, RECHNUNG_ABSCHLIESSEN, bisher + 1);
+  const nachbarkauf = await kaufe(nachbar);
+  await nachbau.nimmZurueck(angehalten);
+
+  assert.deepEqual({ nachbar: nachbarkauf, wartender: await ersterKauf }, { nachbar: ERLEDIGT_10, wartender: ERLEDIGT_10 });
+});
+
+test("Stripe legt die Rechnung an, aber die Antwort geht verloren: derselbe Auftrag bezahlt diese Rechnung, statt eine zweite anzulegen", async () => {
+  const kunde = await kundeMitStarter("anlegen_verloren");
+  const auftrag = randomUUID();
+  await nachbau.bestelle({ ...RECHNUNG_ANLEGEN, ...AUSFALL, wirkt: "sofort" });
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("anlegen_verloren"), EINMAL_599);
+});
+
+test("Stripe nennt zur früheren offenen Rechnung keine Zahlung: der neue Kauf gelingt, und die alte Rechnung ist storniert", async () => {
+  const kunde = await kundeMitStarter("ohne_zahlung", karteGeht("ohne_zahlung", "freigabe"));
+  await kaufe(kunde);
+  const [rechnung] = (await beiStripe("ohne_zahlung")).rechnungen;
+  await nachbau.legeStripeBestandAn(karteGeht("ohne_zahlung", "gelingt"));
+  const payments = { object: "list", data: [], has_more: false, url: "/v1/invoice_payments" };
+  await nachbau.bestelle({ ...RECHNUNG_LESEN, status: 200, inhalt: JSON.stringify({ ...rechnung, payments }) });
+
+  assert.deepEqual(await kaufe(kunde, { paket: "medium" }), { status: 200, body: { status: "done", minutes: 30 } });
+
+  const rechnungen = await rechnungenVon("ohne_zahlung");
+  assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "void", bezahlt: 0 }, { status: "paid", bezahlt: 1299 }]);
+});
+
+for (const { fall, name, zahlung, stoerungen, ausgang } of [
+  { fall: "Der Kauf gelingt", name: "audit_gelungen", zahlung: "gelingt", stoerungen: [], ausgang: "done" },
+  { fall: "Die Karte wird abgelehnt", name: "audit_abgelehnt", zahlung: "abgelehnt", stoerungen: [], ausgang: "payment_failed" },
+  { fall: "Stripe fällt aus", name: "audit_ausfall", zahlung: "gelingt", stoerungen: [{ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL }], ausgang: "billing_unavailable" },
+]) {
+  test(`${fall}: der Betreiber sieht im Audit genau einen Eintrag mit Kunde, Paket und dem Ausgang ${ausgang}`, async () => {
+    const kunde = await kundeMitStarter(name, karteGeht(name, zahlung));
+    await Promise.all(stoerungen.map((stoerung) => nachbau.bestelle(stoerung)));
+
+    await kaufe(kunde);
+
+    const eintraege = protokoll.filter((eintrag) => eintrag.includes(`tenant=${mandantVon(name)} `));
+    assert.deepEqual(eintraege, [`self_service_minute_pack tenant=t_sub-${name} pack=small outcome=${ausgang}`]);
+  });
+}
+
 test("Der Betreiber sieht bei Stripe an der Rechnung, welcher Kunde welches Paket gekauft hat", async () => {
   const auftrag = randomUUID();
   await kaufe(await kundeMitStarter("merkmale"), { auftrag });
@@ -334,9 +435,21 @@ test("Eine Freigabe bleibt liegen: nach zwei Stunden storniert der Abgleich die 
   await stuendlicherAbgleich();
   assert.deepEqual(await rechnungenVon("liegt"), [{ status: "open", bezahlt: 0 }]);
 
-  steuereTestUhr({ art: "anhalten" });
-  steuereTestUhr({ art: "vorstellen", ms: ZWEI_STUNDEN_MS });
-  await stuendlicherAbgleich();
+  await zweiStundenSpaeter(stuendlicherAbgleich);
 
   assert.deepEqual(await rechnungenVon("liegt"), [{ status: "void", bezahlt: 0 }]);
+});
+
+test("Eine Lastschrift läuft nach zwei Stunden noch: der Abgleich storniert sie nicht, und kommt danach das Geld an, bringt der nächste Abgleich die Minuten", async () => {
+  const kunde = await kundeMitStarter("lange_lastschrift", karteGeht("lange_lastschrift", "laeuft"));
+  assert.deepEqual(await kaufe(kunde), LAEUFT_NOCH);
+  const [{ id }] = (await beiStripe("lange_lastschrift")).rechnungen;
+
+  await zweiStundenSpaeter(async () => {
+    await stuendlicherAbgleich();
+    await nachbau.schliesseZahlungAb((await zahlungZu(id)).client_secret);
+    await stuendlicherAbgleich();
+  });
+
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });

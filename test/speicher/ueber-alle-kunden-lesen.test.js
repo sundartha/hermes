@@ -4,6 +4,7 @@ import pg from "pg";
 
 import { starteWeiche } from "../gemeinsam/einfrierbare-leitung.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
+import { mitSchritten } from "../../src/store/eingang.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { liesUeberAlleKunden } from "../pg-helpers.js";
@@ -35,7 +36,7 @@ function ohneRollback(client) {
 }
 
 function runnerFuer(pool, abfrageAn) {
-  return {
+  return mitSchritten({
     async withClient(arbeit) {
       const client = await pool.connect();
       let verworfen;
@@ -47,7 +48,7 @@ function runnerFuer(pool, abfrageAn) {
         client.release(verworfen);
       }
     },
-  };
+  });
 }
 
 function poolMitEinerVerbindung(adresse) {

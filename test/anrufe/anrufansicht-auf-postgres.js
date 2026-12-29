@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import pg from "pg";
 
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { adresseFuer, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -101,7 +101,7 @@ export async function kundeMit({ app, speicher, verwaltung }, { kunde, nummer, a
   await verwaltung.query(KONTO_SQL, [kunde]);
   await speicher.setTenantSubscription(kunde, { ...aboMitFreienMinuten(), subscriptionId: `sub_${kunde}` });
   return async (pfad) => {
-    const antwort = await abrufMitFrist(`${app.base}${pfad}`, { headers: { "x-kunde": kunde } });
+    const antwort = await abrufOhnePool(`${app.base}${pfad}`, { headers: { "x-kunde": kunde } });
     const text = await antwort.text();
     return { status: antwort.status, text, body: antwort.status === HTTP_OK ? JSON.parse(text) : null };
   };

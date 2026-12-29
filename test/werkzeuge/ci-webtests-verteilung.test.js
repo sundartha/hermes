@@ -22,6 +22,7 @@ const WEBTESTS = WORKFLOW.jobs.webtests;
 const WEB_TEILE = 8;
 const LANG_MS = 100_000;
 const KURZ_MS = 10;
+const NEUESTER_LAUF = 4713;
 const LANGE_DATEI_MS = 240_000;
 const ALLE_UEBRIGEN_ZUSAMMEN_MS = 1_040_000;
 const UPLOAD = "actions/upload-artifact@";
@@ -69,42 +70,77 @@ const DAUERN_DER_TESTS = {
   "testlauf-1/dauer-1.json": dauernJe(dateienImRepo("test/werkzeuge/*.test.js")),
 };
 
-function ghLegtNurVerlangteArtefakteAb(platz, artefakte) {
+function ghKenntLaeufe(platz, laeufe) {
   const lager = join(platz.ordner, "artefakte");
-  const dateien = Object.entries(artefakte).map(([pfad, dauern]) => [pfad, JSON.stringify(dauern)]);
-  schreibeDateien(lager, Object.fromEntries(dateien));
+  const ids = laeufe.map((_, index) => NEUESTER_LAUF - index);
+  const dateien = laeufe.flatMap(({ artefakte, defekt = "keines" }, index) => [
+    ...Object.entries(artefakte).map(([pfad, dauern]) => [
+      `${ids[index]}/${pfad}`,
+      JSON.stringify(dauern),
+    ]),
+    [`${ids[index]}.defekt`, defekt],
+  ]);
+  schreibeDateien(lager, {
+    ...Object.fromEntries(dateien),
+    "laeufe.json": JSON.stringify({ workflow_runs: ids.map((id) => ({ id })) }),
+  });
   befehlErsetzen(
     platz,
     "gh",
-    `if [ "$1" = "api" ]; then
-  case "$*" in *event=merge_group*status=success*) echo 4711; exit 0 ;; esac
-  exit 1
+    `lager=${JSON.stringify(lager)}
+if [ "$1" = "api" ]; then
+  case "$*" in *event=merge_group*status=success*) ;; *) exit 1 ;; esac
+  anzahl=30; filter=.
+  if [[ "$*" =~ per_page=([0-9]+) ]]; then anzahl=\${BASH_REMATCH[1]}; fi
+  while [ $# -gt 0 ]; do
+    case "$1" in -q|--jq) filter="$2"; shift ;; esac
+    shift
+  done
+  jq --argjson anzahl "$anzahl" '.workflow_runs |= .[:$anzahl]' "$lager/laeufe.json" | jq -r "$filter"
+  exit
 fi
 [ "$1 $2" = "run download" ] || exit 1
-muster=(); ziel=.
+shift 2
+muster=(); ziel=.; lauf=
 while [ $# -gt 0 ]; do
   case "$1" in
     -p|--pattern) muster+=("$2"); shift ;;
     -D|--dir) ziel="$2"; shift ;;
+    -R|--repo) shift ;;
+    *) lauf="$1" ;;
   esac
   shift
 done
 gefunden=1
-for ordner in ${JSON.stringify(lager)}/*/; do
+for ordner in "$lager/$lauf"/*/; do
   name=$(basename "$ordner")
   for eines in "\${muster[@]}"; do
-    case "$name" in $eines) mkdir -p "$ziel/$name"; cp "$ordner"* "$ziel/$name/"; gefunden=0 ;; esac
+    case "$name" in $eines) ;; *) continue ;; esac
+    if [ "$name" = "$(cat "$lager/$lauf.defekt")" ]; then
+      echo "error downloading $name: unexpected EOF" >&2
+      exit 1
+    fi
+    mkdir -p "$ziel/$name"
+    for datei in "$ordner"*; do
+      if [ -e "$ziel/$name/$(basename "$datei")" ]; then
+        echo "error extracting zip archive: $ziel/$name/$(basename "$datei"): file exists" >&2
+        exit 1
+      fi
+      cp "$datei" "$ziel/$name/"
+    done
+    gefunden=0
   done
 done
+[ "$gefunden" = 0 ] || echo "no artifact matches any of the names or patterns provided" >&2
 exit $gefunden
 `,
   );
 }
 
-async function verteilungLaufen(github, artefakte) {
+async function verteilungNachLaeufen(github, laeufe) {
   const platz = neuerPlatz("web-verteilung");
-  if (artefakte === undefined) befehlErsetzen(platz, "gh", "echo 'HTTP 404' >&2\nexit 1\n");
-  else ghLegtNurVerlangteArtefakteAb(platz, artefakte);
+  if (laeufe === undefined) befehlErsetzen(platz, "gh", "echo 'HTTP 404' >&2\nexit 1\n");
+  else ghKenntLaeufe(platz, laeufe);
   const lauf = await jobAusfuehren(WORKFLOW, "verteilung", {
     kontext: { github, inputs: HERMES },
     platz: { ...platz, arbeit: WURZEL },
@@ -114,6 +150,10 @@ async function verteilungLaufen(github, artefakte) {
     .join("\n");
   assert.equal(lauf.rot, false, `Der Job verteilung ist grün:\n${protokoll}`);
   return { ausgaben: lauf.ausgaben, protokoll };
+}
+
+function verteilungLaufen(github, artefakte) {
+  return verteilungNachLaeufen(github, artefakte === undefined ? undefined : [{ artefakte }]);
 }
 
 function webKontext(github, ausgaben) {
@@ -229,6 +269,115 @@ test("Dauert eine Web-Testdatei laut letztem grünen Lauf der Merge-Schlange vie
     `${lang} läuft allein in einem Teil, die gemessenen Dauern aus web-dauer-* bestimmen also die Aufteilung`,
   );
   assert.doesNotMatch(protokoll, WARNUNG, "Sind alle Dauern da, warnt die Verteilung nicht");
+});
+
+function ohneDatei(dauern, datei) {
+  return Object.fromEntries(Object.entries(dauern).filter(([name]) => name !== datei));
+}
+
+function alleinLaufende(teile) {
+  return teile.filter((teil) => teil.length === 1).flat();
+}
+
+test("Hat der letzte grüne Lauf der Merge-Schlange keine Website-Tests ausgeführt, verteilt die CI sie nach den Dauern des Laufs davor", ZEITGRENZE, async () => {
+  const lang = WEB_DATEIEN.at(-1);
+  const { ausgaben, protokoll } = await verteilungNachLaeufen(EREIGNISSE.pull_request, [
+    { artefakte: DAUERN_DER_TESTS },
+    {
+      artefakte: {
+        ...DAUERN_DER_TESTS,
+        "web-dauer-1/dauer-1.json": dauernJe(WEB_DATEIEN, { [lang]: LANG_MS }),
+      },
+    },
+  ]);
+  const teile = await alleWebTeileStarten(EREIGNISSE.pull_request, ausgaben);
+  pruefeJedeWebDateiGenauEinmal(teile);
+  assert.deepEqual(
+    alleinLaufende(teile),
+    [lang],
+    `${lang} dauerte im vorletzten Lauf ${LANG_MS} ms, jede andere Datei ${KURZ_MS} ms. Sie läuft allein, sonst reißt ihr Teil seine Zeitgrenze`,
+  );
+  assert.doesNotMatch(protokoll, WARNUNG, "Sind Dauern da, warnt die Verteilung nicht");
+});
+
+const [LANG_IM_NEUEREN, LANG_IM_AELTEREN] = WEB_DATEIEN;
+const NEUERE_WEB_DAUERN = ohneDatei(
+  dauernJe(WEB_DATEIEN, { [LANG_IM_NEUEREN]: LANG_MS }),
+  LANG_IM_AELTEREN,
+);
+const AELTERE_WEB_DAUERN = ohneDatei(
+  dauernJe(WEB_DATEIEN, { [LANG_IM_AELTEREN]: LANG_MS }),
+  LANG_IM_NEUEREN,
+);
+
+for (const { name, laeufe, allein } of [
+  {
+    name: "Haben mehrere ältere Läufe der Merge-Schlange Dauern der Website-Tests, gelten nur die des neuesten davon",
+    laeufe: [
+      { artefakte: DAUERN_DER_TESTS },
+      { artefakte: { "web-dauer-1/dauer-1.json": NEUERE_WEB_DAUERN } },
+      { artefakte: { "web-dauer-1/dauer-1.json": AELTERE_WEB_DAUERN } },
+    ],
+    allein: LANG_IM_NEUEREN,
+  },
+  {
+    name: "Bricht der Download der Website-Dauern nach einem Teil ab, gelten nur die Dauern des nächstälteren Laufs",
+    laeufe: [
+      {
+        artefakte: {
+          ...DAUERN_DER_TESTS,
+          "web-dauer-1/dauer-1.json": NEUERE_WEB_DAUERN,
+          "web-dauer-2/dauer-2.json": {},
+        },
+        defekt: "web-dauer-2",
+      },
+      {
+        artefakte: {
+          "web-dauer-1/dauer-1.json": ohneDatei(AELTERE_WEB_DAUERN, LANG_IM_AELTEREN),
+          "web-dauer-2/dauer-2.json": { [LANG_IM_AELTEREN]: LANG_MS },
+        },
+      },
+    ],
+    allein: LANG_IM_AELTEREN,
+  },
+]) {
+  test(name, ZEITGRENZE, async () => {
+    const { ausgaben } = await verteilungNachLaeufen(EREIGNISSE.merge_group, laeufe);
+    const teile = await alleWebTeileStarten(EREIGNISSE.merge_group, ausgaben);
+    pruefeJedeWebDateiGenauEinmal(teile);
+    assert.deepEqual(
+      alleinLaufende(teile),
+      [allein],
+      `Nur ${allein} läuft allein. In jedem der Läufe ist eine andere Datei die lange, daran ist zu sehen, wessen Dauern gelten`,
+    );
+  });
+}
+
+test("Kommen die Dauern der Website-Tests aus einem älteren Lauf, verteilt die CI alle anderen Tests weiter nach dem letzten grünen Lauf", ZEITGRENZE, async () => {
+  const dateien = dateienImRepo("test/werkzeuge/*.test.js");
+  const [langImLetzten, langImAelteren] = dateien;
+  const jedeAndere = dauernJe(dateienImRepo("test/**/*.test.js"));
+  const { ausgaben } = await verteilungNachLaeufen(EREIGNISSE.merge_group, [
+    {
+      artefakte: {
+        "testlauf-1/dauer-1.json": ohneDatei(
+          { ...jedeAndere, [langImLetzten]: LANG_MS },
+          langImAelteren,
+        ),
+      },
+    },
+    {
+      artefakte: {
+        "testlauf-2/dauer-2.json": { ...jedeAndere, [langImAelteren]: LANG_MS },
+        "web-dauer-1/dauer-1.json": dauernJe(WEB_DATEIEN),
+      },
+    },
+  ]);
+  assert.deepEqual(
+    alleinLaufende(JSON.parse(ausgaben.verteilung)),
+    [langImLetzten],
+    `Nur ${langImLetzten} läuft allein, denn im letzten Lauf dauerte sie ${LANG_MS} ms. ${langImAelteren} war nur im älteren Lauf lang`,
+  );
 });
 
 test("Startet die längste Web-Testdatei als letzte im Alphabet, wartet kein Teil der Web-Tests länger als auf diese eine Datei", ZEITGRENZE, async () => {
@@ -385,7 +534,7 @@ test("Ruft ein anderes Repo die CI auf, gleicht die Verteilung weiter die Summe 
   const platz = neuerPlatz("web-aufruf-dauern");
   const [a, b, x, y, z] = ["a", "b", "x", "y", "z"].map((name) => `maschine/${name}.test.mjs`);
   const dauern = { [a]: 4, [b]: 4, [x]: 6, [y]: 6, [z]: 8 };
-  ghLegtNurVerlangteArtefakteAb(platz, { "testlauf-1/dauer-1.json": dauern });
+  ghKenntLaeufe(platz, [{ artefakte: { "testlauf-1/dauer-1.json": dauern } }]);
   schreibeDateien(platz.arbeit, Object.fromEntries(Object.keys(dauern).map((datei) => [datei, ""])));
   const git = { cwd: platz.arbeit, env: runnerUmgebung() };
   execFileSync("git", ["init", "-q"], git);

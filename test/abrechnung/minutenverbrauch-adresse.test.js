@@ -38,6 +38,15 @@ const GESPEICHERTE_PREISE = [
   { land: "IT", zielvorwahl: "393", beschreibung: "Italy - Mobile - Non Surcharged", herkunft: ["44"], mikroUsd: 30_100 },
 ];
 const OHNE_BESCHREIBUNG_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau) VALUES ('IT', '39', '{}', 10100, false)`;
+const PREISE_NICHT_LESBAR_SQL = "ALTER TABLE telnyx_preis RENAME COLUMN herkunft TO herkunft_nicht_lesbar";
+const PREISE_WIEDER_LESBAR_SQL = "ALTER TABLE telnyx_preis RENAME COLUMN herkunft_nicht_lesbar TO herkunft";
+const FRANZOESISCHE_VORWAHLEN = Array.from({ length: 1_200 }, (_, nummer) => ({
+  land: "FR",
+  zielvorwahl: String(330_000 + nummer),
+  beschreibung: "France",
+  herkunft: [],
+  mikroUsd: 10_100,
+}));
 
 async function speicherePreise(srv, preise) {
   for (const { text, werte } of preislisteSaat(preise)) await srv.sql(text, werte);
@@ -96,8 +105,11 @@ const AUSFAELLE = [
   },
   {
     was: "nicht lesbar",
-    falleAus: (srv) => srv.sql("ALTER TABLE telnyx_preis RENAME TO telnyx_preis_nicht_lesbar"),
-    behebe: (srv) => srv.sql("ALTER TABLE telnyx_preis_nicht_lesbar RENAME TO telnyx_preis"),
+    falleAus: async (srv) => {
+      await speicherePreise(srv, GESPEICHERTE_PREISE);
+      await srv.sql(PREISE_NICHT_LESBAR_SQL);
+    },
+    behebe: (srv) => srv.sql(PREISE_WIEDER_LESBAR_SQL),
   },
 ];
 
@@ -112,6 +124,22 @@ for (const { was, falleAus, behebe } of AUSFAELLE) {
     assert.deepEqual(await antwortVon(srv), { status: 200, inhalt: UEBERSICHT_VOM_28_12_2026 });
   });
 }
+
+test("Schon der erste Besucher nach dem Start bekommt die fertig berechneten Werte, auch wenn die Preise inzwischen nicht mehr lesbar sind", ZEITGRENZE, async (t) => {
+  const srv = await starteHermes(t, { vorStart: preislisteSaat(GESPEICHERTE_PREISE) });
+
+  await srv.sql(PREISE_NICHT_LESBAR_SQL);
+
+  assert.deepEqual(await antwortVon(srv), { status: 200, inhalt: UEBERSICHT_VOM_28_12_2026 });
+});
+
+test("Stehen in der Preisliste 1.200 französische Vorwahlen vor Italien, nennt die Übersicht beide Länder", ZEITGRENZE, async (t) => {
+  const srv = await starteHermes(t, { vorStart: preislisteSaat([...FRANZOESISCHE_VORWAHLEN, ...GESPEICHERTE_PREISE]) });
+
+  const { status, inhalt } = await antwortVon(srv);
+
+  assert.deepEqual({ status, laender: inhalt.laender?.map(({ land }) => land) }, { status: 200, laender: ["FR", "IT"] });
+});
 
 const FREIGABEN = [
   { lage: "mit Werten", vorStart: preislisteSaat(GESPEICHERTE_PREISE), status: 200 },

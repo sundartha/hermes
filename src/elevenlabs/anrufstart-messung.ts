@@ -1,3 +1,6 @@
+import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { WARTESTRECKE, messeWartezeit } from "../utils/eingang.ts";
+
 export const LOG_TAG = "[el-vorspann]";
 const TEILE = ["ms_tts", "ms_pruefe", "ms_waehle"];
 
@@ -101,29 +104,21 @@ interface Gespraech {
 }
 
 interface Rede {
-  call: Messbarer & { answeredAt?: string | null };
+  call: Messbarer & { answeredAt?: string | null; costProfile?: string | null };
   conversation: Gespraech;
-}
-
-const MAX_GEMELDETE_ANRUFE = 100;
-const gemeldeteAnrufe = new Set<string>();
-
-function merkeAlsGemeldet(callId: string): boolean {
-  if (gemeldeteAnrufe.has(callId)) return false;
-  if (gemeldeteAnrufe.size >= MAX_GEMELDETE_ANRUFE) gemeldeteAnrufe.delete(String(gemeldeteAnrufe.values().next().value));
-  gemeldeteAnrufe.add(callId);
-  return true;
 }
 
 const alsMs = (wert: number): string => (Number.isFinite(wert) ? String(Math.round(wert)) : KEIN_WERT);
 
 export function meldeAgentErsteRede({ call, conversation }: Rede): void {
   const zeile = conversation.transcript?.find((eintrag) => eintrag?.role === "agent" && Boolean(eintrag.message));
-  if (!zeile || !merkeAlsGemeldet(call.id)) return;
+  if (!zeile) return;
   const start = conversation.metadata?.start_time_unix_secs;
   const sekunden = zeile.time_in_call_secs;
   const redeMs = typeof start === "number" && typeof sekunden === "number" ? (start + sekunden) * MS_JE_SEKUNDE : Number.NaN;
   const seitStart = alsMs(redeMs - Date.parse(call.startedAt));
   const seitAbheben = alsMs(redeMs - Date.parse(String(call.answeredAt)));
   console.log(`${LOG_TAG} agent_erste_rede ms_seit_start=${seitStart} ms_seit_abheben=${seitAbheben} call=${call.id}`);
+  if (!elevenLabsWaehlt(call) || Number.isNaN(redeMs)) return;
+  messeWartezeit({ strecke: WARTESTRECKE.abhebenBisErstesWort, von: call.answeredAt, bis: new Date(redeMs).toISOString() });
 }

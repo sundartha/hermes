@@ -7,7 +7,7 @@ const MINUTENVERBRAUCH_PATH = "/api/minutenverbrauch";
 const NICHT_VERFUEGBAR = "nicht_verfuegbar";
 
 interface Speicher {
-  stand: () => Promise<{ link: string; geladenAm: string; ohneBeschreibungen: boolean } | null>;
+  stand: () => Promise<{ link: string; geladenAm: string } | null>;
   mitVorwahlpreisen: <T>(arbeit: (zeilen: AsyncIterable<BeschriebenePreiszeile>) => Promise<T>) => Promise<T>;
 }
 
@@ -22,11 +22,11 @@ export function meldeMinutenverbrauchFehler(fehler: unknown): void {
 export function macheMinutenverbrauch(speicher: Speicher): Minutenverbrauch {
   let gemerkt: { fassung: string; uebersicht: Promise<Verbrauchsuebersicht> } | null = null;
 
-  async function berechne(fassung: string): Promise<Verbrauchsuebersicht> {
+  async function berechne(): Promise<Verbrauchsuebersicht> {
     try {
       return await speicher.mitVorwahlpreisen(verbrauchsuebersicht);
     } catch (fehler) {
-      if (gemerkt?.fassung === fassung) gemerkt = null;
+      gemerkt = null;
       throw fehler;
     }
   }
@@ -34,9 +34,9 @@ export function macheMinutenverbrauch(speicher: Speicher): Minutenverbrauch {
   return {
     async lies() {
       const stand = await speicher.stand();
-      if (!stand || stand.ohneBeschreibungen) return null;
+      if (!stand) return null;
       const fassung = `${stand.link} ${stand.geladenAm}`;
-      if (gemerkt?.fassung !== fassung) gemerkt = { fassung, uebersicht: berechne(fassung) };
+      if (gemerkt?.fassung !== fassung) gemerkt = { fassung, uebersicht: berechne() };
       const uebersicht = await gemerkt.uebersicht;
       return uebersicht.laender.length > 0 ? uebersicht : null;
     },

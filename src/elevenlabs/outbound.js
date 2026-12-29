@@ -393,15 +393,15 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
   const stimmenAnzahl = await stimmenAnzahlFuer(callId);
-  await store.recordElDetectorCounts(callId, {
+  const erstmalsGesichert = await store.recordElDetectorCounts(callId, {
     elTags: marken.length,
     elB1: b1Treffer.length,
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
+  if (erstmalsGesichert) meldeAgentErsteRede({ call: erstmalsGesichert, conversation });
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
   const speicherFehler = await sichereFelder({ store, callId, conversation });
   const call = await store.leseCall(callId);
-  if (call) meldeAgentErsteRede({ call, conversation });
   const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
   const fuehrtTelnyxSip = anrufFuehrtTelnyxSip(call);
   const kennungFehler = await sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip });

@@ -54,8 +54,10 @@ anderen Weg gibt es nicht. Vorgesehen ist `elevenlabs` in `render-staging.yaml` 
 Anrufe, die beim Umstellen laufen, enden auf ihrem alten Weg normal.
 
 **Ein Merge stellt nichts um.** Auto Sync ist für beide Blueprints aus (`docs/RUNBOOK-LAB-LIVE.md`, „Blueprint einmal
-verbinden“), und die Abläufe „staging“ und „Lasttest“ fassen `OUTBOUND_WEG` nicht an. Umgestellt wird von Hand bei
-Render. Eine Freigabe des Staging-Blueprints (`render blueprints approve`) stellt Staging dagegen um: erst nach den
+verbinden“), und die Abläufe „staging“ und „Lasttest“ fassen `OUTBOUND_WEG` nicht an. Auf Staging wird
+von Hand bei Render umgestellt. In der Produktion wird `OUTBOUND_WEG` in `render.yaml` geändert, nach
+`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“. Von Hand gesetzt ist er dort nur ein Notbehelf, der
+nächste Sync überschreibt ihn. Eine Freigabe des Staging-Blueprints (`render blueprints approve`) stellt Staging dagegen um: erst nach den
 Schritten 1 bis 4 freigeben. Auch in der Produktion die Kennung aus Schritt 2 vor der nächsten Freigabe eintragen, sonst kann
 ein leerer Wert übernommen werden.
 
@@ -70,7 +72,8 @@ Staging und Produktion brauchen je eine eigene Telnyx-SIP-Verbindung. Auf Stagin
 3. **Neu starten** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
    `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen, denn Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
 4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und ihn neu starten.
-5. **Erst jetzt** am Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten.
+5. **Erst jetzt** umstellen: auf Staging am Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten, in der
+   Produktion den Wert in `render.yaml` ändern und ausliefern.
 
 **Warum erst die Kennung:** Beim Ausrollen laufen alter und neuer Server nebeneinander. Kennt der alte die Kennung
 nicht, beantwortet er die Meldungen von Telnyx mit 200 und tut nichts, sie sind dann verloren. Kennt der neue sie nicht,
@@ -81,7 +84,8 @@ langsameren heutigen Methode fährt, kann es rot werden, ohne dass etwas kaputt 
 
 ### Rückweg
 
-Nur `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
+Nur `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. Eilt es in der Produktion, dort zuerst von Hand als
+Notbehelf, und `render.yaml` gleich danach per Pull Request nachziehen. `TELNYX_SIP_TRUNK_CONNECTION_ID` und die Einstellungen bei
 Telnyx bleiben stehen, sonst gehen die Meldungen noch laufender Anrufe verloren.
 
 ### Erster echter Anruf auf Staging

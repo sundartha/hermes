@@ -1,5 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { liesUeberAlleKunden, liesUeberAlleKundenMitVerbindung, type AngabenMitVerbindung, type Leser } from "../db/ueber-alle-kunden.ts";
+import { liesUeberAlleKunden, liesUeberAlleKundenMitVerbindung, type Angaben, type Leser } from "../db/ueber-alle-kunden.ts";
 
 const NULLZEICHEN = "\u0000";
 const NACH_SCHLUESSEL_SQL = {
@@ -35,7 +35,7 @@ const kannGespeichertSein = (wert: unknown): boolean => !String(wert).includes(N
 export async function findeAnrufZuKennung(
   client: Leser<GefundenerAnruf>,
   kennung: unknown,
-  rahmen: Omit<AngabenMitVerbindung, "werte"> = {},
+  rahmen: Omit<Angaben, "werte"> = {},
 ): Promise<{ callId: string; tenantId: string } | null> {
   if (!kannGespeichertSein(kennung)) return null;
   const [anruf] = await liesUeberAlleKundenMitVerbindung(client, NACH_KENNUNG_SQL, { ...rahmen, werte: [kennung] });

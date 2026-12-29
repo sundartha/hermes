@@ -19,8 +19,8 @@ const hashVon = (token) => createHash("sha256").update(token).digest("hex");
 
 export function makePostgresTtsAblage(runner, { ttlMs }) {
   const inTransaktion = (arbeit) =>
-    runner.withClient((client, verwerfen) =>
-      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: TTS_ABLAGE_DB_FRIST_MS }, () => arbeit(client)),
+    runner.withClient((client) =>
+      inEigenerTransaktion(client, { grund: GRUND, fristMs: TTS_ABLAGE_DB_FRIST_MS }, () => arbeit(client)),
     );
 
   async function fuellen(token, { bytes, contentType }) {

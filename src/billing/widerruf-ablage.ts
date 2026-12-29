@@ -25,7 +25,7 @@ interface Client {
 }
 
 export interface Runner {
-  withClient: <T>(arbeit: (client: Client, verwerfen: (fehler: unknown) => void) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
 const ADRESSE_SPERREN_SQL = "SELECT pg_advisory_xact_lock(hashtext('widerruf:' || lower($1::text)))";
@@ -103,8 +103,8 @@ function alsOffenerWiderruf(zeile: Zeile): OffenerWiderruf {
 export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
   return {
     anlegen: (erklaerung, jetzt) =>
-      runner.withClient((client, verwerfen) =>
-        inEigenerTransaktion(client, { grund: GRUND, verwerfen }, () => legeAnWennFrei(client, erklaerung, jetzt)),
+      runner.withClient((client) =>
+        inEigenerTransaktion(client, { grund: GRUND }, () => legeAnWennFrei(client, erklaerung, jetzt)),
       ),
     async alsBestaetigtMerken(id, jetzt) {
       await runner.withClient((client) => client.query(BESTAETIGT_SQL, [id, jetzt]));

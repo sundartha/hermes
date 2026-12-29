@@ -82,12 +82,12 @@ function mitLesefrist(runner) {
   const frist = String(fristMs);
   return {
     withClient: (fn) =>
-      runner.withClient(async (client, verwerfen) => {
-        if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client, verwerfen));
+      runner.withClient(async (client) => {
+        if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
         try {
-          return await fn(client, verwerfen);
+          return await fn(client);
         } finally {
           await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
         }
@@ -222,12 +222,12 @@ const anlegenAbwarten = (anrufAnlegen, callId) => mitLeseFristWarten(anrufAnlege
 
 function macheArbeitsschritt({ runner, anrufAnlegen }) {
   const zuKunde = (tenantId, arbeit) =>
-    runner.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit()));
+    runner.withClient((client) => imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit()));
 
   async function zuAnruf({ tenantId, callId }, arbeit) {
     try {
       await anlegenAbwarten(anrufAnlegen, callId);
-      const imSchritt = (client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: lesefristMs() }, () => arbeit());
+      const imSchritt = (client) => imMandantenArbeit(client, { tenantId, fristMs: lesefristMs() }, () => arbeit());
       return await mitZeitgrenze(runner, { arbeit: imSchritt, nurFrist: true });
     } catch (err) {
       console.error("[pg] Arbeitsschritt zu einem Anruf fehlgeschlagen:", err.message);
@@ -279,8 +279,8 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
 
   async function attachActiveCallRow(callId) {
     try {
-      return await runner.withClient(async (client, verwerfen) => {
-        const gefunden = await findeAnrufZuKennung(client, callId, { verwerfen });
+      return await runner.withClient(async (client) => {
+        const gefunden = await findeAnrufZuKennung(client, callId);
         if (!gefunden) return null;
         return await aktivenAnrufUebernehmen(client, gefunden.tenantId, callId);
       });
@@ -307,24 +307,24 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     }
   }
 
-  const anrufDesKundenLesen = (client, { id, mandant, verwerfen }) =>
-    imMandantenArbeit(client, { tenantId: mandant, verwerfen }, async () => {
+  const anrufDesKundenLesen = (client, { id, mandant }) =>
+    imMandantenArbeit(client, { tenantId: mandant }, async () => {
       const { rows } = await client.query(CALL_DES_KUNDEN_SQL, [id, mandant]);
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
 
-  async function anrufLesen(client, id, verwerfen) {
-    const gefunden = await findeAnrufZuKennung(client, id, { verwerfen });
+  async function anrufLesen(client, id) {
+    const gefunden = await findeAnrufZuKennung(client, id);
     if (!gefunden) return null;
-    return imMandantenArbeit(client, { tenantId: gefunden.tenantId, verwerfen }, async () => {
+    return imMandantenArbeit(client, { tenantId: gefunden.tenantId }, async () => {
       const rows = (await client.query(CALL_ZEILE_SQL, [gefunden.callId])).rows;
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
   }
 
   async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
-    const lesen = (frisch, verwerfen) =>
-      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, verwerfen }) : anrufLesen(frisch, id, verwerfen);
+    const lesen = (frisch) =>
+      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant }) : anrufLesen(frisch, id);
     try {
       if (!client && !inReihe) await anlegenAbwarten(anrufAnlegen, id);
       const gelesen = client
@@ -342,7 +342,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
   const leseAnrufInReihe = (id) => leseAusDatenbank(id, { inReihe: true });
   const leseAnruf = (id, nurUnter) => leseAusDatenbank(id, { nurUnter });
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id);
-  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
+  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
   const leseAnrufAusDatenbank = async (id) => {
     try {
       return await leseAnrufOhneMeldung(id);
@@ -851,10 +851,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
 
     kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
-    kontoLoeschStand: (tenantId) => runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschStand(client, { tenantId, verwerfen })),
+    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, { tenantId })),
     kontoLoeschen(tenantId, suspendedAt) {
       return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const geloescht = await runner.withClient((client, verwerfen) => kontoLoeschSql.kontoLoeschen(client, { tenantId, verwerfen }, suspendedAt));
+        const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, { tenantId }, suspendedAt));
         if (!geloescht) return false;
         for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
         return true;
