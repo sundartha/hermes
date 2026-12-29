@@ -1,6 +1,6 @@
 import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
-import { schluesselHash } from "./anruf-schluessel.ts";
+import { sha256Hex } from "../utils/eingang.ts";
 
 const SETZEN_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, $3)
   ON CONFLICT (call_id) DO NOTHING`;
@@ -23,7 +23,7 @@ const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_
 
 const AUS_ZUORDNUNG_NEHMEN_SQL = `UPDATE anrufstart_marker SET nummern_hash = '' WHERE call_id = $1`;
 
-const nummernHash = ({ von, an }) => schluesselHash(`${von}|${an}`);
+const nummernHash = ({ von, an }) => sha256Hex(`${von}|${an}`);
 
 async function belegeNeuesten(client, { leitung, von, an, gemeldetUm }) {
   const paar = nummernHash({ von, an });

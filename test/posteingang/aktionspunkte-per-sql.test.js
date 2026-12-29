@@ -1,23 +1,31 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
+import pg from "pg";
+import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn, warteBis } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const FREMDER_KUNDE = "t_fremd_aufgaben";
 const FRIST_TAGE = 30;
 const MS_JE_TAG = 86_400_000;
+const ZEITGRENZE_MS = 120_000;
+const WARTENDE_SQL = `SELECT count(DISTINCT pid)::int AS anzahl FROM pg_locks
+  WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())`;
 
-function runnerFuer(db, protokoll = [], fehlerBei = null) {
+function mitSchreibfehler(runner, trifft) {
   return {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          protokoll.push(text);
-          if (fehlerBei && fehlerBei(text)) throw new Error("Schreibfehler");
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
+    withClient: (arbeit) =>
+      runner.withClient((client) =>
+        arbeit({
+          ...client,
+          query: async (text, werte) => {
+            const antwort = await client.query(text, werte);
+            if (trifft(text)) throw new Error("Schreibfehler");
+            return antwort;
+          },
+        }),
+      ),
   };
 }
 
@@ -45,12 +53,30 @@ async function storeMitNochNieGeschriebenemAnruf() {
 }
 
 async function zweiInstanzen() {
-  const { store: a, db } = await makePgTestStore();
+  const { store: a, db, runner } = await makePgTestStore();
   const call = a.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(call.id);
-  const b = makePgStore(runnerFuer(db));
+  const b = makePgStore(runner);
   await b.init();
-  return { a, b, db, callId: call.id };
+  return { a, b, db, runner, callId: call.id };
+}
+
+async function instanzMitEigenemPool(t, adresse) {
+  const pool = new pg.Pool({ connectionString: adresse });
+  pool.on("error", () => {});
+  t.after(() => pool.end());
+  const store = makePgStore({
+    withClient: async (arbeit) => {
+      const client = await pool.connect();
+      try {
+        return await arbeit({ query: (text, werte) => client.query(text, werte), exec: (text) => client.query(text) });
+      } finally {
+        client.release();
+      }
+    },
+  });
+  await store.init();
+  return store;
 }
 
 const zeilen = async (db, callId) =>
@@ -64,10 +90,35 @@ test("Zwei Instanzen legen gleichzeitig Aktionspunkte fuer denselben Anruf an: b
   ]);
   assert.equal(ra.duplicate, false);
   assert.equal(rb.duplicate, false);
-  assert.deepEqual(await zeilen(db, callId), [
+  const gespeichert = (await zeilen(db, callId)).sort((links, rechts) => links.text.localeCompare(rechts.text));
+  assert.deepEqual(gespeichert, [
     { tenant_id: BOOTSTRAP_TENANT_ID, text: "Rueckruf bei Meier", type: "todo", done: false },
     { tenant_id: BOOTSTRAP_TENANT_ID, text: "Termin am Montag", type: "appointment", done: false },
   ]);
+});
+
+test("Legen zwei Instanzen dieselbe Aufgabe gleichzeitig an, steht sie genau einmal da und der zweite Aufruf meldet ein Duplikat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const datenbank = await echteDatenbank(t);
+  if (!datenbank) return;
+  const a = await instanzMitEigenemPool(t, datenbank.adresse);
+  const b = await instanzMitEigenemPool(t, datenbank.adresse);
+  const sperren = await sperrAenderungen(t, datenbank.adresse);
+  const db = await datenbank.verbinden();
+  const call = a.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await a.persistCall(call.id);
+
+  await db.query("BEGIN");
+  await db.query("LOCK TABLE action_item IN SHARE ROW EXCLUSIVE MODE");
+  const anlegen = Promise.all([a, b].map((store) => store.addActionItem(call.id, "Rueckruf bei Meier", "todo")));
+  await warteBis(t, { quellen: [sperren] }, async () => {
+    const { rows } = await db.query(WARTENDE_SQL);
+    return rows[0].anzahl === 2;
+  });
+  await db.query("COMMIT");
+  const ergebnisse = await anlegen;
+
+  assert.deepEqual((await zeilen(db, call.id)).map((zeile) => zeile.text), ["Rueckruf bei Meier"]);
+  assert.deepEqual(ergebnisse.map((ergebnis) => ergebnis.duplicate).sort(), [false, true]);
 });
 
 test("Derselbe Text nach Normalisierung gilt auf der anderen Instanz als Duplikat und legt keine zweite Zeile an", async () => {
@@ -112,32 +163,22 @@ test("Ein fremder Kunde und eine unbekannte Kennung haken keine Aufgabe ab, der 
   assert.deepEqual(await erledigt(), [true]);
 });
 
-test("Ein Schreibfehler wirft, laesst den Speicher unveraendert und rollt die Transaktion zurueck", async () => {
-  const { a, db, callId } = await zweiInstanzen();
-  const protokoll = [];
-  const kaputt = makePgStore(runnerFuer(db, protokoll, (text) => text.includes("INSERT INTO action_item") && text.includes("RETURNING")));
+test("Scheitert das Anlegen einer Aufgabe nach dem Einfuegen, kommt der Fehler an, keine Aufgabe bleibt stehen, und die naechste laesst sich anlegen", async () => {
+  const { a, db, runner, callId } = await zweiInstanzen();
+  const kaputt = makePgStore(mitSchreibfehler(runner, (text) => text.includes("INSERT INTO action_item") && text.includes("RETURNING")));
   await kaputt.init();
-  protokoll.length = 0;
   await assert.rejects(() => kaputt.addActionItem(callId, "Geht nicht", "todo"), /Schreibfehler/);
-  assert.equal(protokoll.includes("ROLLBACK"), true);
-  assert.equal(protokoll.includes("COMMIT"), false);
-  assert.equal(protokoll.includes("BEGIN"), true);
-  assert.equal(protokoll.some((text) => text.includes("pg_advisory_xact_lock")), true);
   assert.deepEqual(await aufgabenAmAnruf(kaputt, callId), []);
   assert.deepEqual((await kaputt.leseCall(callId)).actionItemIds, []);
   assert.deepEqual(await zeilen(db, callId), []);
   assert.equal((await a.addActionItem(callId, "Danach", "todo")).duplicate, false);
 });
 
-test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
-  const { db, callId } = await zweiInstanzen();
-  const protokoll = [];
-  const store = makePgStore(runnerFuer(db, protokoll));
-  await store.init();
-  protokoll.length = 0;
-  await store.addActionItem(callId, "Gut", "todo");
-  assert.equal(protokoll.includes("COMMIT"), true);
-  assert.equal(protokoll.includes("ROLLBACK"), false);
+test("Eine angelegte Aufgabe bleibt gespeichert, wenn die Verbindung danach zurueckgesetzt wird", async () => {
+  const { a, db, callId } = await zweiInstanzen();
+  await a.addActionItem(callId, "Gut", "todo");
+  await db.exec("ROLLBACK");
+  assert.deepEqual((await zeilen(db, callId)).map((zeile) => zeile.text), ["Gut"]);
 });
 
 test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt", async () => {
@@ -181,9 +222,9 @@ test("Die Aufbewahrung loescht abgelaufene Aktionspunkte, ob offen oder erledigt
 });
 
 test("Zweimal derselbe Text auf derselben Instanz: das Duplikat wird ohne zweites Schreiben gemeldet und der erste Eintrag bleibt", async () => {
-  const { a, db, callId } = await zweiInstanzen();
+  const { a, db, runner, callId } = await zweiInstanzen();
   let kaputt = false;
-  const b = makePgStore(runnerFuer(db, [], (text) => kaputt && /INSERT INTO action_item/.test(text)));
+  const b = makePgStore(mitSchreibfehler(runner, (text) => kaputt && /INSERT INTO action_item/.test(text)));
   await b.init();
   const erster = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
   kaputt = true;
@@ -202,9 +243,10 @@ test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () 
 });
 
 test("Ein per SQL angelegter Aktionspunkt loest kein zusaetzliches Speichern des Anrufs aus", async () => {
-  const { db, callId } = await zweiInstanzen();
+  const { runner, callId } = await zweiInstanzen();
   const protokoll = [];
-  const store = makePgStore(runnerFuer(db, protokoll));
+  const mitProtokoll = (client) => ({ ...client, query: (text, werte) => (protokoll.push(text), client.query(text, werte)) });
+  const store = makePgStore({ withClient: (arbeit) => runner.withClient((client) => arbeit(mitProtokoll(client))) });
   await store.init();
   const vorher = protokoll.length;
   await store.addActionItem(callId, "Nur die Zeile", "todo");

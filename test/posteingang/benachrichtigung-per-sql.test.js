@@ -5,27 +5,29 @@ import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers
 const MAX_JE_MANDANT = 50;
 const FREMDER_MANDANT = "tenant_fremd";
 
-function runnerFuer(db, protokoll = [], fehlerBei = null) {
+function mitSchreibfehler(runner, trifft) {
   return {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          protokoll.push(text);
-          if (fehlerBei && fehlerBei(text)) throw new Error("Schreibfehler");
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
+    withClient: (arbeit) =>
+      runner.withClient((client) =>
+        arbeit({
+          ...client,
+          query: async (text, werte) => {
+            const antwort = await client.query(text, werte);
+            if (trifft(text)) throw new Error("Schreibfehler");
+            return antwort;
+          },
+        }),
+      ),
   };
 }
 
 async function zweiInstanzen() {
-  const { store: a, db } = await makePgTestStore();
+  const { store: a, db, runner } = await makePgTestStore();
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(call.id);
-  const b = makePgStore(runnerFuer(db));
+  const b = makePgStore(runner);
   await b.init();
-  return { a, b, db, callId: call.id };
+  return { a, b, db, runner, callId: call.id };
 }
 
 const titel = async (db, mandant = BOOTSTRAP_TENANT_ID) =>
@@ -76,27 +78,19 @@ test("Nach der Mandanten-Loeschung durch eine andere Instanz entsteht aus dem en
   assert.deepEqual((await db.query(`SELECT id FROM notification`)).rows, []);
 });
 
-test("Ein Schreibfehler wirft und rollt zurueck", async () => {
-  const { db, callId } = await zweiInstanzen();
-  const protokoll = [];
-  const kaputt = makePgStore(runnerFuer(db, protokoll, (text) => text.includes("INSERT INTO notification")));
+test("Scheitert das Anlegen einer Benachrichtigung nach dem Einfuegen, kommt der Fehler an und keine Benachrichtigung bleibt stehen", async () => {
+  const { db, runner, callId } = await zweiInstanzen();
+  const kaputt = makePgStore(mitSchreibfehler(runner, (text) => text.includes("INSERT INTO notification")));
   await kaputt.init();
-  protokoll.length = 0;
   await assert.rejects(() => kaputt.addNotification("Geht nicht", "b", callId), /Schreibfehler/);
-  assert.equal(protokoll.includes("ROLLBACK"), true);
-  assert.equal(protokoll.includes("COMMIT"), false);
   assert.deepEqual(await titel(db), []);
 });
 
-test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
-  const { db, callId } = await zweiInstanzen();
-  const protokoll = [];
-  const store = makePgStore(runnerFuer(db, protokoll));
-  await store.init();
-  protokoll.length = 0;
-  await store.addNotification("Gut", "b", callId);
-  assert.equal(protokoll.includes("COMMIT"), true);
-  assert.equal(protokoll.includes("ROLLBACK"), false);
+test("Eine angelegte Benachrichtigung bleibt gespeichert, wenn die Verbindung danach zurueckgesetzt wird", async () => {
+  const { a, db, callId } = await zweiInstanzen();
+  await a.addNotification("Gut", "b", callId);
+  await db.exec("ROLLBACK");
+  assert.deepEqual(await titel(db), ["Gut"]);
 });
 
 test("Ohne Anrufkennung wird abgelehnt, zu einem unbekannten Anruf entsteht nichts", async () => {
