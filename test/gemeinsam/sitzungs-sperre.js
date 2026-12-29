@@ -12,9 +12,17 @@ export function sitzungsSperre() {
 }
 
 export async function inAusleihe(ausleihen, arbeit) {
-  const freigeben = await ausleihen();
+  let freigeben = await ausleihen();
+  async function ohneAusleihe(warten) {
+    freigeben();
+    try {
+      return await warten();
+    } finally {
+      freigeben = await ausleihen();
+    }
+  }
   try {
-    return await arbeit();
+    return await arbeit(ohneAusleihe);
   } finally {
     freigeben();
   }

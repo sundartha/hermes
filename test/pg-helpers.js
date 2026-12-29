@@ -137,7 +137,7 @@ export async function makePgTestStore() {
   const ausleihen = sitzungsSperre();
   const runner = mitSchritten({
     withClient: (fn) => {
-      const lauf = inAusleihe(ausleihen, () => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
+      const lauf = inAusleihe(ausleihen, (ohneAusleihe) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql), ohneAusleihe }));
       offen.add(lauf);
       const fertig = () => offen.delete(lauf);
       lauf.then(fertig, fertig);
