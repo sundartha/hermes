@@ -41,7 +41,6 @@ export function landNamen(codes) {
 }
 
 const MS_PER_DAY = 86_400_000;
-const MS_PER_MINUTE = 60_000;
 const SHORT_DAY = Object.freeze({ weekday: "short", day: "numeric", month: "short" });
 const LONG_DAY = Object.freeze({ day: "numeric", month: "long" });
 
@@ -84,9 +83,10 @@ export function dueTime(until) {
   return date ? longDay(date) : "";
 }
 
-export function talkMinutes({ answeredAt, endedAt }) {
-  const milliseconds = Date.parse(endedAt) - Date.parse(answeredAt);
-  return milliseconds > 0 ? Math.max(1, Math.round(milliseconds / MS_PER_MINUTE)) : 0;
+export function mehrverbrauch({ talkedMinutes, usedMinutes }) {
+  if (!(usedMinutes > talkedMinutes)) return "";
+  const key = talkedMinutes === 1 ? "konto.mehrverbrauch1" : "konto.mehrverbrauchN";
+  return fill(t(key), { gesprochen: talkedMinutes, verbraucht: usedMinutes });
 }
 
 export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
