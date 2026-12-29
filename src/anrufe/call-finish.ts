@@ -6,6 +6,7 @@ import {
   failureReasonBase,
   BRIDGE_STATE,
   bridgeStateOf,
+  gespraechBegann,
   istOutboundElProfil,
   uebergabeGescheitert,
   ANRUF_AKTIV,
@@ -319,7 +320,7 @@ export function makeCallFinish({
 
     if (call.status === "completed" && !call.transcript.length && (await store.transkriptGeschlossen?.(call.id))) return;
 
-    if (call.status === "completed" && call.bridgedAt) {
+    if (call.status === "completed" && gespraechBegann(call)) {
       await store.purgeTranscript(call.id);
       return;
     }
