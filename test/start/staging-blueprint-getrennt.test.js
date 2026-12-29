@@ -58,13 +58,13 @@ function variable(datei, name, key) {
   return dienst.envVars.find((eintrag) => eintrag.key === key);
 }
 
-test("Auf Staging wählt ElevenLabs die ausgehenden Anrufe, in der Produktion bleibt es bei der heutigen Methode", () => {
+test("Auf Staging und in der Produktion wählt ElevenLabs die ausgehenden Anrufe", () => {
   assert.deepEqual(
     {
       staging: variable("render-staging.yaml", "hermes-staging", "OUTBOUND_WEG")?.value,
       produktion: variable("render.yaml", "Hermes", "OUTBOUND_WEG")?.value,
     },
-    { staging: "elevenlabs", produktion: "telnyx_vorspann" },
+    { staging: "elevenlabs", produktion: "elevenlabs" },
   );
 });
 

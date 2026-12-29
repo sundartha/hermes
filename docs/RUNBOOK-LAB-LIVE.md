@@ -363,7 +363,10 @@ Gilt, sobald der Blueprint verbunden ist. Fuer die Produktion gilt
    Dann steht der Wert schon bei Render.
 4. Zeigt der Diff neue Namen mit `sync: false`, vor der Freigabe bei `Hermes`
    nachsehen, ob sie gesetzt sind, und fehlende von Hand eintragen. Render
-   uebernimmt solche Eintraege bei bestehenden Diensten nicht.
+   uebernimmt solche Eintraege bei bestehenden Diensten nicht. Zeigt der Plan
+   `OUTBOUND_WEG`, erst nach den Schritten 1 bis 3 aus
+   `docs/RUNBOOK-OUTBOUND.md`, "Anrufweg umstellen", freigeben, auch wenn es um
+   einen anderen Wert geht. Sonst startet kein ausgehender Anruf.
 5. Freigeben und pruefen wie in "Blueprint einmal verbinden", Schritt 3 bis 5.
 
 Ein Eintrag, der aus der Datei gestrichen wird, bleibt bei Render bestehen: nach
