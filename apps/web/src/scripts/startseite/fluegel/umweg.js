@@ -16,6 +16,8 @@ export const geradeausBei = (ab, an, anteil) => ({
   breite: ab.breite * (an.breite / ab.breite) ** glatt(anteil),
 });
 
+export const hoeheBei = ({ oben, breite }, { groesse, anteil }) => oben - HALB * (SPANNE.oben - SPANNE.unten) * breite * (1 - groesse) * (1 - glatt(anteil));
+
 const ragtHinaus = ({ links, breite, dreh }, fenster) => [Math.max(0, SPANNE.links * breite - links), Math.max(0, links + rechtsBei(dreh) * breite - fenster)];
 
 export function randBei(anteil, breite, { ab, an, fenster }) {
@@ -69,7 +71,7 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster, darfHinaus }) {
     const drinnen = schritteBis(MASS.spalten).map((spalte) => [mische(von, bis, spalte), 0]);
     const draussen = darfHinaus ? [[bis + nachDraussen(breite, dreh, 1), 1]] : [];
     return [...drinnen, ...draussen].map(([links, hinaus]) => {
-      const oben = Math.max(mitte.oben, SPANNE.oben * breite);
+      const oben = Math.max(hoeheBei(mitte, { groesse, anteil }), SPANNE.oben * breite);
       const kosten = verdeckt({ links, oben: oben - hochgerollt, breite, dreh }, hindernisse) + GEWICHT.hinaus * hinaus + GEWICHT.kleiner * (1 - groesse) + (GEWICHT.abseits * Math.abs(links - mitte.links)) / fenster;
       return { links, groesse, hinaus, kosten };
     });

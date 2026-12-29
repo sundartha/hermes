@@ -1,7 +1,7 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { hindernisseIn } from "./hindernisse.js";
 import { luftBei, mische } from "./start.js";
-import { geradeausBei, nachDraussen, planeUmweg, randBei } from "./umweg.js";
+import { geradeausBei, hoeheBei, nachDraussen, planeUmweg, randBei } from "./umweg.js";
 
 const { umweg: MASS } = daten.bahn;
 
@@ -44,7 +44,7 @@ export function neuerWechselflug() {
     const [linkerRand, rechterRandDort] = randBei(anteil, breite, { ab, an, fenster });
     return {
       links: Math.max(linkerRand, Math.min(rechterRandDort + nachDraussen(breite, dreh, hinaus), gerade.links + versatz)),
-      oben: Math.max(gerade.oben, Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
+      oben: Math.max(hoeheBei(gerade, { groesse, anteil }), Math.min(1, luftBei(anteil)) * MASS.spannweite.oben * breite),
       breite,
       dreh,
       luft: Math.max(mische(ab.luft, an.luft, anteil), luftBei(anteil)),

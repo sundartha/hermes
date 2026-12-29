@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import {
-  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingHoversOverWishHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
+  assertOnlyFixedWings, assertWingEntersStoryInSight, assertWingEvadesHeading, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingHoversOverWishHeading, assertWingKeepsPlaceBetweenPlansAndQuestions, assertWingLeavesOnceAtMostAfterStory, assertWingPassesNoFaceAfterStory, assertWingSitsAboveTitle, assertWingStaysWhenPageMovesOnePx,
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -21,6 +21,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
+const HALF_LAPTOP_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const NARROW_PHONE = Object.freeze({ width: 360, height: 740 });
 const NO_ROOM_IN_HALF_WINDOW = ["schutz"];
@@ -180,6 +181,15 @@ function wayTests(inTab) {
         await tab.resize(size);
         await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
         await assertWingTravelsInSight(tab, { narrowestPx: WIDER_THAN_SCROLLBAR_PX, wingless });
+      }));
+  }
+
+  for (const size of [LAPTOP, HALF_WINDOW, HALF_LAPTOP_SCREEN]) {
+    test(`${size.width}×${size.height}: Rollt die Überschrift der Wünsche nach oben hinaus, weicht der Flügel ihr aus, bleibt zu sehen und liegt bei keinem Halt auf einem Text, in beiden Sprachen`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingEvadesHeading(tab, { section: "wuensche", langs: ["de", "en"] });
       }));
   }
 
