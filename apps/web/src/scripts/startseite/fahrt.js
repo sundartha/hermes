@@ -1,4 +1,4 @@
-const LAENGSTES_BILD_MS = 100;
+const LAENGSTES_BILD_MS = 50;
 const KUERZESTE_FAHRT_MS = 250;
 const VOLLE_DAUER_AB = 0.5;
 const BREMSEN_MS = { beimUmkehren: 300, nachDemWisch: 400 };
