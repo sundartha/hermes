@@ -321,7 +321,6 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
   }
 
   async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
-    if (nurUnter && !nurUnter.mandant) return null;
     const lesen = (frisch, verwerfen) =>
       nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, verwerfen }) : anrufLesen(frisch, id, verwerfen);
     try {
@@ -812,7 +811,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
     async anrufFuerAnsicht(callId, { mandant }) {
-      if (!mandant) return null;
       const gelesen = await anrufExport.einzelnFuerAnsicht(mandant, callId);
       wacheNachLesen(wache, { callId, nurUnter: { mandant } }, gelesen);
       return gelesen;
