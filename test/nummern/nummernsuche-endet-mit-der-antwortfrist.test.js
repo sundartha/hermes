@@ -15,12 +15,12 @@ const NUMMER = "+12025550191";
 const KURZE_EINZELFRIST_MS = 100;
 const LANGE_EINZELFRIST_MS = 60_000;
 const RUNDEN_BIS_ALLES_ANGEKOMMEN = 10;
-const OFFENE_NUMMERNSUCHEN_SQL = `SELECT query FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%FROM number%'`;
+const OFFENE_ABFRAGEN_SQL = `SELECT query FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%FROM ' || $1 || '%'`;
 
-async function offeneNummernsuchen(verbindung) {
+async function offeneAbfragen(verbindung, tabelle) {
   await verbindung.query("SELECT pg_stat_clear_snapshot()");
-  return (await verbindung.query(OFFENE_NUMMERNSUCHEN_SQL)).rows;
+  return (await verbindung.query(OFFENE_ABFRAGEN_SQL, [tabelle])).rows;
 }
 
 async function datenbankMitNummer(t) {
@@ -54,10 +54,10 @@ function speicherMitEinerVerbindung(t, adresse, einstellungenFristMs) {
   return { pool, speicher: makePgStore(runner, { einstellungenFristMs }) };
 }
 
-const mitGesperrterNummerntabelle = (adresse, arbeit) =>
+const mitGesperrterTabelle = (adresse, tabelle, arbeit) =>
   mitVerbindung(adresse, async (andere) => {
     await andere.query("BEGIN");
-    await andere.query("LOCK TABLE number IN ACCESS EXCLUSIVE MODE");
+    await andere.query(`LOCK TABLE ${tabelle} IN ACCESS EXCLUSIVE MODE`);
     return arbeit(andere);
   });
 
@@ -65,28 +65,34 @@ async function rundenVergehen() {
   for (let runde = 0; runde < RUNDEN_BIS_ALLES_ANGEKOMMEN; runde += 1) await new Promise((fertig) => setImmediate(fertig));
 }
 
-test("Ist die Zeit zum Nachschlagen um, bricht die Datenbank die Nummernsuche ab, statt sie weiterlaufen zu lassen", GRENZE, async (t) => {
-  const db = await datenbankMitNummer(t);
-  if (!db) return;
-  const { speicher } = speicherMitEinerVerbindung(t, db.adresse, LANGE_EINZELFRIST_MS);
+for (const { was, tabelle, lesen } of [
+  { was: "die Nummernsuche", tabelle: "number", lesen: (speicher) => speicher.numberRecordByE164(NUMMER) },
+  { was: "das Lesen des Abo-Zustands", tabelle: "tenant", lesen: (speicher) => speicher.mandantSperreGelesen(KUNDE) },
+  { was: "das Lesen von Tarif und Abrechnungszeitraum", tabelle: "tenant", lesen: (speicher) => speicher.tenantSubscription(KUNDE) },
+]) {
+  test(`Ist die Zeit zum Nachschlagen um, bricht die Datenbank ${was} ab, statt weiterzulaufen`, GRENZE, async (t) => {
+    const db = await datenbankMitNummer(t);
+    if (!db) return;
+    const { speicher } = speicherMitEinerVerbindung(t, db.adresse, LANGE_EINZELFRIST_MS);
 
-  await mitGesperrterNummerntabelle(db.adresse, async (andere) => {
-    await assert.rejects(bisZeitpunkt(jetztMs() + 500, () => speicher.numberRecordByE164(NUMMER)), { frist: true });
-    await andere.query("SELECT pg_sleep(2)");
+    await mitGesperrterTabelle(db.adresse, tabelle, async (andere) => {
+      await assert.rejects(bisZeitpunkt(jetztMs() + 500, () => lesen(speicher)), { frist: true });
+      await andere.query("SELECT pg_sleep(2)");
 
-    assert.deepEqual(await offeneNummernsuchen(andere), [], "die Suche wartet noch in der Datenbank");
+      assert.deepEqual(await offeneAbfragen(andere, tabelle), [], "die Abfrage wartet noch in der Datenbank");
+    });
   });
-});
+}
 
 test("Braucht die Nummernsuche länger als ihre Einzelfrist, aber nicht länger als die Zeit zum Nachschlagen, findet sie die Nummer", GRENZE, async (t) => {
   const db = await datenbankMitNummer(t);
   if (!db) return;
   const { speicher } = speicherMitEinerVerbindung(t, db.adresse, KURZE_EINZELFRIST_MS);
 
-  const nummer = await mitGesperrterNummerntabelle(db.adresse, async (andere) => {
+  const nummer = await mitGesperrterTabelle(db.adresse, "number", async (andere) => {
     const suche = bisZeitpunkt(jetztMs() + 20_000, () => speicher.numberRecordByE164(NUMMER));
     suche.catch(() => {});
-    while ((await offeneNummernsuchen(andere)).length === 0) t.signal.throwIfAborted();
+    while ((await offeneAbfragen(andere, "number")).length === 0) t.signal.throwIfAborted();
     await andere.query("SELECT pg_sleep(0.5)");
     await andere.query("COMMIT");
     return suche;

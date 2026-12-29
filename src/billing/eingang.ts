@@ -45,6 +45,7 @@ export {
   abgehobenAtVon,
   liesGespraechsgrenzeS,
   liesRestminuten,
+  liesRestminutenOderFehler,
   liesRestsekunden,
   setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";

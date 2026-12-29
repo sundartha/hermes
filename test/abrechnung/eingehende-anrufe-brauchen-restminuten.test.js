@@ -21,6 +21,7 @@ const LAUFEND_SEIT_SEKUNDEN = 61;
 const BETREIBER_NUMMER = "+4915110000072";
 const ANRUFER = "+4915199999971";
 const ABSAGE = LOCALES.en.budgetExhaustedHangup;
+const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 
 const seitFuenfTagen = (plan) => ({ stripePlanSlug: plan, stripeCurrentPeriodStart: JETZT_MS / MS_JE_SEKUNDE - 5 * SEKUNDEN_JE_TAG });
 const STARTER = seitFuenfTagen("starter");
@@ -110,12 +111,14 @@ async function anrufBei(srv, kennung) {
   return antwort.text();
 }
 
-async function hoertAbsage(srv, kennung) {
+async function hoertAnsageUndAuflegen(srv, kennung, ansage) {
   const texml = await anrufBei(srv, kennung);
-  assert.ok(texml.includes(ABSAGE), `der Anrufer hoert die Absage, bekommen:\n${texml}`);
+  assert.ok(texml.includes(ansage), `der Anrufer hoert „${ansage}“, bekommen:\n${texml}`);
   assert.match(texml, /<Hangup\/>/, "danach wird aufgelegt");
   assert.doesNotMatch(texml, /<Dial\b/, "es wird nicht durchgestellt");
 }
+
+const hoertAbsage = (srv, kennung) => hoertAnsageUndAuflegen(srv, kennung, ABSAGE);
 
 async function wirdDurchgestellt(srv, kennung) {
   const texml = await anrufBei(srv, kennung);
@@ -155,14 +158,16 @@ for (const { was, kennung, muster } of [
   { was: "Sind die gebuchten Minuten", kennung: "minuten-unlesbar", muster: /usage_event/ },
   { was: "Ist das Abo des Kunden", kennung: "sperre-unlesbar", muster: /abo_zustand/ },
 ]) {
-  test(`${was} nicht lesbar, hoert der Anrufer trotz freier Minuten die Absage; danach wird er durchgestellt`, async () => {
+  test(`${was} wegen eines Datenbankfehlers nicht lesbar, hoert der Anrufer die Stoerungsansage statt der Absage, und es entsteht kein Anruf; danach wird er durchgestellt`, async () => {
     const srv = starter30Business120;
     await srv.stoeren.mitFehler(muster);
     try {
-      await hoertAbsage(srv, kennung);
+      await hoertAnsageUndAuflegen(srv, kennung, STOERUNGSANSAGE);
     } finally {
       await srv.stoeren.aufheben();
     }
+    const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1", [kennung]);
+    assert.deepEqual(rows, [], "ohne gelesene Restminuten beginnt kein Gespraech");
     await wirdDurchgestellt(srv, kennung);
   });
 }
