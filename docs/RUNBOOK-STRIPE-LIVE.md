@@ -305,8 +305,9 @@ betroffenen Mandanten. Die E-Mail steht beim Kunden im Stripe-Dashboard. Je
 Kunde und Ursache kommt ein Alarm; den Vermerk `alarm_<ursache>` trägt die
 Checkout-Sitzung in ihren Metadaten.
 
-Stripe wiederholt eine Meldung nur begrenzt lange. Nach dem Beheben deshalb im
-Dashboard das Ereignis `checkout.session.completed` erneut senden.
+Hermes holt den Kunden von selbst nach, spätestens rund 17 Minuten nach dem Beheben. Schneller
+geht es, wenn im Dashboard das Ereignis `checkout.session.completed` erneut gesendet wird.
+Nur bei `konto_vergeben` versucht Hermes es nicht erneut.
 
 ### `konto_vergeben`
 
@@ -321,14 +322,27 @@ zu keinem Tarif gehört. Bei einem unbekannten Preis die fehlende Kennung in
 `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID` oder `STRIPE_BUSINESS_PRICE_ID` in `render.yaml` hinten
 ergänzen, nicht die vorhandene ersetzen (Abschnitt 14), und nach `docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der
 Produktion aendern“, ausliefern. Bei mehreren Abos die überzähligen
-kündigen und erstatten. Danach das Ereignis erneut senden.
+kündigen und erstatten.
 
 ### `konto_gescheitert`
 
 WorkOS, Stripe oder die Datenbank hat nicht mitgemacht. Im Log nach dem
 Stripe-Kunden suchen, die Störung beheben (bei WorkOS auch
-`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen) und das Ereignis erneut
-senden.
+`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen).
+
+### „Stripe-Kunden nach mindestens 5 Versuchen nicht abgeglichen“
+
+Hermes hat eine Meldung von Stripe vermerkt, kann den Stand des Kunden aber nicht lesen oder
+anwenden. Der Alarm (`[stripe-offen]`) nennt die Anzahl der Kunden und eine Kundennummer als
+Beispiel. Er kommt je Kunde einmal bis zum nächsten Erfolg. Hermes versucht es weiter, höchstens
+alle 15 Minuten und ohne Ende.
+
+1. Viele Kunden auf einmal: Meist ist Stripe, WorkOS oder die Datenbank gestört. Statusseiten und
+   `STRIPE_SECRET_KEY` prüfen. Danach holt Hermes alle von selbst nach.
+2. Einzelner Kunde: Im Log nach der Kundennummer suchen. Der Grund steht hinter
+   `Kunde nicht abgeglichen` oder `Ereignis nicht angewendet`.
+3. Alle offenen Kunden zeigt
+   `SELECT kunde, gemeldet_am, versuche, naechster_versuch_am FROM stripe_kunde_abgleich WHERE gelesen_am IS NULL OR gelesen_am < gemeldet_am`.
 
 ## 14. Preis eines Tarifs ändern
 

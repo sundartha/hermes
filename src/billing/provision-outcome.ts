@@ -35,6 +35,10 @@ export function provisionCleared(result: Provisionsergebnis | null | undefined):
   return CLEARING_REASONS.has(provisionReason(result));
 }
 
+export function provisionWiederholen(result: Provisionsergebnis | null | undefined): boolean {
+  return provisionReason(result) === PROVISION_REASON.PERSIST_ERROR;
+}
+
 export function provisionAuditDetail(result: Provisionsergebnis | null | undefined): string {
   const grund = provisionReason(result);
   if (!grund) return "provision=none";

@@ -15,6 +15,7 @@ export type { Kundenzustand } from "./kundenzustand.ts";
 export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 export type { SperreStore } from "./abrechnungs-sperre.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
+export { runOffeneKundenLauf, verarbeiteKunde } from "./offene-kunden-lauf.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";

@@ -143,6 +143,12 @@ export const stripeAbgleich = {
   uhr: () => aktiverStripeAbgleich().uhr(),
   ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
   erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
+  lage: (kunde) => aktiverStripeAbgleich().lage(kunde),
+  vermerkeFehlversuch: (kunde, versuch) => aktiverStripeAbgleich().vermerkeFehlversuch(kunde, versuch),
+  faellige: (jetzt) => aktiverStripeAbgleich().faellige(jetzt),
+  zuAlarmieren: (abVersuchen) => aktiverStripeAbgleich().zuAlarmieren(abVersuchen),
+  vermerkeAlarm: (kunden, jetzt) => aktiverStripeAbgleich().vermerkeAlarm(kunden, jetzt),
+  loescheErledigte: (vor) => aktiverStripeAbgleich().loescheErledigte(vor),
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);

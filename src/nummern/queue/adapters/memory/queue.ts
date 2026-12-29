@@ -32,7 +32,8 @@ interface MemoryQueue {
 }
 
 interface DrainOptionen {
-  gleichzeitig?: boolean;
+  gleichzeitig?: boolean | number;
+  abbruch?: AbortSignal;
 }
 
 interface Zeitplan {
@@ -62,37 +63,42 @@ export function makeMemoryQueue(): MemoryQueue {
 
   const laufend = new Set<string>();
 
-  async function arbeite(job: Job, handler: (job: Job) => unknown): Promise<Job["status"]> {
+  async function arbeite(job: Job, handler: (job: Job) => unknown): Promise<void> {
     laufend.add(job.id);
-    try {
-      await Promise.resolve().then(() => handler(job));
-      return PROVISIONING_JOB_STATUS.DONE;
-    } catch {
-      return PROVISIONING_JOB_STATUS.FAILED;
-    } finally {
-      laufend.delete(job.id);
-    }
+    const status = await Promise.resolve()
+      .then(() => handler(job))
+      .then(
+        () => PROVISIONING_JOB_STATUS.DONE,
+        () => PROVISIONING_JOB_STATUS.FAILED,
+      );
+    Object.assign(job, { status });
+    laufend.delete(job.id);
+  }
+
+  async function fuellePlaetze(handler: (job: Job) => unknown, passt: (job: Job) => boolean, platz: { grenze: number; abbruch: AbortSignal | undefined }): Promise<number> {
+    if (platz.abbruch?.aborted) return 0;
+    const offen = jobs.filter((job) => job.status === PROVISIONING_JOB_STATUS.QUEUED && passt(job));
+    const wartend = offen.filter((job) => !laufend.has(job.id));
+    const gestartet = wartend.slice(0, Math.max(0, platz.grenze - (offen.length - wartend.length)));
+    for (const job of gestartet) laufend.add(job.id);
+    const weitere = await Promise.all(gestartet.map((job) => arbeite(job, handler).then(() => fuellePlaetze(handler, passt, platz))));
+    return weitere.reduce((summe, anzahl) => summe + anzahl, gestartet.length);
   }
 
   async function drain(handler: (job: Job) => unknown, art?: string, optionen: DrainOptionen = {}): Promise<number> {
-    const passend = (job: Job) =>
-      job.status === PROVISIONING_JOB_STATUS.QUEUED && (art === undefined || job.kind === art);
+    const passt = (job: Job) => art === undefined || job.kind === art;
+    const passend = (job: Job) => job.status === PROVISIONING_JOB_STATUS.QUEUED && passt(job);
+    if (typeof optionen.gleichzeitig === "number") return fuellePlaetze(handler, passt, { grenze: optionen.gleichzeitig, abbruch: optionen.abbruch });
     if (optionen.gleichzeitig === true) {
       const gestartet = jobs.filter((job) => passend(job) && !laufend.has(job.id));
       for (const job of gestartet) laufend.add(job.id);
-      await Promise.all(
-        gestartet.map((job) =>
-          arbeite(job, handler).then((status) => {
-            Object.assign(job, { status });
-          }),
-        ),
-      );
+      await Promise.all(gestartet.map((job) => arbeite(job, handler)));
       return gestartet.length;
     }
     let processed = 0;
     for (const job of jobs) {
       if (!passend(job)) continue;
-      job.status = await arbeite(job, handler);
+      await arbeite(job, handler);
       processed++;
     }
     return processed;
