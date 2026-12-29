@@ -50,7 +50,7 @@ test("Messwerte: alle Serien des Exports bleiben unter 300 je Instanz, auch nach
     assert.ok(anfragenGezaehlt(export_) >= gesendet, "der Export enthaelt alle gesendeten Anfragen");
     assert.ok(gaugePunkte(export_).length > 0, "mindestens ein Gauge-Punkt wird gezaehlt");
     const strecken = wartezeitMetrik(export_)?.histogram.dataPoints.map((punkt) => merkmaleVon(punkt).strecke) ?? [];
-    assert.deepEqual(["auflegen_bis_ergebnis", "auftrag_bis_gewaehlt"].filter((strecke) => !strecken.includes(strecke)), [], "Strecken der Wartezeit, die im Budget nicht mitzaehlen");
+    assert.deepEqual(["abheben_bis_erstes_wort", "auflegen_bis_ergebnis", "auftrag_bis_gewaehlt"].filter((strecke) => !strecken.includes(strecke)), [], "Strecken der Wartezeit, die im Budget nicht mitzaehlen");
     const serien = serienGesamt(export_);
     assert.ok(serien < SERIEN_BUDGET_JE_INSTANZ, `${serien} Serien, Budget ${SERIEN_BUDGET_JE_INSTANZ}`);
   } finally {
