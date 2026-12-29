@@ -2,6 +2,7 @@ import path from "path";
 import express from "express";
 import {
   securityHeaders,
+  keepNotFoundOutOfCaches,
   createRateLimiter,
   errorHandler,
   makeFixedWindowCounter,
@@ -9,6 +10,7 @@ import {
   RATE_SWEEP_INTERVAL_MS,
   anteiligesLimit,
   makeHealthzRoutes,
+  uebernehmeBesucherAdresse,
   anfrageKennungMiddleware,
   anfrageMessung,
   KEINE_TELEMETRIE,
@@ -122,9 +124,11 @@ export function installGlobalMiddleware({
   telemetrie = KEINE_TELEMETRIE,
   abschaltweiche = OFFENE_WEICHE,
 }) {
+  app.use(uebernehmeBesucherAdresse);
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
+  app.use(keepNotFoundOutOfCaches);
   app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));

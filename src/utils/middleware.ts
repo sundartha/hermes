@@ -5,6 +5,7 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from "./timer.ts";
 import {
   HTTP_FORBIDDEN,
   HTTP_NO_CONTENT,
+  HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
@@ -41,6 +42,17 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
     "Content-Security-Policy": CSP,
   });
   if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
+  next();
+}
+
+export function keepNotFoundOutOfCaches(_req: Request, res: Response, next: NextFunction): void {
+  const writeHead = res.writeHead.bind(res);
+  Object.assign(res, {
+    writeHead: (...args: Parameters<typeof writeHead>) => {
+      if (args[0] === HTTP_NOT_FOUND) res.setHeader("Cache-Control", "no-store");
+      return writeHead(...args);
+    },
+  });
   next();
 }
 

@@ -93,6 +93,7 @@ before(async () => {
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
+      TELNYX_SIP_TRUNK_CONNECTION_ID: "trunk_9957",
       METRIKEN_OTLP_URL: umgebung.empfaenger.url,
       METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
       METRIKEN_INTERVALL_MS: "50",

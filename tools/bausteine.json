@@ -47,6 +47,7 @@
       "fachlogik": [
         "^src/utils/month\\.[jt]s$",
         "^src/utils/anfrage-kennung\\.[jt]s$",
+        "^src/utils/besucher-adresse\\.[jt]s$",
         "^src/utils/ergebnis\\.[jt]s$",
         "^src/utils/pg-pool\\.[jt]s$",
         "^src/utils/telemetrie\\.[jt]s$",
