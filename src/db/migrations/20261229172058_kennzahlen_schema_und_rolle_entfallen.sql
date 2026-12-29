@@ -1,6 +1,7 @@
 SET LOCAL lock_timeout = '2s';
 SET LOCAL statement_timeout = '30s';
 
+-- squawk-ignore ban-drop-schema
 DROP SCHEMA IF EXISTS kennzahlen CASCADE;
 
 DO $$
