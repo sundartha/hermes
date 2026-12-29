@@ -9,6 +9,7 @@ import { ZUGAENGE } from "./staging-zugaenge.js";
 const MS_JE_S = 1000;
 const LEBT_DANACH_MS = 3_600_000;
 const PFAD = "/erfundener-mandant";
+const ANBIETER_AUFRUFE = "hermes_anbieter_aufrufe_total";
 export const ANBIETER_DAUER = "hermes_anbieter_dauer_milliseconds";
 const WARTEZEIT = "hermes_wartezeit_seconds";
 export const ROUTEN_DAUER = "hermes_http_server_duration_milliseconds";
@@ -20,7 +21,7 @@ export const JETZT_MS = 1_800_000_000_000;
 export const DIENSTE = Object.freeze({ test: STAGING_DIENST, produktion: PRODUKTION_DIENST, fremd: FREMDER_DIENST });
 export const UNERREICHBAR = "keine Antwort";
 
-function dauerReihen({ metrik, grenzen, labels: eigene, dienst, instanz = "a", aufrufe, neustartMs, lebtBisMs, sendepause }) {
+function zaehlerJeServer({ labels: eigene, dienst, instanz = "a", aufrufe, neustartMs, lebtBisMs, sendepause }) {
   const labels = { instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes", ...eigene };
   const zeiten = aufrufe.map(({ umMs }) => umMs);
   const [ersterMs, endeMs] = [Math.min(...zeiten), lebtBisMs ?? Math.max(...zeiten) + LEBT_DANACH_MS];
@@ -31,7 +32,12 @@ function dauerReihen({ metrik, grenzen, labels: eigene, dienst, instanz = "a", a
     const abMs = umMs >= neustartMs ? neustartMs : ersterMs;
     return aufrufe.reduce((summe, aufruf) => (aufruf.umMs >= abMs && aufruf.umMs <= umMs ? summe + aufruf.anzahl * wertVon(aufruf) : summe), 0);
   };
-  const neu = (name, weitere, wertVon) => reiheSeit((JETZT_MS - ersterMs) / MS_JE_S, { name: `${metrik}_${name}`, labels: { ...labels, ...weitere }, wertVor: zaehler(wertVon) });
+  return (name, weitere, wertVon) => reiheSeit((JETZT_MS - ersterMs) / MS_JE_S, { name, labels: { ...labels, ...weitere }, wertVor: zaehler(wertVon) });
+}
+
+function dauerReihen({ metrik, grenzen, ...angaben }) {
+  const zaehler = zaehlerJeServer(angaben);
+  const neu = (name, weitere, wertVon) => zaehler(`${metrik}_${name}`, weitere, wertVon);
   return [
     neu("sum", {}, ({ dauer }) => dauer),
     neu("count", {}, () => 1),
@@ -44,6 +50,10 @@ const inS = (aufrufe) => aufrufe.map(({ s, ...aufruf }) => ({ ...aufruf, dauer: 
 
 export function anbieterReihen({ anbieter = "telnyx", vorgang, aufrufe, ...angaben }) {
   return dauerReihen({ ...angaben, aufrufe: inMs(aufrufe), metrik: ANBIETER_DAUER, grenzen: GRENZEN_MS, labels: { anbieter, vorgang } });
+}
+
+export function aufrufReihen({ anbieter, vorgang, ergebnis = "ok", ...angaben }) {
+  return [zaehlerJeServer({ ...angaben, labels: { anbieter, vorgang, ergebnis } })(ANBIETER_AUFRUFE, {}, () => 1)];
 }
 
 export function routenReihen({ aufruf, statusklasse = "2xx", aufrufe, ...angaben }) {
