@@ -59,6 +59,7 @@ import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
+import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
@@ -190,6 +191,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
+    ...minutenpaketMethoden({ runner, schreiber }),
     ...nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };
@@ -321,7 +323,6 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
   }
 
   async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
-    if (nurUnter && !nurUnter.mandant) return null;
     const lesen = (frisch, verwerfen) =>
       nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, verwerfen }) : anrufLesen(frisch, id, verwerfen);
     try {
@@ -641,8 +642,7 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
-    aktiveAnrufeMitSchluessel: (schluessel, wert) =>
-      wert ? aktiveAnrufe.mitSchluessel(schluessel, wert) : Promise.resolve([]),
+    aktiveAnrufeMitSchluessel: (schluessel, wert) => aktiveAnrufe.mitSchluessel(schluessel, wert),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     addResearchFeeCostCents: (tenantId, costCents) =>
@@ -650,6 +650,20 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
 
     recordTtsCharacters: (chars) => ttsZaehler.buchen(chars),
+  };
+}
+
+function minutenpaketMethoden({ runner, schreiber }) {
+  const pakete = macheMinutenpaketSql({ runner, schreiber });
+  return {
+    minutenpaketAnlegen: pakete.minutenpaketAnlegen,
+    minutenpaketZumAuftrag: pakete.minutenpaketZumAuftrag,
+    offeneMinutenpakete: pakete.offeneMinutenpakete,
+    kundenMitOffenemMinutenpaket: pakete.kundenMitOffenemMinutenpaket,
+    minutenpaketGutschreiben: pakete.minutenpaketGutschreiben,
+    minutenpaketStornieren: pakete.minutenpaketStornieren,
+    zusatzminuten: pakete.zusatzminuten,
+    paketrestMitnehmen: pakete.paketrestMitnehmen,
   };
 }
 
@@ -813,7 +827,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
     async anrufFuerAnsicht(callId, { mandant }) {
-      if (!mandant) return null;
       const gelesen = await anrufExport.einzelnFuerAnsicht(mandant, callId);
       wacheNachLesen(wache, { callId, nurUnter: { mandant } }, gelesen);
       return gelesen;

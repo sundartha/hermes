@@ -4,7 +4,7 @@ const KONTO_PRUEFEN_FRIST_MS = 5_000;
 
 export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
   return {
-    async sendMail({ to, subject, text, html, idempotencyKey }) {
+    async sendMail({ to, subject, text, html, anhang, idempotencyKey }) {
       const res = await _fetch(`${config.mail.brevoApiBase}/v3/smtp/email`, {
         method: "POST",
         headers: {
@@ -18,6 +18,7 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
           subject,
           textContent: text,
           ...(html && { htmlContent: html }),
+          ...(anhang && { attachment: [{ name: anhang.name, content: anhang.inhalt }] }),
           ...(idempotencyKey ? { headers: { IdempotencyKey: idempotencyKey } } : {}),
         }),
         signal: fristSignal(MAIL_SENDEN_FRIST_MS),

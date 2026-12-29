@@ -7,7 +7,7 @@ import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 
 const JETZT = 1782907200;
-const WECHSEL = Object.freeze({ abo: "sub_1", posten: "si_1", preis: "price_pro", prorationDate: JETZT });
+const WECHSEL = Object.freeze({ abo: "sub_1", posten: "si_1", preis: "price_pro", prorationDate: JETZT, gutschrift: { cents: 250, produkt: "prod_starter", waehrung: "eur" } });
 const KAUF = Object.freeze({ tenantRef: "t_1", customerId: "cus_1", priceId: "price_starter", planSlug: "starter", returnUrl: "https://messnamen.test/zurueck" });
 
 const stripeScheitertImmer = await starteNachbau({ after }, {}, { fehlerquote: 100 });

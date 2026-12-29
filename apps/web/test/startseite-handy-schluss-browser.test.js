@@ -34,14 +34,14 @@ const WORDS = Object.freeze({
     questions: "Five questions, five answers.",
     more: "Something else?",
     closing: "Your assistant is waiting for its number.",
-    price: "from €4.99 a month",
+    price: "from €9.99 a month",
     footer: ["Pricing", "Questions", "Contact", "Imprint", "Privacy", "Terms", "Cancel contracts here", "Withdraw from contract", "DE", "EN"],
   },
   de: {
     questions: "Fünf Fragen, fünf Antworten.",
     more: "Etwas anderes?",
     closing: "Dein Assistent wartet auf seine Nummer.",
-    price: "ab 4,99 € im Monat",
+    price: "ab 9,99 € im Monat",
     footer: ["Preise", "Fragen", "Kontakt", "Impressum", "Datenschutz", "AGB", "Verträge hier kündigen", "Vertrag widerrufen", "DE", "EN"],
   },
 });

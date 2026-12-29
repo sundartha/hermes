@@ -27,26 +27,26 @@ const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 
 const OFFER = {
   en: {
-    starter: { price: "€4.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "€19.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "€9.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "€36.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ €2 one-time setup fee",
-    perDay: "67 cents a day",
+    perDay: "€1.23 a day",
     vat: "VAT",
-    abroad: "Some international destinations use several minutes per minute of talk time.",
+    higherUse: "Some destinations use several minutes per minute of talk time.",
     necessaryOnly: "Necessary only",
     title: /AI assistant/,
-    fromPrice: "from €4.99 a month",
+    fromPrice: "from €9.99 a month",
   },
   de: {
-    starter: { price: "4,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "19,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    starter: { price: "9,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
+    pro: { price: "36,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ 2 € einmalige Setup-Gebühr",
-    perDay: "67 Cent am Tag",
+    perDay: "1,23 € am Tag",
     vat: "Mehrwertsteuer",
-    abroad: "Manche Auslandsziele verbrauchen mehrere Minuten je Gesprächsminute.",
+    higherUse: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
     necessaryOnly: "Nur notwendige",
     title: /KI-Assistent/,
-    fromPrice: "ab 4,99 € im Monat",
+    fromPrice: "ab 9,99 € im Monat",
   },
 };
 
@@ -169,7 +169,7 @@ function assertFitsWindow(plans, { lang, withVat }) {
   assertSeen(cardOf(plans, "Pro"), "Karte Pro");
   assertSeen(plans.planButtons[0], "Der Knopf");
   if (withVat) assertSeen(plans.pieces.find(({ text }) => text.includes(OFFER[lang].vat)), "Der Mehrwertsteuer-Satz");
-  if (withVat) assertSeen(plans.pieces.find(({ text }) => text === OFFER[lang].abroad), "Der Satz zu den Auslandszielen");
+  if (withVat) assertSeen(plans.pieces.find(({ text }) => text === OFFER[lang].higherUse), "Der Satz zu Zielen mit höherem Verbrauch");
 }
 
 async function assertFillsWindow(tab) {
@@ -193,7 +193,7 @@ function assertSpokenOnce(spoken, lang) {
   for (const name of PLAN_NAMES) {
     assert.equal(radios.filter((radio) => radio.includes(name)).length, 1, `Tarif „${name}“ wird nicht genau einmal vorgelesen: ${radios.join(" | ")}`);
   }
-  assert.deepEqual(named("link"), [offer.pro.button, offer.abroad], "Vorgelesen werden nicht genau der Knopf des gewählten Tarifs und der Verweis auf die Übersicht je Land");
+  assert.deepEqual(named("link"), [offer.pro.button, offer.higherUse], "Vorgelesen werden nicht genau der Knopf des gewählten Tarifs und der Verweis auf die Übersicht je Land");
   const texts = named("StaticText");
   for (const phrase of [offer.vat, offer.perDay]) {
     assert.equal(texts.filter((text) => text.includes(phrase)).length, 1, `„${phrase}“ wird nicht genau einmal vorgelesen`);

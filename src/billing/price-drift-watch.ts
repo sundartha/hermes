@@ -20,6 +20,7 @@ interface Config {
     priceDriftMinIntervalMs: number;
     priceDriftUnknownEscalateAfter: number;
     stripeStarterPriceId: string;
+    stripePlusPriceId: string;
     stripeBusinessPriceId: string;
   };
 }

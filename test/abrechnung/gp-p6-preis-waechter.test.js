@@ -15,6 +15,7 @@ import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-s
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
 
 const STARTER_PRICE = "price_starter";
+const PLUS_PRICE = "price_plus";
 const BUSINESS_PRICE = "price_business";
 const ALERT_SENDER = "+15005550006";
 const ALERT_SMS_TO = "+15005550007";
@@ -25,8 +26,9 @@ const STUNDE_MS = 3_600_000;
 const T0 = Date.parse("2026-09-11T00:00:00.000Z");
 
 const GESUNDE_PREISE = Object.freeze({
-  [STARTER_PRICE]: { unitAmountCents: 499, currency: "eur" },
-  [BUSINESS_PRICE]: { unitAmountCents: 1999, currency: "eur" },
+  [STARTER_PRICE]: { unitAmountCents: 999, currency: "eur" },
+  [PLUS_PRICE]: { unitAmountCents: 1999, currency: "eur" },
+  [BUSINESS_PRICE]: { unitAmountCents: 3699, currency: "eur" },
 });
 
 function fakeConfig(overrides = {}) {
@@ -35,6 +37,7 @@ function fakeConfig(overrides = {}) {
     priceDriftMinIntervalMs: MINDESTFRIST_MS,
     priceDriftUnknownEscalateAfter: 3,
     stripeStarterPriceId: STARTER_PRICE,
+    stripePlusPriceId: PLUS_PRICE,
     stripeBusinessPriceId: BUSINESS_PRICE,
     platformAlertMailTo: ALERT_MAIL_TO,
     platformAlertSmsTo: ALERT_SMS_TO,
@@ -135,7 +138,7 @@ test("GP-P6: P6-0 gesunde Preise -> KEIN Befund, KEIN Marker, aber die Umfangsze
   );
 });
 
-test("GP-P6: P6-1 Stripe bucht 599 statt der angezeigten 499 -> genau EIN Marker, EINE Audit-Zeile, EIN Vorfall, keine Mail, keine SMS", async () => {
+test("GP-P6: P6-1 Stripe bucht 599 statt der angezeigten 999 -> genau EIN Marker, EINE Audit-Zeile, EIN Vorfall, keine Mail, keine SMS", async () => {
   const { watch, protokoll, store } = await baueWaechter({
     preise: { ...GESUNDE_PREISE, [STARTER_PRICE]: { unitAmountCents: 599, currency: "eur" } },
   });
@@ -263,7 +266,7 @@ test("GP-P6: P6-6 mit PAYMENT_ENABLED=false laeuft der Waechter trotzdem und lie
   }
   assert.deepEqual(
     [...ohneSchalter.protokoll.abrufe].sort(),
-    [BUSINESS_PRICE, STARTER_PRICE].sort(),
+    [BUSINESS_PRICE, PLUS_PRICE, STARTER_PRICE].sort(),
     "der Preiswaechter muss auch mit PAYMENT_ENABLED=false jeden Katalog-Preis bei Stripe lesen",
   );
 });
@@ -320,7 +323,7 @@ test("GP-P6: P6-7 Nicht-2xx -> wirft mit Status, OHNE Schluessel in der Meldung"
 });
 
 test("GP-P6: P6-8 unpricedPlanSlugs nennt genau die Slugs ohne Price-Id", () => {
-  const alle = { starter: STARTER_PRICE, business: BUSINESS_PRICE };
+  const alle = { starter: STARTER_PRICE, plus: PLUS_PRICE, business: BUSINESS_PRICE };
   assert.deepEqual(unpricedPlanSlugs(CATALOG_SLUGS, (slug) => alle[slug]), []);
   assert.deepEqual(unpricedPlanSlugs(CATALOG_SLUGS, (slug) => (slug === "business" ? "" : alle[slug])), ["business"]);
   assert.deepEqual(unpricedPlanSlugs([], () => null), []);
@@ -338,7 +341,7 @@ test("Pro hat einen neuen und einen alten Preis: der Wächter fragt nur den neue
     preise: { ...GESUNDE_PREISE, price_business_alt: { unitAmountCents: 777, currency: "eur" } },
   });
   await watch.runPriceDriftSweep();
-  assert.deepEqual(protokoll.abrufe, [STARTER_PRICE, BUSINESS_PRICE]);
+  assert.deepEqual(protokoll.abrufe, [STARTER_PRICE, PLUS_PRICE, BUSINESS_PRICE]);
   assert.deepEqual(preisAudit(protokoll), []);
   assert.deepEqual(protokoll.vorfaelle, []);
 });
@@ -386,6 +389,7 @@ test("h7a Abruffehler eines Tarifs wird mit Fehlertext geloggt, auch ohne Error-
   }
   assert.deepEqual(zeilen, [
     "[price-drift] Abruf fehlgeschlagen slug=starter: Stripe nicht erreichbar",
+    "[price-drift] Abruf fehlgeschlagen slug=plus: kaputt",
     "[price-drift] Abruf fehlgeschlagen slug=business: kaputt",
   ]);
 });
@@ -473,7 +477,7 @@ test("h7a Meldung der Unwissenheit nennt Tarifzahl, Lauf und Grenze", async (t) 
   for (let nummer = 0; nummer < 3; nummer += 1) await lauf(T0 + nummer * MINDESTFRIST_MS);
   const text = beobachtet.vorfaelle.map((vorfall) => vorfall.text).join("\n");
   assert.match(text, /Hermes Betriebsmeldung/);
-  assert.match(text, /Preis-Waechter ohne Urteil: tarife=2 lauf=3 von 3/);
+  assert.match(text, /Preis-Waechter ohne Urteil: tarife=3 lauf=3 von 3/);
 });
 
 const lauflaeufe = async (store) => (await markenVon(store)).map((alert) => alert.lastSeenAt);
@@ -492,7 +496,7 @@ test("GP-P6: Mindestfrist genau erreicht -> Lauf, eine Millisekunde davor -> kei
     store: await fakeStore([laufMarker({ lastSeenAt: new Date(T0 - MINDESTFRIST_MS).toISOString() })]),
   });
   await genau.lauf(T0);
-  assert.deepEqual(genau.protokoll.abrufe, [STARTER_PRICE, BUSINESS_PRICE]);
+  assert.deepEqual(genau.protokoll.abrufe, [STARTER_PRICE, PLUS_PRICE, BUSINESS_PRICE]);
   assert.deepEqual(await lauflaeufe(genau.store), [new Date(T0).toISOString()]);
   const davor = await baueWaechter({
     t,
@@ -505,7 +509,7 @@ test("GP-P6: Mindestfrist genau erreicht -> Lauf, eine Millisekunde davor -> kei
 test("GP-P6: Lauf-Marker ohne Zeitstempel blockiert den Lauf nicht und bekommt den Zeitstempel", async (t) => {
   const waechter = await baueWaechter({ t, store: await fakeStore([laufMarker({ lastSeenAt: null })]) });
   await waechter.lauf(T0);
-  assert.equal(waechter.protokoll.abrufe.length, 2);
+  assert.equal(waechter.protokoll.abrufe.length, 3);
   assert.deepEqual(await lauflaeufe(waechter.store), [new Date(T0).toISOString()]);
 });
 

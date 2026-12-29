@@ -3,14 +3,15 @@
 // Welches Paar zu sehen ist, entscheidet allein CSS (:has), deshalb geht die Wahl auch ohne JavaScript.
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
-import { PLAN_CATALOG } from "../../../lib/plans.js";
+import { findPlan } from "../../../lib/plans.js";
 import { planCheckoutUrl } from "../../../lib/routes.js";
 import "../../../styles/startseite/knoepfe.css";
 import "../../../styles/startseite/handy/tarife.css";
 
 const keys = { starter: "starter", business: "pro" };
-const smallest = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
-const largest = Math.max(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+const plans = Object.keys(keys).map(findPlan);
+const smallest = Math.min(...plans.map((plan) => plan.includedMinutes));
+const largest = Math.max(...plans.map((plan) => plan.includedMinutes));
 // Der Balken zeigt die Gesprächszeit im Verhältnis zum kleinsten Tarif.
 const bars = Array.from({ length: largest / smallest });
 ---
@@ -20,12 +21,12 @@ const bars = Array.from({ length: largest / smallest });
   <div class="blatt-in">
     <Text tag="h2" schluessel="tarif.titel" />
     <div class="tk-paar" role="radiogroup" aria-label={t("tarif.wahlAria", "en")} data-i18n-attr="aria-label:tarif.wahlAria">
-      {PLAN_CATALOG.map((plan) => (
-        <label class:list={["tk", plan.featured && "tk-pro"]}>
-          <input type="radio" name="handy-tarif" value={plan.slug} checked={plan.featured} />
+      {plans.map((plan) => (
+        <label class:list={["tk", plan.slug === "business" && "tk-pro"]}>
+          <input type="radio" name="handy-tarif" value={plan.slug} checked={plan.slug === "business"} />
           <span class="tk-blatt">
             <span class="tk-oben">
-              {plan.featured
+              {plan.slug === "business"
                 ? <Text class="tk-name" schluessel="tarif.proName" />
                 : <span class="tk-name">{plan.name}</span>}
               <span class="tk-preis">
@@ -46,7 +47,7 @@ const bars = Array.from({ length: largest / smallest });
       ))}
     </div>
     <div class="pr-satz" aria-live="polite">
-      {PLAN_CATALOG.map((plan) => <Text tag="p" data-tarif={plan.slug} schluessel={`tarif.${keys[plan.slug]}Satz`} />)}
+      {plans.map((plan) => <Text tag="p" data-tarif={plan.slug} schluessel={`tarif.${keys[plan.slug]}Satz`} />)}
     </div>
     <div class="pr-beide">
       <Text tag="h3" schluessel="tarif.beide" />
@@ -55,7 +56,7 @@ const bars = Array.from({ length: largest / smallest });
       </ul>
     </div>
     <div class="pr-fuss">
-      {PLAN_CATALOG.map((plan) => (
+      {plans.map((plan) => (
         <Text tag="a" class="k k-dunkel pr-knopf" data-tarif={plan.slug} href={planCheckoutUrl(plan.slug)} schluessel={`tarif.${keys[plan.slug]}Knopf`} />
       ))}
       <Text tag="p" class="pr-sub" schluessel="tarif.mwst" />

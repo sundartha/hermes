@@ -31,11 +31,11 @@ const EINGEHENDE_ZUGLEICH_HOECHSTENS = 2;
 const GESPRAECHE = 4;
 const PRUEF_STELLEN = [2, 3, 4, 5];
 const LETZTES = 5;
-const VORGESPRAECH_MS = 690_000;
+const VORGESPRAECH_MS = 510_000;
 const PRUEFGESPRAECH_MS = 300_000;
 const TAKT_MS = 15_000;
 const KURZER_TAKT_MS = 14_000;
-const REST_S = 360;
+const REST_S = 420;
 const SCHRANKE_S = 132;
 const SCHRANKE_KURZER_TAKT_S = 128;
 const ZEILEN_BIS_ZUM_INHALT = 2;
@@ -79,11 +79,11 @@ function nenntWert({ zusammenfassung }, name, wert) {
   assert.ok(zeile, `die Zusammenfassung nennt ${name} mit ${wert}, war:\n${zusammenfassung}`);
 }
 
-test("Lastlauf grenzen, Restminuten: dauern 4 Gespraeche bei 360 s Rest zusammen 430 s, ist der Lauf gruen und die Zusammenfassung nennt Rest, Verbrauch, Ueberziehung und Schranke je Kunde", async (t) => {
+test("Lastlauf grenzen, Restminuten: dauern 4 Gespraeche bei 420 s Rest zusammen 490 s, ist der Lauf gruen und die Zusammenfassung nennt Rest, Verbrauch, Ueberziehung und Schranke je Kunde", async (t) => {
   const lauf = await laufeMitTakt(t, { faelle: Object.fromEntries(KUNDEN.map((kunde) => [kunde, wacheBeendetNach([17, 17, 18, 18])])) });
   assert.deepEqual(lauf.urteil, GRUEN);
   assert.equal(lauf.code, 0);
-  assert.deepEqual(minutenTabelle(lauf), KUNDEN.map((kunde) => ({ kunde, rest: REST_S, verbraucht: 430, ueberziehung: 70, schranke: SCHRANKE_S })));
+  assert.deepEqual(minutenTabelle(lauf), KUNDEN.map((kunde) => ({ kunde, rest: REST_S, verbraucht: 490, ueberziehung: 70, schranke: SCHRANKE_S })));
 });
 
 test("Lastlauf grenzen, Restminuten: 2 eingehende Gespraeche zugleich verbrauchen den Vorrat, danach laufen 2 eingehende und 2 ausgehende zugleich, die laenger dauern wuerden als der Rest", async (t) => {
@@ -151,9 +151,9 @@ test("Lastlauf grenzen, Restminuten: nennt Staging den Fristen-Takt nicht, laess
 const NICHT_GEPRUEFT = [
   ["eines der 4 Gespraeche nie abgehoben wird", { jeAnruf: { [LETZTES]: { ohneAnnahmezeit: true } } }],
   ["Hermes einen der ausgehenden Anrufe abweist", { versuche: { 1: { text: TEXTE.minutes } } }],
-  ["eines der 4 Gespraeche erst beginnt, als die anderen schon beendet sind, obwohl die Ueberziehung unter der Schranke bleibt", { jeAnruf: { ...jeGespraech(PRUEF_STELLEN, { gespraechMs: 118_000 }), [LETZTES]: { klingelnMs: 125_000, gespraechMs: 50_000, wacheNachMs: null } } }],
+  ["eines der 4 Gespraeche erst beginnt, als die anderen schon beendet sind, obwohl die Ueberziehung unter der Schranke bleibt", { jeAnruf: { ...jeGespraech(PRUEF_STELLEN, { gespraechMs: 130_000 }), [LETZTES]: { klingelnMs: 137_000, gespraechMs: 50_000, wacheNachMs: null } } }],
   ["die 4 Gespraeche zusammen kuerzer sind als der Rest", { jeAnruf: jeGespraech(PRUEF_STELLEN, { gespraechMs: 60_000 }) }],
-  ["die 4 Gespraeche den Rest genau aufbrauchen", { jeAnruf: jeGespraech(PRUEF_STELLEN, { gespraechMs: 90_000 }) }],
+  ["die 4 Gespraeche den Rest genau aufbrauchen", { jeAnruf: jeGespraech(PRUEF_STELLEN, { gespraechMs: 105_000 }) }],
 ];
 
 for (const [name, fall] of NICHT_GEPRUEFT) {
@@ -162,17 +162,17 @@ for (const [name, fall] of NICHT_GEPRUEFT) {
   });
 }
 
-const EINE_MINUTE_MEHR = Object.freeze({ gespraechMs: 730_000 });
+const EINE_MINUTE_MEHR = Object.freeze({ gespraechMs: 550_000 });
 const VORVERBRAUCH = /vorverbrauch/i;
 
 test("Lastlauf grenzen, Restminuten: sind vor der Pruefung nur noch 4 Minuten uebrig, ist der Lauf rot, weil der Vorverbrauch abweicht", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0, 1], EINE_MINUTE_MEHR) } } });
+  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { vorherGebuchteMinuten: 3 } } });
   pruefeRotFuerKunden(lauf);
   assert.ok(lauf.urteil.gruende.some((grund) => VORVERBRAUCH.test(grund) && grund.includes(BETROFFENER)), `ein Grund nennt den Vorverbrauch, waren: ${lauf.urteil.gruende.join(", ")}`);
 });
 
 test("Lastlauf grenzen, Restminuten: mit genau 5 Minuten Rest ist die Pruefung gueltig und rechnet mit dem gelesenen Rest", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0], EINE_MINUTE_MEHR) } } });
+  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0, 1], EINE_MINUTE_MEHR) } } });
   assert.deepEqual(lauf.urteil, GRUEN);
   assert.deepEqual(zeileVon(lauf, BETROFFENER), { kunde: BETROFFENER, rest: 300, verbraucht: 340, ueberziehung: 40, schranke: SCHRANKE_S });
 });

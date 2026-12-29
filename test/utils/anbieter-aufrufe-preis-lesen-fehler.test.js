@@ -7,6 +7,7 @@ import { mitTelemetrie } from "../gemeinsam/anbieter-messung-export.mjs";
 
 const HTTP_FEHLER = 500;
 const PREIS_STARTER = "price_fehler_starter";
+const PREIS_PLUS = "price_fehler_plus";
 const PREIS_BUSINESS = "price_fehler_business";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-preis@example.test";
 const JSON_KOPF = { "content-type": "application/json" };
@@ -25,6 +26,7 @@ Object.assign(process.env, {
   STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: PREIS_STARTER,
+  STRIPE_PLUS_PRICE_ID: PREIS_PLUS,
   STRIPE_BUSINESS_PRICE_ID: PREIS_BUSINESS,
   PAYMENT_ENABLED: "true",
   NUMBER_SETUP_FEE_CENTS: "500",
@@ -73,10 +75,11 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie }) => {
 });
 
 test("preis-lesen: Stripe 500 mit 429 im Text wird als fehler gemessen", () => {
-  assert.equal(preisAufrufe, 2, "beim Boot liest Stripe genau die zwei Preise starter und business");
+  assert.equal(preisAufrufe, 3, "beim Boot liest Stripe genau die drei Preise starter, plus und business");
   assert.deepEqual(
     boot.erfasst.map((aufruf) => [aufruf.anbieter, aufruf.vorgang, aufruf.ergebnis]),
     [
+      ["stripe", "preis-lesen", "fehler"],
       ["stripe", "preis-lesen", "fehler"],
       ["stripe", "preis-lesen", "fehler"],
     ],
@@ -86,9 +89,10 @@ test("preis-lesen: Stripe 500 mit 429 im Text wird als fehler gemessen", () => {
 });
 
 test("preis-lesen: wirft das Erfassen, laeuft die Preisprobe weiter und die Logzeilen nennen nur anbieter und vorgang", () => {
-  assert.ok(boot.logzeilen.includes("[price-drift] anlass=boot geprueft=2 abweichungen=0 unbekannt=2"), boot.logzeilen.join("|"));
+  assert.ok(boot.logzeilen.includes("[price-drift] anlass=boot geprueft=3 abweichungen=0 unbekannt=3"), boot.logzeilen.join("|"));
   const messzeilen = boot.warnzeilen.filter((zeile) => zeile.startsWith("[anbieter-messung]"));
   assert.deepEqual(messzeilen, [
+    "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=preis-lesen",
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=preis-lesen",
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=preis-lesen",
   ]);

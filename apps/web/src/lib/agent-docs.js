@@ -27,7 +27,7 @@ export const CLAUDE_CONNECTOR_NAME = "Hermes";
 const CLAUDE_CONNECT_QUERY = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
 export const CLAUDE_CONNECT_URL = `https://claude.ai/customize/connectors?${CLAUDE_CONNECT_QUERY}`;
 const SUMMARY =
-  "Hermes gives your AI assistant a phone number of its own. In both plans it places outgoing calls on the user's behalf, answers incoming calls and reports back what came of them. " +
+  "Hermes gives your AI assistant a phone number of its own. In every plan it places outgoing calls on the user's behalf, answers incoming calls and reports back what came of them. " +
   `One remote MCP server (Streamable HTTP, OAuth 2.1): ${MCP_URL}`;
 
 const LEGAL_LINKS = [
@@ -93,11 +93,11 @@ Hermes is a tool your assistant uses on its own.
 
 ## Pricing
 
-Two plans, plus a ${SETUP_FEE}. Cancel any month.
+Three plans, plus a ${SETUP_FEE}. Cancel any month.
 
 ${pricingTable(checkoutUrl)}
 
-Both plans include a phone number for your assistant. In both plans Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the minutes.
+All plans include a phone number for your assistant. In every plan Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the minutes.
 
 ${MINUTES_ABROAD}
 
@@ -143,7 +143,7 @@ Key facts:
 
 - Plans (monthly, cancel any month):
 ${plans}
-- Both plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the minutes.
+- All plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the minutes.
 - On top of the monthly price there is a ${SETUP_FEE}.
 - ${MINUTES_ABROAD}
 - ${OUT_OF_MINUTES}

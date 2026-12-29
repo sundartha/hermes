@@ -382,7 +382,7 @@ with - it is not a fixed catalog:
 
 - The full set of 11 tools is reached by the bootstrap owner account (`OWNER_PROFILE`) with
   both `CONSULT_ENABLED` and `ASSISTANT_CONTEXT_ENABLED` on (K1), and equally by any account on
-  a paid plan (`starter` or `business`, `src/begriffe/plans.ts#PLAN_PROFILE`) with the consult channel
+  a paid plan (`starter`, `plus` or `business`, `src/begriffe/plans.ts#PLAN_PROFILE`) with the consult channel
   available (K4) - the two no longer differ, since `get_calendar` (the one tool that used to
   depend on the account's profile rather than on the consult switch) is gone.
 - Every account without the consult channel available - no stored profile, a paid plan with

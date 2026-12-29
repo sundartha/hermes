@@ -17,12 +17,12 @@ const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 
 const GERMAN = {
   browserLanguage: "de-DE",
-  sentence: "Manche Auslandsziele verbrauchen mehrere Minuten je Gesprächsminute.",
+  sentence: "Manche Ziele verbrauchen mehrere Minuten je Gesprächsminute.",
   necessaryOnly: "Nur notwendige",
 };
 const ENGLISH = {
   browserLanguage: "en-US",
-  sentence: "Some international destinations use several minutes per minute of talk time.",
+  sentence: "Some destinations use several minutes per minute of talk time.",
   necessaryOnly: "Necessary only",
 };
 
@@ -47,13 +47,13 @@ const inPlans = (look, sentence) => `(() => {
   return (${look})(${JSON.stringify(PLANS)}, ${JSON.stringify(sentence)});
 })()`;
 
-describe("Tarife auf der Startseite: Auslandsziele, die mehr Minuten verbrauchen", { skip: SKIP }, () => {
+describe("Tarife auf der Startseite: Ziele, die mehr Minuten verbrauchen", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-auslandsziele-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
+    site = buildSite("startseite-teure-ziele-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

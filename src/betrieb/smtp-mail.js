@@ -17,8 +17,15 @@ export function makeSmtpMailer(config, { _nodemailer = nodemailer } = {}) {
   const transporter = buildTransporter(config, _nodemailer);
 
   return {
-    async sendMail({ to, subject, text, html }) {
-      const info = await transporter.sendMail({ from: config.mail.mailFrom, to, subject, text, ...(html && { html }) });
+    async sendMail({ to, subject, text, html, anhang }) {
+      const info = await transporter.sendMail({
+        from: config.mail.mailFrom,
+        to,
+        subject,
+        text,
+        ...(html && { html }),
+        ...(anhang && { attachments: [{ filename: anhang.name, content: anhang.inhalt, encoding: "base64" }] }),
+      });
       return { messageId: info.messageId ?? null };
     },
   };

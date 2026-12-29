@@ -20,8 +20,9 @@ const ZAHLUNGSSTATUS = Object.freeze({
 });
 
 const NUR_BEI_ZAHLUNG = "pending_if_incomplete";
-const MIT_AUSSTEHENDER_AENDERUNG = /^(expand|items|payment_behavior|proration_behavior|proration_date)(\[|$)/;
+const MIT_AUSSTEHENDER_AENDERUNG = /^(expand|items|payment_behavior|billing_cycle_anchor|proration_behavior|add_invoice_items)(\[|$)/;
 const ABO_ZU_ENDE = new Set(["canceled", "incomplete_expired"]);
+const MONAT_S = 30 * 24 * 3600;
 const GUELTIG_S = 23 * 3600;
 const MS_PER_S = 1000;
 
@@ -43,23 +44,20 @@ function ablehnungDesWechsels(abo, felder, hinterlegt) {
   if (ABO_ZU_ENDE.has(abo.status)) return "A canceled subscription can only update its cancellation_details and metadata.";
   const unzulaessig = [...felder.keys()].find((name) => !MIT_AUSSTEHENDER_AENDERUNG.test(name));
   if (unzulaessig) return `payment_behavior=${NUR_BEI_ZAHLUNG} does not support ${unzulaessig}`;
-  if (!hinterlegt.has(felder.get("items[0][price]"))) return "No such price";
-  const [{ current_period_start: beginn, current_period_end: ende }] = abo.items.data;
-  const zeitpunkt = Number(felder.get("proration_date") ?? beginn);
-  return zeitpunkt >= beginn && zeitpunkt < ende ? null : "proration_date must be within the current subscription period";
+  return hinterlegt.has(felder.get("items[0][price]")) ? null : "No such price";
 }
 
 export function wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen = [ZAHLUNG.GELINGT] }) {
   const ausgaenge = [...zahlungen];
   const vorgaenge = [];
 
-  function rechnungStellen(abo, zeitpunkt, ausgang) {
+  function rechnungStellen(abo, ausgang) {
     const nummer = vorgaenge.length + 1;
     const zahlung = { id: `pi_wechsel_${nummer}`, object: "payment_intent", status: ZAHLUNGSSTATUS[ausgang], last_payment_error: null };
     zahlung.client_secret = `${zahlung.id}${STRIPE_FREIGABE_ENDUNG}`;
     if (ausgang === ZAHLUNG.ABGELEHNT) zahlung.last_payment_error = { type: "card_error", code: "card_declined", decline_code: "insufficient_funds" };
     const bezahlt = zahlung.status === "succeeded";
-    const { total, amount_due } = betragZu(zeitpunkt);
+    const { total, amount_due } = betragZu();
     const rechnung = {
       id: `in_wechsel_${nummer}`,
       object: "invoice",
@@ -91,7 +89,7 @@ export function wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen = [ZA
   function posten(abo, felder) {
     const preis = hinterlegt.get(felder.get("items[0][price]"));
     const bisher = abo.items.data.find(({ id }) => id === felder.get("items[0][id]"));
-    if (bisher) bisher.price = preis;
+    if (bisher) Object.assign(bisher, { price: preis, current_period_start: jetztS(), current_period_end: jetztS() + MONAT_S });
     else abo.items.data.push({ ...abo.items.data[0], id: "si_zusaetzlich", price: preis });
   }
 
@@ -109,14 +107,14 @@ export function wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen = [ZA
       posten(abo, felder);
       Object.assign(abo, { pending_update: null });
     };
-    if (felder.get("proration_behavior") !== "always_invoice") {
+    if (felder.get("billing_cycle_anchor") !== "now") {
       uebernehmen();
       return null;
     }
     vorigenWechselVerwerfen(abo);
     const jetzt = jetztS();
     const ausgang = ausgaenge.length > 1 ? ausgaenge.shift() : ausgaenge[0];
-    const vorgang = { ...rechnungStellen(abo, Number(felder.get("proration_date") ?? jetzt), ausgang), uebernehmen };
+    const vorgang = { ...rechnungStellen(abo, ausgang), uebernehmen };
     vorgaenge.push(vorgang);
     Object.assign(abo, {
       latest_invoice: vorgang.rechnung.id,

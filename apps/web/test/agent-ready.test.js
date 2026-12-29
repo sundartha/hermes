@@ -130,15 +130,16 @@ test("index.md und llms.txt nennen Cursor, VS Code, Codex und den Skill", () => 
 });
 
 for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
-  test(`${file}: Ein KI-Assistent liest, dass manche Auslandsziele mehrere Minuten je Gesprächsminute verbrauchen, und findet die Übersicht je Land`, () => {
-    const sentence = "Some international destinations use several minutes per minute of talk time.";
+  test(`${file}: Ein KI-Assistent liest, dass manche Ziele mehrere Minuten je Gesprächsminute verbrauchen, und findet die Übersicht je Land`, () => {
+    const sentence = "Some destinations use several minutes per minute of talk time.";
     const lines = readDist(file).split("\n").filter((line) => line.includes(sentence));
     assert.equal(lines.length, 1, `${file}: So oft steht dort „${sentence}“`);
     assert.ok(lines[0].includes("https://sundartha.com/minutenverbrauch"), `${file}: Beim Satz fehlt die Adresse der Übersicht, dort steht: ${lines[0]}`);
   });
 }
 
-const BOTH_PLANS = /\b(both|either|every|each|all) (paid )?plans?\b|\bStarter and Pro\b/i;
+const ALL_PLANS = /\b(?:every|each|all) (?:paid )?plans?\b/i;
+const TWO_PLANS = /\b(?:both|two|either) (?:paid )?plans?\b|\bStarter (?:and|or) Pro\b/i;
 const MAKES_CALLS = /\b(plac|mak)(e|es|ing) (outgoing |phone |real )*calls\b|\boutgoing (phone )?calls\b|\bcalls? out\b/i;
 const ANSWERS_CALLS = /\banswer(s|ing)?\b|\bincoming (phone )?calls\b|\bpicks? up\b/i;
 
@@ -149,10 +150,11 @@ function linesNamingOnly(plan, text) {
 }
 
 for (const file of ASSISTANT_DOCS) {
-  test(`${file}: Ein KI-Assistent liest, dass Hermes in beiden Tarifen anruft und Anrufe annimmt`, () => {
+  test(`${file}: Ein KI-Assistent liest, dass Hermes in allen Tarifen anruft und Anrufe annimmt`, () => {
     const text = readDist(file);
-    const statement = text.split(/\n\s*\n/).find((block) => BOTH_PLANS.test(block) && MAKES_CALLS.test(block) && ANSWERS_CALLS.test(block));
-    assert.ok(statement, `${file}: Kein Absatz sagt, dass beide Tarife ("both plans" oder "Starter and Pro") anrufen und annehmen`);
+    const statement = text.split(/\n\s*\n/).find((block) => ALL_PLANS.test(block) && MAKES_CALLS.test(block) && ANSWERS_CALLS.test(block));
+    assert.ok(statement, `${file}: Kein Absatz sagt, dass alle Tarife ("every plan" oder "all plans") anrufen und annehmen`);
+    assert.doesNotMatch(text, TWO_PLANS, `${file}: Es gibt drei Tarife, nicht zwei`);
   });
 
   test(`${file}: Anrufen steht nirgends als Vorteil nur eines Tarifs`, () => {
@@ -160,7 +162,7 @@ for (const file of ASSISTANT_DOCS) {
     const plansWithCalls = PLAN_CATALOG.filter((plan) => linesNamingOnly(plan, text).some((line) => MAKES_CALLS.test(line)));
     assert.ok(
       plansWithCalls.length === 0 || plansWithCalls.length === PLAN_CATALOG.length,
-      `${file}: Nur bei ${plansWithCalls.map((plan) => plan.name)} steht, dass Hermes anruft. Beide Tarife können das`,
+      `${file}: Nur bei ${plansWithCalls.map((plan) => plan.name)} steht, dass Hermes anruft. Alle Tarife können das`,
     );
     assert.doesNotMatch(text, /plan does not include outgoing/i, `${file}: Es gibt keinen Tarif ohne ausgehende Anrufe`);
   });

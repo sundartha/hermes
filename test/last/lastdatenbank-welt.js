@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +12,7 @@ import { artJobs, ladeLasttest, spieltEin, umgebungImSchritt, VON_HAND } from ".
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { befuelle } from "./bestand-welt.js";
 import { RECHNER_VON_AUSSEN, starteRender, ZUGAENGE } from "./modus-welt.js";
+import { mitReserviertemPort } from "./reservierter-port.js";
 import { COMMIT, ERSATZ } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -56,15 +56,6 @@ export function ohnePostgresServer() {
   return OHNE_SERVER;
 }
 
-function freierPort() {
-  return new Promise((fertig, fehler) => {
-    const probe = createServer().once("error", fehler).listen(0, RECHNER_IP, () => {
-      const { port } = probe.address();
-      probe.close(() => fertig(port));
-    });
-  });
-}
-
 function legeZertifikatAn(ordner) {
   const [schluessel, zertifikat] = ["server.key", "server.crt"].map((name) => join(ordner, name));
   const fuerDenRechner = ["-subj", `/CN=${RECHNER}`, "-addext", `subjectAltName=DNS:${RECHNER},DNS:${RECHNER_VON_AUSSEN}`];
@@ -73,17 +64,24 @@ function legeZertifikatAn(ordner) {
   return { schluessel, zertifikat };
 }
 
-export async function starteServer() {
+function starteProgramm({ bin, daten, protokoll }) {
+  try {
+    execFileSync(join(bin, "pg_ctl"), ["start", "--wait", "--pgdata", daten, "--log", protokoll], { stdio: "ignore" });
+  } catch (fehler) {
+    const grund = existsSync(protokoll) ? readFileSync(protokoll, "utf8") : "Postgres hat kein Protokoll geschrieben";
+    throw new Error(`${fehler.message}\n${grund}`, { cause: fehler });
+  }
+}
+
+export async function starteServer(weitereEinstellungen = {}) {
   const ordner = neuerTempOrdner();
   const bin = postgresProgramme();
   const [daten, protokoll] = [join(ordner, "daten"), join(ordner, "server.log")];
-  const port = await freierPort();
   const { schluessel, zertifikat } = legeZertifikatAn(ordner);
   execFileSync(join(bin, "initdb"), ["--pgdata", daten, "--username", "postgres", "--auth", "trust", "--encoding", "UTF8", "--locale", "C.UTF-8", "--no-sync"], { stdio: "pipe" });
   writeFileSync(join(daten, "pg_hba.conf"), `host all postgres ${RECHNER_IP}/32 trust\nhostssl all all ${RECHNER_IP}/32 scram-sha-256\n`);
   const einstellungen = {
     listen_addresses: RECHNER_IP,
-    port,
     unix_socket_directories: ordner,
     ssl: "on",
     ssl_key_file: schluessel,
@@ -92,9 +90,14 @@ export async function starteServer() {
     fsync: "off",
     log_statement: "all",
     log_line_prefix: "[%u] ",
+    ...weitereEinstellungen,
   };
-  writeFileSync(join(daten, "postgresql.auto.conf"), Object.entries(einstellungen).map(([name, wert]) => `${name} = '${wert}'\n`).join(""));
-  execFileSync(join(bin, "pg_ctl"), ["start", "--wait", "--pgdata", daten, "--log", protokoll], { stdio: "ignore" });
+  const port = await mitReserviertemPort((reserviert) => {
+    const zeilen = Object.entries({ ...einstellungen, port: reserviert }).map(([name, wert]) => `${name} = '${wert}'\n`);
+    writeFileSync(join(daten, "postgresql.auto.conf"), zeilen.join(""));
+    starteProgramm({ bin, daten, protokoll });
+    return reserviert;
+  });
   return {
     bin,
     port,

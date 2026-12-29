@@ -10,7 +10,7 @@ const FESTE_MENGE = {
   richtung: ["", "inbound", "outbound"],
   ergebnis: ["", "angenommen", "nicht_angenommen", "besetzt", "fehlgeschlagen", "laufend", "sonstige"],
   ziel: [""],
-  plan: ["", "starter", "business"],
+  plan: ["", "starter", "plus", "business"],
 };
 
 const laufendesHermes = await starteHermesMitPglite({

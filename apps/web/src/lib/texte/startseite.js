@@ -10,7 +10,7 @@ const lowestCents = Math.min(...PLAN_CATALOG.map((plan) => plan.amountCents));
 const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 const centsPerDay = Math.round(pro.amountCents / DAYS_PER_MONTH);
-const talkTimeFactor = pro.includedMinutes / starter.includedMinutes;
+const talkTimeFactor = `${pro.includedMinutes / starter.includedMinutes}`;
 
 export default {
   en: {
@@ -65,9 +65,9 @@ export default {
     "tarif.imMonat": "a month",
     "tarif.setup": [`+ €${setupEuros} one-time `, { tag: "span", text: "setup fee", className: "nw" }],
     "tarif.starterMenge": "Talk time for everyday calls",
-    "tarif.proSatz": `For anyone who never wants to wait on hold again. That’s ${centsPerDay} cents a day.`,
+    "tarif.proSatz": `For anyone who never wants to wait on hold again. That’s ${price(centsPerDay, "en")} a day.`,
     "tarif.proSatzKurz": "For anyone who never wants to wait on hold again.",
-    "tarif.imMonatPro": `a month · that’s ${centsPerDay} cents a day`,
+    "tarif.imMonatPro": `a month · that’s ${price(centsPerDay, "en")} a day`,
     "tarif.allesStarter": "Everything in Starter",
     "tarif.proKnopf": `Choose ${pro.name}`,
     "tarif.proName": [`${pro.name} `, { tag: "small", text: "recommended" }],
@@ -158,14 +158,14 @@ export default {
     "tarif.imMonat": "im Monat",
     "tarif.setup": [`+ ${setupEuros} € einmalige `, { tag: "span", text: "Setup-Gebühr", className: "nw" }],
     "tarif.starterMenge": "Gesprächszeit für den Alltag",
-    "tarif.proSatz": `Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind ${centsPerDay} Cent am Tag.`,
+    "tarif.proSatz": `Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind ${price(centsPerDay, "de")} am Tag.`,
     "tarif.proSatzKurz": "Für alle, die nie wieder in einer Warteschleife hängen wollen.",
-    "tarif.imMonatPro": `im Monat · das sind ${centsPerDay} Cent am Tag`,
+    "tarif.imMonatPro": `im Monat · das sind ${price(centsPerDay, "de")} am Tag`,
     "tarif.allesStarter": "Alles aus Starter",
     "tarif.proKnopf": `${pro.name} wählen`,
     "tarif.proName": [`${pro.name} `, { tag: "small", text: "empfohlen" }],
     "tarif.proPreis": price(pro.amountCents, "de"),
-    "tarif.proMenge": `${talkTimeFactor}× so viel Gesprächszeit`,
+    "tarif.proMenge": `${talkTimeFactor.replace(".", ",")}× so viel Gesprächszeit`,
     "tarif.beide": "In beiden Tarifen",
     "tarif.punkt1": "Eigene Telefonnummer für deinen Assistenten",
     "tarif.punkt2": "Ruft im Auftrag deines Assistenten an",
