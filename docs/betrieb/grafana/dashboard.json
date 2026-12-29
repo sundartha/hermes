@@ -179,7 +179,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 38,
       "type": "stat",
       "title": "Anmeldungen heute",
       "gridPos": {
@@ -848,6 +848,28 @@
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, strecke) (rate(hermes_wartezeit_seconds_bucket[5m])))",
           "legendFormat": "{{strecke}}"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "timeseries",
+      "title": "Werkzeugaufrufe je Sekunde",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 138
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (werkzeug, assistent, ergebnis) (rate(hermes_werkzeug_aufrufe_total[5m]))",
+          "legendFormat": "{{werkzeug}} {{assistent}} {{ergebnis}}"
         }
       ]
     }

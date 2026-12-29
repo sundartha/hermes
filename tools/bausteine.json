@@ -117,7 +117,11 @@
       "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": ["src/mcp/", "src/ui/"],
       "eingaenge": ["src/mcp/eingang.ts"],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$", "^src/ui/karte-zusammensetzen\\.ts$"],
+      "fachlogik": [
+        "^src/ui/widgets/[^/]+/[^/]+\\.ts$",
+        "^src/ui/karte-zusammensetzen\\.ts$",
+        "^src/mcp/werkzeug-zaehlung\\.[jt]s$"
+      ],
       "nutzt": []
     },
     {
