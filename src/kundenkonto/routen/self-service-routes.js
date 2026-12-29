@@ -29,6 +29,7 @@ import {
   zielNachAbgleich,
   zielOhneErkanntesAbo,
   zustimmungHindernis,
+  zustimmungsEintrag,
 } from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
@@ -291,7 +292,11 @@ const aboLaeuftBeiStripe = async (billing, customerId) => laeuftEinAbo(await bil
 
 const aboVorhanden = (res, zustand) => res.status(HTTP_CONFLICT).json({ error: "subscription_exists", zustand });
 
-const kasseAbgelaufen = (res) => res.status(HTTP_CONFLICT).json({ error: "checkout_expired" });
+const KASSE_ABGELAUFEN = Object.freeze({ status: HTTP_CONFLICT, error: "checkout_expired" });
+
+const lehneAb = (res, { status, error }) => res.status(status).json({ error });
+
+const kasseAbgelaufen = (res) => lehneAb(res, KASSE_ABGELAUFEN);
 
 async function aboLautKopie(store, tenant) {
   if (!(await hasActiveSubscription(store, tenant))) return null;
@@ -313,8 +318,10 @@ async function leseKaufSitzung(billing, sessionId) {
   }
 }
 
+const kassenKennung = (config, req) => readSignedCookie(req, KAUF_COOKIE, config.auth.sessionSecret);
+
 async function kasseDesBrowsers({ billing, config }, req) {
-  const sessionId = readSignedCookie(req, KAUF_COOKIE, config.auth.sessionSecret);
+  const sessionId = kassenKennung(config, req);
   const kasse = sessionId ? await leseKaufSitzung(billing, sessionId) : null;
   return kasse && { ...kasse, sessionId };
 }
@@ -367,7 +374,7 @@ async function starteEigeneKasse(dienste, req, res) {
   const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
   const locale = seitenSprache(sprache);
   const { fehler, priceId } = eigeneKasseVoraussetzungen(config, { planSlug, tenant });
-  if (fehler) return res.status(fehler.status).json({ error: fehler.error });
+  if (fehler) return lehneAb(res, fehler);
   if (await kaufSperrt(dienste, req, res)) return;
   const legeAn = (customerId) =>
     createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale });
@@ -405,20 +412,44 @@ async function emailHindernis({ emailHatKonto }, eingabe) {
   }
 }
 
-async function gibBesucherFrei(dienste, res, { kasse, email, festhalten }) {
-  if (kasse.status === "complete") return kasseAbgelaufen(res);
-  const hindernis = await emailHindernis(dienste, email);
-  if (hindernis) return res.status(hindernis.status).json({ error: hindernis.error });
-  return festhalten();
+async function haltZustimmungFest(billing, sessionId, eintrag) {
+  try {
+    return await billing.setCheckoutSessionMetadata(sessionId, eintrag);
+  } catch (fehler) {
+    if (fehler?.providerStatus === HTTP_NOT_FOUND) return null;
+    if (fehler?.providerStatus !== HTTP_BAD_REQUEST) throw fehler;
+    const kasse = await leseKaufSitzung(billing, sessionId);
+    if (kasse?.status === "open") throw fehler;
+    return kasse;
+  }
 }
 
-async function gibKundenFrei(dienste, req, { res, kasse, festhalten }) {
+async function kasseDesBesuchers(dienste, req, { gezeigt, email, eintrag }) {
+  const { billing, config } = dienste;
+  const sessionId = kassenKennung(config, req);
+  if (!sessionId) return { kasse: null };
+  const hindernis = sessionId === gezeigt ? await emailHindernis(dienste, email) : KASSE_ABGELAUFEN;
+  if (hindernis) return { kasse: await kasseDesBrowsers(dienste, req), hindernis };
+  const kasse = await haltZustimmungFest(billing, sessionId, eintrag);
+  return { kasse: kasse && { ...kasse, sessionId } };
+}
+
+function gibBesucherFrei(res, { kasse, hindernis }) {
+  if (kasse.status === "complete") return kasseAbgelaufen(res);
+  if (hindernis) return lehneAb(res, hindernis);
+  res.json({ bereit: true });
+}
+
+async function gibKundenFrei(dienste, req, { res, kasse, eintrag }) {
   const { bereiche, billing } = dienste;
   const { customerId } = await bereiche.konto.tenantStripe(req.tenant.tenantId);
   if (kasse.customerId !== customerId) return kasseAbgelaufen(res);
-  if (kasse.status !== "complete") return festhalten();
-  if (!(await aboLaeuftBeiStripe(billing, customerId))) return kasseAbgelaufen(res);
-  return aboVonStripeUebernehmen(dienste, req, res);
+  if (kasse.status === "complete") {
+    if (!(await aboLaeuftBeiStripe(billing, customerId))) return kasseAbgelaufen(res);
+    return aboVonStripeUebernehmen(dienste, req, res);
+  }
+  await billing.setCheckoutSessionMetadata(kasse.sessionId, eintrag);
+  res.json({ bereit: true });
 }
 
 async function meldeBereit(dienste, req, res) {
@@ -426,22 +457,18 @@ async function meldeBereit(dienste, req, res) {
   const tenant = req.tenant?.tenantId;
   const { kasse: gezeigt, email, sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
   const aktuell = widerrufZustimmung(seitenSprache(sprache));
-  const hindernis = zustimmungHindernis(zustimmung, aktuell);
-  if (hindernis) return res.status(hindernis.status).json(hindernis.koerper);
+  const zustimmungFehlt = zustimmungHindernis(zustimmung, aktuell);
+  if (zustimmungFehlt) return res.status(zustimmungFehlt.status).json(zustimmungFehlt.koerper);
   const vorhanden = tenant && (await aboLautKopie(store, tenant));
   if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
-  const kasse = await kasseDesBrowsers(dienste, req);
+  const eintrag = zustimmungsEintrag(aktuell.text, jetztDatum());
+  const { kasse, hindernis } = tenant
+    ? { kasse: await kasseDesBrowsers(dienste, req) }
+    : await kasseDesBesuchers(dienste, req, { gezeigt, email, eintrag });
   if (await bezahltOhneKontoUndLaeuft(billing, kasse)) return schonBezahlt(res, config, kasse.sessionId);
   if (kassenLage(kasse, { tenant, gezeigt }) === "abgelaufen") return kasseAbgelaufen(res);
-  const festhalten = async () => {
-    await billing.setCheckoutSessionMetadata(kasse.sessionId, {
-      zustimmung_wortlaut: aktuell.text,
-      zustimmung_am: jetztDatum().toISOString(),
-    });
-    res.json({ bereit: true });
-  };
-  if (!tenant) return gibBesucherFrei(dienste, res, { kasse, email, festhalten });
-  return gibKundenFrei(dienste, req, { res, kasse, festhalten });
+  if (!tenant) return gibBesucherFrei(res, { kasse, hindernis });
+  return gibKundenFrei(dienste, req, { res, kasse, eintrag });
 }
 
 async function eigenerKaufAbgeschlossen({ bereiche, billing }, tenant, sessionId) {

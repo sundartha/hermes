@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
 import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
-import { aboNachKauf, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
+import { aboNachKauf, hatZustimmung, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
 
 const SITZUNG = z
   .object({ id: z.string().min(1), status: z.string(), subscription: z.string().nullish(), metadata: z.record(z.string(), z.string()) })
@@ -35,7 +35,7 @@ interface Abhaengigkeiten {
   billing: {
     listCompletedCheckoutSessions: (kunde: string) => Promise<unknown[]>;
     listCustomerSubscriptions: (kunde: string) => Promise<unknown[]>;
-    setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<void>;
+    setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<unknown>;
   };
   alarm: (vorfall: { schluessel: string; meldezeile: string }) => Promise<boolean>;
   accounts: {
@@ -90,7 +90,7 @@ async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeit
   const abo = aboNachKauf(zustand.ergebnis);
   if (abo === "beendet") return null;
   if (abo === "unklar") throw new AboUnklar(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
-  if (!sitzung.metadata["zustimmung_am"]) {
+  if (!hatZustimmung(sitzung.metadata)) {
     console.warn(`[kauf-konto] bezahlt ohne festgehaltene Zustimmung kunde=${kunde} abo=${String(sitzung.subscription)}`);
   }
   const { email, ...namen } = KAEUFER.parse(sitzung).customer_details;
