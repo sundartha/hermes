@@ -1,9 +1,10 @@
-import { HERKUNFT_LOCAL, istKurzwahl, MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents, type Preiszeile } from "../begriffe/eingang.ts";
+import { HERKUNFT_LOCAL, istKurzwahl, MIKRO_CENT_JE_MIKRO_USD, parseDecimalToMicroCents, type BeschriebenePreiszeile } from "../begriffe/eingang.ts";
 
 const SPALTE = Object.freeze({
   LAND: "ISO",
   HERKUNFT: "Origination Prefixes",
   ZIEL: "Destination Prefixes",
+  BESCHREIBUNG: "Description",
   PREIS: "Rate",
   JE_ANRUF: "Price Per Call",
   GENAU: "Exact Match",
@@ -31,7 +32,7 @@ function felderVon(zeile: string): (string | undefined)[] | null {
   const treffer = [...text.matchAll(FELD)];
   const gelesen = treffer.reduce((laenge, [ganz]) => laenge + ganz.length, 0);
   if (gelesen !== text.length) return null;
-  return treffer.map(([, zitiert, einfach]) => zitiert ?? einfach);
+  return treffer.map(([, zitiert, einfach]) => zitiert?.replaceAll('""', '"') ?? einfach);
 }
 
 function herkunftVon(text: string): string[] | null {
@@ -48,7 +49,7 @@ function mikroUsdVon(preis: string, jeAnruf: string): number | null {
   return Math.ceil((jeMinute + zuschlag) / MIKRO_CENT_JE_MIKRO_USD);
 }
 
-function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => Preiszeile {
+function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => BeschriebenePreiszeile {
   const kopf = felderVon(kopfzeile);
   if (!kopf) throw new Error("Preisliste: Zeile 1 ist nicht lesbar");
   const stelle = (spalte: string): number => {
@@ -59,6 +60,7 @@ function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => Preisz
   const land = stelle(SPALTE.LAND);
   const herkunft = stelle(SPALTE.HERKUNFT);
   const ziel = stelle(SPALTE.ZIEL);
+  const beschreibung = stelle(SPALTE.BESCHREIBUNG);
   const preis = stelle(SPALTE.PREIS);
   const jeAnruf = stelle(SPALTE.JE_ANRUF);
   const genau = stelle(SPALTE.GENAU);
@@ -77,11 +79,11 @@ function leserFuer(kopfzeile: string): (zeile: string, nummer: number) => Preisz
     if (mikroUsd === null) throw ungueltig(`„${SPALTE.PREIS}“ oder „${SPALTE.JE_ANRUF}“ ist kein Betrag`);
     const nurGenau = GENAU_WERTE.get(feld(genau));
     if (nurGenau === undefined) throw ungueltig(`„${SPALTE.GENAU}“ ist ungültig`);
-    return { land: feld(land), zielvorwahl, herkunft: vorwahlen, mikroUsd, genau: nurGenau };
+    return { land: feld(land), zielvorwahl, herkunft: vorwahlen, mikroUsd, genau: nurGenau, beschreibung: feld(beschreibung) };
   };
 }
 
-export async function* lesePreisliste(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<Preiszeile> {
+export async function* lesePreisliste(stuecke: AsyncIterable<Uint8Array>): AsyncGenerator<BeschriebenePreiszeile> {
   let lies: ReturnType<typeof leserFuer> | null = null;
   let nummer = 0;
   let preise = 0;

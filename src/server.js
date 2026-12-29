@@ -38,6 +38,7 @@ import {
   makeTrunkSweep,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
+import { macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -118,6 +119,8 @@ const preislisteLauf = machePreislisteLauf({
   schluesselVorhanden: Boolean(config.telephony.telnyxApiKey),
   jetzt: jetztMs,
 });
+
+const minutenverbrauch = macheMinutenverbrauch(store.preisliste);
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
@@ -309,6 +312,7 @@ const deps = {
   nachbuchlauf,
   anrufkostenLauf,
   preislisteLauf,
+  minutenverbrauch,
   nachholliste,
   messaging,
   anrufAenderungen,

@@ -10,10 +10,10 @@ const ZEILEN = [
 ];
 const DATEI = [KOPF, ...ZEILEN, ""].join("\n");
 const PREISZEILEN = [
-  { land: "IT", zielvorwahl: "393", herkunft: [], mikroUsd: 250_100, genau: false },
-  { land: "IT", zielvorwahl: "393", herkunft: ["30", "49", "4420"], mikroUsd: 30_100, genau: false },
-  { land: "DE", zielvorwahl: "49", herkunft: ["local"], mikroUsd: 10_000, genau: false },
-  { land: "AT", zielvorwahl: "43720", herkunft: [], mikroUsd: 125_000, genau: true },
+  { land: "IT", zielvorwahl: "393", herkunft: [], mikroUsd: 250_100, genau: false, beschreibung: "Italy - Mobile" },
+  { land: "IT", zielvorwahl: "393", herkunft: ["30", "49", "4420"], mikroUsd: 30_100, genau: false, beschreibung: "Italy - Mobile (EEA)" },
+  { land: "DE", zielvorwahl: "49", herkunft: ["local"], mikroUsd: 10_000, genau: false, beschreibung: "Germany" },
+  { land: "AT", zielvorwahl: "43720", herkunft: [], mikroUsd: 125_000, genau: true, beschreibung: 'Österreich, Dienst "720"' },
 ];
 
 const ANDERE_SPALTENFOLGE = [
@@ -91,7 +91,7 @@ test("Eine leere Preisliste weist Hermes ab", () => abgewiesen("", /leer|keine/i
 
 test("Eine Preisliste nur mit der Kopfzeile weist Hermes ab", () => abgewiesen(`${KOPF}\n`, /leer|keine/i));
 
-for (const spalte of ["ISO", "Origination Prefixes", "Destination Prefixes", "Rate", "Price Per Call", "Exact Match"]) {
+for (const spalte of ["ISO", "Origination Prefixes", "Destination Prefixes", "Description", "Rate", "Price Per Call", "Exact Match"]) {
   test(`Fehlt in der Preisliste die Spalte ${spalte}, weist Hermes sie ab und nennt die Spalte`, () =>
     abgewiesen(DATEI.replace(spalte, "Umbenannt"), new RegExp(spalte)));
 }
