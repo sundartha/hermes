@@ -130,7 +130,7 @@ services:
       - key: OIDC_CLIENT_SECRET
         sync: false
       - key: OUTBOUND_WEG
-        value: "telnyx_vorspann"
+        value: "elevenlabs"
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
