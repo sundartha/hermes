@@ -1,4 +1,4 @@
-import { CANCELED, FAILURE_REASON_BASE_TOKENS, MIKRO_USD_JE_USD, failureReasonBase, type AnrufZustand } from "../begriffe/eingang.ts";
+import { CANCELED, CATALOG_SLUGS, FAILURE_REASON_BASE_TOKENS, MIKRO_USD_JE_USD, failureReasonBase, type AnrufZustand } from "../begriffe/eingang.ts";
 
 const ANGENOMMEN = "angenommen";
 const LAUFEND = "laufend";
@@ -14,12 +14,23 @@ interface Ausgang {
   grund: string | null;
 }
 
-export interface AnrufeZeile extends Ausgang {
+interface AnrufeZeile extends Ausgang {
   richtung: string;
   anzahl: number;
   gespraechSekunden: number;
   rueckfragen: number;
   kostenMikroUsd: number;
+}
+
+interface AbosJeTarif {
+  tarif: string | null;
+  anzahl: number;
+}
+
+export interface Tageszeile {
+  anrufe: AnrufeZeile[];
+  anmeldungen: number;
+  abos: AbosJeTarif[];
 }
 
 interface AnrufeDesTages {
@@ -38,6 +49,8 @@ export interface Tagessummen {
   anrufe: AnrufeDesTages[];
   richtungen: RichtungDesTages[];
   rueckfragen: number;
+  anmeldungen: number;
+  abos: { tarif: string; anzahl: number }[];
 }
 
 export function tagesergebnis({ abgehoben, beendet, status, grund }: Ausgang): string {
@@ -51,7 +64,7 @@ type Summenfeld = "anzahl" | "gespraechSekunden" | "rueckfragen" | "kostenMikroU
 
 const summe = (zeilen: AnrufeZeile[], feld: Summenfeld): number => zeilen.reduce((bisher, zeile) => bisher + zeile[feld], 0);
 
-export function tagesmesswerte(zeilen: AnrufeZeile[]): Tagessummen {
+export function tagesmesswerte({ anrufe: zeilen, anmeldungen, abos }: Tageszeile): Tagessummen {
   const inRichtung = (richtung: string) => zeilen.filter((zeile) => zeile.richtung === richtung);
   const anzahlFuer = (richtung: string, ergebnis: string) =>
     summe(inRichtung(richtung).filter((zeile) => tagesergebnis(zeile) === ergebnis), "anzahl");
@@ -65,5 +78,7 @@ export function tagesmesswerte(zeilen: AnrufeZeile[]): Tagessummen {
       kostenUsd: summe(inRichtung(richtung), "kostenMikroUsd") / MIKRO_USD_JE_USD,
     })),
     rueckfragen: summe(zeilen, "rueckfragen"),
+    anmeldungen,
+    abos: CATALOG_SLUGS.map((tarif) => ({ tarif, anzahl: abos.find((abo) => abo.tarif === tarif)?.anzahl ?? 0 })),
   };
 }

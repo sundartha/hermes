@@ -1,105 +1,101 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, strecke } from "../../geschichte/rechnen.js";
-import { bogenBei, luftBei, mische, mischeLage, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
+import { klemme } from "../../geschichte/rechnen.js";
+import { halteUnterDemKopf, schriftVon } from "./decke.js";
+import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
+import { hinterDemRand, neuerWechselflug, wechselVon } from "./randflug.js";
 
 const MASS = daten.bahn;
+const VOR_DEN_STATIONEN = 2;
+const [, FUSS_HOEHE] = daten.zeichnung.fuss;
+const HALB = 0.5;
+const HALBKREIS_GRAD = 180;
+const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 1/1)";
 
-function amEndeDesNamens(name, anrufer) {
-  const box = name.getBoundingClientRect();
-  return [box.left + box.width * MASS.name.quer, box.top + box.height * MASS.name.hoch[anrufer]];
+function nebenDemNamen(name, anrufer) {
+  const box = schriftVon(name);
+  const schrift = parseFloat(getComputedStyle(name).fontSize);
+  const { quer, hoch } = MASS.name.sitz[anrufer];
+  return [box.right + quer * schrift, box.top + hoch * schrift];
 }
 
-const abschnittVon = (element) => element.closest("[data-fassung] > *");
+const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ an }) => an).join(", ")).closest("section");
 
-export function neuePlaetze(fassung, plaetze) {
-  return () =>
-    plaetze.map(({ an, ...mass }) => {
-      const element = fassung.querySelector(an);
-      const box = element.getBoundingClientRect();
-      return {
-        links: box.left + box.width * mass.quer,
-        oben: box.top + box.height * mass.hoch,
-        breite: box.width * mass.breite,
-        dreh: mass.dreh,
-        seite: mass.seite ?? 1,
-        anfang: abschnittVon(element).getBoundingClientRect().top,
-      };
-    });
-}
+const sichtbareStelle = (fassung, stellen) =>
+  stellen.filter(({ fenster }) => !fenster || matchMedia(fenster).matches).map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).find(({ element }) => element?.getClientRects().length > 0);
 
-export function wegBei(plaetze, hoeheJeBreite) {
-  const { anteil, unten } = MASS.ankunft;
-  const seitenende = document.documentElement.scrollHeight - innerHeight - scrollY;
-  const mindestens = MASS.mindestflug * innerHeight;
-  let gelandet = -Infinity;
-  for (const [nummer, nach] of plaetze.slice(1).entries()) {
-    const von = plaetze[nummer];
-    const sitztBis = Math.max(gelandet, (von.anfang ?? -Infinity) + MASS.ruhe * innerHeight);
-    const imFenster = nach.oben - Math.min(anteil * innerHeight, innerHeight - unten);
-    const ankunft = Math.min(Math.max(imFenster, sitztBis + mindestens), nach.anfang, seitenende);
-    const hinaus = Math.max(sitztBis, von.oben - von.breite * hoeheJeBreite - MASS.abflug);
-    const abflug = Math.max(gelandet, Math.min(hinaus, ankunft - mindestens));
-    if (ankunft > 0) return nummer + strecke(0, abflug, ankunft);
-    gelandet = ankunft;
-  }
-  return plaetze.length - 1;
-}
-
-function zwischen(start, ziel, { weg, hoeheJeBreite }) {
-  const { bogen, fenster } = MASS;
-  const luft = luftBei(weg);
-  const imFenster = (platz) => {
-    const oben = platz.breite * hoeheJeBreite + fenster.oben;
-    const gehalten = Math.max(oben, Math.min(innerHeight - fenster.unten, platz.oben));
-    return { ...platz, oben: mische(platz.oben, gehalten, Math.min(1, luft * fenster.luft)) };
+function platzDesBildes(bild, dreh) {
+  const { left, right, top, bottom } = bild.getBoundingClientRect();
+  const bisZumFuss = (FUSS_HOEHE - HALB) * bild.offsetHeight;
+  const winkel = (dreh * Math.PI) / HALBKREIS_GRAD;
+  return {
+    links: (left + right) * HALB - Math.sin(winkel) * bisZumFuss,
+    oben: (top + bottom) * HALB + Math.cos(winkel) * bisZumFuss,
+    breite: bild.offsetWidth,
+    dreh,
+    luft: 0,
   };
-  const [von, nach] = [imFenster(start), imFenster(ziel)];
-  const strecken = Math.hypot(nach.links - von.links, nach.oben - von.oben);
-  const lage = mischeLage(von, nach, glatt(weg));
-  const seite = mische(start.seite ?? 1, ziel.seite, glatt(strecke(weg, ...MASS.wende)));
-  const hoehe = Math.max(bogen.min, Math.min(bogen.max, strecken * bogen.anteil));
-  return { ...lage, oben: lage.oben - bogenBei(weg) * hoehe, seite, luft };
 }
 
-export function neuesGleiten() {
+function platzDraussen(abschnitt) {
+  const { breite, hoehe, dreh } = MASS.draussen;
+  const eigene = breite * innerWidth;
+  return { links: hinterDemRand(eigene), oben: abschnitt.getBoundingClientRect().top + hoehe * innerHeight, breite: eigene, dreh, luft: 0 };
+}
+
+function platzAn(fassung, stellen, abschnitt) {
+  const stelle = sichtbareStelle(fassung, stellen);
+  if (!stelle) return platzDraussen(abschnitt);
+  const { element, quer, hoch, wieBild, dreh: drehDesBildes } = stelle;
+  if (wieBild) return platzDesBildes(element, drehDesBildes);
+  const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
+  const box = element.getBoundingClientRect();
+  const { ueber = 0, dreh, luft } = platz;
+  const freiDarueber = box.top - element.closest("section").getBoundingClientRect().top;
+  const breite = Math.min(box.width * platz.breite, ueber > 0 ? freiDarueber * MASS.breiteJeFreierHoehe : Infinity);
+  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch - ueber * breite, breite, dreh, luft };
+}
+
+const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot, luft: fuehrung.luft });
+
+function anteilImFenster(vorher, abschnitt) {
+  const { weg, rest } = wechselVon(vorher, abschnitt);
+  return klemme(1 - rest / weg);
+}
+
+function neuerWeg(abschnitte) {
+  const letzteEtappe = abschnitte.slice(1).length - 1;
   let weg = null;
-  return (ziel, dt) => {
-    const nah = Math.max(ziel - 1, Math.min(ziel + 1, weg ?? ziel));
-    weg = mische(nah, ziel, naehere(dt, MASS.gleiten));
+  return (dt) => {
+    const ziel = abschnitte.slice(1).reduce((summe, abschnitt, davor) => summe + anteilImFenster(abschnitte[davor], abschnitt), 0);
+    weg = mische(weg ?? ziel, ziel, naehere(dt, MASS.gleiten));
     if (Math.abs(ziel - weg) < MASS.gleich) weg = ziel;
-    return weg;
+    const stand = weg + Math.max(-MASS.vorlauf, Math.min(MASS.vorlauf, ziel - weg));
+    const etappe = Math.min(letzteEtappe, Math.floor(stand));
+    return { etappe, anteil: stand - etappe };
   };
-}
-
-function folgeGeschichte(lage, fuehrung) {
-  if (!fuehrung || fuehrung.g <= 0) return lage;
-  const anteil = glatt(fuehrung.g);
-  const ziel = { links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot };
-  return { ...mischeLage(lage, ziel, anteil), seite: lage.seite, luft: Math.max(mische(lage.luft, fuehrung.luft, anteil), luftBei(fuehrung.g)) };
-}
-
-export function lageBei(plaetze, weg, hoeheJeBreite) {
-  const letzterStart = plaetze.slice(1).length - 1;
-  const nummer = Math.min(letzterStart, Math.floor(weg));
-  return zwischen(plaetze[nummer], plaetze[nummer + 1], { weg: weg - nummer, hoeheJeBreite });
 }
 
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
-  const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: amEndeDesNamens });
-  const plaetze = neuePlaetze(fassung, MASS.plaetze);
+  const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
+  const abschnitte = MASS.stationen.map((stellen) => abschnittVon(fassung, stellen));
+  const geschichte = fassung.querySelector("[data-geschichte]");
+  const titel = geschichte.querySelector('[data-teil="titel"]');
+  const start = fassung.querySelector("[data-anrufer]").closest("section");
+  const weiter = neuerWeg([start, geschichte, ...abschnitte]);
+  const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer], abschnitte[nummer]), abschnitt: abschnitte[nummer] });
+  const wechsle = neuerWechselflug();
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
-  const gleite = neuesGleiten();
-
-  const beginne = (lage, weg, { jetzt, dt }) => {
-    if (!auftakt.istVorbei()) return auftakt.fliege(lage, jetzt, dt);
-    return weg < MASS.wechsel.nurBis ? huepfe(lage, jetzt) : lage;
-  };
 
   return (jetzt, dt, fuehrung) => {
-    const route = [namensplatz(dt), ...plaetze()];
-    const weg = gleite(wegBei(route, hoeheJeBreite), dt);
-    const lage = lageBei(route, weg, hoeheJeBreite);
-    return folgeGeschichte(beginne(lage, weg, { jetzt, dt }), fuehrung);
+    const { etappe, anteil } = weiter(dt);
+    const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
+    if (!auftakt.istVorbei()) return halteUnterDemKopf(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
+    if (etappe >= VOR_DEN_STATIONEN) return wechsle(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), anteil);
+    const nebenDemKopf = halteUnterDemKopf(amNamen, hoeheJeBreite);
+    if (!fuehrung || anteil + etappe === 0) return nebenDemKopf;
+    const inDerGeschichte = { lage: platzInDerGeschichte(fuehrung), abschnitt: geschichte };
+    if (etappe === 0) return wechsle({ lage: nebenDemKopf, abschnitt: start }, { ...inDerGeschichte, zuSehen: titel }, anteil);
+    return wechsle({ ...inDerGeschichte, darfHinaus: true }, station(0), anteil);
   };
 }

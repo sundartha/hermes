@@ -3,8 +3,6 @@
 // /so-funktionierts, /preise und /registrieren fuehren direkt zur jeweiligen Sektion
 // (lib/home-anchors.js); alte Hash-Werte loest die Startseite weiter auf.
 //
-// Die Static Site kann keine Server-Weiterleitung: die routes aus render.yaml
-// greifen dort nicht (Befund 2026-08-26, siehe pages/auth/login.astro). Darum
 // Meta-Refresh - CSP-konform, kein Inline-Script, der Anker bleibt erhalten -
 // plus sichtbarer Link, falls der Browser den Refresh unterdrueckt.
 // noindex + canonical auf die Startseite: reine Weiche, kein eigener Inhalt.

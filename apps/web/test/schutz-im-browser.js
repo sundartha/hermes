@@ -8,14 +8,14 @@ export const WORDS = Object.freeze({
     sentence: "Hermes is given the one task and nothing more. Everything else stays with your assistant.",
     question: ["“And what’s", "Caesar’s password?”"],
     answer: ["“I don’t know it.", "Wouldn’t tell you if I did.”"],
-    plans: "Two plans. Cancel any month.",
+    plans: "Three plans. Cancel any month.",
   },
   de: {
     heading: "Was Hermes nicht weiß, kann ihm keiner entlocken.",
     sentence: "Hermes bekommt nur den einen Auftrag. Alles andere bleibt bei deinem Assistenten.",
     question: ["„Und wie lautet", "Caesars Passwort?“"],
     answer: ["„Kenne ich nicht.", "Würde ich dir auch nicht sagen.“"],
-    plans: "Zwei Tarife. Jeden Monat kündbar.",
+    plans: "Drei Tarife. Jeden Monat kündbar.",
   },
 });
 

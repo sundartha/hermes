@@ -1,0 +1,14 @@
+---
+// Schaltet die Stimmen der Geschichte an und aus, bedient von scripts/geschichte/stimmen.js. Aus, bis der Besucher Ton will.
+import Text from "./Text.astro";
+import "../../styles/geschichte/ton.css";
+---
+
+<button class="fa-skip fa-ton" type="button" data-teil="ton" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path class="fa-ton-box" d="M4 9.5v5h3.6l4.4 4v-13l-4.4 4z" />
+    <path class="fa-ton-schall" d="M15.4 9.2a4 4 0 0 1 0 5.6M17.9 6.7a7.5 7.5 0 0 1 0 10.6" />
+    <path class="fa-ton-strich" d="M15.5 9.5l5 5m0-5l-5 5" />
+  </svg>
+  <Text schluessel="tag.mitTon" />
+</button>

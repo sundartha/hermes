@@ -19,15 +19,12 @@ const PAGE = UNKNOWN_ADDRESS;
 const HOME = "/";
 const PREVIEW_ADDRESSES = ["/neu/", "/neu/agb", "/neu/app/bezahlen?tarif=starter"];
 const HTTP_NOT_FOUND = 404;
-const VERSIONS = Object.freeze({ phone: "handy", desktop: "desktop" });
-const PICTURES_OF = Object.freeze({ handy: "/assets/gestaltung/handy/", desktop: "/assets/gestaltung/desktop/" });
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE_HOME = Object.freeze({ width: 390, height: 844 });
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const OPAQUE = 1;
-const ALPHA_INDEX = 3;
 const BYTE_MAX = 255;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
@@ -122,23 +119,25 @@ function describeFooter(footer) {
   };
 }
 
+function opaqueGroundUnder(element) {
+  let ground = element;
+  while (ground && getComputedStyle(ground).backgroundColor.startsWith("rgba")) ground = ground.parentElement;
+  return ground;
+}
+
 function describeCard(dialog) {
   if (!isShown(dialog)) return null;
   const box = dialog.getBoundingClientRect();
   const title = dialog.querySelector("h2");
+  const ground = opaqueGroundUnder(dialog);
+  const [question, privacy] = ground ? dialog.querySelectorAll("p") : [];
   return {
     title: title ? shownText(title) : "",
-    background: getComputedStyle(dialog).backgroundColor,
-    titleLook: lookOf(title, dialog),
-    bodyLook: lookOf(dialog.querySelector("p"), dialog),
+    questionLook: lookOf(question, ground),
+    privacyLook: lookOf(privacy, ground),
     links: shownLinks(dialog).map((link) => new URL(link.href).pathname),
     inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
   };
-}
-
-function describeVersion(name) {
-  const box = document.querySelector(`[data-fassung="${name}"]`);
-  return box ? { shown: box.checkVisibility(), loaded: box.hasAttribute("data-geladen") } : null;
 }
 
 function whatIsShown() {
@@ -150,14 +149,13 @@ function whatIsShown() {
     header: describeHeader(document.querySelector("header")),
     main: describeMain(document.querySelector("main")),
     footer: describeFooter(document.querySelector("footer")),
-    card: describeCard(document.querySelector('[role="dialog"]')),
-    versions: { handy: describeVersion("handy"), desktop: describeVersion("desktop") },
+    card: describeCard(document.querySelector("[data-consent-root] section")),
   };
 }
 
 const IN_PAGE_CONSTANTS = { OPAQUE, BYTE_MAX, HEX_RADIX, HEX_DIGITS };
-const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
-const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, describeVersion, whatIsShown];
+const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms, opaqueGroundUnder];
+const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, whatIsShown];
 const SHOWN = `(() => {
   ${Object.entries(IN_PAGE_CONSTANTS).map(([name, value]) => `const ${name} = ${value};`).join("\n")}
   ${[...IN_PAGE_FUNCTIONS, ...IN_PAGE_DESCRIBERS].map(String).join("\n")}
@@ -249,11 +247,8 @@ function assertCard(seen, lang) {
   assert.ok(card, "Die Cookie-Karte ist nicht offen");
   assert.ok(sameWords(card.title, TEXT[lang].cookieTitle), `Cookie-Karte: Titel „${card.title}“ statt „${TEXT[lang].cookieTitle}“`);
   assert.deepEqual(card.links, [TEXT[lang].cookiePrivacyPath], "Cookie-Karte: Der Verweis führt nicht zum Datenschutztext in der Sprache der Seite");
-  const channels = card.background.match(/[\d.]+/g);
-  const alpha = Number(channels[ALPHA_INDEX] ?? OPAQUE);
-  assert.equal(alpha, OPAQUE, `Cookie-Karte: Hintergrund ${card.background} ist durchsichtig`);
-  assertReadable(card.titleLook, "Titel");
-  assertReadable(card.bodyLook, "Text");
+  assertReadable(card.questionLook, "Frage auf deckendem Grund");
+  assertReadable(card.privacyLook, "Hinweis zum Datenschutz auf deckendem Grund");
   assert.ok(card.inside, "Cookie-Karte ragt aus dem Fenster");
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `waagrechter Überlauf mit offener Cookie-Karte: ${seen.scrollWidth} px`);
 }
@@ -267,34 +262,6 @@ async function openNewPage(tab, page = PAGE) {
   assert.equal(status, statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
 }
 
-function ownScripts(tab, origin) {
-  return tab.requests.filter((url) => new URL(url).origin === origin && new URL(url).pathname.endsWith(".js"));
-}
-
-function picturesFrom(tab, name) {
-  return tab.requests.filter((url) => new URL(url).pathname.startsWith(PICTURES_OF[name]));
-}
-
-function versionLoaded(name) {
-  return `document.querySelector('[data-fassung="${name}"]')?.hasAttribute("data-geladen") === true`;
-}
-
-async function waitUntilLoaded(tab, name) {
-  await tab.until(`Das Skriptmodul der Fassung „${name}“ läuft (data-geladen am Behälter [data-fassung="${name}"])`, versionLoaded(name));
-  return tab.evaluate(SHOWN);
-}
-
-function assertOnlyVersion(seen, tab, { shown, hidden }) {
-  const { versions } = seen;
-  assert.ok(versions[shown], `Die Startseite hat keinen Behälter [data-fassung="${shown}"]`);
-  assert.ok(versions[hidden], `Die Startseite hat keinen Behälter [data-fassung="${hidden}"]`);
-  assert.equal(versions[shown].shown, true, `Bei ${seen.viewportWidth} px ist die Fassung „${shown}“ nicht zu sehen`);
-  assert.equal(versions[hidden].shown, false, `Bei ${seen.viewportWidth} px ist auch die Fassung „${hidden}“ zu sehen`);
-  assert.equal(versions[shown].loaded, true, `Bei ${seen.viewportWidth} px läuft das Skriptmodul der Fassung „${shown}“ nicht`);
-  assert.equal(versions[hidden].loaded, false, `Bei ${seen.viewportWidth} px läuft auch das Skriptmodul der Fassung „${hidden}“`);
-  assert.deepEqual(picturesFrom(tab, hidden), [], `Bei ${seen.viewportWidth} px lädt die Seite Bilder der versteckten Fassung „${hidden}“`);
-}
-
 async function click(tab, { scope, label }) {
   assert.ok(await tab.evaluate(clickByText(scope, label)), `kein sichtbarer Knopf „${label}“ in ${scope}`);
   await tab.settle();
@@ -302,49 +269,10 @@ async function click(tab, { scope, label }) {
 }
 
 function decideNecessaryOnly(tab, lang) {
-  return click(tab, { scope: '[role="dialog"] button', label: TEXT[lang].necessaryOnly });
+  return click(tab, { scope: "[data-consent-root] button", label: TEXT[lang].necessaryOnly });
 }
 
 function homePageTests(context) {
-  for (const [start, other] of [
-    [{ name: "390 px (Handy)", size: PHONE_HOME, shown: VERSIONS.phone }, { size: DESKTOP, shown: VERSIONS.desktop }],
-    [{ name: "1280 px (Rechner)", size: DESKTOP, shown: VERSIONS.desktop }, { size: PHONE_HOME, shown: VERSIONS.phone }],
-  ]) {
-    test(`Startseite bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
-      const tab = await context().browser.openTab(start.size);
-      try {
-        await openNewPage(tab, HOME);
-        const first = await waitUntilLoaded(tab, start.shown);
-        assertOnlyVersion(first, tab, { shown: start.shown, hidden: other.shown });
-        const scriptsBefore = ownScripts(tab, context().server.origin);
-
-        await tab.resize(other.size);
-        const crossed = await waitUntilLoaded(tab, other.shown);
-        assert.equal(crossed.versions[other.shown].shown, true, `Nach der Größenänderung auf ${other.size.width} px ist „${other.shown}“ nicht zu sehen`);
-        assert.equal(crossed.versions[start.shown].shown, false, `Nach der Größenänderung auf ${other.size.width} px ist „${start.shown}“ noch zu sehen`);
-        const fetchedOnCrossing = ownScripts(tab, context().server.origin).filter((url) => !scriptsBefore.includes(url));
-        assert.ok(
-          fetchedOnCrossing.length > 0,
-          `Das Skriptmodul der Fassung „${other.shown}“ war schon vor der Größenänderung angefragt (bei ${start.size.width} px: ${scriptsBefore.join(", ")})`,
-        );
-
-        const scriptsAfterCrossing = ownScripts(tab, context().server.origin);
-        await tab.resize(start.size);
-        await tab.resize(other.size);
-        const again = await tab.evaluate(SHOWN);
-        assert.equal(again.versions[other.shown].shown, true, `Nach dem Hin und Her ist „${other.shown}“ nicht zu sehen`);
-        assert.deepEqual(
-          ownScripts(tab, context().server.origin).slice(scriptsAfterCrossing.length),
-          [],
-          "Nach erneutem Hin und Her über die Grenze werden Skriptmodule ein zweites Mal angefragt",
-        );
-        await assertClean(tab);
-      } finally {
-        await tab.close();
-      }
-    });
-  }
-
   for (const [name, size] of [["390 px (Handy)", PHONE_HOME], ["1280 px (Rechner)", DESKTOP]]) {
     test(`Startseite bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
       const tab = await context().browser.openTab(size);

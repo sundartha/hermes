@@ -1,0 +1,24 @@
+---
+// Eine Sanduhr für die Gesprächszeit eines Tarifs. anteil (0 bis 1): wie viel Sand oben liegt.
+// Farben stehen in drei-uhren.css. kennung macht die Ausschnitt-Marke eindeutig.
+const { kennung, anteil, ...rest } = Astro.props;
+
+const HALS = 48;
+const OBEN_LEER = 9;
+const OBEN_VOLL = 34;
+const sandhoehe = Math.round(OBEN_LEER + (OBEN_VOLL - OBEN_LEER) * anteil);
+const glas = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48C29 40 17 31 17 12Z";
+---
+
+<svg class="sanduhr" viewBox="0 0 64 96" aria-hidden="true" focusable="false" {...rest}>
+  <clipPath id={kennung}><path d={glas} /></clipPath>
+  <path class="su-glas" d={glas} />
+  <g clip-path={`url(#${kennung})`}>
+    <rect class="su-sand" x="15" y={HALS - sandhoehe} width="34" height={sandhoehe} />
+    <path class="su-sand" d="M15 84H49L32 73Z" />
+    <path class="su-strahl" d="M32 48V82" />
+  </g>
+  <path class="su-rand" d={glas} />
+  <path class="su-glanz" d="M21.5 17C22 27 26.500 34 30 39.500" fill="none" />
+  <path class="su-holz" d="M8 6.5A2.5 2.5 0 0 1 10.500 4H53.500A2.5 2.5 0 0 1 56 6.5V12H8ZM8 84H56V89.500A2.5 2.5 0 0 1 53.500 92H10.500A2.5 2.5 0 0 1 8 89.500ZM11 12H14.500V84H11ZM49.500 12H53V84H49.500Z" />
+</svg>

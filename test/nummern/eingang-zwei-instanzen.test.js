@@ -14,6 +14,7 @@ import { ABSENDER as EIGENE_NUMMER, MANDANT as ANRUFER, starteAnrufRoute } from 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { legeNummernAn, makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const MANDANT = "t_eingang_a";
@@ -29,18 +30,29 @@ const GROSSZUEGIGE_FRIST_MS = 60_000;
 const LIEST_NUMMERN = /\bFROM number\b/;
 const hash = (wert) => createHash("sha256").update(wert, "utf8").digest("hex");
 
+const ausleihenJeDatenbank = new WeakMap();
+
+function ausleihenVon(db) {
+  if (!ausleihenJeDatenbank.has(db)) ausleihenJeDatenbank.set(db, sitzungsSperre());
+  return ausleihenJeDatenbank.get(db);
+}
+
 function runnerFuer(db, vorQuery = async () => {}) {
   return {
     withClient: (arbeit) =>
-      arbeit({
-        query: async (text, werte) => {
-          await vorQuery(text, werte);
-          return db.query(text, werte);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
+      inAusleihe(ausleihenVon(db), (ohneAusleihe) =>
+        arbeit({
+          query: async (text, werte) => {
+            await vorQuery(text, ohneAusleihe);
+            return db.query(text, werte);
+          },
+          exec: (sql) => db.exec(sql),
+        }),
+      ),
   };
 }
+
+const sqlInEigenerAusleihe = (db) => (text) => runnerFuer(db).withClient((client) => client.query(text));
 
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
@@ -181,7 +193,7 @@ test("28c: scheitert das Nachladen, bleibt die Ansage und der Fehler steht im Pr
   const db = await aufbau();
   const b = await instanz(db);
   await nummerKaufenAufA(db);
-  const { meldung, beheben } = await stoereDatenbank(t, (text) => db.query(text), sucheUeberAlleKunden("number"));
+  const { meldung, beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
   let ergebnis;
   const zeilen = await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);
@@ -278,8 +290,10 @@ test("28c: scheitert das Lesen der Nummernzeile, bleibt die Ansage und der Fehle
 });
 
 async function nummerFreigebenAufA(db, id = "num_eingang", mandant = MANDANT) {
-  await kontext(db, mandant);
-  await db.query("UPDATE number SET status = 'released', e164 = NULL, provider_agent_phone_number_id = NULL WHERE id = $1", [id]);
+  await runnerFuer(db).withClient(async (client) => {
+    await kontext(client, mandant);
+    await client.query("UPDATE number SET status = 'released', e164 = NULL, provider_agent_phone_number_id = NULL WHERE id = $1", [id]);
+  });
 }
 
 test("28a: gibt A die Nummer frei, die B beim Start als aktiv geladen hat, bekommt der naechste Anruf auf B die Ansage", async () => {
@@ -327,8 +341,8 @@ test("28c: haengt das Laden des Mandanten zur gefundenen Nummer, bekommt der Anr
   let freigeben;
   const tor = new Promise((weiter) => (freigeben = weiter));
   const haengt = { an: false };
-  const b = await instanz(db, {}, async (text) => {
-    if (haengt.an && /\bFROM tenant\b/.test(text)) await tor;
+  const b = await instanz(db, {}, async (text, ohneAusleihe) => {
+    if (haengt.an && /\bFROM tenant\b/.test(text)) await ohneAusleihe(() => tor);
   });
   haengt.an = true;
   let ergebnis;
@@ -470,7 +484,7 @@ test("Startet ein Kunde einen Anruf, waehlt Hermes von seiner eigenen Nummer auc
     numberRecordByE164: store.numberRecordByE164,
   });
   t.after(route.schliesse);
-  const { beheben } = await stoereDatenbank(t, (text) => db.query(text), sucheUeberAlleKunden("number"));
+  const { beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
   const antwort = await route.anlegen("Termin verschieben");
   const ohneKunden = await store.numberRecordByE164(EIGENE_NUMMER);
   await beheben();

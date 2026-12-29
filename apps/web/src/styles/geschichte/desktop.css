@@ -1,4 +1,4 @@
-/* Desktop-Fassung der Geschichte. Maße in em sind Hundertstel der Bildhöhe (welt.css). */
+/* Maße und Lage der Geschichte. Maße in em sind Hundertstel der Bildhöhe (welt.css). */
 [data-fassung="desktop"] .fahrt {
   --voll: 100vh;
 }
@@ -8,8 +8,9 @@
   clip-path: inset(9% -300% -300%);
 }
 
+/* Über der Schrift sitzt der Flügel, mittig (fluegelAmTitel in desktop.json). */
 [data-fassung="desktop"] .fa-titel {
-  top: 20em;
+  top: 22em;
 }
 
 [data-fassung="desktop"] .fa-titel p {
@@ -30,8 +31,20 @@
   margin-top: 1.7em;
   font: 600 max(12px, 1.5em)/1 var(--sans);
   letter-spacing: 0.22em;
+  text-indent: 0.22em;
   text-transform: uppercase;
   color: #5e574f;
+}
+
+.fa-scrollen::after {
+  content: "";
+  display: block;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0.5em auto 0;
+  border: solid currentcolor;
+  border-width: 0 0.14em 0.14em 0;
+  transform: rotate(45deg);
 }
 
 /* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. In niedrigen Fenstern ist seine
@@ -110,7 +123,7 @@
 }
 
 [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
-  padding: 1.9em 2.6em 2.2em;
+  padding: 1.9em 2em 2.2em;
 }
 
 [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) p {
@@ -136,7 +149,9 @@
   right: 2.07em;
   bottom: 2.07em;
   gap: 0.7em;
-  padding: 0.85em 1.15em 0.9em 1.3em;
+  box-sizing: border-box;
+  height: 3.45em;
+  padding: 0 1.15em 0 1.3em;
   font-size: max(12px, 1.45em);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -149,23 +164,53 @@
 
 [data-fassung="desktop"] .fa-schluss {
   left: 0.5em;
-  top: 1.5em;
-  font-size: 10em;
-  line-height: 0.96;
+  top: 1.6em;
+  font-size: 9.6em;
+  line-height: 1;
 }
 
-/* Die beiden goldenen Stücke stehen nebeneinander in der dritten Zeile. */
-[data-fassung="desktop"] .fa-schluss > em {
-  display: inline-block;
+/* Rechts hängt der Zettel, deshalb steht die Inschrift im Senat im Querformat links von ihm. Hochkant hängt er darüber im Himmel. */
+@media not all and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-inschrift {
+    transform: translateX(-17px);
+  }
+
+  /* Im Schlussbild steht die Welt etwas kleiner, damit auch der Koch ganz im Bild ist. Die Lichterkette bleibt über dem Schlusssatz. */
+  [data-fassung="desktop"] .f-kette {
+    transform: translateY(-12px);
+  }
 }
 
-[data-fassung="desktop"] .fa-schluss > em:first-of-type {
-  margin-right: 0.16em;
+@media (prefers-reduced-motion: reduce) {
+  [data-fassung="desktop"] .fahrt [data-teil="ort-zimmer"] > *,
+  [data-fassung="desktop"] .fahrt .f-schlafzimmer {
+    animation: none !important;
+  }
+}
+
+@keyframes schlafzimmer-erscheint {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Die zweite Zypresse rahmt hochkant das Titelbild. */
+@media not all and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-nur-hoch {
+    display: none;
+  }
 }
 
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
    Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
 @media (max-aspect-ratio: 1/1) {
+  /* Passen nicht alle Gäste ins Fenster, wird das Gastmahl kleiner (tafel.js). Die Lichterkette bleibt dabei auf ihrer Höhe: während des Gesprächs
+     über den Sprechblasen, und wenn im Schlussbild der Zettel sinkt (--schluss von 0 bis 1), unter ihm. */
+  [data-fassung="desktop"] .f-kette {
+    --kleiner: calc(1 / var(--tafel-zoom, 1) - 1);
+    transform: translateY(calc(-6.5px - 99px * var(--kleiner) + (30px + 20px * var(--kleiner)) * var(--schluss, 0)));
+  }
+
   [data-fassung="desktop"] .fahrt {
     --o: min(2.564vw, calc(var(--voll) * 0.0133), 14px);
   }
@@ -183,6 +228,76 @@
     margin: 0;
   }
 
+  /* Wie am Computer füllt der Raum das ganze Bild: Die Wände reichen bis zum oberen Rand, dort sitzt das Dach. */
+  [data-fassung="desktop"] .f-dach {
+    top: calc(98em - var(--voll));
+  }
+
+  [data-fassung="desktop"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll)) -300% -300%);
+  }
+
+  /* Unten liegen die Tasten: Die Zuhörer in der ersten Reihe des Senats entfallen, und am Handy auch die Schrift am Sockel.
+     Die Inschrift an der Wand steht über den Sprechblasen. */
+  [data-fassung="desktop"] :is(.f-sen, .f-zk, .f-sockelschrift) {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .f-inschrift {
+    font-size: 2.9px;
+    letter-spacing: 1px;
+    transform: translateY(-27px);
+  }
+
+  /* Die Büsten und Telefone, um die es geht, sind größer als am Computer. scale und translate wirken zusätzlich zu dem transform,
+     mit dem ablauf.js die Figuren nicken lässt. */
+  [data-fassung="desktop"] [data-teil="ort-senat"] [data-teil="figur-caesar"] {
+    scale: 1.2;
+    translate: -3em -1.8em;
+  }
+
+  [data-fassung="desktop"] [data-teil="telefon-kleopatra"] {
+    --mal: 1.12;
+  }
+
+  [data-fassung="desktop"] [data-teil="figur-kleopatra"] {
+    scale: 1.32;
+    translate: 1.5em 0;
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-garten"] [data-teil="figur-caesar"] {
+    scale: 1.24;
+    translate: -5em 0;
+  }
+
+  /* Am Handy rückt das Bett samt Fenster neben das Telefon (anker.js), damit beide wie am Computer zusammen zu sehen sind.
+     Das Wandbild hängt dafür weiter oben. */
+  [data-fassung="desktop"] .f-mit-bett {
+    transform: translateX(calc(var(--bett-rueckt, 0) * 1px));
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] [data-teil="figur-caesar"] {
+    translate: calc(var(--bett-rueckt, 0) * 1em) 0;
+  }
+
+  [data-fassung="desktop"] .bett-rueckt [data-teil="ort-zimmer"] .f-zzz {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .bett-rueckt .f-wandbild {
+    transform: translate(-13px, -82px) scale(0.85);
+    transform-origin: 62px 58.6px;
+  }
+
+  /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-dach {
+    top: calc(98em - var(--voll) / var(--zimmer-zoom, 1));
+  }
+
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-raum {
+    clip-path: inset(calc(107em - var(--voll) / var(--zimmer-zoom, 1)) -300% -300%);
+  }
+
   /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
     top: -165.6em;
@@ -191,9 +306,23 @@
   }
 
   [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
-    top: -147.2em;
+    top: -132em;
     width: 416em;
     height: 260em;
+  }
+
+  /* Auf dem Titelbild steht die Pinie mittig unter der Schrift, in jeder Fensterbreite. */
+  [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
+    translate: calc(33.6vw - 49.1em) 0;
+  }
+
+  /* Auf dem Titelbild steht die Terrasse allein in der Mitte. Das Schlafzimmer daneben erscheint, sobald die Kamera losfährt. */
+  [data-fassung="desktop"] .fahrt:has(.beim-titel) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
+    visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .fahrt:has(.fa-spiel:not(.beim-titel)) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
+    animation: schlafzimmer-erscheint 0.5s ease-out;
   }
 
   [data-fassung="desktop"] .f-sterne {
@@ -204,7 +333,7 @@
 
   /* Titel, Schild, Satz und Schlusssatz haben hochkant eine eigene Einheit: --o ist 10 px eines 390 px breiten Entwurfs. */
   [data-fassung="desktop"] .fa-titel {
-    top: 5em;
+    top: 9.3em;
     font-size: var(--o);
   }
 
@@ -221,8 +350,8 @@
   }
 
   [data-fassung="desktop"] .fa-scrollen {
-    margin-top: 1.1em;
-    font-size: 1.3em;
+    margin-top: 1.4em;
+    font-size: 1.45em;
   }
 
   [data-fassung="desktop"] .fa-uhr {
@@ -251,10 +380,10 @@
   }
 
   [data-fassung="desktop"] .fa-schluss {
-    left: 0.42em;
-    top: 0.38em;
-    font-size: calc(var(--o) * 3.3);
-    line-height: 1;
+    left: 0.32em;
+    top: 0.45em;
+    font-size: min(8.8vw, calc(var(--voll) * 0.09));
+    line-height: 1.02;
   }
 
   /* Hochkant steht das Gespräch als Verlauf über den Köpfen, die neueste Blase unten. blasen.js senkt es je Szene unter die Dachkante. */
@@ -310,20 +439,21 @@
     line-height: 1.12;
   }
 
-  /* Das Fenster ist hochkant 29 Einheiten breit. */
+  /* Die Karte ist hochkant so breit wie das Fenster, damit ihre Schrift lesbar bleibt. */
   [data-fassung="desktop"] .ff {
-    left: calc(1.2 * var(--o));
+    left: calc(1.6 * var(--o));
     top: calc(23.8 * var(--o));
-    font-size: calc(0.659 * var(--o));
+    font-size: calc(0.77 * var(--o));
   }
 
   [data-fassung="desktop"] .zt {
     left: auto;
     right: 1.2em;
-    top: 9.7em;
-    width: 29.6em;
+    top: calc(9.7em + 3em * var(--schluss, 0));
+    width: max-content;
+    min-width: 29.6em;
     padding: 1.3em 1.5em 0.3em;
-    font-size: var(--o);
+    font-size: calc(var(--o) * (1 + 0.18 * var(--schluss, 0)));
     box-shadow: 0.4em 0.5em 0 rgb(20 8 4 / 30%);
   }
 
@@ -337,7 +467,8 @@
   [data-fassung="desktop"] .zt-kopf {
     gap: 0.4em;
     margin-bottom: 0.55em;
-    font-size: max(var(--klein), 1.3em);
+    font-size: max(min(var(--klein), 3.3vw), 1.3em);
+    letter-spacing: clamp(0px, (100vw - 330px) * 0.03, 0.08em);
     white-space: nowrap;
   }
 
@@ -409,4 +540,276 @@
     width: 1.4em;
     height: 1.4em;
   }
+}
+
+/* Quer gehaltenes Handy: Der Name des Sprechers bleibt lesbar groß, dafür rücken die zwei Blasen aus Kleopatras Anruf innen zusammen. */
+@media not all and (max-aspect-ratio: 1/1) {
+  @media (max-height: 560px) {
+    [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
+      padding-block: 1.5em 1.8em;
+    }
+
+    [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) .fa-wer {
+      margin-bottom: 0.3em;
+    }
+  }
+}
+
+/* In sehr niedrigen Fenstern reicht das Gespräch sonst bis unter den Zettel: Zu sehen ist nur, was gerade gesagt wird. */
+@media (max-aspect-ratio: 1/1) and (max-height: 500px) {
+  [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+}
+
+/* Am Handy ist neben der Anrufkarte kein Platz für Sprechblasen: Das Gespräch mit dem Koch steht in der Karte (anrufkarte-hochkant.css). */
+@media (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
+    clip-path: inset(50%);
+  }
+}
+
+/* Im Senat stehen die vorderen Zuhörer höher, sonst liegen die Tasten auf ihren Gesichtern. Das „z“ des Schlafenden ragt sonst hinter
+   Caesars Sprechblase hervor. */
+@media (min-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-zk {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .f-sen {
+    translate: 0 -5em;
+  }
+
+  /* Rechts reicht Kleopatras Sprechblase bis zu den Köpfen, dort ist nur Platz für kleinere Zuhörer. */
+  [data-fassung="desktop"] .f-sen.f-sp {
+    scale: 0.85;
+    translate: 0 -6.4em;
+  }
+}
+
+/* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene.
+   Auf Englisch ist Caesars Antwort eine Zeile länger, dort wird es schon in etwas höheren Fenstern eng. */
+@media (min-aspect-ratio: 22/25) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+}
+
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"]:lang(en) :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+}
+
+/* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
+@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+  [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+    visibility: hidden;
+  }
+
+  /* Und die Anrufkarte läge auf der Mütze des Kochs und auf dem Flügel. Sie ist deshalb flacher und nutzt die ganze Breite. */
+  [data-fassung="desktop"] .ff {
+    top: calc(24 * var(--o));
+    width: 66em;
+    font-size: min(calc(0.61 * var(--o)), calc((100vw - 3.2 * var(--o)) / 66));
+  }
+
+  [data-fassung="desktop"] [data-teil="anrufkarte"] {
+    width: 660px;
+  }
+}
+
+/* Halbes Browserfenster und Tablet: Der Raum füllt drei Viertel der Höhe, Uhr und Satz stehen links neben dem Zettel statt darüber,
+   und die Sprechblasen sind größer. Ferne und Bäume liegen tiefer, damit der Titel frei steht.
+   Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js), vorher läge er groß auf den Sprechblasen.
+   Dort hängt die Lichterkette hinter dem Zettel, denn darunter sitzen gleich die Gäste. */
+@media (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"] .fa-welt,
+  [data-fassung="desktop"] .fa-rahmen {
+    font-size: max(calc(var(--voll) * 0.0056), min(100vw / 104, calc(var(--voll) * 0.0074)));
+  }
+
+  [data-fassung="desktop"] .fahrt {
+    --o: min(100vw / 49.5, calc(var(--voll) * 0.0148));
+  }
+
+  [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
+    top: -138em;
+  }
+
+  [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
+    top: -98em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr {
+    gap: 0.45em;
+    align-items: center;
+    padding-right: 0.8em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr b {
+    font-size: 3em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr span {
+    max-width: 7.8em;
+    font-size: 1.25em;
+    letter-spacing: 0.04em;
+    line-height: 1.15;
+  }
+
+  [data-fassung="desktop"] .fa-satz {
+    max-width: 8.4em;
+    top: 3em;
+    line-height: 1.1;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .fa-chat {
+    gap: calc(0.7 * var(--o));
+  }
+
+  [data-fassung="desktop"] .fa-bl {
+    width: 36em;
+    padding-block: 0.9em 1.1em;
+  }
+
+  /* Beim Koch steht die Anrufkarte links, das Gespräch rechts daneben über seiner Mütze. */
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
+    width: min(28em, calc(100vw - 31em));
+  }
+
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) .fa-tx p {
+    font-size: 1.75em;
+  }
+
+  [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) .fa-spitze {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .ff {
+    top: calc(14.2 * var(--o));
+    font-size: calc(0.585 * var(--o));
+  }
+
+  [data-fassung="desktop"] .zt {
+    --gross: min(2.3vw, calc(var(--voll) * 0.0168));
+    --knapp: calc(var(--o) * 0.86);
+    top: calc(1.8em + 4.7em * var(--schluss, 0));
+    font-size: calc(var(--knapp) + (var(--gross) - var(--knapp)) * var(--schluss, 0));
+  }
+
+  [data-fassung="desktop"] .f-kette {
+    --kleiner: calc(1 / var(--tafel-zoom, 1) - 1);
+    transform: translateY(calc(-6.5px - 99px * var(--kleiner) - 4px * var(--schluss, 0)));
+  }
+
+  /* Die Sprechblasen reichen hier bis unter den Zettel, für die Inschrift an der Wand ist kein Platz. */
+  [data-fassung="desktop"] .f-inschrift {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .f-sockelschrift {
+    display: block;
+    font-size: 3.4px;
+    transform: translateY(-6.8px);
+  }
+
+  /* Caesar im Bett und der Koch haben hier Platz, um noch einmal größer zu sein. */
+  [data-fassung="desktop"] [data-teil="ort-zimmer"] [data-teil="figur-caesar"] {
+    scale: 1.2;
+    translate: -6em 0;
+  }
+
+  [data-fassung="desktop"] [data-teil="figur-koch"] {
+    scale: 1.14;
+  }
+
+  [data-fassung="desktop"] [data-teil="telefon-koch"] {
+    --mal: 1.12;
+  }
+
+  [data-fassung="desktop"] [data-teil="telefon-kleopatra"] {
+    --mal: 1.2;
+  }
+
+  /* Die Tasten sind Nebensache und bleiben klein, mit dem Finger aber gut zu treffen. */
+  [data-fassung="desktop"] .fa-skip-halter {
+    font-size: max(9px, calc(var(--o) * 0.6));
+  }
+}
+
+/* Im halben Fenster ist neben dem Zettel Platz für den ganzen Ort in einer Zeile, auf schmaleren Tablets nicht. */
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+  [data-fassung="desktop"] .fa-uhr span {
+    max-width: none;
+  }
+}
+
+/* Hochkant bei Touch ist die Bühne nicht sticky: Safari auf dem iPhone legt sonst oben und unten einfarbige Streifen hinter Uhrzeit
+   und Adressleiste. ablauf.js schiebt sie genau so weit nach unten, wie die Seite nach oben läuft, und zwar im selben Bild, in dem
+   haltepunkte.js scrollt. Eine CSS-Animation am Scrollstand käme ein Bild zu spät, das Bild zitterte dann senkrecht. Oben und unten
+   hat die Bühne einen Rand (--bl, --bu), in dem das Bild weitergeht; Rahmen, Welt und Uhr bleiben so hoch wie das Fenster (100lvh). */
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+  [data-fassung="desktop"] .fahrt {
+    --voll: 100lvh;
+    --bl: 5rem;
+    --bu: 5rem;
+    height: calc(var(--bl) + var(--bu) + var(--voll) * (1 + var(--lang)));
+    scroll-margin: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+  }
+
+  [data-fassung="desktop"] .fa-stage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: calc(var(--bl) + var(--voll) + var(--bu));
+    overflow-anchor: none;
+    will-change: transform;
+  }
+
+  [data-fassung="desktop"] :is(.fa-vorn, .fa-welt) {
+    inset: var(--bl) 0 var(--bu);
+  }
+
+  [data-fassung="desktop"] .f-himmel {
+    inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+  }
+}
+
+/* Der zweite Einrastpunkt: Wer von unten kommt, landet am Ende der Geschichte. Er ist nur eine Linie an ihrer Unterkante, denn
+   sobald ein Einrastpunkt ins Bild ragt, hält der Browser davor nicht mehr an jeder Stelle. */
+[data-fassung="desktop"] .fa-ende {
+  position: absolute;
+  left: 0;
+  bottom: var(--bu, 0px);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  scroll-snap-align: end;
+}
+
+/* Je Szene ein Einrastpunkt, gesetzt von scripts/startseite/haltepunkte.js. Anfang und Ende der Geschichte gehören dann dazu.
+   Die Tab-Taste geht von Punkt zu Punkt. Einen Rahmen braucht er nicht: Seine Szene füllt dann das Fenster.
+   overflow-anchor: Sonst merkt sich Chrome die Stelle zum Neuladen an ihm. Beim Laden stehen aber noch alle Punkte ganz oben. */
+[data-fassung="desktop"] .fa-halt {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  outline: 0;
+  pointer-events: none;
+  overflow-anchor: none;
+}
+
+[data-fassung="desktop"] > [data-halte] .fa-halt {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+[data-fassung="desktop"] > [data-halte],
+[data-fassung="desktop"] > [data-halte] .fa-ende {
+  scroll-snap-align: none;
 }

@@ -129,16 +129,17 @@ const leserMitProduktionsnamen = (verbindung) => ({
   },
 });
 
-const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; spalten text; mitglied regrole;
+const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; spalten text; mit_regel boolean; mitglied regrole;
 BEGIN
   SELECT DISTINCT polroles[1] INTO STRICT vorher FROM pg_policy WHERE polname = 'system_leser';
   CREATE ROLE ${SYSTEM_LESER} NOLOGIN;
   GRANT USAGE ON SCHEMA public TO ${SYSTEM_LESER};
-  FOR tabelle, spalten IN SELECT p.polrelid, (SELECT '(' || string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) || ')'
-      FROM pg_attribute a, aclexplode(a.attacl) recht WHERE a.attrelid = p.polrelid AND recht.grantee = vorher)
-    FROM pg_policy p WHERE p.polname = 'system_leser' LOOP
+  FOR tabelle, spalten, mit_regel IN SELECT * FROM (SELECT c.oid, (SELECT '(' || string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) || ')'
+      FROM pg_attribute a, aclexplode(a.attacl) recht WHERE a.attrelid = c.oid AND recht.grantee = vorher) AS spaltenliste,
+      EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'system_leser') AS regel
+    FROM pg_class c WHERE c.relkind = 'r') freigabe WHERE regel OR spaltenliste IS NOT NULL LOOP
     EXECUTE format('GRANT SELECT %s ON %s TO ${SYSTEM_LESER}', spalten, tabelle);
-    EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
+    IF mit_regel THEN EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle); END IF;
     IF spalten IS NOT NULL THEN EXECUTE format('REVOKE SELECT %s ON %s FROM %s', spalten, tabelle, vorher::regrole); END IF;
   END LOOP;
   FOR tabelle IN SELECT c.oid FROM pg_class c, aclexplode(c.relacl) recht

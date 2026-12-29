@@ -1,0 +1,43 @@
+/* Ablauf am Handy: dieselben zwei Bühnen wie im Hochformat, schmaler gezeichnet (components/startseite/ablauf/BildHoch.astro,
+   Form „handy“). Schrift, Schnur und Auftritt aller Bilder stehen in ablauf.css, der Platz im Abschnitt in desktop/ablauf.css. */
+.ab-handy {
+  --form: 390 / 545;
+  position: relative;
+  aspect-ratio: var(--form);
+  container-type: inline-size;
+}
+
+.ab-handy .ab-caesar {
+  left: -3.6%;
+  top: 1.5%;
+  width: 42.3%;
+  height: 37.1%;
+  --schatten: 1.2cqw;
+}
+
+.ab-handy .ab-marcus {
+  left: 61.3%;
+  top: 55.5%;
+  width: 35.9%;
+  height: 31.4%;
+}
+
+.ab-handy :is(.ab-c-kopf, .ab-c-du, .ab-c-ki) {
+  font-size: 15.5px;
+}
+
+.ab-handy .ab-b-text {
+  font-size: 18.5px;
+}
+
+.ab-handy .ab-schild {
+  font-size: 13px;
+}
+
+.ab-handy .ab-zeilen text {
+  font-size: 19.5px;
+}
+
+.ab-handy .ab-c1 {
+  stroke-width: 3.6;
+}

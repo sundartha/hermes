@@ -71,6 +71,13 @@ test("Cookie-Einwilligung: ungueltige Angaben -> 400 invalid_consent_record, nic
   });
 });
 
+test("Cookie-Einwilligung: die Website auf der anderen Adresse kann lesen, ob die Entscheidung gespeichert wurde", async () => {
+  await mitCookieProtokoll(async ({ sende }) => {
+    const antwort = await sende(anfrageMit({}));
+    assert.equal(antwort.headers.get("access-control-allow-origin"), "*");
+  });
+});
+
 test("Cookie-Einwilligung: Riesen-Body -> 413, nichts geschrieben", async () => {
   await mitCookieProtokoll(async ({ sende, zeilen }) => {
     const antwort = await sende(anfrageMit({ body: "x".repeat(OVERSIZED_BODY_BYTES) }));

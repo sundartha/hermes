@@ -347,7 +347,7 @@ jobs:
         if: ${{ !inputs.hermes_ref }}
         env:
           TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
-        run: node tools/testverteilung.mjs verteilen --teile 3 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --teile 8 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
