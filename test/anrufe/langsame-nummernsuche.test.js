@@ -17,6 +17,7 @@ const HTTP_OK = 200;
 const AGENT_ID = "agent_langsame_suche";
 const ANRUFER = "+12025557001";
 const NUMMERNSUCHE = sucheUeberAlleKunden("number");
+const DUBLETTENPRUEFUNG = sucheUeberAlleKunden("call");
 const GEBUCHTE_MINUTEN = { tabelle: "usage_event", bei: "lesen" };
 const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 
@@ -27,7 +28,8 @@ const IM_GESPRAECH = { id: "t_suche_gespraech", nummer: "+12025553104" };
 const BEIDES_LANGSAM = { id: "t_beides_langsam", nummer: "+12025553105" };
 const BEIDES_ZU_LANGSAM = { id: "t_beides_zu_langsam", nummer: "+12025553106" };
 const MINUTEN_GESTOERT = { id: "t_minuten_gestoert", nummer: "+12025553107" };
-const KUNDEN = [LANGSAM, HAENGT, GESTOERT, IM_GESPRAECH, BEIDES_LANGSAM, BEIDES_ZU_LANGSAM, MINUTEN_GESTOERT];
+const PRUEFUNG_GESTOERT = { id: "t_pruefung_gestoert", nummer: "+12025553108" };
+const KUNDEN = [LANGSAM, HAENGT, GESTOERT, IM_GESPRAECH, BEIDES_LANGSAM, BEIDES_ZU_LANGSAM, MINUTEN_GESTOERT, PRUEFUNG_GESTOERT];
 const KUNDEN_IDS = KUNDEN.map(({ id }) => id);
 
 const umgebung = {};
@@ -171,6 +173,17 @@ test("Scheitert das Lesen der Restminuten an der Datenbank, zählt der Anruf als
   await rufeAn(MINUTEN_GESTOERT);
   await beheben();
 
+  assert.deepEqual(await abgelehnteAnrufe(t), { ...vorher, technische_stoerung: (vorher.technische_stoerung ?? 0) + 1 });
+});
+
+test("Scheitert die Prüfung auf eine doppelte Meldung an der Datenbank, hört der Anrufer die Störungsansage, es entsteht kein Anruf, und er zählt als technische Störung", GRENZE, async (t) => {
+  const vorher = await abgelehnteAnrufe(t);
+  const { beheben } = await stoereDatenbank(t, umgebung.srv.sql, DUBLETTENPRUEFUNG);
+
+  hoertStoerungsansage(await rufeAn(PRUEFUNG_GESTOERT));
+  await beheben();
+
+  assert.deepEqual(await anruflisteVon(PRUEFUNG_GESTOERT), []);
   assert.deepEqual(await abgelehnteAnrufe(t), { ...vorher, technische_stoerung: (vorher.technische_stoerung ?? 0) + 1 });
 });
 

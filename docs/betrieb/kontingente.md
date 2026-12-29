@@ -42,7 +42,7 @@ Damit ein Kunde nicht alle Plätze belegt, laufen bei ihm höchstens zwei ausgeh
 
 ## Technische Störung bei eingehenden Anrufen
 
-Antwortet die Datenbank bei der Suche nach der angerufenen Nummer, beim Merken des Bestätigungsanrufs oder beim Lesen der Restminuten langsam, wartet Hermes bis 13,5 Sekunden nach Eintreffen des Anrufs und bearbeitet ihn dann normal weiter (`nachschlagenBisMs` in `src/begriffe/turn-budget.ts`). Dauert es länger oder scheitert die Annahme an einem Fehler, hört der Anrufer die Ansage für ein technisches Problem, dann legt Hermes auf. Im Log steht `[inbound] technische_stoerung to=…`, in `hermes.call.denied` der Grund `technische_stoerung`.
+Antwortet die Datenbank beim Speichern und Prüfen der Meldung gegen doppelte Zustellung, bei der Suche nach der angerufenen Nummer, beim Merken des Bestätigungsanrufs oder beim Lesen der Restminuten langsam, wartet Hermes bis 13,5 Sekunden nach Eintreffen des Anrufs und bearbeitet ihn dann normal weiter (`nachschlagenBisMs` in `src/begriffe/turn-budget.ts`). Dauert es länger oder scheitert die Annahme an einem Fehler, hört der Anrufer die Ansage für ein technisches Problem, dann legt Hermes auf. Im Log steht `[inbound] technische_stoerung to=…`, in `hermes.call.denied` der Grund `technische_stoerung`.
 
 Die 13,5 Sekunden setzen voraus, dass Telnyx mindestens 15 Sekunden auf die Antwort wartet. In der TeXML-Application bei Telnyx muss „Hang-up on timeout“ (`first_command_timeout`) deshalb aus sein oder mindestens 15 Sekunden betragen. Steht dort weniger, legt Telnyx auf, bevor der Anrufer etwas hört; dann wird `PROVIDER_WEBHOOK_HARDCUT_MS` angepasst.
 
