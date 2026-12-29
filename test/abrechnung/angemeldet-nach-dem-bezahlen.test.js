@@ -9,7 +9,7 @@ import { FEHLER_VON_WORKOS, KEINE_ABOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeld
 
 const {
   aboWird, angemeldeterBesucher, kaufCookieFuer, kauft, kauftUndKehrtZurueck, kehrtZurueck, kontenZu, kundenbereich, legeKasseAn,
-  legeWorkosNutzerAn, mailsAn, mandantenZu, meldetAn, meldetNichtAn, nachbau, neuerBrowser, nummerBestelltFuer, stripeMeldetKauf,
+  legeWorkosNutzerAn, liesBeiStripe, mailsAn, mandantenZu, meldetAn, meldetNichtAn, nachbau, neuerBrowser, nummerBestelltFuer, stripeMeldetKauf,
 } = await starteKaufOhneAnmeldung({ after });
 
 const NICHT_ANGEMELDET = Object.freeze({ status: 401, sitzung: null });
@@ -73,14 +73,19 @@ for (const { ausfall, name, vorher, stoerung } of [
   });
 }
 
-for (const { wann, name, vorher } of [
-  { wann: "zum ersten Mal", name: "abo_noch_unbekannt", vorher: () => {} },
-  { wann: "und sein Konto gibt es schon", name: "abo_ploetzlich_unbekannt", vorher: async (kauf) => meldetAn(await kehrtZurueck(kauf)) },
+async function kassenOhneAbo({ customer }) {
+  const { data, ...liste } = await liesBeiStripe(`${KASSEN_AUFLISTEN.pfad}?customer=${customer}&status=complete`);
+  return { ...KASSEN_AUFLISTEN, status: 200, inhalt: JSON.stringify({ ...liste, data: data.map((kasse) => ({ ...kasse, subscription: null })) }) };
+}
+
+for (const { wann, name, vorher, ohneAbo } of [
+  { wann: "zum ersten Mal", name: "abo_noch_unbekannt", vorher: () => {}, ohneAbo: kassenOhneAbo },
+  { wann: "und sein Konto gibt es schon", name: "abo_ploetzlich_unbekannt", vorher: async (kauf) => meldetAn(await kehrtZurueck(kauf)), ohneAbo: () => KEINE_ABOS },
 ]) {
   test(`Der Käufer kommt zurück, ${wann}, aber Stripe zeigt sein Abo gerade nicht: Er wird vertröstet und nicht angemeldet, und sobald Stripe es zeigt, meldet erneutes Laden ihn an`, async () => {
     const kauf = await kauft(name);
     await vorher(kauf);
-    const ohneAbos = await nachbau.bestelle({ ...KEINE_ABOS, anzahl: "alle" });
+    const ohneAbos = await nachbau.bestelle({ ...(await ohneAbo(kauf.kasse)), anzahl: "alle" });
 
     const antwort = await kehrtZurueck(kauf);
     await nachbau.nimmZurueck(ohneAbos);
