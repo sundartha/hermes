@@ -18,14 +18,13 @@ import {
   KOSTENPROFIL,
   BRIDGE_STATE,
   bridgeStateOf,
+  elevenLabsWaehlt,
   inboundAbgewiesen,
   istOutboundElProfil,
   e164Endung,
   inboundPfadEntscheidung,
   type EingehendAnfrage,
   BOOTSTRAP_TENANT_ID,
-  cappedEndedAtMs,
-  endeZwischenBeginnUndJetzt,
   KUNDENZUSTAND,
 } from "../../begriffe/eingang.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
@@ -42,12 +41,11 @@ import {
   pruefeKoerper,
   zaehleAbgewiesenenWebhook,
   fehlerText,
-  jetztDatum,
   jetztMs,
   schlafe,
 } from "../../utils/eingang.ts";
 import { logInboundPath } from "../inbound-path.ts";
-import { beendeAnruf } from "../anruf-abschluss.ts";
+import { beendeAnruf, endeUmAus } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { MeldeErledigt } from "../ende-anspruch.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
@@ -70,7 +68,7 @@ import {
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
-import { kommtVonEigenerVerbindung, verarbeiteLeitungsmeldung } from "../elevenlabs-waehlt.ts";
+import { beendeNachAuflegen, kommtVonEigenerVerbindung, verarbeiteLeitungsmeldung } from "../elevenlabs-waehlt.ts";
 import type { Leitungsmeldung, Leitungsspeicher } from "../elevenlabs-waehlt.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
@@ -670,9 +668,9 @@ async function beantworteKostenmeldung(
   antworte(true);
 }
 
-async function beantworteLeitungsmeldung(store: Speicher, meldung: Leitungsmeldung, antworte: MeldeErledigt): Promise<void> {
+async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldung, antworte: MeldeErledigt): Promise<void> {
   try {
-    const callId = await verarbeiteLeitungsmeldung(store, meldung);
+    const callId = await verarbeiteLeitungsmeldung(deps, meldung);
     console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis }));
   } catch (fehler) {
     console.error(VORSPANN_LOG_PREFIX, "Leitungsmeldung nicht verarbeitet:", fehlerText(fehler));
@@ -716,12 +714,12 @@ async function antworteAufVorspannEreignis(
 
 async function antworteAufTelnyxMeldung(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
-  const { store, config, webhookEvents } = deps;
+  const { config, webhookEvents } = deps;
   const { parseCallControlEvent, parseKostenmeldung } = webhookEvents(DEFAULT_PROVIDER);
   const meldung = parseCallControlEvent(req.body);
   const ohneAnrufkennung = queryText(req.query.callId) === "" && !parseKostenmeldung(req.body);
   if (ohneAnrufkennung && kommtVonEigenerVerbindung(meldung, config.telephony.telnyxSipTrunkConnectionId))
-    await beantworteLeitungsmeldung(store, meldung, einmalAntworten(res));
+    await beantworteLeitungsmeldung(deps, meldung, einmalAntworten(res));
   else await antworteAufVorspannEreignis(req, res, deps);
 }
 
@@ -945,12 +943,6 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
   meldeErledigt(true);
 }
 
-function endeUmAus(call: Anruf, gemeldetUm: string | undefined): string {
-  const seit = call.answeredAt ?? call.startedAt;
-  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
-  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
-}
-
 function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnde, "status" | "diagnostics">) {
   return {
     endstatus: status === "completed" ? ("completed" as const) : ("failed" as const),
@@ -987,6 +979,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     const { leitung, weg, callId, status } = leitungsende;
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
+    if (elevenLabsWaehlt(call)) return beendeNachAuflegen(call, { callControlId: leitung, gemeldetUm: leitungsende.endeUm }, voiceDeps);
     const endeUm = endeUmAus(call, leitungsende.endeUm);
     if (weg === "texml") return beendeNachLeitungsende(call, { endeUm, status }, voiceDeps);
     await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });

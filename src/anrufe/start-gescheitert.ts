@@ -1,3 +1,4 @@
+import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import type { AnrufZustand } from "../begriffe/eingang.ts";
 
 interface Anruf {
@@ -7,6 +8,8 @@ interface Anruf {
   twilioSid: string;
   direction?: string;
   callControlId?: string | null;
+  answeredAt?: string | null;
+  costProfile?: unknown;
 }
 
 interface Wege {
@@ -30,12 +33,14 @@ export interface StartGescheitert {
   wendeAn: (conversationId: string) => Promise<void>;
 }
 
+const hatBegonnen = (call: Anruf): boolean => Boolean(elevenLabsWaehlt(call) ? call.answeredAt : call.callControlId);
+
 export function makeStartGescheitert({ store, beendeGescheitertenStart }: Wege): StartGescheitert {
   async function wendeAn(conversationId: string): Promise<void> {
     const grund = await store.anrufstartFehler.grundZu(conversationId);
     if (!grund) return;
     const [call] = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
-    if (call?.direction !== "outbound" || call.callControlId) return;
+    if (call?.direction !== "outbound" || hatBegonnen(call)) return;
     await beendeGescheitertenStart(call, grund);
     console.log(`[el-meldung] anrufstart gescheitert call=${call.id} grund=${grund}`);
   }
