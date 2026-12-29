@@ -1,0 +1,10 @@
+---
+// Lässt die ganze Geschichte ohne Scrollen durchlaufen und hält sie an, bedient von scripts/geschichte/szenen.js.
+import Text from "./Text.astro";
+import "../../styles/geschichte/spiel.css";
+---
+
+<button class="fa-skip fa-spiel" type="button" data-teil="spiel">
+  <span class="fa-spiel-start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" /></svg><Text schluessel="tag.abspielen" /></span>
+  <span class="fa-spiel-halt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" /></svg><Text schluessel="tag.anhalten" /></span>
+</button>

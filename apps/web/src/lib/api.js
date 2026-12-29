@@ -271,3 +271,13 @@ export async function loadAuthState() {
     return { state: AUTH_STATE.ERROR, data: null };
   }
 }
+
+const WISHES_PATH = "/api/admin/wuensche";
+
+export function fetchWishes(before) {
+  return apiRequest(before ? `${WISHES_PATH}?vor=${encodeURIComponent(before)}` : WISHES_PATH);
+}
+
+export function deleteWish(id) {
+  return apiRequest(`${WISHES_PATH}/${encodeURIComponent(id)}/loeschen`, { method: "POST" });
+}

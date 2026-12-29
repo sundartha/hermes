@@ -1,14 +1,18 @@
 ---
-// Schutz der Desktop-Fassung, nach vorlage/desktop (schutz.css).
+// Schutz: Bild, Auswahl der Frage und Texte, nach vorlage/desktop (schutz.css).
+import Auswahl from "../Auswahl.astro";
 import SchutzBild from "../SchutzBild.astro";
 import Text from "../../geschichte/Text.astro";
 import "../../../styles/startseite/desktop/schutz.css";
 ---
 
-<section class="schutz" data-anker="schutz">
+<div class="band" aria-hidden="true"></div>
+<section class="schutz" id="schutz" data-anker="schutz">
   <div class="wrap">
     <Text tag="h2" schluessel="schutz.titel" />
     <Text tag="p" class="schutz-lede" schluessel="schutz.lede" />
+    <Auswahl gruppe="schutz" />
+    <img class="schutz-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" width="434" height="657" alt="" loading="lazy" />
   </div>
   <SchutzBild vorsilbe="desktop-" schwelle="0.6" />
 </section>

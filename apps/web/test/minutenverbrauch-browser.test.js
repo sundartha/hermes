@@ -181,7 +181,7 @@ function languageTests(visit) {
           const where = `${PAGE} bei ${size.width} px`;
           const { rows } = await lookWhenLoaded(tab, lang);
           assert.equal(rows.length, LONG_NAMES.length, "Es stehen nicht alle Länder da");
-          await clickLabel(tab, '[role="dialog"]', WORDS[lang].necessaryOnly);
+          await clickLabel(tab, '[data-consent-root]', WORDS[lang].necessaryOnly);
           const seen = await tab.evaluate(inPage("whatIsShown()", { scope: "main" }));
           assertReadable(seen, where);
           assert.deepEqual(tooSmall(seen.texts), [], `${where}: zu kleine Schrift`);

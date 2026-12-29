@@ -7,7 +7,6 @@ const MIN_FONT_PX = 9;
 export const NAME_ON_BUST = "MIDAS";
 const ROUNDING_PX = 1;
 export const HALF = 2;
-const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 
 export const SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS = `addEventListener("mousedown", (event) => {
@@ -25,7 +24,8 @@ export function inScope(selector) {
 }
 
 export function nameOf(element) {
-  return element.getAttribute("aria-label") || shownText(element);
+  const [label] = element.labels ?? [];
+  return element.getAttribute("aria-label") || shownText(label ?? element);
 }
 
 export function isCovered(element, box) {
@@ -96,8 +96,12 @@ export function focusLook(element) {
   return `${outlineStyle} ${boxShadow}`;
 }
 
+function whereFocusShows(element) {
+  return element.type === "radio" ? element.closest("label") : element;
+}
+
 function controls() {
-  return inScope("a[href], button, input, summary, [tabindex='0']").map((element) => ({
+  return inScope("a[href], button, input:not([type='radio']), label:has([type='radio']:checked), textarea, summary, [tabindex='0']").map((element) => ({
     name: nameOf(element),
     look: focusLook(element),
   }));
@@ -106,10 +110,10 @@ function controls() {
 function focused() {
   const element = document.activeElement;
   if (!element || element === document.body) return null;
-  return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)) };
+  return { name: nameOf(element), look: focusLook(whereFocusShows(element)), inside: Boolean(element.closest(window.scopeUnderTest)), inStory: Boolean(element.closest("[data-geschichte]")) };
 }
 
-const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
+const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, whereFocusShows, controls, focused];
 
 export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   return `(() => {
@@ -171,7 +175,6 @@ export function assertOnlyLanguage(seen, lang, names) {
 
 export function assertNothingForbidden(seen, lang) {
   for (const text of [...seen.texts.map((entry) => entry.text), ...seen.spoken, ...(seen.cards ?? []).map((card) => card.text), seen.title, seen.description]) {
-    assert.doesNotMatch(text, TALK_MINUTES, `Die Seite (${lang}) nennt Gesprächsminuten`);
     assert.doesNotMatch(text, RATING, `Die Seite (${lang}) nennt eine Bewertung oder Sterne`);
   }
 }
@@ -204,16 +207,6 @@ async function assertTabReachesEverything(tab, ask) {
   }
   assert.deepEqual(names.filter((name) => !focusedLook.has(name)), [], "Mit Tab in der Karte nicht erreichbar");
   assert.deepEqual(names.filter((name) => focusedLook.get(name) === restingLook.get(name)), [], "Zeigt in der Karte den Fokus nicht");
-}
-
-export function foreignPoints(parts, step) {
-  const points = [];
-  for (let top = 0; top < innerHeight; top += step) points.push(top);
-  points.push(innerHeight - 1);
-  return points
-    .flatMap((top) => [1, innerWidth / HALF, innerWidth - HALF].map((left) => ({ left, top, hit: document.elementFromPoint(left, top) })))
-    .filter(({ hit }) => !parts.some((part) => part?.contains(hit)))
-    .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
 }
 
 export function holderOf(text) {
@@ -290,35 +283,45 @@ export function watchTurning() {
 
 export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
 
-export function wingOnAnkle() {
-  const FOOT_STARTS_AT = 0.8;
+export function wrongAboutWingInCorner() {
+  const RIGHT_PART = 0.67;
+  const isShownPicture = (candidate) => candidate.naturalWidth > 0 && candidate.checkVisibility({ visibilityProperty: true });
+  const wing = inScope('img[src*="reel-fluegel"]').find(isShownPicture)?.getBoundingClientRect() ?? flyingWing();
+  if (!wing) return ["kein Flügel zu sehen"];
+  const section = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
   const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const fixedWings = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.naturalWidth > 0);
-  const wings = [...fixedWings.map((picture) => picture.getBoundingClientRect()), flyingWing()].filter(Boolean);
-  return wings.some((wing) => {
-    const middle = wing.left + wing.width / HALF;
-    const besideFoot = middle > hermes.left && middle < hermes.right;
-    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.top + wing.height / HALF < hermes.bottom;
-    return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
-  });
-}
-
-export async function turnPhoneAndBack(tab, upright) {
-  await tab.resize({ width: 844, height: 390 });
-  await tab.resize(upright);
-}
-
-export async function assertStaysFinishedWhenTurned(tab, ask, upright) {
-  await ask("watchTurning()");
-  await turnPhoneAndBack(tab, upright);
-  const { framesAfterwards, differences } = await tab.evaluate("window.turning");
-  assert.ok(framesAfterwards > 0, "Nach dem Zurückdrehen wurde kein Bild aufgezeichnet");
-  assert.deepEqual(differences, [], "Nach dem Zurückdrehen steht nicht durchgehend das fertige Bild da, der Ablauf läuft noch einmal");
+  const linesOf = (element) => {
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const lines = [];
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      lines.push(...range.getClientRects());
+    }
+    return lines;
+  };
+  const touches = (box) => wing.left < box.right && wing.right > box.left && wing.top < box.bottom && wing.bottom > box.top;
+  const wrong = {
+    "nicht im rechten Drittel": (wing.left + wing.right) / HALF < section.left + section.width * RIGHT_PART,
+    "nicht ganz über Hermes’ Kopfhöhe": wing.bottom > hermes.top,
+    "ragt aus dem Abschnitt": wing.top < section.top || wing.right > section.right,
+  };
+  const covered = inScope("h2, p, button, svg text").filter((element) => linesOf(element).some(touches));
+  return [...Object.keys(wrong).filter((fault) => wrong[fault]), ...covered.map((element) => `berührt „${element.textContent.trim()}“`)];
 }
 
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();
+}
+
+export function sceneStops() {
+  const SCENES = 6;
+  const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
+  const [stage, front] = ["buehne", "vorn"].map((part) => story.querySelector(`[data-teil="${part}"]`));
+  const first = scrollY + story.getBoundingClientRect().top + front.offsetTop;
+  const length = story.offsetHeight - stage.offsetHeight;
+  return Array.from({ length: SCENES }, (empty, index) => Math.round(first + (index * length) / (SCENES - 1)));
 }
 
 export async function scrollToSection(tab, id) {

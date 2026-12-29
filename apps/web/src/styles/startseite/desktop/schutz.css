@@ -1,5 +1,5 @@
-/* Schutz der Desktop-Fassung, nach vorlage/desktop (schutz.css und saal.css). Bis 760 px zeigt das Bild den hohen
-   Ausschnitt der Zeichnung (800 × 980), darüber den breiten (1700 × 730) mit der Mauer. */
+/* Schutz, nach vorlage/desktop (schutz.css und saal.css). Hochkant zeigt das Bild den hohen Ausschnitt der Zeichnung
+   (800 × 980), quer den breiten (1700 × 730) mit der Mauer. */
 [data-fassung="desktop"] .schutz {
   position: relative;
   isolation: isolate;
@@ -42,9 +42,20 @@
   color: #d8c6bb;
 }
 
+/* Der Flügel füllt groß die freie Fläche oben rechts, wie beim Ablauf und bei den Tarifen. */
+[data-fassung="desktop"] .schutz-fluegel {
+  --breite: clamp(5.5 * var(--e), min(8.6vw, 15vh), 13 * var(--e));
+  position: absolute;
+  right: calc(0.35 * var(--breite));
+  bottom: calc(-0.3 * var(--breite));
+  width: var(--breite);
+  height: auto;
+  transform: rotate(10deg);
+}
+
 [data-fassung="desktop"] .sw-szene {
   margin: clamp(0.375 * var(--e), 1.4vh, var(--e)) auto 0;
-  width: min(100%, max(20 * var(--e), 100vh - 12.8125 * var(--e)) * 1700 / 730);
+  width: min(100%, max(20 * var(--e), 100vh - 13.375 * var(--e)) * 1700 / 730);
 }
 
 [data-fassung="desktop"] .sw-buehne {
@@ -52,13 +63,13 @@
   aspect-ratio: 800 / 980;
 }
 
-@media (max-width: 760px) {
+@media (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .schutz {
     padding-top: calc(3.25 * var(--e));
   }
 
   [data-fassung="desktop"] .schutz h2 {
-    font-size: min(8.3vw, 2.75 * var(--e));
+    font-size: min(8.3vw, 2.9 * var(--e));
   }
 
   [data-fassung="desktop"] .schutz h2 em {
@@ -71,12 +82,121 @@
   }
 
   [data-fassung="desktop"] .sw-szene {
-    width: 100%;
+    width: min(100%, max(20rem, (100vh - 20.25 * var(--e)) * 800 / 980));
     margin-top: calc(1.125 * var(--e));
   }
 }
 
-@media (min-width: 760.02px) {
+/* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite, und Hermes steht groß darunter. Die
+   Zeichnung reicht dafür unter die Knöpfe; ihre leere obere Kante (185 von 980) liegt hinter dem Text. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .schutz {
+    padding-top: calc(2.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schutz h2 {
+    font-size: min(8.7vw, 3.75 * var(--e));
+    line-height: 0.98;
+  }
+
+  /* Hier füllt die Überschrift die Breite: kein Platz für den Flügel, er gleitet hinaus (scripts/startseite/fluegel/bahn.js). */
+  [data-fassung="desktop"] .schutz-fluegel {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .sw-szene {
+    --bild: min(100%, (100vh - 20 * var(--e)) / 0.9938);
+    width: var(--bild);
+    margin-top: calc(min(100vw, (100vh - 20 * var(--e)) / 0.9938) * -0.2313);
+  }
+
+  [data-fassung="desktop"] .sw-mauer {
+    transform: translate(34px, 0);
+  }
+
+  [data-fassung="desktop"] .sw-frage {
+    transform: translate(-4px, 345px);
+  }
+
+  [data-fassung="desktop"] .sw-antwort {
+    transform: translate(0, 40px);
+  }
+}
+
+/* Am Handy steht derselbe Aufbau: Der Flügel sitzt rechts neben Satz und Fragen, die Zeichnung füllt die ganze Breite und reicht mit
+   ihrer leeren oberen Kante hinter den Text. Auf hohen Handys verteilt sich die freie Höhe (--luft) zwischen den Teilen. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] .schutz {
+    --kopf: calc(16.5 * var(--e));
+    --bild: min(115vw, max(17rem, (100svh - var(--kopf)) / 0.9938));
+    --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.9938);
+    padding-top: calc(1.125 * var(--e) + 0.24 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schutz h2 {
+    font-size: min(2.375 * var(--e), 8.5vw);
+    line-height: 1.02;
+  }
+
+  [data-fassung="desktop"] .schutz-lede {
+    max-width: calc(100% - 4.5 * var(--e));
+    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
+    font-size: var(--e);
+    line-height: 1.4;
+  }
+
+  [data-fassung="desktop"] .schutz .auswahl {
+    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    --breite: min(4.5 * var(--e), 17vw);
+    top: auto;
+    bottom: calc(-1 * var(--e) + 0.06 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .sw-szene {
+    width: var(--bild);
+    margin-top: calc(var(--bild) * -0.2313 + 0.5 * var(--luft));
+    margin-left: calc((100vw - var(--bild)) * 0.55);
+  }
+
+  [data-fassung="desktop"] .sw-mauer {
+    transform: translate(50px, 0);
+  }
+
+  [data-fassung="desktop"] .sw-frage {
+    transform: translate(40px, 345px);
+  }
+
+  [data-fassung="desktop"] .sw-antwort {
+    transform: translate(-40px, 40px);
+  }
+}
+
+/* Auf hohen Handys ist über der Überschrift Platz: Dort sitzt der Flügel oben rechts wie am Computer. */
+@media (max-width: 559.98px) and (min-height: 720px) and (max-aspect-ratio: 1/2) {
+  [data-fassung="desktop"] .schutz {
+    padding-top: calc(1.125 * var(--e) + min(var(--luft), 2.75 * var(--e)) + 0.12 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schutz-lede {
+    max-width: none;
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    --breite: calc(3.75 * var(--e));
+    top: calc(-3.7 * var(--e));
+    right: calc(1.1 * var(--e));
+    bottom: auto;
+  }
+
+  [data-fassung="desktop"] .sw-szene {
+    margin-top: calc(var(--bild) * -0.2313 + 0.64 * var(--luft) - min(var(--luft), 2.75 * var(--e)));
+  }
+}
+
+@media (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .sw-szene {
     position: relative;
     aspect-ratio: 1700 / 730;

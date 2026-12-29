@@ -9,6 +9,9 @@ const ORIGIN = "https://sundartha.test";
 const CONSENT_KEY = "hermes.consent";
 const DEADLINE_MS = 10_000;
 const POLL_MS = 10;
+const STORED = 204;
+const SERVER_DOWN = 503;
+const BOTH_DECISIONS = 2;
 
 const HOME = ["/", "index.html"];
 const SUBPAGE = ["/kuendigen", join("kuendigen", "index.html")];
@@ -46,7 +49,7 @@ async function settle(window, ready) {
   }
 }
 
-async function openPage(path, file) {
+async function openPage(path, file, { answer = STORED, stored, ready = (root) => !root.hidden } = {}) {
   const window = new Window({
     url: `${ORIGIN}${path}`,
     settings: {
@@ -60,12 +63,17 @@ async function openPage(path, file) {
       fetch: { virtualServers: [{ url: `${ORIGIN}/`, directory: distDir }] },
     },
   });
-  window.navigator.sendBeacon = () => true;
+  const sent = [];
+  window.fetch = async (url, { body }) => {
+    sent.push({ url, ...JSON.parse(body) });
+    return { ok: answer === STORED, status: answer };
+  };
+  if (stored) window.localStorage.setItem(CONSENT_KEY, stored);
   window.document.write(readFileSync(join(distDir, file), "utf8"));
   const root = window.document.querySelector("[data-consent-root]");
   assert.ok(root, `${path}: keine Cookie-Karte im Markup`);
-  await settle(window, () => !root.hidden && window.document.styleSheets.length > 0);
-  return { window, root };
+  await settle(window, () => ready(root, sent) && window.document.styleSheets.length > 0);
+  return { window, root, sent };
 }
 
 function click(window, root, action) {
@@ -122,4 +130,58 @@ test("Startseite: Cookie settings im Footer oeffnet die Karte samt Einstellungen
 
 test("Unterseite: Cookie settings im Footer oeffnet die Karte samt Einstellungen wieder", async () => {
   await assertSettingsReopen(SUBPAGE);
+});
+
+const logged = ({ statistics, marketing }) => ({ statistics, marketing });
+const storedConsent = ({ localStorage }) => localStorage.getItem(CONSENT_KEY);
+const waitingIn = (window) => {
+  const { unlogged } = JSON.parse(storedConsent(window));
+  return unlogged.length;
+};
+const openSettings = ({ document }) => document.querySelector("[data-consent-open]").click();
+
+test("Faellt der Server aus, kommen Zustimmung und Widerruf beim naechsten Seitenaufruf in dieser Reihenfolge an", async () => {
+  const first = await openPage(...HOME, { answer: SERVER_DOWN });
+  let stored;
+  try {
+    click(first.window, first.root, "all");
+    await settle(first.window, () => first.sent.length === 1);
+    openSettings(first.window);
+    click(first.window, first.root, "necessary");
+    await settle(first.window, () => first.sent.length === BOTH_DECISIONS);
+    stored = storedConsent(first.window);
+  } finally {
+    await first.window.happyDOM.close();
+  }
+  const next = await openPage(...HOME, { stored, ready: (root, sent) => sent.length === BOTH_DECISIONS });
+  try {
+    await settle(next.window, () => waitingIn(next.window) === 0);
+    assert.deepEqual(next.sent.map(logged), [
+      { statistics: true, marketing: true },
+      { statistics: false, marketing: false },
+    ]);
+    assert.equal(new Set(next.sent.map(({ id }) => id)).size, 1, "beide Entscheidungen tragen dieselbe Kennung");
+  } finally {
+    await next.window.happyDOM.close();
+  }
+});
+
+test("Ist die Entscheidung angekommen, schickt der naechste Seitenaufruf nichts mehr", async () => {
+  const first = await openPage(...HOME);
+  let stored;
+  try {
+    click(first.window, first.root, "all");
+    await settle(first.window, () => waitingIn(first.window) === 0);
+    stored = storedConsent(first.window);
+    assert.deepEqual(first.sent.map(logged), [{ statistics: true, marketing: true }]);
+  } finally {
+    await first.window.happyDOM.close();
+  }
+  const next = await openPage(...HOME, { stored, ready: () => true });
+  try {
+    await next.window.happyDOM.waitUntilComplete();
+    assert.deepEqual(next.sent, []);
+  } finally {
+    await next.window.happyDOM.close();
+  }
 });

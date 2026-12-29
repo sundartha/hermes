@@ -1,5 +1,5 @@
 ---
-// Der Schieber zum Annehmen, für beide Fassungen. Bedient von scripts/startseite/annehmen.js.
+// Der Schieber zum Annehmen. Auf einem kleinen Telefon steht der kurze Text darin. Bedient von scripts/startseite/annehmen.js.
 import Hoerer from "./Hoerer.astro";
 import Text from "../geschichte/Text.astro";
 import { t } from "../../lib/i18n.js";
@@ -11,4 +11,5 @@ import "../../styles/startseite/gespraech.css";
     <Hoerer />
   </button>
   <Text class="hy-txt" schluessel="start.streichen" aria-hidden="true" />
+  <Text class="hy-txt hy-kurz" schluessel="start.streichenKurz" aria-hidden="true" />
 </div>

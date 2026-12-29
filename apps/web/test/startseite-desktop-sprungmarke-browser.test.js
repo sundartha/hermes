@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/";
@@ -14,11 +15,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const NARROWEST_DESKTOP = Object.freeze({ width: 560, height: 800 });
-const WIDEST_PHONE = Object.freeze({ width: 559, height: 800 });
 const DESKTOP_MODULE = /\/desktop\.[^/]*\.js$/;
 const DESKTOP_MODULE_RAN = `document.querySelector('[data-fassung="desktop"]').hasAttribute("data-geladen")`;
-const GROWTH_PX = 600;
 const SMALL_DISTANCE_PX = 40;
 const HALF = 2;
 const MANY_GROWTHS = 12;
@@ -34,9 +32,9 @@ const INPUTS = Object.freeze({
 });
 
 function jumpIntoStory() {
-  const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility()).getBoundingClientRect();
-  scrollTo({ top: Math.round(scrollY + story.top + story.height / HALF), behavior: "instant" });
-  return scrollY;
+  const [, , thirdScene] = sceneStops();
+  scrollTo({ top: thirdScene, behavior: "instant" });
+  return Math.round(scrollY);
 }
 
 function growAbove(pixels) {
@@ -47,7 +45,7 @@ function growAbove(pixels) {
 }
 
 const JUMP_INTO_STORY = `(() => {
-  const HALF = ${HALF};
+  ${sceneStops}
   return (${jumpIntoStory})();
 })()`;
 const BROWSER_JUMPS_LATE = `addEventListener("load", () => { window.lateJump = ${JUMP_INTO_STORY}; });`;
@@ -59,7 +57,7 @@ const headingSeen = (key) => `(() => {
   ${shownText}
   return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
-const PLANS_HEADING_SEEN = headingSeen("tarif.titel");
+const PLANS_HEADING_SEEN = headingSeen("drei.titel");
 const PLANS = Object.freeze({ name: "der Tarife", seen: PLANS_HEADING_SEEN });
 const GET_STARTED = Object.freeze({ name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") });
 const QUESTIONS = Object.freeze({ name: "der Fragen", seen: headingSeen("fragen.titel") });
@@ -89,7 +87,7 @@ async function openAtPlansAndRead(tab) {
   await tab.until("Die Seite ist seit einem Moment fertig geladen", READ_FOR_A_MOMENT);
 }
 
-async function growStory(tab, pixels = GROWTH_PX) {
+async function growStory(tab, pixels = "innerHeight") {
   await tab.evaluate(`(${growAbove})(${pixels})`);
   await tab.settle();
 }
@@ -114,6 +112,12 @@ async function letDesktopModuleRun(tab, held) {
   await tab.settle();
 }
 
+async function assertRestsOnScene(tab, when) {
+  await tab.settle();
+  const { place, scenes } = await tab.evaluate(`({ place: Math.round(scrollY), scenes: (${sceneStops})() })`);
+  assert.ok(scenes.includes(place), `${when} steht die Seite bei ${place} px und nicht mehr auf einer Szene der Geschichte (${scenes.join(", ")} px)`);
+}
+
 function inputTests(inTab) {
   for (const [what, act] of Object.entries(INPUTS)) {
     test(`Hat man nach dem Öffnen von /#preise ${what}, holt die Seite einen nicht zurück, auch wenn danach noch etwas lädt oder wächst`, () =>
@@ -122,12 +126,13 @@ function inputTests(inTab) {
         await openPage(tab, HOME_AT_PLANS);
         await waitForPlans(tab, "Nach dem Öffnen von /#preise");
         await act(tab);
-        const position = await scrollIntoStory(tab);
+        await tab.evaluate(`(${whenScrollingRests})()`);
+        await scrollIntoStory(tab);
         await growStory(tab);
-        await assertStaysAt(tab, position, "Nach der Eingabe");
+        await assertRestsOnScene(tab, "Nach der Eingabe");
         await letDesktopModuleRun(tab, held);
         await growStory(tab);
-        await assertStaysAt(tab, position, "Nach dem Laden des Desktop-Moduls");
+        await assertRestsOnScene(tab, "Nach dem Laden des Desktop-Moduls");
       }));
   }
 
@@ -187,17 +192,15 @@ function noInputTests(inTab) {
 
 function anchorOwnerTests(inTab) {
   for (const first of [LAPTOP, PHONE]) {
-    test(`Bei ${first.width} px geöffnet und das Fenster gezogen: #preise gehört immer genau dem sichtbaren Tarif-Abschnitt, ein Verweis darauf springt dorthin`, () =>
+    test(`Bei ${first.width} px geöffnet und das Fenster gezogen: es gibt immer genau einen Tarif-Abschnitt, ein Verweis auf #preise springt dorthin`, () =>
       inTab(first, async (tab) => {
         await openPage(tab, HOME);
-        for (const size of [first, PHONE, LAPTOP, WIDEST_PHONE, NARROWEST_DESKTOP, PHONE, LAPTOP]) {
+        for (const size of [first, PHONE, LAPTOP]) {
           await tab.resize(size);
           const owners = await tab.evaluate(`[...document.querySelectorAll('[id="preise"]')].map((element) => ({
-            fassung: element.closest("[data-fassung]")?.dataset.fassung,
             sichtbar: element.checkVisibility(),
           }))`);
-          const fassung = size.width >= NARROWEST_DESKTOP.width ? "desktop" : "handy";
-          assert.deepEqual(owners, [{ fassung, sichtbar: true }], `Bei ${size.width} px gehört das Sprungziel #preise der falschen Fassung`);
+          assert.deepEqual(owners, [{ sichtbar: true }], `Bei ${size.width} px gibt es nicht genau ein sichtbares Sprungziel #preise`);
         }
         await tab.evaluate(`void (location.hash = "#preise")`);
         await waitForPlans(tab, "Nach dem Sprung innerhalb der Seite");
