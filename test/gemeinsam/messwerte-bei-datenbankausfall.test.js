@@ -18,7 +18,14 @@ const ANRUFE_HEUTE = "hermes.today.calls";
 const LEITUNGEN = "hermes.lines.occupied";
 const WARTESCHLANGE = "hermes.queue.length";
 const VERBINDUNGEN = "hermes.db.pool.open";
-const DATENBANKZUSTAND = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
+const DATENBANKZUSTAND = [
+  "hermes.db.connections.used",
+  "hermes.db.connections.limit",
+  "hermes.db.transaction.oldest_age",
+  "hermes.db.rows.dead_share",
+  "hermes.db.rows.dead",
+  "hermes.db.rows.counted",
+];
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
@@ -204,7 +211,7 @@ test("Hängt die Datenbank beim Lesen der Tageszahlen, kommen die übrigen Messw
   assert.equal(status, 200, "Antwort von /healthz");
 });
 
-test("Fällt die Datenbank aus, fehlen belegte Verbindungen, Grenze und Transaktionsalter im Export, die übrigen Messwerte kommen weiter, und nach dem Ausfall sind alle wieder da", ZEITGRENZE, async (t) => {
+test("Fällt die Datenbank aus, fehlen belegte Verbindungen, Grenze, Transaktionsalter und tote Zeilen im Export, die übrigen Messwerte kommen weiter, und nach dem Ausfall sind alle wieder da", ZEITGRENZE, async (t) => {
   const naechsterExport = await starteMessung(t, { datenbankzustand: speicher.datenbankzustand });
   const datenbank = datenbankAusfall(t);
   assert.deepEqual(gemeldeterDatenbankzustand(await naechsterExport()), DATENBANKZUSTAND, "Messwerte vor dem Ausfall");
