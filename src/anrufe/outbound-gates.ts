@@ -80,7 +80,10 @@ interface Speicher extends PausenSpeicher {
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
-  preisliste: { preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null> };
+  preisliste: {
+    preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null>;
+    stand: () => Promise<object | null>;
+  };
 }
 
 interface Fehlschlag {
@@ -219,6 +222,7 @@ interface Abhaengigkeiten {
   internalIdentity: (req: unknown) => string | null | undefined;
   OWNER_ID: string;
   TENANT_REJECT: string;
+  meldePreislisteAusfall: (fehler: unknown) => void;
 }
 
 type Zaehlfunktion = (sinceIso: string, filter: { tenantId: string; to?: string }) => number | Promise<number>;
@@ -242,6 +246,8 @@ interface Umgebung {
   store: Speicher;
   config: Konfiguration;
 }
+
+type Preisleser = (ctx: Kontext) => Promise<number | null>;
 
 const ergaenze = (ctx: Kontext, felder: Partial<Kontext>): void => {
   Object.assign(ctx, felder);
@@ -351,7 +357,7 @@ function identitaetsTore({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-}: Required<Abhaengigkeiten>): Tor<Kontext, OffeneAblehnung>[] {
+}: Omit<Required<Abhaengigkeiten>, "meldePreislisteAusfall">): Tor<Kontext, OffeneAblehnung>[] {
   return [
     {
       name: "outbound_frozen",
@@ -520,11 +526,17 @@ function outboundFrom(own: EigeneNummer | null | undefined) {
   return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
 }
 
-const FAKTOR_OHNE_PREIS = 1;
-
-async function faktorFuer(store: Speicher, ctx: Kontext): Promise<number> {
-  const preis = await store.preisliste.preisJeMinute({ von: String(ctx.fromNumber), nach: ctx.to });
-  return preis === null ? FAKTOR_OHNE_PREIS : minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
+function makePreisleser({ store, meldePreislisteAusfall }: Pick<Abhaengigkeiten, "store" | "meldePreislisteAusfall">): Preisleser {
+  return async (ctx) => {
+    try {
+      const preis = await store.preisliste.preisJeMinute({ von: String(ctx.fromNumber), nach: ctx.to });
+      if (preis === null && !(await store.preisliste.stand())) throw new Error("Preisliste ist leer");
+      return preis;
+    } catch (fehler) {
+      meldePreislisteAusfall(fehler);
+      throw fehler;
+    }
+  };
 }
 
 function originGateError(ctx: Kontext): Fehlschlag | null {
@@ -541,7 +553,7 @@ function originGateError(ctx: Kontext): Fehlschlag | null {
   };
 }
 
-function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
+function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Preisleser }, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
   return [
     {
       name: "resolve_outbound",
@@ -572,22 +584,20 @@ function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
+        const ohneMinuten = () => deny(HTTP_PAYMENT_REQUIRED, { error: "minutes" }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
         const rest = await liesRestminuten({
           store,
           minutenJeTarif: config.billing.minutenJeTarif,
           tenantId: ctx.tenantId,
           jetztMs: jetztMs(),
         });
-        const faktor = rest > 0 ? await faktorFuer(store, ctx) : null;
-        if (faktor !== null && rest >= faktor) {
-          ergaenze(ctx, { minutenfaktor: faktor });
-          return null;
-        }
-        return deny(
-          HTTP_PAYMENT_REQUIRED,
-          { error: "minutes" },
-          denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`),
-        );
+        if (rest <= 0) return ohneMinuten();
+        const preis = await liesPreis(ctx);
+        if (preis === null) return deny(HTTP_FORBIDDEN, { error: "kein_preis" }, denialAudit("kein_preis", ctx, ` tenant=${ctx.tenantId}`));
+        const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
+        if (rest < faktor) return ohneMinuten();
+        ergaenze(ctx, { minutenfaktor: faktor });
+        return null;
       },
     },
   ];
@@ -600,6 +610,7 @@ export function makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall,
 }: Abhaengigkeiten): {
   gates: Tor<Kontext, OffeneAblehnung>[];
   callQuotaDenial: (ctx: Kontext, leser: Zaehlleser) => Promise<OffeneAblehnung | null>;
@@ -619,7 +630,7 @@ export function makeOutboundGates({
     ...zielTore(store, eigeneNummern),
     ...berechtigungsTore(sperreVon, numberGateError),
     ...eingabeTore(config),
-    ...abschlussTore({ store, config }, eigeneNummern),
+    ...abschlussTore({ store, config, liesPreis: makePreisleser({ store, meldePreislisteAusfall }) }, eigeneNummern),
   ];
 
   if (gates.length !== GATE_CHAIN_LENGTH)

@@ -17,6 +17,7 @@ const START_PFAD = "/v1/convai/sip-trunk/outbound-call";
 const KONVERSATION_PFAD = "/v1/convai/conversations/";
 const KONVERSATIONSLISTE_PFAD = "/v1/convai/conversations?";
 const WAHL_PFAD = "/v2/calls";
+const AGENT_PFAD = "/v1/convai/agents/";
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUDIO_BYTES = 200_000;
 const EL_BEIN_ENDUNG = "-el";
@@ -28,6 +29,7 @@ const AUFLEGEN = /^\/v2\/calls\/(cc_(?:callee|el)_(.+))\/actions\/hangup$/;
 let ereignisZaehler = 0;
 const meldeFehler = (fehler) => console.error("[attrappe] ereignis:", fehler.message);
 const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/]+)\/actions\/hangup$/;
+const LEITUNG_PFAD = /^\/v2\/calls\/([^/]+)$/;
 const AUFLEGEN_SCHRITT = "Auflegen";
 const AUFGELEGT = "call.hangup";
 
@@ -129,6 +131,11 @@ async function beantworteAuftrag(res, { startantwort, kennung }) {
   jsonAntwort(res, koerper, status);
 }
 
+async function beantworteGespraech(res, { gespraechsantwort, gespraech }) {
+  const { status, koerper } = (await gespraechsantwort?.()) ?? { status: HTTP_OK, koerper: gespraech };
+  jsonAntwort(res, koerper, status);
+}
+
 function beantworteSprachausgabe(res) {
   res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
   res.end(Buffer.alloc(AUDIO_BYTES, 1));
@@ -161,6 +168,20 @@ function gespraechBeendetBeimAnbieter(anfragen, konversation) {
 const aufgelegteLeitungen = (anfragen) =>
   anfragen.flatMap(({ methode, pfad }) => (methode === "POST" && AUFLEGEN_PFAD.exec(pfad)?.slice(1)) || []);
 
+function auskunftZu(pfad, { agent, gespraeche }) {
+  if (LEITUNG_PFAD.test(pfad)) return { data: { record_type: "call", is_alive: true } };
+  if (pfad.startsWith(KONVERSATIONSLISTE_PFAD)) return gespraechsliste(gespraeche);
+  return pfad.startsWith(AGENT_PFAD) ? agent : null;
+}
+
+function abfragenIn(anfragen) {
+  const gelesen = (passt) => anfragen.filter(({ methode, pfad }) => methode === "GET" && passt(pfad)).length;
+  return {
+    leitungsabfragen: (leitung) => gelesen((pfad) => LEITUNG_PFAD.exec(pfad)?.[1] === leitung),
+    gespraechsabfragen: (konversation) => gelesen((pfad) => pfad === KONVERSATION_PFAD + konversation),
+  };
+}
+
 const startsVon = (anfragen) =>
   anfragen.filter(
     (a) =>
@@ -170,7 +191,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {}, auflegeantworten = [] } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {}, gespraechsantwort, auflegeantworten = [], agent = {} } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -225,7 +246,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     const konversation = anfrage.pfad.slice(KONVERSATION_PFAD.length);
     const beendet = anfrage.methode === "GET" && aufgelegteAnrufe.has(konversation.slice(KONVERSATION_VORSATZ.length));
     const abgeschlossen = beendet ? { status: "done", metadata: { call_duration_secs: 1, error: null } } : {};
-    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen, ...fertigeGespraeche[konversation] });
+    return beantworteGespraech(res, { gespraechsantwort: anfrage.pfad.startsWith(KONVERSATION_PFAD) ? gespraechsantwort : null, gespraech: { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen, ...fertigeGespraeche[konversation] } });
   }
 
   function beantworte(anfrage, res) {
@@ -234,8 +255,9 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     if (anfrage.pfad === WAHL_PFAD) return beantworteWahl(anfrage, res);
     if (aufgelegt) return beantworteAufgelegt(aufgelegt, res);
     if (AUFLEGEN_PFAD.test(anfrage.pfad)) return beantworteAuflegen(res, auflegeantworten.shift());
+    const auskunft = auskunftZu(anfrage.pfad, { agent, gespraeche });
+    if (auskunft) return jsonAntwort(res, auskunft);
     if (anfrage.pfad.startsWith(START_PFAD)) return beantworteAuftrag(res, { startantwort, kennung: gespraechskennung ?? `conv_gw0_${anfragen.length}` });
-    if (anfrage.pfad.startsWith(KONVERSATIONSLISTE_PFAD)) return jsonAntwort(res, gespraechsliste(gespraeche));
     return beantworteKonversation(anfrage, res);
   }
 
@@ -258,8 +280,8 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     telnyxWahlen: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === WAHL_PFAD).map(({ body }) => body),
     auflegebefehle: () => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad.endsWith("/actions/hangup")).map(({ pfad }) => pfad),
     aufgelegteLeitungen: () => aufgelegteLeitungen(anfragen),
+    ...abfragenIn(anfragen),
     sprachausgaben: () => anfragen.filter(({ pfad }) => pfad.startsWith(TTS_PFAD)).length,
-    gespraechsabfragen: (konversation) => anfragen.filter(({ methode, pfad }) => methode === "GET" && pfad === KONVERSATION_PFAD + konversation).length,
     beendetGespraech: (konversation) => gespraechBeendetBeimAnbieter(anfragen, konversation),
     beendetAnruf: (callId) => beendetBeimAnbieter(anfragen, callId),
     verbinde: (ziel) => instanzen.set(ziel.host, ziel),

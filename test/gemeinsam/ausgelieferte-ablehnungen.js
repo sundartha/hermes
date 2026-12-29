@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { seedState, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";
+import { preislisteSaat } from "./preisliste-saat.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
@@ -19,6 +20,11 @@ const HTTP_CONFLICT = 409;
 
 const TARGET = "+12025550199";
 const HOME_COUNTRY_TARGET = "+4915112345678";
+const ZIEL_OHNE_PREIS = "+393331234567";
+const PREISE_USA_UND_DEUTSCHLAND = [
+  { land: "US", zielvorwahl: "1", mikroUsd: 10_000 },
+  { land: "DE", zielvorwahl: "49", mikroUsd: 10_000 },
+];
 const NICHT_KAUFBARER_ABSENDER = "+33612345678";
 const OBJECTIVE = "Book a table for two";
 const OPENING_SENTENCE = "Here's what I'm calling about: Book a table for two.";
@@ -56,6 +62,7 @@ const GATE_CASES = Object.freeze([
     absender: NICHT_KAUFBARER_ABSENDER,
   },
   { grund: "minutes", status: HTTP_PAYMENT_REQUIRED, tenant: { stripeCurrentPeriodStart: null } },
+  { grund: "kein_preis", status: HTTP_FORBIDDEN, to: ZIEL_OHNE_PREIS },
 ]);
 
 const NUMMER_ENDSTELLEN = 2;
@@ -130,6 +137,7 @@ export async function gateRejectionTextsAufPglite() {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
   const srv = await starteHermesAufPglite({
     seed: pgGateSeed(GATE_CASES),
+    vorStart: preislisteSaat(PREISE_USA_UND_DEUTSCHLAND),
     env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
   });
   try {
@@ -226,6 +234,7 @@ const DENIAL_REASONS = Object.freeze([
   "keine_tenant_nummer",
   "herkunft",
   "minutes",
+  "kein_preis",
   "gate_error",
 ]);
 

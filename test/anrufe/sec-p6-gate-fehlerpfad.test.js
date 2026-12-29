@@ -42,6 +42,8 @@ const OFFENES_PROFIL = Object.freeze({
   allowConsult: false,
 });
 
+const PREISLISTE = Object.freeze({ preisJeMinute: async () => 40_100, stand: async () => ({ zeilen: 1 }) });
+
 function kettenStore(overrides = {}) {
   return {
     kunde: async () => ({
@@ -75,7 +77,7 @@ function kettenStore(overrides = {}) {
     gebuchteSprachminuten: keineGebuchtenMinuten,
     zusatzminuten: async () => 0,
     activeCallsForSql: async () => [],
-    preisliste: { preisJeMinute: async () => 40_100 },
+    preisliste: PREISLISTE,
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
     recordCallControlId: async () => {},
@@ -145,6 +147,7 @@ async function postCall({
     internalIdentity: () => null,
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
     audit,
   });
   const app = express();
@@ -194,6 +197,7 @@ const VARIANTE = Object.freeze({
   STANDARD: "standard",
   EINGESCHRAENKT: "eingeschraenkt",
   BEZAHLPFLICHTIG: "bezahlpflichtig",
+  ZIEL_OHNE_PREIS: "ziel ohne preis",
 });
 
 const VARIANTEN = Object.freeze({
@@ -205,6 +209,7 @@ const VARIANTEN = Object.freeze({
     config: {},
   },
   [VARIANTE.BEZAHLPFLICHTIG]: { store: {}, config: { paymentEnabled: true } },
+  [VARIANTE.ZIEL_OHNE_PREIS]: { store: { preisliste: { ...PREISLISTE, preisJeMinute: async () => null } }, config: {} },
 });
 
 const KETTEN_QUELLEN = Object.freeze({
@@ -220,6 +225,7 @@ const KETTEN_QUELLEN = Object.freeze({
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
   activeCallsForSql: VARIANTE.STANDARD,
   preisJeMinute: VARIANTE.STANDARD,
+  stand: VARIANTE.ZIEL_OHNE_PREIS,
   beanspruecheAnruf: VARIANTE.STANDARD,
 });
 

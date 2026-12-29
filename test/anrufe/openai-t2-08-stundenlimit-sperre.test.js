@@ -294,6 +294,7 @@ async function startTestApp({ store, config, waehleWirft = null }) {
     internalIdentity: () => null,
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
     audit,
   });
   await db.query("DELETE FROM leitungsplatz");

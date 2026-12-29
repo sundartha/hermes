@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_schl_kunde";
@@ -10,8 +11,7 @@ const ZIEL = "+4915112349933";
 const ABSENDER = "+4930555000301";
 const SID = "CA_schluessel_0001";
 const NEUE_SID = "CA_schluessel_0002";
-const NACH_TOKEN = { schluessel: "streamToken" };
-const NACH_SID = { schluessel: "twilioSid" };
+const KONVERSATION = "conv_schluessel_0001";
 
 const sha256 = (wert) => createHash("sha256").update(wert).digest("hex");
 
@@ -71,10 +71,10 @@ test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Toke
   await mitMandanten(db);
   const [a, b, c] = [await neueInstanz(db), await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
-  const nachToken = await b.attachActiveCall(call.streamToken, NACH_TOKEN);
-  assert.equal(nachToken.id, call.id);
-  assert.equal(nachToken.tenantId, KUNDE);
-  const nachSid = await c.attachActiveCall(SID, NACH_SID);
+  await db.query("DELETE FROM anruf_schluessel WHERE art = 'stream_token'");
+  const nachToken = await b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken);
+  assert.deepEqual(nachToken.map(({ id, tenantId }) => ({ id, tenantId })), [{ id: call.id, tenantId: KUNDE }]);
+  const nachSid = await c.leseCall(SID);
   assert.equal(nachSid.id, call.id);
   assert.equal(nachSid.streamToken, call.streamToken);
   assert.equal((await c.leseCall(call.id)).id, call.id);
@@ -87,7 +87,7 @@ test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht 
   const [a, b] = [await neueInstanz(db), await neueInstanz(db, mitschnitt)];
   const call = await legeAn(a, FREMD);
   mitschnitt.length = 0;
-  await b.attachActiveCall(call.streamToken, NACH_TOKEN);
+  await b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken);
   const kontexte = mitschnitt.filter((eintrag) => eintrag.text.includes("set_config")).map((eintrag) => eintrag.params);
   assert.deepEqual(kontexte, [[FREMD]]);
 });
@@ -111,38 +111,28 @@ test("SCHLUESSEL-3: die Schluesseltabelle haelt nur Pruefsummen und nennt Token 
   assert.equal(text.includes(ABSENDER), false);
 });
 
-test("SCHLUESSEL-4: ein Schluesseleintrag, der auf einen fremden Mandanten zeigt, findet den Anruf nicht", async () => {
+test("SCHLUESSEL-5: ueber Stream-Token und Gespraechskennung findet Hermes weder einen beendeten noch einen unbekannten Anruf", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
-  const call = await legeAn(a, FREMD);
-  await db.query(`UPDATE anruf_schluessel SET tenant_id = $1 WHERE call_id = $2`, [KUNDE, call.id]);
-  assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-});
-
-test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern null", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  await mitMandanten(db);
-  const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
-  const call = await legeAn(a, KUNDE, { twilioSid: SID });
+  const call = await legeAn(a, KUNDE, { elevenlabsConversationId: KONVERSATION });
   await a.endCallRecord(call.id, "completed");
-  assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-  assert.equal(await b.attachActiveCall(SID, NACH_SID), null);
-  assert.equal(await b.attachActiveCall("gibt-es-nicht", NACH_TOKEN), null);
+  assert.deepEqual(await b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken), []);
+  assert.deepEqual(await b.aktiveAnrufeMitSchluessel("konversation", KONVERSATION), []);
+  assert.deepEqual(await b.aktiveAnrufeMitSchluessel("streamToken", "gibt-es-nicht"), []);
 });
 
-test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht gefunden", async () => {
+test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht gefunden", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
-  const fehlerlog = mock.method(console, "error", () => {});
-  await assert.rejects(b.attachActiveCall(call.streamToken, NACH_TOKEN), /anruf_schluessel/);
-  fehlerlog.mock.restore();
-  const { calls } = fehlerlog.mock;
-  const [meldung] = calls[0].arguments;
-  assert.match(meldung, /^\[pg\] attachActiveCall nach Schluessel fehlgeschlagen:$/);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  const protokoll = [];
+  t.mock.method(console, "error", (...teile) => protokoll.push(teile));
+  await assert.rejects(b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken), { message: stoerung.meldung });
+  assert.deepEqual(protokoll, [["[pg] aktive anrufe lesen fehlgeschlagen:", stoerung.meldung]]);
+  await stoerung.beheben();
 });
 
 test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die alte nicht mehr", async () => {
@@ -151,15 +141,15 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   const [a, ohne, neu, alt, aktuell] = [0, 1, 2, 3, 4].map(() => neueInstanz(db));
   const [anlegen, vorher, danach, spaeter, jetzt] = await Promise.all([a, ohne, neu, alt, aktuell]);
   const call = await legeAn(anlegen, KUNDE);
-  assert.equal(await vorher.attachActiveCall(SID, NACH_SID), null);
+  assert.equal(await vorher.leseCall(SID), null);
   assert.equal((await kennungsZeilen(db, KUNDE)).length, 1);
   await setzeAnbieterKennungAufZeile(db, call, SID);
   call.twilioSid = SID;
-  assert.equal((await danach.attachActiveCall(SID, NACH_SID)).id, call.id);
+  assert.equal((await danach.leseCall(SID)).id, call.id);
   await setzeAnbieterKennungAufZeile(db, call, NEUE_SID);
   call.twilioSid = NEUE_SID;
-  assert.equal(await spaeter.attachActiveCall(SID, NACH_SID), null);
-  assert.equal((await jetzt.attachActiveCall(NEUE_SID, NACH_SID)).id, call.id);
+  assert.equal(await spaeter.leseCall(SID), null);
+  assert.equal((await jetzt.leseCall(NEUE_SID)).id, call.id);
   assert.equal((await kennungsZeilen(db, KUNDE)).length, 2);
 });
 
@@ -173,7 +163,7 @@ test("SCHLUESSEL-8: mit dem Anruf verschwinden seine Schluessel", async () => {
   assert.deepEqual(await schluesselZeilen(db, KUNDE), []);
 });
 
-test("SCHLUESSEL-9: ohne Schluesselart sucht attachActiveCall weiter nach der Anruf-ID", async () => {
+test("SCHLUESSEL-9: ein laufender Anruf wird ueber seine Anruf-ID uebernommen, ein unbekannter nicht", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const a = await neueInstanz(db);
@@ -183,15 +173,15 @@ test("SCHLUESSEL-9: ohne Schluesselart sucht attachActiveCall weiter nach der An
   assert.equal(await b.attachActiveCall("call_gibt_es_nicht"), null);
 });
 
-test("SCHLUESSEL-11: zwei gleichzeitige Suchen nach demselben Anruf liefern denselben Eintrag", async () => {
+test("SCHLUESSEL-11: zwei gleichzeitige Uebernahmen desselben Anrufs liefern denselben Eintrag", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const a = await neueInstanz(db);
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
   const b = await neueInstanz(db);
   const [ersteSuche, zweiteSuche] = await Promise.all([
-    b.attachActiveCall(call.streamToken, NACH_TOKEN),
-    b.attachActiveCall(SID, NACH_SID),
+    b.attachActiveCall(call.id),
+    b.attachActiveCall(call.id),
   ]);
   assert.deepEqual([ersteSuche.id, ersteSuche.status], [zweiteSuche.id, zweiteSuche.status]);
 });

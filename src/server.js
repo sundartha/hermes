@@ -74,6 +74,7 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall: (fehler) => preislisteLauf.meldeAusfallBeimAnruf(fehler),
 });
 
 const metering = makeMetering({ store });
@@ -199,6 +200,7 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
+  holeGespraech: elevenLabsOutbound.holeGespraech,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,

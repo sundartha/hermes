@@ -1,5 +1,4 @@
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { imMandanten } from "./fristen-sql.js";
 
 export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
@@ -8,30 +7,27 @@ const MANDANTEN_SQL = `SELECT DISTINCT tenant_id AS id FROM anruf_frist WHERE ar
 const BEGINN_SQL = `SELECT call_id, tenant_id, faellig_um FROM anruf_frist WHERE art = 'beginn'`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
-export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }) {
+export function macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }) {
   const meldeFehler = (err) => {
     console.error(FEHLER, err.message);
     throw err;
   };
   const ausDatenbank = (tenantId) =>
     runner.withClient((client) => imMandanten(client, tenantId, [AKTIVE_SQL, [tenantId]])).catch(meldeFehler);
-  const ueberSchluessel = (art, wert) =>
-    runner.withClient(async (client) => {
-      const treffer = (await client.query(SCHLUESSEL_SUCHEN_SQL, [art, schluesselHash(wert)])).rows;
+  const ueberSchluessel = async (schluessel, wert) => {
+    const treffer = await anrufFinden.nachSchluessel(schluessel, wert);
+    if (treffer.length === 0) return [];
+    return runner.withClient(async (client) => {
       const zeilen = [];
-      for (const { call_id: callId, tenant_id: tenantId } of treffer) {
-        zeilen.push(...(await imMandanten(client, tenantId, [EINZELN_SQL, [callId, tenantId]])));
+      for (const { id, tenant_id: tenantId } of treffer) {
+        zeilen.push(...(await imMandanten(client, tenantId, [EINZELN_SQL, [id, tenantId]])));
       }
       return zeilen;
     });
+  };
   return {
-    async mitSchluessel(art, wert) {
-      try {
-        return zeilenZuAnrufen(await ueberSchluessel(art, wert), [], []);
-      } catch (err) {
-        console.error(FEHLER, err.message);
-        throw err;
-      }
+    async mitSchluessel(schluessel, wert) {
+      return zeilenZuAnrufen(await ueberSchluessel(schluessel, wert).catch(meldeFehler), [], []);
     },
     async fuer(tenantId) {
       return zeilenZuAnrufen(await ausDatenbank(tenantId), [], []);

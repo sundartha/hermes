@@ -69,7 +69,7 @@ import {
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
-import { kommtVonEigenerVerbindung } from "../elevenlabs-waehlt.ts";
+import { kommtVonEigenerVerbindung, kostenVonEigenerVerbindung } from "../elevenlabs-waehlt.ts";
 import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
 import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
 import type { Leitungsspeicher } from "../leitungsmeldung.ts";
@@ -673,6 +673,13 @@ async function beantworteKostenmeldung(
   antworte(true);
 }
 
+async function leseCallZurLeitung(store: Speicher, leitung: string): Promise<Anruf> {
+  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung });
+  const call = callId ? await leseCall(store, callId) : null;
+  if (!call) throw new Error(`Noch kein Anruf zur Leitung ${leitung}`);
+  return call;
+}
+
 async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldung, antworte: MeldeErledigt): Promise<void> {
   const { store, auflegen, config } = deps;
   try {
@@ -726,9 +733,14 @@ async function antworteAufTelnyxMeldung(req: Aufruf, res: Antwort, deps: VoiceDe
   const { config, webhookEvents } = deps;
   const { parseCallControlEvent, parseKostenmeldung } = webhookEvents(DEFAULT_PROVIDER);
   const meldung = parseCallControlEvent(req.body);
-  const ohneAnrufkennung = queryText(req.query.callId) === "" && !parseKostenmeldung(req.body);
-  if (ohneAnrufkennung && kommtVonEigenerVerbindung(meldung, config.telephony.telnyxSipTrunkConnectionId))
-    await beantworteLeitungsmeldung(deps, meldung, einmalAntworten(res));
+  const kosten = parseKostenmeldung(req.body);
+  const leitung = meldung.callControlId;
+  const eigene = config.telephony.telnyxSipTrunkConnectionId;
+  const ohneAnrufkennung = queryText(req.query.callId) === "";
+  if (ohneAnrufkennung && kosten && leitung && kostenVonEigenerVerbindung(meldung, eigene)) {
+    const gelesen = await lesenMitFehler(() => leseCallZurLeitung(deps.store, leitung), "", TELNYX_KOSTEN_LOG_PREFIX);
+    await beantworteKostenmeldung(req, { meldung: kosten, gelesen, antworte: einmalAntworten(res) });
+  } else if (ohneAnrufkennung && !kosten && kommtVonEigenerVerbindung(meldung, eigene)) await beantworteLeitungsmeldung(deps, meldung, einmalAntworten(res));
   else await antworteAufVorspannEreignis(req, res, deps);
 }
 

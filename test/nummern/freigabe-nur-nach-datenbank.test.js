@@ -6,6 +6,7 @@ import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnis
 import { config } from "../../src/config.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
@@ -240,8 +241,8 @@ test("Ist der Anrufstand nicht lesbar, gibt das Vertragsende die Nummer nicht fr
   await welt.freigebende.init();
 
   await bleibtBeimAnbieter(t, welt, async () => {
-    await welt.db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
-    return () => welt.db.exec("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
+    const { beheben } = await stoereDatenbank(t, (text, werte) => welt.db.query(text, werte), sucheUeberAlleKunden("call"));
+    return beheben;
   });
 });
 
