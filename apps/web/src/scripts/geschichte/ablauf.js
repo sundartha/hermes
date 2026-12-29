@@ -11,7 +11,7 @@ import { neueFiguren } from "./figuren.js";
 import { kartenOffenBei, zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
-import { schlussBei, schlusssatzBei } from "./schluss.js";
+import { schlussBei, schlusssatzBei, titelBei } from "./schluss.js";
 import { neuerHimmel } from "./himmel.js";
 import { zeigeNurGanze } from "./statisten.js";
 import { neueSzenen } from "./szenen.js";
@@ -186,12 +186,13 @@ class Geschichte {
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.rahmen = section.querySelector(".f-r");
     this.fahrt = neueFahrt();
+    this.flug = neueFahrt();
     this.kamera = neueKamera(this.rahmen, this.teile.welt, this.fahrt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.anrufkarte = neueAnrufkarte(this.teile);
-    this.bote = neuerBote(this.teile.bote, this);
-    this.szenen = neueSzenen(daten.szenen, this.teile, { fahrt: this.fahrt, fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
+    this.bote = neuerBote(this.teile.bote, { ...this, fahrt: this.flug });
+    this.szenen = neueSzenen(daten.szenen, this.teile, { fahrt: this.fahrt, flug: this.flug, fahreZu: (nummer) => this.fahreZu(nummer), beimAnstellen: () => this.anfordern() });
     this.fahreZu = () => {};
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.medium = matchMedia(RUHIG_MEDIUM);
@@ -220,7 +221,7 @@ class Geschichte {
     const bildFaehrt = strecke(Math.abs(stand - this.ziel), BILD_STEHT_BIS, BILD_FAEHRT_AB);
     const beimKoch = standBeimKoch(this.szenen, stand);
     const karteOffen = kartenOffenBei(this.lage.fenster, stand, this.fahrt);
-    const schluss = schlussBei(this.lage.zettel, stand, this.fahrt);
+    const schluss = schlussBei(this.lage.zettel, this.flug.standUnterwegs(stand), this.flug);
     this.blasen.zeige(this.szenen.gesagtBis(stand), this.szenen.blasen() * (1 - bildFaehrt));
     zeigeUhr(this, stand);
     zeigeOrt(this.teile, stand);
@@ -232,10 +233,10 @@ class Geschichte {
     this.anrufkarte.zeige(beimKoch, karteOffen);
     zeigeFenster(this.teile, this.lage.fenster, karteOffen);
     zeigeZettel(this.teile, this.lage.zettel, { stand, schluss });
-    this.bote.zeige(stand);
+    this.bote.zeige(this.flug.standUnterwegs(stand));
     setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
-    setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
-    setzeDeckkraft(this.teile.schluss, schlusssatzBei(daten, stand, this.fahrt));
+    setzeDeckkraft(this.teile.titel, titelBei(daten, stand, this.flug));
+    setzeDeckkraft(this.teile.schluss, schlusssatzBei(daten, this.flug.standUnterwegs(stand), this.flug));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
     klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
     const { spiel } = this.teile;
@@ -254,12 +255,13 @@ class Geschichte {
   schritt(jetzt) {
     const ms = Math.max(0, Math.min(LAENGSTES_BILD_MS, jetzt - this.zuletzt));
     this.zuletzt = jetzt;
+    const flogNoch = this.szenen.fluegelFliegt();
     this.szenen.weiter(ms, this.stand === this.ziel);
     const anteil = 1 - Math.exp(-Math.min(daten.maxDt, ms / SEKUNDE_MS) * daten.gleiten);
     this.szenen.gleite(anteil);
     this.ziel = this.szenen.stand();
     const stand = this.gleite(anteil);
-    if (this.veraltet || stand !== this.stand) this.zeige(stand);
+    if (this.veraltet || stand !== this.stand || flogNoch) this.zeige(stand);
     this.bote.weiter(ms, this.szenen.ort(), this.ruhig);
     this.figuren.weiter(ms, this.szenen.standDerSzene, this.ruhig);
     this.laeuft = stand !== this.ziel || this.szenen.laeuft() || this.bote.bewegtSich() || this.figuren.bewegtSich();
@@ -297,6 +299,7 @@ class Geschichte {
     this.schub = { ab: lageImDokument(section).oben + vorn.offsetTop, laenge: wirdGeschoben ? section.offsetHeight - buehne.offsetHeight : 0 };
     this.schiebeBuehne();
     this.fahrt.vergiss();
+    this.flug.vergiss();
     this.lage = lageFuerDasFenster();
     const anker = gemesseneAnker(this);
     this.kamera.messe(this.lage, anker);
@@ -363,12 +366,12 @@ class Geschichte {
   fuehrung() {
     const { bild, section } = this.masse();
     const { em } = this.kamera.mass;
-    const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
+    const [links, oben, dreh, groesse] = this.bote.lageBei(this.flug.standUnterwegs(this.stand));
     const hoehe = innerHeight;
     const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
     const bis = klemme((section.bottom - FUEHRUNG.aus[0] * hoehe) / (FUEHRUNG.aus[1] * hoehe));
     const fracht = this.bote.traegt();
-    const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand) });
+    const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.flug.standUnterwegs(this.stand)) });
     ergebnis.nach = (...ziel) => {
       if (fracht <= FRACHT_MIN) return;
       const [zielX, zielY, zielDreh, zielBreite] = ergebnis.g < IM_BILD ? [ergebnis.x, ergebnis.y, ergebnis.rot, ergebnis.w] : ziel;

@@ -51,10 +51,20 @@ export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
 }
 
-const smallestMinutes = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+const planMinutes = PLAN_CATALOG.map((plan) => plan.includedMinutes);
+const smallestMinutes = Math.min(...planMinutes);
+const mostMinutes = Math.max(...planMinutes);
+const TALK_TIME_BARS = 10;
+
+export function formatTalkTimeRatio(plan, lang) {
+  const ratio = `${plan.includedMinutes / smallestMinutes}`;
+  return lang === "en" ? ratio : ratio.replace(".", ",");
+}
+
+export const shareOfMostMinutes = (plan) => plan.includedMinutes / mostMinutes;
 
 export function talkTimeBars(plan) {
-  return Math.round(plan.includedMinutes / smallestMinutes);
+  return Math.round(shareOfMostMinutes(plan) * TALK_TIME_BARS);
 }
 
 export function planName(slug) {

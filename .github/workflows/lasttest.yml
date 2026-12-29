@@ -97,8 +97,33 @@ jobs:
           name: lasttest-vergleich
           path: lasttest-ergebnisse
 
+  groesse:
+    name: Größe der Produktion lesen
+    if: inputs.was == 'ansturm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      groesse: ${{ steps.groesse.outputs.groesse }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Größe von Servern und Datenbank bei Render lesen
+        id: groesse
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/produktionsgroesse.mjs
+
   ansturm:
     name: Ansturm neuer Käufer
+    needs: groesse
     if: inputs.was == 'ansturm'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -122,7 +147,8 @@ jobs:
       - name: Käufer durch den Nachbau schicken und das Ergebnis schreiben
         env:
           KAEUFER: ${{ inputs.kaeufer }}
-        run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --ergebnisse lasttest-ergebnisse
+          GROESSE: ${{ needs.groesse.outputs.groesse }}
+        run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --groesse="$GROESSE" --ergebnisse lasttest-ergebnisse
 
       - name: Ergebnis ablegen
         if: always()

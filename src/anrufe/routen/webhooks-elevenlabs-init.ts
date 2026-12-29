@@ -4,7 +4,6 @@ import {
   bridgeStateOf,
   istOutboundElProfil,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
-  inboundElPathFor,
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
   normNum,
@@ -120,7 +119,6 @@ export const INIT_GRUND = Object.freeze({
   KEIN_WARTENDER_ANRUF: "kein_wartender_anruf",
   AGENT: "agent",
   CALLED_NUMBER: "called_number",
-  KEIN_EL_WEG: "kein_el_weg",
   EROEFFNUNG: "eroeffnung",
 });
 
@@ -305,9 +303,8 @@ function meldeBindung({
   if (outboundAntwort && zeile.bindung.changed) meldeFirstMessageErgebnis({ callId: zeile.call.id, antwort: outboundAntwort });
 }
 
-function inboundSperrgrundFuer({ config, call, kunde }: { config: Konfiguration; call: Anruf; kunde: Kundenstand }): InitGrund | null {
+function inboundSperrgrundFuer({ call, kunde }: { call: Anruf; kunde: Kundenstand }): InitGrund | null {
   if (istOutboundElProfil(call)) return null;
-  if (!inboundElPathFor({ config })) return INIT_GRUND.KEIN_EL_WEG;
   if (!eroeffnungSicher({ kunde, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
@@ -391,7 +388,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   meldeEingang({ res, call, kunde });
   if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: call.id });
 
-  const sperrgrund = inboundSperrgrundFuer({ config, call, kunde });
+  const sperrgrund = inboundSperrgrundFuer({ call, kunde });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });

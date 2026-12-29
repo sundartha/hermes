@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, SITE_URL } from "./agent-docs.js";
+import { CONTACT_EMAIL, SITE_URL, talkTimeFact } from "./agent-docs.js";
 import { PLAN_CATALOG } from "./plans.js";
 
 const CENTS_PER_EURO = 100;
@@ -24,7 +24,7 @@ export function homeStructuredData(description) {
           name: plan.name,
           price: (plan.amountCents / CENTS_PER_EURO).toFixed(PRICE_DECIMALS),
           priceCurrency: plan.currency.toUpperCase(),
-          description: `${plan.includedMinutes} minutes of calls per month`,
+          description: talkTimeFact(plan),
         })),
       },
     ],

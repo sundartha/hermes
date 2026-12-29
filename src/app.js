@@ -370,6 +370,7 @@ export async function buildApp(deps) {
     abschaltweiche,
     createPortalRunner,
     healthzOptionen,
+    stripeKundeVerdrahtung,
   } = deps;
 
   const { terminateAndBillCall } = pruefePflichtabhaengigkeiten(deps);
@@ -404,7 +405,9 @@ export async function buildApp(deps) {
         messaging,
         sendeAlarm: sendBootstrapAlertSms,
         sendeVorfall,
+        reiheStripeKundeEin: provisioning.reiheStripeKundeEin,
       });
+      stripeKundeVerdrahtung?.setzeHandler(operatorAuth.verarbeiteStripeKunde);
     });
   }
 

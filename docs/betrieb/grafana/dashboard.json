@@ -963,12 +963,67 @@
     },
     {
       "type": "timeseries",
-      "title": "Warteschlange ältester Eintrag",
+      "title": "Belegte Datenbankverbindungen",
+      "description": "Wie viele Verbindungen auf dem Datenbankserver belegt sind und wie viele er höchstens zulässt. Alle Verbindungen zählen, auch die anderer Programme. Gemessen wird einmal je Minute, kurze Spitzen fehlen. Einige Plätze der Grenze hält Postgres für Administratoren frei, Hermes bekommt deshalb schon kurz vor der Grenze keine Verbindung mehr.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 85
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_db_connections_used{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "belegt"
+        },
+        {
+          "refId": "B",
+          "expr": "max(hermes_db_connections_limit{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "Grenze"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Älteste offene Transaktion",
+      "description": "Wie lange die älteste Transaktion in der Datenbank von Hermes schon offen ist, 0 heißt keine. Bleibt eine lange offen, kann Postgres überschriebene Zeilen nicht entfernen: Tabellen wachsen, und Abfragen werden langsamer. Gemessen wird einmal je Minute. Transaktionen anderer Datenbankrollen sieht Hermes nicht.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 85
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_db_transaction_oldest_age_seconds{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "Alter"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Warteschlange ältester Eintrag",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -988,7 +1043,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -1009,7 +1064,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -1030,7 +1085,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -1051,7 +1106,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 101
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -1072,7 +1127,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 101
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -1093,7 +1148,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 109
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -1114,7 +1169,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 109
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -1135,7 +1190,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 117
+        "y": 125
       },
       "datasource": {
         "type": "prometheus",
@@ -1155,7 +1210,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 117
+        "y": 125
       },
       "datasource": {
         "type": "prometheus",
@@ -1175,7 +1230,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 133
       },
       "datasource": {
         "type": "prometheus",
@@ -1196,7 +1251,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 133
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -1217,7 +1272,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 133
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -1238,7 +1293,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 141
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -1259,7 +1314,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 141
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -1280,7 +1335,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 149
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -1300,7 +1355,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 149
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -1320,7 +1375,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 157
+        "y": 165
       },
       "datasource": {
         "type": "prometheus",
@@ -1340,7 +1395,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 157
+        "y": 165
       },
       "datasource": {
         "type": "prometheus",
@@ -1360,7 +1415,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 165
+        "y": 173
       },
       "datasource": {
         "type": "prometheus",

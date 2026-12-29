@@ -227,6 +227,13 @@ const anrufstartVerdrahtung = {
   },
 };
 
+let stripeKundeHandler = null;
+const stripeKundeVerdrahtung = {
+  setzeHandler: (handler) => {
+    stripeKundeHandler = handler;
+  },
+};
+
 const provisioning = makeProvisioningOrchestrator({
   store,
   config,
@@ -239,6 +246,7 @@ const provisioning = makeProvisioningOrchestrator({
   audit,
   classifyQueuedProvisioningJobs,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
+  stripeKundeHandler: (kunde) => stripeKundeHandler(kunde),
 });
 
 const ttsStore = createTtsStore({
@@ -285,6 +293,7 @@ const telemetrie = await starteTelemetrie({
   warteschlangeZustand: provisioningQueue.warteschlangeZustand,
   leitungsplaetzeBelegung: store.leitungsplaetze.belegung,
   tagessummen: store.tagessummen,
+  datenbankzustand: store.datenbankzustand,
 });
 
 const deps = {
@@ -320,6 +329,7 @@ const deps = {
   consultDelivery,
   elevenLabsOutbound,
   anrufstartVerdrahtung,
+  stripeKundeVerdrahtung,
   vorspannErzeuger,
   vorspannAblauf,
   auflegen,

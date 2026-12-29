@@ -89,6 +89,7 @@ const NAMEN_MIT_EINHEIT = {
   hermes_deadline_round_max: "hermes_deadline_round_max_milliseconds",
   hermes_store_save_duration: "hermes_store_save_duration_seconds",
   hermes_queue_oldest_age: "hermes_queue_oldest_age_seconds",
+  hermes_db_transaction_oldest_age: "hermes_db_transaction_oldest_age_seconds",
   hermes_call_duration: "hermes_call_duration_seconds",
   hermes_call_answer_time: "hermes_call_answer_time_seconds",
 };

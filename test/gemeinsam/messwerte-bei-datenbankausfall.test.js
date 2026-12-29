@@ -13,10 +13,12 @@ import { messwerte, startEmpfaenger } from "./otlp-empfaenger.js";
 const ZEITGRENZE = { timeout: 120_000 };
 const NUR_VON_HAND_MS = 3_600_000;
 const EXPORT_FRIST_MS = 5_000;
+const FRIST_DATENBANKZUSTAND_MS = 2_000;
 const ANRUFE_HEUTE = "hermes.today.calls";
 const LEITUNGEN = "hermes.lines.occupied";
 const WARTESCHLANGE = "hermes.queue.length";
 const VERBINDUNGEN = "hermes.db.pool.open";
+const DATENBANKZUSTAND = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
@@ -71,6 +73,7 @@ function gemeldet(werte, name, ...merkmale) {
   return punkt && Number(punkt.asDouble ?? punkt.asInt);
 }
 
+const gemeldeterDatenbankzustand = (werte) => DATENBANKZUSTAND.filter((name) => name in werte);
 const angenommen = (werte) => gemeldet(werte, ANRUFE_HEUTE, "outbound", "angenommen");
 
 function datenbankAusfall(t) {
@@ -82,10 +85,11 @@ function datenbankAusfall(t) {
   };
 }
 
-function haengendeDatenbankFuerMessung(t) {
+function haengendeDatenbankFuerMessung(t, fristMs = EXPORT_FRIST_MS) {
   const { connect } = pg.Pool.prototype;
   const messung = new AsyncLocalStorage();
   let belegt = 0;
+  let haengendZurueckgegeben = 0;
   t.mock.method(pg.Pool.prototype, "connect", async function verbinde() {
     const verbindung = await connect.call(this);
     const abfrageHaengt = messung.getStore();
@@ -98,6 +102,7 @@ function haengendeDatenbankFuerMessung(t) {
       },
       release(fehler) {
         belegt -= 1;
+        if (!fehler) haengendZurueckgegeben += 1;
         verbindung.release(fehler);
       },
     };
@@ -106,9 +111,13 @@ function haengendeDatenbankFuerMessung(t) {
     const { promise: haengt, resolve } = Promise.withResolvers();
     const export_ = messung.run(resolve, naechsterExport);
     await haengt;
+    steuereTestUhr({ art: "vorstellen", ms: fristMs });
+    await new Promise((weiter) => setImmediate(weiter));
+    const belegtNachDerFrist = belegt;
     steuereTestUhr({ art: "vorstellen", ms: EXPORT_FRIST_MS });
     const werte = await export_;
-    assert.equal(belegt, 0, "Verbindungen, die die Messung nach dem Export noch belegt");
+    assert.equal(belegtNachDerFrist, 0, `Verbindungen, die die Messung nach ${fristMs} ms noch belegt`);
+    assert.equal(haengendZurueckgegeben, 0, "hängende Verbindungen, die für die nächste Abfrage im Pool bleiben statt verworfen zu werden");
     return werte;
   };
 }
@@ -193,4 +202,31 @@ test("Hängt die Datenbank beim Lesen der Tageszahlen, kommen die übrigen Messw
   assert.deepEqual(exporte.map(angenommen), [undefined, undefined, undefined], "Anrufe in den drei Exporten");
   const { status } = await laufendesHermes().anfrage("/healthz");
   assert.equal(status, 200, "Antwort von /healthz");
+});
+
+test("Fällt die Datenbank aus, fehlen belegte Verbindungen, Grenze und Transaktionsalter im Export, die übrigen Messwerte kommen weiter, und nach dem Ausfall sind alle wieder da", ZEITGRENZE, async (t) => {
+  const naechsterExport = await starteMessung(t, { datenbankzustand: speicher.datenbankzustand });
+  const datenbank = datenbankAusfall(t);
+  assert.deepEqual(gemeldeterDatenbankzustand(await naechsterExport()), DATENBANKZUSTAND, "Messwerte vor dem Ausfall");
+
+  datenbank.beginnt();
+  const imAusfall = await naechsterExport();
+  datenbank.endet();
+  const danach = await naechsterExport();
+
+  assert.deepEqual(gemeldeterDatenbankzustand(imAusfall), [], "Messwerte während des Ausfalls");
+  assert.ok(imAusfall[VERBINDUNGEN], `${VERBINDUNGEN} fehlt während des Ausfalls`);
+  assert.deepEqual(gemeldeterDatenbankzustand(danach), DATENBANKZUSTAND, "Messwerte nach dem Ausfall");
+});
+
+test("Antwortet die Datenbank nicht auf die Frage nach ihrem Zustand, gibt Hermes die Verbindung nach 2 Sekunden frei, und nur diese Messwerte fehlen", ZEITGRENZE, async (t) => {
+  stelleUhrAuf("2027-04-05T12:00:00.000Z");
+  const naechsterExport = await starteMessung(t, { datenbankzustand: speicher.datenbankzustand });
+  assert.deepEqual(gemeldeterDatenbankzustand(await naechsterExport()), DATENBANKZUSTAND, "Messwerte, bevor die Datenbank hängt");
+  const sendeBisZurFrist = haengendeDatenbankFuerMessung(t, FRIST_DATENBANKZUSTAND_MS);
+
+  const werte = await sendeBisZurFrist(naechsterExport);
+
+  assert.deepEqual(gemeldeterDatenbankzustand(werte), [], "Messwerte, während die Datenbank hängt");
+  assert.ok(werte[VERBINDUNGEN], `${VERBINDUNGEN} fehlt, während die Datenbank hängt`);
 });

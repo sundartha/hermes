@@ -11,7 +11,7 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 
 Die drei Läufe starten beim Boot und danach im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.js`, Aufruf in `src/boot.js`). Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
 
-Dieselbe Regel gilt für die Session-Aufbewahrung (`src/kundenkonto/session-aufbewahrung.ts`), den Löschtakt der Webhook-Ablage (`planeLoeschtakt` in `src/store/webhook-zustellung.js`) und die Sweeps des Web-Logins (`src/wiring/web-login.js`: contract-end, abgleich, widerruf, kundenwunsch, konto-loeschen); Namen und Takte stehen dort. Ein pg-boss-Zeitplan kennt nur Takte in ganzen Minuten oder Stunden, die 24 h teilen (`cronFuerTakt` in `src/nummern/queue/adapters/pgboss/queue.ts`); ein anderer Takt lässt den Start scheitern.
+Dieselbe Regel gilt für die Session-Aufbewahrung (`src/kundenkonto/session-aufbewahrung.ts`), den Löschtakt der Webhook-Ablage (`planeLoeschtakt` in `src/store/webhook-zustellung.js`) und die Sweeps des Web-Logins (`src/wiring/web-login.js`: contract-end, abgleich, stripe-offen, widerruf, kundenwunsch, konto-loeschen); Namen und Takte stehen dort. Ein pg-boss-Zeitplan kennt nur Takte in ganzen Minuten oder Stunden, die 24 h teilen (`cronFuerTakt` in `src/nummern/queue/adapters/pgboss/queue.ts`); ein anderer Takt lässt den Start scheitern.
 
 Im Fristen-Takt (`starteFristenTakt` in `src/zeitsteuerung.js`) läuft zusätzlich `nachholen` aus `src/billing/abrechnung-nachholen.ts`: Anrufe, deren Abrechnung beim Anrufende gescheitert ist, werden nachgebucht, sobald ihr Ende gespeichert ist; bei leerer Liste tut der Lauf nichts. Nach einem Neustart holt der Nachbuchlauf (`src/billing/sprachminute-nachbuchen.ts`) sie.
 
@@ -33,6 +33,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `leitungsplatz` | solange der Anruf läuft oder das Auflegen einer Leitung noch offen ist (Trigger auf `anruf_frist` und `leitung_auflegen`); ein wartender Anruf hat zusätzlich einen eigenen Ablauf | `src/db/migrations/20261226061635_leitungsplatz_bis_anrufende.sql`, `src/store/leitungsplaetze-pg.js` |
 | `konsult_platz` | wird nicht mehr beschrieben, Restzeilen enthalten nur Kennungen; #9484 löscht die Tabelle | `src/db/migrations/0017_konsult_platz.sql` |
 | `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
+| `stripe_kunde_abgleich` | 24 Stunden nach dem letzten Lesen, sobald keine Meldung mehr offen ist; Lauf `stripe-offen` des Web-Logins, jede Minute. Ein offener Kunde bleibt, bis der Abgleich gelingt. Eine Zeile je Stripe-Kunde: Kundennummer, Zeitpunkte, Zahl der Fehlversuche und Ergebnis des Abgleichs | `src/store/stripe-abgleich-sql.ts`, `src/billing/offene-kunden-lauf.ts` |
 | `anrufstart_fehler` | eine Stunde nach der Meldung, gelöscht beim Eintreffen der nächsten; nur Prüfsumme der Gesprächskennung, Grund und Zeitpunkt | `src/store/anrufstart-fehler-sql.ts` |
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen; wird nicht mehr gelesen, #9484 löscht sie | `src/db/migrations/0019_anruf_schluessel.sql`, `src/db/migrations/0054_anruf_schluessel_suche.sql` |
 | `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetztes Ergebnis (Zusammenfassung, Antwort der Gegenseite, nächste Schritte) je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql`, `src/db/migrations/20261227183703_ergebnis_uebersetzt.sql` |
@@ -55,4 +56,3 @@ Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht o
 
 - `audit_log` (Compliance, `src/db/migrations/0001_ausgang.sql`)
 - `stripe_ereignis_register`
-- `stripe_kunde_abgleich`: eine Zeile je Stripe-Kunde mit Kundennummer, Zeitpunkt der letzten Meldung, Zeitpunkt des letzten Lesens und Ergebnis des Abgleichs; der Lauf, der erledigte Zeilen löscht, kommt mit #10224 (`src/store/stripe-abgleich-sql.ts`)

@@ -48,7 +48,8 @@ test("Kommt niemand an, sind Wartezeit und Rufnummern nicht gemessen statt 0", (
   assert.deepEqual({ wartezeitMs: Object.keys(wartezeitMs), rufnummern: Object.keys(rufnummern) }, { wartezeitMs: ["nichtGemessen"], rufnummern: ["nichtGemessen"] });
 });
 
-const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), dateienJeKaeufer: 69, abgewieseneStripeMeldungen });
+const PRODUKTIONSGROESSE = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
+const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), groesse: PRODUKTIONSGROESSE, dateienJeKaeufer: 69, abgewieseneStripeMeldungen });
 
 test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgewiesene Stripe-Meldungen, auch wenn es keine gab", () => {
   const seite = text([angekommen(1000, 20_000), angekommen(3000, 95_000), angekommen(8000, 143_000)]);
@@ -133,7 +134,7 @@ test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {
 
 test("Fehlt von Käufern jede Meldung, nennt der Text sie „ohne Ergebnis“ und erfindet keinen Schritt", () => {
   const ergebnis = fasseAnsturmZusammen(nummeriert([angekommen(1000, 20_000)]), 3);
-  const seite = beschreibeAnsturm({ ...ergebnis, dateienJeKaeufer: 69, abgewieseneStripeMeldungen: 0 });
+  const seite = beschreibeAnsturm({ ...ergebnis, groesse: PRODUKTIONSGROESSE, dateienJeKaeufer: 69, abgewieseneStripeMeldungen: 0 });
   assert.match(seite, /ohne Ergebnis[^\n\d]*2\b/);
   assert.doesNotMatch(seite, /undefined|null/);
 });
@@ -152,3 +153,13 @@ test("Der Text nennt die Dateien der Website je Käufer und die gescheiterten La
   assert.match(seite, /Dateien der Website je Käufer: 69\b/);
   assert.match(seite, /Gescheiterte Ladevorgänge: 3\b/);
 });
+
+for (const [fall, groesse, erwartet] of [
+  ["zwei Server und eine kleine Datenbank", PRODUKTIONSGROESSE, "Größe: 2 Server mit je 0,5 CPU und 512 MB, Datenbank mit 0,1 CPU und 256 MB"],
+  ["ein Server", { server: { anzahl: 1, cpu: 2, speicherMb: 4096 }, datenbank: { cpu: 0.5, speicherMb: 1024 } }, "Größe: 1 Server mit 2 CPU und 4096 MB, Datenbank mit 0,5 CPU und 1024 MB"],
+]) {
+  test(`Der Text nennt die gemessene Größe: ${fall}`, () => {
+    const seite = beschreibeAnsturm({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse, dateienJeKaeufer: 69, abgewieseneStripeMeldungen: 0 });
+    assert.ok(seite.includes(erwartet), `erwartet ist „${erwartet}“, da steht:\n${seite}`);
+  });
+}

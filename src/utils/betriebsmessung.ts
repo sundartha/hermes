@@ -61,6 +61,12 @@ interface Tagessummen {
   abos: { tarif: string; anzahl: number }[];
 }
 
+interface Datenbankzustand {
+  belegt: number;
+  grenze: number;
+  aeltesteTransaktionS: number;
+}
+
 interface AnrufZaehler {
   gestartet: Zaehler;
   abgelehnt: Zaehler;
@@ -103,6 +109,7 @@ interface Quellen {
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
   leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | undefined;
   tagessummen?: (() => Promise<Tagessummen>) | undefined;
+  datenbankzustand?: (() => Promise<Datenbankzustand>) | undefined;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
@@ -127,6 +134,9 @@ const NAMEN = Object.freeze({
   eventloopMax: "hermes.eventloop.delay.max",
   poolOffen: "hermes.db.pool.open",
   poolWartend: "hermes.db.pool.waiting",
+  verbindungenBelegt: "hermes.db.connections.used",
+  verbindungenGrenze: "hermes.db.connections.limit",
+  aeltesteTransaktion: "hermes.db.transaction.oldest_age",
   warteschlangeLaenge: "hermes.queue.length",
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
@@ -310,6 +320,23 @@ function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): 
   );
 }
 
+function datenbankzustandMessung(meter: Meter, datenbankzustand: Quellen["datenbankzustand"]): void {
+  if (!datenbankzustand) return;
+  const belegt = meter.createObservableGauge(NAMEN.verbindungenBelegt);
+  const grenze = meter.createObservableGauge(NAMEN.verbindungenGrenze);
+  const aeltesteTransaktion = meter.createObservableGauge(NAMEN.aeltesteTransaktion, { unit: "s" });
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("datenbankzustand", async () => {
+        const zustand = await datenbankzustand();
+        ergebnis.observe(belegt, zustand.belegt);
+        ergebnis.observe(grenze, zustand.grenze);
+        ergebnis.observe(aeltesteTransaktion, zustand.aeltesteTransaktionS);
+      }),
+    [belegt, grenze, aeltesteTransaktion],
+  );
+}
+
 function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
@@ -431,7 +458,7 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen }: Quellen): Beenden {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen, datenbankzustand }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
@@ -443,6 +470,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
     tagessummenMessung(meter, tagessummen);
+    datenbankzustandMessung(meter, datenbankzustand);
     return () => {
       beendeAnrufe();
       beendeSpeichern();
