@@ -9,11 +9,14 @@ export const BRIDGE_STATE = Object.freeze({
 
 type Anruf = { status?: unknown; costProfile?: unknown; answeredAt?: unknown; elFallbackAt?: unknown; elevenlabsConversationId?: unknown } | null | undefined;
 
-export const istOutboundElProfil = (call: Anruf): boolean => call?.costProfile === KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
+export const elevenLabsWaehlt = (call: Anruf): boolean => call?.costProfile === KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT;
+
+export const istOutboundElProfil = (call: Anruf): boolean =>
+  call?.costProfile === KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI || elevenLabsWaehlt(call);
 
 function istElBruecke(call: NonNullable<Anruf>): boolean {
   if (call.costProfile === KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI) return true;
-  return istOutboundElProfil(call) && Boolean(call.answeredAt);
+  return call.costProfile === KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI && Boolean(call.answeredAt);
 }
 
 export function bridgeStateOf(call: Anruf): string {
