@@ -681,7 +681,7 @@ async function beantworteLeitungsmeldung(deps: VoiceDeps, meldung: Leitungsmeldu
     const { callId, folge } = await verarbeiteLeitungsmeldung(wege, meldung);
     console.log(VORSPANN_LOG_PREFIX, "Leitung gemeldet", JSON.stringify({ callId, ereignis: meldung.ereignis, folge }));
   } catch (fehler) {
-    console.error(VORSPANN_LOG_PREFIX, "Leitungsmeldung nicht verarbeitet:", fehlerText(fehler));
+    console.error(VORSPANN_LOG_PREFIX, `Leitungsmeldung nicht verarbeitet leitung=${String(meldung.callControlId)}:`, fehlerText(fehler));
     antworte(false);
     return;
   }

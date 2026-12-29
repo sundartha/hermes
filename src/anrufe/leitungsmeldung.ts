@@ -1,12 +1,17 @@
 import { leitungsendeAusgang } from "../begriffe/eingang.ts";
+import { abgehobenAtVon, setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
+import type { HoechstdauerSpeicher } from "../billing/eingang.ts";
+import type { MinutenJeTarif } from "../config.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
+import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
 import { abgehobenUm, folgeDerLeitungsmeldung, standVon } from "./elevenlabs-waehlt.ts";
 import type { Anruf, Folge, Leitungsmeldung } from "./elevenlabs-waehlt.ts";
 import { AuflegenNichtVermerkt, type LeitungAuflegen } from "./leitung-auflegen.ts";
 
-export interface Leitungsspeicher {
+export interface Leitungsspeicher extends HoechstdauerSpeicher {
   anrufstartMarker: {
     ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<string | null>;
   };
@@ -14,13 +19,14 @@ export interface Leitungsspeicher {
 }
 
 interface Meldungswege {
+  config: { billing: { minutenJeTarif: MinutenJeTarif } };
   auflegen: LeitungAuflegen;
   elevenLabsWaehlt: boolean;
   leseCall: (callId: string) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
 }
 
 export async function beendeNachAuflegen<Fertig, Speicher extends Endespeicher>(
-  call: Omit<Anruf, "status" | "tenantId">,
+  call: Omit<Anruf, "status" | "tenantId" | "minutenfaktor">,
   meldung: Leitungsmeldung,
   wege: Abschlusswege<Fertig, Speicher>,
 ): Promise<void> {
@@ -39,12 +45,33 @@ async function legeBeendetenAuf(auflegen: LeitungAuflegen, call: Anruf, leitung:
   }
 }
 
+async function beginneGespraech<Fertig, Speicher extends Leitungsspeicher & Endespeicher>(
+  call: Anruf,
+  { leitung, gemeldetUm }: { leitung: string; gemeldetUm: string | undefined },
+  wege: Abschlusswege<Fertig, Speicher> & Meldungswege,
+): Promise<void> {
+  const { store, auflegen, config } = wege;
+  const markiert = await store.markAnswered(call.id, abgehobenUm(call, gemeldetUm));
+  if (call.maxDurationS) return;
+  const abgehobenAt = call.answeredAt ?? abgehobenAtVon(markiert) ?? jetztDatum().toISOString();
+  const dauerS = await setzeHoechstdauerOderFehler({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
+  if (dauerS > 0) return;
+  await beendeAnruf(
+    { id: call.id },
+    {
+      ende: { endstatus: "completed", fehlergrund: BUDGET_FAILURE_REASON, zeitpunkt: abgehobenAt, auflegenAusser: [] },
+      auflegen: () => auflegen.legeAuf({ call, leitung, weg: "callControl" }),
+    },
+    wege,
+  );
+}
+
 async function verarbeite<Fertig, Speicher extends Leitungsspeicher & Endespeicher>(
   call: Anruf,
-  meldung: Leitungsmeldung,
-  wege: Abschlusswege<Fertig, Speicher>,
+  { leitung, ...meldung }: Leitungsmeldung & { leitung: string },
+  wege: Abschlusswege<Fertig, Speicher> & Meldungswege,
 ): Promise<void> {
-  if (meldung.ereignis === CALL_CONTROL_EREIGNIS.ABGEHOBEN) await wege.store.markAnswered(call.id, abgehobenUm(call, meldung.gemeldetUm));
+  if (meldung.ereignis === CALL_CONTROL_EREIGNIS.ABGEHOBEN) await beginneGespraech(call, { leitung, gemeldetUm: meldung.gemeldetUm }, wege);
   if (meldung.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT) await beendeNachAuflegen(call, meldung, wege);
 }
 
@@ -58,7 +85,7 @@ export async function verarbeiteLeitungsmeldung<Fertig, Speicher extends Leitung
   const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
   const call = callId ? await leseCall(callId) : null;
   const folge = folgeDerLeitungsmeldung({ anruf: standVon(call), elevenLabsWaehlt, ereignis });
-  if (folge === "verarbeiten" && call) await verarbeite(call, meldung, wege);
+  if (folge === "verarbeiten" && call) await verarbeite(call, { ...meldung, leitung }, wege);
   if (folge === "auflegen") await (call ? legeBeendetenAuf(auflegen, call, leitung) : auflegen.legeUnbekannteAuf(leitung));
   if (folge === "auflegen-erledigt") await auflegen.bestaetige(leitung);
   return { callId, folge };
