@@ -1,4 +1,5 @@
-import { inEigenerTransaktion, type Verwerfen } from "./im-mandanten-arbeit.ts";
+import { verbindungVerwerfen } from "./arbeitsschritt.ts";
+import { inEigenerTransaktion } from "./im-mandanten-arbeit.ts";
 import { innerhalbVerbindungsfrist } from "./verbindungsfrist.ts";
 
 const SYSTEM_LESER = "hermes_system_leser";
@@ -20,34 +21,34 @@ export interface Leser<Zeile> {
 }
 
 interface Laeufer<Zeile> {
-  withClient: <T>(arbeit: (client: Leser<Zeile>, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
 }
 
-interface Angaben {
+export interface Angaben {
   werte?: unknown[];
   fristMs?: number | undefined;
-}
-
-export interface AngabenMitVerbindung extends Angaben {
-  verwerfen?: Verwerfen | undefined;
 }
 
 export function liesUeberAlleKundenMitVerbindung<Zeile>(
   client: Leser<Zeile>,
   festeAbfrage: string,
-  { werte = [], fristMs, verwerfen }: AngabenMitVerbindung = {},
+  { werte = [], fristMs }: Angaben = {},
 ): Promise<Zeile[]> {
-  const lesen = inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs }, async () => {
+  const lesen = inEigenerTransaktion(client, { grund: GRUND, fristMs }, async () => {
     await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
     const { rows } = await client.query(festeAbfrage, werte);
     return rows;
   });
   if (fristMs === undefined) return lesen;
-  return innerhalbVerbindungsfrist(lesen, { fristMs: VORRANG_DER_DATENBANKFRIST * fristMs, meldung: VERBINDUNG_TOT, verwerfen });
+  return innerhalbVerbindungsfrist(lesen, {
+    fristMs: VORRANG_DER_DATENBANKFRIST * fristMs,
+    meldung: VERBINDUNG_TOT,
+    verwerfen: (fehler) => { verbindungVerwerfen(client, fehler); },
+  });
 }
 
 export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage: string, angaben: Angaben = {}): Promise<Zeile[]> {
-  return runner.withClient((client, verwerfen) => liesUeberAlleKundenMitVerbindung(client, festeAbfrage, { ...angaben, verwerfen }));
+  return runner.withClient((client) => liesUeberAlleKundenMitVerbindung(client, festeAbfrage, angaben));
 }
 
 const reparaturBefehl = ({ mitglied, vergebender }: ErbenderEintrag) =>

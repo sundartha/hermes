@@ -5,7 +5,7 @@ export { makeLoginBremse } from "./login-bremse.js";
 export function makePortalStore(runner) {
   async function withTenant(tenantId, fn) {
     if (!tenantId) throw new Error("withTenant: tenantId Pflicht (fail-closed)");
-    return runner.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen }, fn));
+    return runner.withClient((client) => imMandantenArbeit(client, { tenantId }, fn));
   }
 
   return {

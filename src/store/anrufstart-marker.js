@@ -40,7 +40,7 @@ async function belegeNeuesten(client, { leitung, von, an, gemeldetUm }) {
 
 export function makePostgresAnrufstartMarker(runner) {
   const inSchritt = (arbeit) =>
-    runner.withClient((client, verwerfen) => inTransaktion(client, { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => arbeit(client)));
+    runner.withClient((client) => inTransaktion(client, { fristMs: LEITUNGSPLATZ_DB_FRIST_MS }, () => arbeit(client)));
 
   return {
     async setze({ callId, tenantId, jetztIso }) {
@@ -52,8 +52,8 @@ export function makePostgresAnrufstartMarker(runner) {
       return rows[0] ? new Date(rows[0].versucht_at).toISOString() : null;
     },
     vermerkeAuftrag: ({ callId, tenantId, von, an, inhaltVonIso, jetztIso }) =>
-      runner.withClient((client, verwerfen) =>
-        inEigenerTransaktion(client, { grund: GRUND_AUFTRAG, verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS, speichern: (vermerkt) => vermerkt }, async () => {
+      runner.withClient((client) =>
+        inEigenerTransaktion(client, { grund: GRUND_AUFTRAG, fristMs: LEITUNGSPLATZ_DB_FRIST_MS, speichern: (vermerkt) => vermerkt }, async () => {
           await kundeFestlegen(client, tenantId);
           const auftrag = await client.query(AUFTRAG_SQL, [callId, tenantId, jetztIso, nummernHash({ von, an })]);
           if (auftrag.rowCount !== 1) return false;

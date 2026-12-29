@@ -1,5 +1,5 @@
 import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
-import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.elevenlabs_conversation_id, anruf_kosten.elevenlabs_loeschen_offen
@@ -58,7 +58,7 @@ interface Client {
 }
 
 interface Runner {
-  withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
 export interface OffenerAnruf {

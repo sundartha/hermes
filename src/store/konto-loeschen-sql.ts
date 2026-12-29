@@ -1,4 +1,4 @@
-import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 
 interface Zeile {
@@ -23,7 +23,6 @@ export interface KontoLoeschStand {
 
 interface Konto {
   tenantId: string;
-  verwerfen?: Verwerfen;
 }
 
 const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "konsult_platz", "anruf_frist", "mandant_arbeit"];
