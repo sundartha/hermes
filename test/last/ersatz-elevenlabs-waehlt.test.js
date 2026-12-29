@@ -200,3 +200,37 @@ test("Wählt ElevenLabs, stellt der Ersatz-Server seine Rückfrage mit dem Manda
     [{ zugang: ERSATZ_WERKZEUG_TOKEN, gespraech, mandant: ERSATZ_MANDANTEN_TOKEN }],
   );
 });
+
+const lehntErstesAuflegenAb = (ablehnen) => {
+  let abgelehnt = false;
+  return (meldung, antwort) => {
+    if (meldung.ereignis !== "call.hangup" || abgelehnt) return antworteMit(antwort, 200);
+    abgelehnt = true;
+    return ablehnen(antwort);
+  };
+};
+
+for (const [fall, ablehnen] of [
+  ["antwortet Hermes auf das Auflegen mit 500", (antwort) => antworteMit(antwort, 500)],
+  ["antwortet Render während eines Neustarts auf das Auflegen mit 502", (antwort) => antworteMit(antwort, 502)],
+  ["bricht die Verbindung beim Melden des Auflegens ab", (antwort) => antwort.destroy()],
+]) {
+  test(`Wählt ElevenLabs und ${fall}, meldet der Ersatz-Server dasselbe Auflegen wie Telnyx noch einmal, und danach die Kosten`, ZEITGRENZE, async (t) => {
+    const welt = await starteWelt(t, KURZES_GESPRAECH, lehntErstesAuflegenAb(ablehnen));
+
+    await beginneAnruf(welt);
+    await warteAuf(welt, "call.cost");
+
+    assert.deepEqual(ereignisseVon(welt), ["call.initiated", "call.answered", "call.hangup", "call.hangup", "call.cost"]);
+    const kennungen = leitungsmeldungen(welt).filter(({ ereignis }) => ereignis === "call.hangup").map(({ daten }) => daten.data.id);
+    assert.equal(kennungen[1], kennungen[0], "die Wiederholung trägt die Kennung der ersten Meldung");
+  });
+}
+
+test("Nimmt Hermes das Auflegen nie an, meldet der Ersatz-Server die Kosten der Leitung trotzdem", ZEITGRENZE, async (t) => {
+  const welt = await starteWelt(t, KURZES_GESPRAECH, (meldung, antwort) => (meldung.ereignis === "call.hangup" ? antwort.destroy() : antworteMit(antwort, 200)));
+
+  await beginneAnruf(welt);
+
+  assert.equal((await warteAuf(welt, "call.cost")).ereignis, "call.cost");
+});
