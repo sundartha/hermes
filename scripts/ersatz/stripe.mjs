@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
-import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
+import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
 import { einmalrechnungsWege } from "./stripe-einmalrechnung.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
@@ -120,6 +120,8 @@ export function stripeAbsender(nummer) {
   return WEBHOOK_ADRESSEN[nummer % WEBHOOK_ADRESSEN.length];
 }
 
+const hermesAdresse = (umgebung) => (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+
 function meldungsZusteller(hermes, geheimnis, { abgewieseneMeldungen, offeneMeldungen }) {
   let gesendet = 0;
   const stelleZu = async (roh) => {
@@ -154,11 +156,11 @@ const zeigeEreignisse = (antwort, ereignisse, abfrage) => {
   return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
 };
 
-const zeigeSitzungen = (antwort, sitzungen, abfrage) => {
+const zeigeSitzungen = (antwort, { sitzungen, verweise, abfrage }) => {
   const kundeId = abfrage.get("customer");
   const status = abfrage.get("status");
   const treffer = [...sitzungen.values()].filter((sitzung) => (!kundeId || sitzung.customer === kundeId) && (!status || sitzung.status === status));
-  return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
+  return zeigeAufgeklappt(antwort, { verweise, abfrage, objekt: liste(CHECKOUT, treffer) });
 };
 
 function betragJePreis(umgebung) {
@@ -170,7 +172,6 @@ function betragJePreis(umgebung) {
 }
 
 export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen }) {
-  const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
   const abos = new Map();
   const zahlungsmittel = new Map();
@@ -179,7 +180,7 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
   const rechnungen = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
-  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS, { abgewieseneMeldungen, offeneMeldungen });
+  const meldeAnHermes = meldungsZusteller(hermesAdresse(umgebung), umgebung.ERSATZ_STRIPE_GEHEIMNIS, { abgewieseneMeldungen, offeneMeldungen });
 
   const legeEreignisAn = (sitzung) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };
@@ -219,7 +220,8 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
   const bezahlung = erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmittel });
   const einmalrechnungen = einmalrechnungsWege({ kunden: kunden.speicher, rechnungen, zahlungen, preisZu });
   const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
-  const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise: { customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene } });
+  const verweise = { subscription: abos, customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene };
+  const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
   const wechsleMonat = erzeugeMonatswechsel({ abos, zeitplaene, preisZu, loeseZeitplan: zeitplanWege.loeseZeitplan });
   const rechnungsWege = erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau: tarifwechsel.vorschau });
@@ -243,7 +245,7 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
     [weg("POST", MONATSWECHSEL), ({ antwort, roh }) => wechsleMonat(antwort, jsonVon(roh))],
     [weg("POST", ZAHLUNG_ABSCHLIESSEN), ({ antwort, roh }) => zahlungen.schliesseAb(antwort, jsonVon(roh))],
     [weg("POST", CHECKOUT), ({ antwort, roh }) => kasse.oeffne(antwort, roh)],
-    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => zeigeSitzungen(antwort, sitzungen, abfrage)],
+    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => zeigeSitzungen(antwort, { sitzungen, verweise, abfrage })],
     [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
     [weg("POST", SITZUNG_VORLAGE), ({ antwort, pfad, roh }) => kasse.vermerke(antwort, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => kasse.beende(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
