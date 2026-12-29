@@ -118,6 +118,7 @@ export function neuerAnruf(
     reserveCents,
     calleeIsOwner,
     callerIsOwner, instanz, id,
+    minutenfaktor = 1,
   },
 ) {
   return {
@@ -139,6 +140,7 @@ export function neuerAnruf(
     language: language || RUECKFALL_SPRACHE,
     languageExplicit: languageExplicit === true,
     maxDurationS: maxDurationS || null,
+    minutenfaktor,
     requestedBy: requestedBy || null,
     tenantId: requireTenantId(tenantId),
     status: ANRUF_AKTIV,

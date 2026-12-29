@@ -12,6 +12,11 @@ export interface RestEingabe {
   jetztMs: number;
 }
 
+interface MinutenfaktorSaetze {
+  kiKosten: { mikroUsdJeMinute: number };
+  erloes: { mikroUsdJeMinute: number };
+}
+
 const SEKUNDEN_JE_MINUTE = MS_PER_MINUTE / MS_PER_SECOND;
 
 function abgehobenMs(anruf: LaufenderAnruf): number | null {
@@ -38,6 +43,10 @@ export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
   const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND), 0);
   return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
+}
+
+export function minutenfaktor(preisMikroUsd: number, saetze: MinutenfaktorSaetze): number {
+  return Math.ceil((saetze.kiKosten.mikroUsdJeMinute + preisMikroUsd) / saetze.erloes.mikroUsdJeMinute);
 }
 
 export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | null | undefined): number | undefined {
