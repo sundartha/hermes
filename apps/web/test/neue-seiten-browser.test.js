@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
@@ -307,8 +306,7 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
   let browser;
 
   before(async () => {
-    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC };
-    site = buildSite("neue-seiten-browser-", "dist", { env });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

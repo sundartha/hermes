@@ -1,13 +1,11 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice } from "../src/lib/plans.js";
 import {
   AGENT_PROMPT,
@@ -22,7 +20,7 @@ import {
 } from "../src/lib/agent-docs.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DIST_DIR = mkdtempSync(join(tmpdir(), "dist-test-agent-"));
+const { workDir, distDir: DIST_DIR } = builtSite();
 
 const LIVE_GATEWAY = "https://app.sundartha.com";
 const SKILL_FILE = `.well-known/agent-skills/${SKILL_NAME}/SKILL.md`;
@@ -66,17 +64,7 @@ function assertLinkPreview(file) {
   assert.ok(existsSync(join(DIST_DIR, picture.slice(SITE_URL.length))), `${file}: Das Bild der Linkvorschau gibt es nicht: ${picture}`);
 }
 
-before(() => {
-  execFileSync("npx", ["astro", "build", "--outDir", DIST_DIR], {
-    cwd: WEB_ROOT,
-    stdio: "pipe",
-    env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: LIVE_GATEWAY },
-  });
-});
-
-after(() => {
-  rmSync(DIST_DIR, { recursive: true, force: true });
-});
+after(() => removeBuild(workDir));
 
 test("Agenten-Fassungen: index.md, llms.txt, llms-full.txt werden gebaut", () => {
   for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {

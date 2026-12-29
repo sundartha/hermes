@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { HALF } from "./startseite-im-browser.js";
 
@@ -33,7 +32,7 @@ export function describeHome(title, tests) {
     let browser;
 
     before(async () => {
-      site = buildSite("startseite-halte-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
+      site = builtSite();
       server = await serveSite(site.distDir);
       browser = await startBrowser(CHROME, server.origin);
     });

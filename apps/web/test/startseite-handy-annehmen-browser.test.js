@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import {
   assertClockRan, buttonNames, CALL_FUNCTIONS, callTools, CLOSE_PX, FINGER, isInCall, isRinging, problemsOf, saysOnPhone, textPartsOfPhone, WORDS,
 } from "./gespraech-im-browser.js";
@@ -242,7 +241,7 @@ describe("Startseite auf dem Handy: Annehmen und Auflegen", { skip: SKIP }, () =
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-handy-annehmen-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });
