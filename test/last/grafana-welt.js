@@ -12,6 +12,9 @@ const PFAD = "/erfundener-mandant";
 const ANBIETER_AUFRUFE = "hermes_anbieter_aufrufe_total";
 export const ANBIETER_DAUER = "hermes_anbieter_dauer_milliseconds";
 const WARTEZEIT = "hermes_wartezeit_seconds";
+const WERKZEUG_AUFRUFE = "hermes_werkzeug_aufrufe_total";
+const LEITUNGEN_BELEGT = "hermes_lines_occupied";
+const LEITUNGEN_KAPAZITAET = "hermes_lines_capacity";
 export const ROUTEN_DAUER = "hermes_http_server_duration_milliseconds";
 const GRENZEN_MS = [10, 50, 100, 250, 500, 1000, 2500, 10_000];
 const WARTEZEIT_GRENZEN_S = [0.25, 0.5, 1, 2, 4, 8, 15, 30, 60];
@@ -21,8 +24,10 @@ export const JETZT_MS = 1_800_000_000_000;
 export const DIENSTE = Object.freeze({ test: STAGING_DIENST, produktion: PRODUKTION_DIENST, fremd: FREMDER_DIENST });
 export const UNERREICHBAR = "keine Antwort";
 
+const serverVon = (dienst, instanz) => ({ instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes" });
+
 function zaehlerJeServer({ labels: eigene, dienst, instanz = "a", aufrufe, neustartMs, lebtBisMs, sendepause }) {
-  const labels = { instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes", ...eigene };
+  const labels = { ...serverVon(dienst, instanz), ...eigene };
   const zeiten = aufrufe.map(({ umMs }) => umMs);
   const [ersterMs, endeMs] = [Math.min(...zeiten), lebtBisMs ?? Math.max(...zeiten) + LEBT_DANACH_MS];
   const zaehler = (wertVon) => (vorS) => {
@@ -54,6 +59,17 @@ export function anbieterReihen({ anbieter = "telnyx", vorgang, aufrufe, ...angab
 
 export function aufrufReihen({ anbieter, vorgang, ergebnis = "ok", ...angaben }) {
   return [zaehlerJeServer({ ...angaben, labels: { anbieter, vorgang, ergebnis } })(ANBIETER_AUFRUFE, {}, () => 1)];
+}
+
+export function werkzeugReihen({ werkzeug, assistent, ergebnis = "ok", ...angaben }) {
+  return [zaehlerJeServer({ ...angaben, labels: { werkzeug, assistent, ergebnis } })(WERKZEUG_AUFRUFE, {}, () => 1)];
+}
+
+export function leitungsReihen({ dienst, instanz = "a", anbieter = "telnyx", belegt, kapazitaet }) {
+  const labels = { ...serverVon(dienst, instanz), anbieter };
+  const stand = (name, staende) =>
+    reiheSeit((JETZT_MS - staende[0].abMs) / MS_JE_S, { name, labels, wertVor: (vorS) => staende.findLast(({ abMs }) => abMs <= JETZT_MS - vorS * MS_JE_S)?.anzahl });
+  return [stand(LEITUNGEN_BELEGT, belegt), stand(LEITUNGEN_KAPAZITAET, kapazitaet)];
 }
 
 export function routenReihen({ aufruf, statusklasse = "2xx", aufrufe, ...angaben }) {
