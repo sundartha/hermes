@@ -643,8 +643,7 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
-    aktiveAnrufeMitSchluessel: (schluessel, wert) =>
-      wert ? aktiveAnrufe.mitSchluessel(schluessel, wert) : Promise.resolve([]),
+    aktiveAnrufeMitSchluessel: (schluessel, wert) => aktiveAnrufe.mitSchluessel(schluessel, wert),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     addResearchFeeCostCents: (tenantId, costCents) =>
