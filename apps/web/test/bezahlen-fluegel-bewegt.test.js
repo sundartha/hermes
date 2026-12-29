@@ -14,7 +14,7 @@ const LEAST_SHIFT_PX = 20;
 const VERY_TALL_FRAME_PX = 900;
 const FIELD_NEAR_TOP_PX = 90;
 
-const visit = paymentPage("bezahlen-fluegel-bewegt-");
+const visit = paymentPage();
 const ordering = orderingWithWing(visit);
 
 const twoFrames = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";

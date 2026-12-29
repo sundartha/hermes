@@ -486,7 +486,7 @@ function wrongOriginTests() {
 describe("Neuer Kundenbereich: Abstand beim Nachladen der Nummer", pollDelayTests);
 
 describe("Neuer Kundenbereich /app: Nummer ohne Neuladen, übrige Zustände, Fehler, Abmelden", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-zustaende-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   arrivalTests();

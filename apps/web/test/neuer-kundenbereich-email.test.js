@@ -18,7 +18,7 @@ const SAVE = /^Speichern$/;
 
 const stateRequests = (tab) => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 
-const { visit } = accountPage("neuer-kundenbereich-email-");
+const { visit } = accountPage();
 
 const EMAIL_ROW = `[...document.querySelectorAll("aside *")].findLast((one) => one.checkVisibility() && /\\S@\\S/.test(one.innerText) && one.querySelector("button"))`;
 const OPEN_EMAIL_WINDOW = `[...(${EMAIL_ROW}?.querySelectorAll("button") ?? [])].find((one) => one.checkVisibility() && ${CHANGE}.test(one.innerText.trim()))`;

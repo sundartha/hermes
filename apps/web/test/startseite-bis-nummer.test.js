@@ -14,7 +14,7 @@ const SIGNED_IN_CUSTOMER = {
   billingStatus: json(HTTP.ok, { planSlug: "business", hasCard: true, status: "active" }),
 };
 
-const visit = paymentPage("startseite-bis-nummer-");
+const visit = paymentPage();
 
 describe("Von der Startseite bis zur eigenen Nummer", { skip: SKIP }, () => {
   for (const [device, size, touch] of [["Rechner", DESKTOP, false], ["Handy", PHONE, true]]) {

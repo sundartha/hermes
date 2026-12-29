@@ -58,7 +58,7 @@ services:
       - key: ELEVENLABS_MODEL
         value: "eleven_v3_conversational"
       - key: ELEVENLABS_PLAETZE
-        value: "10"
+        value: "20"
       - key: ELEVENLABS_PLAY_TTS_ENABLED
         value: "true"
       - key: ELEVENLABS_SYNTH_TIMEOUT_MS

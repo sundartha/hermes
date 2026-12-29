@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { config } from "../../src/config.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { gegenproben } from "../helpers/anruf-lesen-speicher.js";
 import { warteBis } from "../pg-helpers.js";
 import {
@@ -60,10 +61,10 @@ async function langsameEinstellungenHeissenLesefrist(t, hermes) {
     t.after(() => verwaltung.query("ROLLBACK"));
     await verwaltung.query("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
     datenbank.anweisungen = [];
-    t.mock.timers.enable({ apis: ["setTimeout"] });
+    steuereTestUhr({ art: "anhalten" });
     const abruf = abrufen(aufDeutsch("anruf_langsam"));
     await warteBis(t, { quellen: [datenbank] }, () => datenbank.anweisungen.some((sql) => EINSTELLUNGEN_LESEN.test(sql)));
-    t.mock.timers.tick(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
+    steuereTestUhr({ art: "vorstellen", ms: EINSTELLUNGEN_NACHLADEN_FRIST_MS });
     await verwaltung.query("ROLLBACK");
 
     const { status, text } = await abruf;

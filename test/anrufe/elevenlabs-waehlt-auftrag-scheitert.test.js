@@ -48,31 +48,44 @@ function ersteAntwortZurueckhalten(t) {
   return { startantwort: async () => antworten.shift(), freigeben: () => tor.resolve() };
 }
 
-const ABLEHNUNGEN = [
+const NICHT_GESTARTET = [
   {
     fall: "Lehnt ElevenLabs den Auftrag mit 422 ab",
     antwort: { status: 422, koerper: { detail: [{ loc: ["body", "to_number"], msg: "invalid", type: "value_error" }] } },
+    status: 502,
+    fehler: "provider_rejected",
     grund: "not-placed:start-422",
   },
   {
-    fall: "Antwortet ElevenLabs auf den Auftrag mit 200 und success false",
-    antwort: { status: 200, koerper: { success: false, message: "Call rejected", conversation_id: null, sip_call_id: null } },
+    fall: "Lehnt ElevenLabs den Auftrag mit 200 und success false ab, obwohl es eine Gesprächskennung nennt",
+    antwort: { status: 200, koerper: { success: false, message: "Call rejected", conversation_id: "conv_abgelehnt", sip_call_id: null } },
+    status: 502,
+    fehler: "provider_rejected",
     grund: "not-placed:start-rejected",
   },
   {
     fall: "Antwortet ElevenLabs auf den Auftrag mit 408",
     antwort: { status: 408, koerper: { detail: "Request Timeout" } },
+    status: 502,
+    fehler: "provider_rejected",
     grund: "result-unknown:start-408",
+  },
+  {
+    fall: "Bestätigt ElevenLabs den Auftrag mit 200, nennt aber keine Gesprächskennung",
+    antwort: { status: 200, koerper: { success: true, message: "Success", conversation_id: null, sip_call_id: null } },
+    status: 500,
+    fehler: "call_start_failed",
+    grund: "result-unknown:start-no-status",
   },
 ];
 
-for (const { fall, antwort, grund } of ABLEHNUNGEN)
-  test(`${fall}, bekommt der Kunde 502, und der Anruf endet mit ${grund} ohne zweiten Auftrag`, ZEITGRENZE, async (t) => {
+for (const { fall, antwort, status, fehler, grund } of NICHT_GESTARTET)
+  test(`${fall}, bekommt der Kunde ${status} ${fehler}, und der Anruf endet mit ${grund} ohne zweiten Auftrag`, ZEITGRENZE, async (t) => {
     const { srv, anbieter } = await starteHermes(t, { env: NEUER_WEG, startantwort: async () => antwort });
 
-    const { status, koerper } = await starteAnruf(srv, ZIEL);
+    const gemeldet = await starteAnruf(srv, ZIEL);
 
-    assert.deepEqual({ status, fehler: koerper.error }, { status: 502, fehler: "provider_rejected" });
+    assert.deepEqual({ status: gemeldet.status, fehler: gemeldet.koerper.error }, { status, fehler });
     assert.deepEqual(await endeDesAnrufs(srv), { status: "failed", grund });
     assert.equal(anbieter.elevenLabsAuftraege().length, 1, "Aufträge an ElevenLabs");
     assert.equal(anbieter.telnyxWahlen().length, 0, "Wahlen bei Telnyx");

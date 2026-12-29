@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { env as environment } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import config from "../astro.config.mjs";
 
+export const GATEWAY_URL = "https://app.sundartha.com";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORK_PARENT = join(WEB_ROOT, "node_modules");
 
@@ -20,6 +23,15 @@ export function buildSite(prefix, buildDir, { extraArgs = [], env, webRoot = WEB
     throw new Error(`Astro build failed: ${error.message}${details ? `\nDetails:\n${details}` : ""}`, { cause: error });
   }
   return { workDir, distDir };
+}
+
+export function builtSite() {
+  const distDir = environment.WEBSITE_DIST;
+  if (!distDir) return buildSite("website-", "dist", { env: { ...isolatedEnvironment(), NODE_ENV: "production", PUBLIC_GATEWAY_URL: GATEWAY_URL } });
+  if (!existsSync(join(distDir, "index.html"))) {
+    throw new Error(`WEBSITE_DIST nennt ${distDir}, dort fehlt index.html. Entweder die Website vorher dorthin bauen oder WEBSITE_DIST weglassen, dann baut der Test selbst.`);
+  }
+  return { workDir: null, distDir };
 }
 
 function viteCacheOf(outDir) {
