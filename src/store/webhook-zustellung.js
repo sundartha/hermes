@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { geltendeFristMs, ohneZeitpunkt } from "../db/antwortfrist.ts";
 import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND, imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 
@@ -14,7 +15,7 @@ const KENNUNG_BYTES = 16;
 async function zugriffFristMs() {
   const { config } = await import("../config.ts");
   const { webhookZustellungZugriffFristMs } = config.store;
-  return webhookZustellungZugriffFristMs;
+  return geltendeFristMs(webhookZustellungZugriffFristMs);
 }
 const FRIST_SQLSTATES = new Set(["57014", "55P03"]);
 
@@ -53,12 +54,22 @@ const GRUND = "Die Annahme muss vor der Antwort gespeichert sein, eine doppelte 
 const fristFehler = () => Object.assign(new Error("webhook_zustellung: Zugriffsfrist abgelaufen"), { frist: true });
 
 async function inTransaktion(client, { frist, arbeit, speichern, nurFrist = false }) {
-  const anweisung = { ...client, query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
-  if (frist.abgelaufen) throw fristFehler();
+  const pruefeFrist = () => {
+    if (frist.abgelaufen) throw fristFehler();
+    geltendeFristMs(frist.ms);
+  };
+  const anweisung = {
+    ...client,
+    query: async (text, params) => {
+      pruefeFrist();
+      return client.query(text, params);
+    },
+  };
+  pruefeFrist();
   if (nurFrist) return arbeit(anweisung);
   return inEigenerTransaktion(client, { grund: GRUND, fristMs: frist.ms, speichern }, async () => {
     const ergebnis = await arbeit(anweisung);
-    if (frist.abgelaufen) throw fristFehler();
+    pruefeFrist();
     return ergebnis;
   });
 }
@@ -186,7 +197,7 @@ export function makeWebhookZustellung({ runner, schluessel }) {
   }
 
   const freigebenHashes = (kennung, hashes) =>
-    mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) });
+    ohneZeitpunkt(() => mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) }));
 
   const spaetFreigeben = (hashes, { beiSpaeterFreigabe, beiSpaeterFehler }) => (ergebnis) => {
     if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe), beiSpaeterFehler);

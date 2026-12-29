@@ -37,6 +37,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
+import { geltendeFristMs } from "../db/antwortfrist.ts";
 import { offenerSchritt } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
@@ -74,14 +75,15 @@ const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statem
 const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 
-const lesefristMs = () => Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL);
+const zugriffFristMs = () => geltendeFristMs(config.store.webhookZustellungZugriffFristMs);
+const lesefristMs = () => Math.ceil(zugriffFristMs() * LESEFRIST_ANTEIL);
 
 function mitLesefrist(runner) {
-  const fristMs = lesefristMs();
-  const frist = String(fristMs);
   return {
     withClient: (fn) =>
       runner.withClient(async (client) => {
+        const fristMs = lesefristMs();
+        const frist = String(fristMs);
         if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
@@ -209,7 +211,7 @@ async function anrufAusZeile(client, row) {
 
 async function mitLeseFristWarten(vorgang, meldung) {
   const frist = Promise.withResolvers();
-  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error(meldung), { frist: true })), config.store.webhookZustellungZugriffFristMs);
+  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error(meldung), { frist: true })), zugriffFristMs());
   try {
     await Promise.race([vorgang, frist.promise]);
   } finally {

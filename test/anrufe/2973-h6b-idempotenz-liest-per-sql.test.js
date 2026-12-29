@@ -4,7 +4,8 @@ import { test } from "node:test";
 import express from "express";
 
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import { webhookEvents } from "../../src/telephony/registry.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
+import { voiceRenderer, webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
@@ -15,7 +16,8 @@ const ZEITGRENZE_MS = 120_000;
 const KUNDE = "t_h6b_kunde";
 const ZIEL = "+4915112349955";
 const ABSENDER = "+4930555000320";
-const KEEPALIVE = "<Response>keepalive</Response>";
+const KEEPALIVE = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
@@ -64,7 +66,7 @@ function appMit(store, protokoll, ankuenfte = neueAnkuenfte()) {
         elevenLabsInbound: { sipUser: "u", sipPassword: "p".repeat(32), begruessungslautEnabled: false },
       }),
       audit: (art) => protokoll.audits.push(art),
-      voiceRender: { render: () => KEEPALIVE, turnDirectives: () => [], sayInCallVoice: () => [], followupTurnDirectives: () => [] },
+      voiceRender: { render: (direktiven) => voiceRenderer("telnyx").renderDirectives(direktiven), turnDirectives: () => [], sayInCallVoice: () => [], followupTurnDirectives: () => [] },
       directiveSynth: { synthesizeDirectiveAudio: async (_call, directives) => directives },
       ttsStore: { takeOnce: async () => null },
       lifecycle: {
@@ -106,6 +108,13 @@ async function mitServer(app, fn) {
   }
 }
 
+async function hoertStoerungsansage(antwort) {
+  const texml = await antwort.text();
+  assert.equal(antwort.status, 200);
+  assert.ok(texml.includes(STOERUNGSANSAGE), `der Anrufer soll „${STOERUNGSANSAGE}“ hören, bekommen:\n${texml}`);
+  assert.match(texml, /<Hangup\/>/);
+}
+
 async function ohneLog(fn) {
   const original = { error: console.error, log: console.log };
   const zeilen = [];
@@ -141,15 +150,14 @@ test("H6b-4: /voice/incoming mit unbekannter Anbieter-Kennung auf Instanz B wird
   assert.deepEqual(laeufe.audits, ["inbound_unrouted"]);
 });
 
-test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, und die Wiederholung nach der Reparatur wird beantwortet", async (t) => {
+test("H6b-6: /voice/incoming mit Lesefehler antwortet mit der Stoerungsansage, verarbeitet nichts, und die Wiederholung nach der Reparatur wird beantwortet", async (t) => {
   const { db, b } = await zweiInstanzen({ twilioSid: "CA_h6b_6" });
   const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
   const laeufe = neuesProtokoll();
   const zeilen = await ohneLog(() =>
     mitServer(appMit(b, laeufe), async (post) => {
       const erste = await post("/voice/incoming", { CallSid: "CA_h6b_6" });
-      assert.equal(erste.status, 500);
-      assert.equal(await erste.text(), "");
+      await hoertStoerungsansage(erste);
       assert.deepEqual(laeufe, neuesProtokoll());
       await stoerung.beheben();
       const zweite = await post("/voice/incoming", { CallSid: "CA_h6b_6" });
@@ -160,8 +168,9 @@ test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, u
   assert.deepEqual(laeufe, neuesProtokoll());
 });
 
-test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet eine zeitgleich wartende Zustellung ebenfalls mit 500", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei, bewahrt keine Antwort auf und gibt einer zeitgleich wartenden Zustellung dieselbe Stoerungsansage", { timeout: ZEITGRENZE_MS }, async (t) => {
   const freigaben = [];
+  const aufbewahrt = [];
   let ablehnen;
   const lesen = new Promise((_ok, fehler) => {
     ablehnen = fehler;
@@ -178,7 +187,9 @@ test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet 
       freigeben: async (kennung, bindung) => {
         freigaben.push({ kennung, anker: bindung.anker });
       },
-      beantworten: async () => undefined,
+      beantworten: async (_kennung, _bindung, antwort) => {
+        aufbewahrt.push(antwort);
+      },
     },
   };
   const laeufe = neuesProtokoll();
@@ -193,14 +204,13 @@ test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet 
       ablehnen(new Error("lesen kaputt"));
       const ersteAntwort = await erste;
       const zweiteAntwort = await zweite;
-      assert.equal(ersteAntwort.status, 500);
-      assert.equal(zweiteAntwort.status, 500);
-      assert.equal(await ersteAntwort.text(), "");
-      assert.equal(await zweiteAntwort.text(), "");
+      await hoertStoerungsansage(ersteAntwort);
+      await hoertStoerungsansage(zweiteAntwort);
     }),
   );
   assert.ok(zeilen.includes("[webhook-idempotenz] annahme_freigegeben weg=incoming grund=lesefehler"));
   assert.deepEqual(freigaben, [{ kennung: "k_h6b_7", anker: ["in:CA_h6b_7"] }]);
+  assert.deepEqual(aufbewahrt, []);
   assert.deepEqual(laeufe, neuesProtokoll());
 });
 
