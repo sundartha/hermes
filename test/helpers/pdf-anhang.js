@@ -12,7 +12,7 @@ async function linienDer(seite) {
   const { OPS } = await getResolvedPDFJS();
   const { fnArray, argsArray } = await seite.getOperatorList();
   const formen = argsArray.filter((_, stelle) => fnArray[stelle] === OPS.constructPath);
-  return formen.map(([, , { 0: links, 2: rechts }]) => ({ links, rechts }));
+  return formen.map(([, , { 0: links, 1: oben, 2: rechts, 3: unten }]) => ({ links, rechts, oben, unten }));
 }
 
 export async function pdfSeiten(anhang) {

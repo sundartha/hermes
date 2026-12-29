@@ -73,6 +73,8 @@ const DRUCKRAND_PT = 40;
 const FLIESSTEXT_PT = 9.5;
 const LESBARER_ZEILENABSTAND = 1.5;
 const VOLLE_SEITE = 0.8;
+const ABSTAND_ZUR_LINIE_PT = 4;
+const OBERLAENGE = 0.75;
 
 function abstaendeImFliesstext(zeilen) {
   const paare = zeilen.slice(1).map((zeile, stelle) => [zeilen[stelle], zeile]);
@@ -97,6 +99,16 @@ for (const sprache of ["de", "en"]) {
     const seiten = await pdfSeiten(abomail(sprache).anhang);
     const raender = seiten.flatMap(({ breite, linien }) => linien.map(({ links, rechts }) => [Math.round(links), Math.round(breite - rechts)]));
     assert.deepEqual(raender, [[52, 52], [52, 52]]);
+  });
+
+  test(`Rechtstexte als PDF (${sprache}): die goldenen Linien stehen frei unter der Zeile davor und laufen nicht durch Text`, async () => {
+    const seiten = await pdfSeiten(abomail(sprache).anhang);
+    const beruehrt = seiten.flatMap(({ zeilen, linien }) =>
+      linien.flatMap(({ oben, unten }) =>
+        zeilen.filter(({ grundlinie, groesse }) => grundlinie > oben - ABSTAND_ZUR_LINIE_PT && grundlinie - OBERLAENGE * groesse < unten),
+      ),
+    );
+    assert.deepEqual(beruehrt, []);
   });
 
   test(`Rechtstexte als PDF (${sprache}): jede Seite vor der letzten ist bis unten beschrieben`, async () => {
