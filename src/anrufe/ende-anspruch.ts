@@ -3,7 +3,7 @@ import { jetztDatum } from "../utils/eingang.ts";
 import type { BeendetesErgebnis, HangUp } from "./call-termination.ts";
 
 export interface Anspruchsspeicher {
-  beendeAnrufEinmal: (callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt?: string; auflegenAusser?: readonly string[] }) => Promise<BeendeterAnruf | null>;
+  beendeAnrufEinmal: (callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt?: string; abgehobenUm?: string; auflegenAusser?: readonly string[] }) => Promise<BeendeterAnruf | null>;
 }
 
 export interface Endefehler {
@@ -23,6 +23,7 @@ interface Auftrag {
   grund: string | null;
   auflegen: HangUp;
   auflegenAusser?: readonly string[] | undefined;
+  abgehobenUm?: string | undefined;
   zeitpunkt?: (() => Promise<string | undefined>) | undefined;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
@@ -30,7 +31,7 @@ interface Auftrag {
   auflegenAuchVerloren: boolean;
 }
 
-export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, auflegenAusser, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAuchVerloren }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
+export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, auflegenAusser, abgehobenUm, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAuchVerloren }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
   const leitungen = auflegenAusser ? { auflegenAusser } : {};
   const ende = async () => {
@@ -38,7 +39,7 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, a
     const beanspruche = async () => {
       const endedAt = await endeZeitpunkt?.();
       if (endedAt !== undefined) zeitpunkt = endedAt;
-      return store.beendeAnrufEinmal(callId, { status: endstatus, grund, ...(endedAt === undefined ? {} : { endedAt }), ...leitungen });
+      return store.beendeAnrufEinmal(callId, { status: endstatus, grund, ...(endedAt === undefined ? {} : { endedAt }), ...(abgehobenUm ? { abgehobenUm } : {}), ...leitungen });
     };
     const gewonnen = await beanspruche().catch(async (fehler: unknown) => {
       await beiEndefehler?.({ callId, endstatus, grund, zeitpunkt, ...leitungen });

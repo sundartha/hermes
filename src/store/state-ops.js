@@ -233,9 +233,10 @@ export function endCallRecord(state, callId, status = "completed") {
   return setCallEndedAt(state, callId, status, zeitpunktDer(state));
 }
 
-export function endCallRecordMitGrund(state, callId, { status, grund, endedAt }) {
+export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
   const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
+  if (ergebnis.changed && abgehobenUm) setOnceTimestamp(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
 }
 
