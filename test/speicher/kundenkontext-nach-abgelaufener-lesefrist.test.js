@@ -9,6 +9,7 @@ import { datenbankMitKunde, gespeicherterAnruf, schranke } from "../helpers/anru
 const KUNDE_A = "t_8322_frist_a";
 const ZUGRIFFSFRIST_MS = 5000;
 const KONTEXT_IN_DER_TRANSAKTION = "set_config('app.current_tenant', $1, true)";
+const SUCHE_UEBER_ALLE_KUNDEN = "twilio_sid = $1";
 
 function mitZugriffsfrist(t, ms) {
   const vorher = { ...config.store };
@@ -59,7 +60,7 @@ async function sichtbareAnrufeFuerDenNaechstenNutzer(runner) {
   });
 }
 
-async function leseMitAbgelaufenerFrist(t, lesen) {
+async function leseMitAbgelaufenerFrist(t, { waehrend, lesen }) {
   mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
   t.mock.method(console, "error", () => {});
   const db = await datenbankMitKunde(KUNDE_A);
@@ -70,19 +71,19 @@ async function leseMitAbgelaufenerFrist(t, lesen) {
   await db.query("SELECT set_config('app.current_tenant', '', false)");
   assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, "Gegenprobe: ohne Kontext sieht niemand die Anrufzeile");
 
-  const kontext = schranke((text) => text.includes(KONTEXT_IN_DER_TRANSAKTION));
-  pool.verbindung.vorAnweisung = (text) => kontext.pruefe(text);
+  const angehalten = schranke((text) => text.includes(waehrend));
+  pool.verbindung.vorAnweisung = (text) => angehalten.pruefe(text);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const rueckgabenVorher = pool.zustand.rueckgaben;
   const ausgang = lesen(store, callId).then(
     () => "gelesen",
     (fehler) => fehler,
   );
-  await warteBis(t, { quellen: [kontext.halteliste] }, () => kontext.zustand.gehalten > 0);
+  await warteBis(t, { quellen: [angehalten.halteliste] }, () => angehalten.zustand.gehalten > 0);
   t.mock.timers.tick(ZUGRIFFSFRIST_MS);
   const fehler = await ausgang;
   t.mock.timers.reset();
-  kontext.oeffnen();
+  angehalten.oeffnen();
   await warteBis(t, { quellen: [pool.rueckgaben] }, () => pool.zustand.rueckgaben > rueckgabenVorher);
   pool.verbindung.vorAnweisung = async () => {};
   return { fehler, pool };
@@ -92,15 +93,34 @@ const KEIN_FREMDER_KONTEXT =
   "die Verbindung kam nach der abgelaufenen Lesefrist mit offener Transaktion und dem Kontext von Kunde A in den Pool zurück: der nächste Nutzer sieht ohne eigenen Kontext die Anrufzeile von A";
 
 test("kundenkontext: läuft die Frist beim Lesen eines Anrufs aus der Datenbank ab, bekommt der nächste Nutzer der Verbindung weder den Kontext noch die offene Transaktion des Kunden", async (t) => {
-  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, (store, callId) => store.leseCallAusDatenbank(callId));
+  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, {
+    waehrend: KONTEXT_IN_DER_TRANSAKTION,
+    lesen: (store, callId) => store.leseCallAusDatenbank(callId),
+  });
   assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
   assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
 });
 
 test("kundenkontext: läuft die Frist beim Lesen eines Anrufs mit Lesefrist der Sitzung ab, bekommt der nächste Nutzer der Verbindung weder den Kontext noch die offene Transaktion des Kunden", async (t) => {
-  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, (store, callId) => store.leseCall(callId));
+  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, {
+    waehrend: KONTEXT_IN_DER_TRANSAKTION,
+    lesen: (store, callId) => store.leseCall(callId),
+  });
   assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
   assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
+});
+
+test("läuft die Lesefrist ab, während Hermes einen Anruf über alle Kunden sucht, sieht der nächste Nutzer der Verbindung keinen Anruf eines Kunden", async (t) => {
+  const { fehler, pool } = await leseMitAbgelaufenerFrist(t, {
+    waehrend: SUCHE_UEBER_ALLE_KUNDEN,
+    lesen: (store, callId) => store.leseCallAusDatenbank(callId),
+  });
+  assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
+  assert.equal(
+    await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner),
+    0,
+    "die Verbindung kam mit offener Transaktion und dem Leserecht über alle Kunden in den Pool zurück: der nächste Nutzer sieht fremde Anrufe",
+  );
 });
 
 async function loescheTranskriptMitAbgelaufenerFrist(t) {
