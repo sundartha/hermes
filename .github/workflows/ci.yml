@@ -347,7 +347,7 @@ jobs:
         if: ${{ !inputs.hermes_ref }}
         env:
           TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
-        run: node tools/testverteilung.mjs verteilen --teile 8 --gleichzeitig 8 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --teile 8 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
@@ -599,7 +599,7 @@ jobs:
             exit 1
           fi
           mapfile -t dateien <<< "$liste"
-          exec npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=8
+          exec npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
 
       - name: Protokoll bei Rot hochladen
         if: failure()
