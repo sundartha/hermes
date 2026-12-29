@@ -39,9 +39,6 @@ export function meldeGescheiterteExporte(innerer: PushMetricExporter): PushMetri
     forceFlush: () => innerer.forceFlush(),
     shutdown: () => innerer.shutdown(),
   };
-  if (innerer.selectAggregationTemporality) {
-    umhuellt.selectAggregationTemporality = innerer.selectAggregationTemporality.bind(innerer);
-  }
   if (innerer.selectAggregation) {
     umhuellt.selectAggregation = innerer.selectAggregation.bind(innerer);
   }

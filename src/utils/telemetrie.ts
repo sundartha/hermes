@@ -111,12 +111,18 @@ function basicAnmeldung(benutzer: string, token: string) {
 
 async function otlpAusfuehrer({ url, benutzer, token }: { url: string; benutzer: string; token: string }): Promise<PushMetricExporter> {
   const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
+  const { AggregationTemporality, InstrumentType } = await import("@opentelemetry/sdk-metrics");
   const { meldeGescheiterteExporte } = await import("./export-meldung.ts");
-  return meldeGescheiterteExporte(new OTLPMetricExporter({
+  const ohneAltenMesswert = AggregationTemporality.DELTA;
+  const ausfuehrer = new OTLPMetricExporter({
     url: `${url.replace(/\/+$/, "")}${METRIKEN_PFAD}`,
     headers: { Authorization: basicAnmeldung(benutzer, token) },
     timeoutMillis: EXPORT_FRIST_MS,
-  }));
+  });
+  return {
+    ...meldeGescheiterteExporte(ausfuehrer),
+    selectAggregationTemporality: (art) => (art === InstrumentType.OBSERVABLE_GAUGE ? ohneAltenMesswert : ausfuehrer.selectAggregationTemporality(art)),
+  };
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
