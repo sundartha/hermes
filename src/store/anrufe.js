@@ -114,7 +114,7 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, jetztDatum().toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
+const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext.abgehoben ?? call.answeredAt ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null, jetztDatum().toISOString(), new Date(jetztMs() + ergebnisWartezeitMs).toISOString()];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
 const ZAEHLER = {
