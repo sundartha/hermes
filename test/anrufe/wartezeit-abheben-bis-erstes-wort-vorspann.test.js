@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { messwerteUmgebung, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
-import { calleeAdresse, calleeVon, elVon, hebeAb, meldeAnAdresse, meldePfad, neueAnrufNummer, starteAnruf } from "./el-bein-attrappe.js";
+import { calleeAdresse, calleeVon, elVon, hebeAb, meldeAbgehoben, meldeAnAdresse, meldePfad, neueAnrufNummer, starteAnruf } from "./el-bein-attrappe.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
 import { gewaehlt, legeAuf, neuGemessen, starteVorspannWelt } from "./vorspann-gemessen.js";
 import { SEKUNDE_MS, erwarteErgebnisAusGanzemGespraech, gefragtOhneErgebnis, legeAuf as beideLeitungenLegenAuf, starteWelt } from "./welt-nach-auflegen.js";
@@ -12,6 +12,7 @@ import { SEKUNDE_MS, erwarteErgebnisAusGanzemGespraech, gefragtOhneErgebnis, leg
 const ZEITGRENZE = { timeout: 120_000 };
 const STRECKE = "abheben_bis_erstes_wort";
 const GESPRAECH_BINDEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1";
+const AUFTRAG_UM_SQL = "SELECT started_at FROM call WHERE id = $1";
 
 const meldeAdresse = (callId, leitung) => `https://agent.test${meldePfad(callId, leitung)}`;
 
@@ -25,10 +26,10 @@ after(() => welt?.stop());
 
 const gemessen = (t) => wartezeitenBisJetzt(t, welt.empfaenger, STRECKE);
 
-async function abgehobenUndAnsageNach(t, callId, sekunden) {
-  const { srv, telnyx, signer } = welt;
+async function abgehobenUndAnsageNach(t, callId, { sekunden, gemeldetUm }) {
+  const { srv, telnyx } = welt;
   const wiedergabe = telnyx.halteZurueck((pfad) => pfad === `/v2/calls/${calleeVon(callId)}/actions/playback_start`);
-  const abgehoben = hebeAb(srv, signer, callId);
+  const abgehoben = meldeAbgehoben(welt, callId, { gemeldetUm });
   await srv.warteBis(t, () => wiedergabe.angekommen.length > 0, [telnyx.ereignisse]);
   await uhrVorstellen(srv, sekunden * 1_000);
   wiedergabe.gibFrei();
@@ -41,7 +42,7 @@ test("Startet die Ansage 1 Sekunde nach dem Abheben und dauert 6 Sekunden, misst
   const vorher = await gemessen(t);
   const callId = await gewaehlt(welt, neueAnrufNummer(0));
 
-  await abgehobenUndAnsageNach(t, callId, 1);
+  await abgehobenUndAnsageNach(t, callId, { sekunden: 1 });
   await uhrVorstellen(srv, 6_000);
   assert.equal((await hebeAb(srv, signer, callId)).status, 200);
   await meldeAnAdresse(welt, calleeAdresse(telnyx, callId), { typ: "call.playback.ended", leitung: calleeVon(callId), status: "completed" });
@@ -49,6 +50,28 @@ test("Startet die Ansage 1 Sekunde nach dem Abheben und dauert 6 Sekunden, misst
 
   assert.deepEqual(await neuGemessen(t, welt, { strecke: STRECKE, vorher }), { werte: 1, sekunden: 1 });
 });
+
+async function sekundenNachAuftrag(callId, sekunden) {
+  const { rows } = await welt.srv.sql(AUFTRAG_UM_SQL, [callId]);
+  const auftragMs = Number(new Date(rows[0].started_at));
+  return new Date(auftragMs + sekunden * SEKUNDE_MS).toISOString();
+}
+
+for (const { fall, ziel, abgehobenNach, gemeldetNach, ansageNach, wartezeit } of [
+  { fall: "Erfährt Hermes erst 3 Sekunden später vom Abheben und startet die Ansage 1 Sekunde danach, misst es 4 Sekunden", ziel: neueAnrufNummer(5), abgehobenNach: 5, gemeldetNach: 8, ansageNach: 1, wartezeit: 4 },
+  { fall: "Geht die Uhr von Telnyx 10 Sekunden vor und startet die Ansage 1 Sekunde nach der Meldung, misst Hermes 1 Sekunde", ziel: neueAnrufNummer(6), abgehobenNach: 15, gemeldetNach: 5, ansageNach: 1, wartezeit: 1 },
+])
+  test(fall, ZEITGRENZE, async (t) => {
+    const vorher = await gemessen(t);
+    const callId = await gewaehlt(welt, ziel);
+
+    const gemeldetUm = await sekundenNachAuftrag(callId, abgehobenNach);
+    await uhrVorstellen(welt.srv, gemeldetNach * SEKUNDE_MS);
+    await abgehobenUndAnsageNach(t, callId, { sekunden: ansageNach, gemeldetUm });
+    await legeAuf(welt, callId, [calleeVon(callId), elVon(callId)]);
+
+    assert.deepEqual(await neuGemessen(t, welt, { strecke: STRECKE, vorher }), { werte: 1, sekunden: wartezeit });
+  });
 
 async function niemandHebtAb(callId) {
   await legeAuf(welt, callId, [calleeVon(callId)]);
@@ -69,7 +92,7 @@ for (const { fall, ohneAnsage, ziel, danach } of [
 
     await ohneAnsage(await gewaehlt(welt, ziel));
     const naechster = await gewaehlt(welt, danach);
-    await abgehobenUndAnsageNach(t, naechster, 2);
+    await abgehobenUndAnsageNach(t, naechster, { sekunden: 2 });
     await legeAuf(welt, naechster, [calleeVon(naechster), elVon(naechster)]);
 
     assert.deepEqual(await neuGemessen(t, welt, { strecke: STRECKE, vorher }), { werte: 1, sekunden: 2 });
