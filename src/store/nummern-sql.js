@@ -1,3 +1,4 @@
+import { geltendeFristMs } from "../db/antwortfrist.ts";
 import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import {
@@ -37,6 +38,7 @@ const UEBERNEHMEN_SQL = `UPDATE provisioning_job SET instanz = $1
 const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
+const NACHLADEN_FRIST_ABGELAUFEN = "Frist abgelaufen";
 const KUNDE_ZUR_NUMMER_SQL = `SELECT tenant_id FROM number WHERE e164 = $1`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
@@ -227,16 +229,16 @@ const macheNummernbild = ({ runner, zeileZuNummer }) => (tenantId) =>
   );
 
 function macheNachladen({ runner, zeileZuNummer, fristMs }) {
-  const bei = (meldung) => console.error(NACHLADEN_FEHLER, meldung);
   return async (e164, nurUnter) => {
-    const lesen = nummerLesen(runner, { e164, nurUnter, fristMs }).then(
-      (zeile) => (zeile ? zeileZuNummer(zeile) : null),
-      (fehler) => {
-        bei(fehler.message);
-        return null;
-      },
-    );
-    return (await innerhalbFrist(lesen, fristMs, () => bei("Frist abgelaufen"))) || null;
+    try {
+      const wartezeitMs = geltendeFristMs(fristMs);
+      const zeile = await innerhalbFrist(nummerLesen(runner, { e164, nurUnter, fristMs }), wartezeitMs, () => undefined);
+      if (zeile === false) throw Object.assign(new Error(NACHLADEN_FRIST_ABGELAUFEN), { frist: true });
+      return zeile && zeileZuNummer(zeile);
+    } catch (fehler) {
+      console.error(NACHLADEN_FEHLER, fehler.message);
+      throw fehler;
+    }
   };
 }
 

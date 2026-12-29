@@ -1,4 +1,5 @@
-import { open } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 
@@ -14,6 +15,10 @@ const UNBERUEHRT_VON_STRG_C = Object.freeze({ detached: true });
 const KENNZEICHEN = "hermes-nachbau";
 const STAND_ORDNER = "/stand";
 export const WEB_ORDNER = "/nachbau-web";
+const CGROUP_WURZEL = "/sys/fs/cgroup";
+const CGROUP_PFAD = /^0::(.+)$/m;
+const HAT_LEBENDE_PROZESSE = /^populated 1$/m;
+const PROZESS_ODER_CGROUP_WEG = new Set(["ENOENT", "ESRCH", "ENODEV"]);
 
 function docker(argumente, { signal, eingabe = "ignore", ziel = "pipe" } = {}) {
   const umgebung = Object.fromEntries(Object.entries(env).filter(([name]) => FUER_DEN_DOCKER_CLIENT.test(name)));
@@ -121,9 +126,19 @@ export function weiseContainernKerneZu(container, { kerne, signal }) {
   return docker(["update", "--cpuset-cpus", kerne, ...container], { signal });
 }
 
-export async function containerProzess(container) {
+export async function cgroupVon(container) {
   const { stdout } = await docker(["inspect", "--format", "{{.State.Pid}}", container]);
-  return stdout.trim();
+  const zuordnung = await readFile(`/proc/${stdout.trim()}/cgroup`, "utf8");
+  return join(CGROUP_WURZEL, CGROUP_PFAD.exec(zuordnung)[1]);
+}
+
+async function hatLebendeProzesse(container) {
+  try {
+    return HAT_LEBENDE_PROZESSE.test(await readFile(join(await cgroupVon(container), "cgroup.events"), "utf8"));
+  } catch (fehler) {
+    if (PROZESS_ODER_CGROUP_WEG.has(fehler.code)) return false;
+    throw fehler;
+  }
 }
 
 function letzteZeilen(text) {
@@ -134,10 +149,7 @@ function letzteZeilen(text) {
 export function containerTeil(name, container) {
   return {
     name,
-    async laeuft() {
-      const { stdout } = await docker(["ps", "--quiet", "--filter", `name=^${container}$`]);
-      return stdout.trim() !== "";
-    },
+    laeuft: () => hatLebendeProzesse(container),
     async protokoll() {
       const { stdout, stderr } = await docker(["logs", container]);
       return [stdout, stderr].map(letzteZeilen).join("\n").trim();

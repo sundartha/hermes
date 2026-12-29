@@ -62,7 +62,7 @@ async function antwortVon(name, argumente) {
 const holeErgebnis = (callId) => antwortVon("get_call_result", { call_id: callId, language: "de" });
 
 async function warteAufEnde(callId) {
-  const antwort = await antwortVon("await_call_event", { call_id: callId });
+  const antwort = await antwortVon("await_call_event", { call_id: callId, language: "de" });
   assert.equal(antwort.structuredContent.event, "done", "Vorbedingung: der Anruf ist beendet");
   return antwort;
 }

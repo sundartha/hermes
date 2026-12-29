@@ -18,6 +18,7 @@ const SUMMARY_MAX_RETRIES = 0;
 
 const summaryLlm = createSecondaryLlmClient({
   config,
+  zweck: "zusammenfassung",
   requestTimeoutMs: config.llm.summaryTimeoutMs,
   maxRetries: SUMMARY_MAX_RETRIES,
   metrics,

@@ -24,6 +24,7 @@ import {
   istOutboundElProfil,
   e164Endung,
   inboundPfadEntscheidung,
+  nachschlagenBisMs,
   type EingehendAnfrage,
   BOOTSTRAP_TENANT_ID,
   KUNDENZUSTAND,
@@ -74,7 +75,7 @@ import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
 import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
 import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
-import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
+import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
 import type { Kostenmeldung } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
@@ -314,6 +315,7 @@ const EL_BEIN_LOG_PREFIX = "[el-bein]";
 const TELNYX_KOSTEN_LOG_PREFIX = "[telnyx-kosten]";
 const VORSPANN_LOG_PREFIX = "[vorspann]";
 const INBOUND_LOG_PREFIX = "[inbound]";
+const TECHNISCHE_STOERUNG = "technische_stoerung";
 const ABHEBEN_LOG_PREFIX = "[voice] abheben schreiben fehlgeschlagen";
 
 const elZugangVon = (config: Konfiguration): Zugang => ({
@@ -844,11 +846,13 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
 async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Promise<void> {
   const { bereiche, config, audit, render, providerFromHeaders } = deps;
   const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
+  const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? jetztMs());
+  let to = "";
   let call: Anruf | undefined;
   try {
     const body = VOICE_KOERPER.parse(req.body);
-    const to = normNum(body.To);
-    const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
+    to = normNum(body.To);
+    const numberRecord = await bisZeitpunkt(nachschlagenBis, () => bereiche.anrufe.numberRecordByE164(to));
     if (!numberRecord) {
       audit("inbound_unrouted", req, `to=${to || "-"}`);
       const unbekannt = kundentext(RUECKFALL_SPRACHE, (paket) => paket);
@@ -891,6 +895,8 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {
     console.error("[incoming]", fehlerText(err));
+    console.log(`${INBOUND_LOG_PREFIX} ${TECHNISCHE_STOERUNG} to=${e164Endung(to)}`);
+    zaehleAnrufAbgelehnt(TECHNISCHE_STOERUNG);
     await sendTechnischesEnde({ res, call, provider }, deps);
   }
 }

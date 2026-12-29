@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { geltendeFristMs } from "./antwortfrist.ts";
 import { alsSchritt, offenerSchritt, verbindungVerwerfen, type Offen, type Verbindung, type Verwerfen } from "./arbeitsschritt.ts";
 import { anschluss, engereFrist, type Fristen } from "./arbeitsschritt-regeln.ts";
 
@@ -97,12 +98,13 @@ async function ausfuehren<Ergebnis>(
 }
 
 export async function inTransaktion<Ergebnis>(client: Verbindung, rahmen: Rahmen, arbeit: () => Promise<Ergebnis>): Promise<Ergebnis> {
-  const { fristMs } = rahmen;
   const offen = offenerSchritt(client);
   if (!offen) {
-    const fristen = fristMs === undefined ? null : gleicheFristen(fristMs);
-    return ausfuehren(client, rahmen, () => alsSchritt(client, fristen, arbeit));
+    const eigeneFristMs = geltendeFristMs(rahmen.fristMs);
+    const fristen = eigeneFristMs === undefined ? null : gleicheFristen(eigeneFristMs);
+    return ausfuehren(client, { fristMs: eigeneFristMs }, () => alsSchritt(client, fristen, arbeit));
   }
+  const { fristMs } = rahmen;
   return offen.anschliessen(fristMs === undefined ? arbeit : () => mitEngererFrist(client, { offen, fristMs }, arbeit));
 }
 
@@ -115,7 +117,7 @@ export async function inEigenerTransaktion<Ergebnis>(
   if (offen) {
     return offen.anschliessen(() => Promise.reject(new Error(`Im offenen Arbeitsschritt nicht moeglich${grundZusatz(rahmen.grund)}`)));
   }
-  return ausfuehren(client, rahmen, arbeit);
+  return ausfuehren(client, { ...rahmen, fristMs: geltendeFristMs(rahmen.fristMs) }, arbeit);
 }
 
 export function imMandantenArbeit<Verbindungsart extends Verbindung, Ergebnis>(

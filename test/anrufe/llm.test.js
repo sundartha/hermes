@@ -74,6 +74,7 @@ function clientWith({ create, config = llmConfig(), sleep = fakeSleep() } = {}) 
   const metricCalls = [];
   const client = createLlmClient({
     config,
+    zweck: "zusammenfassung",
     sleep,
     metrics: { llmCall: (m) => metricCalls.push(m) },
     messagesCreate: create,

@@ -5,6 +5,7 @@ import { werkzeugMerkmale } from "../../src/mcp/werkzeug-zaehlung.ts";
 
 const GELUNGEN = { content: [{ type: "text", text: "Anruf gestartet" }] };
 const GESCHEITERT = { content: [{ type: "text", text: "Anruf abgelehnt" }], isError: true };
+const NICHT_ANGENOMMEN = { content: [{ type: "text", text: "Die Frage ist nicht mehr offen" }], structuredContent: { accepted: false, merged_facts: 0 } };
 
 for (const { fall, name, antwort, chatgpt, merkmale } of [
   {
@@ -16,6 +17,11 @@ for (const { fall, name, antwort, chatgpt, merkmale } of [
     fall: "eine Fehlerantwort an ChatGPT zählt als Fehler von ChatGPT",
     name: "place_call", antwort: GESCHEITERT, chatgpt: true,
     merkmale: { werkzeug: "place_call", ergebnis: "fehler", assistent: "chatgpt" },
+  },
+  {
+    fall: "eine abgelehnte Antwort auf eine Rückfrage zählt als Fehler",
+    name: "answer_consult", antwort: NICHT_ANGENOMMEN, chatgpt: false,
+    merkmale: { werkzeug: "answer_consult", ergebnis: "fehler", assistent: "andere" },
   },
   {
     fall: "ein erfundener Name zählt als unbekannt",
