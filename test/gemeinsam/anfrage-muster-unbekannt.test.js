@@ -208,6 +208,16 @@ test("Eine schon einmal beantwortete Anmeldung behaelt bei einer Abweisung ihre 
   assert.deepEqual(abgewieseneRouten(exporte), ["/auth/login", "andere", ...pfade.slice(0, 50)].sort());
 });
 
+test("Eine schon ausgelieferte Webseite behaelt bei einer Abweisung ihre Route, auch nach 60 abgewiesenen erfundenen Pfaden", async () => {
+  const pfade = erfundenePfade(60);
+  const exporte = await messeAntworten([
+    { status: 200, pfad: "/preise" },
+    ...pfade.map((pfad) => ({ status: 429, pfad })),
+    { status: 429, pfad: "/preise" },
+  ]);
+  assert.deepEqual(abgewieseneRouten(exporte), ["/preise", "andere", ...pfade.slice(0, 50)].sort());
+});
+
 test("Eine schon erreichte Route mit Wert im Pfad steht bei einer Abweisung unter ihrem Muster, die Telefonnummer steht nirgends", async () => {
   const pfade = erfundenePfade(60);
   const exporte = await messeAntworten([
