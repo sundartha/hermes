@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
+import { wiederholeFristenBis } from "./fristen-wiederholen.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
@@ -15,6 +16,7 @@ const ZEITGRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997488";
 const ANDERES_ZIEL = "+4915112997489";
 const AUFTRAG_FRIST_MS = 20_000;
+const FUENF_MINUTEN_MS = 300_000;
 const SCHNELL_WIEDERHOLEN = { FRISTEN_TAKT_MS: "20", AUFLEGEN_ERNEUT_MS: "10" };
 
 async function starteAnrufAn(srv, ziel) {
@@ -184,4 +186,29 @@ test("Kann Hermes das Auflegen eines abgebrochenen Anrufs nicht speichern und so
 
   assert.deepEqual({ waehrendDerStoerung, danach }, { waehrendDerStoerung: 503, danach: 200 });
   assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1", "leitung_1"]);
+});
+
+test("Kann Hermes den Abbruch eines Gesprächs erst fünf Minuten später speichern, weil die Datenbank gestört war, gilt der Anruf als geführtes Gespräch, und der Kunde zahlt nur die Minute bis zum Abbruch", ZEITGRENZE, async (t) => {
+  const hermes = await starteHermes(t, { env: { ...NEUER_WEG, AUFLEGEN_ERNEUT_MS: "10" }, auflegeantworten: [422, 422] });
+  const { srv, anbieter } = hermes;
+  await srv.hintergrund.anhalten();
+  await uhrAnhalten(srv);
+  const callId = await starteAnrufAn(srv, ZIEL);
+  const { startedAt } = (await srv.leseSpeicher()).calls.find(({ id }) => id === callId);
+  assert.equal(await melde(hermes, { typ: "call.answered", um: startedAt }), 200);
+
+  const stoerung = await stoereDatenbank(t, srv.sql, speichernDesEndes(callId));
+  await brichAb(srv, callId);
+  await stoerung.beheben();
+  assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"], "aufgelegt wird trotz der Störung");
+  assert.deepEqual(await endeVon(srv, callId), { status: "active", grund: null }, "das Ende ist noch nicht gespeichert");
+
+  await uhrVorstellen(srv, FUENF_MINUTEN_MS);
+  await wiederholeFristenBis(t, srv, {
+    was: "Hermes speichert das Ende des Anrufs",
+    bedingung: async () => (await endeVon(srv, callId)).status !== "active",
+  });
+
+  const [{ status, failure_reason: grund, minuten }] = (await srv.sql(ENDE_SQL, [callId])).rows;
+  assert.deepEqual({ status, grund, minuten }, { status: "completed", grund: null, minuten: 1 });
 });
