@@ -82,6 +82,13 @@ export const PUBLIC_ROUTES = Object.freeze([
   },
   {
     method: "GET",
+    path: "/api/minutenverbrauch",
+    reason:
+      "Oeffentliche Uebersicht vor dem Kauf (#9917): nur Laendercodes und Minuten je Gespraechsminute. " +
+      "Kein Preis, keine Kundendaten, kein Schreibpfad, keine Eingabe.",
+  },
+  {
+    method: "GET",
     path: "/.well-known/oauth-protected-resource",
     reason: "OAuth-Metadata - muss per Spezifikation ohne Login erreichbar sein.",
   },
