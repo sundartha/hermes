@@ -75,6 +75,7 @@ const briefingTool = {
 
 const briefingLlm = createSecondaryLlmClient({
   config,
+  zweck: "briefing",
   requestTimeoutMs: config.llm.briefingTimeoutMs,
   maxRetries: BRIEFING_MAX_RETRIES,
   metrics,

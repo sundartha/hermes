@@ -50,6 +50,7 @@ export function lassMitFingerWischen(seite) {
     const [beruehrung] = ereignis.touches;
     if (finger.art === "offen") entscheide(ereignis, beruehrung);
     if (finger.art !== "fuehrt") return;
+    seite.nimmInDieHand();
     ereignis.preventDefault();
     finger.spur.push({ hoch: beruehrung.clientY, zeit: ereignis.timeStamp });
     seite.zieheZu(stelleUnterDemFinger(finger.grenzen, finger.hoch - beruehrung.clientY));
@@ -57,18 +58,18 @@ export function lassMitFingerWischen(seite) {
 
   const zielVon = ({ grenzen, hoch, spur }) => {
     const tempo = tempoAus(spur);
-    if (grenzen.frei) return zielImFreien(grenzen, { tempo, stelle: scrollY });
+    if (grenzen.frei) return zielImFreien(grenzen, { tempo, stelle: seite.ort.jetzt() });
     const richtung = zielNachDemLoslassen({ weg: hoch - spur.at(-1).hoch, tempo, hoehe: innerHeight });
     return { "-1": grenzen.zurueck, "0": grenzen.hier, "1": grenzen.vor }[richtung];
   };
 
   const lasseLos = () => {
-    if (finger?.art === "fuehrt") seite.gleite(zielVon(finger));
+    if (finger?.art === "fuehrt") seite.lasseLos(zielVon(finger));
     finger = null;
   };
 
   function brichAb() {
-    if (finger?.art === "fuehrt") seite.gleite(finger.grenzen.hier);
+    if (finger?.art === "fuehrt") seite.lasseLos(finger.grenzen.hier);
     finger = null;
   }
 

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { goToScene, STORY_CLOCK, TAVERN } from "./anrufkarte-im-browser.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { goToScene, holdStoryWhen, STORY_CLOCK, TAVERN, untilStoryHolds } from "./anrufkarte-im-browser.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { inPage } from "./startseite-im-browser.js";
 
@@ -30,6 +29,8 @@ const bubbleWith = (sentence) => `[...document.querySelectorAll("[data-geschicht
 const onlyBubbleWith = (sentence) => `((bubbles) => bubbles.length === 1 && getComputedStyle(bubbles[0]).opacity === "1")([...document.querySelectorAll("[data-geschichte] [data-blase]")].filter(${isShown})) && ${bubbleWith(sentence)}`;
 
 const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
+
+const COOKS_PHONE_RINGS = `document.querySelector('[data-geschichte] [data-teil="telefon-koch"]').matches('[data-stand~="klingelt"]')`;
 
 const TITLE_IS_READABLE = `(${isShown})(document.querySelector('[data-geschichte] [data-teil="titel"] h2'))`;
 
@@ -201,8 +202,9 @@ function testRoomsFillPicture(openStory) {
     ]) {
       test(`${size.width}×${size.height}: Wie am Computer füllt ${name} das Bild bis zum oberen Rand`, async (context) => {
         const tab = await openStory(context, size);
+        await holdStoryWhen(tab, arrived);
         await goToScene(tab, scene);
-        await tab.until("Das Gespräch läuft", arrived);
+        await untilStoryHolds(tab, "Das Gespräch läuft");
         assert.equal(await tab.evaluate(inPage(`skyAboveRoof("${room}")`, { functions: [skyAboveRoof] })), 0, "So viele Pixel Himmel sind über dem Dach");
       });
     }
@@ -214,11 +216,13 @@ function testHalfWindow(openStory) {
     for (const lang of ["en", "de"]) {
       test(`${size.width}×${size.height}: Uhr, Satz, Zettel und Sprechblasen liegen in der Taverne nebeneinander, nichts verdeckt etwas anderes (${lang})`, async (context) => {
         const tab = await openStory(context, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] });
+        await holdStoryWhen(tab, onlyBubbleWith(TAVERN_TALK[lang].hermes));
         await goToScene(tab, TAVERN);
         const overlaps = () => tab.evaluate(inPage("overlapsAtTheTop()", { functions: [isShown, overlapsAtTheTop] }));
-        await tab.until("Hermes fragt den Koch", onlyBubbleWith(TAVERN_TALK[lang].hermes));
+        await untilStoryHolds(tab, "Hermes fragt den Koch");
         const whileHermesAsks = await overlaps();
-        await tab.until("Der Koch antwortet Hermes", onlyBubbleWith(TAVERN_TALK[lang].cook));
+        await holdStoryWhen(tab, onlyBubbleWith(TAVERN_TALK[lang].cook));
+        await untilStoryHolds(tab, "Der Koch antwortet Hermes");
         assert.deepEqual({ whileHermesAsks, whileCookAnswers: await overlaps() }, { whileHermesAsks: [], whileCookAnswers: [] });
       });
     }
@@ -228,8 +232,9 @@ function testHalfWindow(openStory) {
   for (const size of [{ width: 390, height: 664 }, { width: 390, height: 750 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
     test(`${size.width}×${size.height}: Im Schlafzimmer ist das Telefon neben Caesar ganz zu sehen`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.bedroom));
       await goToScene(tab, BEDROOM);
-      await tab.until("Der Assistent sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.bedroom));
+      await untilStoryHolds(tab, "Der Assistent sagt den ersten Satz");
       assert.equal(await tab.evaluate(inPage("phoneBesideBed()", { functions: [phoneBesideBed] })), "ganz zu sehen");
     });
   }
@@ -239,8 +244,9 @@ function testCleopatrasCall(openStory) {
   for (const size of [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 900, height: 1043 }]) {
     test(`${size.width}×${size.height}: Während Hermes mit Kleopatra spricht, bleiben Caesar und sein Telefon ganz im Bild`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
-      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
       assert.deepEqual(await tab.evaluate(inPage("speakersInSenate()", { functions: [speakersInSenate] })), { caesar: true, phone: true });
     });
   }
@@ -248,8 +254,9 @@ function testCleopatrasCall(openStory) {
   for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
     test(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
-      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
       assert.equal(await tab.evaluate(inPage("overlapOfBubbles()", { functions: [isShown, overlapOfBubbles] })), 0, "So viele Pixel sind verdeckt");
     });
   }
@@ -257,8 +264,9 @@ function testCleopatrasCall(openStory) {
   for (const size of [{ width: 844, height: 390 }, { width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
     test(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
-      await tab.until("Hermes antwortet Kleopatra", bubbleWith(HERMES_ANSWERS));
+      await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
       await tab.evaluate(inPage("loadFigures()", { functions: [loadFigures] }));
       assert.deepEqual(await tab.evaluate(inPage("headsUnderBubbles()", { functions: [isShown, topOfHead, headsUnderBubbles] })), [], "Verdeckt sind");
     });
@@ -270,8 +278,9 @@ function testCookIsCalled(openStory) {
     test(`${size.width}×${size.height}: Die Karte des Anrufs liegt bis zum ersten Satz nie auf dem Telefon des Kochs`, async (context) => {
       const tab = await openStory(context, size);
       await tab.evaluate(inPage(`watchPhone("telefon-koch", "anrufkarte")`, { functions: [isShown, watchPhone] }));
+      await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.tavern));
       await goToScene(tab, TAVERN);
-      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
+      await untilStoryHolds(tab, "Hermes sagt den ersten Satz");
       assert.deepEqual(await tab.evaluate("[...window.cutPhone]"), [], "So weit lag die Karte auf dem Telefon");
     });
   }
@@ -279,10 +288,12 @@ function testCookIsCalled(openStory) {
   for (const size of [{ width: 390, height: 664 }, { width: 740, height: 990 }]) {
     test(`${size.width}×${size.height}: Das Telefon des Kochs klingelt im Bild, und das Bild steht bis zum Gespräch still`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, COOKS_PHONE_RINGS);
       await goToScene(tab, TAVERN);
-      await tab.until("Das Telefon des Kochs klingelt", `document.querySelector('[data-geschichte] [data-teil="telefon-koch"]').matches('[data-stand~="klingelt"]')`);
+      await untilStoryHolds(tab, "Das Telefon des Kochs klingelt");
       const ringing = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
-      await tab.until("Hermes sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.tavern));
+      await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.tavern));
+      await untilStoryHolds(tab, "Hermes sagt den ersten Satz");
       const talking = await tab.evaluate(inPage("placeOfPhone()", { functions: [placeOfPhone] }));
       assert.deepEqual({ ringing, talking }, { "ringing": { ...talking, "inPicture": true }, talking });
     });
@@ -295,7 +306,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
   let browser;
 
   before(async () => {
-    site = buildSite("geschichte-ganz-im-bild-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });
@@ -329,8 +340,9 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
   for (const size of [{ width: 740, height: 990 }, { width: 820, height: 1106 }]) {
     test(`${size.width}×${size.height}: Im Schlafzimmer ist Caesars Telefon beim ersten Satz nicht angeschnitten`, async (context) => {
       const tab = await openStory(context, size);
+      await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.bedroom));
       await goToScene(tab, BEDROOM);
-      await tab.until("Der Assistent sagt den ersten Satz", bubbleWith(FIRST_SENTENCE.bedroom));
+      await untilStoryHolds(tab, "Der Assistent sagt den ersten Satz");
       assert.equal(await tab.evaluate(inPage(`hiddenPartOfPhone("tagesplan")`, { functions: [hiddenPartOfPhone] })), 0, "So viele Pixel fehlen links");
     });
   }
@@ -344,8 +356,9 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     ]) {
       test(`${size.width}×${size.height}: ${situation} ist niemand angeschnitten`, async (context) => {
         const tab = await openStory(context, size);
+        await holdStoryWhen(tab, arrived);
         await goToScene(tab, scene);
-        await tab.until(situation, arrived);
+        await untilStoryHolds(tab, situation);
         await tab.evaluate(inPage("loadFigures()", { functions: [loadFigures] }));
         assert.deepEqual(await tab.evaluate(inPage("cutFigures()", { functions: [isShown, outlineOfPicture, cutFigures] })), [], "Angeschnitten sind");
       });

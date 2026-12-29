@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
@@ -5,21 +6,30 @@ import { paymentMethodTypeOf } from "./webhook.ts";
 import type { Gutschrift, Tarifwechsel } from "./abo-entscheidung.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
-import { anfrage as anfrageJs, umhuelleAnbieter, HTTP_NOT_FOUND } from "../utils/eingang.ts";
+import { pauseVorVersuchMs } from "./pause-vor-versuch.ts";
+import {
+  anfrage as anfrageJs,
+  HTTP_NOT_FOUND,
+  HTTP_TOO_MANY_REQUESTS,
+  messeWiederholung,
+  monotonMs,
+  stelleWecker,
+  umhuelleAnbieter,
+} from "../utils/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
-const anfrage: (
-  url: string,
-  optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
-) => Promise<Antwort> = anfrageJs;
+const einVersuch: (url: string, optionen: AnfrageOptionen) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
+const ABO_DER_SITZUNG =
+  "expand[]=data.subscription&expand[]=data.subscription.customer&expand[]=data.subscription.default_payment_method";
 const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
   customer: z.string().nullish().catch(null),
   metadata: z.record(z.string(), z.string()).catch({}),
 });
+const KASSE = SITZUNG.transform(({ status, customer, metadata }) => ({ status, customerId: customer ?? null, metadata }));
 const NEUE_RECHNUNG = z.object({ id: z.string().min(1) });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const STRIPE_KONFIG = z.object({
@@ -58,6 +68,13 @@ interface Antwort {
 
 type Kopfzeilen = Record<string, string>;
 
+interface AnfrageOptionen {
+  method: string;
+  headers: Kopfzeilen;
+  body?: URLSearchParams;
+  fristMs: number;
+}
+
 export interface EinmalRechnung {
   kunde: string;
   merkmale: Readonly<Record<string, string>>;
@@ -92,6 +109,7 @@ export const STRIPE_API_VERSION = "2026-05-27.dahlia";
 const STRIPE_LESEN_FRIST_MS = 10_000;
 const STRIPE_SCHREIBEN_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
+const HOECHSTENS_WIEDERHOLUNGEN = 4;
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
   return STRIPE_KONFIG.parse(konfiguration()).billing;
@@ -125,6 +143,18 @@ async function readErrorBody(res: Antwort): Promise<FehlerKoerper> {
     return parseJson(await res.text());
   } catch {
     return {};
+  }
+}
+
+async function anfrage(ziel: string, { fristMs, ...optionen }: AnfrageOptionen): Promise<Antwort> {
+  for (let wiederholung = 1; ; wiederholung += 1) {
+    const beginn = monotonMs();
+    const antwort = await einVersuch(ziel, { ...optionen, fristMs });
+    if (antwort.status !== HTTP_TOO_MANY_REQUESTS || wiederholung > HOECHSTENS_WIEDERHOLUNGEN) return antwort;
+    await readErrorBody(antwort);
+    messeWiederholung("stripe", monotonMs() - beginn);
+    const pauseMs = pauseVorVersuchMs(wiederholung, Math.random());
+    await new Promise<void>((weiter) => stelleWecker(weiter, pauseMs));
   }
 }
 
@@ -209,8 +239,8 @@ async function stripeJson(
   return res.json();
 }
 
-async function leseSitzungen(op: string, customerId: string, status: "open" | "complete") {
-  const abfrage = `customer=${encodeURIComponent(customerId)}&status=${status}&limit=100`;
+async function leseSitzungen(op: string, customerId: string, auswahl: string) {
+  const abfrage = `customer=${encodeURIComponent(customerId)}&limit=100&${auswahl}`;
   const json = await stripeJson(op, `${CHECKOUT_SESSIONS_PATH}?${abfrage}`);
   if (json.has_more === true) throw new Error(`${op}: mehr als eine Seite Sitzungen`);
   return SITZUNGEN_EINES_KUNDEN.parse(json.data);
@@ -287,7 +317,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders({ "Idempotency-Key": randomUUID() }),
       body,
       fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
@@ -297,11 +327,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    return leseSitzungen("listOpenCheckoutSessions", customerId, "open");
+    return leseSitzungen("listOpenCheckoutSessions", customerId, "status=open");
   },
 
   async listCompletedCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    return leseSitzungen("listCompletedCheckoutSessions", customerId, "complete");
+    return leseSitzungen("listCompletedCheckoutSessions", customerId, `status=complete&${ABO_DER_SITZUNG}`);
   },
 
   async expireCheckoutSession(sessionId: string): Promise<void> {
@@ -315,21 +345,12 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async retrieveCheckoutSession(sessionId: string) {
-    const json = await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
-    const { status, customer, metadata } = SITZUNG.parse(json);
-    return { status, customerId: customer ?? null, metadata };
+    return KASSE.parse(await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`));
   },
 
-  async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>): Promise<void> {
-    const body = new URLSearchParams();
-    for (const [name, wert] of Object.entries(metadata)) body.set(`metadata[${name}]`, wert);
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}`, {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
-    });
-    await assertOkWithDetail(res, "setCheckoutSessionMetadata");
+  async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>) {
+    const felder = Object.fromEntries(Object.entries(metadata).map(([name, wert]) => [`metadata[${name}]`, wert]));
+    return KASSE.parse(await stripeSchreiben("setCheckoutSessionMetadata", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`, felder));
   },
 
   async retrievePaymentMethodType(paymentMethodId: string) {

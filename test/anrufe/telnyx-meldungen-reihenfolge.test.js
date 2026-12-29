@@ -25,18 +25,20 @@ const GESPRAECH_FERTIG = {
 };
 const ALLE_PLAETZE_BELEGEN_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   SELECT 'voll_' || nr, 'elevenlabs', 't_voll_' || nr, 'infinity' FROM generate_series(1, 4) AS nr`;
-const AUFTRAG_ERTEILT_UND_LEITUNG_BEKANNT_SQL = [
-  `CREATE FUNCTION leitung_bekannt() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
-     NEW.cost_profile := 'telnyx_outbound_el_waehlt';
-     NEW.call_control_id := 'leitung_1';
+const auftragErteiltSql = ({ kostenprofil, leitung }) => [
+  `CREATE FUNCTION anruf_vorbelegt() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+     NEW.cost_profile := '${kostenprofil}';
+     NEW.call_control_id := ${leitung};
      NEW.max_duration_s := 600;
      RETURN NEW; END $f$`,
-  "CREATE TRIGGER leitung_bekannt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION leitung_bekannt()",
+  "CREATE TRIGGER anruf_vorbelegt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anruf_vorbelegt()",
   `CREATE FUNCTION auftrag_erteilt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$ BEGIN
-     INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at, leitung) VALUES (NEW.id, NEW.tenant_id, clock_timestamp() - interval '30 minutes', 'leitung_1');
+     INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at, leitung) VALUES (NEW.id, NEW.tenant_id, clock_timestamp() - interval '30 minutes', ${leitung});
      RETURN NULL; END $f$`,
   "CREATE TRIGGER auftrag_erteilt AFTER INSERT ON call FOR EACH ROW EXECUTE FUNCTION auftrag_erteilt()",
 ];
+const LEITUNG_GEMELDET = "'leitung_1'";
+const KEINE_LEITUNG = "NULL";
 const ABGLEICH_FERTIG_SQL = `SELECT c.status <> 'active' OR EXISTS (SELECT FROM anruf_frist f WHERE f.call_id = c.id AND f.art = 'hoechstdauer') AS fertig
   FROM call c WHERE c.id = $1`;
 
@@ -115,34 +117,34 @@ test("Hebt niemand ab, bis ElevenLabs das Klingeln abbricht, nennt der Anruf „
   assert.deepEqual({ status, grund, minuten }, { status: "failed", grund: "no-answer", minuten: 0 });
 });
 
-test("Ist das Gespräch schon vorbei, wenn ElevenLabs auf den Auftrag antwortet, liefert get_call_result trotzdem das Ergebnis", ZEITGRENZE, async (t) => {
+test("Erfährt Hermes erst nach Ablauf der Wartezeit auf das Ergebnis vom Auflegen und danach von ElevenLabs die Gesprächskennung, liefert get_call_result trotzdem das Ergebnis", ZEITGRENZE, async (t) => {
   const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   t.after(() => modell.close());
   const tor = Promise.withResolvers();
   t.after(() => tor.resolve());
   const hermes = await starteHermes(t, {
-    env: { ...NEUER_WEG, ANTHROPIC_BASE_URL: modell.url, FRISTEN_TAKT_MS: "50", ELEVENLABS_RESULT_POLL_MS: "100" },
+    env: { ...NEUER_WEG, ANTHROPIC_BASE_URL: modell.url, ERGEBNIS_WARTEZEIT_MS: "10000" },
     startantwort: () => tor.promise,
     fertigeGespraeche: { conv_1: GESPRAECH_FERTIG },
   });
   const { srv, anbieter } = hermes;
   await uhrAnhalten(srv);
+  await srv.hintergrund.anhalten();
   const start = starteAnruf(srv, ZIEL);
   await srv.warteBis(t, () => anbieter.elevenLabsAuftraege().length === 1, [anbieter.ereignisse]);
   const [{ id, startedAt }] = await anrufeAnsZiel(srv);
   await uhrVorstellen(srv, 15_000);
   assert.equal(await melde(hermes, { typ: "call.answered", um: spaeter(startedAt, 2_000) }), 200);
-  assert.equal(await melde(hermes, { typ: "call.hangup", um: spaeter(startedAt, 12_000), ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
+  assert.equal(await melde(hermes, { typ: "call.hangup", um: spaeter(startedAt, 3_000), ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
   assert.equal((await standVon(srv, id)).status, "completed", "vor der Antwort von ElevenLabs");
+
+  await srv.hintergrund.starte("fristen");
 
   tor.resolve();
   await start;
-  const ergebnis = await srv.warteBis(t, async () => {
-    const stand = await werkzeug(srv, "get_call_result", { call_id: id });
-    return stand.result_pending ? null : stand;
-  });
+  await srv.hintergrund.starte("fristen");
 
-  assert.equal(ergebnis.result_summary, ZUSAMMENFASSUNG);
+  assert.equal((await werkzeug(srv, "get_call_result", { call_id: id })).result_summary, ZUSAMMENFASSUNG);
   const { status, minuten, buchungen } = await standVon(srv, id);
   assert.deepEqual({ status, minuten, buchungen }, { status: "completed", minuten: 1, buchungen: 1 });
 });
@@ -181,15 +183,20 @@ test("Geht die Uhr von Telnyx eine Sekunde nach, findet eine Meldung ihren gerad
   assert.equal((await werkzeug(hermes.srv, "get_call_status", { call_id: callId })).status, "in_progress");
 });
 
-test("Findet Hermes zu einem erneut zugestellten Auftrag kein Gespräch bei ElevenLabs, läuft der Anruf weiter, wenn Telnyx seine Leitung schon gemeldet hat", ZEITGRENZE, async (t) => {
+async function stelleErteiltenAuftragErneutZu(t, vorbelegung) {
   const hermes = await starteHermes(t, { env: { ...NEUER_WEG, FRISTEN_TAKT_MS: "50" } });
   const { srv, anbieter } = hermes;
-  for (const anweisung of AUFTRAG_ERTEILT_UND_LEITUNG_BEKANNT_SQL) await srv.sql(anweisung);
+  for (const anweisung of auftragErteiltSql(vorbelegung)) await srv.sql(anweisung);
   await srv.sql(ALLE_PLAETZE_BELEGEN_SQL);
-
   const callId = await starteAnrufAnsZiel(srv);
   await srv.warteBis(t, () => abgleichFertig(srv, callId), [anbieter.ereignisse]);
   await srv.hintergrund.abwarten();
+  return { hermes, callId };
+}
+
+test("Findet Hermes zu einem erneut zugestellten Auftrag kein Gespräch bei ElevenLabs, läuft der Anruf weiter, wenn Telnyx seine Leitung schon gemeldet hat", ZEITGRENZE, async (t) => {
+  const { hermes, callId } = await stelleErteiltenAuftragErneutZu(t, { kostenprofil: "telnyx_outbound_el_waehlt", leitung: LEITUNG_GEMELDET });
+  const { srv, anbieter } = hermes;
 
   const { status, grund } = await standVon(srv, callId);
   assert.deepEqual({ status, grund }, { status: "active", grund: null }, "nach dem Abgleich mit ElevenLabs");
@@ -197,3 +204,15 @@ test("Findet Hermes zu einem erneut zugestellten Auftrag kein Gespräch bei Elev
   assert.equal((await werkzeug(srv, "get_call_status", { call_id: callId })).status, "in_progress");
   assert.equal(anbieter.elevenLabsAuftraege().length, 0, "weitere Aufträge an ElevenLabs");
 });
+
+for (const { fall, vorbelegung } of [
+  { fall: "wenn ElevenLabs selbst wählt und Telnyx keine Leitung gemeldet hat", vorbelegung: { kostenprofil: "telnyx_outbound_el_waehlt", leitung: KEINE_LEITUNG } },
+  { fall: "wenn Hermes über Telnyx wählt, auch mit gemeldeter Leitung", vorbelegung: { kostenprofil: "telnyx_outbound_el_convai", leitung: LEITUNG_GEMELDET } },
+])
+  test(`Findet Hermes zu einem erneut zugestellten Auftrag kein Gespräch bei ElevenLabs, endet der Anruf als unklar gestartet, ohne Minuten und ohne zweiten Auftrag, ${fall}`, ZEITGRENZE, async (t) => {
+    const { hermes, callId } = await stelleErteiltenAuftragErneutZu(t, vorbelegung);
+
+    const { status, grund, minuten } = await standVon(hermes.srv, callId);
+    assert.deepEqual({ status, grund, minuten }, { status: "failed", grund: "result-unknown:start-unclear", minuten: 0 });
+    assert.equal(hermes.anbieter.elevenLabsAuftraege().length, 0, "weitere Aufträge an ElevenLabs");
+  });

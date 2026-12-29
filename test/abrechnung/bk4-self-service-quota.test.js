@@ -7,7 +7,7 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, kontingentAus } from "../helpers/freie-minuten.js";
 
 const SECRET = "quota-web-secret-0123456789";
 const SUB = "quota-sub";
@@ -167,7 +167,7 @@ test("(f) aktives Abo ohne aufloesbaren Anker -> exhausted true, Rest 0 (== Gate
 });
 
 test("(g) das Kontingent im Zustand kommt aus der Einstellung: MINUTEN_STARTER 45 und 10 gebucht ergibt 45 und Rest 35", async () => {
-  const s = await setup({ minutenJeTarif: { starter: 45, business: 120 } });
+  const s = await setup({ minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "45", MINUTEN_PRO: "120" }) });
   try {
     await s.store.setTenantSubscription(TENANT, {
       subscriptionId: "sub_q",

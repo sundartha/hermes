@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { STRINGS } from "../src/lib/i18n.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { callTools } from "./gespraech-im-browser.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION } from "./startseite-im-browser.js";
 
-const APP = "https://app.sundartha.com";
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const STORY = `document.querySelector('[data-geschichte="desktop"]')`;
@@ -48,7 +46,7 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
   const phone = callTools(DESKTOP_VERSION, { phoneInWindow: "center" });
 
   before(async () => {
-    site = buildSite("geschichte-stimmen-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

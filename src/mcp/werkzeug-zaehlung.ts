@@ -16,10 +16,13 @@ interface Beobachtung {
   chatgpt: boolean;
 }
 
+const istGescheitert = ({ isError, structuredContent }: ToolErgebnis): boolean =>
+  isError === true || Reflect.get(Object(structuredContent), "accepted") === false;
+
 export function werkzeugMerkmale({ name, antwort, chatgpt }: Beobachtung): Werkzeugaufruf {
   return {
     werkzeug: Object.hasOwn(TOOL_ANNOTATIONS, name) ? name : UNBEKANNTES_WERKZEUG,
-    ergebnis: antwort.isError === true ? "fehler" : "ok",
+    ergebnis: istGescheitert(antwort) ? "fehler" : "ok",
     assistent: chatgpt ? "chatgpt" : "andere",
   };
 }

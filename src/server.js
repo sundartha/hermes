@@ -278,7 +278,7 @@ const telemetrie = await starteTelemetrie({
   url: config.telemetry.telemetryOtlpUrl,
   benutzer: config.telemetry.telemetryOtlpUser,
   token: config.telemetry.telemetryOtlpToken,
-  instanzKennung: config.telemetry.telemetryInstanceId,
+  instanzKennung: await store.eigeneKennung(),
   version: config.server.deployedCommit,
   intervallMs: config.telemetry.telemetryIntervalMs,
   poolZustand: store.poolZustand,

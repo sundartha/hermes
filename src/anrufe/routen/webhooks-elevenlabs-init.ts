@@ -81,12 +81,9 @@ interface Speicher extends InitiationsSpeicher {
   getCall(callId: string): Anruf | null | undefined;
   leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
-  numberRecordByE164(e164: string): Promise<NummernSatz>;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
   setzeAbfrageFrist(frist: { callId: string; tenantId: string; faelligAt: string }): Promise<unknown>;
 }
-
-type NummernSatz = Parameters<typeof inboundElPathFor>[0]["numberRecord"];
 
 interface Abhaengigkeiten {
   store: Speicher;
@@ -106,12 +103,6 @@ interface Bindbar {
   call: Anruf;
   conversationId: unknown;
   nowMs: number;
-}
-
-interface Dienste {
-  store: Speicher;
-  config: Konfiguration;
-  call: Anruf;
 }
 
 export const EL_INIT_WIEDERHOLUNG_FRIST_MS = 10000;
@@ -281,9 +272,6 @@ async function zuordnungFuer({
   return { grund: null, call };
 }
 
-const elWegFuer = async ({ store, config, call }: Dienste): Promise<boolean> =>
-  inboundElPathFor({ config, tenantId: call.tenantId, numberRecord: await store.numberRecordByE164(call.to) });
-
 const eroeffnungSicher = ({ kunde, config, call }: { kunde: Kundenstand; config: Konfiguration; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, config, call }).length === 0;
 
 function bindungsLogZeile({
@@ -317,9 +305,9 @@ function meldeBindung({
   if (outboundAntwort && zeile.bindung.changed) meldeFirstMessageErgebnis({ callId: zeile.call.id, antwort: outboundAntwort });
 }
 
-async function inboundSperrgrundFuer({ store, config, call, kunde }: Dienste & { kunde: Kundenstand }): Promise<InitGrund | null> {
+function inboundSperrgrundFuer({ config, call, kunde }: { config: Konfiguration; call: Anruf; kunde: Kundenstand }): InitGrund | null {
   if (istOutboundElProfil(call)) return null;
-  if (!(await elWegFuer({ store, config, call }))) return INIT_GRUND.KEIN_EL_WEG;
+  if (!inboundElPathFor({ config })) return INIT_GRUND.KEIN_EL_WEG;
   if (!eroeffnungSicher({ kunde, config, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
@@ -403,7 +391,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   meldeEingang({ res, call, kunde });
   if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: call.id });
 
-  const sperrgrund = await inboundSperrgrundFuer({ store, config, call, kunde });
+  const sperrgrund = inboundSperrgrundFuer({ config, call, kunde });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });

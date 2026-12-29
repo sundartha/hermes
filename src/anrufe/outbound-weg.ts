@@ -1,10 +1,12 @@
 import { KOSTENPROFIL, OUTBOUND_WEG, inboundElPathFor } from "../begriffe/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 export const WEG_GRUND = Object.freeze({
   INBOUND_WEG_NICHT_BEREIT: "inbound_weg_nicht_bereit",
   KEINE_CALL_CONTROL_APP: "keine_call_control_app",
   KEINE_AUSGANGSVERBINDUNG: "keine_ausgangsverbindung",
   KEINE_EIGENE_REGISTRIERUNG: "keine_eigene_registrierung",
+  NUMMER_NICHT_LESBAR: "nummer_nicht_lesbar",
 });
 
 export const KOSTENPROFIL_FUER_WEG = Object.freeze({
@@ -22,13 +24,14 @@ interface WegConfig {
   telephony: { telnyxCallControlAppId: string | undefined; telnyxSipTrunkConnectionId?: string };
 }
 
-type WegNummer = (NonNullable<EntscheidungsFall["numberRecord"]> & { providerAgentPhoneNumberId?: string | null }) | null | undefined;
+type WegNummer = { providerAgentPhoneNumberId?: string | null } | null | undefined;
 
 interface WegStore {
   numberRecordByE164: (e164: string, nurUnter: { mandant: unknown }) => Promise<WegNummer>;
 }
 
 interface WegAnruf {
+  id: string;
   tenantId: unknown;
   from: string;
 }
@@ -57,19 +60,28 @@ export async function outboundWegFuer(fall: WegFall): Promise<Wahl> {
   return weg === OUTBOUND_WEG.ELEVENLABS ? elevenLabsWegFuer(fall) : vorspannWegFuer(fall);
 }
 
-async function elevenLabsWegFuer({ config, store, call }: WegFall): Promise<Wahl> {
-  if (!config.telephony.telnyxSipTrunkConnectionId) return abbruch(WEG_GRUND.KEINE_AUSGANGSVERBINDUNG);
-  const numberRecord = await store.numberRecordByE164(call.from, { mandant: call.tenantId });
-  return numberRecord?.providerAgentPhoneNumberId ? elevenLabsWeg : abbruch(WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG);
+async function nummerHindernis({ store, call }: WegFall): Promise<string | null> {
+  try {
+    const nummer = await store.numberRecordByE164(call.from, { mandant: call.tenantId });
+    return nummer?.providerAgentPhoneNumberId ? null : WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG;
+  } catch (fehler) {
+    console.error(`${LOG_PREFIX} Absendernummer nicht lesbar call=${call.id}:`, fehlerText(fehler));
+    return WEG_GRUND.NUMMER_NICHT_LESBAR;
+  }
 }
 
-async function vorspannWegFuer({ config, store, call }: WegFall): Promise<Wahl> {
+async function elevenLabsWegFuer(fall: WegFall): Promise<Wahl> {
+  if (!fall.config.telephony.telnyxSipTrunkConnectionId) return abbruch(WEG_GRUND.KEINE_AUSGANGSVERBINDUNG);
+  const hindernis = await nummerHindernis(fall);
+  return hindernis ? abbruch(hindernis) : elevenLabsWeg;
+}
+
+async function vorspannWegFuer(fall: WegFall): Promise<Wahl> {
+  const { config } = fall;
   if (!config.telephony.telnyxCallControlAppId) return abbruch(WEG_GRUND.KEINE_CALL_CONTROL_APP);
-  const numberRecord = await store.numberRecordByE164(call.from, { mandant: call.tenantId });
-  if (!numberRecord?.providerAgentPhoneNumberId) return abbruch(WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG);
-  if (!inboundElPathFor({ config, tenantId: call.tenantId, numberRecord }))
-    return abbruch(WEG_GRUND.INBOUND_WEG_NICHT_BEREIT);
-  return vorspannWeg;
+  const hindernis = await nummerHindernis(fall);
+  if (hindernis) return abbruch(hindernis);
+  return inboundElPathFor({ config }) ? vorspannWeg : abbruch(WEG_GRUND.INBOUND_WEG_NICHT_BEREIT);
 }
 
 export function meldeOutboundWeg({ callId, wahl }: { callId: string; wahl: Wahl }): void {

@@ -20,6 +20,9 @@ const PASSWORT_A = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD;
 const PASSWORT_B = "q".repeat(PASSWORT_A.length);
 const ZUSTELLUNGEN_SQL = "SELECT anker, kennung, koerper IS NOT NULL AS beantwortet FROM webhook_zustellung";
 const ZUSTELLUNG_ALS_TEXT_SQL = "SELECT z::text AS zeile FROM webhook_zustellung z";
+const LANGSAME_DATENBANK_SQL = "BEGIN; LOCK TABLE webhook_zustellung, call IN ACCESS EXCLUSIVE MODE";
+const WARTENDE_ZUSTELLUNGEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
+  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%webhook_zustellung%'`;
 const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE direction = 'inbound'";
 
 function eingehend(signer, callSid) {
@@ -78,6 +81,27 @@ test("S2: derselbe Anruf-Eingang gleichzeitig an zwei Instanzen legt einen Anruf
     const c = await starte();
     const liste = (await (await abrufMitFrist(`${c.localUrl}/api/state`)).json()).calls;
     assert.equal(liste.length, EIN_ANRUF);
+  });
+});
+
+test("10225: braucht die Datenbank 3 Sekunden und meldet Telnyx denselben Anruf gleichzeitig an zwei Instanzen, entsteht ein Anruf, und beide liefern dasselbe XML", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const env = { ...elInboundInitSpawnEnv(AGENT_ID), WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "1000" };
+  await mitInstanzenAufPostgres(t, { env }, async ({ instanzen: [a, b], signer, sql }) => {
+    const zustellung = eingehend(signer, "CAlangsam01");
+    await sql(LANGSAME_DATENBANK_SQL);
+    const antworten = Promise.all([antwortVon(a, zustellung), antwortVon(b, zustellung)]);
+    antworten.catch(() => {});
+    while ((await sql(WARTENDE_ZUSTELLUNGEN_SQL)).rows[0].anzahl < 2) {
+      t.signal.throwIfAborted();
+      await sql("SELECT pg_stat_clear_snapshot()");
+    }
+    await sql("SELECT pg_sleep(3)");
+    await sql("COMMIT");
+    const [vonA, vonB] = await antworten;
+
+    assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, EIN_ANRUF, "Anrufe in der Datenbank für eine Meldung von Telnyx");
+    assert.match(vonA.xml, /<Dial/);
+    assert.equal(vonB.xml, vonA.xml);
   });
 });
 

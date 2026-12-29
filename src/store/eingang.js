@@ -40,8 +40,10 @@ function fristenSchreiber({ runner, store }) {
   };
 }
 
+export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).EIGENE_KENNUNG;
+
 async function createPgBackend() {
-  const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("../config.ts"), import("./eigene-kennung.ts")]);
+  const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const {
     makePgStore,
     macheRueckfrageSql,
@@ -173,7 +175,7 @@ export const vorspannZustand = {
   legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
 };
 
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./eigene-kennung.ts")).EIGENE_KENNUNG) });
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, await eigeneKennung()) });
 
 function setzeBackend(neu) {
   offenesBackend = neu;
@@ -463,6 +465,7 @@ export {
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { bisZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { createPgPoolRunner };

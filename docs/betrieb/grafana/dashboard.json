@@ -2,10 +2,43 @@
   "uid": "hermes-betrieb",
   "title": "Hermes Betrieb",
   "schemaVersion": 39,
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "umgebung",
+        "label": "Umgebung",
+        "query": "Produktion : srv-d8m0fhflk1mc73bno570, Staging : srv-db1322psrm7s739r1ed0",
+        "current": {
+          "selected": true,
+          "text": "Produktion",
+          "value": "srv-d8m0fhflk1mc73bno570"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "Produktion",
+            "value": "srv-d8m0fhflk1mc73bno570"
+          },
+          {
+            "selected": false,
+            "text": "Staging",
+            "value": "srv-db1322psrm7s739r1ed0"
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
   "panels": [
     {
       "type": "row",
-      "title": "Heute",
+      "title": "Überblick",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -16,11 +49,12 @@
       "panels": []
     },
     {
-      "type": "bargauge",
-      "title": "Anrufe heute",
+      "type": "table",
+      "title": "Hier wartet der Kunde",
+      "description": "Wie lange Kunden im gewählten Zeitraum gewartet haben, die langsamste Strecke oben. „Langsamste 5 % ab“ ist das 95. Perzentil. Es ist aus den Stufen der Verteilung geschätzt und kann über dem größten echten Wert liegen. Die höchste Stufe ist 60 s bei den Strecken und 10 s bei der Bezahlseite, mehr zeigt diese Spalte nie. Die Bezahlseite zählt keine abgelehnten Aufrufe. Bricht der Kunde vorher ab, zählt die Zeit bis zum Abbruch.",
       "gridPos": {
-        "h": 8,
-        "w": 16,
+        "h": 10,
+        "w": 12,
         "x": 0,
         "y": 1
       },
@@ -31,7 +65,422 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (direction, ergebnis) (hermes_today_calls{ergebnis!=\"laufend\"})",
+          "expr": "sum by (strecke) (max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) / (sum by (strecke) (max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace(sum (max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) / (sum (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "(histogram_quantile(0.95, sum by (le, strecke) (max_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[$__range])))) >= 0) or label_replace((histogram_quantile(0.95, sum by (le) (max_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range])))) >= 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "(sum by (strecke) (max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace((sum (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0), \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "(sum by (strecke) (max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace((sum (max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "strecke": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "strecke": "Strecke",
+              "Value #A": "Durchschnitt",
+              "Value #B": "Langsamste 5 % ab",
+              "Value #C": "Anzahl",
+              "Value #D": "Summe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Durchschnitt",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Strecke"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "auftrag_bis_gewaehlt": {
+                        "text": "Auftrag bis gewählt"
+                      },
+                      "abheben_bis_erstes_wort": {
+                        "text": "Abheben bis erstes Wort"
+                      },
+                      "auflegen_bis_ergebnis": {
+                        "text": "Auflegen bis Ergebnis"
+                      },
+                      "bezahlseite": {
+                        "text": "Bezahlseite öffnen"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anzahl"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Daran liegt es",
+      "description": "Wie lange Hermes im gewählten Zeitraum auf fremde Dienste gewartet hat, der langsamste Vorgang oben. „Langsamste 5 % ab“ ist das 95. Perzentil. Es ist aus den Stufen der Verteilung geschätzt und kann über dem größten echten Wert liegen. Die höchste Stufe ist 10 s, mehr zeigt diese Spalte nie. Der Durchschnitt kann darüber liegen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (anbieter, vorgang) (max_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) / (sum by (anbieter, vorgang) (max_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) / 1000",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "(histogram_quantile(0.95, sum by (le, anbieter, vorgang) (max_over_time(hermes_anbieter_dauer_milliseconds_bucket{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_anbieter_dauer_milliseconds_bucket{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_dauer_milliseconds_bucket{instance=~\"${umgebung}-.+\"}[$__range])))) >= 0) / 1000",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (anbieter, vorgang) (max_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_dauer_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "(sum by (anbieter, vorgang) (max_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_dauer_milliseconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) / 1000",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "anbieter": 0,
+              "vorgang": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
+            "renameByName": {
+              "anbieter": "Dienst",
+              "vorgang": "Vorgang",
+              "Value #A": "Durchschnitt",
+              "Value #B": "Langsamste 5 % ab",
+              "Value #C": "Anzahl",
+              "Value #D": "Summe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Durchschnitt",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anzahl"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Fehler je Dienst",
+      "description": "Welcher Anteil der Aufrufe bei fremden Diensten im gewählten Zeitraum fehlschlug, der höchste Anteil oben. Als fehlgeschlagen zählen Fehler, Zeitüberschreitung, Drosselung (429) und erreichte Kanalgrenze. Das Abfragen und Beenden von Gesprächen bei ElevenLabs zählt nicht mit, wie im Alarm „anbieter-fehlerquote“: Die vielen Abfragen würden gescheiterte Anrufaufträge verdecken. Scheitern nur diese beiden Vorgänge, zeigt es diese Tabelle nicht. Die Zahl der Aufrufe ist bei ElevenLabs deshalb kleiner als in „Daran liegt es“.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]))) or 0 * sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range])))) / (sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "(sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\", ergebnis!=\"ok\"}[$__range]))) or 0 * sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range])))) and sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (anbieter) (max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]) - (last_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[1d] offset $__range) or 0 * max_over_time(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\", vorgang!~\"gespraech-abfragen|gespraech-beenden\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "anbieter": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "anbieter": "Dienst",
+              "Value #A": "Anteil fehlgeschlagen",
+              "Value #B": "Fehlgeschlagen",
+              "Value #C": "Aufrufe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil fehlgeschlagen",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil fehlgeschlagen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Fehler je Adresse",
+      "description": "Welcher Anteil der Antworten einer Adresse im gewählten Zeitraum ein Serverfehler (5xx) war, der höchste Anteil oben. Adressen ohne 5xx fehlen. Alle Methoden einer Adresse zählen zusammen. Bricht ein Kunde vorher ab, zählt der Aufruf bei den Antworten mit, aber nicht als Fehler.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0) / sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) and (sum by (route) (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", status_class=\"5xx\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "route": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "route": "Adresse",
+              "Value #A": "Anteil 5xx",
+              "Value #B": "Antworten 5xx",
+              "Value #C": "Antworten"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil 5xx",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil 5xx"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "panels": []
+    },
+    {
+      "type": "bargauge",
+      "title": "Anrufe heute",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (direction, ergebnis) (hermes_today_calls{instance=~\"${umgebung}-.+\", ergebnis!=\"laufend\"})",
           "instant": true,
           "legendFormat": "{{direction}} {{ergebnis}}"
         }
@@ -52,7 +501,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 1
+        "y": 28
       },
       "datasource": {
         "type": "prometheus",
@@ -61,7 +510,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (direction) (hermes_today_calls{ergebnis=\"laufend\"})",
+          "expr": "max by (direction) (hermes_today_calls{instance=~\"${umgebung}-.+\", ergebnis=\"laufend\"})",
           "instant": true,
           "legendFormat": "{{direction}}"
         }
@@ -81,7 +530,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -90,7 +539,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (direction) (hermes_today_talk_time_seconds)",
+          "expr": "max by (direction) (hermes_today_talk_time_seconds{instance=~\"${umgebung}-.+\"})",
           "instant": true,
           "legendFormat": "{{direction}}"
         }
@@ -116,7 +565,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -125,7 +574,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_today_consults)",
+          "expr": "max(hermes_today_consults{instance=~\"${umgebung}-.+\"})",
           "instant": true
         }
       ],
@@ -144,7 +593,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -153,7 +602,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (direction) (hermes_today_cost_usd)",
+          "expr": "max by (direction) (hermes_today_cost_usd{instance=~\"${umgebung}-.+\"})",
           "instant": true,
           "legendFormat": "{{direction}}"
         }
@@ -179,7 +628,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 17
+        "y": 44
       },
       "datasource": {
         "type": "prometheus",
@@ -188,7 +637,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_today_signups)",
+          "expr": "max(hermes_today_signups{instance=~\"${umgebung}-.+\"})",
           "instant": true
         }
       ],
@@ -207,7 +656,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 17
+        "y": 44
       },
       "datasource": {
         "type": "prometheus",
@@ -216,7 +665,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (plan) (hermes_subscriptions)",
+          "expr": "max by (plan) (hermes_subscriptions{instance=~\"${umgebung}-.+\"})",
           "instant": true,
           "legendFormat": "{{plan}}"
         }
@@ -237,49 +686,9 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 52
       },
       "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "HTTP-Antwortzeit p95",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 26
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "grafanacloud-prom"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket[5m])))"
-        }
-      ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Anbieter-Dauer p95",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 26
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "grafanacloud-prom"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_anbieter_dauer_milliseconds_bucket[5m])))"
-        }
-      ]
     },
     {
       "type": "timeseries",
@@ -288,7 +697,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 34
+        "y": 61
       },
       "datasource": {
         "type": "prometheus",
@@ -297,7 +706,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(hermes_anbieter_aufrufe_total[5m]))"
+          "expr": "sum(rate(hermes_anbieter_aufrufe_total{instance=~\"${umgebung}-.+\"}[5m]))"
         }
       ]
     },
@@ -308,7 +717,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 34
+        "y": 61
       },
       "datasource": {
         "type": "prometheus",
@@ -317,7 +726,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_eventloop_delay_p99_milliseconds)"
+          "expr": "max(hermes_eventloop_delay_p99_milliseconds{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -328,7 +737,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 42
+        "y": 69
       },
       "datasource": {
         "type": "prometheus",
@@ -337,7 +746,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_eventloop_delay_max_milliseconds)"
+          "expr": "max(hermes_eventloop_delay_max_milliseconds{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -348,7 +757,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 42
+        "y": 69
       },
       "datasource": {
         "type": "prometheus",
@@ -357,7 +766,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_db_pool_open)"
+          "expr": "max(hermes_db_pool_open{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -368,7 +777,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 50
+        "y": 77
       },
       "datasource": {
         "type": "prometheus",
@@ -377,7 +786,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_db_pool_waiting)"
+          "expr": "max(hermes_db_pool_waiting{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -388,7 +797,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 50
+        "y": 77
       },
       "datasource": {
         "type": "prometheus",
@@ -397,7 +806,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_queue_length)"
+          "expr": "max(hermes_queue_length{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -408,7 +817,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 58
+        "y": 85
       },
       "datasource": {
         "type": "prometheus",
@@ -417,7 +826,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_queue_oldest_age_seconds)"
+          "expr": "max(hermes_queue_oldest_age_seconds{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -428,7 +837,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 58
+        "y": 85
       },
       "datasource": {
         "type": "prometheus",
@@ -437,7 +846,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (anbieter) (hermes_lines_occupied)",
+          "expr": "max by (anbieter) (hermes_lines_occupied{instance=~\"${umgebung}-.+\"})",
           "legendFormat": "{{anbieter}}"
         }
       ]
@@ -449,7 +858,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 66
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -458,7 +867,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (anbieter) (hermes_lines_capacity)",
+          "expr": "max by (anbieter) (hermes_lines_capacity{instance=~\"${umgebung}-.+\"})",
           "legendFormat": "{{anbieter}}"
         }
       ]
@@ -470,7 +879,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 66
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -479,7 +888,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (direction) (rate(hermes_call_started_total[5m]))",
+          "expr": "sum by (direction) (rate(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[5m]))",
           "legendFormat": "{{direction}}"
         }
       ]
@@ -491,7 +900,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -500,7 +909,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (grund) (rate(hermes_call_denied_total[5m]))",
+          "expr": "sum by (grund) (rate(hermes_call_denied_total{instance=~\"${umgebung}-.+\"}[5m]))",
           "legendFormat": "{{grund}}"
         }
       ]
@@ -512,7 +921,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -521,7 +930,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (direction, ergebnis, grund) (rate(hermes_call_ended_total[5m]))",
+          "expr": "sum by (direction, ergebnis, grund) (rate(hermes_call_ended_total{instance=~\"${umgebung}-.+\"}[5m]))",
           "legendFormat": "{{direction}} {{ergebnis}} {{grund}}"
         }
       ]
@@ -533,7 +942,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 82
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -542,7 +951,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_duration_seconds_bucket{instance=~\"${umgebung}-.+\"}[5m])))",
           "legendFormat": "{{direction}}"
         }
       ]
@@ -554,7 +963,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 82
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -563,7 +972,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_answer_time_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_answer_time_seconds_bucket{instance=~\"${umgebung}-.+\"}[5m])))",
           "legendFormat": "{{direction}}"
         }
       ]
@@ -575,7 +984,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 90
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -584,7 +993,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_store_save_duration_seconds_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_store_save_duration_seconds_bucket{instance=~\"${umgebung}-.+\"}[5m])))"
         }
       ]
     },
@@ -595,7 +1004,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 90
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -604,7 +1013,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(hermes_store_save_failed_total[5m]))"
+          "expr": "sum(increase(hermes_store_save_failed_total{instance=~\"${umgebung}-.+\"}[5m]))"
         }
       ]
     },
@@ -615,7 +1024,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 98
+        "y": 125
       },
       "datasource": {
         "type": "prometheus",
@@ -624,19 +1033,19 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (frist) (increase(hermes_call_deadline_missed_total[15m]))",
+          "expr": "sum by (frist) (increase(hermes_call_deadline_missed_total{instance=~\"${umgebung}-.+\"}[15m]))",
           "legendFormat": "{{frist}}"
         }
       ]
     },
     {
       "type": "timeseries",
-      "title": "HTTP-Antwortzeit p95 je Route",
+      "title": "Werkzeugaufrufe je Sekunde",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 106
+        "y": 133
       },
       "datasource": {
         "type": "prometheus",
@@ -645,8 +1054,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(hermes_http_server_duration_milliseconds_bucket[5m]))))",
-          "legendFormat": "{{route}}"
+          "expr": "sum by (werkzeug, assistent, ergebnis) (rate(hermes_werkzeug_aufrufe_total{instance=~\"${umgebung}-.+\"}[5m]))",
+          "legendFormat": "{{werkzeug}} {{assistent}} {{ergebnis}}"
         }
       ]
     },
@@ -657,7 +1066,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 106
+        "y": 133
       },
       "datasource": {
         "type": "prometheus",
@@ -666,7 +1075,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (route) (rate(hermes_http_server_duration_milliseconds_count[5m])))",
+          "expr": "topk(10, sum by (route) (rate(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\"}[5m])))",
           "legendFormat": "{{route}}"
         }
       ]
@@ -678,7 +1087,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 114
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -687,7 +1096,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (method, status_class) (rate(hermes_http_server_ohne_route_total[5m]))",
+          "expr": "sum by (method, status_class) (rate(hermes_http_server_ohne_route_total{instance=~\"${umgebung}-.+\"}[5m]))",
           "legendFormat": "{{method}} {{status_class}}"
         }
       ]
@@ -699,7 +1108,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 114
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -708,7 +1117,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (quelle) (increase(hermes_cost_collect_failed_total{quelle!=\"telnyx\"}[15m]) or increase(hermes_cost_collect_failed_total{quelle=\"telnyx\"}[30m]))",
+          "expr": "sum by (quelle) (increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle!=\"telnyx\"}[15m]) or increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle=\"telnyx\"}[30m]))",
           "legendFormat": "{{quelle}}"
         }
       ]
@@ -720,7 +1129,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 122
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -729,7 +1138,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(hermes_stripe_subscription_conflict_total[5m]))"
+          "expr": "sum(increase(hermes_stripe_subscription_conflict_total{instance=~\"${umgebung}-.+\"}[5m]))"
         }
       ]
     },
@@ -740,7 +1149,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 122
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -749,7 +1158,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(hermes_number_order_given_up_total[5m]))"
+          "expr": "sum(increase(hermes_number_order_given_up_total{instance=~\"${umgebung}-.+\"}[5m]))"
         }
       ]
     },
@@ -760,7 +1169,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 130
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -769,7 +1178,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(hermes_transcript_overdue_total[15m]))"
+          "expr": "sum(increase(hermes_transcript_overdue_total{instance=~\"${umgebung}-.+\"}[15m]))"
         }
       ]
     },
@@ -780,7 +1189,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 130
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -789,7 +1198,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_deadline_round_max_milliseconds)"
+          "expr": "max(hermes_deadline_round_max_milliseconds{instance=~\"${umgebung}-.+\"})"
         }
       ]
     },
@@ -800,7 +1209,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 138
+        "y": 165
       },
       "datasource": {
         "type": "prometheus",
@@ -809,29 +1218,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, strecke) (rate(hermes_wartezeit_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, strecke) (rate(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[5m])))",
           "legendFormat": "{{strecke}}"
-        }
-      ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Werkzeugaufrufe je Sekunde",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 138
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "grafanacloud-prom"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (werkzeug, assistent, ergebnis) (rate(hermes_werkzeug_aufrufe_total[5m]))",
-          "legendFormat": "{{werkzeug}} {{assistent}} {{ergebnis}}"
         }
       ]
     }

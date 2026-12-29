@@ -341,7 +341,8 @@ Tarif erkannt. Bestehende Abos behalten ihren Preis.
    Steuerverhalten „inklusive“. Der Betrag ist der Endpreis, so steht es in den AGB; bei
    „exklusiv“ käme die Steuer obendrauf. Die Kennung notieren.
 2. In einem Pull Request beides ändern: in `render.yaml` die neue Kennung vor die alte setzen
-   (`price_neu,price_alt`) und den neuen Betrag eintragen. Der Betrag steht in
+   (`price_neu,price_alt`), die Minuten nach der Regel unten anpassen und den neuen Betrag
+   eintragen. Der Betrag steht in
    `src/begriffe/plans.ts`, `apps/web/src/lib/plans.js` und in den AGB
    (`apps/web/src/data/legal/terms.de.json` und `terms.en.json`), die auch als PDF an der
    Vertragsmail hängen.
@@ -352,6 +353,19 @@ Staging baut nach dem Merge von selbst und hat eigene Kennungen, die nur bei Ren
 schon vor dem Merge im Testmodus einen neuen Preis wie in Schritt 1 anlegen und seine Kennung im
 Render-Dashboard beim Dienst `hermes-staging` vor die alte setzen (`price_neu,price_alt`). Nur
 speichern, nicht ausliefern.
+
+**Minuten bei jeder Änderung der Preisliste** (neuer Preis, zurück zum alten Betrag, Preis streichen):
+`MINUTEN_STARTER`, `MINUTEN_PLUS` und `MINUTEN_PRO` stehen in derselben Reihenfolge wie die Preise des
+Tarifs. Der erste Wert gehört zum verkauften Preis, der letzte gilt auch für alle weiteren Preise.
+
+- Eine einzelne Zahl gilt für alle Preise. Sollen alle weiter dieselben Minuten haben, ist nichts zu tun.
+- Sonst zuerst so viele Minuten ausschreiben, wie es Preise gibt: `100,120` wird bei vier Preisen zu
+  `100,120,120,120`.
+- Dann Preis und Minuten immer zusammen einfügen, verschieben oder streichen. Sonst rutschen
+  Bestandskunden auf die Minuten eines anderen Preises.
+- Der letzte Wert gilt auch für Abos, deren Preis Hermes nicht kennt. Wäre er danach kleiner als vorher,
+  den bisherigen letzten Wert zusätzlich anhängen: `25,30` wird beim Zurück zum alten Betrag zu
+  `30,25,30`.
 
 **Check:** `/app/bezahlen` und die AGB auf Deutsch und Englisch nennen den neuen Betrag,
 Stripe zeigt beim Kauf für den Tarif genau diesen Betrag ohne Steuer obendrauf, und
@@ -368,7 +382,7 @@ Danach gilt:
 - **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel in einen kleineren Tarif schreibt ihn in den
   Zeitplan des Abos. Ob Stripe dort einen archivierten Preis annimmt, ist nicht geprüft.
 - **Zurück zum alten Betrag:** Ein Pull Request mit dem alten Betrag und in `render.yaml` der alten
-  Kennung vorn (`price_alt,price_neu`), ausgeliefert wie in Schritt 3. Kein bloßer `git revert`: Er
+  Kennung vorn (`price_alt,price_neu`), die Minuten nach der Regel oben, ausgeliefert wie in Schritt 3. Kein bloßer `git revert`: Er
   würde die neue Kennung entfernen. So zahlen Käufer den angezeigten Betrag, und Abos auf dem
   neuen Preis werden weiter erkannt.
 - **Schneller Rollback im Notfall:** Der Workflow `notfall` und der Knopf „Rollback“ bei
@@ -385,8 +399,8 @@ Danach gilt:
 ## 15. Tarif Plus einführen und die Preise vom 28.12.2026 ausliefern
 
 Drei Tarife: Starter 9,99 EUR mit 25, Plus 19,99 EUR mit 60 und Pro 36,99 EUR mit 120 Minuten im
-Monat, alle inklusive Steuer. Ohne `STRIPE_PLUS_PRICE_ID`, `MINUTEN_PLUS` und
-`MINUTEN_BESTAND_STARTER` startet der Dienst nicht. Erst im Testmodus und beim Dienst
+Monat, alle inklusive Steuer. Ohne `STRIPE_PLUS_PRICE_ID` und `MINUTEN_PLUS`
+startet der Dienst nicht. Erst im Testmodus und beim Dienst
 `hermes-staging`, **bevor** der Stand gemergt wird, dann im Live-Modus und beim Dienst `Hermes`,
 bevor er ausgeliefert wird:
 
@@ -398,18 +412,24 @@ bevor er ausgeliefert wird:
    einzutragen. Nur bei `hermes-staging` im Render-Dashboard `STRIPE_PLUS_PRICE_ID` mit der Kennung
    von Plus anlegen und die neuen Kennungen in `STRIPE_STARTER_PRICE_ID` und
    `STRIPE_BUSINESS_PRICE_ID` vor die alten setzen (Abschnitt 14).
-   Dazu `MINUTEN_STARTER` auf `25`, `MINUTEN_BESTAND_STARTER` auf `30` und `MINUTEN_PLUS` auf `60`.
+   Dazu `MINUTEN_STARTER` auf `25,30` und `MINUTEN_PLUS` auf `60`.
    Alles zusammen und nur speichern, nicht ausliefern: Steht in `STRIPE_STARTER_PRICE_ID` noch der
    alte Preis vorn, gelten `25` Minuten auch für Bestandskunden.
 3. Den Stand ausliefern, erst `Hermes` (`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion
    aendern“, beim ersten Mal „Blueprint einmal verbinden“), gleich danach `hermes-web`. Eine neue Website an einem
    alten Server schickt Aufträge zum Tarifwechsel, die er nicht kennt.
 
-**Bestandskunden im Tarif Starter behalten 30 Minuten:** `MINUTEN_BESTAND_STARTER` gilt für jedes
-Starter-Abo, das nicht auf dem ersten Preis aus `STRIPE_STARTER_PRICE_ID` läuft, und für Abos, deren
-Preis Hermes noch nicht von Stripe gelesen hat. Wer in einen anderen Tarif und später zurück zu
-Starter wechselt, zahlt den neuen Preis und hat 25 Minuten. Bekommt Starter später noch einmal einen
-neuen Preis, gilt der Wert auch für Abos zu 9,99 EUR: Dann zuerst klären, welche Minuten sie haben.
+**Reihenfolge in der Produktion:** Erst den Blueprint freigeben, dann ausliefern: „Manual Deploy“ nimmt die
+bei Render gespeicherten Werte, nicht die aus `render.yaml`. Danach muss `/intern/status` für
+`MINUTEN_STARTER` `[25,30]` melden. Steht dort `[25]`, haben Kunden zu 4,99 EUR zu wenig Minuten: den Wert
+freigeben und neu ausliefern. `MINUTEN_BESTAND_STARTER` kann bei Render stehen bleiben, der Code liest sie
+nicht mehr.
+
+**Bestandskunden im Tarif Starter behalten 30 Minuten:** In `MINUTEN_STARTER` = `25,30` gehört `25` zum
+ersten Preis aus `STRIPE_STARTER_PRICE_ID` (9,99 EUR) und `30` zum zweiten (4,99 EUR). `30` gilt auch für
+Abos, deren Preis Hermes noch nicht von Stripe gelesen hat. Wer in einen anderen Tarif und später zurück zu
+Starter wechselt, zahlt den neuen Preis und hat 25 Minuten. Für einen weiteren Preis gilt die Regel in
+Abschnitt 14.
 
 **Der alte Pro-Preis von 19,99 EUR ist nicht der Preis von Plus:** Beide kosten gleich viel, Hermes
 unterscheidet sie an der Kennung. Plus braucht einen eigenen Preis am Produkt „Plus“, die Kennung des
@@ -421,10 +441,16 @@ und der neue Monat beginnt sofort (Pflichtprüfung in Abschnitt 11).
 
 **Rollback:** Ein Stand ohne Plus kennt den Tarif nicht. Abos auf Plus gelten dort als unklar, und
 diese Kunden können nicht telefonieren. Sobald jemand Plus gekauft hat, deshalb nach vorn
-reparieren statt zurückzugehen. Er kennt auch `MINUTEN_BESTAND_STARTER` nicht: Vor einem „Manual
-Deploy“ eines früheren Commits `MINUTEN_STARTER` im Render-Dashboard wieder auf `30` setzen, sonst
-haben Bestandskunden nur 25 Minuten. Das ist ein Notbehelf: Der nächste Sync stellt den Wert aus
-`render.yaml` wieder her.
+reparieren statt zurückzugehen.
+
+Ein früherer Stand kennt in `MINUTEN_STARTER` keine Liste und startet mit `25,30` nicht. Der Knopf
+„Rollback“ nimmt die alten Werte selbst mit. Vor einem „Manual Deploy“ eines früheren Commits im
+Render-Dashboard setzen:
+
+- Kennt er `MINUTEN_BESTAND_STARTER`: `MINUTEN_STARTER` auf `25` und `MINUTEN_BESTAND_STARTER` auf `30`.
+- Kennt er sie nicht: `MINUTEN_STARTER` auf `30`, sonst haben Bestandskunden nur 25 Minuten.
+
+Das ist ein Notbehelf: Der nächste Sync stellt den Wert aus `render.yaml` wieder her.
 
 ## 16. Minutenpakete verkaufen
 

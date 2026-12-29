@@ -30,7 +30,7 @@ export {
 } from "./render-api.ts";
 export { makeKeyedSingleFlight, makeSingleFlight } from "./single-flight.ts";
 export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumber, maskNumbersInText, safeEqual, sha256Hex } from "./util.ts";
-export { ERGEBNIS, beginneMessung, umhuelleAnbieter } from "./anbieter-messung.ts";
+export { ERGEBNIS, beginneMessung, messeAufruf, messeWiederholung, umhuelleAnbieter } from "./anbieter-messung.ts";
 export { anfrageKennungMiddleware, mitAnfrageKennung, mitKennung, setzeKennungInLogzeilen } from "./anfrage-kennung.ts";
 export { anfrageMessung } from "./anfrage-messung.ts";
 export { anfrage } from "./anfrage.ts";

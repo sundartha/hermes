@@ -18,6 +18,7 @@ import {
   STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
+import { mitVergehendenPausen } from "../helpers/pausen-vergehen.js";
 import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
 const HTTP_OK = 200;
@@ -152,7 +153,9 @@ async function mitServer(lauf, optionen = {}) {
 }
 
 const oeffneKasse = (s, cookie) =>
-  request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } });
+  mitVergehendenPausen(() =>
+    request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } }),
+  );
 
 async function kundenmail(brevo) {
   attrappe.brevo = brevo;
@@ -257,6 +260,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "429", wert: 1 },
     { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "wiederholung", ergebnis: "429", wert: 4 },
   ]);
   attrappe.stripe = (ziel) =>
     new URL(ziel).pathname === "/v1/customers" ? stripeFehler(HTTP_ZU_VIELE, "zu viele")() : checkoutOk();
@@ -267,6 +271,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
   );
   assert.deepEqual(zaehlerPunkte(kunde.exporte), [
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "429", wert: 1 },
+    { anbieter: "stripe", vorgang: "wiederholung", ergebnis: "429", wert: 4 },
   ]);
 });
 
@@ -305,7 +310,7 @@ test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sie
 });
 
 test("das Festhalten der Zustimmung an der Checkout-Sitzung zaehlt stripe/checkout-sitzung-festhalten/ok", async () => {
-  attrappe.stripe = () => Response.json({ id: "cs_messung", object: "checkout.session" });
+  attrappe.stripe = () => Response.json({ id: "cs_messung", object: "checkout.session", status: "open", customer: null, metadata: { zustimmung: "ja" } });
   const { exporte } = await gemessen(() =>
     mitStripe(globalThis.fetch, () => stripeBilling.setCheckoutSessionMetadata("cs_messung", { zustimmung: "ja" })),
   );

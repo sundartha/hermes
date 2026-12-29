@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { innerhalbFrist, startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import {
@@ -11,7 +11,6 @@ import {
   ANRUF_AKTIV,
   anrufZustandVon,
   DEFAULT_PROVIDER,
-  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
   NUTZUNG_DB_FRIST_MS,
   ergebnisAusBestand,
@@ -38,6 +37,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
+import { geltendeFristMs } from "../db/antwortfrist.ts";
 import { offenerSchritt } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
@@ -75,14 +75,15 @@ const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statem
 const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 
-const lesefristMs = () => Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL);
+const zugriffFristMs = () => geltendeFristMs(config.store.webhookZustellungZugriffFristMs);
+const lesefristMs = () => Math.ceil(zugriffFristMs() * LESEFRIST_ANTEIL);
 
 function mitLesefrist(runner) {
-  const fristMs = lesefristMs();
-  const frist = String(fristMs);
   return {
     withClient: (fn) =>
       runner.withClient(async (client) => {
+        const fristMs = lesefristMs();
+        const frist = String(fristMs);
         if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client));
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
@@ -192,7 +193,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
     ...minutenpaketMethoden({ runner, schreiber }),
-    ...nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }),
+    ...nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -210,7 +211,7 @@ async function anrufAusZeile(client, row) {
 
 async function mitLeseFristWarten(vorgang, meldung) {
   const frist = Promise.withResolvers();
-  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error(meldung), { frist: true })), config.store.webhookZustellungZugriffFristMs);
+  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error(meldung), { frist: true })), zugriffFristMs());
   try {
     await Promise.race([vorgang, frist.promise]);
   } finally {
@@ -371,24 +372,14 @@ async function kundeVorhanden(runner, tenantId) {
   }
 }
 
-function nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }) {
+function nummerMethoden({ nummernSql, nummernkaufSql, schreibvorgaenge }) {
   return {
     ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(nummernkaufSql.ersatzAnfordern(eingabe).then(({ ergebnis }) => ergebnis)),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
-    async numberRecordByE164(e164, nurUnter) {
-      if (!e164) return null;
-      const suche = async () => {
-        const nummer = await nummernSql.nummerZurRufnummer(e164, nurUnter);
-        if (!nummer) return null;
-        return (await kundeVorhanden(runner, nummer.tenantId)) ? nummer : null;
-      };
-      return (
-        (await innerhalbFrist(suche(), EINSTELLUNGEN_NACHLADEN_FRIST_MS, () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"))) ?? null
-      );
-    },
+    numberRecordByE164: async (e164, nurUnter) => (e164 ? nummernSql.nummerZurRufnummer(e164, nurUnter) : null),
   };
 }
 

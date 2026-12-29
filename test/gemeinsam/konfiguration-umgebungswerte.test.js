@@ -1854,15 +1854,14 @@ const ABRECHNUNG_ZAHLEN = [
 
 const ABRECHNUNG_ZAHLEN_SCHLUESSEL = new Set(ABRECHNUNG_ZAHLEN.map(([, schluessel]) => schluessel));
 
-function abrechnungOhneZahlen(billing) {
-  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => !ABRECHNUNG_ZAHLEN_SCHLUESSEL.has(schluessel)));
+function abrechnungOhneZahlenUndMinuten(billing) {
+  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => schluessel !== "minutenJeTarif" && !ABRECHNUNG_ZAHLEN_SCHLUESSEL.has(schluessel)));
 }
 
 test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschranken", () => {
   const ist = ladeAbrechnungRohwerte({});
   assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(abrechnungOhneZahlen(ist.billing), {
-    minutenJeTarif: {},
+  assert.deepEqual(abrechnungOhneZahlenUndMinuten(ist.billing), {
     stripeSecretKey: "",
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
@@ -1906,16 +1905,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
-});
-
-test("Rohwerte Abrechnung: MINUTEN_BESTAND_STARTER gilt neben dem ersten, also verkauften Preis aus STRIPE_STARTER_PRICE_ID", () => {
-  const ist = ladeAbrechnungRohwerte({
-    MINUTEN_STARTER: "25",
-    MINUTEN_BESTAND_STARTER: "30",
-    STRIPE_STARTER_PRICE_ID: "preis-neu, preis-alt",
-  });
-  assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(ist.billing.minutenJeTarif, { starter: 25, starterAlterPreis: { minuten: 30, verkaufterPreis: "preis-neu" } });
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {

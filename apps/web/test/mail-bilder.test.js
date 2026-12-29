@@ -2,7 +2,7 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 
 const PNG_SIGNATUR = "89504e470d0a1a0a";
 const BILDER = [
@@ -20,7 +20,7 @@ describe("Bilder der Kundenmails auf der gebauten Website", () => {
   let build;
 
   before(() => {
-    build = buildSite(".mail-bilder-", "dist");
+    build = builtSite();
   });
 
   after(() => removeBuild(build?.workDir));

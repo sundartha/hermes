@@ -25,6 +25,7 @@ interface TextOrt {
 }
 
 const uebersetze = macheUebersetzer({
+  zweck: "oberflaechentexte",
   fristMs: config.llm.texteFristMs,
   beschreibung: "Returns the translated texts, keyed by the English original.",
   form: { type: "object", additionalProperties: { type: "string" } },

@@ -22,6 +22,8 @@ export const ohneAbo = (name) => starterBestand(name, { abos: [], rechnungen: []
 
 export const kaufCookieMit = (wert) => `${KAUF_COOKIE}=${encodeURIComponent(wert)}`;
 
+export const zustimmungenAn = ({ metadata }) => Object.fromEntries(Object.entries(metadata).filter(([name]) => name.startsWith("zustimmung_")));
+
 export async function starteBezahlseite(t) {
   const hermes = await starteHermesMitNachbau(t);
   const { adresse, gesperrterKunde, liesBeiStripe } = hermes;

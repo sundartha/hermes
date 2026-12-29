@@ -50,6 +50,17 @@ test("Ein Besucher bezahlt und kommt nicht zurück: Mit der Meldung von Stripe e
   assert.deepEqual({ tarif: subscription.planSlug, zustand: subscription.zustand }, { tarif: "starter", zustand: "aktiv" });
 });
 
+test("Ein Besucher bezahlt und kommt nicht zurück: Für sein Konto ruft Hermes Stripe nur zweimal auf, einmal für die Kassen samt Abo und einmal für den Abgleich", async () => {
+  const aufrufeBeiStripe = async () => (await nachbau.anfragen()).filter(({ pfad }) => pfad.startsWith("/v1/")).map(({ methode, pfad }) => `${methode} ${pfad}`);
+  const { kasse } = await kauft("zwei_aufrufe");
+  const bisher = (await aufrufeBeiStripe()).length;
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  assert.deepEqual((await aufrufeBeiStripe()).slice(bisher), ["GET /v1/checkout/sessions", "GET /v1/subscriptions"]);
+  await hatGenauEinKonto("zwei_aufrufe", kasse);
+});
+
 test("Die Meldung von Stripe zum Kauf geht verloren: Der stündliche Abgleich legt das Konto an", async () => {
   const { kasse } = await kauft("meldung_verloren");
 

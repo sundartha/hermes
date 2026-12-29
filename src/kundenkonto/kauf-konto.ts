@@ -2,11 +2,14 @@ import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
 import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "../utils/eingang.ts";
-import { aboNachKauf, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
+import { aboNachKauf, hatZustimmung, istBezahltOhneKonto, type KaeuferName, nameAus } from "./kauf-entscheidung.ts";
 
+const ABO = z.object({ id: z.string().min(1) }).passthrough();
+const MERKMALE = z.record(z.string(), z.string()).nullable();
 const SITZUNG = z
-  .object({ id: z.string().min(1), status: z.string(), subscription: z.string().nullish(), metadata: z.record(z.string(), z.string()) })
+  .object({ id: z.string().min(1), status: z.string(), subscription: ABO.nullish(), metadata: MERKMALE.transform((merkmale) => merkmale ?? {}) })
   .passthrough();
+const SITZUNGEN = z.array(SITZUNG);
 const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish(), individual_name: z.string().nullish() }) });
 
 const URSACHE = Object.freeze({ VERGEBEN: "konto_vergeben", ABO_UNKLAR: "abo_unklar", GESCHEITERT: "konto_gescheitert" });
@@ -34,8 +37,7 @@ interface Abhaengigkeiten {
   store: SperreStore & { findTenantByCustomer: (kunde: string) => Promise<{ id: string } | null | undefined> };
   billing: {
     listCompletedCheckoutSessions: (kunde: string) => Promise<unknown[]>;
-    listCustomerSubscriptions: (kunde: string) => Promise<unknown[]>;
-    setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<void>;
+    setCheckoutSessionMetadata: (sitzung: string, metadata: Readonly<Record<string, string>>) => Promise<unknown>;
   };
   alarm: (vorfall: { schluessel: string; meldezeile: string }) => Promise<boolean>;
   accounts: {
@@ -57,6 +59,11 @@ interface Abhaengigkeiten {
   applyTenantIdentity: (tenant: string, name: KaeuferName) => Promise<void>;
 }
 
+interface BezahlterKauf {
+  sitzung: Sitzung;
+  abos: unknown[];
+}
+
 interface Kauf extends KaeuferName {
   kunde: string;
   sitzung: Sitzung;
@@ -64,9 +71,11 @@ interface Kauf extends KaeuferName {
   email: string;
 }
 
+const aboKennung = ({ subscription }: Sitzung): string => subscription?.id ?? "unbekannt";
+
 async function kaufAlarmieren({ billing, alarm }: Abhaengigkeiten, sitzung: Sitzung, { ursache, kunde, mandant }: Befund): Promise<void> {
   const meldezeile =
-    `[kauf-konto] bezahlter Kauf ohne Konto ursache=${ursache} kunde=${kunde} abo=${String(sitzung.subscription)}` +
+    `[kauf-konto] bezahlter Kauf ohne Konto ursache=${ursache} kunde=${kunde} abo=${aboKennung(sitzung)}` +
     `${mandant ? ` mandant=${mandant}` : ""}, siehe docs/RUNBOOK-STRIPE-LIVE.md`;
   console.warn(meldezeile);
   const vermerk = `alarm_${ursache}`;
@@ -79,19 +88,19 @@ async function kaufAlarmieren({ billing, alarm }: Abhaengigkeiten, sitzung: Sitz
   }
 }
 
-async function bezahlteSitzung({ billing }: Abhaengigkeiten, kunde: string): Promise<Sitzung | undefined> {
-  const sitzungen = await billing.listCompletedCheckoutSessions(kunde);
-  return sitzungen.flatMap((eine) => SITZUNG.safeParse(eine).data ?? []).find(istBezahltOhneKonto);
+async function bezahlterKauf({ billing }: Abhaengigkeiten, kunde: string): Promise<BezahlterKauf | null> {
+  const sitzungen = SITZUNGEN.parse(await billing.listCompletedCheckoutSessions(kunde));
+  const sitzung = sitzungen.find(istBezahltOhneKonto);
+  return sitzung ? { sitzung, abos: sitzungen.flatMap(({ subscription }) => subscription ?? []) } : null;
 }
 
-async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeiten, kunde: string, sitzung: Sitzung): Promise<Kauf | null> {
-  const abos = await billing.listCustomerSubscriptions(kunde);
+function kaufAuswerten({ abrechnung, config }: Abhaengigkeiten, kunde: string, { sitzung, abos }: BezahlterKauf): Kauf | null {
   const zustand = abrechnung.kundenzustandAus(abos, { tarifZuPreis: abrechnung.tarifZuPreis(config), kennungInKopie: null });
   const abo = aboNachKauf(zustand.ergebnis);
   if (abo === "beendet") return null;
   if (abo === "unklar") throw new AboUnklar(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
-  if (!sitzung.metadata["zustimmung_am"]) {
-    console.warn(`[kauf-konto] bezahlt ohne festgehaltene Zustimmung kunde=${kunde} abo=${String(sitzung.subscription)}`);
+  if (!hatZustimmung(sitzung.metadata)) {
+    console.warn(`[kauf-konto] bezahlt ohne festgehaltene Zustimmung kunde=${kunde} abo=${aboKennung(sitzung)}`);
   }
   const { email, ...namen } = KAEUFER.parse(sitzung).customer_details;
   return {
@@ -196,14 +205,14 @@ async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<KaufEr
 }
 
 async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<KaufErgebnis> {
-  const sitzung = await bezahlteSitzung(deps, kunde);
-  if (!sitzung) return null;
+  const bezahlt = await bezahlterKauf(deps, kunde);
+  if (!bezahlt) return null;
   try {
-    const kauf = await bezahltenKaufLesen(deps, kunde, sitzung);
+    const kauf = kaufAuswerten(deps, kunde, bezahlt);
     return kauf ? await kontoEintragen(deps, kauf) : null;
   } catch (error) {
     const ursache = error instanceof AboUnklar ? URSACHE.ABO_UNKLAR : URSACHE.GESCHEITERT;
-    if (!(await deps.store.findTenantByCustomer(kunde))) await kaufAlarmieren(deps, sitzung, { ursache, kunde });
+    if (!(await deps.store.findTenantByCustomer(kunde))) await kaufAlarmieren(deps, bezahlt.sitzung, { ursache, kunde });
     throw error;
   }
 }

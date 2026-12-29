@@ -6,6 +6,7 @@ import { meldeAnUeberNachbau } from "../gemeinsam/anmeldung-am-nachbau.js";
 import { STARTER } from "../gemeinsam/stripe-bestand.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { ZIEL } from "../helpers/rueckkehr-ziel.js";
+import { zustimmungenAn } from "./bezahlseite-ablauf.js";
 
 const KASSEN = "/v1/checkout/sessions";
 export const WORKOS_NUTZER = "/user_management/users";
@@ -105,7 +106,7 @@ export async function starteKaufOhneAnmeldung(t, { abrechnung } = {}) {
     kassenZahl: async () => (await liesBeiStripe(KASSEN)).data.length,
 
     async zugestimmt(kasse) {
-      return Boolean((await kasseBeiStripe(kasse)).metadata.zustimmung_am);
+      return Object.keys(zustimmungenAn(await kasseBeiStripe(kasse))).length > 0;
     },
 
     legeWorkosNutzerAn: (email, weiteres) => workos("", { methode: "POST", angaben: { email, ...weiteres } }),

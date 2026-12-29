@@ -61,6 +61,26 @@ test("Ein Abo nennt Zeitplan, Zahlungsmittel und Kunde als Kennung und zeigt sie
   assert.deepEqual([amKunden.id, amKunden.card.last4], [karte, "4242"]);
 });
 
+test("Die Liste der Kassen nennt das Abo als Kennung und zeigt es mit Kunde und Zahlungsmittel ganz, wenn die Anfrage expand verlangt; eine offene Kasse hat noch keines", async () => {
+  const felder = { mode: "subscription", ui_mode: "elements", "line_items[0][price]": STARTER.id };
+  const { id } = await nachbau.beauftrageStripe("/v1/checkout/sessions", felder);
+  const { customer: kunde, subscription: abo } = await nachbau.bezahleKasse({ kasse: id, email: "kaeufer@expand.invalid", address: { country: "CA" } });
+  const { id: offene } = await nachbau.beauftrageStripe("/v1/checkout/sessions", { ...felder, customer: kunde });
+  const kassen = `/v1/checkout/sessions?customer=${kunde}`;
+  const aboJeKasse = ({ data }) => Object.fromEntries(data.map((kasse) => [kasse.id, kasse.subscription]));
+
+  assert.deepEqual(aboJeKasse(await lies(kassen)), { [id]: abo, [offene]: null });
+
+  const ganz = aboJeKasse(await lies(`${kassen}&expand[]=data.subscription&expand[]=data.subscription.customer&expand[]=data.subscription.default_payment_method`));
+  assert.equal(ganz[offene], null);
+  const { id: kennung, status, items, customer, default_payment_method: karte } = ganz[id];
+  const [posten] = items?.data ?? [];
+  assert.deepEqual(
+    { kennung, status, preis: posten?.price.id, kunde: customer?.id, land: customer?.address.country, karte: karte?.type },
+    { kennung: abo, status: "active", preis: STARTER.id, kunde, land: "CA", karte: "card" },
+  );
+});
+
 for (const { fall, filter, erwartet } of [
   { fall: "ohne status fehlt das beendete", filter: "", erwartet: ["sub_liste"] },
   { fall: "mit status=all stehen beide da", filter: "&status=all", erwartet: ["sub_beendet", "sub_liste"] },

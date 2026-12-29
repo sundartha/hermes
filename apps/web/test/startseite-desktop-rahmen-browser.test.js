@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { DESKTOP_VERSION, HALF, assertReadable, chooseLanguage, inPage, inScope, isCovered, nameOf } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
-const APP = "https://app.sundartha.com";
 const HOME = "/";
 const NOT_FOUND_PAGE = UNKNOWN_ADDRESS;
 const CHROME = findChrome();
@@ -263,7 +261,7 @@ describe("Startseite, Kopfleiste, Band und Fuß im Browser", { skip: SKIP }, () 
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-desktop-rahmen-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

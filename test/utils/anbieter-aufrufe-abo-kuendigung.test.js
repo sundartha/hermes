@@ -16,6 +16,7 @@ import {
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
+import { mitVergehendenPausen } from "../helpers/pausen-vergehen.js";
 import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
 const HTTP_ZU_VIELE = 429;
@@ -126,7 +127,9 @@ async function ruf({ ziel, aufruf: [methode, pfad, body] }, abweichung) {
   const s = await starteServer({ store, runner });
   try {
     const cookie = await meldeAn(s);
-    const res = await mitStripe(globalThis.fetch, () => request(methode, `http://127.0.0.1:${s.port}${pfad}`, { cookie, body }));
+    const res = await mitStripe(globalThis.fetch, () =>
+      mitVergehendenPausen(() => request(methode, `http://127.0.0.1:${s.port}${pfad}`, { cookie, body })),
+    );
     return { status: res.status, body: res.body };
   } finally {
     await s.close();

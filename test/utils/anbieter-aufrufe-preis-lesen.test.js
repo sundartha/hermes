@@ -42,6 +42,7 @@ Object.assign(process.env, {
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { warteAuf } = await import("../gemeinsam/instanz-ausgabe.js");
+const { mitVergehendenPausen } = await import("../helpers/pausen-vergehen.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 after(async () => {
@@ -57,24 +58,27 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte 
       if (zeile.startsWith("[price-drift]")) erfuellt();
     });
   });
-  const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-  laufendesHermes();
-  await warteAuf(() => "Meldung der Preisprobe beim Start", () => sondeGemeldet);
+  await mitVergehendenPausen(async () => {
+    const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+    laufendesHermes();
+    await warteAuf(() => "Meldung der Preisprobe beim Start", () => sondeGemeldet);
+  });
   mock.restoreAll();
   await telemetrie.spuele();
   return { exporte, logzeilen };
 });
 
-test("preis-lesen: zwei Aufrufe zaehlen ok, einer mit Stripe 429 zaehlt 429", () => {
-  const punkte = zaehlerPunkte(boot.exporte).sort((a, b) => a.ergebnis.localeCompare(b.ergebnis));
+test("preis-lesen: zwei Aufrufe zaehlen ok, einer mit fuenfmal Stripe 429 zaehlt einmal 429 und vier Wiederholungen", () => {
+  const punkte = zaehlerPunkte(boot.exporte).sort((a, b) => a.vorgang.localeCompare(b.vorgang) || a.ergebnis.localeCompare(b.ergebnis));
   assert.deepEqual(punkte, [
     { anbieter: "stripe", vorgang: "preis-lesen", ergebnis: "429", wert: 1 },
     { anbieter: "stripe", vorgang: "preis-lesen", ergebnis: "ok", wert: 2 },
+    { anbieter: "stripe", vorgang: "wiederholung", ergebnis: "429", wert: 4 },
   ]);
 });
 
 test("preis-lesen: jeder Aufruf erzeugt einen Dauer-Eintrag mit nur anbieter und vorgang", () => {
-  assert.deepEqual(dauerPunkte(boot.exporte), [
+  assert.deepEqual(dauerPunkte(boot.exporte).filter(({ attribute }) => attribute.vorgang === "preis-lesen"), [
     { attribute: { anbieter: "stripe", vorgang: "preis-lesen" }, anzahl: 3 },
   ]);
   const text = JSON.stringify(boot.exporte);

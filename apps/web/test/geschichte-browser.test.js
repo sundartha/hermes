@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild, withoutShadowContent } from "./gebaute-seite.js";
+import { builtSite, removeBuild, withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import geschichte from "../src/lib/texte/geschichte.js";
-
-const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 
 const namen = (text) => ({ name: text });
 const key = (schluessel) => ({ key: schluessel });
@@ -71,8 +68,7 @@ function klartext(eintrag) {
 let site;
 
 before(() => {
-  const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC };
-  site = buildSite("geschichte-browser-", "dist", { env });
+  site = builtSite();
 });
 
 after(() => removeBuild(site?.workDir));

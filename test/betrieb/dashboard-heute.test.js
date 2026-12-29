@@ -2,60 +2,58 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import dashboard from "../../docs/betrieb/grafana/dashboard.json" with { type: "json" };
+import { DIENSTE } from "../last/grafana-welt.js";
+import { zeige } from "./dashboard-ansicht.js";
+import { sendetVon } from "./hermes-reihen.js";
 
 const { panels } = dashboard;
 const vonObenNachUnten = panels.toSorted((eins, zwei) => eins.gridPos.y - zwei.gridPos.y || eins.gridPos.x - zwei.gridPos.x);
-const beginnBetrieb = vonObenNachUnten.findIndex(({ type, title }) => type === "row" && title === "Betrieb");
-const heute = vonObenNachUnten.slice(1, Math.max(beginnBetrieb, 1));
-const abfragenHeute = heute.flatMap(({ title, targets }) => targets.map(({ expr, instant }) => ({ title, expr, instant })));
-const abfragenVon = (titel) => abfragenHeute.filter(({ title }) => title === titel).map(({ expr }) => expr);
+const beginnVon = (abschnitt) => vonObenNachUnten.findIndex(({ type, title }) => type === "row" && title === abschnitt);
+const heute = vonObenNachUnten.slice(beginnVon("Heute") + 1, beginnVon("Betrieb"));
+const abfragenHeute = heute.flatMap(({ title, targets }) => targets.map(({ instant }) => ({ title, instant })));
 
 const ueberdeckenSich = (eins, zwei) =>
   eins.x < zwei.x + zwei.w && zwei.x < eins.x + eins.w && eins.y < zwei.y + zwei.h && zwei.y < eins.y + eins.h;
 
-const MESSGROESSE = /\bhermes_\w+/g;
-const MAX_UEBER_DIE_SERVER = /\bmax(?: by \([^)]*\))? ?\((hermes_\w+)/g;
+const HEUTE = [
+  ["hermes_today_calls", { direction: "outbound", ergebnis: "angenommen" }, 5],
+  ["hermes_today_calls", { direction: "outbound", ergebnis: "busy" }, 2],
+  ["hermes_today_calls", { direction: "inbound", ergebnis: "angenommen" }, 3],
+  ["hermes_today_calls", { direction: "outbound", ergebnis: "laufend" }, 1],
+  ["hermes_today_talk_time_seconds", { direction: "outbound" }, 600],
+  ["hermes_today_talk_time_seconds", { direction: "inbound" }, 90],
+  ["hermes_today_consults", {}, 4],
+  ["hermes_today_cost_usd", { direction: "outbound" }, 1.25],
+  ["hermes_today_cost_usd", { direction: "inbound" }, 0.5],
+  ["hermes_today_signups", {}, 6],
+  ["hermes_subscriptions", { plan: "starter" }, 8],
+  ["hermes_subscriptions", { plan: "plus" }, 7],
+];
+const serverMeldet = (instanz) => HEUTE.flatMap(([name, labels, wert]) => sendetVon(DIENSTE.produktion, instanz).stand(name, labels, wert));
+const ZWEI_SERVER = [...serverMeldet("a"), ...serverMeldet("b")];
 
-test("Das Dashboard beginnt mit dem Abschnitt Heute, darunter folgt der Abschnitt Betrieb", () => {
+test("Das Dashboard beginnt mit dem Abschnitt Überblick und darin mit „Hier wartet der Kunde“ und „Daran liegt es“ daneben, darunter stehen die Fehler je Dienst und je Adresse, danach folgen Heute und Betrieb", () => {
   assert.deepEqual(
     vonObenNachUnten.filter(({ type }) => type === "row").map(({ title }) => title),
-    ["Heute", "Betrieb"],
+    ["Überblick", "Heute", "Betrieb"],
     "Abschnitte von oben nach unten",
   );
-  assert.deepEqual([vonObenNachUnten[0].type, vonObenNachUnten[0].title], ["row", "Heute"], "oberste Zeile");
+  assert.deepEqual(vonObenNachUnten.slice(0, 5).map(({ title }) => title), ["Überblick", "Hier wartet der Kunde", "Daran liegt es", "Fehler je Dienst", "Fehler je Adresse"], "oberste Zeile und die ersten vier Panels");
 });
 
-test("Laufen zwei Server, zählt der Abschnitt Heute jeden Anruf einmal: Jede Abfrage nimmt zuerst das Maximum über die Server", () => {
-  assert.notDeepEqual(abfragenHeute, [], "der Abschnitt Heute hat Abfragen");
-  for (const { title, expr } of abfragenHeute) {
-    const mitMax = [...expr.matchAll(MAX_UEBER_DIE_SERVER)].map(([, name]) => name);
-    assert.deepEqual(mitMax, expr.match(MESSGROESSE), `${title}: ${expr}`);
-  }
-});
-
-test("Das Panel Anrufe heute trennt nach Richtung und Ergebnis und lässt laufende Anrufe weg", () => {
-  const abfragen = abfragenVon("Anrufe heute");
-  assert.equal(abfragen.length, 1, "Abfragen im Panel Anrufe heute");
-  assert.match(abfragen[0], /max by \(direction, ergebnis\) ?\(hermes_today_calls\{ergebnis!="laufend"\}\)/);
-});
-
-test("Laufende Anrufe stehen in einem eigenen Panel im Abschnitt Heute", () => {
-  const laufende = abfragenHeute.filter(({ expr }) => expr.includes('ergebnis="laufend"'));
-  assert.equal(laufende.length, 1, "Abfragen für laufende Anrufe");
-  assert.notEqual(laufende[0].title, "Anrufe heute");
-});
-
-const WEITERE_TAGESZAHLEN = [
-  { zahl: "die Gesprächsdauer je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_talk_time_seconds\)/ },
-  { zahl: "die Rückfragen", abfrage: /max ?\(hermes_today_consults\)/ },
-  { zahl: "die Kosten in USD je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_cost_usd\)/ },
-  { zahl: "die Anmeldungen", abfrage: /max ?\(hermes_today_signups\)/ },
-  { zahl: "die Abos je Tarif", abfrage: /max by \(plan\) ?\(hermes_subscriptions\)/ },
+const ANGEZEIGT = [
+  { panel: "Anrufe heute", zeigt: "die Anrufe nach Richtung und Ergebnis ohne die laufenden", werte: { "outbound angenommen": 5, "outbound busy": 2, "inbound angenommen": 3 } },
+  { panel: "Laufende Anrufe, heute begonnen", zeigt: "nur die laufenden Anrufe", werte: { outbound: 1 } },
+  { panel: "Gesprächsdauer heute", zeigt: "die Sekunden je Richtung", werte: { outbound: 600, inbound: 90 } },
+  { panel: "Rückfragen heute", zeigt: "die Zahl der Rückfragen", werte: { "Rückfragen heute": 4 } },
+  { panel: "Kosten heute (USD)", zeigt: "die Kosten je Richtung", werte: { outbound: 1.25, inbound: 0.5 } },
+  { panel: "Anmeldungen heute", zeigt: "die Zahl der Anmeldungen", werte: { "Anmeldungen heute": 6 } },
+  { panel: "Laufende Abos je Tarif", zeigt: "die Abos je Tarif", werte: { starter: 8, plus: 7 } },
 ];
 
-for (const { zahl, abfrage } of WEITERE_TAGESZAHLEN) {
-  test(`Der Abschnitt Heute zeigt ${zahl}`, () => {
-    assert.match(abfragenHeute.map(({ expr }) => expr).join("\n"), abfrage);
+for (const { panel, zeigt, werte } of ANGEZEIGT) {
+  test(`„${panel}“ zeigt ${zeigt} und zählt bei zwei Servern nichts doppelt`, async () => {
+    assert.deepEqual(await zeige(panel, { umgebung: "Produktion", reihen: ZWEI_SERVER }), werte);
   });
 }
 

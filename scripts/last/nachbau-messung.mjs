@@ -7,12 +7,10 @@ import pg from "pg";
 import { adresseFuer, mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { geschwaerztUndSummiert } from "./abfragen.mjs";
 import { ABLESE_FRIST_MS } from "./messwert.mjs";
-import { containerProzess } from "./nachbau-container.mjs";
+import { cgroupVon } from "./nachbau-container.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
 import { messeImTakt } from "./ressourcen.mjs";
 
-const CGROUP_WURZEL = "/sys/fs/cgroup";
-const CGROUP_PFAD = /^0::(.+)$/m;
 const SPEICHER_TAKT_MS = 1000;
 const MS_JE_SEKUNDE = 1000;
 const MIKROSEKUNDEN_JE_MS = 1000;
@@ -26,11 +24,6 @@ export const ERWEITERUNG_SQL = "CREATE EXTENSION pg_stat_statements";
 const RUECKSETZEN_SQL = `SELECT pg_stat_statements_reset(${ROLLE}, ${DATENBANK}, 0)`;
 const LESEN_SQL = `SELECT query, calls::float8 AS aufrufe, total_exec_time AS gesamt, max_exec_time AS hoechste
   FROM pg_stat_statements WHERE userid = ${ROLLE} AND dbid = ${DATENBANK}`;
-
-async function cgroupVon(container) {
-  const zuordnung = await readFile(`/proc/${await containerProzess(container)}/cgroup`, "utf8");
-  return join(CGROUP_WURZEL, CGROUP_PFAD.exec(zuordnung)[1]);
-}
 
 async function leseZaehler(cgroup, datei, name) {
   const zeile = (await readFile(join(cgroup, datei), "utf8")).split("\n").find((eintrag) => eintrag.startsWith(`${name} `));

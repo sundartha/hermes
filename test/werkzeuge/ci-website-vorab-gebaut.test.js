@@ -27,6 +27,12 @@ const NPM = `case "$*" in
   ${TESTSTART} ;;
 esac`;
 
+const NODE = `case "$*" in
+*"testbaenke-run.mjs chrome-pruefen"*) ;;
+*)
+  ${TESTSTART} ;;
+esac`;
+
 const GIT = `case "$1" in
 diff) echo "$GEAENDERTE_DATEI" ;;
 esac`;
@@ -43,7 +49,7 @@ function mitSchrittenDerBauAktion(job) {
 async function jobLaufen(t, name, { bauScheitert = "nein", geaenderteDatei = WEB_TESTDATEI } = {}) {
   const platz = arbeitsplatz("website-vorab");
   t.after(platz.aufraeumen);
-  for (const [befehl, skript] of Object.entries({ npm: NPM, node: TESTSTART, git: GIT })) {
+  for (const [befehl, skript] of Object.entries({ npm: NPM, node: NODE, git: GIT })) {
     writeFileSync(join(platz.bin, befehl), `#!/usr/bin/env bash\n${skript}\n`);
     chmodSync(join(platz.bin, befehl), 0o755);
   }

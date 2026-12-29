@@ -50,7 +50,7 @@ test("Leak-Guard: Nicht-2xx -> wirft mit HTTP-Status, OHNE Secret-Key (createCus
   );
 });
 
-test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_promotion_codes + subscription_data-Metadata, ohne festen Idempotency-Key (sonst gäbe Stripe nach Starter→Business→Starter die ungültige alte Sitzung zurück)", async () => {
+test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_promotion_codes + subscription_data-Metadata", async () => {
   let captured;
   const result = await withStripeStub(
     async (url, opts) => {
@@ -70,7 +70,6 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
   assert.equal(captured.opts.method, "POST");
   assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
   assert.equal(captured.opts.headers["Content-Type"], "application/x-www-form-urlencoded");
-  assert.equal("Idempotency-Key" in captured.opts.headers, false, "kein Idempotency-Key-Header");
   assert.equal(captured.opts.body.get("mode"), "subscription");
   assert.equal(captured.opts.body.get("customer"), "cus_new1");
   assert.equal(captured.opts.body.get("line_items[0][price]"), "price_starter");
@@ -82,6 +81,33 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
   assert.equal(captured.opts.body.get("subscription_data[metadata][plan_slug]"), "starter");
   assert.equal(captured.opts.body.get("currency"), null, "subscription-Mode: Price bestimmt Waehrung");
   assert.deepEqual(result, { sessionId: "cs_sub_1", clientSecret: "cs_sub_1_secret_erfunden" });
+});
+
+test("Wählt ein Kunde Starter, dann Business und dann wieder Starter, öffnet Stripe jedes Mal eine neue Kasse, statt die alte für Starter zu wiederholen", async () => {
+  const kasseJeSchluessel = new Map();
+  let geoeffnet = 0;
+  const stripeWiederholtBeiGleichemSchluessel = async (_url, { headers }) => {
+    const schluessel = headers["Idempotency-Key"] ?? Symbol("ohne Schlüssel");
+    if (!kasseJeSchluessel.has(schluessel)) kasseJeSchluessel.set(schluessel, `cs_${(geoeffnet += 1)}`);
+    const id = kasseJeSchluessel.get(schluessel);
+    return okJson({ id, client_secret: `${id}_secret_erfunden` });
+  };
+  const waehle = (planSlug) =>
+    stripeBilling.createSubscriptionCheckoutSession({
+      tenantRef: "tenant_a",
+      customerId: "cus_new1",
+      priceId: `price_${planSlug}`,
+      planSlug,
+      returnUrl: "https://agent.test/zurueck",
+    });
+
+  const kassen = await withStripeStub(stripeWiederholtBeiGleichemSchluessel, async () => [
+    (await waehle("starter")).sessionId,
+    (await waehle("business")).sessionId,
+    (await waehle("starter")).sessionId,
+  ]);
+
+  assert.deepEqual(kassen, ["cs_1", "cs_2", "cs_3"]);
 });
 
 test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Secret-Key", async () => {

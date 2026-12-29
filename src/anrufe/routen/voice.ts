@@ -7,7 +7,6 @@ import {
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
   ELEVENLABS_HOECHSTDAUER_S,
-  MINUTEN_LESEN_FRIST_MS,
   say as sayD,
   hangup as hangupD,
   reject as rejectD,
@@ -24,6 +23,7 @@ import {
   istOutboundElProfil,
   e164Endung,
   inboundPfadEntscheidung,
+  nachschlagenBisMs,
   type EingehendAnfrage,
   BOOTSTRAP_TENANT_ID,
   KUNDENZUSTAND,
@@ -36,7 +36,6 @@ import {
   HTTP_NOT_FOUND,
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
-  ergebnisOderNull,
   imHintergrund,
   pruefeAbfrage,
   pruefeKoerper,
@@ -74,8 +73,8 @@ import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
 import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
 import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
-import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
-import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
+import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
+import { abgehobenAtVon, liesRestminutenOderFehler, telnyxKostenErfassen } from "../../billing/eingang.ts";
 import type { Kostenmeldung } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
@@ -314,6 +313,7 @@ const EL_BEIN_LOG_PREFIX = "[el-bein]";
 const TELNYX_KOSTEN_LOG_PREFIX = "[telnyx-kosten]";
 const VORSPANN_LOG_PREFIX = "[vorspann]";
 const INBOUND_LOG_PREFIX = "[inbound]";
+const TECHNISCHE_STOERUNG = "technische_stoerung";
 const ABHEBEN_LOG_PREFIX = "[voice] abheben schreiben fehlgeschlagen";
 
 const elZugangVon = (config: Konfiguration): Zugang => ({
@@ -381,43 +381,48 @@ function sendNichtErreichbarAnsage(
 async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
   const sperre = await store.mandantSperreGelesen(tenantId);
   if (sperre.aboZustand() !== KUNDENZUSTAND.AKTIV) return 0;
-  return liesRestminutenAusSpeicher({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
+  return liesRestminutenOderFehler({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
 }
 
 async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promise<number> {
   if (tenantId === BOOTSTRAP_TENANT_ID) return ELEVENLABS_HOECHSTDAUER_S;
-  try {
-    const rest = await ergebnisOderNull(liesRestminuten(tenantId, deps), MINUTEN_LESEN_FRIST_MS);
-    return (rest ?? 0) * SEKUNDEN_JE_MINUTE;
-  } catch (fehler) {
-    console.error(`${INBOUND_LOG_PREFIX} restminuten nicht lesbar tenant=${tenantId}: ${fehlerText(fehler)}`);
-    return 0;
-  }
+  return (await liesRestminuten(tenantId, deps)) * SEKUNDEN_JE_MINUTE;
 }
 
 async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
-  const nichtGemerkt = (grund: string): boolean => {
-    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${grund}`);
-    return false;
-  };
   try {
-    const gemerkt = await ergebnisOderNull(bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from)), MINUTEN_LESEN_FRIST_MS);
-    return gemerkt ?? nichtGemerkt("Frist abgelaufen");
+    return await bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
   } catch (fehler) {
-    return nichtGemerkt(fehlerText(fehler));
+    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${fehlerText(fehler)}`);
+    return false;
   }
 }
 
-async function sendTechnischesEnde(
-  { res, call, provider }: { res: Antwort; call: AnrufOderLeer; provider: string },
+type Nachgeschlagen =
+  | { art: "unbekannte Nummer" }
+  | { art: "Bestaetigungsanruf" }
+  | { art: "Gespraech"; numberRecord: NummernBeleg; maxDurationS: number };
+
+async function schlageNach({ to, from }: { to: string; from: unknown }, deps: VoiceDeps): Promise<Nachgeschlagen> {
+  const numberRecord = await deps.bereiche.anrufe.numberRecordByE164(to);
+  if (!numberRecord) return { art: "unbekannte Nummer" };
+  const { tenantId } = numberRecord;
+  if (await istBestaetigungsanruf({ tenantId, from }, deps)) return { art: "Bestaetigungsanruf" };
+  return { art: "Gespraech", numberRecord, maxDurationS: await eingehendeHoechstdauerS(tenantId, deps) };
+}
+
+async function technischeStoerung(
+  { to, provider, call, eingangMs }: { to: string; provider: string; call?: Anruf | undefined; eingangMs?: number | undefined },
   { directiveSynth, render }: VoiceDeps,
-): Promise<void> {
+) {
+  console.log(`${INBOUND_LOG_PREFIX} ${TECHNISCHE_STOERUNG} to=${e164Endung(to)}`);
+  zaehleAnrufAbgelehnt(TECHNISCHE_STOERUNG);
   const locale = kundentext(call?.language, (paket) => paket);
   const errorDirectives = [sayD(locale.turnErrorSpeech, locale.voiceProfile), hangupD()];
   const outDirectives = call
-    ? await directiveSynth.synthesizeDirectiveAudio(call, errorDirectives, res.locals.eingangMs)
+    ? await directiveSynth.synthesizeDirectiveAudio(call, errorDirectives, eingangMs)
     : errorDirectives;
-  res.type("text/xml").send(render(outDirectives, provider));
+  return { status: HTTP_OK, contentType: "text/xml", body: render(outDirectives, provider) };
 }
 
 const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === ANRUF_AKTIV && store.anrufHierBewacht(call.id);
@@ -844,26 +849,28 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
 async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Promise<void> {
   const { bereiche, config, audit, render, providerFromHeaders } = deps;
   const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
+  const nachschlagenBis = nachschlagenBisMs(res.locals.eingangMs ?? jetztMs());
+  let to = "";
   let call: Anruf | undefined;
   try {
     const body = VOICE_KOERPER.parse(req.body);
-    const to = normNum(body.To);
-    const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
-    if (!numberRecord) {
+    to = normNum(body.To);
+    const nachgeschlagen = await bisZeitpunkt(nachschlagenBis, () => schlageNach({ to, from: body.From }, deps));
+    if (nachgeschlagen.art === "unbekannte Nummer") {
       audit("inbound_unrouted", req, `to=${to || "-"}`);
       const unbekannt = kundentext(RUECKFALL_SPRACHE, (paket) => paket);
       res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
       return;
     }
-    const tenantId = numberRecord.tenantId;
-    if (await istBestaetigungsanruf({ tenantId, from: body.From }, deps)) {
+    if (nachgeschlagen.art === "Bestaetigungsanruf") {
       res.type("text/xml").send(render([rejectD()], provider));
       return;
     }
+    const { numberRecord, maxDurationS } = nachgeschlagen;
+    const { tenantId } = numberRecord;
     const language = RUECKFALL_SPRACHE;
     const locale = kundentext(language, (paket) => paket);
 
-    const maxDurationS = await eingehendeHoechstdauerS(tenantId, deps);
     if (maxDurationS <= 0) {
       sendNichtErreichbarAnsage({ res, provider, locale, to, grund: ABWEISUNG_GRUND.MINUTEN }, deps);
       return;
@@ -891,7 +898,8 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {
     console.error("[incoming]", fehlerText(err));
-    await sendTechnischesEnde({ res, call, provider }, deps);
+    const { status, contentType, body } = await technischeStoerung({ to, provider, call, eingangMs: res.locals.eingangMs }, deps);
+    res.status(status).type(contentType).send(body);
   }
 }
 
@@ -1012,6 +1020,8 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     store,
     keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
     elPasswort: () => elZugangVon(config).password,
+    stoerungsantwort: ({ headers = {}, body }) =>
+      technischeStoerung({ to: normNum(VOICE_KOERPER.parse(body).To), provider: providerFromHeaders(headers) ?? DEFAULT_PROVIDER }, voiceDeps),
     jetzt: () => jetztMs(),
     pause: (ms) => schlafe(ms),
   });
