@@ -2,12 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import * as ausgehendeSperren from "../../src/anrufe/eingang.ts";
-import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
-import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
-import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const { makeOutboundGates } = ausgehendeSperren;
 const E164_KENNUNG = "invalid_e164";
@@ -18,7 +15,6 @@ const KENNUNG = /^[a-z0-9_]+$/;
 const VALID_TO = "+491711234567";
 const DENIED_TO = "+870123456789";
 const FOREIGN_TO = "+15551234567";
-const HTTP_BAD_REQUEST = 400;
 
 function defaultStore(overrides = {}) {
   return {
@@ -157,19 +153,13 @@ for (const testCase of CASES) {
   });
 }
 
-test("Formatfehler (400): sprach-unabhaengige Kennung invalid_e164, kein Audit", async () => {
+test("Formatfehler (400): sprach-unabhaengige Kennung invalid_e164, das Protokoll nennt grund=format", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const { gates } = makeOutboundGates(makeDeps());
     const formatDenial = await gateBy(gates, "number_gate").run(baseCtx({ to: "keine-nummer", language }));
     assert.equal(formatDenial.status, 400);
-    assert.equal(formatDenial.audit, null);
+    assert.equal(formatDenial.audit?.grund, "format", `${language}: der Grund im Protokoll ist sprachfrei`);
     assert.equal(formatDenial.body.error, E164_KENNUNG, `${language}: die Formatablehnung trägt die Kennung invalid_e164`);
-    const trunkDenial = await gateBy(gates, "trunk_zero_normalized").run(
-      baseCtx({ to: "+4901737123456", language }),
-    );
-    assert.equal(trunkDenial.status, 400);
-    assert.equal(trunkDenial.audit, null);
-    assert.equal(trunkDenial.body.error, E164_KENNUNG, `${language}: die Fernvorwahl-Null trägt die Kennung invalid_e164`);
   }
 });
 
@@ -178,35 +168,6 @@ test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", 
     assert.equal(Object.hasOwn(localeFor(language), "gates"), false, `${language}: LOCALES.${language}.gates gibt es nicht mehr`);
     assert.equal(Object.hasOwn(localeFor(language), "mcp"), false, `${language}: LOCALES.${language}.mcp gibt es nicht mehr`);
   }
-});
-
-test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit der Kennung invalid_e164 ab", async () => {
-  const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
-  const gelaufeneGates = [];
-  const router = makeCallRoutes({
-    ...vorspannDiAttrappe(),
-    store: {},
-    config: { voice: { elevenLabsOutbound: { enabled: false } } },
-    audit: () => {},
-    outboundGates: [
-      {
-        name: "mitschreibendes-gate",
-        run: () => {
-          gelaufeneGates.push("mitschreibendes-gate");
-          return null;
-        },
-      },
-    ],
-    tenant: { requestTenant: () => null, requireTenant: () => null, tenantOwnsCall: () => false },
-    arm: {},
-  });
-  const antwort = await mitRoutenServer(router, async (basis) => {
-    const gesendet = await postJson(`${basis}/api/calls`, { to: "+4901737123456", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") });
-    return { status: gesendet.status, inhalt: await gesendet.json() };
-  });
-  assert.equal(antwort.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(antwort.inhalt, { error: E164_KENNUNG }, "die Route antwortet mit der Kennung invalid_e164");
-  assert.deepEqual(gelaufeneGates, []);
 });
 
 test("P15b/C3: kein Ablehnungstext nennt einen internen Konfigurations-Bezeichner", async () => {

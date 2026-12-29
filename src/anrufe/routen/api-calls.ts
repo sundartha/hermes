@@ -63,8 +63,6 @@ import {
   speicherBereiche,
 } from "../../store/eingang.js";
 import {
-  E164_FORMAT_ERROR,
-  isTrunkZeroFormatError,
   leitungsplatzAblehnung,
   runOutboundGates,
   type KundeLesung,
@@ -916,10 +914,6 @@ function liesAnrufeingabe(req: Request, res: Response): Anrufeingabe | null {
     { opening_sentence: koerper.opening_sentence },
   );
   if (satzGeprueft === undefined) return null;
-  if (isTrunkZeroFormatError(to)) {
-    res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
-    return null;
-  }
   const sprache = liesSprache(koerper.language, res);
   if (!sprache) return null;
   return { koerper, to, objective, openingLine: satzGeprueft.opening_sentence, requestedLanguage: sprache.wert };

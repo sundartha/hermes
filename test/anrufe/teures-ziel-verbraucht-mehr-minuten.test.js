@@ -127,13 +127,16 @@ for (const { name, schonGebucht, ziel, dauerS, minuten } of BUCHUNG_FAELLE) {
   });
 }
 
-test("Reichen 4 Restminuten bei Faktor 5 nicht für eine Gesprächsminute, startet der Anruf nicht: 402 minutes, beim Anbieter kommt keine Wahl an", GRENZE, async () => {
+test("Reichen 4 Restminuten bei Faktor 5 nicht für eine Gesprächsminute, startet der Anruf nicht: 402 minutes mit Faktor 5 und Rest 4, beim Anbieter kommt keine Wahl an", GRENZE, async () => {
   const kunde = await kundeMit({ schonGebucht: 26 });
   const wahlenVorher = srv.vorspannAttrappe.waehlaufrufe.length;
 
   const { status, koerper } = await starteAnruf(srv, FRANZOESISCHES_HANDY_FAKTOR_5, { kopf: kunde.kopf });
 
-  assert.deepEqual({ status, grund: koerper.error }, { status: HTTP_PAYMENT_REQUIRED, grund: "minutes" });
+  assert.deepEqual(
+    { status, koerper },
+    { status: HTTP_PAYMENT_REQUIRED, koerper: { error: "minutes", reason: "minutes", minutenfaktor: 5, restminuten: 4 } },
+  );
   assert.equal(srv.vorspannAttrappe.waehlaufrufe.length, wahlenVorher);
 });
 
