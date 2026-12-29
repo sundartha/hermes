@@ -27,6 +27,8 @@ const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] 
 const WORLD_PLACE = `getComputedStyle(document.querySelector('[data-geschichte="desktop"] [data-teil="welt"]')).transform`;
 const WORLD_SETTLES_MS = 1500;
 const FINGER_HOLDS_MS = 700;
+const WORD_CLICKS = 2;
+const CLOCK_PLACE = `(() => { const { left, top, width, height } = document.querySelector('[data-geschichte="desktop"] [data-teil="uhrzeit"]').getBoundingClientRect(); return { "x": left + width / 2, "y": top + height / 2 }; })()`;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
@@ -264,4 +266,18 @@ function restingFingerTests(onPhone) {
     }));
 }
 
-describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
+function textSelectionTests(onPhone) {
+  test("Die Uhrzeit einer Szene lässt sich nicht markieren, sonst hält ein ruhender Finger das Wischen auf", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, scene] = await ask(tab, "sceneStops()");
+      await goTo(tab, scene);
+      const clock = await tab.evaluate(CLOCK_PLACE);
+      for (const clickCount of [1, WORD_CLICKS]) {
+        await tab.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...clock, button: "left", clickCount });
+        await tab.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...clock, button: "left", clickCount });
+      }
+      assert.equal(await tab.evaluate("getSelection().toString()"), "");
+    }));
+}
+
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
