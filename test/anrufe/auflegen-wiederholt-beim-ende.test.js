@@ -451,6 +451,14 @@ const AUSGEHEND_VERBUNDEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, 
 const ausgehendVerbunden = (id, { seitSekunden, hoechstdauerS }) =>
   umgebung.srv.sql(AUSGEHEND_VERBUNDEN_SQL, [id, BOOTSTRAP_TENANT_ID, `token-${id}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, isoVor(seitSekunden), hoechstdauerS, `cc_${id}`, `cc_${id}_el`]);
 
+const NIE_ABGEHOBEN_SEIT_S = 600;
+const AUSGEHEND_KLINGELT_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile,
+    started_at, call_control_id, el_call_control_id)
+  VALUES ($1, $2, $3, 'outbound', 'active', 'telnyx', $4, $5, $6, $7)`;
+
+const ausgehendNieAbgehoben = (id) =>
+  umgebung.srv.sql(AUSGEHEND_KLINGELT_SQL, [id, BOOTSTRAP_TENANT_ID, `token-${id}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, isoVor(NIE_ABGEHOBEN_SEIT_S), `cc_${id}`, `cc_${id}_el`]);
+
 const BEIDE_LEITUNGEN = Object.freeze({
   leitungen: (id) => [`cc_${id}`, `cc_${id}_el`],
   befehle: auflegeBefehle,
@@ -500,6 +508,13 @@ const ENDE_OHNE_AUFLEGEN = [
     id: "call_9329_gespraech_unbekannt",
     weg: BEIDE_LEITUNGEN,
     anlegen: vorDerDrittenErfolglosenAbfrage,
+    beenden: () => undefined,
+  },
+  {
+    fall: "niemand hebt ab, bis die Klingelzeit vorbei ist, Leitungen zum Angerufenen und zu ElevenLabs",
+    id: "call_10066_nie_abgehoben",
+    weg: BEIDE_LEITUNGEN,
+    anlegen: ausgehendNieAbgehoben,
     beenden: () => undefined,
   },
 ];
