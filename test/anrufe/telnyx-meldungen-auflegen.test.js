@@ -148,6 +148,17 @@ test("Bestätigt Telnyx das Ende eines abgebrochenen Anrufs, wiederholt Hermes d
   assert.equal(befehleAn(anbieter, "leitung_1"), nachDerBestaetigung, "die Leitung ohne Bestätigung wurde weiter aufgelegt, die bestätigte darf es nicht werden");
 });
 
+test("Kommt nach dem Ende eines Gesprächs verspätet die Meldung, dass Telnyx die Leitungen verbunden hat, bestätigt Hermes sie und legt nicht noch einmal auf", ZEITGRENZE, async (t) => {
+  const hermes = await starteHermes(t, { env: NEUER_WEG });
+  await starteAnrufAn(hermes.srv, ZIEL);
+  assert.equal(await melde(hermes, { typ: "call.answered" }), 200);
+  assert.equal(await melde(hermes, { typ: "call.hangup", ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
+
+  assert.equal(await melde(hermes, { typ: "call.bridged" }), 200);
+
+  assert.deepEqual(hermes.anbieter.aufgelegteLeitungen(), []);
+});
+
 test("Bricht der Kunde ein laufendes Gespräch ab, legt Hermes auf, und der Anruf bleibt abgebrochen, auch wenn Telnyx den Angerufenen als Auflegenden nennt", ZEITGRENZE, async (t) => {
   const hermes = await starteHermes(t, { env: NEUER_WEG });
   const { srv, anbieter } = hermes;
