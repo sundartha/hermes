@@ -57,6 +57,13 @@ test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbiet
   });
 });
 
+test("Serverstart: der Export enthält die Anrufe des Tages je Richtung und Ergebnis, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer((env) => starteHermesAufPglite({ env }), {}, async (exportMitAllen) => {
+    const werte = await exportMitAllen(t, ["hermes.today.calls"]);
+    assert.equal(werte["hermes.today.calls"].punkte.length, 22, "zwei Richtungen mal elf Ergebnisse");
+  });
+});
+
 function artVon(punkt) {
   const art = punkt.attributes.find((a) => a.key === "art");
   return art.value.stringValue;
