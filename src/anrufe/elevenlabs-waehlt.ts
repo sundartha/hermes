@@ -26,6 +26,9 @@ export interface Anruf {
 export const kommtVonEigenerVerbindung = ({ verbindung }: Leitungsmeldung, eigene: string | undefined): boolean =>
   Boolean(eigene) && verbindung === eigene;
 
+export const kostenVonEigenerVerbindung = (meldung: Leitungsmeldung, eigene: string | undefined): boolean =>
+  meldung.verbindung ? kommtVonEigenerVerbindung(meldung, eigene) : Boolean(eigene);
+
 type Anrufstand = "laeuft" | "beendet" | "unbekannt";
 export type Folge = "verarbeiten" | "auflegen" | "auflegen-erledigt" | "uebergehen";
 

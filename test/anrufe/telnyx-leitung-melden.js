@@ -10,8 +10,7 @@ export const EIGENE_VERBINDUNG = NEUER_WEG.TELNYX_SIP_TRUNK_CONNECTION_ID;
 export const NACH_GESPRAECH_AUFGELEGT = { hangup_cause: "normal_clearing", hangup_source: "callee", sip_hangup_cause: "200" };
 export const BESETZT = { hangup_cause: "user_busy", hangup_source: "callee", sip_hangup_cause: "486" };
 
-export function leitungsmeldung(signer, { typ, leitung, von, an, um = isoVor(0), verbindung = EIGENE_VERBINDUNG, ursache = {} }) {
-  const payload = { call_control_id: leitung, connection_id: verbindung, call_leg_id: `leg_${leitung}`, call_session_id: `sitzung_${leitung}`, from: von, to: an, ...ursache };
+function signiert(signer, { typ, um, payload }) {
   const body = JSON.stringify({ data: { record_type: "event", id: randomUUID(), event_type: typ, occurred_at: um, payload } });
   const zeit = String(nowSeconds());
   return {
@@ -20,6 +19,24 @@ export function leitungsmeldung(signer, { typ, leitung, von, an, um = isoVor(0),
     body,
   };
 }
+
+const leitungsfelder = (leitung) => ({ call_control_id: leitung, call_leg_id: `leg_${leitung}`, call_session_id: `sitzung_${leitung}` });
+
+export const leitungsmeldung = (signer, { typ, leitung, von, an, um = isoVor(0), verbindung = EIGENE_VERBINDUNG, ursache = {} }) =>
+  signiert(signer, { typ, um, payload: { ...leitungsfelder(leitung), connection_id: verbindung, from: von, to: an, ...ursache } });
+
+export const kostenmeldung = (signer, { leitung, betrag, verbindung }) =>
+  signiert(signer, {
+    typ: "call.cost",
+    um: isoVor(0),
+    payload: {
+      ...leitungsfelder(leitung),
+      connection_id: verbindung,
+      status: "success",
+      total_cost: betrag,
+      cost_parts: [{ call_part: "sip-trunking", cost: betrag, currency: "USD" }],
+    },
+  });
 
 export async function stelleMeldungZu(srv, meldung) {
   const { status } = await abrufMitFrist(`${srv.localUrl}/voice/vorspann`, meldung);

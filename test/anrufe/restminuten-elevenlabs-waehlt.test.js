@@ -182,3 +182,19 @@ test("Kann Hermes die Restminuten beim Abheben nicht lesen, legt es nicht auf, s
   assert.deepEqual(await grenzeVon(srv, callId), { sekunden: 720, endetUm: spaeter(abgehobenUm, 720_000) });
   assert.deepEqual(anbieter.aufgelegteLeitungen(), []);
 });
+
+test("Meldet Telnyx dasselbe Abheben noch einmal, nachdem ein anderer Anruf die Restminuten verbraucht hat, läuft das Gespräch mit seiner alten Grenze weiter", ZEITGRENZE, async (t) => {
+  const hermes = await kundeMitZwoelfRestminuten(t);
+  const { srv, anbieter, kunde, signer } = hermes;
+  const { callId, abgehobenUm, abgehoben } = await klingelnderAnruf(hermes);
+  assert.equal(await stelleMeldungZu(srv, abgehoben), 200);
+  await setzeFrist(srv.sql, { callId, art: "geld", inZeit: "1 hour" });
+  await bucheMinuten(srv, kunde, { id: "ue_anderer_anruf", minuten: 12 });
+
+  const nochEinmal = leitungsmeldung(signer, { typ: "call.answered", leitung: "leitung_1", von: kunde.e164, an: ZIEL, um: abgehobenUm });
+  assert.equal(await stelleMeldungZu(srv, nochEinmal), 200);
+
+  assert.equal((await endeVon(srv, callId)).status, "active");
+  assert.deepEqual(await grenzeVon(srv, callId), { sekunden: 720, endetUm: spaeter(abgehobenUm, 720_000) });
+  assert.deepEqual(anbieter.aufgelegteLeitungen(), []);
+});
