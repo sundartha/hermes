@@ -45,14 +45,27 @@ test("SMTP: sendMail gibt die messageId zurück, die nodemailer der verschickten
   assert.equal(antwort.messageId, verschickt[0].messageId, "es ist die messageId der verschickten Mail");
 });
 
-test("SMTP: ein PDF kommt mit Dateiname, Typ und unverändertem Inhalt als Anhang an", async () => {
-  const { mailer, verschickt } = smtpNachbau();
+test("SMTP: ein PDF kommt beim Empfänger mit Dateiname, Typ und unverändertem Inhalt als Anhang an", async () => {
+  const versandfertig = [];
+  const _nodemailer = {
+    createTransport: () => {
+      const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+      return {
+        sendMail: async (mail) => {
+          const info = await transport.sendMail(mail);
+          versandfertig.push(info.message.toString("utf8"));
+          return info;
+        },
+      };
+    },
+  };
+  const inhalt = Buffer.from("%PDF-1.3").toString("base64");
 
-  await mailer.sendMail({ to: EMPFAENGER, subject: "s", text: "t", anhang: { name: "AGB.pdf", inhalt: "JVBERi0=" } });
+  await makeSmtpMailer(smtpConfig(), { _nodemailer }).sendMail({ to: EMPFAENGER, subject: "s", text: "t", anhang: { name: "AGB.pdf", inhalt } });
 
-  const [{ attachments }] = verschickt;
-  assert.deepEqual(
-    attachments.map(({ filename, contentType, content }) => ({ filename, contentType, content })),
-    [{ filename: "AGB.pdf", contentType: "application/pdf", content: "JVBERi0=" }],
-  );
+  const [anhang = ""] = versandfertig[0].split(/\r?\n--/).filter((teil) => teil.includes("Content-Disposition: attachment"));
+  const [kopf, koerper = ""] = anhang.split(/\r?\n\r?\n/);
+  assert.match(kopf, /Content-Type: application\/pdf; name=AGB\.pdf/);
+  assert.match(kopf, /filename=AGB\.pdf/);
+  assert.equal(Buffer.from(koerper, "base64").toString("utf8"), "%PDF-1.3");
 });
