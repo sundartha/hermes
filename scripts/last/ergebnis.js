@@ -86,8 +86,8 @@ export const STAGING_ROUTEN = Object.freeze({
 const WARTET_AUF = Object.freeze({
   route_app_login: [["workos", "POST", "/user_management/authenticate"]],
   route_place_call: [
-    ["elevenlabs", "POST", "/v1/text-to-speech/{voice_id}/stream"],
-    ["telnyx", "POST", "/v2/calls"],
+    ["elevenlabs", "GET", "/v1/convai/phone-numbers/{phone_number_id}"],
+    ["elevenlabs", "POST", "/v1/convai/sip-trunk/outbound-call"],
   ],
 });
 
