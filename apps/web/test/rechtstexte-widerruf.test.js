@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import {
   ONLINE_WIDERRUF_SATZ,
   SATZ_DAVOR,
@@ -126,9 +125,7 @@ let workDir;
 let distDir;
 
 before(() => {
-  ({ workDir, distDir } = buildSite("rechtstexte-widerruf-", "dist", {
-    env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://gateway.example" },
-  }));
+  ({ workDir, distDir } = builtSite());
 });
 
 after(() => removeBuild(workDir));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 
 const ORIGIN = "https://sundartha.test";
 const CONSENT_KEY = "hermes.consent";
@@ -25,7 +25,7 @@ let workDir;
 let distDir;
 
 before(() => {
-  ({ workDir, distDir } = buildSite(".consent-dom-", "dist"));
+  ({ workDir, distDir } = builtSite());
 });
 
 after(() => {

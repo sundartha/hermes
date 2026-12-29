@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wrongAboutWingInCorner,
@@ -245,7 +244,7 @@ describe("Startseite: Schutz", { skip: SKIP }, () => {
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-desktop-schutz-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

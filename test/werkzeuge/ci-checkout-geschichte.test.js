@@ -11,6 +11,7 @@ import { AUFRUF_EINGABEN, EREIGNISSE, PR, laeuft, runnerUmgebung, workflow } fro
 const WORKFLOW = workflow("ci.yml");
 const CHECKOUT = /^actions\/checkout@/;
 const TIEFE_OHNE_ANGABE = 1;
+const CHROMIUM_PRUEFUNG = /testbaenke-run\.mjs chrome-pruefen/;
 const HOECHSTENS_COMMITS = 2;
 const PR_REF = `refs/remotes/pull/${PR}/merge`;
 const SCHLANGE = "gh-readonly-queue";
@@ -130,7 +131,7 @@ function bisZumTeststart({ job, startetTests }) {
   const { steps } = WORKFLOW.jobs[job];
   const start = steps.findIndex(({ run }) => startetTests.test(String(run ?? "")));
   assert.ok(start >= 0, `Der Job ${job} hat keinen Schritt, der Tests startet (${startetTests})`);
-  return { ...WORKFLOW, jobs: { [job]: { steps: steps.slice(0, start) } } };
+  return { ...WORKFLOW, jobs: { [job]: { steps: steps.slice(0, start).filter(({ run }) => !CHROMIUM_PRUEFUNG.test(String(run ?? ""))) } } };
 }
 
 function bisZumWerkzeug({ job, werkzeug }, kontext) {

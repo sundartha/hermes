@@ -1,7 +1,6 @@
-import { test, before } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { Window } from "happy-dom";
@@ -11,13 +10,12 @@ import {
   indexLegalContent,
   legalFooterLinks,
 } from "../src/lib/legal.js";
-import { withoutShadowContent } from "./gebaute-seite.js";
+import { GATEWAY_URL, builtSite, removeBuild, withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
-import { LOGIN_URL } from "../src/lib/routes.js";
 import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DIST_DIR = join(WEB_ROOT, "dist-test");
+const { workDir, distDir: DIST_DIR } = builtSite();
 const LEGAL_CONTENT_DIR = join(WEB_ROOT, "src/data/legal");
 
 const BRAND_RED = "#e60000";
@@ -64,13 +62,7 @@ function linkedStylesheets(html) {
   return hrefs.map((href) => readDist(href.replace(/^\//, "")));
 }
 
-before(() => {
-  rmSync(DIST_DIR, { recursive: true, force: true });
-  execFileSync("npx", ["astro", "build", "--outDir", DIST_DIR], {
-    cwd: WEB_ROOT,
-    stdio: "pipe",
-  });
-});
+after(() => removeBuild(workDir));
 
 test("kein Markenrot (#e60000) im Output der Unterseiten (HTML + verlinkte CSS)", () => {
   for (const page of [...MARKETING_PAGES, ...LEGAL_PAGES]) {
@@ -531,7 +523,7 @@ test("Support-Seite (#8556): sagt nicht mehr, dass der Plattform-Anbieter Gespra
 });
 
 test("Support-Seite: keine Quelle oder kein Link auf einen fremden Host", () => {
-  const allowed = new Set([PUBLISHER_HOST, new URL(LOGIN_URL).hostname]);
+  const allowed = new Set([PUBLISHER_HOST, new URL(GATEWAY_URL).hostname]);
   for (const host of absoluteLinkHosts(readDist(SUPPORT_PAGE))) {
     assert.ok(allowed.has(host), `Support-Seite verweist auf fremden Host ${host}`);
   }

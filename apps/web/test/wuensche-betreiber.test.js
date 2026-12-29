@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { DESKTOP, GATEWAY, IN_PAGE, LOGIN_TARGET, PHONE, SKIP, json, noConnection, serverError, signedOut, textIsShown } from "./neuer-kundenbereich-im-browser.js";
+import { DESKTOP, IN_PAGE, LOGIN_TARGET, PHONE, SKIP, json, noConnection, serverError, signedOut, textIsShown } from "./neuer-kundenbereich-im-browser.js";
 
 const SEITE = "/app/wuensche";
 const HALBER_BILDSCHIRM = Object.freeze({ width: 900, height: 1043 });
@@ -47,7 +46,7 @@ function antworte({ method, path, query }) {
 }
 
 async function starten() {
-  gebaut = buildSite(".wuensche-betreiber-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY } });
+  gebaut = builtSite();
   server = await serveSite(gebaut.distDir, { csp: gatewayCsp(), respond: antworte });
   browser = await startBrowser(findChrome(), server.origin);
 }
