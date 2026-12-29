@@ -14,7 +14,7 @@ export const elevenLabsWaehlt = (call: Anruf): boolean => call?.costProfile === 
 export const istOutboundElProfil = (call: Anruf): boolean =>
   call?.costProfile === KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI || elevenLabsWaehlt(call);
 
-export const gespraechBegann = (call: Anruf): boolean => Boolean(elevenLabsWaehlt(call) ? call?.answeredAt : call?.bridgedAt);
+export const gespraechBegann = (call: NonNullable<Anruf>): boolean => Boolean(elevenLabsWaehlt(call) ? call.answeredAt : call.bridgedAt);
 
 function istElBruecke(call: NonNullable<Anruf>): boolean {
   if (call.costProfile === KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI) return true;
