@@ -45,6 +45,17 @@ for (const [sprache, namen] of Object.entries(NAMEN)) {
   });
 }
 
+const GEBIETE_MIT_GEMEINSAMEM_PREIS = {
+  de: ["Frankreich", "Guadeloupe, St. Barthélemy und St. Martin", "Haiti"],
+  en: ["France", "Guadeloupe, St. Barthélemy, and St. Martin", "Haiti"],
+};
+for (const [sprache, namen] of Object.entries(GEBIETE_MIT_GEMEINSAMEM_PREIS)) {
+  test(`Fasst Telnyx mehrere Gebiete als „GP/BL/MF“ zusammen, nennt eine Zeile in der Sprache „${sprache}“ alle drei beim Namen`, () => {
+    const daten = uebersicht({ HT: EINS, "GP/BL/MF": EINS, FR: EINS });
+    assert.deepEqual(zeilenIn(sprache, daten).map(({ land }) => land), namen);
+  });
+}
+
 test("Ein Land ohne Angabe für das gewählte Nummernland fehlt, statt leer dazustehen", () => {
   const daten = {
     nummernlaender: ["US", "GB"],

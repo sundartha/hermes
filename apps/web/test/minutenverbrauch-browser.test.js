@@ -47,9 +47,13 @@ const COUNTRIES = `{ "nummernlaender": ["US", "CA", "GB"], "laender": [
   { "land": "IT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [3, 3] }, "CA": { "festnetz": [1, 1], "handy": [3, 3] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } },
   { "land": "PK", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] }, "CA": { "festnetz": [1, 1], "handy": [1, 1] }, "GB": { "festnetz": [1, 1], "handy": [1, 1] } } }
 ] }`;
-const LONG_NAMES = ["AN", "BA", "BQ", "CD", "CF", "GS", "HK", "IO", "MK", "PS", "ST", "TC", "TF", "UM", "VC", "VG", "VI"];
+const LONG_NAMES = ["AN", "BA", "BQ", "CD", "CF", "GP/BL/MF", "GS", "HK", "IO", "MK", "PS", "ST", "TC", "TF", "UM", "VC", "VG", "VI"];
 const LONG_LIST = `{ "nummernlaender": ["US"], "laender": [
   ${LONG_NAMES.map((land) => `{ "land": "${land}", "verbrauch": { "US": { "festnetz": [10, 18], "handy": [10, 18] } } }`).join(",\n  ")}
+] }`;
+const UNKNOWN_COUNTRY = `{ "nummernlaender": ["US"], "laender": [
+  { "land": "IT", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [3, 3] } } },
+  { "land": "N/A", "verbrauch": { "US": { "festnetz": [1, 1], "handy": [1, 1] } } }
 ] }`;
 
 const ALLOW_WEBSITE = Object.freeze({ "Access-Control-Allow-Origin": "*" });
@@ -61,6 +65,8 @@ const FAILURES = {
   "Hermes meldet 503": json(HTTP_UNAVAILABLE, `{ "error": "nicht_verfuegbar" }`),
   "Hermes ist nicht erreichbar": NO_ANSWER,
   "Statt der Daten kommt eine fremde Webseite": { status: HTTP_OK, headers: { ...ALLOW_WEBSITE, "Content-Type": "text/html" }, body: "<h1>Starting</h1>" },
+  "Der Antwort fehlen die Länder": json(HTTP_OK, `{ "nummernlaender": ["US"] }`),
+  "Die Antwort nennt ein Land, das es nicht gibt": json(HTTP_OK, UNKNOWN_COUNTRY),
 };
 
 function whatIsShown() {
@@ -79,9 +85,12 @@ function whatIsShown() {
 const look = (tab) => tab.evaluate(`(() => { ${[isShown, shownText, whatIsShown].map(String).join("\n")}\n return whatIsShown(); })()`);
 
 async function lookWhenLoaded(tab, lang) {
-  await tab.until("Der Ladehinweis ist weg", `!document.querySelector("main").innerText.includes(${JSON.stringify(WORDS[lang].loading)})`);
+  const { loading } = WORDS[lang];
+  await tab.until("Der Ladehinweis ist weg", `!document.querySelector("main").innerText.includes(${JSON.stringify(loading)})`).catch(() => null);
   await tab.settle();
-  return look(tab);
+  const seen = await look(tab);
+  assert.ok(!seen.text.includes(loading), `Trotz Antwort steht der Ladehinweis noch da, gesehen: ${seen.text}, Skriptfehler: ${tab.scriptErrors.join(", ") || "keine"}`);
+  return seen;
 }
 
 async function clickLabel(tab, scope, label) {
