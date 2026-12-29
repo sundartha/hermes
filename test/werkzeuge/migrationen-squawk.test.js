@@ -341,3 +341,48 @@ test("Das Löschen der Abrechnungstabellen in einer anderen Datei braucht die Fr
   const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${TABELLEN_ENDE}`, ABRECHNUNG_NAME, `alt/${TABELLEN_NAME}`];
   for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, TABELLEN_FREIGEGEBEN)), name);
 });
+
+const SCHEMA_ENDE = "_kennzahlen_schema_und_rolle_entfallen.sql";
+const SCHEMA_NAME = `20261229172058${SCHEMA_ENDE}`;
+const SCHEMA_ZEILE = "-- squawk-ignore ban-drop-schema\n";
+const SCHEMA_LOESCHEN = "DROP SCHEMA IF EXISTS kennzahlen CASCADE;\n";
+const SCHEMA_FREIGEGEBEN = `${KOPF}\n${SCHEMA_ZEILE}${SCHEMA_LOESCHEN}`;
+
+test("Das freigegebene Löschen des Schemas kennzahlen ist grün, gleich mit welchem Zeitpunkt", (context) => {
+  for (const name of [SCHEMA_NAME, `${ANDERER_ZEITPUNKT}${SCHEMA_ENDE}`]) {
+    const ergebnis = mitNeuen(context, migration(name, SCHEMA_FREIGEGEBEN));
+    assert.equal(ergebnis.status, 0, `${name} löscht nur das freigegebene Schema und muss grün sein: ${ergebnis.ausgabe}`);
+  }
+});
+
+test("Ein weiteres Schema ohne eigene squawk-ignore-Zeile bleibt in der Kennzahlen-Migration rot", (context) => {
+  const ergebnis = mitNeuen(context, migration(SCHEMA_NAME, `${SCHEMA_FREIGEGEBEN}DROP SCHEMA IF EXISTS public CASCADE;\n`));
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, /ban-drop-schema/);
+});
+
+const NICHT_FREIGEGEBENE_SCHEMAS = [
+  ["anderes Schema", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS public CASCADE;\n`],
+  ["zweites Schema in derselben Anweisung", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS kennzahlen, public CASCADE;\n`],
+  ["zweite Anweisung auf derselben Zeile", `${SCHEMA_ZEILE}${SCHEMA_LOESCHEN.trimEnd()} DROP SCHEMA IF EXISTS public CASCADE;\n`],
+  ["Tabelle mit der Regel für Schemas", `${SCHEMA_ZEILE}DROP TABLE IF EXISTS tenant;\n`],
+  ["Tabelle aus der anderen Freigabe", tabelleLoeschen("tenant_budget")],
+  ["andere Regel", `-- squawk-ignore ban-drop-table\n${SCHEMA_LOESCHEN}`],
+  ["weitere Regel", `-- squawk-ignore ban-drop-schema, ban-drop-table\n${SCHEMA_LOESCHEN}`],
+  ["keine Regel", `-- squawk-ignore\n${SCHEMA_LOESCHEN}`],
+  ["ganze Datei", `-- squawk-ignore-file\n${SCHEMA_LOESCHEN}`],
+];
+
+test("Jede breitere Ausnahme in der Kennzahlen-Migration braucht die Freigabe", (context) => {
+  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_SCHEMAS) {
+    brauchtFreigabe(mitNeuen(context, migration(SCHEMA_NAME, `${SCHEMA_FREIGEGEBEN}${zusatz}`)), fall);
+  }
+});
+
+test("Das Löschen des Schemas kennzahlen in einer anderen Datei braucht die Freigabe", (context) => {
+  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${SCHEMA_ENDE}`, `0049${SCHEMA_ENDE}`, TABELLEN_NAME, `alt/${SCHEMA_NAME}`];
+  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, SCHEMA_FREIGEGEBEN)), name);
+  const zweite = migration(`${ANDERER_ZEITPUNKT}${SCHEMA_ENDE}`, SCHEMA_FREIGEGEBEN);
+  const basisDateien = { ...BASIS_DATEIEN, ...migration(SCHEMA_NAME, SCHEMA_FREIGEGEBEN) };
+  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
+});

@@ -9,12 +9,12 @@ import { neuePglite } from "../pglite-helfer.js";
 const ORDNER = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));
 const versionVon = (name) => Number(name.split("_")[0]);
 
-export async function datenbankVorDemAusrollen(t, letzteMigrationDavor) {
+export async function datenbankVorDemAusrollen(t, letzteMigrationDavor, datenbankOeffnen = neuePglite) {
   const davor = fs.mkdtempSync(path.join(os.tmpdir(), "migrationen-davor-"));
   t.after(() => fs.rmSync(davor, { recursive: true, force: true }));
   fs.cpSync(ORDNER, davor, { recursive: true });
   for (const name of fs.readdirSync(davor)) if (versionVon(name) > letzteMigrationDavor) fs.rmSync(path.join(davor, name));
-  const db = await neuePglite();
+  const db = await datenbankOeffnen();
   await migrationenStarten(db, davor);
   return db;
 }

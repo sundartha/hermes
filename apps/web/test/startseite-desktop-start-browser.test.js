@@ -44,7 +44,7 @@ const HEADLINE = Object.freeze({
 const WORDS = Object.freeze({
   en: {
     lede: "Hermes gives your AI assistant a phone number of its own. It makes appointments, books tables and picks up when you can’t.",
-    button: "Get a number, from €9.99",
+    button: "Connect your assistant",
     phone: PHONE_LABEL.en,
     bust: "Bust of Julius Caesar. Tap him and he answers.",
     sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
@@ -52,7 +52,7 @@ const WORDS = Object.freeze({
   },
   de: {
     lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er macht Termine, reserviert Tische und geht ran, wenn du nicht kannst.",
-    button: "Nummer holen, ab 9,99 €",
+    button: "Assistenten verbinden",
     phone: PHONE_LABEL.de,
     bust: "Büste von Julius Caesar. Tipp ihn an, dann antwortet er.",
     sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",
@@ -74,7 +74,7 @@ function partsOf(words) {
     Kopf: document.querySelector("header"),
     Überschrift: inScope("h1")[0],
     Satz: saying(words.lede),
-    Knopf: inScope("a").find((element) => shownText(element) === words.button),
+    Knopf: inScope("#top button").find((element) => shownText(element) === words.button),
     Telefon: described("[aria-label]", "aria-label", words.phone),
     Büste: described("button", "aria-label", words.bust),
     Schild: saying(words.sign),
@@ -284,9 +284,10 @@ function layoutTests(inTab) {
   }
 
   for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Im Knopf „Nummer holen“ sind die Logos aller vier Assistenten zu sehen`, () =>
+    test(`${size.width}×${size.height}: Im Knopf „Assistenten verbinden“ sind die Logos aller vier Assistenten zu sehen`, () =>
       inTab(size, async (tab) => {
         await openHome(tab);
+        assertAllThere(await partsIn(tab, "en"), ["Knopf"], `${size.width}×${size.height}`);
         assert.equal(await ask(tab, `logosShownIn(partsOf(${JSON.stringify(WORDS.en)}).Knopf)`), ASSISTANTS_WITH_LOGO);
       }));
   }

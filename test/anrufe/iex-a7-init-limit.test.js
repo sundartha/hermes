@@ -312,8 +312,8 @@ const gebundenerStand = (srv, t) =>
     return istGebunden(zustand) && zustand;
   });
 
-async function getVonIp(baseUrl, ip) {
-  const res = await abrufMitFrist(`${baseUrl}${ELEVENLABS_INIT_PATH}`, { headers: { "x-forwarded-for": ip } });
+async function healthzVonIp(baseUrl, ip) {
+  const res = await abrufMitFrist(`${baseUrl}/healthz`, { headers: { "x-forwarded-for": ip } });
   await res.text();
   return res.status;
 }
@@ -332,10 +332,10 @@ test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserh
     assert.equal(bindung.status, HTTP_OK, bindung.text);
     assert.ok(istGebunden(await gebundenerStand(srv, t)));
 
-    const getStatus = [];
-    for (let nummer = 0; nummer <= GLOBALES_TESTLIMIT; nummer += 1) getStatus.push(await getVonIp(baseUrl, IP_X));
-    assert.ok(getStatus.slice(0, GLOBALES_TESTLIMIT).every((status) => status !== HTTP_TOO_MANY_REQUESTS), getStatus.join(","));
-    assert.equal(getStatus.at(-1), HTTP_TOO_MANY_REQUESTS, "Positiv-Kontrolle: der globale Limiter zaehlt GET");
+    const healthzStatus = [];
+    for (let nummer = 0; nummer <= GLOBALES_TESTLIMIT; nummer += 1) healthzStatus.push(await healthzVonIp(baseUrl, IP_X));
+    assert.ok(healthzStatus.slice(0, GLOBALES_TESTLIMIT).every((status) => status !== HTTP_TOO_MANY_REQUESTS), healthzStatus.join(","));
+    assert.equal(healthzStatus.at(-1), HTTP_TOO_MANY_REQUESTS, "Positiv-Kontrolle: der globale Limiter zaehlt Aufrufe von /healthz");
 
     const zeilen = initZeilen(srv.stdout);
     assert.equal(zeilenMit(zeilen, ZEILE_ERSTE_DROSSELUNG).length, 1, zeilen.join("\n"));

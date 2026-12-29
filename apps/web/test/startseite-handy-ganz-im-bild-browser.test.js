@@ -85,7 +85,7 @@ function wrongAboutWingInClosing() {
   };
   return {
     outsidePx: Math.max(0, Math.round(Math.max(area.top - wing.top, wing.bottom - area.bottom, -wing.left, wing.right - innerWidth))),
-    covered: [...closing.querySelectorAll("a, h2, p")].filter((element) => isShown(element) && (isCovered(element) || (element.matches("a") && isUnderWing(element.getBoundingClientRect())))).map((element) => element.innerText),
+    covered: [...closing.querySelectorAll("a, button, h2, p")].filter((element) => isShown(element) && (isCovered(element) || (element.matches("a, button") && isUnderWing(element.getBoundingClientRect())))).map((element) => element.innerText),
   };
 }
 

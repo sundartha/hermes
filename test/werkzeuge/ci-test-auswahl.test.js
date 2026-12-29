@@ -37,6 +37,14 @@ function vieleTestdateien(ordner) {
   return Object.fromEntries(pfade.map((pfad) => [pfad, LEER]));
 }
 
+const NUTZER_DER_HILFE = ["test/a.test.js", "test/nutzt-hilfe-1.test.js", "test/nutzt-hilfe-2.test.js", "test/nutzt-hilfe-3.test.js", "test/nutzt-hilfe-4.test.js"];
+const OHNE_HILFE = ["test/b.test.js", ...Array.from({ length: 94 }, (_, nummer) => `test/ohne-hilfe-${nummer}.test.js`)];
+const HUNDERT_TESTS = {
+  ...BESTAND,
+  ...Object.fromEntries(OHNE_HILFE.slice(1).map((pfad) => [pfad, LEER])),
+  ...Object.fromEntries(NUTZER_DER_HILFE.map((pfad) => [pfad, 'import "./a-hilfe.js";\n'])),
+};
+
 const HILFE_GEAENDERT = { "test/a-hilfe.js": "export const neu = 1;\n" };
 const NOTIZ_GEAENDERT = { "notizen/heute.md": "Neue Notiz\n" };
 
@@ -65,6 +73,14 @@ function probe(t, ...staende) {
   return platz;
 }
 
+function dauernBereitlegen({ runnerTemp }, dauern) {
+  schreibeDateien(runnerTemp, { "dauern/testlauf-1/dauer-1.json": JSON.stringify(dauern) });
+}
+
+function jeDatei(dateien, ms) {
+  return Object.fromEntries(dateien.map((datei) => [datei, ms]));
+}
+
 function gestarteteTeile(kontext) {
   const teile = auswerten(TESTS.strategy.matrix.teil, kontext);
   const { outputs } = kontext.needs.verteilung;
@@ -78,7 +94,7 @@ function testsNach(kontext, verteilungRot) {
   return { result: teile.length === 0 ? "failure" : "success", teile };
 }
 
-async function ciLauf(platz, { ereignis = "pull_request", inputs = HERMES } = {}) {
+async function ciLaufMitTeilen(platz, { ereignis = "pull_request", inputs = HERMES } = {}) {
   const kontext = { github: EREIGNISSE[ereignis], inputs };
   const verteilung = await jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
   const ergebnisse = { verteilung: { result: verteilung.rot ? "failure" : "success", outputs: verteilung.ausgaben } };
@@ -87,7 +103,12 @@ async function ciLauf(platz, { ereignis = "pull_request", inputs = HERMES } = {}
   const needs = Object.fromEntries(SAMMELJOB.needs.map((name) => [name, ergebnisse[name] ?? { result: "success", outputs: {} }]));
   const ci = await jobAusfuehren(WORKFLOW, "ci", { kontext: { ...kontext, needs }, platz });
   const protokoll = [...verteilung.gelaufen, ...ci.gelaufen].map(({ schritt, ausgabe }) => `${schritt.name}: ${ausgabe}`).join("\n");
-  return { tests: result, dateien: teile.flat().sort(), ci: ci.rot ? "rot" : "grün", protokoll };
+  return { tests: result, teile, ci: ci.rot ? "rot" : "grün", protokoll };
+}
+
+async function ciLauf(platz, optionen) {
+  const { teile, ...lauf } = await ciLaufMitTeilen(platz, optionen);
+  return { ...lauf, dateien: teile.flat().sort() };
 }
 
 for (const { name, aenderung, laufen } of [
@@ -111,6 +132,27 @@ for (const { name, aenderung } of [
     assert.deepEqual(lauf, { tests: "skipped", dateien: [], ci: "grün" }, protokoll);
   });
 }
+
+for (const { name, aenderung, ereignis, jobs, dateien } of [
+  { name: "Erreicht ein PR 5 von 100 gleich langen Testdateien, startet der Job Tests zweimal, und jede der 5 läuft genau einmal", aenderung: HILFE_GEAENDERT, ereignis: "pull_request", jobs: 2, dateien: NUTZER_DER_HILFE },
+  { name: "Ändert ein PR Hermes-Code, startet der Job Tests für 100 Testdateien 40-mal", aenderung: { "src/x.ts": "export const minuten = 2;\n" }, ereignis: "pull_request", jobs: 40, dateien: [...NUTZER_DER_HILFE, ...OHNE_HILFE] },
+  { name: "In der Merge-Schlange startet der Job Tests für 100 Testdateien 40-mal, auch wenn die Änderung nur 5 erreicht", aenderung: HILFE_GEAENDERT, ereignis: "merge_group", jobs: 40, dateien: [...NUTZER_DER_HILFE, ...OHNE_HILFE] },
+]) {
+  test(name, async (t) => {
+    const platz = probe(t, HUNDERT_TESTS, aenderung);
+    dauernBereitlegen(platz, jeDatei([...NUTZER_DER_HILFE, ...OHNE_HILFE], 1000));
+    const { teile, ci, protokoll } = await ciLaufMitTeilen(platz, { ereignis });
+    assert.deepEqual({ jobs: teile.length, dateien: teile.flat().sort(), ci }, { jobs, dateien: [...dateien].sort(), ci: "grün" }, protokoll);
+  });
+}
+
+test("Erreicht ein PR eine lange und vier neue Testdateien, zählen die neuen so viel wie eine übliche Testdatei, und die lange läuft allein", async (t) => {
+  const platz = probe(t, HUNDERT_TESTS, HILFE_GEAENDERT);
+  dauernBereitlegen(platz, { ...jeDatei(OHNE_HILFE, 1000), "test/a.test.js": 3000 });
+  const { teile, protokoll } = await ciLaufMitTeilen(platz);
+  const mitDerLangen = teile.find((teil) => teil.includes("test/a.test.js"));
+  assert.deepEqual({ jobs: teile.length, mitDerLangen }, { jobs: 3, mitDerLangen: ["test/a.test.js"] }, protokoll);
+});
 
 for (const { geaendertIst, aenderung } of [
   { geaendertIst: "nur eine Hilfe", aenderung: HILFE_GEAENDERT },

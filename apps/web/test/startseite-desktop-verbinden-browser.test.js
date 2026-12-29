@@ -21,10 +21,11 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
+const SMALL_PHONE = Object.freeze({ width: 320, height: 568 });
 const NARROWEST_WITH_HEADER_BUTTON = Object.freeze({ width: 641, height: 900 });
 const WIDEST_WITHOUT_HEADER_BUTTON = Object.freeze({ width: 640, height: 900 });
 const SIZES = [
-  { width: 320, height: 568 },
+  SMALL_PHONE,
   { width: 390, height: 664 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
@@ -40,12 +41,14 @@ const CARD = "dialog[open]";
 const CLOSING = `${DESKTOP_VERSION} .schluss`;
 const OPENERS = Object.freeze({
   "im Kopf": HEADER,
+  "im Startbild": `${DESKTOP_VERSION} .start`,
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "Get a number, from €9.99" },
-  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "Nummer holen, ab 9,99 €" },
+  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €9.99 a month · cancel any month" },
+  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 9,99 € im Monat · monatlich kündbar" },
 });
+const FORMER_BUTTON_TEXT = /get a number|nummer holen/iu;
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
 
 function centerOf(label) {
@@ -182,6 +185,15 @@ function openAndCloseTests(inTab) {
     }
   }
 
+  for (const lang of ["en", "de"]) {
+    test(`Am Handy (320×568) öffnet „${WORDS[lang].connect}“ im Startbild die Karte`, () =>
+      inTab(SMALL_PHONE, async (tab) => {
+        await openPage(tab, HOME);
+        await chooseLanguage(tab, lang);
+        await openCard(tab, { where: "im Startbild", lang });
+      }));
+  }
+
   test("Der Fokus kehrt auch dann zum Knopf zurück, wenn der Browser angeklickten Knöpfen keinen Fokus gibt (wie Safari)", () =>
     inTab({ ...LAPTOP, beforeScripts: [SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS] }, async (tab) => {
       await openPage(tab, HOME);
@@ -251,20 +263,39 @@ function copyTests(inTab) {
 }
 
 function placeTests(inTab) {
-  test("Der Knopf im Schluss nennt den Preis „from €9.99“ / „ab 9,99 €“, und seine Bilder sind geladen", () =>
+  test("Der Schluss nennt den Preis „from €9.99 a month · cancel any month“ / „ab 9,99 € im Monat · monatlich kündbar“, und seine Bilder sind geladen", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
         const texts = textsOf(await lookAt(tab, CLOSING));
-        assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
+        assert.ok(texts.includes(WORDS[lang].price), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
       }
       const pictures = await ask(tab, "shownPictures()", CLOSING);
       assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");
       await tab.until("Alle Bilder im Schluss sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`, CLOSING));
     }));
 
-  test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf der Seite für unbekannte Adressen gar nicht", () =>
+  for (const lang of ["en", "de"]) {
+    test(`Im Schluss gibt es nur einen Knopf und keinen Verweis daneben: „${WORDS[lang].connect}“`, () =>
+      inTab(LAPTOP, async (tab) => {
+        await openPage(tab, HOME);
+        await chooseLanguage(tab, lang);
+        const names = (await ask(tab, "controls()", CLOSING)).map(({ name }) => name);
+        assert.deepEqual(names, [WORDS[lang].connect]);
+      }));
+
+    test(`Nirgends auf der Startseite (${lang}) steht noch „Get a number“ oder „Nummer holen“`, () =>
+      inTab(LAPTOP, async (tab) => {
+        await openPage(tab, HOME);
+        await chooseLanguage(tab, lang);
+        const texts = await ask(tab, `inScope("a, button, h1, h2, h3, p, li").map(shownText)`, "body");
+        assert.ok(texts.includes(WORDS[lang].connect), `Die Seite ist nicht auf „${lang}“, der Test misst nichts`);
+        assert.deepEqual(texts.filter((text) => FORMER_BUTTON_TEXT.test(text)), []);
+      }));
+  }
+
+  test("Der Knopf steht ab 641 px im Kopf, darunter nur auf der Seite selbst, und auf der Seite für unbekannte Adressen gar nicht", () =>
     inTab(NARROWEST_WITH_HEADER_BUTTON, async (tab) => {
       const label = JSON.stringify(WORDS.en.connect);
       const shownIn = (scope) => ask(tab, `Boolean(named(${label}))`, scope);

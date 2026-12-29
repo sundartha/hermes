@@ -105,11 +105,6 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      CREATE ROLE hermes_system_leser NOLOGIN;
      GRANT hermes_system_leser TO "<app_user>" WITH INHERIT FALSE, SET TRUE;
      ```
-   - Hat die Quelle die Rolle `kennzahlen_leser`, sie ebenfalls **vor** `pg_restore` anlegen, weil das
-     Abbild auch ihr Rechte gibt. Das Passwort steht in `KENNZAHLEN_DATABASE_URL` (Secret, Abschnitt 0):
-     ```sql
-     CREATE ROLE kennzahlen_leser LOGIN CONNECTION LIMIT 2 PASSWORD '<passwort>';
-     ```
    - `pg_restore` **ohne** `--no-privileges` aufrufen, sonst fehlt der Rolle das Leserecht.
    - **Danach pruefen**, in der wiederhergestellten Datenbank:
      ```sql

@@ -157,6 +157,12 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
 
+### Ansturm neuer Käufer
+
+`node scripts/last/ansturm.mjs [--kaeufer=<1 bis 5000>] --ergebnisse <Ordner> [-- <k6-Befehl>]` schickt neue Käufer (ohne Angabe 1000) innerhalb von 60 Sekunden durch den Kauf ohne Anmeldung. Hermes läuft dafür im Nachbau, mit den Bremsen der Produktion und mit Mailversand an den Ersatz-Server.
+
+`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst gescheitert ist.
+
 ### Zwei Stände vergleichen
 
 Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe|Stufe:Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.

@@ -25,6 +25,13 @@ const ABBILD_SQL = `SELECT json_build_object(
       WHERE NOT l.granted
         AND l.pid IN (SELECT pid FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend')), '[]'::json))::text AS abbild`;
 
+export const WARTENDE_HINTER_SQL = `WITH RECURSIVE wartend AS (
+    SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND $1::int = ANY(pg_blocking_pids(pid))
+    UNION
+    SELECT andere.pid FROM pg_stat_activity andere JOIN wartend ON wartend.pid = ANY(pg_blocking_pids(andere.pid))
+    WHERE andere.wait_event_type = 'Lock'
+  ) SELECT pid FROM wartend`;
+
 const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RETURNS text LANGUAGE sql AS $f$
   ${ABBILD_SQL}
 $f$;
@@ -110,6 +117,12 @@ export async function sperrAenderungen(t, adresse) {
     const abbild = await frischLesen(lauf);
     if (lauf.fehler) throw lauf.fehler;
     return abbild;
+  };
+  quelle.wartendeHinter = async (pid) => {
+    if (lauf.fehler) throw lauf.fehler;
+    const { rows } = await lauf.leser.query(WARTENDE_HINTER_SQL, [pid]);
+    if (lauf.fehler) throw lauf.fehler;
+    return rows.map((zeile) => zeile.pid);
   };
   quelle.schliessen = () => {
     lauf.offen = false;

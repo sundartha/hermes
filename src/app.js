@@ -71,6 +71,8 @@ const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
+const WEBHOOKS_PATH_PREFIX = "/webhooks/";
+const OHNE_GRENZE_JE_ADRESSE = [VOICE_PATH_PREFIX, WEBHOOKS_PATH_PREFIX];
 const SIGNIERTE_PFADE = [STRIPE_WEBHOOK_PATH, ELEVENLABS_MELDUNGEN_PATH];
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
 const INSTANZ_KOPF = "x-hermes-instanz";
@@ -139,7 +141,7 @@ export function installGlobalMiddleware({
   app.use((req, res, next) => {
     if (istInitWebhookAnfrage(req)) return initSchranke(req, res, next);
     if (isMcpPost(req)) return next();
-    if (req.path.startsWith(VOICE_PATH_PREFIX) || isTrustedLocalCaller(req)) return next();
+    if (OHNE_GRENZE_JE_ADRESSE.some((anfang) => req.path.startsWith(anfang)) || isTrustedLocalCaller(req)) return next();
     rateLimiter(req, res, next);
   });
 
