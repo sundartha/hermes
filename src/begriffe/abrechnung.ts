@@ -55,6 +55,8 @@ export function isProviderMicroCents(wert: unknown): boolean {
   return typeof wert === "number" && Number.isSafeInteger(wert) && wert >= 0;
 }
 
+export const MIKRO_USD_JE_USD = 1_000_000;
+
 export const TOKENS_PER_M_TOK = 1_000_000;
 
 export const MODEL_PRICE_RATE_FIELDS = Object.freeze([
