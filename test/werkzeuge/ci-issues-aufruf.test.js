@@ -80,14 +80,14 @@ test("--wackler behandelt <Aufrufer> / Wiederholung 3/10 wie Wiederholung 3/10",
 
 test("--wackler nennt einen roten Test unter GITHUB_WORKSPACE mit dem Pfad relativ zum Arbeitsordner", ZEITGRENZE, async () => {
   const tap = tapLog(`${BAUSYSTEM}/maschine/test/a.test.mjs`, "Name");
-  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: tap, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs › Name"], "TAP-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
+  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: tap, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs"], "TAP-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
   const spec = `2026-12-19T10:00:00.1234567Z ✗ Name (${BAUSYSTEM}/maschine/test/a.test.mjs:3:1)`;
-  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: spec, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs › Name"], "Spec-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
+  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: spec, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs"], "Spec-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
 });
 
 test("--wackler nennt für hermes-Jobnamen und -Pfade dieselben Titel wie heute, mit und ohne GITHUB_WORKSPACE", ZEITGRENZE, async () => {
   const log = [tapLog(`${HERMES}/test/anmeldung/sitzung.test.js`, "Sitzung verfaellt"), `2026-12-19T10:00:00.1234567Z ✗ Web (${HERMES}/apps/web/test/seite.test.js:3:1)`].join("\n");
-  const erwartet = ["Wackelig: test/anmeldung/sitzung.test.js › Sitzung verfaellt", "Wackelig: apps/web/test/seite.test.js › Web"];
+  const erwartet = ["Wackelig: test/anmeldung/sitzung.test.js", "Wackelig: apps/web/test/seite.test.js"];
   assert.deepEqual((await titel({ jobs: ["Tests 3/12", "CI"], log })).sort(), erwartet.sort(), "Ohne GITHUB_WORKSPACE wie heute");
   assert.deepEqual((await titel({ jobs: ["Tests 3/12", "CI"], log, arbeitsordner: HERMES })).sort(), erwartet.sort(), "Mit GITHUB_WORKSPACE von hermes wie heute");
 });
