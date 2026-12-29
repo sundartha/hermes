@@ -159,6 +159,7 @@ interface AboPatch {
 export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Object.freeze({
   subscriptionId: "stripeSubscriptionId",
   planSlug: "stripePlanSlug",
+  preisKennung: "stripePreisKennung",
   currentPeriodEnd: "stripeCurrentPeriodEnd",
   currentPeriodStart: "stripeCurrentPeriodStart",
   cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
@@ -169,6 +170,7 @@ export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Objec
 const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Object.freeze({
   subscriptionId: null,
   planSlug: null,
+  preisKennung: null,
   currentPeriodEnd: null,
   currentPeriodStart: null,
   cancelAtPeriodEnd: false,

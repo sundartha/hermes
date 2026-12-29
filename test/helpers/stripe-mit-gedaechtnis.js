@@ -34,7 +34,6 @@ const STRIPE_AUFTRAG = Object.freeze({
 
 const AENDERBARE_ABOFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
 const ZEITPLAN_LOESBAR = new Set(["not_started", "active"]);
-const STARTER_REST = 200;
 const ABO_ZU_ENDE = new Set(["canceled", "incomplete_expired"]);
 
 const fehler = (status, code, message) => Response.json({ error: { code, message } }, { status });
@@ -117,26 +116,20 @@ const rechnungszeile = (amount, proration) => ({
   currency: "eur",
   parent: { type: "subscription_item_details", subscription_item_details: { subscription_item: "si_kunde", proration } },
 });
-const differenzzeile = (amount) => rechnungszeile(amount, true);
-const monatszeile = (preis) => rechnungszeile(preis.unit_amount, false);
+const abzugszeile = (amount) => ({ object: "line_item", amount, currency: "eur", parent: { type: "invoice_item_details", subscription_item_details: null } });
 
-function ablehnungDerWechselvorschau(abo, { posten: kennung, preis, verrechnung, zeitpunkt }) {
+function ablehnungDerWechselvorschau(abo, { posten: kennung, preis }) {
   const laufend = abo?.items.data.find(({ id }) => id === kennung);
   if (!laufend) return "Testaufbau: die Vorschau stellt keinen Posten des laufenden Abos um";
-  if (!preis) return "No such price";
-  if (verrechnung === "none") return "proration_date cannot be used with proration_behavior none";
-  const inPeriode = Number(zeitpunkt) >= laufend.current_period_start && Number(zeitpunkt) < laufend.current_period_end;
-  return /^\d+$/.test(zeitpunkt) && inPeriode ? null : "proration_date must be within the current subscription period";
+  return preis ? null : "No such price";
 }
 
 function wechselvorschau(abo, wechsel, betrag) {
   const ablehnung = ablehnungDerWechselvorschau(abo, wechsel);
   if (ablehnung) return abgelehnt(ablehnung);
-  const { zeilen = [differenzzeile(-STARTER_REST), differenzzeile(betrag.total + STARTER_REST)], weitere = false, ...rechnung } = betrag;
-  const sofort = wechsel.verrechnung === "always_invoice";
-  const lines = { ...liste(sofort ? zeilen : [...zeilen, monatszeile(wechsel.preis)]), has_more: weitere };
-  const aufschlag = sofort ? 0 : wechsel.preis.unit_amount;
-  return Response.json({ object: "invoice", currency: "eur", ...rechnung, amount_due: rechnung.amount_due + aufschlag, lines });
+  const zeilen = [rechnungszeile(betrag.total - wechsel.abzug, wechsel.anker !== "now")];
+  if (wechsel.abzug < 0) zeilen.push(abzugszeile(wechsel.abzug));
+  return Response.json({ object: "invoice", currency: "eur", ...betrag, lines: liste(zeilen) });
 }
 
 async function hoechstensEinmal(gemerkt, { schluessel, anfrage }, antworten) {
@@ -190,8 +183,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
   const verrechnungen = [];
   const hinterlegt = new Map([...abos, ...rechnungen, ...objekte].map((objekt) => [objekt.id, objekt]));
   const gemerkt = new Map();
-  const betragZu = (zeitpunkt) => (typeof wechselBetrag === "function" ? wechselBetrag(Number(zeitpunkt)) : wechselBetrag);
-  const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen });
+  const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu: () => wechselBetrag, zahlungen });
   const zeitplaene = zeitplanVerwaltung({ abos, hinterlegt, verrechnungen });
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
 
@@ -205,10 +197,10 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
       const wechsel = {
         posten: angabe("items][0][id]"),
         preis: hinterlegt.get(angabe("items][0][price]")),
-        verrechnung: angabe("proration_behavior]"),
-        zeitpunkt: angabe("proration_date]"),
+        anker: angabe("billing_cycle_anchor]"),
+        abzug: Number(felder.get("invoice_items[0][unit_amount]") ?? 0),
       };
-      return wechselvorschau(abos.find(({ id }) => id === abo), wechsel, betragZu(wechsel.zeitpunkt));
+      return wechselvorschau(abos.find(({ id }) => id === abo), wechsel, wechselBetrag);
     }
     const betrag = naechsterBetrag[abo ?? zeitplan];
     if (!betrag) return fehler(HTTP_NICHT_DA, "invoice_upcoming_none", "No upcoming invoices for customer");

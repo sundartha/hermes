@@ -5,7 +5,7 @@ import { ACCOUNT_PAGE, ANONYMOUS, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertM
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { accountPage, PENDING, ZEITGRENZE_MS, NEXT_LOOK_AT_PAYMENT_MS, TIME_TO_ACT_ON_ITS_OWN_MS, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
-const KNOWN_PLANS = ["starter", "business"];
+const KNOWN_PLANS = ["starter", "plus", "business"];
 const CHECK_AGAIN = /^Noch einmal prüfen$/;
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;

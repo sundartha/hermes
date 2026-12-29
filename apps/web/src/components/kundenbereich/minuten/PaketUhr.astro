@@ -1,0 +1,16 @@
+---
+// Eine Sanduhr im Regal der Minutenpakete, gezeichnet wie die Uhren der Tarife. Farben und Größe: minuten.css.
+const { kennung } = Astro.props;
+const GLAS = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48C29 40 17 31 17 12Z";
+---
+
+<svg class="mp-uhr" viewBox="0 4 64 88" aria-hidden="true" focusable="false">
+  <clipPath id={kennung}><path d={GLAS} /></clipPath>
+  <path class="mp-glas" d={GLAS} />
+  <g clip-path={`url(#${kennung})`}>
+    <path class="mp-sand" d="M15 18H49V48H15ZM15 84H49L32 73Z" />
+    <path class="mp-strahl" d="M32 48V82" />
+  </g>
+  <path class="mp-rand" d={GLAS} />
+  <path class="mp-holz" d="M8 6.5A2.5 2.5 0 0 1 10.5 4H53.5A2.5 2.5 0 0 1 56 6.5V12H8ZM8 84H56V89.5A2.5 2.5 0 0 1 53.5 92H10.5A2.5 2.5 0 0 1 8 89.5ZM11 12H14.500V84H11ZM49.500 12H53V84H49.500Z" />
+</svg>

@@ -28,7 +28,7 @@ WITH heute AS (
 ),
 richtungen(richtung) AS (VALUES ('inbound'), ('outbound')),
 ergebnisse(ergebnis) AS (VALUES ('angenommen'), ('nicht_angenommen'), ('besetzt'), ('fehlgeschlagen'), ('laufend'), ('sonstige')),
-plaene(plan) AS (VALUES ('starter'), ('business'))
+plaene(plan) AS (VALUES ('starter'), ('plus'), ('business'))
 SELECT 'anrufe_heute'::text AS messwert, r.richtung, e.ergebnis, ''::text AS ziel, ''::text AS plan,
        (SELECT count(*) FROM heute h WHERE h.direction = r.richtung AND h.ergebnis = e.ergebnis)::bigint AS wert
   FROM richtungen r CROSS JOIN ergebnisse e

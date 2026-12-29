@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { PRO, STARTER, aboVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
-export const VERTRAG = "Dein Vertrag mit Hermes";
+export const VERTRAG = "Deine Bestellbestätigung für Hermes";
 export const KUENDIGUNG = "Bestätigung deiner Kündigung";
 export const RUECKNAHME = "Deine Kündigung ist zurückgenommen";
 export const ANGENOMMEN = Object.freeze({ status: 200 });

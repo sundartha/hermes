@@ -16,7 +16,7 @@ import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/eingang.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
-import { messeAnrufEnde, MS_PER_SECOND } from "../utils/eingang.ts";
+import { jetztDatum, messeAnrufEnde, messeWartezeit, MS_PER_SECOND, WARTESTRECKE } from "../utils/eingang.ts";
 import { maskiereLogText } from "../sperrdaten/eingang.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
@@ -245,6 +245,7 @@ function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: 
     try {
       const ergebnis = await summarizeCall(call, kunde, { imPosteingang });
       if (!ergebnis) return "transkript_geschlossen";
+      messeWartezeit({ strecke: WARTESTRECKE.auflegenBisErgebnis, von: call.endedAt, bis: jetztDatum().toISOString() });
       await meldeErgebnis(store, call, ergebnis.summary ?? "");
       return "gemeldet";
     } catch (err) {

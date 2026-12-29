@@ -8,6 +8,7 @@ import { startServerExpectExit } from "../helpers.js";
 
 const HOSTING_SICHER = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  MINUTEN_BESTAND_STARTER: "30",
   DASHBOARD_PASSWORD: "prod-geheim",
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
 };

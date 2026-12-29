@@ -7,6 +7,7 @@ import { PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
 
 const PRODUKTION = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  MINUTEN_BESTAND_STARTER: "30",
   DASHBOARD_PASSWORD: "prod-geheim",
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
 };

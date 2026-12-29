@@ -15,15 +15,11 @@ export function macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }) {
   const ausDatenbank = (tenantId) =>
     runner.withClient((client) => imMandanten(client, tenantId, [AKTIVE_SQL, [tenantId]])).catch(meldeFehler);
   const ueberSchluessel = async (schluessel, wert) => {
-    const treffer = await anrufFinden.nachSchluessel(schluessel, wert);
-    if (treffer.length === 0) return [];
-    return runner.withClient(async (client) => {
-      const zeilen = [];
-      for (const { id, tenant_id: tenantId } of treffer) {
-        zeilen.push(...(await imMandanten(client, tenantId, [EINZELN_SQL, [id, tenantId]])));
-      }
-      return zeilen;
-    });
+    const zeilen = [];
+    for (const { id, tenant_id: tenantId } of await anrufFinden.nachSchluessel(schluessel, wert)) {
+      zeilen.push(...(await runner.withClient((client) => imMandanten(client, tenantId, [EINZELN_SQL, [id, tenantId]]))));
+    }
+    return zeilen;
   };
   return {
     async mitSchluessel(schluessel, wert) {

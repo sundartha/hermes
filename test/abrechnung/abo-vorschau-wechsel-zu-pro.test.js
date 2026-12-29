@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
-import { PERIODE, PRO, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { PERIODE, PRO, STARTER, aboVon, kennungenVon, monatszeile, postenZu, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 
 const VORSCHAU_AUF_PRO = "/api/self-service/billing/subscription/upgrade-preview";
 const BEI_STRIPE = Object.freeze({ methode: "POST", pfad: "/v1/invoices/create_preview" });
@@ -15,6 +15,15 @@ const MS_JE_S = 1000;
 
 const { nachbau, angemeldeterKunde, angemeldeterBesucher } = await starteHermesMitNachbau({ after });
 
+const HALBER_MONAT_S = 15 * 86_400;
+const starterZurMonatsmitte = (name, jetzt, vorschau) => {
+  const periode = { beginn: jetzt - HALBER_MONAT_S, ende: jetzt + HALBER_MONAT_S };
+  return starterVorDemWechsel(name, {
+    abos: [aboVon(name, { items: postenZu(STARTER, periode) })],
+    rechnungen: [rechnungVon(name, { lines: { object: "list", has_more: false, url: "/v1/invoices", data: [monatszeile(STARTER.unit_amount, periode)] } })],
+    ...vorschau,
+  });
+};
 const starterVorDemWechsel = (name, bestand) => starterBestand(name, { wechselvorschauen: [wechselvorschauVon(name)], ...bestand });
 const proAbo = (name, felder) => aboVon(name, { items: { data: [{ price: PRO.id, current_period_start: PERIODE.beginn, current_period_end: PERIODE.ende }] }, ...felder });
 
@@ -29,14 +38,14 @@ async function vorschauAnfragenSeit(bisher) {
   return anfragen.slice(bisher.length).map(({ inhalt }) => new URLSearchParams(inhalt));
 }
 
-test("Vorschau auf Pro: der Starter-Kunde sieht den Betrag, den Stripe heute abbucht, und genau den Zeitpunkt, mit dem Stripe gerechnet hat", async () => {
-  const kunde = await angemeldeterKunde("erfolg", starterVorDemWechsel("erfolg"));
+test("Vorschau auf Pro: der Starter-Kunde sieht den Betrag, den Stripe heute abbucht, und den Abzug für den halben Monat, der ihm noch bleibt; Stripe rechnet mit genau diesem Abzug", async () => {
   const jetzt = haltUhrKurzVorDerNaechstenSekundeAn();
+  const kunde = await angemeldeterKunde("erfolg", starterZurMonatsmitte("erfolg", jetzt));
   const bisher = await nachbau.anfragen(BEI_STRIPE);
 
-  assert.deepEqual(await kunde.hole(VORSCHAU_AUF_PRO), { status: 200, body: { amountCents: 297, currency: "eur", prorationDate: jetzt } });
-  const zeitpunkte = (await vorschauAnfragenSeit(bisher)).map((felder) => felder.get("subscription_details[proration_date]"));
-  assert.deepEqual(zeitpunkte, [String(jetzt)]);
+  assert.deepEqual(await kunde.hole(VORSCHAU_AUF_PRO), { status: 200, body: { amountCents: 297, creditCents: 250, currency: "eur", prorationDate: jetzt } });
+  const abzuege = (await vorschauAnfragenSeit(bisher)).map((felder) => felder.get("invoice_items[0][unit_amount]"));
+  assert.deepEqual(abzuege, ["-250"]);
 });
 
 test("Stripe meldet bei der Vorschau auf Pro einen Fehler: der Kunde bekommt 502 billing_unavailable ohne den Text von Stripe", async () => {
@@ -75,8 +84,8 @@ for (const { fall, name, abos, error } of [
 test("Fremde Kennungen, Preise und Zeitpunkte in der Anfrage ändern die Vorschau auf Pro nicht: Stripe rechnet mit dem eigenen Abo und jetzt", async () => {
   const fremd = kennungenVon("fremd");
   await nachbau.legeStripeBestandAn(starterVorDemWechsel("fremd", { wechselvorschauen: [wechselvorschauVon("fremd", { total: 111, amount_due: 111 })] }));
-  const kunde = await angemeldeterKunde("eigen", starterVorDemWechsel("eigen"));
   const jetzt = haltUhrKurzVorDerNaechstenSekundeAn();
+  const kunde = await angemeldeterKunde("eigen", starterZurMonatsmitte("eigen", jetzt));
   const bisher = (await nachbau.anfragen()).length;
 
   const angaben = new URLSearchParams({
@@ -86,8 +95,9 @@ test("Fremde Kennungen, Preise und Zeitpunkte in der Anfrage ändern die Vorscha
     subscriptionId: fremd.abo,
     price: "price_fremd",
     prorationDate: String(PERIODE.ende - 1),
+    creditCents: "499",
   });
-  assert.deepEqual(await kunde.hole(`${VORSCHAU_AUF_PRO}?${angaben}`), { status: 200, body: { amountCents: 297, currency: "eur", prorationDate: jetzt } });
+  assert.deepEqual(await kunde.hole(`${VORSCHAU_AUF_PRO}?${angaben}`), { status: 200, body: { amountCents: 297, creditCents: 250, currency: "eur", prorationDate: jetzt } });
 
   const gefragt = (await nachbau.anfragen()).slice(bisher).map(({ pfad, abfrage, inhalt }) => `${pfad}?${abfrage} ${inhalt}`);
   assert.deepEqual(gefragt.filter((anfrage) => anfrage.includes("fremd")), []);
