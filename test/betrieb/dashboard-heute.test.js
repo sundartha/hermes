@@ -8,8 +8,8 @@ import { sendetVon } from "./hermes-reihen.js";
 
 const { panels } = dashboard;
 const vonObenNachUnten = panels.toSorted((eins, zwei) => eins.gridPos.y - zwei.gridPos.y || eins.gridPos.x - zwei.gridPos.x);
-const beginnBetrieb = vonObenNachUnten.findIndex(({ type, title }) => type === "row" && title === "Betrieb");
-const heute = vonObenNachUnten.slice(1, Math.max(beginnBetrieb, 1));
+const beginnVon = (abschnitt) => vonObenNachUnten.findIndex(({ type, title }) => type === "row" && title === abschnitt);
+const heute = vonObenNachUnten.slice(beginnVon("Heute") + 1, beginnVon("Betrieb"));
 const abfragenHeute = heute.flatMap(({ title, targets }) => targets.map(({ instant }) => ({ title, instant })));
 
 const ueberdeckenSich = (eins, zwei) =>
@@ -32,13 +32,13 @@ const HEUTE = [
 const serverMeldet = (instanz) => HEUTE.flatMap(([name, labels, wert]) => sendetVon(DIENSTE.produktion, instanz).stand(name, labels, wert));
 const ZWEI_SERVER = [...serverMeldet("a"), ...serverMeldet("b")];
 
-test("Das Dashboard beginnt mit dem Abschnitt Heute, darunter folgt der Abschnitt Betrieb", () => {
+test("Das Dashboard beginnt mit dem Abschnitt Überblick und darin mit „Hier wartet der Kunde“, darunter folgen Heute und Betrieb", () => {
   assert.deepEqual(
     vonObenNachUnten.filter(({ type }) => type === "row").map(({ title }) => title),
-    ["Heute", "Betrieb"],
+    ["Überblick", "Heute", "Betrieb"],
     "Abschnitte von oben nach unten",
   );
-  assert.deepEqual([vonObenNachUnten[0].type, vonObenNachUnten[0].title], ["row", "Heute"], "oberste Zeile");
+  assert.deepEqual(vonObenNachUnten.slice(0, 2).map(({ title }) => title), ["Überblick", "Hier wartet der Kunde"], "oberste Zeile und erstes Panel");
 });
 
 const ANGEZEIGT = [
