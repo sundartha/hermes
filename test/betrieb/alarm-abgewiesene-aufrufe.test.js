@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import ALARMREGELN from "../../docs/betrieb/grafana/alarmregeln.json" with { type: "json" };
 import { DIENSTE, JETZT_MS, routenReihen } from "../last/grafana-welt.js";
-import { prometheus } from "../last/prometheus-nachbau.js";
+import { werteAlarmAus } from "./alarm-auswertung.js";
 
-const UID = "abgewiesene-aufrufe";
-const MINUTE_S = 60;
 const MINUTE_MS = 60_000;
-const JETZT_S = JETZT_MS / 1000;
-const UEBERSCHRITTEN = { gt: (wert, grenze) => wert > grenze, lt: (wert, grenze) => wert < grenze };
 
 const vorMinuten = (minuten, anzahl) => ({ umMs: JETZT_MS - minuten * MINUTE_MS, ms: 20, anzahl });
 
@@ -18,26 +13,6 @@ const gute = (dienst, anzahl, instanz = "a") =>
 
 const abgewiesene = (dienst, anzahl, { instanz = "a", minuten = 3 } = {}) =>
   routenReihen({ aufruf: "GET /auth/login", statusklasse: "429", dienst, instanz, aufrufe: [vorMinuten(minuten, anzahl)] });
-
-function liesRegel() {
-  const regel = ALARMREGELN.find(({ uid }) => uid === UID);
-  assert.ok(regel, `docs/betrieb/grafana/alarmregeln.json hat keine Regel ${UID}: Häufen sich Abweisungen (429), meldet Grafana nichts`);
-  const teil = (refId) => regel.data.find((eintrag) => eintrag.refId === refId);
-  const { relativeTimeRange: fenster, model: abfrage } = teil("A");
-  const [{ evaluator }] = teil("C").model.conditions;
-  return { abfrage: abfrage.expr, fenster, vergleich: evaluator.type, grenze: evaluator.params[0] };
-}
-
-async function letzterVorhandenerWertJeReiheImFenster(reihen, { abfrage, fenster }) {
-  const rechne = prometheus(reihen);
-  const letzte = new Map();
-  for (let alterS = fenster.from; alterS >= fenster.to; alterS -= MINUTE_S) {
-    const antwort = await rechne(abfrage, { jetztS: JETZT_S, zeitpunktS: JETZT_S - alterS }).json();
-    assert.equal(antwort.status, "success", antwort.error);
-    for (const { metric, value } of antwort.data.result) letzte.set(JSON.stringify(metric), Number(value[1]));
-  }
-  return [...letzte.values()];
-}
 
 const { produktion, test: staging } = DIENSTE;
 
@@ -59,9 +34,7 @@ const LAGEN = [
 
 for (const [lage, erwartet, reihen] of LAGEN) {
   test(`Grafana ${erwartet}: ${lage}`, async () => {
-    const regel = liesRegel();
-    const werte = await letzterVorhandenerWertJeReiheImFenster(reihen.flat(), regel);
-    const ergebnis = werte.some((wert) => UEBERSCHRITTEN[regel.vergleich](wert, regel.grenze)) ? "meldet" : "meldet nicht";
-    assert.equal(ergebnis, erwartet, `Anteil der Abweisungen ${werte.join(", ") || "ohne Wert"}, Grenze ${regel.grenze}`);
+    const { ergebnis, gemessen } = await werteAlarmAus("abgewiesene-aufrufe", reihen.flat());
+    assert.equal(ergebnis, erwartet, `Anteil der Abweisungen ${gemessen}`);
   });
 }
