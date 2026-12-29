@@ -15,8 +15,8 @@ both.
 
 1. **Marketing website** — public, dark navy hero chrome (`site/`). Full-bleed
    Olympus photo + drifting-cloud video, Norse display, white pill
-   CTAs. Pages: hero, *How it works* (3 steps), *Pricing* (Starter €4.99 /
-   Business €9.99).
+   CTAs. Pages: hero, *How it works* (3 steps), *Pricing* (Starter €7.99 /
+   Plus €14.99 / Pro €27.99).
 2. **Tenant web app / dashboard** — logged-in light UI (`app/`). Overview KPIs,
    call history, agent permissions (the one write path), billing. Space
    Grotesk, white cards, brand-navy actions.
@@ -81,7 +81,7 @@ consent."* When the agent can't do something it says so ("could not reach").
 
 **Punctuation.** Spaced middot ` · ` separates metadata (`Inbound · message
 taken`, `Thu · 14:30`). Em dashes for asides. No exclamation points. Numbers and
-currency use a leading symbol and a dot decimal (`€4.99`). Phone numbers shown
+currency use a leading symbol and a dot decimal (`€7.99`). Phone numbers shown
 with country code.
 
 **Emoji.** None. The brand uses no emoji anywhere — not in marketing, app, or
