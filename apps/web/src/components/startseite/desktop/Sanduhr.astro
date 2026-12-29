@@ -1,24 +1,65 @@
 ---
 // Eine Sanduhr für die Gesprächszeit eines Tarifs. anteil (0 bis 1): wie viel Sand oben liegt.
 // Farben stehen in drei-uhren.css. kennung macht die Ausschnitt-Marke eindeutig.
-const { kennung, anteil, ...rest } = Astro.props;
+// schild (freiwillig): { zahl, wort } als Textschlüssel. Dann hängt ein Papierschild an einer Schnur um den Hals der Uhr,
+// zum Beispiel „5×“ und darunter „so viel“. Es gibt zwei Fassungen, drei-uhren.css zeigt je Fenstergröße eine:
+// die kurze nur mit der Zahl, eng an der Uhr, und die lange mit dem Wort, die neben der Uhr hängt.
+// lage setzt die Öse des Schilds an das Ende der Schnur. Um diesen Punkt pendelt das Blatt.
+import Text from "../../geschichte/Text.astro";
+
+const { kennung, anteil, schild, ...rest } = Astro.props;
 
 const HALS = 48;
 const OBEN_LEER = 9;
 const OBEN_VOLL = 34;
 const sandhoehe = Math.round(OBEN_LEER + (OBEN_VOLL - OBEN_LEER) * anteil);
 const glas = "M17 12H47C47 31 35 40 34 48C35 56 47 65 47 84H17C17 65 29 56 30 48C29 40 17 31 17 12Z";
+const knoten = "M29.300 46.900Q32 48.500 34.700 46.900M29.300 49.100Q32 50.700 34.700 49.100";
+const SCHILDER = [
+  {
+    art: "kurz",
+    schnur: "M34.500 48C39 46.600 45.500 48.500 49 54",
+    lage: "translate(49 55) rotate(7)",
+    blatt: "M-7 -4.500H7L12.500 1V17A2 2 0 0 1 10.500 19H-10.500A2 2 0 0 1 -12.500 17V1Z",
+    zahlAuf: 14,
+  },
+  {
+    art: "lang",
+    schnur: "M34.500 48C41 46.300 50.500 47.500 56 53.500",
+    lage: "translate(56 54.500) rotate(8)",
+    blatt: "M-8 -4.500H8L13.500 1V29A2 2 0 0 1 11.500 31H-11.500A2 2 0 0 1 -13.500 29V1Z",
+    zahlAuf: 16.800,
+    wortAuf: 25.400,
+  },
+];
 ---
 
 <svg class="sanduhr" viewBox="0 0 64 96" aria-hidden="true" focusable="false" {...rest}>
   <clipPath id={kennung}><path d={glas} /></clipPath>
-  <path class="su-glas" d={glas} />
-  <g clip-path={`url(#${kennung})`}>
-    <rect class="su-sand" x="15" y={HALS - sandhoehe} width="34" height={sandhoehe} />
-    <path class="su-sand" d="M15 84H49L32 73Z" />
-    <path class="su-strahl" d="M32 48V82" />
+  <g class="su-uhr">
+    <path class="su-glas" d={glas} />
+    <g clip-path={`url(#${kennung})`}>
+      <rect class="su-sand" x="15" y={HALS - sandhoehe} width="34" height={sandhoehe} />
+      <path class="su-sand" d="M15 84H49L32 73Z" />
+      <path class="su-strahl" d="M32 48V82" />
+    </g>
+    <path class="su-rand" d={glas} />
+    <path class="su-glanz" d="M21.5 17C22 27 26.500 34 30 39.500" fill="none" />
+    <path class="su-holz" d="M8 6.5A2.5 2.5 0 0 1 10.500 4H53.500A2.5 2.5 0 0 1 56 6.5V12H8ZM8 84H56V89.500A2.5 2.5 0 0 1 53.500 92H10.500A2.5 2.5 0 0 1 8 89.500ZM11 12H14.500V84H11ZM49.500 12H53V84H49.500Z" />
   </g>
-  <path class="su-rand" d={glas} />
-  <path class="su-glanz" d="M21.5 17C22 27 26.500 34 30 39.500" fill="none" />
-  <path class="su-holz" d="M8 6.5A2.5 2.5 0 0 1 10.500 4H53.500A2.5 2.5 0 0 1 56 6.5V12H8ZM8 84H56V89.500A2.5 2.5 0 0 1 53.500 92H10.500A2.5 2.5 0 0 1 8 89.500ZM11 12H14.500V84H11ZM49.500 12H53V84H49.500Z" />
+  {schild && SCHILDER.map(({ art, schnur, lage, blatt, zahlAuf, wortAuf }) => (
+    <g class={`su-schild su-schild-${art}`}>
+      <path class="su-schnur" d={`${knoten}${schnur}`} />
+      <g transform={lage}>
+        <g class="su-schild-blatt">
+          <path class="su-schild-schatten" d={blatt} transform="translate(1.400 1.600)" />
+          <path class="su-schild-papier" d={blatt} />
+          <circle class="su-schild-oese" r="1.900" />
+          <circle class="su-schild-loch" r="0.850" />
+          <Text tag="text" class="su-schild-zahl" schluessel={schild.zahl} y={zahlAuf} text-anchor="middle" />
+          {wortAuf && <Text tag="text" class="su-schild-wort" schluessel={schild.wort} y={wortAuf} text-anchor="middle" />}
+        </g>
+      </g>
+    </g>
+  ))}
 </svg>

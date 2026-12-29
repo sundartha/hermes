@@ -63,7 +63,7 @@ function measure(element, content) {
   };
 }
 
-function isOnlyForScreenReaders(element) {
+export function isOnlyForScreenReaders(element) {
   const box = element.getBoundingClientRect();
   return box.width <= ROUNDING_PX && box.height <= ROUNDING_PX;
 }

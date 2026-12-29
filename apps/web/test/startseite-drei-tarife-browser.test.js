@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { HALF, assertAmountsFit, assertReadable, inPage, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { HALF, assertAmountsFit, assertReadable, inPage, inScope, isCovered, isOnlyForScreenReaders, scrollToSection } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const HOME = "/";
@@ -68,9 +68,25 @@ const PLUS_CHOSEN = {
 const STARTER_CHOSEN = [withButton("en-US", "starter"), HOURGLASS["en-US"].plus, HOURGLASS["en-US"].pro];
 const PRO_CHOSEN = [HOURGLASS["en-US"].starter, HOURGLASS["en-US"].plus, withButton("en-US", "pro")];
 
+const TAGS = {
+  Computer: { "en-US": ["2.4×", "as much", "4.8×", "as much"], "de-DE": ["2,4×", "so viel", "4,8×", "so viel"] },
+  Handy: { "en-US": ["2.4×", "4.8×"], "de-DE": ["2,4×", "4,8×"] },
+};
+const READ_ALOUD = {
+  "en-US": ["2.4 times as much talk time as Starter", "4.8 times as much talk time as Starter"],
+  "de-DE": ["2,4-mal so viel Gesprächszeit wie Starter", "4,8-mal so viel Gesprächszeit wie Starter"],
+};
+
+function linesUnder(label) {
+  const lines = [...label.children].filter((line) => isShown(line) && !isOnlyForScreenReaders(line) && !line.querySelector("svg"));
+  return lines.map(shownText).join(" ");
+}
+
 function plans() {
   return {
-    hourglasses: inScope("label").map((label) => `${shownText(label)} ${shownText(label.nextElementSibling)}`.trim()),
+    hourglasses: inScope("label").map((label) => `${linesUnder(label)} ${shownText(label.nextElementSibling)}`.trim()),
+    tags: inScope("label svg text").map(shownText),
+    readAloud: inScope("label > span").filter(isOnlyForScreenReaders).map(shownText),
     inEveryPlan: inScope("li").map(shownText),
     smallPrint: inScope(".uhr-klein").map(shownText),
     links: inScope(`a:not([href="/minutenverbrauch"])`).map((link) => ({ text: shownText(link), href: link.href })),
@@ -83,13 +99,23 @@ function reachableLinks() {
     .map((link) => ({ text: shownText(link), href: link.href }));
 }
 
+function tagsOnShelf() {
+  return inScope("label").filter((label) => label.querySelector("svg text")).map((label) => {
+    const [tag] = [...label.querySelectorAll("svg g")].filter((group) => isShown(group) && group.querySelector(":scope > text"));
+    const paper = tag.getBoundingClientRect();
+    const [minutes] = [...label.children].filter((line) => isShown(line) && !line.querySelector("svg") && !isOnlyForScreenReaders(line));
+    const below = minutes.getBoundingClientRect();
+    return { insideWindow: paper.left >= 0 && paper.right <= innerWidth, aboveMinutes: paper.bottom <= below.top };
+  });
+}
+
 function tapHourglass(name) {
-  const hourglass = inScope("label").find((label) => shownText(label).includes(name));
+  const hourglass = inScope("label").find((label) => linesUnder(label).includes(name));
   const box = hourglass.getBoundingClientRect();
   document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF).dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [plans, reachableLinks, tapHourglass] }));
+const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [linesUnder, plans, reachableLinks, tagsOnShelf, tapHourglass] }));
 
 async function afterTapping(tab, names) {
   for (const name of names) {
@@ -97,6 +123,30 @@ async function afterTapping(tab, names) {
     await tab.settle();
   }
   return { hourglasses: (await ask(tab, "plans()")).hourglasses, links: await ask(tab, "reachableLinks()") };
+}
+
+function tagTests(onHome) {
+  for (const browserLanguage of ["en-US", "de-DE"]) {
+    for (const [device, screen] of DEVICES)
+      test(`${device}, ${browserLanguage}: An den Sanduhren von Plus und Pro hängt ein Schild, das sagt, wie viel mehr Gesprächszeit sie fassen als Starter`, () =>
+        onHome({ ...screen, browserLanguage }, async (tab) => {
+          const { tags } = await ask(tab, "plans()");
+          assert.deepEqual(tags, TAGS[device][browserLanguage]);
+        }));
+
+    test(`Computer, ${browserLanguage}: Ein Vorleseprogramm nennt bei Plus und Pro, wie viel mehr Gesprächszeit sie haben als Starter`, () =>
+      onHome({ browserLanguage }, async (tab) => {
+        const { readAloud } = await ask(tab, "plans()");
+        assert.deepEqual(readAloud, READ_ALOUD[browserLanguage]);
+      }));
+  }
+
+  for (const size of SIZES)
+    test(`${size.width}×${size.height}: Die Schilder von Plus und Pro bleiben im Fenster und über den Minuten ihres Tarifs`, () =>
+      onHome(size, async (tab) => {
+        const inPlace = { insideWindow: true, aboveMinutes: true };
+        assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
+      }));
 }
 
 describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, () => {
@@ -130,6 +180,8 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
       await tab.close();
     }
   }
+
+  tagTests(onHome);
 
   const onPlansOnPhone = (options, visit) =>
     onHome({ ...PHONE, ...options }, async (tab) => {
