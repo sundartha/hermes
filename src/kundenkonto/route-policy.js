@@ -1,6 +1,7 @@
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import {
   ELEVENLABS_INIT_PATH,
+  ELEVENLABS_MELDUNGEN_PATH,
   ANRUFE_LAUFEND_PATH,
   ANRUFPAUSE_PATH,
   STATUS_PATH,
@@ -185,6 +186,16 @@ export const PUBLIC_ROUTES = Object.freeze([
       "Inbound-EL-Anruf (oder die identische Wiederholung binnen " +
       "EL_INIT_WIEDERHOLUNG_FRIST_MS), dann Schalter/Allowlist, dann set-once-Bindung. Jede " +
       "Ablehnung 404 mit konstantem Koerper ohne Daten. Loest selbst keinen Anruf aus.",
+  },
+  {
+    method: "POST",
+    path: ELEVENLABS_MELDUNGEN_PATH,
+    reason:
+      "HANDLER-INTERNE AUTH: ElevenLabs meldet serverseitig, ohne Sitzung. Sicherung ist die " +
+      "HMAC-Signaturpruefung (hmacSignaturGueltig, hoechstens 30 Minuten alt) gegen " +
+      "ELEVENLABS_WEBHOOK_SECRET; leer -> 403 fuer JEDEN Aufruf, SKIP_TWILIO_SIGNATURE_CHECK wirkt " +
+      "hier nicht. Eine Meldung kann nur einen laufenden ausgehenden Anruf ohne Leitungskennung " +
+      "beenden, nie einen Anruf ausloesen. Antwort und Log ohne Rufnummern und Inhalte.",
   },
   {
     method: "GET",

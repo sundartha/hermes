@@ -225,6 +225,7 @@ const ROUTE_FINGERPRINT = [
   "POST /webhooks/elevenlabs/consult",
   "POST /webhooks/elevenlabs/init",
   "POST /webhooks/elevenlabs/lookup",
+  "POST /webhooks/elevenlabs/meldungen",
   "POST /webhooks/stripe",
 ];
 

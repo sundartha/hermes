@@ -31,6 +31,7 @@ oeffentlich|POST|/webhooks/stripe|400|keine|HMAC-Pruefung schlaegt fehl
 oeffentlich|POST|/webhooks/elevenlabs/consult|403|keine|Werkzeug-Token fehlt -> 403, auch bei leerem ELEVENLABS_TOOL_TOKEN
 oeffentlich|POST|/webhooks/elevenlabs/lookup|403|keine|Werkzeug-Token fehlt -> 403, gleiche Bauart wie consult (Thema B)
 oeffentlich|POST|/webhooks/elevenlabs/init|403|keine|Init-Token fehlt -> 403, auch bei leerem ELEVENLABS_INIT_WEBHOOK_TOKEN (IEL-B6)
+oeffentlich|POST|/webhooks/elevenlabs/meldungen|403|keine|Signatur fehlt -> 403, auch bei leerem ELEVENLABS_WEBHOOK_SECRET
 oeffentlich|GET|/intern/anrufe-laufend|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket 15)
 oeffentlich|GET|/intern/anrufpause|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket V6)
 oeffentlich|POST|/intern/anrufpause|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket V6)

@@ -1,4 +1,4 @@
-import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS } from "../begriffe/eingang.ts";
+import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS, OUTBOUND_WEG } from "../begriffe/eingang.ts";
 import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
@@ -76,6 +76,7 @@ function playTts(
 
 function ausgehend(
   env: {
+    OUTBOUND_WEG?: string | undefined;
     ELEVENLABS_AGENT_ID?: string | undefined;
     ELEVENLABS_RESULT_POLL_MS?: string | undefined;
     VORSPANN_WIEDERGABE_FRIST_MS?: string | undefined;
@@ -90,6 +91,7 @@ function ausgehend(
   { enumEnv, numEnv }: Pick<Helfer, "enumEnv" | "numEnv">,
   zugang: Zugang,
 ): {
+  weg: string;
   agentId: string;
   resultPollMs: number;
   vorspannWiedergabeFristMs: number;
@@ -104,6 +106,10 @@ function ausgehend(
   trunkPasswort: string;
 } {
   return {
+    weg: enumEnv("OUTBOUND_WEG", env.OUTBOUND_WEG, {
+      allowed: Object.values(OUTBOUND_WEG),
+      fallback: OUTBOUND_WEG.TELNYX_VORSPANN,
+    }),
     agentId: (env.ELEVENLABS_AGENT_ID ?? "").trim(),
     resultPollMs: numEnv("ELEVENLABS_RESULT_POLL_MS", env.ELEVENLABS_RESULT_POLL_MS, {
       fallback: ELEVENLABS_RESULT_POLL_STANDARD_MS,
@@ -153,6 +159,7 @@ export function rohwerteVoice(
     Parameters<typeof playTts>[0] &
     Parameters<typeof ausgehend>[0] & {
       ELEVENLABS_TOOL_TOKEN?: string | undefined;
+      ELEVENLABS_WEBHOOK_SECRET?: string | undefined;
       ELEVENLABS_TENANT_TOKEN_REQUIRED?: string | undefined;
       STT_SPEECH_TIMEOUT_SEC?: string | undefined;
       CALLER_SUBSTANCE_MIN_LEN?: string | undefined;
@@ -164,6 +171,7 @@ export function rohwerteVoice(
 ): {
   elevenLabsPlayTts: ReturnType<typeof playTts>;
   elevenLabsToolToken: string;
+  elevenLabsWebhookSecret: string;
   elevenLabsTenantTokenRequired: boolean;
   elevenLabsOutbound: ReturnType<typeof ausgehend>;
   sttSpeechTimeoutSec: number;
@@ -176,6 +184,7 @@ export function rohwerteVoice(
   return {
     elevenLabsPlayTts: playTts(env, helfer, zugang),
     elevenLabsToolToken: (env.ELEVENLABS_TOOL_TOKEN ?? "").trim(),
+    elevenLabsWebhookSecret: (env.ELEVENLABS_WEBHOOK_SECRET ?? "").trim(),
     elevenLabsTenantTokenRequired: boolEnv(
       "ELEVENLABS_TENANT_TOKEN_REQUIRED",
       env.ELEVENLABS_TENANT_TOKEN_REQUIRED,

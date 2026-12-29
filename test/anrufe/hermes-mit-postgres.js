@@ -14,6 +14,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -288,11 +289,11 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf
   }
 }
 
-export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf) {
+export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, startantwort }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe({ t });
+  const anbieter = await starteAnrufstartAttrappe({ t, startantwort });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const warten = {};
@@ -518,6 +519,7 @@ export async function seedeMandant(
     sub,
   ]);
   await sql(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [id, MANDANT_PROFIL]);
+  await saeeFestePreisliste(sql);
 }
 
 export function mandantenAbruf(srv, sub) {

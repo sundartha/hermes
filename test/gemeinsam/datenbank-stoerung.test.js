@@ -4,9 +4,10 @@ import { fileURLToPath } from "node:url";
 
 import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
-import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank, sucheUeberAlleKunden } from "./datenbank-stoerung.js";
 import { adresseOderUeberspringen } from "./echtes-postgres.js";
 import { skriptLauf } from "./skript-lauf.js";
+import { SYSTEM_LESER } from "./system-leser.js";
 
 const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
 const DIESE_DATEI = fileURLToPath(import.meta.url);
@@ -69,6 +70,11 @@ for (const { oft, optionen, erwartet } of [
 test("Das Lesen einer ganzen Tabelle erst ab dem 3. Mal zu stören lehnt die Hilfe beim Bestellen ab und verlangt eine Zeilenbedingung", async (t) => {
   const tabelle = await tabelleMitXundY();
   await assert.rejects(stoereDatenbank(t, sql, { tabelle, bei: "lesen", abMal: 3 }), /abMal braucht dort eine Zeilenbedingung/);
+});
+
+test("Eine Störung beim Schreiben auf eine Rolle zu beschränken lehnt die Hilfe beim Bestellen ab", async (t) => {
+  const tabelle = await tabelleMitXundY();
+  await assert.rejects(stoereDatenbank(t, sql, { tabelle, bei: "UPDATE", rolle: SYSTEM_LESER }), /rolle gibt es nur bei lesen, nicht bei UPDATE/);
 });
 
 for (const { bei, wenn, text, meldung } of [
@@ -310,6 +316,17 @@ async function hermesTabelleMitXundY() {
   await srv.ueberHermesVerbindung([`CREATE TABLE ${tabelle} (id text PRIMARY KEY, wert int)`, `INSERT INTO ${tabelle} VALUES ('x', 1), ('y', 1)`]);
   return tabelle;
 }
+
+test("Ist die Suche über alle Kunden gestört, scheitert sie auch ohne Treffer, das Lesen unter einem Kunden gelingt weiter, und nach dem Beheben sucht sie wieder", GRENZE, async (t) => {
+  const tabelle = await hermesTabelleMitXundY();
+  await srv.ueberHermesVerbindung([`GRANT SELECT ON ${tabelle} TO ${SYSTEM_LESER}`]);
+  const suche = async (id) => (await srv.ueberHermesVerbindung(["BEGIN", `SET LOCAL ROLE ${SYSTEM_LESER}`, lesen(tabelle, id), "COMMIT"]))[2];
+  const stoerung = await stoereDatenbank(t, srv.sql, sucheUeberAlleKunden(tabelle));
+  assert.equal(await suche("gibt-es-nicht"), `Testaufbau: Lesen von ${tabelle} nur für eine Rolle gestört`);
+  assert.deepEqual(await srv.ueberHermesVerbindung([lesen(tabelle, "x")]), [[{ id: "x" }]]);
+  await stoerung.beheben();
+  assert.deepEqual(await suche("x"), [{ id: "x" }]);
+});
 
 const idsIn = async (tabelle) => (await srv.sql(`SELECT id FROM ${tabelle} ORDER BY id`)).rows.map(({ id }) => id);
 

@@ -1,10 +1,6 @@
-import {
-  ELEVENLABS_HOECHSTDAUER_S,
-  BOOTSTRAP_TENANT_ID,
-  resolvePeriodStartIso,
-} from "../begriffe/eingang.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
-import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+import { BOOTSTRAP_TENANT_ID, resolvePeriodStartIso } from "../begriffe/eingang.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
+import { gespraechsgrenzeS, kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";
 
@@ -27,21 +23,25 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
-async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
+async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
+  const abo = await store.tenantSubscription(tenantId);
+  const periodenbeginn = resolvePeriodStartIso(abo);
+  if (!periodenbeginn) return 0;
+  const laufende = await store.activeCallsForSql(tenantId);
+  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
+  return rechne({
+    kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
+    gebuchteMinuten,
+    laufende,
+    jetztMs,
+  });
+}
+
+async function liesRest(rechne: typeof restminuten, auftrag: LeseAuftrag): Promise<number> {
   try {
-    const abo = await store.tenantSubscription(tenantId);
-    const periodenbeginn = resolvePeriodStartIso(abo);
-    if (!periodenbeginn) return 0;
-    const laufende = await store.activeCallsForSql(tenantId);
-    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
-    return rechne({
-      kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
-      gebuchteMinuten,
-      laufende,
-      jetztMs,
-    });
+    return await liesRestOderFehler(rechne, auftrag);
   } catch (fehler) {
-    console.error(`[restminuten] nicht lesbar tenant=${tenantId}:`, Reflect.get(Object(fehler), "message"));
+    console.error(`[restminuten] nicht lesbar tenant=${auftrag.tenantId}:`, Reflect.get(Object(fehler), "message"));
     return 0;
   }
 }
@@ -50,28 +50,43 @@ export const liesRestminuten = (auftrag: LeseAuftrag): Promise<number> => liesRe
 
 export const liesRestsekunden = (auftrag: LeseAuftrag): Promise<number> => liesRest(restsekunden, auftrag);
 
-interface AbgehobenerAnruf {
+interface BegrenzterAnruf {
   id: string;
   tenantId: string;
+  minutenfaktor: number;
 }
 
-interface HoechstdauerSpeicher extends RestminutenSpeicher {
+interface GrenzAuftrag {
+  store: RestminutenSpeicher;
+  minutenJeTarif: MinutenJeTarif;
+  call: Omit<BegrenzterAnruf, "id">;
+  jetztMs: number;
+}
+
+export interface HoechstdauerSpeicher extends RestminutenSpeicher {
   setzeHoechstdauerFrist?: (frist: { callId: string; tenantId: string; faelligAt: string; maxDurationS: number }) => Promise<unknown>;
 }
 
 interface HoechstdauerAuftrag {
   store: HoechstdauerSpeicher;
   minutenJeTarif: MinutenJeTarif;
-  call: AbgehobenerAnruf;
+  call: BegrenzterAnruf;
   abgehobenAt: string;
 }
 
-export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
+async function grenzeS(lies: typeof liesRestminuten, { store, minutenJeTarif, call, jetztMs }: GrenzAuftrag): Promise<number> {
+  const betreiber = call.tenantId === BOOTSTRAP_TENANT_ID;
+  const rest = betreiber ? 0 : await lies({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
+  return gespraechsgrenzeS({ betreiber, restminuten: rest, minutenfaktor: call.minutenfaktor });
+}
+
+const liesRestminutenOderFehler = (auftrag: LeseAuftrag): Promise<number> => liesRestOderFehler(restminuten, auftrag);
+
+export const liesGespraechsgrenzeS = (auftrag: GrenzAuftrag): Promise<number> => grenzeS(liesRestminutenOderFehler, auftrag);
+
+async function setzeGrenzeAbAbheben(lies: typeof liesRestminuten, { store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
   const abgehobenMs = Date.parse(abgehobenAt);
-  const dauerS =
-    call.tenantId === BOOTSTRAP_TENANT_ID
-      ? ELEVENLABS_HOECHSTDAUER_S
-      : ((await liesRestminuten({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs: abgehobenMs })) * MS_PER_MINUTE) / MS_PER_SECOND;
+  const dauerS = await grenzeS(lies, { store, minutenJeTarif, call, jetztMs: abgehobenMs });
   if (dauerS <= 0) return 0;
   await store.setzeHoechstdauerFrist?.({
     callId: call.id,
@@ -81,6 +96,10 @@ export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, 
   });
   return dauerS;
 }
+
+export const setzeHoechstdauerAbAbheben = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminuten, auftrag);
+
+export const setzeHoechstdauerOderFehler = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminutenOderFehler, auftrag);
 
 export function abgehobenAtVon(ergebnis: unknown): string | null {
   const abgehobenAt: unknown = Reflect.get(Object(ergebnis), "answeredAt");

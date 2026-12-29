@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
+import { makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const MIT_AUFTRAG = ["t_offen_0", "t_offen_2", "t_offen_3"];
@@ -79,4 +80,22 @@ test("ein anderer Mandant sieht den offenen Auftrag nicht, der eigene schon", as
   };
   assert.deepEqual(await sichtbar("t_offen_0"), []);
   assert.deepEqual(await sichtbar("t_offen_1"), [{ id: "job_t_offen_1" }]);
+});
+
+test("Bei 4.000 Auftraegen findet Hermes die Kunden mit offenem Auftrag ueber den Index der offenen Auftraege, ohne die erledigten zu lesen", async () => {
+  const db = await neueHermesDatenbank();
+  await db.query("INSERT INTO tenant (id, status) SELECT 'k-' || n, 'active' FROM generate_series(1, 200) AS n");
+  await db.query(`INSERT INTO number (id, tenant_id, provider, status)
+    SELECT 'num-' || n, 'k-' || (n % 200 + 1), 'telnyx', 'provisioning' FROM generate_series(1, 4000) AS n`);
+  await db.query(`INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key)
+    SELECT 'job-' || n, 'k-' || (n % 200 + 1), 'num-' || n, 'provision_number', CASE WHEN n IN (7, 8) THEN 'queued' ELSE 'done' END, 'key-' || n
+    FROM generate_series(1, 4000) AS n`);
+  await db.query("DELETE FROM offener_auftrag_schluessel");
+  await db.query("ANALYZE provisioning_job");
+  const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
+  const sql = makePgStore(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS }).nummernSql();
+  const { ergebnis, abfragen } = await gesendeteAbfragen(() => sql.offene());
+  assert.deepEqual(ergebnis.map(({ job }) => [job.tenantId, job.id]), [["k-8", "job-7"], ["k-9", "job-8"]]);
+  const [kundensuche] = await zugriffeDerAbfragen(db, abfragen, "provisioning_job");
+  liestUeber([kundensuche], "provisioning_job_offen_tenant_idx", "Suche nach Kunden mit offenem Auftrag");
 });

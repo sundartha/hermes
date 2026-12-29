@@ -10,7 +10,7 @@ const KEIN_GESPRAECH = { transcript: [], metadata: { call_duration_secs: 0 } };
 const GESPROCHEN = { transcript: [{ message: "Hallo" }], metadata: { call_duration_secs: 0 } };
 const MIT_DAUER = { transcript: [], metadata: { call_duration_secs: 3 } };
 const ABFRAGE_PROFILE = [KOSTENPROFIL.EL_CONVAI_SIP, KOSTENPROFIL.TELNYX_BUDGET];
-const OHNE_ABFRAGE_FRIST = [KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, KOSTENPROFIL.TELNYX_INBOUND_BUDGET, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI];
+const OHNE_ABFRAGE_FRIST = [KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, KOSTENPROFIL.TELNYX_INBOUND_BUDGET, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI, "telnyx_outbound_el_waehlt"];
 
 const frage = (costProfile, versatz, conversation) =>
   nichtErreichtNachFrist({ call: { costProfile, startedAt: START_ISO }, conversation, nowMs: START_MS + versatz });

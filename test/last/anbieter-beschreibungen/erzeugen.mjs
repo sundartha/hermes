@@ -27,6 +27,7 @@ const AUSWAHL = Object.freeze({
     webhooks: [
       "callAnswered",
       "callHangup",
+      "callCost",
       "callPlaybackEnded",
       "TexmlCallCompletedWebhook",
       "TexmlCallAnsweredWebhook",

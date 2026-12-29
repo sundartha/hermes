@@ -12,13 +12,17 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
+const HTTP_ABGELEHNT = 422;
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUDIO_BYTES = 200_000;
 const EL_BEIN_ENDUNG = "-el";
 const ZEITGRENZE_MS = 120_000;
 
-async function anbieterMitHebel() {
+const angenommen = (leitung) => ({ status: HTTP_OK, koerper: { data: { call_control_id: leitung, result: "ok" } } });
+const abgelehnt = () => ({ status: HTTP_ABGELEHNT, koerper: { errors: [] } });
+
+async function anbieterMitHebel(antwortAufWahl) {
   const anfragen = [];
   const ereignisse = new EventEmitter();
   let freigeben = () => {};
@@ -37,8 +41,9 @@ async function anbieterMitHebel() {
       const elBein = befehl.endsWith(EL_BEIN_ENDUNG);
       if (befehl && !elBein) await frei;
       const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
-      res.end(JSON.stringify({ data: { call_control_id: (elBein ? elVon : calleeVon)(callId), result: "ok" } }));
+      const { status, koerper } = befehl && !elBein ? antwortAufWahl(calleeVon(callId)) : angenommen(elVon(callId));
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(koerper));
     });
   });
   const gewaehlt = (endung) => anfragen.some((a) => a.befehl.startsWith("vorspann-") && a.befehl.endsWith(endung));
@@ -52,8 +57,8 @@ async function anbieterMitHebel() {
   };
 }
 
-async function mitHaengenderWahl(t, lauf) {
-  const anbieter = await anbieterMitHebel();
+async function mitHaengenderWahl(t, antwortAufWahl, lauf) {
+  const anbieter = await anbieterMitHebel(antwortAufWahl);
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufPglite({
     env: {
@@ -74,9 +79,7 @@ async function mitHaengenderWahl(t, lauf) {
     await warteAuf(() => anbieter.calleeGewaehlt());
     const { calls } = await srv.leseSpeicher();
     const callId = calls.find((call) => call.to === ziel).id;
-    assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
-    await warteAuf(() => anbieter.elGewaehlt());
-    await lauf({ srv, anbieter, callId, warteAuf, antwort });
+    await lauf({ srv, signer, anbieter, callId, warteAuf, antwort });
     anbieter.freigeben();
     await antwort;
   } finally {
@@ -89,10 +92,16 @@ async function mitHaengenderWahl(t, lauf) {
 const anrufIn = (stand, callId) => stand.calls.find((call) => call.id === callId);
 const aktuellerAnruf = async (srv, callId) => anrufIn(await srv.leseSpeicher(), callId);
 
-async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf, antwort }) {
+async function storniere(srv, callId) {
   const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);
   await abbruch.text();
+}
+
+async function abbruchVorAntwortDerWahl({ srv, signer, anbieter, callId, warteAuf, antwort }) {
+  assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
+  await warteAuf(() => anbieter.elGewaehlt());
+  await storniere(srv, callId);
   const stand = await warteAuf(async () => {
     const aktuell = await srv.leseSpeicher();
     return anrufIn(aktuell, callId)?.status === "cancelled" && aktuell;
@@ -110,5 +119,16 @@ async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf, antwo
 }
 
 test("6222 AK2: wird der Anruf abgebrochen, waehrend die Antwort der Anbieter-Wahl aussteht, sind beide Beine sofort und auch nach der Antwort genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHaengenderWahl(t, abbruchVorAntwortDerWahl);
+  await mitHaengenderWahl(t, angenommen, abbruchVorAntwortDerWahl);
+});
+
+test("Storniert der Kunde, während der Wählbefehl läuft, und lehnt Telnyx die Wahl danach ab, bleibt der Anruf storniert und zeigt keinen Fehlergrund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHaengenderWahl(t, abgelehnt, async ({ srv, anbieter, callId, antwort }) => {
+    await storniere(srv, callId);
+    anbieter.freigeben();
+    assert.equal((await (await antwort).json()).providerStatus, HTTP_ABGELEHNT, "Hermes hat die Ablehnung von Telnyx verarbeitet");
+    const sicht = await (await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}`)).json();
+    assert.equal(sicht.status, "cancelled");
+    assert.equal(sicht.failureReason, null, "die Ablehnung hat den Anruf nicht beendet, also nennt er ihren Grund nicht");
+  });
 });

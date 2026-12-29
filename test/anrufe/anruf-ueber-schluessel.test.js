@@ -18,6 +18,7 @@ const { SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN, SCHLUESSELSUCHE_WERKZEUG_TOKEN }
   "../gemeinsam/erfundene-geheimnisse.js"
 );
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
+const { stoereDatenbank, sucheUeberAlleKunden } = await import("../gemeinsam/datenbank-stoerung.js");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
 const { legeMandantAn, makePgStore, makePgTestStore } = await import("../pg-helpers.js");
 
@@ -35,6 +36,7 @@ const KONVERSATION = "conv_schluesselsuche_gebunden";
 const NEUE_KONVERSATION = "conv_schluesselsuche_neu";
 const ANDERE_KONVERSATION = "conv_schluesselsuche_andere";
 const NEUE_MIGRATION = "0054_anruf_schluessel_suche";
+const NULLZEICHEN = "\u0000";
 const KEIN_WARTENDER_ANRUF = "abgelehnt grund=kein_wartender_anruf";
 const ABGEHOBEN = "2026-01-01T09:00:00.000Z";
 const BEENDET = "2026-01-01T09:05:00.000Z";
@@ -46,6 +48,8 @@ config.voice.elevenLabsOutbound.agentId = AGENT_ID;
 const sha256 = (wert) => createHash("sha256").update(wert).digest("hex");
 const kundeNr = (nr) => `t_schluesselsuche_${String(nr).padStart(3, "0")}`;
 const ANRUF_KUNDE = kundeNr(7);
+
+const ohneNebentabelle = (db, art) => db.query("DELETE FROM anruf_schluessel WHERE art = $1", [art]);
 
 async function umgebungMitKunden(anzahl) {
   const { store: verwalter, runner, db } = await makePgTestStore();
@@ -145,8 +149,9 @@ const consultRuf = (url, konversation = KONVERSATION) =>
   });
 
 async function initAbfragenBei(anzahlKunden) {
-  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
+  const { anleger, runner, db } = await umgebungMitKunden(anzahlKunden);
   const call = await legeAnrufAn(anleger, wartenderElAnruf());
+  await ohneNebentabelle(db, "stream_token");
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   await mitServer(initRouter(store), async (url) => {
     const antwort = await initMitToken(url, call.streamToken);
@@ -158,8 +163,9 @@ async function initAbfragenBei(anzahlKunden) {
 }
 
 async function consultAbfragenBei(anzahlKunden) {
-  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
+  const { anleger, runner, db } = await umgebungMitKunden(anzahlKunden);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
+  await ohneNebentabelle(db, "el_konversation");
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   const gefragt = [];
   await mitServer(werkzeugRouter(store, gefragt), async (url) => {
@@ -171,11 +177,6 @@ async function consultAbfragenBei(anzahlKunden) {
   assert.deepEqual(gefragt, [call.id], `${anzahlKunden} Kunden`);
   return mitschnitt.length;
 }
-
-const lesendeAbfragen = (mitschnitt) => mitschnitt.filter(({ text }) => /^\s*(WITH|SELECT)\b/i.test(text));
-const klartextIn = (abfragen, wert) => abfragen.filter(({ werte }) => JSON.stringify(werte).includes(wert));
-const schluesselAbfragenMit = (mitschnitt, hash) =>
-  mitschnitt.filter(({ text, werte }) => text.includes("anruf_schluessel") && werte.includes(hash));
 
 test("Init-Webhook: findet den wartenden Anruf bei 10 und bei 200 Kunden mit gleich vielen Datenbankabfragen", async () => {
   const bei10 = await initAbfragenBei(WENIGE_KUNDEN);
@@ -189,13 +190,14 @@ test("Consult-Webhook: findet den Anruf zur Konversationskennung bei 10 und bei 
   assert.equal(bei200, bei10, "die Zahl der Abfragen haengt nicht von der Zahl der Kunden ab");
 });
 
-test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, leeres, fehlendes Token, beendeter und schon gebundener Anruf ergeben 404 kein_wartender_anruf", async (t) => {
+test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, leeres, fehlendes Token, ein Token mit Nullzeichen, beendeter und schon gebundener Anruf ergeben 404 kein_wartender_anruf", async (t) => {
   const protokoll = [];
   t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
+  const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
   const anderer = await legeAnrufAn(anleger, wartenderElAnruf());
   const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
   const beendet = await legeAnrufAn(anleger, { ...wartenderElAnruf(), status: "completed", endedAt: BEENDET });
+  await ohneNebentabelle(db, "stream_token");
   const { store } = await mitschneidendeInstanz(runner);
   await mitServer(initRouter(store), async (url) => {
     const richtig = await initMitToken(url, wartend.streamToken);
@@ -205,50 +207,36 @@ test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, 
       falsch: await initMitToken(url, SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN),
       leer: await initMitToken(url, ""),
       fehlend: await initRuf(url, {}),
+      mitNullzeichen: await initMitToken(url, `${wartend.streamToken}${NULLZEICHEN}`),
       beendet: await initMitToken(url, beendet.streamToken),
       schonGebunden: await initMitToken(url, wartend.streamToken, ANDERE_KONVERSATION),
     };
     for (const [fall, antwort] of Object.entries(abgelehnt)) assert.equal(antwort.status, HTTP_NOT_FOUND, fall);
   });
-  assert.equal(protokoll.filter((zeile) => zeile.includes(KEIN_WARTENDER_ANRUF)).length, 5);
+  assert.equal(protokoll.filter((zeile) => zeile.includes(KEIN_WARTENDER_ANRUF)).length, 6);
   assert.equal(protokoll.filter((zeile) => zeile.includes(KEIN_WARTENDER_ANRUF) && zeile.endsWith(` call=${wartend.id}`)).length, 1);
   assert.equal(protokoll.some((zeile) => zeile.includes(`call=${anderer.id}`)), false);
 });
 
-test("Init-Webhook: zeigt ein Schluesseleintrag auf einen Anruf mit anderem Token, wird der Anruf nicht gebunden", async () => {
-  const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const call = await legeAnrufAn(anleger, wartenderElAnruf());
-  await db.query(`UPDATE anruf_schluessel SET wert_hash = $1 WHERE call_id = $2 AND wert_hash = $3`, [
-    sha256(SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN),
-    call.id,
-    sha256(call.streamToken),
-  ]);
-  const { store } = await mitschneidendeInstanz(runner);
-  await mitServer(initRouter(store), async (url) => {
-    assert.equal((await initMitToken(url, SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN)).status, HTTP_NOT_FOUND);
-  });
-});
-
-test("Init-Webhook: die Suche schickt das Token nur als SHA-256 an die Datenbank, nie im Klartext", async () => {
-  const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const call = await legeAnrufAn(anleger, wartenderElAnruf());
-  const { store, mitschnitt } = await mitschneidendeInstanz(runner);
-  await mitServer(initRouter(store), async (url) => {
-    assert.equal((await initMitToken(url, call.streamToken)).status, HTTP_OK);
-  });
-  assert.deepEqual(klartextIn(lesendeAbfragen(mitschnitt), call.streamToken), []);
-  assert.ok(schluesselAbfragenMit(mitschnitt, sha256(call.streamToken)).length > 0, "gesucht wird ueber den Hash in anruf_schluessel");
-});
-
-test("Consult-Webhook: die Suche schickt die Konversationskennung nur als SHA-256 an die Datenbank, nie im Klartext", async () => {
+test("Consult-Webhook: eine Rueckfrage zu unbekannter oder leerer Kennung, zu einer Kennung mit Nullzeichen oder zu einem beendeten Anruf ergibt 404 kein_laufender_anruf", async () => {
   const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
   await legeAnrufAn(anleger, gebundenerAnruf());
-  const { store, mitschnitt } = await mitschneidendeInstanz(runner);
-  await mitServer(werkzeugRouter(store, []), async (url) => {
-    assert.equal((await consultRuf(url)).status, HTTP_OK);
+  await legeAnrufAn(anleger, { status: "completed", endedAt: BEENDET, elevenlabsConversationId: ANDERE_KONVERSATION });
+  const { store } = await mitschneidendeInstanz(runner);
+  const gefragt = [];
+  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
+    const abgelehnt = {
+      unbekannt: await consultRuf(url, NEUE_KONVERSATION),
+      leer: await consultRuf(url, ""),
+      mitNullzeichen: await consultRuf(url, `${KONVERSATION}${NULLZEICHEN}`),
+      beendet: await consultRuf(url, ANDERE_KONVERSATION),
+    };
+    for (const [fall, antwort] of Object.entries(abgelehnt)) {
+      assert.equal(antwort.status, HTTP_NOT_FOUND, fall);
+      assert.equal((await antwort.json()).error, "kein_laufender_anruf", fall);
+    }
   });
-  assert.deepEqual(klartextIn(lesendeAbfragen(mitschnitt), KONVERSATION), []);
-  assert.ok(schluesselAbfragenMit(mitschnitt, sha256(KONVERSATION)).length > 0, "gesucht wird ueber den Hash in anruf_schluessel");
+  assert.deepEqual(gefragt, []);
 });
 
 test("Bestand: ein Anruf, der vor der neuen Migration angelegt wurde, wird danach ueber Token und Konversationskennung gefunden", async () => {
@@ -281,13 +269,13 @@ test("Schluesseltabelle: haelt zu Token, Anbieter-Kennung, Konversationskennung 
   for (const klartext of klartexte) assert.equal(tabelle.includes(klartext), false, klartext);
 });
 
-test("Lesefehler der Schluesseltabelle: Init und Consult antworten 500, nie 404, auch fuer unbekannte Token und Kennungen", async (t) => {
+test("Ist die Suche nach dem Anruf nicht lesbar, antworten Init und Consult mit 500, nie 404, auch fuer unbekannte Token und Kennungen", async (t) => {
   t.mock.method(console, "error", () => {});
   const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
   const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
   await legeAnrufAn(anleger, gebundenerAnruf());
   const { store } = await mitschneidendeInstanz(runner);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
   await mitServer(initRouter(store), async (url) => {
     for (const token of [wartend.streamToken, SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN]) {
       const antwort = await initMitToken(url, token);
@@ -303,5 +291,6 @@ test("Lesefehler der Schluesseltabelle: Init und Consult antworten 500, nie 404,
       assert.deepEqual(await antwort.json(), { error: "intern" }, konversation);
     }
   });
+  await stoerung.beheben();
   assert.deepEqual(gefragt, []);
 });

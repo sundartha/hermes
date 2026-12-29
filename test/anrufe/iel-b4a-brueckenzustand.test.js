@@ -78,6 +78,12 @@ for (const profilSchluessel of ANDERE_PROFILE) {
   });
 }
 
+test("Wählt ElevenLabs den Anruf, gibt es keine zwei Leitungen zu verbinden, auch nach dem Abheben wartet nichts", () => {
+  const costProfile = KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT;
+  assert.equal(costProfile, "telnyx_outbound_el_waehlt", "das Kostenprofil des Weges fehlt");
+  assert.equal(bridgeStateOf({ costProfile, answeredAt: T0_ISO }), BRIDGE_STATE.KEIN_EL_INBOUND);
+});
+
 test("IEL-B4a-3: Altdatensatz ohne die Bruecken-Felder (undefined) hydriert wie null", () => {
   assert.equal(
     bridgeStateOf({ costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI }),
