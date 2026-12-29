@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
-import { widerrufZustimmung } from "../../src/i18n/widerruf-zustimmung-text.ts";
+import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";

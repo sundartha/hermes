@@ -73,5 +73,6 @@ export {
 } from "./kosten-beleg.ts";
 export { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 export { minutenpaketAngebot } from "./minutenpaket-angebot.ts";
+export { paketGutschreiben } from "./minutenpaket-gutschrift.ts";
 export { minutenpaketKaufen } from "./minutenpaket-kauf.ts";
 export type { PaketDienste } from "./minutenpaket-kauf.ts";

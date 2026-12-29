@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { MINUTENPAKETE, KUNDENZUSTAND, type Minutenpaket } from "../begriffe/eingang.ts";
-import type { BestelltesPaket } from "../store/minutenpaket-sql.ts";
+import { MINUTENPAKETE, KUNDENZUSTAND, type BestelltesPaket, type Minutenpaket } from "../begriffe/eingang.ts";
 import { fehler, ok, jetztDatum, type Ergebnis } from "../utils/eingang.ts";
 import { zahlungsmittelVon, type LaufendesAbo } from "./abo-lage.ts";
 import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";

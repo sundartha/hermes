@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { widerrufZustimmung } from "../../src/i18n/widerruf-zustimmung-text.ts";
+import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { jetztDatum, jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { PAKET_PREISE, PERIODE, PLUS, PRO, STARTER, aboVon, kennungenVon, kopieVon, monatszeile, postenZu, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";

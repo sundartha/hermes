@@ -7,3 +7,35 @@ export const MINUTENPAKETE = Object.freeze([
 export const MINUTENPAKET_SLUGS = ["small", "medium", "large"] as const;
 
 export type Minutenpaket = (typeof MINUTENPAKETE)[number];
+
+export interface BestelltesPaket {
+  rechnung: string;
+  auftrag: string;
+  paket: string;
+  minuten: number;
+  preisCents: number;
+  sprache: "de" | "en";
+  bestelltAt: Date;
+  bezahltAt: Date | null;
+  storniertAt: Date | null;
+}
+
+export type NeuesPaket = Omit<BestelltesPaket, "bezahltAt" | "storniertAt"> & { zustimmungWortlaut: string };
+
+export interface Zeitraumwechsel {
+  altAbIso: string;
+  neuAbIso: string;
+  kontingent: number;
+  verbraucht: number;
+}
+
+export interface MinutenpaketSpeicher {
+  minutenpaketAnlegen: (tenantId: string, paket: NeuesPaket) => Promise<void>;
+  minutenpaketZumAuftrag: (tenantId: string, auftrag: string) => Promise<BestelltesPaket | null>;
+  offeneMinutenpakete: (tenantId: string) => Promise<BestelltesPaket[]>;
+  kundenMitOffenemMinutenpaket: () => Promise<string[]>;
+  minutenpaketGutschreiben: (tenantId: string, rechnung: string, jetzt: Date) => Promise<boolean>;
+  minutenpaketStornieren: (tenantId: string, rechnung: string, jetzt: Date) => Promise<void>;
+  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
+  paketrestMitnehmen: (tenantId: string, wechsel: Zeitraumwechsel) => Promise<void>;
+}

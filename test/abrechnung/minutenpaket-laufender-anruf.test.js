@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { paketGutschreiben } from "../../src/billing/minutenpaket-gutschrift.ts";
+import { paketGutschreiben } from "../../src/billing/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { legeAnrufeAn, legeMandantAn, oeffneFassadeAufPglite } from "../pg-helpers.js";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { MinutenJeTarif } from "../config.ts";
-import type { BestelltesPaket, MinutenpaketSpeicher } from "../store/minutenpaket-sql.ts";
+import type { BestelltesPaket, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import { MS_PER_HOUR, MS_PER_SECOND, jetztDatum } from "../utils/eingang.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { befundAus, type RechnungsBefund } from "./rechnung-ergebnis.ts";

@@ -1,6 +1,5 @@
-import { resolvePeriodStartIso } from "../begriffe/eingang.ts";
+import { resolvePeriodStartIso, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
-import type { MinutenpaketSpeicher } from "../store/minutenpaket-sql.ts";
 import { MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 import { kontingentFuerTarif, laufendeMinuten } from "./restminuten.ts";
 import type { RestminutenSpeicher } from "./restminuten-lesen.ts";

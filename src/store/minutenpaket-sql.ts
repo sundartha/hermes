@@ -1,26 +1,13 @@
+import type { BestelltesPaket, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
-
-export interface BestelltesPaket {
-  rechnung: string;
-  auftrag: string;
-  paket: string;
-  minuten: number;
-  preisCents: number;
-  sprache: "de" | "en";
-  bestelltAt: Date;
-  bezahltAt: Date | null;
-  storniertAt: Date | null;
-}
-
-export type NeuesPaket = Omit<BestelltesPaket, "bezahltAt" | "storniertAt"> & { zustimmungWortlaut: string };
 
 interface Zeile {
   tenant_id: string;
   rechnung: string;
   auftrag: string;
   paket: string;
-  minuten: number;
-  preis_cents: number;
+  minuten: string;
+  preis_cents: string;
   sprache: "de" | "en";
   bestellt_at: Date;
   bezahlt_at: Date | null;
@@ -34,24 +21,6 @@ interface Client {
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber: Abhaengigkeiten["runner"];
-}
-
-export interface Zeitraumwechsel {
-  altAbIso: string;
-  neuAbIso: string;
-  kontingent: number;
-  verbraucht: number;
-}
-
-export interface MinutenpaketSpeicher {
-  minutenpaketAnlegen: (tenantId: string, paket: NeuesPaket) => Promise<void>;
-  minutenpaketZumAuftrag: (tenantId: string, auftrag: string) => Promise<BestelltesPaket | null>;
-  offeneMinutenpakete: (tenantId: string) => Promise<BestelltesPaket[]>;
-  kundenMitOffenemMinutenpaket: () => Promise<string[]>;
-  minutenpaketGutschreiben: (tenantId: string, rechnung: string, jetzt: Date) => Promise<boolean>;
-  minutenpaketStornieren: (tenantId: string, rechnung: string, jetzt: Date) => Promise<void>;
-  zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
-  paketrestMitnehmen: (tenantId: string, wechsel: Zeitraumwechsel) => Promise<void>;
 }
 
 const SPALTEN = "rechnung, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, bezahlt_at, storniert_at";
@@ -85,8 +54,8 @@ const alsPaket = (zeile: Zeile): BestelltesPaket => ({
   rechnung: zeile.rechnung,
   auftrag: zeile.auftrag,
   paket: zeile.paket,
-  minuten: zeile.minuten,
-  preisCents: zeile.preis_cents,
+  minuten: Number(zeile.minuten),
+  preisCents: Number(zeile.preis_cents),
   sprache: zeile.sprache,
   bestelltAt: zeile.bestellt_at,
   bezahltAt: zeile.bezahlt_at,
@@ -125,7 +94,7 @@ export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): Mi
     },
     async zusatzminuten(tenantId, abIso) {
       const [zeile] = await frage(ZUSATZ_SQL, [tenantId, abIso]);
-      return zeile?.minuten ?? 0;
+      return Number(zeile?.minuten ?? 0);
     },
     async paketrestMitnehmen(tenantId, { altAbIso, neuAbIso, kontingent, verbraucht }) {
       await schreibe(REST_MITNEHMEN_SQL, tenantId, [tenantId, altAbIso, neuAbIso, kontingent, verbraucht]);
