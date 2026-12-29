@@ -1,4 +1,4 @@
-export { activeLlmErrors, createLlmProvider } from "./anbieter.ts";
+export { activeLlmErrors, createLlmProvider, modellErgebnis } from "./anbieter.ts";
 export {
   LlmUnavailableError,
   attemptReachedProvider,

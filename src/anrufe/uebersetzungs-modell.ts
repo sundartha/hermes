@@ -23,8 +23,15 @@ type Uebersetzer = (anfrage: { system: string; texte: readonly string[] }) => Pr
 
 export const spracheBekannt = (code: string): boolean => SPRACHNAMEN.of(code) !== undefined;
 
-export function macheUebersetzer({ fristMs, beschreibung, form }: { fristMs: number; beschreibung: string; form: Record<string, unknown> }): Uebersetzer {
-  const llm: UebersetzungsClient = createSecondaryLlmClient({ config, requestTimeoutMs: fristMs, maxRetries: UEBERSETZUNG_MAX_RETRIES, metrics });
+interface Uebersetzungsauftrag {
+  zweck: "uebersetzung" | "oberflaechentexte";
+  fristMs: number;
+  beschreibung: string;
+  form: Record<string, unknown>;
+}
+
+export function macheUebersetzer({ zweck, fristMs, beschreibung, form }: Uebersetzungsauftrag): Uebersetzer {
+  const llm: UebersetzungsClient = createSecondaryLlmClient({ config, zweck, requestTimeoutMs: fristMs, maxRetries: UEBERSETZUNG_MAX_RETRIES, metrics });
   const werkzeug = {
     name: UEBERSETZUNG_TOOL,
     description: beschreibung,

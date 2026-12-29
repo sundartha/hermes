@@ -110,7 +110,7 @@ test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit
   const eigene = await starteWelt({ env: messwerteUmgebung(empfaenger) });
   t.after(() => eigene.stop());
 
-  const { status, koerper } = await starteAnruf(eigene.srv, neueAnrufNummer(0));
+  const { status, koerper } = await starteAnruf(eigene.srv, neueAnrufNummer(0), { language: "de" });
   assert.equal(status, 200, JSON.stringify(koerper));
   const { callId } = koerper;
   const abgehobenMs = eigene.jetztMs;

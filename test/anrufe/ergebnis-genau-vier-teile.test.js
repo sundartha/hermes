@@ -85,7 +85,7 @@ const ausListe = async (pfad, id) => (await lies(pfad)).calls.find((anruf) => an
 
 async function werkzeugAnsichten(id) {
   const ergebnis = await antwortVon(welt, "get_call_result", { call_id: id, language: "de" });
-  const ende = await antwortVon(welt, "await_call_event", { call_id: id });
+  const ende = await antwortVon(welt, "await_call_event", { call_id: id, language: "de" });
   assert.equal(ende.structuredContent.event, "done", "Vorbedingung: der Anruf ist beendet");
   return {
     get_call_result: ergebnis.structuredContent,
