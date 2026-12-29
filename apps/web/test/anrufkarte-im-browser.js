@@ -88,10 +88,13 @@ export const goToScene = (tab, scene) => askCard(tab, `scrollStoryTo(${scene / L
 
 export const letStoryRun = (tab) => tab.evaluate("window.storyHoldsWhen = () => false; window.storyHolds = false;");
 
+export const holdStoryWhen = (tab, condition) => tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${condition};`);
+export const untilStoryHolds = (tab, what) => tab.until(what, "window.storyHolds");
+
 export async function assertCardShows(tab, { shows, hides = [] }, situation) {
   const asExpected = `((texts) => texts && ${JSON.stringify(shows)}.every((text) => texts.includes(text)) && !${JSON.stringify(hides)}.some((text) => texts.includes(text)))(textsOnCard())`;
-  await tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${inPage(asExpected, { functions: [shownCard, spokenText, textsOnCard] })};`);
-  await tab.until(situation, "window.storyHolds").catch(() => null);
+  await holdStoryWhen(tab, inPage(asExpected, { functions: [shownCard, spokenText, textsOnCard] }));
+  await untilStoryHolds(tab, situation).catch(() => null);
   const texts = await readCard(tab);
   assert.ok(texts, `${situation}: ${NO_CARD}`);
   const difference = { "fehlt": shows.filter((text) => !texts.includes(text)), "zu viel": hides.filter((text) => texts.includes(text)) };
