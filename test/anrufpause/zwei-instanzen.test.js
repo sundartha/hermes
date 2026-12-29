@@ -74,10 +74,8 @@ async function startetUndEndet(t, instanz, { rufeAn, ziel, anbieter, sql, aender
 }
 
 async function brichWartendeAbfrageAb(t, { sql, sperren }) {
-  const { pid } = await warteBis(t, { quellen: [sperren] }, async () => {
-    const { sitzungen } = await sperren.lesen();
-    return sitzungen.find((sitzung) => sitzung.wartet);
-  });
+  const { rows: halter } = await sql("SELECT pg_backend_pid() AS pid");
+  const pid = await warteBis(t, { quellen: [sperren] }, async () => (await sperren.wartendeHinter(halter[0].pid))[0]);
   const { rows } = await sql("SELECT pg_cancel_backend($1) AS abgebrochen", [pid]);
   assert.deepEqual(rows, [{ abgebrochen: true }]);
 }

@@ -22,10 +22,11 @@ export async function gleichzeitigZugestellt(t, { adresse, sperre }, zustellunge
             beantwortet.emit("aenderung");
           }),
         );
-        await warteBis(t, { quellen: [sperren, beantwortet] }, async () => {
-          const { sitzungen } = await sperren.lesen();
-          return fertig + sitzungen.filter(({ wartet }) => wartet).length >= antworten.length;
-        });
+        await warteBis(
+          t,
+          { quellen: [sperren, beantwortet] },
+          async () => fertig + (await sperren.wartendeHinter(halter.processID)).length >= antworten.length,
+        );
       }
     } finally {
       await halter.query("COMMIT");
