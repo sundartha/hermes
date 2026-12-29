@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG } from "./stripe-bestand.mjs";
@@ -32,6 +32,23 @@ const PAUSE_LETZTE_MS = 15_000;
 const MELDUNG_PAUSEN_MS = [PAUSE_ERSTE_MS, PAUSE_KURZ_MS, PAUSE_MITTEL_MS, PAUSE_LANG_MS, PAUSE_LETZTE_MS];
 const ERFOLG_AB = 200;
 const ERFOLG_BIS = 300;
+const WEBHOOK_ADRESSEN = Object.freeze([
+  "3.18.12.63",
+  "3.130.192.231",
+  "13.235.14.237",
+  "13.235.122.149",
+  "18.211.135.69",
+  "35.154.171.200",
+  "52.15.183.38",
+  "54.88.130.119",
+  "54.88.130.237",
+  "54.187.174.169",
+  "54.187.205.235",
+  "54.187.216.72",
+  "35.157.207.129",
+  "3.69.109.8",
+  "3.120.168.93",
+]);
 const KONTEXT = "[ersatz] stripe:";
 
 const PRODUKT = "prod_ersatz";
@@ -99,10 +116,17 @@ export function signiere(geheimnis, roh) {
   return `t=${zeit},v1=${signatur}`;
 }
 
-function meldungsZusteller(hermes, geheimnis) {
+export function stripeAbsender(nummer) {
+  return WEBHOOK_ADRESSEN[nummer % WEBHOOK_ADRESSEN.length];
+}
+
+function meldungsZusteller(hermes, geheimnis, abgewieseneMeldungen) {
+  let gesendet = 0;
   const stelleZu = async (roh) => {
-    const kopf = { "content-type": "application/json", "stripe-signature": signiere(geheimnis, roh) };
+    const kopf = { "content-type": "application/json", "stripe-signature": signiere(geheimnis, roh), "x-forwarded-for": stripeAbsender(gesendet) };
+    gesendet += 1;
     const status = await sendeAnHermes(hermes, { pfad: MELDUNG_PFAD, kopf, roh });
+    if (status === HTTP_ZU_VIELE) abgewieseneMeldungen.zaehle();
     if (status < ERFOLG_AB || status >= ERFOLG_BIS) throw new Error(`Hermes antwortet ${status}`);
   };
 
@@ -141,7 +165,7 @@ function betragJePreis(umgebung) {
   return (id) => betraege.get(id) ?? PREIS_STARTER_CENT;
 }
 
-export function erzeugeStripe(umgebung) {
+export function erzeugeStripe(umgebung, { abgewieseneMeldungen }) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = erzeugeKunden();
   const abos = new Map();
@@ -151,7 +175,7 @@ export function erzeugeStripe(umgebung) {
   const rechnungen = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
-  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS);
+  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS, abgewieseneMeldungen);
 
   const legeEreignisAn = (sitzung) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };

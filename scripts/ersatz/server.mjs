@@ -110,18 +110,23 @@ function messeCpu(cpuAnzahl) {
   return () => messung.wert;
 }
 
+function erzeugeAnbieter(umgebung, { werte, nummernabfragen, gescheitertesAuflegen, abgewieseneMeldungen }) {
+  const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
+  const telnyx = erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen });
+  const stripe = erzeugeStripe(umgebung, { abgewieseneMeldungen });
+  return [telnyx, elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), stripe, erzeugeExa(), erzeugeBrevo()];
+}
+
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const verzoegerung = erzeugeVerzoegerung(werte);
-  const nummernabfragen = erzeugeZaehler();
-  const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
-  const gescheitertesAuflegen = erzeugeZaehler();
-  const anbieter = [erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa(), erzeugeBrevo()];
+  const zaehler = { nummernabfragen: erzeugeZaehler(), gescheitertesAuflegen: erzeugeZaehler(), abgewieseneMeldungen: erzeugeZaehler() };
+  const anbieter = erzeugeAnbieter(umgebung, { werte, ...zaehler });
   const passtZuAnbieter = passtAufWege(anbieter.flatMap(({ wege }) => wege));
   const kenntWeg = (methode, pfad) => typeof pfad === "string" && !pfad.includes("?") && !istSteuerweg(pfad) && passtZuAnbieter(methode, pfad);
   const bestellungen = erzeugeBestellungen(kenntWeg);
   const mitschrift = erzeugeMitschrift(werte, kenntWeg);
-  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen, mitschrift }), bestellungen, mitschrift, ...anbieter].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen: zaehler.gescheitertesAuflegen, mitschrift }), bestellungen, mitschrift, ...anbieter].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);
@@ -138,8 +143,9 @@ function erzeugeBehandlung(umgebung) {
       offeneAnfragen: offen.anzahl,
       gehalteneAnfragen: bestellungen.gehalteneAnfragen(),
       ...einstellbareWerte(werte),
-      gescheiterteAuflegebefehle: gescheitertesAuflegen.anzahl(),
-      nummernabfragen: nummernabfragen.anzahl(),
+      gescheiterteAuflegebefehle: zaehler.gescheitertesAuflegen.anzahl(),
+      abgewieseneStripeMeldungen: zaehler.abgewieseneMeldungen.anzahl(),
+      nummernabfragen: zaehler.nummernabfragen.anzahl(),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });

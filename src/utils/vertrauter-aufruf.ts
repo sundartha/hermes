@@ -11,7 +11,7 @@ export const isLocalSocket = (req: Pick<Request, "socket">): boolean =>
   LOKALE_ADRESSEN.includes(String(req.socket.remoteAddress));
 
 const isProxyForwarded = (req: Pick<Request, "headers">): boolean =>
-  Boolean(req.headers["x-forwarded-for"]);
+  Boolean(req.headers["x-forwarded-for"]) || req.headers["cf-connecting-ip"] !== undefined;
 
 export const isTrustedLocalCaller = (req: Anfragekopf): boolean =>
   isLocalSocket(req) && !isProxyForwarded(req);

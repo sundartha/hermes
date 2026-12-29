@@ -194,6 +194,7 @@ const leitungFrei = (t, callId) =>
   });
 
 async function beideLeitungenAuflegen(t, callId) {
+  await umgebung.srv.hintergrund.abwarten();
   await telnyxEreignis(callId, "call.hangup");
   if (umgebung.attrappe.waehlbefehle.includes(`vorspann-${callId}-el`)) {
     await umgebung.srv.warteBis(t, () => aktionenAn(elVon(callId), "hangup").length > 0);
