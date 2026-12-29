@@ -19,10 +19,6 @@ export function merkeLogGeheimnisse(umgebung: Readonly<Record<string, string | u
   for (const wert of werte.sort((links, rechts) => rechts.length - links.length)) geheimnisWerte.add(wert);
 }
 
-export function merkeLogGeheimnis(wert: string | undefined): void {
-  if (wert) geheimnisWerte.add(wert);
-}
-
 export function ersetzeLogGeheimnisse(text: string): string {
   return [...geheimnisWerte].reduce((rest, wert) => rest.replaceAll(wert, VERBORGEN), text);
 }

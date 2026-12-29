@@ -112,14 +112,7 @@
   }
 }
 
-/* Großer Knopf und daneben, leiser, der zweite Weg für alle, die schon eine Nummer haben. */
-.knopf-paar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(0.375 * var(--e, 1rem)) calc(1.5 * var(--e, 1rem));
-}
-
+/* Leiser Knopf im Text, unterstrichen wie ein Verweis. */
 .k-verweis {
   min-height: 2.75rem;
   padding: 0;

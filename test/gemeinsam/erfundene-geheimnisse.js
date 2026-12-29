@@ -71,20 +71,9 @@ export const NACHKONTROLLE_LAUF_TOKEN = "lauf-token-erfunden-nachkontrolle";
 export const NACHKONTROLLE_UPDATE_TOKEN = "update-token-erfunden-nachkontrolle";
 export const LASTLAUF_WERKZEUG_TOKEN = "lastlauf-erfundenes-werkzeug-token-0123456789";
 
-export const KENNZAHLEN_PASSWORT = "Kz-erfunden-Passwort-0001";
-export const KENNZAHLEN_PASSWORT_SONDERZEICHEN = "a@b%c";
-export const KENNZAHLEN_PASSWORT_SONDERZEICHEN_KODIERT = "a%40b%25c";
-export const KENNZAHLEN_PASSWORT_NICHT_DEKODIERBAR = "Kz%zz-roh-0002";
 export const LLM_SCHLUESSEL_BEISPIEL = "test-llm-anbieter-erfunden-key";
 export const LLM_SCHLUESSEL_ABGELEHNT = "test-llm-abgelehnt-erfunden-key";
 export const EL_R5_SCHLUESSEL = "el-r5-geheim";
-export const KENNZAHLEN_PASSWORT_ABFRAGE = "Kz-erfunden-Abfrage-0003";
-export const KENNZAHLEN_PASSWORT_LEERER_HOST = "Kz-erfunden-Socket-0004";
-export const KENNZAHLEN_PASSWORT_UNZERLEGBAR = "Kz-erfunden-Unzerlegbar-0005";
-export const KENNZAHLEN_PASSWORT_ABFRAGE_KODIERT = "Kz%2Derfunden-Abfrage-0003";
-export const KENNZAHLEN_PASSWORT_UNZERLEGBAR_KODIERT = "Kz%2Derfunden-Dekodiert-0006";
-export const KENNZAHLEN_PASSWORT_UNZERLEGBAR_DEKODIERT = "Kz-erfunden-Dekodiert-0006";
-export const KENNZAHLEN_PASSWORT_OHNE_SCHEMA = "Kz-erfunden-Passwort-0007";
 
 export const EL_OUTBOUND_SCHLUESSEL_BEISPIEL = "el-outbound-erfunden-key";
 export const EL_OUTBOUND_AGENT_ID_BEISPIEL = "agent_el_outbound_erfunden";
