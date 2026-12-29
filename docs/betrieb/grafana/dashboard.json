@@ -31,10 +31,14 @@
       }
     ]
   },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
   "panels": [
     {
       "type": "row",
-      "title": "Heute",
+      "title": "Überblick",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -45,13 +49,152 @@
       "panels": []
     },
     {
+      "type": "table",
+      "title": "Hier wartet der Kunde",
+      "description": "Wie lange Kunden im gewählten Zeitraum gewartet haben, die langsamste Strecke oben. „Langsamste 5 % ab“ ist das 95. Perzentil. Es ist aus den Stufen der Verteilung geschätzt und kann über dem größten echten Wert liegen. Die höchste Stufe ist 60 s bei den Strecken und 10 s bei der Bezahlseite, mehr zeigt diese Spalte nie. Die Bezahlseite zählt nur erfolgreiche Aufrufe.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (strecke) (max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) / (sum by (strecke) (max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace(sum (max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) / (sum (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "(histogram_quantile(0.95, sum by (le, strecke) (max_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_bucket{instance=~\"${umgebung}-.+\"}[$__range])))) >= 0) or label_replace((histogram_quantile(0.95, sum by (le) (max_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_bucket{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range])))) >= 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "(sum by (strecke) (max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_count{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace((sum (max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_count{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0), \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "expr": "(sum by (strecke) (max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_wartezeit_seconds_sum{instance=~\"${umgebung}-.+\"}[$__range]))) > 0) or label_replace((sum (max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]) - (last_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[1d] offset $__range) or 0 * max_over_time(hermes_http_server_duration_milliseconds_sum{instance=~\"${umgebung}-.+\", route=\"/api/self-service/billing/checkout-session\", method=\"POST\", status_class=\"2xx\"}[$__range]))) > 0) / 1000, \"strecke\", \"bezahlseite\", \"\", \"\")",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "strecke": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "strecke": "Strecke",
+              "Value #A": "Durchschnitt",
+              "Value #B": "Langsamste 5 % ab",
+              "Value #C": "Anzahl",
+              "Value #D": "Summe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Durchschnitt",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Strecke"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "auftrag_bis_gewaehlt": {
+                        "text": "Auftrag bis gewählt"
+                      },
+                      "abheben_bis_erstes_wort": {
+                        "text": "Abheben bis erstes Wort"
+                      },
+                      "auflegen_bis_ergebnis": {
+                        "text": "Auflegen bis Ergebnis"
+                      },
+                      "bezahlseite": {
+                        "text": "Bezahlseite öffnen"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anzahl"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "panels": []
+    },
+    {
       "type": "bargauge",
       "title": "Anrufe heute",
       "gridPos": {
         "h": 8,
         "w": 16,
         "x": 0,
-        "y": 1
+        "y": 28
       },
       "datasource": {
         "type": "prometheus",
@@ -81,7 +224,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 1
+        "y": 28
       },
       "datasource": {
         "type": "prometheus",
@@ -110,7 +253,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -145,7 +288,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -173,7 +316,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 9
+        "y": 36
       },
       "datasource": {
         "type": "prometheus",
@@ -208,7 +351,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 17
+        "y": 44
       },
       "datasource": {
         "type": "prometheus",
@@ -236,7 +379,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 17
+        "y": 44
       },
       "datasource": {
         "type": "prometheus",
@@ -266,7 +409,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 52
       },
       "panels": []
     },
@@ -277,7 +420,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 53
       },
       "datasource": {
         "type": "prometheus",
@@ -297,7 +440,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 53
       },
       "datasource": {
         "type": "prometheus",
@@ -317,7 +460,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 34
+        "y": 61
       },
       "datasource": {
         "type": "prometheus",
@@ -337,7 +480,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 34
+        "y": 61
       },
       "datasource": {
         "type": "prometheus",
@@ -357,7 +500,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 42
+        "y": 69
       },
       "datasource": {
         "type": "prometheus",
@@ -377,7 +520,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 42
+        "y": 69
       },
       "datasource": {
         "type": "prometheus",
@@ -397,7 +540,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 50
+        "y": 77
       },
       "datasource": {
         "type": "prometheus",
@@ -417,7 +560,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 50
+        "y": 77
       },
       "datasource": {
         "type": "prometheus",
@@ -437,7 +580,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 58
+        "y": 85
       },
       "datasource": {
         "type": "prometheus",
@@ -457,7 +600,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 58
+        "y": 85
       },
       "datasource": {
         "type": "prometheus",
@@ -478,7 +621,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 66
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -499,7 +642,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 66
+        "y": 93
       },
       "datasource": {
         "type": "prometheus",
@@ -520,7 +663,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 74
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -541,7 +684,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 74
+        "y": 101
       },
       "datasource": {
         "type": "prometheus",
@@ -562,7 +705,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 82
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -583,7 +726,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 82
+        "y": 109
       },
       "datasource": {
         "type": "prometheus",
@@ -604,7 +747,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 90
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -624,7 +767,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 90
+        "y": 117
       },
       "datasource": {
         "type": "prometheus",
@@ -644,7 +787,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 98
+        "y": 125
       },
       "datasource": {
         "type": "prometheus",
@@ -665,7 +808,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 106
+        "y": 133
       },
       "datasource": {
         "type": "prometheus",
@@ -686,7 +829,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 106
+        "y": 133
       },
       "datasource": {
         "type": "prometheus",
@@ -707,7 +850,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 114
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -728,7 +871,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 114
+        "y": 141
       },
       "datasource": {
         "type": "prometheus",
@@ -749,7 +892,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 122
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -769,7 +912,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 122
+        "y": 149
       },
       "datasource": {
         "type": "prometheus",
@@ -789,7 +932,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 130
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -809,7 +952,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 130
+        "y": 157
       },
       "datasource": {
         "type": "prometheus",
@@ -829,7 +972,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 138
+        "y": 165
       },
       "datasource": {
         "type": "prometheus",
@@ -850,7 +993,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 138
+        "y": 165
       },
       "datasource": {
         "type": "prometheus",

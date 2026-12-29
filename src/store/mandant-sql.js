@@ -93,8 +93,10 @@ const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
 
 const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 
-const sperreZeile = async (client, tenantId) =>
-  (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
+const sperreZeile = (runner, tenantId) =>
+  runner.withClient((client) =>
+    imMandantenArbeit(client, { tenantId }, async () => (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null),
+  );
 
 export async function kaufBestaetigen(client, tenantId) {
   const { rows } = await client.query(
@@ -111,8 +113,7 @@ const unbestaetigtSql = (mandant) =>
 function macheAboSql({ runner, schreiber }) {
   const schreiben = (tenantId, arbeit) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
-  const aboLesen = async (tenantId) =>
-    aboLesungAus(tenantId, await runner.withClient((client) => sperreZeile(client, tenantId)));
+  const aboLesen = async (tenantId) => aboLesungAus(tenantId, await sperreZeile(runner, tenantId));
 
   async function mandantenSperren({ ids = null } = {}) {
     const { rows } = await runner.withClient((client) =>
@@ -198,7 +199,7 @@ function macheAboSql({ runner, schreiber }) {
 
 export function macheMandantSql({ runner, schreiber = runner }) {
   async function sperreLesen(tenantId) {
-    const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
+    const zeile = await sperreZeile(runner, tenantId);
     const felder = zeileZuSperre(zeile ?? {});
     return { ...sperreAusZustand({ tenants: [{ id: tenantId, ...felder }] }, tenantId), felder: zeile ? felder : null };
   }

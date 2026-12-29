@@ -14,7 +14,6 @@ const HANDY = "+4915112345678";
 const ANDERES_HANDY = "+4915187654321";
 const DRITTES_HANDY = "+4915155555555";
 const UNTERDRUECKT = "anonymous";
-const MERKEN_FRIST_MS = 3_000;
 const HANDY_SPALTE = /handy_anrufer/;
 
 const mandanten = vorspannMandanten({ kennung: "handy", anzahl: 16, angaben: { country: "DE" } });
@@ -232,7 +231,7 @@ test("Kann Hermes den Anrufer nicht merken, l채uft der Anruf als normales Gespr�
   assert.equal(hermes.stdout.includes("15166677788"), false, "Rufnummern stehen nie im Protokoll");
 });
 
-test("Antwortet die Datenbank beim Merken nicht binnen drei Sekunden, l채uft der Anruf als normales Gespr채ch", GRENZE, async (t) => {
+test("Dauert das Merken des Anrufers drei Sekunden, wird der Best채tigungsanruf danach abgewiesen, und der Kunde sieht seine Nummer", GRENZE, async (t) => {
   const srv = await starteHermes();
   t.after(() => srv.stop());
   const kunde = await neuerKunde(srv);
@@ -242,8 +241,9 @@ test("Antwortet die Datenbank beim Merken nicht binnen drei Sekunden, l채uft der
 
   const anruf = kunde.wirdAngerufen(HANDY);
   await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
-  await srv.uhr.vorstellen(MERKEN_FRIST_MS);
+  await srv.uhr.vorstellen(3_000);
   await srv.stoeren.aufheben();
 
-  assert.equal(await anruf, GESPRAECH);
+  assert.equal(await anruf, ABGEWIESEN);
+  assert.deepEqual(await kunde.gemerkt(), { stand: "gesehen", nummer: HANDY });
 });

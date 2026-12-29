@@ -7,7 +7,6 @@ import {
   ANRUF_AKTIV,
   DEFAULT_PROVIDER,
   ELEVENLABS_HOECHSTDAUER_S,
-  MINUTEN_LESEN_FRIST_MS,
   say as sayD,
   hangup as hangupD,
   reject as rejectD,
@@ -37,7 +36,6 @@ import {
   HTTP_NOT_FOUND,
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
-  ergebnisOderNull,
   imHintergrund,
   pruefeAbfrage,
   pruefeKoerper,
@@ -76,7 +74,7 @@ import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldun
 import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
 import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
-import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher, telnyxKostenErfassen } from "../../billing/eingang.ts";
+import { abgehobenAtVon, liesRestminutenOderFehler, telnyxKostenErfassen } from "../../billing/eingang.ts";
 import type { Kostenmeldung } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
@@ -383,31 +381,34 @@ function sendNichtErreichbarAnsage(
 async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
   const sperre = await store.mandantSperreGelesen(tenantId);
   if (sperre.aboZustand() !== KUNDENZUSTAND.AKTIV) return 0;
-  return liesRestminutenAusSpeicher({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
+  return liesRestminutenOderFehler({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
 }
 
 async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promise<number> {
   if (tenantId === BOOTSTRAP_TENANT_ID) return ELEVENLABS_HOECHSTDAUER_S;
-  try {
-    const rest = await ergebnisOderNull(liesRestminuten(tenantId, deps), MINUTEN_LESEN_FRIST_MS);
-    return (rest ?? 0) * SEKUNDEN_JE_MINUTE;
-  } catch (fehler) {
-    console.error(`${INBOUND_LOG_PREFIX} restminuten nicht lesbar tenant=${tenantId}: ${fehlerText(fehler)}`);
-    return 0;
-  }
+  return (await liesRestminuten(tenantId, deps)) * SEKUNDEN_JE_MINUTE;
 }
 
 async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
-  const nichtGemerkt = (grund: string): boolean => {
-    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${grund}`);
-    return false;
-  };
   try {
-    const gemerkt = await ergebnisOderNull(bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from)), MINUTEN_LESEN_FRIST_MS);
-    return gemerkt ?? nichtGemerkt("Frist abgelaufen");
+    return await bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from));
   } catch (fehler) {
-    return nichtGemerkt(fehlerText(fehler));
+    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${fehlerText(fehler)}`);
+    return false;
   }
+}
+
+type Nachgeschlagen =
+  | { art: "unbekannte Nummer" }
+  | { art: "Bestaetigungsanruf" }
+  | { art: "Gespraech"; numberRecord: NummernBeleg; maxDurationS: number };
+
+async function schlageNach({ to, from }: { to: string; from: unknown }, deps: VoiceDeps): Promise<Nachgeschlagen> {
+  const numberRecord = await deps.bereiche.anrufe.numberRecordByE164(to);
+  if (!numberRecord) return { art: "unbekannte Nummer" };
+  const { tenantId } = numberRecord;
+  if (await istBestaetigungsanruf({ tenantId, from }, deps)) return { art: "Bestaetigungsanruf" };
+  return { art: "Gespraech", numberRecord, maxDurationS: await eingehendeHoechstdauerS(tenantId, deps) };
 }
 
 async function sendTechnischesEnde(
@@ -852,22 +853,22 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
   try {
     const body = VOICE_KOERPER.parse(req.body);
     to = normNum(body.To);
-    const numberRecord = await bisZeitpunkt(nachschlagenBis, () => bereiche.anrufe.numberRecordByE164(to));
-    if (!numberRecord) {
+    const nachgeschlagen = await bisZeitpunkt(nachschlagenBis, () => schlageNach({ to, from: body.From }, deps));
+    if (nachgeschlagen.art === "unbekannte Nummer") {
       audit("inbound_unrouted", req, `to=${to || "-"}`);
       const unbekannt = kundentext(RUECKFALL_SPRACHE, (paket) => paket);
       res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
       return;
     }
-    const tenantId = numberRecord.tenantId;
-    if (await istBestaetigungsanruf({ tenantId, from: body.From }, deps)) {
+    if (nachgeschlagen.art === "Bestaetigungsanruf") {
       res.type("text/xml").send(render([rejectD()], provider));
       return;
     }
+    const { numberRecord, maxDurationS } = nachgeschlagen;
+    const { tenantId } = numberRecord;
     const language = RUECKFALL_SPRACHE;
     const locale = kundentext(language, (paket) => paket);
 
-    const maxDurationS = await eingehendeHoechstdauerS(tenantId, deps);
     if (maxDurationS <= 0) {
       sendNichtErreichbarAnsage({ res, provider, locale, to, grund: ABWEISUNG_GRUND.MINUTEN }, deps);
       return;
