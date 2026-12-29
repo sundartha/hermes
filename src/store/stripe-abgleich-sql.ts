@@ -9,7 +9,7 @@ const ERLEDIGEN_SQL = `INSERT INTO stripe_kunde_abgleich AS a (kunde, gelesen_am
   WHERE a.gelesen_am IS NULL OR a.gelesen_am < EXCLUDED.gelesen_am`;
 const OFFEN = "(gemeldet_am IS NOT NULL AND (gelesen_am IS NULL OR gelesen_am < gemeldet_am))";
 const LAGE_SQL = `SELECT gemeldet_am::text AS zeit, ${OFFEN} AS offen, ergebnis FROM stripe_kunde_abgleich WHERE kunde = $1`;
-const FEHLVERSUCH_ZAEHLEN_SQL = `UPDATE stripe_kunde_abgleich SET versuche = versuche + 1 WHERE kunde = $1 AND ${OFFEN} RETURNING versuche`;
+const FEHLVERSUCH_ZAEHLEN_SQL = `UPDATE stripe_kunde_abgleich SET versuche = versuche + 1 WHERE kunde = $1 AND ${OFFEN} RETURNING versuche::int AS versuche`;
 const PAUSE_SETZEN_SQL = `UPDATE stripe_kunde_abgleich SET naechster_versuch_am = $3
   WHERE kunde = $1 AND gemeldet_am = $2::timestamptz AND ${OFFEN}`;
 const FAELLIGE_SQL = `SELECT kunde FROM stripe_kunde_abgleich

@@ -226,7 +226,7 @@ function mountStripeKunden(app, pfad, dienste) {
   app.post(pfad, makeStripeWebhookRoute(dienste));
   return async (kunde) => {
     const verlauf = await verarbeiteKunde(dienste, kunde);
-    if (verlauf.art === "fehler") console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${verlauf.grund}`);
+    if (verlauf.art === "fehler" || verlauf.art === "offen") console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${verlauf.grund}`);
   };
 }
 

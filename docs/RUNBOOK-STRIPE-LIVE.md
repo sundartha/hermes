@@ -340,7 +340,7 @@ alle 15 Minuten und ohne Ende.
 1. Viele Kunden auf einmal: Meist ist Stripe, WorkOS oder die Datenbank gestört. Statusseiten und
    `STRIPE_SECRET_KEY` prüfen. Danach holt Hermes alle von selbst nach.
 2. Einzelner Kunde: Im Log nach der Kundennummer suchen. Der Grund steht hinter
-   `Kunde nicht abgeglichen` oder `Ereignis nicht angewendet`.
+   `Kunde nicht abgeglichen`, `Kunde bleibt offen` oder `Ereignis nicht angewendet`.
 3. Alle offenen Kunden zeigt
    `SELECT kunde, gemeldet_am, versuche, naechster_versuch_am FROM stripe_kunde_abgleich WHERE gelesen_am IS NULL OR gelesen_am < gemeldet_am`.
 

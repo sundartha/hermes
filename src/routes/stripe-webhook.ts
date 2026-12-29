@@ -81,6 +81,7 @@ export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage,
       antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
       return;
     }
+    if (verlauf.art === "offen") console.error(`[stripe-webhook] Kunde bleibt offen, Hermes holt ihn nach kunde=${String(kunde)} event=${String(ereignis)}: ${verlauf.grund}`);
     if (verlauf.art === "kein_mandant") audit?.("stripe_webhook_ignored", req, "no_tenant");
     res.json({ received: true });
   };

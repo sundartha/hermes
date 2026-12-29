@@ -25,7 +25,7 @@ export type OffeneKundenDienste = Omit<AbgleichDeps, "req" | "store"> & {
   mandantFuerStripeKunde: MandantFuerStripeKunde;
 };
 
-export type Verlauf = { art: "kein_mandant" } | { art: "fehler"; grund: string } | { art: "ok" };
+export type Verlauf = { art: "kein_mandant" } | { art: "fehler"; grund: string } | { art: "offen"; grund: string } | { art: "ok" };
 
 interface Auftrag {
   seit?: string;
@@ -38,6 +38,8 @@ interface Stand {
 }
 
 const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+const nummernkaufOffen = (stand: Stand | null): boolean => provisionWiederholen(stand?.abgleich.aktivierung?.provisioned);
 
 function aktivierungAlarmieren({ messaging, config, store, sendeAlarm }: OffeneKundenDienste, { mandant, abgleich }: Stand): void {
   if (abgleich.aktivierung?.activated !== false) return;
@@ -59,7 +61,6 @@ async function lesenUndAnwenden(dienste: OffeneKundenDienste, kunde: string, { s
   }
   const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen: gefunden?.gelesen, deps: { ...dienste, req } });
   if (abgleich.stripeFehler) throw new Error(`Stripe nicht erreichbar kunde=${kunde}`);
-  if (provisionWiederholen(abgleich.aktivierung?.provisioned)) throw new Error(`Nummernkauf nicht gespeichert kunde=${kunde} tenant=${mandant}`);
   return { mandant, abgleich };
 }
 
@@ -85,6 +86,10 @@ async function versuche(dienste: OffeneKundenDienste, kunde: string, auftrag: Re
   try {
     for (;;) {
       const stand = await lesenUndAnwenden(dienste, kunde, { ...auftrag, seit });
+      if (nummernkaufOffen(stand)) {
+        await fehlversuchVermerken(dienste, kunde, seit);
+        return stand;
+      }
       const danach = await stripeAbgleich.lage(kunde);
       if (!danach?.offen) return stand;
       if (danach.gemeldetAm === seit) throw new Error(`Kunde nach dem Abgleich noch offen kunde=${kunde}`);
@@ -96,15 +101,20 @@ async function versuche(dienste: OffeneKundenDienste, kunde: string, auftrag: Re
   }
 }
 
+function verlaufZu(dienste: OffeneKundenDienste, stand: Stand | null): Verlauf {
+  if (!stand) return { art: "kein_mandant" };
+  if (nummernkaufOffen(stand)) return { art: "offen", grund: `Nummernkauf nicht gespeichert tenant=${stand.mandant}` };
+  aktivierungAlarmieren(dienste, stand);
+  return { art: "ok" };
+}
+
 export async function verarbeiteKunde(dienste: OffeneKundenDienste, kunde: string, { seit, req = null }: Auftrag = {}): Promise<Verlauf> {
   try {
     const lage = seit === undefined ? await dienste.store.stripeAbgleich.lage(kunde) : { gemeldetAm: seit, offen: true, ergebnis: null };
     const stand = lage?.offen
       ? await versuche(dienste, kunde, { seit: lage.gemeldetAm, req })
       : await gespeicherterStand(dienste, kunde, lage?.ergebnis ?? null);
-    if (!stand) return { art: "kein_mandant" };
-    aktivierungAlarmieren(dienste, stand);
-    return { art: "ok" };
+    return verlaufZu(dienste, stand);
   } catch (err) {
     return { art: "fehler", grund: fehlertext(err) };
   }
