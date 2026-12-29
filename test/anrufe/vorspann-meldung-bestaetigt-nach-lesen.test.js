@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, elVon, makeTelnyxSigner, meldePfad, neueAnrufNummer, starteAnruf, starteAttrappe, verbindungen, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -103,32 +104,33 @@ async function anrufMitLaufenderAnsage(t) {
   return callId;
 }
 
-const tabelleFehlt = (tabelle) => () => ({
-  an: [`ALTER TABLE ${tabelle} RENAME TO ${tabelle}_weg`],
-  aus: [`ALTER TABLE ${tabelle}_weg RENAME TO ${tabelle}`],
-});
-const schreibenScheitert = ({ tabelle, spalte, schluessel, nurWenn = "true" }) => (callId) => ({
-  an: [
-    "CREATE FUNCTION schreiben_scheitert_9467() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: nicht speicherbar'; END $$",
-    `CREATE TRIGGER schreiben_scheitert_9467 BEFORE INSERT OR UPDATE ${spalte ? `OF ${spalte} ` : ""}ON ${tabelle} FOR EACH ROW
-      WHEN (NEW.${schluessel} = '${callId}' AND ${nurWenn}) EXECUTE FUNCTION schreiben_scheitert_9467()`,
-  ],
-  aus: [`DROP TRIGGER IF EXISTS schreiben_scheitert_9467 ON ${tabelle}`, "DROP FUNCTION schreiben_scheitert_9467()"],
-});
-
-async function mitStoerung(stoerung, callId, lauf) {
-  const { an, aus } = stoerung(callId);
+const bestellt = (bestellung) => async (t, _callId, lauf) => {
+  const gestoert = await stoereDatenbank(t, umgebung.srv.sql, bestellung);
+  const ergebnis = await lauf();
+  await gestoert.zurueckziehen();
+  return ergebnis;
+};
+const mitBefehlen = (befehleFuer) => async (_t, callId, lauf) => {
+  const { an, aus } = befehleFuer(callId);
   for (const befehl of an) await umgebung.srv.sql(befehl);
   try {
     return await lauf();
   } finally {
     for (const befehl of aus) await umgebung.srv.sql(befehl);
   }
-}
+};
+const schreibenScheitert = ({ tabelle, spalte, schluessel, nurWenn = "true" }) => mitBefehlen((callId) => ({
+  an: [
+    "CREATE FUNCTION schreiben_scheitert_9467() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: nicht speicherbar'; END $$",
+    `CREATE TRIGGER schreiben_scheitert_9467 BEFORE INSERT OR UPDATE ${spalte ? `OF ${spalte} ` : ""}ON ${tabelle} FOR EACH ROW
+      WHEN (NEW.${schluessel} = '${callId}' AND ${nurWenn}) EXECUTE FUNCTION schreiben_scheitert_9467()`,
+  ],
+  aus: [`DROP TRIGGER IF EXISTS schreiben_scheitert_9467 ON ${tabelle}`, "DROP FUNCTION schreiben_scheitert_9467()"],
+}));
 
 const NICHT_LESBAR = [
-  { was: "der Anruf nicht lesbar", stoerung: tabelleFehlt("anruf_schluessel") },
-  { was: "der Stand der Ansage nicht lesbar", stoerung: tabelleFehlt("vorspann_zustand") },
+  { was: "der Anruf nicht lesbar", stoerung: bestellt(sucheUeberAlleKunden("call")) },
+  { was: "der Stand der Ansage nicht lesbar", stoerung: bestellt({ tabelle: "vorspann_zustand", bei: "lesen" }) },
 ];
 
 for (const { was, stoerung } of [...NICHT_LESBAR, { was: "das Abheben nicht speicherbar", stoerung: schreibenScheitert({ tabelle: "vorspann_zustand", spalte: "abgehoben", schluessel: "call_id" }) }])
@@ -136,7 +138,7 @@ for (const { was, stoerung } of [...NICHT_LESBAR, { was: "das Abheben nicht spei
     const callId = await neuerAnruf();
     const zustellung = abgehoben(callId);
 
-    assert.equal(await mitStoerung(stoerung, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
+    assert.equal(await stoerung(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
     assert.deepEqual(wirkung(callId), NICHTS);
 
     await verarbeite(t, callId, { zustellung, ereignis: "abgehoben" });
@@ -170,7 +172,7 @@ for (const { fall, davor, letzte, ereignis } of LETZTE_MELDUNG)
       await davor(t, callId);
       const zustellung = letzte(callId);
 
-      assert.equal(await mitStoerung(stoerung, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
+      assert.equal(await stoerung(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
       assert.deepEqual(wirkung(callId), ANSAGE_LAEUFT);
 
       await verarbeite(t, callId, { zustellung, ereignis });
@@ -191,7 +193,7 @@ test("9467: Nimmt ElevenLabs vor der Antwort auf die Wahl ab und laesst sich die
     await warteAuf(t, () => halt.angekommen.length === 1);
     const zustellung = elNimmtAb(callId);
     const leitungNichtSpeicherbar = schreibenScheitert({ tabelle: "call", spalte: "el_call_control_id", schluessel: "id" });
-    assert.equal(await mitStoerung(leitungNichtSpeicherbar, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR);
+    assert.equal(await leitungNichtSpeicherbar(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR);
     await verarbeite(t, callId, { zustellung, ereignis: "abgehoben" });
   } finally {
     halt.gibFrei();
@@ -226,7 +228,7 @@ async function anrufMitAngenommenemElevenLabs(t) {
 }
 
 const endetAuf = (aktion) => () => (pfad) => pfad.endsWith(`/actions/${aktion}`);
-const OHNE_STOERUNG = () => ({ an: [], aus: [] });
+const OHNE_STOERUNG = (_t, _callId, lauf) => lauf();
 
 for (const { fall, davor, melde, haelt, stoerung = OHNE_STOERUNG } of [
   { fall: "den Start der Ansage nach dem Abheben", davor: neuerAnruf, melde: abgehoben, haelt: endetAuf("playback_start") },
@@ -246,7 +248,7 @@ for (const { fall, davor, melde, haelt, stoerung = OHNE_STOERUNG } of [
     const callId = await davor(t);
     const halt = umgebung.attrappe.halteZurueck(haelt(callId));
     try {
-      await mitStoerung(stoerung, callId, async () => {
+      await stoerung(t, callId, async () => {
         assert.equal(await stelleZu(melde(callId)), HTTP_OK);
         assert.deepEqual(halt.abgebrochen, [], "die 200 kam erst, als Hermes das Warten auf den Anbieter aufgegeben hatte");
         await warteAuf(t, () => halt.angekommen.length > 0);
