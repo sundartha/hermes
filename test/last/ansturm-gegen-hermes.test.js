@@ -18,6 +18,7 @@ import { KASSE_OEFFNEN } from "./kasse-attrappe.mjs";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
+const HTTP_UNVERAENDERT = 304;
 const HTTP_ZU_VIELE = 429;
 const BEZAHLTE_KASSEN = "/v1/checkout/sessions?status=complete&limit=100";
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
@@ -77,8 +78,9 @@ test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in 
 
   assert.equal(fehlerzeilen, "", "der Lasttreiber kommt ohne Fehlerzeile vom Öffnen der Kasse bis zur Nummer");
   const [{ sitzung, antworten }] = kaeufer;
-  const geladen = antworten.filter(({ pfad, status }) => status === HTTP_OK && !pfad.startsWith("/api/")).map(({ pfad }) => pfad.replace(/(?<=\w)\/$/, ""));
-  assert.deepEqual(geladen.sort(), [...SEITEN_UND_DATEIEN].sort(), "Hermes liefert ihm die drei Seiten und jede ihrer Dateien genau einmal aus");
+  const vonDerWebsite = (gesucht) => antworten.filter(({ pfad, status }) => status === gesucht && !pfad.startsWith("/api/")).map(({ pfad }) => pfad.replace(/(?<=\w)\/$/, ""));
+  assert.deepEqual(vonDerWebsite(HTTP_OK).sort(), [...SEITEN_UND_DATEIEN].sort(), "Hermes liefert ihm die drei Seiten und jede ihrer Dateien genau einmal aus");
+  assert.deepEqual(vonDerWebsite(HTTP_UNVERAENDERT).sort(), ["/assets/schrift.woff2", "/assets/schrift.woff2", "/favicon.svg", "/favicon.svg"], "Schrift und Symbol fragt er auf der zweiten und dritten Seite nach, und Hermes meldet sie als unverändert");
   assert.ok(sitzung, "die Rückkehr vom Bezahlen meldet den Käufer an");
   const { status, planSlug, hasCard } = await lies(nachbau.srv, ZAHLUNGSSTATUS, sitzung);
   assert.deepEqual({ status, planSlug, hasCard }, { status: "active", planSlug: "starter", hasCard: true });

@@ -18,3 +18,8 @@ for (const seite of ["/", "/app/bezahlen", "/app"]) {
     assert.deepEqual(pfade.filter((pfad) => !existsSync(join(distDir, pfad))), [], "diese Dateien fehlen in der gebauten Website");
   });
 }
+
+test("Der Lasttest findet zur Startseite der gebauten Website auch das Skript desktop, das sie sofort nachlädt", () => {
+  const skripte = dateienDerSeite(distDir, "/").filter((datei) => datei.endsWith(".js"));
+  assert.ok(skripte.some((datei) => /^\/_astro\/desktop\.[^/]+\.js$/.test(datei)), `/_astro/desktop.<Prüfsumme>.js fehlt, gefunden wurden: ${skripte.join(", ")}`);
+});
