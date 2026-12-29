@@ -255,12 +255,13 @@ class Geschichte {
   schritt(jetzt) {
     const ms = Math.max(0, Math.min(LAENGSTES_BILD_MS, jetzt - this.zuletzt));
     this.zuletzt = jetzt;
+    const flogNoch = this.szenen.fluegelFliegt();
     this.szenen.weiter(ms, this.stand === this.ziel);
     const anteil = 1 - Math.exp(-Math.min(daten.maxDt, ms / SEKUNDE_MS) * daten.gleiten);
     this.szenen.gleite(anteil);
     this.ziel = this.szenen.stand();
     const stand = this.gleite(anteil);
-    if (this.veraltet || stand !== this.stand || this.szenen.fluegelFliegt()) this.zeige(stand);
+    if (this.veraltet || stand !== this.stand || flogNoch) this.zeige(stand);
     this.bote.weiter(ms, this.szenen.ort(), this.ruhig);
     this.figuren.weiter(ms, this.szenen.standDerSzene, this.ruhig);
     this.laeuft = stand !== this.ziel || this.szenen.laeuft() || this.bote.bewegtSich() || this.figuren.bewegtSich();
