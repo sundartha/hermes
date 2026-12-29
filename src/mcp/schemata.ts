@@ -72,6 +72,8 @@ export const CALL_OUTPUT = {
   result_summary: z.string().nullable(),
   context_received: CONTEXT_RECEIVED_OUTPUT,
   deduplicated: z.boolean(),
+  plan_minutes_per_call_minute: z.number().nullable(),
+  max_call_minutes: z.number().nullable(),
 };
 
 export const AGENT_STATUS_OUTPUT = {

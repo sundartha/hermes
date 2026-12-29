@@ -25,6 +25,7 @@ import {
 import type { Request, Response } from "express";
 import { z } from "zod";
 import {
+  BOOTSTRAP_TENANT_ID,
   normNum,
   ELEVENLABS_HOECHSTDAUER_S,
   RECIPIENT_NAME_MAX_LENGTH,
@@ -71,7 +72,7 @@ import {
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../gates-bestanden.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
-import { liesGespraechsgrenzeS } from "../../billing/eingang.ts";
+import { hoechstminuten, liesGespraechsgrenzeS } from "../../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
@@ -129,7 +130,7 @@ interface Anruf {
   elCallControlId: string;
   provider?: string;
   elevenlabsConversationId?: string | null;
-  maxDurationS?: number;
+  maxDurationS?: number | null;
   costProfile?: unknown;
   minutenfaktor: number;
 }
@@ -176,6 +177,7 @@ interface Kontext {
   requestedBy?: string | undefined;
   outboundProvider?: string | undefined;
   minutenfaktor?: number | undefined;
+  restminuten?: number | undefined;
   kunde?: KundeLesung | undefined;
 }
 
@@ -555,6 +557,13 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
     objective: call.goal,
     deduplicated,
     context_received: contextReceivedMeta(ctx.context, config),
+    minutenfaktor: call.minutenfaktor,
+    hoechstminuten: hoechstminuten({
+      gespeichertS: call.maxDurationS,
+      betreiber: call.tenantId === BOOTSTRAP_TENANT_ID,
+      restminuten: ctx.restminuten ?? 0,
+      minutenfaktor: call.minutenfaktor,
+    }),
   };
 }
 

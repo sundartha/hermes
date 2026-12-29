@@ -1904,6 +1904,8 @@
           "duration_s",
           "failure_reason",
           "last_transcript_lines",
+          "max_call_minutes",
+          "plan_minutes_per_call_minute",
           "result_summary",
           "status"
         ],
@@ -2011,6 +2013,18 @@
           },
           "deduplicated": {
             "type": "boolean"
+          },
+          "plan_minutes_per_call_minute": {
+            "type": [
+              "null",
+              "number"
+            ]
+          },
+          "max_call_minutes": {
+            "type": [
+              "null",
+              "number"
+            ]
           }
         }
       },
@@ -2548,6 +2562,12 @@
       "art": "additiv",
       "begruendung": "#9211: check_inbox nimmt das freiwillige Feld language. Es bestimmt die Sprache der Ergebnistexte und der Aufgaben daraus, ohne Angabe kommen sie auf Englisch. Noch nichts veroeffentlicht.",
       "stand_sha256": "2d73a715a64ffda6149957b58d26fa4c9c7c99e3ad534f45bc04a7d112dac380"
+    },
+    {
+      "datum": "2026-12-29",
+      "art": "bruch",
+      "begruendung": "#9915: place_call gibt die neuen Ausgabefelder plan_minutes_per_call_minute und max_call_minutes zurueck, damit der Assistent dem Kunden sagt, wie schnell der Anruf Minuten verbraucht. Noch nichts veroeffentlicht.",
+      "stand_sha256": "a980bb87c4e5c865027c0bb84470905ab2284ff45d478ec3e008f8cff4246655"
     }
   ]
 }
