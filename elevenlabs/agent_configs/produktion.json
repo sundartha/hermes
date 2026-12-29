@@ -616,6 +616,12 @@
           }
         }
       }
+    },
+    "workspace_overrides": {
+      "webhooks": {
+        "post_call_webhook_id": "bd55829991e74c51963c7004b25ac4fb",
+        "events": ["call_initiation_failure"]
+      }
     }
   }
 }
