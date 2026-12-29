@@ -14,8 +14,10 @@ const GRENZE = Object.freeze({ timeout: 120_000 });
 const ITALIENISCHES_HANDY = "+393331234567";
 const KEIN_PREIS = Object.freeze({ status: 403, body: { error: "kein_preis", reason: "kein_preis" } });
 const PRUEFUNG_GESCHEITERT = Object.freeze({ status: 503, body: { error: "gate_error", reason: "gate_error" } });
-const ALARM = Object.freeze({ id: "preisliste:laden", status: "alert" });
-const ENTWARNUNG = Object.freeze({ id: "preisliste:laden", status: "resolved" });
+const KEINE_ANRUFE = "preisliste:anruf";
+const LADEN_GESCHEITERT = Object.freeze({ id: "preisliste:laden", status: "alert" });
+const ALARM = Object.freeze({ id: KEINE_ANRUFE, status: "alert" });
+const ENTWARNUNG = Object.freeze({ id: KEINE_ANRUFE, status: "resolved" });
 const KUNDEN = [
   { name: "kunde", tenant: kontingentSaat() },
   { name: "ohneminuten", tenant: { ...kontingentSaat(), stripeCurrentPeriodStart: null } },
@@ -35,6 +37,8 @@ async function mitHermes(t, lauf, attrappe = {}) {
 
 const nichtsGewaehlt = async (srv) => ({ wahlen: wahlenBeimAnbieter(srv), anrufe: (await neueAnrufe(srv)).length });
 const vorfaelle = ({ meldungen }) => meldungen.map(({ id, status }) => ({ id, status }));
+const vorfallKeineAnrufe = (betterStack) => vorfaelle(betterStack).filter(({ id }) => id === KEINE_ANRUFE);
+const stuendlicherLauf = (srv) => Promise.allSettled([srv.hintergrund.starte("preisliste")]);
 
 test("Steht das Ziel nicht in der geladenen Preisliste, startet kein Anruf: 403 kein_preis, keine Wahl, kein gespeicherter Anruf, keine Meldung an den Betreiber", GRENZE, async (t) => {
   await mitHermes(t, async ({ srv, betterStack }) => {
@@ -49,8 +53,12 @@ test("Steht das Ziel nicht in der geladenen Preisliste, startet kein Anruf: 403 
 });
 
 const AUSFAELLE = [
-  { was: "leer", falleAus: (srv) => leerePreisliste(srv.sql) },
-  { was: "nicht lesbar", falleAus: (srv) => srv.sql("ALTER TABLE telnyx_preis RENAME TO telnyx_preis_nicht_lesbar") },
+  { was: "leer", falleAus: (srv) => leerePreisliste(srv.sql), behebe: (srv) => saeeFestePreisliste(srv.sql) },
+  {
+    was: "nicht lesbar",
+    falleAus: (srv) => srv.sql("ALTER TABLE telnyx_preis RENAME TO telnyx_preis_nicht_lesbar"),
+    behebe: (srv) => srv.sql("ALTER TABLE telnyx_preis_nicht_lesbar RENAME TO telnyx_preis"),
+  },
 ];
 
 for (const { was, falleAus } of AUSFAELLE) {
@@ -81,19 +89,37 @@ test("Fünf abgelehnte Anrufe bei leerer Preisliste ergeben eine Meldung an den 
   });
 });
 
-test("Ist die Preisliste nach einem abgelehnten Anruf wieder da, startet der nächste Anruf, und der stündliche Lauf meldet den Vorfall als behoben", GRENZE, async (t) => {
+test("Ist das Laden der Preisliste schon als gescheitert gemeldet, erfährt der Betreiber beim ersten abgelehnten Anruf trotzdem, dass keine Anrufe starten", GRENZE, async (t) => {
   await mitHermes(t, async ({ srv, betterStack }) => {
     await leerePreisliste(srv.sql);
-    await rufe(srv, "kunde");
+    await stuendlicherLauf(srv);
+    assert.deepEqual(vorfaelle(betterStack), [LADEN_GESCHEITERT], "Vorbedingung: das Laden ist gescheitert und gemeldet");
+
+    assert.deepEqual(await rufe(srv, "kunde"), PRUEFUNG_GESCHEITERT);
+
     await srv.hintergrund.abwarten();
-
-    await saeeFestePreisliste(srv.sql);
-    await srv.hintergrund.starte("preisliste");
-
-    assert.equal((await rufe(srv, "kunde")).status, 200);
-    assert.deepEqual(vorfaelle(betterStack), [ALARM, ENTWARNUNG]);
+    assert.deepEqual(vorfaelle(betterStack), [LADEN_GESCHEITERT, ALARM]);
+    assert.match(betterStack.meldungen[1].text, /Preisliste[^]*keine Anrufe/);
   });
 });
+
+for (const { was, falleAus, behebe } of AUSFAELLE) {
+  test(`War die Preisliste ${was}, meldet der stündliche Lauf den Vorfall „keine Anrufe“ erst als behoben, wenn die Preise wieder da sind und Anrufe starten`, GRENZE, async (t) => {
+    await mitHermes(t, async ({ srv, betterStack }) => {
+      await falleAus(srv);
+      await rufe(srv, "kunde");
+      await srv.hintergrund.abwarten();
+
+      await stuendlicherLauf(srv);
+      assert.deepEqual(vorfallKeineAnrufe(betterStack), [ALARM], `die Preisliste ist noch ${was}`);
+
+      await behebe(srv);
+      await stuendlicherLauf(srv);
+      assert.deepEqual(vorfallKeineAnrufe(betterStack), [ALARM, ENTWARNUNG], "die Preisliste ist wieder da");
+      assert.equal((await rufe(srv, "kunde")).status, 200);
+    });
+  });
+}
 
 test("Antwortet Better Stack nicht auf die Meldung zur Preisliste, bekommt der Aufrufer trotzdem sofort seine Ablehnung", GRENZE, async (t) => {
   const haengend = { halten: true };
