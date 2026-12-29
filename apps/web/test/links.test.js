@@ -34,6 +34,7 @@ const PAGES = [
   "legal/imprint/index.html",
   "app/index.html",
   "app/bezahlen/index.html",
+  "app/wuensche/index.html",
 ];
 const SIGN_IN_AT_GATEWAY = "/auth/login";
 

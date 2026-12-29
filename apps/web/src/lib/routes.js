@@ -20,6 +20,8 @@ export const MINUTENVERBRAUCH_URL = `${GATEWAY_URL}/api/minutenverbrauch`;
 
 export const WIDERRUF_URL = `${GATEWAY_URL}/api/widerruf`;
 
+export const WUNSCH_URL = `${GATEWAY_URL}/api/wunsch`;
+
 export const WIDERRUF_PREFILL_URL = `${WIDERRUF_URL}/angaben`;
 export const WIDERRUF_UNDO_URL = `${WIDERRUF_URL}/rueckgaengig`;
 export const WIDERRUF_PAGE_PATH = "/widerruf";

@@ -6,7 +6,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf } from "./startbildschirm-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wingOnAnkle,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -19,28 +19,27 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1259, height: 800 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1260, height: 800 });
+const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 999, height: 800 });
+const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1000, height: 800 });
+const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const SIZES = [{ width: 560, height: 800 }, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
+const SIZES = [{ width: 560, height: 800 }, HALF_WINDOW, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 const TALL = "hoch: Die Taverne antwortet unter dem Auftrag";
 const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
-const pictureAt = ({ width }) => (width <= WIDEST_WITH_TALL_PICTURE.width ? TALL : WIDE);
+const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width <= height ? TALL : WIDE);
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
+const STORY_RUNS = `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`;
+const TAVERN_HAS_PROMISED_MS = 3600;
+const BARELY_SHOWN = 0.1;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes"];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
 const FINISHED = Object.freeze({ task: true, call: false, promise: true, summary: true });
 
-const DESKTOP_WORDS = Object.freeze({
-  en: {
-    captions: ["You say what you need.", "Hermes makes the call.", "The tavern says yes."],
-    direction: { [TALL]: "From top to bottom", [WIDE]: "From left to right" },
-  },
-  de: {
-    captions: ["Du sagst, was ansteht.", "Hermes ruft an.", "Die Taverne sagt zu."],
-    direction: { [TALL]: "Von oben nach unten", [WIDE]: "Von links nach rechts" },
-  },
+const READING_DIRECTION = Object.freeze({
+  en: { [TALL]: "From top to bottom", [WIDE]: "From left to right" },
+  de: { [TALL]: "Von oben nach unten", [WIDE]: "Von links nach rechts" },
 });
 
 function sentencesOf(lang) {
@@ -79,6 +78,78 @@ function marcusInTavern(sign) {
 
 function phonePlaces() {
   return [...document.querySelector(window.scopeUnderTest).querySelectorAll(".ab-klingel")].map((bell) => bell.getBoundingClientRect().top - bell.ownerSVGElement.getBoundingClientRect().top);
+}
+
+function taskReachesHermes() {
+  const REACH_PX = 24;
+  const [string] = inScope("svg .ab-c1");
+  const [chat] = inScope("svg .ab-s1").map((task) => task.parentElement);
+  const card = chat.getBoundingClientRect();
+  const note = inScope("svg .ab-hin")[0].getBoundingClientRect();
+  const placeAt = (length) => string.getPointAtLength(length).matrixTransform(string.getScreenCTM());
+  const [start, end] = [placeAt(0), placeAt(string.getTotalLength())];
+  const isNear = ({ x: left, y: top }, box) => left > box.left - REACH_PX && left < box.right + REACH_PX && top > box.top - REACH_PX && top < box.bottom + REACH_PX;
+  return isNear(start, card) && isNear(end, note);
+}
+
+function unusedWidthPercent() {
+  const HUNDRED = 100;
+  const figure = document.querySelector(`${SECTION} figure`).parentElement;
+  const style = getComputedStyle(figure);
+  const usable = figure.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const drawn = inScope("svg").find((drawing) => drawing.closest("[role=img]")).getBoundingClientRect().width;
+  return Math.round(HUNDRED * (1 - drawn / usable));
+}
+
+function shownNotes() {
+  return inScope("svg .ab-zettel").filter((note) => opacityOf(note) > 0).map((note) => {
+    const { left, top, width, height } = note.getBoundingClientRect();
+    return { left: left + width / HALF, top: top + height / HALF };
+  });
+}
+
+function promiseShown(line) {
+  return Math.max(...inScope("svg text").filter((text) => text.textContent.includes(line)).map((text) => opacityOf(text)));
+}
+
+function stopStoryAt(moment) {
+  for (const animation of document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true })) {
+    animation.pause();
+    animation.currentTime = moment;
+  }
+  window.notesBefore = shownNotes();
+}
+
+function promiseVanishes(line) {
+  const BETWEEN_TWO_LOOKS_MS = 40;
+  const LOOKS = 22;
+  const running = document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true });
+  for (const animation of running) animation.pause();
+  return [...Array(LOOKS).keys()].map((look) => {
+    for (const animation of running) animation.currentTime = look * BETWEEN_TWO_LOOKS_MS;
+    return promiseShown(line);
+  });
+}
+
+function suddenlyThere(notesBefore = null) {
+  const BETWEEN_TWO_LOOKS_MS = 40;
+  const NEAR_PX = 30;
+  const running = document.querySelector(`${SECTION} figure`).getAnimations({ subtree: true });
+  const lastsMs = Math.max(...running.map((animation) => animation.effect.getComputedTiming().endTime));
+  for (const animation of running) animation.pause();
+  const found = [];
+  let before = notesBefore;
+  for (let moment = 0; moment <= lastsMs; moment += BETWEEN_TWO_LOOKS_MS) {
+    for (const animation of running) animation.currentTime = moment;
+    const notes = shownNotes();
+    const isNew = (note) => before !== null && !before.some((old) => Math.hypot(old.left - note.left, old.top - note.top) < NEAR_PX);
+    if (notes.length === 0) found.push(`${moment} ms: kein Zettel zu sehen`);
+    if (notes.some(isNew)) found.push(`${moment} ms: ein Zettel erscheint aus dem Nichts`);
+    if (!inScope("svg .ab-schnur").every((string) => opacityOf(string) === 1 && getComputedStyle(string).strokeDashoffset === "0px")) found.push(`${moment} ms: Die goldene Schnur fehlt`);
+    before = notes;
+  }
+  for (const animation of running) animation.play();
+  return found;
 }
 
 function watchStory(sentences) {
@@ -123,8 +194,8 @@ function watchAgreement(headText) {
 
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wingOnAnkle, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern,
-  phonePlaces, watchStory, assistantInChat, watchAgreement,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
+  phonePlaces, shownNotes, promiseShown, stopStoryAt, promiseVanishes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
 ];
 
 function condition(call, scope = SECTION) {
@@ -139,8 +210,14 @@ async function bringIntoView(tab) {
   await tab.evaluate(`document.querySelector('${SECTION}').scrollIntoView({ behavior: "instant", block: "start" })`);
 }
 
+async function loadPictureAndReturnToCaller(tab) {
+  await bringIntoView(tab);
+  await tab.settle();
+  await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+}
+
 function everySentence(lang) {
-  return [...Object.values(sentencesOf(lang)), ...DESKTOP_WORDS[lang].captions];
+  return [...Object.values(sentencesOf(lang)), ...WORDS[lang].captions];
 }
 
 async function waitForFinishedPicture(tab, lang = "en") {
@@ -154,7 +231,7 @@ async function assertPicture(tab, { lang = "en", shown, where }) {
 
 async function assertPicturesInPlace(tab, { lang, where }) {
   await tab.until(`${where}: Caesar, Marcus und Hermes’ Flügel sind geladen`, condition(`["bueste-caesar", "bueste-marcus", "reel-fluegel"].every((file) => inScope('img[src*="' + file + '"]').some((picture) => picture.naturalWidth > 0))`));
-  assert.ok(await ask(tab, "wingOnAnkle()"), `${where}: Der Flügel sitzt nicht an Hermes’ Knöchel`);
+  assert.deepEqual(await ask(tab, "wrongAboutWingInCorner()"), [], `${where}: Der Flügel sitzt nicht frei oben rechts`);
   assert.ok(await ask(tab, `marcusInTavern(${JSON.stringify(WORDS[lang].sign)})`), `${where}: Marcus steht nicht unter dem Schild der Taverne`);
 }
 
@@ -178,8 +255,31 @@ function storyTests(onDesktop) {
     }));
 }
 
+function noteTests(onDesktop) {
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Zettel und goldene Schnur sind vom ersten Augenblick an da, der Zettel reist, und nichts davon erscheint aus dem Nichts`, () =>
+      onDesktop(size, async (tab) => {
+        await bringIntoView(tab);
+        await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
+        assert.deepEqual(await ask(tab, "suddenlyThere()"), []);
+      }));
+
+    test(`${size.width}×${size.height}: Wählt man mitten im Anruf einen anderen Auftrag, gleitet der Zettel aus Hermes’ Hand zum Chat zurück, und die Zusage blendet aus`, () =>
+      onDesktop(size, async (tab) => {
+        await bringIntoView(tab);
+        await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
+        await ask(tab, `stopStoryAt(${TAVERN_HAS_PROMISED_MS})`);
+        assert.ok(await tab.evaluate(clickByText(`${SECTION} button`, "Find the cloak")), "Es fehlt der Knopf „Find the cloak“");
+        const promise = await ask(tab, `promiseVanishes(${JSON.stringify(WORDS.en.promise[0])})`);
+        assert.ok(promise[0] >= FULLY_SHOWN, `Die Zusage ist nach dem Antippen sofort weg, sichtbar sind ${promise[0]}`);
+        assert.ok(promise.at(-1) < BARELY_SHOWN, `Die Zusage ist am Ende noch zu ${promise.at(-1)} sichtbar`);
+        assert.deepEqual(await ask(tab, "suddenlyThere(window.notesBefore)"), []);
+      }));
+  }
+}
+
 function turningTests(onDesktop) {
-  test("Unter 1260 px Breite steht das Bild hoch, ab 1260 px quer, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
+  test("Unter 1000 px Breite steht das Bild hoch, ab 1000 px quer, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
     onDesktop(LAPTOP, async (tab) => {
       await bringIntoView(tab);
       await waitForFinishedPicture(tab);
@@ -219,7 +319,7 @@ function turningTests(onDesktop) {
 function callerTests(onDesktop) {
   test("Im Chatfenster steht immer das Logo des Assistenten, der oben gerade anruft, im queren wie im hohen Bild", () =>
     onDesktop(LAPTOP, async (tab) => {
-      await bringIntoView(tab);
+      await loadPictureAndReturnToCaller(tab);
       await ask(tab, `watchAgreement(${JSON.stringify(WORDS.en.chatHead)})`, DESKTOP_VERSION);
       for (let count = 1; count <= ALL_ASSISTANTS.length; count += 1) {
         await tab.until(`Überschrift und Chatfenster zeigen zum ${count}. Mal einen neuen, gemeinsamen Assistenten`, `window.agreed.length >= ${count}`);
@@ -227,18 +327,28 @@ function callerTests(onDesktop) {
       const seen = await tab.evaluate("window.agreed");
       assert.deepEqual(seen.slice(0, ALL_ASSISTANTS.length).sort(), ALL_ASSISTANTS, `Nicht jeder Assistent stand zugleich in der Überschrift und im Chat: ${seen.join(", ")}`);
       await tab.resize(TABLET);
-      await bringIntoView(tab);
+      await loadPictureAndReturnToCaller(tab);
       const before = await tab.evaluate("window.agreed.length");
       await tab.until("Auch im hohen Bild wechselt das Logo mit der Überschrift", `window.agreed.length > ${before} + 1`);
     }));
 }
 
 function lookTests(onDesktop) {
-  test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, kein Werkzeugname, keine MCP-Adresse und kein Knopf, in beiden Sprachen", () =>
+  test("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zum Zettel in Hermes’ Hand", () =>
+    onDesktop({ ...HALF_WINDOW, reducedMotion: true }, async (tab) => {
+      const MOST_UNUSED_PERCENT = 10;
+      await bringIntoView(tab);
+      await waitForFinishedPicture(tab);
+      const unused = await ask(tab, "unusedWidthPercent()");
+      assert.ok(unused <= MOST_UNUSED_PERCENT, `Neben dem Bild bleiben ${unused} % der Breite leer`);
+      assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit dem Zettel in Hermes’ Hand");
+    }));
+
+  test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, dazu die drei Aufträge zum Aussuchen, kein Werkzeugname und keine MCP-Adresse, in beiden Sprachen", () =>
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
-        await assertOnlyTheThreeSteps(tab, ask, { lang, captions: DESKTOP_WORDS[lang].captions });
+        await assertOnlyTheThreeSteps(tab, ask, { lang });
       }
     }));
 
@@ -273,7 +383,7 @@ function lookTests(onDesktop) {
       }));
   }
 
-  test("Ein Vorleseprogramm liest zwischen Tarifen und Fragen die Überschrift und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
+  test("Ein Vorleseprogramm liest vor dem Schutz die Überschrift, die Auswahl und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
     onDesktop({ reducedMotion: true }, async (tab) => {
       for (const size of [LAPTOP, TABLET]) {
         await tab.resize(size);
@@ -286,21 +396,20 @@ function lookTests(onDesktop) {
 }
 
 async function assertReadOnce(tab, { lang, shown, where }) {
-  const { heading, described, neighbours: [plans, questions] } = WORDS[lang];
-  const { direction } = DESKTOP_WORDS[lang];
-  const order = [plans, heading, questions];
+  const { heading, choice, described, next } = WORDS[lang];
+  const order = [heading, next];
   const page = await tab.readAloud("document.body");
   const headings = page.filter(({ role, name }) => role === "heading" && order.includes(name)).map(({ name }) => name);
-  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal zwischen Tarifen und Fragen vorgelesen`);
+  assert.deepEqual(headings, order, `${where}: Die Überschrift wird nicht genau einmal vor dem Schutz vorgelesen`);
   const section = await tab.readAloud(`document.querySelector(${JSON.stringify(SECTION)})`);
   const pictures = section.filter(({ role, name }) => /^(image|img|graphics)/i.test(role) || (role === "figure" && name)).map(({ name }) => name);
   assert.equal(pictures.length, 1, `${where}: Vorgelesen wird nicht genau ein Bild: ${pictures.join(" | ")}`);
-  assert.deepEqual([direction[shown], ...described].filter((words) => !pictures[0].includes(words)), [], `${where}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
-  const besides = section.filter(({ role, name }) => role === "StaticText" && !heading.includes(name.trim())).map(({ name }) => name);
-  assert.deepEqual(besides, [], `${where}: Außer Überschrift und Bildbeschreibung wird noch etwas vorgelesen`);
+  assert.deepEqual([READING_DIRECTION[lang][shown], ...described].filter((words) => !pictures[0].includes(words)), [], `${where}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
+  const besides = section.filter(({ role, name }) => role === "StaticText" && ![heading, choice.asked, ...choice.tasks].some((words) => words.includes(name.trim()))).map(({ name }) => name);
+  assert.deepEqual(besides, [], `${where}: Außer Überschrift, Auswahl und Bildbeschreibung wird noch etwas vorgelesen`);
 }
 
-describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
+describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -322,10 +431,10 @@ describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { 
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
-      assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Ab 560 px Breite hat ${HOME} keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
+      assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     } finally {
@@ -334,6 +443,7 @@ describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { 
   }
 
   storyTests(onDesktop);
+  noteTests(onDesktop);
   turningTests(onDesktop);
   callerTests(onDesktop);
   lookTests(onDesktop);

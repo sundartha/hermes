@@ -1,0 +1,8 @@
+[
+  { "frage": 1, "kopf": "aphrodite", "breite": 620, "hoehe": 760, "mitte": 0.425, "fuss": 0.884 },
+  { "frage": 7, "kopf": "caesar", "breite": 930, "hoehe": 1140, "mitte": 0.431, "fuss": 0.924 },
+  { "frage": 6, "kopf": "napoleon", "breite": 930, "hoehe": 1140, "mitte": 0.456, "fuss": 0.855 },
+  { "frage": 3, "kopf": "cleopatra", "breite": 930, "hoehe": 1140, "mitte": 0.45, "fuss": 0.884 },
+  { "frage": 4, "kopf": "alexander", "breite": 620, "hoehe": 760, "mitte": 0.428, "fuss": 0.924 },
+  { "frage": 5, "kopf": "socrates", "breite": 930, "hoehe": 1140, "mitte": 0.457, "fuss": 0.933 }
+]

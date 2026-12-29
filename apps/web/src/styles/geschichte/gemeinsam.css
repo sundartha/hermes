@@ -1,4 +1,4 @@
-/* Die Geschichte "Ein Tag im Leben von Julius Caesar": was in beiden Fassungen gleich ist. */
+/* Die Geschichte "Ein Tag im Leben von Julius Caesar": Bühne, Zettel und Knöpfe. Maße und Lage stehen in desktop.css. */
 .fahrt {
   position: relative;
   z-index: 1;
@@ -42,7 +42,7 @@
   inset: 0;
 }
 
-/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, handy.css, desktop.css): 1em ist hier und dort gleich groß. */
+/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, desktop.css): 1em ist hier und dort gleich groß. */
 .fa-rahmen {
   line-height: 1;
 }
@@ -284,7 +284,7 @@
     transition: opacity 0.3s, transform 0.3s, box-shadow 0.15s;
   }
 
-  .fa-skip svg {
+  .fa-skip.da svg {
     transition: transform 0.25s;
   }
 }

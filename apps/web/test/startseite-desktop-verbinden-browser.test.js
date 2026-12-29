@@ -22,10 +22,11 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
-const PHONE = Object.freeze({ width: 390, height: 844 });
 const NARROWEST_WITH_HEADER_BUTTON = Object.freeze({ width: 641, height: 900 });
 const WIDEST_WITHOUT_HEADER_BUTTON = Object.freeze({ width: 640, height: 900 });
 const SIZES = [
+  { width: 320, height: 568 },
+  { width: 390, height: 664 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
   LAPTOP,
@@ -37,13 +38,14 @@ const SIZES = [
 
 const HEADER = "header";
 const CARD = "dialog[open]";
+const CLOSING = `${DESKTOP_VERSION} .schluss`;
 const OPENERS = Object.freeze({
   "im Kopf": HEADER,
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €9.99 a month" },
-  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 9,99 € im Monat" },
+  en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "Get a number, from €9.99" },
+  de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "Nummer holen, ab 9,99 €" },
 });
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "→", "×"];
 
@@ -100,7 +102,7 @@ function ask(tab, call, scope = DESKTOP_VERSION) {
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
-  assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+  assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
   await tab.settle();
 }
 
@@ -223,6 +225,7 @@ function copyTests(inTab) {
   for (const [browser, clipboard] of [["", CLIPBOARD_ALLOWED], [", auch in einem Browser ohne navigator.clipboard", CLIPBOARD_MISSING]]) {
     test(`„Copy prompt“ legt den ganzen Auftrag in der gewählten Sprache in die Zwischenablage und sagt „Copied“${browser}`, () =>
       inTab({ ...LAPTOP, beforeScripts: [clipboard] }, async (tab) => {
+        await tab.uhr.anhalten();
         await openPage(tab, HOME);
         for (const lang of ["en", "de"]) {
           await chooseLanguage(tab, lang);
@@ -249,17 +252,17 @@ function copyTests(inTab) {
 }
 
 function placeTests(inTab) {
-  test("Der Schluss nennt den Preis „from €9.99 a month“ / „ab 9,99 € im Monat“, und seine Bilder sind geladen", () =>
+  test("Der Knopf im Schluss nennt den Preis „from €9.99“ / „ab 9,99 €“, und seine Bilder sind geladen", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, HOME);
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
-        const texts = textsOf(await lookAt(tab, DESKTOP_VERSION));
-        assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Auf der Startseite (${lang}) steht nirgends „${WORDS[lang].price}“`);
+        const texts = textsOf(await lookAt(tab, CLOSING));
+        assert.ok(texts.some((text) => text.includes(WORDS[lang].price)), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
       }
-      const pictures = await ask(tab, "shownPictures()");
+      const pictures = await ask(tab, "shownPictures()", CLOSING);
       assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");
-      await tab.until("Alle sichtbaren Bilder sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`));
+      await tab.until("Alle Bilder im Schluss sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`, CLOSING));
     }));
 
   test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf der Seite für unbekannte Adressen gar nicht", () =>
@@ -275,16 +278,6 @@ function placeTests(inTab) {
       assert.equal(await tab.open(NOT_FOUND_PAGE), statusExpectedAt(NOT_FOUND_PAGE));
       assert.equal(await shownIn("body"), false, "Auf der Seite für unbekannte Adressen steht der Knopf auch");
     }));
-
-  test("Bei 390 px lädt kein Bild der ausgeblendeten Desktop-Abschnitte", () =>
-    inTab(PHONE, async (tab) => {
-      await openPage(tab, HOME);
-      const desktop = await ask(tab, "desktopPictures()");
-      assert.ok(desktop.length > 0, "Die Desktop-Abschnitte haben kein Bild, der Test misst nichts");
-      const seen = await ask(tab, "picturesInWindow()");
-      const wasted = tab.requests.filter((url) => desktop.includes(url) && !seen.includes(url));
-      assert.deepEqual(wasted, [], "Auf dem Handy lädt die Seite Bilder der ausgeblendeten Desktop-Abschnitte, die dort gerade niemand sieht");
-    }));
 }
 
 function sharedCriteriaTests(inTab) {
@@ -295,7 +288,7 @@ function sharedCriteriaTests(inTab) {
         for (const lang of ["en", "de"]) {
           await chooseLanguage(tab, lang);
           assertReadable(await lookAt(tab, HEADER), `Kopf, ${lang}`);
-          await openCard(tab, { lang });
+          await openCard(tab, { lang, where: size.width >= NARROWEST_WITH_HEADER_BUTTON.width ? "im Kopf" : "am Schluss" });
           assertReadable(withPromptAllowedToBeShortened(await lookAt(tab, CARD), lang), `Karte, ${lang}`);
           await tab.press("Escape");
         }
@@ -304,6 +297,7 @@ function sharedCriteriaTests(inTab) {
 
   test("„DE“ und „EN“ stellen Kopf und Karte ganz um, auch gleich nach dem Kopieren, und nichts nennt Gesprächsminuten oder Sterne", () =>
     inTab({ ...LAPTOP, beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await tab.uhr.anhalten();
       await openPage(tab, HOME);
       await copyPrompt(tab, { lang: "en", answer: WORDS.en.copied });
       await tab.press("Escape");

@@ -1,0 +1,95 @@
+---
+// Kundenwünsche für Betreiber: liest, was über „Was wünschst du dir?“ eingeht. Nur für uns, darum nur deutsch.
+// Die Seite selbst enthält keine Daten, die liefert der Server nur angemeldeten Betreibern. Füllt wuensche.js.
+import "../../styles/gestaltung/schriften.css";
+import "../../styles/gestaltung/grundlage.css";
+import "../../styles/kundenbereich/grund.css";
+import "../../styles/kundenbereich/kopfband.css";
+import "../../styles/kundenbereich/wuensche.css";
+import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
+---
+
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#55222e" />
+    <meta name="robots" content="noindex" />
+    <title>Kundenwünsche, Hermes by Sundartha</title>
+    <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
+  </head>
+  <body class="kb">
+    <header class="kb-band">
+      <div class="kb-streifen" aria-hidden="true"></div>
+      <div class="kb-innen">
+        <div class="kb-leiste">
+          <a class="kb-marke" href="/">
+            <img src="/assets/hermes-wing.png" alt="" width="28" height="28" />
+            <span>Hermes <small>by Sundartha</small></span>
+          </a>
+          <a class="kw-dashboard" href={ACCOUNT_PATH}>Dashboard</a>
+        </div>
+        <div class="kb-kopf">
+          <h1 class="kb-titel" tabindex="-1" data-titel>Kundenwünsche</h1>
+          <img class="kb-bueste" src="/mail/bueste-caesar.png" alt="" width="470" height="600" />
+        </div>
+      </div>
+    </header>
+    <div class="borte" aria-hidden="true"></div>
+    <main class="kb-blatt">
+      <p class="kw-stand" role="status" data-stand>Die Wünsche werden geladen.</p>
+
+      <section class="kw-hinweis" data-zustand="abgemeldet" hidden>
+        <h2>Bitte melde dich an.</h2>
+        <p>Öffne diese Seite danach noch einmal.</p>
+        <a class="kb-knopf kb-knopf-dunkel" href={LOGIN_URL}>Anmelden</a>
+      </section>
+
+      <section class="kw-hinweis" data-zustand="gesperrt" hidden>
+        <h2>Diese Seite ist nur für das Team von Hermes.</h2>
+        <p>Dein Konto ist dafür nicht freigeschaltet.</p>
+      </section>
+
+      <section class="kw-hinweis" data-zustand="fehler" hidden>
+        <h2>Die Wünsche lassen sich gerade nicht laden.</h2>
+        <button class="kb-knopf kb-knopf-dunkel" type="button" data-nochmal>Noch einmal versuchen</button>
+      </section>
+
+      <section class="kw-hinweis" data-zustand="leer" hidden>
+        <h2>Noch keine Wünsche.</h2>
+        <p>Sobald jemand auf der Startseite etwas schickt, steht es hier.</p>
+      </section>
+
+      <div data-zustand="liste" hidden>
+        <ol class="kw-liste" data-liste></ol>
+        <p class="kw-meldung" role="alert" data-aeltere-fehler hidden>Das hat nicht geklappt. Versuch es bitte noch einmal.</p>
+        <button class="kb-knopf kb-knopf-dunkel" type="button" data-aeltere hidden>Ältere Wünsche</button>
+        <p class="kw-frist">Jeder Wunsch wird nach 12 Monaten von selbst gelöscht.</p>
+      </div>
+
+      <template data-vorlage>
+        <li class="kw-wunsch">
+          <p class="kw-kopf"><time></time><span data-sprache hidden>auf der englischen Seite geschrieben</span></p>
+          <p class="kw-text" data-text></p>
+          <div class="kw-fuss">
+            <a data-antwort hidden></a>
+            <span class="kw-ohne" data-ohne hidden>Ohne E-Mail-Adresse</span>
+            <div class="kw-tasten">
+              <button type="button" data-loeschen>Löschen</button>
+              <button type="button" data-wirklich hidden>Endgültig löschen</button>
+              <button type="button" data-behalten hidden>Behalten</button>
+            </div>
+          </div>
+          <p class="kw-meldung" role="alert" data-fehler hidden>Der Wunsch ließ sich nicht löschen. Versuch es bitte noch einmal.</p>
+        </li>
+      </template>
+    </main>
+
+    <script>
+      import "../../scripts/kundenbereich/wuensche.js";
+    </script>
+  </body>
+</html>

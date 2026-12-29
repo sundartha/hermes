@@ -87,6 +87,10 @@ export function dueTime(until) {
   return date ? longDay(date) : "";
 }
 
+export function wishTime(timestamp) {
+  return new Date(timestamp).toLocaleString("de-DE", { dateStyle: "long", timeStyle: "short" });
+}
+
 export function mehrverbrauch({ talkedMinutes, usedMinutes }) {
   if (!(usedMinutes > talkedMinutes)) return "";
   const key = talkedMinutes === 1 ? "konto.mehrverbrauch1" : "konto.mehrverbrauchN";

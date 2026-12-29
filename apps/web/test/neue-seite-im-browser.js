@@ -12,6 +12,8 @@ import { browserClock, isDataRequest, openRequests } from "./uhr-im-browser.js";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
+const COMMAND_DEADLINE_MS = 60_000;
+const COMMAND_SHOWN_CHARS = 300;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -19,8 +21,12 @@ export const UNKNOWN_ADDRESS = "/gibt-es-nicht";
 export const statusExpectedAt = (path) => (path === UNKNOWN_ADDRESS ? HTTP_NOT_FOUND : HTTP_OK);
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  BackTab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
+  BackSpace: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " ", modifiers: 8 },
+  End: { key: "End", code: "End", windowsVirtualKeyCode: 35 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
   ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
@@ -28,9 +34,10 @@ const KEYS = Object.freeze({
 const SPOKEN_STATES = Object.freeze(["pressed", "disabled"]);
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const SWIPE_FROM_EDGE_PX = 10;
-const SWIPE_STEP_PX = 10;
+const SWIPE_STEP_PX = 50;
 const FINGER_RESTS_MS = 200;
 const FINGERS = 5;
+export const TOUCH_DEVICE_EVEN_WHILE_LEAVING = Object.freeze(["--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"]);
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
@@ -182,15 +189,26 @@ function connect(url) {
   const pending = new Map();
   const listeners = new Set();
   let counter = 0;
+  const settleCommand = (id) => {
+    const waiting = pending.get(id);
+    clearTimeout(waiting?.deadline);
+    pending.delete(id);
+    return waiting;
+  };
+  const giveUp = (id, reason) => {
+    const { reject, method, params } = settleCommand(id);
+    reject(new Error(`${reason}: ${method} ${JSON.stringify(params).slice(0, COMMAND_SHOWN_CHARS)}`));
+  };
+  const reportLostBrowser = () => [...pending.keys()].forEach((id) => giveUp(id, "Der Browser ist weg, bevor er geantwortet hat"));
+  socket.addEventListener("close", reportLostBrowser);
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.method) {
       for (const listener of listeners) listener(message);
       return;
     }
-    const waiting = pending.get(message.id);
+    const waiting = settleCommand(message.id);
     if (!waiting) return;
-    pending.delete(message.id);
     if (message.error) waiting.reject(new Error(`${waiting.method}: ${message.error.message}`));
     else waiting.resolve(message.result);
   });
@@ -201,10 +219,17 @@ function connect(url) {
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       counter += 1;
-      pending.set(counter, { resolve, reject, method });
-      socket.send(JSON.stringify({ id: counter, method, params, sessionId }));
+      const id = counter;
+      const deadline = setTimeout(() => giveUp(id, `Der Browser hat nach ${COMMAND_DEADLINE_MS} ms nicht geantwortet`), COMMAND_DEADLINE_MS);
+      pending.set(id, { resolve, reject, method, params, deadline });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
-  return { opened, send, on: (listener) => listeners.add(listener), close: () => socket.close() };
+  const close = () => {
+    socket.removeEventListener("close", reportLostBrowser);
+    pending.forEach(({ deadline }) => clearTimeout(deadline));
+    socket.close();
+  };
+  return { opened, send, on: (listener) => listeners.add(listener), close };
 }
 
 const RECORD_VIOLATIONS = `
@@ -289,7 +314,14 @@ function pageTools(send, sessionId, isClockStopped) {
   }
 
   async function settle() {
-    await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => { const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame; nextFrame(() => nextFrame(r)); }))`);
+    await onFinalPage(`(async () => {
+      const nextFrame = () => new Promise((done) => (window.__testuhr?.requestRealFrame ?? requestAnimationFrame)(done));
+      const isMoving = ({ timeline, playState, effect }) => timeline === document.timeline && playState === "running" && effect?.getTiming().iterations !== Infinity;
+      await document.fonts.ready;
+      while (document.getAnimations().some(isMoving)) await nextFrame();
+      await nextFrame();
+      await nextFrame();
+    })()`);
   }
 
   async function holdKey(name) {
@@ -487,8 +519,8 @@ function observePage({ origin, send, sessionId, answer, open }) {
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
 
-export async function startBrowser(chrome, origin) {
-  const browser = launch(chrome);
+export async function startBrowser(chrome, origin, browserArgs = []) {
+  const browser = launch(chrome, browserArgs);
   const client = connect(await browser.endpoint);
   await client.opened;
   const { send } = client;
