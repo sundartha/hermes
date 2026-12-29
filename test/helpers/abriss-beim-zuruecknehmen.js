@@ -1,3 +1,5 @@
+import { mitSchritten } from "../../src/store/eingang.js";
+
 export function runnerMitAbrissBeimZuruecknehmen(db, verworfen) {
   const client = {
     query: async (text, werte) => {
@@ -7,5 +9,5 @@ export function runnerMitAbrissBeimZuruecknehmen(db, verworfen) {
     },
     exec: (sql) => db.exec(sql),
   };
-  return { withClient: (arbeit) => arbeit(client, (fehler) => verworfen.push(fehler.message)) };
+  return mitSchritten({ withClient: (arbeit) => arbeit(client, (fehler) => verworfen.push(fehler.message)) });
 }
