@@ -1,5 +1,6 @@
 import { mitZeitanteilen, type Zeitanteile } from "./anfrage-zeitanteile.ts";
 import { NANOSEKUNDEN_JE_MS } from "./betriebsmessung.ts";
+import { HTTP_TOO_MANY_REQUESTS } from "./http.ts";
 import { MS_PER_HOUR } from "./timer.ts";
 import type { Telemetrie } from "./telemetrie.ts";
 import type { NextFunction, Request, Response } from "express";
@@ -33,13 +34,23 @@ function pfadMuster(url: unknown) {
   return `/${gezeigt.join("/")}`;
 }
 
-function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }, bekannte: Set<string>) {
+interface BekannteMuster {
+  erreichteRouten: Set<string>;
+  abgewiesen: Set<string>;
+  uebrige: Set<string>;
+}
+
+function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }, status: number, bekannte: BekannteMuster) {
   const pfad = req.route?.path;
-  if (typeof pfad === "string") return { route: pfad, ohneMuster: false };
+  if (typeof pfad === "string") {
+    bekannte.erreichteRouten.add(pfadMuster(pfad));
+    return { route: pfad, ohneMuster: false };
+  }
   const muster = pfadMuster(req.originalUrl);
-  if (muster === UNBEKANNT || bekannte.has(muster)) return { route: muster, ohneMuster: true };
-  if (bekannte.size >= MAX_MUSTER_OHNE_ROUTE) return { route: ANDERE, ohneMuster: true };
-  bekannte.add(muster);
+  const ohneRoute = status === HTTP_TOO_MANY_REQUESTS ? bekannte.abgewiesen : bekannte.uebrige;
+  if (muster === UNBEKANNT || bekannte.erreichteRouten.has(muster) || ohneRoute.has(muster)) return { route: muster, ohneMuster: true };
+  if (ohneRoute.size >= MAX_MUSTER_OHNE_ROUTE) return { route: ANDERE, ohneMuster: true };
+  ohneRoute.add(muster);
   return { route: muster, ohneMuster: true };
 }
 
@@ -75,14 +86,14 @@ function langsamZeile(angaben: { route: string; method: string; status: number; 
 
 export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}): (req: Request, res: Response, next: NextFunction) => void {
   const { zeit = ECHTE_ZEIT, schreibe = schreibeInsLog } = optionen;
-  const bekannte = new Set<string>();
+  const bekannte: BekannteMuster = { erreichteRouten: new Set(), abgewiesen: new Set(), uebrige: new Set() };
   let stunde: { nummer: number; anzahl: number } | undefined;
   return function anfrageMessungMiddleware(req: Request, res: Response, next: NextFunction) {
     const beginn = zeit.hrtime();
     const anteile: Zeitanteile = {};
     res.once("close", () => {
       const dauerMs = Number(zeit.hrtime() - beginn) / NANOSEKUNDEN_JE_MS;
-      const { route, ohneMuster } = routenMuster(req, bekannte);
+      const { route, ohneMuster } = routenMuster(req, res.statusCode, bekannte);
       if (telemetrie.aktiv) {
         const messwert = { route, method: req.method, status: res.statusCode, dauerMs };
         telemetrie.messeAnfrage(messwert);
