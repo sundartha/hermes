@@ -7,7 +7,8 @@ import {
 } from "../utils/eingang.ts";
 
 const COMPLETED_STATUS = "completed";
-const SELF_DESCRIBING_FAILURES = ["no-answer", "busy", "canceled"];
+export const CANCELED = "canceled";
+const SELF_DESCRIBING_FAILURES = ["no-answer", "busy", CANCELED];
 const GENERIC_FAILURE_STATUS = "failed";
 const DETAIL_SEPARATOR = ":";
 const DETAIL_TAIL = /:[\s\S]*/;

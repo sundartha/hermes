@@ -53,6 +53,10 @@ interface LeitungsZeile {
   kapazitaet: number;
 }
 
+interface Tagessummen {
+  anrufe: { richtung: string; ergebnis: string; anzahl: number }[];
+}
+
 interface AnrufZaehler {
   gestartet: Zaehler;
   abgelehnt: Zaehler;
@@ -87,7 +91,8 @@ interface Quellen {
   meter: Meter;
   poolZustand: () => PoolZustand | null;
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
-  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | null;
+  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | undefined;
+  tagessummen?: (() => Promise<Tagessummen>) | undefined;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
@@ -114,6 +119,7 @@ const NAMEN = Object.freeze({
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
   leitungenKapazitaet: "hermes.lines.capacity",
+  anrufeHeute: "hermes.today.calls",
   anrufGestartet: "hermes.call.started",
   anrufAbgelehnt: "hermes.call.denied",
   anrufBeendet: "hermes.call.ended",
@@ -254,6 +260,20 @@ function leitungenMessung(meter: Meter, leitungsplaetzeBelegung: Quellen["leitun
   );
 }
 
+function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): void {
+  if (!tagessummen) return;
+  const anrufe = meter.createObservableGauge(NAMEN.anrufeHeute);
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("tagessummen", async () => {
+        for (const zeile of (await tagessummen()).anrufe) {
+          ergebnis.observe(anrufe, zeile.anzahl, { direction: zeile.richtung, ergebnis: zeile.ergebnis });
+        }
+      }),
+    [anrufe],
+  );
+}
+
 function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
@@ -358,7 +378,7 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung }: Quellen): Beenden {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
@@ -368,6 +388,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
+    tagessummenMessung(meter, tagessummen);
     return () => {
       beendeAnrufe();
       beendeSpeichern();
