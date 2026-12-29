@@ -286,6 +286,7 @@ const telemetrie = await starteTelemetrie({
   leitungsplaetzeBelegung: store.leitungsplaetze.belegung,
   tagessummen: store.tagessummen,
   kundenkennzahlen: store.kundenkennzahlen,
+  datenbankzustand: store.datenbankzustand,
 });
 
 const deps = {
