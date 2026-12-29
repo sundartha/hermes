@@ -113,7 +113,7 @@ export const PLAN_PRICES = json(HTTP.ok, [
   { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
 ]);
 export const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
-export const upgradePreview = (amountCents, prorationDate) => json(HTTP.ok, { amountCents, currency: "eur", prorationDate });
+export const upgradePreview = (amountCents, prorationDate, creditCents = 0) => json(HTTP.ok, { amountCents, creditCents, currency: "eur", prorationDate });
 
 export function accountMatching(reply, language, more) {
   if (reply?.status === HTTP.unauthorized) return ANONYMOUS;

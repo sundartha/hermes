@@ -26,12 +26,15 @@ import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 export const ABO_STAND_PATH = "/api/self-service/billing/subscription";
 const ZAHLUNGSMITTEL_PATH = "/api/self-service/billing/payment-method";
 
+type Vorschaufrage = Parameters<typeof wechselvorschauFuer>[0];
+
 interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
+  store: Vorschaufrage["store"];
   konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
   billing: AboSchreiber;
-  config: Parameters<typeof aboStandFuer>[0]["config"] & { billing: { stripePublishableKey: string } };
-  abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
+  config: Vorschaufrage["config"] & { billing: { stripePublishableKey: string } };
+  abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & Pick<Vorschaufrage, "store" | "config"> & { billing: AboSchreiber };
 }
 
 const OHNE_EINGABE = [
@@ -76,9 +79,9 @@ async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res
 async function zeigeWechselvorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
   const abfrage = pruefeAbfrage(res, { schema: HOEHERER_TARIF }, req.query);
   if (!abfrage) return;
-  const { billing, config } = abhaengigkeiten;
-  const { customerId } = await stripeKunde(abhaengigkeiten, req);
-  antworte(res, await wechselvorschauFuer({ billing, config, customerId, ...abfrage }));
+  const { store, billing, config } = abhaengigkeiten;
+  const kunde = await stripeKunde(abhaengigkeiten, req);
+  antworte(res, await wechselvorschauFuer({ store, billing, config, ...kunde, ...abfrage }));
 }
 
 async function beginneZahlungsmittel(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {

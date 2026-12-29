@@ -542,7 +542,7 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, store, konto: bereiche.konto, billing, config, abgleichDienste }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
     zeigeZustand({ bereiche, config, store }, req, res).catch(next);

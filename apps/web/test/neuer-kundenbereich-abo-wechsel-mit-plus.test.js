@@ -24,13 +24,15 @@ const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const PERIOD_END = 1_800_000_000;
 const PLUS_DATE = 1_799_000_123;
 const PRO_DATE = 1_799_000_456;
-const PLUS_CENTS_TODAY = 155;
-const PRO_CENTS_TODAY = 355;
-const PREVIEWS = Object.freeze({ plus: upgradePreview(PLUS_CENTS_TODAY, PLUS_DATE), business: upgradePreview(PRO_CENTS_TODAY, PRO_DATE) });
+const FULL_PLUS_CENTS = 811;
+const CREDIT_CENTS = 333;
+const PLUS_CENTS_TODAY = 478;
+const PRO_CENTS_TODAY = 698;
+const PREVIEWS = Object.freeze({ plus: upgradePreview(PLUS_CENTS_TODAY, PLUS_DATE, CREDIT_CENTS), business: upgradePreview(PRO_CENTS_TODAY, PRO_DATE, CREDIT_CENTS) });
 
 const BUTTON = Object.freeze({
-  toPlus: { de: /^Jetzt für\s1,55\s€\szu Plus wechseln$/, en: /^Switch to Plus now for\s€1\.55$/ },
-  toPro: { de: /^Jetzt für\s3,55\s€\szu Pro wechseln$/, en: /^Switch to Pro now for\s€3\.55$/ },
+  toPlus: { de: /^Jetzt für\s4,78\s€\szu Plus wechseln$/, en: /^Switch to Plus now for\s€4\.78$/ },
+  toPro: { de: /^Jetzt für\s6,98\s€\szu Pro wechseln$/, en: /^Switch to Pro now for\s€6\.98$/ },
   downToPlus: { de: /^Zu Plus wechseln$/, en: /^Switch to Plus$/ },
   downToStarter: { de: /^Zu Starter wechseln$/, en: /^Switch to Starter$/ },
   stayOnPlus: { de: /^Bei Plus bleiben$/, en: /^Stay on Plus$/ },
@@ -83,8 +85,8 @@ async function offered(tab, ...patterns) {
 
 describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekommt", { skip: SKIP }, () => {
   for (const { lang, size, plus, pro } of [
-    { lang: "de", plus: ["Hermes Plus", "60 Minuten im Monat", "8,11 €", "1,55 €"], pro: ["Hermes Pro", "120 Minuten im Monat", "10,31 €", "3,55 €"] },
-    { lang: "en", size: PHONE, plus: ["Hermes Plus", "60 minutes of calls a month", "€8.11", "€1.55"], pro: ["Hermes Pro", "120 minutes of calls a month", "€10.31", "€3.55"] },
+    { lang: "de", plus: ["Hermes Plus", "60 Minuten im Monat", "8,11 €", "4,78 €"], pro: ["Hermes Pro", "120 Minuten im Monat", "10,31 €", "6,98 €"] },
+    { lang: "en", size: PHONE, plus: ["Hermes Plus", "60 minutes of calls a month", "€8.11", "€4.78"], pro: ["Hermes Pro", "120 minutes of calls a month", "€10.31", "€6.98"] },
   ]) {
     test(`Starter läuft (${lang}): Plus und Pro stehen da, jeder mit seinen Minuten, seinem Monatspreis und seinem Betrag für heute`, async () => {
       await visit({ lang, size }, async ({ tab }) => {
@@ -113,6 +115,29 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
       });
     });
   }
+
+  for (const { lang, offer } of [
+    { lang: "de", offer: "Dein neuer Monat beginnt heute, mit allen 60 Minuten. Plus kostet 8,11 € im Monat, inklusive Mehrwertsteuer. Für das, was von deinem jetzigen Monat übrig ist, ziehen wir 3,33 € ab. Heute zahlst du 4,78 €." },
+    { lang: "en", offer: "Your new month starts today, with all 60 minutes. Plus is €8.11 a month, VAT included. We take off €3.33 for what is left of your current month. Today you pay €4.78." },
+  ]) {
+    test(`Starter läuft (${lang}): Vor dem Klick auf Plus steht da, dass heute ein neuer Monat beginnt, was abgezogen wird und was der Kunde zahlt`, async () => {
+      await visit({ lang }, async ({ tab }) => {
+        await offered(tab, BUTTON.toPlus[lang], BUTTON.toPro[lang]);
+        const text = (await offerText(tab, BUTTON.toPlus[lang])).replace(/\s/g, " ");
+        assert.ok(text.includes(offer), `Im Angebot fehlt „${offer}“ (gesehen: ${text})`);
+      });
+    });
+  }
+
+  test("Starter läuft, alle Minuten sind verbraucht: Es wird nichts abgezogen, und das Angebot nennt nur den vollen Preis", async () => {
+    await visit({ preview: () => upgradePreview(FULL_PLUS_CENTS, PLUS_DATE, 0) }, async ({ tab }) => {
+      const toPlus = /^Jetzt für\s8,11\s€\szu Plus wechseln$/;
+      await look(tab, "Das Angebot für Plus steht da", usable(toPlus));
+      const text = (await offerText(tab, toPlus)).replace(/\s/g, " ");
+      assert.ok(text.includes("inklusive Mehrwertsteuer. Heute zahlst du 8,11 €."), `Der volle Preis fehlt (gesehen: ${text})`);
+      assert.doesNotMatch(text, /ziehen wir/);
+    });
+  });
 
   for (const { lang, withVat } of [
     { lang: "de", withVat: "im Monat, inklusive Mehrwertsteuer" },
@@ -161,7 +186,7 @@ describe("/app, Fenster „Dein Abo“: Wechsel zu Plus und von Plus weg", { ski
       await pressWithKeyboard(tab, BUTTON.toPlus.de);
       const { title } = await look(tab, "Die Meldung sagt, dass Plus gilt", messageMatches(/^Plus gilt jetzt\./));
       assert.match(title, /\bPlus\b/);
-      assert.deepEqual(upgradeRequests, [{ method: "POST", body: { plan: "plus", prorationDate: PLUS_DATE, liftsCancellation: false } }]);
+      assert.deepEqual(upgradeRequests, [{ method: "POST", body: { plan: "plus", prorationDate: PLUS_DATE, creditCents: CREDIT_CENTS, liftsCancellation: false } }]);
       await offered(tab, BUTTON.toPro.de, BUTTON.downToStarter.de);
     });
   });

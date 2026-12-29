@@ -40,10 +40,10 @@ async function brichUnbezahltenWechselAb({ ziel }) {
 }
 
 async function bestelle(angebot) {
-  const { ziel, prorationDate, hebtKuendigungAuf: liftsCancellation } = angebot;
+  const { ziel, prorationDate, creditCents, hebtKuendigungAuf: liftsCancellation } = angebot;
   let antwort;
   try {
-    antwort = await imAuftrag(() => upgradeSubscription({ plan: ziel, prorationDate, liftsCancellation }));
+    antwort = await imAuftrag(() => upgradeSubscription({ plan: ziel, prorationDate, creditCents, liftsCancellation }));
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
     return Object.hasOwn(TARIF_BLEIBT, fehler.code ?? "") ? fehler.code : UNGEWISS;

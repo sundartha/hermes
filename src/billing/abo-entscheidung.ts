@@ -5,7 +5,7 @@ import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo, type Rechnu
 import { KUNDENZUSTAND } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
-const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
+export const WECHSEL_NICHT_MOEGLICH = "upgrade_not_possible";
 const HERABSTUFEN_NICHT_MOEGLICH = "downgrade_not_possible";
 export const SCHON_IM_TARIF = "already_on_plan";
 export const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
@@ -19,13 +19,14 @@ const AUFTRAG_MERKMAL = "pro_auftrag";
 const MIT_KUENDIGUNG = "gekuendigt";
 const OHNE_KUENDIGUNG = "laufend";
 
-const DIFFERENZZEILE = z.object({
-  parent: z.object({ subscription_item_details: z.object({ proration: z.literal(true) }) }),
+const WECHSELZEILE = z.object({
+  amount: z.number().int(),
+  parent: z.object({ subscription_item_details: z.object({ proration: z.boolean() }).nullish() }),
 });
 const WECHSELVORSCHAU = z.object({
   amount_due: z.number().int(),
   currency: z.string(),
-  lines: z.object({ has_more: z.literal(false), data: z.array(DIFFERENZZEILE).min(1) }),
+  lines: z.object({ has_more: z.literal(false), data: z.array(WECHSELZEILE) }),
 });
 
 const EINRICHTUNG = z.object({
@@ -59,8 +60,15 @@ export interface Tarifwechsel {
   preis: string;
 }
 
+export interface Gutschrift {
+  cents: number;
+  produkt: string;
+  waehrung: string;
+}
+
 export interface Wechselvorschau {
   amountCents: number;
+  creditCents: number;
   currency: string;
   prorationDate: number;
 }
@@ -72,6 +80,7 @@ export interface Herabstufung {
 
 export interface Hochstufung extends Herabstufung {
   prorationDate: number;
+  creditCents: number;
 }
 
 export type Aufhebungsschritt = "aufheben" | "merken" | "nichts";
@@ -111,13 +120,25 @@ export function wechselvorschauWeg(frage: Tariffrage): Ergebnis<{ erfragen: Tari
   if (!vormerkung.ok) return vormerkung;
   if (!vormerkung.wert) return fehler(WECHSEL_NICHT_MOEGLICH);
   const [{ price }] = laufend.abo.items.data;
-  return ok({ vorschau: { amountCents: 0, currency: price.currency, prorationDate: jetzt } });
+  return ok({ vorschau: { amountCents: 0, creditCents: 0, currency: price.currency, prorationDate: jetzt } });
 }
 
-export function wechselbetragAus(antwort: unknown, { abo, prorationDate }: { abo: string; prorationDate: number }): Wechselvorschau {
+function istVollerMonatMitAbzug(zeilen: z.infer<typeof WECHSELZEILE>[], gutschriftInCents: number): boolean {
+  const monate = zeilen.filter(({ parent }) => parent.subscription_item_details?.proration === false);
+  const uebrige = zeilen.filter((zeile) => !monate.includes(zeile)).map(({ amount }) => amount);
+  const abzuege = gutschriftInCents > 0 ? [-gutschriftInCents] : [];
+  return monate.length === 1 && uebrige.length === abzuege.length && uebrige.every((betrag) => betrag === abzuege[0]);
+}
+
+export function wechselbetragAus(
+  antwort: unknown,
+  { abo, prorationDate, creditCents }: { abo: string; prorationDate: number; creditCents: number },
+): Wechselvorschau {
   const vorschau = WECHSELVORSCHAU.safeParse(antwort);
   if (!vorschau.success) throw new Error(`Wechselvorschau ohne sicheren Betrag abo=${abo}: ${vorschau.error.message}`);
-  return { amountCents: vorschau.data.amount_due, currency: vorschau.data.currency, prorationDate };
+  const { amount_due: amountCents, currency, lines } = vorschau.data;
+  if (!istVollerMonatMitAbzug(lines.data, creditCents)) throw new Error(`Wechselvorschau ohne sicheren Betrag abo=${abo}: andere Zeilen als Monatspreis und Abzug`);
+  return { amountCents, creditCents, currency, prorationDate };
 }
 
 export function vorschauGilt({

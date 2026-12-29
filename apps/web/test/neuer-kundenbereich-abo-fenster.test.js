@@ -260,7 +260,7 @@ function cancelTests() {
 function changeTests() {
   for (const { name, before, after, answer, pressed, requests, body, message, card } of [
     { name: "Kündigung zurücknehmen", before: CANCELLED, after: {}, answer: "resume", pressed: RESUME, requests: "resumeRequests", message: /Kündigung ist zurückgenommen/i, card: "Starter" },
-    { name: "Zu Pro wechseln", before: {}, after: PRO, answer: "upgrade", pressed: TO_PRO, requests: "upgradeRequests", body: { plan: "business", prorationDate: PRORATION_DATE, liftsCancellation: false }, message: /Pro gilt jetzt/i, card: "Pro" },
+    { name: "Zu Pro wechseln", before: {}, after: PRO, answer: "upgrade", pressed: TO_PRO, requests: "upgradeRequests", body: { plan: "business", prorationDate: PRORATION_DATE, creditCents: 0, liftsCancellation: false }, message: /Pro gilt jetzt/i, card: "Pro" },
     { name: "Zu Starter wechseln", before: PRO, after: PRO_THEN_STARTER, answer: "downgrade", pressed: TO_STARTER, requests: "downgradeRequests", message: /Wechsel zu Starter ist gespeichert/i, card: "Pro" },
     { name: "Bei Pro bleiben", before: PRO_THEN_STARTER, after: PRO, answer: "keepPro", pressed: STAY_ON_PRO, requests: "keepProRequests", message: /Wechsel zu Starter ist aufgehoben/i, card: "Pro" },
   ]) {

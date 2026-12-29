@@ -48,7 +48,7 @@ for (const { fall, felder } of [
   { fall: "Kündigung zu einem festen Datum", felder: { cancel_at: FOLGEPERIODE.ende } },
 ]) {
   test(`Vorschau auf Pro, Pro mit ${fall}: 0 Cent, denn Pro ist schon bezahlt`, () => {
-    assert.deepEqual(wegFuer({ preis: PRO, ...felder }), { ok: true, wert: { vorschau: { amountCents: 0, currency: "eur", prorationDate: JETZT } } });
+    assert.deepEqual(wegFuer({ preis: PRO, ...felder }), { ok: true, wert: { vorschau: { amountCents: 0, creditCents: 0, currency: "eur", prorationDate: JETZT } } });
   });
 }
 
@@ -99,35 +99,43 @@ for (const { fall, felder, ziel, erwartet } of [
 }
 
 test("Vorschau auf Plus, Plus mit vorgemerktem Starter: 0 Cent, denn Plus ist schon bezahlt", () => {
-  assert.deepEqual(wegFuer({ preis: PLUS, ...PLUS_DANACH_STARTER }, { ziel: "plus" }), { ok: true, wert: { vorschau: { amountCents: 0, currency: "eur", prorationDate: JETZT } } });
+  assert.deepEqual(wegFuer({ preis: PLUS, ...PLUS_DANACH_STARTER }, { ziel: "plus" }), { ok: true, wert: { vorschau: { amountCents: 0, creditCents: 0, currency: "eur", prorationDate: JETZT } } });
 });
 
 const zeile = (amount, parent) => ({ object: "line_item", amount, currency: "eur", parent });
-const teilbetrag = (amount) => zeile(amount, { type: "subscription_item_details", subscription_item_details: { proration: true } });
-const MONATSPREIS = zeile(999, { type: "subscription_item_details", subscription_item_details: { proration: false } });
-const FREMDER_POSTEN = zeile(500, { type: "invoice_item_details", invoice_item_details: { proration: false }, subscription_item_details: null });
+const abozeile = (amount, proration = false) => zeile(amount, { type: "subscription_item_details", subscription_item_details: { proration } });
+const einmalzeile = (amount) => zeile(amount, { type: "invoice_item_details", invoice_item_details: { proration: false }, subscription_item_details: null });
 
-const antwortVonStripe = ({ data = [teilbetrag(-200), teilbetrag(597)], has_more = false } = {}) => ({
+const antwortVonStripe = ({ data = [abozeile(3699), einmalzeile(-1000)], has_more = false } = {}) => ({
   object: "invoice",
-  total: 397,
-  amount_due: 297,
+  total: 2699,
+  amount_due: 2599,
   currency: "eur",
   lines: { object: "list", has_more, data },
 });
-const WECHSEL = Object.freeze({ abo: "sub_1", prorationDate: JETZT });
+const MIT_ABZUG = Object.freeze({ abo: "sub_1", prorationDate: JETZT, creditCents: 1000 });
 
-test("Betrag des Wechsels zu Pro: der Kunde sieht, was heute abgebucht wird, nicht die Rechnungssumme vor dem Guthaben", () => {
-  assert.deepEqual(wechselbetragAus(antwortVonStripe(), WECHSEL), { amountCents: 297, currency: "eur", prorationDate: JETZT });
+test("Betrag des Wechsels zu Pro: der Kunde sieht den Abzug und was heute abgebucht wird, nicht die Rechnungssumme vor dem Guthaben", () => {
+  assert.deepEqual(wechselbetragAus(antwortVonStripe(), MIT_ABZUG), { amountCents: 2599, creditCents: 1000, currency: "eur", prorationDate: JETZT });
 });
 
-for (const { fall, antwort } of [
-  { fall: "neben den Teilbeträgen ein voller Monatspreis steht", antwort: antwortVonStripe({ data: [teilbetrag(397), MONATSPREIS] }) },
-  { fall: "ein Posten dabei ist, der nicht zum Wechsel gehört", antwort: antwortVonStripe({ data: [teilbetrag(397), FREMDER_POSTEN] }) },
-  { fall: "keine Zeile den Betrag erklärt", antwort: antwortVonStripe({ data: [] }) },
+test("Betrag des Wechsels zu Pro ohne Abzug: die Rechnung hat nur den vollen Monatspreis", () => {
+  const antwort = antwortVonStripe({ data: [abozeile(3699)] });
+  assert.deepEqual(wechselbetragAus(antwort, { ...MIT_ABZUG, creditCents: 0 }), { amountCents: 2599, creditCents: 0, currency: "eur", prorationDate: JETZT });
+});
+
+for (const { fall, antwort, creditCents = 1000 } of [
+  { fall: "Stripe nur einen Teil des Monats berechnet, etwa weil das Abo vorher endet", antwort: antwortVonStripe({ data: [abozeile(1200, true), einmalzeile(-1000)] }) },
+  { fall: "Stripe zusätzlich selbst nach Tagen verrechnet", antwort: antwortVonStripe({ data: [abozeile(3699), abozeile(-500, true), einmalzeile(-1000)] }) },
+  { fall: "ein Posten dabei ist, der nicht zum Wechsel gehört", antwort: antwortVonStripe({ data: [abozeile(3699), einmalzeile(-1000), einmalzeile(500)] }) },
+  { fall: "der Abzug fehlt", antwort: antwortVonStripe({ data: [abozeile(3699)] }) },
+  { fall: "Stripe einen anderen Betrag abzieht", antwort: antwortVonStripe({ data: [abozeile(3699), einmalzeile(-1001)] }) },
+  { fall: "etwas abgezogen wird, obwohl nichts übrig ist", antwort: antwortVonStripe(), creditCents: 0 },
+  { fall: "keine Zeile den Betrag erklärt", antwort: antwortVonStripe({ data: [] }), creditCents: 0 },
   { fall: "Stripe mehr Zeilen hat, als es mitschickt", antwort: antwortVonStripe({ has_more: true }) },
 ]) {
   test(`Betrag des Wechsels zu Pro: ein Fehler statt eines falschen Betrags, wenn ${fall}`, () => {
-    assert.throws(() => wechselbetragAus(antwort, WECHSEL), /ohne sicheren Betrag/);
+    assert.throws(() => wechselbetragAus(antwort, { ...MIT_ABZUG, creditCents }), /ohne sicheren Betrag/);
   });
 }
 
