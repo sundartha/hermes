@@ -141,6 +141,9 @@ const KATALOG_ABFRAGEN_SCHEMA_PUBLIC = {
     FROM pg_class WHERE relnamespace = 'public'::regnamespace ORDER BY 1`,
   rechte: `SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants
     WHERE table_schema = 'public' ORDER BY 1, 2, 3`,
+  spaltenrechte: `SELECT attrelid::regclass::text AS tabelle, attname, attacl::text AS rechte
+    FROM pg_attribute JOIN pg_class ON pg_class.oid = attrelid
+    WHERE relnamespace = 'public'::regnamespace AND attacl IS NOT NULL ORDER BY 1, 2`,
   sequenzen: "SELECT * FROM pg_sequences WHERE schemaname = 'public' ORDER BY sequencename",
 };
 

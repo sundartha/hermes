@@ -121,6 +121,13 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      SELECT has_table_privilege('hermes_system_leser', 'anruf_telnyx_stand', 'SELECT') AS liest_telnyx_stand; -- erwartet: t
      SELECT has_table_privilege('hermes_system_leser', 'anruf_kosten_gesamt', 'SELECT') AS liest_gesamtkosten; -- erwartet: t
      SELECT has_column_privilege('hermes_system_leser', 'transcript_segment', 'text', 'SELECT') AS liest_gespraechstext; -- erwartet: f
+     SELECT c.table_name, string_agg(c.column_name, ', ' ORDER BY c.column_name) AS lesbare_spalten
+       FROM information_schema.columns c
+      WHERE c.table_schema = 'public' AND c.table_name IN ('account', 'tenant')
+        AND has_column_privilege('hermes_system_leser', format('%I.%I', c.table_schema, c.table_name), c.column_name, 'SELECT')
+      GROUP BY 1 ORDER BY 1;
+     -- erwartet: account | created_at, tenant_id
+     --           tenant  | abo_zustand, status, stripe_plan_slug, stripe_subscription_id
      ```
      In `transcript_segment` darf die Rolle absichtlich nur `call_id` und `tenant_id` lesen. Fehlt dort das
      Recht, nur `GRANT SELECT (call_id, tenant_id) ON transcript_segment TO hermes_system_leser;` ausfuehren.
@@ -130,6 +137,16 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      `anruf_telnyx_stand` und `anruf_kosten_gesamt` sind Sichten und haben keine eigene Regel, deshalb die
      eigenen Abfragen. Ist `liest_telnyx_stand = f`, `GRANT SELECT ON anruf_telnyx_stand TO hermes_system_leser;`
      ausfuehren, ist `liest_gesamtkosten = f`, `GRANT SELECT ON anruf_kosten_gesamt TO hermes_system_leser;`.
+     `account` und `tenant` haben keine Regel `system_leser`, dort begrenzt allein das Recht je Spalte. Fehlt
+     eine der erwarteten Spalten oder die ganze Zeile, den passenden Befehl ausfuehren:
+     ```sql
+     GRANT SELECT (tenant_id, created_at) ON account TO hermes_system_leser;
+     GRANT SELECT (status, abo_zustand, stripe_plan_slug, stripe_subscription_id) ON tenant TO hermes_system_leser;
+     ```
+     Ein `GRANT SELECT` auf die ganze Tabelle gaebe E-Mail-Adressen, Anmeldekennungen und private Nummern
+     aller Kunden frei. Stehen mehr Spalten da als erwartet, erst `REVOKE SELECT ON account FROM
+     hermes_system_leser;` oder `REVOKE SELECT ON tenant FROM hermes_system_leser;`, dann das passende
+     `GRANT` von oben ausfuehren.
      `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Der Start bricht
      deshalb mit `exit 1` ab, und die Meldung nennt je erbendem Eintrag den fertigen Befehl. Nicht
      umhaengen, erst diese Befehle als Superuser ausfuehren. Laeuft Hermes noch nicht oder nennt die

@@ -49,6 +49,8 @@ const WEITERE_TAGESZAHLEN = [
   { zahl: "die Gesprächsdauer je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_talk_time_seconds\)/ },
   { zahl: "die Rückfragen", abfrage: /max ?\(hermes_today_consults\)/ },
   { zahl: "die Kosten in USD je Richtung", abfrage: /max by \(direction\) ?\(hermes_today_cost_usd\)/ },
+  { zahl: "die Anmeldungen", abfrage: /max ?\(hermes_today_signups\)/ },
+  { zahl: "die Abos je Tarif", abfrage: /max by \(plan\) ?\(hermes_subscriptions\)/ },
 ];
 
 for (const { zahl, abfrage } of WEITERE_TAGESZAHLEN) {

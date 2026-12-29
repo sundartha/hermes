@@ -147,7 +147,6 @@ export const STRIPE_START_SCHLUESSEL_OHNE_ART = "erfunden_startpruefung";
 export const STRIPE_NUR_US_SCHLUESSEL = "sk_test_nur_us";
 export const STRIPE_ABGLEICH_SCHLUESSEL = "sk_test_abgleich";
 export const STRIPE_SPERRE_ABO_SCHLUESSEL = "sk_test_sperre_abo";
-export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
 export const STRIPE_TAUSCH_WEGE_SCHLUESSEL = "sk_test_tausch_wege";
 export const ELEVENLABS_ABGLEICH_SCHLUESSEL = "el-abgleich-erfunden-nicht-echt";
 export const ERSATZ_STRIPE_TESTGEHEIMNIS = "whsec_ersatz_7b3d91e04c2a58f6d1e9b0a4c7f2e365";

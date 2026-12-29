@@ -152,7 +152,7 @@ export const preisliste = {
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
