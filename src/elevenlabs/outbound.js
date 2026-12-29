@@ -3,6 +3,7 @@ import {
   HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
+  imHintergrund,
   jetztDatum,
   jetztMs,
 } from "../utils/eingang.ts";
@@ -916,12 +917,12 @@ export function makeElevenLabsOutbound({
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
     if (call?.auswertung === AUSWERTUNG.OFFEN) {
-      schreibeErgebnis(call).catch(meldeErgebnisabrufFehler(callId));
+      imHintergrund(() => schreibeErgebnis(call), meldeErgebnisabrufFehler(callId));
       return;
     }
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
-    pollConversationResult(callId, conversationId).catch(meldeErgebnisabrufFehler(callId));
+    imHintergrund(() => pollConversationResult(callId, conversationId), meldeErgebnisabrufFehler(callId));
   }
 
   async function pollTakt(callId, conversationId) {
