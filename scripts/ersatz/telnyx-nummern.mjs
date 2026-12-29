@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { antworteJson, HOECHSTENS_EINTRAEGE, HOECHSTENS_KUNDEN, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_KUNDEN, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
 
 const VORWAHLEN = Object.freeze({ DE: "+49", AT: "+43", CH: "+41", GB: "+44", US: "+1", FR: "+33", NL: "+31" });
 const STANDARD_LAND = "DE";
@@ -96,7 +96,7 @@ export function erzeugeNummern() {
     const jetzt = new Date().toISOString();
     const status = kaufe(e164, koerper.connection_id, jetzt);
     const bestellung = { id: randomUUID(), status, customer_reference: koerper.customer_reference ?? undefined, phone_numbers: [{ phone_number: e164 }], created_at: jetzt };
-    if (bestellungen.size >= HOECHSTENS_EINTRAEGE) bestellungen.delete(bestellungen.keys().next().value);
+    if (bestellungen.size >= HOECHSTENS_KUNDEN) bestellungen.delete(bestellungen.keys().next().value);
     bestellungen.set(bestellung.id, bestellung);
     antworteJson(antwort, HTTP_OK, { data: bestellung });
   };
