@@ -45,6 +45,10 @@ const UEBER_ZEIT = {
   sum_over_time: ausWerten(FASSE_ZUSAMMEN.sum),
   resets: ausWerten((werte) => werte.filter((wert, stelle) => wert < werte[stelle - 1]).length),
   increase: hochgerechneteZunahme,
+  rate: (punkte, fenster) => {
+    const gewachsen = hochgerechneteZunahme(punkte, fenster);
+    return gewachsen === undefined ? undefined : gewachsen / fenster.dauerS;
+  },
 };
 
 function zerlege(frage) {
@@ -101,6 +105,34 @@ function gruppiere(art, reihen, nach) {
   }
   return [...gruppen.values()].map(({ labels, werte }) => ({ labels, wert: FASSE_ZUSAMMEN[art](werte) }));
 }
+
+const nachGroesse = (eins, zwei) => Number.isNaN(eins.wert) - Number.isNaN(zwei.wert) || zwei.wert - eins.wert;
+
+function quantilAusStufen(anteil, stufen) {
+  const [letzte, vorletzte] = [stufen.at(-1), stufen.at(-2)];
+  if (letzte.grenze !== Infinity || vorletzte === undefined || letzte.bisher === 0) return NaN;
+  const rang = anteil * letzte.bisher;
+  const stelle = stufen.findIndex(({ bisher }) => bisher >= rang);
+  const { grenze, bisher } = stufen[stelle];
+  if (grenze === Infinity) return vorletzte.grenze;
+  const davor = stufen[stelle - 1] ?? { grenze: Math.min(0, grenze), bisher: 0 };
+  return davor.grenze + ((grenze - davor.grenze) * (rang - davor.bisher)) / (bisher - davor.bisher);
+}
+
+function quantile(anteil, reihen) {
+  const verteilungen = new Map();
+  for (const { labels: { le, ...labels }, wert } of reihen.filter((reihe) => reihe.labels.le !== undefined)) {
+    const verteilung = verteilungen.get(schluessel(labels)) ?? { labels, stufen: [] };
+    verteilung.stufen.push({ grenze: le === "+Inf" ? Infinity : Number(le), bisher: wert });
+    verteilungen.set(schluessel(labels), verteilung);
+  }
+  return [...verteilungen.values()].map(({ labels, stufen }) => ({ labels, wert: quantilAusStufen(anteil, stufen.toSorted((eins, zwei) => eins.grenze - zwei.grenze)) }));
+}
+
+const MIT_ZAHL_DAVOR = {
+  topk: (anzahl, reihen) => reihen.toSorted(nachGroesse).slice(0, anzahl),
+  histogram_quantile: quantile,
+};
 
 function ersteStelleNach(punkte, vorS) {
   let [von, bis] = [0, punkte.length];
@@ -212,6 +244,7 @@ function lese(frage, alleReihen) {
     const [ausdruck, ...weitere] = liste(")", veroderung);
     if (name === "vector") return { um: (vorS) => [{ labels: {}, wert: ausdruck.um(vorS) }] };
     if (name === "clamp_min") return { um: (vorS) => ausdruck.um(vorS).map(({ labels, wert }) => ({ labels, wert: Math.max(wert, weitere[0].um(vorS)) })) };
+    if (MIT_ZAHL_DAVOR[name] !== undefined) return { um: (vorS) => MIT_ZAHL_DAVOR[name](ausdruck.um(vorS), weitere[0].um(vorS)) };
     if (UEBER_ZEIT[name] === undefined || ausdruck.fenster === undefined) throw new Error(`${name} fehlt im Nachbau oder braucht einen Bereich: ${frage}`);
     return { um: (vorS) => ausdruck.fenster(vorS).map(({ labels, punkte }) => ({ labels, wert: UEBER_ZEIT[name](punkte, { vorS, dauerS: ausdruck.dauerS }) })).filter(({ wert }) => wert !== undefined) };
   }

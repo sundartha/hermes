@@ -76,32 +76,45 @@ test("Scheitert die Einrichtung von Chromium oder ffmpeg, wird der Job rot, der 
   }
 });
 
-const CHROMIUM_IN_PR_JOBS = [
-  { name: "wiederholung", schritt: "tests" },
-  { name: "mutation", schritt: "src" },
-];
+function chromiumLaeuft(name, { teststart, geaendertSchritt, geaendert, betroffen }) {
+  const start = schritte(name).findIndex((eintrag) => teststart.test(eintrag.run ?? ""));
+  const chromium = schritte(name).slice(0, start).filter((eintrag) => eintrag.uses === CHROMIUM_ACTION || /testbaenke-run\.mjs chrome-pruefen/.test(eintrag.run ?? ""));
+  assert.equal(chromium.length, 2, `${name} richtet das feste Chromium vor den Tests ein und prüft es`);
+  const kontext = {
+    github: EREIGNISSE.pull_request,
+    inputs: HERMES,
+    needs: { [AUSWAHL_JOB]: { result: "success", outputs: { betroffen } } },
+    steps: { [geaendertSchritt]: { outputs: geaendert ? { geaendert } : {} } },
+  };
+  return chromium.map((eintrag) => laeuft(eintrag.if, kontext));
+}
 
-test("wiederholung und mutation richten das feste Chromium genau dann ein, wenn die Widget-Auswahl betroffen meldet und der Job etwas zu tun hat", () => {
-  for (const { name, schritt } of CHROMIUM_IN_PR_JOBS) {
-    assert.ok([job(name).needs].flat().includes(AUSWAHL_JOB), `${name} wartet auf ${AUSWAHL_JOB} und nimmt von dort, ob die Änderung betroffen ist`);
-    const chromium = schritte(name).filter((eintrag) => eintrag.uses === CHROMIUM_ACTION || /testbaenke-run\.mjs chrome-pruefen/.test(eintrag.run ?? ""));
-    assert.equal(chromium.length, 2, `${name} richtet das feste Chromium ein und prüft es`);
-    for (const geaendert of [undefined, "ja"]) {
-      for (const betroffen of ["true", "false"]) {
-        const kontext = {
-          github: EREIGNISSE.pull_request,
-          inputs: HERMES,
-          needs: { [AUSWAHL_JOB]: { result: "success", outputs: { betroffen } } },
-          steps: { [schritt]: { outputs: geaendert ? { geaendert } : {} } },
-        };
-        const erwartet = geaendert === "ja" && betroffen === "true";
-        for (const eintrag of chromium) {
-          assert.equal(laeuft(eintrag.if, kontext), erwartet, `${name}, Schritt „${eintrag.name}“ bei geändert=${geaendert ?? "leer"}, ${AUSWAHL_JOB} betroffen=${betroffen}: läuft ${erwartet}`);
-        }
-      }
-    }
-  }
-});
+for (const { geaendert, betroffen, erwartet } of [
+  { geaendert: "ja", betroffen: "true", erwartet: true },
+  { geaendert: "ja", betroffen: "false", erwartet: false },
+  { geaendert: undefined, betroffen: "true", erwartet: false },
+  { geaendert: undefined, betroffen: "false", erwartet: false },
+]) {
+  test(`mutation richtet das feste Chromium ${erwartet ? "ein" : "nicht ein"}: Code unter src/ geändert=${geaendert ?? "nein"}, Widget betroffen=${betroffen}`, () => {
+    assert.ok([job("mutation").needs].flat().includes(AUSWAHL_JOB), `mutation wartet auf ${AUSWAHL_JOB} und nimmt von dort, ob die Änderung betroffen ist`);
+    assert.deepEqual(chromiumLaeuft("mutation", { teststart: /pruefen\.mjs mutation/, geaendertSchritt: "src", geaendert, betroffen }), [erwartet, erwartet]);
+  });
+}
+
+for (const { geaendert, betroffen, erwartet } of [
+  { geaendert: "ja", betroffen: "true", erwartet: true },
+  { geaendert: "ja", betroffen: "false", erwartet: true },
+  { geaendert: undefined, betroffen: "true", erwartet: false },
+  { geaendert: undefined, betroffen: "false", erwartet: false },
+]) {
+  test(`Geänderte Tests wiederholt die CI immer im festen Chromium, auch reine Website-Tests: Testdatei geändert=${geaendert ?? "nein"}, Widget betroffen=${betroffen}`, () => {
+    assert.deepEqual(
+      chromiumLaeuft("wiederholung", { teststart: /pruefen\.mjs wiederholung/, geaendertSchritt: "tests", geaendert, betroffen }),
+      [erwartet, erwartet],
+      "Festes Chromium einrichten und prüfen. Ohne beides laufen die Browsertests im Chrome des Rechners, dessen Version sich jederzeit ändert",
+    );
+  });
+}
 
 async function encoderPruefungAusfuehren(encoderZeilen, fuellzeilen = 0) {
   const schritt = aktionsSchritte(FFMPEG_ACTION).find((eintrag) => /libvpx-vp9/.test(eintrag.run ?? ""));

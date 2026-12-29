@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClockRan, buttonNames, callTools, CLOSE_PX, FINGER, MOUSE, WORDS } from "./gespraech-im-browser.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { PHONE_UNDER_TEST } from "./startbildschirm-im-browser.js";
@@ -218,7 +217,7 @@ describe("Startseite am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
   let browser;
 
   before(async () => {
-    site = buildSite("startseite-desktop-annehmen-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    site = builtSite();
     server = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, server.origin);
   });

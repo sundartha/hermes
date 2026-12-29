@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { isShown, textOf } from "./widerruf-seite.js";
 
@@ -58,8 +57,7 @@ let workDir;
 let distDir;
 
 before(() => {
-  const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://gateway.example" };
-  ({ workDir, distDir } = buildSite(".widerruf-link-", "dist", { env }));
+  ({ workDir, distDir } = builtSite());
 });
 
 after(() => {

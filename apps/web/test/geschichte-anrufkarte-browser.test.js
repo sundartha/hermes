@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, scrollsFromLoad, SENATE, shownCard, STORY_CLOCK, TAVERN,
   fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, HALF } from "./startseite-im-browser.js";
 
-const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const SMALL_PHONE = Object.freeze({ ...PHONE, width: 320, height: 568 });
@@ -460,8 +458,7 @@ function wingFollowsTheCall() {
 
 describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   before(async () => {
-    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC };
-    site = buildSite("geschichte-anrufkarte-", "dist", { env });
+    site = builtSite();
     served = await serveSite(site.distDir);
     browser = await startBrowser(CHROME, served.origin);
   });
