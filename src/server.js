@@ -199,6 +199,7 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
+  holeGespraech: elevenLabsOutbound.holeGespraech,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
