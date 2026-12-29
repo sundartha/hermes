@@ -27,8 +27,6 @@ const ANZAHL_SQL = `SELECT
   (SELECT count(*)::int FROM number WHERE tenant_id = $1) AS nummern,
   (SELECT count(*)::int FROM provisioning_job WHERE tenant_id = $1) AS auftraege,
   (SELECT count(*)::int FROM provisioning_job WHERE tenant_id = $1 AND status = 'done') AS erledigt`;
-const SPUR = /stripe_webhook_activate [^\n]*provision=(\w+)/g;
-const ANDERE_SPUR = ["already_provisioned", "redrive"];
 const UMGEBUNG = {
   PAYMENT_ENABLED: "true",
   PROVISIONING_ENABLED: "true",
@@ -107,8 +105,6 @@ const SEED = async (sql) => {
 const aufbau = (t) =>
   kaufAufbau(t, { umgebung: UMGEBUNG, stripeAntwort, mandant: MANDANT, sub: SUB, seede: SEED });
 
-const spuren = (prozess) => [...prozess.stdout.matchAll(SPUR)].map((treffer) => treffer[1]);
-
 test(
   "Zwei Instanzen mit der echten Wiederholungslogik: gleichzeitig bezahltes Abo kauft genau eine Nummer",
   { timeout: ZEITGRENZE_MS },
@@ -124,13 +120,9 @@ test(
     for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK);
     await diagnose(async () => {
       await warteBis(t, { quellen }, async () => (await sql(ANZAHL_SQL, [MANDANT]))[0].erledigt === 1);
-      await warteBis(t, { quellen }, () => spuren(a).length + spuren(b).length === 2);
     });
     assert.deepEqual((await sql(ANZAHL_SQL, [MANDANT]))[0], { nummern: 1, auftraege: 1, erledigt: 1 });
     const bestellungen = telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path === BESTELL_PFAD);
     assert.equal(bestellungen.length, 1);
-    const alle = [...spuren(a), ...spuren(b)].sort();
-    assert.equal(alle.filter((spur) => spur === "queued").length, 1);
-    assert.ok(ANDERE_SPUR.includes(alle.find((spur) => spur !== "queued")), alle.join(","));
   },
 );

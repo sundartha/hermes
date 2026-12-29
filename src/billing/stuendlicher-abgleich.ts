@@ -1,4 +1,4 @@
-import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+import { aboAbgleichen, type AbgleichAbhaengigkeiten, type MandantFuerStripeKunde } from "./abo-abgleich.ts";
 import { kundeDesEreignisses } from "../routes/stripe-webhook.ts";
 import { MS_PER_HOUR, MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 
@@ -9,7 +9,7 @@ interface Logger {
 }
 
 interface Abhaengigkeiten {
-  mandantFuerStripeKunde: (kunde: string) => Promise<{ id?: string | undefined } | null | undefined> | { id?: string | undefined } | null | undefined;
+  mandantFuerStripeKunde: MandantFuerStripeKunde;
   bereiche: {
     abgleich: { bestandsKundennummern: () => Promise<string[]>; kundenMitOffenemMinutenpaket: () => Promise<string[]> };
     nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> };
@@ -25,10 +25,10 @@ const fehlertext = (err: unknown): string => (err instanceof Error ? err.message
 async function mandantAbgleichen(kunde: string, { abgleichDeps, logger, mandantFuerStripeKunde }: Required<Abhaengigkeiten>): Promise<void> {
   let mandant = kunde;
   try {
-    const gefunden = (await mandantFuerStripeKunde(kunde))?.id;
-    if (!gefunden) return;
-    mandant = gefunden;
-    const abgleich = await aboAbgleichen({ tenant: mandant, deps: abgleichDeps });
+    const gefunden = await mandantFuerStripeKunde(kunde);
+    if (!gefunden?.id) return;
+    mandant = gefunden.id;
+    const abgleich = await aboAbgleichen({ tenant: mandant, gelesen: gefunden.gelesen, deps: abgleichDeps });
     if (abgleich.stripeFehler) logger.warn(`[abgleich] stripe Abgleich fehlgeschlagen tenant=${mandant}: Stripe nicht erreichbar`);
   } catch (err) {
     logger.warn(`[abgleich] stripe Abgleich fehlgeschlagen tenant=${mandant}: ${fehlertext(err)}`);
