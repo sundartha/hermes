@@ -13,6 +13,7 @@ import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -268,6 +269,7 @@ export async function neueHermesDatenbank() {
   const anlegen = aufraeumenVormerken();
   const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
+  await saeeFestePreisliste((text, werte) => db.query(text, werte));
   return db;
 }
 

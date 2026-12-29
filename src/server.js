@@ -33,6 +33,7 @@ import {
   createQueue,
   elevenlabsNummern,
   handleProvisionJob,
+  hatUnserenAusgang,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
   resolveProvisionRetry,
@@ -74,6 +75,7 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall: (fehler) => preislisteLauf.meldeAusfallBeimAnruf(fehler),
 });
 
 const metering = makeMetering({ store });
@@ -189,6 +191,7 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   lookupAvailableFor: elevenLabsLookupAvailableFor,
   endCarrierCall,
   wendeStartfehlerAn: (conversationId) => startGescheitert.wendeAn(conversationId),
+  hatAusgang: (registrierung) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound),
 });
 
 const lifecycle = makeCallLifecycle({
@@ -199,6 +202,7 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
+  holeGespraech: elevenLabsOutbound.holeGespraech,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
@@ -227,6 +231,7 @@ const provisioning = makeProvisioningOrchestrator({
   metering,
   numberProvisioning,
   handleProvisionJob,
+  hatUnserenAusgang,
   resolveProvisionRetry,
   audit,
   classifyQueuedProvisioningJobs,

@@ -11,10 +11,13 @@ interface Abo {
   currentPeriodEnd?: number | null | undefined;
 }
 
-export interface RestminutenSpeicher {
-  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
+export interface NutzungsSpeicher {
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
+}
+
+export interface RestminutenSpeicher extends NutzungsSpeicher {
+  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
 }
 
 interface LeseAuftrag {
@@ -24,18 +27,29 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
+interface ZeitraumAuftrag {
+  store: NutzungsSpeicher;
+  tenantId: string;
+  abIso: string;
+  kontingent: number | undefined;
+  jetztMs: number;
+}
+
+export async function restImZeitraum(
+  { store, tenantId, abIso, kontingent, jetztMs }: ZeitraumAuftrag,
+  rechne: typeof restminuten = restminuten,
+): Promise<number> {
+  const laufende = await store.activeCallsForSql(tenantId);
+  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, abIso);
+  return rechne({ kontingent, gebuchteMinuten, laufende, jetztMs });
+}
+
 async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   const abo = await store.tenantSubscription(tenantId);
   const periodenbeginn = resolvePeriodStartIso(abo);
   if (!periodenbeginn) return 0;
-  const laufende = await store.activeCallsForSql(tenantId);
-  const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
-  return rechne({
-    kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung),
-    gebuchteMinuten,
-    laufende,
-    jetztMs,
-  });
+  const kontingent = kontingentFuerTarif(minutenJeTarif, abo.planSlug, abo.preisKennung);
+  return restImZeitraum({ store, tenantId, abIso: periodenbeginn, kontingent, jetztMs }, rechne);
 }
 
 async function liesRest(rechne: typeof restminuten, auftrag: LeseAuftrag): Promise<number> {
@@ -75,19 +89,15 @@ interface HoechstdauerAuftrag {
   abgehobenAt: string;
 }
 
-async function grenzeS(lies: typeof liesRestminuten, { store, minutenJeTarif, call, jetztMs }: GrenzAuftrag): Promise<number> {
+export async function liesGespraechsgrenzeS({ store, minutenJeTarif, call, jetztMs }: GrenzAuftrag): Promise<number> {
   const betreiber = call.tenantId === BOOTSTRAP_TENANT_ID;
-  const rest = betreiber ? 0 : await lies({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
+  const rest = betreiber ? 0 : await liesRestOderFehler(restminuten, { store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
   return gespraechsgrenzeS({ betreiber, restminuten: rest, minutenfaktor: call.minutenfaktor });
 }
 
-const liesRestminutenOderFehler = (auftrag: LeseAuftrag): Promise<number> => liesRestOderFehler(restminuten, auftrag);
-
-export const liesGespraechsgrenzeS = (auftrag: GrenzAuftrag): Promise<number> => grenzeS(liesRestminutenOderFehler, auftrag);
-
-async function setzeGrenzeAbAbheben(lies: typeof liesRestminuten, { store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
+export async function setzeHoechstdauerOderFehler({ store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
   const abgehobenMs = Date.parse(abgehobenAt);
-  const dauerS = await grenzeS(lies, { store, minutenJeTarif, call, jetztMs: abgehobenMs });
+  const dauerS = await liesGespraechsgrenzeS({ store, minutenJeTarif, call, jetztMs: abgehobenMs });
   if (dauerS <= 0) return 0;
   await store.setzeHoechstdauerFrist?.({
     callId: call.id,
@@ -97,10 +107,6 @@ async function setzeGrenzeAbAbheben(lies: typeof liesRestminuten, { store, minut
   });
   return dauerS;
 }
-
-export const setzeHoechstdauerAbAbheben = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminuten, auftrag);
-
-export const setzeHoechstdauerOderFehler = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminutenOderFehler, auftrag);
 
 export function abgehobenAtVon(ergebnis: unknown): string | null {
   const abgehobenAt: unknown = Reflect.get(Object(ergebnis), "answeredAt");

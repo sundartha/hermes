@@ -844,11 +844,22 @@ function makeAbfrageFrist(store) {
   };
 }
 
-function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }) {
+function makeFetchConversationSoft({ settings, meldeMedienweg }) {
+  return async function fetchConversationSoft(conversationId, callId, timeoutMs) {
+    const ausgang = await fetchConversationOutcome({ account: settings(), conversationId, callId, timeoutMs });
+    meldeMedienweg({ conversation: ausgang.conversation, callId, conversationId });
+    return ausgang;
+  };
+}
+
+const makeHoleGespraech = (fetchConversationSoft) => async ({ id, elevenlabsConversationId }) =>
+  elevenlabsConversationId ? (await fetchConversationSoft(elevenlabsConversationId, id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null;
+
+function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }) {
   const wege = {
     store,
     ergebnisSchreiben,
-    holeGespraech: async (call) => call.elevenlabsConversationId ? (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null,
+    holeGespraech,
     sichereGespraech: (call, conversation) =>
       persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
@@ -872,6 +883,7 @@ export function makeElevenLabsOutbound({
   endCarrierCall,
   umhuelleAbschluss = (abschluss) => abschluss,
   wendeStartfehlerAn = async () => {},
+  hatAusgang,
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
@@ -884,12 +896,8 @@ export function makeElevenLabsOutbound({
   const meldeMedienweg = makeMedienwegWache(() => settings().erwarteterMedienweg);
   const stimmenAnzahlFuer = (callId) => ermittleStimmenAnzahl({ store, config, callId });
 
-  async function fetchConversationSoft(conversationId, callId, timeoutMs) {
-    const ausgang = await fetchConversationOutcome({ account: settings(), conversationId, callId, timeoutMs });
-    meldeMedienweg({ conversation: ausgang.conversation, callId, conversationId });
-    return ausgang;
-  }
-
+  const fetchConversationSoft = makeFetchConversationSoft({ settings, meldeMedienweg });
+  const holeGespraech = makeHoleGespraech(fetchConversationSoft);
   const laufendeKetten = new Set();
 
   async function pollConversationResult(callId, conversationId) {
@@ -903,7 +911,7 @@ export function makeElevenLabsOutbound({
 
   const schreibeAbfrageFrist = makeAbfrageFrist(store);
   const haltAnrufStartFest = makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeStartfehlerAn });
-  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }));
+  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }));
 
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
@@ -959,11 +967,13 @@ export function makeElevenLabsOutbound({
       store,
       konto: settings,
       nurErfunden: () => config.safety.fakeOriginate,
+      hatAusgang,
       initInhaltFor,
       haltAnrufStartFest,
     }),
     initInhaltFor,
     endActiveCall,
+    holeGespraech,
     abfrageDurchLauf,
   };
 }

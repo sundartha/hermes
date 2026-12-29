@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makeOutboundGates, runOutboundGates } from "../../src/anrufe/eingang.ts";
 import { GatesBestanden } from "../../src/anrufe/gates-bestanden.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
@@ -15,7 +16,6 @@ const EXPECTED_ORDER = [
   "kunde_lesen",
   "klammer_im_sprechtext",
   "normalize_target",
-  "trunk_zero_normalized",
   "kyc",
   "owner_name",
   "resolve_profile",
@@ -102,6 +102,7 @@ function makeDeps(o = {}) {
     internalIdentity: o.internalIdentity ?? (() => null),
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
   };
 }
 
@@ -158,7 +159,7 @@ test("outbound_frozen: config.outboundFrozen -> 403 grund=frozen, kein requested
     if (denial) break;
   }
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=frozen`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=frozen`);
   assert.equal(requestTenantCalls, 0, "outbound_frozen feuert VOR resolve_identity");
 });
 
@@ -184,7 +185,7 @@ test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren mit eigenem Text u
     assert.deepEqual(denial.body, { error: text }, fall);
     assert.deepEqual(
       denial.audit,
-      { event: "place_call_denied", grund: "frozen", detail: `to=${VALID_TO} grund=frozen${zusatz}` },
+      { event: "place_call_denied", grund: "frozen", detail: `to=${maskNumber(VALID_TO)} grund=frozen${zusatz}` },
       fall,
     );
     assert.deepEqual(mandantenAbfragen, [], fall);
@@ -202,22 +203,14 @@ test("tenant_reject: unbekannte Identitaet -> 403 grund=tenant_unbekannt request
     baseCtx({ tenantId: "reject", requestedBy: "alice" }),
   );
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=tenant_unbekannt requestedBy=alice`);
-});
-
-test("trunk_zero_normalized: Trunk-0 nach Laendervorwahl im normalisierten to -> 400, audit null", async () => {
-  const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ to: "+4901737123456" });
-  const denial = await gateBy(gates, "trunk_zero_normalized").run(ctx);
-  assert.equal(denial.status, 400);
-  assert.equal(denial.audit, null);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=tenant_unbekannt requestedBy=alice`);
 });
 
 test("kyc: store.kycReached=false -> 403 grund=kyc tenant=... requestedBy=...", async () => {
   const { gates } = makeOutboundGates(makeDeps({ store: { kycReached: () => false } }));
   const denial = await gateBy(gates, "kyc").run(baseCtx());
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=kyc tenant=T requestedBy=owner`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=kyc tenant=T requestedBy=owner`);
 });
 
 test("owner_name: kein registrierter Auftraggeber-Name -> 403 grund=keine_identitaet", async () => {
@@ -226,15 +219,23 @@ test("owner_name: kein registrierter Auftraggeber-Name -> 403 grund=keine_identi
   );
   const denial = await gateBy(gates, "owner_name").run(baseCtx({ kunde: { ...KUNDE, ownerName: "" } }));
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=keine_identitaet tenant=T requestedBy=owner`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=keine_identitaet tenant=T requestedBy=owner`);
 });
 
-test("number_gate: ungueltiges E.164-Format -> 400, audit null (Sonderfall)", async () => {
+test("number_gate: ungueltige Nummer, auch mit Null nach der Laendervorwahl -> 400 invalid_e164, Protokoll mit grund=format und maskierter Nummer", async () => {
   const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ to: "keine-nummer" });
-  const denial = await gateBy(gates, "number_gate").run(ctx);
-  assert.equal(denial.status, 400);
-  assert.equal(denial.audit, null);
+  for (const to of ["keine-nummer", "+4901737123456"]) {
+    const denial = await gateBy(gates, "number_gate").run(baseCtx({ to }));
+    assert.deepEqual(
+      denial,
+      {
+        status: 400,
+        body: { error: "invalid_e164" },
+        audit: { event: "place_call_denied", grund: "format", detail: `to=${maskNumber(to)} grund=format requestedBy=owner` },
+      },
+      to,
+    );
+  }
 });
 
 test("number_gate: Denylist (Satelliten-Prefix) -> 403 grund=denylist requestedBy=..., kein tenant", async () => {
@@ -242,7 +243,7 @@ test("number_gate: Denylist (Satelliten-Prefix) -> 403 grund=denylist requestedB
   const ctx = baseCtx({ to: "+870123456789" });
   const denial = await gateBy(gates, "number_gate").run(ctx);
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${ctx.to} grund=denylist praefix=+870 requestedBy=owner`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(ctx.to)} grund=denylist praefix=+870 requestedBy=owner`);
   assert.ok(!denial.audit.detail.includes("tenant="));
 });
 
@@ -382,7 +383,7 @@ test("resolve_outbound: keine aktive Tenant-Nummer -> 403 grund=keine_tenant_num
   assert.equal(denial.status, 403);
   assert.equal(
     denial.audit.detail,
-    `to=${VALID_TO} grund=keine_tenant_nummer tenant=T requestedBy=owner`,
+    `to=${maskNumber(VALID_TO)} grund=keine_tenant_nummer tenant=T requestedBy=owner`,
   );
 });
 
@@ -426,7 +427,7 @@ test("resolve_outbound: Herkunfts-Gate - DE-Tenant, DE-Ziel, US-DID -> 403 grund
   const ctx = baseCtx();
   const denial = await bisAbsender(gates, ctx);
   assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=herkunft tenant=T requestedBy=owner`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=herkunft tenant=T requestedBy=owner`);
   assert.equal(
     ctx.fromNumber,
     FREMDLAENDISCHE_DID_NICHT_KAUFBAR,
@@ -482,9 +483,9 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(ctx.tenantId, "T");
 });
 
-const EXPECTED_CHAIN_LENGTH = 16;
+const EXPECTED_CHAIN_LENGTH = 15;
 
-test("die Gate-Kette hat 16 Glieder (OUT-14)", () => {
+test("die Gate-Kette hat 15 Glieder (OUT-14)", () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
 });
@@ -513,7 +514,7 @@ test("Sperre ohne Fassade: das kyc-Gate liest nicht aus der Kopie, der Anruf wir
   const gates = gatesMitSpeicher(ohneFassade(aufrufe)).filter((g) => g.name === "kyc");
   const ergebnis = await runOutboundGates({ gates, ctx: baseCtx() });
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=gate_error gate=kyc`);
+  assert.equal(ergebnis.audit.detail, `to=${maskNumber(VALID_TO)} grund=gate_error gate=kyc`);
   assert.deepEqual(aufrufe, []);
 });
 
@@ -536,7 +537,7 @@ test("Sperre mit Fassade: ein gesperrter Mandant lehnt ab, ein freier laesst dur
   const kyc = (store) => gateBy(gatesMitSpeicher(store), "kyc");
   const gesperrt = await kyc(mitSperre(false)).run(baseCtx());
   assert.equal(gesperrt.status, HTTP_FORBIDDEN);
-  assert.equal(gesperrt.audit.detail, `to=${VALID_TO} grund=kyc tenant=T requestedBy=owner`);
+  assert.equal(gesperrt.audit.detail, `to=${maskNumber(VALID_TO)} grund=kyc tenant=T requestedBy=owner`);
   assert.equal(await kyc(mitSperre(true)).run(baseCtx()), null);
   assert.deepEqual(gefragt, ["T", "T"]);
 });
@@ -580,7 +581,7 @@ test("minutes: 30 von 30 Minuten der Periode gebucht -> 402 grund=minutes tenant
   const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30)] }).urteil();
   assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `0 Restminuten -> 402, bekommen ${JSON.stringify(denial)}`);
   assert.equal(denial.body.error, "minutes", "error ist der Sperrgrund, kein Satz");
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=minutes tenant=T`);
+  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=minutes tenant=T`);
 });
 
 test("minutes: 29 von 30 Minuten gebucht, kein laufender Anruf -> 1 Restminute, das Tor laesst durch", async () => {

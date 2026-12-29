@@ -24,6 +24,7 @@ import {
   vormerkungZuLoesen,
   vorschauGilt,
   type Aufhebungsschritt,
+  type Gutschrift,
   type Herabstufung,
   type Hochstufung,
   type Kuendigungsfelder,
@@ -41,6 +42,7 @@ import {
   type AuftragsErgebnis,
   type RechnungsBefund,
 } from "./rechnung-ergebnis.ts";
+import { gutschriftFuer, type GutschriftAbhaengigkeiten } from "./wechselgutschrift-lesen.ts";
 import { schreibeHerabstufung, type ZeitplanSchreiber } from "./herabstufung-vormerken.ts";
 import {
   zahlungsmittelUebernehmen,
@@ -58,7 +60,7 @@ export interface AboSchreiber
     merkmale: Record<string, string>,
   ) => Promise<unknown>;
   changeSubscriptionPlan: (
-    wechsel: Tarifwechsel & { prorationDate: number },
+    wechsel: Tarifwechsel & { gutschrift: Gutschrift; prorationDate: number },
   ) => Promise<unknown>;
   setSubscriptionCancellation: (
     subscriptionId: string,
@@ -67,7 +69,7 @@ export interface AboSchreiber
   releaseSubscriptionSchedule: (scheduleId: string) => Promise<unknown>;
 }
 
-type Dienste = AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
+type Dienste = AbgleichAbhaengigkeiten["deps"] & Pick<GutschriftAbhaengigkeiten, "store" | "config"> & { billing: AboSchreiber };
 
 interface Anfrage {
   tenant: string;
@@ -77,6 +79,7 @@ interface Anfrage {
 
 interface Lage {
   tenant: string;
+  store: Dienste["store"];
   billing: AboSchreiber;
   config: Dienste["config"];
   kunde: string;
@@ -200,7 +203,7 @@ async function ausgangDesWechsels(
 
 async function umstellen(
   lage: Lage,
-  wechsel: Tarifwechsel,
+  wechsel: Tarifwechsel & { gutschrift: Gutschrift },
   auftrag: Hochstufung,
 ): Promise<AuftragsErgebnis> {
   const { prorationDate } = auftrag;
@@ -220,8 +223,8 @@ async function umstellen(
 }
 
 async function hochstufen(lage: Lage, auftrag: Hochstufung): Promise<AuftragsErgebnis> {
-  const { plan, prorationDate, liftsCancellation } = auftrag;
-  const { laufend, config } = lage;
+  const { plan, prorationDate, liftsCancellation, creditCents } = auftrag;
+  const { laufend, config, kunde } = lage;
   if (laufend.stand.planSlug === plan) return laufenderTarifBleibt(lage, auftrag);
   const jetzt = Math.floor(jetztMs() / MS_PER_SECOND);
   const wechsel = hochstufungAus({ laufend, plan, config, jetzt });
@@ -230,7 +233,10 @@ async function hochstufen(lage: Lage, auftrag: Hochstufung): Promise<AuftragsErg
   const [{ current_period_start: periodenBeginn }] = laufend.abo.items.data;
   if (!vorschauGilt({ prorationDate, periodenBeginn, jetzt })) return fehler(VORSCHAU_ABGELAUFEN);
   if (kuendigungUngesehen(laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
-  return umstellen(lage, wechsel.wert, auftrag);
+  const gutschrift = await gutschriftFuer(lage, { laufend, kunde, prorationDate });
+  if (!gutschrift.ok) return gutschrift;
+  if (gutschrift.wert.cents !== creditCents) return fehler(VORSCHAU_ABGELAUFEN);
+  return umstellen(lage, { ...wechsel.wert, gutschrift: gutschrift.wert }, auftrag);
 }
 
 async function hochstufungAbbrechen({ billing, laufend }: Lage, plan: string): Promise<AuftragsErgebnis> {
@@ -283,7 +289,7 @@ async function ausfuehren(
   auftrag: AboAuftrag,
   { tenant, customerId, dienste }: Anfrage,
 ): Promise<AuftragsErgebnis> {
-  const { billing, config } = dienste;
+  const { store, billing, config } = dienste;
   const lesen = () => gebuchtesAbo({ billing, config, customerId });
   const gelesen = await lesen();
   if (!gelesen.ok) return gelesen;
@@ -293,6 +299,7 @@ async function ausfuehren(
   };
   return erledige(auftrag, {
     tenant,
+    store,
     billing,
     config,
     kunde: gelesen.wert.kunde,

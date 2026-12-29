@@ -79,8 +79,8 @@ export function fetchUpgradePreview(plan) {
   return apiRequest(`${SUBSCRIPTION_PATH}/upgrade-preview?plan=${encodeURIComponent(plan)}`);
 }
 
-export function upgradeSubscription({ plan, prorationDate, liftsCancellation }) {
-  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { plan, prorationDate, liftsCancellation } });
+export function upgradeSubscription({ plan, prorationDate, creditCents, liftsCancellation }) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { plan, prorationDate, creditCents, liftsCancellation } });
 }
 
 export function downgradeSubscription({ plan, liftsCancellation }) {

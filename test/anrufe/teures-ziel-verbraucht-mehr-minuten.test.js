@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
+import { halteDatenbankAn, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { preislisteSaat } from "../gemeinsam/preisliste-saat.js";
 import { angerufenerHebtAb, beinLegtAuf, gespraechVerbinden, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -44,11 +44,15 @@ const REST_VERBRAUCHT_FAELLE = [
   { name: "Faktor 5 und noch 4 Restminuten", schonGebucht: 25, ziel: FRANZOESISCHES_HANDY_FAKTOR_5 },
   { name: "Faktor 1 und noch 0 Restminuten", schonGebucht: 29, ziel: DEUTSCHES_HANDY_FAKTOR_1 },
 ];
+const OHNE_HOECHSTDAUER_FAELLE = [
+  { name: "die Restminuten nicht lesen", stoerung: ({ kunde }) => ({ tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde.id}'` }) },
+  { name: "die Höchstdauer nicht speichern", stoerung: ({ callId }) => ({ tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${callId}' AND NEW.max_duration_s IS DISTINCT FROM OLD.max_duration_s` }) },
+];
 const WEITERE_TESTS = 5;
 
 const kundenMitUsNummer = vorspannMandanten({
   kennung: "teures_ziel",
-  anzahl: HOECHSTDAUER_FAELLE.length + BUCHUNG_FAELLE.length + REST_VERBRAUCHT_FAELLE.length + WEITERE_TESTS,
+  anzahl: HOECHSTDAUER_FAELLE.length + BUCHUNG_FAELLE.length + REST_VERBRAUCHT_FAELLE.length + OHNE_HOECHSTDAUER_FAELLE.length + WEITERE_TESTS,
   angaben: { ownerName: "Kunde Teures Ziel", stripePlanSlug: "starter" },
 });
 let srv;
@@ -127,13 +131,16 @@ for (const { name, schonGebucht, ziel, dauerS, minuten } of BUCHUNG_FAELLE) {
   });
 }
 
-test("Reichen 4 Restminuten bei Faktor 5 nicht für eine Gesprächsminute, startet der Anruf nicht: 402 minutes, beim Anbieter kommt keine Wahl an", GRENZE, async () => {
+test("Reichen 4 Restminuten bei Faktor 5 nicht für eine Gesprächsminute, startet der Anruf nicht: 402 minutes mit Faktor 5 und Rest 4, beim Anbieter kommt keine Wahl an", GRENZE, async () => {
   const kunde = await kundeMit({ schonGebucht: 26 });
   const wahlenVorher = srv.vorspannAttrappe.waehlaufrufe.length;
 
   const { status, koerper } = await starteAnruf(srv, FRANZOESISCHES_HANDY_FAKTOR_5, { kopf: kunde.kopf });
 
-  assert.deepEqual({ status, grund: koerper.error }, { status: HTTP_PAYMENT_REQUIRED, grund: "minutes" });
+  assert.deepEqual(
+    { status, koerper },
+    { status: HTTP_PAYMENT_REQUIRED, koerper: { error: "minutes", reason: "minutes", minutenfaktor: 5, restminuten: 4 } },
+  );
   assert.equal(srv.vorspannAttrappe.waehlaufrufe.length, wahlenVorher);
 });
 
@@ -190,8 +197,13 @@ function befehleAnAngerufenen(callId) {
   return pfade.map((pfad) => pfad.slice(anfang.length));
 }
 
+async function ausgangFuerKunden({ kunde, callId }) {
+  const { status, failureReason } = await anrufStatus({ kunde, callId });
+  return { status, grund: failureReason, befehle: befehleAnAngerufenen(callId), gebucht: await gebuchteMinuten(callId) };
+}
+
 for (const { name, schonGebucht, ziel } of REST_VERBRAUCHT_FAELLE) {
-  test(`Reicht der Rest beim Abheben nicht mehr für eine Minute, legt Hermes sofort auf, spielt nichts ab und bucht nichts, auch wenn die Prüfung 2 Sekunden dauert: ${name}`, GRENZE, async (t) => {
+  test(`Reicht der Rest beim Abheben nicht mehr für eine Minute, legt Hermes sofort auf, nennt dem Kunden die aufgebrauchten Minuten als Grund, spielt nichts ab und bucht nichts, auch wenn die Prüfung 2 Sekunden dauert: ${name}`, GRENZE, async (t) => {
     const { kunde, callId } = await klingeltWaehrendAnderesGespraechEineMinuteVerbraucht(t, { schonGebucht, ziel });
     const minutenLesen = await halteDatenbankAn(t, srv, { tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde.id}'` });
 
@@ -200,7 +212,24 @@ for (const { name, schonGebucht, ziel } of REST_VERBRAUCHT_FAELLE) {
     await minutenLesen.beheben();
     await anrufBeendet(t, callId);
 
-    assert.deepEqual({ befehle: befehleAnAngerufenen(callId), gebucht: await gebuchteMinuten(callId) }, { befehle: ["hangup"], gebucht: [] });
+    assert.deepEqual(await ausgangFuerKunden({ kunde, callId }), { status: "completed", grund: "budget-exhausted", befehle: ["hangup"], gebucht: [] });
+  });
+}
+
+for (const { name, stoerung } of OHNE_HOECHSTDAUER_FAELLE) {
+  test(`Kann Hermes beim Abheben ${name}, obwohl der Kunde noch 30 Minuten hat, legt es auf, bucht nichts und behauptet nicht, die Minuten seien aufgebraucht`, GRENZE, async (t) => {
+    const kunde = await kundeMit({ schonGebucht: 0 });
+    const callId = await anrufGestartet({ kunde, ziel: DEUTSCHES_HANDY_FAKTOR_1 });
+    const { beheben } = await stoereDatenbank(t, srv.sql, stoerung({ kunde, callId }));
+
+    await angerufenerHebtAb(srv, callId, t.signal);
+    await srv.warteBis(t, () => befehleAnAngerufenen(callId).includes("hangup"), [srv.vorspannAttrappe.ereignisse]);
+    await uhrVorstellen(srv, MS_JE_SEKUNDE);
+    await beheben();
+    await beinLegtAuf(srv, callId);
+    await anrufBeendet(t, callId);
+
+    assert.deepEqual(await ausgangFuerKunden({ kunde, callId }), { status: "completed", grund: null, befehle: ["hangup"], gebucht: [] });
   });
 }
 

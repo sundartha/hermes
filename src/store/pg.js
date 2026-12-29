@@ -36,7 +36,8 @@ import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
-import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
+import { SCHLUESSEL_NACH_ANBIETERKENNUNG_SQL, schluesselHash } from "./anruf-schluessel.ts";
+import { macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { offenerSchritt } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
@@ -69,6 +70,7 @@ export { macheSpeicherSperre } from "./sperre.js";
 
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
+const CALL_DES_KUNDEN_SQL = `SELECT * FROM call WHERE tenant_id = $2 AND (id = $1 OR twilio_sid = $1) ORDER BY (id = $1) DESC, id LIMIT 1`;
 const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
 const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
@@ -97,7 +99,7 @@ function mitLesefrist(runner) {
 async function schluesselZu(client, id) {
   const nachId = (await client.query(SCHLUESSEL_MANDANT_SQL, [id])).rows;
   if (nachId.length > 0) return { callId: id, tenantId: nachId[0].tenant_id };
-  const nachSid = (await client.query(SCHLUESSEL_SUCHEN_SQL, [SCHLUESSEL_ARTEN.twilioSid, schluesselHash(id)])).rows;
+  const nachSid = (await client.query(SCHLUESSEL_NACH_ANBIETERKENNUNG_SQL, [schluesselHash(id)])).rows;
   return nachSid.length > 0 ? { callId: nachSid[0].call_id, tenantId: nachSid[0].tenant_id } : null;
 }
 
@@ -170,7 +172,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, schluesselZu, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const anrufFinden = macheAnrufFinden(runner);
+  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ anrufFinden }), anrufSuche: macheAnrufSucheSql({ anrufFinden, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -228,10 +231,10 @@ function macheArbeitsschritt({ runner, anrufAnlegen }) {
   const zuKunde = (tenantId, arbeit) =>
     runner.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: NUTZUNG_DB_FRIST_MS }, () => arbeit()));
 
-  async function zuAnruf(callId, arbeit) {
+  async function zuAnruf({ tenantId, callId }, arbeit) {
     try {
       await anlegenAbwarten(anrufAnlegen, callId);
-      const imSchritt = (client, verwerfen) => inTransaktion(client, { verwerfen, fristMs: lesefristMs() }, arbeit);
+      const imSchritt = (client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen, fristMs: lesefristMs() }, () => arbeit());
       return await mitZeitgrenze(runner, { arbeit: imSchritt, nurFrist: true });
     } catch (err) {
       console.error("[pg] Arbeitsschritt zu einem Anruf fehlgeschlagen:", err.message);
@@ -239,12 +242,13 @@ function macheArbeitsschritt({ runner, anrufAnlegen }) {
     }
   }
 
-  return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf(callId, arbeit));
+  return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf({ tenantId, callId }, arbeit));
 }
 
-function wacheNachLesen(wache, callId, gelesen) {
-  if (!gelesen) wache.austragenWennBestaetigt(callId);
-  else if (gelesen.status !== ANRUF_AKTIV) wache.beenden(callId);
+function wacheNachLesen(wache, { callId, nurUnter }, gelesen) {
+  if (gelesen) {
+    if (gelesen.status !== ANRUF_AKTIV) wache.beenden(callId);
+  } else if (!nurUnter || wache.mandantVon(callId) === nurUnter.mandant) wache.austragenWennBestaetigt(callId);
 }
 
 function macheAnspruch({ runner, wache, schreibvorgaenge, schreibeJeAnruf }) {
@@ -310,21 +314,11 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     }
   }
 
-  async function attachActiveCallByKey(art, wert) {
-    try {
-      return await runner.withClient(async (client) => {
-        const keys = (await client.query(SCHLUESSEL_SUCHEN_SQL, [art, schluesselHash(wert)])).rows;
-        for (const key of keys) {
-          const call = await aktivenAnrufUebernehmen(client, key.tenant_id, key.call_id);
-          if (call) return call;
-        }
-        return null;
-      });
-    } catch (err) {
-      console.error("[pg] attachActiveCall nach Schluessel fehlgeschlagen:", err.message);
-      throw err;
-    }
-  }
+  const anrufDesKundenLesen = (client, { id, mandant, verwerfen }) =>
+    imMandantenArbeit(client, { tenantId: mandant, verwerfen }, async () => {
+      const { rows } = await client.query(CALL_DES_KUNDEN_SQL, [id, mandant]);
+      return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
+    });
 
   async function anrufLesen(client, id, verwerfen) {
     const schluessel = await schluesselZu(client, id);
@@ -335,13 +329,16 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     });
   }
 
-  async function leseAusDatenbank(id, { client, inReihe = false } = {}) {
+  async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
+    if (nurUnter && !nurUnter.mandant) return null;
+    const lesen = (frisch, verwerfen) =>
+      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, verwerfen }) : anrufLesen(frisch, id, verwerfen);
     try {
       if (!client && !inReihe) await anlegenAbwarten(anrufAnlegen, id);
       const gelesen = client
-        ? await anrufLesen(client, id)
-        : await mitZeitgrenze(mitLesefrist(runner), { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
-      wacheNachLesen(wache, id, gelesen);
+        ? await lesen(client)
+        : await mitZeitgrenze(mitLesefrist(runner), { arbeit: lesen, nurFrist: true });
+      wacheNachLesen(wache, { callId: id, nurUnter }, gelesen);
       return gelesen;
     } catch (err) {
       console.error("[pg] leseCall fehlgeschlagen:", err.message);
@@ -351,7 +348,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
 
   const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, { client });
   const leseAnrufInReihe = (id) => leseAusDatenbank(id, { inReihe: true });
-  const leseAnruf = (id) => leseAusDatenbank(id);
+  const leseAnruf = (id, nurUnter) => leseAusDatenbank(id, { nurUnter });
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id);
   const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
   const leseAnrufAusDatenbank = async (id) => {
@@ -362,7 +359,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
       throw err;
     }
   };
-  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufInReihe, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufOhneMeldung };
+  return { attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufMitClient, leseAnrufInReihe, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufOhneMeldung };
 }
 
 async function loesen(wache, callId, schreiben) {
@@ -412,7 +409,7 @@ function plattformBindungMethoden({ plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe, schreibvorgaenge }) {
+function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMandanten, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe, schreibvorgaenge }) {
   const neuAngelegte = new Map();
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId, abgehobenUm) => anrufe.markAnswered(callId, abgehobenUm));
   return {
@@ -444,10 +441,7 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     leseCall: leseAnruf,
     leseCallAusDatenbank: leseAnrufAusDatenbank,
     leseCallUngebunden: leseAnrufUngebunden,
-    attachActiveCall(wert, { schluessel, mandant } = {}) {
-      if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
-      return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(wert);
-    },
+    attachActiveCall: (callId, { mandant } = {}) => (mandant ? attachActiveCallImMandanten(callId, mandant) : attachActiveCallRow(callId)),
     addTranscript: (callId, role, text) => anrufe.transkriptAnhaengen(callId, { role, text }),
     purgeTranscript: (callId) => anrufe.transkriptSchliessen(callId),
     transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(callId),
@@ -657,7 +651,7 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
     aktiveAnrufeMitSchluessel: (schluessel, wert) =>
-      wert ? aktiveAnrufe.mitSchluessel(SCHLUESSEL_ARTEN[schluessel], wert) : Promise.resolve([]),
+      wert ? aktiveAnrufe.mitSchluessel(schluessel, wert) : Promise.resolve([]),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     addResearchFeeCostCents: (tenantId, costCents) =>
@@ -827,9 +821,10 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     },
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
-    async anrufFuerAnsicht(callId) {
-      const gelesen = await anrufExport.einzelnFuerAnsicht(callId);
-      wacheNachLesen(wache, callId, gelesen);
+    async anrufFuerAnsicht(callId, { mandant }) {
+      if (!mandant) return null;
+      const gelesen = await anrufExport.einzelnFuerAnsicht(mandant, callId);
+      wacheNachLesen(wache, { callId, nurUnter: { mandant } }, gelesen);
       return gelesen;
     },
     async exportTenantDataGelesen(tenantId) {

@@ -28,7 +28,7 @@ export {
   estimatedAbortUsage,
 } from "./llm-usage.js";
 export { planUsagePercent, quotaView, tenantQuotaView } from "./meter.js";
-export { makeMetering, voiceMinutesOf } from "./metering.ts";
+export { gesprocheneMinuten, makeMetering, voiceMinutesOf } from "./metering.ts";
 export type { Nachbuchung } from "./metering.ts";
 export { requirePublicUrl } from "./payment-gate.ts";
 export {
@@ -40,13 +40,12 @@ export {
 export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
-export { kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
+export { hoechstminuten, kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
   liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
-  setzeHoechstdauerAbAbheben,
   setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
 export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";

@@ -16,7 +16,7 @@ for (const { fall, koerper, liftsCancellation } of [
 
 for (const { was, schema, koerper, erwartet } of [
   { was: "Wechsel nach unten zu Plus", schema: HERABSTUFUNG, koerper: { plan: "plus" }, erwartet: { plan: "plus", liftsCancellation: false } },
-  { was: "Wechsel nach oben zu Plus", schema: HOCHSTUFUNG, koerper: { plan: "plus", prorationDate: 1767312000 }, erwartet: { plan: "plus", prorationDate: 1767312000, liftsCancellation: false } },
+  { was: "Wechsel nach oben zu Plus", schema: HOCHSTUFUNG, koerper: { plan: "plus", prorationDate: 1767312000, creditCents: 500 }, erwartet: { plan: "plus", prorationDate: 1767312000, creditCents: 500, liftsCancellation: false } },
   { was: "Vorschau, Abbruch oder Bleiben mit Plus", schema: HOEHERER_TARIF, koerper: { plan: "plus" }, erwartet: { plan: "plus" } },
   { was: "Vorschau, Abbruch oder Bleiben aus einer alten Seite ohne Angabe: Pro", schema: HOEHERER_TARIF, koerper: undefined, erwartet: { plan: "business" } },
 ]) {
@@ -27,8 +27,10 @@ for (const { was, schema, koerper, erwartet } of [
 
 for (const { was, schema, koerper } of [
   { was: "nach unten zu Pro, dem größten Tarif", schema: HERABSTUFUNG, koerper: { plan: "business" } },
-  { was: "nach oben zu Starter, dem kleinsten Tarif", schema: HOCHSTUFUNG, koerper: { plan: "starter", prorationDate: 1767312000 } },
-  { was: "zu einem Tarif, den es nicht gibt", schema: HOCHSTUFUNG, koerper: { plan: "enterprise", prorationDate: 1767312000 } },
+  { was: "nach oben zu Starter, dem kleinsten Tarif", schema: HOCHSTUFUNG, koerper: { plan: "starter", prorationDate: 1767312000, creditCents: 500 } },
+  { was: "zu einem Tarif, den es nicht gibt", schema: HOCHSTUFUNG, koerper: { plan: "enterprise", prorationDate: 1767312000, creditCents: 500 } },
+  { was: "zu Plus, ohne zu sagen, welchen Abzug der Kunde gesehen hat", schema: HOCHSTUFUNG, koerper: { plan: "plus", prorationDate: 1767312000 } },
+  { was: "zu Plus mit einem negativen Abzug", schema: HOCHSTUFUNG, koerper: { plan: "plus", prorationDate: 1767312000, creditCents: -1 } },
   { was: "Bleiben bei Starter, unter dem es nichts gibt", schema: HOEHERER_TARIF, koerper: { plan: "starter" } },
 ]) {
   test(`Wechsel ${was}: ungültig`, () => {
@@ -45,12 +47,12 @@ for (const wert of ["ja", "true", 1, null]) {
 const VORSCHAU_VOM = 1767312000;
 
 for (const { fall, koerper, erwartet } of [
-  { fall: "nur der Zeitpunkt der Vorschau: eine Kündigung hebt er nicht auf", koerper: { prorationDate: VORSCHAU_VOM }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: false } },
-  { fall: "der Kunde weiß, dass seine Kündigung entfällt", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: true }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: true } },
+  { fall: "nur Zeitpunkt und Abzug der Vorschau: eine Kündigung hebt er nicht auf", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500 }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: false } },
+  { fall: "der Kunde weiß, dass seine Kündigung entfällt", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: true }, erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: true } },
   {
     fall: "fremder Kunde, fremdes Abo, eigener Preis und Betrag: davon kommt nichts an",
-    koerper: { prorationDate: VORSCHAU_VOM, customer: "cus_fremd", subscription: "sub_fremd", price: "price_starter", amountCents: 1 },
-    erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, liftsCancellation: false },
+    koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, customer: "cus_fremd", subscription: "sub_fremd", price: "price_starter", amountCents: 1 },
+    erwartet: { plan: "business", prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: false },
   },
 ]) {
   test(`Wechsel zu Pro, was Hermes aus der Anfrage übernimmt, ${fall}`, () => {
@@ -63,10 +65,10 @@ for (const { fall, koerper } of [
   { fall: "ohne Zeitpunkt der Vorschau", koerper: {} },
   { fall: "leerer Zeitpunkt", koerper: { prorationDate: null } },
   { fall: "Zeitpunkt als Text", koerper: { prorationDate: "gestern" } },
-  { fall: "Zeitpunkt keine ganze Zahl", koerper: { prorationDate: VORSCHAU_VOM - 0.5 } },
-  { fall: "liftsCancellation als Text", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: "ja" } },
-  { fall: "liftsCancellation als Zahl", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: 1 } },
-  { fall: "liftsCancellation leer", koerper: { prorationDate: VORSCHAU_VOM, liftsCancellation: null } },
+  { fall: "Zeitpunkt keine ganze Zahl", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500 - 0.5 } },
+  { fall: "liftsCancellation als Text", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: "ja" } },
+  { fall: "liftsCancellation als Zahl", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: 1 } },
+  { fall: "liftsCancellation leer", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: null } },
 ]) {
   test(`Wechsel zu Pro, ${fall}: ungültig, denn ohne die gezeigte Vorschau und eine klare Angabe bucht Hermes nichts ab`, () => {
     assert.equal(HOCHSTUFUNG.safeParse(koerper).success, false);

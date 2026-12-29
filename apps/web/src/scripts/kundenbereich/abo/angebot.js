@@ -26,20 +26,23 @@ async function ladeHochstufung(tarif, { subscription, publishableKey }) {
     ziel: tarif.slug,
     laufend: subscription.planSlug,
     prorationDate: vorschau.prorationDate,
+    creditCents: vorschau.creditCents,
     publishableKey,
     hebtKuendigungAuf: Boolean(subscription.cancelAt),
     betrag: geld(vorschau),
+    abzug: geld({ amountCents: vorschau.creditCents, currency: vorschau.currency }),
   };
 }
 
 function zeichneHochstufung(tarif, angebot) {
-  const { betrag, hebtKuendigungAuf } = angebot;
+  const { betrag, abzug, creditCents, hebtKuendigungAuf } = angebot;
   const ziel = planName(tarif.slug);
   const preis = geld(tarif);
+  const { includedMinutes: minuten } = tarif;
   const ort = block("hochstufung", tarif.slug);
   hochstufungen.set(tarif.slug, angebot);
-  trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten: tarif.includedMinutes }) });
-  fuelleText(angabe(ort, "text"), "buchen.hochText", { betrag, ziel, preis });
+  trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten }) });
+  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { minuten, betrag, abzug, ziel, preis });
   ort.querySelector(".hebt-auf").hidden = !hebtKuendigungAuf;
   const knopf = ort.querySelector("button");
   knopf.textContent = fill(t("buchen.hochKnopf"), { betrag, ziel });

@@ -35,8 +35,11 @@ const FIRST_DATE = 1_799_000_123;
 const SECOND_DATE = 1_799_000_987;
 const FIRST_CENTS = 355;
 const SECOND_CENTS = 348;
-const FIRST_PREVIEW = upgradePreview(FIRST_CENTS, FIRST_DATE);
-const SECOND_PREVIEW = upgradePreview(SECOND_CENTS, SECOND_DATE);
+const FIRST_CREDIT = 676;
+const SECOND_CREDIT = 683;
+const CREDIT_AT = Object.freeze({ [FIRST_DATE]: FIRST_CREDIT, [SECOND_DATE]: SECOND_CREDIT });
+const FIRST_PREVIEW = upgradePreview(FIRST_CENTS, FIRST_DATE, FIRST_CREDIT);
+const SECOND_PREVIEW = upgradePreview(SECOND_CENTS, SECOND_DATE, SECOND_CREDIT);
 const FIRST_AMOUNT = Object.freeze({ de: "3,55 €", en: "€3.55" });
 const PRO_PRICE = Object.freeze({ de: "10,31 €", en: "€10.31" });
 const PAYMENT_SECRET = "pi_attrappe_secret_attrappe";
@@ -134,7 +137,7 @@ async function order(tab, pattern = SWITCH.de) {
 
 const datesOf = (requests) => requests.map(({ body }) => body.prorationDate);
 const bodiesOf = (requests) => requests.map(({ body }) => body);
-const orderAt = (prorationDate, liftsCancellation) => ({ plan: "business", prorationDate, liftsCancellation });
+const orderAt = (prorationDate, liftsCancellation) => ({ plan: "business", prorationDate, creditCents: CREDIT_AT[prorationDate], liftsCancellation });
 
 async function shownPro(tab, lang = "de") {
   const seen = await look(tab, "Das Abo ist jetzt Pro", showsPlan("Pro"));

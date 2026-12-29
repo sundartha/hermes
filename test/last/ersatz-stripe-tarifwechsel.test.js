@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { legeStripeBestandAn, sendeStripeBestand, sendeZahlungsabschluss, starteNachbau } from "../gemeinsam/nachbau.js";
-import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { ZUGANGS_KOPF } from "./ersatz-starten.js";
 
-const ZEITPUNKT = PERIODE.beginn + 86_400;
 const FREMDER_ZUGANG = Object.freeze({ authorization: "Bearer falsch" });
 
 const nachbau = await starteNachbau({ after });
@@ -46,26 +46,62 @@ async function legeStarterAn(name, zahlung, felder) {
 const aufPro = (posten, felder) => ({
   "items[0][id]": posten,
   "items[0][price]": PRO.id,
-  proration_behavior: "always_invoice",
+  billing_cycle_anchor: "now",
+  proration_behavior: "none",
   payment_behavior: "pending_if_incomplete",
-  proration_date: String(ZEITPUNKT),
   ...felder,
 });
+
+const abzugVon = (cents) => ({
+  "add_invoice_items[0][price_data][product]": STARTER.product,
+  "add_invoice_items[0][price_data][currency]": "eur",
+  "add_invoice_items[0][price_data][unit_amount]": String(-cents),
+  "add_invoice_items[0][price_data][tax_behavior]": "inclusive",
+  "add_invoice_items[0][quantity]": "1",
+  "add_invoice_items[0][discountable]": "false",
+});
+const einenMonatSpaeter = (beginn) => {
+  const ziel = new Date(beginn * 1000);
+  const tag = ziel.getUTCDate();
+  ziel.setUTCMonth(ziel.getUTCMonth() + 1);
+  if (ziel.getUTCDate() !== tag) ziel.setUTCDate(0);
+  return ziel.getTime() / 1000;
+};
 
 async function wechsleZuPro(name, zahlung) {
   const posten = await legeStarterAn(name, zahlung);
   return verlange(aboPfad(name), { felder: aufPro(posten) });
 }
 
-test("Tarifwechsel, die Zahlung gelingt: Pro ersetzt Starter am selben Posten, und die Rechnung über den vorgegebenen Betrag ab dem genannten Zeitpunkt ist bezahlt", async () => {
+test("Tarifwechsel, die Zahlung gelingt: Pro ersetzt Starter am selben Posten, die Rechnung über den vorgegebenen Betrag ist bezahlt, und ab jetzt läuft ein neuer Monat", async () => {
   const posten = await legeStarterAn("gelingt", "gelingt");
-  const { items, pending_update: wartet, latest_invoice: letzte } = await verlange(aboPfad("gelingt"), { felder: aufPro(posten) });
+  const vorher = Math.floor(jetztMs() / 1000);
+  const { items, pending_update: wartet, latest_invoice: letzte, billing_cycle_anchor: anker } = await verlange(aboPfad("gelingt"), { felder: aufPro(posten) });
 
   assert.deepEqual(items.data.map(({ id, price }) => [id, price.id]), [[posten, PRO.id]]);
   assert.equal(wartet, null);
-  const { status, total, amount_paid: bezahlt, amount_remaining: offen, lines } = await rechnungMitZahlung(letzte);
+  const { status, total, amount_paid: bezahlt, amount_remaining: offen } = await rechnungMitZahlung(letzte);
   assert.deepEqual({ status, total, bezahlt, offen }, { status: "paid", total: 397, bezahlt: 297, offen: 0 });
-  assert.deepEqual(lines.data.map(({ period }) => period.start), [ZEITPUNKT, ZEITPUNKT]);
+  const [{ current_period_start: beginn, current_period_end: ende }] = items.data;
+  assert.ok(beginn >= vorher && beginn <= jetztMs() / 1000, `der Monat beginnt jetzt, bekam: ${beginn}`);
+  assert.deepEqual({ anker, ende }, { anker: beginn, ende: einenMonatSpaeter(beginn) });
+});
+
+test("Tarifwechsel mit Abzug und ohne vorgegebenen Betrag: die Rechnung nennt den vollen Preis des neuen Tarifs und den Abzug, bezahlt ist der Unterschied", async () => {
+  const name = "mit_abzug";
+  await legeStripeBestandAn(nachbau, starterBestand(name, { wechselvorschauen: [{ id: kennungenVon(name).abo, price: PRO.id }] }));
+  const { items } = await verlange(aboPfad(name));
+
+  const { latest_invoice: letzte } = await verlange(aboPfad(name), { felder: aufPro(items.data[0].id, abzugVon(250)) });
+
+  const { amount_paid: bezahlt, lines } = await rechnungMitZahlung(letzte);
+  assert.deepEqual({ bezahlt, zeilen: lines.data.map(({ amount }) => amount) }, { bezahlt: 749, zeilen: [999, -250] });
+});
+
+test("Tarifwechsel eines zum Monatsende gekündigten Abos: die Kündigung gilt jetzt zum Ende des neuen Monats", async () => {
+  const posten = await legeStarterAn("gekuendigt", "gelingt", { cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
+  const { items, cancel_at_period_end: zumEnde, cancel_at: endetAm } = await verlange(aboPfad("gekuendigt"), { felder: aufPro(posten) });
+  assert.deepEqual({ zumEnde, endetAm }, { zumEnde: true, endetAm: items.data[0].current_period_end });
 });
 
 for (const { fall, zahlung, beiStripe } of [
@@ -76,7 +112,7 @@ for (const { fall, zahlung, beiStripe } of [
   test(`Tarifwechsel, ${fall}: Starter bleibt, der Wechsel wartet am Abo, die Rechnung ist offen und ihre Zahlung steht auf ${beiStripe}`, async () => {
     const { items, pending_update: wartet, latest_invoice: letzte } = await wechsleZuPro(zahlung, zahlung);
 
-    assert.deepEqual(items.data.map(({ price }) => price.id), [STARTER.id]);
+    assert.deepEqual(items.data.map(({ price, current_period_end: ende }) => [price.id, ende]), [[STARTER.id, PERIODE.ende]]);
     assert.deepEqual(wartet.subscription_items.map(({ price }) => price.id), [PRO.id]);
     const { status, amount_remaining: offen } = await rechnungMitZahlung(letzte);
     assert.deepEqual({ status, offen, zahlung: (await zahlungZu(letzte)).status }, { status: "open", offen: 297, zahlung: beiStripe });
@@ -120,7 +156,7 @@ test("Ein neuer Tarifwechsel ersetzt den wartenden: dessen Rechnung ist stornier
   const { latest_invoice: erste, items } = await wechsleZuPro("ersetzt", "freigabe");
   const { client_secret: alteFreigabe } = await zahlungZu(erste);
 
-  const { latest_invoice: zweite } = await verlange(aboPfad("ersetzt"), { felder: aufPro(items.data[0].id, { proration_date: String(ZEITPUNKT + 60) }) });
+  const { latest_invoice: zweite } = await verlange(aboPfad("ersetzt"), { felder: aufPro(items.data[0].id, abzugVon(100)) });
 
   assert.equal((await rechnungMitZahlung(erste)).status, "void");
   assert.equal((await rechnungMitZahlung(zweite)).status, "open");
@@ -142,9 +178,10 @@ test("Solange die Zahlung läuft, lässt sich ihre Rechnung nicht stornieren: 40
 for (const { fall, name, abo, felder } of [
   { fall: "für den Preis kein Betrag vorgegeben ist", name: "anderer_preis", felder: { "items[0][price]": STARTER.id } },
   { fall: "der Posten nicht zum Abo gehört", name: "fremder_posten", felder: { "items[0][id]": "si_fremd" } },
-  { fall: "der Zeitpunkt vor der laufenden Periode liegt", name: "zu_frueh", felder: { proration_date: String(PERIODE.beginn - 1) } },
-  { fall: "der Zeitpunkt nach der laufenden Periode liegt", name: "zu_spaet", felder: { proration_date: String(FOLGEPERIODE.beginn) } },
-  { fall: "die Differenz nicht sofort abgerechnet wird", name: "nicht_sofort", felder: { proration_behavior: "create_prorations" } },
+  { fall: "der alte Monat weiterlaufen soll", name: "alter_monat", felder: { billing_cycle_anchor: "unchanged" } },
+  { fall: "Stripe zusätzlich nach Tagen verrechnen soll", name: "teilbetraege", felder: { proration_behavior: "always_invoice" } },
+  { fall: "statt eines Abzugs ein Aufschlag kommt", name: "aufschlag", felder: { ...abzugVon(100), "add_invoice_items[0][price_data][unit_amount]": "100" } },
+  { fall: "der Abzug kein Produkt nennt", name: "ohne_produkt", felder: { "add_invoice_items[0][price_data][unit_amount]": "-100" } },
   { fall: "Pro auch ohne Zahlung gelten soll", name: "ohne_zahlung", felder: { payment_behavior: "allow_incomplete" } },
   { fall: "der Auftrag zugleich ein Merkmal setzt", name: "mit_merkmal", felder: { "metadata[pro_auftrag]": "5:laufend" } },
   { fall: "das Abo beendet ist", name: "beendet", abo: { status: "canceled", ended_at: PERIODE.beginn }, felder: {} },
@@ -177,7 +214,7 @@ test("Derselbe Idempotency-Key für einen anderen Auftrag: 400 idempotency_error
   const posten = await legeStarterAn("anderer_auftrag", "gelingt");
   await verlange(aboPfad("anderer_auftrag"), { felder: aufPro(posten), schluessel: "schluessel-anderer" });
 
-  const { status, body } = await frage(aboPfad("anderer_auftrag"), { felder: aufPro(posten, { proration_date: String(ZEITPUNKT + 1) }), schluessel: "schluessel-anderer" });
+  const { status, body } = await frage(aboPfad("anderer_auftrag"), { felder: aufPro(posten, abzugVon(100)), schluessel: "schluessel-anderer" });
 
   assert.deepEqual({ status, type: body.error.type }, { status: 400, type: "idempotency_error" });
   assert.equal((await wechselrechnungen("anderer_auftrag")).length, 1);

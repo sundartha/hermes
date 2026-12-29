@@ -34,6 +34,9 @@ interface Gelesen {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
     planSlug?: string | null | undefined;
+    preisKennung?: string | null | undefined;
+    currentPeriodStart?: number | null | undefined;
+    currentPeriodEnd?: number | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };

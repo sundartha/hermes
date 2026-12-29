@@ -1,9 +1,9 @@
 export const PERIODE = Object.freeze({ beginn: 1767225600, ende: 1893456000 });
 export const VORPERIODE = Object.freeze({ beginn: 1764547200, ende: PERIODE.beginn });
 export const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 1896134400 });
-export const STARTER = Object.freeze({ id: "price_starter_nachbau", unit_amount: 499, currency: "eur" });
-export const PLUS = Object.freeze({ id: "price_plus_nachbau", unit_amount: 1999, currency: "eur" });
-export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, currency: "eur" });
+export const STARTER = Object.freeze({ id: "price_starter_nachbau", unit_amount: 499, currency: "eur", product: "prod_starter" });
+export const PLUS = Object.freeze({ id: "price_plus_nachbau", unit_amount: 1999, currency: "eur", product: "prod_plus" });
+export const PRO = Object.freeze({ id: "price_pro_nachbau", unit_amount: 999, currency: "eur", product: "prod_pro" });
 export const STARTER_MIT_STEUER = 594;
 export const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 
@@ -26,6 +26,23 @@ export const aboVon = (name, felder = {}) => {
   };
 };
 
+export const monatszeile = (amount, { beginn, ende } = PERIODE) => ({
+  id: "il_monat",
+  object: "line_item",
+  amount,
+  currency: "eur",
+  discount_amounts: [],
+  discountable: true,
+  discounts: [],
+  livemode: false,
+  metadata: {},
+  parent: { type: "subscription_item_details", subscription_item_details: { proration: false, subscription_item: "si_bestand" } },
+  period: { start: beginn, end: ende },
+  quantity: 1,
+  subtotal: amount,
+});
+const zeilenliste = (...data) => ({ object: "list", has_more: false, url: "/v1/invoices/in_bestand/lines", data });
+
 export const rechnungVon = (name, felder = {}) => {
   const { kunde, abo, rechnung } = kennungenVon(name);
   return {
@@ -39,6 +56,7 @@ export const rechnungVon = (name, felder = {}) => {
     amount_remaining: 0,
     status: "paid",
     invoice_pdf: `https://pay.stripe.test/${rechnung}/pdf`,
+    lines: zeilenliste(monatszeile(STARTER.unit_amount)),
     ...felder,
   };
 };
