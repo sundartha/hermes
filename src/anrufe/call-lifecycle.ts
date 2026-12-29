@@ -270,15 +270,15 @@ export function makeCallLifecycle({
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 
-  async function beendeOhneGespraech(call: Call, grund: { fehlergrund: string; grundVorAnspruch?: boolean }): Promise<void> {
+  async function beendeGescheitertenStart(call: Call, fehlergrund: string): Promise<void> {
     await beendeAnruf(
       { id: call.id },
       {
         ende: {
           endstatus: "failed",
           zeitpunkt: jetztDatum().toISOString(),
+          fehlergrund,
           auflegenAusser: [],
-          ...grund,
         },
         auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
       },
@@ -289,11 +289,8 @@ export function makeCallLifecycle({
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const call = await readCall(store, angebunden.id);
     if (!call) return;
-    const fehlergrund = call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON;
-    await beendeOhneGespraech(call, { fehlergrund, grundVorAnspruch: true });
+    await beendeGescheitertenStart(call, call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON);
   }
-
-  const beendeGescheitertenStart = (call: Call, fehlergrund: string) => beendeOhneGespraech(call, { fehlergrund });
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 
