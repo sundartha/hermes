@@ -210,15 +210,17 @@ test("Stresslauf Gueltigkeit: ist nur in Stufe 40 der Ersatz-Server zu stark aus
   assert.equal(teil(lauf, "ersatz").cpuProzent.hoechst, 7, "die Ressourcen im Ergebnis bleiben die der ersten Stufe");
 });
 
-test("Stresslauf Gueltigkeit: verpasst der Lasttreiber nur in der Ueberlast nach dem Engpass Starts, ist der ganze Lauf ungueltig und nennt diese Stufe", async (t) => {
+const UEBERLAST_NACH_30 = 5;
+
+test("Stresslauf Gueltigkeit: verpasst der Lasttreiber nur in der Ueberlast nach dem Versagen Starts, ist der ganze Lauf ungueltig und nennt diese Stufe", async (t) => {
   const { ergebnis, zusammenfassung } = await laufe(t, {
     art: "stress",
-    k6: ({ rate }) => ({ ...GRUEN, fehlerquoteProzent: rate === 30 ? 0.7 : 0.1, verpassteStarts: rate === 40 ? 6 : 0 }),
+    k6: ({ rate, k6Starts }) => ({ ...GRUEN, fehlerquoteProzent: rate === 30 ? 0.7 : 0.1, verpassteStarts: k6Starts === UEBERLAST_NACH_30 ? 6 : 0 }),
   });
   assert.equal(ergebnis.gueltig, false);
-  assert.match(ergebnis.grund, /Stufe 40\b/);
+  assert.match(ergebnis.grund, /Stufe 30 \(Überlast\)/);
   assert.match(ergebnis.grund, /verpasst\D*\b6\b/i);
-  assert.doesNotMatch(ergebnis.grund, /Stufe (?!40\b)\d+/, "die anderen Stufen waren in Ordnung");
+  assert.doesNotMatch(ergebnis.grund, /Stufe (?!30 \(Überlast\))\d+/, "die anderen Stufen waren in Ordnung");
   assert.ok(zusammenfassung.startsWith(`Ergebnis ungültig: ${ergebnis.grund}`), zusammenfassung);
 });
 
@@ -238,13 +240,17 @@ test("Stresslauf Ressourcen: jeder Kurvenpunkt zaehlt nur die unbekannten Pfade 
   assert.equal(lauf.ergebnis.gueltig, true);
 });
 
-test("Stresslauf Ressourcen: die Tabelle zeigt die Stufe mit dem Engpass und nennt sie in der Ueberschrift, nicht Ueberlast oder Erholung danach", async (t) => {
-  const { zusammenfassung } = await laufe(t, {
-    art: "stress",
-    status: ({ rate, phase }) => ({ cpu: phase === "takt" ? rate + 1 : 1 }),
-    k6: ({ rate }) => ({ ...GRUEN, fehlerquoteProzent: rate === 30 ? 0.7 : 0.1 }),
+const GEZEIGTE_STUFE = [
+  ["bei 30 die Fehlerquote reisst", ({ rate }) => ({ ...GRUEN, fehlerquoteProzent: rate === 30 ? 0.7 : 0.1 }), 30, 24],
+  ["Hermes ab 20 zu langsam ist und bei 40 Anrufe verliert", ({ rate }) => ({ ...GRUEN, wartezeitSekunden: rate >= 20 ? 121 : 3, verloreneAnrufe: rate === 40 ? 1 : 0 }), 20, 23],
+  ["keine Grenze reisst", () => GRUEN, 100, 31],
+];
+
+for (const [name, k6, stufe, cpuDerStufe] of GEZEIGTE_STUFE) {
+  test(`Stresslauf Ressourcen: wenn ${name}, zeigt die Tabelle Stufe ${stufe} und nennt sie in der Ueberschrift, nicht Ueberlast oder Erholung danach`, async (t) => {
+    const { zusammenfassung } = await laufe(t, { art: "stress", status: ({ k6Starts, phase }) => ({ cpu: phase === "takt" ? 20 + k6Starts : 1 }), k6 });
+    const { ueberschrift, ersatz } = ressourcenTabelle(zusammenfassung);
+    assert.match(ueberschrift ?? "", new RegExp(`\\b${stufe}\\b`));
+    nenntZahl(ersatz.auslastung, cpuDerStufe);
   });
-  const { ueberschrift, ersatz } = ressourcenTabelle(zusammenfassung);
-  assert.match(ueberschrift ?? "", /\b30\b/);
-  nenntZahl(ersatz.auslastung, 31);
-});
+}

@@ -179,6 +179,14 @@ Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also a
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung, und `zeitfenster`: Beginn und Ende der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
+`stress` steigert die Last in Stufen von 5 bis höchstens 100 Anrufe je Minute und nennt zwei Punkte (`scripts/last/engpass.mjs`):
+
+- **Erste Grenze** (`ersteGrenze`): die erste Stufe, in der ein gemessener Wert seine Grenze reißt. Wird Hermes nur langsamer, steigt die Last weiter.
+- **Versagen** (`versagen`): die erste Stufe, in der die Fehlerquote ihre Grenze reißt, ein Anruf verloren geht oder Hermes einen Anruf abweist. Danach steigt die Last nicht weiter.
+- **Nicht gemessen** (`luecken`): Ein fehlender Messwert ist keine Grenze, die Stufe gilt aber auch nicht als gehalten. Fehlt die Fehlerquote oder die Zahl verlorener Anrufe, steigt die Last nicht weiter, weil offen ist, ob Anrufe scheiterten.
+
+Danach wiederholt der Lauf die letzte Stufe als Überlast, diesmal mit Belegen je Anruf, und prüft mit 5 Anrufen je Minute, ob Hermes sich erholt. Alle drei Felder stehen in `ergebnis.json`, je mit Stufe und Gründen.
+
 Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Kennzahl neben dem letzten Lauf derselben Art und neben Durchschnitt und Spanne der letzten fünf gültigen Läufe, dazu der Link zum Vergleich der Commits. Dazu gehören CPU und Arbeitsspeicher von Server und Datenbank (Anteil am Limit), wartende Datenbankzugriffe und die Verzögerung der Ereignisschleife. Bei `stress` kommt die höchste Stufe ohne Engpass hinzu, die übrigen Zahlen gelten dort für die erste Stufe. Was nicht gemessen wurde, steht als „–“ da und zählt nie als 0. `auffällig` heißt eine Kennzahl außerhalb der Spanne und deutlich neben dem Durchschnitt. Der Verlauf ändert die Farbe des Jobs nicht, auch nicht, wenn sich die früheren Ergebnisse nicht laden lassen.
 
 Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, verlorene Anrufe, die Route mit dem höchsten Anteil an ihrem Budget und der Link zum Job, darunter die Gründe (`scripts/last/reihe-zusammenfassung.mjs`). `grün` steht dort nur, wenn Job und Ergebnis grün sind. `abgebrochen` heißt, dass es kein Ergebnis gibt, `nicht gestartet`, dass die Reihe vorher endete. Unter „Verlauf“ steht je Art mit Ergebnis, welche Kennzahlen gegenüber den letzten Läufen auffällig oder schlechter sind, sonst das Urteil des Verlaufs oder dass er fehlt. Die Zusammenfassung ändert die Farbe des Laufs nicht.
