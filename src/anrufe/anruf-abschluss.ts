@@ -27,6 +27,7 @@ type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
 interface Endevermerk {
   endstatus: AnrufZustand;
+  abgehobenUm?: string;
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
   grundVorAnspruch?: boolean;
@@ -107,7 +108,7 @@ interface Endeauftrag {
 
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (!store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
-  const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAusser, auflegenAuchVerloren = false } = ende;
+  const { endstatus, fehlergrund, zeitpunkt, abgehobenUm, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAusser, auflegenAuchVerloren = false } = ende;
   const anspruch = beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
     callId: call.id,
@@ -115,6 +116,7 @@ function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: Ende
     grund: fehlergrund ?? null,
     auflegen,
     auflegenAusser,
+    abgehobenUm,
     auflegenAuchVerloren,
     meldeErledigt,
     ...(zeitpunkt === undefined ? {} : { zeitpunkt: () => zeitpunktAufloesen(zeitpunkt) }),

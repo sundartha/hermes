@@ -12,8 +12,8 @@ export const EIGENE_NUMMER = "+4915112997400";
 
 const OHNE_KUNDEN = { saat: { tenants: [], numbers: [], profiles: {} } };
 
-export async function starteHermes(t, { env, calls = [], startantwort, gespraeche, fertigeGespraeche, auflegeantworten, agent, kunden = OHNE_KUNDEN }) {
-  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche, fertigeGespraeche, auflegeantworten, agent });
+export async function starteHermes(t, { env, calls = [], startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, auflegeantworten, agent, kunden = OHNE_KUNDEN }) {
+  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, auflegeantworten, agent });
   t.after(() => anbieter.schliessen());
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufPglite({
