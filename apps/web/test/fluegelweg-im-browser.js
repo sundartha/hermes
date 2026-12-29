@@ -265,16 +265,13 @@ function wrongAboutWingOnTitle() {
 }
 
 function wrongAboutWingOverWishHeading() {
-  const MOST_OFF_MIDDLE = 0.03;
   const SMALLEST_PER_LETTER = 3;
   const wing = flyingWingInWindow();
   if (!wing) return [NOT_SEEN];
   const heading = sectionOf("wuensche").querySelector("h2");
-  const place = heading.getBoundingClientRect();
   const words = document.createRange();
   words.selectNodeContents(heading);
   const wrong = {
-    "nicht mittig über der Überschrift": Math.abs(middleOf(wing).left - middleOf(place).left) > MOST_OFF_MIDDLE * innerWidth,
     "nicht frei über der Überschrift": wing.bottom >= words.getBoundingClientRect().top,
     "oben angeschnitten": wing.top <= sectionOf("wuensche").getBoundingClientRect().top,
     "zu klein für die Überschrift": wing.height < SMALLEST_PER_LETTER * parseFloat(getComputedStyle(heading).fontSize),

@@ -234,7 +234,7 @@ function wayTests(inTab) {
       await assertWingKeepsPlaceBetweenPlansAndQuestions(tab);
     }));
 
-  test("Im halb breiten Fenster schwebt der Flügel bei den Wünschen groß und mittig über der Überschrift und berührt sie nicht, in beiden Sprachen", () =>
+  test("Im halb breiten Fenster schwebt der Flügel bei den Wünschen groß über der Überschrift und berührt sie nicht, in beiden Sprachen", () =>
     inTab({}, async (tab) => {
       await tab.resize(HALF_WINDOW);
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");

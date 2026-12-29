@@ -257,7 +257,7 @@
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 740), calc(100vh / 990));
     --flug: min(160 * var(--m), 20vw);
-    --gasse: calc(22 * var(--m));
+    --gasse: calc(38 * var(--m));
     --zeilen: 4;
     --innen: calc(30 * var(--m));
     --frage: calc(34 * var(--m));
@@ -272,16 +272,16 @@
 
   [data-fassung="desktop"] .wuensche h2 {
     align-self: end;
-    margin: 0 var(--gasse) calc(40 * var(--m)) 0;
-    font-size: min(66 * var(--m), 8.2vw);
+    margin: 0 var(--gasse) calc(28 * var(--m)) 0;
+    font-size: min(62 * var(--m), 7.7vw);
   }
 
-  /* Der Flügel schwebt groß und mittig über der Überschrift. Beim Weiterscrollen fliegt er durch die Gasse rechts neben ihr. */
+  /* Der Flügel schwebt groß über dem Ende der Überschrift. Beim Weiterscrollen fliegt er durch die Gasse rechts neben ihr. Säße er mittig, wäre der Weg dorthin zu weit und er streifte die Schrift, säße er ganz rechts, ragte er beim Losfliegen aus dem Fenster. */
   [data-fassung="desktop"] .wunsch-flugplatz {
     position: static;
     grid-area: titel;
-    justify-self: center;
-    margin: calc(34 * var(--m)) var(--gasse) 0 0;
+    justify-self: end;
+    margin: calc(20 * var(--m)) calc(14 * var(--m)) 0 0;
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
