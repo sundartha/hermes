@@ -605,7 +605,7 @@
     },
     {
       "type": "row",
-      "title": "Heute",
+      "title": "Kunden",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -616,13 +616,114 @@
       "panels": []
     },
     {
+      "type": "table",
+      "title": "Kunden mit Ergebnis",
+      "description": "Welcher Anteil der zahlenden Kunden in einer Woche mindestens einen Anruf mit Ergebnis hatte, die neueste Woche oben. Ein Anruf hat ein Ergebnis, wenn Hermes mit einem Menschen gesprochen hat und eine Zusammenfassung vorliegt. Auch eine Absage zählt. Zahlend ist, wer am Ende der Woche ein laufendes Abo ohne offene Zahlung hatte. Eine Woche läuft von Montag bis Sonntag (UTC), steht spätestens zwei Tage nach ihrem Ende fest und ändert sich danach nicht mehr. Wochen ohne zahlende Kunden fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Kunden mit Ergebnis",
+              "Value #C": "Zahlende Kunden"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "panels": []
+    },
+    {
       "type": "bargauge",
       "title": "Anrufe heute",
       "gridPos": {
         "h": 8,
         "w": 16,
         "x": 0,
-        "y": 28
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -652,7 +753,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 28
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -681,7 +782,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -716,7 +817,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -744,7 +845,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -779,7 +880,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 44
+        "y": 55
       },
       "datasource": {
         "type": "prometheus",
@@ -807,7 +908,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 44
+        "y": 55
       },
       "datasource": {
         "type": "prometheus",
@@ -837,7 +938,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 63
       },
       "panels": []
     },
@@ -848,7 +949,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 61
+        "y": 72
       },
       "datasource": {
         "type": "prometheus",
@@ -868,7 +969,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 61
+        "y": 72
       },
       "datasource": {
         "type": "prometheus",
@@ -888,7 +989,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 69
+        "y": 80
       },
       "datasource": {
         "type": "prometheus",
@@ -908,7 +1009,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 69
+        "y": 80
       },
       "datasource": {
         "type": "prometheus",
@@ -928,7 +1029,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 77
+        "y": 88
       },
       "datasource": {
         "type": "prometheus",
@@ -948,7 +1049,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 77
+        "y": 88
       },
       "datasource": {
         "type": "prometheus",
@@ -968,7 +1069,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 85
+        "y": 96
       },
       "datasource": {
         "type": "prometheus",
@@ -988,7 +1089,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 96
       },
       "datasource": {
         "type": "prometheus",
@@ -1009,7 +1110,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 104
       },
       "datasource": {
         "type": "prometheus",
@@ -1030,7 +1131,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 104
       },
       "datasource": {
         "type": "prometheus",
@@ -1051,7 +1152,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 101
+        "y": 112
       },
       "datasource": {
         "type": "prometheus",
@@ -1072,7 +1173,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 101
+        "y": 112
       },
       "datasource": {
         "type": "prometheus",
@@ -1093,7 +1194,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 109
+        "y": 120
       },
       "datasource": {
         "type": "prometheus",
@@ -1114,7 +1215,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 109
+        "y": 120
       },
       "datasource": {
         "type": "prometheus",
@@ -1135,7 +1236,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 117
+        "y": 128
       },
       "datasource": {
         "type": "prometheus",
@@ -1155,7 +1256,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 117
+        "y": 128
       },
       "datasource": {
         "type": "prometheus",
@@ -1175,7 +1276,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 136
       },
       "datasource": {
         "type": "prometheus",
@@ -1196,7 +1297,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 133
+        "y": 144
       },
       "datasource": {
         "type": "prometheus",
@@ -1217,7 +1318,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 133
+        "y": 144
       },
       "datasource": {
         "type": "prometheus",
@@ -1238,7 +1339,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 141
+        "y": 152
       },
       "datasource": {
         "type": "prometheus",
@@ -1259,7 +1360,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 141
+        "y": 152
       },
       "datasource": {
         "type": "prometheus",
@@ -1280,7 +1381,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 149
+        "y": 160
       },
       "datasource": {
         "type": "prometheus",
@@ -1300,7 +1401,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 149
+        "y": 160
       },
       "datasource": {
         "type": "prometheus",
@@ -1320,7 +1421,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 157
+        "y": 168
       },
       "datasource": {
         "type": "prometheus",
@@ -1340,7 +1441,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 157
+        "y": 168
       },
       "datasource": {
         "type": "prometheus",
@@ -1360,7 +1461,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 165
+        "y": 176
       },
       "datasource": {
         "type": "prometheus",

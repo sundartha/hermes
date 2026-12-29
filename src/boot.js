@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -570,6 +570,7 @@ export async function bootServer({
   await starteTranskriptLauf(store.transkripteAufraeumen, provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
   await startePreisliste(preislisteLauf, provisioning);
+  await starteKundenkennzahlen(store.kundenkennzahlenFesthalten, provisioning);
   await starteKiNachholen();
 
   await starteSweepTakt(

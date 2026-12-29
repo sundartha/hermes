@@ -37,6 +37,7 @@ interface Einstellungen {
   warteschlangeZustand?: Parameters<typeof schalteScharf>[0]["warteschlangeZustand"];
   leitungsplaetzeBelegung?: Parameters<typeof schalteScharf>[0]["leitungsplaetzeBelegung"];
   tagessummen?: Parameters<typeof schalteScharf>[0]["tagessummen"];
+  kundenkennzahlen?: Parameters<typeof schalteScharf>[0]["kundenkennzahlen"];
 }
 
 const ANFRAGE_DAUER_NAME = "hermes.http.server.duration";
@@ -156,6 +157,7 @@ async function baueTelemetrie({
   warteschlangeZustand = () => Promise.resolve(null),
   leitungsplaetzeBelegung,
   tagessummen,
+  kundenkennzahlen,
 }: Einstellungen = {}): Promise<Telemetrie> {
   const [{ MeterProvider, PeriodicExportingMetricReader }, { resourceFromAttributes }] = await Promise.all([
     import("@opentelemetry/sdk-metrics"),
@@ -185,7 +187,7 @@ async function baueTelemetrie({
   });
   const anfragenOhneRoute = messer.createCounter(ANFRAGE_OHNE_ROUTE_NAME);
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
-  const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen });
+  const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen, kundenkennzahlen });
   const telemetrie: Telemetrie = {
     aktiv: true,
     messeAnfrage(anfrage: AnfrageMesswert) {

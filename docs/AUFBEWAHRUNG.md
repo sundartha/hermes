@@ -49,6 +49,12 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `offener_auftrag_schluessel` | solange der Auftrag `queued` ist (Trigger auf `provisioning_job`); nur Auftrags-Id und Mandanten-Id; wird nicht mehr gelesen, #9484 löscht sie | `src/db/migrations/0035_offener_auftrag_schluessel.sql` |
 | Archiv der Warteschlange (pg-boss) | Aufbewahrung, Löschen nach Erledigung und Totpost-Aufbewahrung als Konstanten `RETENTION_SECONDS`, `DELETE_AFTER_SECONDS`, `DEAD_LETTER_RETENTION_SECONDS`; Pflege durch pg-boss | `src/nummern/queue/adapters/pgboss/queue.ts` |
 
+## Bewusst ohne Frist, entschieden
+
+| Tabelle | Grund | Quelle |
+| --- | --- | --- |
+| `kundenkennzahl` | Nur Summen je Woche, ohne Spalte für Kunden und ohne Kennung, Nummer oder Gesprächsinhalt. Ihr Zweck ist der Vergleich über Monate, die Anrufe dahinter sind nach `RETENTION_DAYS` gelöscht (Issue #10115) | `src/store/kundenkennzahlen-sql.ts`, `src/db/migrations/20261229231601_kundenkennzahl.sql` |
+
 ## Bewusst unbegrenzt, Entscheidung offen
 
 Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht ohne ausdrückliche Entscheidung je Tabelle gelöscht (Issue #3373):
