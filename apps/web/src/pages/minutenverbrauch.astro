@@ -1,34 +1,81 @@
 ---
-import Unterseite from "../layouts/Unterseite.astro";
+// Minutenverbrauch je Land: links die Bühne (Suche, gewähltes Land, zwei Sanduhren wie bei den Tarifen der Startseite),
+// rechts der Zettel mit allen Ländern. Schmal steht die Bühne oben und bleibt beim Scrollen stehen.
+// Zwischen den Uhren steht Hermes mit der Feder auf dem Brett (die Figur der Wünsche auf der Startseite) und schreibt mit,
+// am Handy fehlt ihm der Platz.
+// Uhren und Hermes stehen von Anfang an da, die Zahlen setzt scripts/minutenverbrauch.js, sobald Hermes geantwortet hat.
+import Rahmen from "../layouts/Rahmen.astro";
+import Text from "../components/geschichte/Text.astro";
+import Sanduhr from "../components/startseite/desktop/Sanduhr.astro";
+import WunschBild from "../components/startseite/WunschBild.astro";
+import "../styles/gestaltung/unterseiten.css";
 import "../styles/gestaltung/minutenverbrauch.css";
 import { t } from "../lib/i18n.js";
 
 const spalten = ["minutenverbrauch.land", "minutenverbrauch.festnetz", "minutenverbrauch.handy"];
+const netze = ["festnetz", "handy"];
+const SAND_OBEN = 0.86;
 ---
 
-<Unterseite
+<Rahmen
   title={t("minutenverbrauch.titel", "en")}
   titleKey="minutenverbrauch.titel"
   description={t("minutenverbrauch.beschreibung", "en")}
   descriptionKey="minutenverbrauch.beschreibung"
 >
-  <h1 slot="titel" data-i18n="minutenverbrauch.ueberschrift">{t("minutenverbrauch.ueberschrift", "en")}</h1>
-  <p data-i18n="minutenverbrauch.erklaerung">{t("minutenverbrauch.erklaerung", "en")}</p>
-  <noscript><p>{t("minutenverbrauch.ohneSkript", "en")}</p></noscript>
-  <div role="status" data-verbrauch-status></div>
-  <div data-verbrauch-ergebnis hidden>
-    <div class="field">
-      <label for="nummernland" data-i18n="minutenverbrauch.nummernland">{t("minutenverbrauch.nummernland", "en")}</label>
-      <select id="nummernland" autocomplete="off"></select>
+  <div class="titelband mv-band">
+    <Text tag="h1" schluessel="minutenverbrauch.ueberschrift" />
+    <img class="mv-fluegel" src="/assets/home/reel-fluegel-klein.webp" width="434" height="657" alt="" />
+  </div>
+  <div class="borte" aria-hidden="true"></div>
+  <div class="mv">
+    <div class="mv-buehne" data-verbrauch-buehne>
+      <div class="mv-fest">
+        <input
+          class="mv-suche"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          placeholder={t("minutenverbrauch.suche", "en")}
+          aria-label={t("minutenverbrauch.suche", "en")}
+          data-i18n-attr="placeholder:minutenverbrauch.suche;aria-label:minutenverbrauch.suche"
+          data-verbrauch-suche
+        />
+        <h2 class="mv-land" data-verbrauch-land></h2>
+        <Text class="mv-satz" schluessel="minutenverbrauch.jeMinute" />
+        <div class="mv-regal">
+          {netze.map((netz) => (
+            <div class="mv-uhr" data-verbrauch-netz={netz}>
+              <span class="mv-nische" aria-hidden="true"><span class="mv-glas"><Sanduhr kennung={`sanduhr-${netz}`} anteil={SAND_OBEN} /></span></span>
+              <span class="mv-wert"><b data-wert>–</b> <i data-wort></i></span>
+              <Text class="mv-netz" schluessel={`minutenverbrauch.${netz}`} />
+            </div>
+          ))}
+          <div class="mv-bote"><WunschBild freistehend /></div>
+        </div>
+      </div>
     </div>
-    <table class="verbrauch">
-      <thead>
-        <tr>{spalten.map((key) => <th scope="col" data-i18n={key}>{t(key, "en")}</th>)}</tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+    <div class="mv-blatt">
+      <Text tag="p" class="mv-erklaerung" schluessel="minutenverbrauch.erklaerung" />
+      <noscript><p>{t("minutenverbrauch.ohneSkript", "en")}</p></noscript>
+      <div role="status" data-verbrauch-status></div>
+      <div data-verbrauch-ergebnis hidden>
+        <div class="mv-nummer">
+          <label for="nummernland" data-i18n="minutenverbrauch.nummernland">{t("minutenverbrauch.nummernland", "en")}</label>
+          <select id="nummernland" autocomplete="off"></select>
+        </div>
+        <table class="verbrauch">
+          <thead>
+            <tr>{spalten.map((key) => <th scope="col" data-i18n={key}>{t(key, "en")}</th>)}</tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p class="mv-leer" data-i18n="minutenverbrauch.keinTreffer" data-verbrauch-leer hidden>{t("minutenverbrauch.keinTreffer", "en")}</p>
+      </div>
+    </div>
   </div>
   <script>
     import "../scripts/minutenverbrauch.js";
   </script>
-</Unterseite>
+</Rahmen>

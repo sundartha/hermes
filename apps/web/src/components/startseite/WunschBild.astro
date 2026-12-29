@@ -2,25 +2,30 @@
 // Hermes hört zu: eine Hand am Ohr, in der anderen die Feder, mit der er mitschreibt (.wunsch-feder, desktop/wuensche.css).
 // Hochkant steht er hinter dem Zettel und setzt die Feder oben darauf an: Scheibe und Schreibarm gibt es dafür zweimal.
 // Maße wie in HermesFigur.astro, Füße bei y=500.
+// freistehend: nur die Figur mit der Feder, ohne Scheibe und knapp geschnitten. So steht er auf dem Brett der Seite Minutenverbrauch.
 import HermesFigur from "./HermesFigur.astro";
 import Schatten from "./Schatten.astro";
 
-const vorsilbe = "wunsch-";
+const { freistehend = false } = Astro.props;
+const vorsilbe = freistehend ? "bote-" : "wunsch-";
+const ausschnitt = freistehend ? "562 246 190 258" : "505 235 280 265";
 ---
 
-<svg class="wunsch-bild" viewBox="505 235 280 265" aria-hidden="true">
+<svg class="wunsch-bild" viewBox={ausschnitt} aria-hidden="true">
   <defs>
     <HermesFigur vorsilbe={vorsilbe} />
     <Schatten nurRiss><HermesFigur vorsilbe={vorsilbe} /></Schatten>
   </defs>
-  <g class="wunsch-quer">
-    <circle cx="645" cy="378" r="119" fill="#55222e"/>
-    <circle cx="645" cy="378" r="122.500" fill="none" stroke="#c9993f" stroke-width="1.6"/>
-  </g>
-  <g class="wunsch-hochkant">
-    <circle cx="640" cy="350" r="85" fill="#55222e"/>
-    <circle cx="640" cy="350" r="88" fill="none" stroke="#c9993f" stroke-width="1.6"/>
-  </g>
+  {!freistehend && (
+    <g class="wunsch-quer">
+      <circle cx="645" cy="378" r="119" fill="#55222e"/>
+      <circle cx="645" cy="378" r="122.500" fill="none" stroke="#c9993f" stroke-width="1.6"/>
+    </g>
+    <g class="wunsch-hochkant">
+      <circle cx="640" cy="350" r="85" fill="#55222e"/>
+      <circle cx="640" cy="350" r="88" fill="none" stroke="#c9993f" stroke-width="1.6"/>
+    </g>
+  )}
   <g class="wunsch-hermes">
     <Schatten quer={4} tief={4}>
       <use href={`#${vorsilbe}hm-figur`}/>
@@ -36,14 +41,16 @@ const vorsilbe = "wunsch-";
       </Schatten>
       <path d="M727 341L738 308" stroke="#c9b996" stroke-width="1.4"/>
     </g>
-    <g class="wunsch-feder wunsch-hochkant">
-      <Schatten quer={4} tief={4}>
-        <path d="M668 332Q692 352 694 382" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
-        <path d="M688 400L703 354" stroke="#e3b96a" stroke-width="3.6" stroke-linecap="round"/>
-        <path d="M698 366q-4-25 13-41q8 21-6 43z" fill="#fbf6ea"/>
-        <circle cx="695" cy="383" r="7.5" fill="#e9dfcd"/>
-      </Schatten>
-      <path d="M701 364L710 330" stroke="#c9b996" stroke-width="1.4"/>
-    </g>
+    {!freistehend && (
+      <g class="wunsch-feder wunsch-hochkant">
+        <Schatten quer={4} tief={4}>
+          <path d="M668 332Q692 352 694 382" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+          <path d="M688 400L703 354" stroke="#e3b96a" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M698 366q-4-25 13-41q8 21-6 43z" fill="#fbf6ea"/>
+          <circle cx="695" cy="383" r="7.5" fill="#e9dfcd"/>
+        </Schatten>
+        <path d="M701 364L710 330" stroke="#c9b996" stroke-width="1.4"/>
+      </g>
+    )}
   </g>
 </svg>
