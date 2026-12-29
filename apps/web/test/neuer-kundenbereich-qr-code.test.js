@@ -51,7 +51,7 @@ async function spokenPictures(tab) {
 }
 
 describe("Neuer Kundenbereich /app: QR-Code zum Anrufen von Hermes", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-qr-code-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   for (const [situation, visitor] of [

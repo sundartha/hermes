@@ -49,7 +49,7 @@ async function openPacks(tab) {
 }
 
 describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-minuten-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   test("Der Kunde sieht zu jedem Paket Minuten, Preis, Preis je Minute und die Ersparnis", async () => {

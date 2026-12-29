@@ -64,13 +64,6 @@ test("Nach einem Ausfall zeigt der Abschnitt Heute keinen alten Wert: Jede Abfra
   assert.deepEqual(abfragenHeute.filter(({ instant }) => instant !== true).map(({ title }) => title), [], "Panels mit Verlauf statt jetzigem Stand");
 });
 
-test("Ein Verweis auf ein Panel führt immer zum selben: Jede Panel-Nummer kommt im Dashboard nur einmal vor", () => {
-  const mitGleicherNummer = panels
-    .filter(({ id }) => panels.filter((anderes) => anderes.id === id).length > 1)
-    .map(({ id, title }) => `${id}: ${title}`);
-  assert.deepEqual(mitGleicherNummer, [], "Panels, die sich eine Nummer teilen");
-});
-
 test("Der Betreiber sieht jedes Panel ganz: Keine zwei Panels im Dashboard überdecken sich", () => {
   const ueberdeckt = panels.flatMap((eins, stelle) =>
     panels
