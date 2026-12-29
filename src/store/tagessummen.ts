@@ -1,14 +1,16 @@
-import { FAILURE_REASON_BASE_TOKENS, failureReasonBase } from "../begriffe/eingang.ts";
+import { CANCELED, FAILURE_REASON_BASE_TOKENS, failureReasonBase, type AnrufZustand } from "../begriffe/eingang.ts";
 
 const ANGENOMMEN = "angenommen";
 const LAUFEND = "laufend";
 const SONSTIGE = "sonstige";
+const ABGEBROCHEN: AnrufZustand = "cancelled";
 const RICHTUNGEN = ["inbound", "outbound"];
 const ERGEBNISSE = [ANGENOMMEN, LAUFEND, ...FAILURE_REASON_BASE_TOKENS, SONSTIGE];
 
 interface Ausgang {
   abgehoben: boolean;
   beendet: boolean;
+  status: AnrufZustand;
   grund: string | null;
 }
 
@@ -27,9 +29,9 @@ export interface Tagessummen {
   anrufe: AnrufeDesTages[];
 }
 
-export function tagesergebnis({ abgehoben, beendet, grund }: Ausgang): string {
+export function tagesergebnis({ abgehoben, beendet, status, grund }: Ausgang): string {
   if (abgehoben) return beendet ? ANGENOMMEN : LAUFEND;
-  const basis = failureReasonBase(grund);
+  const basis = failureReasonBase(grund) ?? (status === ABGEBROCHEN ? CANCELED : null);
   if (basis === null) return beendet ? SONSTIGE : LAUFEND;
   return FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : SONSTIGE;
 }

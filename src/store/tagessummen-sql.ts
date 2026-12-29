@@ -4,10 +4,10 @@ import { tagesmesswerte, type AnrufeZeile, type Tagessummen } from "./tagessumme
 
 const FRIST_MS = 2000;
 
-const ANRUFE_DES_TAGES_SQL = `SELECT direction AS richtung, answered_at IS NOT NULL AS abgehoben, ended_at IS NOT NULL AS beendet,
+const ANRUFE_DES_TAGES_SQL = `SELECT direction AS richtung, answered_at IS NOT NULL AS abgehoben, ended_at IS NOT NULL AS beendet, status,
     split_part(failure_reason, ':', 1) AS grund, count(*)::int AS anzahl
   FROM call WHERE started_at >= $1 COLLATE "C" AND started_at < $2 COLLATE "C"
-  GROUP BY 1, 2, 3, 4`;
+  GROUP BY 1, 2, 3, 4, 5`;
 
 type Laeufer = Parameters<typeof liesUeberAlleKunden<AnrufeZeile>>[0];
 
