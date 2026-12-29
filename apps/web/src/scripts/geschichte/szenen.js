@@ -1,17 +1,19 @@
 import { blasenBei, eingerastet, haltBei, nachbarn, standBei } from "./halte.js";
+import { neueFluegelzeit } from "./fluegelzeit.js";
 import { neuesGespraech } from "./gespraech.js";
 import { neueStimmen } from "./stimmen.js";
 import { neueWiedergabe } from "./wiedergabe.js";
 
 const GLEICH = 0.0001;
 
-export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstellen }) {
+export function neueSzenen(szenen, { ton, spiel }, { fahrt, flug, fahreZu, beimAnstellen }) {
   let wo = 0;
   let gezeigtesWo = 0;
   let ruhig = false;
   let halt = null;
   let zuletztAm = 0;
   let istDa = false;
+  const fluegel = neueFluegelzeit();
   const wiedergabe = neueWiedergabe({ letzterHalt: szenen.length - 1, fahreZu, beimWechsel: (spielt) => spiel.classList.toggle("spielt", spielt) });
   const stimmen = neueStimmen(ton, {
     beimAnstellen() {
@@ -22,6 +24,8 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
   });
   const gespraeche = szenen.map((szene) => neuesGespraech(szene, stimmen));
   const redet = () => gespraeche[halt]?.laeuft() ?? false;
+
+  const beginne = (reise, ort, staende) => reise.fahre(nachbarn(ort, staende), ort - Math.floor(ort), Math.floor(ort));
 
   const wiederholeSatz = () => {
     stimmen.schweig();
@@ -65,19 +69,24 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, fahreZu, beimAnstell
       gezeigtesWo = ruhig || Math.abs(neu - wo) < GLEICH ? wo : neu;
     },
     weiter(ms, bildSteht) {
-      if (!istDa && halt !== null && bildSteht && gezeigtesWo === wo) kommAn();
+      if (ruhig) fluegel.setze(wo);
+      else fluegel.folge(gezeigtesWo, ms);
+      if (!istDa && halt !== null && bildSteht && gezeigtesWo === wo && fluegel.ort() === wo) kommAn();
       if (wiedergabe.angehalten() || !istDa) return;
       gespraeche[halt]?.weiter(ms);
       wiedergabe.weiter(ms, { halt, fertig: !redet() });
     },
-    laeuft: () => gezeigtesWo !== wo || !wiedergabe.angehalten() && (redet() || wiedergabe.wartet()),
+    laeuft: () => gezeigtesWo !== wo || fluegel.ort() !== wo || !wiedergabe.angehalten() && (redet() || wiedergabe.wartet()),
     stand() {
       const staende = gespraeche.map((gespraech) => gespraech.stand());
       if (ruhig || (istDa && Number.isInteger(gezeigtesWo))) fahrt.vergiss();
-      else fahrt.fahre(nachbarn(gezeigtesWo, staende), gezeigtesWo - Math.floor(gezeigtesWo), Math.floor(gezeigtesWo));
+      else beginne(fahrt, gezeigtesWo, staende);
+      if (ruhig || Number.isInteger(fluegel.ort())) flug.vergiss();
+      else beginne(flug, fluegel.ort(), staende);
       return ruhig ? gespraeche[halt].stand(ruhig) : standBei(wo, staende);
     },
     ort: () => gezeigtesWo,
+    fluegelFliegt: () => !Number.isInteger(fluegel.ort()),
     standDerSzene: (nummer) => gespraeche[nummer].stand(ruhig),
     gesagtBis: (stand) => (ruhig || Number.isInteger(wo) ? stand : gespraeche[zuletztAm].stand()),
     blasen: () => (ruhig ? 1 : Number(istDa) * blasenBei(wo)),

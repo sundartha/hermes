@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { neueFahrt } from "../src/scripts/geschichte/fahrt.js";
-import { imTaktDerFahrt, ohneHalt } from "../src/scripts/geschichte/rechnen.js";
+import { neueFluegelzeit } from "../src/scripts/geschichte/fluegelzeit.js";
+import { ohneHalt, strecke } from "../src/scripts/geschichte/rechnen.js";
 import { schlussBei, schlusssatzBei } from "../src/scripts/geschichte/schluss.js";
 
 const START = 100;
@@ -25,8 +26,15 @@ const DETOUR_PX = 500;
 const LAYOUTS = JSON.parse(readFileSync(new URL("../src/lib/geschichte/desktop.json", import.meta.url), "utf8"));
 const TO_THE_SENATE = 2;
 const TO_THE_CLOSING_SENTENCE = 4;
-const LAST_BIT_OF_THE_RIDE = 0.002;
-const REST_OF_THE_RIDE_ABOVE_THE_HEAD = 0.15;
+const ABOVE_THE_HEAD = 0.7;
+
+const FRAME_MS = 16;
+const RIDE_MS = 2400;
+const SWIPE_POWER = 4;
+const CALMEST_ARRIVAL_MS = 3000;
+const FASTEST_SHARE_PER_SECOND = 1.2;
+const SWIPE_RUSH_PER_SECOND = 1.6;
+const SECOND_MS = 1000;
 
 const IN_THE_GARDEN = 0.949;
 const CONVERSATION_ALREADY_FAR_AHEAD = 0.99;
@@ -77,11 +85,27 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
   });
 
   for (const [name, { wege }] of [["Vollbild", LAYOUTS.quer ?? LAYOUTS], ["halben Bildschirm und am Handy", LAYOUTS.hoch]]) {
-    test(`Im ${name} schwebt der Flügel im Senat erst über Caesars Kopf und sitzt schon, bevor die Fahrt endet, statt am Ende hinunterzurucken`, () => {
-      const heightWith = imTaktDerFahrt(wege[TO_THE_SENATE].landung);
-      assert.deepEqual([heightWith(REST_OF_THE_RIDE_ABOVE_THE_HEAD), heightWith(LAST_BIT_OF_THE_RIDE)], [1, 0]);
+    test(`Im ${name} schwebt der Flügel auf dem Weg in den Senat über Caesars Kopf hinweg und sinkt erst danach auf das Telefon`, () => {
+      const sunkAfter = (share) => strecke(share, ...wege[TO_THE_SENATE].hinunter);
+      assert.deepEqual([sunkAfter(ABOVE_THE_HEAD), sunkAfter(1)], [0, 1]);
     });
   }
+
+  test("Nach einem kräftigen Wisch schießt der Flügel nicht mit der Szene los, sondern fliegt in einem ruhigen Zug hinterher, bleibt nirgends stehen und kommt in höchstens drei Sekunden an", () => {
+    const wing = neueFluegelzeit();
+    const sceneAt = (ms) => 1 - Math.max(0, 1 - ms / RIDE_MS) ** SWIPE_POWER;
+    const frames = [...Array(Math.ceil(CALMEST_ARRIVAL_MS / FRAME_MS)).keys()].map((frame) => frame + 1);
+    const places = frames.map((frame) => {
+      wing.folge(sceneAt(frame * FRAME_MS), FRAME_MS);
+      return wing.ort();
+    });
+    const steps = places.map((place, index) => place - (places[index - 1] ?? 0));
+    const fastest = (Math.max(...steps) * SECOND_MS) / FRAME_MS;
+    assert.ok((sceneAt(FRAME_MS) * SECOND_MS) / FRAME_MS > SWIPE_RUSH_PER_SECOND, "Die Szene fährt gar nicht schnell los, der Test misst nichts");
+    assert.ok(fastest < FASTEST_SHARE_PER_SECOND, `Der Flügel schafft ${fastest.toFixed(1)} Wege je Sekunde`);
+    assert.ok(steps.slice(0, places.indexOf(1)).every((step) => step > 0), "Der Flügel bleibt unterwegs stehen oder kehrt um");
+    assert.equal(places.at(-1), 1);
+  });
 
   test("Der Zettel sinkt vor dem Schlusssatz mit der Fahrt und steigt auf dem Rückweg genauso, statt dem Flügel vorauszueilen", () => {
     const ride = neueFahrt();
