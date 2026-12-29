@@ -24,6 +24,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
+| `TELNYX_SIP_TRUNK_CONNECTION_ID` | frei gewählte Kennung der SIP-Verbindung, über die ElevenLabs wählt; nur an ihr erkennt Hermes die Meldungen zu diesen Anrufen als eigene. Für `OUTBOUND_WEG=elevenlabs` nötig |
 | `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
 
 ### Ersatz
@@ -58,6 +59,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/konfiguration/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
 | `MULTI_TENANT`, `SELF_SERVICE_ENABLED`, `PROVISIONING_ENABLED`, `ELEVENLABS_OUTBOUND_ENABLED`, `ELEVENLABS_OUTBOUND_UEBER_TELNYX`, `ELEVENLABS_OUTBOUND_VORSPANN`, `ELEVENLABS_NUMBER_REGISTRATION_ENABLED` | `true` |
+| `OUTBOUND_WEG` | `elevenlabs`: ElevenLabs wählt, so fährt der Nachbau; `telnyx_vorspann`: Hermes wählt selbst über `/v2/calls` |
 | `DEV_LOGIN_ENABLED`, `SKIP_TWILIO_SIGNATURE_CHECK` | `false` |
 
 ## Lasttreiber: ein Kunde, eine E-Mail
@@ -276,6 +278,12 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 - Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
 - Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
 - Alle Anrufe sind ausgehend.
+
+## ElevenLabs wählt (`POST /v1/convai/sip-trunk/outbound-call`)
+
+Der Ersatz antwortet sofort mit `conversation_id` und spielt den Anruf danach durch (`scripts/ersatz/elevenlabs-waehlt.mjs`): `call.initiated`, `call.answered`, nach dem Gespräch `call.hangup` und `call.cost`, signiert an `/voice/vorspann` ohne `callId`. Alle nennen `connection_id` (`TELNYX_SIP_TRUNK_CONNECTION_ID`), die ersten drei auch `from` und `to`. Es gibt nur eine Leitung (`cc_callee_…`). Für sie gelten Auflegen, Abfrage, Kosten, Gesprächsdauer und Rückfrage wie unten beschrieben. Eine unbekannte `agent_phone_number_id` ergibt `404`, ein fehlendes `to_number` `422`.
+
+**Nach einem Neustart** kennt der Ersatz keine Registrierung mehr. Vor jedem Anruf fragt Hermes aber die Absendernummer ab und startet ohne Ausgang nicht. Deshalb steht die Rufnummer in der vergebenen Kennung (`phnum_<uuid>_<ziffern>`), und der Ersatz stellt daraus die Nummer samt Ausgang wieder her. Ein Datenbank-Abbild mit älteren Kennungen (`phnum_<uuid>`) taugt für diesen Weg nicht, der Bestand muss dann neu angelegt werden.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 
