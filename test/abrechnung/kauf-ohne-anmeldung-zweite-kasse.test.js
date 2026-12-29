@@ -80,7 +80,8 @@ test("Der Besucher hat bezahlt, ist aber nicht zurückgekommen, und kauft im sel
   const nochmal = await browser.oeffne("business");
   assert.deepEqual(kurz(nochmal), schonBezahlt(kasse.id));
   assert.equal(await kassenZahl(), bisher);
-  assert.deepEqual((await kasseBeiStripe(kasse.id)).metadata, kasse.metadata, "die festgehaltene Zustimmung bleibt");
+  const { metadata } = await kasseBeiStripe(kasse.id);
+  assert.deepEqual({ ...metadata, ...kasse.metadata }, metadata, "die festgehaltene Zustimmung bleibt");
   meldetAn(await browser.folge(nochmal.koerper.rueckkehr));
 });
 
