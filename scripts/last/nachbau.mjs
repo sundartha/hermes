@@ -204,12 +204,12 @@ async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
   };
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit, datenbank, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, bremsenWieProduktion, startabgleichFristS, signal }) {
+async function starteStand({ kennung, container, hermes, ersatz, commit, datenbank, datenbankAlsHermes }, { verzeichnis, webQuelle, nodeVersion, ohneCpuGrenze, mailversand, bremsenWieProduktion, startabgleichFristS, signal }) {
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
   const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand, bremsenWieProduktion });
   const teil = containerTeil("Hermes", container.hermes);
   const abgleich = startabgleichFristS && { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: await pruefeAbgleichFertig({ ersatz, datenbank }, signal), signal };
-  await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, ohneCpuGrenze, signal }), {
+  await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle, umgebung, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
     pruefe: () => hole(`${hermes}/healthz`, signal),
     signal,
@@ -218,7 +218,7 @@ async function starteStand({ kennung, container, hermes, ersatz, commit, datenba
   return teil;
 }
 
-export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false, mailversand = false, bremsenWieProduktion = false, startabgleichFristS, signal = new AbortController().signal }) {
+export async function starteAufbau({ verzeichnis, webQuelle = WEB_QUELLE, abbild, ohneCpuGrenze = false, mailversand = false, bremsenWieProduktion = false, startabgleichFristS, signal = new AbortController().signal }) {
   await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
@@ -239,7 +239,7 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
     const postgresTeil = await starteDatenbank(grundlage, { port: postgresPort, abbild, ohneCpuGrenze, signal });
     ersatzServer = starteErsatz(grundlage.hermes);
     const ersatz = await warteBisBereit(ersatzServer, { fristMs: ERSATZ_FRIST_MS, pruefe: ersatzServer.adresse, signal });
-    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, mailversand, bremsenWieProduktion, startabgleichFristS, signal });
+    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, webQuelle, nodeVersion, ohneCpuGrenze, mailversand, bremsenWieProduktion, startabgleichFristS, signal });
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
     await baueNachFehlerAb({ kennung, ersatzServer, portSperre });
@@ -275,13 +275,13 @@ async function weiseKerneZu({ container, ersatzServer }, zuweisung) {
   await ersatzServer.weiseKerneZu(zuweisung);
 }
 
-export async function messeLast(aufbau, { art, k6Befehl = ["k6"], kerne, bestandskunden, kaeufer, signal = new AbortController().signal }) {
+export async function messeLast(aufbau, { art, k6Befehl = ["k6"], kerne, bestandskunden, kaeufer, website, signal = new AbortController().signal }) {
   const { hermes, ersatz, ersatzZugang, commit, teile } = aufbau;
   const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: kaeufer === undefined ? waehleNachbauArt(art) : ART_ANSTURM, ersatz });
   await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
   if (kerne !== undefined) await weiseKerneZu(aufbau, { kerne, signal });
   const lastBefehl = kerne === undefined ? k6Befehl : ["taskset", "--cpu-list", kerne, ...k6Befehl];
-  const last = () => laufeMitDateien(lastBefehl, { ...konfiguration, bestandskunden, kaeufer, aufrufkennung: String(Date.now()) }, { signal });
+  const last = () => laufeMitDateien(lastBefehl, { ...konfiguration, bestandskunden, kaeufer, website, aufrufkennung: String(Date.now()) }, { signal });
   let messung;
   try {
     messung = await messeWaehrend(aufbau, last);
