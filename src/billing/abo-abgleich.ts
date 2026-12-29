@@ -11,6 +11,7 @@ import { vorgemerkterWechsel } from "./abo-lage.ts";
 import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { offenePaketeNachfuehren, type GutschriftDienste } from "./minutenpaket-gutschrift.ts";
+import { paketrestMitnehmen, type RestSpeicher } from "./minutenpaket-rest.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
@@ -35,6 +36,9 @@ interface Gelesen {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
     planSlug?: string | null | undefined;
+    preisKennung?: string | null | undefined;
+    currentPeriodStart?: number | null | undefined;
+    currentPeriodEnd?: number | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };
@@ -61,6 +65,7 @@ type Store = {
 } & ActivationArgs["store"] &
   CardStore &
   CleanupArgs["store"] &
+  RestSpeicher &
   GutschriftDienste["store"];
 
 interface Billing extends Pick<GutschriftDienste["billing"], "retrieveInvoice" | "voidInvoice"> {
@@ -380,6 +385,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await vertragFreigeben(auftrag, zustand);
   await tarifwechselVormerken(auftrag, zustand, davor);
   await zahlungsproblemVormerken(auftrag, zustand, davor);
+  await paketrestMitnehmen(auftrag.deps, { tenant: auftrag.tenant, davor, zustand });
   await kopieSchreiben(auftrag, zustand);
   await offenePaketeNachfuehren(auftrag.deps, { tenant: auftrag.tenant, currentPeriodEnd: zustand.currentPeriodEnd });
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);

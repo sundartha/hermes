@@ -36,6 +36,13 @@ interface Abhaengigkeiten {
   schreiber: Abhaengigkeiten["runner"];
 }
 
+export interface Zeitraumwechsel {
+  altAbIso: string;
+  neuAbIso: string;
+  kontingent: number;
+  verbraucht: number;
+}
+
 export interface MinutenpaketSpeicher {
   minutenpaketAnlegen: (tenantId: string, paket: NeuesPaket) => Promise<void>;
   minutenpaketZumAuftrag: (tenantId: string, auftrag: string) => Promise<BestelltesPaket | null>;
@@ -44,6 +51,7 @@ export interface MinutenpaketSpeicher {
   minutenpaketGutschreiben: (tenantId: string, rechnung: string, jetzt: Date) => Promise<boolean>;
   minutenpaketStornieren: (tenantId: string, rechnung: string, jetzt: Date) => Promise<void>;
   zusatzminuten: (tenantId: string, abIso: string) => Promise<number>;
+  paketrestMitnehmen: (tenantId: string, wechsel: Zeitraumwechsel) => Promise<void>;
 }
 
 const SPALTEN = "rechnung, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, bezahlt_at, storniert_at";
@@ -59,8 +67,16 @@ const GUTSCHREIBEN_SQL = `UPDATE minutenpaket SET bezahlt_at = $3, storniert_at 
   WHERE tenant_id = $1 AND rechnung = $2 AND bezahlt_at IS NULL RETURNING ${SPALTEN}`;
 const STORNIEREN_SQL = `UPDATE minutenpaket SET storniert_at = $3
   WHERE tenant_id = $1 AND rechnung = $2 AND bezahlt_at IS NULL AND storniert_at IS NULL`;
-const ZUSATZ_SQL = `SELECT COALESCE(SUM(minuten), 0)::int AS minuten FROM minutenpaket
-  WHERE tenant_id = $1 AND bezahlt_at >= $2::timestamptz`;
+const ZUSATZ_SQL = `SELECT (
+  (SELECT COALESCE(SUM(minuten), 0) FROM minutenpaket WHERE tenant_id = $1 AND bezahlt_at >= $2::timestamptz)
+  + (SELECT COALESCE(SUM(minuten), 0) FROM minutenpaket_rest WHERE tenant_id = $1 AND zeitraum_ab = $2::timestamptz))::int AS minuten`;
+const REST_MITNEHMEN_SQL = `INSERT INTO minutenpaket_rest (tenant_id, zeitraum_ab, minuten)
+  SELECT $1, $3::timestamptz, LEAST(gekauft.minuten, GREATEST(0, $4::int + gekauft.minuten - $5::int)) FROM (SELECT (
+    (SELECT COALESCE(SUM(minuten), 0) FROM minutenpaket
+      WHERE tenant_id = $1 AND bezahlt_at >= $2::timestamptz AND bezahlt_at < $3::timestamptz)
+    + (SELECT COALESCE(SUM(minuten), 0) FROM minutenpaket_rest WHERE tenant_id = $1 AND zeitraum_ab = $2::timestamptz))::int AS minuten) AS gekauft
+  WHERE gekauft.minuten > 0
+  ON CONFLICT (tenant_id, zeitraum_ab) DO UPDATE SET minuten = excluded.minuten`;
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise<T>) => Promise<T>;
 const inTransaktion: InTransaktion = inMandantTransaktion;
@@ -110,6 +126,9 @@ export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): Mi
     async zusatzminuten(tenantId, abIso) {
       const [zeile] = await frage(ZUSATZ_SQL, [tenantId, abIso]);
       return zeile?.minuten ?? 0;
+    },
+    async paketrestMitnehmen(tenantId, { altAbIso, neuAbIso, kontingent, verbraucht }) {
+      await schreibe(REST_MITNEHMEN_SQL, tenantId, [tenantId, altAbIso, neuAbIso, kontingent, verbraucht]);
     },
   };
 }

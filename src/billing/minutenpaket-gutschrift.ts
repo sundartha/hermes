@@ -13,7 +13,7 @@ const AUFGEGEBEN = z.object({ status: z.literal("uncollectible") });
 export type PaketBefund = RechnungsBefund | { art: "entwurf" };
 
 export type GutschriftSpeicher = Parameters<typeof verlaengereLaufendeAnrufe>[0]["store"] &
-  Omit<MinutenpaketSpeicher, "zusatzminuten"> & { kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown> };
+  Omit<MinutenpaketSpeicher, "zusatzminuten" | "paketrestMitnehmen"> & { kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown> };
 
 export interface GutschriftDienste {
   store: GutschriftSpeicher;

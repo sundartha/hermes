@@ -663,6 +663,7 @@ function minutenpaketMethoden({ runner, schreiber }) {
     minutenpaketGutschreiben: pakete.minutenpaketGutschreiben,
     minutenpaketStornieren: pakete.minutenpaketStornieren,
     zusatzminuten: pakete.zusatzminuten,
+    paketrestMitnehmen: pakete.paketrestMitnehmen,
   };
 }
 

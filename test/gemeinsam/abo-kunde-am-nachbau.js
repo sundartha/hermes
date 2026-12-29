@@ -114,7 +114,7 @@ async function ausDatenbank(bisher, neu) {
 
 export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung } = {}) {
   const nachbau = await starteNachbau(t);
-  const [{ config }, { wireWebLogin }, webAuth, { legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
+  const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }] = await importNachUmgebung(
     umgebung(nachbau),
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -182,6 +182,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     legeNummerAn: (nummer) => nummerEinfuegen(db, nummer),
+    legeAnrufAn: (anruf) => legeAnrufeAn(db, [anruf]),
     angemeldeterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "active" }),
     gesperrterKunde: (name, bestand, kopie) => legeKundenAn(name, { bestand, kopie, kontoStatus: "suspended" }),
     meldetSichNeuAn: async (name) => alsAngemeldet(await neueSitzung(name)),

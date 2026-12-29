@@ -397,6 +397,8 @@ nur 25 Minuten.
 
 Kunden mit laufendem Abo buchen im Dashboard Minuten dazu: 10 für 5,99 €, 30 für 12,99 €,
 60 für 22,99 €, je einmalig. Die Minuten gelten bis zum Ende des laufenden Abrechnungszeitraums.
+Beginnt durch einen Tarifwechsel vorher ein neuer Zeitraum, geht der unverbrauchte Rest mit und gilt
+bis zu dessen Ende. Als verbraucht zählen zuerst die Minuten des Tarifs, dann die gekauften.
 
 Einschalten, in dieser Reihenfolge:
 

@@ -384,6 +384,7 @@ export const {
   minutenpaketGutschreiben,
   minutenpaketStornieren,
   zusatzminuten,
+  paketrestMitnehmen,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,

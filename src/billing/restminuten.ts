@@ -38,9 +38,12 @@ function ganzesKontingent(kontingent: number | undefined): number {
   return Math.max(0, kontingent);
 }
 
+export function laufendeMinuten(laufende: readonly LaufenderAnruf[], jetztMs: number): number {
+  return laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE) * anruf.minutenfaktor, 0);
+}
+
 export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
-  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE) * anruf.minutenfaktor, 0);
-  return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten);
+  return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten(laufende, jetztMs));
 }
 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
