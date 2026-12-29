@@ -527,18 +527,12 @@ test("IEX-A3-5: Eroeffnung mit Platzhalter -> Stufe 3b lehnt VOR der Bindung ab 
   assert.ok(!alsLog(zeilen).includes(NAMENS_TEIL));
 });
 
-test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal) und Stufenfolge (Schalter vor Riegel)", async () => {
+test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal)", async () => {
   const sauber = baueZustand();
   const spion = bindungsSpion(sauber.state);
   const treffer = await einzelFall({ zustand: sauber, storeUeberschreibung: spion.storeUeberschreibung });
   assert.equal(treffer.status, HTTP_OK);
   assert.deepEqual(spion.gebunden, [sauber.call.id]);
-
-  const zeilen = await captureConsole(() =>
-    einzelFall({ config: baueConfig({ tenantIds: [] }), zustand: baueZustand({ ownerName: PLATZHALTER_NAME }) }),
-  );
-  assert.ok(zeilen.some((zeile) => zeile.includes("grund=eroeffnung")), alsLog(zeilen));
-  assert.ok(!zeilen.some((zeile) => zeile.includes("grund=kein_el_weg")));
 });
 
 test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", async () => {

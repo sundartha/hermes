@@ -28,3 +28,25 @@ test("Scheitert das Nachschlagen vor dem Ende der Frist, meldet Hermes den Fehle
 
   assert.deepEqual({ meldung: fehler.message, frist: fehler.frist }, { meldung: ABBRUCH_DER_DATENBANK, frist: undefined });
 });
+
+function datenbankAntwortetNach(ms) {
+  steuereTestUhr({ art: "anhalten" });
+  const datenbank = Promise.withResolvers();
+  const ergebnis = bisZeitpunkt(jetztMs() + 500, () => datenbank.promise);
+  steuereTestUhr({ art: "vorstellen", ms });
+  datenbank.resolve("gefunden");
+  return ergebnis;
+}
+
+test("Antwortet die Datenbank kurz vor dem Ende der Frist, bekommt Hermes ihre Antwort", async () => {
+  assert.equal(await datenbankAntwortetNach(499), "gefunden");
+});
+
+for (const { wann, antwortNachMs } of [
+  { wann: "genau am Ende der Frist", antwortNachMs: 500 },
+  { wann: "kurz nach dem Ende der Frist", antwortNachMs: 501 },
+]) {
+  test(`Hermes wartet nur bis zum Ende der Frist auf die Datenbank: Antwortet sie erst ${wann}, meldet Hermes die abgelaufene Frist`, async () => {
+    await assert.rejects(datenbankAntwortetNach(antwortNachMs), { frist: true });
+  });
+}
