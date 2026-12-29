@@ -1,5 +1,5 @@
 import { eigeneNummernJeLand, isDenied, preisAusVorwahlen, type BeschriebenePreiszeile } from "../begriffe/eingang.ts";
-import { MINUTENFAKTOR_SAETZE } from "../config.ts";
+import { minutenfaktorSaetze } from "./konfiguration-bei-bedarf.ts";
 import { minutenfaktor } from "./restminuten.ts";
 
 type Anschlussart = "festnetz" | "handy";
@@ -57,6 +57,7 @@ function mitBeidenArten({ festnetz, handy }: Partial<Verbrauch>): Verbrauch | nu
 
 export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsuebersicht> {
   const eigeneNummern = eigeneNummernJeLand();
+  const saetze = minutenfaktorSaetze();
   const spannen: Spannen = new Map();
   for await (const { eigene, mitKuerzeren } of jeVorwahl(zeilen)) {
     const anschluesse = eigene.flatMap((zeile) => {
@@ -67,7 +68,7 @@ export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsue
     for (const nummer of eigeneNummern) {
       const preis = preisAusVorwahlen(nummer, mitKuerzeren);
       if (preis === null) continue;
-      const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
+      const faktor = minutenfaktor(preis, saetze);
       for (const anschluss of anschluesse) merkeFaktor(spannen, { ...anschluss, von: nummer.land, faktor });
     }
   }
