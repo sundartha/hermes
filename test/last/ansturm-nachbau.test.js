@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -15,6 +15,7 @@ const ANKUNFT_FRIST_MS = 60_000;
 const NUMMER_FRIST_MS = 3_600_000;
 const STARTET_CONTAINER = /^(run|create|start)\b/m;
 const STAPELZEILE = /^\s+at .+:\d+:\d+\)?$/m;
+const ABBAU_SCHEITERT = `"rm "*) echo "Container lässt sich nicht entfernen" >&2; exit 1 ;;`;
 const ERLAUBTER_BEREICH = /\b1\b.*\b5\.?000\b/;
 
 const gelesen = (datei) => (existsSync(datei) ? readFileSync(datei, "utf8") : "");
@@ -76,3 +77,37 @@ for (const kaeufer of ["0", "-1", "1,5", "abc", "5001"]) {
     assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
   });
 }
+
+test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfernen, endet das Programm rot, und das Ergebnis bleibt erhalten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const ergebnisse = neuerTempOrdner();
+  const zusammenfassung = join(neuerTempOrdner(), "zusammenfassung.md");
+  const { pfad } = echtesDockerMitEingriff(t, () => ABBAU_SCHEITERT);
+  const { k6Befehl } = mitBeobachter("k6");
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
+  assert.notEqual(lauf.status, 0, `ein gescheiterter Abbau ist kein Erfolg:\n${lauf.ausgabe}`);
+  assert.match(lauf.ausgabe, /Container lässt sich nicht entfernen/, "die Meldung nennt den Grund von Docker");
+  const datei = join(ergebnisse, "ergebnis.json");
+  assert.ok(existsSync(datei), `ergebnis.json fehlt nach der fertigen Messung:\n${lauf.ausgabe}`);
+  assert.equal(JSON.parse(readFileSync(datei, "utf8")).angekommen, 1);
+  assert.match(gelesen(zusammenfassung), /1 von 1 /, "auch die Seite des Laufs zeigt das Ergebnis");
+});
+
+test("Ansturm im Nachbau: lässt sich der Ergebnisordner nicht anlegen, endet das Programm mit dem Pfad, bevor ein Container startet", async (t) => {
+  const belegt = join(neuerTempOrdner(), "ergebnisse");
+  writeFileSync(belegt, "eine Datei, kein Ordner");
+  const { pfad, aufrufe } = dockerMitschrift();
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--ergebnisse", belegt], { pfad, programm: PROGRAMM });
+  assert.notEqual(lauf.status, 0);
+  assert.ok(lauf.ausgabe.includes(belegt), `die Meldung nennt den Pfad:\n${lauf.ausgabe}`);
+  assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+});
+
+test("Ansturm im Nachbau: scheitert die Messung, steht der Grund auch im Ergebnisordner, damit am roten Lauf ein Artefakt liegt", async (t) => {
+  const ergebnisse = join(neuerTempOrdner(), "ergebnisse");
+  const { pfad } = dockerMitschrift();
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--ergebnisse", ergebnisse], { pfad, programm: PROGRAMM });
+  assert.notEqual(lauf.status, 0, `ohne Postgres gibt es keine Messung:\n${lauf.ausgabe}`);
+  assert.match(gelesen(join(ergebnisse, "bericht.md")), /^Kein Ergebnis\. .*Postgres/, "bericht.md nennt den Teil, der nicht gestartet ist");
+  assert.ok(!existsSync(join(ergebnisse, "ergebnis.json")), "ohne Messung gibt es keine Zahlen");
+});
