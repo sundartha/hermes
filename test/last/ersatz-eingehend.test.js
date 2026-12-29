@@ -7,7 +7,7 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, warteAufMeldungen, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 60_000;
@@ -114,6 +114,18 @@ function warteAufMeldung(t, empfaenger, pfad) {
   return warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungAn(empfaenger, pfad));
 }
 
+const istKostenmeldung = (meldung) => meldung.pfad === STATUS_PFAD && meldung.formular?.CallbackSource === "call-cost-events";
+const kostenmeldungen = (empfaenger, callSid) => empfaenger.meldungen().filter((meldung) => istKostenmeldung(meldung) && meldung.formular.CallSid === callSid);
+const endeMeldungen = (empfaenger) => empfaenger.meldungen().filter((meldung) => meldung.pfad === STATUS_PFAD && !istKostenmeldung(meldung));
+
+function warteAufKosten(t, empfaenger) {
+  return warteAufMeldungen(t, empfaenger, { worauf: `Kostenmeldung an ${STATUS_PFAD}`, bedingung: (meldungen) => meldungen.find(istKostenmeldung) });
+}
+
+function betraegeVon({ formular }) {
+  return Object.fromEntries(Object.entries(formular).filter(([feld]) => feld.startsWith("CallCost")));
+}
+
 function erwarteSigniert(schluessel, meldung) {
   assert.ok(telnyxSignaturGueltig(schluessel, meldung), `die Meldung an ${meldung.pfad} traegt eine gueltige Ed25519-Signatur zum Schluessel aus ${SCHLUESSEL_PFAD}`);
 }
@@ -196,7 +208,8 @@ test("ERSATZ-EINGEHEND-3: antwortet Hermes ohne <Dial>, meldet der Ersatz gleich
   erwarteSigniert(schluessel, ende);
   assert.equal(ende.formular?.CallStatus, "completed", `ohne <Dial> meldet der Ersatz CallStatus completed an ${STATUS_PFAD}`);
   assert.equal(ende.formular?.CallSid, meldungAn(empfaenger, EINGANG_PFAD).formular?.CallSid);
-  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.pfad), [EINGANG_PFAD, STATUS_PFAD], "ohne <Dial> kommen nur Eingang und Ende, kein EL-Bein und keine Bindung");
+  await warteAufKosten(t, empfaenger);
+  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.pfad), [EINGANG_PFAD, STATUS_PFAD, STATUS_PFAD], "ohne <Dial> kommen nur Eingang, Ende und Kosten, kein EL-Bein und keine Bindung");
 });
 
 test("ERSATZ-EINGEHEND-4: POST /ersatz/eingehend ohne Bearer oder mit falschem Bearer antwortet 401 und schickt keine Meldung an HERMES_ADRESSE", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -317,7 +330,8 @@ test("ERSATZ-EINGEHEND-7: lehnt Hermes die Annahme des EL-Beins an /voice/el-bei
   assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
   const ende = await warteAufMeldung(t, empfaenger, STATUS_PFAD);
   erwarteEnde(schluessel, ende, meldungAn(empfaenger, EINGANG_PFAD).formular?.CallSid);
-  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, STATUS_PFAD], `nach abgelehnter Annahme des EL-Beins kommt keine Bindung an ${INIT_PFAD} und kein Rueckfall, nur das Ende, gesehen ${pfadeVon(empfaenger)}`);
+  await warteAufKosten(t, empfaenger);
+  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, STATUS_PFAD, STATUS_PFAD], `nach abgelehnter Annahme des EL-Beins kommt keine Bindung an ${INIT_PFAD} und kein Rueckfall, nur das Ende und die Kosten, gesehen ${pfadeVon(empfaenger)}`);
 });
 
 test("ERSATZ-EINGEHEND-8: wird das Gespraech per DELETE beendet, waehrend Hermes die Bindung noch beantwortet und dann ablehnt, ruft der Ersatz nach completed /voice/el-rueckfall nicht mehr auf", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -335,8 +349,40 @@ test("ERSATZ-EINGEHEND-8: wird das Gespraech per DELETE beendet, waehrend Hermes
   freigabe.resolve();
   await warteBis(t, { quellen: [ersatz.ereignisse] }, () => ersatz.ausgabe().includes(callSid));
   assert.ok(istErfolg(await meldeEingehend(ersatz)), `ein zweiter POST ${EINGEHEND_PFAD} als Marker nach der abgelehnten Bindung antwortet 2xx`);
-  await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().filter((meldung) => meldung.pfad === STATUS_PFAD).length === 2);
+  await warteAufMeldungen(t, empfaenger, {
+    worauf: "Ende beider Anrufe und Kosten des ersten",
+    bedingung: () => endeMeldungen(empfaenger).length === 2 && kostenmeldungen(empfaenger, callSid).length > 0,
+  });
   const ersterAnruf = empfaenger.meldungen().filter((meldung) => meldung.formular?.CallSid === callSid || meldung.pfad === INIT_PFAD || meldung.abfrage?.callId === callSid);
-  assert.deepEqual(ersterAnruf.map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, INIT_PFAD, STATUS_PFAD], `nach completed folgt der Ersatz dem <Redirect> an ${RUECKFALL_PFAD} nicht mehr, gesehen ${pfadeVon(empfaenger)}`);
+  assert.deepEqual(ersterAnruf.map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, INIT_PFAD, STATUS_PFAD, STATUS_PFAD], `nach completed kommen nur noch die Kosten, und der Ersatz folgt dem <Redirect> an ${RUECKFALL_PFAD} nicht mehr, gesehen ${pfadeVon(empfaenger)}`);
   assert.equal(meldungAn(empfaenger, RUECKFALL_PFAD), undefined, `nach completed ruft der Ersatz ${RUECKFALL_PFAD} nicht auf, gesehen ${pfadeVon(empfaenger)}`);
+});
+
+test("ERSATZ-EINGEHEND-9: nach dem Ende eines eingehenden Gespraechs meldet der Ersatz wie Telnyx genau einmal die Kosten beider Leitungen in einem Formular an /voice/status", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { empfaenger, ersatz, callSid, schluessel } = await laufenderEingehenderAnruf(t);
+  const beendet = await texmlUpdate(ersatz, callSid, { formular: { Status: "completed" } });
+  await beendet.arrayBuffer();
+  await warteAufKosten(t, empfaenger);
+  assert.ok(istErfolg(await meldeEingehend(ersatz)), "ein zweiter eingehender Anruf als Marker antwortet 2xx");
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().filter((meldung) => meldung.pfad === INIT_PFAD).length === 2);
+
+  const kosten = kostenmeldungen(empfaenger, callSid);
+  assert.equal(kosten.length, 1, "genau eine Kostenmeldung je Anruf");
+  const [meldung] = kosten;
+  erwarteSigniert(schluessel, meldung);
+  assert.equal(meldung.formular.CallStatus, "completed", "die Kostenmeldung nennt CallStatus completed");
+  const betraege = betraegeVon(meldung);
+  assert.equal(betraege[`CallCost[${callSid}]`], "0.0052", "die Leitung des Anrufers steht unter ihrer CallSid");
+  assert.deepEqual(Object.values(betraege).sort(), ["0.0014", "0.0052"], `je Leitung ein Betrag, bekam ${JSON.stringify(betraege)}`);
+  for (const feld of Object.keys(betraege)) assert.match(feld, /^CallCost\[.+\]$/, "jeder Betrag nennt die Kennung seiner Leitung");
+  const [ende, danach] = empfaenger.meldungen().filter(({ pfad, formular }) => pfad === STATUS_PFAD && formular.CallSid === callSid);
+  assert.deepEqual([ende, danach].map(({ formular }) => formular.CallbackSource), ["call-progress-events", "call-cost-events"], "erst das Ende, dann die Kosten");
+});
+
+test("ERSATZ-EINGEHEND-10: kommt keine Leitung zu ElevenLabs zustande, meldet der Ersatz nur die Kosten der Leitung des Anrufers", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { empfaenger, ersatz } = await starteMitAttrappe(t, { texml: ohneDialTexml });
+  assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
+  const meldung = await warteAufKosten(t, empfaenger);
+  const callSid = meldungAn(empfaenger, EINGANG_PFAD).formular?.CallSid;
+  assert.deepEqual(betraegeVon(meldung), { [`CallCost[${callSid}]`]: "0.0052" });
 });

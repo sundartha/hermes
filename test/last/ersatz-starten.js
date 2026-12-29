@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { ERSATZ_STRIPE_TESTGEHEIMNIS, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { warteBis } from "../pg-helpers.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const STATUS_PFAD = "/status";
@@ -200,6 +202,13 @@ export async function starteEmpfaenger(t, behandle) {
   return { url: server.url, quelle, meldungen: () => [...meldungen] };
 }
 
+const kurzform = ({ ereignis, pfad, formular }) => ereignis ?? [pfad, formular?.CallbackSource].filter(Boolean).join(" ");
+
+export function warteAufMeldungen(t, empfaenger, { worauf, bedingung }) {
+  const was = () => `${worauf}, bisher gemeldet: ${empfaenger.meldungen().map(kurzform).join(", ") || "nichts"}`;
+  return warteAuf(was, () => warteBis(t, { quellen: [empfaenger.quelle] }, () => bedingung(empfaenger.meldungen())), t.signal);
+}
+
 export function antworteMit(antwort, status, koerper = {}) {
   antwort.writeHead(status, { "content-type": "application/json" });
   antwort.end(JSON.stringify(koerper));
@@ -216,12 +225,13 @@ export function waehleAngerufenen(ersatz, { callId, von, ziel }) {
   return waehleMitZugang(ersatz, { command_id: `vorspann-${callId}`, from: von, to: ziel, webhook_url: `http://hermes.invalid/voice/vorspann?callId=${callId}` });
 }
 
-export function waehleElBein(ersatz, { callId, von, agentId, token }) {
+export function waehleElBein(ersatz, { callId, von, agentId, token, webhookUrl }) {
   return waehleMitZugang(ersatz, {
     command_id: `vorspann-${callId}-el`,
     from: von,
     to: `sip:${agentId}@sip.rtc.elevenlabs.io`,
     custom_headers: [{ name: BINDUNGS_KOPF, value: token }],
+    webhook_url: webhookUrl,
   });
 }
 

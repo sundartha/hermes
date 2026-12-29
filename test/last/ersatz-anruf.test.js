@@ -15,7 +15,7 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { ersatzStartEndet, rohAnfrage, starteErsatz, unfertigeAnfrage } from "./ersatz-starten.js";
+import { ersatzStartEndet, rohAnfrage, starteErsatz, unfertigeAnfrage, warteAufMeldungen } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
@@ -462,8 +462,8 @@ test("ERSATZ-ABBRUCH-3: bleibt nach call.answered die Wahl des EL-Beins aus, kom
   const callId = "ohneelwahl";
   const bein = `cc_callee_${callId}`;
   assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
-  await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.hangup", bein }));
-  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.ereignis), ["call.answered", "call.hangup"], "ohne EL-Wahl meldet der Ersatz nur call.answered und danach call.hangup, keine Bindung");
+  await warteAufMeldungen(t, empfaenger, { worauf: `call.cost für ${bein}`, bedingung: () => meldungVon(empfaenger, { ereignis: "call.cost", bein }) });
+  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.ereignis), ["call.answered", "call.hangup", "call.cost"], "ohne EL-Wahl meldet der Ersatz nur call.answered, danach call.hangup und die Kosten, keine Bindung");
   await erwarteGespraechNichtLaufend(ersatz, `conv_${callId}`);
 });
 

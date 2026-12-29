@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { warteBis } from "../pg-helpers.js";
 import { antwortVon, beschreibeBefunde, ladeFassung, pruefeAntwort } from "./anbieter-pruefung.js";
 import {
   antworteMit,
   starteEmpfaenger,
   starteErsatz,
+  telnyxSignaturGueltig,
   waehleAngerufenen,
   waehleElBein,
+  warteAufMeldungen,
   ZUGANGS_KOPF,
 } from "./ersatz-starten.js";
 
@@ -33,8 +34,8 @@ const UNBEKANNT = Object.freeze({ code: "90015", title: "Invalid Call Control ID
 const angerufener = (callId) => `cc_callee_${callId}`;
 const elevenLabs = (callId) => `cc_el_${callId}`;
 const LEITUNGEN = Object.freeze([
-  { name: "zum Angerufenen", kennung: angerufener, andere: elevenLabs },
-  { name: "zu ElevenLabs", kennung: elevenLabs, andere: angerufener },
+  { name: "zum Angerufenen", kennung: angerufener, andere: elevenLabs, betrag: "0.0421", abfrage: { callId: "a" } },
+  { name: "zu ElevenLabs", kennung: elevenLabs, andere: angerufener, betrag: "0.0012", abfrage: { callId: "a", bein: "el" } },
 ]);
 
 async function starteWelt(t, einstellungen = {}) {
@@ -53,16 +54,21 @@ const meldungenVon = ({ hermes }, ereignis, kennung) =>
 const auflegungen = (welt, kennung) => meldungenVon(welt, "call.hangup", kennung).length;
 
 const warteAuf = (welt, ereignis, kennung) =>
-  warteBis(
-    welt.t,
-    { quellen: [welt.hermes.quelle] },
-    () => meldungenVon(welt, ereignis, kennung).length > 0,
-  );
+  warteAufMeldungen(welt.t, welt.hermes, {
+    worauf: `${ereignis} für ${kennung}`,
+    bedingung: () => meldungenVon(welt, ereignis, kennung).length > 0,
+  });
 
 const waehleNurAngerufenen = ({ ersatz }, callId) =>
   waehleAngerufenen(ersatz, { callId, von: VON, ziel: ZIEL });
 const waehleElevenLabs = ({ ersatz }, callId) =>
-  waehleElBein(ersatz, { callId, von: VON, agentId: AGENT_ID, token: BINDUNGS_TOKEN });
+  waehleElBein(ersatz, {
+    callId,
+    von: VON,
+    agentId: AGENT_ID,
+    token: BINDUNGS_TOKEN,
+    webhookUrl: `http://hermes.invalid/voice/vorspann?callId=${callId}&bein=el`,
+  });
 
 async function starteGespraech(welt, callId) {
   await waehleNurAngerufenen(welt, callId);
@@ -146,6 +152,35 @@ for (const { name, kennung, andere } of LEITUNGEN) {
       erwarteErfolg(gelungen, `erneutes Auflegen der Leitung ${name} nach erfundenem Fehler`);
       await warteAuf(welt, "call.hangup", gescheitert);
       assert.equal(auflegungen(welt, gescheitert), 1, "genau ein call.hangup nach dem Erfolg");
+    },
+  );
+}
+
+for (const { name, kennung, andere, betrag, abfrage } of LEITUNGEN) {
+  test(
+    `ERSATZ-AUFLEGEN-6: nach dem Auflegen der Leitung ${name} meldet der Ersatz wie Telnyx genau einmal deren Kosten von ${betrag} USD an die Adresse dieser Leitung`,
+    { timeout: ZEITGRENZE_MS },
+    async (t) => {
+      const welt = await starteWelt(t);
+      const { text: schluessel } = await antwortVon(await welt.ersatz.hole("/ersatz/telnyx-schluessel"));
+      await starteGespraech(welt, "a");
+      erwarteErfolg(await legeAuf(welt, kennung("a")), `Auflegen der Leitung ${name}`);
+      await warteAuf(welt, "call.cost", kennung("a"));
+      await warteBisFruehereMeldungenDaSind(welt);
+      await warteAuf(welt, "call.cost", angerufener("schluss"));
+
+      const kosten = meldungenVon(welt, "call.cost", kennung("a"));
+      assert.equal(kosten.length, 1, "genau eine Kostenmeldung je aufgelegter Leitung");
+      const [meldung] = kosten;
+      const { status, total_cost: gesamt, cost_parts: teile } = meldung.daten.data.payload;
+      assert.deepEqual({ status, gesamt }, { status: "success", gesamt: betrag }, "Status und Betrag der Meldung");
+      assert.deepEqual([...new Set(teile.map(({ currency }) => currency))], ["USD"], "jeder Teilbetrag ist in USD");
+      assert.deepEqual({ pfad: meldung.pfad, abfrage: meldung.abfrage }, { pfad: "/voice/vorspann", abfrage }, "Adresse der Leitung");
+      assert.ok(telnyxSignaturGueltig(schluessel.trim(), meldung), "die Kostenmeldung ist gültig signiert");
+      const zurLeitung = welt.hermes.meldungen().filter(({ bein }) => bein === kennung("a"));
+      const folge = zurLeitung.map(({ ereignis }) => ereignis);
+      assert.deepEqual(folge.slice(-2), ["call.hangup", "call.cost"], "erst das Auflegen, dann die Kosten");
+      assert.deepEqual(meldungenVon(welt, "call.cost", andere("a")), [], "die andere Leitung läuft weiter und kostet noch nichts");
     },
   );
 }
