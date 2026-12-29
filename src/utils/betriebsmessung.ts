@@ -130,7 +130,11 @@ const NAMEN = Object.freeze({
   wartezeit: "hermes.wartezeit",
 });
 
-export const WARTESTRECKE = Object.freeze({ auftragBisGewaehlt: "auftrag_bis_gewaehlt", auflegenBisErgebnis: "auflegen_bis_ergebnis" });
+export const WARTESTRECKE = Object.freeze({
+  auftragBisGewaehlt: "auftrag_bis_gewaehlt",
+  abhebenBisErstesWort: "abheben_bis_erstes_wort",
+  auflegenBisErgebnis: "auflegen_bis_ergebnis",
+});
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
 

@@ -21,7 +21,7 @@ import {
   callFailureReason,
   type AnrufZustand,
 } from "../begriffe/eingang.ts";
-import { VERSAEUMTE_FRIST, imHintergrund, zaehleFristVersaeumt } from "../utils/eingang.ts";
+import { VERSAEUMTE_FRIST, WARTESTRECKE, imHintergrund, messeWartezeit, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
@@ -50,8 +50,10 @@ const meldeElBeinAufgelegt = (callId: string, { hangupCause, sipHangupCause, han
   console.log(mitInstanz(`${LOG_TAG} el_bein_aufgelegt ${ursacheText({ hangupCause, sipHangupCause, hangupSource })} call=${callId}`));
 };
 
-const meldeStart = (callId: string, stand: Stand, now: () => number) => () => {
-  messeSeit({ callId, messung: "playback_start", bezug: "ms_seit_abheben", stand, seit: STAND.ABGEHOBEN, jetzt: now() });
+const meldeStart = ({ callId, stand, abgehobenAt, now }: { callId: string; stand: Stand; abgehobenAt: string; now: () => number }) => () => {
+  const jetzt = now();
+  messeSeit({ callId, messung: "playback_start", bezug: "ms_seit_abheben", stand, seit: STAND.ABGEHOBEN, jetzt });
+  messeWartezeit({ strecke: WARTESTRECKE.abhebenBisErstesWort, von: abgehobenAt, bis: new Date(jetzt).toISOString() });
 };
 
 const logFehler = (aktion: string, callId: string, fehler: unknown) => {
@@ -222,12 +224,12 @@ async function hoechstdauerOderUnbekannt({ call, store, config, abgehobenAt }: P
   }
 }
 
-async function nimmAbgehobenAn({ call, calleeId, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
+async function nimmAbgehobenAn({ call, calleeId, store, config, now, beineAuf, ende }: Annahme): Promise<{ call: Anruf; abgehobenAt: string } | null> {
   try {
     await haltKennungFuerNachfrageFest({ call, calleeId, store });
     const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
     const dauerS = await hoechstdauerOderUnbekannt({ call, store, config, abgehobenAt });
-    if (dauerS) return { ...call, maxDurationS: dauerS };
+    if (dauerS) return { call: { ...call, maxDurationS: dauerS }, abgehobenAt };
     await ende(abgehobenAt, dauerS === null ? null : BUDGET_FAILURE_REASON);
   } catch (fehler) {
     logFehler("ereignis", call.id, fehler);
@@ -349,12 +351,13 @@ async function haltBeinAufZeileFest({ auflegen, store, call, calleeId }: { aufle
   if (zeile?.status !== ANRUF_AKTIV) imHintergrund(() => legeBeinAuf(auflegen, call, calleeId), fehlerMelder("auflegen", call.id));
 }
 
-async function waehleBein({ steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; auflegen: LeitungAuflegen; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
+async function waehleBein({ now, steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { now: () => number; steuerung: Steuerung; auflegen: LeitungAuflegen; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
   try {
     await vorspannZustand.anlegen({ ...zustandsRef(call), token, text: vorspann.text, ttlMs: zeileTtlMs(config) });
     const { callControlId } = await steuerung.dialCallControl(calleeAnfrage({ call, config }));
+    const gewaehltUm = new Date(now()).toISOString();
     if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das neue Bein geliefert");
-    return callControlId;
+    return { callControlId, gewaehltUm };
   } catch (fehler) {
     ttsStore.release(token);
     const zustand = zustandVon(await vorspannZustand.entnimm(zustandsRef(call)));
@@ -440,30 +443,31 @@ export function makeVorspannAblauf({
   async function waehle({ call, vorspann }: Parameters<VorspannAblauf["waehle"]>[0]) {
     const steuerung = voiceControl(call.provider);
     const token = await ttsStore.put(vorspann.audio, { bisFreigabe: true, ttlMs: VORSPANN_ABLAGE_TTL_MS });
-    const callControlId = await waehleBein({ steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand });
+    const { callControlId, gewaehltUm } = await waehleBein({ now, steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand });
     if ((await store.leseCall(call.id)).status === ANRUF_AKTIV) {
       await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: callControlId });
       await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => klingelfrist(call.id) });
     } else await verwirfBein({ auflegen, call, callControlId, token, ttsStore, vorspannZustand });
-    return { callControlId };
+    return { callControlId, gewaehltUm };
   }
 
   async function beiAbgehoben({ call: gerufen, zustand, zugang, meldeErledigt }: EreignisAuftrag) {
     if (gerufen.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(gerufen)))) return;
     meldeErledigt?.(true);
-    const call = await nimmAbgehobenAn({
+    const angenommen = await nimmAbgehobenAn({
       call: gerufen, calleeId: zustand.calleeId, store, config, now,
       beineAuf: () => legeBeideBeineAufMitUhr({ call: gerufen, zustand }),
       ende: (endeUm, fehlergrund) => beiAufgelegt({ call: gerufen, zustand, vomElBein: false, leitungSteht: true, abgehoben: true, endeUm, fehlergrund }),
     });
-    if (!call) return;
+    if (!angenommen) return;
+    const { call, abgehobenAt } = angenommen;
     zustand.stand.set(STAND.ABGEHOBEN, now());
     await speichereZustand({ vorspannZustand, call, zustand });
     if (!(await setzeFristenGeschuetzt({ call, store, config, now }))) return legeBeideBeineAufMitUhr({ call, zustand });
     const audioUrl = `${config.server.publicUrl}/voice/tts/${zustand.token}`;
     const steuerung = voiceControl(call.provider);
     const [wiedergabe, elWahl] = await Promise.allSettled([
-      steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart(call.id, zustand.stand, now)),
+      steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart({ callId: call.id, stand: zustand.stand, abgehobenAt, now })),
       waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand, ladeZustand }),
     ]);
     behandleWiedergabeStartFehler({ call, store, wiedergabe, elWahl });

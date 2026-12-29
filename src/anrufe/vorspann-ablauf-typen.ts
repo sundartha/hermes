@@ -184,7 +184,7 @@ export type LadeZustand = (call: Bezug) => Promise<Zustand | null | undefined>;
 
 export interface VorspannAblauf {
   pruefe: (anfrage: { call: Anruf }) => Promise<{ grund: string | null }>;
-  waehle: (anfrage: { call: Anruf; vorspann: Extract<Vorspann, { text: string }> }) => Promise<{ callControlId: string }>;
+  waehle: (anfrage: { call: Anruf; vorspann: Extract<Vorspann, { text: string }> }) => Promise<{ callControlId: string; gewaehltUm: string }>;
   beiFrist: (faellig: { callId: string; frist: Parameters<typeof beiVorspannFrist>[0]["frist"] | "klingel" }) => Promise<void>;
   behandle: (anfrage: Anfrage) => Promise<void> | undefined;
   gesagterText: (callId: string, tenantId: string) => Promise<string | null | undefined>;

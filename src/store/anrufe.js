@@ -181,7 +181,7 @@ const FELDER = {
   },
   bruecke: EINMAL_MARKE("bridged_at", "bridgedAt", ops.recordBridgedAt),
   detektorZaehlung: {
-    sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL`,
+    sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL RETURNING id`,
     werte: (call) => [JSON.stringify(call.elDetectorCounts)],
     aendern: ops.recordElDetectorCounts,
   },
@@ -237,7 +237,7 @@ async function zeileSchreiben(client, { sql, werte, bucht, call, callId }) {
   return { geschrieben: false, vorhanden: zeile.rows.length > 0, call };
 }
 
-const gewonnenesEnde = ({ call, geschrieben }) => (geschrieben ? call : null);
+const nurVomErsten = ({ call, geschrieben }) => (geschrieben ? call : null);
 
 async function transkriptSchliessenIn(client, call, { vollstaendig = true } = {}) {
   const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, call.id])).rows;
@@ -400,13 +400,13 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     markBilled: feld("abgerechnet"),
     markInboxEntry: feld("posteingang"),
     recordWebhookAnchors: feld("webhookAnker"),
-    recordElDetectorCounts: feld("detektorZaehlung"),
+    recordElDetectorCounts: async (...args) => nurVomErsten(await schreibe(FELDER, "detektorZaehlung")(undefined, ...args)),
     recordBridgedAt: feld("bruecke"),
     ...macheZaehlerSql({ runner, schreibeJeAnruf, lese }),
     markAnswered: ohneKontext(LEBENSLAUF, "answered"),
     recordAnsweredUnclearReason: ohneKontext(LEBENSLAUF, "unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
-    beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
+    beendeAnrufEinmal: async (...args) => nurVomErsten(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
     transkriptAnhaengen: (callId, { role, text }) => {
