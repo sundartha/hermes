@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { ersatzEinstellungen, hermesEinstellungen } from "../../scripts/last/nachbau-einstellungen.mjs";
+import { dateienDerSeite } from "../../scripts/last/website-dateien.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -12,6 +13,7 @@ import { BASE_ENV } from "../helpers.js";
 import { ZAHLUNGSSTATUS, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { erfundeneWebsite, SEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { KASSE_OEFFNEN } from "./kasse-attrappe.mjs";
 
 const ZEITGRENZE_MS = 180_000;
@@ -32,18 +34,20 @@ async function starteNachbauAufPglite(t, { zusatz = {}, ...auswahl }) {
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, ersatzEinstellungen({ hermes: durchleitung.url }));
   const telnyxSchluessel = (await (await ersatz.hole("/ersatz/telnyx-schluessel")).text()).trim();
-  const werte = hermesEinstellungen({ hermes: BASE_ENV.PUBLIC_URL, ersatz: ersatz.url, telnyxSchluessel, ...auswahl });
+  const website = erfundeneWebsite();
+  const werte = hermesEinstellungen({ webOrdner: website, hermes: BASE_ENV.PUBLIC_URL, ersatz: ersatz.url, telnyxSchluessel, ...auswahl });
   const vomTestserver = new Set(["PORT", "DATABASE_URL"]);
   const gesetzt = Object.entries(werte).filter(([name, wert]) => wert !== undefined && !vomTestserver.has(name));
   const env = { ...Object.fromEntries(gesetzt), RATE_LIMIT_PER_MIN: werte.RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN: werte.LOGIN_RATE_LIMIT_PER_MIN, ...zusatz };
   const srv = await starteHermesAufPglite({ env });
   t.after(() => srv.stop());
   durchleitung.zeigeAuf(srv.localUrl);
-  return { srv, ersatz, durchleitung };
+  return { srv, ersatz, durchleitung, website };
 }
 
-async function kaufeMitDemLasttreiber({ srv, ersatz }, { anzahl, nurBisAnkunft }) {
-  const konfig = { art: "ansturm", kundenweg: true, kaeufer: anzahl, ziele: [BASE_ENV.PUBLIC_URL], ersatz: ersatz.url, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: AUFRUFKENNUNG };
+async function kaufeMitDemLasttreiber({ srv, ersatz, website: ordner }, { anzahl, nurBisAnkunft }) {
+  const website = Object.fromEntries(["/", "/app/bezahlen", "/app"].map((seite) => [seite, [...dateienDerSeite(ordner, seite)]]));
+  const konfig = { website, art: "ansturm", kundenweg: true, kaeufer: anzahl, ziele: [BASE_ENV.PUBLIC_URL], ersatz: ersatz.url, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: AUFRUFKENNUNG };
   const auftrag = { konfig, hermes: srv.localUrl, szenario: "kaeufer", anzahl, nurBisAnkunft };
   const { stdout, stderr } = await promisify(execFile)(process.execPath, [TREIBER, JSON.stringify(auftrag)], { env: kindUmgebung(), timeout: ZEITGRENZE_MS });
   return { kaeufer: JSON.parse(stdout.trim().split("\n").at(-1)), fehlerzeilen: stderr };
@@ -72,7 +76,9 @@ test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in 
   const { kaeufer, fehlerzeilen } = await kaufeMitDemLasttreiber(nachbau, { anzahl: 1 });
 
   assert.equal(fehlerzeilen, "", "der Lasttreiber kommt ohne Fehlerzeile vom Öffnen der Kasse bis zur Nummer");
-  const [{ sitzung }] = kaeufer;
+  const [{ sitzung, antworten }] = kaeufer;
+  const geladen = antworten.filter(({ pfad, status }) => status === HTTP_OK && !pfad.startsWith("/api/")).map(({ pfad }) => pfad.replace(/(?<=\w)\/$/, ""));
+  assert.deepEqual(geladen.sort(), [...SEITEN_UND_DATEIEN].sort(), "Hermes liefert ihm die drei Seiten und jede ihrer Dateien genau einmal aus");
   assert.ok(sitzung, "die Rückkehr vom Bezahlen meldet den Käufer an");
   const { status, planSlug, hasCard } = await lies(nachbau.srv, ZAHLUNGSSTATUS, sitzung);
   assert.deepEqual({ status, planSlug, hasCard }, { status: "active", planSlug: "starter", hasCard: true });

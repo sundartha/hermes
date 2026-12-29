@@ -5,6 +5,7 @@ import test from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
+import { erfundeneWebsite, SEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { dockerMitschrift, echtesDockerMitEingriff, mitBeobachter, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";
 
@@ -17,6 +18,7 @@ const STARTET_CONTAINER = /^(run|create|start)\b/m;
 const STAPELZEILE = /^\s+at .+:\d+:\d+\)?$/m;
 const ABBAU_SCHEITERT = `"rm "*) echo "Container lässt sich nicht entfernen" >&2; exit 1 ;;`;
 const ERLAUBTER_BEREICH = /\b1\b.*\b5\.?000\b/;
+const BAUBEFEHL = /npm (?=.*apps\/web).*\brun build\b/;
 
 const gelesen = (datei) => (existsSync(datei) ? readFileSync(datei, "utf8") : "");
 
@@ -26,7 +28,7 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei einem Hermes in Containern", { ti
   const zusammenfassung = join(neuerTempOrdner(), "zusammenfassung.md");
   const docker = echtesDockerMitEingriff(t);
   const { k6Befehl, beobachtung: leseBeobachtung } = mitBeobachter("kauf");
-  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad: docker.pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad: docker.pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
   const beobachtung = leseBeobachtung(lauf);
   assert.equal(lauf.status, 0, `der Ansturm endet mit 0:\n${lauf.ausgabe}`);
   const ergebnis = JSON.parse(readFileSync(join(ergebnisse, "ergebnis.json"), "utf8"));
@@ -45,6 +47,11 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei einem Hermes in Containern", { ti
     const { anzahl, alleNachMs } = ergebnis.rufnummern;
     assert.equal(anzahl, 3);
     assert.ok(alleNachMs > START_DES_LETZTEN_KAEUFERS_MS && alleNachMs <= NUMMER_FRIST_MS, `der letzte Käufer beginnt erst nach 40 Sekunden, alle hatten eine Nummer nach ${alleNachMs} ms`);
+  });
+
+  await t.test("jeder Käufer lädt die ganze Website, und Hermes liefert jede Datei aus", () => {
+    const { dateienJeKaeufer, gescheiterteLadevorgaenge } = ergebnis;
+    assert.deepEqual({ dateienJeKaeufer, gescheiterteLadevorgaenge }, { dateienJeKaeufer: SEITEN_UND_DATEIEN.length, gescheiterteLadevorgaenge: 0 });
   });
 
   await t.test("die Seite des Laufs sagt, wie viele ankamen", () => {
@@ -70,7 +77,7 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei einem Hermes in Containern", { ti
 for (const kaeufer of ["0", "-1", "1,5", "abc", "5001"]) {
   test(`Ansturm im Nachbau: --kaeufer ${kaeufer} lehnt das Programm mit dem erlaubten Bereich ab, bevor ein Container startet`, async (t) => {
     const { pfad, aufrufe } = dockerMitschrift();
-    const lauf = await nachbauBisZumEnde(t, ["--kaeufer", kaeufer, "--ergebnisse", neuerTempOrdner()], { pfad, programm: PROGRAMM });
+    const lauf = await nachbauBisZumEnde(t, ["--kaeufer", kaeufer, "--website", erfundeneWebsite(), "--ergebnisse", neuerTempOrdner()], { pfad, programm: PROGRAMM });
     assert.notEqual(lauf.status, 0);
     assert.match(lauf.ausgabe, ERLAUBTER_BEREICH, `die Meldung nennt den Bereich von 1 bis 5000:\n${lauf.ausgabe}`);
     assert.doesNotMatch(lauf.ausgabe, STAPELZEILE, "die Meldung ist ein Satz und kein Absturz");
@@ -84,7 +91,7 @@ test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfe
   const zusammenfassung = join(neuerTempOrdner(), "zusammenfassung.md");
   const { pfad } = echtesDockerMitEingriff(t, () => ABBAU_SCHEITERT);
   const { k6Befehl } = mitBeobachter("k6");
-  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
   assert.notEqual(lauf.status, 0, `ein gescheiterter Abbau ist kein Erfolg:\n${lauf.ausgabe}`);
   assert.match(lauf.ausgabe, /Container lässt sich nicht entfernen/, "die Meldung nennt den Grund von Docker");
   const datei = join(ergebnisse, "ergebnis.json");
@@ -97,7 +104,7 @@ test("Ansturm im Nachbau: lässt sich der Ergebnisordner nicht anlegen, endet da
   const belegt = join(neuerTempOrdner(), "ergebnisse");
   writeFileSync(belegt, "eine Datei, kein Ordner");
   const { pfad, aufrufe } = dockerMitschrift();
-  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--ergebnisse", belegt], { pfad, programm: PROGRAMM });
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--website", erfundeneWebsite(), "--ergebnisse", belegt], { pfad, programm: PROGRAMM });
   assert.notEqual(lauf.status, 0);
   assert.ok(lauf.ausgabe.includes(belegt), `die Meldung nennt den Pfad:\n${lauf.ausgabe}`);
   assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
@@ -106,8 +113,17 @@ test("Ansturm im Nachbau: lässt sich der Ergebnisordner nicht anlegen, endet da
 test("Ansturm im Nachbau: scheitert die Messung, steht der Grund auch im Ergebnisordner, damit am roten Lauf ein Artefakt liegt", async (t) => {
   const ergebnisse = join(neuerTempOrdner(), "ergebnisse");
   const { pfad } = dockerMitschrift();
-  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--ergebnisse", ergebnisse], { pfad, programm: PROGRAMM });
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse], { pfad, programm: PROGRAMM });
   assert.notEqual(lauf.status, 0, `ohne Postgres gibt es keine Messung:\n${lauf.ausgabe}`);
   assert.match(gelesen(join(ergebnisse, "bericht.md")), /^Kein Ergebnis\. .*Postgres/, "bericht.md nennt den Teil, der nicht gestartet ist");
   assert.ok(!existsSync(join(ergebnisse, "ergebnis.json")), "ohne Messung gibt es keine Zahlen");
+});
+
+test("Ansturm im Nachbau: ist die Website nicht gebaut, nennt das Programm den Befehl zum Bauen, bevor ein Container startet", async (t) => {
+  const { pfad, aufrufe } = dockerMitschrift();
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "3", "--website", neuerTempOrdner(), "--ergebnisse", neuerTempOrdner()], { pfad, programm: PROGRAMM });
+  assert.notEqual(lauf.status, 0);
+  assert.match(lauf.ausgabe, BAUBEFEHL, `die Meldung nennt den Befehl:\n${lauf.ausgabe}`);
+  assert.doesNotMatch(lauf.ausgabe, STAPELZEILE, "die Meldung ist ein Satz und kein Absturz");
+  assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
 });

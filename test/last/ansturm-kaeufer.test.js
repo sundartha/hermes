@@ -22,6 +22,14 @@ const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_ZU_VIELE = 429;
 const HTTP_NICHT_VERFUEGBAR = 503;
 
+const WEBSITE = Object.freeze({
+  "/": ["/_astro/gemeinsam.css", "/_astro/start.js", "/assets/schrift.woff2", "/assets/fluegel.png"],
+  "/app/bezahlen": ["/_astro/gemeinsam.css", "/_astro/bezahlen.js", "/assets/schrift.woff2"],
+  "/app": ["/_astro/gemeinsam.css", "/_astro/konto.js", "/assets/schrift.woff2", "/assets/fluegel.png", "/assets/caesar.webp"],
+});
+const TARIFE = "/api/plans";
+const ABOSTAND = "/api/self-service/billing/status";
+
 const uhr = { vergangenMs: 0 };
 const vergangenMin = () => uhr.vergangenMs / MS_JE_MINUTE;
 const exec = {
@@ -36,7 +44,7 @@ const exec = {
 globalThis.__k6 = { antwort: null, zaehler: [], exec };
 globalThis.__ENV = { LAST_KONFIG: "k", LAST_ERGEBNIS: "e" };
 globalThis.open = () =>
-  JSON.stringify({ art: "ansturm", kundenweg: true, kaeufer: TAUSEND_KAEUFER, ziele: [HERMES], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0" });
+  JSON.stringify({ art: "ansturm", kundenweg: true, kaeufer: TAUSEND_KAEUFER, website: WEBSITE, ziele: [HERMES], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0" });
 register("./k6-module-attrappe.mjs", import.meta.url);
 const ladeTreiber = () => import("../../scripts/last/ablaeufe.js");
 
@@ -91,11 +99,22 @@ for (const [fall, auswahl, bremse] of [
   });
 }
 
+test("Ein Käufer lädt wie ein Browser höchstens 6 Dateien gleichzeitig von einem Server", async () => {
+  const { options } = await ladeTreiber();
+  assert.equal(options.batchPerHost, 6);
+});
+
 const alsCookie = (name, value) => ({ [name]: [{ name, value }] });
+
+const ohneSchraegstrichAmEnde = (adresse) => (adresse === `${HERMES}/` ? adresse : adresse.replace(/\/$/, ""));
+const seitenUndDateien = [...new Set(Object.entries(WEBSITE).flatMap(([seite, dateien]) => [seite, ...dateien]))];
 
 function kaufwege(zustand) {
   const kaeufer = { email: undefined };
   return {
+    ...Object.fromEntries(seitenUndDateien.map((pfad) => [`${HERMES}${pfad}`, () => ({ ...jsonAntwort({}), body: "Inhalt" })])),
+    [`${HERMES}${TARIFE}`]: () => jsonAntwort([]),
+    [`${HERMES}${ABOSTAND}`]: () => jsonAntwort({ status: "active" }),
     [`${HERMES}${KASSE_OEFFNEN}`]: () => ({ ...jsonAntwort({ kasse: KASSE, zustimmung: { fassung: FASSUNG } }), cookies: alsCookie(KAUF_COOKIE, KAUF) }),
     [`${HERMES}${KASSE_BEREIT}`]: () => jsonAntwort({ bereit: true }),
     [`${ERSATZ}${KASSE_BEZAHLEN}`]: (koerper) => {
@@ -127,6 +146,7 @@ async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNa
   const ausgabe = t.mock.method(console, "log", () => undefined);
   const wege = { ...kaufwege(zustand), ...stoerung };
   const ersteAnfrage = { nachS: null, absender: null };
+  const angefragt = [];
   const k6 = globalThis.__k6;
   k6.zaehler = [];
   exec.scenario.iterationInTest = nummer;
@@ -140,7 +160,9 @@ async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNa
     const [, adresse, koerper, { headers }] = anfrage;
     ersteAnfrage.nachS ??= uhr.vergangenMs / MS_JE_SEKUNDE;
     ersteAnfrage.absender ??= headers["X-Forwarded-For"];
-    const weg = wege[adresse.split("?")[0]];
+    const ziel = ohneSchraegstrichAmEnde(adresse.split("?")[0]);
+    angefragt.push(ziel.replace(HERMES, "").replace(ERSATZ, ""));
+    const weg = wege[ziel];
     assert.ok(weg, `der Käufer ruft nur den Kaufweg auf, nicht ${adresse}`);
     return weg(koerper);
   };
@@ -150,7 +172,7 @@ async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNa
   fahreBisZumEnde(ablaeufe[kaeufer.exec]);
   const fehler = k6.zaehler.filter(([name]) => name === "ablauf_fehler").length;
   const belege = () => belegzeilen.leseKaeuferBelege(zeilenAus(ausgabe).map(imRahmenVonK6));
-  return { ersteAnfrage, fehler, fehlerzeilen: zeilenAus(fehlerausgabe), belege, dauerMin: vergangenMin() };
+  return { ersteAnfrage, angefragt, fehler, fehlerzeilen: zeilenAus(fehlerausgabe), belege, dauerMin: vergangenMin() };
 }
 
 const konto = (accountEmail, nummerDa) => jsonAntwort({ accountEmail, agent: nummerDa ? { numberStatus: "active", number: "+12025550123" } : { numberStatus: "pending", number: null } });
@@ -211,7 +233,53 @@ test("Ein Käufer, dessen Konto sich nie öffnet, wird als nicht angekommen und 
   assert.deepEqual(belege().map(({ kaeufer, angekommen, wartezeitMs }) => ({ kaeufer, angekommen, wartezeitMs })), [{ kaeufer: 0, angekommen: false, wartezeitMs: undefined }]);
 });
 
+function abschnitte(angefragt) {
+  const kasse = angefragt.indexOf(KASSE_OEFFNEN);
+  const rueckkehr = angefragt.indexOf(KASSE_RUECKKEHR);
+  assert.ok(kasse > 0 && rueckkehr > kasse, `der Käufer öffnet die Website, dann die Kasse und kehrt zurück, war: ${angefragt.join(", ")}`);
+  return { vorDerKasse: angefragt.slice(0, kasse), anDerKasse: angefragt.slice(kasse, rueckkehr + 1), nachDerRueckkehr: angefragt.slice(rueckkehr + 1) };
+}
+
+test("Ein Käufer lädt vor dem Kauf die Startseite und die Bezahlseite, danach sein Konto, und jede Datei nur einmal", async (t) => {
+  const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true) });
+  const { vorDerKasse, anDerKasse, nachDerRueckkehr } = abschnitte(angefragt);
+  assert.deepEqual([...vorDerKasse].sort(), ["/", "/_astro/bezahlen.js", "/_astro/gemeinsam.css", "/_astro/start.js", TARIFE, "/app/bezahlen", "/assets/fluegel.png", "/assets/schrift.woff2"]);
+  assert.deepEqual(vorDerKasse.filter((pfad) => Object.hasOwn(WEBSITE, pfad)), ["/", "/app/bezahlen"], "zuerst die Startseite, dann die Bezahlseite");
+  assert.deepEqual(anDerKasse, [KASSE_OEFFNEN, KASSE_BEREIT, KASSE_BEZAHLEN, KASSE_RUECKKEHR]);
+  assert.deepEqual([...nachDerRueckkehr].sort(), ["/_astro/konto.js", ABOSTAND, ZUSTAND, "/app", "/assets/caesar.webp"]);
+});
+
 const ohneAntwort = (fehlercode) => ({ status: 0, body: null, error_code: fehlercode, headers: {}, cookies: {}, timings: { duration: 60_000 } });
+const FEHLT = jsonAntwort({}, 404);
+
+for (const [fall, stoerung, gescheiterteLadevorgaenge] of [
+  ["fehlt ein Bild der Startseite", { [`${HERMES}/assets/fluegel.png`]: () => FEHLT }, 1],
+  ["fehlt eine Schrift, und ein Bild des Kontos kommt nicht rechtzeitig", { [`${HERMES}/assets/schrift.woff2`]: () => FEHLT, [`${HERMES}/assets/caesar.webp`]: () => ohneAntwort(1050) }, 2],
+]) {
+  test(`Der Käufer kommt trotzdem an, und der Lasttreiber meldet die gescheiterten Ladevorgänge: ${fall}`, async (t) => {
+    const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung });
+    assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: 0, rufnummerNachMs: 0, gescheiterteLadevorgaenge }]);
+  });
+}
+
+for (const [fall, pfad, antwort, grund] of [
+  ["antwortet Hermes auf die Startseite mit 503", "/", jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Serverfehler (HTTP 503)"],
+  ["bremst Hermes ein Skript der Startseite mit 429", "/_astro/start.js", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
+  ["kommt ein Stylesheet nicht rechtzeitig", "/_astro/gemeinsam.css", ohneAntwort(1050), "Zeitüberschreitung"],
+  ["bremst Hermes die Bezahlseite mit 429", "/app/bezahlen", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
+  ["fehlt nach dem Bezahlen ein Skript des Kontos", "/_astro/konto.js", FEHLT, "unerwartete Antwort (HTTP 404)"],
+]) {
+  test(`Der Käufer scheitert im Schritt Website: ${fall}`, async (t) => {
+    const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}${pfad}`]: () => antwort } });
+    assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: false, schritt: "Website", grund, gescheiterteLadevorgaenge: 1 }]);
+  });
+}
+
+test("Lädt schon die Startseite nicht, öffnet der Käufer keine Kasse", async (t) => {
+  const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}/`]: () => jsonAntwort({}, HTTP_NICHT_VERFUEGBAR) } });
+  assert.deepEqual(angefragt.filter((pfad) => pfad.startsWith("/api/self-service") || pfad.startsWith("/ersatz")), []);
+});
+
 const zurueckNach = (ziel) => ({ ...jsonAntwort({}, HTTP_WEITERLEITUNG), headers: { Location: ziel } });
 
 for (const [fall, weg, antwort, schritt, grund] of [
