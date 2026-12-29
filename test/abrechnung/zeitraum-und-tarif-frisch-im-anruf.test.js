@@ -39,7 +39,7 @@ const UMGEBUNG = {
   MINUTEN_PRO: String(PRO_KONTINGENT),
 };
 
-const ABSAGE = LOCALES.en.budgetExhaustedHangup;
+const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 
 const sekundenVor = (tage) => Math.floor(Date.parse(isoVor(tage * SEKUNDEN_JE_TAG)) / MS_JE_SEKUNDE);
 
@@ -187,14 +187,14 @@ describe("Hermes laeuft als Instanz B; was Instanz A nach dem Start von B in die
 });
 
 describe("Ist das Abo nicht lesbar, wird nicht telefoniert", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("Eingehend: der Anrufer hoert die Absage, es wird nicht durchgestellt und kein Anruf mit Hoechstdauer angelegt", async () => {
+  test("Eingehend: der Anrufer hoert die Stoerungsansage, es wird nicht durchgestellt und kein Anruf mit Hoechstdauer angelegt", async () => {
     const seed = saat({ plan: "starter", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, buchungen: [] });
 
     const { texml, hoechstdauern } = await eingehendAufB({ seed, nachDemStart: aboNichtLesbar });
 
-    assert.ok(texml.includes(ABSAGE), `erwartet die Ansage budgetExhaustedHangup, bekommen:\n${texml}`);
+    assert.ok(texml.includes(STOERUNGSANSAGE), `erwartet die Ansage turnErrorSpeech, bekommen:\n${texml}`);
     assert.doesNotMatch(texml, /<Dial\b/, "es wird nicht durchgestellt");
-    assert.deepEqual(hoechstdauern, [], "Hoechstdauer 0: kein eingehender Anruf angelegt");
+    assert.deepEqual(hoechstdauern, [], "ohne gelesenes Abo wird kein eingehender Anruf angelegt");
   });
 
   test("Ausgehend: place_call wird abgelehnt und es wird nicht gewaehlt", async () => {
