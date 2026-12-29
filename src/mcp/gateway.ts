@@ -21,8 +21,8 @@ interface HopAnfrage {
 interface HopFehler extends Error {
   httpStatus?: number;
   reason?: string;
-  minutenfaktor?: number;
-  restminuten?: number;
+  minutenfaktor?: unknown;
+  restminuten?: unknown;
   inputError?: string;
   inputField?: string;
   inputMax?: number;
@@ -53,13 +53,7 @@ function eingabehinweis(json: unknown, hinweis: string): Partial<HopFehler> {
 }
 
 function ablehnungsgrund(json: unknown, reason: string): Partial<HopFehler> {
-  const minutenfaktor = feld(json, "minutenfaktor");
-  const restminuten = feld(json, "restminuten");
-  return {
-    reason,
-    ...(typeof minutenfaktor === "number" ? { minutenfaktor } : {}),
-    ...(typeof restminuten === "number" ? { restminuten } : {}),
-  };
+  return { reason, minutenfaktor: feld(json, "minutenfaktor"), restminuten: feld(json, "restminuten") };
 }
 
 async function api({ method, path, body, identity, scopedTenant, timeoutMs }: HopAnfrage & { timeoutMs: number }): Promise<unknown> {
