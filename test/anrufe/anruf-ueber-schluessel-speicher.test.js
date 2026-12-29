@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const WENIGE_KUNDEN = 10;
@@ -15,6 +16,7 @@ const BEENDET = "2026-01-01T09:05:00.000Z";
 
 const kundeNr = (nr) => `t_schluessel_speicher_${String(nr).padStart(3, "0")}`;
 const ANRUF_KUNDE = kundeNr(7);
+const ANDERER_KUNDE = kundeNr(3);
 
 async function mitschneidendeInstanz(runner) {
   const mitschnitt = [];
@@ -45,6 +47,11 @@ async function legeAnrufAn(store, ueber = {}, kunde = ANRUF_KUNDE) {
 
 const gebundenerAnruf = () => ({ elevenlabsConversationId: KONVERSATION });
 
+const NULLZEICHEN = "\u0000";
+const KONVERSATIONEN = ["el_konversation"];
+const NUMMERN = ["nummer_von", "nummer_an"];
+const ohneNebentabelle = (db, arten) => db.query("DELETE FROM anruf_schluessel WHERE art = ANY($1)", [arten]);
+
 const UNBENUTZTE_NUMMER = "+4930555000498";
 const UNBEKANNTER_ANRUF = "call_schluessel_speicher_unbekannt";
 
@@ -61,18 +68,20 @@ async function umgebungOhneSuperuser(anzahlKunden) {
   return { anleger, runner, db };
 }
 
-async function speicherAbfragenBei(anzahlKunden, anlegen, lauf) {
-  const { anleger, runner } = await umgebungOhneSuperuser(anzahlKunden);
+async function speicherAbfragenBei(anzahlKunden, { anlegen, geleert }, lauf) {
+  const { anleger, runner, db } = await umgebungOhneSuperuser(anzahlKunden);
   const call = await anlegen(anleger, kundeNr(anzahlKunden - 1));
+  await ohneNebentabelle(db, geleert);
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   await lauf(store, call);
   await store.schreibvorgaengeAbwarten();
   return mitschnitt.length;
 }
 
-async function gleichVieleAbfragen(anlegen, lauf) {
-  const bei10 = await speicherAbfragenBei(WENIGE_KUNDEN, anlegen, (store, call) => lauf(store, call, WENIGE_KUNDEN));
-  const bei200 = await speicherAbfragenBei(VIELE_KUNDEN, anlegen, (store, call) => lauf(store, call, VIELE_KUNDEN));
+async function gleichVieleAbfragen({ geleert = [] }, lauf) {
+  const anlegen = (anleger, letzterKunde) => legeAnrufAn(anleger, gebundenerAnruf(), letzterKunde);
+  const bei10 = await speicherAbfragenBei(WENIGE_KUNDEN, { anlegen, geleert }, (store, call) => lauf(store, call, WENIGE_KUNDEN));
+  const bei200 = await speicherAbfragenBei(VIELE_KUNDEN, { anlegen, geleert }, (store, call) => lauf(store, call, VIELE_KUNDEN));
   assert.equal(bei200, bei10, "die Zahl der Abfragen haengt nicht von der Zahl der Kunden ab");
 }
 
@@ -103,7 +112,7 @@ async function kontextAufVerbindung(db) {
 
 test("Wiederanbinden: eine zweite Instanz findet den laufenden Anruf ueber seine ID bei 10 und bei 200 Kunden mit gleich vielen Datenbankabfragen", async () => {
   await gleichVieleAbfragen(
-    (anleger, letzterKunde) => legeAnrufAn(anleger, gebundenerAnruf(), letzterKunde),
+    {},
     async (store, call, kunden) => {
       const angebunden = await store.attachActiveCall(call.id);
       assert.equal(angebunden?.id, call.id, `${kunden} Kunden`);
@@ -122,40 +131,46 @@ test("Wiederanbinden: fuer einen beendeten oder unbekannten Anruf kommt null", a
 
 test("Doppelte Konversationskennung: die Pruefung braucht bei 10 und bei 200 Kunden gleich viele Datenbankabfragen", async () => {
   await gleichVieleAbfragen(
-    (anleger, letzterKunde) => legeAnrufAn(anleger, gebundenerAnruf(), letzterKunde),
+    { geleert: KONVERSATIONEN },
     async (store, _call, kunden) => {
       assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true, `${kunden} Kunden`);
     },
   );
 });
 
-test("Doppelte Konversationskennung: wahr fuer die Kennung eines anderen, auch beendeten Anrufs, falsch fuer den eigenen Anruf und eine freie Kennung", async () => {
-  const { anleger, runner } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
+test("Doppelte Konversationskennung: wahr fuer die Kennung eines anderen Anrufs, auch eines beendeten oder eines anderen Kunden, falsch fuer den eigenen Anruf, eine freie Kennung und eine mit Nullzeichen", async () => {
+  const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const gebunden = await legeAnrufAn(anleger, gebundenerAnruf());
   await legeAnrufAn(anleger, { status: "completed", endedAt: BEENDET, elevenlabsConversationId: ANDERE_KONVERSATION });
+  const beimAnderenKunden = await legeAnrufAn(anleger, {}, ANDERER_KUNDE);
+  await ohneNebentabelle(db, KONVERSATIONEN);
   const { store } = await mitschneidendeInstanz(runner);
   assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true, "anderer laufender Anruf");
   assert.equal(await store.anderesAnrufMitKonversation(gebunden.id, ANDERE_KONVERSATION), true, "anderer beendeter Anruf");
+  assert.equal(await store.anderesAnrufMitKonversation(beimAnderenKunden.id, KONVERSATION), true, "Anruf eines anderen Kunden");
   assert.equal(await store.anderesAnrufMitKonversation(gebunden.id, KONVERSATION), false, "eigener Anruf");
   assert.equal(await store.anderesAnrufMitKonversation(gebunden.id, NEUE_KONVERSATION), false, "freie Kennung");
+  assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, `${KONVERSATION}${NULLZEICHEN}`), false, "Kennung mit Nullzeichen");
 });
 
 test("Nummer im Anruf: die Pruefung braucht bei 10 und bei 200 Kunden gleich viele Datenbankabfragen", async () => {
   await gleichVieleAbfragen(
-    (anleger, letzterKunde) => legeAnrufAn(anleger, gebundenerAnruf(), letzterKunde),
+    { geleert: NUMMERN },
     async (store, _call, kunden) => {
       assert.equal(await store.numberHasActiveCall(ZIEL), true, `${kunden} Kunden`);
     },
   );
 });
 
-test("Nummer im Anruf: wahr fuer Absender und Ziel eines laufenden Anrufs, falsch nach dessen Ende und fuer eine unbenutzte Nummer", async () => {
-  const { anleger, runner } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
+test("Nummer im Anruf: wahr fuer Absender und Ziel eines laufenden Anrufs, falsch nach dessen Ende, fuer eine unbenutzte Nummer und eine mit Nullzeichen", async () => {
+  const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
+  await ohneNebentabelle(db, NUMMERN);
   const { store } = await mitschneidendeInstanz(runner);
   assert.equal(await store.numberHasActiveCall(ABSENDER), true, "Absender");
   assert.equal(await store.numberHasActiveCall(ZIEL), true, "Ziel");
   assert.equal(await store.numberHasActiveCall(UNBENUTZTE_NUMMER), false, "unbenutzte Nummer");
+  assert.equal(await store.numberHasActiveCall(`${ZIEL}${NULLZEICHEN}`), false, "Nummer mit Nullzeichen");
   await beendeAnruf(anleger, call);
   assert.equal(await store.numberHasActiveCall(ABSENDER), false, "Absender nach dem Ende");
   assert.equal(await store.numberHasActiveCall(ZIEL), false, "Ziel nach dem Ende");
@@ -174,17 +189,27 @@ test("Bestand: ein Anruf, der vor der neuen Migration angelegt wurde, wird danac
   assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true, "Konversationskennung");
 });
 
-test("Lesefehler der Schluesseltabelle: Wiederanbinden, Doppelpruefung und Nummernpruefung werfen, nie null oder falsch", async (t) => {
+test("Lesefehler der Schluesseltabelle: Wiederanbinden wirft, nie null", async (t) => {
   t.mock.method(console, "error", () => {});
   const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
   const { store } = await mitschneidendeInstanz(runner);
   await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
   for (const id of [call.id, UNBEKANNTER_ANRUF]) await assert.rejects(store.attachActiveCall(id), /anruf_schluessel/, id);
+});
+
+test("Ist die Suche nach Anrufen nicht lesbar, werfen Doppelpruefung und Nummernpruefung auch fuer freie Kennungen und unbenutzte Nummern, nie falsch", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
+  await legeAnrufAn(anleger, gebundenerAnruf());
+  const { store } = await mitschneidendeInstanz(runner);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  const gestoert = { message: stoerung.meldung };
   for (const kennung of [KONVERSATION, NEUE_KONVERSATION]) {
-    await assert.rejects(store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, kennung), /anruf_schluessel/, kennung);
+    await assert.rejects(store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, kennung), gestoert, kennung);
   }
-  for (const nummer of [ZIEL, UNBENUTZTE_NUMMER]) await assert.rejects(store.numberHasActiveCall(nummer), /anruf_schluessel/, nummer);
+  for (const nummer of [ZIEL, UNBENUTZTE_NUMMER]) await assert.rejects(store.numberHasActiveCall(nummer), gestoert, nummer);
+  await stoerung.beheben();
 });
 
 test("Kundenkontext: Nummernpruefung, Doppelpruefung, Anrufe des Mandanten und Wiederanbinden setzen den Kontext nur innerhalb einer Transaktion und lassen die Verbindung ohne Kontext zurueck", async () => {

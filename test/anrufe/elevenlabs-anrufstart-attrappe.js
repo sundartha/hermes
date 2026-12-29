@@ -131,6 +131,11 @@ async function beantworteAuftrag(res, { startantwort, kennung }) {
   jsonAntwort(res, koerper, status);
 }
 
+async function beantworteGespraech(res, { gespraechsantwort, gespraech }) {
+  const { status, koerper } = (await gespraechsantwort?.()) ?? { status: HTTP_OK, koerper: gespraech };
+  jsonAntwort(res, koerper, status);
+}
+
 function beantworteSprachausgabe(res) {
   res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
   res.end(Buffer.alloc(AUDIO_BYTES, 1));
@@ -186,7 +191,7 @@ const startsVon = (anfragen) =>
 
 export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
-export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {}, auflegeantworten = [], agent = {} } = {}) {
+export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, startantwort, gespraeche = {}, fertigeGespraeche = {}, gespraechsantwort, auflegeantworten = [], agent = {} } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -241,7 +246,7 @@ export async function starteAnrufstartAttrappe({ signer, t, gespraechskennung, s
     const konversation = anfrage.pfad.slice(KONVERSATION_PFAD.length);
     const beendet = anfrage.methode === "GET" && aufgelegteAnrufe.has(konversation.slice(KONVERSATION_VORSATZ.length));
     const abgeschlossen = beendet ? { status: "done", metadata: { call_duration_secs: 1, error: null } } : {};
-    jsonAntwort(res, { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen, ...fertigeGespraeche[konversation] });
+    return beantworteGespraech(res, { gespraechsantwort: anfrage.pfad.startsWith(KONVERSATION_PFAD) ? gespraechsantwort : null, gespraech: { ...CONVERSATION_IN_PROGRESS, conversation_id: konversation, ...startdatenVon(gespraeche[konversation]), ...abgeschlossen, ...fertigeGespraeche[konversation] } });
   }
 
   function beantworte(anfrage, res) {

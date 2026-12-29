@@ -34,9 +34,9 @@ const iso = (zeitpunkt) => zeitpunkt && new Date(zeitpunkt).toISOString();
 
 const minutenLesen = (kunde, wenn = "true") => ({ tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde.id}' AND ${wenn}` });
 
-async function kundeMitZwoelfRestminuten(t, env = {}) {
+async function kundeMitZwoelfRestminuten(t, env = {}, fertigeGespraeche = {}) {
   const kunden = vorspannMandanten({ kennung: "restminuten_9974", anzahl: 1, angaben: { ownerName: "Jonas Beispiel", stripePlanSlug: "starter" } });
-  const hermes = await starteHermes(t, { env: { ...NEUER_WEG, MULTI_TENANT: "true", MINUTEN_STARTER: "30", ...env }, kunden });
+  const hermes = await starteHermes(t, { env: { ...NEUER_WEG, MULTI_TENANT: "true", MINUTEN_STARTER: "30", ...env }, kunden, fertigeGespraeche });
   const kunde = kunden.naechster();
   await bucheMinuten(hermes.srv, kunde, { id: "ue_vorab", minuten: 18 });
   await uhrAnhalten(hermes.srv);
@@ -150,6 +150,23 @@ test("Verbraucht ein anderer Anruf des Kunden die Restminuten, während das Gesp
 
   const { status, grund } = await beendet(t, srv, callId);
   assert.deepEqual({ status, grund }, { status: "completed", grund: "budget-exhausted" });
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"]);
+});
+
+test("Hat der Angerufene nach zwei Minuten aufgelegt, die Meldung davon ging aber verloren, bucht Hermes zwei Minuten, sobald ein anderer Anruf die Restminuten verbraucht", ZEITGRENZE, async (t) => {
+  const nachZweiMinutenFertig = { status: "done", transcript: [], metadata: { call_duration_secs: 120, error: null } };
+  const hermes = await kundeMitZwoelfRestminuten(t, {}, { conv_1: nachZweiMinutenFertig });
+  const { srv, anbieter, kunde } = hermes;
+  const { callId, abgehobenUm, abgehoben } = await klingelnderAnruf(hermes);
+  assert.equal(await stelleMeldungZu(srv, abgehoben), 200);
+
+  await uhrVorstellen(srv, 600_000);
+  await bucheMinuten(srv, kunde, { id: "ue_anderer_anruf", minuten: 12 });
+  await setzeFrist(srv.sql, { callId, art: "geld", inZeit: "-1 second" });
+  await uhrVorstellen(srv, FRISTENLAUF_MS);
+
+  assert.deepEqual(await beendet(t, srv, callId), { status: "completed", grund: null, beendetUm: spaeter(abgehobenUm, 120_000), minuten: 2 });
   await srv.hintergrund.abwarten();
   assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1"]);
 });
