@@ -91,3 +91,34 @@ test("staging.json: Hat Hermes die Begrüßung vor dem Gespräch abgespielt, end
 test("staging.json: Bei einem eingehenden Anruf endet der fertige Prompt wie bisher mit dem Hinweis ohne Satz zwischen den Anführungszeichen", () => {
   assert.equal(letzterAbsatz(fertigerPrompt("staging.json", variablenEingehend("staging"))), HINWEIS_STAGING_OHNE_SATZ);
 });
+
+const NEUE_PERSON = "Only when a new person comes on the line, tell them once who you are and why you are calling.";
+const absatzZurNeuenPerson = (prompt) => prompt.split("\n\n").find((absatz) => absatz.includes(NEUE_PERSON));
+
+test("produktion.json: Wählt ElevenLabs den Anruf, steht im fertigen Prompt nichts von einer schon gehörten Begrüßung", async () => {
+  const variablen = await variablenAusgehend({ umgebung: "production", kostenprofil: ELEVENLABS_WAEHLT });
+
+  assert.doesNotMatch(
+    fertigerPrompt("produktion.json", variablen),
+    /already heard this greeting|never open with a greeting|silent after the greeting/,
+  );
+});
+
+test("produktion.json: Wählt ElevenLabs den Anruf, soll sich der Agent einer neu hinzukommenden Person weiter vorstellen", async () => {
+  const variablen = await variablenAusgehend({ umgebung: "production", kostenprofil: ELEVENLABS_WAEHLT });
+
+  assert.ok(fertigerPrompt("produktion.json", variablen).includes(NEUE_PERSON), `Im fertigen Prompt fehlt: ${NEUE_PERSON}`);
+});
+
+test("produktion.json: Hat Hermes die Begrüßung vor dem Gespräch abgespielt, steht im fertigen Prompt der Hinweis auf genau diesen Satz, direkt vor der Regel für neue Personen", async () => {
+  const variablen = await variablenAusgehend({ umgebung: "production", kostenprofil: HEUTIGE_METHODE, eroeffnungGesagt: VORAB_GESPROCHEN });
+
+  assert.equal(absatzZurNeuenPerson(fertigerPrompt("produktion.json", variablen)), `${HINWEIS_PRODUKTION}\n${NEUE_PERSON}`);
+});
+
+test("produktion.json: Bei einem eingehenden Anruf steht im fertigen Prompt wie bisher der Hinweis ohne Satz zwischen den Anführungszeichen, direkt vor der Regel für neue Personen", () => {
+  assert.equal(
+    absatzZurNeuenPerson(fertigerPrompt("produktion.json", variablenEingehend("production"))),
+    `${HINWEIS_PRODUKTION_OHNE_SATZ}\n${NEUE_PERSON}`,
+  );
+});

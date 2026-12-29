@@ -60,7 +60,7 @@ const AUFTRAG_PLATZHALTER = {
     "mandate",
     "callee_relation",
     "inbound_situation",
-    "eroeffnung_gesagt",
+    "begruessung_hinweis",
     "consult_available",
     "lookup_available",
   ],
