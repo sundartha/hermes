@@ -20,6 +20,10 @@ const EIN_ANRUF_JE_KUNDE = ["kunde-a", "kunde-b"].map((mandant) => ({ mandant, k
 
 const TABELLEN = ["action_item", "anruf_ki_kosten", "anruf_ki_offen", "anruf_kosten", "anruf_suche_kosten", "anruf_telnyx_kosten", "call", "notification", "number", "provisioning_job", "transcript_segment", "usage_event", "vorspann_zustand"];
 const SICHTEN = ["anruf_kosten_gesamt", "anruf_telnyx_stand"];
+const NUR_EINZELNE_SPALTEN = {
+  account: ["created_at", "tenant_id"],
+  tenant: ["abo_zustand", "status", "stripe_plan_slug", "stripe_subscription_id"],
+};
 const ZEILEN_JE_KUNDE = [
   "INSERT INTO number (id, tenant_id) VALUES ($1 || '-nummer', $1)",
   "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1 || '-auftrag', $1, $1 || '-nummer', 'provision', 'done', $1)",
@@ -191,14 +195,32 @@ aufPostgres("Wechselt Hermes in die Systemrolle, liest es die Zeilen aller Kunde
   assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
 });
 
-aufPostgres("Die Systemrolle liest nur die dreizehn freigegebenen Tabellen, den Stand der Telnyx-Kosten und die Gesamtkosten je Anruf, Konten und Mandanten bleiben ihr verschlossen", async () => {
+aufPostgres("Die Systemrolle liest nur die dreizehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf und Teile von Konten und Mandanten", async () => {
   const { rows } = await mitVerbindung(hermes, (verbindung) =>
     verbindung.query("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v', 'm', 'p') ORDER BY relname"),
   );
   const versuche = await Promise.all(rows.map(async ({ relname }) => ({ relname, ergebnis: await fehlerVon(hermes, `SELECT 1 FROM "${relname}" LIMIT 1`) })));
-  assert.deepEqual(versuche.filter(({ ergebnis }) => ergebnis === "gelungen").map(({ relname }) => relname), [...TABELLEN, ...SICHTEN].toSorted());
-  for (const verschlossen of ["account", "tenant"]) assert.equal(versuche.find(({ relname }) => relname === verschlossen).ergebnis, FEHLENDES_RECHT, verschlossen);
+  assert.deepEqual(versuche.filter(({ ergebnis }) => ergebnis === "gelungen").map(({ relname }) => relname), [...TABELLEN, ...SICHTEN, ...Object.keys(NUR_EINZELNE_SPALTEN)].toSorted());
 });
+
+for (const [tabelle, freigegeben] of Object.entries(NUR_EINZELNE_SPALTEN)) {
+  aufPostgres(`Die Systemrolle liest in ${tabelle} nur ${freigegeben.join(", ")} und ändert dort nichts, E-Mail-Adresse, Anmeldekennung und private Nummer bleiben ihr verschlossen`, async () => {
+    const { rows } = await mitVerbindung(hermes, (verbindung) =>
+      verbindung.query("SELECT column_name AS spalte FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY 1", [tabelle]),
+    );
+    const lesen = {};
+    for (const { spalte } of rows) lesen[spalte] = await fehlerVon(hermes, `SELECT "${spalte}" FROM ${tabelle}`);
+    const erwartet = Object.fromEntries(rows.map(({ spalte }) => [spalte, freigegeben.includes(spalte) ? "gelungen" : FEHLENDES_RECHT]));
+    assert.deepEqual(lesen, erwartet, "Lesen je Spalte");
+    const [spalte] = freigegeben;
+    const schreiben = {
+      INSERT: await fehlerVon(hermes, `INSERT INTO ${tabelle} (${spalte}) VALUES (NULL)`),
+      UPDATE: await fehlerVon(hermes, `UPDATE ${tabelle} SET ${spalte} = NULL`),
+      DELETE: await fehlerVon(hermes, `DELETE FROM ${tabelle}`),
+    };
+    assert.deepEqual(schreiben, { INSERT: FEHLENDES_RECHT, UPDATE: FEHLENDES_RECHT, DELETE: FEHLENDES_RECHT }, "Schreiben");
+  });
+}
 
 aufPostgres("Die Systemrolle sieht, zu welchem Anruf und Kunden ein Transkript gehört, aber nicht, was gesprochen wurde", async () => {
   assert.equal(await fehlerVon(hermes, "SELECT call_id, tenant_id FROM transcript_segment"), "gelungen");
