@@ -11,6 +11,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const SESSION_GEHEIMNIS = webLoginBasisKonfiguration("").auth.sessionSecret;
@@ -25,8 +26,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / SEKUNDEN_PRO_MS;
 const PERIODENENDE = Date.UTC(2027, 0, 31) / SEKUNDEN_PRO_MS;
 const VERBRAUCH_ZEITPUNKT = "2026-01-02T00:00:00.000Z";
 const BUSINESS_MINUTEN = 120;
-const STARTER_MINUTEN = 30;
-const MINUTEN_JE_TARIF = Object.freeze({ starter: STARTER_MINUTEN, business: BUSINESS_MINUTEN });
+const MINUTEN_JE_TARIF = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" });
 const VERBRAUCHT_BEI_RESTMINUTEN_112 = 8;
 const SITZUNG_TTL_S = 3600;
 const WORKOS_BASIS = "https://api.workos.test";

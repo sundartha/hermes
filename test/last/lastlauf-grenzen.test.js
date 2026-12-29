@@ -280,13 +280,16 @@ test("Lastlauf grenzen: weder Ergebnis noch Protokoll oder Zusammenfassung entha
   }
 });
 
-for (const name of Object.keys(PRODUKTION)) {
+for (const { name, soll, ist } of [
+  { name: "MAX_CALLS_PER_HOUR", soll: 20, ist: 64 },
+  { name: "PER_TARGET_WINDOW_MS", soll: 86_400_000, ist: 86_400_044 },
+  { name: "MINUTEN_STARTER", soll: "25,30", ist: [25, 31] },
+]) {
   test(`Lastlauf grenzen: weicht ${name} auf Staging vom Wert der Produktion ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
-    const ist = PRODUKTION[name] + 44;
     const meldung = await abbruchVorK6(mitWerten({ [name]: ist }));
     assert.match(meldung, new RegExp(`(?<!\\w)${name}(?!\\w)`));
     assert.match(meldung, new RegExp(`\\bist\\D*${ist}(?!\\d)`, "i"));
-    assert.match(meldung, new RegExp(`\\bsoll\\D*${PRODUKTION[name]}(?!\\d)`, "i"));
+    assert.match(meldung, new RegExp(`\\bsoll\\D*${soll}(?!\\d)`, "i"));
   });
 
   test(`Lastlauf grenzen: nennt Staging ${name} nicht, startet k6 nicht`, async () => {

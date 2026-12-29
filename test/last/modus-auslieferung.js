@@ -9,7 +9,7 @@ const HTTP_ANGENOMMEN = 202;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_UNBEKANNT = 404;
 const GRUPPE_OHNE_ECHTE_ANRUFE = "staging-last";
-const GEMELDETE_WERTE = ["MINUTEN_STARTER", "MINUTEN_BESTAND_STARTER", "MAX_CALLS_PER_HOUR", "LOGIN_RATE_LIMIT_PER_MIN", "RATE_LIMIT_PER_MIN", "PER_TARGET_CALL_CAP", "PER_TARGET_WINDOW_MS"];
+const GEMELDETE_WERTE = ["MAX_CALLS_PER_HOUR", "LOGIN_RATE_LIMIT_PER_MIN", "RATE_LIMIT_PER_MIN", "PER_TARGET_CALL_CAP", "PER_TARGET_WINDOW_MS"];
 const ERSATZ_DIENST = "srv-ersatzerfunden1";
 export const MINUTE_MS = 60_000;
 export const ALTER_COMMIT = "f".repeat(COMMIT.length);
@@ -68,7 +68,8 @@ function laufendeInstanzen(uhr, deploys, { alteMs = 0 }) {
 
 function gemeldeteGrenzen({ werte }) {
   const eigene = Object.fromEntries(GEMELDETE_WERTE.map((name) => [name, Number(werte[name])]));
-  return { ...WIRKSAM, ...eigene, SERVER_INSTANCES: Number(werte.SERVER_INSTANCES ?? 1) };
+  const MINUTEN_STARTER = werte.MINUTEN_STARTER.split(",").map(Number);
+  return { ...WIRKSAM, ...eigene, MINUTEN_STARTER, SERVER_INSTANCES: Number(werte.SERVER_INSTANCES ?? 1) };
 }
 
 function baueStagingAntwort({ uhr, lage, commit, status = () => undefined }) {
