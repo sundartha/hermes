@@ -2,6 +2,7 @@ import path from "path";
 import express from "express";
 import {
   securityHeaders,
+  keepNotFoundOutOfCaches,
   createRateLimiter,
   errorHandler,
   makeFixedWindowCounter,
@@ -127,6 +128,7 @@ export function installGlobalMiddleware({
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
+  app.use(keepNotFoundOutOfCaches);
   app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
