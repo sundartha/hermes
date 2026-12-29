@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_CATALOG, findPlan, formatPlanPrice, talkTimeBars } from "../src/lib/plans.js";
+import { PLAN_CATALOG, findPlan, formatPlanPrice, formatTalkTimeRatio, talkTimeBars } from "../src/lib/plans.js";
 
 const SUB_EURO_CENTS = 99;
 const ROUND_EURO_CENTS = 100;
@@ -52,11 +52,24 @@ test("Formatter erzeugt Euro-, kein Dollar-Zeichen (Waehrungs-Vereinheitlichung)
 });
 
 for (const { slug, bars } of [
-  { slug: "starter", bars: 1 },
-  { slug: "plus", bars: 3 },
-  { slug: "business", bars: 5 },
+  { slug: "starter", bars: 2 },
+  { slug: "plus", bars: 5 },
+  { slug: "business", bars: 10 },
 ]) {
-  test(`Die Bezahlseite zeigt die Gesprächszeit von ${slug} mit ${bars} von 5 Balken`, () => {
+  test(`Die Bezahlseite zeigt die Gesprächszeit von ${slug} mit ${bars} von 10 Balken`, () => {
     assert.equal(talkTimeBars(findPlan(slug)), bars);
+  });
+}
+
+for (const { slug, lang, ratio } of [
+  { slug: "starter", lang: "de", ratio: "1" },
+  { slug: "starter", lang: "en", ratio: "1" },
+  { slug: "plus", lang: "de", ratio: "2,5" },
+  { slug: "plus", lang: "en", ratio: "2.5" },
+  { slug: "business", lang: "de", ratio: "5" },
+  { slug: "business", lang: "en", ratio: "5" },
+]) {
+  test(`${slug} hat im Monat ${ratio}-mal so viel Gesprächszeit wie Starter (${lang})`, () => {
+    assert.equal(formatTalkTimeRatio(findPlan(slug), lang), ratio);
   });
 }

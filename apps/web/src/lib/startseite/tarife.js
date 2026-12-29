@@ -1,15 +1,9 @@
-import { PLAN_CATALOG } from "../plans.js";
+import { PLAN_CATALOG, formatTalkTimeRatio } from "../plans.js";
+
+export { shareOfMostMinutes as anteilDerMeistenMinuten, formatTalkTimeRatio as malGeschrieben } from "../plans.js";
 
 export const TARIFE = PLAN_CATALOG;
 
-const fewestMinutes = Math.min(...TARIFE.map((tarif) => tarif.includedMinutes));
-const mostMinutes = Math.max(...TARIFE.map((tarif) => tarif.includedMinutes));
+const SO_VIEL_WIE_DER_KLEINSTE = "1";
 
-export const anteilDerMeistenMinuten = (tarif) => tarif.includedMinutes / mostMinutes;
-
-export const vielfachesDerWenigstenMinuten = (tarif) => tarif.includedMinutes / fewestMinutes;
-
-const ZEHNTEL = 10;
-const DEZIMALZEICHEN = Object.freeze({ de: ",", en: "." });
-
-export const malGeschrieben = (vielfaches, lang) => `${Math.round(vielfaches * ZEHNTEL) / ZEHNTEL}`.replace(".", DEZIMALZEICHEN[lang]);
+export const hatMehrAlsDerKleinste = (tarif) => formatTalkTimeRatio(tarif, "en") !== SO_VIEL_WIE_DER_KLEINSTE;

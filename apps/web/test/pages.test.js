@@ -357,12 +357,24 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
         "Bei Anrufen zu bestimmten Zielen verbraucht eine Gesprächsminute mehrere deiner Minuten. " +
         "Wie viele, zeigt die Übersicht unter https://sundartha.com/minutenverbrauch; maßgeblich ist der Wert, der zu Beginn des Anrufs gilt.",
     },
+    {
+      heading: "Gesprächsminuten",
+      statement:
+        "Wie viel Prozent deiner Gesprächszeit noch übrig sind, siehst du im Kundenbereich. " +
+        "Sind deine Minuten aufgebraucht, endet auch ein laufendes Gespräch,",
+    },
     { heading: "Gesprächsminuten", statement: "Einen automatischen Aufpreis gibt es nicht." },
     {
       heading: "Call minutes",
       statement:
         "For calls to certain destinations, one minute of talk time uses several of your minutes. " +
         "The overview at https://sundartha.com/minutenverbrauch shows how many; the value that applies at the start of the call is decisive.",
+    },
+    {
+      heading: "Call minutes",
+      statement:
+        "You can see in your customer area what percentage of your talk time is left. " +
+        "Once your minutes are used up, a call in progress also ends,",
     },
     { heading: "Call minutes", statement: "There is never an automatic surcharge." },
   ]) {

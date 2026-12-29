@@ -7,7 +7,7 @@ import Text from "../../geschichte/Text.astro";
 import Sanduhr from "./Sanduhr.astro";
 import { t } from "../../../lib/i18n.js";
 import { planCheckoutUrl } from "../../../lib/routes.js";
-import { TARIFE, anteilDerMeistenMinuten, vielfachesDerWenigstenMinuten } from "../../../lib/startseite/tarife.js";
+import { TARIFE, anteilDerMeistenMinuten, hatMehrAlsDerKleinste as hatMehr } from "../../../lib/startseite/tarife.js";
 import "../../../styles/startseite/knoepfe.css";
 import "../../../styles/startseite/desktop/tarife.css";
 import "../../../styles/startseite/desktop/drei-uhren.css";
@@ -15,7 +15,6 @@ import "../../../styles/startseite/desktop/drei-uhren.css";
 const points = ["drei.punkt2", "drei.punkt1", "drei.punkt3", "drei.punkt4"];
 const KLEINER_JE_HALBIERUNG = 0.17;
 const SAND_OBEN = 0.86;
-const hatMehr = (tarif) => vielfachesDerWenigstenMinuten(tarif) > 1;
 const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeistenMinuten(tarif))).toFixed(3);
 ---
 

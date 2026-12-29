@@ -48,4 +48,4 @@ If a call reports a `failure_reason` starting with `not-placed`, do not retry. T
 
 ## Pricing
 
-Starter, Plus and Pro, billed monthly, cancel any month, plus a one-time setup fee of €2.00. All plans make and answer calls; they differ only in the minutes per month. Current prices: https://sundartha.com/llms.txt
+Starter, Plus and Pro, billed monthly, cancel any month, plus a one-time setup fee of €2.00. All plans make and answer calls; they differ only in the talk time per month. Current prices and talk time compared to Starter: https://sundartha.com/llms.txt

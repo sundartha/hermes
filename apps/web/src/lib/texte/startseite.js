@@ -1,6 +1,6 @@
 import { MCP_URL } from "../agent-docs.js";
 import { SETUP_FEE_CENTS, formatPlanPrice } from "../plans.js";
-import { TARIFE, malGeschrieben, vielfachesDerWenigstenMinuten } from "../startseite/tarife.js";
+import { TARIFE, hatMehrAlsDerKleinste, malGeschrieben } from "../startseite/tarife.js";
 
 const CENTS_PER_EURO = 100;
 
@@ -13,14 +13,14 @@ const WORTE = {
   de: { empfohlen: "empfohlen", minuten: " Minuten", knopf: (name) => `${name} wählen`, vielfach: (mal, kleinster) => `${mal}-mal so viel Gesprächszeit wie ${kleinster}` },
 };
 
-const KLEINSTER = TARIFE.find((tarif) => vielfachesDerWenigstenMinuten(tarif) === 1);
+const KLEINSTER = TARIFE.find((tarif) => !hatMehrAlsDerKleinste(tarif));
 
 const dreiTarife = (lang) =>
   Object.fromEntries(
     TARIFE.flatMap((tarif) => {
       const { slug, name, amountCents, includedMinutes, featured } = tarif;
       const worte = WORTE[lang];
-      const mal = malGeschrieben(vielfachesDerWenigstenMinuten(tarif), lang);
+      const mal = malGeschrieben(tarif, lang);
       return [
         [`drei.mal.${slug}`, `${mal}×`],
         [`drei.vielfach.${slug}`, worte.vielfach(mal, KLEINSTER.name)],

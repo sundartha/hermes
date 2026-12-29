@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { histogrammWirft } from "../gemeinsam/messung-wirft.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
+import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
-import { EIGENE_KENNUNG, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
+import { ALLE_PLAETZE_BELEGEN_SQL, AUFTRAG_SCHON_ERTEILT_SQL, EIGENE_KENNUNG, NEUER_WEG, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
 
 const GRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997433";
@@ -51,6 +53,24 @@ for (const { fall, koerper: antwort, kunde } of GESCHEITERTE_AUFTRAEGE)
     const auftraege = Object.entries(elevenLabsAufrufe(await letzterExport())).filter(([reihe]) => reihe.startsWith("anruf-beauftragen"));
     assert.deepEqual(auftraege, [["anruf-beauftragen fehler", 1]]);
   });
+
+test("Sucht Hermes zu einem schon erteilten Auftrag das Gespräch bei ElevenLabs, sieht der Betreiber genau eine Suche unter dem Namen gespraeche-auflisten", GRENZE, async (t) => {
+  const { srv, anbieter, letzterExport } = await starteGemessen(t, {
+    gespraeche: { [GESPRAECH]: { callee: ZIEL, tenant_token: mandantenTokenFuer({ geheimnis: WERKZEUG_GEHEIMNIS, mandant: BOOTSTRAP_TENANT_ID }) } },
+  });
+  for (const anweisung of AUFTRAG_SCHON_ERTEILT_SQL) await srv.sql(anweisung);
+  await srv.sql(ALLE_PLAETZE_BELEGEN_SQL);
+
+  const { status, koerper } = await starteAnruf(srv, ZIEL);
+
+  assert.equal(status, 200, JSON.stringify(koerper));
+  const uebernommen = async () => {
+    const { calls } = await srv.leseSpeicher();
+    return calls.find(({ id }) => id === koerper.callId).elevenlabsConversationId === GESPRAECH;
+  };
+  await srv.warteBis(t, uebernommen, [anbieter.ereignisse]);
+  assert.partialDeepStrictEqual(elevenLabsAufrufe(await letzterExport()), { "gespraeche-auflisten ok": 1 });
+});
 
 test("Scheitert das Messen der Aufrufe bei ElevenLabs, kommt der Anruf des Kunden trotzdem zustande", GRENZE, async (t) => {
   const messung = histogrammWirft("hermes.anbieter.dauer", { anbieter: "elevenlabs" });
