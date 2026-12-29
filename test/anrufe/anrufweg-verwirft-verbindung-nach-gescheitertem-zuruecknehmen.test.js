@@ -108,6 +108,17 @@ for (const [was, speichern] of WEGE)
     assert.deepEqual(verworfen, [ABRISS]);
   });
 
+test("scheitert das Lesen der Preise fuer die Minutenuebersicht und danach auch das Zuruecknehmen, wird die Verbindung genau einmal verworfen, statt mit offener Transaktion an den naechsten Kunden zu gehen", async () => {
+  verworfen.length = 0;
+  const lesenScheitert = async () => {
+    throw new Error("Preise nicht lesbar");
+  };
+
+  await Promise.allSettled([speicher.preisliste.mitVorwahlpreisen(lesenScheitert)]);
+
+  assert.deepEqual(verworfen, [ABRISS]);
+});
+
 test("laesst sich eine Meldung von Telnyx nicht speichern und scheitert danach auch das Zuruecknehmen, erfaehrt der Aufrufer, warum das Speichern scheiterte", async () => {
   await assert.rejects(meldungAnnehmen(), { message: "Nicht gespeichert: webhook_zustellung" });
 });
