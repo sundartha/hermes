@@ -193,7 +193,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
       ]
     },
     {

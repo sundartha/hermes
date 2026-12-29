@@ -6,6 +6,7 @@ import { monotonNs } from "./zeitquelle.ts";
 const NANOSEKUNDEN_JE_MS = 1_000_000;
 const TELNYX_DROSSEL_CODE = "10011";
 const BREVO_DROSSEL_CODE = "http_429";
+const VORGANG_WIEDERHOLUNG = "wiederholung";
 const FRIST_FEHLERNAME = "TimeoutError";
 
 type Anbietername = "telnyx" | "brevo" | "stripe" | "workos";
@@ -115,13 +116,21 @@ function ergebnisVon(anbieter: Anbietername, fehler: unknown) {
   return ERGEBNIS.FEHLER;
 }
 
-function erfasse(aufruf: Messung) {
-  addiereZeitanteil("anbieterMs", aufruf.dauerMs);
+function schreibeMesswert(aufruf: Messung) {
   try {
     anbieterMesser.messeAnbieter(aufruf);
   } catch {
     console.warn(`[anbieter-messung] Erfassen fehlgeschlagen anbieter=${aufruf.anbieter} vorgang=${aufruf.vorgang}`);
   }
+}
+
+function erfasse(aufruf: Messung) {
+  addiereZeitanteil("anbieterMs", aufruf.dauerMs);
+  schreibeMesswert(aufruf);
+}
+
+export function messeWiederholung(anbieter: Anbietername, dauerMs: number): void {
+  schreibeMesswert({ anbieter, vorgang: VORGANG_WIEDERHOLUNG, ergebnis: ERGEBNIS.DROSSELUNG, dauerMs });
 }
 
 export function beginneMessung(messpunkt: Messpunkt): (ergebnis: string) => void {

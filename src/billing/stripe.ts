@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
@@ -5,13 +6,19 @@ import { paymentMethodTypeOf } from "./webhook.ts";
 import type { Gutschrift, Tarifwechsel } from "./abo-entscheidung.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
-import { anfrage as anfrageJs, umhuelleAnbieter, HTTP_NOT_FOUND } from "../utils/eingang.ts";
+import { pauseVorVersuchMs } from "./pause-vor-versuch.ts";
+import {
+  anfrage as anfrageJs,
+  HTTP_NOT_FOUND,
+  HTTP_TOO_MANY_REQUESTS,
+  messeWiederholung,
+  monotonMs,
+  stelleWecker,
+  umhuelleAnbieter,
+} from "../utils/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
-const anfrage: (
-  url: string,
-  optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
-) => Promise<Antwort> = anfrageJs;
+const einVersuch: (url: string, optionen: AnfrageOptionen) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
 const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
@@ -58,6 +65,13 @@ interface Antwort {
 
 type Kopfzeilen = Record<string, string>;
 
+interface AnfrageOptionen {
+  method: string;
+  headers: Kopfzeilen;
+  body?: URLSearchParams;
+  fristMs: number;
+}
+
 export interface EinmalRechnung {
   kunde: string;
   merkmale: Readonly<Record<string, string>>;
@@ -92,6 +106,7 @@ export const STRIPE_API_VERSION = "2026-05-27.dahlia";
 const STRIPE_LESEN_FRIST_MS = 10_000;
 const STRIPE_SCHREIBEN_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
+const HOECHSTENS_WIEDERHOLUNGEN = 4;
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
   return STRIPE_KONFIG.parse(konfiguration()).billing;
@@ -125,6 +140,18 @@ async function readErrorBody(res: Antwort): Promise<FehlerKoerper> {
     return parseJson(await res.text());
   } catch {
     return {};
+  }
+}
+
+async function anfrage(ziel: string, { fristMs, ...optionen }: AnfrageOptionen): Promise<Antwort> {
+  for (let wiederholung = 1; ; wiederholung += 1) {
+    const beginn = monotonMs();
+    const antwort = await einVersuch(ziel, { ...optionen, fristMs });
+    if (antwort.status !== HTTP_TOO_MANY_REQUESTS || wiederholung > HOECHSTENS_WIEDERHOLUNGEN) return antwort;
+    await readErrorBody(antwort);
+    messeWiederholung("stripe", monotonMs() - beginn);
+    const pauseMs = pauseVorVersuchMs(wiederholung, Math.random());
+    await new Promise<void>((weiter) => stelleWecker(weiter, pauseMs));
   }
 }
 
@@ -287,7 +314,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
-      headers: authHeaders(),
+      headers: authHeaders({ "Idempotency-Key": randomUUID() }),
       body,
       fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
