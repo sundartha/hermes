@@ -122,7 +122,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),
     () => import("../helpers/nummern-in-datenbank.js"),
-    () => import("../../src/store/tagessummen-sql.ts"),
+    () => import("../../src/store/eingang.js"),
   );
   const { store, runner, db } = await makePgTestStore();
   const protokoll = [];
