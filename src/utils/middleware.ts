@@ -33,16 +33,6 @@ const CSP = [
 const HSTS_MAX_AGE_SECONDS = 15552000;
 export const HSTS_HEADER_VALUE = `max-age=${String(HSTS_MAX_AGE_SECONDS)}; includeSubDomains`;
 
-function keepNotFoundOutOfCaches(res: Response): void {
-  const writeHead = res.writeHead.bind(res);
-  Object.assign(res, {
-    writeHead: (...args: Parameters<typeof writeHead>) => {
-      if (args[0] === HTTP_NOT_FOUND) res.setHeader("Cache-Control", "no-store");
-      return writeHead(...args);
-    },
-  });
-}
-
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
   res.set({
     "X-Content-Type-Options": "nosniff",
@@ -52,7 +42,17 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
     "Content-Security-Policy": CSP,
   });
   if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
-  keepNotFoundOutOfCaches(res);
+  next();
+}
+
+export function keepNotFoundOutOfCaches(_req: Request, res: Response, next: NextFunction): void {
+  const writeHead = res.writeHead.bind(res);
+  Object.assign(res, {
+    writeHead: (...args: Parameters<typeof writeHead>) => {
+      if (args[0] === HTTP_NOT_FOUND) res.setHeader("Cache-Control", "no-store");
+      return writeHead(...args);
+    },
+  });
   next();
 }
 
