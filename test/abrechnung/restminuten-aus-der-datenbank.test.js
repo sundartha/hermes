@@ -6,7 +6,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, kontingentAus } from "../helpers/freie-minuten.js";
 import { liesRestminuten, liesRestsekunden, makeMetering } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
@@ -18,7 +18,7 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const SITZUNGS_GEHEIMNIS = "restminuten-db-sitzung-0123456789";
 const ANMELDUNG = "restminuten-db";
 const KUNDE = `t_${ANMELDUNG}`;
-const KONTINGENT = KONTINGENT_JE_TARIF.starter;
+const KONTINGENT = 30;
 const SEKUNDEN_JE_MINUTE = 60;
 const MS_JE_SEKUNDE = 1000;
 const HTTP_OK = 200;
@@ -194,17 +194,17 @@ test("Haengt das Speichern, liefert gebuchteSprachminuten die gebuchten Minuten 
   assert.equal(gebucht, 10, "nur die 10 Minuten ab Periodenbeginn zaehlen, die 5 davor nicht");
 });
 
-const STARTER_NEU_25_ALT_30 = Object.freeze({ starter: 25, business: 120, starterAlterPreis: { minuten: 30, verkaufterPreis: "price_starter_neu" } });
-
-for (const { kunde, preisKennung, rest } of [
-  { kunde: "ein Bestandskunde auf dem früheren Starter-Preis", preisKennung: "price_starter_alt", rest: 3 },
-  { kunde: "ein Neukunde auf dem neuen Starter-Preis", preisKennung: "price_starter_neu", rest: 0 },
+for (const { kunde, preisKennung, minuten, sekunden } of [
+  { kunde: "auf dem verkauften Preis mit 20 Minuten", preisKennung: "price_starter_neu", minuten: 0, sekunden: 0 },
+  { kunde: "auf dem vorigen Preis mit 25 Minuten", preisKennung: "price_starter_mittel", minuten: 3, sekunden: 180 },
+  { kunde: "auf dem ältesten Preis mit 30 Minuten", preisKennung: "price_starter_alt", minuten: 8, sekunden: 480 },
 ]) {
-  test(`27 Minuten gebucht, Starter hat neu 25 statt 30 Minuten: ${kunde} hat noch ${rest} Restminuten`, GRENZE, async () => {
-    const { storeB } = await zweiInstanzen({ gebuchtInPeriode: 27 });
+  test(`22 Minuten gebucht: ein Starter-Kunde ${kunde} hat noch ${minuten} Minuten, und die Sperre im laufenden Gespräch legt nach ${sekunden} Sekunden auf`, GRENZE, async () => {
+    const { storeB } = await zweiInstanzen({ gebuchtInPeriode: 22 });
     await storeB.setTenantSubscription(KUNDE, { preisKennung });
-    const auftrag = { store: storeB, minutenJeTarif: STARTER_NEU_25_ALT_30, tenantId: KUNDE, jetztMs: JETZT_MS };
-    assert.equal(await liesRestminuten(auftrag), rest);
+    const kontingent = kontingentAus({ MINUTEN_STARTER: "20,25,30", STRIPE_STARTER_PRICE_ID: "price_starter_neu,price_starter_mittel,price_starter_alt" });
+    const auftrag = { store: storeB, minutenJeTarif: kontingent, tenantId: KUNDE, jetztMs: JETZT_MS };
+    assert.deepEqual({ minuten: await liesRestminuten(auftrag), sekunden: await liesRestsekunden(auftrag) }, { minuten, sekunden });
   });
 }
 

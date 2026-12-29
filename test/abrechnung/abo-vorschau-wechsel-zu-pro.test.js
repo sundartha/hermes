@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
-import { PERIODE, PRO, STARTER, aboVon, kennungenVon, monatszeile, postenZu, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
+import { kontingentAus } from "../helpers/freie-minuten.js";
+import { PERIODE, PLUS, PRO, STARTER, aboVon, kennungenVon, monatszeile, postenZu, rechnungVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 
 const VORSCHAU_AUF_PRO = "/api/self-service/billing/subscription/upgrade-preview";
 const BEI_STRIPE = Object.freeze({ methode: "POST", pfad: "/v1/invoices/create_preview" });
@@ -13,14 +14,14 @@ const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const STRIPE_FRIST_MS = 10_000;
 const MS_JE_S = 1000;
 
-const { nachbau, angemeldeterKunde, angemeldeterBesucher } = await starteHermesMitNachbau({ after });
+const { nachbau, angemeldeterKunde, angemeldeterBesucher, legeAnrufAn, weiteresHermes } = await starteHermesMitNachbau({ after });
 
 const HALBER_MONAT_S = 15 * 86_400;
-const starterZurMonatsmitte = (name, jetzt, vorschau) => {
+const starterZurMonatsmitte = (name, jetzt, { preis = STARTER, ...vorschau } = {}) => {
   const periode = { beginn: jetzt - HALBER_MONAT_S, ende: jetzt + HALBER_MONAT_S };
   return starterVorDemWechsel(name, {
-    abos: [aboVon(name, { items: postenZu(STARTER, periode) })],
-    rechnungen: [rechnungVon(name, { lines: { object: "list", has_more: false, url: "/v1/invoices", data: [monatszeile(STARTER.unit_amount, periode)] } })],
+    abos: [aboVon(name, { items: postenZu(preis, periode) })],
+    rechnungen: [rechnungVon(name, { lines: { object: "list", has_more: false, url: "/v1/invoices", data: [monatszeile(preis.unit_amount, periode)] } })],
     ...vorschau,
   });
 };
@@ -47,6 +48,30 @@ test("Vorschau auf Pro: der Starter-Kunde sieht den Betrag, den Stripe heute abb
   const abzuege = (await vorschauAnfragenSeit(bisher)).map((felder) => felder.get("invoice_items[0][unit_amount]"));
   assert.deepEqual(abzuege, ["-250"]);
 });
+
+const STARTER_MITTEL = Object.freeze({ ...STARTER, id: "price_starter_mittel_nachbau", unit_amount: 999 });
+const TAG_S = 86_400;
+const alsIso = (sekunden) => new Date(sekunden * MS_JE_S).toISOString();
+
+for (const { name, preis, fall, creditCents } of [
+  { name: "gutschrift_mittel", preis: STARTER_MITTEL, fall: "9,99 € für 25 Minuten bezahlt, 5 davon übrig", creditCents: 200 },
+  { name: "gutschrift_alt", preis: STARTER, fall: "4,99 € für 30 Minuten bezahlt, 10 davon übrig", creditCents: 166 },
+]) {
+  test(`Vorschau auf Pro nach 20 gebuchten Minuten zur Monatsmitte: ${fall}, das ergibt ${creditCents} Cent Abzug`, async () => {
+    const starterPreise = `price_starter_neu_nachbau,${STARTER_MITTEL.id},${STARTER.id}`;
+    const hermes = await weiteresHermes({
+      stripeStarterPriceId: starterPreise,
+      minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "20,25,30", MINUTEN_PRO: "120", STRIPE_STARTER_PRICE_ID: starterPreise }),
+    });
+    const jetzt = haltUhrKurzVorDerNaechstenSekundeAn();
+    const kunde = await angemeldeterKunde(name, starterZurMonatsmitte(name, jetzt, { preis, preise: [STARTER, STARTER_MITTEL, PLUS, PRO] }));
+    const abgehoben = jetzt - TAG_S;
+    await legeAnrufAn({ id: `call_${name}`, tenantId: mandantVon(name), direction: "outbound", startedAt: alsIso(abgehoben), answeredAt: alsIso(abgehoben), endedAt: alsIso(abgehoben + 20 * 60), minutenfaktor: 1 });
+
+    const { status, body } = await kunde.hole(VORSCHAU_AUF_PRO, hermes);
+    assert.deepEqual({ status, creditCents: body.creditCents }, { status: 200, creditCents });
+  });
+}
 
 test("Stripe meldet bei der Vorschau auf Pro einen Fehler: der Kunde bekommt 502 billing_unavailable ohne den Text von Stripe", async () => {
   const kunde = await angemeldeterKunde("ausfall", starterVorDemWechsel("ausfall"));

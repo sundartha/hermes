@@ -11,7 +11,6 @@ test("T2-03-B1: Hosting + MCP_AUTH=token -> Boot-Log enthaelt den Hinweis, nicht
   const { output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       RENDER_EXTERNAL_URL: "https://agent.onrender.com",
-      MINUTEN_BESTAND_STARTER: "30",
       MCP_AUTH: "token",
       MCP_AUTH_TOKEN: MARKER,
     },
@@ -24,7 +23,6 @@ test("T2-03-B2: Hosting + MCP_AUTH=oauth -> Boot-Log enthaelt den Hinweis NICHT 
   const { output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       RENDER_EXTERNAL_URL: "https://agent.onrender.com",
-      MINUTEN_BESTAND_STARTER: "30",
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: "https://idp.test",
     },
