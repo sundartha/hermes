@@ -174,3 +174,18 @@ test("Brevo-Mail: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", (
 
 test("Brevo-Kontoprüfung: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
   pruefeNaht(() => verifyBrevoAccount(mailConfig()), [KONTO_PRUEFEN_FRIST_MS]));
+
+for (const { fall, basis, to, anfragen } of [
+  { fall: "Das echte Brevo bekommt keine Mail an einen erfundenen Kunden aus dem Lasttest", basis: "https://api.brevo.com", to: "k6-1-kunde-27@last.invalid", anfragen: 0 },
+  { fall: "Das echte Brevo bekommt die Mail an einen Kunden", basis: "https://api.brevo.com", to: "kunde@example.test", anfragen: 1 },
+  { fall: "Der Nachbau im Lasttest bekommt die Mail an den erfundenen Kunden", basis: "http://127.0.0.1:4010", to: "k6-1-kunde-27@last.invalid", anfragen: 1 },
+]) {
+  test(fall, async () => {
+    const _fetch = fakeFetch([okResponse()]);
+    const mailer = makeBrevoMailer(mailConfig({ brevoApiBase: basis }), { _fetch });
+
+    await mailer.sendMail({ to, subject: "Betreff", text: "Text" }).catch(() => {});
+
+    assert.equal(_fetch.calls.length, anfragen, "Anfragen an Brevo");
+  });
+}

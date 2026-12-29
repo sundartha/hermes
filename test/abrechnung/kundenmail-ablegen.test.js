@@ -11,6 +11,7 @@ const STUNDE_MS = 60 * MINUTE_MS;
 const KAUF_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 const ZWEITE_ADRESSE = "zweite@vertrag-kauf.invalid";
+const LASTTEST_ADRESSE = "k6-1798239788150-10-kunde-27@last.invalid";
 const ABLEGEN = /UPDATE\s+kundenmail\b[\s\S]*\bentfallen_at\s*=/i;
 
 const vorstellen = (ms) => steuereTestUhr({ art: "vorstellen", ms });
@@ -83,6 +84,23 @@ for (const { fall, anlegen, anlass, grund } of [
     });
   });
 }
+
+test("Eine Kundenmail an einen erfundenen Kunden aus dem Lasttest geht nie an Brevo und löst auch nach zwei Stunden keinen Alarm aus", { timeout: ZEITGRENZE_MS }, async (t) => {
+  protokollMitschreiben(t);
+  steuereTestUhr({ art: "anhalten" });
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    const id = await kaufen(hermes);
+    await hermes.kontoadresseAendern(LASTTEST_ADRESSE);
+
+    await hermes.erste.lauf("kundenmail");
+    vorstellen(2 * STUNDE_MS);
+    await hermes.erste.lauf("kundenmail");
+
+    assert.deepEqual(await zustand(hermes, id), { abgelegt: true, grund: "EMPFAENGER_AUS_LASTTEST", versendet: false }, "Zustand der Mail in der Datenbank");
+    assert.equal(hermes.anbieter.brevoAnfragen.length, 0, "Anfragen an Brevo");
+    assert.deepEqual(kundenmailAlarme(hermes), [], "Alarme");
+  });
+});
 
 test("Eine abgelegte Kundenmail wird nie wieder versucht, auch wenn der Mandant später ein Konto hat; Protokoll und Alarm nennen sie genau einmal und ohne Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
   const protokoll = protokollMitschreiben(t);
