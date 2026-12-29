@@ -66,17 +66,23 @@ ausgehender Anruf.
 ### Reihenfolge, auf Staging und in der Produktion
 
 Staging und Produktion brauchen je eine eigene Telnyx-SIP-Verbindung. Auf Staging darf dabei kein Lasttest laufen.
+Vorher müssen die „Voraussetzungen“ am Ende dieses Abschnitts erfüllt sein.
+
+**Neue Werte bei Render gelten erst mit einem Deploy.** Deshalb beim Speichern „Save and deploy“ wählen: Das liefert den
+vorhandenen Build mit den neuen Werten aus, es kommt kein neuer Code live. „Restart service“ übernimmt neue Werte nicht
+(https://render.com/docs/deploys).
 
 1. **Telnyx, an der SIP-Verbindung:** als Webhook-Adresse `<PUBLIC_URL>/voice/vorspann` eintragen (Staging:
    `https://hermes-staging-erpv.onrender.com/voice/vorspann`) und „Enable Call Cost“ einschalten.
 2. **Render, am Hermes-Dienst:** `TELNYX_SIP_TRUNK_CONNECTION_ID` mit der Kennung dieser Verbindung eintragen. Prüfen,
    dass auch `TELNYX_SIP_TRUNK_USERNAME` und `TELNYX_SIP_TRUNK_PASSWORD` stehen.
-3. **Neu starten** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
+3. **Mit „Save and deploy“ ausliefern** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
    `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen, denn Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
-4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und ihn neu starten.
+4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und
+   mit „Save and deploy“ ausliefern.
 5. **Erst jetzt** umstellen. In der Produktion steht der Wert schon in `render.yaml`: den Blueprint freigeben und
    ausliefern, nach `docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“, ab Schritt 2. Auf Staging am
-   Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und neu starten.
+   Hermes-Dienst `OUTBOUND_WEG=elevenlabs` setzen und mit „Save and deploy“ ausliefern.
 
 **Warum erst die Kennung:** Beim Ausrollen laufen alter und neuer Server nebeneinander. Kennt der alte die Kennung
 nicht, beantwortet er die Meldungen von Telnyx mit 200 und tut nichts, sie sind dann verloren. Kennt der neue sie nicht,
@@ -89,7 +95,9 @@ startet kein ausgehender Anruf.
 
 Er ist auf Staging und in der Produktion gleich:
 
-1. Am Hermes-Dienst bei Render `OUTBOUND_WEG=telnyx_vorspann` setzen und neu starten. Neue Anrufe wählt dann wieder Hermes.
+1. Am Hermes-Dienst bei Render `OUTBOUND_WEG=telnyx_vorspann` setzen und mit „Save and deploy“ ausliefern, nicht mit
+   „Restart service“. Sobald der Deploy fertig ist, wählt Hermes neue Anrufe wieder über Telnyx. Kontrolle: Beim nächsten
+   ausgehenden Anruf steht im Protokoll `[el-outbound-weg] weg=telnyx_vorspann`.
 2. Gleich danach die Datei der Umgebung per Pull Request nachziehen, `render-staging.yaml` oder `render.yaml`. Sonst stellt
    die nächste Freigabe wieder auf `elevenlabs`. In denselben Pull Request gehört die Erwartung in
    `test/start/staging-blueprint-getrennt.test.js`, bei der Produktion auch die in
@@ -145,7 +153,8 @@ Was der Kunde liest:
 Was mit Anrufen passieren kann:
 
 - **Schon beim Wählen abgelehnt:** Dem Agenten der Produktion ist noch kein Webhook für gescheiterte Anrufstarts
-  zugeordnet. Bis dahin endet ein solcher Anruf dort erst nach 268 Sekunden (`docs/betrieb/elevenlabs-meldungen.md`).
+  zugeordnet. Bis dahin endet ein solcher Anruf dort erst nach 268 Sekunden (`docs/betrieb/elevenlabs-meldungen.md`,
+  #10199).
 - **Vertauschte Anrufe:** Wählt ElevenLabs einen beendeten Anruf verspätet, während ein neuer mit denselben Nummern
   beauftragt ist, bekommt der neue die falsche Leitung, und das richtige Gespräch wird aufgelegt. Trägt eine Meldung von
   Telnyx eine Kennung, die zur `sip_call_id` aus der Antwort von ElevenLabs passt?
