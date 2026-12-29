@@ -45,6 +45,7 @@ const HTTP_OHNE_ANTWORT = 0;
 const HTTP_ZU_VIELE = 429;
 const HTTP_SERVERFEHLER_AB = 500;
 const K6_ZEITUEBERSCHREITUNG = 1050;
+export const ZEITUEBERSCHREITUNG = "Zeitüberschreitung";
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
@@ -192,7 +193,7 @@ export function fehlerZeile({ szenario, route, text }) {
 }
 
 export function grundFuer({ status, fehlercode }) {
-  if (status === HTTP_OHNE_ANTWORT) return fehlercode === K6_ZEITUEBERSCHREITUNG ? "Zeitüberschreitung" : `keine Verbindung (${fehlercode})`;
+  if (status === HTTP_OHNE_ANTWORT) return fehlercode === K6_ZEITUEBERSCHREITUNG ? ZEITUEBERSCHREITUNG : `keine Verbindung (${fehlercode})`;
   if (status === HTTP_ZU_VIELE) return `abgewiesen (HTTP ${status})`;
   return `${status >= HTTP_SERVERFEHLER_AB ? "Serverfehler" : "unerwartete Antwort"} (HTTP ${status})`;
 }

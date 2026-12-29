@@ -14,6 +14,8 @@ const LADENDES_ELEMENT = /<(script|img|link)\b((?:"[^"]*"|[^">])*)>/gi;
 const MERKMAL = /([\w-]+)="([^"]*)"/g;
 const LADENDE_LINKS = /(?:^|\s)(?:stylesheet|icon|preload|modulepreload)(?:\s|$)/i;
 const SCHRIFT_REGEL = /@font-face\s*\{[^}]*\}/gi;
+const SCHRIFTFAMILIE = /font-family\s*:([^;}]+)/i;
+const TRENNER_IM_STYLESHEET = /["',:;{}()!]/;
 const ZEICHENBEREICH = /unicode-range\s*:([^;}]+)/i;
 const HEX = 16;
 const LATEINISCHES_A = 0x41;
@@ -41,9 +43,19 @@ function umfasstLatein(bereich) {
   return Number.parseInt(von.replaceAll("?", "0"), HEX) <= LATEINISCHES_A && Number.parseInt(bis.replaceAll("?", "F"), HEX) >= LATEINISCHES_A;
 }
 
-function nurLateinischeSchrift(regel) {
+function hatLatein(regel) {
   const bereiche = ZEICHENBEREICH.exec(regel);
-  return !bereiche || bereiche[1].split(",").some(umfasstLatein) ? regel : "";
+  return !bereiche || bereiche[1].split(",").some(umfasstLatein);
+}
+
+function angabenIn(css) {
+  const teile = css.toLowerCase().split(TRENNER_IM_STYLESHEET);
+  return teile.map((teil) => teil.trim()).filter(Boolean);
+}
+
+function istBenutzt(regel, angaben) {
+  const [familie] = angabenIn(SCHRIFTFAMILIE.exec(regel)[1]);
+  return angaben.some((angabe) => angabe === familie || angabe.endsWith(` ${familie}`));
 }
 
 function verweiseDesCodes(contents, loader) {
@@ -53,13 +65,20 @@ function verweiseDesCodes(contents, loader) {
 
 const VERWEISE_JE_ENDUNG = Object.freeze({
   ".js": (inhalt) => verweiseDesCodes(inhalt, "js"),
-  ".css": (inhalt) => verweiseDesCodes(inhalt.replace(SCHRIFT_REGEL, nurLateinischeSchrift), "css"),
+  ".css": (inhalt) => verweiseDesCodes(inhalt.replace(SCHRIFT_REGEL, ""), "css"),
 });
 
+function pfadVon(datei) {
+  return new URL(datei, URSPRUNG).pathname;
+}
+
+function liesDatei(ordner, datei) {
+  return readFileSync(join(ordner, decodeURIComponent(pfadVon(datei))), "utf8");
+}
+
 function verweiseDerDatei(ordner, datei) {
-  const { pathname } = new URL(datei, URSPRUNG);
-  const lies = VERWEISE_JE_ENDUNG[extname(pathname)];
-  return lies ? lies(readFileSync(join(ordner, decodeURIComponent(pathname)), "utf8")) : [];
+  const verweise = VERWEISE_JE_ENDUNG[extname(pfadVon(datei))];
+  return verweise ? verweise(liesDatei(ordner, datei)) : [];
 }
 
 function eigeneAdressen(verweise, basis) {
@@ -68,13 +87,23 @@ function eigeneAdressen(verweise, basis) {
   return eigene.map(({ pathname, search }) => `${pathname}${search}`);
 }
 
+function benutzteSchriften(ordner, dateien) {
+  const adressen = dateien.filter((datei) => extname(pfadVon(datei)) === ".css");
+  const stylesheets = adressen.map((datei) => ({ datei, css: liesDatei(ordner, datei) }));
+  const angaben = stylesheets.flatMap(({ css }) => angabenIn(css.replace(SCHRIFT_REGEL, "")));
+  return stylesheets.flatMap(({ datei, css }) => {
+    const regeln = (css.match(SCHRIFT_REGEL) ?? []).filter((regel) => hatLatein(regel) && istBenutzt(regel, angaben));
+    return eigeneAdressen(verweiseDesCodes(regeln.join(""), "css"), datei);
+  });
+}
+
 export function dateienDerSeite(ordner, seite) {
   const html = readFileSync(seitendatei(ordner, seite), "utf8");
   const dateien = new Set(eigeneAdressen(verweiseDerSeite(html), `${seite}/`.replace("//", "/")));
   for (const datei of dateien) {
     for (const adresse of eigeneAdressen(verweiseDerDatei(ordner, datei), datei)) dateien.add(adresse);
   }
-  return [...dateien];
+  return [...new Set([...dateien, ...benutzteSchriften(ordner, [...dateien])])];
 }
 
 export function leseWebsite(ordner) {

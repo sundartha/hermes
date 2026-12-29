@@ -6,7 +6,7 @@ import { b64encode } from "k6/encoding";
 
 import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
-import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile } from "./ergebnis.js";
+import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile, ZEITUEBERSCHREITUNG } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
@@ -584,6 +584,11 @@ function kontoVerfehlt(kunde, stand) {
   return gescheitertAn(KAUFSCHRITTE.konto, stand);
 }
 
+function zuSpaetAngekommen(kunde) {
+  fehler(kunde, ROUTE_KONTOSTAND, "zu_spaet");
+  return { gescheitert: { schritt: KAUFSCHRITTE.konto, grund: ZEITUEBERSCHREITUNG } };
+}
+
 function kommeAn(kunde, browser, email) {
   const website = oeffneBezahlseite(kunde, browser);
   if (website.gescheitert) return website;
@@ -596,10 +601,12 @@ function kommeAn(kunde, browser, email) {
   const kontoseite = oeffneSeite(kunde, browser, { seite: KAUFSEITEN.konto, dateien: dateien.filter((datei) => SKRIPT_ODER_STYLESHEET.test(datei)) });
   if (kontoseite.gescheitert) return kontoseite;
   const imEigenenKonto = (antwort) => antwort.status === HTTP_OK && lesJson(antwort)?.accountEmail === email;
-  const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
+  const endeMs = kauf.bezahltUm + ANKUNFT_FRIST_MS;
+  const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs });
   ladeDateien(kunde, browser, dateien.filter((datei) => !SKRIPT_ODER_STYLESHEET.test(datei)));
-  if (imEigenenKonto(stand.antwort)) return { sitzung, stand, wartezeitMs: stand.um - kauf.bezahltUm };
-  return kontoVerfehlt(kunde, stand.antwort);
+  if (!imEigenenKonto(stand.antwort)) return kontoVerfehlt(kunde, stand.antwort);
+  if (stand.um > endeMs) return zuSpaetAngekommen(kunde);
+  return { sitzung, stand, wartezeitMs: stand.um - kauf.bezahltUm };
 }
 
 export function kaeufer(kunde) {
