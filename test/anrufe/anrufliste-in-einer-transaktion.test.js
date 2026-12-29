@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { warteBis } from "../pg-helpers.js";
 import {
   gemessen,
@@ -34,10 +35,10 @@ async function langsameAnrufeKommenTrotzdem(t, hermes) {
     t.after(() => verwaltung.query("ROLLBACK"));
     await verwaltung.query("LOCK TABLE call IN ACCESS EXCLUSIVE MODE");
     datenbank.anweisungen = [];
-    t.mock.timers.enable({ apis: ["setTimeout"] });
+    steuereTestUhr({ art: "anhalten" });
     const abruf = abrufen(LISTE);
     await warteBis(t, { quellen: [datenbank] }, () => datenbank.anweisungen.some((sql) => /\bFROM call c\b/.test(sql)));
-    t.mock.timers.tick(4000);
+    steuereTestUhr({ art: "vorstellen", ms: 4000 });
     await verwaltung.query("ROLLBACK");
 
     const { status, text, body } = await abruf;

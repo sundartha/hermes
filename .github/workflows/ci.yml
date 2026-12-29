@@ -578,6 +578,9 @@ jobs:
       - name: Festes Chromium einrichten
         uses: ./.github/actions/chromium
 
+      - name: Website einmal für alle Tests bauen
+        uses: ./.github/actions/website-bauen
+
       - name: Web-Tests
         env:
           NODE_ENV: test
@@ -662,6 +665,10 @@ jobs:
       - name: Festes Chromium prüfen
         if: steps.tests.outputs.geaendert && needs.widget-auswahl.outputs.betroffen == 'true'
         run: node test/testbaenke-run.mjs chrome-pruefen
+
+      - name: Website einmal für alle Tests bauen
+        if: steps.tests.outputs.geaendert
+        uses: ./.github/actions/website-bauen
 
       - name: Neue und geänderte Tests wiederholen
         if: steps.tests.outputs.geaendert

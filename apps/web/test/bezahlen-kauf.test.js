@@ -39,7 +39,7 @@ const LONGEST_NAME = 150;
 const MOST_TAB_STOPS = 40;
 const STARTER_SEARCH = { search: "?tarif=starter" };
 
-const visit = paymentPage("bezahlen-kauf-");
+const visit = paymentPage();
 
 function nearestToPaymentField(message) {
   const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility());

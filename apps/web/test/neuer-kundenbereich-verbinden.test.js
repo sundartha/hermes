@@ -328,7 +328,7 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /app: Assistent verbinden", { skip: SKIP }, () => {
-  before(() => startAccountSite("neuer-kundenbereich-verbinden-"));
+  before(startAccountSite);
   after(stopAccountSite);
 
   placeTests();

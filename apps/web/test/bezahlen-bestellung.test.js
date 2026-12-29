@@ -36,7 +36,7 @@ const MOST_TAB_STOPS = 30;
 const PLUS = { month: amount("8,11 €"), setup: amount("2,22 €"), today: amount("10,33 €") };
 const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amount("12,53 €") };
 const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
-const visit = paymentPage("bezahlen-bestellung-");
+const visit = paymentPage();
 
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
 

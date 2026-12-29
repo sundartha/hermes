@@ -8,7 +8,7 @@ import { legeBestandAb } from "./bestand-ablegen.js";
 import { fuelleBestand } from "./bestand-fuellen.mjs";
 import { artefakt } from "./github-artefakte.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { commitMitStartbefehl, meldet, npmOhneInstallation, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche } from "./vergleich-hilfe.js";
+import { commitMitStartbefehl, meldet, npmMitPaketenDesLaufs, npmOhneInstallation, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 900_000;
 const RUNDEN = [1, 2, 3];
@@ -66,7 +66,7 @@ test("Lasttest mit Bestand S1:S3", { timeout: ZEITGRENZE_MS }, async (t) => {
 
   await t.test("misst denselben Stand links auf S1 und rechts auf S3, jede Seite mit den Kunden ihres Abbilds, und der Bericht nennt beide", async (t2) => {
     const docker = echtesDockerMitEingriff(t2);
-    const lauf = await vergleiche(t2, { repo, staende: ["--bestand=S1:S3"], produktion: meldet(antwortetNur), pfad: docker.pfad, last: jeStufe({ ms: 500 }, { ms: 1000 }), github });
+    const lauf = await vergleiche(t2, { repo, staende: ["--bestand=S1:S3"], produktion: meldet(antwortetNur), pfad: npmMitPaketenDesLaufs(docker.pfad), last: jeStufe({ ms: 500 }, { ms: 1000 }), github });
     assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
     assert.deepEqual(lauf.dateien, ergebnisse(RUNDEN), "je Runde und Stufe liegt eine Datei da, dazu der Bericht");
     for (const [nummer, { stufe, kunden }] of [S1, S3].entries()) {

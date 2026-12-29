@@ -50,7 +50,7 @@ const CONSENT_REQUEST = /\/checkout-bereit$/;
 const DECLINED = "Deine Karte wurde abgelehnt.";
 const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 
-const visit = paymentPage("bezahlen-gestaltung-");
+const visit = paymentPage();
 
 async function readFile(address) {
   const file = await fetch(address);

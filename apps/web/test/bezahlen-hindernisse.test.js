@@ -62,7 +62,7 @@ const DISTURBANCES = [
   ["keine Antwort", NO_ANSWER],
 ];
 
-const visit = paymentPage("bezahlen-hindernisse-");
+const visit = paymentPage();
 
 const inputs = (tab) => tab.evaluate(`({ name: ${field("name")}?.value, email: ${field("email")}?.value, consent: ${field("consent")}?.checked })`);
 

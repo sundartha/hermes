@@ -12,7 +12,7 @@ const LONGER_THAN_ONE_SENTENCE_MS = 4000;
 const EARLIEST_WAY_BACK_MS = 1000;
 const LATEST_WAY_BACK_MS = 5000;
 
-const visit = paymentPage("bezahlen-telefonat-");
+const visit = paymentPage();
 const ordering = orderingOn(visit);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

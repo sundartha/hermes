@@ -4,7 +4,7 @@ import { metrikenVon, wert } from "./otlp-empfaenger.js";
 import { exportNachJetzt, merkmaleVon } from "./wartezeit-export.js";
 
 export const WERKZEUGAUFRUFE = "hermes.werkzeug.aufrufe";
-export const CLAUDE_ADRESSE = "160.79.104.10";
+const CLAUDE_ADRESSE = "160.79.104.10";
 const [CHATGPT_NETZ] = chatgptEgressStand().prefixes;
 export const [CHATGPT_ADRESSE] = CHATGPT_NETZ.ipv4Prefix.split("/");
 
@@ -13,7 +13,7 @@ const reihe = (punkt) => {
   return [werkzeug, ergebnis, assistent, ...Object.values(weitere)].join(" ");
 };
 
-export const werkzeugaufrufeIn = (export_) => {
+const werkzeugaufrufeIn = (export_) => {
   const punkte = metrikenVon(export_).find(({ name }) => name === WERKZEUGAUFRUFE)?.sum.dataPoints ?? [];
   return Object.fromEntries(punkte.map((punkt) => [reihe(punkt), wert([punkt])]));
 };

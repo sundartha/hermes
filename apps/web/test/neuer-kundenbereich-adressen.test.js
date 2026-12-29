@@ -35,7 +35,7 @@ const SIGNED_OUT = Object.freeze({ subscription: ANONYMOUS, state: ANONYMOUS });
 const SIGNED_IN = Object.freeze({ subscription: RUNNING_SUBSCRIPTION, state: undefined });
 const ALREADY_SUBSCRIBED = json(HTTP.conflict, { error: "subscription_exists", zustand: "aktiv" });
 
-const visitSite = paymentPage("neuer-kundenbereich-adressen-");
+const visitSite = paymentPage();
 
 const startsOnPageBefore = (given, check) => visitSite({ page: PAGE_BEFORE, subscription: RUNNING_SUBSCRIPTION, testuhr: true, ...given }, check);
 
