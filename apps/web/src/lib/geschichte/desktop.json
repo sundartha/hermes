@@ -42,10 +42,10 @@
   ],
   "wege": [
     {},
-    { "ueber": 19, "hoch": [0, 0.84], "hinauf": [0.04, 0.5], "hinunter": [0.45, 0.84] },
-    { "ueber": 19, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0.05, 0.36] },
-    { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
-    { "quer": [0.3, 0.95], "hoch": [0, 0.6] }
+    { "ueber": 19, "hinauf": [0, 0.7], "hinunter": [0.3, 0.9] },
+    { "ueber": 19, "quer": [0.15, 1], "seitwaerts": -11, "hinauf": [0, 0.52], "hinunter": [0.74, 1] },
+    { "quer": [0, 0.75], "hoch": [0.2, 1], "seitwaerts": -6 },
+    { "quer": [0.15, 1], "hoch": [0, 0.8] }
   ],
   "hoch": {
     "halte": [
@@ -86,10 +86,10 @@
     ],
     "wege": [
       {},
-      { "ueber": 8, "hoch": [0, 0.84], "hinauf": [0.04, 0.5], "hinunter": [0.45, 0.84] },
-      { "ueber": 8, "quer": [0.16, 0.88], "seitwaerts": -11, "hinauf": [0.06, 0.55], "landung": [0.05, 0.36] },
-      { "quer": [0, 0.6], "hoch": [0.25, 1], "seitwaerts": -6 },
-      { "quer": [0.45, 1], "hoch": [0, 0.4], "seitwaerts": -13 }
+      { "ueber": 8, "hinauf": [0, 0.7], "hinunter": [0.3, 0.9] },
+      { "ueber": 8, "quer": [0.15, 1], "seitwaerts": -11, "hinauf": [0, 0.52], "hinunter": [0.74, 1] },
+      { "quer": [0, 0.75], "hoch": [0.2, 1], "seitwaerts": -6 },
+      { "quer": [0.3, 1], "hoch": [0, 0.65], "seitwaerts": -13 }
     ]
   }
 }
