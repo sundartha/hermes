@@ -53,10 +53,11 @@ function measure(element, content) {
   const range = document.createRange();
   range.selectNodeContents(content);
   const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+  const { a: across = 1, b: tilted = 0 } = element.getScreenCTM?.() ?? {};
   return {
     left: Math.min(...boxes.map((box) => box.left)),
     right: Math.max(...boxes.map((box) => box.right)),
-    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1) * (element.getScreenCTM?.().a ?? 1),
+    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1) * Math.hypot(across, tilted),
     outside: boxes.some((box) => box.left < -ROUNDING_PX || box.right > innerWidth + ROUNDING_PX),
     clipped: boxes.some((box) => isClipped(element, box)),
     covered: boxes.some((box) => isCovered(element, box)),
