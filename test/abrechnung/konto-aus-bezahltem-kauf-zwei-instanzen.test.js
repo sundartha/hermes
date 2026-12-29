@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { aboGemeldet, ANLEGEN, HTTP_STOERUNG, kaufGemeldet, SUCHE_NACH_EMAIL } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
 import {
@@ -139,4 +140,25 @@ test("Wartet eine Instanz vergeblich, weil die andere den Kauf noch bearbeitet, 
   await genauEinKonto(welt);
   assert.deepEqual(alarmeZu(welt, kauf), [], "Warten allein ist kein verlorener Kauf");
   await andererKaufAlarmiert(welt);
+});
+
+const trennungNachFuenfzehnSekundenIstGewollt = () => {};
+
+function waehrendDieDatenbankFuenfzehnSekundenHaengt({ verwaltung }, arbeit) {
+  return mitVerbindung(verwaltung, async (halter) => {
+    halter.on("error", trennungNachFuenfzehnSekundenIstGewollt);
+    await halter.query("SET idle_in_transaction_session_timeout = '15s'");
+    await halter.query("BEGIN");
+    await halter.query("LOCK TABLE stripe_ereignis_register IN EXCLUSIVE MODE");
+    return arbeit();
+  });
+}
+
+test("Hängt die Datenbank 15 Sekunden, während Stripe einen bezahlten Kauf meldet, bekommt Stripe schon vorher eine Absage und meldet ihn erneut", ZEITGRENZE, async (t) => {
+  const welt = await aufbau(t);
+  if (!welt) return;
+
+  const antwort = await waehrendDieDatenbankFuenfzehnSekundenHaengt(welt, () => melde(welt.b, kaufGemeldet(welt.kauf)));
+
+  assert.equal(antwort.status, HTTP_NICHT_VERFUEGBAR, "Hermes sagt nach 5 s ab, statt zu warten, bis die Datenbank wieder antwortet");
 });

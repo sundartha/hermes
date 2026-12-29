@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
-import { NO_SHEET, WAYS_TO_CLOSE_WINDOW, tapClose } from "./neuer-kundenbereich-blatt.js";
+import { NO_SHEET, WAYS_TO_CLOSE_WINDOW, WINDOW_OPEN, WINDOW_TEXTS, inPage, tapClose, windowSays } from "./neuer-kundenbereich-blatt.js";
 import {
-  CALLER_HIDDEN, DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, TAB_AND_CLOCK, WAITING_FOR_CALL, account,
-  answerPhoneWith, answerStateWith, assertTranslated, callerSeen, clickLanguage, comeBackAfterAMinute, json, linkIsShown, lookWhen, noConnection, openPage,
-  phoneRequests, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
+  ANDROID, CALLER_HIDDEN, DESKTOP, EVERYTHING_IN_DOCUMENT, IPHONE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, TAB_AND_CLOCK,
+  WAITING_FOR_CALL, account, answerPhoneWith, answerStateWith, assertTranslated, callerSeen, clickLanguage, comeBackAfterAMinute, dialLinks, json,
+  linkIsShown, lookWhen, noConnection, openPage, phoneRequests, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const CONNECT = "Mein Handy verbinden";
@@ -49,16 +48,6 @@ const PHONE_TITLE = "Dein Handy";
 const NO_PHONE_YET = "Noch keins";
 const CONNECT_IN_CARD = "Verbinden";
 
-const FORWARDING = "Wenn du nicht rangehst";
-const CODE = "**61*+14155550123**15#";
-const CODE_START = "**61*";
-const SWITCH_OFF_CODE = "##61#";
-const DIAL_TARGET = "tel:**61*+14155550123**15%23";
-const SET_UP_HERE = "Auf diesem Handy einrichten";
-const COPIED = "Kopiert";
-const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
-
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_UNAVAILABLE = 503;
@@ -71,11 +60,7 @@ const notConfirmed = () => json(HTTP_CONFLICT, { error: "private_number_not_conf
 const noActiveNumber = () => json(HTTP_CONFLICT, { error: "no_active_number" });
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
-const EVERYTHING_IN_DOCUMENT = `[document.body.outerHTML, ...[...document.querySelectorAll("input, textarea")].map((one) => one.value)].join(" | ")`;
 const WINDOW = `document.querySelector("dialog[open]")`;
-const windowMatches = (pattern) => inPage(`${pattern}.test((openSheet()?.texts ?? []).join(" "))`);
-const windowSays = (text) => inPage(`(openSheet()?.texts ?? []).join(" ").includes(${JSON.stringify(text)})`);
 const dialogButton = (label) => inPage(`shownButton(${JSON.stringify(label)}, { scope: ${WINDOW} })`);
 const buttonShown = (label) => `Boolean(${WINDOW} && ${dialogButton(label)})`;
 const buttonFocused = (label) => `${buttonShown(label)} && ${dialogButton(label)} === document.activeElement`;
@@ -93,21 +78,6 @@ const PHONE_ROW = inPhoneRow(`row ? shownTexts(row).join(" ") : null`);
 const OPENER_SHOWN = inPhoneRow("Boolean(opener)");
 const OPENER_FOCUSED = inPhoneRow("Boolean(opener) && opener === document.activeElement");
 const CLICK_OPENER = inPhoneRow("opener.click()");
-const WINDOW_OPEN = inPage("Boolean(openSheet())");
-const CLICK_COPY_CODE = inPage(`(() => {
-  const copyButton = (holder) => [...holder.querySelectorAll("button")].find((button) => isShown(button) && /kopieren/i.test(button.textContent));
-  let holder = [...document.querySelectorAll("dialog[open] *")].findLast((one) => isShown(one) && oneLine(one.textContent) === ${JSON.stringify(CODE)});
-  while (holder && !copyButton(holder)) holder = holder.parentElement;
-  copyButton(holder).click();
-})()`);
-
-const FORWARDING_TEXTS = inPage(`shownTexts([...document.querySelectorAll("section")].find((one) => isShown(one) && one.innerText.includes(${JSON.stringify(FORWARDING)})))`);
-const HERMES_ANSWERS = /geht (er|Hermes) ran/;
-const allTexts = (seen) => seen.texts.join(" ");
-const sentences = (seen) => allTexts(seen).split(/(?<=[.!?])\s/);
-const dialLinks = (seen) => seen.links.filter(({ href }) => href.startsWith("tel:"));
-const callLinks = (seen) => dialLinks(seen).filter(({ href }) => href !== DIAL_TARGET).map(({ text, href }) => ({ text, href }));
-
 function customer({ privateNumber = null, handyFenster = null, ...options } = {}) {
   const now = { privateNumber, handyFenster, ...options };
   return {
@@ -216,25 +186,25 @@ async function assertFullNumberNowhere(tab) {
 
 function cardTests() {
   for (const size of [PHONE, DESKTOP]) {
-    test(`${size.width} px: Ohne eigene Nummer sagt die Karte „${NO_PHONE_YET}“. „${CONNECT_IN_CARD}“ öffnet das Fenster mit „${CONNECT}“ und der Rufumleitung, ohne Eingabefeld`, async () => {
+    test(`${size.width} px: Ohne eigene Nummer sagt die Karte „${NO_PHONE_YET}“. „${CONNECT_IN_CARD}“ öffnet das Fenster nur mit der eigenen Nummer und ohne Eingabefeld`, async () => {
       await withCustomer({ size, openWindow: false }, async (tab) => {
-        const before = await lookWhen(tab, "Die Zeile zum Handy steht in der Karte", OPENER_SHOWN);
+        await tab.until("Die Zeile zum Handy steht in der Karte", OPENER_SHOWN);
         await assertPhoneRow(tab, { says: NO_PHONE_YET, button: CONNECT_IN_CARD, not: [CHANGE] });
-        assert.ok(!allTexts(before).includes(CODE_START), "Der Code steht schon außerhalb des Fensters auf der Seite");
         await openPhoneWindow(tab);
-        await lookWhen(tab, "Das Fenster nennt den Code", windowSays(CODE));
         await showsExactly(tab, NOT_CONNECTED_VIEW);
+        assert.deepEqual(await tab.evaluate(WINDOW_TEXTS), [PHONE_TITLE, ...NOT_CONNECTED_VIEW], `Im Fenster „${PHONE_TITLE}“ steht mehr als die eigene Nummer`);
         assert.equal(await tab.evaluate(INPUT_SHOWN), false, "Im Fenster lässt sich noch etwas eintippen");
       });
     });
   }
 
-  test(`Mit eigener Nummer zeigt die Karte sie gekürzt, und „${CHANGE}“ öffnet das Fenster mit „${CHANGE}“ und „${REMOVE}“`, async () => {
+  test(`Mit eigener Nummer zeigt die Karte sie gekürzt, und „${CHANGE}“ öffnet das Fenster nur mit ihr, „${CHANGE}“ und „${REMOVE}“`, async () => {
     await withCustomer({ privateNumber: MASKED_BEFORE, openWindow: false }, async (tab) => {
       await tab.until("Die Zeile zum Handy steht in der Karte", OPENER_SHOWN);
       await assertPhoneRow(tab, { says: MASKED_BEFORE, button: CHANGE, not: [NO_PHONE_YET, CONNECT_IN_CARD] });
       await openPhoneWindow(tab);
       await showsExactly(tab, connectedView(MASKED_BEFORE));
+      assert.deepEqual(await tab.evaluate(WINDOW_TEXTS), [PHONE_TITLE, ...connectedView(MASKED_BEFORE)], `Im Fenster „${PHONE_TITLE}“ steht mehr als die eigene Nummer`);
     });
   });
 
@@ -268,7 +238,7 @@ function connectingTests() {
       await press(tab, CONNECT);
       await showsExactly(tab, WAITING_AT_COMPUTER);
       const seen = await lookWhen(tab, "Die Nummer von Hermes steht im Fenster", windowSays(NUMBER_SHOWN));
-      assert.deepEqual(callLinks(seen), [], "Ein Rechner kann nicht anrufen");
+      assert.deepEqual(dialLinks(seen), [], "Ein Rechner kann nicht anrufen");
       assert.deepEqual(phoneRequests().map(({ action }) => action), ["connect"]);
     });
   });
@@ -279,7 +249,7 @@ function connectingTests() {
         await press(tab, CONNECT);
         await showsExactly(tab, WAITING_ON_PHONE);
         const seen = await lookWhen(tab, "Der Knopf zum Anrufen steht da", linkIsShown(CALL_TARGET));
-        assert.deepEqual(callLinks(seen), [{ text: CALL_BUTTON, href: CALL_TARGET }]);
+        assert.deepEqual(dialLinks(seen), [{ text: CALL_BUTTON, href: CALL_TARGET }]);
         assert.deepEqual(phoneRequests().map(({ action }) => action), ["connect"]);
       });
     });
@@ -658,18 +628,15 @@ function newStateTests() {
     });
   });
 
-  test("Läuft die Anmeldung im Hintergrund ab, sind eigene Nummer und Code der Rufumleitung weg", async () => {
+  test("Läuft die Anmeldung im Hintergrund ab, ist die eigene Nummer weg", async () => {
     await withCustomer({ privateNumber: MASKED_BEFORE }, async (tab) => {
       await tab.until("Die eigene Nummer steht da", windowSays(MASKED_BEFORE));
-      await tab.until("Der Code steht da", windowSays(CODE));
       answerStateWith(signedOut);
       await comeBackAfterAMinute(tab);
-      const seen = await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      await tab.until(`„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
       assert.ok(await tab.evaluate(NO_SHEET), "Das Fenster liegt noch über der Anmeldung");
       const left = await tab.evaluate(EVERYTHING_IN_DOCUMENT);
-      for (const gone of [MASKED_BEFORE, CODE]) assert.ok(!left.includes(gone), `„${gone}“ steht noch im Dokument`);
-      assert.deepEqual(dialLinks(seen), []);
-      assert.ok(!allTexts(seen).includes(FORWARDING), "Die Rufumleitung ist ohne Anmeldung noch zu sehen");
+      assert.ok(!left.includes(MASKED_BEFORE), `„${MASKED_BEFORE}“ steht noch im Dokument`);
     });
   });
 }
@@ -704,13 +671,11 @@ function keyboardTests() {
   });
 }
 
-function forwardingTests() {
+function hermesNumberTests() {
   for (const numberStatus of ["provisioning", "failed", "none"]) {
-    test(`Ohne aktive Hermes-Nummer (${numberStatus}) gibt es nichts anzurufen: „${CONNECT}“ und die Rufumleitung fehlen`, async () => {
+    test(`Ohne aktive Hermes-Nummer (${numberStatus}) gibt es nichts anzurufen: „${CONNECT}“ fehlt`, async () => {
       await withCustomer({ numberStatus }, async (tab) => {
         await showsExactly(tab, [TITLE, INTRO]);
-        const seen = await lookWhen(tab, "Der Satz zum Handy steht da", windowSays(INTRO));
-        for (const text of [FORWARDING, CODE_START, SWITCH_OFF_CODE]) assert.ok(!allTexts(seen).includes(text), `„${text}“ steht ohne Nummer da`);
       });
     });
   }
@@ -721,90 +686,13 @@ function forwardingTests() {
     });
   });
 
-  test(`Trifft die Hermes-Nummer ein, erscheinen „${CONNECT}“ und die Rufumleitung ohne Neuladen`, async () => {
+  test(`Trifft die Hermes-Nummer ein, erscheint „${CONNECT}“ ohne Neuladen`, async () => {
     await withCustomer({ numberStatus: "provisioning" }, async (tab, server) => {
       await showsExactly(tab, [TITLE, INTRO]);
       server.changes({ numberStatus: "active" });
-      await lookWhen(tab, "Der Code der Rufumleitung steht da", windowSays(CODE));
+      await tab.until(`„${CONNECT}“ steht da`, buttonShown(CONNECT));
       await showsExactly(tab, NOT_CONNECTED_VIEW);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
-    });
-  });
-
-  test("Bei der Rufumleitung stehen der Code, der Weg zum Ausschalten und der Hinweis auf Gebühren für das Ausland", async () => {
-    await withCustomer({}, async (tab) => {
-      const seen = await lookWhen(tab, "Der Code steht da", windowSays(CODE));
-      for (const text of [FORWARDING, SWITCH_OFF_CODE]) assert.ok(allTexts(seen).includes(text), `„${text}“ fehlt (gesehen: ${seen.texts.join(" | ")})`);
-      assert.ok(sentences(seen).some((one) => /Ausland/i.test(one) && /Gebühr/i.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
-    });
-  });
-
-  for (const [lang, abroad, fee] of [["de", /Ausland/i, /Gebühr/i], ["en", /abroad/i, /charge|fee/i]]) {
-    test(`Wer eine kanadische Nummer hat, liest nirgends, es sei eine US-Nummer. Der Hinweis auf Gebühren für das Ausland bleibt (${lang})`, async () => {
-      await withCustomer({ lang, numberCountry: "CA" }, async (tab) => {
-        const seen = await lookWhen(tab, "Der Code steht da", windowSays(CODE));
-        assert.deepEqual(seen.texts.filter((text) => /\bUSA?\b/.test(text)), [], "Die Seite nennt bei einer kanadischen Nummer die USA");
-        assert.ok(sentences(seen).some((one) => abroad.test(one) && fee.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
-      });
-    });
-  }
-
-  for (const [name, options] of [["eine Zahlung offen ist", { zustand: "zahlung_offen" }], ["die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }]]) {
-    test(`Geht niemand ran, weil ${name}, verspricht auch die Rufumleitung nichts anderes. Ausschalten lässt sie sich weiter`, async () => {
-      await withCustomer(options, async (tab) => {
-        await lookWhen(tab, "Der Code steht da", windowSays(CODE));
-        const texts = (await tab.evaluate(FORWARDING_TEXTS)).join(" ");
-        assert.doesNotMatch(texts, HERMES_ANSWERS);
-        assert.match(texts, /niemand ran/, "Bei der Rufumleitung steht nicht, dass gerade niemand rangeht");
-        assert.ok(texts.includes(SWITCH_OFF_CODE), `${SWITCH_OFF_CODE} zum Ausschalten fehlt`);
-        answerStateWith(customer().state);
-        await comeBackAfterAMinute(tab);
-        await tab.until("Sobald wieder jemand rangeht, sagt es auch die Rufumleitung", `${HERMES_ANSWERS}.test(${FORWARDING_TEXTS}.join(" "))`);
-      });
-    });
-  }
-
-  test("Kopieren legt den ganzen Code in die Zwischenablage und sagt „Kopiert“", async () => {
-    await withCustomer({ beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
-      await tab.until("Der Code steht da", windowSays(CODE));
-      await tab.evaluate(CLICK_COPY_CODE);
-      await tab.until(`„${COPIED}“ steht da`, windowSays(COPIED));
-      assert.deepEqual(await tab.evaluate("window.__kopiert"), [CODE]);
-    });
-  });
-
-  test("Verweigert der Browser das Kopieren, ist der Code markiert, und die Seite sagt das statt „Kopiert“", async () => {
-    await withCustomer({ beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
-      await tab.until("Der Code steht da", windowSays(CODE));
-      await tab.evaluate(CLICK_COPY_CODE);
-      const seen = await lookWhen(tab, "Die Seite sagt, dass der Code markiert ist", windowMatches(/Code[^.]*markiert/i));
-      assert.ok(!allTexts(seen).includes(COPIED), "Die Seite sagt „Kopiert“, obwohl nichts kopiert wurde");
-      assert.equal(await tab.evaluate("String(getSelection()).trim()"), CODE, "Der Code ist nicht markiert");
-    });
-  });
-
-  test("Android: „Auf diesem Handy einrichten“ öffnet die Telefon-App mit dem vollständigen Code", async () => {
-    await withCustomer({ size: PHONE, userAgent: ANDROID }, async (tab) => {
-      const seen = await lookWhen(tab, `„${SET_UP_HERE}“ steht da`, windowSays(SET_UP_HERE));
-      assert.deepEqual(dialLinks(seen).map(({ text, href }) => ({ text, href })), [{ text: SET_UP_HERE, href: DIAL_TARGET }]);
-    });
-  });
-
-  test("iPhone: Statt des Knopfs, den Apple nicht wählen lässt, steht da, dass man den Code in der Telefon-App einfügt und anruft", async () => {
-    await withCustomer({ size: PHONE, userAgent: IPHONE }, async (tab) => {
-      const seen = await lookWhen(tab, "Der Code steht da", windowSays(CODE));
-      assert.deepEqual(dialLinks(seen), []);
-      assert.ok(!allTexts(seen).includes(SET_UP_HERE), `„${SET_UP_HERE}“ steht da, geht auf dem iPhone aber nicht`);
-      const explained = sentences(seen).some((one) => /Telefon-App/.test(one) && /füg/i.test(one) && /\bruf|anruf|wähl/i.test(one));
-      assert.ok(explained, `Kein Satz sagt, dass man den Code in der Telefon-App einfügt und anruft (gesehen: ${seen.texts.join(" | ")})`);
-    });
-  });
-
-  test("Am Computer bietet die Seite nicht an, etwas „auf diesem Handy“ einzurichten", async () => {
-    await withCustomer({ size: DESKTOP }, async (tab) => {
-      const seen = await lookWhen(tab, "Der Code steht da", windowSays(CODE));
-      assert.deepEqual(dialLinks(seen), []);
-      assert.ok(!allTexts(seen).includes(SET_UP_HERE));
     });
   });
 }
@@ -827,20 +715,17 @@ const VIEWS = [
   { name: "Verbunden", privateNumber: MASKED_BEFORE, german: connectedView(MASKED_BEFORE), english: [EN_TITLE, EN_CONNECTED, "Change", "Remove"] },
   { name: "Nicht geklappt", phone: () => ({ connect: storageDown }), pressed: CONNECT, german: [...NOT_CONNECTED_VIEW, DID_NOT_WORK], english: [...EN_NOT_CONNECTED, "That didn’t work. Please try again."] },
   { name: "Gerade entfernt", privateNumber: MASKED_BEFORE, pressed: REMOVE, german: [...NOT_CONNECTED_VIEW, REMOVED], english: [...EN_NOT_CONNECTED, "Removed. Hermes introduces itself to you like to anyone else again."] },
-  { name: "Rufumleitung, während niemand rangeht", zustand: "zahlung_offen", german: NOT_CONNECTED_VIEW, english: EN_NOT_CONNECTED },
-  { name: "Rufumleitung auf Android", userAgent: ANDROID, ready: SET_UP_HERE, german: NOT_CONNECTED_VIEW, english: EN_NOT_CONNECTED },
-  { name: "Rufumleitung auf dem iPhone", userAgent: IPHONE, german: NOT_CONNECTED_VIEW, english: EN_NOT_CONNECTED },
 ];
 
 function viewTests() {
-  for (const { name, pressed, then = async () => {}, ready = CODE, german, english, ...options } of VIEWS) {
+  for (const { name, pressed, then = async () => {}, german, english, ...options } of VIEWS) {
     test(`${name}: EN schaltet jeden Text um`, async () => {
       await withCustomer({ size: PHONE, ...options }, async (tab, server) => {
-        await tab.until(`„${ready}“ steht da`, windowSays(ready));
+        await tab.until(`„${TITLE}“ steht da`, windowSays(TITLE));
         if (pressed) await press(tab, pressed);
         await then(tab, server);
         await showsExactly(tab, german);
-        const before = await lookWhen(tab, `„${ready}“ steht da`, windowSays(ready));
+        const before = await lookWhen(tab, `„${TITLE}“ steht da`, windowSays(TITLE));
         assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
         assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
         assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
@@ -852,7 +737,7 @@ function viewTests() {
   }
 }
 
-describe("Neuer Kundenbereich /app: eigenes Handy verbinden und Rufumleitung", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: eigenes Handy verbinden", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-eigene-nummer-"));
   after(stopAccountSite);
 
@@ -864,6 +749,6 @@ describe("Neuer Kundenbereich /app: eigenes Handy verbinden und Rufumleitung", {
   failureTests();
   newStateTests();
   keyboardTests();
-  forwardingTests();
+  hermesNumberTests();
   viewTests();
 });

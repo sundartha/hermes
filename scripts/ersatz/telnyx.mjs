@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sig
 
 import { erzeugeEingehend } from "./eingehend.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
+import { PREISLISTE_PFAD, TARIFE_PFAD, zeigePreisliste, zeigeTarife } from "./telnyx-preisliste.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
@@ -35,6 +36,7 @@ const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
+const KOSTEN_USD = Object.freeze({ callee: "0.0421", el: "0.0012" });
 
 function privaterSchluessel(wert) {
   if (!wert) return generateKeyPairSync("ed25519").privateKey;
@@ -54,13 +56,19 @@ function erzeugeSender(privat, hermes) {
   };
 }
 
-async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
+async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, angaben = {} }) {
   const roh = JSON.stringify({
-    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
+    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...angaben } },
   });
   const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfade[bein] ?? anruf.webhookPfade.callee, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
+
+const kostenAngaben = (betrag) => ({
+  status: "success",
+  total_cost: betrag,
+  cost_parts: [{ call_part: "sip-trunking", cost: betrag, currency: "USD" }],
+});
 
 function zeigeSchluessel(antwort, oeffentlich) {
   antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
@@ -197,6 +205,8 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
 const eigeneWege = [
   weg("GET", SCHLUESSEL_PFAD),
   weg("POST", EINGEHEND_PFAD),
+  weg("GET", TARIFE_PFAD),
+  weg("GET", PREISLISTE_PFAD),
   weg("GET", TEXML_VORLAGE),
   weg("POST", TEXML_VORLAGE),
   weg("POST", WAHL_PFAD),
@@ -232,6 +242,15 @@ function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
   return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
+const festeWegeVon = ({ umgebung, oeffentlich, eingehend, waehle }) =>
+  new Map([
+    [SCHLUESSEL_PFAD, ({ antwort }) => zeigeSchluessel(antwort, oeffentlich)],
+    [EINGEHEND_PFAD, ({ roh, antwort }) => meldeEingehend(eingehend, roh, antwort)],
+    [TARIFE_PFAD, ({ anfrage, antwort }) => zeigeTarife(antwort, umgebung.ERSATZ_ADRESSE ?? `http://${anfrage.headers.host}`)],
+    [PREISLISTE_PFAD, ({ antwort }) => zeigePreisliste(antwort)],
+    [WAHL_PFAD, ({ roh, antwort }) => waehle(jsonVon(roh), antwort)],
+  ]);
+
 export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
@@ -261,6 +280,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" });
+    await sendeEreignis(anruf, { bein, typ: "call.cost", angaben: kostenAngaben(KOSTEN_USD[bein]) });
   }
 
   async function hebeAb(anruf, bein) {
@@ -283,7 +303,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     }
     elevenlabs.setzeVariablen(anruf.konversation, bindung.variablen);
     if (abgebrochen()) return;
-    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
+    await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", angaben: { status: "completed" } });
     if (abgebrochen()) return;
     await hebeAb(anruf, "el");
     if (abgebrochen()) return;
@@ -319,17 +339,18 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
   };
   elevenlabs.beiBeendigung(beendeVonAussen);
 
+  const festeWege = festeWegeVon({ umgebung, oeffentlich, eingehend, waehle });
+
   return {
     name: "telnyx",
     fehler: (antwort, anfrage) => erfindeFehler(gescheitertesAuflegen, anfrage, antwort),
     zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
     wege: eigeneWege.concat(nummern.wege),
     behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
-      if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
-      if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
+      const fester = festeWege.get(pfad);
+      if (fester) return fester({ anfrage, roh, antwort });
       const texml = TEXML_MUSTER.exec(pfad);
       if (texml) return (methode === "GET" ? zeigeTexml : aktualisiereTexml)(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
-      if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       const abgefragt = LEITUNG_MUSTER.exec(pfad);
       if (abgefragt) return zeigeLeitung(anrufe, abgefragt[1], antwort);

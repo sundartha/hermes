@@ -135,6 +135,7 @@ function erzeugeNutzerBestand() {
     const einer = nutzer.get(id);
     if (!einer) return nichtGefunden(antwort);
     const email = kleinschrift(felder.email ?? einer.email);
+    if (email !== einer.email && einer.email_verified) return lehneAb(antwort, "email_already_verified");
     if ((mitEmail(email) ?? einer) !== einer) return lehneAb(antwort, "email_not_available");
     Object.assign(einer, { email, email_verified: felder.email_verified ?? einer.email_verified });
     return antworteJson(antwort, HTTP_OK, einer);

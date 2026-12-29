@@ -1,4 +1,4 @@
-import { CONSULT_EVENT, CONSULT_POLL_ABORT_MS } from "../consult/delivery.ts";
+import { CONSULT_POLL_ABORT_MS, NO_EVENT } from "../consult/delivery.ts";
 import { resolveGatewayUrl, config } from "../config.ts";
 import { placeCallHopFristMs } from "../anrufe/eingang.ts";
 import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
@@ -21,6 +21,8 @@ interface HopAnfrage {
 interface HopFehler extends Error {
   httpStatus?: number;
   reason?: string;
+  minutenfaktor?: unknown;
+  restminuten?: unknown;
   inputError?: string;
   inputField?: string;
   inputMax?: number;
@@ -50,6 +52,10 @@ function eingabehinweis(json: unknown, hinweis: string): Partial<HopFehler> {
   };
 }
 
+function ablehnungsgrund(json: unknown, reason: string): Partial<HopFehler> {
+  return { reason, minutenfaktor: feld(json, "minutenfaktor"), restminuten: feld(json, "restminuten") };
+}
+
 async function api({ method, path, body, identity, scopedTenant, timeoutMs }: HopAnfrage & { timeoutMs: number }): Promise<unknown> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (identity) headers["X-Internal-Identity"] = identity;
@@ -66,7 +72,7 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }: Ho
     err.httpStatus = res.status;
     const reason = feld(json, "reason");
     const hinweis = feld(json, "error");
-    if (typeof reason === "string") err.reason = reason;
+    if (typeof reason === "string") Object.assign(err, ablehnungsgrund(json, reason));
     else if (res.status === BAD_REQUEST_STATUS && typeof hinweis === "string") Object.assign(err, eingabehinweis(json, hinweis));
     throw err;
   }
@@ -135,12 +141,6 @@ export async function placeCallHop({ identity, scopedTenant, body }: Omit<HopAnf
   }
 }
 
-const NO_CONSULT_EVENT = Object.freeze({
-  event: CONSULT_EVENT.NONE,
-  eventId: null,
-  questions: [],
-});
-
 export async function pollConsultHop({ identity, scopedTenant, path }: Omit<HopAnfrage, "method" | "body">): Promise<unknown> {
   try {
     return await api({
@@ -151,7 +151,7 @@ export async function pollConsultHop({ identity, scopedTenant, path }: Omit<HopA
       timeoutMs: CONSULT_POLL_ABORT_MS,
     });
   } catch (err) {
-    if (isAbortError(err)) return NO_CONSULT_EVENT;
+    if (isAbortError(err)) return NO_EVENT;
     throw err;
   }
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { AUFTRAG_ID, FREMDER_MANDANT, MANDANT, NUMMERN, NUMMER_ID, aufbau } from "./zwei-server-hilfen.js";
 
 const AUSGEFALLEN = "a-host:ausgefallen";
@@ -95,22 +96,23 @@ test("Laesst sich der Auftrag eines Kunden nicht schliessen, wird der des naechs
 });
 
 const NICHT_LESBAR = [
-  ["das Verzeichnis der offenen Auftraege", /FROM offener_auftrag_schluessel\b/],
-  ["die Auftraege", /^\s*SELECT[\s\S]*FROM provisioning_job\b/],
-  ["die Nummern zu den Auftraegen", /^\s*SELECT[\s\S]*FROM number\b/],
-  ["die Kunden zu den Auftraegen", /^\s*SELECT[\s\S]*FROM tenant\b/],
+  ["die Kunden mit offenen Auftraegen", sucheUeberAlleKunden("provisioning_job")],
+  ["die Auftraege eines Kunden", { tabelle: "provisioning_job", bei: "lesen", wenn: "current_setting('role') <> 'hermes_system_leser'" }],
+  ["die Nummern zu den Auftraegen", { tabelle: "number", bei: "lesen" }],
+  ["die Kundendaten zu den Auftraegen", { tabelle: "tenant", bei: "lesen" }],
 ];
 
-for (const [was, abfrage] of NICHT_LESBAR)
+for (const [was, stoerung] of NICHT_LESBAR)
   test(`Sind ${was} nicht lesbar, uebernimmt, schliesst und bestellt der Abgleich nichts, der naechste Abgleich holt beides nach`, async (t) => {
-    const { telnyx, server, lesen, anlegen } = await aufbau(t);
+    const { telnyx, server, lesen, anlegen, runner } = await aufbau(t);
     const b = await server();
     await anlegen(eigenerBestand("provisioning"));
     await anlegen(fremderBestand("active"), FREMDER_MANDANT);
-    b.stoerung.bei = abfrage;
+    const { beheben } = await stoereDatenbank(t, (text) => runner.withClient((db) => db.query(text)), stoerung);
 
     await b.offeneAuftraegeAbgleichen();
     await b.abarbeiten();
+    await beheben();
 
     const unberuehrt = { status: "queued", instanz: AUSGEFALLEN, attempts: 0 };
     assert.deepEqual(await lesen(AUFTRAGSZEILEN), [{ id: AUFTRAG_ID, ...unberuehrt }]);
@@ -118,7 +120,6 @@ for (const [was, abfrage] of NICHT_LESBAR)
     assert.equal(telnyx.anfragen, 0, "ohne lesbaren Stand geht nichts an den Anbieter");
     assert.deepEqual(meldungen("error"), ["[provision-reconcile] Abgleich der offenen Auftraege fehlgeschlagen"]);
 
-    b.stoerung.bei = null;
     await b.offeneAuftraegeAbgleichen();
     await b.abarbeiten();
 
@@ -149,6 +150,7 @@ test("Sind Auftraege zweier Kunden liegen geblieben, liest der Abgleich nur dies
   const b = await umgebung.server();
   await kundenOhneAuftrag(umgebung);
   await zweiKundenWartenAufIhreNummer(umgebung);
+  await umgebung.ausfuehren("DELETE FROM offener_auftrag_schluessel");
 
   const { gelieferteKunden } = await b.kundenLesungenWaehrend(b.offeneAuftraegeAbgleichen);
   await b.abarbeiten();

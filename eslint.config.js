@@ -592,6 +592,21 @@ const dateiBloecke = [
     },
   },
   {
+    name: "transaktion-nur-ueber-die-hilfe",
+    files: ["store", "billing", "kundenkonto"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
+    plugins: { "hermes-transaktion": { rules: { "nur-ueber-die-hilfe": builtinRules.get("no-restricted-syntax") } } },
+    rules: {
+      "hermes-transaktion/nur-ueber-die-hilfe": [
+        "error",
+        ...["Literal[value=/^\\s*(BEGIN|START\\s+TRANSACTION)\\b/i]", "TemplateElement[value.raw=/^\\s*(BEGIN|START\\s+TRANSACTION)\\b/i]"].map((selector) => ({
+          selector,
+          message:
+            "Kein BEGIN von Hand: imMandantenArbeit oder inTransaktion, oder inEigenerTransaktion mit Grund (src/db/im-mandanten-arbeit.ts). Das COMMIT von Hand würde sonst einen offenen Schritt vorzeitig speichern.",
+        })),
+      ],
+    },
+  },
+  {
     name: "speicher-ohne-kopie",
     files: [`src/store/**/*.${ENDUNGEN}`],
     plugins: { "hermes-speicher": { rules: { "ohne-kopie": builtinRules.get("no-restricted-syntax") } } },

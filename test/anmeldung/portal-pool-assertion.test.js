@@ -5,6 +5,7 @@ import pg from "pg";
 import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
+import { makePortalStore } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { config } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
@@ -118,6 +119,27 @@ test("S1-13b: withClient released den Work-Client auch wenn fn wirft (finally-Ga
     /boom-in-fn/,
   );
   assert.equal(workReleasedCount(), 1, "Work-Client muss trotz Wurf released werden");
+});
+
+test("Portal-Pool: scheitert eine Arbeit und danach auch das Zuruecknehmen, wird die Verbindung weggeworfen, statt mit offener Transaktion an den naechsten Kunden zu gehen", async () => {
+  const abriss = new Error("Verbindung beim Zuruecknehmen abgerissen");
+  const zurueckgegeben = [];
+  const pool = {
+    connect: async () => ({
+      query: async (text) => {
+        if (text === "ROLLBACK") throw abriss;
+        return { rows: [{ is_su: "off", rolbypassrls: false }] };
+      },
+      release: (fehler) => zurueckgegeben.push(fehler),
+    }),
+    end: async () => {},
+  };
+  const runner = await createPortalRunner({ pool });
+  const arbeit = makePortalStore(runner).withTenant("t_abriss", () => Promise.reject(new Error("Arbeit gescheitert")));
+
+  await assert.rejects(arbeit, { message: "Arbeit gescheitert" });
+
+  assert.deepEqual(zurueckgegeben, [undefined, abriss], "Verbindung der Rollenpruefung heil zurueck, die der Arbeit mit Fehler");
 });
 
 test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen statt den Prozess zu stuerzen", async (t) => {

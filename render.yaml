@@ -70,6 +70,8 @@ services:
         sync: false
       - key: ELEVENLABS_VOICE_ID
         sync: false
+      - key: ELEVENLABS_WEBHOOK_SECRET
+        sync: false
       - key: EL_CONSULT_ACK_MS
         value: "5000"
       - key: EL_CONSULT_ANSWER_MS
@@ -81,10 +83,6 @@ services:
       - key: EXA_API_KEY
         sync: false
       - key: HERMES_DEPLOY_TOKEN
-        sync: false
-      - key: INBOUND_OWNER_GREETING_ENABLED
-        sync: false
-      - key: INBOUND_OWNER_GREETING_TENANT_IDS
         sync: false
       - key: IN_CALL_CONSULT_ENABLED
         value: "true"
@@ -126,10 +124,6 @@ services:
         sync: false
       - key: OIDC_CLIENT_SECRET
         sync: false
-      - key: OWNER_SELF_CALL_ENABLED
-        sync: false
-      - key: OWNER_SELF_CALL_TENANT_IDS
-        sync: false
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PER_TARGET_CALL_CAP
@@ -148,6 +142,8 @@ services:
         value: "true"
       - key: PUBLIC_URL
         value: "https://app.sundartha.com"
+      - key: QUEUE_BACKEND
+        value: "pgboss"
       - key: RESEARCH_ENABLED
         value: "false"
       - key: SELF_SERVICE_ENABLED
@@ -183,6 +179,10 @@ services:
       - key: TELNYX_CONNECTION_ID
         sync: false
       - key: TELNYX_PUBLIC_KEY
+        sync: false
+      - key: TELNYX_SIP_TRUNK_PASSWORD
+        sync: false
+      - key: TELNYX_SIP_TRUNK_USERNAME
         sync: false
       - key: TOOL_FOLLOW_UP_ENABLED
         value: "true"

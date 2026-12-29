@@ -6,6 +6,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { halteDatenbankAn, speichernDesEndes } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -17,6 +18,7 @@ const MS_JE_SEKUNDE = 1_000;
 const SEKUNDEN_JE_MINUTE = 60;
 const TAKT_DES_FRISTENLAUFS_S = 15;
 const FRISTENLAUF_TAKT_MS = 100;
+const AUFLEGEN_SPAETESTENS_MS = 15_000;
 const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 const kunde = (index) => ({
@@ -337,16 +339,23 @@ test("Ausgehend: beim Waehlen bekommt Telnyx time_limit_secs = 7200 als Rueckhal
   assert.equal(wahl.time_limit_secs, ELEVENLABS_HOECHSTDAUER_S, "die Wahl traegt den ElevenLabs-Hoechstwert als Zeitgrenze beim Anbieter, nicht keine");
 });
 
-test("Ausgehend: sind die Restminuten beim Abheben 0, legt Hermes sofort auf und spielt keinen Vorspann", GRENZE, async (t) => {
+const auflegebefehleBinnenFrist = (callId) =>
+  umgebung.srv
+    .warteBis({ signal: AbortSignal.timeout(AUFLEGEN_SPAETESTENS_MS) }, () => aktionenAm(callId, "hangup").length, [umgebung.attrappe.ereignisse])
+    .catch(() => aktionenAm(callId, "hangup").length);
+
+test("Ausgehend, beim Abheben 0 Restminuten: Hermes legt den Angerufenen auch dann auf, wenn die Datenbank das Ende speichert, aber nicht mehr antwortet", GRENZE, async (t) => {
   const callId = await kundeRuftAus(t, KUNDE_AUFGEBRAUCHT);
   const abgehobenUm = new Date(Date.parse(await waehlzeit(callId)) - LAUFEND_SEIT_DREI_MINUTEN_S * MS_JE_SEKUNDE).toISOString();
   await anrufLaeuftInAnderemProzess(t, { tenantId: KUNDE_AUFGEBRAUCHT.id, abgehobenUm });
-  await telnyxEreignis(callId, "call.answered");
-  await umgebung.srv.warteBis(t, () => aktionenAm(callId, "hangup").length > 0 || aktionenAm(callId, "playback_start").length > 0);
+  const endeSpeichern = await halteDatenbankAn(t, umgebung.srv, speichernDesEndes(callId));
 
-  assert.equal(aktionenAm(callId, "playback_start").length, 0, "bei 0 Restminuten beim Abheben startet kein Vorspann");
-  assert.equal(aktionenAm(callId, "hangup").length, 1, "bei 0 Restminuten beim Abheben legt Hermes das Bein des Angerufenen auf");
-  await umgebung.srv.warteBis(t, async () => (await anrufzeile(callId)).status !== "active");
+  await telnyxEreignis(callId, "call.answered");
+  await endeSpeichern.erreicht(t);
+  const auflegebefehle = await auflegebefehleBinnenFrist(callId);
+  await endeSpeichern.beheben();
+
+  assert.equal(auflegebefehle, 1, "Auflegebefehle an den Angerufenen, während die Antwort der Datenbank aussteht");
 });
 
 test("Ausgehend, Betreiber: call.answered setzt maxDurationS = 7200 und die Frist 7200 s ab dem Abheben", GRENZE, async (t) => {

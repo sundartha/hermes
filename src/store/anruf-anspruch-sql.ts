@@ -10,14 +10,14 @@ import {
   EINGEHEND_PLATZ_FRIST_MS,
   LEITUNGSPLATZ_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion, kundeFestlegen, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
 import { ZAEHLEN_SQL } from "./anrufe.js";
 import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.js";
 
-const FRIST_SQL = `SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $1, true)`;
-const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
+const GRUND = "Der Anruf muss vor dem Waehlen gespeichert sein, eine Ablehnung rollt zurueck";
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
 const SAVEPOINT_SQL = "SAVEPOINT platz";
 const ZURUECK_SQL = "ROLLBACK TO SAVEPOINT platz";
@@ -30,7 +30,7 @@ interface Verbindung {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Verbindung, verwerfen?: Verwerfen) => Promise<T>) => Promise<T> };
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => Anruf;
   schreibeAnrufZeile: (client: Verbindung, tenantId: string, call: Anruf) => Promise<unknown>;
@@ -42,7 +42,7 @@ interface Abhaengigkeiten {
 
 interface Schritt {
   client: Verbindung;
-  bestaetige: () => Promise<void>;
+  bestaetige: () => void;
 }
 
 function macheLeser({ client, tenantId, zeilenZuAnrufen }: { client: Verbindung; tenantId: string } & Pick<Abhaengigkeiten, "zeilenZuAnrufen">): Leser {
@@ -109,32 +109,23 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
   const { zeilenZuAnrufen, schreibeAnrufZeile } = abh;
 
   async function inTransaktion<E>({ call, tenantId }: { call: Anruf; tenantId: string }, arbeit: (schritt: Schritt) => Promise<E>): Promise<E> {
-    const commit = { begonnen: false };
-    const transaktion = async (client: Verbindung): Promise<E> => {
-      const bestaetige = async (): Promise<void> => {
-        commit.begonnen = true;
-        await client.query("COMMIT");
-      };
-      await client.query("BEGIN");
-      try {
-        await client.query(FRIST_SQL, [String(ANRUF_SPERRE_FRIST_MS)]);
-        await client.query(MANDANT_SQL, [tenantId]);
-        const ergebnis = await arbeit({ client, bestaetige });
-        if (!commit.begonnen) await client.query("ROLLBACK");
-        return ergebnis;
-      } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw fehler;
-      }
+    const anspruch = { bestaetigt: false };
+    const bestaetige = (): void => {
+      anspruch.bestaetigt = true;
     };
+    const transaktion = (client: Verbindung, verwerfen?: Verwerfen): Promise<E> =>
+      inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: ANRUF_SPERRE_FRIST_MS, speichern: () => anspruch.bestaetigt }, async () => {
+        await kundeFestlegen(client, tenantId);
+        return arbeit({ client, bestaetige });
+      });
     let ergebnis: E;
     try {
       ergebnis = await abh.runner.withClient(transaktion);
     } catch (fehler) {
-      if (commit.begonnen) await abh.zuruecknehmen(call);
+      if (anspruch.bestaetigt) await abh.zuruecknehmen(call);
       throw fehler;
     }
-    if (commit.begonnen) await abh.uebernehme(call);
+    if (anspruch.bestaetigt) await abh.uebernehme(call);
     return ergebnis;
   }
 
@@ -148,7 +139,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
       await messung.teil("ms_speichern", () => schreibeAnrufZeile(client, tenantId, call));
       const ausgang = await messung.teil("ms_platz", async () => {
         const belegt = await belegePlatz({ client, callId: call.id, platz, wartet });
-        if (!belegt.abgelehnt) await bestaetige();
+        if (!belegt.abgelehnt) bestaetige();
         return belegt;
       });
       return ausgang.abgelehnt ? { abgelehnt: ausgang.abgelehnt } : { call, wartet: ausgang.wartet };
@@ -174,7 +165,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
           beiFehler: trotzdemAnnehmen,
         });
         if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL) return null;
-        await bestaetige();
+        bestaetige();
         return call;
       }),
     );

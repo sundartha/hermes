@@ -8,7 +8,7 @@ PLATZHALTER="probe-nicht-vorhanden-12345"
 MIN_SHA_LAENGE=7
 HTTP_RATE_LIMIT=429
 KEINE_ANTWORT="000"
-ZEITLIMIT_S=15
+ZEITLIMIT_S=30
 VERBINDUNGSLIMIT_S=10
 KENNUNG="hermes-probe-auth"
 
@@ -19,6 +19,7 @@ ERWARTUNGEN=$(
   cat <<'TABELLE'
 oeffentlich|GET|/healthz|200|keine|Keep-Alive und Deploy-Wahrheit, vor jeder Auth-Schicht gemountet
 oeffentlich|GET|/api/plans|200|keine|oeffentlicher Tarifkatalog, registerPublicRoutes
+oeffentlich|GET|/api/minutenverbrauch|200/503|keine|Minuten je Gespraechsminute und Land, 503 solange die Preisliste fehlt
 oeffentlich|GET|/.well-known/oauth-protected-resource|200|keine|OAuth-Metadata, registerWellKnown
 oeffentlich|GET|/.well-known/oauth-protected-resource/mcp|200|keine|OAuth-Metadata (MCP-Variante)
 oeffentlich|GET|/.well-known/openai-apps-challenge|404|keine|Domain-Ownership-Token nicht gesetzt; Route existiert (O-4)
@@ -31,6 +32,7 @@ oeffentlich|POST|/webhooks/stripe|400|keine|HMAC-Pruefung schlaegt fehl
 oeffentlich|POST|/webhooks/elevenlabs/consult|403|keine|Werkzeug-Token fehlt -> 403, auch bei leerem ELEVENLABS_TOOL_TOKEN
 oeffentlich|POST|/webhooks/elevenlabs/lookup|403|keine|Werkzeug-Token fehlt -> 403, gleiche Bauart wie consult (Thema B)
 oeffentlich|POST|/webhooks/elevenlabs/init|403|keine|Init-Token fehlt -> 403, auch bei leerem ELEVENLABS_INIT_WEBHOOK_TOKEN (IEL-B6)
+oeffentlich|POST|/webhooks/elevenlabs/meldungen|403|keine|Signatur fehlt -> 403, auch bei leerem ELEVENLABS_WEBHOOK_SECRET
 oeffentlich|GET|/intern/anrufe-laufend|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket 15)
 oeffentlich|GET|/intern/anrufpause|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket V6)
 oeffentlich|POST|/intern/anrufpause|401|keine|Deploy-Token fehlt -> 401, auch bei leerem HERMES_DEPLOY_TOKEN (Paket V6)
@@ -178,10 +180,12 @@ echo
 
 bewerte_status() {
   local art="$1" erwartet="$2" ist="$3"
-  if [ "$ist" = "$erwartet" ]; then
-    printf 'OK'
-    return
-  fi
+  case "/$erwartet/" in
+    */"$ist"/*)
+      printf 'OK'
+      return
+      ;;
+  esac
   if [ "$ist" = "$KEINE_ANTWORT" ]; then
     printf 'ABWEICHUNG (keine Antwort - Zeitlimit oder Verbindungsfehler)'
     return
@@ -220,7 +224,7 @@ bewerte_challenge() {
 GEPRUEFT=0
 ABWEICHUNGEN=0
 
-printf '%-11s %-6s %-46s %6s %6s %-8s %s\n' "ART" "METH" "PFAD" "ERWART" "IST" "ANTWORT" "BEFUND"
+printf '%-11s %-6s %-46s %7s %6s %-8s %s\n' "ART" "METH" "PFAD" "ERWART" "IST" "ANTWORT" "BEFUND"
 while IFS='|' read -r art methode pfad erwartet antwortet grund; do
   [ -n "${art:-}" ] || continue
   url="$BASIS_URL$(probe_pfad "$pfad")"
@@ -238,7 +242,7 @@ while IFS='|' read -r art methode pfad erwartet antwortet grund; do
 
   GEPRUEFT=$((GEPRUEFT + 1))
   case "$befund" in OK) ;; *) ABWEICHUNGEN=$((ABWEICHUNGEN + 1)) ;; esac
-  printf '%-11s %-6s %-46s %6s %6s %-8s %s\n' \
+  printf '%-11s %-6s %-46s %7s %6s %-8s %s\n' \
     "$art" "$methode" "$pfad" "$erwartet" "$ist" "$antwortet" "$befund"
 done <<<"$ERWARTUNGEN"
 

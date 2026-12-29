@@ -207,8 +207,6 @@ function testConfig(overrides = {}) {
     perTargetCallCap: 100,
     minutenJeTarif: KONTINGENT_JE_TARIF,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     ...vorspannKonfig(MANDANTEN_TEIL_B, EL_OUTBOUND_CONFIG),
     telnyxAssistant: { enabled: false },
     telnyxElevenLabs: {},

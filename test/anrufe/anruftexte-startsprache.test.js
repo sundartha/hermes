@@ -128,7 +128,7 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist englisch, auch bei Weltstan
   }
 });
 
-const FREMDES_ZIEL = "+15551234567";
+const FREMDES_ZIEL = "+12125550147";
 const ERLAUBTES_ZIEL = "+4915112345678";
 const HTTP_ABBRUCH_VOR_WAHL = 409;
 const ZWEI_ABLEHNUNGEN = 2;

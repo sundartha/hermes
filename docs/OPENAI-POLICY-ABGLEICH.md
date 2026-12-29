@@ -129,7 +129,7 @@ nie gemessen.
   - Globaler Notaus: Gate `outbound_frozen` (`src/anrufe/outbound-gates.ts#gate "outbound_frozen"`).
   - Verifikation des Kontos: Gate `kyc` (`src/anrufe/outbound-gates.ts#gate "kyc"`), Mindeststufe
     `KYC_OUTBOUND_MIN = KYC_LEVEL.CARD` (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`).
-  - Sperrliste und Land-Gate: `deniedPrefix` bzw. `countryGateAllowed` in `numberGateError`
+  - Sperrliste und Land-Gate: `nummernsperre` bzw. `countryGateAllowed` in `numberGateError`
     (`src/anrufe/outbound-gates.ts#numberGateError`, `src/anrufe/outbound-gates.ts#countryGateAllowed`),
     ausgefuehrt im Gate `number_gate` (`src/anrufe/outbound-gates.ts#gate "number_gate"`).
   - Stundenlimit pro Mandant und Wiederholungs-Grenze je Ziel im Zeitfenster:
@@ -203,10 +203,10 @@ nie gemessen.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
   (`src/anrufe/outbound-gates.ts#gate "owner_name"`).
 - Eng begrenzte Ausnahme: ruft der Mandant seine EIGENE hinterlegte Nummer an, entfaellt nur der
-  lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzungen: exakte
-  String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`), ein
-  ausdruecklich freigeschalteter Mandant (`src/anrufe/callee-is-owner.ts#ownerSelfCallGranted`) und ein Schalter, der
-  per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
+  lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzung: exakte
+  String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`). Hinterlegt wird
+  nur eine Nummer, die der Mandant durch einen Anruf an seine Hermes-Nummer bestaetigt hat
+  (`src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
@@ -605,7 +605,7 @@ im Abschnitt "Minimale Antworten" behandelt.
 
 | Werkzeug | Felder der Antwort | Kategorie |
 |---|---|---|
-| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
+| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated`, `plan_minutes_per_call_minute`, `max_call_minutes` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
 | `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.js#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
 | `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
 | `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
@@ -791,7 +791,7 @@ src/anrufe/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen"
 src/anrufe/outbound-gates.ts#gate "kyc" | name: "kyc"
 src/anrufe/outbound-gates.ts#allowlistError | function allowlistError(
 src/begriffe/mandant.ts#KYC_OUTBOUND_MIN | KYC_OUTBOUND_MIN = KYC_LEVEL.CARD
-src/anrufe/outbound-gates.ts#numberGateError | deniedPrefix(to)
+src/anrufe/outbound-gates.ts#numberGateError | nummernsperre(to)
 src/anrufe/outbound-gates.ts#countryGateAllowed | function countryGateAllowed
 src/anrufe/outbound-gates.ts#gate "number_gate" | name: "number_gate"
 src/anrufe/outbound-gates.ts#callQuotaError | function callQuotaError
@@ -805,8 +805,7 @@ src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
 elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
 src/elevenlabs/outbound.js#dynamicVariables | eroeffnung
 src/anrufe/callee-is-owner.ts#calleeIsOwner | to === ownNumber
-src/anrufe/callee-is-owner.ts#ownerSelfCallGranted | export function ownerSelfCallGranted
-src/config.ts#rawConfig.ownerSelfCallEnabled | fallback: false
+src/store/kunde-sql.ts#HANDY_BESTAETIGEN_SQL | SET private_number = handy_anrufer
 src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
 src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing

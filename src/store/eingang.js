@@ -1,19 +1,23 @@
 import { macheSpeicherSperre } from "./sperre.js";
+import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { starteLauf } from "./kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
 import { macheFristenSql } from "./fristen-sql.js";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
+import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
 import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
+import { makePostgresPreisliste } from "./preisliste-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
+import { createPgPoolRunner } from "./pg-runner.js";
 export { makeAuditStore } from "./audit-store.js";
 export { makeDurableAudit } from "./durable-audit.js";
 
@@ -38,7 +42,6 @@ function fristenSchreiber({ runner, store }) {
 
 async function createPgBackend() {
   const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("../config.ts"), import("./eigene-kennung.ts")]);
-  const { createPgPoolRunner } = await import("./pg-runner.js");
   const {
     makePgStore,
     macheRueckfrageSql,
@@ -48,7 +51,6 @@ async function createPgBackend() {
   const { rolleVorhanden: rolleImKatalog } = await import("../db/migrate.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
-  const { makePostgresKonsultPlaetze } = await import("./konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -82,10 +84,11 @@ async function createPgBackend() {
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
+    anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
     ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
-    konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql(schreiber),
     ...macheLeitungNachfrageSql(schreiber),
@@ -99,6 +102,7 @@ async function createPgBackend() {
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
+    anrufStaende: macheAnrufStaende(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -120,13 +124,33 @@ const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
 export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
+  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
+  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
+  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
+};
+
+const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
+
+export const anrufstartFehler = {
+  ablegen: (meldung) => aktiveAnrufstartFehler().ablegen(meldung),
+  grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
-export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
+export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
+const aktivePreisliste = () => geoeffnetesBackend().preisliste;
+
+export const preisliste = {
+  stand: () => aktivePreisliste().stand(),
+  hatPreise: () => aktivePreisliste().hatPreise(),
+  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
+  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
+  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
+};
+
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -149,13 +173,6 @@ export const vorspannZustand = {
   entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
   speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
   legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
-};
-
-const aktiveKonsultPlaetze = () => geoeffnetesBackend().konsultPlaetze;
-
-export const konsultPlaetze = {
-  belegen: (anfrage) => aktiveKonsultPlaetze().belegen(anfrage),
-  freigeben: (platzId) => aktiveKonsultPlaetze().freigeben(platzId),
 };
 
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./eigene-kennung.ts")).EIGENE_KENNUNG) });
@@ -241,7 +258,7 @@ export const {
   mandantSperreGelesen,
   identitaetSetzenFallsLeer,
   rueckfrageGelesen,
-  zustellzeitGelesen,
+  anrufStaende,
   ausfallSql,
   nummernSql,
   nummernkaufSql,
@@ -250,6 +267,7 @@ export const {
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
+  imArbeitsschritt,
   newId,
   createCall,
   persistCall,
@@ -329,6 +347,8 @@ export const {
   kontoLoeschStand,
   kontoLoeschen,
   exportTenantDataGelesen,
+  anrufeFuerAnsicht,
+  anrufFuerAnsicht,
   zaehleAnrufeSeit,
   updateSettings,
   resolveProfile,
@@ -442,10 +462,11 @@ export {
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
-export { makeKonsultPlaetze } from "../utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
 export { makeKundenmailAblage } from "./kundenmail-sql.ts";
-export { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { mitSchritten } from "../db/arbeitsschritt.ts";
+export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { createPgPoolRunner };
 export { kaufBestaetigen } from "./mandant-sql.js";
 export { speicherBereiche } from "./bereiche.js";
 export {

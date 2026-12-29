@@ -6,6 +6,8 @@ import {
   internalOnly,
   antworteFehler,
   HTTP_NOT_FOUND,
+  HTTP_SERVICE_UNAVAILABLE,
+  istFristfehler,
   monthStart,
   pruefeAbfrage,
   jetztDatum,
@@ -14,7 +16,7 @@ import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
-import type { ErgebnisseIn, UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
+import { type ErgebnisseIn, leseUebersetzungen, type UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];
 
@@ -32,11 +34,12 @@ interface AboLesung {
 }
 
 interface Speicher {
-  aboGelesen: (tenantId: string) => Promise<AboLesung>;
+  imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
+  kundeMitAbo: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown; aboLesung: AboLesung }>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  leseCallUngebunden: (id: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null | undefined>;
+  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -49,9 +52,6 @@ interface AnrufAuszug {
 }
 
 interface Bereiche {
-  mandant: {
-    tenantContext: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown }>;
-  };
   zustandAnrufe: {
     auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
@@ -111,55 +111,34 @@ const wartetMoeglich = (anruf: AnrufAnsicht): boolean =>
 async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe: T[]): Promise<T[]> {
   const kandidaten = anrufe.filter(wartetMoeglich).map(anrufKennung);
   if (!store.leitungsplaetze || kandidaten.length === 0) return anrufe;
-  try {
-    const mitPlatz = await store.leitungsplaetze.belegteAnrufe(kandidaten);
-    const wartend = new Set(kandidaten.filter((kennung) => !mitPlatz.has(kennung)));
-    return anrufe.map((anruf) => (wartend.has(anrufKennung(anruf)) ? { ...anruf, queued: true } : anruf));
-  } catch (fehler) {
-    console.error("[api-read] Leitungsplaetze nicht lesbar, Anrufe ohne queued:", fehler instanceof Error ? fehler.message : fehler);
-    return anrufe;
-  }
+  const mitPlatz = await store.leitungsplaetze.belegteAnrufe(kandidaten);
+  const wartend = new Set(kandidaten.filter((kennung) => !mitPlatz.has(kennung)));
+  return anrufe.map((anruf) => (wartend.has(anrufKennung(anruf)) ? { ...anruf, queued: true } : anruf));
 }
 
 const kundenportalUrl = (config: Konfiguration): string =>
   `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`;
 
-const inSprache = async <T extends UebersetzbarerAnruf>(
-  ergebnisseIn: ErgebnisseIn,
-  { tenantId, sprache, anrufe }: { tenantId: string; sprache: string | undefined; anrufe: T[] },
-): Promise<T[]> => (sprache ? ergebnisseIn({ tenantId, sprache, anrufe }) : anrufe);
-
-async function zeigeZustand({
-  store,
-  ergebnisseIn,
-  bereiche,
-  config,
-  tenantId,
-  language,
-  ergebnisSprache,
-  res,
-}: {
+interface ZustandAnfrage {
   store: Speicher;
-  ergebnisseIn: ErgebnisseIn;
   bereiche: Bereiche;
   config: Konfiguration;
   tenantId: string;
   language: string | undefined;
   ergebnisSprache: string | undefined;
-  res: Response;
-}): Promise<void> {
-  const ctx = await bereiche.mandant.tenantContext(tenantId);
-  const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
-  const anrufe = await inSprache(ergebnisseIn, { tenantId, sprache: ergebnisSprache, anrufe: auszug.calls });
-  const jetzt = jetztDatum();
-  const monatsanfang = monthStart(jetzt);
-  const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const aboLesung = await store.aboGelesen(tenantId);
+}
+
+async function leseZustand({ store, bereiche, config, tenantId, language, ergebnisSprache }: ZustandAnfrage) {
+  const { settings, ownerName, aboLesung } = await store.kundeMitAbo(tenantId);
   const { abo } = aboLesung;
+  const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
+  const anrufe = await markiereWartende(store, auszug.calls);
+  const gespeichert = ergebnisSprache ? await leseUebersetzungen({ tenantId, sprache: ergebnisSprache, anrufe }, settings) : null;
+  const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monthStart(jetztDatum()).toISOString());
   const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
-  res.json({
+  const zustand = {
     statusLine: statuszeileAusKopie({
       sprache: language,
       aboLesung,
@@ -168,8 +147,7 @@ async function zeigeZustand({
     }),
     portalUrl: hatLaufendesAbo(abo) ? kundenportalUrl(config) : PREISUEBERSICHT_URL,
     tarifFehlt: tarifFehlt(aboLesung),
-    settings: ctx.settings,
-    calls: await markiereWartende(store, anrufe.map(publicCall)),
+    settings,
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
@@ -182,11 +160,19 @@ async function zeigeZustand({
       number: agentNummer.number,
       numberStatus,
       numberStatusText: nummerStatusText(language, numberStatus),
-      owner: ctx.ownerName,
+      owner: ownerName ?? "",
       model: config.llm.llmModel,
       voiceEngine: config.voice.voiceEngine,
     },
-  });
+  };
+  return { zustand, anrufe, gespeichert };
+}
+
+async function zeigeZustand(anfrage: ZustandAnfrage, ergebnisseIn: ErgebnisseIn, res: Response): Promise<void> {
+  const { store, tenantId, ergebnisSprache: sprache } = anfrage;
+  const { zustand, anrufe, gespeichert } = await store.imArbeitsschritt({ tenantId }, () => leseZustand(anfrage));
+  const calls = sprache ? await ergebnisseIn({ tenantId, sprache, anrufe, gespeichert }) : anrufe;
+  res.json({ ...zustand, calls: calls.map(publicCall) });
 }
 
 const SPRACHANGABE_HOECHSTENS = 35;
@@ -194,31 +180,32 @@ const SPRACHANGABE = z.string().min(1).max(SPRACHANGABE_HOECHSTENS);
 const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
 const ZUSTAND_ABFRAGE = ANRUF_ABFRAGE.extend({ result_language: SPRACHANGABE.optional() });
 
-async function zeigeAnruf({
-  store,
-  ergebnisseIn,
-  tenant,
-  callId,
-  tenantId,
-  language,
-  res,
-}: {
+interface AnrufAnfrage {
   store: Speicher;
-  ergebnisseIn: ErgebnisseIn;
   tenant: Mandant;
   callId: string;
   tenantId: string;
-  language: string | undefined;
-  res: Response;
-}): Promise<void> {
-  const call = await store.leseCallUngebunden(callId);
-  if (!call || !tenant.tenantOwnsCall(call, tenantId)) {
+  sprache: string | undefined;
+}
+
+async function leseAnruf({ store, tenant, callId, tenantId, sprache }: AnrufAnfrage) {
+  const anruf = await store.anrufFuerAnsicht(callId, { mandant: tenantId });
+  if (!anruf || !tenant.tenantOwnsCall(anruf, tenantId)) return null;
+  const anrufe = await markiereWartende(store, [anruf]);
+  if (!sprache) return { anrufe, gespeichert: null };
+  const { settings } = await store.kundeMitAbo(tenantId);
+  return { anrufe, gespeichert: await leseUebersetzungen({ tenantId, sprache, anrufe }, settings) };
+}
+
+async function zeigeAnruf(anfrage: AnrufAnfrage, ergebnisseIn: ErgebnisseIn, res: Response): Promise<void> {
+  const { store, callId, tenantId, sprache } = anfrage;
+  const gelesen = await store.imArbeitsschritt({ tenantId, callId }, () => leseAnruf(anfrage));
+  if (!gelesen) {
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const anrufe = await inSprache(ergebnisseIn, { tenantId, sprache: language, anrufe: [call] });
-  const [antwort] = await markiereWartende(store, anrufe.map(publicCall));
-  res.json(antwort);
+  const [anruf] = sprache ? await ergebnisseIn({ tenantId, sprache, ...gelesen }) : gelesen.anrufe;
+  res.json(anruf && publicCall(anruf));
 }
 
 async function zeigeExport({
@@ -274,7 +261,7 @@ export function makeReadRoutes({
       const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
       if (!abfrage) return;
       const { language, result_language: ergebnisSprache } = abfrage;
-      zeigeZustand({ store, ergebnisseIn, bereiche, config, tenantId: requestTenant(req), language, ergebnisSprache, res }).catch(next);
+      zeigeZustand({ store, bereiche, config, tenantId: requestTenant(req), language, ergebnisSprache }, ergebnisseIn, res).catch(next);
     },
   );
 
@@ -282,7 +269,10 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, tenant, callId: req.params.id, tenantId, sprache: abfrage.language }, ergebnisseIn, res).catch((err: unknown) => {
+      if (istFristfehler(err)) antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "read_timeout");
+      else next(err);
+    });
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {

@@ -1,6 +1,8 @@
-import { CONSULT_EVENT } from "../consult/delivery.ts";
+import { CONSULT_EVENT, NO_EVENT } from "../consult/delivery.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS, RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
+import { HTTP_SERVICE_UNAVAILABLE } from "../utils/eingang.ts";
+import { feld } from "./fehler.ts";
 import { jsonText, notAccepted } from "./ausgabe.ts";
 import { rejectRestrictedData } from "./eingabe.ts";
 import {
@@ -78,6 +80,16 @@ function awaitEventView({ event, finished }: { event: Rueckfrage; finished: Anru
 const CONSULT_ANSWER_REJECTED_STATUS = 400;
 const CONSULT_ANSWER_CONFLICT_STATUS = 409;
 
+async function mitErgebnis(event: Rueckfrage, liesAnruf: () => Promise<Anruf>): Promise<{ event: Rueckfrage; finished: Anruf | null }> {
+  if (!ANRUF_BEENDET.includes(event.event)) return { event, finished: null };
+  try {
+    return { event, finished: await liesAnruf() };
+  } catch (err) {
+    if (feld(err, "httpStatus") === HTTP_SERVICE_UNAVAILABLE) return { event: NO_EVENT, finished: null };
+    throw err;
+  }
+}
+
 export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfrage): void {
   uiTool(
     "await_call_event",
@@ -90,10 +102,9 @@ export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfr
     async ({ call_id, after_event_id, language = RUECKFALL_SPRACHE }) => {
       const query = after_event_id ? `?after=${encodeURIComponent(after_event_id)}` : "";
       const event = await pollConsult(`/api/calls/${call_id}/consult${query}`);
-      const finished = ANRUF_BEENDET.includes(event.event)
-        ? await call("GET", `/api/calls/${call_id}?language=${encodeURIComponent(language)}`)
-        : null;
-      const data = awaitEventView({ event, finished });
+      const data = awaitEventView(
+        await mitErgebnis(event, () => call("GET", `/api/calls/${call_id}?language=${encodeURIComponent(language)}`)),
+      );
       return {
         content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,
@@ -133,7 +144,7 @@ export function registerAnswerConsult({ call, uiTool, begriffe }: AntwortAbfrage
           structuredContent: { accepted: true, merged_facts: mergedFacts },
         };
       } catch (err) {
-        const httpStatus: unknown = Reflect.get(Object(err), "httpStatus");
+        const httpStatus = feld(err, "httpStatus");
         if (httpStatus === CONSULT_ANSWER_REJECTED_STATUS)
           return notAccepted(MCP_TEXTS.en.consultAnswerRejected);
         if (httpStatus === CONSULT_ANSWER_CONFLICT_STATUS)

@@ -82,7 +82,7 @@ test("SG-02 Der Export zeigt keinen Aktionspunkt und keine Benachrichtigung eine
   );
 });
 
-test("Der Export mit Anruf-Grenze nennt nur Punkte und Meldungen der gelesenen Anrufe", async () => {
+test("Die Anrufliste mit Anruf-Grenze nennt nur Punkte und Meldungen der gelesenen Anrufe", async () => {
   const { a, b, callId } = await zweiInstanzen();
   const zweiter = a.createCall({ direction: "inbound", from: NUMMER, to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
@@ -90,7 +90,7 @@ test("Der Export mit Anruf-Grenze nennt nur Punkte und Meldungen der gelesenen A
   await a.addNotification("Alt", "x", callId);
   await a.addActionItem(zweiter.id, "Neuer Punkt", "todo");
   await a.addNotification("Neu", "y", zweiter.id);
-  const auszug = await b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID, { anrufe: 1 });
+  const auszug = await b.anrufeFuerAnsicht(BOOTSTRAP_TENANT_ID, { hoechstens: 1 });
   assert.deepEqual(
     auszug.actionItems.map((punkt) => punkt.text),
     ["Neuer Punkt"],

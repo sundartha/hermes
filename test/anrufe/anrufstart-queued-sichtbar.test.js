@@ -9,6 +9,7 @@ import * as speicher from "../../src/store/eingang.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -17,6 +18,7 @@ import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "./laufender-anruf.
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
+const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
 const KUNDEN = 4;
 const PLAETZE = 4;
@@ -174,7 +176,7 @@ const WARTENDER_ANRUF = {
 
 async function liesEinzeln({ anruf, leitungsplaetze }) {
   const tenant = { requestTenant: () => MANDANT, requireTenant: () => MANDANT, tenantOwnsCall: () => true };
-  const store = { getCall: () => anruf, leseCallUngebunden: async () => anruf, leitungsplaetze };
+  const store = mitAboGelesen({ anrufFuerAnsicht: async () => anruf, leitungsplaetze });
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
   const server = await new Promise((listening) => {
@@ -182,7 +184,8 @@ async function liesEinzeln({ anruf, leitungsplaetze }) {
   });
   try {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls/${anruf.id}`);
-    return { status: res.status, body: await res.json() };
+    const text = await res.text();
+    return { status: res.status, text, body: res.status === HTTP_OK ? JSON.parse(text) : null };
   } finally {
     await new Promise((fertig) => server.close(fertig));
   }
@@ -198,15 +201,6 @@ const ABFRAGE_FAELLE = [
   { name: "angenommen", anruf: { answeredAt: "2026-11-18T10:00:05.000Z" }, leitungsplaetze: mitPlaetzen([]), erwartet: undefined },
   { name: "mit Anbieterkennung", anruf: { callControlId: "cc_1" }, leitungsplaetze: mitPlaetzen([]), erwartet: undefined },
   { name: "ohne Platztabelle", leitungsplaetze: undefined, erwartet: undefined },
-  {
-    name: "bei unlesbarer Platztabelle",
-    leitungsplaetze: {
-      belegteAnrufe: async () => {
-        throw new Error("Datenbank weg");
-      },
-    },
-    erwartet: undefined,
-  },
 ];
 
 for (const { name, anruf = {}, leitungsplaetze, erwartet } of ABFRAGE_FAELLE) {
@@ -217,6 +211,13 @@ for (const { name, anruf = {}, leitungsplaetze, erwartet } of ABFRAGE_FAELLE) {
     assert.equal(body.id, WARTENDER_ANRUF.id);
   });
 }
+
+test("queued: sind die Leitungsplätze nicht lesbar, meldet die Anrufabfrage einen Fehler, statt den wartenden Anruf als wählend zu zeigen", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const leitungsplaetze = { belegteAnrufe: () => Promise.reject(new Error("Datenbank weg")) };
+  const { status, text } = await liesEinzeln({ anruf: WARTENDER_ANRUF, leitungsplaetze });
+  assert.equal(status, HTTP_SERVER_FEHLER, text);
+});
 
 test("queued: die Platztabelle wird nur nach Anrufen gefragt, die warten koennen", async () => {
   const gefragt = [];

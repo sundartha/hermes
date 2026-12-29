@@ -3,13 +3,11 @@ import { after, before, describe, test } from "node:test";
 import jsqr from "jsqr";
 import { pictureOfArea } from "./lesbarkeit.js";
 import {
-  CALLER_HIDDEN, DESKTOP, IN_PAGE, NUMBER_SHOWN, PHONE, SKIP, WAITING_FOR_CALL, account, answerStateWith, clickLanguage, linkIsShown, openPage,
+  ANDROID, CALLER_HIDDEN, DESKTOP, IN_PAGE, IPHONE, NUMBER_SHOWN, PHONE, SKIP, WAITING_FOR_CALL, account, answerStateWith, clickLanguage, linkIsShown, openPage,
   signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const CALL_TARGET = "tel:+14155550123";
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
-const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const ANDROID_TABLET = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const NARROW = { width: 390, height: 844 };
 const EXPIRED = "Deine Anmeldung ist abgelaufen";

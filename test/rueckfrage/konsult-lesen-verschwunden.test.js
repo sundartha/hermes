@@ -13,10 +13,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, { anrufIds: [ANRUF] }, async ({ sql, b, langeAbfrage, abfragenOffen }) => {
+    await mitInstanzB(t, { anrufIds: [ANRUF] }, async ({ sql, b, wartendeAbfrage }) => {
       await uhrAnhalten(b);
-      const abruf = langeAbfrage(b, ANRUF);
-      await abfragenOffen(1);
+      const { abruf } = await wartendeAbfrage(b, ANRUF);
       await sql(VERSTECKEN_SQL, [ANRUF, FREMDER.id]);
       await uhrVorstellen(b, HALTEFRIST_MS);
       assert.deepEqual(await abruf, KEIN_EREIGNIS);

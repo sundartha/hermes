@@ -14,6 +14,7 @@ export { handleProvisionJob } from "./provisioning.ts";
 export { nummernOhneKonto, runNummernAbgleich } from "./nummern-abgleich.ts";
 
 export { elevenlabsNummern } from "./nummern-port.ts";
+export { ausgangsTrunkKoerper, hatUnserenAusgang, traegtAusgang } from "./ausgangs-trunk.ts";
 export {
   belegAusAbruffehler,
   belegeInboundTrunk,
@@ -34,7 +35,6 @@ export {
   REGISTRIERUNG_KLASSE,
   registrierungenMitNummer,
   registrierungsKlasse,
-  registrierungsKoerper,
   sipRegistrarWennAktiv,
 } from "./nummern-registrierung.ts";
 

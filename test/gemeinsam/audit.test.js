@@ -42,20 +42,20 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
 
     await t.test("place_call_denied: Denylist-Ablehnung wird auditiert", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
-        to: "+4990012345678",
+        to: "+4990090012345",
         objective: "Termin",
         opening_sentence: "Es geht um Folgendes: Termin.",
       });
       assert.equal(res.status, 403);
-      await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990012345678"))} grund=denylist`).test(srv.stdout));
+      await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990090012345"))} grund=denylist`).test(srv.stdout));
       assert.equal(
         countMatches(
           srv.stdout,
-          `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990012345678"))} grund=denylist`,
+          `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990090012345"))} grund=denylist`,
         ),
         1,
       );
-      assert.equal(srv.stdout.includes("4990012345678"), false);
+      assert.equal(srv.stdout.includes("4990090012345"), false);
     });
 
     await t.test("cancel_call: genau eine Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {

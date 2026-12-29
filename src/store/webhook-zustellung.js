@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND, imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
@@ -47,35 +48,30 @@ function entschluesseln(schluessel, { ankerHash, zeile, callSid }) {
   }
 }
 
-const ZEITGRENZE_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const GRUND = "Die Annahme muss vor der Antwort gespeichert sein, eine doppelte rollt zurueck";
 
 const fristFehler = () => Object.assign(new Error("webhook_zustellung: Zugriffsfrist abgelaufen"), { frist: true });
 
-async function inTransaktion(client, verwerfen, { frist, arbeit, abschluss = () => "COMMIT", nurFrist = false }) {
-  const anweisung = { query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
+async function inTransaktion(client, verwerfen, { frist, arbeit, speichern, nurFrist = false }) {
+  const anweisung = { ...client, query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
   if (nurFrist) return arbeit(anweisung, verwerfen);
-  await anweisung.query("BEGIN");
-  try {
-    await anweisung.query(ZEITGRENZE_SQL, [String(await zugriffFristMs())]);
+  if (frist.abgelaufen) throw fristFehler();
+  return inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs: frist.ms, speichern }, async () => {
     const ergebnis = await arbeit(anweisung);
-    await anweisung.query(abschluss(ergebnis));
+    if (frist.abgelaufen) throw fristFehler();
     return ergebnis;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  }
+  });
 }
 
-const abschlussNachAnnahme = (ergebnis) => (ergebnis.eigen ? "COMMIT" : "ROLLBACK");
+const nurEigeneAnnahme = (ergebnis) => ergebnis.eigen;
 
 export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung = () => {}) {
-  const fristMs = await zugriffFristMs();
-  const frist = { abgelaufen: false };
+  const frist = { abgelaufen: false, ms: await zugriffFristMs() };
   const ablauf = Promise.withResolvers();
   const zeitgeber = stelleEchtenWecker(() => {
     frist.abgelaufen = true;
     ablauf.reject(fristFehler());
-  }, fristMs);
+  }, frist.ms);
   try {
     const zugriff = runner.withClient((client, verwerfen) => inTransaktion(client, verwerfen, { frist, ...transaktion }));
     imHintergrund(
@@ -129,7 +125,7 @@ export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
   console.log(
     `[webhook-zustellung] loeschtakt_ms=${taktMs} ablage=${mitAblage ? "datenbank" : "speicher"}`,
   );
-  void loeschen().catch(meldeFehler);
+  imHintergrund(loeschen, meldeFehler);
   await zeitplan.plane("webhook-zustellung", taktMs, { lauf: loeschen, beiFehler: meldeFehler });
 }
 
@@ -209,14 +205,14 @@ export function makeWebhookZustellung({ runner, schluessel }) {
       const hashes = hashesVon(anker);
       const arbeit = (client) => annehmenIn(client, { hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);
-      return mitZeitgrenze(runner, { arbeit, abschluss: abschlussNachAnnahme }, spaet);
+      return mitZeitgrenze(runner, { arbeit, speichern: nurEigeneAnnahme }, spaet);
     },
 
     uebernehmen(kennung, { anker, callSid }, rueckrufe = {}) {
       const hashes = hashesVon(anker);
       const arbeit = (client) => uebernehmenIn(client, { kennung, hashes, callSid });
       const spaet = spaetFreigeben(hashes, rueckrufe);
-      return mitZeitgrenze(runner, { arbeit, abschluss: abschlussNachAnnahme }, spaet);
+      return mitZeitgrenze(runner, { arbeit, speichern: nurEigeneAnnahme }, spaet);
     },
 
     beantworten(kennung, bindung, antwort) {

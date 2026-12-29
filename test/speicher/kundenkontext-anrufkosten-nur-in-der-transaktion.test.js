@@ -14,7 +14,7 @@ const ZIEL = "+4915112348323";
 const LANGE_HER = "2000-01-01T00:00:00.000Z";
 const WEIT_VORAUS = "2999-01-01T00:00:00.000Z";
 const EINE_MINUTE_MS = 60_000;
-const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS, bepreisteZiele: [] };
+const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS };
 const KEIN_KONTEXT = "ohne Kontext darf nach dem Weg keine Anrufzeile sichtbar sein";
 
 async function kundeAnlegen(db, id) {
@@ -66,7 +66,24 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
 
   await t.test("nach dem Ablegen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
     const abgelegt = await danach(w, () =>
-      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, telnyxMinuten: 1, telnyxMikroUsd: 100, elevenlabsLoeschenOffen: true }),
+      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, elevenlabsLoeschenOffen: true }),
+    );
+    assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
+  });
+
+  await t.test("nach dem Lesen und Vermerken fehlender Telnyx-Kosten hängt kein Kundenkontext an der Verbindung", async () => {
+    const gelesen = await danach(w, () => w.anrufkosten.telnyxFehlende(ALLE_OFFENEN));
+    assert.deepEqual(gelesen.ergebnis.map((anruf) => anruf.id), [w.anrufA.id, w.anrufB.id]);
+    assert.equal(gelesen.sichtbar, 0, KEIN_KONTEXT);
+    const vermerkt = await danach(w, () => w.anrufkosten.telnyxFehltVermerken({ tenantId: KUNDE_A, callId: w.anrufA.id }));
+    assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
+    const offen = await w.anrufkosten.telnyxFehlende(ALLE_OFFENEN);
+    assert.deepEqual(offen.map((anruf) => anruf.id), [w.anrufB.id], "der vermerkte Anruf von A kommt nicht wieder");
+  });
+
+  await t.test("nach dem Ablegen der von Telnyx gemeldeten Kosten hängt kein Kundenkontext an der Verbindung", async () => {
+    const abgelegt = await danach(w, () =>
+      w.anrufkosten.telnyxAblegen({ tenantId: KUNDE_A, callId: w.anrufA.id, betraege: [{ bein: "cc_a", kostenMikroUsd: 42_100 }, { bein: "cc_b", kostenMikroUsd: 1_200 }] }),
     );
     assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
   });
@@ -76,14 +93,6 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
     assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
     const offen = await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN);
     assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der abgelegte Anruf von A mit gelöschtem Gespräch ist nicht mehr offen");
-  });
-
-  await t.test("nach dem Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind, hängt kein Kundenkontext an der Verbindung", async () => {
-    const vermerkt = await danach(w, () =>
-      w.anrufkosten.unbestimmbarVermerken({ tenantId: KUNDE_B, callId: w.anrufB.id, grund: "kein_minutenpreis" }),
-    );
-    assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
-    assert.deepEqual(await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN), [], "der Anruf von B ist nicht mehr offen");
   });
 
   await t.test("nach Vormerken, Lesen und Ablegen einer KI-Antwort hängt kein Kundenkontext an der Verbindung", async () => {

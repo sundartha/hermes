@@ -216,12 +216,13 @@ export function waehleAngerufenen(ersatz, { callId, von, ziel }) {
   return waehleMitZugang(ersatz, { command_id: `vorspann-${callId}`, from: von, to: ziel, webhook_url: `http://hermes.invalid/voice/vorspann?callId=${callId}` });
 }
 
-export function waehleElBein(ersatz, { callId, von, agentId, token }) {
+export function waehleElBein(ersatz, { callId, von, agentId, token, webhookUrl }) {
   return waehleMitZugang(ersatz, {
     command_id: `vorspann-${callId}-el`,
     from: von,
     to: `sip:${agentId}@sip.rtc.elevenlabs.io`,
     custom_headers: [{ name: BINDUNGS_KOPF, value: token }],
+    webhook_url: webhookUrl,
   });
 }
 

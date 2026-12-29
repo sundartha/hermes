@@ -67,7 +67,7 @@ const nachBereitMelden = () => {
 };
 
 function zaehlen(text, werte) {
-  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (wert === undefined || (werte ?? []).includes(wert)));
+  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (wert === undefined || (werte ?? []).flat().includes(wert)));
   for (const eintrag of treffer) eintrag.anzahl += 1;
   if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
@@ -216,6 +216,14 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     stoerung.freigeben?.();
     Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 });
     return true;
+  },
+  async preislisteStand() {
+    const { preisliste } = await import("../../src/store/eingang.js");
+    return preisliste.stand();
+  },
+  async preisJeMinute(_datenbank, { von, nach }) {
+    const { preisliste } = await import("../../src/store/eingang.js");
+    return preisliste.preisJeMinute({ von, nach });
   },
   haltAnzahl: async (_datenbank, { name }) => haltAnzahl(name),
   async haltFreigeben(_datenbank, { name }) {

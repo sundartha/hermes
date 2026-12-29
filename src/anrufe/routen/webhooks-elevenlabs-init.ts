@@ -65,7 +65,7 @@ interface Konfiguration {
   voice: {
     elevenLabsToolToken?: unknown;
     elevenLabsInbound: { initWebhookToken?: unknown };
-    elevenLabsOutbound: { agentId?: unknown };
+    elevenLabsOutbound: { agentId?: unknown; environment?: string };
   };
 }
 

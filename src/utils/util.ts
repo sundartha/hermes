@@ -10,7 +10,7 @@ const MASK_VISIBLE_TAIL = 4;
 const MASK_HASH_LEN = 6;
 const EMAIL_HASH_LEN = 8;
 
-function sha256Hex(value: unknown): string {
+export function sha256Hex(value: unknown): string {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
 

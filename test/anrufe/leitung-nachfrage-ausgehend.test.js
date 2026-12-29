@@ -10,7 +10,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
-import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { lesenDesAnrufs, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import {
   BEENDET_OHNE_ZEIT, ENDE_SQL, KEINE_ANTWORT, KEIN_JSON, LEBT, OHNE_ANGABE, VERBUNDEN_SQL,
   beendetUm, calleeVon, elVon, fehler, lebtLaut, nachfrageUmgebung, starteTelnyxUndElevenLabs, unbekannt,
@@ -531,15 +531,12 @@ test("9428 Nachfrage: nennt Telnyx eine Endezeit nach der Hoechstdauer, endet un
   assert.deepEqual({ status, ende, buchungen, minuten }, { status: "completed", ende: vor(30), buchungen: 1, minuten: 1 }, "die Zeit nach der Hoechstdauer zahlt der Kunde nicht");
 });
 
-test("9011 Aufgelegt K8: bekommt Telnyx auf call.hangup 503, weil der Anruf nicht lesbar ist, und stellt nie erneut zu, beendet die Nachfrage den Anruf mit der Endezeit von Telnyx", GRENZE, async () => {
+test("9011 Aufgelegt K8: bekommt Telnyx auf call.hangup 503, weil der Anruf nicht lesbar ist, und stellt nie erneut zu, beendet die Nachfrage den Anruf mit der Endezeit von Telnyx", GRENZE, async (t) => {
   const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: LEBT });
   await laeuftNachLaufWeiter(id, { gefragt: 1, warum: "die Leitung lebt" });
-  await umgebung.srv.sql("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
-  try {
-    assert.equal((await sende(id, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
-  } finally {
-    await umgebung.srv.sql("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
-  }
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, sucheUeberAlleKunden("call"));
+  assert.equal((await sende(id, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
+  await stoerung.beheben();
   await laeuftNachLaufWeiter(id, { gefragt: 1, warum: "das Ende ist noch nicht gespeichert" });
 
   const endeUm = vor(0);

@@ -24,7 +24,7 @@ const GESTARTET = "hermes.call.started";
 const ABGELEHNT = "hermes.call.denied";
 const ERLAUBT = "+4930000000002";
 const ANRUFER = "+4930000000003";
-const SPERRLISTE = "+4990000000009";
+const SPERRLISTE = "+4990090012345";
 const BASIS_ENV = {
   ALLOWED_COUNTRY_CODES: "+49",
   FAKE_ORIGINATE: "true",

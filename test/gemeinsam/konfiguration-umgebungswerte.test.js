@@ -18,7 +18,7 @@ import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
-import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { LLM_SCHLUESSEL_BEISPIEL, SIP_PASSWORT_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { rohwerteLlm } from "../../src/konfiguration/rohwerte-llm.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
@@ -978,6 +978,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     telnyxApiBase: "https://api.telnyx.com",
     telnyxConnectionId: "",
     telnyxCallControlAppId: "",
+    telnyxSipTrunkConnectionId: "",
     telnyxAccountSid: "",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1014,6 +1015,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     TELNYX_API_BASE: "https://telnyx.test/",
     TELNYX_CONNECTION_ID: "c1",
     TELNYX_CALL_CONTROL_APP_ID: "  app1  ",
+    TELNYX_SIP_TRUNK_CONNECTION_ID: "  trunk1  ",
     TELNYX_ACCOUNT_SID: "sid1",
     MULTI_TENANT: "true",
     MCP_UI_ENABLED: "false",
@@ -1046,6 +1048,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     telnyxApiBase: "https://telnyx.test",
     telnyxConnectionId: "c1",
     telnyxCallControlAppId: "app1",
+    telnyxSipTrunkConnectionId: "trunk1",
     telnyxAccountSid: "sid1",
   });
   assert.deepEqual(ist.tenancy, {
@@ -1585,6 +1588,7 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     tokenTtlMs: 60000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "telnyx_vorspann",
     agentId: "",
     resultPollMs: 5000,
     vorspannWiedergabeFristMs: 20000,
@@ -1595,16 +1599,14 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     apiBase: EL_STANDARD_BASIS,
     environment: "production",
     erwarteterMedienweg: "livekit",
+    trunkBenutzer: "",
+    trunkPasswort: "",
   });
   assert.equal(ist.voice.elevenLabsToolToken, "");
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, false);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 2);
   assert.equal(ist.voice.callerSubstanceMinLen, 2);
   assert.equal(ist.voice.toolFollowUpEnabled, false);
-  assert.equal(ist.voice.ownerSelfCallEnabled, false);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, []);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, false);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, []);
   assert.equal(ist.voice.sttProfile, "accurate");
 });
 
@@ -1632,6 +1634,7 @@ const SICHERHEIT_STIMME_GESETZT = {
   ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: "1500",
   ELEVENLABS_TTS_TOKEN_TTL_MS: "6000",
   ELEVENLABS_TOOL_TOKEN: " werkzeug ",
+  ELEVENLABS_WEBHOOK_SECRET: " meldungen\n",
   ELEVENLABS_TENANT_TOKEN_REQUIRED: "true",
   ELEVENLABS_AGENT_ID: " agent ",
   ELEVENLABS_RESULT_POLL_MS: "200",
@@ -1639,15 +1642,14 @@ const SICHERHEIT_STIMME_GESETZT = {
   VORSPANN_KLINGEL_FRIST_MS: "250",
   ANRUFSTART_WARTEFRIST_MS: "500",
   EL_BRIDGE_START_DEADLINE_MS: "400",
+  OUTBOUND_WEG: "elevenlabs",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
+  TELNYX_SIP_TRUNK_USERNAME: "  nutzer  ",
+  TELNYX_SIP_TRUNK_PASSWORD: `  ${SIP_PASSWORT_BEISPIEL}  `,
   STT_SPEECH_TIMEOUT_SEC: "5",
   CALLER_SUBSTANCE_MIN_LEN: "3",
   TOOL_FOLLOW_UP_ENABLED: "true",
-  OWNER_SELF_CALL_ENABLED: "true",
-  OWNER_SELF_CALL_TENANT_IDS: "t1,t2",
-  INBOUND_OWNER_GREETING_ENABLED: "true",
-  INBOUND_OWNER_GREETING_TENANT_IDS: "t3",
   STT_PROFILE: " schnell ",
 };
 
@@ -1680,6 +1682,7 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     tokenTtlMs: 6000,
   });
   assert.deepEqual(ist.voice.elevenLabsOutbound, {
+    weg: "elevenlabs",
     agentId: "agent",
     resultPollMs: 200,
     vorspannWiedergabeFristMs: 300,
@@ -1690,17 +1693,24 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     apiBase: "https://el.test",
     environment: "staging",
     erwarteterMedienweg: "sipgo",
+    trunkBenutzer: "nutzer",
+    trunkPasswort: SIP_PASSWORT_BEISPIEL,
   });
   assert.equal(ist.voice.elevenLabsToolToken, "werkzeug");
+  assert.equal(ist.voice.elevenLabsWebhookSecret, "meldungen");
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
   assert.equal(ist.voice.toolFollowUpEnabled, true);
-  assert.equal(ist.voice.ownerSelfCallEnabled, true);
-  assert.deepEqual(ist.voice.ownerSelfCallTenantIds, ["t1", "t2"]);
-  assert.equal(ist.voice.inboundOwnerGreetingEnabled, true);
-  assert.deepEqual(ist.voice.inboundOwnerGreetingTenantIds, ["t3"]);
   assert.equal(ist.voice.sttProfile, "schnell");
+});
+
+test("Zugangsdaten der Telnyx-Verbindung, die nur aus Leerzeichen bestehen, gelten als nicht gesetzt", () => {
+  const { trunkBenutzer, trunkPasswort } = ladeSicherheitStimmeRohwerte({
+    TELNYX_SIP_TRUNK_USERNAME: "   ",
+    TELNYX_SIP_TRUNK_PASSWORD: "   ",
+  }).voice.elevenLabsOutbound;
+  assert.deepEqual({ trunkBenutzer, trunkPasswort }, { trunkBenutzer: "", trunkPasswort: "" });
 });
 
 const SICHERHEIT_STIMME_GRENZEN = [
@@ -1777,8 +1787,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
     "TOOL_FOLLOW_UP_ENABLED",
-    "OWNER_SELF_CALL_ENABLED",
-    "INBOUND_OWNER_GREETING_ENABLED",
+    "OUTBOUND_WEG",
     "ELEVENLABS_ENVIRONMENT",
     "ELEVENLABS_ERWARTETER_MEDIENWEG",
   ];
@@ -1792,6 +1801,7 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
   assert.equal(ist.safety.mcpOriginEnforce, true);
   assert.equal(ist.safety.skipTwilioSignatureCheck, false);
   assert.equal(ist.safety.fakeOriginate, false);
+  assert.equal(ist.voice.elevenLabsOutbound.weg, "telnyx_vorspann");
   assert.equal(ist.voice.elevenLabsOutbound.environment, "production");
   assert.equal(ist.voice.elevenLabsOutbound.erwarteterMedienweg, "");
 });

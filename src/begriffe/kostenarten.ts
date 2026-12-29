@@ -25,6 +25,7 @@ export const KOSTENPROFIL = Object.freeze({
   TELNYX_INBOUND_BUDGET: "telnyx_inbound_budget",
   TELNYX_INBOUND_EL_CONVAI: "telnyx_inbound_el_convai",
   TELNYX_OUTBOUND_EL_CONVAI: "telnyx_outbound_el_convai",
+  TELNYX_OUTBOUND_EL_WAEHLT: "telnyx_outbound_el_waehlt",
 });
 
 export const EINSAMMLER = Object.freeze({
@@ -327,6 +328,13 @@ export const KOSTENPROFILE = Object.freeze({
     },
   },
   [KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI]: {
+    pflichttypen: PFLICHTTYPEN_UNGEMESSEN,
+    traeger: {
+      [KOSTENART.ELEVENLABS_CONVAI]: { einsammler: EINSAMMLER.KV2_4 },
+      [KOSTENART.TELNYX_CALL_RECORDS]: { einsammler: EINSAMMLER.KV2_5G },
+    },
+  },
+  [KOSTENPROFIL.TELNYX_OUTBOUND_EL_WAEHLT]: {
     pflichttypen: PFLICHTTYPEN_UNGEMESSEN,
     traeger: {
       [KOSTENART.ELEVENLABS_CONVAI]: { einsammler: EINSAMMLER.KV2_4 },

@@ -5,6 +5,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 config.tenancy.consultEnabled = true;
@@ -124,17 +125,17 @@ test("Rueckfrage-Antwort: ein anderer Mandant bekommt fuer den Anruf auf jeder I
   assert.deepEqual(await zeile(db, call.id), vorher);
 });
 
-test("Rueckfrage-Antwort: kann Instanz B den Anruf nicht aus der Datenbank lesen, antwortet sie 500 statt 404 und die Zeile bleibt unveraendert", async () => {
+test("Rueckfrage-Antwort: kann Instanz B den Anruf nicht aus der Datenbank lesen, antwortet sie 500 statt 404 und die Zeile bleibt unveraendert", async (t) => {
   const { db, b, call, eventId } = await anrufMitOffenerRueckfrage();
   const vorher = await zeile(db, call.id);
-  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), lesenDesAnrufs(call.id));
   const log = mock.method(console, "error", () => {});
   let antwort;
   try {
     antwort = await beantworte(b, KUNDE, { callId: call.id, eventId });
   } finally {
     log.mock.restore();
-    await db.exec("ALTER TABLE anruf_schluessel_versteckt RENAME TO anruf_schluessel");
+    await stoerung.beheben();
   }
   assert.equal(antwort.status, HTTP_SERVER_ERROR, `ein Lesefehler beim Beantworten ist nie "nicht gefunden": ${antwort.status}`);
   assert.deepEqual(await zeile(db, call.id), vorher);

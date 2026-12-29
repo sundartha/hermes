@@ -1,7 +1,10 @@
 import { inEigenerTransaktion, type Verwerfen } from "./im-mandanten-arbeit.ts";
+import { innerhalbVerbindungsfrist } from "./verbindungsfrist.ts";
 
 const SYSTEM_LESER = "hermes_system_leser";
 const GRUND = "Wechselt die Datenbankrolle";
+const VERBINDUNG_TOT = "Lesen ueber alle Kunden: Datenbank antwortet nicht, Verbindung verworfen";
+const VORRANG_DER_DATENBANKFRIST = 2;
 
 const ERBENDE_EINTRAEGE_SQL = `SELECT quote_ident(pg_get_userbyid(m.member)) AS mitglied, quote_ident(pg_get_userbyid(m.grantor)) AS vergebender
   FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid JOIN pg_roles a ON a.rolname = current_user
@@ -12,7 +15,7 @@ interface ErbenderEintrag {
   vergebender: string;
 }
 
-interface Leser<Zeile> {
+export interface Leser<Zeile> {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
 }
 
@@ -20,14 +23,31 @@ interface Laeufer<Zeile> {
   withClient: <T>(arbeit: (client: Leser<Zeile>, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
 }
 
-export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage: string, werte: unknown[] = []): Promise<Zeile[]> {
-  return runner.withClient((client, verwerfen) =>
-    inEigenerTransaktion(client, { grund: GRUND, verwerfen }, async () => {
-      await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
-      const { rows } = await client.query(festeAbfrage, werte);
-      return rows;
-    }),
-  );
+interface Angaben {
+  werte?: unknown[];
+  fristMs?: number | undefined;
+}
+
+export interface AngabenMitVerbindung extends Angaben {
+  verwerfen?: Verwerfen | undefined;
+}
+
+export function liesUeberAlleKundenMitVerbindung<Zeile>(
+  client: Leser<Zeile>,
+  festeAbfrage: string,
+  { werte = [], fristMs, verwerfen }: AngabenMitVerbindung = {},
+): Promise<Zeile[]> {
+  const lesen = inEigenerTransaktion(client, { grund: GRUND, verwerfen, fristMs }, async () => {
+    await client.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
+    const { rows } = await client.query(festeAbfrage, werte);
+    return rows;
+  });
+  if (fristMs === undefined) return lesen;
+  return innerhalbVerbindungsfrist(lesen, { fristMs: VORRANG_DER_DATENBANKFRIST * fristMs, meldung: VERBINDUNG_TOT, verwerfen });
+}
+
+export function liesUeberAlleKunden<Zeile>(runner: Laeufer<Zeile>, festeAbfrage: string, angaben: Angaben = {}): Promise<Zeile[]> {
+  return runner.withClient((client, verwerfen) => liesUeberAlleKundenMitVerbindung(client, festeAbfrage, { ...angaben, verwerfen }));
 }
 
 const reparaturBefehl = ({ mitglied, vergebender }: ErbenderEintrag) =>

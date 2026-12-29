@@ -9,16 +9,18 @@ import {
   zugangsFingerabdruck,
   type NummernBeleg,
 } from "../begriffe/eingang.ts";
+import { hatUnserenAusgang, type Ausgang } from "./ausgangs-trunk.ts";
 
 interface Trunk {
   has_auth_credentials?: unknown;
   username?: unknown;
   allowed_numbers?: unknown;
+  wait_for_ack?: unknown;
 }
 
 interface Registrierung {
   inbound_trunk?: Trunk | null;
-  outbound_trunk?: unknown;
+  outbound_trunk?: Ausgang | null;
   assigned_agent?: { agent_id?: unknown } | null;
   phone_number?: unknown;
   [schluessel: string]: unknown;
@@ -62,6 +64,7 @@ interface SweepErgebnis {
   endung: string;
   ergebnis: string;
   repariert?: boolean;
+  ohneAusgang?: boolean;
 }
 
 interface Logger {
@@ -70,7 +73,8 @@ interface Logger {
 }
 
 interface Reparatur {
-  ensureInboundTrunk: (number: Nummer) => Promise<string>;
+  ensureInboundTrunk: (number: Nummer, gelesenerEingang?: Trunk | null) => Promise<string>;
+  schreibeAusgang?: (number: Nummer) => Promise<boolean>;
 }
 
 interface Store {
@@ -92,7 +96,12 @@ interface SweepConfig {
       initWebhookToken: string | undefined;
       scope: string;
     };
-    elevenLabsOutbound: { apiKey?: unknown; agentId?: unknown };
+    elevenLabsOutbound: {
+      apiKey?: unknown;
+      agentId?: unknown;
+      trunkBenutzer?: string | undefined;
+      trunkPasswort?: string | undefined;
+    };
   };
 }
 
@@ -121,12 +130,14 @@ export const SWEEP_ERGEBNIS = Object.freeze({
   OHNE_REGISTRIERUNG: "ohne_registrierung",
 });
 const SWEEP_REPARIERT = "repariert";
+const SWEEP_OHNE_AUSGANG = "ohne_ausgang";
 const ERGEBNISZEILE_SCHLUESSEL = Object.freeze([
   SWEEP_ERGEBNIS.BELEGT,
   SWEEP_REPARIERT,
   SWEEP_ERGEBNIS.ABWEICHUNG,
   SWEEP_ERGEBNIS.UNBEKANNT,
   SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG,
+  SWEEP_OHNE_AUSGANG,
 ]);
 export const SWEEP_HINDERNIS = Object.freeze({
   ZUGANG_UNVOLLSTAENDIG: "zugang_unvollstaendig",
@@ -235,8 +246,10 @@ export function trunkSweepHindernis({
 }
 
 function anzahlJeSchluessel(ergebnisse: SweepErgebnis[], schluessel: string) {
-  const trifft = ({ ergebnis, repariert }: SweepErgebnis) =>
-    schluessel === SWEEP_REPARIERT ? repariert : ergebnis === schluessel;
+  const trifft = ({ ergebnis, repariert, ohneAusgang }: SweepErgebnis) => {
+    if (schluessel === SWEEP_REPARIERT) return repariert;
+    return schluessel === SWEEP_OHNE_AUSGANG ? ohneAusgang : ergebnis === schluessel;
+  };
   return ergebnisse.filter(trifft).length;
 }
 
@@ -303,23 +316,17 @@ const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
   ergebnis: await arbeit(),
 });
 
-export function makeTrunkSweep({
-  store: nummern,
+function makeNummernPruefung({
   config,
   elRead,
   reparatur,
-  mitStartSperre = ohneStartSperre,
-  logger = console,
-  jetzt,
+  logger,
 }: {
-  store: Store;
   config: SweepConfig;
   elRead: ElRead;
-  reparatur?: Reparatur | null | undefined;
-  mitStartSperre?: StartSperre;
-  logger?: Logger;
-  jetzt: () => Date;
-}): { runBootSweep: () => Promise<void> } {
+  reparatur: Reparatur | null | undefined;
+  logger: Logger;
+}): (number: AktiveNummer, lauf: Lauf) => Promise<SweepErgebnis> {
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -336,10 +343,29 @@ export function makeTrunkSweep({
     return leseTrunkBeleg({ lies, number, soll: sollZugang() });
   }
 
-  async function pruefeNummer(number: AktiveNummer, { liste, zugangFp, schreibe }: Lauf): Promise<SweepErgebnis> {
+  const hatAusgang = (registrierung: Registrierung | undefined) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound);
+
+  async function stelleAusgangSicher(number: AktiveNummer, eintrag: Registrierung | undefined) {
+    const { agentId } = config.voice.elevenLabsOutbound;
+    if (hatAusgang(eintrag) || !registrierungGehoertAgentUndDid(eintrag, { agentId, e164: number.e164 })) return eintrag;
+    const geschrieben = await reparatur?.schreibeAusgang?.(number);
+    if (!geschrieben) return eintrag;
+    const { registrierung } = await leseEinzeln(number);
+    return registrierung ?? eintrag;
+  }
+
+  async function pruefeNummer(number: AktiveNummer, { liste, ...lauf }: Lauf): Promise<SweepErgebnis> {
     if (!number.providerAgentPhoneNumberId)
-      return mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG);
-    const eintrag = liste.get(number.providerAgentPhoneNumberId);
+      return { ...mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG), ohneAusgang: true };
+    const eintrag = await stelleAusgangSicher(number, liste.get(number.providerAgentPhoneNumberId));
+    return { ...(await pruefeEingang(number, eintrag, lauf)), ohneAusgang: !hatAusgang(eintrag) };
+  }
+
+  async function pruefeEingang(
+    number: AktiveNummer,
+    eintrag: Registrierung | undefined,
+    { zugangFp, schreibe }: Omit<Lauf, "liste">,
+  ): Promise<SweepErgebnis> {
     if (eintrag && belegeInboundTrunk({ number, registrierung: eintrag, ...sollZugang() }) === TRUNK_BELEG.BELEGT) {
       if (!traegtTrunkBeleg(number, zugangFp)) await schreibe(number, TRUNK_BELEG.BELEGT);
       return mitEndung(number, TRUNK_BELEG.BELEGT);
@@ -363,10 +389,32 @@ export function makeTrunkSweep({
       logger.log(`${LOG_PRAEFIX} nicht_repariert nummer_id=${number.id} grund=${hindernis}`);
       return mitEndung(number, abruf.beleg);
     }
-    const beleg = await reparatur.ensureInboundTrunk(number);
+    const beleg = await reparatur.ensureInboundTrunk(number, abruf.registrierung?.inbound_trunk);
     await schreibe(number, beleg);
     return { ...mitEndung(number, beleg), repariert: beleg === TRUNK_BELEG.BELEGT };
   }
+
+  return pruefeNummer;
+}
+
+export function makeTrunkSweep({
+  store: nummern,
+  config,
+  elRead,
+  reparatur,
+  mitStartSperre = ohneStartSperre,
+  logger = console,
+  jetzt,
+}: {
+  store: Store;
+  config: SweepConfig;
+  elRead: ElRead;
+  reparatur?: Reparatur | null | undefined;
+  mitStartSperre?: StartSperre;
+  logger?: Logger;
+  jetzt: () => Date;
+}): { runBootSweep: () => Promise<void> } {
+  const pruefeNummer = makeNummernPruefung({ config, elRead, reparatur, logger });
 
   async function laufe() {
     const hindernis = trunkSweepHindernis(config.voice);

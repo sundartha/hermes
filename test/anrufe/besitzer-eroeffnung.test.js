@@ -60,23 +60,21 @@ const GANZE_SAETZE = [
   { sprache: "de", auftrag: "Ergebnisse der Analyse mitteilen", anlass: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen." },
 ];
 
-const NUMMER_PRAEFIX = { de: "+4917139200", en: "+4477009001", fr: "+336123456" };
+const NUMMER_PRAEFIX = { de: "+4917139200", en: "+4474009001", fr: "+336123456" };
 const NUMMER_STELLEN = 2;
 let vergeben = 0;
 const neueNummer = (sprache) => `${NUMMER_PRAEFIX[sprache]}${String((vergeben += 1)).padStart(NUMMER_STELLEN, "0")}`;
 
 const zeilen = [];
 const wartende = [];
-const freigeschaltet = [];
 
 function kunde(name, { vorname = OWNER_TEST_FIRST_NAME, hinterlegt = null } = {}) {
   zeilen.push({ name, tenant: { ownerName: OWNER, firstName: vorname, privateNumber: hinterlegt, ...kontingentSaat() } });
 }
 
-function ausgehend(name, fall, { frei = true, vorname, hinterlegt } = {}) {
+function ausgehend(name, fall, { vorname, hinterlegt } = {}) {
   const ziel = neueNummer(fall.sprache);
   kunde(name, { vorname, hinterlegt: hinterlegt === undefined ? ziel : hinterlegt });
-  if (frei) freigeschaltet.push(`t-${name}`);
   return { name, ziel, sprache: fall.sprache, auftrag: fall.auftrag, anlass: fall.anlass ?? fall.auftrag };
 }
 
@@ -93,7 +91,6 @@ const [DEUTSCH] = SPRACHFAELLE;
 const JE_SPRACHE = SPRACHFAELLE.map((fall) => ({
   fall,
   besitzer: ausgehend(`besitzer-${fall.sprache}`, fall),
-  nichtFrei: ausgehend(`nichtfrei-${fall.sprache}`, fall, { frei: false }),
   platzhalter: ausgehend(`platzhalter-${fall.sprache}`, fall, { vorname: PLATZHALTER }),
   anrufer: eingehend(`anrufer-${fall.sprache}`, { sprache: fall.sprache, callerIsOwner: true }),
 }));
@@ -120,8 +117,6 @@ before(async () => {
       ...vorspannMandantenUmgebung(seed.tenants.map(({ id }) => id)),
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_RESULT_POLL_MS: "60000",
-      OWNER_SELF_CALL_ENABLED: "true",
-      OWNER_SELF_CALL_TENANT_IDS: freigeschaltet.join(","),
     },
     seed,
   });
@@ -163,14 +158,10 @@ async function ersteNachricht({ name, bindung }) {
   return agent.first_message;
 }
 
-for (const { fall, besitzer, nichtFrei, platzhalter, anrufer } of JE_SPRACHE) {
+for (const { fall, besitzer, platzhalter, anrufer } of JE_SPRACHE) {
   const { sprache } = fall;
   test(`Besitzer-Anruf ausgehend (${sprache}): Hermes mit KI-Kennzeichnung, dann der Anlass, ohne Offenlegungs- und Transkriptions-Hinweis`, ZEITGRENZE, async (t) => {
     assert.equal(await gesagtNachAbheben(t, besitzer), `${fall.kopf} ${fall.anlass}`);
-  });
-
-  test(`Besitzer-Anruf ausgehend (${sprache}): ohne Eintrag auf der Allowlist gilt der volle Dritt-Satz`, ZEITGRENZE, async (t) => {
-    assert.equal(await gesagtNachAbheben(t, nichtFrei), fall.drittSatz);
   });
 
   test(`Besitzer-Anruf ausgehend (${sprache}): ein Platzhalter als Vorname fällt auf den vollen Dritt-Satz zurück`, ZEITGRENZE, async (t) => {
@@ -187,7 +178,7 @@ for (const { fall, besitzer, nichtFrei, platzhalter, anrufer } of JE_SPRACHE) {
 }
 
 for (const { lage, anruf } of FREMDE_ZIELE) {
-  test(`Anruf eines freigeschalteten Kunden an eine fremde Nummer: ${lage}, der Angerufene hört den vollen Dritt-Satz`, ZEITGRENZE, async (t) => {
+  test(`Anruf eines Kunden an eine fremde Nummer: ${lage}, der Angerufene hört den vollen Dritt-Satz`, ZEITGRENZE, async (t) => {
     assert.equal(await gesagtNachAbheben(t, anruf), DEUTSCH.drittSatz);
   });
 }

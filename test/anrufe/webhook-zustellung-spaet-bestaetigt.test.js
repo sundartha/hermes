@@ -14,8 +14,12 @@ const meldung = (name) => ({ anker: [`${name}-kennung`, `${name}-inhalt`], callS
 
 function mitSpaeterBestaetigung(db) {
   let halt = null;
+  let erreichbar = true;
+  const pruefeErreichbar = (text) => {
+    if (!erreichbar && text.startsWith("BEGIN")) throw new Error("Datenbank nicht erreichbar");
+  };
   const antworte = async (text, ergebnis) => {
-    if (halt?.abschluss !== text) return ergebnis;
+    if (!halt || !text.startsWith(halt.anweisung)) return ergebnis;
     const { ausgefuehrt, freigabe } = halt;
     halt = null;
     ausgefuehrt.resolve();
@@ -23,10 +27,19 @@ function mitSpaeterBestaetigung(db) {
     return ergebnis;
   };
   return {
-    query: async (text, werte) => antworte(text, await db.query(text, werte)),
-    exec: async (text) => antworte(text, await db.exec(text)),
-    halteZurueck: (abschluss) => {
-      halt = { abschluss, ausgefuehrt: Promise.withResolvers(), freigabe: Promise.withResolvers() };
+    query: async (text, werte) => {
+      pruefeErreichbar(text);
+      return antworte(text, await db.query(text, werte));
+    },
+    exec: async (text) => {
+      pruefeErreichbar(text);
+      return antworte(text, await db.exec(text));
+    },
+    setzeErreichbar: (wert) => {
+      erreichbar = wert;
+    },
+    halteZurueck: (anweisung) => {
+      halt = { anweisung, ausgefuehrt: Promise.withResolvers(), freigabe: Promise.withResolvers() };
       return { ausgefuehrt: halt.ausgefuehrt.promise, bestaetige: halt.freigabe.resolve };
     },
   };
@@ -46,14 +59,16 @@ const datenbankVonA = mitSpaeterBestaetigung(datenbank);
 const a = await starteInstanz(datenbankVonA, () => import("../../src/store/eingang.js?instanz=a"));
 const b = await starteInstanz(datenbank, () => import("../../src/store/eingang.js?instanz=b"));
 
-async function bestaetigeErstNachDerFrist(abschluss, starteZugriff) {
-  const { ausgefuehrt, bestaetige } = datenbankVonA.halteZurueck(abschluss);
+async function bestaetigeErstNachDerFrist(anweisung, starteZugriff, { danachErreichbar = true } = {}) {
+  const { ausgefuehrt, bestaetige } = datenbankVonA.halteZurueck(anweisung);
   const abgelehnt = assert.rejects(starteZugriff(), { frist: true }, "Instanz A gibt nach der Frist auf");
   await ausgefuehrt;
   mock.timers.tick(ZUGRIFFSFRIST_MS);
   await abgelehnt;
+  datenbankVonA.setzeErreichbar(danachErreichbar);
   bestaetige();
   await offeneArbeitAbwarten();
+  datenbankVonA.setzeErreichbar(true);
 }
 
 describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt Telnyx dieselbe Meldung an Instanz B zu", () => {
@@ -64,6 +79,17 @@ describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt T
 
     const { eigen } = await b.annehmen(angenommen);
     assert.equal(eigen, true, "die verspätete Annahme von A blockiert B nicht");
+  });
+
+  it("A war mit der Annahme noch nicht fertig und erreicht die Datenbank danach nicht mehr: sie wird zurückgenommen, und B darf die Meldung sofort selbst verarbeiten", async () => {
+    const unfertig = meldung("unfertig");
+
+    await bestaetigeErstNachDerFrist("INSERT INTO webhook_zustellung", () => a.annehmen(unfertig), {
+      danachErreichbar: false,
+    });
+
+    const { eigen } = await b.annehmen(unfertig);
+    assert.equal(eigen, true, "die abgebrochene Annahme von A blockiert B nicht");
   });
 
   it("A hatte die Meldung von einer ausgefallenen Instanz übernommen: B darf sie sofort selbst verarbeiten", async () => {

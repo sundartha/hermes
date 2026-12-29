@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import {
   fehlerText,
   HTTP_TOO_MANY_REQUESTS,
@@ -19,6 +19,7 @@ interface Anruf {
   provider?: string | undefined;
   status?: string;
   direction?: string;
+  costProfile?: unknown;
   startedAt?: string | null;
   answeredAt?: string | null;
   callControlId?: string | null;
@@ -54,7 +55,7 @@ const istGedrosselt = (fehler: unknown): boolean => Reflect.get(Object(fehler), 
 const kannTelnyxNochUnbekanntSein = ({ seit }: GefragteLeitung): boolean => jetztMs() - Date.parse(seit) < SCHONFRIST_MS;
 
 function laufendeLeitung(call: Anruf | null, lebteUm: string | null): GefragteLeitung | null {
-  if (call?.status !== ANRUF_AKTIV) return null;
+  if (call?.status !== ANRUF_AKTIV || elevenLabsWaehlt(call)) return null;
   const { leitung, weg, seit } =
     call.direction === "outbound"
       ? { leitung: call.callControlId, weg: "callControl" as const, seit: call.answeredAt }

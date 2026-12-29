@@ -23,7 +23,7 @@ import {
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { starteAnrufkosten, starteAufbewahrung, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -194,6 +194,17 @@ function warnApiSchluesselLeer(config) {
   }
 }
 
+function warnTrunkZugangLeer(config) {
+  const zugang = {
+    TELNYX_SIP_TRUNK_USERNAME: config.voice.elevenLabsOutbound.trunkBenutzer,
+    TELNYX_SIP_TRUNK_PASSWORD: config.voice.elevenLabsOutbound.trunkPasswort,
+  };
+  for (const [name, wert] of Object.entries(zugang)) {
+    if (wert) continue;
+    console.warn(`[boot] Konfig-Warnung: ${name} ist leer - Nummern bleiben bei ElevenLabs ohne Ausgang.`);
+  }
+}
+
 function meldeElNummernregistrierung(config) {
   if (!elevenlabsNummern().sipRegistrarWennAktiv(config)) {
     console.warn(
@@ -272,6 +283,7 @@ async function assertBootGates(config, store, durableAudit) {
   warnMissingProvisioningConnection(config);
   warnTelnyxSignaturSchluessel(config);
   warnApiSchluesselLeer(config);
+  warnTrunkZugangLeer(config);
   assertLatentCostPaths(config);
   assertElInboundAccess(config);
   meldeElNummernregistrierung(config);
@@ -296,11 +308,6 @@ export function inboundSprechpfadBannerLine(voice) {
 
 export function inCallConsultBannerLine(tenancy) {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
-}
-
-export function inboundOwnerGreetingBannerLine(voice) {
-  if (!voice.inboundOwnerGreetingEnabled) return "";
-  return `Inbound-Owner-Ton: AKTIV (INBOUND_OWNER_GREETING_ENABLED=true, ${voice.inboundOwnerGreetingTenantIds.length} Tenants)`;
 }
 
 function envState(envKey, value, active) {
@@ -378,8 +385,6 @@ function logBootBanner(config, port) {
   console.log(`  ${inboundSprechpfadBannerLine(config.voice)}`);
   const inCallConsult = inCallConsultBannerLine(config.tenancy);
   if (inCallConsult) console.log(`  ${inCallConsult}`);
-  const inboundOwnerGreeting = inboundOwnerGreetingBannerLine(config.voice);
-  if (inboundOwnerGreeting) console.log(`  ${inboundOwnerGreeting}`);
   for (const line of capabilityProbeLines(config)) console.log(`  ${line}`);
   console.log(
     `  MCP (HTTP):     ${publicUrlOrHint(config.server)}/mcp  <- als Custom Connector in Claude eintragen`,
@@ -507,6 +512,17 @@ const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => asyn
   return gestoppt;
 };
 
+async function starteWarteschlange(provisioning) {
+  try {
+    await provisioning.startQueue();
+  } catch (err) {
+    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+const meldeStartlaufFehler = (kennzeichen) => (fehler) => console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
+
 export async function bootServer({
   app,
   config,
@@ -516,7 +532,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, preislisteLauf, minutenverbrauch, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -540,12 +556,7 @@ export async function bootServer({
 
   assertLoeschtakt(config);
 
-  try {
-    await provisioning.startQueue();
-  } catch (err) {
-    console.error(`[boot] Warteschlange nicht erreichbar - fail-closed, kein Start: ${err.message}`);
-    process.exit(1);
-  }
+  await starteWarteschlange(provisioning);
 
   try {
     await zeitplaeneAnmelden?.();
@@ -558,6 +569,7 @@ export async function bootServer({
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
   await starteTranskriptLauf(store.transkripteAufraeumen, provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
+  await startePreisliste(preislisteLauf, provisioning);
   await starteKiNachholen();
 
   await starteSweepTakt(
@@ -583,20 +595,21 @@ export async function bootServer({
 
   await expireOrphanedConsults(store);
 
-  void starteNummerntausch({ store, config, numberProvisioning, audit: auditStore });
+  imHintergrund(() => starteNummerntausch({ store, config, numberProvisioning, audit: auditStore }), meldeStartlaufFehler("[nummerntausch]"));
 
   const httpServer = app.listen(config.server.port, () => {
     httpServer.off("error", beendeBeiFehlerBeimBelegen);
     const port = httpServer.address().port;
     setBoundGatewayPort(port);
     logBootBanner(config, port);
-    void inboundTrunkSweep.runBootSweep();
-    void provisioning.reconcileOrphanedProvisioning();
-    void probeMailBoot(config).catch((fehler) =>
+    imHintergrund(() => inboundTrunkSweep.runBootSweep(), meldeStartlaufFehler("[el-trunk]"));
+    imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
+    imHintergrund(() => probeMailBoot(config), (fehler) =>
       console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
     );
-    void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
-    void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
+    imHintergrund(() => priceDriftWatch.runBootProbe(), (err) => console.error("[price-drift] Boot-Sonde:", err.message));
+    imHintergrund(() => nachbuchlauf.nachbuchen(), (err) => console.error(NACHBUCHEN_LOG, err.message));
+    pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch);
     starteLebenszeichen(config.server);
   });
   const beendeBeiFehlerBeimBelegen = (err) => {

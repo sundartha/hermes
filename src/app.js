@@ -20,7 +20,7 @@ import {
 } from "./utils/eingang.ts";
 import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
-import { PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
+import { ELEVENLABS_MELDUNGEN_PATH, PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
 import {
   voiceControl,
   webhookEvents,
@@ -36,7 +36,8 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./anrufe/routen/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
+import { makeElevenLabsMeldungenRoute } from "./anrufe/routen/webhooks-elevenlabs-meldungen.ts";
+import { makeConsultRaised, makeOpeningWait } from "./consult/eingang.ts";
 import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
@@ -61,12 +62,14 @@ import {
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
+import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
 const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
+const SIGNIERTE_PFADE = [STRIPE_WEBHOOK_PATH, ELEVENLABS_MELDUNGEN_PATH];
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
 const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
@@ -76,7 +79,7 @@ export const SECURITY_TXT_EXPIRES = "2027-09-01T00:00:00.000Z";
 export const SECURITY_TXT_BODY =
   `Contact: ${SECURITY_CONTACT}\n` + `Expires: ${SECURITY_TXT_EXPIRES}\n` + `Preferred-Languages: de, en\n`;
 const captureRawBody = (req, _res, buf) => {
-  if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
+  if (req.path.startsWith(VOICE_PATH_PREFIX) || SIGNIERTE_PFADE.includes(req.path))
     Object.assign(req, { rawBody: buf });
 };
 
@@ -157,12 +160,14 @@ function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} 
   app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }));
 }
 
-export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
+export function registerPublicRoutes({ app, config, store, minutenverbrauch, healthzOptionen = {} }) {
   app.use(makeHealthzRoutes({ config, poolZustand: store.poolZustand, ...healthzOptionen }));
 
   app.get(SECURITY_TXT_PATH, (_req, res) => res.type("text/plain").send(SECURITY_TXT_BODY));
 
   app.get("/api/plans", (_req, res) => res.json(PLAN_CATALOG));
+
+  app.use(makeMinutenverbrauchRoutes(minutenverbrauch));
 
   app.get(OPENAI_CHALLENGE_PATH, (_req, res) => {
     const token = config.server.openaiAppsChallengeToken;
@@ -262,6 +267,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       auflegen,
       erzeugeVorspann: vorspannErzeuger,
       vorspannAblauf,
+      anrufBeauftragung: elevenLabsOutbound?.anrufBeauftragung,
       terminateAndBillCall,
       hangUpAction,
       elevenLabsHangUpAction,
@@ -350,6 +356,7 @@ export async function buildApp(deps) {
     elevenLabsOutbound,
     inboundBridges,
     vorspannAblauf,
+    anrufAenderungen,
     consultDelivery,
     durableAuditFor,
     telemetrie,
@@ -370,7 +377,7 @@ export async function buildApp(deps) {
     telemetrie,
     abschaltweiche: abschaltweiche?.middleware,
   });
-  registerPublicRoutes({ app, config, store, healthzOptionen });
+  registerPublicRoutes({ app, config, store, minutenverbrauch: deps.minutenverbrauch, healthzOptionen });
   registerPathRedirects({ app });
   registerInternRoutes({ app, config, store, texte: deps.texte, healthzOptionen });
 
@@ -422,14 +429,15 @@ export async function buildApp(deps) {
     makeElevenLabsWebhookRoutes({
       store,
       config,
-      consultSlots: consultDelivery,
-      onConsultRaised: makeConsultRaised({ store, isDraining: consultDelivery.isDraining }),
-      onOpeningAwaited: makeOpeningWait({ store, isDraining: consultDelivery.isDraining }),
+      onConsultRaised: makeConsultRaised({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
+      onOpeningAwaited: makeOpeningWait({ store, aenderungen: anrufAenderungen, isDraining: consultDelivery.isDraining }),
       auditFor: durableAuditFor,
     }),
   );
 
   app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
+
+  app.use(makeElevenLabsMeldungenRoute({ config, startGescheitert: deps.startGescheitert }));
 
   registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
 

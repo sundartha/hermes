@@ -58,7 +58,7 @@ export interface AlarmConfig {
   };
 }
 
-interface HoldMarker {
+interface EinmalMarker {
   lastAttemptAt: string;
   reportedAt?: string | null;
 }
@@ -97,7 +97,7 @@ interface Bereiche {
     holdEskalationClaimen: (auftrag: {
       bucket: string;
       nowMs: number;
-      frei: (marker: HoldMarker | null | undefined) => boolean;
+      frei: (marker: EinmalMarker | null | undefined) => boolean;
     }) => Promise<boolean>;
     holdKandidaten: (auftrag: { nowMs: number; maxAgeMs: number }) => Promise<Nummer[]>;
   };
@@ -155,23 +155,20 @@ async function sendeUeberBetterStack({ store, config, code, zeile, nowMs }: {
   await bereiche.ausfall.alarmVersendet({ code, nowMs, channels: angenommen ? ["better-stack"] : [] });
 }
 
-function meldeImLog({ aktion, bucket, zahlen, audit }: {
-  aktion: string;
-  bucket: string;
-  zahlen: AusfallFenster;
-  audit: Audit;
-}): string {
-  const zeile = `${aktion} klasse=${bucket} fehler=${String(zahlen.fehler)} versuche=${String(zahlen.versuche)}`;
-  console.warn(`[outage] ${zeile}`);
-  audit(aktion, null, zeile);
-  return zeile;
+function ausfallZeile({ aktion, bucket, zahlen }: { aktion: string; bucket: string; zahlen: AusfallFenster }): string {
+  return `${aktion} klasse=${bucket} fehler=${String(zahlen.fehler)} versuche=${String(zahlen.versuche)}`;
 }
 
-async function schliesseVorfall({ bucket, zahlen, nowMs, store, config, audit }: Kontext): Promise<void> {
+function meldeImLog({ aktion, zeile, audit }: Pick<Meldung, "aktion" | "zeile" | "audit">): void {
+  console.warn(`[outage] ${zeile}`);
+  audit(aktion, null, zeile);
+}
+
+export async function entwarne({ store, config, audit, bucket, aktion, zeile, nowMs }: Meldung): Promise<void> {
   const bereiche = await bereicheVon(store);
   const marker = await bereiche.ausfall.offenerMarker({ code: bucket });
   if (!marker) return;
-  const zeile = meldeImLog({ aktion: AUDIT_ACTION[OUTAGE_VERDICT.RECOVERED], bucket, zahlen, audit });
+  meldeImLog({ aktion, zeile, audit });
   if (marker.lastAttemptAt) {
     const angenommen = await sendeVorfall({
       adresse: config.billing.betterstackAlertUrl,
@@ -185,8 +182,14 @@ async function schliesseVorfall({ bucket, zahlen, nowMs, store, config, audit }:
   await bereiche.ausfall.markerSchliessen({ code: bucket, nowMs });
 }
 
+async function schliesseVorfall({ bucket, zahlen, nowMs, store, config, audit }: Kontext): Promise<void> {
+  const aktion = AUDIT_ACTION[OUTAGE_VERDICT.RECOVERED];
+  await entwarne({ store, config, audit, bucket, aktion, zeile: ausfallZeile({ aktion, bucket, zahlen }), nowMs });
+}
+
 async function notiereErstbefund({ bucket, zahlen, nowMs, store, audit }: Kontext): Promise<void> {
-  meldeImLog({ aktion: AUDIT_ACTION[OUTAGE_VERDICT.FIRST], bucket, zahlen, audit });
+  const aktion = AUDIT_ACTION[OUTAGE_VERDICT.FIRST];
+  meldeImLog({ aktion, zeile: ausfallZeile({ aktion, bucket, zahlen }), audit });
   const bereiche = await bereicheVon(store);
   await bereiche.ausfall.notizClaimen({ code: bucket, nowMs });
 }
@@ -236,6 +239,25 @@ export async function meldeVollBefund({ store, config, audit, messaging, mailer,
   } else {
     await meldeBetreiberNotiz({ store, audit, bucket, aktion: `${aktion}_entprellt`, zeile, nowMs });
   }
+}
+
+function einmaligeMeldungFrei({ marker, nowMs, retryMs }: {
+  marker: EinmalMarker | null | undefined;
+  nowMs: number;
+  retryMs: number;
+}): boolean {
+  if (!marker) return true;
+  return !marker.reportedAt && nowMs - Date.parse(marker.lastAttemptAt) >= retryMs;
+}
+
+export async function meldeEinmal({ store, config, audit, messaging, mailer, bucket, aktion, zeile, nowMs }: Meldung): Promise<void> {
+  const bereiche = await bereicheVon(store);
+  const retryMs = config.billing.outageAlertRetryMs;
+  const zuMelden = await bereiche.ausfall.holdEskalationClaimen({
+    bucket, nowMs, frei: (marker) => einmaligeMeldungFrei({ marker, nowMs, retryMs }),
+  });
+  if (!zuMelden) return;
+  await meldeBetreiberAlarm({ store, config, audit, messaging, mailer, bucket, aktion, zeile, nowMs });
 }
 
 async function sendAlert({ bucket, zahlen, nowMs, store, config, audit, messaging, mailer, schwellen }: Kontext & {
@@ -422,15 +444,6 @@ function holdZeile({ kuendigungen, nummern }: { kuendigungen: number; nummern: n
   );
 }
 
-function holdMeldungFrei({ marker, nowMs, retryMs }: {
-  marker: HoldMarker | null | undefined;
-  nowMs: number;
-  retryMs: number;
-}): boolean {
-  if (!marker) return true;
-  return !marker.reportedAt && nowMs - Date.parse(marker.lastAttemptAt) >= retryMs;
-}
-
 async function meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId, zahlen, nowMs, holdInZustellung }: Required<Pick<Sweep, "nowMs" | "holdInZustellung">> &
   Omit<Sweep, "nowMs" | "holdInZustellung"> & {
     numberId: string;
@@ -440,27 +453,13 @@ async function meldeHoldEskalation({ store, config, audit, messaging, mailer, nu
   if (holdInZustellung.has(bucket)) return;
   holdInZustellung.add(bucket);
   try {
-    await claimeUndMelde({ store, config, audit, messaging, mailer, bucket, zahlen, nowMs });
+    await meldeEinmal({
+      store, config, audit, messaging, mailer,
+      bucket, aktion: "platform_hold_escalation", zeile: holdZeile(zahlen), nowMs,
+    });
   } finally {
     holdInZustellung.delete(bucket);
   }
-}
-
-async function claimeUndMelde({ store, config, audit, messaging, mailer, bucket, zahlen, nowMs }: Required<Pick<Sweep, "nowMs">> &
-  Omit<Sweep, "nowMs"> & {
-    bucket: string;
-    zahlen: { kuendigungen: number; nummern: number };
-  }): Promise<void> {
-  const bereiche = await bereicheVon(store);
-  const retryMs = config.billing.outageAlertRetryMs;
-  const zuMelden = await bereiche.ausfall.holdEskalationClaimen({
-    bucket, nowMs, frei: (marker) => holdMeldungFrei({ marker, nowMs, retryMs }),
-  });
-  if (!zuMelden) return;
-  await meldeBetreiberAlarm({
-    store, config, audit, messaging, mailer,
-    bucket, aktion: "platform_hold_escalation", zeile: holdZeile(zahlen), nowMs,
-  });
 }
 
 export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs(), holdInZustellung }: Sweep): Promise<void> {

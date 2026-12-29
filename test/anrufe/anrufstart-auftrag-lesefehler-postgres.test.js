@@ -39,8 +39,6 @@ const routenKonfig = () =>
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    ownerSelfCallEnabled: false,
-    ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
     telnyxElevenLabs: {},
     telnyxAssistant: { enabled: false },
@@ -104,7 +102,7 @@ const schliessen = (server) => new Promise((fertig) => server.close(fertig));
 
 function stoerbarerRunner(runner) {
   const stoerung = { noch: 0 };
-  const haelt = (text) => stoerung.noch > 0 && text.includes("FROM anruf_schluessel WHERE call_id");
+  const haelt = (text) => stoerung.noch > 0 && /\bFROM call\b/.test(text);
   return {
     stoerung,
     runner: {

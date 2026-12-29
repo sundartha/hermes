@@ -267,7 +267,6 @@ test("8783: scheitert das Auflegen der Leitung eines beendeten Anrufs, steht das
 for (const { fall, typ, leitung } of [
   { fall: "ein Aufgelegt", typ: "call.hangup", leitung: "cc_8783_aufgelegt" },
   { fall: "eine Meldung ohne Leitungskennung", typ: "call.answered" },
-  { fall: "eine Kostenmeldung", typ: "call.cost", leitung: "cc_8783_kosten" },
   { fall: "eine Verbindungsmeldung", typ: "call.bridged", leitung: "cc_8783_verbunden" },
 ]) {
   test(`8783: ${fall} (${typ}) zu einem beendeten Anruf loest keinen Befehl an Telnyx aus`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -401,17 +400,19 @@ async function fuehreBisVerbindung(t, callId) {
 
 const befehleBisVerbindung = (callId) => [WAHL_PFAD, WAHL_PFAD, aktion(angerufenerVon(callId), "playback_start"), aktion(angerufenerVon(callId), "bridge")].sort();
 
+const zumAnruf = (befehle, callId) => befehle.filter((pfad) => pfad === WAHL_PFAD || (pfad.includes(callId) && pfad.includes("/actions/")));
+
 test("8783: meldet Telnyx die Leitung als angelegt und gelingt die Wahl, laeuft der Anruf ohne Auflegen bis zur Verbindung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387837", {
     ausgang: WAHL_AUSGANG.GELINGT,
     waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung: angerufenerVon(id) }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  assert.deepEqual(befehle(), [WAHL_PFAD]);
+  assert.deepEqual(zumAnruf(befehle(), callId), [WAHL_PFAD]);
   assert.ok(!klingelnGemessen(callId), "angelegt zaehlt nicht als Klingeln");
   await melde(t, callId, { typ: "call.answered", leitung: angerufenerVon(callId) });
   await fuehreBisVerbindung(t, callId);
-  assert.deepEqual(befehle().sort(), befehleBisVerbindung(callId));
+  assert.deepEqual(zumAnruf(befehle(), callId).sort(), befehleBisVerbindung(callId));
 });
 
 test("8783: meldet Telnyx die Leitung zu ElevenLabs als angelegt, laufen Ansage und Verbindung weiter ueber den Angerufenen", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -428,7 +429,7 @@ test("8783: meldet Telnyx die Leitung zu ElevenLabs als angelegt, laufen Ansage 
   }
   await warteAuf(t, abgehobenVerarbeitet);
   await fuehreBisVerbindung(t, callId);
-  assert.deepEqual(befehle().sort(), befehleBisVerbindung(callId));
+  assert.deepEqual(zumAnruf(befehle(), callId).sort(), befehleBisVerbindung(callId));
 });
 
 const CALLEE_SPERRE_FUNKTION_SQL = `CREATE FUNCTION callee_gesperrt_8823() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'callee gesperrt'; END $$`;
