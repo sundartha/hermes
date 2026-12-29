@@ -6,10 +6,12 @@ import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.j
 import { statusNachWiederholung } from "../gemeinsam/status-nach-wiederholung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { uhrStellen } from "../helpers/test-uhr.js";
 
 const ZEITGRENZE_MS = 180_000;
 const GRENZE = 10;
 const FENSTER_MS = 60_000;
+const ZEITPUNKT = "2026-03-02T10:00:00.000Z";
 const HTTP_FOUND = 302;
 const LOGIN_PFAD = "/auth/login";
 const KOPF_ABSENDER = "x-forwarded-for";
@@ -86,6 +88,7 @@ test(
     const rolle = await echteDatenbankMitRolle(t);
     if (!rolle) return;
     const { a, b } = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
+    for (const prozess of [a, b]) await uhrStellen(prozess, ZEITPUNKT);
     await positivKontrolle(a, b, rolle.adresse);
 
     const abgelaufen = await neuerSchluessel(rolle.adresse, a, ABLAUFENDE_ADRESSE);
