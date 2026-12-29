@@ -13,7 +13,7 @@ import {
   ZEIT,
   ZUSAMMENFASSUNG_DEUTSCH,
 } from "./anrufansicht-auf-postgres.js";
-import { eingehenderAnruf } from "./uebersetzer-attrappe.js";
+import { deutschGespeichert, eingehenderAnruf } from "./uebersetzer-attrappe.js";
 
 const START = { timeout: 240_000 };
 const GRENZE = { timeout: 60_000 };
@@ -80,6 +80,20 @@ test("Die Anrufliste und der Agentenstatus lesen in einer kurzen Transaktion", S
     const { status, text } = await abrufen(LISTE);
     assert.equal(status, HTTP_OK, text);
     assert.deepEqual(["t_konto@kunde.invalid", "sub_t_konto", "konten"].filter((wert) => text.includes(wert)), []);
+  });
+
+  await t.test("Sind alle Anrufe schon in der gewünschten Sprache, kommt die Liste auch, wenn die gespeicherten Übersetzungen nicht lesbar sind", GRENZE, async (t) => {
+    const abrufen = await kundeMit(hermes, { kunde: "t_schon_deutsch", nummer: "+4930555000610", anrufe: [deutschGespeichert("anruf_deutsch")] });
+    datenbank.stoerung = /\bFROM zusammenfassung_uebersetzt\b/;
+    t.after(() => {
+      datenbank.stoerung = null;
+    });
+    const { status, text, body } = await abrufen(LISTE_AUF_DEUTSCH);
+    assert.equal(status, HTTP_OK, text);
+    assert.deepEqual(
+      body.calls.map(({ id, summary }) => ({ id, summary })),
+      [{ id: "anruf_deutsch", summary: "Die Zahnarztpraxis hat den Termin auf Donnerstag verlegt." }],
+    );
   });
 
   for (const { lage, anweisung, kunde, nummer } of [
