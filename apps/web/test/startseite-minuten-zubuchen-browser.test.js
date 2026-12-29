@@ -20,7 +20,8 @@ const PHONES = [
   { width: 375, height: 667 },
   { width: 390, height: 844 },
 ];
-const SIZES = [...PHONES, HALF_WINDOW, { width: 900, height: 1043 }, { width: 1366, height: 600 }, COMPUTER];
+const LOW_UPRIGHT_WINDOW = Object.freeze({ width: 600, height: 620 });
+const SIZES = [...PHONES, LOW_UPRIGHT_WINDOW, HALF_WINDOW, { width: 900, height: 1043 }, { width: 1366, height: 600 }, COMPUTER];
 const WHEN_MINUTES_RUN_OUT = {
   "en-US": "Out of minutes? Hermes pauses until your next billing month. You only pay extra if you add minutes yourself.",
   "de-DE": "Minuten aufgebraucht? Hermes pausiert bis zum nächsten Abrechnungsmonat. Extra kostet es nur, wenn du Minuten dazubuchst.",

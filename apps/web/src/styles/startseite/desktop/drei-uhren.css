@@ -471,6 +471,22 @@
   }
 }
 
+/* Niedrige Fenster hochkant (etwa 600 × 620): Die kleinste Schrift ist hier schon erreicht, deshalb rücken die Abstände zusammen, damit auch der
+   zweizeilige Satz unter dem Zettel ins Fenster passt. */
+@media (min-width: 560px) and (max-width: 679.98px) and (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  [data-fassung="desktop"] .preise.uhren {
+    padding: calc(8 * var(--h)) 0;
+  }
+
+  [data-fassung="desktop"] .uhren .uhr-alle {
+    margin-top: calc(14 * var(--h));
+  }
+
+  [data-fassung="desktop"] .uhren .tarif-aufgebraucht {
+    margin-top: calc(10 * var(--h));
+  }
+}
+
 /* Handy: Antippen wählt eine Uhr. Die anderen treten zurück, und nur der Knopf der gewählten ist da. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .uhren {
