@@ -1,0 +1,49 @@
+/* Hochkant hebt das Telefon beim Annehmen ab und kommt nach vorn; Satz, Knopf und Schild treten zurück, Caesar macht Platz.
+   Die Maße (--rx, --ry, --rs, --beiseite) misst scripts/startseite/abheben.js. */
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .start:has(.im-gespraech) .start-buehne {
+    z-index: 4;
+  }
+
+  [data-fassung="desktop"] .start:has(.im-gespraech) .telefon {
+    --lesbar: calc(9.1px / var(--rs, 1));
+    transform: translate(var(--rx, 0), var(--ry, 0)) scale(var(--rs, 1));
+  }
+
+  [data-fassung="desktop"] .start:has(.im-gespraech) .hy-ort {
+    transform: none;
+  }
+
+  /* Unsichtbar heißt hier auch: nicht mit Tab erreichbar. */
+  [data-fassung="desktop"] .start:has(.im-gespraech) :is(.start-lede, .start-schild, .start-spruch, .verbinden) {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .start:has(.im-gespraech) .start-caesar {
+    transform: translateX(var(--beiseite, 0)) rotate(-5.5deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-fassung="desktop"] :is(.telefon, .hy-ort, .start-caesar) {
+      transition: transform 0.52s cubic-bezier(0.3, 0, 0.2, 1);
+    }
+
+    [data-fassung="desktop"] .start:has(.im-gespraech) :is(.telefon, .hy-ort, .start-caesar) {
+      transition: transform 0.62s cubic-bezier(0.3, 1.3, 0.5, 1);
+    }
+
+    /* Satz, Knopf und Schild sind weg, bevor das Telefon über sie kommt, und erst wieder da, wenn es fast aufsitzt. */
+    [data-fassung="desktop"] :is(.start-lede, .start-schild) {
+      transition:
+        opacity 0.2s ease 0.3s,
+        visibility 0s 0.3s;
+    }
+
+    [data-fassung="desktop"] .start:has(.im-gespraech) :is(.start-lede, .start-schild, .verbinden) {
+      transition:
+        opacity 0.12s ease,
+        visibility 0s 0.12s;
+    }
+  }
+}

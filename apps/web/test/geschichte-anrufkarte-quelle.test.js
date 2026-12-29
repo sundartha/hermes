@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { askCard, assertCardShows, DESKTOP, DIALING, scrollToMoment } from "./anrufkarte-im-browser.js";
+import { askCard, assertCardShows, DESKTOP, goToScene, STORY_CLOCK, TAVERN } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
@@ -40,12 +40,12 @@ function copyWithPackagesOfWebsiteOnly(context) {
   return copy;
 }
 
-async function openStoryWhileDialing(context, origin) {
+async function openStoryInTavern(context, origin) {
   const browser = await startBrowser(CHROME, origin);
   context.after(() => browser.stop());
-  const tab = await browser.openTab(DESKTOP);
+  const tab = await browser.openTab({ ...DESKTOP, beforeScripts: [STORY_CLOCK] });
   await tab.open("/");
-  await scrollToMoment(tab, DIALING);
+  await goToScene(tab, TAVERN);
   return tab;
 }
 
@@ -89,7 +89,7 @@ describe("Anrufkarte der Website aus src/ui", { skip: SKIP }, () => {
     const served = await serveSite(site.distDir);
     context.after(() => served.close());
 
-    const tab = await openStoryWhileDialing(context, served.origin);
+    const tab = await openStoryInTavern(context, served.origin);
     await assertCardShows(tab, { shows: ["Hang up now"], hides: ["Cancel call"] }, "Karte nach der geänderten Beschriftung");
     assert.equal(await askCard(tab, "getComputedStyle(shownCard()).color"), "rgb(1, 2, 3)", "Schriftfarbe der Karte");
   });
@@ -101,6 +101,6 @@ describe("Anrufkarte der Website aus src/ui", { skip: SKIP }, () => {
       { "src/ui/widgets/call/karte.ts": await statusOf("src/ui/widgets/call/karte.ts"), "package.json": await statusOf("package.json") },
       { "src/ui/widgets/call/karte.ts": HTTP_OK, "package.json": HTTP_FORBIDDEN },
     );
-    await assertCardShows(await openStoryWhileDialing(context, origin), CARD_WHILE_DIALING, "Karte im Entwicklungsserver");
+    await assertCardShows(await openStoryInTavern(context, origin), CARD_WHILE_DIALING, "Karte im Entwicklungsserver");
   });
 });

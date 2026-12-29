@@ -1,5 +1,5 @@
-/* Das gezeichnete Telefon beider Fassungen (components/startseite/Geraet.astro). Alle Maße in --e, die Größe
-   setzt die Fassung. Bewegung und Lage stehen bei der Fassung. */
+/* Das gezeichnete Telefon (components/startseite/Geraet.astro). Alle Maße in --e, die Größe
+   setzt desktop/telefon.css, dort stehen auch Bewegung und Lage. */
 .hy {
   position: relative;
   width: calc(17.875 * var(--e));

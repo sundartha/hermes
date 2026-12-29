@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { callTools, CLOSE_PX, FINGER } from "./gespraech-im-browser.js";
+import { HOME } from "./halte-im-browser.js";
+import { isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { HALF, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
+import { ask, assertOnePartFillsWindow, describeOnPhone, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
+
+const OTHER_PAGE = UNKNOWN_ADDRESS;
+const ALL_SCRIPTS = /\.js$/;
+const PHONE_MODULE = /\/desktop\.[^/]*\.js$/;
+const PHONE_MODULE_RAN = `document.querySelector('${PHONE_VERSION}').hasAttribute("data-geladen")`;
+const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState !== "loading" && Boolean(document.querySelector("footer"))`;
+const EARLY_SWIPE_PX = 250;
+const FLICK_PX = 200;
+const FLICK_STEPS = 5;
+const FLICK_FROM_EDGE_PX = 60;
+const BUSY_TASK_MS = 100;
+const BUSY_MS = 1500;
+const FIRST_FLICKS = 3;
+const INSIDE_START_PX = 150;
+const KNOB_PULL_PX = 40;
+const PART_OF_SCENE = 0.3;
+const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.getAttribute("aria-label") === "Skip this section")`;
+const FINGER_TOUCHES_MS = 60;
+const HELD_DEADLINE_MS = 15_000;
+const HELD_POLL_MS = 25;
+const EARLY_PLACES = Object.freeze({ "auf dem Startbildschirm": "top", "bei den Tarifen": "preise" });
+
+const phoneCall = callTools(`${PHONE_VERSION} [data-anker="top"]`);
+
+async function openWithout(tab, scripts) {
+  await tab.open(OTHER_PAGE);
+  const held = tab.hold(scripts);
+  await tab.cdp("Page.navigate", { url: new URL(HOME, await tab.evaluate("location.href")).href });
+  await tab.until("Die Seite ist zu sehen, ihre Skripte fehlen noch", PAGE_IS_THERE);
+  await tab.until("Das Modul der Startseite fehlt noch", `!${PHONE_MODULE_RAN}`);
+  return held;
+}
+
+async function waitUntilHeld(held) {
+  const end = Date.now() + HELD_DEADLINE_MS;
+  while (held.count() === 0) {
+    assert.ok(Date.now() < end, "Kein Skript wurde zurückgehalten, der Test misst nichts");
+    await pause(HELD_POLL_MS);
+  }
+}
+
+async function finishLoading(tab, held) {
+  held.release();
+  await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
+  await tab.settle();
+}
+
+async function goToSection(tab, anchor) {
+  await tab.evaluate(`document.querySelector('${PHONE_VERSION} [data-anker="${anchor}"]').scrollIntoView({ block: "start", behavior: "instant" })`);
+  return ask(tab, "whenScrollingRests()");
+}
+
+function placeForFinger() {
+  const reachable = (element) => isShown(element) && !isCovered(element, element.getBoundingClientRect());
+  const area = (element) => element.offsetWidth * element.offsetHeight;
+  const largest = (selector) => inScope(selector).filter(reachable).sort((one, other) => area(other) - area(one))[0];
+  const element = largest("button, a[href], summary") ?? largest("h1, h2, h3, p");
+  if (!element) throw new Error("Im Fenster ist nichts zu sehen, dessen Mitte ein Finger treffen kann");
+  const { left, top, width, height } = element.getBoundingClientRect();
+  window.recordedTap = null;
+  addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    window.recordedTap = { hitsTouched: element.contains(event.target), touched: shownText(element), hit: shownText(event.target) };
+  }, { capture: true, once: true });
+  return { "x": left + width / HALF, "y": top + height / HALF };
+}
+
+async function tapOnce(tab) {
+  const finger = await ask(tab, "placeForFinger()", [placeForFinger]);
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+  await pause(FINGER_TOUCHES_MS);
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await tab.until("Das Tippen kommt als Klick an", "Boolean(window.recordedTap)");
+  return tab.evaluate("window.recordedTap");
+}
+
+function keepBusy(taskMs, wholeMs) {
+  const until = performance.now() + wholeMs;
+  const tasks = new MessageChannel();
+  window.phoneIsBusy = true;
+  window.pageScrolled = false;
+  addEventListener("scroll", () => { window.pageScrolled = true; }, { once: true });
+  tasks.port1.onmessage = () => {
+    const end = performance.now() + taskMs;
+    while (performance.now() < end);
+    window.phoneIsBusy = performance.now() < until;
+    if (window.phoneIsBusy) tasks.port2.postMessage(null);
+  };
+  tasks.port2.postMessage(null);
+}
+
+async function flickWhileBusy(tab, distanceDown) {
+  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+  const start = { "x": PHONE.width / HALF, "y": PHONE.height - FLICK_FROM_EDGE_PX };
+  await tab.evaluate(`(${keepBusy})(${BUSY_TASK_MS}, ${BUSY_MS})`);
+  const sent = [touch("touchStart", [start])];
+  for (let step = 1; step <= FLICK_STEPS; step += 1) {
+    sent.push(touch("touchMove", [{ ...start, "y": start.y - (distanceDown * step) / FLICK_STEPS }]));
+  }
+  sent.push(touch("touchEnd", []));
+  await Promise.all(sent);
+  await tab.until("Das Handy ist nicht mehr beschäftigt", "window.phoneIsBusy === false");
+  await ask(tab, "whenScrollingRests()");
+}
+
+function busyPhoneTests(onPhone) {
+  test("Auch ein schneller Wisch endet auf genau einem Abschnitt, wenn das Handy gerade beschäftigt ist", async () => {
+    for (let flick = 1; flick <= FIRST_FLICKS; flick += 1) {
+      await onPhone(PHONE, async (tab) => {
+        await scrollToSection(tab, "preise");
+        await ask(tab, "whenScrollingRests()");
+        await flickWhileBusy(tab, FLICK_PX);
+        assert.ok(await tab.evaluate("window.pageScrolled"), "Der Wisch bewegt die Seite nicht, der Test misst nichts");
+        await assertOnePartFillsWindow(tab, `Seite ${flick} von ${FIRST_FLICKS} frisch geladen und schnell gewischt, während das Handy beschäftigt ist`);
+      });
+    }
+  });
+}
+
+function answerKnobTests(onPhone) {
+  test("Wer mitten auf dem Startbildschirm neu lädt und den Annehmen-Knopf zieht, dem springt die Seite nicht unter dem Finger weg", () =>
+    onPhone(PHONE, async (tab) => {
+      await goTo(tab, INSIDE_START_PX);
+      await tab.reload();
+      const assertStays = async (when) => {
+        const place = await ask(tab, "whenScrollingRests()");
+        assert.ok(Math.abs(place - INSIDE_START_PX) <= ROUNDING_PX, `${when} steht die Seite bei ${Math.round(place)} px statt bei ${INSIDE_START_PX} px`);
+      };
+      await assertStays("Nach dem Neuladen");
+
+      await phoneCall.ask(tab, "markPhone()");
+      await phoneCall.waitUntilRinging(tab);
+      const { phoneWidth } = await phoneCall.ask(tab, "knobAtRest()");
+      const pull = await phoneCall.pullKnob(tab, FINGER, KNOB_PULL_PX / phoneWidth);
+      const followed = (await phoneCall.ask(tab, "placeOfKnob()")).left - pull.start.left;
+      assert.ok(Math.abs(followed - KNOB_PULL_PX) <= CLOSE_PX, `Der Finger zieht ${KNOB_PULL_PX} px weit, der Knopf folgt ${Math.round(followed)} px, der Test misst nichts`);
+      await assertStays("Vor dem Loslassen des Knopfs");
+      await pull.release();
+      await assertStays("Nach dem Loslassen des Knopfs");
+    }));
+}
+
+async function skipStory(tab) {
+  await tab.until("Der Knopf „Überspringen“ ist zu sehen", `Boolean(${SKIP_BUTTON})`);
+  await tab.settle();
+  await tab.evaluate(`${SKIP_BUTTON}.click()`);
+  await ask(tab, "whenScrollingRests()");
+}
+
+function skipTests(onPhone) {
+  test("Nach dem Neuladen mitten in der Geschichte führt „Überspringen“ genau auf den nächsten Abschnitt", () =>
+    onPhone(PHONE, async (tab) => {
+      const { first, last } = await ask(tab, "storyRange()");
+      await goTo(tab, Math.round((first + last) / HALF));
+      await tab.reload();
+      await skipStory(tab);
+      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Ablauf");
+      const place = await tab.evaluate("scrollY");
+      await scrollToSection(tab, "loslegen");
+      const right = await ask(tab, "whenScrollingRests()");
+      assert.ok(Math.abs(place - right) <= ROUNDING_PX, `„Überspringen“ endet ${Math.round(right - place)} px über dem Anfang des nächsten Abschnitts`);
+    }));
+}
+
+function skipAfterSettlingTests(onPhone) {
+  test("Rückt die Seite von selbst auf die Szene zurück, führt „Überspringen“ trotzdem weiter zum nächsten Abschnitt", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, , scene, next] = await ask(tab, "sceneStops()");
+      await goTo(tab, Math.round(scene + PART_OF_SCENE * (next - scene)));
+      await tab.until("Die Seite rückt von selbst auf die Szene zurück", `Math.abs(scrollY - ${scene}) <= ${ROUNDING_PX}`);
+      await skipStory(tab);
+      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Ablauf");
+    }));
+}
+
+function slowNetworkTests(onPhone) {
+  for (const [where, anchor] of Object.entries(EARLY_PLACES)) {
+    test(`Wer ${where} wischt, bevor die Skripte geladen sind, und danach tippt, trifft, worauf der Finger liegt, und die Seite springt nicht weg`, () =>
+      onPhone(PHONE, async (tab) => {
+        const held = await openWithout(tab, ALL_SCRIPTS);
+        await waitUntilHeld(held);
+        await goToSection(tab, anchor);
+        const place = await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await finishLoading(tab, held);
+        assert.ok(Math.abs((await ask(tab, "whenScrollingRests()")) - place) <= ROUNDING_PX, "Die Seite springt von selbst weg, sobald ihre Skripte geladen sind");
+        const { hitsTouched, touched, hit } = await tapOnce(tab);
+        const moved = Math.round((await ask(tab, "whenScrollingRests()")) - place);
+        assert.ok(Math.abs(moved) <= ROUNDING_PX, `Beim Tippen springt die Seite um ${moved} px`);
+        assert.ok(hitsTouched, `Der Finger liegt auf „${touched}“, der Klick trifft aber „${hit}“`);
+        await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await assertOnePartFillsWindow(tab, "Nach dem Tippen weitergewischt");
+      }));
+
+    test(`Schon der erste Wisch ${where} endet auf genau einem Abschnitt, auch wenn das Modul der Startseite noch lädt`, () =>
+      onPhone(PHONE, async (tab) => {
+        const held = await openWithout(tab, PHONE_MODULE);
+        await waitUntilHeld(held);
+        await goToSection(tab, anchor);
+        await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await assertOnePartFillsWindow(tab, "Vor dem Laden des Moduls der Startseite gewischt");
+        await finishLoading(tab, held);
+        await ask(tab, "whenScrollingRests()");
+        await assertOnePartFillsWindow(tab, "Nach dem Laden des Moduls der Startseite");
+      }));
+  }
+}
+
+function storyTests(onPhone) {
+  test("In der Geschichte führt jeder Wisch genau eine Szene weiter, kurz oder lang, vor und zurück", () =>
+    onPhone(PHONE, async (tab) => {
+      const scenes = await ask(tab, "sceneStops()");
+      for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX]) {
+        const places = [await goTo(tab, scenes[0])];
+        for (let step = 1; step < scenes.length; step += 1) places.push(await swipeAndLetGo(tab, distance));
+        for (let step = 1; step < scenes.length; step += 1) places.push(await swipeAndLetGo(tab, -distance));
+        assert.deepEqual(places.map(Math.round), [...scenes, ...scenes.slice(0, -1).toReversed()], `Jeweils ${distance} px gewischt`);
+      }
+    }));
+}
+
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);

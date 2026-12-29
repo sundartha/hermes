@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import {
   CONSENT_VERSION,
+  afterLogAttempt,
   buildConsent,
   logPayload,
   needsReload,
@@ -50,6 +51,20 @@ test("buildConsent: Altbestand ohne Kennung bekommt beim naechsten Entscheiden e
 test("logPayload: genau vier Felder", () => {
   const payload = logPayload(consentWith({ statistics: true }));
   assert.deepEqual(Object.keys(payload).sort(), ["id", "marketing", "statistics", "version"]);
+});
+
+test("Nicht angekommene Entscheidungen warten in ihrer Reihenfolge und geben nach fuenf Versuchen auf", () => {
+  const accepted = consentWith(ALL);
+  const revoked = consentWith(NONE, accepted);
+  const attempts = (consent) => consent.unlogged.map(({ statistics, attempts: count }) => [statistics, count]);
+  assert.deepEqual(attempts(revoked), [[true, 0], [false, 0]], "Zustimmung zuerst, dann Widerruf");
+  assert.deepEqual(attempts(afterLogAttempt(revoked, { arrived: true })), [[false, 0]]);
+  let failing = revoked;
+  for (const expected of [1, 2, 3, 4]) {
+    failing = afterLogAttempt(failing, { arrived: false });
+    assert.deepEqual(attempts(failing), [[true, expected], [false, 0]]);
+  }
+  assert.deepEqual(attempts(afterLogAttempt(failing, { arrived: false })), [[false, 0]]);
 });
 
 test("revokedCategories: nur, was vorher erlaubt war und jetzt nicht mehr", () => {

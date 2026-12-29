@@ -21,6 +21,7 @@ import Marke from "../components/site/Marke.astro";
 // noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
 // grosserFluegel: siehe components/site/Marke.astro.
+// eigenerCookiePlatz: Die Seite sagt selbst, wo die Cookie-Frage steht ([data-consent-platz]), sonst unter dem Kopf.
 const {
   title,
   titleKey,
@@ -30,10 +31,13 @@ const {
   schmal = false,
   randlos = false,
   grosserFluegel = false,
+  eigenerCookiePlatz = false,
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const CONTACT = "kontakt@sundartha.com";
+// Das Bild, das WhatsApp und andere beim Teilen eines Links zeigen. Ohne Satz darin, damit es in jeder Sprache passt.
+const VORSCHAUBILD = "/assets/vorschau-teilen.jpg";
 // Die neuen Rechtsseiten tragen beide Sprachen unter der deutschen Adresse.
 const legalHrefs = Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, "de").map((link) => [link.slug, link.href]));
 const legal = [
@@ -62,7 +66,11 @@ const legal = [
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content="en_US" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={new URL(VORSCHAUBILD, Astro.site)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hermes by Sundartha" />
+    <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
   </head>
   <body class="neu">
@@ -74,6 +82,7 @@ const legal = [
         <slot name="kopf" />
       </header>
     )}
+    {!schmal && !eigenerCookiePlatz && <div data-consent-platz></div>}
 
     <main id="main" class={randlos ? "randlos" : "seite"} tabindex="-1">
       <slot />
@@ -105,9 +114,9 @@ const legal = [
           </div>
         )}
       </div>
+      {!schmal && <div class="fu-cookie-platz"><CookieConsent /></div>}
     </footer>
 
-    {!schmal && <CookieConsent />}
     {!schmal && statistik && <AnalyticsSlot />}
     <script>
       import "../scripts/gestaltung/rahmen.js";

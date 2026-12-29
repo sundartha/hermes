@@ -131,8 +131,11 @@ function allTexts({ window, document }) {
   const texts = new Set([document.title]);
   for (const viewport of VIEWPORTS) {
     window.happyDOM.setViewport(viewport);
+    const question = shownTexts(window, document.body);
     document.querySelector("[data-consent-open]").click();
-    for (const text of shownTexts(window, document.body)) texts.add(text.replace(/\s+/g, " ").trim());
+    const settings = shownTexts(window, document.body);
+    document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    for (const text of [...question, ...settings]) texts.add(text.replace(/\s+/g, " ").trim());
   }
   return texts;
 }

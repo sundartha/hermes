@@ -64,6 +64,8 @@ export {
 export { macheMinutenverbrauch, makeMinutenverbrauchRoutes, meldeMinutenverbrauchFehler } from "./minutenverbrauch.ts";
 export { verbrauchsuebersicht } from "./verbrauchsuebersicht.ts";
 export { mountWiderruf } from "./widerruf.ts";
+export { erlaubeWebsite } from "./widerruf-route.ts";
+export { fehlerKennung } from "./mail-hilfen.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";
 export {

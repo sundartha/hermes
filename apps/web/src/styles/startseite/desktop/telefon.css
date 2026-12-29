@@ -1,9 +1,16 @@
-/* Lage und Bewegung des Telefons (geraet.css) im Startbildschirm, nach vorlage/desktop. --z verkleinert es;
-   kleine Schrift bleibt dabei mindestens 9 px groß. */
+/* Lage und Bewegung des Telefons (geraet.css) im Startbildschirm, nach vorlage/desktop. Kleine Schrift
+   bleibt mindestens 9 px groß (--lesbar). */
 [data-fassung="desktop"] .telefon {
-  --z: 0.9;
+  --lesbar: 9.1px;
+  position: absolute;
+  right: calc(45 * var(--u));
+  bottom: calc(9 * var(--u));
+  z-index: 2;
   width: max-content;
-  margin: calc(2.75 * var(--e)) auto 0;
+}
+
+[data-fassung="desktop"] .hy-ort {
+  transform: rotate(-6deg);
 }
 
 [data-fassung="desktop"] .hy-wer {
@@ -77,7 +84,7 @@
     transform: none;
   }
   75% {
-    transform: translateX(0.875rem);
+    transform: translateX(calc(0.875 * var(--e)));
   }
 }
 
@@ -105,21 +112,20 @@
 }
 
 [data-fassung="desktop"] .hy {
-  zoom: var(--z);
   box-shadow:
-    0.3125rem 0.125rem 0 -1px #2c2a26,
-    0.4375rem 0.1875rem 0 -1px #77716a,
+    calc(0.3125 * var(--e)) calc(0.125 * var(--e)) 0 -1px #2c2a26,
+    calc(0.4375 * var(--e)) calc(0.1875 * var(--e)) 0 -1px #77716a,
     calc(1.875 * var(--e)) calc(1.5 * var(--e)) 0 rgba(0, 0, 0, 0.26);
 }
 
 [data-fassung="desktop"] .hy-leiste {
-  font-size: max(0.8125 * var(--e), 9.1px / var(--z));
+  font-size: max(0.8125 * var(--e), var(--lesbar));
 }
 
 [data-fassung="desktop"] .hy-mini,
 [data-fassung="desktop"] .hy-ueber,
 [data-fassung="desktop"] .hy-txt {
-  font-size: max(0.7812 * var(--e), 9.1px / var(--z));
+  font-size: max(0.7812 * var(--e), var(--lesbar));
 }
 
 [data-fassung="desktop"] .hy.summt {
@@ -136,13 +142,13 @@
   10%,
   18%,
   26% {
-    transform: translateX(-0.1875rem) rotate(-0.8deg);
+    transform: translateX(calc(-1 * 0.1875 * var(--e))) rotate(-0.8deg);
   }
   6%,
   14%,
   22%,
   30% {
-    transform: translateX(0.1875rem) rotate(0.8deg);
+    transform: translateX(calc(0.1875 * var(--e))) rotate(0.8deg);
   }
 }
 
@@ -154,18 +160,93 @@
   opacity: 0;
 }
 
-@media (min-width: 1260px) {
-  [data-fassung="desktop"] .telefon {
-    --z: 0.762;
-    position: absolute;
-    right: calc(45 * var(--u));
-    bottom: calc(9 * var(--u));
-    z-index: 2;
-    margin: 0;
+/* Auf einem kleinen Telefon passt nur der kurze Text in den Schieber, auf einem sehr kleinen auch die Beschriftung darüber nicht.
+   Quer entscheidet das Fenster, hochkant die Bühne (start.css), nach der sich das Telefon richtet. */
+[data-fassung="desktop"] .hy-txt {
+  white-space: nowrap;
+}
+
+[data-fassung="desktop"] .hy-ueber {
+  text-align: center;
+}
+
+[data-fassung="desktop"] .hy-kurz {
+  display: none;
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 925px), (min-aspect-ratio: 1/1) and (max-width: 1480px) {
+  [data-fassung="desktop"] .hy-txt {
+    display: none;
   }
 
-  [data-fassung="desktop"] .hy-ort {
-    transform: rotate(-6deg);
+  [data-fassung="desktop"] .hy-kurz {
+    display: block;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  [data-fassung="desktop"] .hy-mini {
+    display: none;
+  }
+}
+
+@container buehne (max-height: 490px) or (max-width: 490px) {
+  [data-fassung="desktop"] .hy-txt {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .hy-kurz {
+    display: block;
+  }
+}
+
+/* Auf einem schmalen Telefon steht „KI-Assistent über Hermes“ in zwei Zeilen, damit es ganz zu lesen ist. */
+@container buehne (max-height: 330px) or (max-width: 340px) {
+  [data-fassung="desktop"] .hy-ganz {
+    max-width: 7.5em;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .hy-unten {
+    left: calc(0.625 * var(--e));
+    right: calc(0.625 * var(--e));
+  }
+
+  [data-fassung="desktop"] .hy-kurz {
+    justify-self: end;
+    padding: 0 calc(0.75 * var(--e)) 0 0;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* In winzigen Fenstern ist neben dem Knopf für keinen Text mehr Platz. */
+@container buehne (max-height: 160px) {
+  [data-fassung="desktop"] .hy-kurz {
+    visibility: hidden;
+  }
+}
+
+@container buehne (max-height: 290px) {
+  [data-fassung="desktop"] .hy-mini {
+    display: none;
+  }
+}
+
+/* Quer ist das Telefon kleiner als in der Vorlage. Über --e statt über zoom, weil Safari damit Maße aus vw und svh nicht
+   verkleinert. Hochkant setzt start.css die Größe. */
+@media (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] .telefon {
+    --e: calc(var(--u) / 0.558 * 0.762);
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .telefon {
+    right: auto;
+    bottom: calc(0.75 * var(--s));
+    left: var(--links);
   }
 }
 

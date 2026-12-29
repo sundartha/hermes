@@ -7,6 +7,7 @@ const GATEWAY = new URL(RETURN_URL).origin;
 const ACCOUNT_AT_GATEWAY = `${GATEWAY}${ACCOUNT_PAGE}`;
 const SERVER_LEADS_TO_ACCOUNT = { status: 302, headers: { Location: `${ACCOUNT_AT_GATEWAY}?sub=ok&tarif=business` } };
 const AT_ACCOUNT = `(location.origin + location.pathname).replace(/\\/$/, "") === "${ACCOUNT_AT_GATEWAY}"`;
+const HOURGLASS_OF_PRO = `document.querySelector('#preise label:has([value="business"])')`;
 const CHOOSE_PRO = visibleControl(/^Pro wählen$/);
 const SIGNED_IN_CUSTOMER = {
   state: (language) => json(HTTP.ok, JSON.parse(account({ language, planSlug: "business" }).body)),
@@ -17,8 +18,10 @@ const visit = paymentPage();
 
 describe("Von der Startseite bis zur eigenen Nummer", { skip: SKIP }, () => {
   for (const [device, size, touch] of [["Rechner", DESKTOP, false], ["Handy", PHONE, true]]) {
-    test(`${device}: „Pro wählen“ öffnet die Bezahlseite mit Pro, nach dem Bezahlen sieht der neue Kunde auf /app seine Nummer und die Wahl des Assistenten`, () =>
+    test(`${device}: Wer die Sanduhr von Pro antippt und „Pro wählen“ drückt, kommt auf die Bezahlseite mit Pro und sieht nach dem Bezahlen auf /app seine Nummer und die Wahl des Assistenten`, () =>
       visit({ page: "/", size: { ...size, touch }, gatewayServesWebsite: true, state: ANONYMOUS, billingStatus: ANONYMOUS, session: sessionOf(PRO), returnPage: SERVER_LEADS_TO_ACCOUNT }, async ({ tab, orders, answerWith }) => {
+        await tab.until("Die Startseite zeigt die Sanduhr von Pro", `Boolean(${HOURGLASS_OF_PRO})`);
+        await tab.evaluate(`void ${HOURGLASS_OF_PRO}.click()`);
         await tab.until("Die Startseite zeigt den Knopf „Pro wählen“", `Boolean(${CHOOSE_PRO})`);
         await tab.evaluate(`void ${CHOOSE_PRO}.click()`);
         await tab.until("„Pro wählen“ führt auf die Bezahlseite mit dem Tarif Pro", `location.href === "${PAYMENT_PAGE_AT_GATEWAY}?tarif=business"`);

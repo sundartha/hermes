@@ -118,6 +118,8 @@ const SPEICHERN_GRENZEN_S = Object.freeze({
   g10: 5,
 });
 const WARTEZEIT_GRENZEN_S = Object.freeze({ g1: 0.25, g2: 0.5, g3: 1, g4: 2, g5: 4, g6: 8, g7: 15, g8: 30, g9: 60 });
+const ANNAHMEZEIT_GRENZEN_S = Object.freeze({ g1: 5, g2: 10, g3: 25, g4: 50, g5: 75, g6: 100 });
+const GESPRAECH_GRENZEN_S = Object.freeze({ ...ANNAHMEZEIT_GRENZEN_S, g7: 250, g8: 500, g9: 750, g10: 1000, g11: 2500, g12: 5000 });
 const NAMEN = Object.freeze({
   eventloopP99: "hermes.eventloop.delay.p99",
   eventloopMax: "hermes.eventloop.delay.max",
@@ -305,8 +307,14 @@ function anrufMessung(meter: Meter): Beenden {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
     abgelehnt: meter.createCounter(NAMEN.anrufAbgelehnt),
     beendet: meter.createCounter(NAMEN.anrufBeendet),
-    dauer: meter.createHistogram(NAMEN.anrufDauer, { unit: "s" }),
-    annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, { unit: "s" }),
+    dauer: meter.createHistogram(NAMEN.anrufDauer, {
+      unit: "s",
+      advice: { explicitBucketBoundaries: Object.values(GESPRAECH_GRENZEN_S) },
+    }),
+    annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, {
+      unit: "s",
+      advice: { explicitBucketBoundaries: Object.values(ANNAHMEZEIT_GRENZEN_S) },
+    }),
     fristVersaeumt: meter.createCounter(NAMEN.anrufFristVersaeumt),
     kostenFehlen: meter.createCounter(NAMEN.anrufkostenFehlen),
     transkriptUeberfaellig: meter.createCounter(NAMEN.transkriptUeberfaellig),

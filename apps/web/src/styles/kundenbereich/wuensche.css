@@ -1,0 +1,139 @@
+/* Kundenwünsche für Betreiber (/app/wuensche): Zettel untereinander, dazu Anmelden, leer und Fehler.
+   Kopfband und Blatt kommen aus grund.css und kopfband.css. */
+.kb .kw-dashboard {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.kb-titel:focus {
+  outline: none;
+}
+
+.kw-stand,
+.kw-meldung,
+.kw-frist {
+  margin: 0;
+  font-size: 15px;
+  color: var(--leise);
+}
+
+.kw-stand:not(:empty) {
+  margin-bottom: 18px;
+}
+
+.kw-meldung {
+  margin: 14px 0;
+  color: var(--rot);
+}
+
+.kw-frist {
+  margin-top: 28px;
+}
+
+.kw-hinweis {
+  max-width: 36em;
+  padding-top: 14px;
+}
+
+.kw-hinweis h2 {
+  margin: 0 0 8px;
+  font: 400 clamp(30px, 4vw, 40px)/1.05 var(--serif);
+}
+
+.kw-hinweis p {
+  margin: 0 0 22px;
+  color: var(--text);
+}
+
+.kw-liste {
+  display: grid;
+  gap: 18px 24px;
+  align-items: start;
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+}
+
+.kw-wunsch {
+  padding: 22px 26px 14px;
+  border-radius: 2px;
+  background: var(--papier);
+  box-shadow: 0 1px 0 var(--linie), 0 10px 22px -16px rgba(44, 17, 24, 0.55);
+  overflow-wrap: anywhere;
+}
+
+.kw-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--leise);
+}
+
+.kw-text {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.kw-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 20px;
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+.kw-fuss a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.kw-ohne {
+  color: var(--leise);
+}
+
+.kw-tasten {
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
+}
+
+.kw-tasten button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 500 15px/1 var(--sans);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.kw-tasten [data-wirklich] {
+  font-weight: 600;
+  color: var(--rot);
+}
+
+@media (min-width: 1100px) {
+  .kw-liste {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 559px) {
+  .kw-wunsch {
+    padding: 18px 18px 8px;
+  }
+
+  .kw-text {
+    font-size: 17px;
+  }
+}

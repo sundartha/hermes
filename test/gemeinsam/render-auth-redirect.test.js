@@ -1,50 +1,28 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
 
-const RENDER_YAML = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "render.yaml");
-const yaml = fs.readFileSync(RENDER_YAML, "utf8");
+import { parse } from "yaml";
 
-function serviceBlock(name) {
-  const blocks = yaml.split(/^ {2}- type:/m).map((b) => "  - type:" + b);
-  const block = blocks.find((b) => new RegExp(`^\\s*name:\\s*${name}\\b`, "m").test(b));
-  assert.ok(block, `Service ${name} fehlt in render.yaml`);
-  return block;
-}
+const blueprint = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8"));
+const website = blueprint.services.find((dienst) => dienst.name === "hermes-web");
+const regelnFuer = (quelle) => website.routes.filter((regel) => regel.source === quelle);
 
-const web = serviceBlock("hermes-web");
-
-test("hermes-web leitet /auth/* per redirect auf den Gateway-Auth-Origin um", () => {
-  assert.match(web, /routes:/, "hermes-web hat keinen routes-Block");
-  assert.match(
-    web,
-    /-\s*type:\s*redirect[\s\S]*?source:\s*\/auth\/\*[\s\S]*?destination:\s*https:\/\/[^/\s]+\/auth\/:splat/,
-    "hermes-web hat keine redirect-Regel /auth/* -> Gateway -> Deep-Links auf sundartha.com/auth/* wuerden 404en",
-  );
+test("Wer auf sundartha.com einen Link unter /auth/ öffnet, landet bei derselben Adresse auf app.sundartha.com", () => {
+  assert.deepEqual(regelnFuer("/auth/*"), [
+    { type: "redirect", source: "/auth/*", destination: "https://app.sundartha.com/auth/*" },
+  ]);
 });
 
-test("hermes-web behaelt den /app/*-SPA-rewrite (Regressions-Guard)", () => {
-  assert.match(
-    web,
-    /-\s*type:\s*rewrite[\s\S]*?source:\s*\/app\/\*[\s\S]*?destination:\s*\/app\/index\.html/,
-    "hermes-web hat den /app/*-rewrite verloren",
-  );
+test("Wer auf sundartha.com eine Adresse unter /app/ öffnet, bekommt die App-Seite", () => {
+  assert.deepEqual(regelnFuer("/app/*"), [{ type: "rewrite", source: "/app/*", destination: "/app/index.html" }]);
 });
 
-function originOf(rawUrl) {
-  return new URL(rawUrl).origin;
-}
-
-test("hermes-web PUBLIC_GATEWAY_URL und /auth/*-Redirect nennen denselben Gateway-Auth-Origin", () => {
-  const gatewayUrl = web.match(/key:\s*PUBLIC_GATEWAY_URL[\s\S]*?value:\s*"?(https:\/\/[^"\s]+)"?/);
-  assert.ok(gatewayUrl, "hermes-web hat keine PUBLIC_GATEWAY_URL gesetzt");
-  const redirect = web.match(/-\s*type:\s*redirect[\s\S]*?source:\s*\/auth\/\*[\s\S]*?destination:\s*(https:\/\/[^/\s]+)\/auth\/:splat/);
-  assert.ok(redirect, "hermes-web hat keine /auth/*-Redirect-Destination");
-  assert.equal(
-    originOf(gatewayUrl[1]),
-    originOf(redirect[1]),
-    "PUBLIC_GATEWAY_URL und /auth/*-Redirect zeigen auf verschiedene Origins -> halber Cutover, Login-Link bricht",
+test("Die Links der Website und die Weiterleitung von /auth/ führen zur selben Anmeldung auf app.sundartha.com", () => {
+  const gatewayUrl = website.envVars.find((variable) => variable.key === "PUBLIC_GATEWAY_URL").value;
+  const [weiterleitung] = regelnFuer("/auth/*");
+  assert.deepEqual(
+    { links: new URL(gatewayUrl).origin, weiterleitung: new URL(weiterleitung.destination).origin },
+    { links: "https://app.sundartha.com", weiterleitung: "https://app.sundartha.com" },
   );
 });

@@ -103,9 +103,9 @@ function serve(html) {
   return { listening, close: () => { server.close(); server.closeAllConnections(); }, bytesRaw: raw.length, bytesGzip: zipped.length };
 }
 
-function launch(chrome) {
+function launch(chrome, extraArgs = []) {
   const profile = mkdtempSync(join(tmpdir(), "hermes-ladezeit-"));
-  const args = ["--headless", "--no-sandbox", "--disable-gpu", HOVER_REACHES_FOREIGN_FRAMES, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
+  const args = ["--headless", "--no-sandbox", "--disable-gpu", HOVER_REACHES_FOREIGN_FRAMES, ...extraArgs, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
   const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const endpoint = new Promise((resolve, reject) => {

@@ -344,7 +344,7 @@ jobs:
         if: ${{ !inputs.hermes_ref }}
         env:
           TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
-        run: node tools/testverteilung.mjs verteilen --teile 3 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --teile 8 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
@@ -578,6 +578,9 @@ jobs:
       - name: Festes Chromium einrichten
         uses: ./.github/actions/chromium
 
+      - name: Website einmal für alle Tests bauen
+        uses: ./.github/actions/website-bauen
+
       - name: Web-Tests
         env:
           NODE_ENV: test
@@ -660,6 +663,10 @@ jobs:
       - name: Festes Chromium prüfen
         if: steps.tests.outputs.geaendert && needs.widget-auswahl.outputs.betroffen == 'true'
         run: node test/testbaenke-run.mjs chrome-pruefen
+
+      - name: Website einmal für alle Tests bauen
+        if: steps.tests.outputs.geaendert
+        uses: ./.github/actions/website-bauen
 
       - name: Neue und geänderte Tests wiederholen
         if: steps.tests.outputs.geaendert
