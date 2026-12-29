@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import {
   KOPFZEILE,
@@ -40,7 +41,7 @@ async function starteMitPreisliste(t, sende, env = {}) {
   const betterStack = await starteBetterStackAttrappe();
   t.after(() => betterStack.close());
   const telnyx = await starteTelnyxMitPreisliste(t, sende);
-  const srv = await starteHermesAufPglite({ env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url, ...env } });
+  const srv = await starteHermesAufPglite({ vorStart: LEERE_PREISLISTE, env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url, ...env } });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   await srv.hintergrund.anhalten();
@@ -128,7 +129,7 @@ test("Scheitert das Laden der Preisliste dreimal innerhalb von zwei Stunden, bek
   assert.deepEqual(vorfaelle(hermes), [{ id: KENNUNG, status: "alert" }]);
 });
 
-test("Gelingt das Laden der Preisliste wieder, ist der Vorfall behoben, und der nächste Fehler wird sofort neu gemeldet", ZEITGRENZE, async (t) => {
+test("Gelingt das Laden der Preisliste wieder, erfährt der Betreiber, dass der Vorfall behoben ist, und der nächste Fehler wird sofort neu gemeldet", ZEITGRENZE, async (t) => {
   const laengerAlsDerTest = String(7 * TAG_MS);
   const hermes = await starteMitPreisliste(t, sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_PREISE)), {
     OUTAGE_ALERT_DEBOUNCE_MS: laengerAlsDerTest,
@@ -138,6 +139,8 @@ test("Gelingt das Laden der Preisliste wieder, ist der Vorfall behoben, und der 
     { id: KENNUNG, status: "alert" },
     { id: KENNUNG, status: "resolved" },
   ]);
+  const [, entwarnung] = hermes.betterStack.meldungen;
+  assert.match(entwarnung.text, /Preisliste von Telnyx wieder erfolgreich geprüft/);
 
   await hermes.telnyx.nenneNeueFassung(sendeNichtGefunden);
   await laufNach(hermes, TAG_MS);

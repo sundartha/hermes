@@ -12,6 +12,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -472,6 +473,7 @@ async function hermesAufbauen({
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store, db);
+  await saeeFestePreisliste((text, werte) => db.query(text, werte));
   server = await serverImportieren();
   const basis = `http://127.0.0.1:${server.address().port}`;
 

@@ -13,6 +13,7 @@ import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -268,6 +269,7 @@ export async function neueHermesDatenbank() {
   const anlegen = aufraeumenVormerken();
   const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
+  await saeeFestePreisliste((text, werte) => db.query(text, werte));
   return db;
 }
 
@@ -384,11 +386,11 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       freigeben: () => frageKind(child, { art: "speichernFreigeben" }),
     }),
     stop: () => kindUndFahrzeugBeenden(child, fahrzeug),
-    neustart: () => kindNeuStarten({ child, vorbereitet }),
+    neustart: ({ env = {} } = {}) => kindNeuStarten({ child, vorbereitet, env }),
   };
 }
 
-async function kindNeuStarten({ child, vorbereitet }) {
+async function kindNeuStarten({ child, vorbereitet, env }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
   try {
     await frageKind(child, { art: "abbild", datei: abbild });
@@ -398,7 +400,7 @@ async function kindNeuStarten({ child, vorbereitet }) {
   }
   await kindBeenden(child);
   const { optionen } = vorbereitet;
-  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } });
+  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, ...env, [ABBILD_VARIABLE]: abbild } } });
 }
 
 export async function starteHermesAufPglite(optionen = {}) {

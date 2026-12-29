@@ -1,4 +1,4 @@
-import { config as defaultConfig } from "../config.ts";
+import { MINUTENFAKTOR_SAETZE, config as defaultConfig } from "../config.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_OUTBOUND_MIN,
@@ -15,7 +15,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
-import { liesRestminuten } from "../billing/eingang.ts";
+import { liesRestminuten, minutenfaktor } from "../billing/eingang.ts";
 import {
   anrufpauseGilt,
   type PausenSpeicher,
@@ -76,9 +76,13 @@ interface Speicher extends PausenSpeicher {
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
   tenantSubscription: (tenantId: string) => Promise<Abonnement>;
-  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
+  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null; minutenfaktor: number }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
+  preisliste: {
+    preisJeMinute: (nummern: { von: string; nach: string }) => Promise<number | null>;
+    stand: () => Promise<object | null>;
+  };
 }
 
 interface Fehlschlag {
@@ -112,6 +116,8 @@ interface Kontext extends AblehnungsKontext {
   profile: Profil;
   fromNumber: string | null;
   outboundProvider: string | undefined;
+  minutenfaktor?: number;
+  restminuten?: number;
   numberRecord: unknown;
   mandate: unknown;
   context: unknown;
@@ -216,6 +222,7 @@ interface Abhaengigkeiten {
   internalIdentity: (req: unknown) => string | null | undefined;
   OWNER_ID: string;
   TENANT_REJECT: string;
+  meldePreislisteAusfall: (fehler: unknown) => void;
 }
 
 type Zaehlfunktion = (sinceIso: string, filter: { tenantId: string; to?: string }) => number | Promise<number>;
@@ -239,6 +246,8 @@ interface Umgebung {
   store: Speicher;
   config: Konfiguration;
 }
+
+type Preisleser = (ctx: Kontext) => Promise<number | null>;
 
 const ergaenze = (ctx: Kontext, felder: Partial<Kontext>): void => {
   Object.assign(ctx, felder);
@@ -348,7 +357,7 @@ function identitaetsTore({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-}: Required<Abhaengigkeiten>): Tor<Kontext, OffeneAblehnung>[] {
+}: Omit<Required<Abhaengigkeiten>, "meldePreislisteAusfall">): Tor<Kontext, OffeneAblehnung>[] {
   return [
     {
       name: "outbound_frozen",
@@ -517,6 +526,19 @@ function outboundFrom(own: EigeneNummer | null | undefined) {
   return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
 }
 
+function makePreisleser({ store, meldePreislisteAusfall }: Pick<Abhaengigkeiten, "store" | "meldePreislisteAusfall">): Preisleser {
+  return async (ctx) => {
+    try {
+      const preis = await store.preisliste.preisJeMinute({ von: String(ctx.fromNumber), nach: ctx.to });
+      if (preis === null && !(await store.preisliste.stand())) throw new Error("Preisliste ist leer");
+      return preis;
+    } catch (fehler) {
+      meldePreislisteAusfall(fehler);
+      throw fehler;
+    }
+  };
+}
+
 function originGateError(ctx: Kontext): Fehlschlag | null {
   if (soldByPlatform(ctx.fromNumber)) return null;
   const foreign = foreignOriginOnHomeCall({
@@ -531,7 +553,7 @@ function originGateError(ctx: Kontext): Fehlschlag | null {
   };
 }
 
-function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
+function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Preisleser }, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
   return [
     {
       name: "resolve_outbound",
@@ -562,18 +584,20 @@ function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
+        const ohneMinuten = () => deny(HTTP_PAYMENT_REQUIRED, { error: "minutes" }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
         const rest = await liesRestminuten({
           store,
           minutenJeTarif: config.billing.minutenJeTarif,
           tenantId: ctx.tenantId,
           jetztMs: jetztMs(),
         });
-        if (rest > 0) return null;
-        return deny(
-          HTTP_PAYMENT_REQUIRED,
-          { error: "minutes" },
-          denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`),
-        );
+        if (rest <= 0) return ohneMinuten();
+        const preis = await liesPreis(ctx);
+        if (preis === null) return deny(HTTP_FORBIDDEN, { error: "kein_preis" }, denialAudit("kein_preis", ctx, ` tenant=${ctx.tenantId}`));
+        const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
+        if (rest < faktor) return ohneMinuten();
+        ergaenze(ctx, { minutenfaktor: faktor, restminuten: rest });
+        return null;
       },
     },
   ];
@@ -586,6 +610,7 @@ export function makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
+  meldePreislisteAusfall,
 }: Abhaengigkeiten): {
   gates: Tor<Kontext, OffeneAblehnung>[];
   callQuotaDenial: (ctx: Kontext, leser: Zaehlleser) => Promise<OffeneAblehnung | null>;
@@ -605,7 +630,7 @@ export function makeOutboundGates({
     ...zielTore(store, eigeneNummern),
     ...berechtigungsTore(sperreVon, numberGateError),
     ...eingabeTore(config),
-    ...abschlussTore({ store, config }, eigeneNummern),
+    ...abschlussTore({ store, config, liesPreis: makePreisleser({ store, meldePreislisteAusfall }) }, eigeneNummern),
   ];
 
   if (gates.length !== GATE_CHAIN_LENGTH)

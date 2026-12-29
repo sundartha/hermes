@@ -27,6 +27,7 @@ const EINRICHTUNG_CENT = 200;
 const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
+const ABGEHOBEN_VOR_61_SEKUNDEN = "2026-07-01T12:08:59.000Z";
 const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
 const MS_JE_SEKUNDE = 1000;
 const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SEKUNDE;
@@ -103,7 +104,7 @@ const REST_FAELLE = [
     eingabe: {
       kontingent: 30,
       gebuchteMinuten: 10,
-      laufende: [{ answeredAt: ABGEHOBEN_VOR_90_SEKUNDEN }],
+      laufende: [{ answeredAt: ABGEHOBEN_VOR_90_SEKUNDEN, minutenfaktor: 1 }],
     },
     minuten: 18,
     sekunden: 1110,
@@ -113,10 +114,32 @@ const REST_FAELLE = [
     eingabe: {
       kontingent: 30,
       gebuchteMinuten: 10,
-      laufende: [{ answeredAt: ABGEHOBEN_VOR_59_SEKUNDEN }, { answeredAt: null }],
+      laufende: [
+        { answeredAt: ABGEHOBEN_VOR_59_SEKUNDEN, minutenfaktor: 1 },
+        { answeredAt: null, minutenfaktor: 1 },
+      ],
     },
     minuten: 19,
     sekunden: 1141,
+  },
+  {
+    name: "30 Minuten Kontingent, nichts gebucht, zwei Anrufe seit 61 Sekunden mit Minutenfaktor 3 und 1",
+    eingabe: {
+      kontingent: 30,
+      gebuchteMinuten: 0,
+      laufende: [
+        { answeredAt: ABGEHOBEN_VOR_61_SEKUNDEN, minutenfaktor: 3 },
+        { answeredAt: ABGEHOBEN_VOR_61_SEKUNDEN, minutenfaktor: 1 },
+      ],
+    },
+    minuten: 22,
+    sekunden: 1556,
+  },
+  {
+    name: "30 Minuten Kontingent, nichts gebucht, ein noch nicht abgehobener Anruf mit Minutenfaktor 3",
+    eingabe: { kontingent: 30, gebuchteMinuten: 0, laufende: [{ answeredAt: null, minutenfaktor: 3 }] },
+    minuten: 30,
+    sekunden: 1800,
   },
   {
     name: "Kontingent aufgebraucht und überzogen",
@@ -179,53 +202,51 @@ const ANRUF_MINUTEN_FAELLE = [
 for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
   test(`feste Beispiele: ein Anruf von ${name} zählt ${erwartet} Sprachminuten`, async () => {
     const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
-    assert.equal(voiceMinutesOf({ answeredAt, endedAt }), erwartet);
+    assert.equal(voiceMinutesOf({ answeredAt, endedAt, minutenfaktor: 1 }), erwartet);
   });
 }
 
-const TELNYX_MINUTEN_FAELLE = [
-  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:00:00.000Z", erwartet: 0 },
-  {
-    name: "0 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:00:00.000Z",
-    erwartet: 1,
-  },
-  {
-    name: "121 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:02:01.000Z",
-    erwartet: 3,
-  },
-  {
-    name: "Ende vor Abheben",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T11:59:00.000Z",
-    erwartet: null,
-  },
-  { name: "ohne Ende", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: null, erwartet: null },
+test("feste Beispiele: ein Anruf von 3:20 Minuten mit Minutenfaktor 3 verbraucht 12 Minuten, erst aufgerundet, dann malgenommen", async () => {
+  const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
+  const anruf = { answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:03:20.000Z", minutenfaktor: 3 };
+  assert.equal(voiceMinutesOf(anruf), 12);
+});
+
+const ABGEHOBEN = "2026-07-01T12:00:00.000Z";
+const GESPROCHENE_MINUTEN_FAELLE = [
+  { name: "1 Sekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:00:01.000Z", erwartet: 1 },
+  { name: "genau 3 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.000Z", erwartet: 3 },
+  { name: "3 Minuten und 1 Millisekunde", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:00.001Z", erwartet: 4 },
+  { name: "3:20 Minuten", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 4 },
+  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "läuft noch", answeredAt: ABGEHOBEN, endedAt: null, erwartet: 0 },
+  { name: "unlesbare Zeit", answeredAt: "kaputt", endedAt: "2026-07-01T12:03:20.000Z", erwartet: 0 },
+  { name: "Ende vor dem Abheben", answeredAt: ABGEHOBEN, endedAt: "2026-07-01T11:58:00.000Z", erwartet: 0 },
 ];
 
-for (const { name, answeredAt, endedAt, erwartet } of TELNYX_MINUTEN_FAELLE) {
-  test(`feste Beispiele: Telnyx-Minuten eines Anrufs von ${name}: ${erwartet}`, async () => {
-    const telnyxMinuten = await rechenfunktion("telnyxMinuten");
-    assert.equal(telnyxMinuten(answeredAt, endedAt), erwartet);
+for (const { name, answeredAt, endedAt, erwartet } of GESPROCHENE_MINUTEN_FAELLE) {
+  test(`feste Beispiele: gesprochene Minuten, auf volle Minuten aufgerundet: ${name} → ${erwartet}`, async () => {
+    const gesprocheneMinuten = await rechenfunktion("gesprocheneMinuten");
+    assert.equal(gesprocheneMinuten({ answeredAt, endedAt }), erwartet);
   });
 }
 
-const MINUTENPREIS_FAELLE = [
-  { richtung: "outbound", nummer: "+4915112345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+4917012345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+493012345678", mikroUsd: 23_100 },
-  { richtung: "inbound", nummer: "+493012345678", mikroUsd: 18_700 },
-  { richtung: "outbound", nummer: "+12025550100", mikroUsd: null },
-  { richtung: "outbound", nummer: null, mikroUsd: null },
+const MINUTENFAKTOR_FAELLE = [
+  { preisMikroUsd: 0, faktor: 1 },
+  { preisMikroUsd: 40_100, faktor: 1 },
+  { preisMikroUsd: 70_000, faktor: 1 },
+  { preisMikroUsd: 70_001, faktor: 2 },
+  { preisMikroUsd: 70_100, faktor: 2 },
+  { preisMikroUsd: 220_000, faktor: 2 },
+  { preisMikroUsd: 220_001, faktor: 3 },
+  { preisMikroUsd: 250_100, faktor: 3 },
 ];
 
-for (const { richtung, nummer, mikroUsd } of MINUTENPREIS_FAELLE) {
-  test(`feste Beispiele: der Telnyx-Minutenpreis ${richtung} an ${nummer} ist ${mikroUsd} Mikro-USD`, async () => {
-    const minutenpreis = await rechenfunktion("minutenpreis");
-    assert.equal(minutenpreis(richtung, nummer), mikroUsd);
+for (const { preisMikroUsd, faktor } of MINUTENFAKTOR_FAELLE) {
+  test(`feste Beispiele: kostet die Telefonminute ${preisMikroUsd} Mikro-USD, verbraucht eine Gesprächsminute ${faktor} Paketminuten`, async () => {
+    const minutenfaktor = await rechenfunktion("minutenfaktor");
+    const { MINUTENFAKTOR_SAETZE } = await import("../../src/config.ts");
+    assert.equal(minutenfaktor(preisMikroUsd, MINUTENFAKTOR_SAETZE), faktor);
   });
 }
 

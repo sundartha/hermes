@@ -89,7 +89,9 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
       const befehl = waehlaufruf ? waehlaufruf.command_id : "";
       if (befehl) waehlbefehle.push(befehl);
-      await vorWahl(befehl, res);
+      const wahlFrei = vorWahl(befehl, res);
+      ereignisse.emit("aenderung");
+      await wahlFrei;
       if (res.writableEnded) return;
       if (waehlaufruf && wahlAblehnung) {
         res.writeHead(wahlAblehnung, { "content-type": "application/json" });

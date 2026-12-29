@@ -43,6 +43,7 @@ const nachBeginnSql = (sekunden) =>
   alsText(`started_at::timestamptz + make_interval(secs => ${sekunden})`);
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $1, $3, $4, '+4930555000401', '+4915112345678', 'Lastlauf', ${vorMinutenSql("$5")}, 600, 'telnyx')`;
+const FAKTOR_SQL = "UPDATE call SET minutenfaktor = $2 WHERE id = $1";
 const ENDE_SQL = `UPDATE call SET status = $2, auswertung = $3, objective_achieved = $4, result = $5::jsonb,
   answered_at = CASE WHEN $6::boolean THEN ${nachBeginnSql("$7::int")} END, ended_at = ${nachBeginnSql("$7::int + $8::int")} WHERE id = $1`;
 const BELEG_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
@@ -106,6 +107,7 @@ async function legeAnrufAn(verbindung, { email, ...eigenes }) {
   const { id, richtung, status, vorMinuten } = { ...VORGABE_ANRUF, ...eigenes };
   await alsMandant(verbindung, email);
   await verbindung.query(ANRUF_SQL, [id, mandantVon(email), richtung, status, vorMinuten]);
+  if (eigenes.minutenfaktor) await verbindung.query(FAKTOR_SQL, [id, eigenes.minutenfaktor]);
   if (status !== "active") await beende(verbindung, { ...eigenes, id, email, status });
 }
 

@@ -9,6 +9,7 @@ import * as speicher from "../../src/store/eingang.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -175,7 +176,7 @@ const WARTENDER_ANRUF = {
 
 async function liesEinzeln({ anruf, leitungsplaetze }) {
   const tenant = { requestTenant: () => MANDANT, requireTenant: () => MANDANT, tenantOwnsCall: () => true };
-  const store = { getCall: () => anruf, leseCallUngebunden: async () => anruf, leitungsplaetze };
+  const store = mitAboGelesen({ anrufFuerAnsicht: async () => anruf, leitungsplaetze });
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
   const server = await new Promise((listening) => {

@@ -60,6 +60,15 @@ test("Ein Teilindex auf Zeilen, deren JSON-Spalte einen Schlüssel enthält, ist
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
+test("Ein Index auf Spalten mit Ziffern im Namen ist ohne Transaktion grün, als erste und als weitere Spalte", (context) => {
+  const zeilen = [
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_from_e164_idx ON t (from_e164) WHERE status = 'active';",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_to_e164_idx ON t (x, to_e164 DESC);",
+  ];
+  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}${zeilen.join("\n")}\n`));
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+});
+
 const NICHT_ERLAUBT = [
   ["Spalte anlegen", "ALTER TABLE t ADD COLUMN z int;\n"],
   ["Zeilen ändern", "UPDATE t SET x = 1;\n"],
@@ -76,6 +85,8 @@ const NICHT_ERLAUBT = [
   ["statement_timeout über der Startfrist", "SET statement_timeout = '301s';\n"],
   ["Blockkommentar in der Spaltenliste", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x /* squawk-ignore require-concurrent-index-creation */);\n"],
   ["Blockkommentar in der Bedingung", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE x = 1 /* squawk-ignore */;\n"],
+  ["Ausdruck als erste Spalte", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (lower(from_e164));\n"],
+  ["Ausdruck als weitere Spalte", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x, lower(to_e164));\n"],
   ["TABLESPACE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) TABLESPACE fremd;\n"],
   ["WITH-Optionen", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WITH (fillfactor = 10);\n"],
   ["INCLUDE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) INCLUDE (y);\n"],

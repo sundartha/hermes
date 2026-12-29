@@ -42,6 +42,8 @@ const OFFENES_PROFIL = Object.freeze({
   allowConsult: false,
 });
 
+const PREISLISTE = Object.freeze({ preisJeMinute: async () => 40_100, stand: async () => ({ zeilen: 1 }) });
+
 function kettenStore(overrides = {}) {
   return {
     kunde: async () => ({
@@ -74,6 +76,7 @@ function kettenStore(overrides = {}) {
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
     activeCallsForSql: async () => [],
+    preisliste: PREISLISTE,
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
     recordCallControlId: async () => {},
@@ -83,15 +86,19 @@ function kettenStore(overrides = {}) {
 
 function zaehlenderStore(basis, werfendeQuelle = null) {
   const aufrufe = new Map();
-  const store = {};
-  for (const [name, fn] of Object.entries(basis)) {
-    store[name] = (...args) => {
-      aufrufe.set(name, (aufrufe.get(name) || 0) + 1);
-      if (name === werfendeQuelle) throw new Error(`${WURF_MARKER} quelle=${name}`);
-      return fn(...args);
-    };
-  }
-  return { store: mitSperreGelesen(store), aufrufe };
+  const gezaehlt = (methoden) =>
+    Object.fromEntries(
+      Object.entries(methoden).map(([name, fn]) => [
+        name,
+        (...args) => {
+          aufrufe.set(name, (aufrufe.get(name) || 0) + 1);
+          if (name === werfendeQuelle) throw new Error(`${WURF_MARKER} quelle=${name}`);
+          return fn(...args);
+        },
+      ]),
+    );
+  const { preisliste, ...methoden } = basis;
+  return { store: mitSperreGelesen({ ...gezaehlt(methoden), preisliste: gezaehlt(preisliste) }), aufrufe };
 }
 
 function testConfig(overrides = {}) {
@@ -139,6 +146,7 @@ async function postCall({
     internalIdentity: () => null,
     OWNER_ID: "owner",
     TENANT_REJECT: "reject",
+    meldePreislisteAusfall: () => {},
     audit,
   });
   const app = express();
@@ -188,6 +196,7 @@ const VARIANTE = Object.freeze({
   STANDARD: "standard",
   EINGESCHRAENKT: "eingeschraenkt",
   BEZAHLPFLICHTIG: "bezahlpflichtig",
+  ZIEL_OHNE_PREIS: "ziel ohne preis",
 });
 
 const VARIANTEN = Object.freeze({
@@ -199,6 +208,7 @@ const VARIANTEN = Object.freeze({
     config: {},
   },
   [VARIANTE.BEZAHLPFLICHTIG]: { store: {}, config: { paymentEnabled: true } },
+  [VARIANTE.ZIEL_OHNE_PREIS]: { store: { preisliste: { ...PREISLISTE, preisJeMinute: async () => null } }, config: {} },
 });
 
 const KETTEN_QUELLEN = Object.freeze({
@@ -212,6 +222,8 @@ const KETTEN_QUELLEN = Object.freeze({
   gebuchteSprachminuten: VARIANTE.STANDARD,
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
   activeCallsForSql: VARIANTE.STANDARD,
+  preisJeMinute: VARIANTE.STANDARD,
+  stand: VARIANTE.ZIEL_OHNE_PREIS,
   beanspruecheAnruf: VARIANTE.STANDARD,
 });
 
@@ -262,8 +274,9 @@ test("SEC-P6-2: JEDE werfende Datenquelle der Kette -> Status >= 400 UND null Wa
 
 test("SEC-P6-2b: die Erwartungstabelle deckt den Store vollstaendig ab", () => {
   const bekannt = [...Object.keys(KETTEN_QUELLEN), ...NICHT_KETTEN_QUELLEN].sort();
+  const { preisliste, ...methoden } = kettenStore();
   assert.deepEqual(
-    Object.keys(kettenStore()).sort(),
+    [...Object.keys(methoden), ...Object.keys(preisliste)].sort(),
     bekannt,
     "eine neue Store-Methode MUSS als Gate-Datenquelle eingeordnet oder ausdruecklich " +
       "ausgenommen werden - sonst waechst der Store still an diesem Waechter vorbei",

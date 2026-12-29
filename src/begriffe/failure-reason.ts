@@ -1,5 +1,6 @@
 import {
   HTTP_BAD_REQUEST,
+  HTTP_REQUEST_TIMEOUT,
   HTTP_SERVER_ERROR,
   HTTP_STATUS_MAX,
   HTTP_TOO_MANY_REQUESTS,
@@ -123,6 +124,7 @@ function statusNumber(value: Zahlenwert, max: number): number | null {
 }
 
 const START_NO_STATUS_DETAIL = "no-status";
+const START_REJECTED_DETAIL = "rejected";
 
 export function startRejectionReason(providerStatus: Zahlenwert): string {
   const code = statusNumber(providerStatus, HTTP_STATUS_MAX);
@@ -133,6 +135,12 @@ export function startRejectionReason(providerStatus: Zahlenwert): string {
 function startBase(code: number): string {
   if (code === HTTP_TOO_MANY_REQUESTS) return AT_CAPACITY;
   return code >= HTTP_SERVER_ERROR ? RESULT_UNKNOWN : NOT_PLACED;
+}
+
+export function elevenLabsAuftragGrund({ status, success }: { status: Zahlenwert; success?: unknown }): string {
+  if (success === false) return reasonOf(NOT_PLACED, detailOf(SOURCE_START, START_REJECTED_DETAIL));
+  if (status === HTTP_REQUEST_TIMEOUT) return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_START, status));
+  return startRejectionReason(status);
 }
 
 export function providerErrorReason(error: { reason?: unknown; code?: Zahlenwert } | null | undefined): string | null {
@@ -158,6 +166,48 @@ function sipFaultBase(sip: number): string {
 }
 
 export const BUSY_INVITE_REASON = reasonOf(UNREACHABLE, detailOf(SOURCE_INVITE, SIP_BUSY_HERE));
+
+export function busyAware(reason: string | null): string | null {
+  return reasonWithoutCarrier(reason) === BUSY_INVITE_REASON ? "busy" : reason;
+}
+
+const URSACHE_ABHEBEN_FEHLT = "normal_clearing";
+const URSACHE_BESETZT = "user_busy";
+const URSACHEN_KEINE_ANTWORT: readonly string[] = Object.freeze(["no_answer", "timeout", "originator_cancel"]);
+
+interface Leitungsende {
+  abgehoben: boolean;
+  hangupCause?: string | undefined;
+  sipHangupCause?: string | undefined;
+}
+
+interface LeitungsendeAusgang {
+  endstatus: "completed" | "failed";
+  fehlergrund: string | null;
+}
+
+function statusOhneAbheben(ursache = ""): string {
+  if (ursache === URSACHE_BESETZT) return "busy";
+  return URSACHEN_KEINE_ANTWORT.includes(ursache) ? "no-answer" : GENERIC_FAILURE_STATUS;
+}
+
+export function leitungsendeAusgang({ abgehoben, hangupCause, sipHangupCause }: Leitungsende): LeitungsendeAusgang | null {
+  if (abgehoben) return { endstatus: COMPLETED_STATUS, fehlergrund: null };
+  if (hangupCause === URSACHE_ABHEBEN_FEHLT) return null;
+  return { endstatus: GENERIC_FAILURE_STATUS, fehlergrund: busyAware(callFailureReason({ status: statusOhneAbheben(hangupCause), diagnostics: { hangupCause, sipHangupCause } })) };
+}
+
+const ANRUFSTART_FEHLER = Object.freeze(["busy", "no-answer"]);
+
+export function anrufstartFehlerGrund({
+  failureReason,
+  sipStatus,
+  fehlertext,
+}: { failureReason?: string | undefined; sipStatus?: Zahlenwert; fehlertext?: string | undefined }): string {
+  const status = failureReason && ANRUFSTART_FEHLER.includes(failureReason) ? failureReason : GENERIC_FAILURE_STATUS;
+  const diagnostics = { sipHangupCause: statusNumber(sipStatus, SIP_STATUS_MAX), hangupCause: fehlertext };
+  return busyAware(callFailureReason({ status, diagnostics })) ?? GENERIC_FAILURE_STATUS;
+}
 
 export const POLL_TIMEOUT_REASON = reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_POLL, POLL_TIMEOUT_DETAIL));
 
