@@ -10,6 +10,7 @@ process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
 const { wireWebLogin } = await import("../../src/wiring/web-login.js");
 const { SESSION_COOKIE_NAME } = await import("../../src/kundenkonto/web-auth.js");
+const { zeitplanImProzess } = await import("../../src/utils/eingang.ts");
 const { makePgTestStore, warteBis } = await import("../pg-helpers.js");
 
 const echtesFetch = globalThis.fetch;
@@ -164,6 +165,7 @@ async function boot(overrides = {}) {
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
     sendeAlarm: () => {},
+    zeitplan: aufzeichnenderZeitplan(),
     ...overrides.deps,
   };
   const capture = captureConsole();
@@ -534,7 +536,7 @@ test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und 
   const laeufe = (zahl) => ({ log }) =>
     anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl;
   const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
-  const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: (stand) => laeufe(1)(stand) && stand.ereignisAbrufe.length + stand.stripeAbrufe.length >= 1 } });
+  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess }, warten: { t, bis: (stand) => laeufe(1)(stand) && stand.ereignisAbrufe.length + stand.stripeAbrufe.length >= 1 } });
   try {
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
     assert.equal(w.ereignisAbrufe.length, 1, "der Abgleich fragt Stripe beim Anmelden einmal nach Ereignissen");
@@ -555,11 +557,13 @@ test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und 
   }
 });
 
-test("Hintergrundlaeufe halten den Prozess nicht am Leben", async () => {
+test("Hintergrundlaeufe halten den Prozess nicht am Leben", async (t) => {
+  const takte = t.mock.method(globalThis, "setInterval");
+  t.after(() => takte.mock.calls.forEach(({ result }) => clearInterval(result)));
   const runner = await makePgliteRunner();
   const fake = await makeStore();
   const vorher = aktiveTimer();
-  const w = await boot({ fake, runner, deps: { config: mitZahlung } });
+  const w = await boot({ fake, runner, deps: { config: mitZahlung, zeitplan: zeitplanImProzess } });
   try {
     assert.equal(aktiveTimer(), vorher);
   } finally {
@@ -576,7 +580,7 @@ test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen,
   fake.store.load = kaputt;
   fake.store.tenantsPendingContractEndCleanup = kaputt;
   const alleGemeldet = (err) => SWEEP_TAGS.every((tag) => vorkommen(err, `[${tag}] sweep kaputt`) >= 1);
-  const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: ({ logs }) => alleGemeldet(logs.err) } });
+  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess }, warten: { t, bis: ({ logs }) => alleGemeldet(logs.err) } });
   try {
     for (const tag of SWEEP_TAGS) assert.equal(vorkommen(w.logs.err, `[${tag}] sweep kaputt`), 1, tag);
     const logs = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
