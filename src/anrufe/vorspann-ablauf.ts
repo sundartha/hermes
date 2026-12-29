@@ -26,6 +26,7 @@ import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
 import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
+import { abgehobenUm } from "./elevenlabs-waehlt.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -50,10 +51,10 @@ const meldeElBeinAufgelegt = (callId: string, { hangupCause, sipHangupCause, han
   console.log(mitInstanz(`${LOG_TAG} el_bein_aufgelegt ${ursacheText({ hangupCause, sipHangupCause, hangupSource })} call=${callId}`));
 };
 
-const meldeStart = ({ callId, stand, abgehobenAt, now }: { callId: string; stand: Stand; abgehobenAt: string; now: () => number }) => () => {
+const meldeStart = ({ callId, stand, gemeldetAbgehobenUm, abgehobenAt, now }: { callId: string; stand: Stand; gemeldetAbgehobenUm: string | undefined; abgehobenAt: string; now: () => number }) => () => {
   const jetzt = now();
   messeSeit({ callId, messung: "playback_start", bezug: "ms_seit_abheben", stand, seit: STAND.ABGEHOBEN, jetzt });
-  messeWartezeit({ strecke: WARTESTRECKE.abhebenBisErstesWort, von: abgehobenAt, bis: new Date(jetzt).toISOString() });
+  messeWartezeit({ strecke: WARTESTRECKE.abhebenBisErstesWort, von: gemeldetAbgehobenUm ?? abgehobenAt, bis: new Date(jetzt).toISOString() });
 };
 
 const logFehler = (aktion: string, callId: string, fehler: unknown) => {
@@ -451,7 +452,8 @@ export function makeVorspannAblauf({
     return { callControlId, gewaehltUm };
   }
 
-  async function beiAbgehoben({ call: gerufen, zustand, zugang, meldeErledigt }: EreignisAuftrag) {
+  async function beiAbgehoben({ call: gerufen, zustand, zugang, ereignis, meldeErledigt }: EreignisAuftrag) {
+    const gemeldetAbgehobenUm = abgehobenUm(gerufen, ereignis.gemeldetUm);
     if (gerufen.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(gerufen)))) return;
     meldeErledigt?.(true);
     const angenommen = await nimmAbgehobenAn({
@@ -467,7 +469,7 @@ export function makeVorspannAblauf({
     const audioUrl = `${config.server.publicUrl}/voice/tts/${zustand.token}`;
     const steuerung = voiceControl(call.provider);
     const [wiedergabe, elWahl] = await Promise.allSettled([
-      steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart({ callId: call.id, stand: zustand.stand, abgehobenAt, now })),
+      steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart({ callId: call.id, stand: zustand.stand, gemeldetAbgehobenUm, abgehobenAt, now })),
       waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand, ladeZustand }),
     ]);
     behandleWiedergabeStartFehler({ call, store, wiedergabe, elWahl });

@@ -42,6 +42,7 @@ export interface Zeile extends Omit<Zustand, "stand" | "aufgelegt"> {
 export interface Ereignis {
   ereignis: string;
   callControlId: string;
+  gemeldetUm?: string | undefined;
   hangupCause?: string | undefined;
   sipHangupCause?: string | undefined;
   hangupSource?: string | undefined;
