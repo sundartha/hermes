@@ -43,6 +43,7 @@ import {
   type RechnungsBefund,
 } from "./rechnung-ergebnis.ts";
 import { gutschriftFuer, type GutschriftAbhaengigkeiten } from "./wechselgutschrift-lesen.ts";
+import { gespraechLaeuft } from "./restminuten-lesen.ts";
 import { schreibeHerabstufung, type ZeitplanSchreiber } from "./herabstufung-vormerken.ts";
 import {
   zahlungsmittelUebernehmen,
@@ -52,6 +53,7 @@ import {
 const NICHT_VERFUEGBAR = "billing_unavailable";
 const WECHSEL_ABGELEHNT = "upgrade_rejected";
 const VORSCHAU_ABGELAUFEN = "preview_expired";
+const GESPRAECH_LAEUFT = "call_in_progress";
 
 export interface AboSchreiber
   extends AboLeser, ZeitplanSchreiber, ZahlungsmittelSchreiber {
@@ -224,7 +226,7 @@ async function umstellen(
 
 async function hochstufen(lage: Lage, auftrag: Hochstufung): Promise<AuftragsErgebnis> {
   const { plan, prorationDate, liftsCancellation, creditCents } = auftrag;
-  const { laufend, config, kunde } = lage;
+  const { laufend, config, kunde, store, tenant: tenantId } = lage;
   if (laufend.stand.planSlug === plan) return laufenderTarifBleibt(lage, auftrag);
   const jetzt = Math.floor(jetztMs() / MS_PER_SECOND);
   const wechsel = hochstufungAus({ laufend, plan, config, jetzt });
@@ -233,6 +235,7 @@ async function hochstufen(lage: Lage, auftrag: Hochstufung): Promise<AuftragsErg
   const [{ current_period_start: periodenBeginn }] = laufend.abo.items.data;
   if (!vorschauGilt({ prorationDate, periodenBeginn, jetzt })) return fehler(VORSCHAU_ABGELAUFEN);
   if (kuendigungUngesehen(laufend, liftsCancellation)) return fehler(KUENDIGUNG_UNGESEHEN);
+  if (await gespraechLaeuft({ store, tenantId })) return fehler(GESPRAECH_LAEUFT);
   const gutschrift = await gutschriftFuer(lage, { laufend, kunde, prorationDate });
   if (!gutschrift.ok) return gutschrift;
   if (gutschrift.wert.cents !== creditCents) return fehler(VORSCHAU_ABGELAUFEN);

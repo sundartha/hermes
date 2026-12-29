@@ -44,6 +44,11 @@ export async function restImZeitraum(
   return rechne({ kontingent, gebuchteMinuten, laufende, jetztMs });
 }
 
+export async function gespraechLaeuft({ store, tenantId }: Pick<ZeitraumAuftrag, "store" | "tenantId">): Promise<boolean> {
+  const aktive = await store.activeCallsForSql(tenantId);
+  return aktive.some(({ answeredAt }) => answeredAt != null);
+}
+
 async function liesRestOderFehler(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   const abo = await store.tenantSubscription(tenantId);
   const periodenbeginn = resolvePeriodStartIso(abo);
