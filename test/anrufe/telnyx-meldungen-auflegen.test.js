@@ -171,3 +171,17 @@ test("Kann Hermes den Anruf zu einer bekannten Leitung nicht lesen, legt es nich
   assert.equal(waehrendDerStoerung, 503);
   assert.deepEqual(hermes.anbieter.aufgelegteLeitungen(), []);
 });
+
+test("Kann Hermes das Auflegen eines abgebrochenen Anrufs nicht speichern und so nicht selbst wiederholen, antwortet es 503, und die nächste Meldung von Telnyx legt erneut auf", ZEITGRENZE, async (t) => {
+  const hermes = await starteHermes(t, { env: NEUER_WEG });
+  const { srv, anbieter } = hermes;
+  await brichAb(srv, await starteAnrufAn(srv, ZIEL));
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "leitung_auflegen", bei: "INSERT" });
+
+  const waehrendDerStoerung = await melde(hermes, { typ: "call.initiated" });
+  await stoerung.beheben();
+  const danach = await melde(hermes, { typ: "call.initiated" });
+
+  assert.deepEqual({ waehrendDerStoerung, danach }, { waehrendDerStoerung: 503, danach: 200 });
+  assert.deepEqual(anbieter.aufgelegteLeitungen(), ["leitung_1", "leitung_1"]);
+});
