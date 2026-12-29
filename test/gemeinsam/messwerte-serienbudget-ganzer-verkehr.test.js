@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { FERTIG } from "../anrufe/gespraech-nach-auflegen.js";
+import { aufgelegt, erwarteErgebnisAusGanzemGespraech, starteWelt } from "../anrufe/welt-nach-auflegen.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
+import { exportNachJetzt, messwerteUmgebung, wartezeitMetrik } from "./wartezeit-export.js";
 
-const SERIEN_BUDGET_JE_INSTANZ = 150;
+const SERIEN_BUDGET_JE_INSTANZ = 250;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
 const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 40;
@@ -27,33 +28,28 @@ const gaugePunkte = (export_) => metrikenVon(export_).flatMap((m) => m.gauge?.da
 const histogrammPunkte = (export_) => metrikenVon(export_).flatMap((m) => m.histogram?.dataPoints ?? []);
 const anfragenGezaehlt = (export_) => histogrammPunkte(export_).reduce((summe, p) => summe + Number(p.count), 0);
 
-const exportEnthaeltVerkehr = (export_, gesendet) => gaugePunkte(export_).length > 0 && anfragenGezaehlt(export_) >= gesendet;
-
-test("Messwerte: alle Serien des Exports bleiben unter 150 je Instanz, auch nach Anfragen an viele fremde Pfade", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Messwerte: alle Serien des Exports bleiben unter 250 je Instanz, auch nach Anfragen an viele fremde Pfade und einem Anruf mit Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
-  const srv = await starteHermesAufPglite({
-    env: {
-      METRIKEN_OTLP_URL: empfaenger.url,
-      METRIKEN_OTLP_BENUTZER: "123456",
-      METRIKEN_OTLP_TOKEN: TOKEN,
-      METRIKEN_INTERVALL_MS: "50",
-      RENDER_INSTANCE_ID: "instanz-test",
-    },
-  });
+  const welt = await starteWelt({ env: { ...messwerteUmgebung(empfaenger), RENDER_INSTANCE_ID: "instanz-test" } });
   try {
     const pfade = ["/healthz", "/api/plans", "/.well-known/security.txt", "/api/calls/call_1", "/api/calls/call_2/cancel"];
-    for (const pfad of pfade) await abrufMitFrist(`${srv.localUrl}${pfad}`);
+    for (const pfad of pfade) await abrufMitFrist(`${welt.srv.localUrl}${pfad}`);
     for (let nr = 0; nr < FREMDE_PFADE; nr += 1) {
-      await abrufMitFrist(`${srv.localUrl}/voice/+49151${nr}/x${nr}`, { method: nr % 2 ? "GET" : "POST" });
+      await abrufMitFrist(`${welt.srv.localUrl}/voice/+49151${nr}/x${nr}`, { method: nr % 2 ? "GET" : "POST" });
     }
     const gesendet = pfade.length + FREMDE_PFADE;
-    const export_ = await srv.warteBis(t, () => empfaenger.exporte.findLast((e) => exportEnthaeltVerkehr(e, gesendet)), [empfaenger.ereignisse]);
+    const callId = "call_serienbudget";
+    welt.anbieter.gespraechIst(callId, FERTIG);
+    await aufgelegt(welt, callId);
+    await erwarteErgebnisAusGanzemGespraech(t, welt, { callId });
+    const export_ = await exportNachJetzt(t, empfaenger);
     assert.ok(anfragenGezaehlt(export_) >= gesendet, "der Export enthaelt alle gesendeten Anfragen");
     assert.ok(gaugePunkte(export_).length > 0, "mindestens ein Gauge-Punkt wird gezaehlt");
+    assert.equal(wartezeitMetrik(export_)?.histogram.dataPoints.length, 1, "die Wartezeit bis zum Ergebnis des Anrufs zaehlt mit");
     const serien = serienGesamt(export_);
     assert.ok(serien < SERIEN_BUDGET_JE_INSTANZ, `${serien} Serien, Budget ${SERIEN_BUDGET_JE_INSTANZ}`);
   } finally {
-    await srv.stop();
+    await welt.stop();
     await empfaenger.stop();
   }
 });

@@ -1,0 +1,10 @@
+---
+// Letzte Zeile der Karte: Der Wortlaut der Gespräche wird gelöscht. „Mehr dazu“ öffnet Gespraechsdaten.astro.
+import { t } from "../../lib/i18n.js";
+---
+
+<section class="kb-posten" aria-labelledby="kb-gespraechsdaten-zeile-titel">
+  <h2 id="kb-gespraechsdaten-zeile-titel" data-i18n="konto.datenTitel">{t("konto.datenTitel", "en")}</h2>
+  <p class="kb-wert kb-lang" data-i18n="konto.datenWert">{t("konto.datenWert", "en")}</p>
+  <button class="kb-tun" id="kb-gespraechsdaten-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-gespraechsdaten-zeile-titel" data-i18n="konto.datenMehr">{t("konto.datenMehr", "en")}</button>
+</section>
