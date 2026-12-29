@@ -69,12 +69,12 @@ const STARTER_CHOSEN = [withButton("en-US", "starter"), HOURGLASS["en-US"].plus,
 const PRO_CHOSEN = [HOURGLASS["en-US"].starter, HOURGLASS["en-US"].plus, withButton("en-US", "pro")];
 
 const TAGS = {
-  Computer: { "en-US": ["2.4×", "as much", "4.8×", "as much"], "de-DE": ["2,4×", "so viel", "4,8×", "so viel"] },
-  Handy: { "en-US": ["2.4×", "4.8×"], "de-DE": ["2,4×", "4,8×"] },
+  Computer: { "en-US": ["2.5×", "as much", "5×", "as much"], "de-DE": ["2,5×", "so viel", "5×", "so viel"] },
+  Handy: { "en-US": ["2.5×", "5×"], "de-DE": ["2,5×", "5×"] },
 };
 const READ_ALOUD = {
-  "en-US": ["2.4 times as much talk time as Starter", "4.8 times as much talk time as Starter"],
-  "de-DE": ["2,4-mal so viel Gesprächszeit wie Starter", "4,8-mal so viel Gesprächszeit wie Starter"],
+  "en-US": ["2.5 times as much talk time as Starter", "5 times as much talk time as Starter"],
+  "de-DE": ["2,5-mal so viel Gesprächszeit wie Starter", "5-mal so viel Gesprächszeit wie Starter"],
 };
 
 function linesUnder(label) {
