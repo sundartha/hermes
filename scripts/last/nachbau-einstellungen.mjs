@@ -36,10 +36,11 @@ const GRENZEN = Object.freeze({
   MINUTEN_BESTAND_STARTER: VIELE_MINUTEN,
   MINUTEN_PLUS: VIELE_MINUTEN,
   MINUTEN_PRO: VIELE_MINUTEN,
-  RATE_LIMIT_PER_MIN: VIELE_ANFRAGEN,
-  LOGIN_RATE_LIMIT_PER_MIN: VIELE_ANFRAGEN,
   TTS_CHARACTER_QUOTA: "100000000",
 });
+
+const BREMSEN = Object.freeze({ RATE_LIMIT_PER_MIN: VIELE_ANFRAGEN, LOGIN_RATE_LIMIT_PER_MIN: VIELE_ANFRAGEN });
+const OHNE_BREMSWERTE = Object.freeze(Object.fromEntries(Object.entries(BASE_ENV).filter(([name]) => !Object.hasOwn(BREMSEN, name))));
 
 const SCHALTER = Object.freeze({
   MULTI_TENANT: AN,
@@ -81,9 +82,10 @@ const ERFUNDENE_ZUGAENGE = Object.freeze({
 
 const mailversandUeber = (ersatz) => ({ BREVO_API_BASE: ersatz, BREVO_API_KEY: ERSATZ_ZUGANG, MAIL_FROM: "hermes@last.invalid" });
 
-export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand }) {
+export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand, bremsenWieProduktion = false }) {
   return {
-    ...BASE_ENV,
+    ...OHNE_BREMSWERTE,
+    ...(!bremsenWieProduktion && BREMSEN),
     ...SCHALTER,
     ...GRENZEN,
     ...ERFUNDENE_ZUGAENGE,

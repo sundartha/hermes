@@ -35,7 +35,7 @@
   white-space: nowrap;
 }
 
-[data-fassung="desktop"] .schluss .knopf-paar {
+[data-fassung="desktop"] .schluss .verbinden {
   margin-top: calc(2.375 * var(--e));
 }
 
@@ -72,7 +72,7 @@
     font-size: min(4.75 * var(--e), 11vh);
   }
 
-  [data-fassung="desktop"] .schluss .knopf-paar {
+  [data-fassung="desktop"] .schluss .verbinden {
     margin-top: calc(1.25 * var(--e));
   }
 
@@ -104,11 +104,6 @@
     transform: none;
   }
 
-  [data-fassung="desktop"] .schluss .knopf-paar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
     max-width: 50vw;
     text-wrap: balance;
@@ -137,6 +132,10 @@
 
 /* Am Handy steht der Flügel so groß wie möglich unter dem Knopf, der fast so breit ist wie das Fenster. */
 @media (max-width: 559.98px) {
+  [data-fassung="desktop"] > .schluss {
+    padding-bottom: calc(6 * var(--e)); /* Platz für den Flügel, sonst ragt er in den Knopf */
+  }
+
   [data-fassung="desktop"] .schluss-fluegel {
     right: 4vw;
     bottom: calc(1.25 * var(--e));

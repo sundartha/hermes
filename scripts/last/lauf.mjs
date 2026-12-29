@@ -8,7 +8,7 @@ import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { KUNDEN_GRENZEN } from "./arten.mjs";
 import { umgebungOhneZugaenge } from "./befehl.mjs";
-import { fasseFehlerZusammen, leseAnrufBelege, leseGrenzBelege, leseKundenBelege } from "./ergebnis.js";
+import { fasseFehlerZusammen, leseAnrufBelege, leseGrenzBelege, leseKaeuferBelege, leseKundenBelege } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
 import { zeitpunktS } from "./webhooks.mjs";
@@ -69,6 +69,7 @@ function grundTexte() {
 function mitBelegen(ergebnis, konfiguration, zeilen) {
   if (konfiguration.grenzen) return { ...ergebnis, grenzBelege: leseGrenzBelege(zeilen) };
   if (konfiguration.aufraeumen) return { ...ergebnis, kundenBelege: leseKundenBelege(zeilen) };
+  if (konfiguration.kaeufer) return { ...ergebnis, kaeuferBelege: leseKaeuferBelege(zeilen) };
   return konfiguration.belege ? { ...ergebnis, anrufe: leseAnrufBelege(zeilen) } : ergebnis;
 }
 

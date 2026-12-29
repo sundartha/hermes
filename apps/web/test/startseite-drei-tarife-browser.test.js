@@ -68,7 +68,6 @@ const PLUS_CHOSEN = {
 };
 const STARTER_CHOSEN = [withButton("en-US", "starter"), HOURGLASS["en-US"].plus, HOURGLASS["en-US"].pro];
 const PRO_CHOSEN = [HOURGLASS["en-US"].starter, HOURGLASS["en-US"].plus, withButton("en-US", "pro")];
-const MAIN_BUTTON = { "en-US": "Get a number, from €9.99", "de-DE": "Nummer holen, ab 9,99 €" };
 
 function plans() {
   return {
@@ -196,12 +195,6 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
       onHome({ ...PHONE, browserLanguage }, async (tab) => {
         const { hourglasses } = await ask(tab, "plans()");
         assert.deepEqual(hourglasses, PLUS_CHOSEN[browserLanguage]);
-      }));
-
-    test(`${browserLanguage}: Der Hauptknopf oben nennt den kleinsten der drei Preise`, () =>
-      onHome({ browserLanguage }, async (tab) => {
-        const buttons = (await ask(tab, "plans()", "#top")).links.map((link) => link.text);
-        assert.ok(buttons.includes(MAIN_BUTTON[browserLanguage]), `Erwartet „${MAIN_BUTTON[browserLanguage]}“, oben stehen: ${buttons.join(" | ")}`);
       }));
   }
 

@@ -152,9 +152,6 @@ Was der Kunde liest:
 
 Was mit Anrufen passieren kann:
 
-- **Schon beim Wählen abgelehnt:** Dem Agenten der Produktion ist noch kein Webhook für gescheiterte Anrufstarts
-  zugeordnet. Bis dahin endet ein solcher Anruf dort erst nach 268 Sekunden (`docs/betrieb/elevenlabs-meldungen.md`,
-  #10199).
 - **Vertauschte Anrufe:** Wählt ElevenLabs einen beendeten Anruf verspätet, während ein neuer mit denselben Nummern
   beauftragt ist, bekommt der neue die falsche Leitung, und das richtige Gespräch wird aufgelegt. Trägt eine Meldung von
   Telnyx eine Kennung, die zur `sip_call_id` aus der Antwort von ElevenLabs passt?

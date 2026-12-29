@@ -47,6 +47,7 @@
       "fachlogik": [
         "^src/utils/month\\.[jt]s$",
         "^src/utils/anfrage-kennung\\.[jt]s$",
+        "^src/utils/besucher-adresse\\.[jt]s$",
         "^src/utils/ergebnis\\.[jt]s$",
         "^src/utils/pg-pool\\.[jt]s$",
         "^src/utils/telemetrie\\.[jt]s$",
@@ -382,8 +383,6 @@
     "src/store/fristen-sql.js",
     "src/store/instanz-besitz.js",
     "src/store/kalender-sql.js",
-    "src/store/kennzahlen-passwort.js",
-    "src/store/kennzahlen.js",
     "src/store/leerzustaende.js",
     "src/store/leitungsplaetze-pg.js",
     "src/store/leitungsplaetze.js",

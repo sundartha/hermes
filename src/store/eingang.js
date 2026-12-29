@@ -2,7 +2,6 @@ import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
-import { starteLauf } from "./kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
 import { macheFristenSql } from "./fristen-sql.js";
 import { macheWacheRegister } from "./wache-register.ts";
@@ -49,7 +48,6 @@ async function createPgBackend() {
   } = await import("./pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
-  const { rolleVorhanden: rolleImKatalog } = await import("../db/migrate.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
@@ -76,7 +74,6 @@ async function createPgBackend() {
     await takt.starten();
     return { stoppen: takt.stoppen, abmelden: takt.abmelden };
   };
-  const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   return {
     ...store,
     poolZustand,
@@ -102,7 +99,6 @@ async function createPgBackend() {
     besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
     starteInstanzTakt,
-    rolleVorhanden,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
@@ -255,7 +251,6 @@ export const {
   besitzLage,
   uebernimmAnruf,
   starteInstanzTakt,
-  rolleVorhanden,
   anrufpauseGelesen,
   mandantSperreGelesen,
   identitaetSetzenFallsLeer,
@@ -406,12 +401,6 @@ export const {
   anrufpauseSetzen,
   ersatzAnfordern,
 } = backend;
-
-export function starteKennzahlenLauf() {
-  return starteLauf(rolleVorhanden);
-}
-
-export { kennzahlenTakt, kennzahlenMomentaufnahme } from "./kennzahlen.js";
 
 export function setzeAnrufpause(an) {
   return anrufpauseSetzen(an);

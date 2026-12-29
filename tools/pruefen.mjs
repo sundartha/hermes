@@ -58,6 +58,7 @@ const NUMMER_STELLEN = 4;
 const ZEITPUNKT_STELLEN = 14;
 const SPALTE_LOESCHEN = "-- squawk-ignore ban-drop-column";
 const TABELLE_LOESCHEN = "-- squawk-ignore ban-drop-table";
+const SCHEMA_LOESCHEN = "-- squawk-ignore ban-drop-schema";
 const FREIGEGEBENE_LOESCHUNGEN = [
   {
     ende: "_alte_sprachspalten_loeschen.sql",
@@ -102,6 +103,12 @@ const FREIGEGEBENE_LOESCHUNGEN = [
       "DROP TABLE IF EXISTS budget_reservierung;",
       "DROP TABLE IF EXISTS cost_cross_check;",
     ]),
+  },
+  {
+    ende: "_kennzahlen_schema_und_rolle_entfallen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    ausnahme: SCHEMA_LOESCHEN,
+    anweisungen: new Set(["DROP SCHEMA IF EXISTS kennzahlen CASCADE;"]),
   },
 ];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;

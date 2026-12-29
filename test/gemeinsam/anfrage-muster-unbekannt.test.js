@@ -156,3 +156,75 @@ test("Echte Express-App: 404 mit Zahl und Abfrage landet unter dem Muster", asyn
     assert.deepEqual([...routenWerte(empfaenger.exporte)].sort(), ["/gibt/es/nicht/:id", "/ok/:id"]);
   });
 });
+
+const TELEFONNUMMER = "4915112345678";
+const buchstabe = (stelle) => String.fromCharCode(97 + stelle);
+const erfundenePfade = (anzahl) =>
+  Array.from({ length: anzahl }, (_, i) => `/erfunden-${buchstabe(i % 26)}${buchstabe(Math.floor(i / 26))}`);
+
+const attributeVon = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
+const abgewieseneRouten = (exporte) => {
+  const dauer = alleMetriken(exporte).filter((m) => m.name === ANFRAGE_DAUER);
+  const reihen = dauer.flatMap((m) => m.histogram.dataPoints).map(attributeVon);
+  const abgewiesene = reihen.filter((reihe) => reihe.status_class === "429");
+  return abgewiesene.map((reihe) => reihe.route).sort();
+};
+
+async function messeAntworten(antworten) {
+  return mitTelemetrie(async ({ telemetrie, empfaenger }) => {
+    const messung = anfrageMessung(telemetrie);
+    for (const { status, pfad, route } of antworten) {
+      const res = new EventEmitter();
+      res.statusCode = status;
+      messung({ method: "GET", originalUrl: pfad, ...(route && { route: { path: route } }) }, res, () => {});
+      res.emit("close");
+    }
+    await telemetrie.spuele();
+    return [...empfaenger.exporte];
+  });
+}
+
+test("Nach 50 unbekannten Pfaden mit 404 steht eine Abweisung der Anmeldung unter /auth/login, nicht unter andere", async () => {
+  const exporte = await messeAntworten([
+    ...erfundenePfade(50).map((pfad) => ({ status: 404, pfad })),
+    { status: 429, pfad: "/auth/login" },
+  ]);
+  assert.deepEqual(abgewieseneRouten(exporte), ["/auth/login"]);
+});
+
+test("Werden 60 erfundene Pfade abgewiesen, stehen 50 davon mit eigener Route in den Messwerten und der Rest als andere", async () => {
+  const pfade = erfundenePfade(60);
+  const exporte = await messeAntworten(pfade.map((pfad) => ({ status: 429, pfad })));
+  assert.deepEqual(abgewieseneRouten(exporte), ["andere", ...pfade.slice(0, 50)].sort());
+});
+
+test("Eine schon einmal beantwortete Anmeldung behaelt bei einer Abweisung ihre Route, auch nach 60 abgewiesenen erfundenen Pfaden", async () => {
+  const pfade = erfundenePfade(60);
+  const exporte = await messeAntworten([
+    { status: 200, pfad: "/auth/login", route: "/auth/login" },
+    ...pfade.map((pfad) => ({ status: 429, pfad })),
+    { status: 429, pfad: "/auth/login" },
+  ]);
+  assert.deepEqual(abgewieseneRouten(exporte), ["/auth/login", "andere", ...pfade.slice(0, 50)].sort());
+});
+
+test("Eine schon ausgelieferte Webseite behaelt bei einer Abweisung ihre Route, auch nach 60 abgewiesenen erfundenen Pfaden", async () => {
+  const pfade = erfundenePfade(60);
+  const exporte = await messeAntworten([
+    { status: 200, pfad: "/preise" },
+    ...pfade.map((pfad) => ({ status: 429, pfad })),
+    { status: 429, pfad: "/preise" },
+  ]);
+  assert.deepEqual(abgewieseneRouten(exporte), ["/preise", "andere", ...pfade.slice(0, 50)].sort());
+});
+
+test("Eine schon erreichte Route mit Wert im Pfad steht bei einer Abweisung unter ihrem Muster, die Telefonnummer steht nirgends", async () => {
+  const pfade = erfundenePfade(60);
+  const exporte = await messeAntworten([
+    { status: 200, pfad: "/api/calls/call_1", route: "/api/calls/:callId" },
+    ...pfade.map((pfad) => ({ status: 429, pfad })),
+    { status: 429, pfad: `/api/calls/+${TELEFONNUMMER}` },
+  ]);
+  assert.deepEqual(abgewieseneRouten(exporte), ["/api/calls/:id", "andere", ...pfade.slice(0, 50)].sort());
+  assert.ok(!JSON.stringify(exporte).includes(TELEFONNUMMER), "die Telefonnummer steht im Export");
+});

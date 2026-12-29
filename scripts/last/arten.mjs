@@ -6,6 +6,7 @@ const ART_AUFRAEUMEN = "aufraeumen";
 export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", ART_AUFRAEUMEN, "grenzen"]);
 export const REIHE_NACHT = "nacht";
 const ART_NACHBAU = "vergleich";
+export const ART_ANSTURM = "ansturm";
 export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
 const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
@@ -51,6 +52,14 @@ const GRENZ_HOECHSTDAUER = "26m";
 const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
 const NACHSCHAU_GLEICHZEITIG = 10;
 const NACHSCHAU_HOECHSTDAUER = "5m";
+const KAUFFENSTER_S = 60;
+const KAEUFER_HOECHSTDAUER = "62m";
+const ADRESSEN_JE_BLOCK = 256;
+const LASTTEST_NETZ = "198.18";
+export const NUMMER_TAKT_S = 4;
+export const NUMMER_VERSUCHE = 90;
+const NUMMER_TAKT_SPAETER_S = 30;
+export const NUMMER_FRIST_MIN = 60;
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;
@@ -171,6 +180,22 @@ function vusFuer(jeMinute) {
 
 export function nachschauSzenario(anzahl) {
   return { executor: "shared-iterations", iterations: anzahl, vus: Math.min(NACHSCHAU_GLEICHZEITIG, anzahl), maxDuration: NACHSCHAU_HOECHSTDAUER, exec: "nachschau" };
+}
+
+export function kaeuferSzenario(kaeufer) {
+  return { executor: "per-vu-iterations", vus: kaeufer, iterations: 1, maxDuration: KAEUFER_HOECHSTDAUER, exec: "kaeufer" };
+}
+
+export function startNachS(nummer, kaeufer) {
+  return (nummer * KAUFFENSTER_S) / kaeufer;
+}
+
+export function absenderAdresse(nummer) {
+  return `${LASTTEST_NETZ}.${Math.floor(nummer / ADRESSEN_JE_BLOCK)}.${nummer % ADRESSEN_JE_BLOCK}`;
+}
+
+export function pauseBisNaechsteAbfrageS(versuch) {
+  return versuch <= NUMMER_VERSUCHE ? NUMMER_TAKT_S : NUMMER_TAKT_SPAETER_S;
 }
 
 export function kundenSzenarien(art, rate) {

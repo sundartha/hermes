@@ -157,6 +157,12 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
 
+### Ansturm neuer Käufer
+
+`node scripts/last/ansturm.mjs [--kaeufer=<1 bis 5000>] --ergebnisse <Ordner> [-- <k6-Befehl>]` schickt neue Käufer (ohne Angabe 1000) innerhalb von 60 Sekunden durch den Kauf ohne Anmeldung. Hermes läuft dafür im Nachbau, mit den Bremsen der Produktion und mit Mailversand an den Ersatz-Server.
+
+`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst gescheitert ist.
+
 ### Zwei Stände vergleichen
 
 Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe|Stufe:Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
@@ -398,7 +404,9 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. `name` ist der Name auf der Karte, das freiwillige Feld `individual_name` der Name aus dem Namensfeld der Kasse; beide stehen unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. `name` ist der Name auf der Karte, das freiwillige Feld `individual_name` der Name aus dem Namensfeld der Kasse; beide stehen unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Das freiwillige Feld `address` ist die Rechnungsadresse mit Stripes Feldnamen, etwa `{"country": "CA"}`: Sie steht an diesem neuen Kunden und unter `customer_details` der Sitzung, ohne Angabe steht dort `null`. Bei einem bekannten Kunden ersetzt sie seine gespeicherte Adresse, wenn die Kasse mit `customer_update[address]=auto` geöffnet wurde, wie Hermes es immer tut. Ohne Angabe oder ohne dieses Feld bleibt seine Adresse, wie sie war. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `bezahleKasse` in `scripts/last/kundenweg.js`).
+
+Jeder Zustellversuch der Meldung trägt in `X-Forwarded-For` die nächste der [Webhook-Adressen, die Stripe veröffentlicht](https://stripe.com/files/ips/ips_webhooks.txt). Sonst träfe die Bremse je Absenderadresse alle Meldungen gemeinsam, was es im echten Betrieb nicht gibt.
 
 ## `POST /ersatz/stripe-bestand`
 
@@ -456,6 +464,7 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `mitschrift` | `an`, wenn der Ersatz Anfragen für `GET /ersatz/anfragen` aufhebt, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
+| `abgewieseneStripeMeldungen` | Zustellversuche der Stripe-Meldungen seit dem Start, die Hermes mit `429` abgewiesen hat; jede Wiederholung zählt einzeln |
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
