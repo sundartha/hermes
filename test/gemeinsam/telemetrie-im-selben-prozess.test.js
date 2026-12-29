@@ -114,14 +114,19 @@ test("Telemetrie direkt: die Messung ohne Aufbau-Moeglichkeit ist stumm und aus"
   });
 });
 
-test("Telemetrie direkt: die Statusklasse folgt der Hunderterstelle und alles ausserhalb 1xx bis 5xx heisst andere", async () => {
+test("Telemetrie direkt: die Statusklasse folgt der Hunderterstelle, nur 429 steht fuer sich, und alles ausserhalb 1xx bis 5xx heisst andere", async () => {
   const faelle = [
     [99, "andere"],
     [100, "1xx"],
     [199, "1xx"],
     [200, "2xx"],
     [301, "3xx"],
+    [400, "4xx"],
+    [401, "4xx"],
     [404, "4xx"],
+    [428, "4xx"],
+    [429, "429"],
+    [430, "4xx"],
     [500, "5xx"],
     [599, "5xx"],
     [600, "andere"],
