@@ -13,8 +13,8 @@ const PREIS_BUSINESS = "price_lesen_business";
 const JSON_KOPF = { "content-type": "application/json" };
 const PREISE = {
   [`/v1/prices/${PREIS_STARTER}`]: { unit_amount: 999, currency: "eur" },
-  [`/v1/prices/${PREIS_PLUS}`]: { unit_amount: 1599, currency: "eur" },
-  [`/v1/prices/${PREIS_BUSINESS}`]: { unit_amount: 2799, currency: "eur" },
+  [`/v1/prices/${PREIS_PLUS}`]: { unit_amount: 1999, currency: "eur" },
+  [`/v1/prices/${PREIS_BUSINESS}`]: { unit_amount: 3699, currency: "eur" },
 };
 
 let aufrufe = 0;

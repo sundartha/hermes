@@ -178,7 +178,7 @@ test("(1) GET /api/plans (pre-Auth) liefert den Katalog ohne PII", async () => {
     );
     assert.deepEqual(
       plans.map((p) => p.amountCents),
-      [999, 1599, 2799],
+      [999, 1999, 3699],
     );
     assert.equal(
       plans.every((p) => p.currency === "eur"),

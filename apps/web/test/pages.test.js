@@ -224,35 +224,35 @@ test("Weichen: /so-funktionierts führt zu „Loslegen“, /preise und /registri
 
 test("Die Startseite nennt Starter und Pro mit dem Preis aus dem Katalog", () => {
   const text = homeDocument().body.textContent;
-  for (const [name, price] of [["Starter", "€9.99"], ["Pro", "€27.99"]]) {
+  for (const [name, price] of [["Starter", "€9.99"], ["Pro", "€36.99"]]) {
     assert.ok(text.includes(name), `Startseite: Tarif ${name} fehlt`);
     assert.ok(text.includes(price), `Startseite: Preis ${price} für ${name} fehlt`);
   }
 });
 
-const FORMER_PRICE = /(?<![\d.,])(?:4|19)[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*(?:4|19)[.,]99(?!\d)|"(?:4|19)\.99"/;
+const FORMER_PRICE = /(?<![\d.,])4[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*4[.,]99(?!\d)|"4\.99"/;
 
 for (const { text, former } of [
   { text: "4,99 €", former: true },
-  { text: "€19.99", former: true },
-  { text: '"price":"19.99"', former: true },
+  { text: "€4.99", former: true },
+  { text: '"price":"4.99"', former: true },
   { text: "9,99 €", former: false },
-  { text: "15,99 €", former: false },
-  { text: "€27.99", former: false },
-  { text: '"price":"15.99"', former: false },
+  { text: "19,99 €", former: false },
+  { text: "€36.99", former: false },
+  { text: '"price":"19.99"', former: false },
 ]) {
   test(`Die Suche nach früheren Preisen ${former ? "findet" : "übergeht"} ${text}`, () => assert.equal(FORMER_PRICE.test(text), former));
 }
 
-test("Keine Seite und keine Textdatei der Website nennt noch einen früheren Preis (4,99 €, 19,99 €)", () => {
+test("Keine Seite und keine Textdatei der Website nennt noch einen früheren Preis (4,99 €)", () => {
   const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => /\.(html|md|txt)$/.test(name));
   for (const name of ["index.html", "index.md", "llms.txt", "agb/index.html"]) assert.ok(files.includes(name), `${name} fehlt im Build, die Prüfung sucht dort nichts`);
   assert.deepEqual(files.filter((name) => FORMER_PRICE.test(readDist(name))), [], "Diese Dateien nennen noch einen früheren Preis");
 });
 
-test("llms.txt nennt KI-Assistenten Starter für €9.99, Plus für €15.99 und Pro für €27.99 im Monat", () => {
+test("llms.txt nennt KI-Assistenten Starter für €9.99, Plus für €19.99 und Pro für €36.99 im Monat", () => {
   const prices = [...readDist("llms.txt").matchAll(/\b(Starter|Plus|Pro)\b[^\n€]*(€\d+\.\d{2})/g)].map(([, plan, price]) => `${plan}: ${price}`);
-  assert.deepEqual([...new Set(prices)], ["Starter: €9.99", "Plus: €15.99", "Pro: €27.99"]);
+  assert.deepEqual([...new Set(prices)], ["Starter: €9.99", "Plus: €19.99", "Pro: €36.99"]);
 });
 
 function textKeysOf(html) {
@@ -329,12 +329,12 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
     {
       heading: "Tarife und Vergütung",
       plan: /(?:Starter|Plus|Pro) zu .+? Gesprächsminuten/g,
-      plans: ["Starter zu 9,99 € je Monat mit 30 Gesprächsminuten", "Plus zu 15,99 € je Monat mit 60 Gesprächsminuten", "Pro zu 27,99 € je Monat mit 120 Gesprächsminuten"],
+      plans: ["Starter zu 9,99 € je Monat mit 25 Gesprächsminuten", "Plus zu 19,99 € je Monat mit 60 Gesprächsminuten", "Pro zu 36,99 € je Monat mit 120 Gesprächsminuten"],
     },
     {
       heading: "Plans and fees",
       plan: /(?:Starter|Plus|Pro) at .+? call minutes/g,
-      plans: ["Starter at €9.99 per month with 30 call minutes", "Plus at €15.99 per month with 60 call minutes", "Pro at €27.99 per month with 120 call minutes"],
+      plans: ["Starter at €9.99 per month with 25 call minutes", "Plus at €19.99 per month with 60 call minutes", "Pro at €36.99 per month with 120 call minutes"],
     },
   ]) {
     test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" alle drei Tarife mit Preis und Minuten: ${plans.join(", ")}`, () => {

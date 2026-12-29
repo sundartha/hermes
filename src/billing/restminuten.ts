@@ -40,8 +40,17 @@ export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }:
   return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
 }
 
-export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | null | undefined): number | undefined {
-  if (planSlug === "starter") return tarife.starter;
+function starterKontingent({ starter, starterAlterPreis }: MinutenJeTarif, preisKennung: string | null | undefined): number | undefined {
+  if (!starterAlterPreis || preisKennung === starterAlterPreis.verkaufterPreis) return starter;
+  return starterAlterPreis.minuten;
+}
+
+export function kontingentFuerTarif(
+  tarife: MinutenJeTarif,
+  planSlug: string | null | undefined,
+  preisKennung?: string | null,
+): number | undefined {
+  if (planSlug === "starter") return starterKontingent(tarife, preisKennung);
   if (planSlug === "plus") return tarife.plus;
   if (planSlug === "business") return tarife.business;
   return undefined;

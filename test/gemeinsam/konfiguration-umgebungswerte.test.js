@@ -1898,6 +1898,16 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
 });
 
+test("Rohwerte Abrechnung: MINUTEN_BESTAND_STARTER gilt neben dem ersten, also verkauften Preis aus STRIPE_STARTER_PRICE_ID", () => {
+  const ist = ladeAbrechnungRohwerte({
+    MINUTEN_STARTER: "25",
+    MINUTEN_BESTAND_STARTER: "30",
+    STRIPE_STARTER_PRICE_ID: "preis-neu, preis-alt",
+  });
+  assert.deepEqual(ist.fehler, []);
+  assert.deepEqual(ist.billing.minutenJeTarif, { starter: 25, starterAlterPreis: { minuten: 30, verkaufterPreis: "preis-neu" } });
+});
+
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {
   const amMinimum = ladeAbrechnungRohwerte(
     Object.fromEntries(ABRECHNUNG_ZAHLEN.map(([name, , , minimum]) => [name, String(minimum)])),
