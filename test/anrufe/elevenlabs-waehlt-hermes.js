@@ -10,8 +10,8 @@ export const NEUER_WEG = { OUTBOUND_WEG: "elevenlabs", TELNYX_SIP_TRUNK_CONNECTI
 
 export const EIGENE_NUMMER = "+4915112997400";
 
-export async function starteHermes(t, { env, calls = [], startantwort, gespraeche }) {
-  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche });
+export async function starteHermes(t, { env, calls = [], startantwort, gespraeche, fertigeGespraeche }) {
+  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche, fertigeGespraeche });
   t.after(() => anbieter.schliessen());
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufPglite({
