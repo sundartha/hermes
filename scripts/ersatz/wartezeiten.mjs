@@ -20,7 +20,10 @@ export const WARTEZEITEN = Object.freeze({
       { methode: "POST", vorlage: "/v1/convai/sip-trunk/outbound-call", medianMs: 200, p95Ms: 500, quelle: ANNAHME },
     ],
   },
-  anthropic: { standard: { medianMs: 1500, p95Ms: 4000, quelle: ANNAHME }, wege: [] },
+  anthropic: {
+    standard: { medianMs: 1500, p95Ms: 4000, quelle: ANNAHME },
+    wege: [{ methode: "POST", vorlage: "/v1/messages", medianMs: 1500, p95Ms: 4000, quelle: ANNAHME }],
+  },
   workos: {
     standard: { medianMs: 200, p95Ms: 500, quelle: ANNAHME },
     wege: [{ methode: "POST", vorlage: "/user_management/authenticate", medianMs: 200, p95Ms: 500, quelle: ANNAHME }],

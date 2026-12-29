@@ -413,8 +413,8 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Ev
 });
 
 const mitRouten = (abweichend) => {
-  const gemessen = { route_place_call: 900, route_anruf_status: 100, route_kontostand: 90, route_app_login: 80, ...abweichend };
-  const budgets = { route_place_call: PLACE_CALL_BUDGET_MS, route_anruf_status: 500, route_kontostand: 1000, route_app_login: APP_LOGIN_BUDGET_MS };
+  const gemessen = { route_place_call: 900, route_anruf_status: 100, route_anruf_ergebnis: 95, route_kontostand: 90, route_app_login: 80, ...abweichend };
+  const budgets = { route_place_call: PLACE_CALL_BUDGET_MS, route_anruf_status: 500, route_anruf_ergebnis: 500, route_kontostand: 1000, route_app_login: APP_LOGIN_BUDGET_MS };
   return { ...ergebnis(), routen: Object.entries(budgets).map(([name, budgetMs]) => ({ name, budgetMs, istMs: gemessen[name] })) };
 };
 
@@ -433,6 +433,24 @@ for (const [name, routen, httpP95Ms, engpassWert] of ANTEIL_VON_HERMES) {
     const lauf = await laufeOhneAbbruch(optionen);
     assert.deepEqual([...new Set(lauf.kurve.map((eintrag) => eintrag.httpP95Ms))], [httpP95Ms], "die Kurve zeigt den Anteil von Hermes ohne die nachgespielte Wartezeit der Anbieter");
     assert.deepEqual(lauf.engpass, engpassWert === undefined ? undefined : { stufe: 5, groesse: "http_p95", wert: engpassWert, grenze: 1000 });
+  });
+}
+
+const ERSTE_STUFE = 0;
+const UEBERLASTSTUFE = STUFEN_JE_MINUTE.length;
+const ANTEIL_BEI_GET_CALL_RESULT = [
+  ["in der Ueberlast 5000 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5000, 1000, undefined],
+  ["in der Ueberlast 5001 ms, davon 4000 ms Warten auf das Sprachmodell", UEBERLASTSTUFE, 5001, 1001, undefined],
+  ["im Anstieg 1000 ms, alles davon in Hermes", ERSTE_STUFE, 1000, 1000, undefined],
+  ["im Anstieg 1001 ms, alles davon in Hermes", ERSTE_STUFE, 1001, 1001, { stufe: 5, groesse: "http_p95", wert: 1001, grenze: 1000 }],
+];
+
+for (const [name, langsameStufe, gemessenMs, httpP95Ms, engpass] of ANTEIL_BEI_GET_CALL_RESULT) {
+  test(`Stresslauf: get_call_result braucht ${name}: die Kurve nennt ${httpP95Ms} ms`, async () => {
+    const { optionen } = aufbau({ ergebnisJeStufe: (_stufe, nummer) => mitRouten(nummer === langsameStufe ? { route_anruf_ergebnis: gemessenMs } : {}) });
+    const lauf = await laufeOhneAbbruch(optionen);
+    assert.equal(lauf.kurve[langsameStufe].httpP95Ms, httpP95Ms);
+    assert.deepEqual(lauf.engpass, engpass);
   });
 }
 

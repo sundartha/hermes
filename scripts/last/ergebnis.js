@@ -91,15 +91,21 @@ const WARTET_AUF = Object.freeze({
   ],
 });
 
+const WARTET_MIT_BELEGEN_AUF = Object.freeze({
+  ...WARTET_AUF,
+  route_anruf_ergebnis: [["anthropic", "POST", "/v1/messages"]],
+});
+
 function p95Des([anbieter, methode, vorlage]) {
   const zeile = WARTEZEITEN[anbieter].wege.find((weg) => weg.methode === methode && weg.vorlage === vorlage);
   if (zeile === undefined) throw new Error(`Keine Wartezeit hinterlegt für ${methode} ${vorlage} (${anbieter})`);
   return zeile.p95Ms;
 }
 
-export function anbieterWartezeitMs(route, wartezeiten) {
+export function anbieterWartezeitMs(route, { wartezeiten, belege }) {
   if (wartezeiten !== "echt") return 0;
-  return (WARTET_AUF[route] ?? []).reduce((summe, weg) => summe + p95Des(weg), 0);
+  const wege = belege === true ? WARTET_MIT_BELEGEN_AUF : WARTET_AUF;
+  return (wege[route] ?? []).reduce((summe, weg) => summe + p95Des(weg), 0);
 }
 
 function messwert(daten, name, schluessel) {
@@ -129,10 +135,10 @@ function wartezeitSekunden(daten) {
   return laengste === undefined ? undefined : laengste / MS_JE_SEKUNDE;
 }
 
-function routen(daten, liste, wartezeiten) {
+function routen(daten, liste, konfiguration) {
   return Object.entries(liste).map(([name, budgetMs]) => ({
     name,
-    budgetMs: budgetMs === null ? null : budgetMs + anbieterWartezeitMs(name, wartezeiten),
+    budgetMs: budgetMs === null ? null : budgetMs + anbieterWartezeitMs(name, konfiguration),
     mittelMs: messwert(daten, name, "avg"),
     istMs: messwert(daten, name, "p(95)"),
   }));
@@ -154,7 +160,7 @@ export function zaehleNachschau(daten) {
   return { nachschauErledigt: messwert(daten, "nachschau_erledigt", "count") ?? 0 };
 }
 
-export function baueErgebnis(daten, liste = CI_ROUTEN, wartezeiten = "aus") {
+export function baueErgebnis(daten, liste = CI_ROUTEN, konfiguration = {}) {
   return {
     anfragen: messwert(daten, "http_reqs", "count"),
     httpFehlgeschlagen: messwert(daten, "http_req_failed", "passes"),
@@ -164,7 +170,7 @@ export function baueErgebnis(daten, liste = CI_ROUTEN, wartezeiten = "aus") {
     verloreneAnrufe: verloreneAnrufe(daten),
     wartezeitSekunden: wartezeitSekunden(daten),
     verpassteStarts: messwert(daten, "dropped_iterations", "count") ?? 0,
-    routen: routen(daten, liste, wartezeiten),
+    routen: routen(daten, liste, konfiguration),
   };
 }
 

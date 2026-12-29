@@ -16,9 +16,9 @@ const STUFENART_ERHOLUNG = "erholung";
 const GRUND_OHNE_ENDSTATUS = "anrufe_ohne_endstatus";
 const STUFENART_TEXT = Object.freeze({ [STUFENART_UEBERLAST]: "Überlast", [STUFENART_ERHOLUNG]: "Erholung" });
 
-function hoechsterAnteilVonHermes(routen, wartezeiten) {
+function hoechsterAnteilVonHermes(routen, konfiguration) {
   const bewertet = (routen ?? []).filter((route) => route.budgetMs !== null);
-  return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, wartezeiten))));
+  return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, konfiguration))));
 }
 
 async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, jetztMs }) {
@@ -29,7 +29,7 @@ async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, je
     anrufeJeMinute: rate,
     kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
-    httpP95Ms: hoechsterAnteilVonHermes(ergebnis.routen, konfiguration.wartezeiten),
+    httpP95Ms: hoechsterAnteilVonHermes(ergebnis.routen, konfiguration),
     eventloopP99Ms: ressourcen.server.eventloopP99Ms.hoechst ?? null,
     dbPoolWartend: ressourcen.server.dbPoolWartend.hoechst ?? null,
     warteschlangeAlterS: ressourcen.server.warteschlangeAlterS.hoechst ?? null,
