@@ -310,7 +310,7 @@ test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sie
 });
 
 test("das Festhalten der Zustimmung an der Checkout-Sitzung zaehlt stripe/checkout-sitzung-festhalten/ok", async () => {
-  attrappe.stripe = () => Response.json({ id: "cs_messung", object: "checkout.session" });
+  attrappe.stripe = () => Response.json({ id: "cs_messung", object: "checkout.session", status: "open", customer: null, metadata: { zustimmung: "ja" } });
   const { exporte } = await gemessen(() =>
     mitStripe(globalThis.fetch, () => stripeBilling.setCheckoutSessionMetadata("cs_messung", { zustimmung: "ja" })),
   );

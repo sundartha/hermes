@@ -38,6 +38,15 @@ export function zustimmungHindernis(zustimmung: { fassung: string } | null, aktu
   return { status: HTTP_CONFLICT, koerper: { error: "consent_outdated", zustimmung: aktuell } };
 }
 
+const ZUSTIMMUNG_VORSILBE = "zustimmung_";
+
+export const zustimmungsEintrag = (text: string, zeitpunkt: Date): Record<string, string> => ({
+  [`${ZUSTIMMUNG_VORSILBE}${zeitpunkt.toISOString()}`]: text,
+});
+
+export const hatZustimmung = (metadata: Readonly<Record<string, string>>): boolean =>
+  Object.keys(metadata).some((name) => name.startsWith(ZUSTIMMUNG_VORSILBE));
+
 interface Kasse {
   sessionId: string;
   status: string | null;
