@@ -2,6 +2,8 @@ import { calleeVon, EINGEHEND_SQL, elVon, gewaehlteLeitung, nachfrageUmgebung, s
 import { starteAttrappe } from "./attrappen-server.js";
 import { ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { toolUse } from "../anthropic-sse-fixtures.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 
 const HTTP_OK = 200;
@@ -112,6 +114,19 @@ export async function starteTelnyxUndGespraeche() {
   };
 }
 
+const UEBERSETZT = "übersetzt: ";
+const WERKZEUG_EINGABEN = {
+  hintergrund: () => ({ summary: "Termin am Donnerstag vereinbaren." }),
+  uebersetzung: (anfrage) => ({ texte: uebersetzungNachSchema(anfrage, JSON.parse(anfrage.messages[0].content), (text) => `${UEBERSETZT}${text}`) }),
+};
+
+function modellAntwort(rumpf, text) {
+  const anfrage = JSON.parse(rumpf);
+  const werkzeugName = anfrage.tool_choice?.name;
+  if (!werkzeugName) return { content: [{ type: "text", text }], stop_reason: "end_turn" };
+  return { content: [toolUse(werkzeugName, WERKZEUG_EINGABEN[werkzeugName](anfrage))], stop_reason: "tool_use" };
+}
+
 export async function starteModell() {
   const gelesen = [];
   const gestoert = new Set();
@@ -133,8 +148,7 @@ export async function starteModell() {
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: eigene ? eigene[1] : JSON.stringify(URTEIL) }],
-        stop_reason: "end_turn",
+        ...modellAntwort(rumpf, eigene ? eigene[1] : JSON.stringify(URTEIL)),
         stop_sequence: null,
         usage: { input_tokens: 20, output_tokens: 30 },
       },
