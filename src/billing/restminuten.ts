@@ -3,6 +3,7 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 
 export interface LaufenderAnruf {
   answeredAt?: string | number | null | undefined;
+  minutenfaktor: number;
 }
 
 export interface RestEingabe {
@@ -36,12 +37,12 @@ function ganzesKontingent(kontingent: number | undefined): number {
 }
 
 export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
-  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE), 0);
+  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE) * anruf.minutenfaktor, 0);
   return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten);
 }
 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
-  const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND), 0);
+  const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND) * anruf.minutenfaktor, 0);
   return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
 }
 
