@@ -40,14 +40,16 @@ export {
 export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
-export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
+export { kontingentFuerTarif, minutenfaktor, restminuten, restsekunden } from "./restminuten.ts";
 export {
   abgehobenAtVon,
+  liesGespraechsgrenzeS,
   liesRestminuten,
   liesRestsekunden,
   setzeHoechstdauerAbAbheben,
+  setzeHoechstdauerOderFehler,
 } from "./restminuten-lesen.ts";
-export type { RestminutenSpeicher } from "./restminuten-lesen.ts";
+export type { HoechstdauerSpeicher, RestminutenSpeicher } from "./restminuten-lesen.ts";
 export { statuszeileAusKopie } from "./statuszeile.ts";
 export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";

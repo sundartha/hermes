@@ -320,7 +320,7 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
     bekannte: () => runner.withClient(bekannteLesen),
     aktiveNummerVorhanden: () => runner.withClient(aktiveVorhandenLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
-    offene: () => runner.withClient((client, verwerfen) => offeneLesen(client, zeileZuNummer, verwerfen)),
+    offene: () => offeneLesen(runner, zeileZuNummer),
     auftragUebernommen: uebernehmen,
     auftragUebernehmen: async (eingabe) => (await uebernehmen(eingabe)) !== null,
     nummerFreigeben: async ({ tenantId, numberId }) => {

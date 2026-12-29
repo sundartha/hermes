@@ -34,8 +34,11 @@ interface LeitungAuflegenSpeicher {
   auflegenErledigt: (leitung: string) => Promise<void>;
 }
 
+export class AuflegenNichtVermerkt extends Error {}
+
 export interface LeitungAuflegen {
   legeAuf: (auftrag: { call: { id: string; tenantId: string; provider?: string | undefined }; leitung: string; weg: "callControl" | "texml"; meldetSichNoch?: boolean }) => Promise<void>;
+  legeUnbekannteAuf: (leitung: string) => Promise<void>;
   bestaetige: (leitung: string) => Promise<void>;
   beiLeitungsende: (empfaenger: (ende: Leitungsende) => Promise<void>) => void;
   meldeLeitungsende: (ende: Leitungsende) => Promise<void>;
@@ -102,9 +105,12 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
         await befehl({ leitung, weg, provider: call.provider }).catch((fehler: unknown) => {
           console.warn(`${LOG_TAG} Auflegen ohne Vermerk fehlgeschlagen leitung=${leitung} call=${call.id}: ${text(fehler)}`);
         });
-        throw schreibfehler;
+        throw new AuflegenNichtVermerkt(`Auflegen nicht vermerkt: ${text(schreibfehler)}`, { cause: schreibfehler });
       }
       if (vermerk) await versuch(vermerk);
+    },
+    async legeUnbekannteAuf(leitung) {
+      await befehl({ leitung, weg: "callControl", provider: undefined });
     },
     bestaetige: (leitung) => store.auflegenErledigt(leitung),
     beiLeitungsende: (neu) => {

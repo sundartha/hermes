@@ -124,6 +124,9 @@ const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
 export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
+  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
+  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
+  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
 };
 
 const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;

@@ -43,7 +43,7 @@ async function vorbereiten(adresseFuerInstanzen, env) {
   return { signer, modell, umgebung };
 }
 
-export async function mitInstanzenAufEchtemPostgres(t, { anzahl = 2, anrufe = [], env = {} }, lauf) {
+export async function mitInstanzenAufEchtemPostgres(t, { anzahl = 2, anrufe = [], env = {}, envJeInstanz = [] }, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
@@ -53,7 +53,8 @@ export async function mitInstanzenAufEchtemPostgres(t, { anzahl = 2, anrufe = []
   const instanzen = [];
   try {
     await seedeAnrufe(sql, anrufe);
-    for (let nr = 0; nr < anzahl; nr += 1) instanzen.push(await starteHermesAufEchtemPostgres(db.adresse, umgebung));
+    for (let nr = 0; nr < anzahl; nr += 1)
+      instanzen.push(await starteHermesAufEchtemPostgres(db.adresse, { ...umgebung, ...envJeInstanz[nr] }));
     return await lauf({ instanzen, sql, signer, modell });
   } finally {
     await Promise.all(instanzen.map((instanz) => instanz.stop()));

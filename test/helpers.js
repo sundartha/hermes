@@ -359,7 +359,7 @@ function ensureOwnerNumber(seed, ownerNumber = OWNER_TEST_NUMBER) {
         tenantId: BOOTSTRAP_TENANT_ID,
         nummer: ownerNumber.e164,
         id: "num_owner_seed",
-        registrierung: OWNER_TEST_REGISTRIERUNG,
+        registrierung: ownerNumber.providerAgentPhoneNumberId ?? OWNER_TEST_REGISTRIERUNG,
         anbieter: ownerNumber.provider,
       }),
     );

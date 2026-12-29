@@ -70,6 +70,18 @@ test("3365-K8: Call-Control-Ereignisse werden anbieterneutral gelesen, Unbekannt
     assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent(eingabe), { ereignis, callControlId: bein }, JSON.stringify(eingabe));
 });
 
+const MIT_LEITUNG = { call_control_id: "cc_1", connection_id: "trunk_1", from: "+4930555000111", to: "+4915112340011" };
+const ABGEHOBEN = { ereignis: "abgehoben", callControlId: "cc_1" };
+
+for (const [fall, nutzlast, erwartet] of [
+  ["Verbindung und beide Nummern", MIT_LEITUNG, { ...ABGEHOBEN, verbindung: "trunk_1", von: "+4930555000111", an: "+4915112340011" }],
+  ["ohne Verbindung fehlt das Feld", { ...MIT_LEITUNG, connection_id: undefined }, { ...ABGEHOBEN, von: "+4930555000111", an: "+4915112340011" }],
+  ["was kein Text ist, fehlt", { ...MIT_LEITUNG, connection_id: 5, from: null, to: {} }, ABGEHOBEN],
+])
+  test(`Eine Telnyx-Meldung nennt, über welche Verbindung und zwischen welchen Nummern telefoniert wird: ${fall}`, () => {
+    assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent({ data: { event_type: "call.answered", payload: nutzlast } }), erwartet);
+  });
+
 test("Telnyx parseLifecycleEvent: Ursache als Zahl, Array, Objekt, null -> kein Feld; Text wird getrimmt", () => {
   for (const wert of [5, ["x"], { a: 1 }, null, undefined]) {
     const { diagnostics } = telnyxWebhookEvents.parseLifecycleEvent({ CallStatus: "completed", HangupCause: wert });

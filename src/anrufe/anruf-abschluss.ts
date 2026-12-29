@@ -1,4 +1,6 @@
+import { cappedEndedAtMs, ELEVENLABS_HOECHSTDAUER_S, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
 import type { AnrufZustand } from "../begriffe/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
@@ -70,6 +72,18 @@ export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, g
   if (zeitpunkt === undefined) return ohneOptionen ? store.endCallRecord(callId, endstatus) : store.endCallRecord(callId, endstatus, optionen);
   if (!ohneOptionen && store.beendeAnrufMitGrund) return store.beendeAnrufMitGrund(callId, endstatus, { endedAt: zeitpunkt, ...optionen });
   return store.setCallEndedAt(callId, endstatus, zeitpunkt);
+}
+
+interface Anrufzeiten {
+  answeredAt?: string | null | undefined;
+  startedAt?: string | null | undefined;
+  maxDurationS?: number | null | undefined;
+}
+
+export function endeUmAus(call: Anrufzeiten, gemeldetUm: string | undefined): string {
+  const seit = call.answeredAt ?? call.startedAt;
+  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
+  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 async function zeitpunktAufloesen(zeitpunkt: Zeitpunkt | undefined): Promise<string | undefined> {

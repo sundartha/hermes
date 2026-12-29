@@ -19,6 +19,7 @@ export interface Anruf {
   startedAt: string;
   streamToken: unknown;
   maxDurationS?: number;
+  minutenfaktor: number;
   callControlId: string;
   elCallControlId: string;
   bridgedAt?: string | null;
@@ -160,6 +161,7 @@ export interface Aufgelegt {
   call: Bezug;
   zustand: VorspannZustand & { abgehoben?: boolean };
   vomElBein: boolean;
+  leitungSteht?: boolean;
   ereignis?: Ereignis;
   abgehoben?: boolean;
   aufgelegt?: Set<Bein>;

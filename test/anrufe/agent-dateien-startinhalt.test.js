@@ -20,6 +20,11 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_TAGE[datei]);
   });
 
+  test(`${datei}: Hermes darf die Höchstdauer je Anruf vorgeben, sonst gelten die Restminuten des Kunden bei ElevenLabs nicht`, () => {
+    const { conversation_config_override: erlaubt } = ladeAgentDatei(datei).platform_settings.overrides;
+    assert.equal(erlaubt.conversation.max_duration_seconds, true);
+  });
+
   test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {
     assert.equal(ladeAgentDatei(datei).platform_settings?.privacy?.record_voice, false);
   });
