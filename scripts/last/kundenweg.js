@@ -4,12 +4,13 @@ import { sleep } from "k6";
 import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
-import { absenderAdresse, ANTEILE, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
+import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
 import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
+const HTTP_DAUERHAFT_WEITER = 301;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_BEGRENZT = 429;
 const HTTP_VERBOTEN = 403;
@@ -49,6 +50,9 @@ const STANDARD_PORT = Object.freeze({ http: /:80$/, https: /:443$/ });
 const ROUTE_LOGIN = "route_app_login";
 const ROUTE_ABO = "route_abo";
 const ROUTE_KONTOSTAND = "route_kontostand";
+const ROUTE_ABRECHNUNG = "route_abrechnung";
+const PFAD_ABRECHNUNG = "/api/self-service/billing/status";
+const SKRIPT_ODER_STYLESHEET = /\.(?:js|css)(?:\?|$)/;
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
   return `k6-${aufrufkennung}-${szenario}-${nummer}@last.invalid`;
@@ -486,8 +490,56 @@ export function neukunde(kunde) {
 }
 
 function mitAbsender({ konfig, hilfen }, adresse) {
-  const senden = ({ kopf, ...anfrage }) => hilfen.senden({ ...anfrage, kopf: { ...kopf, "X-Forwarded-For": adresse } });
-  return { konfig, hilfen: { ...hilfen, senden } };
+  const mitKopf = ({ kopf, ...anfrage }) => ({ ...anfrage, kopf: { ...kopf, "X-Forwarded-For": adresse } });
+  const senden = (anfrage) => hilfen.senden(mitKopf(anfrage));
+  const sendenGleichzeitig = (anfragen) => hilfen.sendenGleichzeitig(anfragen.map(mitKopf));
+  return { konfig, hilfen: { ...hilfen, senden, sendenGleichzeitig } };
+}
+
+function holeSeite(kunde, seite) {
+  const [ziel] = kunde.konfig.ziele;
+  const anfrage = { methode: "GET", kopf: {}, ohneInhalt: true };
+  const antwort = kunde.hilfen.senden({ ...anfrage, url: `${ziel}${seite}`, erwartet: [HTTP_OK, HTTP_DAUERHAFT_WEITER] });
+  if (antwort.status !== HTTP_DAUERHAFT_WEITER) return antwort;
+  return kunde.hilfen.senden({ ...anfrage, url: `${ziel}${kopfWert(antwort, "Location")}`, erwartet: HTTP_OK });
+}
+
+function websiteGescheitert(kunde, pfad, antwort) {
+  fehler(kunde, "website", `${pfad} HTTP ${antwort.status}`);
+  return gescheitertAn(KAUFSCHRITTE.website, antwort);
+}
+
+function oeffneSeite(kunde, browser, seite) {
+  const { konfig, hilfen } = kunde;
+  const antwort = holeSeite(kunde, seite);
+  if (antwort.status !== HTTP_OK) {
+    browser.gescheitert.push(seite);
+    return websiteGescheitert(kunde, seite, antwort);
+  }
+  const neu = konfig.website[seite].filter((datei) => !browser.angefragt.has(datei));
+  neu.forEach((datei) => browser.angefragt.add(datei));
+  const antworten = hilfen.sendenGleichzeitig(neu.map((datei) => ({ methode: "GET", url: `${konfig.ziele[0]}${datei}`, kopf: {}, erwartet: HTTP_OK, ohneInhalt: true })));
+  const gescheitert = neu.map((datei, stelle) => ({ datei, antwort: antworten[stelle] })).filter((geladen) => geladen.antwort.status !== HTTP_OK);
+  browser.gescheitert.push(...gescheitert.map(({ datei }) => datei));
+  const unverzichtbar = gescheitert.find(({ datei }) => SKRIPT_ODER_STYLESHEET.test(datei));
+  return unverzichtbar ? websiteGescheitert(kunde, unverzichtbar.datei, unverzichtbar.antwort) : {};
+}
+
+function oeffneBezahlseite(kunde, browser) {
+  const start = oeffneSeite(kunde, browser, KAUFSEITEN.start);
+  if (start.gescheitert) return start;
+  const bezahlseite = oeffneSeite(kunde, browser, KAUFSEITEN.bezahlen);
+  if (!bezahlseite.gescheitert) kunde.hilfen.senden({ methode: "GET", url: `${kunde.konfig.ziele[0]}/api/plans`, kopf: {}, erwartet: HTTP_OK });
+  return bezahlseite;
+}
+
+function oeffneKontoseite(kunde, browser, sitzung) {
+  const kontoseite = oeffneSeite(kunde, browser, KAUFSEITEN.konto);
+  if (!kontoseite.gescheitert) {
+    const url = `${kunde.konfig.ziele[0]}${PFAD_ABRECHNUNG}`;
+    kunde.hilfen.senden({ route: ROUTE_ABRECHNUNG, methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
+  }
+  return kontoseite;
 }
 
 function frageKontoBis(kunde, sitzung, { stand = frageKonto(kunde, sitzung), fertig, pauseS, endeMs }) {
@@ -516,12 +568,16 @@ function kontoVerfehlt(kunde, stand) {
   return gescheitertAn(KAUFSCHRITTE.konto, stand);
 }
 
-function kommeAn(kunde, email) {
+function kommeAn(kunde, browser, email) {
+  const website = oeffneBezahlseite(kunde, browser);
+  if (website.gescheitert) return website;
   const kauf = bezahleKasse(kunde, oeffneKasse(kunde), { kaeufer: { email, name: KAEUFER_NAME } });
   if (kauf.gescheitert) return kauf;
   const wert = cookieWert(kauf.zurueck, SITZUNGS_COOKIE);
   if (!wert) return ohneSitzung(kunde, kauf.zurueck);
   const sitzung = `${SITZUNGS_COOKIE}=${wert}`;
+  const kontoseite = oeffneKontoseite(kunde, browser, sitzung);
+  if (kontoseite.gescheitert) return kontoseite;
   const imEigenenKonto = (stand) => stand.status === HTTP_OK && lesJson(stand)?.accountEmail === email;
   const stand = frageKontoBis(kunde, sitzung, { fertig: imEigenenKonto, pauseS: () => ANKUNFT_TAKT_S, endeMs: kauf.bezahltUm + ANKUNFT_FRIST_MS });
   if (imEigenenKonto(stand)) return { sitzung, stand, wartezeitMs: Date.now() - kauf.bezahltUm };
@@ -532,9 +588,10 @@ export function kaeufer(kunde) {
   const nummer = exec.vu.idInTest - 1;
   const besucher = mitAbsender(kunde, absenderAdresse(nummer));
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
-  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const browser = { angefragt: new Set(), gescheitert: [] };
+  const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert });
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;
@@ -613,7 +670,7 @@ export function webBesuch(kunde) {
   const vorFreischaltungGesperrt = [HTTP_OK, HTTP_VERBOTEN];
   lies("route_app", "/app/", HTTP_OK);
   lies(ROUTE_KONTOSTAND, "/api/self-service/state", vorFreischaltungGesperrt);
-  lies("route_abrechnung", "/api/self-service/billing/status", vorFreischaltungGesperrt);
+  lies(ROUTE_ABRECHNUNG, PFAD_ABRECHNUNG, vorFreischaltungGesperrt);
   hilfen.senden({
     route: "route_einstellungen",
     url: `${ziel}/api/self-service/settings`,

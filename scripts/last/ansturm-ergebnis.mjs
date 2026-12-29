@@ -45,6 +45,7 @@ export function fasseAnsturmZusammen(belege, kaeufer) {
     gescheitert: fasseGescheiterteZusammen(gescheiterte, kaeufer - angekommene.length - gescheiterte.length),
     wartezeitMs: niemand ? nichtGemessen(NIEMAND_DA) : fasseWartezeitZusammen(angekommene.map(({ wartezeitMs }) => wartezeitMs)),
     rufnummern: niemand ? nichtGemessen(NIEMAND_DA) : fasseRufnummernZusammen(angekommene),
+    gescheiterteLadevorgaenge: belege.reduce((summe, { gescheiterteLadevorgaenge = 0 }) => summe + gescheiterteLadevorgaenge, 0),
   };
 }
 
@@ -58,7 +59,7 @@ function beschreibeGescheiterte(gescheitert) {
   return ["Nicht angekommen, nach Schritt und Grund:", "", ...zeilen, ""];
 }
 
-export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, abgewieseneStripeMeldungen }) {
+export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
@@ -69,6 +70,8 @@ export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitM
     ...beschreibeGescheiterte(gescheitert),
     `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
     `- Rufnummern: ${nummern}`,
+    `- Dateien der Website je Käufer: ${dateienJeKaeufer}`,
+    `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
     `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
     "",
   ].join("\n");

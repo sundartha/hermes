@@ -40,7 +40,7 @@ const GRENZ_FELDER = Object.freeze({
   ende: als.zahl,
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
-const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text });
+const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text, gescheiterteLadevorgaenge: als.zahl });
 const HTTP_OHNE_ANTWORT = 0;
 const HTTP_ZU_VIELE = 429;
 const HTTP_SERVERFEHLER_AB = 500;
@@ -63,7 +63,7 @@ const SCHWAERZUNGEN = Object.freeze([
 ]);
 const K6_RAHMEN_ENDE = /" source=console\s*$/;
 
-export const KAUFSCHRITTE = Object.freeze({ kasse: "Kasse öffnen", zustimmen: "Zustimmen", bezahlen: "Bezahlen", rueckkehr: "Rückkehr", konto: "Konto" });
+export const KAUFSCHRITTE = Object.freeze({ website: "Website", kasse: "Kasse öffnen", zustimmen: "Zustimmen", bezahlen: "Bezahlen", rueckkehr: "Rückkehr", konto: "Konto" });
 
 export const CI_ROUTEN = Object.freeze({
   route_mcp_anmeldung: 500,
