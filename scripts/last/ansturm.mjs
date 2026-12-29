@@ -36,34 +36,42 @@ function leseKaeufer(angabe) {
 function leseArgumente(argumente) {
   const { values, positionals } = zerlege(argumente);
   if (!values.ergebnisse) throw new Error(`--ergebnisse fehlt. ${AUFRUF}`);
-  return { kaeufer: leseKaeufer(values.kaeufer), ergebnisse: values.ergebnisse, k6Befehl: positionals.length > 0 ? positionals : undefined };
+  return { kaeufer: values.kaeufer, ergebnisse: values.ergebnisse, k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
 
-function messeAnsturm({ kaeufer, k6Befehl }, signal) {
-  return mitAufbau({ verzeichnis: WURZEL, mailversand: true, bremsenWieProduktion: true, signal }, async (aufbau) => {
-    const { kaeuferBelege, commit } = await messeLast(aufbau, { kaeufer, k6Befehl, signal });
-    const { abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz: aufbau.ersatz });
-    return { commit, ...fasseAnsturmZusammen(kaeuferBelege, kaeufer), abgewieseneStripeMeldungen };
-  });
+async function messeAnsturm(aufbau, { kaeufer, k6Befehl, signal }) {
+  const { kaeuferBelege, commit } = await messeLast(aufbau, { kaeufer, k6Befehl, signal });
+  const { abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz: aufbau.ersatz });
+  return { commit, ...fasseAnsturmZusammen(kaeuferBelege, kaeufer), abgewieseneStripeMeldungen };
 }
 
-function melde(text) {
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
+function legeBerichtAn(ergebnisse) {
+  const bericht = join(ergebnisse, "bericht.md");
+  mkdirSync(ergebnisse, { recursive: true });
+  writeFileSync(bericht, "");
+  return bericht;
 }
 
 async function main(argumente, signal) {
+  const seiten = env.GITHUB_STEP_SUMMARY ? [env.GITHUB_STEP_SUMMARY] : [];
+  const melde = (text) => seiten.forEach((seite) => appendFileSync(seite, text));
+  let gescheitert = "Kein Ergebnis.";
   try {
-    const auftrag = leseArgumente(argumente);
-    const ergebnis = await messeAnsturm(auftrag, signal);
-    mkdirSync(auftrag.ergebnisse, { recursive: true });
-    writeFileSync(join(auftrag.ergebnisse, "ergebnis.json"), `${JSON.stringify(ergebnis, null, JSON_EINRUECKUNG)}\n`);
-    const text = beschreibeAnsturm(ergebnis);
-    console.log(text);
-    melde(text);
+    const { kaeufer: angabe, ergebnisse, k6Befehl } = leseArgumente(argumente);
+    seiten.push(legeBerichtAn(ergebnisse));
+    const kaeufer = leseKaeufer(angabe);
+    await mitAufbau({ verzeichnis: WURZEL, mailversand: true, bremsenWieProduktion: true, signal }, async (aufbau) => {
+      const ergebnis = await messeAnsturm(aufbau, { kaeufer, k6Befehl, signal });
+      const text = beschreibeAnsturm(ergebnis);
+      console.log(text);
+      melde(text);
+      gescheitert = "\nDie Messung ist fertig, danach ist der Lauf gescheitert.";
+      writeFileSync(join(ergebnisse, "ergebnis.json"), `${JSON.stringify(ergebnis, null, JSON_EINRUECKUNG)}\n`);
+    });
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;
     const [ersteZeile] = grund.message.split("\n");
-    melde(`Kein Ergebnis. ${ersteZeile}\n`);
+    melde(`${gescheitert} ${ersteZeile}\n`);
     throw grund;
   }
 }

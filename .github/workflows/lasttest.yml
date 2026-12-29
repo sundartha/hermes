@@ -7,11 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       was:
-        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
+        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, ansturm schickt neue Käufer durch den Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
         type: choice
         default: vergleich
         options:
           - vergleich
+          - ansturm
           - nacht
           - voll
           - kurz
@@ -42,12 +43,16 @@ on:
           - S1:S2
           - S1:S3
           - S2:S3
+      kaeufer:
+        description: Nur für ansturm, Zahl der neuen Käufer innerhalb von 60 Sekunden (ganze Zahl von 1 bis 5000)
+        type: string
+        default: "1000"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
+  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'vergleich' || inputs.was == 'ansturm') && format('lasttest-nachbau-{0}', github.run_id) || 'staging-belegt' }}
   queue: max
   cancel-in-progress: false
 
@@ -92,9 +97,42 @@ jobs:
           name: lasttest-vergleich
           path: lasttest-ergebnisse
 
+  ansturm:
+    name: Ansturm neuer Käufer
+    if: inputs.was == 'ansturm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Käufer durch den Nachbau schicken und das Ergebnis schreiben
+        env:
+          KAEUFER: ${{ inputs.kaeufer }}
+        run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --ergebnisse lasttest-ergebnisse
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-ansturm
+          path: lasttest-ergebnisse
+
   reihe:
     name: Reihe festlegen
-    if: github.event.schedule == '41 21 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich')
+    if: github.event.schedule == '41 21 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich' && inputs.was != 'ansturm')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:

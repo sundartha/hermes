@@ -155,13 +155,15 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 ## Lasttest
 
-Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
+Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, `ansturm` schickt neue Käufer durch den Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
 
 ### Ansturm neuer Käufer
 
+Mit `ansturm` misst der Ablauf den Commit des Laufs, die Zahl der Käufer steht in `kaeufer`. Er wartet nicht auf Staging und legt seinen Ergebnisordner als Artefakt `lasttest-ansturm` ab. Auf dem eigenen Rechner macht dasselbe der folgende Befehl.
+
 `node scripts/last/ansturm.mjs [--kaeufer=<1 bis 5000>] --ergebnisse <Ordner> [-- <k6-Befehl>]` schickt neue Käufer (ohne Angabe 1000) innerhalb von 60 Sekunden durch den Kauf ohne Anmeldung. Hermes läuft dafür im Nachbau, mit den Bremsen der Produktion und mit Mailversand an den Ersatz-Server.
 
-`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst gescheitert ist.
+`ergebnis.json` und die Seite des Laufs nennen, wie viele angemeldet in ihrem Konto ankamen, die Wartezeit nach dem Bezahlen (Durchschnitt und p95), die Zeit ab Beginn der Last, bis alle Angekommenen eine Rufnummer haben, und die mit 429 abgewiesenen Stripe-Meldungen. Auf die Rufnummern wartet der Lauf bis 60 Minuten nach Beginn der Last. Kommen wenige an, endet er trotzdem mit 0: Rot heißt, dass die Messung selbst oder danach der Abbau gescheitert ist. Den Text und den Grund nennt auch `bericht.md` im Ergebnisordner.
 
 ### Zwei Stände vergleichen
 
@@ -207,7 +209,7 @@ Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchsch
 - Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
 - Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich und der Ablauf „Bestand“ warten nie auf Staging.
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich, ein Ansturm und der Ablauf „Bestand“ warten nie auf Staging.
 
 Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Die Last läuft nur dort, die normale Datenbank bleibt unberührt.
 
