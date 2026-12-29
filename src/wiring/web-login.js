@@ -97,6 +97,12 @@ function scheduleKundenmail(zeitplan, dienste) {
   return scheduleSweep(zeitplan, { name: "kundenmail", logTag: "[kundenmail]", intervalMs: KUNDENMAIL_INTERVAL_MS }, () => kundenmailLauf(dienste));
 }
 
+const KUNDENWUNSCH_INTERVAL_MS = MS_PER_DAY;
+
+function scheduleKundenwunsch(zeitplan, loescheAbgelaufene) {
+  return scheduleSweep(zeitplan, { name: "kundenwunsch", logTag: "[kundenwunsch]", intervalMs: KUNDENWUNSCH_INTERVAL_MS }, loescheAbgelaufene);
+}
+
 const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleKontoLoeschen(zeitplan, deps) {
@@ -173,9 +179,10 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos }) {
+async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
+  await scheduleKundenwunsch(zeitplan, wuenscheAufraeumen);
   await scheduleKundenmail(zeitplan, { ablage: makeKundenmailAblage(portalRunner), mailer, accounts, alarmieren });
   await scheduleContractEndCleanup(zeitplan, {
     store,
@@ -260,7 +267,14 @@ export async function wireWebLogin({
 
   mountCookieConsentLog({ app, runner: portalRunner });
   const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, webAuthPendingMw });
-  mountKundenwunsch({ app, mailer, instanzen: config.safety.serverInstanzen });
+  const wuenscheAufraeumen = mountKundenwunsch({
+    app,
+    runner: portalRunner,
+    mailer,
+    publicUrl: config.server.publicUrl,
+    instanzen: config.safety.serverInstanzen,
+    operatorAuth: { webAuthMw, adminMw },
+  });
 
   if (isSelfServiceLive(config)) {
     app.use(
@@ -304,7 +318,7 @@ export async function wireWebLogin({
   const zeitplaeneAnmelden = () =>
     anmeldenZeitplaene({
       alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
-      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos });
+      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

@@ -40,6 +40,7 @@ const LEGAL_PAGES = [
 
 const TRANSLATED_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
 const CUSTOMER_AREA = ["app/index.html", "app/bezahlen/index.html"];
+const FOR_OPERATORS = ["app/wuensche/index.html"];
 const REDIRECTS = {
   "so-funktionierts/index.html": "/#loslegen",
   "preise/index.html": "/#preise",
@@ -48,8 +49,9 @@ const REDIRECTS = {
 const SIGN_IN_REDIRECT = "auth/login/index.html";
 const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
 const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "kuendigen/index.html", "widerruf/index.html"];
-const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
-const ALL_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
+const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...FOR_OPERATORS, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
+const IN_BOTH_LANGUAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
+const ALL_PAGES = [...IN_BOTH_LANGUAGES, ...FOR_OPERATORS];
 
 function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");
@@ -172,8 +174,8 @@ test("Die Website liefert kein Bild, Video und keine Schrift aus, die niemand me
   assert.deepEqual(unused.sort(), [], "Diese Dateien nennt keine Seite, kein Stil und kein Skript");
 });
 
-test("Alle Seiten sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
-  for (const page of ALL_PAGES) assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
+test("Alle Seiten für Kunden sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
+  for (const page of IN_BOTH_LANGUAGES) assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
 });
 
 test("Der Marken-Link nennt Vorleseprogrammen zuerst den sichtbaren Namen", () => {
@@ -268,7 +270,7 @@ function textKeysOf(html) {
 test("Jeder Text, den eine Seite übersetzt, steht auf Englisch und Deutsch im Wörterbuch", () => {
   const sample = '<p data-i18n="one">x</p><img data-i18n-attr="alt:two;title:three">';
   assert.deepEqual(textKeysOf(sample), ["one", "two", "three"]);
-  for (const page of ALL_PAGES) {
+  for (const page of IN_BOTH_LANGUAGES) {
     const keys = textKeysOf(withoutShadowContent(readDist(page)));
     assert.ok(keys.length > 0, `${page} übersetzt keinen Text`);
     for (const lang of ["en", "de"]) {

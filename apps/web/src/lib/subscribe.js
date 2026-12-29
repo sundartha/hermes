@@ -84,6 +84,10 @@ export function dueTime(until) {
   return date ? longDay(date) : "";
 }
 
+export function wishTime(timestamp) {
+  return new Date(timestamp).toLocaleString("de-DE", { dateStyle: "long", timeStyle: "short" });
+}
+
 export function talkMinutes({ answeredAt, endedAt }) {
   const milliseconds = Date.parse(endedAt) - Date.parse(answeredAt);
   return milliseconds > 0 ? Math.max(1, Math.round(milliseconds / MS_PER_MINUTE)) : 0;

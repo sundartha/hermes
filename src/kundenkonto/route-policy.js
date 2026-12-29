@@ -55,9 +55,10 @@ export const PUBLIC_ROUTES = Object.freeze([
     method: "POST",
     path: WUNSCH_PATH,
     reason:
-      "Kundenwunsch von der Startseite, Besucher haben dort noch kein Konto. Schickt nur eine Mail an unsere feste " +
-      "Kontaktadresse, nie an eine eingetragene Adresse, und speichert nichts. Liest keine Kundendaten. Drossel je IP " +
-      "und Obergrenze am Tag fuer alle zusammen, damit niemand das Mailkontingent aufbraucht.",
+      "Kundenwunsch von der Startseite, Besucher haben dort noch kein Konto. Speichert nur den Text, die freiwillige " +
+      "E-Mail-Adresse und die Sprache; lesen koennen das nur Betreiber. Ein Hinweis ohne Inhalt geht an unsere feste " +
+      "Kontaktadresse, nie an eine eingetragene Adresse. Liest keine Kundendaten. Drossel je IP und Obergrenze am Tag " +
+      "fuer alle zusammen, damit niemand die Tabelle fuellt oder das Mailkontingent aufbraucht.",
   },
   {
     method: "POST",

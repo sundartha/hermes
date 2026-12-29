@@ -91,6 +91,8 @@ sitzung|GET|/api/admin/deploy-info|401|webauth|webAuth vor adminOnly - 401 vor 4
 sitzung|GET|/api/admin/tenants|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|POST|/api/admin/tenants/:id/approve|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|POST|/api/admin/tenants/:id/suspend|401|webauth|webAuth vor adminOnly - 401 vor 403
+sitzung|GET|/api/admin/wuensche|401|webauth|webAuth vor adminOnly - 401 vor 403; Wuensche mit E-Mail-Adressen
+sitzung|POST|/api/admin/wuensche/:id/loeschen|401|webauth|webAuth vor adminOnly - 401 vor 403
 statisch|GET|/|200|keine|Marketing-Startseite aus WEB_DIST_DIR
 statisch|GET|/app/|200|keine|App-Shell aus WEB_DIST_DIR
 statisch|GET|/favicon.ico|200|keine|Marken-Asset aus public/
