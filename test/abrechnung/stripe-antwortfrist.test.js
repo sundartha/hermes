@@ -13,6 +13,7 @@ import { devLoginCookie } from "../gemeinsam/dev-login-cookie.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const withStripeStub = makeStripeStub(config, "sk_test_koerper");
@@ -41,7 +42,7 @@ const KONFIGURATION = {
     paymentCurrency: "eur",
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeCustomerRetryDelayMs: 0,
-    minutenJeTarif: { starter: 100, business: 300 },
+    minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "100", MINUTEN_PRO: "300" }),
   },
   provisioning: { provisioningCountry: "DE" },
 };

@@ -48,8 +48,9 @@ Die 13,5 Sekunden setzen voraus, dass Telnyx mindestens 15 Sekunden auf die Antw
 
 ## Minuten je Tarif
 
-Die Minuten, die ein Kunde je Abrechnungsperiode telefonieren darf, gelten für eingehende und ausgehende Anrufe zusammen. Sind sie aufgebraucht, hört ein Anrufer dieselbe Ansage, der Grund in `hermes.call.denied` ist dann `minutes`. Die Zahl der Minuten kommt aus den Einstellungen `MINUTEN_STARTER` (Tarif Starter), `MINUTEN_BESTAND_STARTER` (Tarif Starter zu einem früheren Preis), `MINUTEN_PLUS` (Tarif Plus) und `MINUTEN_PRO` (Tarif Pro). Die Werte stehen in `render.yaml`; die Pflichtliste in `src/konfiguration/pflicht-einstellungen.json` nennt, wo sie gesetzt sein müssen. Gerechnet wird in `src/billing/restminuten.ts`, gelesen in `src/konfiguration/minuten-je-tarif.ts`.
+Die Minuten, die ein Kunde je Abrechnungsperiode telefonieren darf, gelten für eingehende und ausgehende Anrufe zusammen. Sind sie aufgebraucht, hört ein Anrufer dieselbe Ansage, der Grund in `hermes.call.denied` ist dann `minutes`. Die Zahl der Minuten kommt aus den Einstellungen `MINUTEN_STARTER` (Tarif Starter), `MINUTEN_PLUS` (Tarif Plus) und `MINUTEN_PRO` (Tarif Pro). Die Werte stehen in `render.yaml`; die Pflichtliste in `src/konfiguration/pflicht-einstellungen.json` nennt, wo sie gesetzt sein müssen. Gerechnet wird in `src/billing/restminuten.ts`, gelesen in `src/konfiguration/minuten-je-tarif.ts`.
 
+- Jede Einstellung ist eine Zahl oder eine Liste (`25,30`) in der Reihenfolge der Preise in `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID`: Der erste Wert gehört zum verkauften Preis, der zweite zum zweiten. Der letzte gilt für alle weiteren Preise und für Abos, deren Preis Hermes nicht kennt. So behält jedes Abo die Minuten seines Preises. Wie die Liste geändert wird, steht in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt 14.
 - Fehlt ein Wert lokal oder im Test, hat der Kunde keine Minuten und ist gesperrt. In Produktion und Staging bricht der Start ab.
-- Ein Wert, der keine ganze Zahl ab 0 ist, bricht den Start in jeder Umgebung ab.
+- Ein Wert, der keine ganze Zahl ab 0 ist, auch ein leerer Eintrag in der Liste, bricht den Start in jeder Umgebung ab.
 - Der Betreiber-Mandant ist von der Minutenprüfung ausgenommen.

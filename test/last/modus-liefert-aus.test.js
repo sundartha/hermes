@@ -270,11 +270,14 @@ for (const [modus, { auftrag: verlangt, start }] of BEIDE_MODI) {
 
 const alteWerteBleiben = (alt) => ({ stand }) => statusAntwort({ ...stand, grenzen: { ...stand.grenzen, MAX_CALLS_PER_HOUR: Number(alt.werte.MAX_CALLS_PER_HOUR) } });
 
+const nurErsterMinutenwert = ({ stand }) => statusAntwort({ ...stand, grenzen: { ...stand.grenzen, MINUTEN_STARTER: [25] } });
+
 for (const [name, { auftrag: verlangt, start }, lage] of [
   ["wird der Deploy des Lastmodus nicht fertig", ZU_LAST, { zeiten: { bauMs: NIE } }],
   ["wird der Deploy des Normalmodus nicht fertig", ZU_NORMAL, { zeiten: { bauMs: NIE } }],
   ["meldet Staging nach dem Deploy nicht die Werte des Lastmodus", ZU_LAST, { status: alteWerteBleiben(NORMAL) }],
   ["meldet Staging nach dem Deploy nicht die Werte des Normalmodus", ZU_NORMAL, { status: alteWerteBleiben(LAST) }],
+  ["meldet Staging nach dem Deploy des Normalmodus nur die Minuten des verkauften Preises", ZU_NORMAL, { status: nurErsterMinutenwert }],
   ["startet die zweite Instanz für grenzen nicht", ZU_GRENZEN, { zeiten: { nacheinanderMs: NIE } }],
 ]) {
   test(`Umstellen: ${name}, endet der Befehl nach 20 Minuten rot und nennt den Schritt, aber keinen Wert, und ein zweiter Aufruf liefert erneut aus`, async (t) => {

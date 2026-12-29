@@ -13,6 +13,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
 import { ABSENDER as EIGENE_NUMMER, MANDANT as ANRUFER, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
@@ -95,7 +96,7 @@ function appMit(store, audits) {
         skipTwilioSignatureCheck: true,
         machineDetection: { enabled: false, timeoutS: 25 },
         publicUrl: "https://hermes.test",
-        minutenJeTarif: { starter: 30, business: 120 },
+        minutenJeTarif: KONTINGENT_JE_TARIF,
         elevenLabsInbound: { sipUser: "u", sipPassword: "p".repeat(32), begruessungslautEnabled: false },
       }),
       audit: (art) => audits.push(art),

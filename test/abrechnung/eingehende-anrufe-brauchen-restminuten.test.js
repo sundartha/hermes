@@ -7,6 +7,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { restminuten, restsekunden } from "../../src/billing/restminuten.ts";
+import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -194,33 +196,25 @@ test("Ein Start mit MINUTEN_STARTER=abc bricht ab und nennt die Variable", async
   assert.match(output, /MINUTEN_STARTER/);
 });
 
-const MINUTEN_VARIABLEN = ["MINUTEN_STARTER", "MINUTEN_BESTAND_STARTER", "MINUTEN_PLUS", "MINUTEN_PRO"];
-
-async function startfehlerBei(wert, laden) {
-  const gemerkt = MINUTEN_VARIABLEN.map((name) => [name, process.env[name]]);
-  try {
-    for (const name of MINUTEN_VARIABLEN) process.env[name] = wert;
-    return (await laden()).configFatalErrors();
-  } finally {
-    for (const [name, alt] of gemerkt) {
-      if (alt === undefined) delete process.env[name];
-      else process.env[name] = alt;
-    }
-  }
+function startfehlerBei(einstellungen) {
+  const fehler = [];
+  minutenJeTarif(einstellungen, umgebungMit(fehler, einstellungen));
+  return fehler;
 }
 
-for (const { wert, laden, gueltig = false } of [
-  { wert: "abc", laden: () => import("../../src/config.ts?minuten-text") },
-  { wert: "-1", laden: () => import("../../src/config.ts?minuten-negativ") },
-  { wert: "2.5", laden: () => import("../../src/config.ts?minuten-bruch") },
-  { wert: "0", laden: () => import("../../src/config.ts?minuten-null"), gueltig: true },
-]) {
-  test(`MINUTEN_STARTER, MINUTEN_BESTAND_STARTER, MINUTEN_PLUS und MINUTEN_PRO gleich ${wert}: ${gueltig ? "kein Startfehler" : "je ein Startfehler"}`, async () => {
-    const fehler = await startfehlerBei(wert, laden);
-    for (const name of MINUTEN_VARIABLEN) {
-      assert.equal(fehler.some((zeile) => zeile.includes(name)), !gueltig, `${name}=${wert}, gemeldet: ${fehler.join(" | ")}`);
-    }
-  });
+for (const name of ["MINUTEN_STARTER", "MINUTEN_PLUS", "MINUTEN_PRO"]) {
+  for (const wert of ["abc", "-1", "2.5", "25,abc", "25,-1", "25,2.5", "25,,30", "25,", ",30", ","]) {
+    test(`${name}="${wert}" ist keine Liste ganzer Zahlen ab 0: ein Startfehler nennt die Variable`, () => {
+      const fehler = startfehlerBei({ [name]: wert });
+      assert.ok(fehler.some((zeile) => zeile.includes(name)), `erwartet: ein Startfehler mit ${name}, gemeldet: ${JSON.stringify(fehler)}`);
+    });
+  }
+
+  for (const wert of ["0", "25,30"]) {
+    test(`${name}="${wert}" ist gültig: kein Startfehler`, () => {
+      assert.deepEqual(startfehlerBei({ [name]: wert }), []);
+    });
+  }
 }
 
 const abgehobenVor = (sekunden) => ({ answeredAt: isoVor(sekunden, JETZT_MS), minutenfaktor: 1 });

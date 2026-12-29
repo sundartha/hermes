@@ -83,6 +83,13 @@ for (const [von, start] of [["kurz", LAST], ["grenzen", GRENZEN]]) {
   });
 }
 
+test("Normalmodus: Starter hat auf Staging wieder die Minuten der Produktion, 25 für den verkauften Preis und 30 für frühere", async (t) => {
+  const render = await starteRender(t, { start: LAST });
+  const { fehler } = await stelleHer(render, AUFTRAG_NORMAL);
+  assert.equal(fehler, undefined);
+  assert.equal(render.stand().werte.MINUTEN_STARTER, "25,30");
+});
+
 test("Normalmodus: eine unbekannte ART in der Umgebung hält das Zurückstellen nicht auf", async (t) => {
   const render = await starteRender(t, { start: LAST });
   await stelltUm(render, { argumente: ["normal"], art: "grenzn", ziel: NORMAL });

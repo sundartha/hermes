@@ -5,7 +5,7 @@ import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, kontingentAus } from "../helpers/freie-minuten.js";
 import { kundeAttrappe } from "../helpers.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
@@ -203,7 +203,7 @@ test("K8: Kontingent aus der Einstellung - MINUTEN_STARTER 60, 12 verbraucht -> 
     state: seedQuotaState({ usedMinutes: 12 }),
     subscription: { planSlug: "starter", currentPeriodEnd: PERIOD_END_SEC },
   });
-  const srv = await mount(store, makeConfig({ minutenJeTarif: { starter: 60, business: 120 } }));
+  const srv = await mount(store, makeConfig({ minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "60", MINUTEN_PRO: "120" }) }));
   try {
     const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
     assert.equal(body.usage.planUsagePercent, 20, "12 von 60 Minuten aus der Einstellung sind 20 Prozent");

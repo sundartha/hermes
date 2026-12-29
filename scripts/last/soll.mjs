@@ -17,7 +17,7 @@ const NICHT_GENANNT = "nicht genannt";
 
 const SOLL_OHNE_GRENZEN = Object.freeze({
   instanzen: 1,
-  werte: Object.freeze({ MINUTEN_STARTER: 200, MINUTEN_BESTAND_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
+  werte: Object.freeze({ MINUTEN_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
   regeln: () => [],
 });
 
@@ -32,7 +32,8 @@ const ZIEL_GRENZE_LASTMODUS = 3;
 const NORMAL_INSTANZEN = 1;
 
 const zahl = (wert) => (Number.isFinite(wert) ? wert : undefined);
-const genannt = (wert) => zahl(wert) ?? NICHT_GENANNT;
+const nurZahlen = (wert) => [wert].flat().every(Number.isFinite);
+const genannt = (wert) => (nurZahlen(wert) && String(wert)) || NICHT_GENANNT;
 
 function produktionsWerte() {
   const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
@@ -42,7 +43,7 @@ function produktionsWerte() {
   return {
     MAX_CALLS_PER_HOUR: maxCallsPerHour,
     PER_TARGET_WINDOW_MS: perTargetWindowMs,
-    MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter,
+    MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter.minuten,
   };
 }
 
@@ -106,7 +107,7 @@ function normalwerteAmDienst() {
 
 function modusAmDienst(instanzen, werte) {
   const meldbar = Object.entries(werte).filter(([name, wert]) => wert !== undefined && !Object.hasOwn(NUR_AM_DIENST, name));
-  return { instanzen, werte, gemeldet: { instanzen, werte: Object.fromEntries(meldbar.map(([name, wert]) => [name, Number(wert)])) } };
+  return { instanzen, werte, gemeldet: { instanzen, werte: Object.fromEntries(meldbar) } };
 }
 
 export function normalmodusAmDienst() {
@@ -120,7 +121,7 @@ export function lastmodusAmDienst(art) {
 }
 
 export function abweichendeWerte({ instanzen, werte }, gemeldet) {
-  return Object.entries({ ...werte, SERVER_INSTANCES: instanzen }).filter(([name, soll]) => gemeldet?.[name] !== soll);
+  return Object.entries({ ...werte, SERVER_INSTANCES: instanzen }).filter(([name, soll]) => genannt(gemeldet?.[name]) !== String(soll));
 }
 
 export function abweichungenVomSoll({ regeln, ...soll }, gemeldet) {

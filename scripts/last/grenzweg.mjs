@@ -133,7 +133,8 @@ function warteAufBuchung(kunde, sitzung, { minuten, fristMs }) {
 }
 
 function verbraucheVorab({ kunde, neu }, nummern) {
-  const minuten = Math.floor((kunde.konfig.grenzwerte.MINUTEN_STARTER - ZIEL_REST_MINUTEN) / nummern.length);
+  const [verkaufteMinuten] = kunde.konfig.grenzwerte.MINUTEN_STARTER;
+  const minuten = Math.floor((verkaufteMinuten - ZIEL_REST_MINUTEN) / nummern.length);
   const dauerMs = minuten * MS_JE_MINUTE - ABSTAND_ZUR_MINUTENGRENZE_MS;
   if (!meldeDauern(kunde, nummern, dauerMs)) return undefined;
   if (!nummern.every((von) => lasseEingehen(kunde, { von, an: neu.nummer }))) return undefined;
