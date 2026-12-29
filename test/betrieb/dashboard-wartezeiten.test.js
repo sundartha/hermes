@@ -41,11 +41,12 @@ const drei = (umMs) => ({ umMs, anzahl: 3 });
 
 const SECHS_VORGAENGE = [
   { lage: "ohne Neustart", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))]) },
-  { lage: "auf einem neuen Server nach dem Ausrollen", reihen: [...beide([HUNDERT_AELTERE], { lebtBisMs: vor(12) }), ...beide([drei(vor(12)), drei(vor(2))], { instanz: "b" })] },
-  { lage: "nach einem Neustart unter derselben Kennung", reihen: beide([HUNDERT_AELTERE, drei(vor(12)), drei(vor(2))], { neustartMs: vor(12) }) },
-  { lage: "bei einem Neustart 2 Minuten vor Beginn des Zeitraums", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))], { neustartMs: vor(24, 2) }) },
+  { lage: "bei einem Neustart oder Ausrollen mitten im Zeitraum", reihen: [...beide([HUNDERT_AELTERE], { lebtBisMs: vor(12) }), ...beide([drei(vor(12)), drei(vor(2))], { instanz: "b" })] },
+  { lage: "bei einem Neustart 2 Minuten vor Beginn des Zeitraums", reihen: [...beide([HUNDERT_AELTERE], { lebtBisMs: vor(24, 2) }), ...beide([drei(vor(10)), drei(vor(2))], { instanz: "b" })] },
   { lage: "bei 10 Minuten Sendepause mitten im Zeitraum", reihen: beide([HUNDERT_AELTERE, drei(vor(11, 55)), drei(vor(2))], { sendepause: { vonMs: vor(12), bisMs: vor(11, 50) } }) },
   { lage: "bei 10 Minuten Sendepause über den Beginn des Zeitraums", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))], { sendepause: { vonMs: vor(24, 5), bisMs: vor(23, 55) } }) },
+  { lage: "bei 70 Minuten Sendepause mitten im Zeitraum", reihen: beide([HUNDERT_AELTERE, drei(vor(11, 55)), drei(vor(2))], { sendepause: { vonMs: vor(12), bisMs: vor(10, 50) } }) },
+  { lage: "bei 70 Minuten Sendepause über den Beginn des Zeitraums", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))], { sendepause: { vonMs: vor(25, 5), bisMs: vor(23, 55) } }) },
 ];
 
 for (const { lage, reihen } of SECHS_VORGAENGE) {
@@ -54,6 +55,19 @@ for (const { lage, reihen } of SECHS_VORGAENGE) {
       { Strecke: "Auftrag bis gewählt", Durchschnitt: "3 s", "Langsamste 5 % ab": "3.9 s", Anzahl: 6, Summe: "18 s" },
       { Strecke: "Bezahlseite öffnen", Durchschnitt: "0.8 s", "Langsamste 5 % ab": "0.975 s", Anzahl: 6, Summe: "4.8 s" },
     ]);
+  });
+}
+
+for (const { lage, davor, danach, zeile } of [
+  { lage: "einer mit 3 s, danach einer mit 13 s", davor: { s: 3, anzahl: 1 }, danach: { s: 13, anzahl: 1 }, zeile: { Durchschnitt: "8 s", "Langsamste 5 % ab": "14.3 s", Anzahl: 2, Summe: "16 s" } },
+  { lage: "fünf mit 3 s, danach einer mit 50 s", davor: { s: 3, anzahl: 5 }, danach: { s: 50, anzahl: 1 }, zeile: { Durchschnitt: "10.833 s", "Langsamste 5 % ab": "51 s", Anzahl: 6, Summe: "65 s" } },
+]) {
+  test(`Die Vorgänge vor und nach einem Neustart zählen alle, auch wenn es wenige sind: ${lage}`, async () => {
+    const zeilen = await rangliste([
+      ...strecke("auftrag_bis_gewaehlt", [{ umMs: vor(3), ...davor }], { lebtBisMs: vor(2, 30) }),
+      ...strecke("auftrag_bis_gewaehlt", [{ umMs: vor(2), ...danach }], { instanz: "b" }),
+    ]);
+    assert.deepEqual(zeilen, [{ Strecke: "Auftrag bis gewählt", ...zeile }]);
   });
 }
 

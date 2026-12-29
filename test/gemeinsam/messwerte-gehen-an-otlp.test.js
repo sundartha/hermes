@@ -20,12 +20,14 @@ import { konfigurationMit } from "./konfiguration-mit.js";
 const TELEFONNUMMER = "4915112345678";
 const BENUTZER = "123456";
 const INSTANZ = "instanz-test";
+const INSTANZ_MIT_EIGENEM_TEIL_JE_START = /^instanz-test\W.+$/;
 const COMMIT = "abc1234";
 const ERLAUBTE_LABELS = ["method", "route", "status_class"];
 const ERWARTETE_GRENZEN = 10;
 const EXPORT_INTERVALL_MS = "50";
 const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 150;
+const EXPORTE_JE_START = 3;
 const WEITERE_EXPORTE_DER_GETEILTEN_MESSUNG = 2;
 
 function startEmpfaenger(adresse = "127.0.0.1") {
@@ -60,6 +62,8 @@ const punkteVon = (export_) =>
     r.scopeMetrics.flatMap((s) => s.metrics.filter((m) => m.name === ANTWORTDAUER_METRIK).flatMap((m) => m.histogram?.dataPoints ?? [])),
   );
 const attribute = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
+
+const absenderVon = ({ resourceMetrics: [{ resource }] }) => Object.fromEntries(resource.attributes.map((a) => [a.key, a.value.stringValue]));
 
 const messUmgebung = (empfaenger, umgebung) => ({
   METRIKEN_OTLP_URL: empfaenger.url,
@@ -103,6 +107,11 @@ async function mitGeteilterMessung(t, lauf) {
   return lauf({ srv: messung.srv, empfaenger: messung.empfaenger, abruf, webhook, warteAufEigenenExport });
 }
 
+async function kennungenAusMehrerenExporten(t, { empfangen, ereignisse }) {
+  await warteBis(t, { quellen: [ereignisse] }, () => empfangen.length >= EXPORTE_JE_START);
+  return [...new Set(empfangen.map(({ text }) => absenderVon(JSON.parse(text))["service.instance.id"]))];
+}
+
 async function nachTaktenDerGeteiltenMessung(t) {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf }) => {
     await abruf("/healthz");
@@ -129,11 +138,30 @@ test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt
     const [anfrage] = empfaenger.empfangen;
     assert.equal(anfrage.url, "/otlp/v1/metrics");
     assert.equal(anfrage.anmeldung, `Basic ${Buffer.from(`${BENUTZER}:${TOKEN}`).toString("base64")}`);
-    const [{ resource }] = export_.resourceMetrics;
-    const werte = Object.fromEntries(resource.attributes.map((a) => [a.key, a.value.stringValue]));
+    const werte = absenderVon(export_);
     assert.equal(werte["service.name"], "hermes");
-    assert.equal(werte["service.instance.id"], INSTANZ);
+    assert.match(werte["service.instance.id"], INSTANZ_MIT_EIGENEM_TEIL_JE_START);
     assert.equal(werte["service.version"], COMMIT);
+  });
+});
+
+test("Messwerte: startet Hermes am selben Ort neu, sendet jeder Start unter einer eigenen, gleichbleibenden Kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const zweiterEmpfaenger = await startEmpfaenger();
+  let zweiterStart;
+  t.after(async () => {
+    await zweiterStart?.stop();
+    await zweiterEmpfaenger.stop();
+  });
+  zweiterStart = await starteHermesAufPglite({ env: messUmgebung(zweiterEmpfaenger) });
+  await abrufMitFrist(`${zweiterStart.localUrl}/healthz`);
+  await mitGeteilterMessung(t, async ({ empfaenger, abruf }) => {
+    await abruf("/healthz");
+    const erste = await kennungenAusMehrerenExporten(t, empfaenger);
+    const zweite = await kennungenAusMehrerenExporten(t, zweiterEmpfaenger);
+    assert.equal(erste.length, 1, `Der erste Start wechselt seine Kennung: ${erste}`);
+    assert.equal(zweite.length, 1, `Der zweite Start wechselt seine Kennung: ${zweite}`);
+    assert.notEqual(erste[0], zweite[0], `Beide Starts senden unter derselben Kennung ${erste[0]}`);
+    for (const kennung of [...erste, ...zweite]) assert.match(kennung, INSTANZ_MIT_EIGENEM_TEIL_JE_START);
   });
 });
 
