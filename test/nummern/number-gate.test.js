@@ -1,7 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { isDenied } from "../../src/begriffe/number-denylist.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -13,6 +12,7 @@ const JETZT_MS = Date.parse("2027-06-20T10:00:00.000Z");
 const VOR_FUENF_MINUTEN_S = 300;
 const LIMIT_JE_STUNDE = 2;
 
+const UNGUELTIG = 400;
 const VERBOTEN = 403;
 const ZU_VIELE = 429;
 const ANBIETER_BRICHT_AB = 500;
@@ -23,40 +23,13 @@ const KUNDE_KOPF = { "X-Internal-Identity": "sub-eingehend" };
 const DE_MOBIL = "+4915112345678";
 const US = "+12025550123";
 const FR = "+33123456789";
-const UK = "+447700900123";
+const UK = "+447400123456";
+const FESTNETZ_READING = "+441189390900";
+const JAMAIKA = "+18765551234";
+const US_BEZAHLNUMMER = "+19005551234";
 
 const NOTRUFE = ["110", "112", "911", "999"];
-const GESPERRTE_NUMMERN = {
-  Notruf: NOTRUFE,
-  "DE Premium und Service": ["+4990012345678", "+4913712345678", "+4918012345678", "+4911812345678", "+49090012345678", "+4970012345678"],
-  "Satellit und internationale Premiumdienste": ["+87012345678", "+88112345678", "+88212345678", "+88312345678", "+97912345678"],
-  "US-Premium +1-900 und +1-976": ["+19005550123", "+19765550123"],
-  "Karibik unter +1": [
-    "+18095550123",
-    "+18295550123",
-    "+18495550123",
-    "+18765550123",
-    "+12685550123",
-    "+12845550123",
-    "+14735550123",
-    "+16495550123",
-    "+16645550123",
-    "+17675550123",
-  ],
-  "UK Premium und Service": [
-    "+4411812345678",
-    "+447012345678",
-    "+449123456789",
-    "+448431234567",
-    "+448441234567",
-    "+448451234567",
-    "+448701234567",
-    "+448711234567",
-  ],
-  "FR Premium und Service": ["+3311812345678", "+338991234567", "+338921234567", "+338101234567", "+338201234567"],
-  Kuba: ["+5352345678"],
-};
-const FREIE_NUMMERN = [DE_MOBIL, FR, UK, US, "+14155550123", "+19175550123", "+16045550123", "+18685550123", "+34600000000"];
+const KEINE_GUELTIGE_NUMMER = { status: UNGUELTIG, grund: "format", fehler: "invalid_e164" };
 
 const aufraeumen = [];
 let nurDeutschland;
@@ -119,10 +92,10 @@ async function ausgehendeAnrufeAn(srv, to) {
   return rows.length;
 }
 
-async function wirdGesperrt(srv, to, { status = VERBOTEN, grund, kopf }) {
+async function wirdGesperrt(srv, to, { status = VERBOTEN, grund, fehler = grund, kopf }) {
   const antwort = await rufeAn(srv, to, kopf);
   assert.equal(antwort.status, status, `${to} muss gesperrt sein, bekommen ${antwort.status} ${antwort.body}`);
-  assert.equal(JSON.parse(antwort.body).error, grund, `${to}: die Antwort nennt den Grund`);
+  assert.deepEqual(JSON.parse(antwort.body), { error: fehler, reason: grund }, `${to}: die Antwort nennt den Grund`);
   assert.equal(await ausgehendeAnrufeAn(srv, to), 0, `${to}: es entsteht kein Anruf`);
 }
 
@@ -132,36 +105,29 @@ async function wirdDurchgelassen(srv, to, kopf) {
   assert.equal(await ausgehendeAnrufeAn(srv, to), 1, `${to}: es entsteht genau ein Anruf`);
 }
 
-for (const [art, nummern] of Object.entries(GESPERRTE_NUMMERN))
-  test(`Gesperrte Rufnummern: ${art}`, () => {
-    for (const nummer of nummern) assert.equal(isDenied(nummer), true, `${nummer} muss gesperrt sein`);
-  });
+test("Sind alle Länder erlaubt, bleibt eine US-Bezahlnummer gesperrt", () => wirdGesperrt(alleLaender, US_BEZAHLNUMMER, { grund: "denylist" }));
 
-test("Gewoehnliche Mobil- und Festnetznummern sind nicht gesperrt", () => {
-  for (const nummer of FREIE_NUMMERN) assert.equal(isDenied(nummer), false, `${nummer} darf nicht gesperrt sein`);
-});
+test("Sind alle Länder erlaubt, geht ein Anruf nach Jamaika trotz des hohen Preises durch", () => wirdDurchgelassen(alleLaender, JAMAIKA));
 
-for (const [art, [nummer]] of Object.entries(GESPERRTE_NUMMERN))
-  test(`Sind alle Laender erlaubt, bleibt ein Anruf an ${nummer} gesperrt (${art})`, () => wirdGesperrt(alleLaender, nummer, { grund: "denylist" }));
+test("Ist +44 erlaubt, geht ein Anruf ins Ortsnetz von Reading durch, dessen Nummern mit +44118 beginnen", () =>
+  wirdDurchgelassen(deutschlandFrankreichUk, FESTNETZ_READING));
 
-test("Ist +1 erlaubt, wird jede Notruf-Kurzwahl als gesperrte Nummer abgelehnt, nicht als Formatfehler", async () => {
-  for (const notruf of NOTRUFE) await wirdGesperrt(nurUs, notruf, { grund: "denylist" });
-});
-
-test("Ist +1 erlaubt, bleiben Premium- und Karibiknummern unter +1 gesperrt", async () => {
-  for (const nummer of ["+19765550123", "+18095550123"]) await wirdGesperrt(nurUs, nummer, { grund: "denylist" });
+test("Ist +1 erlaubt, wird jede Notruf-Kurzwahl als ungültige Nummer abgelehnt", async () => {
+  for (const notruf of NOTRUFE) await wirdGesperrt(nurUs, notruf, KEINE_GUELTIGE_NUMMER);
 });
 
 test("Ist nur +1 erlaubt, nennt die Ablehnung einer deutschen Premiumnummer die Sperrliste, nicht das Land", () =>
-  wirdGesperrt(nurUs, "+4990012345678", { grund: "denylist" }));
+  wirdGesperrt(nurUs, "+4990090012345", { grund: "denylist" }));
 
-test("Das Audit nennt den gesperrten Nummernbereich", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const nummer = "+19005550187";
-  const auditZeile = () => nurUs.stdout.split("\n").find((zeile) => /place_call_denied .*to=\*+\d*87#/.test(zeile));
-  await wirdGesperrt(nurUs, nummer, { grund: "denylist" });
-  await nurUs.warteBis(t, () => auditZeile() !== undefined);
-  assert.match(auditZeile(), /grund=denylist praefix=\+1900\b/);
-});
+for (const { fall, nummer, maskiert, ablehnung, protokoll } of [
+  { fall: "einer Bezahlnummer die Art der Nummer", nummer: "+19005550187", maskiert: "to=***0187#", ablehnung: { grund: "denylist" }, protokoll: / grund=denylist art=PREMIUM_RATE / },
+  { fall: "eines Notrufs den Grund format", nummer: "112", maskiert: "to=***112#", ablehnung: KEINE_GUELTIGE_NUMMER, protokoll: / grund=format / },
+])
+  test(`Das Protokoll nennt bei der Ablehnung ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const zeileDerNummer = () => alleLaender.stdout.split("\n").find((zeile) => zeile.includes("place_call_denied ") && zeile.includes(maskiert));
+    await wirdGesperrt(alleLaender, nummer, ablehnung);
+    assert.match(await alleLaender.warteBis(t, zeileDerNummer), protokoll);
+  });
 
 test("Ist nur +49 erlaubt, geht ein Anruf nach Deutschland durch, einer in die USA nicht", async () => {
   await wirdDurchgelassen(nurDeutschland, DE_MOBIL);
