@@ -23,6 +23,7 @@ const NO_DATA_STATE_VOR_DER_UMSTELLUNG = {
   "anruf-frist-versaeumt": "ohne Feld",
   "anrufkosten-fehlen": "ohne Feld",
   "transkript-ueberfaellig": "OK",
+  "abgewiesene-aufrufe": "OK",
   "anruf-erfolgsquote": "OK",
   "anruf-annahmezeit": "OK",
   "anruf-abbruchrate": "OK",

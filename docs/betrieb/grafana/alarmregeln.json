@@ -90,5 +90,19 @@
     "noDataState": "OK",
     "labels": {"bereich":"datenschutz"},
     "annotations": {"summary":"Transkript nach 24 Stunden nicht gelöscht","runbook_url":"docs/betrieb/alarme/transkript-ueberfaellig.md"}
+  },
+  {
+    "uid": "abgewiesene-aufrufe",
+    "title": "Viele Aufrufe abgewiesen (429)",
+    "condition": "C",
+    "data": [
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"(sum(sum_over_time((hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",status_class=\"429\"} - (hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",status_class=\"429\"} offset 1m <= hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",status_class=\"429\"} or hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",status_class=\"429\"} * 0))[15m:1m])) >= 20) / sum(sum_over_time((hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"} - (hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"} offset 1m <= hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"} or hermes_http_server_duration_milliseconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"} * 0))[15m:1m])) or vector(0)"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0.01]}}]}}
+    ],
+    "for": "0s",
+    "noDataState": "OK",
+    "labels": {"bereich":"betrieb"},
+    "annotations": {"summary":"Viele Aufrufe abgewiesen (429)","runbook_url":"docs/betrieb/alarme/abgewiesene-aufrufe.md"}
   }
 ]
