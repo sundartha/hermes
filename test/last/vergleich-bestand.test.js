@@ -12,7 +12,7 @@ import { legeBestandAb } from "./bestand-ablegen.js";
 import { fuelleBestand, gibJedemKundenEineNummer } from "./bestand-fuellen.mjs";
 import { artefakt } from "./github-artefakte.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { commitMitStartbefehl, git, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { commitMitStartbefehl, git, npmMitPaketenDesLaufs, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 1_200_000;
 const RUNDEN = [1, 2, 3];
@@ -107,7 +107,7 @@ test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
   await t.test("misst beide Seiten auf demselben Abbild mit dessen Kunden, und der Bericht nennt es", async (t2) => {
     const { docker, verlauf, meldetBeginnAn } = await beobachteAbgleich(t2);
     const last = { [alt]: { ms: 1000, meldetBeginnAn }, [neu]: { ms: 500, meldetBeginnAn } };
-    const lauf = await vergleiche(t2, { repo, staende: [`--alt=${alt}`, `--neu=${neu}`, "--bestand=S1"], pfad: docker.pfad, last, github });
+    const lauf = await vergleiche(t2, { repo, staende: [`--alt=${alt}`, `--neu=${neu}`, "--bestand=S1"], pfad: npmMitPaketenDesLaufs(docker.pfad), last, github });
     assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
     const beginn = (runde, commit) => lauf.protokoll.find((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit === commit);
 
@@ -147,7 +147,7 @@ test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
       const gestoert = commitMitStartbefehl(repo, fall, startbefehl);
       const docker = echtesDockerMitEingriff(t2);
       const staende = [`--alt=${alt}`, `--neu=${gestoert}`, "--bestand=S1", `--startabgleich-frist-s=${FRIST_S}`];
-      const lauf = await vergleiche(t2, { repo, staende, pfad: docker.pfad, github });
+      const lauf = await vergleiche(t2, { repo, staende, pfad: npmMitPaketenDesLaufs(docker.pfad), github });
       pruefeGrundBeiSeite(lauf, { seite: "neu", andere: "alt", grund: /Nummern/ });
       assert.deepEqual(lauf.protokoll, [], "ohne fertigen Abgleich beginnt keine Last");
       pruefeAufgeraeumt(lauf, docker);
