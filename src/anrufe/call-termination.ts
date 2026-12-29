@@ -1,4 +1,4 @@
-import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf } from "../begriffe/eingang.ts";
+import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
@@ -169,6 +169,7 @@ export function elevenLabsHangUpAction(
   call: CallRef,
 ): HangUp {
   if (!call.elevenlabsConversationId || typeof endActiveCall !== "function") return null;
+  if (elevenLabsWaehlt(call)) return null;
   if (bridgeStateOf(call) !== BRIDGE_STATE.KEIN_EL_INBOUND) return null;
   return () => endActiveCall(call.id);
 }

@@ -7,6 +7,7 @@ import {
   type AnrufZustand,
   ANRUF_AKTIV,
   START_UNKLAR_REASON,
+  elevenLabsWaehlt,
 } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import {
@@ -145,7 +146,7 @@ function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: numb
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {
-  if (!call.elevenlabsConversationId || !endActiveCall) return;
+  if (!call.elevenlabsConversationId || !endActiveCall || elevenLabsWaehlt(call)) return;
   await endActiveCall(call.id).catch((fehler: unknown) => {
     console.error(EL_ENDE_FEHLER, call.id, Reflect.get(Object(fehler), "message"));
   });

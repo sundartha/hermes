@@ -1,7 +1,5 @@
-import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, leitungsendeAusgang } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
-import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
-import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 
 export interface Leitungsmeldung {
   ereignis?: string | null;
@@ -14,51 +12,33 @@ export interface Leitungsmeldung {
   sipHangupCause?: string;
 }
 
-interface Anruf {
+export interface Anruf {
   id: string;
+  tenantId: string;
+  provider?: string;
   status?: string | undefined;
   startedAt?: string | undefined;
   answeredAt?: string | undefined;
   maxDurationS?: number;
 }
 
-export interface Leitungsspeicher {
-  anrufstartMarker: {
-    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<string | null>;
-  };
-  leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
-  markAnswered: (callId: string, abgehobenUm?: string) => unknown;
-}
-
 export const kommtVonEigenerVerbindung = ({ verbindung }: Leitungsmeldung, eigene: string | undefined): boolean =>
   Boolean(eigene) && verbindung === eigene;
 
-const abgehobenUm = ({ startedAt }: Anruf, gemeldetUm: string | undefined): string | undefined =>
-  startedAt && gemeldetUm ? endeZwischenBeginnUndJetzt(startedAt, gemeldetUm) : gemeldetUm;
+type Anrufstand = "laeuft" | "beendet" | "unbekannt";
+export type Folge = "verarbeiten" | "auflegen" | "auflegen-erledigt" | "uebergehen";
 
-export async function beendeNachAuflegen<Fertig, Speicher extends Endespeicher>(
-  call: Omit<Anruf, "status">,
-  meldung: Leitungsmeldung,
-  wege: Abschlusswege<Fertig, Speicher>,
-): Promise<void> {
-  const { callControlId: leitung, gemeldetUm, hangupCause, sipHangupCause } = meldung;
-  const ausgang = leitungsendeAusgang({ abgehoben: Boolean(call.answeredAt), hangupCause, sipHangupCause });
-  if (!ausgang) throw new Error(`Auflegen vor dem Abheben gemeldet call=${call.id}`);
-  await beendeAnruf({ id: call.id }, { ende: { ...ausgang, zeitpunkt: endeUmAus(call, gemeldetUm), auflegenAusser: leitung ? [leitung] : [] } }, wege);
+export function folgeDerLeitungsmeldung({ anruf, elevenLabsWaehlt, ereignis }: { anruf: Anrufstand; elevenLabsWaehlt: boolean; ereignis: string }): Folge {
+  if (anruf === "laeuft") return "verarbeiten";
+  const aufgelegt = ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT;
+  if (anruf === "beendet") return aufgelegt ? "auflegen-erledigt" : "auflegen";
+  return elevenLabsWaehlt && !aufgelegt ? "auflegen" : "uebergehen";
 }
 
-export async function verarbeiteLeitungsmeldung<Fertig, Speicher extends Leitungsspeicher & Endespeicher>(
-  wege: Abschlusswege<Fertig, Speicher>,
-  meldung: Leitungsmeldung,
-): Promise<string | null> {
-  const { store } = wege;
-  const { ereignis, callControlId: leitung, von, an, gemeldetUm } = meldung;
-  if (!ereignis || !leitung) return null;
-  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
-  if (!callId) return null;
-  const call = await store.leseCall?.(callId);
-  if (call?.status !== ANRUF_AKTIV) return callId;
-  if (ereignis === CALL_CONTROL_EREIGNIS.ABGEHOBEN) await store.markAnswered(callId, abgehobenUm(call, gemeldetUm));
-  if (ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT) await beendeNachAuflegen(call, meldung, wege);
-  return callId;
+export const abgehobenUm = ({ startedAt }: Anruf, gemeldetUm: string | undefined): string | undefined =>
+  startedAt && gemeldetUm ? endeZwischenBeginnUndJetzt(startedAt, gemeldetUm) : gemeldetUm;
+
+export function standVon(call: Anruf | null | undefined): Anrufstand {
+  if (!call) return "unbekannt";
+  return call.status === ANRUF_AKTIV ? "laeuft" : "beendet";
 }

@@ -228,7 +228,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|anruf-fristen|call-dedup|gates-bestanden|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.[jt]s$"
+        "^src/anrufe/(call-duration|callee-is-owner|anruf-fristen|call-dedup|elevenlabs-waehlt|gates-bestanden|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.[jt]s$"
       ]
     },
     {
