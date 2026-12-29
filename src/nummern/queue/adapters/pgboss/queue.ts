@@ -50,7 +50,7 @@ interface PgBossQueue {
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
   warteschlangeZustand: () => Promise<{ art: string; laenge: number; aeltesteSekunden: number }[]>;
-  start: () => Promise<PgBoss>;
+  start: (arten?: readonly string[]) => Promise<PgBoss>;
   stop: () => Promise<void>;
 }
 
@@ -214,7 +214,7 @@ type GeplanteZeitplaene = Map<string, { intervallMs: number; seitMs: number }>;
 
 interface ZeitplanAbfrage {
   schema: string;
-  start: () => Promise<PgBoss>;
+  verbinde: () => Promise<PgBoss>;
   jetzt: () => number;
 }
 
@@ -237,8 +237,8 @@ async function letzteErfolge(instance: PgBoss, schema: string, namen: string[]):
   );
 }
 
-async function pruefeZeitplaene(geplant: GeplanteZeitplaene, { schema, start, jetzt }: ZeitplanAbfrage): Promise<string[]> {
-  const erfolge = await letzteErfolge(await start(), schema, [...geplant.keys()]);
+async function pruefeZeitplaene(geplant: GeplanteZeitplaene, { schema, verbinde, jetzt }: ZeitplanAbfrage): Promise<string[]> {
+  const erfolge = await letzteErfolge(await verbinde(), schema, [...geplant.keys()]);
   const nachAbfrageMs = jetzt();
   return [...geplant]
     .filter(([name, zeitplan]) => herzschlagUeberfaellig({ ...zeitplan, zuletztMs: erfolge.get(name) ?? null, jetztMs: nachAbfrageMs }))
@@ -302,7 +302,7 @@ export function makePgBossQueue({
   const geplant: GeplanteZeitplaene = new Map();
   const jetzt = () => (clock ? clock.now() : jetztMs());
 
-  function start() {
+  function verbinde() {
     starting ??= createBoss({
       connectionString,
       schema,
@@ -317,18 +317,27 @@ export function makePgBossQueue({
     return starting;
   }
 
+  function legeEinmalAn(instance: PgBoss, kind: string): Promise<void> {
+    const vorhanden = ensured.get(kind);
+    if (vorhanden) return vorhanden;
+    const anlage = ensureQueue(instance, kind).catch((err: unknown) => {
+      ensured.delete(kind);
+      throw err;
+    });
+    ensured.set(kind, anlage);
+    return anlage;
+  }
+
+  async function start(arten: readonly string[] = []): Promise<PgBoss> {
+    const instance = await verbinde();
+    for (const kind of arten) await legeEinmalAn(instance, kind);
+    return instance;
+  }
+
   async function enqueue({ kind, payload, idempotencyKey }: Auftrag): Promise<string | null> {
     requireIdempotencyKey(idempotencyKey);
-    const instance = await start();
-    if (!ensured.has(kind))
-      ensured.set(
-        kind,
-        ensureQueue(instance, kind).catch((err: unknown) => {
-          ensured.delete(kind);
-          throw err;
-        }),
-      );
-    await ensured.get(kind);
+    const instance = await verbinde();
+    await legeEinmalAn(instance, kind);
     const id = await instance.send(
       kind,
       { payload, idempotencyKey },
@@ -340,7 +349,7 @@ export function makePgBossQueue({
   }
 
   async function drain(handler: Handler, art?: string, optionen: DrainOptionen = {}): Promise<number> {
-    const instance = await start();
+    const instance = await verbinde();
     let processed = 0;
     for (const kind of await workQueueNames(instance))
       if (art === undefined || kind === art)
@@ -351,7 +360,7 @@ export function makePgBossQueue({
   async function plane(name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung): Promise<void> {
     const eintrag = normalisiereLauf(lauf);
     const cron = cronFuerTakt(intervallMs);
-    const instance = await start();
+    const instance = await verbinde();
     const queueName = ZEITPLAN_PRAEFIX + name;
     await ensureZeitplanQueue(instance, queueName);
     await instance.schedule(queueName, cron);
@@ -360,7 +369,7 @@ export function makePgBossQueue({
   }
 
   async function warteschlangeZustand() {
-    const instance = await start();
+    const instance = await verbinde();
     const jetztMs = jetzt();
     const zustaende = [];
     for (const kind of await workQueueNames(instance)) {
@@ -382,5 +391,5 @@ export function makePgBossQueue({
     if (instance) await instance.stop({ graceful: true, timeout: STOP_TIMEOUT_MS, close: true });
   }
 
-  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, start, jetzt }), warteschlangeZustand, start, stop };
+  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, verbinde, jetzt }), warteschlangeZustand, start, stop };
 }

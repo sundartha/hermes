@@ -1,4 +1,4 @@
-import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
@@ -14,7 +14,7 @@ interface Verbindung {
 }
 
 interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung, verwerfen: Verwerfen) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
 }
 
 interface Auftrag {
@@ -57,8 +57,8 @@ export async function jeKundeMitFaelligem(
   };
   const schreibe = async (tenantId: string, ids: string[]) => {
     try {
-      const { rows } = await schreiber.withClient((client, verwerfen) =>
-        imMandantenArbeit(client, { tenantId, verwerfen }, () => client.query(schreiben, [tenantId, ids, ...werte])),
+      const { rows } = await schreiber.withClient((client) =>
+        imMandantenArbeit(client, { tenantId }, () => client.query(schreiben, [tenantId, ids, ...werte])),
       );
       for (const { id } of rows) ergebnis.kennungen.push(id);
     } catch (fehler) {

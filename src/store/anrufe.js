@@ -181,7 +181,7 @@ const FELDER = {
   },
   bruecke: EINMAL_MARKE("bridged_at", "bridgedAt", ops.recordBridgedAt),
   detektorZaehlung: {
-    sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL`,
+    sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL RETURNING id`,
     werte: (call) => [JSON.stringify(call.elDetectorCounts)],
     aendern: ops.recordElDetectorCounts,
   },
@@ -237,7 +237,7 @@ async function zeileSchreiben(client, { sql, werte, bucht, call, callId }) {
   return { geschrieben: false, vorhanden: zeile.rows.length > 0, call };
 }
 
-const gewonnenesEnde = ({ call, geschrieben }) => (geschrieben ? call : null);
+const nurVomErsten = ({ call, geschrieben }) => (geschrieben ? call : null);
 
 async function transkriptSchliessenIn(client, call, { vollstaendig = true } = {}) {
   const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, call.id])).rows;
@@ -263,10 +263,10 @@ const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 const TRANSKRIPT_WARTE_MELDUNG_S = 5;
 const TRANSKRIPT_WARTE_MELDUNG_MS = TRANSKRIPT_WARTE_MELDUNG_S * MS_PER_SECOND;
 
-async function transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }) {
+async function transkriptLoeschenEinzeln(client, { tenantId, id }) {
   const wartet = stelleWecker(() => console.warn(`[transkript] loeschen wartet auf eine Sperre seit ${TRANSKRIPT_WARTE_MELDUNG_S}s call=${id}`), TRANSKRIPT_WARTE_MELDUNG_MS);
   try {
-    await imMandantenArbeit(client, { tenantId, verwerfen }, () => transkriptSchliessenIn(client, { tenantId, id }));
+    await imMandantenArbeit(client, { tenantId }, () => transkriptSchliessenIn(client, { tenantId, id }));
     return true;
   } catch (err) {
     console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
@@ -280,7 +280,7 @@ async function transkriptPortionLoeschen(schreiber, anrufe) {
   let geloescht = 0;
   for (const { id, tenant_id: tenantId } of anrufe) {
     try {
-      if (await schreiber.withClient((client, verwerfen) => transkriptLoeschenEinzeln(client, { tenantId, id, verwerfen }))) geloescht += 1;
+      if (await schreiber.withClient((client) => transkriptLoeschenEinzeln(client, { tenantId, id }))) geloescht += 1;
     } catch (err) {
       console.error(`${TRANSKRIPT_LOG}${id}:`, fehlerText(err));
       return { geloescht, verbunden: false };
@@ -400,13 +400,13 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     markBilled: feld("abgerechnet"),
     markInboxEntry: feld("posteingang"),
     recordWebhookAnchors: feld("webhookAnker"),
-    recordElDetectorCounts: feld("detektorZaehlung"),
+    recordElDetectorCounts: async (...args) => nurVomErsten(await schreibe(FELDER, "detektorZaehlung")(undefined, ...args)),
     recordBridgedAt: feld("bruecke"),
     ...macheZaehlerSql({ runner, schreibeJeAnruf, lese }),
     markAnswered: ohneKontext(LEBENSLAUF, "answered"),
     recordAnsweredUnclearReason: ohneKontext(LEBENSLAUF, "unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
-    beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
+    beendeAnrufEinmal: async (...args) => nurVomErsten(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
     transkriptAnhaengen: (callId, { role, text }) => {
@@ -436,8 +436,8 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     ...ergebnisSchritte({ schreibeMitVerbindung, anhaengen }),
     ...zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }),
     mandantLoeschen: (tenantId) =>
-      runner.withClient((client, verwerfen) =>
-        imMandantenArbeit(client, { tenantId, verwerfen }, async (verbindung) => {
+      runner.withClient((client) =>
+        imMandantenArbeit(client, { tenantId }, async (verbindung) => {
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
           Object.assign(zaehlung, await mandantPostfachLoeschen(verbindung, tenantId));
           return zaehlung;

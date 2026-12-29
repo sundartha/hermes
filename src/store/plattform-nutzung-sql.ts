@@ -1,5 +1,5 @@
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
-import { inEigenerTransaktion, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { newId } from "./zustand/grundlagen.js";
 
 const GRUND = "Abgleich über mehrere Kunden";
@@ -41,7 +41,7 @@ interface Client {
 }
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   schreiber?: Abhaengigkeiten["runner"];
   protokoll?: { error: (...teile: unknown[]) => void };
 }
@@ -92,8 +92,8 @@ export function machePlattformNutzungSql({ runner, schreiber = runner, protokoll
     lesen: () => ausfuehren(() => runner.withClient(offene)),
     abgleichen: (gewuenscht) =>
       ausfuehren(() =>
-        schreiber.withClient((client, verwerfen) =>
-          inEigenerTransaktion(client, { grund: GRUND, verwerfen }, async () => {
+        schreiber.withClient((client) =>
+          inEigenerTransaktion(client, { grund: GRUND }, async () => {
             const jetzt = jetztDatum().toISOString();
             for (const { purpose, e164, provider, tenantId = null, note = null } of gewuenscht) {
               await client.query(ZWECK_SCHLIESSEN_SQL, [purpose, e164 ?? null, jetzt]);

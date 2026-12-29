@@ -150,6 +150,16 @@ for (const { agentId, name } of WARTESCHLEIFE) {
   });
 }
 
+const MAILBOX_BESCHREIBUNG =
+  "Leaves the voicemail message and hangs up. Call it when a voicemail announcement answers, or when nobody has replied to your greeting and to one follow-up question.";
+
+for (const { agentId, name } of UEBERTRAGUNGEN) {
+  test(`elevenlabs:push fuer "${name}" sagt dem Sprachmodell, dass es den Mailbox-Text auch dann hinterlaesst, wenn auf Begruessung und eine Nachfrage niemand antwortet`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const werkzeuge = werkzeugeVon(await agentAusPatch(t, agentId));
+    assert.equal(werkzeuge.voicemail_detection?.description, MAILBOX_BESCHREIBUNG);
+  });
+}
+
 const EIGENE_WERKZEUGE = [
   { agentId: STAGING_ID, name: "Hermes Staging", toolIds: ["tool_8301maw7az5rfzhrntv6s45vaw79", "tool_5401maw7azgcffctya6mg6gdwcrm"] },
   { agentId: PRODUKTION_ID, name: "Hermes", toolIds: ["tool_8801m00mvv3zfxhbcwbszpvfg9ae", "tool_6601m0bpfeqme9ssbpw9z8qhreyy"] },

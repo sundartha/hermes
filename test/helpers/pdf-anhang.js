@@ -8,6 +8,13 @@ export async function pdfText(anhang) {
   return seiten.join("\n").replace(/([-/])\n/g, "$1");
 }
 
+export async function pdfFenstertitel(anhang) {
+  const pdf = await oeffnen(anhang);
+  const zeigtTitel = (await pdf.getViewerPreferences())?.get("DisplayDocTitle") === true;
+  const { info } = await pdf.getMetadata();
+  return zeigtTitel ? info.Title : `Dateiname ${anhang.name}`;
+}
+
 async function linienDer(seite) {
   const { OPS } = await getResolvedPDFJS();
   const { fnArray, argsArray } = await seite.getOperatorList();

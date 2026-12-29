@@ -26,6 +26,7 @@ const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
 const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
 const SPEC_ZEILE = /^\s*✗ (.+) \((\S+\.test\.[cm]?[jt]s):\d+:\d+\)$/;
 const BASIS_ROT_ZEILE = /^Basis rot: (\S+) war bei /;
+const BASIS_ROT_TEST = "Mutation: ohne eingebauten Fehler rot";
 const TESTORDNER = /^.*?\/((?:apps\/web\/)?test\/)/;
 const PRAEFIX_DES_AUFRUFERS = /^.+? \/ /;
 
@@ -33,9 +34,9 @@ function bereinigteZeile(roh) {
   return roh.replace(ZEITSTEMPEL, "").replace(/\r$/, "");
 }
 
-function basisRotName(zeile) {
+function basisRotEintrag(zeile) {
   const datei = BASIS_ROT_ZEILE.exec(zeile)?.[1];
-  return datei === undefined ? [] : [`${datei} (Mutation)`];
+  return datei === undefined ? [] : [{ stelle: datei, test: BASIS_ROT_TEST }];
 }
 
 function ohneArbeitsordner(pfad) {
@@ -48,13 +49,13 @@ function kurzerJobName(name) {
   return name.replace(PRAEFIX_DES_AUFRUFERS, "");
 }
 
-function speczeilenNamen(zeile) {
+function speczeilenEintraege(zeile) {
   const spec = SPEC_ZEILE.exec(zeile);
-  return [...(spec === null ? [] : [`${ohneArbeitsordner(spec[2])} › ${spec[1]}`]), ...basisRotName(zeile)];
+  return [...(spec === null ? [] : [{ stelle: ohneArbeitsordner(spec[2]), test: spec[1] }]), ...basisRotEintrag(zeile)];
 }
 
 function rotTests(log, jobName) {
-  const namen = [];
+  const eintraege = [];
   let datei;
   let letzteTiefe = 0;
   for (const roh of log.split("\n")) {
@@ -64,19 +65,19 @@ function rotTests(log, jobName) {
       datei = ohneArbeitsordner(neueDatei);
       letzteTiefe = 0;
     }
-    namen.push(...speczeilenNamen(zeile));
+    eintraege.push(...speczeilenEintraege(zeile));
     const treffer = TEST_ZEILE.exec(zeile);
     if (treffer === null) continue;
     const tiefe = treffer[1].length;
     const istEltern = tiefe < letzteTiefe;
     letzteTiefe = tiefe;
-    if (!istEltern) namen.push(datei === undefined ? `${jobName} › ${treffer[2]}` : `${datei} › ${treffer[2]}`);
+    if (!istEltern) eintraege.push(datei === undefined ? { stelle: `${jobName} › ${treffer[2]}` } : { stelle: datei, test: treffer[2] });
   }
-  return namen.length === 0 ? [jobName] : namen;
+  return eintraege.length === 0 ? [{ stelle: jobName }] : eintraege;
 }
 
 function basisRotEintraege(log) {
-  return log.split("\n").flatMap((roh) => basisRotName(bereinigteZeile(roh)));
+  return log.split("\n").flatMap((roh) => basisRotEintrag(bereinigteZeile(roh)));
 }
 
 function istZahl(teil) {
@@ -95,14 +96,13 @@ function wacklerEintraege(job, log) {
   return istPrTextJob(job.name) ? basisRotEintraege(log) : rotTests(log, kurzerJobName(job.name));
 }
 
-function wacklerTitel(versuche, logs) {
-  const titel = new Set();
-  for (const { jobs } of versuche) {
-    for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB)) {
-      for (const eintrag of wacklerEintraege(job, logs[job.id] ?? "")) titel.add(`Wackelig: ${eintrag}`);
-    }
-  }
-  return [...titel];
+function wacklerJeTitel(versuche, logs) {
+  const roteJobs = versuche.flatMap(({ jobs }) => jobs).filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB);
+  const eintraege = roteJobs.flatMap((job) => wacklerEintraege(job, logs[job.id] ?? ""));
+  return [...Map.groupBy(eintraege, ({ stelle }) => `${TITEL_PRAEFIX}${stelle}`)].map(([title, gruppe]) => ({
+    title,
+    tests: [...new Set(gruppe.flatMap(({ test }) => test ?? []))],
+  }));
 }
 
 function istBotWackelIssue(issue) {
@@ -114,17 +114,19 @@ function neuesterBotIssue(issues, title) {
   return treffer.reduce((neuester, issue) => (neuester === undefined || issue.number > neuester.number ? issue : neuester), undefined);
 }
 
-function folgeKommentar(issue, laufLink) {
-  return `Neulauf-Wackler Nr. ${issue.laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT}: ${laufLink}`;
+function vorfallText(nummer, laufLink, tests) {
+  const liste = tests.length === 0 ? [] : ["", "Rote Tests laut Protokoll:", ...tests.map((test) => `- ${alsCode(test)}`)];
+  return [`Neulauf-Wackler Nr. ${nummer}: ${laufLink}`, ...liste].join("\n");
 }
 
 export function wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues = [], laufLink }) {
-  return wacklerTitel(versuche, logs).map((title) => {
+  return wacklerJeTitel(versuche, logs).map(({ title, tests }) => {
+    const folgeKommentar = ({ number, laeufe }) => ({ nummer: number, body: vorfallText(laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT, laufLink, tests) });
     const offen = offeneIssues.find((issue) => issue.title === title);
-    if (offen !== undefined) return { kommentieren: { nummer: offen.number, body: folgeKommentar(offen, laufLink) } };
+    if (offen !== undefined) return { kommentieren: folgeKommentar(offen) };
     const geschlossen = neuesterBotIssue(geschlosseneIssues, title);
-    if (geschlossen !== undefined) return { wiedereroeffnen: { nummer: geschlossen.number, body: folgeKommentar(geschlossen, laufLink) } };
-    return { anlegen: { title, labels: [WACKELIG], body: `Neulauf-Wackler Nr. 1: ${laufLink}` } };
+    if (geschlossen !== undefined) return { wiedereroeffnen: folgeKommentar(geschlossen) };
+    return { anlegen: { title, labels: [WACKELIG], body: vorfallText(1, laufLink, tests) } };
   });
 }
 
@@ -211,7 +213,7 @@ export async function wacklerErfassen(github, umgebung) {
     for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
   }
   const laufLink = `${umgebung.GITHUB_SERVER_URL}/${umgebung.GITHUB_REPOSITORY}/actions/runs/${umgebung.GITHUB_RUN_ID}/attempts/${umgebung.GITHUB_RUN_ATTEMPT}`;
-  const titel = wacklerTitel(versuche, logs);
+  const titel = wacklerJeTitel(versuche, logs).map(({ title }) => title);
   if (titel.length === 0) return;
   const offeneIssues = await offeneWackler(github);
   const geschlosseneIssues = await geschlosseneWackler(github, titel);

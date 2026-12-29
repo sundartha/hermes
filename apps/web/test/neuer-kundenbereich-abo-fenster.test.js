@@ -69,7 +69,7 @@ const windowMatches = (pattern) => inPage(`Boolean(sheet) && ${pattern}.test(one
 const messageMatches = (pattern) => inPage(`inSheet('[role="alert"], [role="status"], [aria-live]').some((one) => ${pattern}.test(oneLine(one.innerText)))`);
 const isUsable = (pattern) => inPage(`Boolean(button(${pattern}))`);
 const AT_LOGIN = `location.pathname === "${LOGIN_PATH}" && document.readyState === "complete"`;
-const EVERYTHING_IN_DOCUMENT = `document.body.textContent + [...document.querySelectorAll("a[href]")].map(({ href }) => href).join(" ")`;
+const EVERYTHING_IN_DOCUMENT = `document.body.textContent + [...document.querySelectorAll("a[href]")].map(({ href }) => href.replace(location.origin, "")).join(" ")`;
 
 const visitPage = paymentPage("neuer-kundenbereich-abo-fenster-");
 

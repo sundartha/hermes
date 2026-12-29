@@ -1,4 +1,4 @@
-import { imMandantenArbeit, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   sanitizeProfile,
@@ -51,7 +51,7 @@ interface Client {
 }
 
 interface Runner {
-  withClient: <T>(arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
 export interface KundenKontext {
@@ -152,8 +152,8 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
   const mitAboSql = kundeSql([...stammdatenSpalten, ...tenantSpalten(aboSpalten), ...HANDY_FENSTER_SPALTEN, KONTEN_SPALTE]);
 
   async function zeileLesen(tenantId: string, sql: string): Promise<Zeile | undefined> {
-    const gelesen = runner.withClient((client, verwerfen) =>
-      imMandantenArbeit(client, { tenantId, verwerfen }, async () => (await client.query(sql, [tenantId])).rows[0]),
+    const gelesen = runner.withClient((client) =>
+      imMandantenArbeit(client, { tenantId }, async () => (await client.query(sql, [tenantId])).rows[0]),
     );
     const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
       protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
@@ -324,7 +324,7 @@ export function macheKundeSql({
   ReturnType<typeof macheEinstellungsSchreiber> &
   ReturnType<typeof macheHandyVerbinden> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
-    schreiber.withClient((client, verwerfen) => imMandantenArbeit(client, { tenantId, verwerfen }, arbeit));
+    schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, arbeit));
   return {
     ...macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }),
     ...macheEinstellungsSchreiber(schreiben),

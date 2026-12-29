@@ -28,8 +28,8 @@ const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.t
 
 export function makePostgresVorspannZustand({ runner, schreiber }) {
   const imMandanten = (tenantId, anweisungen) =>
-    schreiber.withClient((client, verwerfen) =>
-      imMandantenArbeit(client, { tenantId, verwerfen }, async () => {
+    schreiber.withClient((client) =>
+      imMandantenArbeit(client, { tenantId }, async () => {
         let rows = [];
         for (const anweisung of anweisungen) ({ rows } = await client.query(...anweisung));
         return rows;

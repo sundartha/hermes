@@ -53,6 +53,12 @@ interface LeitungsZeile {
   kapazitaet: number;
 }
 
+interface Tagessummen {
+  anrufe: { richtung: string; ergebnis: string; anzahl: number }[];
+  richtungen: { richtung: string; gespraechSekunden: number; kostenUsd: number }[];
+  rueckfragen: number;
+}
+
 interface AnrufZaehler {
   gestartet: Zaehler;
   abgelehnt: Zaehler;
@@ -87,7 +93,8 @@ interface Quellen {
   meter: Meter;
   poolZustand: () => PoolZustand | null;
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
-  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | null;
+  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | undefined;
+  tagessummen?: (() => Promise<Tagessummen>) | undefined;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
@@ -114,6 +121,10 @@ const NAMEN = Object.freeze({
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
   leitungenKapazitaet: "hermes.lines.capacity",
+  anrufeHeute: "hermes.today.calls",
+  gespraechsdauerHeute: "hermes.today.talk_time",
+  rueckfragenHeute: "hermes.today.consults",
+  kostenHeute: "hermes.today.cost_usd",
   anrufGestartet: "hermes.call.started",
   anrufAbgelehnt: "hermes.call.denied",
   anrufBeendet: "hermes.call.ended",
@@ -130,7 +141,11 @@ const NAMEN = Object.freeze({
   wartezeit: "hermes.wartezeit",
 });
 
-export const WARTESTRECKE = Object.freeze({ auftragBisGewaehlt: "auftrag_bis_gewaehlt", auflegenBisErgebnis: "auflegen_bis_ergebnis" });
+export const WARTESTRECKE = Object.freeze({
+  auftragBisGewaehlt: "auftrag_bis_gewaehlt",
+  abhebenBisErstesWort: "abheben_bis_erstes_wort",
+  auflegenBisErgebnis: "auflegen_bis_ergebnis",
+});
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
 
@@ -254,6 +269,29 @@ function leitungenMessung(meter: Meter, leitungsplaetzeBelegung: Quellen["leitun
   );
 }
 
+function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): void {
+  if (!tagessummen) return;
+  const anrufe = meter.createObservableGauge(NAMEN.anrufeHeute);
+  const gespraechsdauer = meter.createObservableGauge(NAMEN.gespraechsdauerHeute, { unit: "s" });
+  const rueckfragen = meter.createObservableGauge(NAMEN.rueckfragenHeute);
+  const kosten = meter.createObservableGauge(NAMEN.kostenHeute);
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("tagessummen", async () => {
+        const summen = await tagessummen();
+        for (const zeile of summen.anrufe) {
+          ergebnis.observe(anrufe, zeile.anzahl, { direction: zeile.richtung, ergebnis: zeile.ergebnis });
+        }
+        for (const { richtung, gespraechSekunden, kostenUsd } of summen.richtungen) {
+          ergebnis.observe(gespraechsdauer, gespraechSekunden, { direction: richtung });
+          ergebnis.observe(kosten, kostenUsd, { direction: richtung });
+        }
+        ergebnis.observe(rueckfragen, summen.rueckfragen);
+      }),
+    [anrufe, gespraechsdauer, rueckfragen, kosten],
+  );
+}
+
 function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
@@ -358,7 +396,7 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung }: Quellen): Beenden {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
@@ -368,6 +406,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
+    tagessummenMessung(meter, tagessummen);
     return () => {
       beendeAnrufe();
       beendeSpeichern();

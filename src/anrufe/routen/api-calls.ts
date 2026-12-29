@@ -292,7 +292,7 @@ interface Abhaengigkeiten {
   erzeugeVorspann?: (call: Anruf) => Promise<Vorspann>;
   vorspannAblauf: {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
-    waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
+    waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string; gewaehltUm: string }>;
   };
   anrufBeauftragung?: AnrufBeauftragung<Anruf> | undefined;
   terminateAndBillCall: BeendeUndRechneAb;
@@ -676,7 +676,7 @@ async function waehleUeberVorspann(werk: Werk, call: Anruf, vorlauf: Vorlauf): P
   if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
   const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
   messung.melde(call);
-  messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: call.startedAt, bis: new Date(uhr.jetztMs()).toISOString() });
+  messeWartezeit({ strecke: WARTESTRECKE.auftragBisGewaehlt, von: call.startedAt, bis: gewaehlt.gewaehltUm });
   await haltKennungFest(werk, call, gewaehlt.callControlId);
   return {};
 }

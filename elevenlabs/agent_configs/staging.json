@@ -43,6 +43,7 @@
           "voicemail_detection": {
             "type": "system",
             "name": "voicemail_detection",
+            "description": "Leaves the voicemail message and hangs up. Call it when a voicemail announcement answers, or when nobody has replied to your greeting and to one follow-up question.",
             "params": {
               "system_tool_type": "voicemail_detection",
               "voicemail_message": "{{voicemail_line}}"

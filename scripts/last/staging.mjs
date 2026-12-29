@@ -15,7 +15,7 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
-import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
+import { fasseZusammen, laufeStufen, stufeDerErstenGrenze } from "./stress.mjs";
 import { leseStagingStand } from "./umgebungsstand.mjs";
 import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
 import { mitInstanzwechseln } from "./wechsel.mjs";
@@ -137,8 +137,9 @@ function zeilenJeFrage({ q9, q10 }, fragen) {
   ].join("\n");
 }
 
-function ressourcenBericht({ ergebnis, kurve }) {
-  const stufe = kurve === undefined ? undefined : letzteAnsteigendeStufe(kurve);
+function ressourcenBericht(lauf) {
+  const { ergebnis, kurve } = lauf;
+  const stufe = kurve === undefined ? undefined : stufeDerErstenGrenze(lauf);
   const ressourcen = (stufe ?? ergebnis).ressourcen;
   if (ressourcen === undefined) return undefined;
   const ueberschrift = stufe === undefined ? "## Ressourcen" : `## Ressourcen in Stufe ${stufe.anrufeJeMinute} (Anrufe je Minute)`;
@@ -158,11 +159,11 @@ function baueZusammenfassung(lauf) {
 }
 
 export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
-  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster } = lauf;
+  const { ergebnis, urteil, kurve, ersteGrenze, versagen, luecken, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster } = lauf;
   if (kurve !== undefined) schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
   const bloecke = baueZusammenfassung(lauf);
   if (bloecke.length > 0 && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${bloecke.join("\n\n")}\n`);
-  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster };
+  const protokoll = { ergebnis, urteil, ersteGrenze, versagen, luecken, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster };
   ausgabe(JSON.stringify(protokoll));
   legeErgebnisAb(protokoll, umgebung, schreibe);
   return urteil.gruen ? 0 : EXIT_ROT;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
-import { pdfText, pdfSeiten } from "../helpers/pdf-anhang.js";
+import { pdfFenstertitel, pdfText, pdfSeiten } from "../helpers/pdf-anhang.js";
 import { rechtstext } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const woerter = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -66,6 +66,15 @@ for (const { sprache, dateiname, vorDenRechtstexten, belehrung, agbTitel, anbiet
   test(`Zubuchung von Minuten (${sprache}): an der Bestellbestätigung hängt dasselbe PDF wie beim Abo`, () => {
     assert.equal(paketmail(sprache).anhang?.name, dateiname);
     assert.deepEqual(paketmail(sprache).anhang, abomail(sprache).anhang);
+  });
+}
+
+for (const { sprache, titel } of [
+  { sprache: "de", titel: "Widerrufsbelehrung und AGB" },
+  { sprache: "en", titel: "Withdrawal and terms" },
+]) {
+  test(`Öffnet der Kunde das PDF aus der Bestellbestätigung (${sprache}), zeigt das Fenster „${titel}“ statt des Dateinamens`, async () => {
+    assert.equal(await pdfFenstertitel(abomail(sprache).anhang), titel);
   });
 }
 

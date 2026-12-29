@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
-import { fakeGithub as fakeWackelGithub, issue as wackelIssue, neulauf } from "../helpers/wackel-github.js";
+import { ROTE_TESTS, fakeGithub as fakeWackelGithub, issue as wackelIssue, neulauf } from "../helpers/wackel-github.js";
 
 const { wacklerAuswerten, wacklerErfassen } = await ladeCiIssues();
 
@@ -17,7 +17,7 @@ const LOG = [
   "2026-11-20T10:00:00.1234567Z not ok 1 - /home/runner/work/hermes/hermes/test/anmeldung/sitzung.test.js",
 ].join("\n");
 
-const TITEL = "Wackelig: test/anmeldung/sitzung.test.js › Sitzung verfaellt nach Ablauf";
+const TITEL = "Wackelig: test/anmeldung/sitzung.test.js";
 
 function versuch(jobs, nummer = 1) {
   return { versuch: nummer, laufLink: ALTER_LINK, jobs };
@@ -25,6 +25,10 @@ function versuch(jobs, nummer = 1) {
 
 function auswerten(eingabe) {
   return wacklerAuswerten({ versuche: [], logs: {}, offeneIssues: [], laufLink: LAUF_LINK, ...eingabe });
+}
+
+function gemeldet(ergebnis) {
+  return ergebnis.map(({ anlegen }) => [anlegen.title, anlegen.body.split("\n").filter((zeile) => zeile.startsWith("- "))]);
 }
 
 const ROTER_JOB = { id: 11, name: "Tests 3/12", conclusion: "failure" };
@@ -39,7 +43,7 @@ test("Roter Vorversuch mit lesbarem Testnamen ergibt ein Anlegen mit Titel, Labe
 
 test("Mehrere rote Versuche mit demselben Test ergeben nur ein Anlegen", () => {
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB], 1), versuch([{ ...ROTER_JOB, id: 12 }], 2)], logs: { 11: LOG, 12: LOG } });
-  assert.equal(ergebnis.length, 1);
+  assert.deepEqual(gemeldet(ergebnis), [[TITEL, ["- `Sitzung verfaellt nach Ablauf`"]]]);
 });
 
 test("Ein offenes Issue mit gleichem Titel wird kommentiert und hochgezaehlt statt neu angelegt", () => {
@@ -51,7 +55,7 @@ test("Ein offenes Issue mit gleichem Titel wird kommentiert und hochgezaehlt sta
   assert.equal(ergebnis.length, 1);
   assert.equal(ergebnis[0].anlegen, undefined);
   assert.equal(ergebnis[0].kommentieren.nummer, 42);
-  assert.equal(ergebnis[0].kommentieren.body, `Neulauf-Wackler Nr. 5: ${LAUF_LINK}`);
+  assert.equal(ergebnis[0].kommentieren.body, `Neulauf-Wackler Nr. 5: ${LAUF_LINK}${ROTE_TESTS}`);
 });
 
 const KEINE_AKTION = [
@@ -69,13 +73,31 @@ for (const [name, versuche] of KEINE_AKTION) {
 
 test("Ohne lesbaren Testnamen steht der Jobname im Titel", () => {
   const ergebnis = auswerten({ versuche: [versuch([{ id: 11, name: "Prüfungen", conclusion: "failure" }])], logs: { 11: "Fehler ohne TAP\n" } });
-  assert.equal(ergebnis[0].anlegen.title, "Wackelig: Prüfungen");
+  assert.deepEqual(ergebnis, [{ anlegen: { title: "Wackelig: Prüfungen", labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}` } }]);
 });
 
-test("Zwei rote Tests desselben Jobs ergeben zwei Eintraege", () => {
+test("Fallen zwei Tests einer Datei um, entsteht ein Issue mit der Datei im Titel und beiden Tests im Text", () => {
   const log = `${LOG}\n2026-11-20T10:00:00.1234567Z     not ok 3 - zweiter Test # Fehler`;
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: log } });
-  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), [TITEL, "Wackelig: test/anmeldung/sitzung.test.js › zweiter Test"]);
+  assert.equal(ergebnis.length, 1, "ein Issue je Testdatei");
+  assert.equal(ergebnis[0].anlegen.title, "Wackelig: test/anmeldung/sitzung.test.js");
+  assert.equal(
+    ergebnis[0].anlegen.body,
+    `Neulauf-Wackler Nr. 1: ${LAUF_LINK}\n\nRote Tests laut Protokoll:\n- \`Sitzung verfaellt nach Ablauf\`\n- \`zweiter Test\``,
+  );
+});
+
+test("Fallen in zwei Jobs verschiedene Tests derselben Datei um, stehen beide in einem Issue", () => {
+  const zweiterJob = { id: 12, name: "Tests 4/12", conclusion: "failure" };
+  const zweiterLog = LOG.replace("Sitzung verfaellt nach Ablauf", "zweiter Test");
+  const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB, zweiterJob])], logs: { 11: LOG, 12: zweiterLog } });
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Sitzung verfaellt nach Ablauf`", "- `zweiter Test`"]]]);
+});
+
+test("Ein @name in einem Testnamen steht im Issue als Code und benachrichtigt niemanden, auch neben Backticks", () => {
+  const log = LOG.replace("Sitzung verfaellt nach Ablauf", "zeigt `Hallo` an @beispiel");
+  const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: log } });
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `` zeigt `Hallo` an @beispiel ``"]]]);
 });
 
 function fakeGithub({ offene = [], kommentare = {} } = {}) {
@@ -124,7 +146,7 @@ test("Simulierter zweiter Neulauf-Wackler kommentiert das offene Issue mit hochg
   const [anfrage] = github.gesendet;
   assert.equal(anfrage.pfad, "/issues/42/comments");
   assert.equal(anfrage.methode, "POST");
-  assert.equal(anfrage.koerper.body, `Neulauf-Wackler Nr. 3: ${LAUF_LINK}`);
+  assert.equal(anfrage.koerper.body, `Neulauf-Wackler Nr. 3: ${LAUF_LINK}${ROTE_TESTS}`);
 });
 
 test("Bei Versuch 3 werden Versuch 1 und 2 gelesen", async () => {
@@ -141,13 +163,13 @@ test("Bei Versuch 3 werden Versuch 1 und 2 gelesen", async () => {
 test("Zeilenende CRLF und Web-Testdatei werden gelesen", () => {
   const log = "2026-11-20T10:00:00.1Z # Subtest: /w/hermes/apps/web/test/seite.test.js\r\n2026-11-20T10:00:00.1Z     not ok 1 - rendert\r\n";
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: log } });
-  assert.equal(ergebnis[0].anlegen.title, "Wackelig: apps/web/test/seite.test.js › rendert");
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: apps/web/test/seite.test.js", ["- `rendert`"]]]);
 });
 
 test("Roter Test ohne vorherige Testdatei steht mit Jobname im Titel", () => {
   const log = "2026-11-20T10:00:00.1Z     not ok 1 - rendert\n";
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: log } });
-  assert.equal(ergebnis[0].anlegen.title, "Wackelig: Tests 3/12 › rendert");
+  assert.deepEqual(ergebnis, [{ anlegen: { title: "Wackelig: Tests 3/12 › rendert", labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}` } }]);
 });
 
 test("Beim ersten Versuch wird nichts gelesen und nichts gesendet", async () => {
@@ -163,30 +185,40 @@ const SPEC_LOG = [
   "2026-11-20T10:00:00.1234567Z   ✗ rendert (/home/runner/work/hermes/hermes/apps/web/test/seite.test.js:12:5)",
 ].join("\n");
 
-test("Spec-Zeile mit Zeitstempel ergibt Titel mit Testdatei ab test/ und Testname", () => {
+test("Fallen Tests aus zwei Dateien um, entsteht je Datei ein Issue nur mit ihren eigenen Tests", () => {
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: SPEC_LOG } });
-  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), [
-    "Wackelig: test/anmeldung/sitzung.test.js › Sitzung verfaellt (nach Ablauf)",
-    "Wackelig: apps/web/test/seite.test.js › rendert",
+  assert.deepEqual(gemeldet(ergebnis), [
+    ["Wackelig: test/anmeldung/sitzung.test.js", ["- `Sitzung verfaellt (nach Ablauf)`"]],
+    ["Wackelig: apps/web/test/seite.test.js", ["- `rendert`"]],
   ]);
 });
 
 test("Derselbe Test in zwei Shards ergibt genau ein Anlegen", () => {
   const zweiter = { id: 12, name: "Tests 4/12", conclusion: "failure" };
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB, zweiter])], logs: { 11: SPEC_LOG, 12: SPEC_LOG } });
-  assert.equal(ergebnis.length, 2);
+  assert.deepEqual(gemeldet(ergebnis), [
+    ["Wackelig: test/anmeldung/sitzung.test.js", ["- `Sitzung verfaellt (nach Ablauf)`"]],
+    ["Wackelig: apps/web/test/seite.test.js", ["- `rendert`"]],
+  ]);
 });
 
 test("Offenes Issue zum Spec-Titel wird hochgezaehlt", () => {
-  const titel = "Wackelig: apps/web/test/seite.test.js › rendert";
+  const titel = "Wackelig: apps/web/test/seite.test.js";
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: SPEC_LOG }, offeneIssues: [{ number: 7, title: titel, laeufe: 1 }] });
-  assert.deepEqual(ergebnis[1], { kommentieren: { nummer: 7, body: `Neulauf-Wackler Nr. 3: ${LAUF_LINK}` } });
+  assert.deepEqual(ergebnis[1], { kommentieren: { nummer: 7, body: `Neulauf-Wackler Nr. 3: ${LAUF_LINK}\n\nRote Tests laut Protokoll:\n- \`rendert\`` } });
 });
 
-test("Basis-rot-Zeile im Mutationsjob ergibt Titel mit Mutation und keinen Jobnamen", () => {
+test("Basis-rot-Zeile im Mutationsjob ergibt das Issue der Testdatei mit dem Hinweis auf die Mutationsprüfung", () => {
   const log = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot und ist fuer den Rest des Jobs ausgeschlossen\n";
   const ergebnis = auswerten({ versuche: [versuch([{ id: 14, name: "Mutation 14/14", conclusion: "failure" }])], logs: { 14: log } });
-  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: test/anmeldung/sitzung.test.js (Mutation)"]);
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Mutation: ohne eingebauten Fehler rot`"]]]);
+});
+
+test("Fällt eine Datei im Testjob und in der Mutationsprüfung um, steht beides in einem Issue", () => {
+  const mutation = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot\n";
+  const jobs = [ROTER_JOB, { id: 14, name: "Mutation 14/14", conclusion: "failure" }];
+  const ergebnis = auswerten({ versuche: [versuch(jobs)], logs: { 11: LOG, 14: mutation } });
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Sitzung verfaellt nach Ablauf`", "- `Mutation: ohne eingebauten Fehler rot`"]]]);
 });
 
 const TAP_ZEIT = "2026-11-20T10:00:00.1234567Z ";
@@ -197,27 +229,27 @@ function tapLog(...zeilen) {
 }
 
 const ELTERN_FAELLE = [
-  ["Eltern nach dem Kind", ["    not ok 1 - Kind", "  not ok 1 - Eltern"], ["Wackelig: test/a/b.test.js › Kind"]],
-  ["zwei unverwandte rote Tests auf gleicher Ebene", ["    not ok 1 - Eins", "    not ok 2 - Zwei"], ["Wackelig: test/a/b.test.js › Eins", "Wackelig: test/a/b.test.js › Zwei"]],
-  ["drei Ebenen", ["      not ok 1 - Kind", "    not ok 1 - Eltern", "  not ok 1 - Grosseltern"], ["Wackelig: test/a/b.test.js › Kind"]],
+  ["Eltern nach dem Kind", ["    not ok 1 - Kind", "  not ok 1 - Eltern"], ["- `Kind`"]],
+  ["zwei unverwandte rote Tests auf gleicher Ebene", ["    not ok 1 - Eins", "    not ok 2 - Zwei"], ["- `Eins`", "- `Zwei`"]],
+  ["drei Ebenen", ["      not ok 1 - Kind", "    not ok 1 - Eltern", "  not ok 1 - Grosseltern"], ["- `Kind`"]],
   [
     "zwei Gruppen nacheinander",
     ["    not ok 1 - Kind A", "  not ok 1 - Gruppe A", "    not ok 1 - Kind B", "  not ok 2 - Gruppe B"],
-    ["Wackelig: test/a/b.test.js › Kind A", "Wackelig: test/a/b.test.js › Kind B"],
+    ["- `Kind A`", "- `Kind B`"],
   ],
 ];
 
 for (const [name, zeilen, erwartet] of ELTERN_FAELLE) {
-  test(`Rote Eltern-Tests ergeben kein zweites Issue: ${name}`, () => {
+  test(`Rote Eltern-Tests stehen nicht im Issue: ${name}`, () => {
     const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: tapLog(...zeilen) } });
-    assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), erwartet);
+    assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/a/b.test.js", erwartet]]);
   });
 }
 
 test("Die Eltern-Erkennung gilt je Testdatei", () => {
   const log = tapLog("    not ok 1 - Kind", "# Subtest: /w/hermes/test/c/d.test.js", "  not ok 1 - Einzeln");
   const ergebnis = auswerten({ versuche: [versuch([ROTER_JOB])], logs: { 11: log } });
-  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: test/a/b.test.js › Kind", "Wackelig: test/c/d.test.js › Einzeln"]);
+  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/a/b.test.js", ["- `Kind`"]], ["Wackelig: test/c/d.test.js", ["- `Einzeln`"]]]);
 });
 
 const NOT_OK_LOG = `${LOG}\n`;
@@ -257,12 +289,12 @@ test("Tests n/12 mit not-ok-Zeilen bleibt Wackler-Quelle", () => {
   assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), [TITEL]);
 });
 
-test("Basis-rot-Zeile mit Zeitstempel und CRLF ergibt in Mutations- und Testjob denselben Titel", () => {
+test("Basis-rot-Zeile mit Zeitstempel und CRLF ergibt in Mutations- und Testjob dasselbe Issue", () => {
   const log = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot\r\n";
-  const titel = (job) => auswerten({ versuche: [versuch([job])], logs: { [job.id]: log } }).map(({ anlegen }) => anlegen.title);
-  const erwartet = ["Wackelig: test/anmeldung/sitzung.test.js (Mutation)"];
-  assert.deepEqual(titel({ id: 14, name: "Mutation 14/14", conclusion: "failure" }), erwartet);
-  assert.deepEqual(titel({ id: 11, name: "Tests 3/12", conclusion: "failure" }), erwartet);
+  const issues = (job) => gemeldet(auswerten({ versuche: [versuch([job])], logs: { [job.id]: log } }));
+  const erwartet = [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Mutation: ohne eingebauten Fehler rot`"]]];
+  assert.deepEqual(issues({ id: 14, name: "Mutation 14/14", conclusion: "failure" }), erwartet);
+  assert.deepEqual(issues({ id: 11, name: "Tests 3/12", conclusion: "failure" }), erwartet);
 });
 
 async function wacklerMitAbgeschlossenen(daten) {
@@ -274,12 +306,12 @@ async function wacklerMitAbgeschlossenen(daten) {
 test("Offenes und geschlossenes Issue zum selben Titel: nur das offene wird kommentiert, auch wenn es von Hand stammt", async () => {
   const issues = [wackelIssue({ number: 42, state: "closed", state_reason: "completed" }), wackelIssue({ number: 50, autor: "jonas986" })];
   const gesendet = await wacklerMitAbgeschlossenen({ issues, kommentare: { 42: [neulauf(1, 400), neulauf(2, 300)], 50: [neulauf(1, 20)] } });
-  assert.deepEqual(gesendet.map(({ pfad, methode, koerper }) => [pfad, methode, koerper.body]), [["/issues/50/comments", "POST", `Neulauf-Wackler Nr. 3: ${LAUF_LINK}`]], "nichts wird wiedereroeffnet");
+  assert.deepEqual(gesendet.map(({ pfad, methode, koerper }) => [pfad, methode, koerper.body]), [["/issues/50/comments", "POST", `Neulauf-Wackler Nr. 3: ${LAUF_LINK}${ROTE_TESTS}`]], "nichts wird wiedereroeffnet");
 });
 
 for (const autor of ["sundartha-agent[bot]", "jonas986"]) {
   test(`Nur ein geschlossenes Issue von ${autor} zum selben Titel: neues Issue wie heute, das alte bleibt unberuehrt`, async () => {
     const gesendet = await wacklerMitAbgeschlossenen({ issues: [wackelIssue({ number: 42, autor, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } });
-    assert.deepEqual(gesendet, [{ pfad: "/issues", methode: "POST", koerper: { title: TITEL, labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}` } }], "fremde Issues werden weder wiedereroeffnet noch kommentiert");
+    assert.deepEqual(gesendet, [{ pfad: "/issues", methode: "POST", koerper: { title: TITEL, labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}${ROTE_TESTS}` } }], "fremde Issues werden weder wiedereroeffnet noch kommentiert");
   });
 }

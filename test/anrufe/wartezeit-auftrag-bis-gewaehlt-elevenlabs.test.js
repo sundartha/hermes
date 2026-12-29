@@ -6,10 +6,11 @@ import { lesenDesAnrufs, liestNur, stoereDatenbank } from "../gemeinsam/datenban
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { messwerteUmgebung, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
 import { WERFENDE_WARTEZEIT_UMGEBUNG, gescheiterteMessungen } from "../gemeinsam/wartezeit-wirft.js";
-import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { makeTelnyxSigner } from "../helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
-import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
+import { ANDERES_ZIEL, ZIEL, beauftragt, melde, spaeter, starteGemessen } from "./elevenlabs-waehlt-gemessen.js";
+import { NEUER_WEG } from "./elevenlabs-waehlt-hermes.js";
 import { werkzeug } from "./gespraech-nach-auflegen.js";
 import { ZUORDNUNG_SPERREN_SQL, gleichzeitigZugestellt } from "./gleichzeitig-zugestellt.js";
 import { adminAdresse, mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
@@ -19,32 +20,11 @@ import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 const ZEITGRENZE = { timeout: 120_000 };
 const ZWEI_SERVER = { timeout: 180_000 };
 const STRECKE = "auftrag_bis_gewaehlt";
-const ZIEL = "+4915112997488";
-const ANDERES_ZIEL = "+4915112997489";
 const KEIN_WERT = { werte: 0, sekunden: 0 };
 const ALLE_PLAETZE_BELEGEN_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   SELECT 'voll_' || nr, 'elevenlabs', 't_voll_' || nr, 'infinity' FROM generate_series(1, 4) AS nr`;
 const PLAETZE_FREIGEBEN_SQL = "DELETE FROM leitungsplatz WHERE call_id LIKE 'voll_%'";
 const ANRUF_SQL = "SELECT from_e164 AS von, started_at FROM call WHERE id = $1";
-
-const spaeter = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
-
-async function starteGemessen(t, { env, ...angaben } = {}) {
-  const empfaenger = await startEmpfaenger();
-  t.after(() => empfaenger.stop());
-  const hermes = await starteHermes(t, { env: { ...NEUER_WEG, ...messwerteUmgebung(empfaenger), ...env }, ...angaben });
-  await uhrAnhalten(hermes.srv);
-  return { ...hermes, gemessen: (strecke = STRECKE) => wartezeitenBisJetzt(t, empfaenger, strecke) };
-}
-
-async function beauftragt({ srv }, ziel = ZIEL) {
-  const { status, koerper } = await starteAnruf(srv, ziel);
-  assert.equal(status, 200, JSON.stringify(koerper));
-  const { calls } = await srv.leseSpeicher();
-  return calls.find(({ id }) => id === koerper.callId);
-}
-
-const melde = ({ srv, signer }, { to: an }, angaben) => stelleMeldungZu(srv, leitungsmeldung(signer, { leitung: "leitung_1", von: EIGENE_NUMMER, an, ...angaben }));
 
 const gewaehlt = (hermes, anruf, { nachMs, ...angaben }) => melde(hermes, anruf, { typ: "call.initiated", um: spaeter(anruf.startedAt, nachMs), ...angaben });
 
@@ -59,7 +39,7 @@ test("Wählt Telnyx 2 Sekunden nach dem Auftrag, misst Hermes für das ganze Ges
   assert.equal(await melde(hermes, anruf, { typ: "call.answered", um: spaeter(anruf.startedAt, 9_000), gewaehltUm: spaeter(anruf.startedAt, 2_000) }), 200);
   assert.equal(await melde(hermes, anruf, { typ: "call.hangup", um: spaeter(anruf.startedAt, 29_000), ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 2 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 2 });
 });
 
 test("Wartet der Anruf 5 Sekunden auf eine freie Leitung und wird 2 Sekunden danach gewählt, misst Hermes 7 Sekunden", ZEITGRENZE, async (t) => {
@@ -75,7 +55,7 @@ test("Wartet der Anruf 5 Sekunden auf eine freie Leitung und wird 2 Sekunden dan
 
   assert.equal(await gewaehlt(hermes, anruf, { nachMs: 7_000 }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 7 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 7 });
 });
 
 test("Kommt das Abheben vor der Wahl an und nennt deren Zeitpunkt, zählen die 2 Sekunden bis zur Wahl und nicht das Klingeln", ZEITGRENZE, async (t) => {
@@ -86,7 +66,7 @@ test("Kommt das Abheben vor der Wahl an und nennt deren Zeitpunkt, zählen die 2
   assert.equal(await melde(hermes, anruf, { typ: "call.answered", um: spaeter(anruf.startedAt, 15_000), gewaehltUm: spaeter(anruf.startedAt, 2_000) }), 200);
   assert.equal(await gewaehlt(hermes, anruf, { nachMs: 2_000 }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 2 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 2 });
 });
 
 test("Kommt das Abheben vor der Wahl an und nennt deren Zeitpunkt nicht, misst Hermes nichts; der nächste Anruf mit 3 Sekunden ist der einzige Wert", ZEITGRENZE, async (t) => {
@@ -99,7 +79,7 @@ test("Kommt das Abheben vor der Wahl an und nennt deren Zeitpunkt nicht, misst H
   const naechster = await beauftragt(hermes, ANDERES_ZIEL);
   assert.equal(await gewaehlt(hermes, naechster, { nachMs: 3_000, leitung: "leitung_2" }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 3 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 3 });
 });
 
 test("Lehnt ElevenLabs den Auftrag ab, misst Hermes nichts; der nächste Anruf mit 3 Sekunden ist der einzige Wert", ZEITGRENZE, async (t) => {
@@ -110,7 +90,7 @@ test("Lehnt ElevenLabs den Auftrag ab, misst Hermes nichts; der nächste Anruf m
   const naechster = await beauftragt(hermes);
   assert.equal(await gewaehlt(hermes, naechster, { nachMs: 3_000 }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 3 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 3 });
 });
 
 test("Bricht der Kunde ab, während der Anruf auf eine freie Leitung wartet, misst Hermes nichts; der nächste Anruf mit 3 Sekunden ist der einzige Wert", ZEITGRENZE, async (t) => {
@@ -124,7 +104,7 @@ test("Bricht der Kunde ab, während der Anruf auf eine freie Leitung wartet, mis
   const naechster = await beauftragt(hermes, ANDERES_ZIEL);
   assert.equal(await gewaehlt(hermes, naechster, { nachMs: 3_000 }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 3 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 3 });
 });
 
 test("Nimmt der Angerufene nicht ab, misst Hermes die Zeit bis zur Wahl, aber weder ein erstes Wort noch ein Ergebnis", ZEITGRENZE, async (t) => {
@@ -155,7 +135,7 @@ test("Kann Hermes den Anruf bei der ersten Zustellung der Wahl nicht lesen und T
 
   assert.equal(await gewaehlt(hermes, anruf, { nachMs: 2_000 }), 200);
 
-  assert.deepEqual(await hermes.gemessen(), { werte: 1, sekunden: 2 });
+  assert.deepEqual(await hermes.gemessen(STRECKE), { werte: 1, sekunden: 2 });
 });
 
 test("Scheitert das Messen der Wartezeit, bekommt Telnyx trotzdem 200, und das Gespräch läuft", ZEITGRENZE, async (t) => {
@@ -166,7 +146,7 @@ test("Scheitert das Messen der Wartezeit, bekommt Telnyx trotzdem 200, und das G
   assert.equal(await melde(hermes, anruf, { typ: "call.answered", um: spaeter(anruf.startedAt, 3_000) }), 200);
 
   assert.equal(await statusFuerKunden(hermes, anruf), "in_progress");
-  await hermes.gemessen();
+  await hermes.gemessen(STRECKE);
   assert.equal(gescheiterteMessungen(hermes.srv), 1, "Vorbedingung: das Messen der Wartezeit ist bei diesem Anruf einmal gescheitert");
 });
 

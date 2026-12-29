@@ -4,7 +4,7 @@ import { minutenfaktor } from "./restminuten.ts";
 
 type Anschlussart = "festnetz" | "handy";
 type Spanne = [kleinster: number, groesster: number];
-type Verbrauch = Record<Anschlussart, Spanne>;
+type Verbrauch = Record<Anschlussart, Spanne | undefined>;
 type Zeilen = AsyncIterable<BeschriebenePreiszeile> | Iterable<BeschriebenePreiszeile>;
 
 export interface Verbrauchsuebersicht {
@@ -40,7 +40,7 @@ async function* jeVorwahl(zeilen: Zeilen): AsyncGenerator<{ eigene: Beschriebene
     }
     eigene.push(zeile);
   }
-  if (eigene.length > 0) yield { eigene, mitKuerzeren: [...kuerzere, ...eigene] };
+  yield { eigene, mitKuerzeren: [...kuerzere, ...eigene] };
 }
 
 function merkeFaktor(spannen: Spannen, { land, art, von, faktor }: { land: string; art: Anschlussart; von: string; faktor: number }): void {
@@ -50,9 +50,8 @@ function merkeFaktor(spannen: Spannen, { land, art, von, faktor }: { land: strin
   spannen.set(land, jeNummernland.set(von, verbrauch));
 }
 
-function mitBeidenArten({ festnetz, handy }: Partial<Verbrauch>): Verbrauch | null {
-  const vorhandene = festnetz ?? handy;
-  return vorhandene ? { festnetz: vorhandene, handy: handy ?? vorhandene } : null;
+function mitBeidenArten({ festnetz, handy }: Partial<Verbrauch>): Verbrauch {
+  return { festnetz: festnetz ?? handy, handy: handy ?? festnetz };
 }
 
 export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsuebersicht> {
@@ -64,7 +63,6 @@ export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsue
       const art = anschlussartVon(zeile);
       return art && zeile.land !== KEIN_LAND ? [{ land: zeile.land, art }] : [];
     });
-    if (anschluesse.length === 0) continue;
     for (const nummer of eigeneNummern) {
       const preis = preisAusVorwahlen(nummer, mitKuerzeren);
       if (preis === null) continue;
@@ -76,12 +74,7 @@ export async function verbrauchsuebersicht(zeilen: Zeilen): Promise<Verbrauchsue
     nummernlaender: eigeneNummern.map(({ land }) => land),
     laender: Array.from(spannen, ([land, jeNummernland]) => ({
       land,
-      verbrauch: Object.fromEntries(
-        Array.from(jeNummernland).flatMap(([von, arten]) => {
-          const verbrauch = mitBeidenArten(arten);
-          return verbrauch ? [[von, verbrauch]] : [];
-        }),
-      ),
+      verbrauch: Object.fromEntries(Array.from(jeNummernland, ([von, arten]) => [von, mitBeidenArten(arten)])),
     })),
   };
 }

@@ -21,10 +21,10 @@ export function alsAuftrag(zeile) {
   };
 }
 
-async function auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer, verwerfen }) {
+async function auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer }) {
   const gefunden = [];
   for (const { tenant_id: id } of mandanten) {
-    const { auftraege, nummern } = await imMandantenArbeit(client, { tenantId: id, verwerfen }, async () => {
+    const { auftraege, nummern } = await imMandantenArbeit(client, { tenantId: id }, async () => {
       const { rows } = await client.query(OFFENE_SQL, [id, PROVISIONING_JOB_STATUS.QUEUED]);
       const zugehoerige = rows.length
         ? (await client.query(NUMMERN_ZU_AUFTRAEGEN_SQL, [id, rows.map((zeile) => zeile.number_id)])).rows
@@ -42,5 +42,5 @@ async function auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer, verwe
 export async function offeneLesen(runner, zeileZuNummer) {
   const mandanten = await liesUeberAlleKunden(runner, KUNDEN_MIT_OFFENEM_AUFTRAG_SQL);
   if (mandanten.length === 0) return [];
-  return runner.withClient((client, verwerfen) => auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer, verwerfen }));
+  return runner.withClient((client) => auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer }));
 }

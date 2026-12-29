@@ -1,4 +1,4 @@
-import { inTransaktion, kundeFestlegen, type Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 
 const SPERREN_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND id = $2 FOR UPDATE`;
@@ -44,8 +44,8 @@ interface Fundstelle {
 }
 
 interface Abhaengigkeiten {
-  schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client, verwerfen?: Verwerfen) => Promise<T>) => Promise<T>;
-  findeAnrufZuKennung: (client: Client, kennung: string, rahmen: { verwerfen?: Verwerfen | undefined; fristMs: number }) => Promise<Fundstelle | null>;
+  schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  findeAnrufZuKennung: (client: Client, kennung: string, rahmen: { fristMs: number }) => Promise<Fundstelle | null>;
   anrufAusZeile: (client: Client, zeile: unknown) => Promise<Anruf>;
 }
 
@@ -68,8 +68,8 @@ export function macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKenn
   }
 
   return (aenderung) =>
-    schreibeMitVerbindung(aenderung.callId, async (client, verwerfen) => {
-      const rahmen = { verwerfen, fristMs: LEITUNGSPLATZ_DB_FRIST_MS };
+    schreibeMitVerbindung(aenderung.callId, async (client) => {
+      const rahmen = { fristMs: LEITUNGSPLATZ_DB_FRIST_MS };
       const gefunden = await findeAnrufZuKennung(client, aenderung.callId, rahmen);
       return gefunden && inTransaktion(client, rahmen, () => gesperrtAendern(client, gefunden, aenderung));
     });

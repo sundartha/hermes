@@ -15,10 +15,24 @@ import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";
 const { withConfigOverrides } = makeConfigOverrides(config);
 const EXPORT_INTERVALL_MS = "50";
 const ART = "k4_verdrahtung";
+const ART_NUMMERN = "provision_number";
 const ANBIETER = ["elevenlabs", "telnyx"];
 const ZEITGRENZE_MS = 120_000;
 
 const exportierteNamen = (empfaenger) => [...new Set(empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e))))].sort();
+
+function artVon(punkt) {
+  const art = punkt.attributes.find((a) => a.key === "art");
+  return art.value.stringValue;
+}
+
+function warteschlangen(werte) {
+  const alter = new Map(werte?.["hermes.queue.oldest_age"]?.punkte.map((punkt) => [artVon(punkt), wert([punkt])]));
+  const laengen = werte?.["hermes.queue.length"]?.punkte ?? [];
+  return laengen
+    .map((punkt) => ({ art: artVon(punkt), laenge: wert([punkt]), alterSekunden: alter.get(artVon(punkt)) }))
+    .sort((a, b) => a.art.localeCompare(b.art));
+}
 
 async function mitServer(starte, umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -39,7 +53,13 @@ async function mitServer(starte, umgebung, lauf) {
         () => exportMit(t, (werte) => namen.every((name) => werte[name])),
         t.signal,
       );
-    return await lauf(exportMitAllen);
+    const warteschlangenMit = (t, arten) =>
+      warteAuf(
+        () => `Export mit Länge und Alter der Warteschlangen ${arten.join(" und ")}, zuletzt gemeldet: ${JSON.stringify(warteschlangen(empfaenger.exporte.map(messwerte).at(-1)))}`,
+        async () => warteschlangen(await exportMit(t, (werte) => arten.every((art) => warteschlangen(werte).some((zeile) => zeile.art === art)))),
+        t.signal,
+      );
+    return await lauf({ exportMitAllen, warteschlangenMit });
   } finally {
     await srv.stop();
     await empfaenger.stop();
@@ -49,7 +69,7 @@ async function mitServer(starte, umgebung, lauf) {
 const anbieterJePunkt = (punkte) => punkte.map((p) => p.attributes.map((a) => `${a.key}=${a.value.stringValue}`).join(","));
 
 test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbieter ohne weiteres Label", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufPglite({ env }), {}, async (exportMitAllen) => {
+  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
     const werte = await exportMitAllen(t, ["hermes.lines.occupied", "hermes.lines.capacity"]);
     for (const name of ["hermes.lines.occupied", "hermes.lines.capacity"]) {
       assert.deepEqual(anbieterJePunkt(werte[name].punkte).sort(), ANBIETER.map((a) => `anbieter=${a}`));
@@ -57,10 +77,12 @@ test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbiet
   });
 });
 
-function artVon(punkt) {
-  const art = punkt.attributes.find((a) => a.key === "art");
-  return art.value.stringValue;
-}
+test("Serverstart: der Export enthält die Anrufe des Tages je Richtung und Ergebnis, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
+    const werte = await exportMitAllen(t, ["hermes.today.calls"]);
+    assert.equal(werte["hermes.today.calls"].punkte.length, 22, "zwei Richtungen mal elf Ergebnisse");
+  });
+});
 
 const AUSGELIEFERT = [
   { wo: "in der Produktion (render.yaml)", umgebung: () => prodEnv({ BOOTSTRAP_E164: "+15005550006", ...warteschlangeAus("render.yaml", "Hermes") }) },
@@ -74,14 +96,31 @@ for (const { wo, umgebung } of AUSGELIEFERT) {
     const vorab = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: db.adresse }));
     await vorab.enqueue({ kind: ART, payload: {}, idempotencyKey: ART });
     await vorab.stop();
-    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async (exportMitAllen) => {
-      const werte = await exportMitAllen(t, ["hermes.queue.length", "hermes.queue.oldest_age"]);
+    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async ({ warteschlangenMit }) => {
+      const gemeldet = await warteschlangenMit(t, [ART, ART_NUMMERN]);
       assert.deepEqual(
-        werte["hermes.queue.length"].punkte.map((punkt) => ({ art: artVon(punkt), laenge: wert([punkt]) })),
-        [{ art: ART, laenge: 1 }],
-        "hermes.queue.length nennt nicht genau den einen wartenden Auftrag",
+        gemeldet.map(({ art, laenge }) => ({ art, laenge })),
+        [{ art: ART, laenge: 1 }, { art: ART_NUMMERN, laenge: 0 }],
+        "hermes.queue.length nennt nicht genau den einen wartenden Auftrag und die leere Warteschlange für Nummern",
       );
-      assert.ok(wert(werte["hermes.queue.oldest_age"].punkte) >= 0);
+      const wartender = gemeldet.find(({ art }) => art === ART);
+      assert.ok(wartender.alterSekunden > 0, `Alter des wartenden Auftrags: erwartet über 0 Sekunden, gemeldet ${wartender.alterSekunden}`);
+    });
+  });
+}
+
+const NUMMERNKAUF = [
+  { wo: "mit eingeschaltetem Nummernkauf", schalter: "true" },
+  { wo: "mit ausgeschaltetem Nummernkauf", schalter: "false" },
+];
+
+for (const { wo, schalter } of NUMMERNKAUF) {
+  test(`Auf einer leeren Datenbank sieht der Betreiber ${wo} schon vor dem ersten Neukunden Länge 0 und Alter 0 für die Warteschlange der Nummern`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const umgebung = { QUEUE_BACKEND: "pgboss", PROVISIONING_ENABLED: schalter };
+    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung, async ({ warteschlangenMit }) => {
+      assert.deepEqual(await warteschlangenMit(t, [ART_NUMMERN]), [{ art: ART_NUMMERN, laenge: 0, alterSekunden: 0 }]);
     });
   });
 }

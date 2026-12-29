@@ -1,5 +1,4 @@
 import { USAGE_EVENT_KIND, ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event
@@ -18,7 +17,7 @@ interface Client {
 }
 
 interface Abhaengigkeiten<Anruf> {
-  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   zeileZuAnruf: (zeile: Zeile) => Anruf;
 }
 
