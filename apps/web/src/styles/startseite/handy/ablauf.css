@@ -13,11 +13,9 @@
 }
 
 .ab h2 {
-  box-sizing: border-box;
   flex: none;
-  height: var(--ab-kopf);
-  margin: 0 calc(22 * var(--u));
-  padding-top: calc(20 * var(--u));
+  height: calc(var(--ab-kopf) - 20 * var(--u));
+  margin: calc(20 * var(--u)) calc(22 * var(--u)) 0;
   font: 400 calc(33 * var(--u)) / 1.02 var(--serif);
   letter-spacing: -0.02em;
 }

@@ -26,7 +26,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: calc(14 * var(--u));
-  margin-top: calc(14 * var(--u));
+  margin-top: calc(12 * var(--u));
 }
 
 .tk {
@@ -195,7 +195,7 @@
 
 /* Der Satz zur gewählten Karte, darunter was beide können */
 .pr-satz {
-  margin-top: calc(12 * var(--u));
+  margin-top: calc(10 * var(--u));
   min-height: 2.28em;
   font: italic 400 calc(22 * var(--u)) / 1.14 var(--serif);
   color: var(--aubergine);
@@ -216,8 +216,8 @@
 .pr-beide ul {
   list-style: none;
   display: grid;
-  gap: calc(5 * var(--u));
-  margin-top: calc(8 * var(--u));
+  gap: calc(4 * var(--u));
+  margin-top: calc(7 * var(--u));
   font-size: max(0.8125rem, calc(15 * var(--u)));
   line-height: 1.3;
 }
@@ -240,7 +240,7 @@
 
 .pr-fuss {
   margin-top: auto;
-  padding-top: calc(10 * var(--u));
+  padding-top: calc(8 * var(--u));
 }
 
 .pr .pr-knopf {
