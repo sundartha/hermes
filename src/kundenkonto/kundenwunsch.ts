@@ -3,6 +3,7 @@ import { z } from "zod";
 import { KONTAKT_ADRESSE, WUNSCH_PATH } from "../begriffe/eingang.ts";
 import { erlaubeWebsite, fehlerKennung } from "../billing/eingang.ts";
 import {
+  HTTP_BAD_REQUEST,
   HTTP_NO_CONTENT,
   HTTP_SERVICE_UNAVAILABLE,
   MS_PER_DAY,
@@ -12,7 +13,6 @@ import {
   clampAtWordBoundary,
   createRateLimiter,
   makeFixedWindowCounter,
-  pruefeKoerper,
   RATE_SWEEP_INTERVAL_MS,
   sende429WennGesperrt,
 } from "../utils/eingang.ts";
@@ -25,6 +25,7 @@ const VERSUCHE_JE_FENSTER = 5;
 const FENSTER_MINUTEN = 15;
 const FENSTER_MS = FENSTER_MINUTEN * MS_PER_MINUTE;
 const MAILS_AM_TAG = 60;
+const UNGUELTIG = "invalid_body";
 const NICHT_ZUGESTELLT = "not_sent";
 const OHNE_MAILVERSAND = "mail_not_configured";
 
@@ -35,7 +36,7 @@ const mitEinheitlichenZeilen = (text: string): string => text.replace(/\r\n/g, "
 const WUNSCH = z.object({
   wunsch: z.string().transform(mitEinheitlichenZeilen).pipe(TEXT),
   email: z.union([z.literal(""), EMAIL]).default(""),
-  sprache: z.enum(["de", "en"]).catch("de"),
+  sprache: z.enum(["de", "en"]).default("de"),
   website: z.string().max(FALLE_MAX).default(""),
 });
 
@@ -63,8 +64,11 @@ export function mountKundenwunsch({ app, mailer, instanzen }: { app: Express; ma
   const zaehleMail = makeFixedWindowCounter({ windowMs: MS_PER_DAY, limit: anteiligesLimit(MAILS_AM_TAG, instanzen), sweepMs: RATE_SWEEP_INTERVAL_MS });
 
   async function nimmEntgegen(req: Request, res: Response): Promise<void> {
-    const wunsch = pruefeKoerper(res, { schema: WUNSCH }, req.body);
-    if (!wunsch) return;
+    const { data: wunsch } = WUNSCH.safeParse(req.body);
+    if (!wunsch) {
+      antworteFehler(res, HTTP_BAD_REQUEST, UNGUELTIG);
+      return;
+    }
     if (wunsch.website) {
       res.status(HTTP_NO_CONTENT).end();
       return;

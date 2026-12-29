@@ -52,6 +52,13 @@ test("Ein langer Wunsch ohne E-Mail-Adresse kommt vollständig an, im Betreff st
   assert.ok(mail.text.endsWith("Ohne E-Mail-Adresse geschickt, eine Antwort ist nicht möglich.\nSprache der Seite: Englisch"));
 });
 
+test("Fehlt die Sprache der Seite, gilt der Wunsch als deutsch", async () => {
+  assert.equal((await wuensche({ wunsch: "Ohne Sprache geschickt" })).status, 204);
+
+  const [mail] = await mailsMit("Ohne Sprache geschickt");
+  assert.ok(mail.text.endsWith("\nSprache der Seite: Deutsch"), mail.text);
+});
+
 test("Ein Wunsch mit Absätzen steht im Betreff in einer Zeile mit einfachen Leerzeichen", async () => {
   assert.equal((await wuensche({ wunsch: "Trag Termine ein.\n\n\tUnd erinnere mich.", email: "", sprache: "de" })).status, 204);
 
@@ -66,7 +73,9 @@ for (const { fall, felder } of [
 ]) {
   test(`Ein Wunsch ${fall} wird mit 400 abgelehnt, keine Mail geht raus`, async () => {
     const vorher = (await mails()).length;
-    assert.equal((await wuensche(felder)).status, 400);
+    const antwort = await wuensche(felder);
+    assert.equal(antwort.status, 400);
+    assert.deepEqual(JSON.parse(antwort.text), { error: "invalid_body" });
     assert.equal((await mails()).length, vorher);
   });
 }
