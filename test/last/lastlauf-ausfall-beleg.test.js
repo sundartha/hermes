@@ -155,6 +155,11 @@ test("Lastlauf ausfall: weder Ergebnis noch Protokoll des Laufs enthalten Rufnum
   }
 });
 
+test("Lastlauf ausfall: get_call_result darf 4500 ms brauchen, weil die Kunden auch eingehende Ergebnisse lesen und dabei auf die Uebersetzung warten", async (t) => {
+  const { ergebnis } = await laufe(t);
+  assert.equal(ergebnis.routen.find(({ name }) => name === "route_anruf_ergebnis").budgetMs, 4500);
+});
+
 test("Lastlauf ausfall: die Belege der Anrufe zaehlen nicht als Fehler", async (t) => {
   const lauf = await laufe(t);
   assert.equal(belege(lauf).length, ALLE_KUNDEN.length);
