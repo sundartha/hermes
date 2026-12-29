@@ -22,7 +22,7 @@
     },
     {
       "heading": "Call minutes",
-      "text": "Minutes apply to the current billing period and expire afterwards. Incoming and outgoing calls count from the moment they are answered, and every minute started counts as a full minute. You can see how many minutes are left in your customer area. Once they are used up, a call in progress also ends, and Hermes makes and takes calls again only in the next billing period, after a change to a higher plan or with additional minutes. There is never an automatic surcharge."
+      "text": "Minutes apply to the current billing period and expire afterwards. Incoming and outgoing calls count from the moment they are answered, and every minute started counts as a full minute. For calls to certain international destinations, one minute of talk time uses several of your minutes. The overview at https://sundartha.com/minutenverbrauch shows how many; the value that applies at the start of the call is decisive. You can see how many minutes are left in your customer area. Once they are used up, a call in progress also ends, and Hermes makes and takes calls again only in the next billing period, after a change to a higher plan or with additional minutes. There is never an automatic surcharge."
     },
     {
       "heading": "Additional minutes",

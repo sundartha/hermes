@@ -128,6 +128,21 @@ const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
   },
 });
 
+const FREIGEGEBENER_TEXT_ZUR_STATISTIK = Object.freeze({
+  de: {
+    zweck:
+      "Ebenfalls auf ein berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO) stützen wir Statistiken, mit denen wir den Dienst verbessern. Dafür zählen wir Konto- und Anrufdaten zu Summen zusammen, zum Beispiel wie viele Anrufe in einer Woche ein Ergebnis hatten. Die Summen enthalten keine Namen, Rufnummern oder Gesprächsinhalte und lassen keinen Rückschluss auf einzelne Personen zu.",
+    speicherdauer:
+      "Die Summen aus den Statistiken, mit denen wir den Dienst verbessern, speichern wir ohne Frist, auch wenn die Anrufe, aus denen sie entstanden sind, gelöscht sind.",
+  },
+  en: {
+    zweck:
+      "We also rely on a legitimate interest (Art. 6(1)(f) GDPR) for statistics that help us improve the service. For this we add up account and call data into totals, for example how many calls in a week produced a result. The totals contain no names, phone numbers or call content and do not allow conclusions about individual people.",
+    speicherdauer:
+      "We store the totals from the statistics that help us improve the service without a time limit, even after the calls they were derived from have been deleted.",
+  },
+});
+
 const DATENSCHUTZSEITEN_JE_SPRACHE = Object.freeze([
   { sprache: "de", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="de"]' },
   { sprache: "en", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="en"]' },
@@ -322,4 +337,28 @@ for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
       assert.ok(text.endsWith(` ${verweis.satz}`), `am Ende fehlt „${verweis.satz}“`);
     });
   }
+}
+
+for (const sprache of ["de", "en"]) {
+  const { zwecke, speicherdauer } = SEITEN[sprache];
+  const statistik = FREIGEGEBENER_TEXT_ZUR_STATISTIK[sprache];
+  const teil = `main div[data-lang-only="${sprache}"]`;
+
+  test(`${sprache}: datenschutz/index.html nennt unter „${zwecke}“ genau einmal und im freigegebenen Wortlaut die Statistik zur Verbesserung des Dienstes und ihre Rechtsgrundlage`, () => {
+    const text = abschnitt("datenschutz/index.html", zwecke, teil);
+    assert.equal(
+      anzahl(text, statistik.zweck),
+      1,
+      `unter „${zwecke}“ fehlt der freigegebene Text zur Statistik oder steht dort mehrfach: „${statistik.zweck}“`,
+    );
+  });
+
+  test(`${sprache}: datenschutz/index.html sagt unter „${speicherdauer}“ genau einmal, dass die Summen der Statistik ohne Frist gespeichert bleiben, auch wenn die Anrufe gelöscht sind`, () => {
+    const text = abschnitt("datenschutz/index.html", speicherdauer, teil);
+    assert.equal(
+      anzahl(text, statistik.speicherdauer),
+      1,
+      `unter „${speicherdauer}“ fehlt der Satz zu den Summen der Statistik oder steht dort mehrfach: „${statistik.speicherdauer}“`,
+    );
+  });
 }
