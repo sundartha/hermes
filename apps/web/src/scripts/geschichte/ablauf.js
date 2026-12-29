@@ -1,3 +1,4 @@
+import { lageImDokument, merkbar } from "./masse.js";
 import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import desktop from "../../lib/geschichte/desktop.json";
@@ -43,6 +44,10 @@ const FRACHT_MIN = 0.01;
 const IM_BILD = 0.999;
 const FUEHRUNG = { fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
+function setzeAttribut(element, name, wert) {
+  if (element.getAttribute(name) !== wert) element.setAttribute(name, wert);
+}
+
 const klappe = (element, an) => element.classList.toggle("da", an);
 
 function farbe(liste, stand) {
@@ -71,11 +76,16 @@ function setzeDeckkraft(element, wert) {
   element.style.setProperty("visibility", wert > SICHTBAR_AB ? "visible" : "hidden");
 }
 
+function schreibe(element, text) {
+  if (element.firstChild) element.firstChild.replaceData(0, element.firstChild.length, text);
+  else element.append(text);
+}
+
 function zeigeUhr({ teile, telefonuhren, fahrt }, stand) {
   const minuten = Math.round(spur(daten.uhr, stand) * FUENFERSCHRITTE_JE_STUNDE) * FUENF;
   const ziffern = (zahl) => String(zahl).padStart(ZIFFERN, "0");
   const uhrzeit = `${ziffern(Math.floor(minuten / MINUTEN_JE_STUNDE))}:${ziffern(minuten % MINUTEN_JE_STUNDE)}`;
-  [teile.uhrzeit, ...telefonuhren].forEach((uhr) => uhr.textContent === uhrzeit || uhr.replaceChildren(uhrzeit));
+  [teile.uhrzeit, ...telefonuhren].forEach((uhr) => uhr.firstChild?.data === uhrzeit || schreibe(uhr, uhrzeit));
   const aus = fahrt.direkt(stand, (halt) => strecke(halt, ...daten.uhrAus), (anteil) => strecke(anteil, ...daten.uhrAusInDerFahrt));
   setzeDeckkraft(teile.uhr, strecke(stand, ...daten.uhrEin) * (1 - aus));
 }
@@ -189,6 +199,14 @@ class Geschichte {
     this.stand = -1;
     this.ziel = 0;
     this.zuletzt = 0;
+    this.ort = { seite: () => scrollY, jetzt: () => scrollY };
+    this.masse = merkbar(() => ({
+      "stelle": scrollY,
+      "section": this.section.getBoundingClientRect(),
+      "bild": this.rahmen.getBoundingClientRect(),
+      "vornOben": this.vorn.offsetTop,
+      "buehneHoch": this.teile.buehne.offsetHeight,
+    }));
     this.letzterStand = scrollY;
     this.rauf = false;
     this.fest = false;
@@ -222,7 +240,9 @@ class Geschichte {
     klappe(this.teile.ton, this.fest && stand < daten.skip[1]);
     const { spiel } = this.teile;
     klappe(spiel, this.fest && stand < daten.skip[1]);
-    spiel.classList.toggle("beim-titel", stand < daten.skip[0]);
+    const beimTitel = stand < daten.skip[0];
+    spiel.classList.toggle("beim-titel", beimTitel);
+    setzeAttribut(this.section, "data-zeigt", beimTitel ? "titel" : "szenen");
   }
 
   gleite(anteil) {
@@ -258,22 +278,23 @@ class Geschichte {
   }
 
   merkeRichtung() {
-    if (Math.abs(scrollY - this.letzterStand) <= RICHTUNG_PX) return;
-    this.rauf = scrollY < this.letzterStand;
-    this.letzterStand = scrollY;
+    const stelle = this.ort.jetzt();
+    if (Math.abs(stelle - this.letzterStand) <= RICHTUNG_PX) return;
+    this.rauf = stelle < this.letzterStand;
+    this.letzterStand = stelle;
     const { skip } = this.teile;
     skip.classList.toggle("rauf", this.rauf);
   }
 
   behalteRichtung() {
-    this.letzterStand = scrollY;
+    this.letzterStand = this.ort.jetzt();
   }
 
   messe() {
     const { section, vorn } = this;
     const { buehne } = this.teile;
     const wirdGeschoben = getComputedStyle(buehne).position === "absolute";
-    this.schub = { ab: section.getBoundingClientRect().top + scrollY + vorn.offsetTop, laenge: wirdGeschoben ? section.offsetHeight - buehne.offsetHeight : 0 };
+    this.schub = { ab: lageImDokument(section).oben + vorn.offsetTop, laenge: wirdGeschoben ? section.offsetHeight - buehne.offsetHeight : 0 };
     this.schiebeBuehne();
     this.fahrt.vergiss();
     this.lage = lageFuerDasFenster();
@@ -294,24 +315,38 @@ class Geschichte {
   schiebeBuehne() {
     const { ab, laenge } = this.schub;
     const { style } = this.teile.buehne;
-    if (laenge > 0) style.setProperty("transform", `translateY(${Math.max(0, Math.min(laenge, scrollY - ab))}px)`);
+    if (laenge > 0) style.setProperty("transform", `translateY(${Math.max(0, Math.min(laenge, this.ort.seite() - ab))}px)`);
     else style.removeProperty("transform");
+  }
+
+  spieltOhneScrollen(von, nach) {
+    const { ab, laenge } = this.schub;
+    return laenge > 0 && Math.min(von, nach) >= ab - RUNDUNG_PX && Math.max(von, nach) <= ab + laenge + RUNDUNG_PX;
+  }
+
+  boxAnDerStelle() {
+    const { stelle: gemessenBei, section, vornOben } = this.masse();
+    const { top, height } = section;
+    const stelle = this.ort.jetzt();
+    const oben = stelle === gemessenBei ? top : this.schub.ab - vornOben - stelle;
+    return { "top": oben, "bottom": oben + height, height };
   }
 
   lies() {
     this.schiebeBuehne();
-    const box = this.section.getBoundingClientRect();
+    const { vornOben, buehneHoch } = this.masse();
+    const box = this.boxAnDerStelle();
     if (box.height === 0) return;
     this.anrufkarte.haltStillBisRuhe();
-    const gescrollt = -box.top - this.vorn.offsetTop;
-    const anteil = gescrollt / Math.max(1, box.height - this.teile.buehne.offsetHeight);
+    const gescrollt = -box.top - vornOben;
+    const anteil = gescrollt / Math.max(1, box.height - buehneHoch);
     this.fest = gescrollt > -RUNDUNG_PX && anteil < 1;
     if (!this.fest) this.szenen.verlasse();
     this.szenen.geheZu(klemme(anteil) * LETZTER_HALT, this.ruhig);
     this.ziel = this.szenen.stand();
     this.merkeRichtung();
     setzeKlassen(box);
-    const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
+    const drueber = Math.max(0, -box.top - vornOben - (box.height - buehneHoch));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_ANTEIL * innerHeight));
     this.veraltet = true;
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
@@ -320,14 +355,13 @@ class Geschichte {
 
   haltepunkte() {
     const { section, vorn, teile } = this;
-    const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
+    const anfang = lageImDokument(section).oben + vorn.offsetTop;
     const laenge = section.offsetHeight - teile.buehne.offsetHeight;
     return [...daten.szenen.keys()].map((nummer) => anfang + (nummer / LETZTER_HALT) * laenge);
   }
 
   fuehrung() {
-    const bild = this.rahmen.getBoundingClientRect();
-    const section = this.section.getBoundingClientRect();
+    const { bild, section } = this.masse();
     const { em } = this.kamera.mass;
     const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
     const hoehe = innerHeight;

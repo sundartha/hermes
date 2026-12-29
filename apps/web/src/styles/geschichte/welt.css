@@ -196,6 +196,13 @@
   animation: f-wasser 0.8s steps(4) infinite;
 }
 
+/* Solange die Kamera am Handy fährt, ruhen Flammen, Dampf und Wasser. Sonst malt das Handy die ganze Welt bei jedem Bild neu. */
+@media (pointer: coarse) {
+  [data-faehrt] :is(.f-dampf path, .f-flamme, .f-flamme2, .f-feuer, .f-wasser, .f-zzz i, .f-zzz em) {
+    animation-play-state: paused;
+  }
+}
+
 @keyframes f-pose {
   0% { opacity: 1; }
   50% { opacity: 0; }

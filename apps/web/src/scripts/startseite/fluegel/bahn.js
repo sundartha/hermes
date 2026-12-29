@@ -1,7 +1,8 @@
 import daten from "../../../lib/startseite/fluegel.json";
+import { merkbar } from "../../geschichte/masse.js";
 import { klemme } from "../../geschichte/rechnen.js";
 import { halteUnterDemKopf, schriftVon } from "./decke.js";
-import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
+import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung, schriftgroesse } from "./start.js";
 import { hinterDemRand, neuerWechselflug, wechselVon } from "./randflug.js";
 
 const MASS = daten.bahn;
@@ -13,7 +14,7 @@ const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 1/1)";
 
 function nebenDemNamen(name, anrufer) {
   const box = schriftVon(name);
-  const schrift = parseFloat(getComputedStyle(name).fontSize);
+  const schrift = schriftgroesse(name);
   const { quer, hoch } = MASS.name.sitz[anrufer];
   return [box.right + quer * schrift, box.top + hoch * schrift];
 }
@@ -42,7 +43,7 @@ function platzDraussen(abschnitt) {
   return { links: hinterDemRand(eigene), oben: abschnitt.getBoundingClientRect().top + hoehe * innerHeight, breite: eigene, dreh, luft: 0 };
 }
 
-function platzAn(fassung, stellen, abschnitt) {
+const platzAn = merkbar((fassung, stellen, abschnitt) => {
   const stelle = sichtbareStelle(fassung, stellen);
   if (!stelle) return platzDraussen(abschnitt);
   const { element, quer, hoch, wieBild, dreh: drehDesBildes } = stelle;
@@ -53,7 +54,7 @@ function platzAn(fassung, stellen, abschnitt) {
   const freiDarueber = box.top - element.closest("section").getBoundingClientRect().top;
   const breite = Math.min(box.width * platz.breite, ueber > 0 ? freiDarueber * MASS.breiteJeFreierHoehe : Infinity);
   return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch - ueber * breite, breite, dreh, luft };
-}
+});
 
 const platzInDerGeschichte = (fuehrung) => ({ links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot, luft: fuehrung.luft });
 

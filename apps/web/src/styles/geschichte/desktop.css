@@ -317,11 +317,11 @@
   }
 
   /* Auf dem Titelbild steht die Terrasse allein in der Mitte. Das Schlafzimmer daneben erscheint, sobald die Kamera losfährt. */
-  [data-fassung="desktop"] .fahrt:has(.beim-titel) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
+  [data-fassung="desktop"] .fahrt[data-zeigt="titel"] :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
     visibility: hidden;
   }
 
-  [data-fassung="desktop"] .fahrt:has(.fa-spiel:not(.beim-titel)) :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
+  [data-fassung="desktop"] .fahrt[data-zeigt="szenen"] :is(.f-schlafzimmer, [data-teil="ort-zimmer"] > :not(.f-raum)) {
     animation: schlafzimmer-erscheint 0.5s ease-out;
   }
 
@@ -807,6 +807,13 @@
 [data-fassung="desktop"] > [data-halte] .fa-halt {
   scroll-snap-align: start;
   scroll-snap-stop: always;
+}
+
+/* Hier führt immer finger.js. Sonst beginnt Safari unter Last selbst zu scrollen und kämpft mit der Fahrt. */
+@media (pointer: coarse) {
+  [data-fassung="desktop"] > [data-halte] {
+    touch-action: pan-x pinch-zoom;
+  }
 }
 
 [data-fassung="desktop"] > [data-halte],

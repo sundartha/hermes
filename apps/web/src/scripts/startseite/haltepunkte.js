@@ -1,7 +1,9 @@
-import { behalteRichtung, haltepunkte, schiebeBuehne } from "../geschichte/desktop.js";
+import { behalteRichtung, buehne, folge, haltepunkte } from "../geschichte/desktop.js";
+import { lageImDokument } from "../geschichte/masse.js";
 import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
 import { neueGeste } from "./geste.js";
+import { neueSeitenstelle } from "./seitenstelle.js";
 import { rolltSelbst } from "./rollt-selbst.js";
 import { freierRand, halbVerlassenerHalt, haltMitElement, naechsterHalt, rolleBis, zoneAus } from "./zonen.js";
 
@@ -36,16 +38,6 @@ function deltaInPixeln({ deltaY, deltaMode }) {
   return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
 }
 
-function scrolleZu(stelle) {
-  scrollTo({ top: stelle, behavior: "instant" });
-  schiebeBuehne();
-}
-
-function rueckeZu(stelle) {
-  scrolleZu(stelle);
-  behalteRichtung();
-}
-
 function istZuSehen(element) {
   const { top, bottom } = element.getBoundingClientRect();
   return element !== document.body && !element.matches(".fa-halt") && bottom > 0 && top < innerHeight;
@@ -64,6 +56,9 @@ class Anhalten {
     this.ruhig = matchMedia(RUHIG);
     this.geste = neueGeste();
     this.fahrt = null;
+    this.gezogen = false;
+    this.ort = neueSeitenstelle(buehne);
+    folge(this.ort);
     this.zug = neuesZugtempo();
     this.steht = null;
     this.mitTasten = true;
@@ -73,14 +68,19 @@ class Anhalten {
     this.warten = 0;
   }
 
+  setzeFahrt(fahrt) {
+    this.fahrt = fahrt;
+    seite.toggleAttribute("data-faehrt", fahrt !== null);
+  }
+
   zonen() {
     const letzter = this.abschnitte.at(-1);
     return this.abschnitte.map((abschnitt) => {
-      const { top, bottom } = abschnitt.getBoundingClientRect();
+      const { oben, unten } = lageImDokument(abschnitt);
       const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(abschnitt);
-      const von = Math.min(seitenende(), top + scrollY - parseFloat(scrollMarginTop));
-      const unten = bottom + scrollY - innerHeight + parseFloat(scrollMarginBottom);
-      return zoneAus({ von, bis: Math.max(von, abschnitt === letzter ? seitenende() : unten), letzter: abschnitt === letzter, hoehe: innerHeight });
+      const von = Math.min(seitenende(), oben - parseFloat(scrollMarginTop));
+      const ende = unten - innerHeight + parseFloat(scrollMarginBottom);
+      return zoneAus({ von, bis: Math.max(von, abschnitt === letzter ? seitenende() : ende), letzter: abschnitt === letzter, hoehe: innerHeight });
     });
   }
 
@@ -89,12 +89,12 @@ class Anhalten {
   }
 
   stelle() {
-    return this.fahrt?.ziel ?? scrollY;
+    return this.fahrt?.ziel ?? this.ort.jetzt();
   }
 
   fuehre() {
     cancelAnimationFrame(this.fahrt?.bild);
-    this.fahrt = null;
+    this.setzeFahrt(null);
     this.steht = null;
     seite.setAttribute("data-gefuehrt", "");
   }
@@ -103,24 +103,24 @@ class Anhalten {
     return this.fahrt?.lauf.tempo() ?? this.zug.tempo(performance.now());
   }
 
-  gleite(ziel, { dauer, tempo = this.tempo(), setze = scrolleZu } = {}) {
+  gleite(ziel, { dauer, tempo = this.tempo(), setze = () => {} } = {}) {
     this.fuehre();
     this.zug.vergiss();
-    const von = scrollY;
+    const von = this.ort.jetzt();
     const lauf = neueFahrt({ von, ziel, tempo, dauer: this.ruhig.matches ? 0 : (dauer ?? dauerFuerWeg({ ganz: FAHRT_MS, weg: Math.abs(ziel - von), hoehe: innerHeight })) });
     const fahrt = { ziel, lauf, bild: 0 };
-    this.fahrt = fahrt;
+    this.setzeFahrt(fahrt);
     let vorher = null;
-    let gesetzt = von;
     const zeichne = (jetzt) => {
-      if (Math.abs(scrollY - gesetzt) > RUNDUNG_PX) {
-        this.fahrt = null;
+      if (this.ort.wurdeVerlassen()) {
+        this.setzeFahrt(null);
+        this.ort.gibFrei();
         return;
       }
       const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
       vorher = jetzt;
-      gesetzt = Math.max(0, Math.min(seitenende(), stelle));
-      setze(gesetzt);
+      this.ort.setze(Math.max(0, Math.min(seitenende(), stelle)));
+      setze();
       if (stelle === ziel) this.kommeAn();
       else fahrt.bild = requestAnimationFrame(zeichne);
     };
@@ -128,7 +128,8 @@ class Anhalten {
   }
 
   kommeAn() {
-    this.fahrt = null;
+    this.setzeFahrt(null);
+    this.ort.kommeAn();
     const halte = this.halte();
     const amEnde = seitenende() - scrollY <= RUNDUNG_PX;
     const nummer = amEnde ? halte.length - 1 : halte.findIndex((halt) => Math.abs(halt - scrollY) <= RUNDUNG_PX);
@@ -137,7 +138,7 @@ class Anhalten {
 
   schalteWeiter(richtung) {
     const ziel = naechsterHalt(this.halte(), { stelle: this.stelle(), richtung, hoehe: innerHeight });
-    if (Math.abs(ziel - scrollY) > RUNDUNG_PX) this.gleite(ziel);
+    if (Math.abs(ziel - this.ort.jetzt()) > RUNDUNG_PX) this.gleite(ziel);
   }
 
   freierRand(richtung) {
@@ -155,7 +156,16 @@ class Anhalten {
   zieheZu(stelle) {
     this.fuehre();
     this.zug.merke(stelle, performance.now());
-    scrolleZu(stelle);
+    this.ort.setze(stelle);
+  }
+
+  nimmInDieHand() {
+    this.gezogen = true;
+  }
+
+  lasseLos(ziel) {
+    this.gezogen = false;
+    this.gleite(ziel);
   }
 
   uebernimm(richtung) {
@@ -164,10 +174,10 @@ class Anhalten {
     if (richtung < 0 && hier <= 0) return this.ueberlasseDemBrowser();
     if (rand !== null) {
       if (Math.abs(rand - hier) > innerHeight) return this.ueberlasseDemBrowser();
-      return { hier, ab: scrollY, zurueck: this.freierRand(-1) ?? hier, vor: this.freierRand(1) ?? hier, frei: true };
+      return { hier, ab: this.ort.jetzt(), zurueck: this.freierRand(-1) ?? hier, vor: this.freierRand(1) ?? hier, frei: true };
     }
     const nachbar = (wohin) => (this.freierRand(wohin) === null ? naechsterHalt(this.halte(), { stelle: hier, richtung: wohin, hoehe: innerHeight }) : hier);
-    return { hier, ab: scrollY, zurueck: nachbar(-1), vor: nachbar(1), frei: false };
+    return { hier, ab: this.ort.jetzt(), zurueck: nachbar(-1), vor: nachbar(1), frei: false };
   }
 
   ueberlasseDemBrowser() {
@@ -211,7 +221,7 @@ class Anhalten {
     const richtung = ereignis.shiftKey ? -1 : 1;
     const mitTasten = this.mitTasten;
     this.mitTasten = true;
-    this.vorTab = { von: scrollY, tempo: this.tempo() };
+    this.vorTab = { von: this.ort.jetzt(), tempo: this.tempo() };
     if (offenerDialog()) return;
     const szene = haltepunkte().findIndex((halt) => Math.abs(halt - this.stelle()) <= RUNDUNG_PX);
     if (szene < 0) return this.tabbeImAbschnitt();
@@ -248,8 +258,7 @@ class Anhalten {
     if (szene >= 0) return haltepunkte()[szene];
     const nummer = this.abschnitte.findIndex((abschnitt) => abschnitt.contains(element));
     if (nummer < 0) return null;
-    const { top, bottom } = element.getBoundingClientRect();
-    return haltMitElement(this.zonen()[nummer], { von, oben: top + scrollY, unten: bottom + scrollY, hoehe: innerHeight });
+    return haltMitElement(this.zonen()[nummer], { von, ...lageImDokument(element), hoehe: innerHeight });
   }
 
   blaettere(rand, fenster) {
@@ -258,8 +267,9 @@ class Anhalten {
 
   bleibeAmHalt() {
     const { steht } = this;
-    if (!steht || this.fahrt || rastetDerBrowserEin()) return;
-    rueckeZu(this.halte()[steht.nummer]);
+    if (!steht || this.fahrt || this.gezogen || rastetDerBrowserEin()) return;
+    this.ort.setze(this.halte()[steht.nummer]);
+    behalteRichtung();
     this.kommeAn();
   }
 
@@ -271,14 +281,14 @@ class Anhalten {
   }
 
   ruht() {
-    if (this.fahrt || rastetDerBrowserEin()) return;
+    if (this.fahrt || this.gezogen || rastetDerBrowserEin()) return;
     const ziel = this.ruhig.matches ? null : halbVerlassenerHalt(haltepunkte(), scrollY);
     if (ziel === null) this.kommeAn();
-    else this.gleite(ziel, { setze: rueckeZu });
+    else this.gleite(ziel, { setze: behalteRichtung });
   }
 
   setzeRastpunkte() {
-    const oben = this.geschichte.getBoundingClientRect().top + scrollY;
+    const { oben } = lageImDokument(this.geschichte);
     const stellen = haltepunkte();
     this.rastpunkte.forEach((punkt, nummer) => punkt.style.setProperty("top", `${stellen[nummer] - oben}px`));
     this.geschichte.setAttribute("data-halte", "");

@@ -1,19 +1,20 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { glatt, klemme } from "../../geschichte/rechnen.js";
+import { merkbar } from "../../geschichte/masse.js";
 import { mische } from "./start.js";
 
 const { decke: MASS } = daten.bahn;
 
-export function schriftVon(element) {
+export const schriftVon = merkbar((element) => {
   const zeile = document.createRange();
   zeile.selectNodeContents(element);
   return zeile.getBoundingClientRect();
-}
+});
 
-function tastenImKopf() {
+const tastenImKopf = merkbar(() => {
   const boxen = [...document.querySelectorAll(MASS.tasten)].filter((taste) => taste.getClientRects().length > 0).map((taste) => taste.getBoundingClientRect());
   return { links: Math.min(...boxen.map(({ left }) => left)), unten: Math.max(...boxen.map(({ bottom }) => bottom)) };
-}
+});
 
 export function halteUnterDemKopf(lage, hoeheJeBreite) {
   const tasten = tastenImKopf();

@@ -151,8 +151,11 @@ function beantworteSprachausgabe(res) {
   res.end(Buffer.alloc(AUDIO_BYTES, 1));
 }
 
+const AUFLEGEFEHLER = { 422: { code: "90018", title: "Call has already ended" } };
+
 function beantworteAuflegen(res, status = HTTP_OK) {
-  jsonAntwort(res, status === HTTP_OK ? { data: { result: "ok" } } : { errors: [{ code: "10007", title: "Fehler" }] }, status);
+  const fehler = AUFLEGEFEHLER[status] ?? { code: "10007", title: "Fehler" };
+  jsonAntwort(res, status === HTTP_OK ? { data: { result: "ok" } } : { errors: [fehler] }, status);
 }
 
 const gespraechsliste = (gespraeche) => ({ conversations: Object.keys(gespraeche).map((kennung) => ({ conversation_id: kennung })), has_more: false });

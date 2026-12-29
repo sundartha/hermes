@@ -60,6 +60,20 @@ for (const [start, lage] of [["von Hand", VON_HAND("vergleich")], ["nachts", NAC
   });
 }
 
+test("Lasttest: beim Ansturm läuft nur der Ansturm, kein Vergleich und keine Art gegen Staging", async () => {
+  assert.deepEqual((await fahreAblauf(VON_HAND("ansturm"))).jobs, ["ansturm"]);
+});
+
+test("Lasttest: nur die Auswahl ansturm startet den Ansturm", async () => {
+  const { was: auswahl } = ladeLasttest().on.workflow_dispatch.inputs;
+  const mitAnsturm = [];
+  for (const was of auswahl.options) {
+    const { jobs } = await fahreAblauf(VON_HAND(was));
+    if (jobs.includes("ansturm")) mitAnsturm.push(was);
+  }
+  assert.deepEqual(mitAnsturm, ["ansturm"]);
+});
+
 test("Lasttest: bei einer Reihe läuft der Vergleich nicht mit", async () => {
   const { jobs, arten: gefahren } = await fahreAblauf(VON_HAND("nacht"));
   assert.ok(gefahren.length > 0, "die Reihe läuft");
@@ -86,10 +100,10 @@ test("Lasttest: die nächtliche Reihe ist auch bei verspätetem Start und ausges
   assert.ok(hoechstensMin <= platzMin, `die Reihe startet „${termin}“ und braucht bis zu ${hoechstensMin} Minuten (${fristen.map((eintrag) => eintrag.join(" ")).join(", ")}, dazu ${VERSPAETETER_START_MIN} Verspätung), bis zum Nachtlauf „${nachtlauf}“ sind es ${platzMin}`);
 });
 
-test("Lasttest: zur Wahl stehen genau der Vergleich, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
+test("Lasttest: zur Wahl stehen genau der Vergleich, der Ansturm, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
   const { was } = ladeLasttest().on.workflow_dispatch.inputs;
   assert.deepEqual(arten.STAGING_ARTEN, VOLL);
-  assert.deepEqual([...was.options].sort(), ["vergleich", "nacht", "voll", ...arten.STAGING_ARTEN].sort());
+  assert.deepEqual([...was.options].sort(), ["vergleich", "ansturm", "nacht", "voll", ...arten.STAGING_ARTEN].sort());
   assert.equal(was.default, "vergleich");
 });
 
