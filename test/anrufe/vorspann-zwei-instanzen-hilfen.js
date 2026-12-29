@@ -17,7 +17,7 @@ export const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
 export const EL_BEIN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
 export const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 export const ABRECHNUNG_SQL = "SELECT billed_at FROM call WHERE id = $1";
-export const SCHLUESSEL_SPERRE_SQL = "LOCK TABLE anruf_schluessel IN ACCESS EXCLUSIVE MODE";
+export const ANRUFE_SPERRE_SQL = "LOCK TABLE call IN ACCESS EXCLUSIVE MODE";
 export const NUTZUNG_SQL = "SELECT * FROM usage";
 const FREMDE_SPERRE = 6374;
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";

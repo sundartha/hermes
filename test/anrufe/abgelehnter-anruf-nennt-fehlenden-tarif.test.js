@@ -19,7 +19,7 @@ import {
 } from "../helpers/konten-mit-abostand.js";
 
 const ZEITGRENZE_MS = 120_000;
-const GESPERRTE_NUMMER = "+870123456789";
+const GESPERRTE_NUMMER = "+870773123456";
 const NUR_AUSKUNFT_ZUM_KONTO = /FROM calendar_event/;
 
 const TARIF_FEHLT = [

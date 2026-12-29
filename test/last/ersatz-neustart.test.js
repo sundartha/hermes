@@ -29,20 +29,23 @@ const fertigeEingehende = async (mcp) => {
   return (daten?.calls ?? []).filter(({ direction, status }) => direction === "inbound" && status === "completed");
 };
 
-for (const { name, hermesNeu } of [
+const VERBINDUNG = Object.freeze({ TELNYX_SIP_TRUNK_CONNECTION_ID: "verbindung_neustart" });
+
+for (const { name, hermesNeu, weg } of [
   { name: "Startet nur der Ersatz-Server neu", hermesNeu: false },
   { name: "Starten Ersatz-Server und Hermes auf derselben Datenbank neu", hermesNeu: true },
+  { name: "Starten Ersatz-Server und Hermes auf derselben Datenbank neu und wählt ElevenLabs die Anrufe", hermesNeu: true, weg: { OUTBOUND_WEG: "elevenlabs" } },
 ]) {
   test(`${name}, führt ein vorher angelegter Kunde mit seiner alten Nummer einen ausgehenden und einen eingehenden Anruf bis zum Ergebnis`, { timeout: ZEITGRENZE_MS }, async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const durchleitung = await starteDurchleitung(t);
     const schluessel = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
-    const umgebung = { ...ersatzUmgebung(durchleitung.url), ERSATZ_TELNYX_SCHLUESSEL: schluessel };
+    const umgebung = { ...ersatzUmgebung(durchleitung.url), ...VERBINDUNG, ERSATZ_TELNYX_SCHLUESSEL: schluessel };
     const ersatzVorher = await starteErsatz(t, umgebung, KURZE_GESPRAECHE);
     const telnyxSchluessel = (await (await ersatzVorher.hole("/ersatz/telnyx-schluessel")).text()).trim();
     const db = await echteDatenbankMitRolle(t);
     const { ELEVENLABS_INBOUND_SIP_USER, ELEVENLABS_INBOUND_SIP_PASSWORD } = EL_INBOUND_ACCESS_BOOT_ENV;
-    const hermesWerte = { ...hermesUmgebung(ersatzVorher, telnyxSchluessel), ELEVENLABS_INBOUND_SIP_USER, ELEVENLABS_INBOUND_SIP_PASSWORD };
+    const hermesWerte = { ...hermesUmgebung(ersatzVorher, telnyxSchluessel), ELEVENLABS_INBOUND_SIP_USER, ELEVENLABS_INBOUND_SIP_PASSWORD, ...VERBINDUNG, ...weg };
     let srv = await starteHermesAufEchtemPostgres(db.adresse, hermesWerte);
     try {
       const aenderungen = await postgresAenderungen(t, db.adresse);

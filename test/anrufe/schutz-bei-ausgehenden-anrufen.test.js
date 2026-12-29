@@ -83,7 +83,7 @@ async function nichtsGestartet({ srv, anbieter }, res, [status, grund]) {
 
 test("GW0-DENYLIST: eine gesperrte Nummer erreicht den ElevenLabs-Start nie, eine normale schon", async () => {
   await aufDemElWeg({}, async ({ srv, anbieter }) => {
-    await nichtsGestartet({ srv, anbieter }, await rufeAn(srv, { to: "+4990012345678" }), [HTTP_FORBIDDEN, "denylist"]);
+    await nichtsGestartet({ srv, anbieter }, await rufeAn(srv, { to: "+4990090012345" }), [HTTP_FORBIDDEN, "denylist"]);
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     assert.equal(anbieter.starts().length, 1);
   });

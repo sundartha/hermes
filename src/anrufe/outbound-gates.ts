@@ -3,14 +3,12 @@ import {
   BOOTSTRAP_TENANT_ID,
   KYC_OUTBOUND_MIN,
   resolveProfileFrom,
-  E164,
   countryForE164,
   hatKaufbareVorwahl,
-  hasTrunkZeroAfterCountryCode,
   homeCountryCode,
   normalizeDialTarget,
   KUNDENZUSTAND,
-  deniedPrefix,
+  nummernsperre,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -88,7 +86,7 @@ interface Speicher extends PausenSpeicher {
 interface Fehlschlag {
   status: number;
   grund: string;
-  praefix?: string;
+  art?: string;
 }
 
 interface AblehnungsKontext {
@@ -331,14 +329,14 @@ function makeNummernpruefung({
 
   return async (to, caller) => {
     const { profile } = caller;
-    const denied = deniedPrefix(to);
-    if (denied)
+    const sperre = nummernsperre(to);
+    if (sperre?.grund === "format") return { status: HTTP_BAD_REQUEST, grund: "format" };
+    if (sperre)
       return {
         status: HTTP_FORBIDDEN,
         grund: "denylist",
-        praefix: denied,
+        art: sperre.art,
       };
-    if (!E164.test(to) || hasTrunkZeroAfterCountryCode(to)) return { status: HTTP_BAD_REQUEST, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
         status: HTTP_FORBIDDEN,
@@ -465,11 +463,11 @@ function berechtigungsTore(sperreVon: SperreVon, numberGateError: Nummernpruefun
       async run(ctx) {
         const fehler = await numberGateError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
         if (!fehler) return null;
-        const praefix = fehler.praefix ? ` praefix=${fehler.praefix}` : "";
+        const art = fehler.art ? ` art=${fehler.art}` : "";
         return deny(
           fehler.status,
           { error: fehler.grund === "format" ? E164_FORMAT_ERROR : fehler.grund },
-          denialAudit(fehler.grund, ctx, `${praefix} requestedBy=${ctx.requestedBy}`),
+          denialAudit(fehler.grund, ctx, `${art} requestedBy=${ctx.requestedBy}`),
         );
       },
     },

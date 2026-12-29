@@ -125,7 +125,7 @@ export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
   console.log(
     `[webhook-zustellung] loeschtakt_ms=${taktMs} ablage=${mitAblage ? "datenbank" : "speicher"}`,
   );
-  void loeschen().catch(meldeFehler);
+  imHintergrund(loeschen, meldeFehler);
   await zeitplan.plane("webhook-zustellung", taktMs, { lauf: loeschen, beiFehler: meldeFehler });
 }
 

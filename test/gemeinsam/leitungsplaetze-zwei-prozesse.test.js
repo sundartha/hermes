@@ -22,7 +22,7 @@ const WARTEGRENZE_MS = 5_000;
 const WARTEGRENZE_PUFFER_MS = 3_000;
 const ABWEISUNG_FRIST_MS = 2 * WARTEGRENZE_MS + WARTEGRENZE_PUFFER_MS;
 const ELEVENLABS_PLAETZE = 4;
-const ZIEL_VORWAHL = "+49151123401";
+const ZIEL_VORWAHL = "+4915112340";
 const ZIEL_STELLEN = 3;
 const MANDANT_IDS = [0, 1, 2].map((index) => `tenant_lp_pg_${index}`).join(",");
 const EL_WEG = Object.freeze({

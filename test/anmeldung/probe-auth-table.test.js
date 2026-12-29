@@ -28,6 +28,8 @@ const ANTWORTET = Object.freeze({
   KEINE: "keine",
 });
 const SCHUTZ_STATUS = Object.freeze(["401", "403"]);
+const GLEICHWERTIGE_STATUS = /^[1-5][0-9]{2}(\/[1-5][0-9]{2})*$/;
+const nurSchutzStatus = (status) => status.split("/").every((einzelner) => SCHUTZ_STATUS.includes(einzelner));
 
 function leseTabelle() {
   const zeilen = fs.readFileSync(PROBE_SKRIPT, "utf8").split("\n");
@@ -82,11 +84,11 @@ test("Probe-Tabelle: jede Zeile ist wohlgeformt und kommt genau einmal vor", () 
     [],
     `Unbekannte antwortende Schicht. Erlaubt: ${Object.values(ANTWORTET).join(", ")}.`,
   );
-  const kaputterStatus = TABELLE.filter((zeile) => !/^[1-5][0-9]{2}$/.test(zeile.status));
+  const kaputterStatus = TABELLE.filter((zeile) => !GLEICHWERTIGE_STATUS.test(zeile.status));
   assert.deepEqual(
     kaputterStatus.map((zeile) => `${zeile.schluessel} -> ${zeile.status}`),
     [],
-    "Erwarteter Status ist kein HTTP-Statuscode.",
+    "Erwarteter Status ist kein HTTP-Statuscode und keine Liste davon wie 200/503.",
   );
 });
 
@@ -143,7 +145,7 @@ test("Probe-Tabelle: die Einordnung stimmt mit src/kundenkonto/route-policy.js u
 
 test("Probe-Tabelle: sitzungspflichtige Routen erwarten 401 oder 403, nie 404 oder 2xx", () => {
   const falsch = TABELLE.filter(
-    (zeile) => zeile.art === ART.SITZUNG && !SCHUTZ_STATUS.includes(zeile.status),
+    (zeile) => zeile.art === ART.SITZUNG && !nurSchutzStatus(zeile.status),
   ).map((zeile) => `${zeile.schluessel} -> ${zeile.status}`);
   assert.deepEqual(
     falsch,

@@ -6,7 +6,7 @@ import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { config } from "../../src/config.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { lesenDesAnrufs, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, macheRueckfrageSql, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 config.tenancy.consultEnabled = true;
@@ -36,8 +36,9 @@ async function zweiInstanzenUndZweiKunden() {
 
 async function anrufVon(store, tenantId, felder = {}) {
   const call = store.createCall({ direction: "outbound", from: "+4930555000340", to: "+4915112349340", goal: "Termin vereinbaren", tenantId, provider: "telnyx" });
+  const angelegteId = call.id;
   Object.assign(call, felder);
-  await store.persistCall(call.id);
+  await store.persistCall(angelegteId);
   return call.id;
 }
 
@@ -120,6 +121,17 @@ for (const { weg, methode, ende, koerper, status, zeigt } of KUNDENWEGE) {
     ]);
   });
 }
+
+test("Ist der Anruf nicht lesbar, wenn sein Kunde eine Rueckfrage abholt, bekommt er 500, nicht 404", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { sql, a, b } = await zweiInstanzenUndZweiKunden();
+  const callId = await beendeterAnruf(a);
+  const rufe = await starteRouten(t, b, KUNDE_A);
+  const stoerung = await stoereDatenbank(t, sql, lesenDesAnrufs(callId));
+  const { status } = await rufe({ methode: "GET", pfad: `/api/calls/${callId}/consult` });
+  await stoerung.beheben();
+  assert.equal(status, 500);
+});
 
 const UNTER_KUNDE = [
   { lage: "der Kunde des Anrufs", mandant: KUNDE_A, gefunden: true },

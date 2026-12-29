@@ -13,8 +13,8 @@ const CONFIG_IDENTIFIER = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
 const KENNUNG = /^[a-z0-9_]+$/;
 
 const VALID_TO = "+491711234567";
-const DENIED_TO = "+870123456789";
-const FOREIGN_TO = "+15551234567";
+const DENIED_TO = "+870773123456";
+const FOREIGN_TO = "+12125550147";
 
 function defaultStore(overrides = {}) {
   return {

@@ -1,6 +1,6 @@
-const PREISE_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau)
-  SELECT land, zielvorwahl, '{}', "mikroUsd", false
-  FROM jsonb_to_recordset($1::jsonb) AS preis(land text, zielvorwahl text, "mikroUsd" bigint)`;
+const PREISE_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau, beschreibung)
+  SELECT land, zielvorwahl, coalesce(herkunft, '{}'), "mikroUsd", false, coalesce(beschreibung, '')
+  FROM jsonb_to_recordset($1::jsonb) AS preis(land text, zielvorwahl text, herkunft text[], "mikroUsd" bigint, beschreibung text)`;
 const FRISCH_GEPRUEFT_SQL = "INSERT INTO telnyx_preisliste (link, zeilen) VALUES ('https://preisliste.invalid/saat.csv', $1)";
 
 export const LEERE_PREISLISTE = Object.freeze([

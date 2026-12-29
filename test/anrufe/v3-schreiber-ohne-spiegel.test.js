@@ -1,30 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_v3_kunde";
 const ABSENDER = "+4930555000377";
 const ZIEL = "+4915112349977";
-const LESEFEHLER = "Lesen kaputt (v3-test)";
 
 const kontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-function runnerFuer(db, zustand) {
-  return {
-    withClient: (arbeit) =>
-      arbeit({
-        query: (text, params) => {
-          if (zustand.lesenKaputt && String(text).includes("anruf_schluessel")) return Promise.reject(new Error(LESEFEHLER));
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-}
+const runnerFuer = (db) => ({
+  withClient: (arbeit) => arbeit({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
+});
 
-async function neueInstanz(db, zustand = {}) {
-  const store = makePgStore(runnerFuer(db, zustand));
+async function neueInstanz(db) {
+  const store = makePgStore(runnerFuer(db));
   await store.init();
   return store;
 }
@@ -34,13 +25,12 @@ async function aufbau() {
   await neueInstanz(db);
   await kontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
-  const zustandB = {};
-  const b = await neueInstanz(db, zustandB);
+  const b = await neueInstanz(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
   await a.endCallRecord(call.id, "completed");
-  return { db, b, zustandB, callId: call.id };
+  return { db, b, callId: call.id };
 }
 
 async function zeile(db, callId) {
@@ -71,12 +61,12 @@ test("V3-2: addTranscript schreibt die Transkriptzeile eines Anrufs, den nur die
   assert.deepEqual(await transkript(db, callId), [{ role: "callee", text: "Hallo von B" }]);
 });
 
-test("V3-3: ein Lesefehler laesst den Schreiber ablehnen, die Zeile bleibt unveraendert", async () => {
-  const { db, b, zustandB, callId } = await aufbau();
-  zustandB.lesenKaputt = true;
-  await assert.rejects(b.markBilled(callId), { message: LESEFEHLER });
-  await assert.rejects(b.addTranscript(callId, "callee", "verloren"), { message: LESEFEHLER });
-  zustandB.lesenKaputt = false;
+test("V3-3: ein Lesefehler laesst den Schreiber ablehnen, die Zeile bleibt unveraendert", async (t) => {
+  const { db, b, callId } = await aufbau();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  await assert.rejects(b.markBilled(callId), { message: stoerung.meldung });
+  await assert.rejects(b.addTranscript(callId, "callee", "verloren"), { message: stoerung.meldung });
+  await stoerung.beheben();
   assert.equal((await zeile(db, callId)).billed_at, null);
   assert.deepEqual(await transkript(db, callId), []);
 });

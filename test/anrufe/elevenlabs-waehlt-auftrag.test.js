@@ -122,6 +122,7 @@ test("Nimmt ElevenLabs den Auftrag an, steht die Gesprächskennung am laufenden 
   for (const abfragen of [1, 2, 3]) {
     await uhrVorstellen(srv, 2_000);
     await srv.warteBis(t, () => anbieter.gespraechsabfragen(VERGLEICHSGESPRAECH) >= abfragen, [anbieter.ereignisse]);
+    await srv.hintergrund.abwarten();
   }
   assert.equal(anbieter.gespraechsabfragen("conv_1"), 0, "das Vergleichsgespräch der heutigen Methode wurde dreimal abgefragt, conv_1 darf nie abgefragt werden");
 });

@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { warteBis } from "../pg-helpers.js";
 import { ANRUFZEILE_LESEN_SQL, alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf, neuerAnruf, schranke } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_7859_fristen";
 const ZUGRIFFSFRIST_MS = 5000;
 const KURZE_ZUGRIFFSFRIST_MS = 1000;
-const FRISTEN_SQL = "SELECT current_setting('statement_timeout') AS anweisung, current_setting('lock_timeout') AS sperre";
+const FRISTEN_SQL = "SELECT current_setting('statement_timeout') AS anweisung, current_setting('lock_timeout') AS sperre, current_setting('role') AS rolle";
 const SITZUNG_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
 const SITZUNG_VORHER = { anweisung: "20s", sperre: "7s" };
 
@@ -21,6 +23,19 @@ function mitZugriffsfrist(t, ms) {
 async function sitzungsfristen(db) {
   const [zeile] = (await db.query(FRISTEN_SQL)).rows;
   return { anweisung: zeile.anweisung, sperre: zeile.sperre };
+}
+
+async function rolleDerSitzung(db) {
+  const [zeile] = (await db.query(FRISTEN_SQL)).rows;
+  return zeile.rolle;
+}
+
+function merkeFristenBeimNachschlagen(db) {
+  const fristen = [];
+  const vorAnweisung = async (text) => {
+    if (/\bFROM call\b/.test(text) && (await rolleDerSitzung(db)) === SYSTEM_LESER) fristen.push(await sitzungsfristen(db));
+  };
+  return { fristen, vorAnweisung };
 }
 
 async function bekannteSitzungsfristen(db) {
@@ -51,12 +66,47 @@ test("Fristen K1: waehrend leseCall nachschlaegt, zu welchem Kunden der Anruf ge
   const { store, verbindung } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(store, KUNDE);
   await bekannteSitzungsfristen(db);
-  const beimNachschlagen = [];
-  verbindung.vorAnweisung = async (text) => {
-    if (text.includes("FROM anruf_schluessel")) beimNachschlagen.push(await sitzungsfristen(db));
-  };
+  const { fristen, vorAnweisung } = merkeFristenBeimNachschlagen(db);
+  Object.assign(verbindung, { vorAnweisung });
   assert.equal((await store.leseCall(callId))?.id, callId);
-  assert.deepEqual(beimNachschlagen, [{ anweisung: "4s", sperre: "4s" }], "beim Nachschlagen des Kunden gilt die Lesefrist 0,8 x 5000 ms = 4s fuer Anweisung und Sperre");
+  assert.deepEqual(fristen, [{ anweisung: "4s", sperre: "4s" }], "beim Nachschlagen des Kunden gilt die Lesefrist 0,8 x 5000 ms = 4s fuer Anweisung und Sperre");
+});
+
+test("Speichert Hermes etwas zu einem Anruf, bricht die Datenbank schon die Suche nach dessen Kunden nach 5s ab, wie das Speichern selbst", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store, verbindung } = await instanzAuf(db);
+  const callId = await gespeicherterAnruf(store, KUNDE);
+  await bekannteSitzungsfristen(db);
+  const { fristen, vorAnweisung } = merkeFristenBeimNachschlagen(db);
+  Object.assign(verbindung, { vorAnweisung });
+  await store.recordFailureReason(callId, "busy");
+  assert.deepEqual(fristen, [{ anweisung: "5s", sperre: "5s" }], "Fristen der Suche nach dem Kunden");
+  assert.deepEqual(await sitzungsfristen(db), SITZUNG_VORHER, "Fristen der Sitzung danach");
+});
+
+async function sitzungsstand(db) {
+  return { ...(await sitzungsfristen(db)), rolle: await rolleDerSitzung(db) };
+}
+
+test("Findet die Suche nach dem Kunden keinen Anruf, hat die Verbindung danach wieder ihre alten Fristen und ihre alte Rolle", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  await bekannteSitzungsfristen(db);
+  const vorher = await sitzungsstand(db);
+  assert.equal(await store.leseCall("call_gibt_es_nicht"), null);
+  assert.deepEqual(await sitzungsstand(db), vorher);
+});
+
+test("Scheitert die Suche nach dem Kunden, hat die Verbindung danach wieder ihre alten Fristen und ihre alte Rolle", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  await bekannteSitzungsfristen(db);
+  const vorher = await sitzungsstand(db);
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  await assert.rejects(store.leseCall("call_gibt_es_nicht"), { message: stoerung.meldung });
+  assert.deepEqual(await sitzungsstand(db), vorher);
+  await stoerung.beheben();
 });
 
 test("Fristen K1: fragt ein Kunde nach seinem Anruf, bricht die Datenbank jedes Lesen des Anrufs nach 4s ab (0,8 der Zugriffsfrist von 5000 ms), und danach gelten wieder die Fristen der Sitzung", async (t) => {

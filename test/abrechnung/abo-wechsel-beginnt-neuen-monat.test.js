@@ -22,11 +22,11 @@ const jetztS = () => Math.floor(jetztMs() / 1000);
 const zehnTageAlterMonat = () => ({ beginn: jetztS() - 10 * TAG_S, ende: jetztS() + 20 * TAG_S });
 const zielpreis = (name, { id: price }, vorgabe) => ({ wechselvorschauen: [{ id: kennungenVon(name).abo, price, ...vorgabe }] });
 
-async function verbrauche(name, minuten) {
+async function verbrauche(name, minuten, vorS = 3600) {
   await sql(
     `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
      VALUES ($1, $2, NULL, $3, $4, 0, $5, false)`,
-    [randomUUID(), mandantVon(name), USAGE_EVENT_KIND.VOICE_MINUTE, minuten, new Date(jetztMs() - 3_600_000).toISOString()],
+    [randomUUID(), mandantVon(name), USAGE_EVENT_KIND.VOICE_MINUTE, minuten, new Date(jetztMs() - vorS * 1000).toISOString()],
   );
 }
 
@@ -37,12 +37,12 @@ const anrufSeit = (name, abgehobenVorS) =>
     [randomUUID(), mandantVon(name), new Date(jetztMs() - 120_000).toISOString(), abgehobenVorS === null ? null : new Date(jetztMs() - abgehobenVorS * 1000).toISOString()],
   );
 
-async function starterKunde(name, { monat = zehnTageAlterMonat(), zeile = {}, zahlung = "gelingt" } = {}) {
+async function starterKunde(name, { monat = zehnTageAlterMonat(), zeile = {}, rechnung = {}, zahlung = "gelingt" } = {}) {
   const lines = { object: "list", has_more: false, url: "/v1/invoices", data: [{ ...monatszeile(STARTER.unit_amount, monat), ...zeile }] };
   const bestand = starterBestand(name, {
     preise: [STARTER, PLUS, PRO_FUER_36_99],
     abos: [aboVon(name, { items: postenZu(STARTER, monat) })],
-    rechnungen: [rechnungVon(name, { lines })],
+    rechnungen: [rechnungVon(name, { lines, ...rechnung })],
     ...zielpreis(name, PLUS, { zahlung }),
   });
   return angemeldeterKunde(name, bestand, kopieVon(name, { currentPeriodStart: monat.beginn, currentPeriodEnd: monat.ende }));
@@ -85,6 +85,13 @@ for (const { fall, name, verbraucht, zeile, abzug, zahlt } of [
     assert.deepEqual(await minutenVon(kunde), { enthalten: 60, uebrig: 60 });
   });
 }
+
+test("30 Minuten aus dem Vormonat zählen nicht mit: nach 10 von 30 Tagen ohne einen Anruf in diesem Monat bleibt es bei zwei Dritteln Abzug", async () => {
+  const kunde = await starterKunde("vormonat");
+  await verbrauche("vormonat", 30, 11 * TAG_S);
+
+  assert.equal((await zeigeAngebot(kunde, "plus")).creditCents, 333);
+});
 
 test("Starter zu Plus am zehnten Tag: der neue Monat beginnt heute und endet nicht mehr mit dem alten", async () => {
   const kunde = await starterKunde("neuer_monat");
@@ -141,11 +148,36 @@ test("Die Karte wird abgelehnt: der alte Monat läuft weiter, mit den Minuten, d
   assert.deepEqual(await minutenVon(kunde), { enthalten: 30, uebrig: 18 });
 });
 
-test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgrade_not_possible statt eines geratenen Abzugs", async () => {
+async function kundeOhneBezahltenMonat(name) {
   const monat = zehnTageAlterMonat();
-  const kunde = await starterKunde("unbezahlt", { monat, zeile: { period: { start: monat.beginn - 30 * TAG_S, end: monat.beginn } } });
+  return starterKunde(name, { monat, zeile: { period: { start: monat.beginn - 30 * TAG_S, end: monat.beginn } } });
+}
+
+test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgrade_not_possible statt eines geratenen Abzugs", async () => {
+  const kunde = await kundeOhneBezahltenMonat("unbezahlt");
 
   assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Die Rechnung des laufenden Monats ist gestellt, aber noch offen: 409 upgrade_not_possible, denn was nicht bezahlt ist, wird nicht abgezogen", async () => {
+  const kunde = await starterKunde("rechnung_offen", { rechnung: { status: "open", amount_remaining: STARTER.unit_amount } });
+
+  assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Stripe nennt kein Ende des laufenden Monats: 409 upgrade_not_possible, statt dem Kunden den Abzug still zu streichen", async () => {
+  const kunde = await starterKunde("ohne_ende");
+  const abo = aboVon("ohne_ende", { items: { data: [{ id: "si_ohne_ende", price: STARTER, current_period_start: zehnTageAlterMonat().beginn }] } });
+  await nachbau.bestelle({ methode: "GET", pfad: "/v1/subscriptions", status: 200, inhalt: JSON.stringify({ object: "list", data: [abo], has_more: false }) });
+
+  assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Bestellt der Kunde trotzdem, obwohl für den laufenden Monat keine bezahlte Rechnung vorliegt: 409 upgrade_not_possible, nichts wird abgebucht", async () => {
+  const kunde = await kundeOhneBezahltenMonat("unbezahlt_bestellt");
+
+  assert.deepEqual(await bestelle(kunde, "plus", { prorationDate: jetztS(), creditCents: 0 }), abgewiesen("upgrade_not_possible"));
+  assert.deepEqual(await abgebucht("unbezahlt_bestellt"), []);
 });
 
 test("Während der Kunde telefoniert, geht der Wechsel nicht: 409 call_in_progress, nichts wird abgebucht, denn der Rest des Gesprächs zählte sonst in keinem der beiden Monate", async () => {

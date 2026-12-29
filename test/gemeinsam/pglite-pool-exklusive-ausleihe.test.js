@@ -4,6 +4,7 @@ import pg from "pg";
 
 import { neuePglite } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const ERSTER_MANDANT = "t_erste_ausleihe";
 const ZWEITER_MANDANT = "t_zweite_ausleihe";
@@ -41,4 +42,29 @@ test("pglite-Pool: die zweite Ausleihe wartet auf die Freigabe der ersten, deren
   const zweiteAusleihe = await zweite;
   assert.equal(await mandantVon(zweiteAusleihe), ZWEITER_MANDANT);
   zweiteAusleihe.release();
+});
+
+test("makePgTestStore: eine zweite gleichzeitige Arbeit sieht weder die Datenbankrolle noch den Kunden der offenen Transaktion", async () => {
+  const { runner } = await makePgTestStore();
+  const rolleUndMandant = async (client) =>
+    (await client.query("SELECT current_setting('role') AS rolle, coalesce(current_setting('app.current_tenant', true), '') AS mandant")).rows[0];
+  const vorher = await runner.withClient(rolleUndMandant);
+  const geoeffnet = Promise.withResolvers();
+  const abschliessen = Promise.withResolvers();
+
+  const erste = runner.withClient(async (client) => {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL ROLE hermes_system_leser");
+    await client.query("SELECT set_config('app.current_tenant', $1, true)", [ERSTER_MANDANT]);
+    geoeffnet.resolve();
+    await abschliessen.promise;
+    await client.query("COMMIT");
+  });
+  await geoeffnet.promise;
+  const zweite = runner.withClient(rolleUndMandant);
+  await abgeben();
+  abschliessen.resolve();
+  await erste;
+
+  assert.deepEqual(await zweite, vorher);
 });

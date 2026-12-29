@@ -23,7 +23,7 @@ import {
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./config.ts";
-import { configFingerprint, sleep, audit, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { configFingerprint, sleep, audit, fehlerText, imHintergrund, jetztDatum, jetztMs } from "./utils/eingang.ts";
 import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { meldePreislisteFehler, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -521,6 +521,8 @@ async function starteWarteschlange(provisioning) {
   }
 }
 
+const meldeStartlaufFehler = (kennzeichen) => (fehler) => console.error(`${kennzeichen} Startlauf fehlgeschlagen:`, fehlerText(fehler));
+
 export async function bootServer({
   app,
   config,
@@ -530,7 +532,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, preislisteLauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, preislisteLauf, minutenverbrauch, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -593,21 +595,21 @@ export async function bootServer({
 
   await expireOrphanedConsults(store);
 
-  void starteNummerntausch({ store, config, numberProvisioning, audit: auditStore });
+  imHintergrund(() => starteNummerntausch({ store, config, numberProvisioning, audit: auditStore }), meldeStartlaufFehler("[nummerntausch]"));
 
   const httpServer = app.listen(config.server.port, () => {
     httpServer.off("error", beendeBeiFehlerBeimBelegen);
     const port = httpServer.address().port;
     setBoundGatewayPort(port);
     logBootBanner(config, port);
-    void inboundTrunkSweep.runBootSweep();
-    void provisioning.reconcileOrphanedProvisioning();
-    void probeMailBoot(config).catch((fehler) =>
+    imHintergrund(() => inboundTrunkSweep.runBootSweep(), meldeStartlaufFehler("[el-trunk]"));
+    imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
+    imHintergrund(() => probeMailBoot(config), (fehler) =>
       console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
     );
-    void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
-    void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
-    imHintergrund(preislisteLauf.pruefen, meldePreislisteFehler);
+    imHintergrund(() => priceDriftWatch.runBootProbe(), (err) => console.error("[price-drift] Boot-Sonde:", err.message));
+    imHintergrund(() => nachbuchlauf.nachbuchen(), (err) => console.error(NACHBUCHEN_LOG, err.message));
+    pruefePreislisteBeimStart(preislisteLauf, minutenverbrauch);
     starteLebenszeichen(config.server);
   });
   const beendeBeiFehlerBeimBelegen = (err) => {
