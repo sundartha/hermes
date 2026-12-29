@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
@@ -436,7 +437,7 @@ for (const [fall, zusatz] of SPEICHER_OHNE_PAUSEN_LESEWEG) {
     });
     assert.equal(ergebnis.status, HTTP_FORBIDDEN);
     assert.equal(ergebnis.body.error, "frozen");
-    assert.deepEqual(zeilen, [`place_call_denied to=${ergebnis.to} grund=frozen quelle=anrufpause`]);
+    assert.deepEqual(zeilen, [`place_call_denied to=${maskNumber(ergebnis.to)} grund=frozen quelle=anrufpause`]);
     assert.equal(ergebnis.wahlversuche, 0, "trotz nicht lesbarer Anrufpause wurde gewaehlt");
     assert.equal(await anrufeAn(ergebnis.to), 0, "ein Anruf-Datensatz entstand");
   });

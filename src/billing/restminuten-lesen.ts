@@ -77,19 +77,15 @@ interface HoechstdauerAuftrag {
   abgehobenAt: string;
 }
 
-async function grenzeS(lies: typeof liesRestminuten, { store, minutenJeTarif, call, jetztMs }: GrenzAuftrag): Promise<number> {
+export async function liesGespraechsgrenzeS({ store, minutenJeTarif, call, jetztMs }: GrenzAuftrag): Promise<number> {
   const betreiber = call.tenantId === BOOTSTRAP_TENANT_ID;
-  const rest = betreiber ? 0 : await lies({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
+  const rest = betreiber ? 0 : await liesRestOderFehler(restminuten, { store, minutenJeTarif, tenantId: call.tenantId, jetztMs });
   return gespraechsgrenzeS({ betreiber, restminuten: rest, minutenfaktor: call.minutenfaktor });
 }
 
-const liesRestminutenOderFehler = (auftrag: LeseAuftrag): Promise<number> => liesRestOderFehler(restminuten, auftrag);
-
-export const liesGespraechsgrenzeS = (auftrag: GrenzAuftrag): Promise<number> => grenzeS(liesRestminutenOderFehler, auftrag);
-
-async function setzeGrenzeAbAbheben(lies: typeof liesRestminuten, { store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
+export async function setzeHoechstdauerOderFehler({ store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
   const abgehobenMs = Date.parse(abgehobenAt);
-  const dauerS = await grenzeS(lies, { store, minutenJeTarif, call, jetztMs: abgehobenMs });
+  const dauerS = await liesGespraechsgrenzeS({ store, minutenJeTarif, call, jetztMs: abgehobenMs });
   if (dauerS <= 0) return 0;
   await store.setzeHoechstdauerFrist?.({
     callId: call.id,
@@ -99,10 +95,6 @@ async function setzeGrenzeAbAbheben(lies: typeof liesRestminuten, { store, minut
   });
   return dauerS;
 }
-
-export const setzeHoechstdauerAbAbheben = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminuten, auftrag);
-
-export const setzeHoechstdauerOderFehler = (auftrag: HoechstdauerAuftrag): Promise<number> => setzeGrenzeAbAbheben(liesRestminutenOderFehler, auftrag);
 
 export async function verlaengereLaufendeAnrufe({ store, minutenJeTarif, tenantId, jetztMs }: Omit<LeseAuftrag, "store"> & { store: HoechstdauerSpeicher }): Promise<void> {
   const restS = await liesRestsekunden({ store, minutenJeTarif, tenantId, jetztMs });

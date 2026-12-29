@@ -43,10 +43,17 @@ function knownToolErrorCodeText(err: unknown): FehlerText | undefined {
   return typeof entry === "function" ? entry(String(feld(err, "field"))) : entry;
 }
 
+function zuWenigMinutenText(err: unknown): string | undefined {
+  const minutenfaktor = feld(err, "minutenfaktor");
+  const restminuten = feld(err, "restminuten");
+  if (typeof minutenfaktor !== "number" || typeof restminuten !== "number") return undefined;
+  return MCP_TEXTS.en.notEnoughMinutes(minutenfaktor, restminuten);
+}
+
 function denialReasonText(err: unknown): FehlerText | undefined {
   const reason = feld(err, "reason");
   if (typeof reason !== "string") return undefined;
-  const denialText = TEXTE.denials[reason];
+  const denialText = (reason === "minutes" ? zuWenigMinutenText(err) : undefined) ?? TEXTE.denials[reason];
   if (denialText) return denialText;
   console.warn("[mcp] unbekannter Ablehnungsgrund:", sanitizedDenialReason(reason));
   return TEXTE.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN];

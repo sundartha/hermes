@@ -11,7 +11,6 @@ import {
   normalizeDialTarget,
   KUNDENZUSTAND,
   deniedPrefix,
-  isDenied,
 } from "../begriffe/eingang.ts";
 import { calleeIsOwner } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
@@ -26,6 +25,7 @@ import {
   HTTP_TOO_MANY_REQUESTS,
   MS_PER_HOUR,
   jetztMs,
+  maskNumber,
 } from "../utils/eingang.ts";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store/eingang.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
@@ -131,7 +131,7 @@ const PLACE_CALL_DENIED_EVENT = "place_call_denied";
 const denialAudit = (grund: string, ctx: { to: string }, detailSuffix = ""): NonNullable<OffeneAblehnung["audit"]> => ({
   event: PLACE_CALL_DENIED_EVENT,
   grund,
-  detail: `to=${ctx.to} grund=${grund}${detailSuffix}`,
+  detail: `to=${maskNumber(ctx.to)} grund=${grund}${detailSuffix}`,
 });
 
 export async function ausgehendGesperrt(
@@ -151,8 +151,6 @@ const liesSperre = async (store: Speicher, tenantId: string) => {
 const matchesPrefix = (to: string, codes: readonly string[]) => codes.includes("*") || codes.some((code) => to.startsWith(code));
 const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
-export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
-
 const soldByPlatform = (fromNumber: unknown) => hatKaufbareVorwahl(fromNumber);
 
 function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
@@ -165,7 +163,7 @@ function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
   return countryForE164(fromNumber) !== targetCountry;
 }
 
-const GATE_CHAIN_LENGTH = 16;
+const GATE_CHAIN_LENGTH = 15;
 
 function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehnung {
   return {
@@ -254,7 +252,7 @@ const ergaenze = (ctx: Kontext, felder: Partial<Kontext>): void => {
   Object.assign(ctx, felder);
 };
 
-const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
+const deny = (status: number, body: OffeneAblehnung["body"], audit: OffeneAblehnung["audit"] = null) => ({
   status,
   body,
   audit,
@@ -341,7 +339,7 @@ function makeNummernpruefung({
         grund: "denylist",
         praefix: denied,
       };
-    if (!E164.test(to)) return { status: HTTP_BAD_REQUEST, grund: "format" };
+    if (!E164.test(to) || hasTrunkZeroAfterCountryCode(to)) return { status: HTTP_BAD_REQUEST, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
         status: HTTP_FORBIDDEN,
@@ -429,13 +427,6 @@ function zielTore(store: Speicher, eigeneNummern: EigeneNummern): Tor<Kontext, O
         return null;
       },
     },
-    {
-      name: "trunk_zero_normalized",
-      run(ctx) {
-        if (!isTrunkZeroFormatError(ctx.to)) return null;
-        return deny(HTTP_BAD_REQUEST, { error: E164_FORMAT_ERROR });
-      },
-    },
   ];
 }
 
@@ -475,11 +466,10 @@ function berechtigungsTore(sperreVon: SperreVon, numberGateError: Nummernpruefun
       async run(ctx) {
         const fehler = await numberGateError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
         if (!fehler) return null;
-        if (fehler.status === HTTP_BAD_REQUEST) return deny(HTTP_BAD_REQUEST, { error: E164_FORMAT_ERROR });
         const praefix = fehler.praefix ? ` praefix=${fehler.praefix}` : "";
         return deny(
           fehler.status,
-          { error: fehler.grund },
+          { error: fehler.grund === "format" ? E164_FORMAT_ERROR : fehler.grund },
           denialAudit(fehler.grund, ctx, `${praefix} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -585,7 +575,8 @@ function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Pre
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
-        const ohneMinuten = () => deny(HTTP_PAYMENT_REQUIRED, { error: "minutes" }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
+        const ohneMinuten = (zahlen: { minutenfaktor?: number; restminuten?: number } = {}) =>
+          deny(HTTP_PAYMENT_REQUIRED, { error: "minutes", ...zahlen }, denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`));
         const rest = await liesRestminuten({
           store,
           minutenJeTarif: config.billing.minutenJeTarif,
@@ -596,7 +587,7 @@ function abschlussTore({ store, config, liesPreis }: Umgebung & { liesPreis: Pre
         const preis = await liesPreis(ctx);
         if (preis === null) return deny(HTTP_FORBIDDEN, { error: "kein_preis" }, denialAudit("kein_preis", ctx, ` tenant=${ctx.tenantId}`));
         const faktor = minutenfaktor(preis, MINUTENFAKTOR_SAETZE);
-        if (rest < faktor) return ohneMinuten();
+        if (rest < faktor) return ohneMinuten({ minutenfaktor: faktor, restminuten: rest });
         ergaenze(ctx, { minutenfaktor: faktor, restminuten: rest });
         return null;
       },

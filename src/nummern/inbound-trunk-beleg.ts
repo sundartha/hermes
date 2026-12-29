@@ -9,7 +9,7 @@ import {
   zugangsFingerabdruck,
   type NummernBeleg,
 } from "../begriffe/eingang.ts";
-import { ausgangsTrunkKoerper, traegtAusgang, type Ausgang } from "./ausgangs-trunk.ts";
+import { hatUnserenAusgang, type Ausgang } from "./ausgangs-trunk.ts";
 
 interface Trunk {
   has_auth_credentials?: unknown;
@@ -343,11 +343,7 @@ function makeNummernPruefung({
     return leseTrunkBeleg({ lies, number, soll: sollZugang() });
   }
 
-  function hatAusgang(registrierung: Registrierung | undefined) {
-    const { trunkBenutzer, trunkPasswort } = config.voice.elevenLabsOutbound;
-    const soll = ausgangsTrunkKoerper({ benutzer: trunkBenutzer, passwort: trunkPasswort }).outbound_trunk_config;
-    return traegtAusgang({ registrierung, benutzer: soll?.credentials.username });
-  }
+  const hatAusgang = (registrierung: Registrierung | undefined) => hatUnserenAusgang(registrierung, config.voice.elevenLabsOutbound);
 
   async function stelleAusgangSicher(number: AktiveNummer, eintrag: Registrierung | undefined) {
     const { agentId } = config.voice.elevenLabsOutbound;
