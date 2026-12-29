@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { callTools, CLOSE_PX, FINGER } from "./gespraech-im-browser.js";
 import { HOME } from "./halte-im-browser.js";
 import { isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
-import { HALF, inScope, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
+import { HALF, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
 import { ask, assertOnePartFillsWindow, describeOnPhone, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
 
 const OTHER_PAGE = UNKNOWN_ADDRESS;
@@ -59,14 +59,11 @@ async function goToSection(tab, anchor) {
 }
 
 function placeForFinger() {
-  const fullyShown = (element) => {
-    const box = element.getBoundingClientRect();
-    return isShown(element) && isInWindow(element) && !isCovered(element, box);
-  };
+  const reachable = (element) => isShown(element) && !isCovered(element, element.getBoundingClientRect());
   const area = (element) => element.offsetWidth * element.offsetHeight;
-  const largest = (selector) => inScope(selector).filter(fullyShown).sort((one, other) => area(other) - area(one))[0];
+  const largest = (selector) => inScope(selector).filter(reachable).sort((one, other) => area(other) - area(one))[0];
   const element = largest("button, a[href], summary") ?? largest("h1, h2, h3, p");
-  if (!element) throw new Error("Im Fenster ist nichts ganz zu sehen, worauf man tippen kann");
+  if (!element) throw new Error("Im Fenster ist nichts zu sehen, dessen Mitte ein Finger treffen kann");
   const { left, top, width, height } = element.getBoundingClientRect();
   window.recordedTap = null;
   addEventListener("click", (event) => {
@@ -78,7 +75,7 @@ function placeForFinger() {
 }
 
 async function tapOnce(tab) {
-  const finger = await ask(tab, "placeForFinger()", [placeForFinger, isInWindow]);
+  const finger = await ask(tab, "placeForFinger()", [placeForFinger]);
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
   await pause(FINGER_TOUCHES_MS);
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
