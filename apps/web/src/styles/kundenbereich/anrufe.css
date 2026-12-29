@@ -93,6 +93,7 @@
 }
 
 .kb-wann {
+  max-width: 200px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -235,6 +236,7 @@
 
   .kb-wann {
     grid-area: wann;
+    max-width: none;
     text-align: left;
     font-size: 13.5px;
     color: var(--leise);

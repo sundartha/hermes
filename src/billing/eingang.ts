@@ -28,7 +28,7 @@ export {
   estimatedAbortUsage,
 } from "./llm-usage.js";
 export { planUsagePercent, quotaView, tenantQuotaView } from "./meter.js";
-export { makeMetering, voiceMinutesOf } from "./metering.ts";
+export { gesprocheneMinuten, makeMetering, voiceMinutesOf } from "./metering.ts";
 export type { Nachbuchung } from "./metering.ts";
 export { requirePublicUrl } from "./payment-gate.ts";
 export {
