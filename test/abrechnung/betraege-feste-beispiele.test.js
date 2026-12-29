@@ -216,52 +216,6 @@ for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
   });
 }
 
-const TELNYX_MINUTEN_FAELLE = [
-  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:00:00.000Z", erwartet: 0 },
-  {
-    name: "0 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:00:00.000Z",
-    erwartet: 1,
-  },
-  {
-    name: "121 Sekunden",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T12:02:01.000Z",
-    erwartet: 3,
-  },
-  {
-    name: "Ende vor Abheben",
-    answeredAt: "2026-07-01T12:00:00.000Z",
-    endedAt: "2026-07-01T11:59:00.000Z",
-    erwartet: null,
-  },
-  { name: "ohne Ende", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: null, erwartet: null },
-];
-
-for (const { name, answeredAt, endedAt, erwartet } of TELNYX_MINUTEN_FAELLE) {
-  test(`feste Beispiele: Telnyx-Minuten eines Anrufs von ${name}: ${erwartet}`, async () => {
-    const telnyxMinuten = await rechenfunktion("telnyxMinuten");
-    assert.equal(telnyxMinuten(answeredAt, endedAt), erwartet);
-  });
-}
-
-const MINUTENPREIS_FAELLE = [
-  { richtung: "outbound", nummer: "+4915112345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+4917012345678", mikroUsd: 40_100 },
-  { richtung: "outbound", nummer: "+493012345678", mikroUsd: 23_100 },
-  { richtung: "inbound", nummer: "+493012345678", mikroUsd: 18_700 },
-  { richtung: "outbound", nummer: "+12025550100", mikroUsd: null },
-  { richtung: "outbound", nummer: null, mikroUsd: null },
-];
-
-for (const { richtung, nummer, mikroUsd } of MINUTENPREIS_FAELLE) {
-  test(`feste Beispiele: der Telnyx-Minutenpreis ${richtung} an ${nummer} ist ${mikroUsd} Mikro-USD`, async () => {
-    const minutenpreis = await rechenfunktion("minutenpreis");
-    assert.equal(minutenpreis(richtung, nummer), mikroUsd);
-  });
-}
-
 test("feste Beispiele: der Abrechnungszeitraum mit Ende 15.07. beginnt am 15.06., mit Ende 31.03. am 28.02.", () => {
   assert.equal(
     periodStartFromEnd(ZEITRAUM_ENDE_SEKUNDEN).toISOString(),

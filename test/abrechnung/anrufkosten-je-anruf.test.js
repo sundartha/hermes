@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { GELOESCHT, gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 
@@ -36,18 +37,16 @@ const ERSTER_BETRAG_MIKRO_USD = 120_000;
 const HOEHERER_BETRAG_MIKRO_USD = 150_000;
 const EINGEHEND_BETRAG_MIKRO_USD = 50_000;
 const MOBIL_ZWEI_MINUTEN_MIKRO_USD = 80_200;
-const EINGEHEND_EINE_MINUTE_MIKRO_USD = 18_700;
 
 const MOBILNUMMER = "+4915112345678";
 const EIGENE_NUMMER = "+493012345678";
-const NUMMER_OHNE_PREIS = "+14155550100";
+const US_NUMMER = "+14155550100";
 
 const ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
     answered_at, ended_at, billed_at, max_duration_s, provider, elevenlabs_conversation_id, answered_unclear_reason, actual_cost_micro_cents)
   VALUES ($1, $2, 'tok_' || $1, $3, 'completed', '+15005550006', $4, 'Termin vereinbaren', $5, $6, $7, $7, 600, 'telnyx', $8, $9, $10)`;
 
-const ZEILEN_LESEN = `SELECT call_id, tenant_id, elevenlabs_mikro_usd::float8 AS elevenlabs_mikro_usd,
-    telnyx_minuten::float8 AS telnyx_minuten, telnyx_mikro_usd::float8 AS telnyx_mikro_usd
+const ZEILEN_LESEN = `SELECT call_id, tenant_id, elevenlabs_mikro_usd::float8 AS elevenlabs_mikro_usd
   FROM anruf_kosten ORDER BY call_id`;
 
 const gespraechMitMetadaten = (metadata) => ({ status: 200, koerper: { status: "done", metadata } });
@@ -139,26 +138,7 @@ async function zeilen(srv) {
 const kostenMeldungen = (srv, callId) =>
   srv.stdout.split("\n").filter((logZeile) => logZeile.includes("[anrufkosten] quelle=") && logZeile.endsWith(` call=${callId}`));
 
-const meldungstexte = (srv, callId) => kostenMeldungen(srv, callId).map((logZeile) => logZeile.slice(logZeile.indexOf("[anrufkosten]")));
-
-let laeufeMitMeldungen = 0;
-
-async function einLaufMitAllenMeldungen(dienst, t) {
-  laeufeMitMeldungen += 1;
-  const zuletztGemeldet = `call_ak_zuletzt_gemeldet_${laeufeMitMeldungen}`;
-  dienst.attrappe.antworte(gespraechVon(zuletztGemeldet), STOERUNG);
-  await dienst.beendeterAnruf(zuletztGemeldet, { endeVorSekunden: ZWEI_MINUTEN_NACH_ENDE_S + 1 });
-  const stand = await dienst.einLauf(t);
-  await dienst.warteAufMeldung(t, zuletztGemeldet, /quelle=elevenlabs/);
-  return stand;
-}
-
-const zeile = (tenantId, { el, minuten, telnyx }) => ({
-  tenant_id: tenantId,
-  elevenlabs_mikro_usd: el,
-  telnyx_minuten: minuten,
-  telnyx_mikro_usd: telnyx,
-});
+const zeile = (tenantId, elevenlabsMikroUsd) => ({ tenant_id: tenantId, elevenlabs_mikro_usd: elevenlabsMikroUsd });
 
 const KUNDENSTAND = [
   ["SELECT row_to_json(u)::text AS z FROM usage u WHERE tenant_id = $1", "usage"],
@@ -172,7 +152,7 @@ async function kundenstand(srv) {
   return stand;
 }
 
-const KOSTENZEILE_61_S = zeile(BOOTSTRAP_TENANT_ID, { el: ERSTER_BETRAG_MIKRO_USD, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD });
+const KOSTENZEILE_61_S = zeile(BOOTSTRAP_TENANT_ID, ERSTER_BETRAG_MIKRO_USD);
 const KOSTENZEILE_61_S_HOEHER = { ...KOSTENZEILE_61_S, elevenlabs_mikro_usd: HOEHERER_BETRAG_MIKRO_USD };
 
 test("anrufkosten: ausgehend steht die Kostenzeile ab 2 Minuten nach Ende, danach fragt kein Lauf ElevenLabs noch einmal ab, auch nicht nach 6 Stunden bei geändertem Betrag", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -258,7 +238,7 @@ test("anrufkosten: ein bei ElevenLabs gescheitertes Gespräch mit Betrag bekommt
   assert.deepEqual((await gemeinsam.einLauf(t)).call_ak_gescheitert, KOSTENZEILE_61_S);
 });
 
-test("anrufkosten: eingehend gilt der Eingangspreis, ohne Annahme und ohne Gespräch steht sofort eine Nullzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten: eingehend steht der Betrag von ElevenLabs, ohne Gespräch dort steht sofort eine Nullzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, attrappe } = gemeinsam;
   const eingehend = { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S, direction: "inbound", to: EIGENE_NUMMER };
   attrappe.antworte("conv_ak_eingehend", gespraech(EINGEHEND_BETRAG_USD, GESPRAECH_30_S));
@@ -267,19 +247,16 @@ test("anrufkosten: eingehend gilt der Eingangspreis, ohne Annahme und ohne Gespr
   await gemeinsam.beendeterAnruf("call_ak_abgewiesen", { ...eingehend, gespraechSekunden: GESPRAECH_45_S, gespraechId: null });
 
   const stand = await gemeinsam.einLauf(t);
-  assert.deepEqual(
-    stand.call_ak_eingehend,
-    zeile(BOOTSTRAP_TENANT_ID, { el: EINGEHEND_BETRAG_MIKRO_USD, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
-  );
+  assert.deepEqual(stand.call_ak_eingehend, zeile(BOOTSTRAP_TENANT_ID, EINGEHEND_BETRAG_MIKRO_USD));
   assert.deepEqual(
     stand.call_ak_nicht_angenommen,
-    zeile(BOOTSTRAP_TENANT_ID, { el: 0, minuten: 0, telnyx: 0 }),
+    zeile(BOOTSTRAP_TENANT_ID, 0),
     "ohne Annahme und ohne ElevenLabs-Gespräch: Nullzeile",
   );
   assert.deepEqual(
     stand.call_ak_abgewiesen,
-    zeile(BOOTSTRAP_TENANT_ID, { el: 0, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
-    "abgewiesener eingehender Anruf mit Ansage: ElevenLabs 0, Telnyx nach Minuten",
+    zeile(BOOTSTRAP_TENANT_ID, 0),
+    "abgewiesener eingehender Anruf mit Ansage: kein Gespräch bei ElevenLabs, also 0",
   );
   await gemeinsam.einLauf(t);
   for (const id of ["call_ak_eingehend", "call_ak_nicht_angenommen", "call_ak_abgewiesen"])
@@ -308,7 +285,7 @@ test("anrufkosten: haben zwei Kunden je einen beendeten Anruf, bekommt jeder gen
   assert.deepEqual(stand.call_zk_erster, KOSTENZEILE_61_S, "erster Kunde: 61 Sekunden ausgehend zu einer Mobilnummer, 0,12 USD bei ElevenLabs");
   assert.deepEqual(
     stand.call_zk_zweiter,
-    zeile(ZWEITER_KUNDE, { el: EINGEHEND_BETRAG_MIKRO_USD, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
+    zeile(ZWEITER_KUNDE, EINGEHEND_BETRAG_MIKRO_USD),
     "zweiter Kunde: 30 Sekunden eingehend, 0,05 USD bei ElevenLabs",
   );
 });
@@ -329,7 +306,7 @@ test("anrufkosten: scheitert das Ablegen einer Zeile, wird es gemeldet und der n
     await gemeinsam.beendeterAnruf("call_ak_frei", { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S, gespraechId: null });
 
     const stand = await gemeinsam.einLauf(t);
-    assert.deepEqual(stand.call_ak_frei, zeile(BOOTSTRAP_TENANT_ID, { el: 0, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD }));
+    assert.deepEqual(stand.call_ak_frei, zeile(BOOTSTRAP_TENANT_ID, 0));
     assert.equal(stand.call_ak_gesperrt, undefined, "scheitert das Ablegen, steht für den Anruf keine Zeile");
     await gemeinsam.warteAufMeldung(t, "call_ak_gesperrt", /\[anrufkosten\] quelle=speicher grund=\S+ call=/);
   });
@@ -343,29 +320,14 @@ const ELEVENLABS_FEHLT = Object.freeze({
   call_ak_el_null_bei_dauer: gespraech(0, GESPRAECH_61_S),
 });
 
-const TELNYX_FEHLT = Object.freeze({
-  call_ak_tx_unklar: { unklar: "annahme_unklar" },
-  call_ak_tx_ende_vor_annahme: { gespraechSekunden: -GESPRAECH_30_S },
-  call_ak_tx_ohne_preis: { to: NUMMER_OHNE_PREIS },
-});
-const TELNYX_MELDUNG = Object.freeze({
-  call_ak_tx_unklar: "[anrufkosten] quelle=telnyx grund=annahme_unklar call=call_ak_tx_unklar",
-  call_ak_tx_ende_vor_annahme: "[anrufkosten] quelle=telnyx grund=zeiten_unbrauchbar call=call_ak_tx_ende_vor_annahme",
-  call_ak_tx_ohne_preis: "[anrufkosten] quelle=telnyx grund=kein_minutenpreis call=call_ak_tx_ohne_preis",
-});
-
 const ohneElevenLabs = Object.keys(ELEVENLABS_FEHLT);
-const ohneTelnyx = Object.keys(TELNYX_FEHLT);
 
-async function legeAnrufeMitFehlenderQuelleAn() {
+async function legeAnrufeOhneElevenLabsBetragAn() {
   const { attrappe } = gemeinsam;
   for (const [id, vorgabe] of Object.entries(ELEVENLABS_FEHLT)) attrappe.antworte(gespraechVon(id), vorgabe);
-  for (const id of ohneTelnyx) attrappe.antworte(gespraechVon(id), gespraech(ERSTER_BETRAG_USD));
   attrappe.antworte("conv_ak_null_ohne_dauer", gespraech(0, 0));
   for (const id of [...ohneElevenLabs, "call_ak_null_ohne_dauer"])
     await gemeinsam.beendeterAnruf(id, { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S });
-  for (const [id, angaben] of Object.entries(TELNYX_FEHLT))
-    await gemeinsam.beendeterAnruf(id, { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S, ...angaben });
 }
 
 function pruefeOhneRufnummern(srv) {
@@ -373,101 +335,118 @@ function pruefeOhneRufnummern(srv) {
   assert.ok(logZeilen.every((logZeile) => !/\+\d{6,}/.test(logZeile)), `keine Telefonnummer in den Log-Zeilen: ${logZeilen.join("\n")}`);
 }
 
-test("anrufkosten: fehlt ElevenLabs oder Telnyx, steht keine Zeile; liefert ElevenLabs später, steht sie, unbestimmbare Telnyx-Kosten werden nur einmal gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten: fehlt der Betrag von ElevenLabs, steht keine Zeile und jeder Lauf fragt erneut; liefert ElevenLabs ihn später, steht sie", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, attrappe } = gemeinsam;
-  await legeAnrufeMitFehlenderQuelleAn();
+  await legeAnrufeOhneElevenLabsBetragAn();
 
   await gemeinsam.einLauf(t);
   const ohneZeile = await gemeinsam.einLauf(t);
   assert.deepEqual(
     ohneZeile.call_ak_null_ohne_dauer,
-    zeile(BOOTSTRAP_TENANT_ID, { el: 0, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD }),
+    zeile(BOOTSTRAP_TENANT_ID, 0),
     "cost_fiat 0 bei call_duration_secs 0 ist ein gültiger Betrag",
   );
-  for (const id of [...ohneElevenLabs, ...ohneTelnyx]) assert.equal(ohneZeile[id], undefined, `${id}: fehlt eine Quelle, steht keine Zeile in anruf_kosten`);
+  for (const id of ohneElevenLabs) assert.equal(ohneZeile[id], undefined, `${id}: ohne Betrag von ElevenLabs steht keine Zeile in anruf_kosten`);
   for (const id of ohneElevenLabs) {
     assert.equal(attrappe.abrufe(gespraechVon(id)), 2, `${id}: ohne Betrag fragt jeder Lauf ElevenLabs erneut`);
     await gemeinsam.warteAufMeldung(t, id, /\[anrufkosten\] quelle=elevenlabs grund=\S+ call=/);
   }
-  for (const id of ohneTelnyx) await gemeinsam.warteAufMeldung(t, id, /\[anrufkosten\] quelle=telnyx grund=\S+ call=/);
   pruefeOhneRufnummern(srv);
 
   for (const id of ohneElevenLabs) attrappe.antworte(gespraechVon(id), gespraech(ERSTER_BETRAG_USD));
-  const nachgeholt = await einLaufMitAllenMeldungen(gemeinsam, t);
+  const nachgeholt = await gemeinsam.einLauf(t);
   for (const id of ohneElevenLabs) assert.deepEqual(nachgeholt[id], KOSTENZEILE_61_S, `${id}: liefert ElevenLabs den Betrag später, steht die Zeile`);
-  for (const id of ohneTelnyx) assert.equal(nachgeholt[id], undefined, `${id}: ohne berechenbares Telnyx bleibt es ohne Zeile`);
-  for (const id of ohneTelnyx) assert.deepEqual(meldungstexte(srv, id), [TELNYX_MELDUNG[id]], `${id}: nach drei Läufen steht genau eine Meldung im Protokoll`);
 });
 
-test("anrufkosten: ein Anruf ohne Minutenpreis, der schon gemeldet ist, wird auch nach einem Neustart von Hermes nicht noch einmal gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const dienst = await starteDienst();
-  try {
-    await dienst.beendeterAnruf("call_ak_vor_neustart", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: NUMMER_OHNE_PREIS });
-    await einLaufMitAllenMeldungen(dienst, t);
-    assert.deepEqual(
-      meldungstexte(dienst.srv, "call_ak_vor_neustart"),
-      ["[anrufkosten] quelle=telnyx grund=kein_minutenpreis call=call_ak_vor_neustart"],
-      "Voraussetzung: vor dem Neustart ist der Anruf gemeldet",
-    );
+const GESAMT_LESEN = `SELECT elevenlabs_mikro_usd::float8 AS elevenlabs, telnyx_mikro_usd::float8 AS telnyx,
+    telnyx_gerechnet_mikro_usd::float8 AS telnyx_gerechnet, gesamt_mikro_usd::float8 AS gesamt, vollstaendig
+  FROM anruf_kosten_gesamt WHERE call_id = $1`;
+const LEITUNGEN_SETZEN = "UPDATE call SET twilio_sid = $2, call_control_id = $3, el_call_control_id = $4 WHERE id = $1";
 
-    await dienst.neuStarten();
-    const stand = await einLaufMitAllenMeldungen(dienst, t);
-    assert.deepEqual(meldungstexte(dienst.srv, "call_ak_vor_neustart"), [], "nach dem Neustart folgt keine weitere Meldung");
-    assert.equal(stand.call_ak_vor_neustart, undefined, "ohne Preis steht keine Kostenzeile");
-  } finally {
-    await dienst.beenden();
-  }
-});
-
-test("anrufkosten: gibt es für einen abgelegten Anruf später einen Minutenpreis, bekommt er seine Kostenzeile, auch wenn ElevenLabs zuerst scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv, attrappe } = gemeinsam;
-  const id = "call_ak_preis_spaeter";
-  attrappe.antworte("conv_ak_preis_spaeter", STOERUNG);
-  await gemeinsam.beendeterAnruf(id, { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: NUMMER_OHNE_PREIS });
-  for (let lauf = 0; lauf < 2; lauf += 1) await einLaufMitAllenMeldungen(gemeinsam, t);
-  assert.deepEqual(
-    meldungstexte(srv, id),
-    ["[anrufkosten] quelle=telnyx grund=kein_minutenpreis call=call_ak_preis_spaeter"],
-    "Voraussetzung: nach zwei Läufen ist der Anruf abgelegt und einmal gemeldet",
-  );
-
-  await srv.sql("UPDATE call SET to_e164 = $2 WHERE id = $1", [id, MOBILNUMMER]);
-  for (let lauf = 0; lauf < 2; lauf += 1)
-    assert.equal((await gemeinsam.einLauf(t))[id], undefined, "solange ElevenLabs gestört ist, steht keine Kostenzeile");
-  assert.equal(attrappe.abrufe("conv_ak_preis_spaeter"), 2, "mit Preis fragt jeder Lauf ElevenLabs erneut");
-
-  attrappe.antworte("conv_ak_preis_spaeter", gespraech(ERSTER_BETRAG_USD));
-  assert.deepEqual((await gemeinsam.einLauf(t))[id], KOSTENZEILE_61_S, "61 Sekunden zu einer Mobilnummer: 2 Minuten, 80.200 Mikro-USD bei Telnyx");
-});
-
-async function mitVermerksperre(srv, callId, ablauf) {
-  await srv.sql(`CREATE FUNCTION test_vermerksperre() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'test: Vermerk gestoert'; END $$`);
-  await srv.sql(`CREATE TRIGGER test_vermerksperre BEFORE UPDATE ON call FOR EACH ROW
-    WHEN (NEW.id = '${callId}') EXECUTE FUNCTION test_vermerksperre()`);
-  try {
-    await ablauf();
-  } finally {
-    await srv.sql("DROP TRIGGER test_vermerksperre ON call");
-    await srv.sql("DROP FUNCTION test_vermerksperre()");
-  }
+async function gesamtkosten(srv, callId) {
+  const { rows } = await srv.sql(GESAMT_LESEN, [callId]);
+  return rows[0];
 }
 
-test("anrufkosten: lässt sich ein Anruf mit unbestimmbaren Kosten nicht ablegen, meldet jeder Lauf den Speicher, bis es gelingt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = gemeinsam;
-  const id = "call_ak_vermerk_gestoert";
-  const speicherMeldung = "[anrufkosten] quelle=speicher grund=test:_Vermerk_gestoert call=call_ak_vermerk_gestoert";
-  await gemeinsam.beendeterAnruf(id, { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: NUMMER_OHNE_PREIS });
-  await mitVermerksperre(srv, id, async () => {
-    for (let lauf = 0; lauf < 2; lauf += 1) await einLaufMitAllenMeldungen(gemeinsam, t);
-    assert.deepEqual(meldungstexte(srv, id), [speicherMeldung, speicherMeldung], "beide Läufe versuchen das Ablegen und melden den Speicher");
+async function telnyxMeldet(srv, pfad, { typ, rumpf }) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`, {
+    method: "POST",
+    headers: { ...TELNYX_TEST_SIGNATURE_HEADERS, "content-type": typ },
+    body: rumpf,
+  });
+  assert.equal(antwort.status, HTTP_OK, "Voraussetzung: Hermes nimmt die Kostenmeldung an");
+}
+
+const telnyxMeldetLeitung = (srv, callId, { leitung, betrag }) =>
+  telnyxMeldet(srv, `/voice/vorspann?callId=${callId}`, {
+    typ: "application/json",
+    rumpf: JSON.stringify({
+      data: {
+        id: `evt_${leitung}`,
+        event_type: "call.cost",
+        payload: { call_control_id: leitung, status: "success", total_cost: betrag, cost_parts: [{ call_part: "sip-trunking", cost: betrag, currency: "USD" }] },
+      },
+    }),
   });
 
-  for (let lauf = 0; lauf < 2; lauf += 1) await einLaufMitAllenMeldungen(gemeinsam, t);
+const telnyxMeldetEingehend = (srv, callSid, betraege) =>
+  telnyxMeldet(srv, "/voice/status", {
+    typ: "application/x-www-form-urlencoded",
+    rumpf: new URLSearchParams({ CallbackSource: "call-cost-events", CallSid: callSid, CallStatus: "completed", ...betraege }).toString(),
+  });
+
+test("anrufkosten: ein eingehender Anruf auf eine US-Nummer zeigt den Betrag von ElevenLabs, die beiden von Telnyx gemeldeten und deren vollständige Summe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, attrappe } = gemeinsam;
+  attrappe.antworte("conv_us_eingehend", gespraech(0.12));
+  await gemeinsam.beendeterAnruf("call_us_eingehend", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, direction: "inbound", to: US_NUMMER });
+  await srv.sql(LEITUNGEN_SETZEN, ["call_us_eingehend", "v3:us_eingehend", null, null]);
+
+  await telnyxMeldetEingehend(srv, "v3:us_eingehend", { "CallCost[v3:leitung_1]": "0.0052", "CallCost[v3:leitung_2]": "0.0014" });
+  await gemeinsam.einLauf(t);
+
+  assert.deepEqual(await gesamtkosten(srv, "call_us_eingehend"), { elevenlabs: 120_000, telnyx: 6_600, telnyx_gerechnet: null, gesamt: 126_600, vollstaendig: true });
+});
+
+test("anrufkosten: ist ElevenLabs bei einem Anruf an eine US-Nummer noch nicht fertig, stehen die Telnyx-Beträge schon da; mit dem Betrag von ElevenLabs ist die Summe vollständig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, attrappe } = gemeinsam;
+  const id = "call_us_ausgehend";
+  attrappe.antworte("conv_us_ausgehend", gespraech(0.12, GESPRAECH_61_S, "processing"));
+  await gemeinsam.beendeterAnruf(id, { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: US_NUMMER });
+  await srv.sql(LEITUNGEN_SETZEN, [id, null, "cc_us_angerufener", "cc_us_elevenlabs"]);
+  await telnyxMeldetLeitung(srv, id, { leitung: "cc_us_angerufener", betrag: "0.0421" });
+  await telnyxMeldetLeitung(srv, id, { leitung: "cc_us_elevenlabs", betrag: "0.0012" });
+
+  await gemeinsam.einLauf(t);
+  assert.deepEqual(await gesamtkosten(srv, id), { elevenlabs: null, telnyx: 43_300, telnyx_gerechnet: null, gesamt: 43_300, vollstaendig: false }, "ElevenLabs verarbeitet das Gespräch noch");
+
+  attrappe.antworte("conv_us_ausgehend", gespraech(0.12));
+  await gemeinsam.einLauf(t);
+  assert.deepEqual(await gesamtkosten(srv, id), { elevenlabs: 120_000, telnyx: 43_300, telnyx_gerechnet: null, gesamt: 163_300, vollstaendig: true }, "ElevenLabs hat den Betrag genannt");
+});
+
+test("anrufkosten: meldet Telnyx keine Kosten, steht der Betrag von ElevenLabs allein da, Telnyx bleibt leer statt geschätzt und die Summe ist unvollständig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, attrappe } = gemeinsam;
+  attrappe.antworte("conv_ohne_telnyx", gespraech(0.12));
+  await gemeinsam.beendeterAnruf("call_ohne_telnyx", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: MOBILNUMMER });
+
+  await gemeinsam.einLauf(t);
+
+  assert.deepEqual(await gesamtkosten(srv, "call_ohne_telnyx"), { elevenlabs: 120_000, telnyx: null, telnyx_gerechnet: null, gesamt: 120_000, vollstaendig: false });
+});
+
+test("anrufkosten: der Betrag von ElevenLabs steht auch bei unklarer Annahme, bei Ende vor Annahme und bei einem Anruf, den eine frühere Fassung als unbestimmbar vermerkt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, attrappe } = gemeinsam;
+  for (const gespraechId of ["conv_annahme_unklar", "conv_ende_vor_annahme", "conv_frueher_vermerkt"]) attrappe.antworte(gespraechId, gespraech(ERSTER_BETRAG_USD));
+  await gemeinsam.beendeterAnruf("call_annahme_unklar", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, unklar: "annahme_unklar" });
+  await gemeinsam.beendeterAnruf("call_ende_vor_annahme", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, gespraechSekunden: -GESPRAECH_30_S });
+  await gemeinsam.beendeterAnruf("call_frueher_vermerkt", { endeVorSekunden: SIEBEN_STUNDEN_S, to: US_NUMMER });
+  await srv.sql("UPDATE call SET kosten_unbestimmbar = 'kein_minutenpreis' WHERE id = 'call_frueher_vermerkt'");
+
+  const stand = await gemeinsam.einLauf(t);
+
   assert.deepEqual(
-    meldungstexte(srv, id),
-    [speicherMeldung, speicherMeldung, "[anrufkosten] quelle=telnyx grund=kein_minutenpreis call=call_ak_vermerk_gestoert"],
-    "ohne Störung wird der Anruf einmal mit seinem Grund gemeldet und dann nicht mehr",
+    { annahmeUnklar: stand.call_annahme_unklar, endeVorAnnahme: stand.call_ende_vor_annahme, frueherVermerkt: stand.call_frueher_vermerkt },
+    { annahmeUnklar: KOSTENZEILE_61_S, endeVorAnnahme: KOSTENZEILE_61_S, frueherVermerkt: KOSTENZEILE_61_S },
   );
 });
 
@@ -516,6 +495,17 @@ test("gespräch löschen: ist das Löschen bei ElevenLabs eingestellt, steht zue
   assert.deepEqual(attrappe.loeschungen("conv_gl_loeschen"), [200], "das Gespräch wird genau einmal gelöscht");
   assert.equal(attrappe.abrufe("conv_gl_loeschen"), 1, "nach dem Löschen fragt kein Lauf das Gespräch noch einmal ab");
   assert.deepEqual(kostenMeldungen(srv, "call_gl_loeschen"), [], "gelingt alles, meldet der Lauf nichts");
+});
+
+test("gespräch löschen: hat Telnyx für einen Anruf an eine US-Nummer noch keine Kosten gemeldet, löscht Hermes das Gespräch bei ElevenLabs trotzdem, und zwar einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe } = gemeinsam;
+  attrappe.antworte("conv_gl_ohne_telnyx", mitLoeschfeld(true));
+  await gemeinsam.beendeterAnruf("call_gl_ohne_telnyx", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, to: US_NUMMER });
+
+  await gemeinsam.einLauf(t);
+  await gemeinsam.einLauf(t);
+
+  assert.deepEqual(attrappe.loeschungen("conv_gl_ohne_telnyx"), [200]);
 });
 
 test("gespräch löschen: nur bei genau true am Gespräch wird gelöscht; bei false, fehlendem oder anderem Wert bleibt es bei ElevenLabs liegen", { timeout: ZEITGRENZE_MS }, async (t) => {

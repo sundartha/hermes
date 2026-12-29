@@ -37,7 +37,7 @@ export {
   PREIS_URTEIL,
   priceDriftBucket,
 } from "./price-drift-watch.ts";
-export { machePreislisteLauf, preislisteGeschrumpft, pruefungFaellig } from "./preisliste-lauf.ts";
+export { machePreislisteLauf, preislisteGeschrumpft, preislisteVeraltet, pruefungFaellig } from "./preisliste-lauf.ts";
 export { wechselvorschauFuer } from "./wechselvorschau.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
@@ -60,7 +60,6 @@ export {
   tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
-export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";

@@ -21,9 +21,9 @@ const FAKT_TITEL = "Grove Street Auto Repair";
 const FAKT_TEXT = "Open Monday to Friday, 8am to 6pm";
 
 const ELEVENLABS_MIKRO_USD = 120_000;
-const TELNYX_MIKRO_USD = 80_200;
+const GERECHNETER_ALTBETRAG_TELNYX_MIKRO_USD = 80_200;
 const KI_MIKRO_USD = 10_500;
-const OHNE_SUCHE_GESAMT_MIKRO_USD = ELEVENLABS_MIKRO_USD + TELNYX_MIKRO_USD + KI_MIKRO_USD;
+const OHNE_SUCHE_GESAMT_MIKRO_USD = ELEVENLABS_MIKRO_USD + KI_MIKRO_USD;
 const GEBUEHR_JE_SUCHE_CENTS = 1;
 
 const ANRUF = Object.freeze({
@@ -163,7 +163,7 @@ const sicht = async (srv) => Object.fromEntries((await srv.sql(SICHT)).rows.map(
 const zeilenMit = (...betraege) => betraege.map((kosten) => ({ tenant_id: BOOTSTRAP_TENANT_ID, kosten }));
 
 async function legeKostenAn(srv, anruf) {
-  await srv.sql(KOSTENZEILE_ANLEGEN, [anruf.id, BOOTSTRAP_TENANT_ID, ELEVENLABS_MIKRO_USD, TELNYX_MIKRO_USD]);
+  await srv.sql(KOSTENZEILE_ANLEGEN, [anruf.id, BOOTSTRAP_TENANT_ID, ELEVENLABS_MIKRO_USD, GERECHNETER_ALTBETRAG_TELNYX_MIKRO_USD]);
   await srv.sql(KI_ANLEGEN, [`ki_${anruf.id}`, BOOTSTRAP_TENANT_ID, anruf.id, KI_MIKRO_USD]);
 }
 

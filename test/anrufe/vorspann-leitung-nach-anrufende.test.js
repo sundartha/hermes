@@ -267,7 +267,6 @@ test("8783: scheitert das Auflegen der Leitung eines beendeten Anrufs, steht das
 for (const { fall, typ, leitung } of [
   { fall: "ein Aufgelegt", typ: "call.hangup", leitung: "cc_8783_aufgelegt" },
   { fall: "eine Meldung ohne Leitungskennung", typ: "call.answered" },
-  { fall: "eine Kostenmeldung", typ: "call.cost", leitung: "cc_8783_kosten" },
   { fall: "eine Verbindungsmeldung", typ: "call.bridged", leitung: "cc_8783_verbunden" },
 ]) {
   test(`8783: ${fall} (${typ}) zu einem beendeten Anruf loest keinen Befehl an Telnyx aus`, { timeout: ZEITGRENZE_MS }, async (t) => {

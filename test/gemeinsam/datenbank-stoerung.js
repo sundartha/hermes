@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { haltAnzahl, halteEreignisse, haltFreigeben, haltMelden } from "./antwort-halt.js";
+import { SYSTEM_LESER } from "./system-leser.js";
 
 const LESEN = "lesen";
 const LESEREGEL = "stoerung_lesen_";
@@ -9,7 +10,7 @@ const ART = Object.freeze({ [LESEN]: "Lesen von", INSERT: "INSERT in", UPDATE: "
 
 const alsText = (wert) => `'${wert.replaceAll("'", "''")}'`;
 
-const beschreibung = ({ tabelle, bei, wenn }) => `${ART[bei]} ${tabelle}${wenn ? ` (${wenn})` : ""}`;
+const beschreibung = ({ tabelle, bei, wenn, rolle }) => `${ART[bei]} ${tabelle}${rolle ? " nur für eine Rolle" : ""}${wenn ? ` (${wenn})` : ""}`;
 
 const stoerungsmeldung = (bestellung) => `Testaufbau: ${beschreibung(bestellung)} gestört`;
 
@@ -57,7 +58,7 @@ END $stoerung$`;
 const JE_ZEILE = "VOLATILE COST 10000";
 const SCHON_BEIM_PLANEN = "IMMUTABLE";
 
-function beimLesen(name, { tabelle, wenn }, eingriff) {
+function beimLesen(name, { tabelle, wenn, rolle }, eingriff) {
   return {
     einrichten: [
       `CREATE FUNCTION ${name}(${wenn ? `gelesen ${tabelle}` : ""}) RETURNS boolean LANGUAGE plpgsql
@@ -65,7 +66,7 @@ function beimLesen(name, { tabelle, wenn }, eingriff) {
         ${wenn ? `IF (${wenn}) THEN ${eingriff} END IF;` : eingriff}
         RETURN true; END $stoerung$`,
       zeilenregelnEin(tabelle),
-      `CREATE POLICY ${name} ON ${tabelle} AS RESTRICTIVE FOR SELECT USING (${name}(${wenn ? tabelle : ""}))`,
+      `CREATE POLICY ${name} ON ${tabelle} AS RESTRICTIVE FOR SELECT TO ${rolle ?? "PUBLIC"} USING (${name}(${wenn ? tabelle : ""}))`,
     ],
     entfernen: leseregelWeg(name, tabelle),
   };
@@ -89,8 +90,9 @@ function nieGegriffen({ was, ...bestellung }) {
   return new Error(`${was}: ${beschreibung(bestellung)}${ab}${hinweis}`);
 }
 
-function bestellungPruefen({ bei, wenn, abMal }) {
+function bestellungPruefen({ bei, wenn, abMal, rolle }) {
   if (!Object.hasOwn(ART, bei)) throw new Error(`Störung der Datenbank: bei ist ${Object.keys(ART).join(", ")}, nicht ${bei}`);
+  if (rolle && bei !== LESEN) throw new Error(`Störung der Datenbank: rolle gibt es nur bei ${LESEN}, nicht bei ${bei}`);
   if (bei === LESEN && !wenn && abMal > 1)
     throw new Error("stoereDatenbank: Beim Lesen der ganzen Tabelle hängt die Zahl der Zugriffe an der Form der Abfrage. abMal braucht dort eine Zeilenbedingung (wenn), die genau eine Zeile trifft.");
 }
@@ -165,8 +167,8 @@ async function bestellen(t, sql, { name, bestellung, eingriff, zaehlwerk }) {
   return { treffer, beheben, zurueckziehen };
 }
 
-export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, hoechstens }) {
-  const bestellung = { was: "Die bestellte Störung griff nie", tabelle, bei, wenn, abMal, hoechstens };
+export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, rolle, abMal = 1, hoechstens }) {
+  const bestellung = { was: "Die bestellte Störung griff nie", tabelle, bei, wenn, rolle, abMal, hoechstens };
   bestellungPruefen(bestellung);
   const name = neuerName(bei);
   const stoerung = await bestellen(t, sql, { name, bestellung, eingriff: inSequenzZaehlenUndWerfen(name, bestellung), zaehlwerk: mitZaehler(sql, name, bestellung) });
@@ -183,6 +185,8 @@ export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, bei = LESEN
 }
 
 export const lesenDesAnrufs = (callId) => ({ tabelle: "call", bei: LESEN, wenn: `gelesen.id = ${alsText(callId)}` });
+
+export const sucheUeberAlleKunden = (tabelle) => ({ tabelle, bei: LESEN, rolle: SYSTEM_LESER });
 
 export const speichernDesEndes = (callId) => ({ tabelle: "call", bei: "UPDATE", wenn: `NEW.id = ${alsText(callId)} AND OLD.status = 'active' AND NEW.status <> 'active'` });
 
