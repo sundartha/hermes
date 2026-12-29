@@ -3,7 +3,6 @@ import express from "express";
 
 import { makeStripeWebhookRoute } from "../../src/billing/eingang.ts";
 import { installGlobalMiddleware } from "../../src/app.js";
-import { createRateLimiter } from "../../src/utils/middleware.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { ABGLEICH_KONFIG, stripeAbo } from "./abo-abgleich-mit-liste.js";
@@ -68,7 +67,7 @@ export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abha
   });
   const app = express();
   installGlobalMiddleware({ app, config: ROUTEN_KONFIG });
-  app.post(STRIPE_WEBHOOK_PFAD, createRateLimiter(UNERREICHBARES_LIMIT_PRO_MIN), route);
+  app.post(STRIPE_WEBHOOK_PFAD, route);
   const server = await new Promise((resolve) => {
     const laufend = app.listen(0, "127.0.0.1", () => resolve(laufend));
   });
