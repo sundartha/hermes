@@ -10,21 +10,26 @@ const AUFTRAG_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht
 const INHALT_STEHT_SQL = `UPDATE call SET el_bound_at = COALESCE(el_bound_at, $3) WHERE tenant_id = $1 AND id = $2`;
 
 const LEITUNG_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anrufstart_marker WHERE leitung = $1`;
+const ERLAUBTE_UHRABWEICHUNG = "5 seconds";
 const NUMMERNPAAR_SPERRE = 9974;
 const NUMMERNPAAR_SPERREN_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
 const NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL = `UPDATE anrufstart_marker SET leitung = $1 WHERE call_id = (
-    SELECT call_id FROM anrufstart_marker WHERE nummern_hash = $2 AND leitung IS NULL ORDER BY versucht_at DESC LIMIT 1)
+    SELECT call_id FROM anrufstart_marker WHERE nummern_hash = $2 AND leitung IS NULL
+      AND ($3::timestamptz IS NULL OR versucht_at <= $3::timestamptz + interval '${ERLAUBTE_UHRABWEICHUNG}')
+    ORDER BY versucht_at DESC LIMIT 1)
   RETURNING call_id, tenant_id`;
 const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_id = $1 AND id = $2 AND call_control_id IS NULL`;
 
+const AUS_ZUORDNUNG_NEHMEN_SQL = `UPDATE anrufstart_marker SET nummern_hash = '' WHERE call_id = $1`;
+
 const nummernHash = ({ von, an }) => schluesselHash(`${von}|${an}`);
 
-async function belegeNeuesten(client, { leitung, von, an }) {
+async function belegeNeuesten(client, { leitung, von, an, gemeldetUm }) {
   const paar = nummernHash({ von, an });
   await client.query(NUMMERNPAAR_SPERREN_SQL, [NUMMERNPAAR_SPERRE, paar]);
   const [inzwischen] = (await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows;
   if (inzwischen) return inzwischen;
-  const [belegt] = (await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar])).rows;
+  const [belegt] = (await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar, gemeldetUm ?? null])).rows;
   if (!belegt) return null;
   await kundeFestlegen(client, belegt.tenant_id);
   await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung]);
@@ -52,10 +57,13 @@ export function makePostgresAnrufstartMarker(runner) {
         await client.query(INHALT_STEHT_SQL, [tenantId, callId, inhaltVonIso]);
         return true;
       }),
-    ordneLeitungZu: ({ leitung, von, an }) =>
+    async nimmAusZuordnung(callId) {
+      await runner.withClient((client) => client.query(AUS_ZUORDNUNG_NEHMEN_SQL, [callId]));
+    },
+    ordneLeitungZu: ({ leitung, von, an, gemeldetUm }) =>
       inSchritt(async (client) => {
         const [bekannt] = (await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows;
-        const zeile = bekannt ?? (von && an ? await belegeNeuesten(client, { leitung, von, an }) : null);
+        const zeile = bekannt ?? (von && an ? await belegeNeuesten(client, { leitung, von, an, gemeldetUm }) : null);
         return zeile ? zeile.call_id : null;
       }),
   };

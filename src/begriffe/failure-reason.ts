@@ -171,6 +171,32 @@ export function busyAware(reason: string | null): string | null {
   return reasonWithoutCarrier(reason) === BUSY_INVITE_REASON ? "busy" : reason;
 }
 
+const URSACHE_ABHEBEN_FEHLT = "normal_clearing";
+const URSACHE_BESETZT = "user_busy";
+const URSACHEN_KEINE_ANTWORT: readonly string[] = Object.freeze(["no_answer", "timeout", "originator_cancel"]);
+
+interface Leitungsende {
+  abgehoben: boolean;
+  hangupCause?: string | undefined;
+  sipHangupCause?: string | undefined;
+}
+
+interface LeitungsendeAusgang {
+  endstatus: "completed" | "failed";
+  fehlergrund: string | null;
+}
+
+function statusOhneAbheben(ursache = ""): string {
+  if (ursache === URSACHE_BESETZT) return "busy";
+  return URSACHEN_KEINE_ANTWORT.includes(ursache) ? "no-answer" : GENERIC_FAILURE_STATUS;
+}
+
+export function leitungsendeAusgang({ abgehoben, hangupCause, sipHangupCause }: Leitungsende): LeitungsendeAusgang | null {
+  if (abgehoben) return { endstatus: COMPLETED_STATUS, fehlergrund: null };
+  if (hangupCause === URSACHE_ABHEBEN_FEHLT) return null;
+  return { endstatus: GENERIC_FAILURE_STATUS, fehlergrund: busyAware(callFailureReason({ status: statusOhneAbheben(hangupCause), diagnostics: { hangupCause, sipHangupCause } })) };
+}
+
 const ANRUFSTART_FEHLER = Object.freeze(["busy", "no-answer"]);
 
 export function anrufstartFehlerGrund({

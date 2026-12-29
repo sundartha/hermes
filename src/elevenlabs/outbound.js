@@ -789,6 +789,14 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
     }
   }
 
+  async function stelleErgebnisFaellig(call) {
+    try {
+      await store.ergebnisVerschieben(call, jetztDatum().toISOString());
+    } catch (fehler) {
+      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
+    }
+  }
+
   async function wendeFruehenStartfehlerAn(call, conversationId) {
     try {
       await wendeStartfehlerAn(conversationId);
@@ -799,7 +807,8 @@ function makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeSt
 
   return async function haltAnrufStartFest(call, conversationId) {
     await speichereKennung(call, conversationId);
-    if (!elevenLabsWaehlt(call)) await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
+    if (elevenLabsWaehlt(call)) await stelleErgebnisFaellig(call);
+    else await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
     await wendeFruehenStartfehlerAn(call, conversationId);
   };
 }
@@ -835,7 +844,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, 
   const wege = {
     store,
     ergebnisSchreiben,
-    holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
+    holeGespraech: async (call) => call.elevenlabsConversationId ? (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null,
     sichereGespraech: (call, conversation) =>
       persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,

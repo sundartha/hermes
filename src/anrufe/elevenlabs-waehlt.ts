@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV, busyAware, callFailureReason, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, leitungsendeAusgang } from "../begriffe/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
@@ -24,7 +24,7 @@ interface Anruf {
 
 export interface Leitungsspeicher {
   anrufstartMarker: {
-    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined }) => Promise<string | null>;
+    ordneLeitungZu: (meldung: { leitung: string; von?: string | undefined; an?: string | undefined; gemeldetUm?: string | undefined }) => Promise<string | null>;
   };
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   markAnswered: (callId: string, abgehobenUm?: string) => unknown;
@@ -42,9 +42,8 @@ export async function beendeNachAuflegen<Fertig, Speicher extends Endespeicher>(
   wege: Abschlusswege<Fertig, Speicher>,
 ): Promise<void> {
   const { callControlId: leitung, gemeldetUm, hangupCause, sipHangupCause } = meldung;
-  const ausgang = call.answeredAt
-    ? { endstatus: "completed" as const, fehlergrund: null }
-    : { endstatus: "failed" as const, fehlergrund: busyAware(callFailureReason({ status: "failed", diagnostics: { hangupCause, sipHangupCause } })) };
+  const ausgang = leitungsendeAusgang({ abgehoben: Boolean(call.answeredAt), hangupCause, sipHangupCause });
+  if (!ausgang) throw new Error(`Auflegen vor dem Abheben gemeldet call=${call.id}`);
   await beendeAnruf({ id: call.id }, { ende: { ...ausgang, zeitpunkt: endeUmAus(call, gemeldetUm), auflegenAusser: leitung ? [leitung] : [] } }, wege);
 }
 
@@ -55,7 +54,7 @@ export async function verarbeiteLeitungsmeldung<Fertig, Speicher extends Leitung
   const { store } = wege;
   const { ereignis, callControlId: leitung, von, an, gemeldetUm } = meldung;
   if (!ereignis || !leitung) return null;
-  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an });
+  const callId = await store.anrufstartMarker.ordneLeitungZu({ leitung, von, an, gemeldetUm });
   if (!callId) return null;
   const call = await store.leseCall?.(callId);
   if (call?.status !== ANRUF_AKTIV) return callId;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND, safeEqual } from "../utils/eingang.ts";
 import { REQUEST_TIMEOUT_MS } from "./convai.ts";
 
@@ -50,6 +51,8 @@ interface Anruf {
   to: string;
   startedAt?: string;
   elevenlabsConversationId?: string | null;
+  callControlId?: string | null;
+  costProfile?: unknown;
 }
 
 interface Gespraech {
@@ -140,7 +143,17 @@ async function leseOderBeende<A extends Anruf>(
   return lesung.call;
 }
 
+async function leitungGemeldet<A extends Anruf>(store: Abhaengigkeiten<A>["store"], callId: string): Promise<boolean> {
+  const call = await store.leseCall(callId);
+  return elevenLabsWaehlt(call) && Boolean(call?.callControlId);
+}
+
 const variablenVon = (gespraech: Gespraech | null) => gespraech?.conversation_initiation_client_data?.dynamic_variables;
+
+function gehoertZumAnruf(call: Anruf, erwartet: string, gespraech: Gespraech | null): boolean {
+  const variablen = variablenVon(gespraech);
+  return variablen?.callee === call.to && erwartet !== "" && safeEqual(variablen.tenant_token, erwartet);
+}
 
 export function makeAnrufstartAuftrag<A extends Anruf>({
   store,
@@ -177,12 +190,6 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
   const anderemAnrufGebunden = (call: Anruf, conversationId: string): Promise<boolean> =>
     store.anderesAnrufMitKonversation(call.id, conversationId).catch(() => true);
 
-  function gehoertZumAnruf(call: Anruf, gespraech: Gespraech | null): boolean {
-    const erwartet = mandantenToken(call.tenantId);
-    const variablen = variablenVon(gespraech);
-    return variablen?.callee === call.to && erwartet !== "" && safeEqual(variablen.tenant_token, erwartet);
-  }
-
   async function gespraecheZumAnruf(call: A, versuchtIso: string) {
     const seitS = Math.floor(Date.parse(versuchtIso) / MS_PER_SECOND) - ABGLEICH_VORLAUF_S;
     const liste = await anbieterGespraeche.liste({
@@ -193,7 +200,7 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
     const gebunden = await Promise.all(kennungen.map((id) => anderemAnrufGebunden(call, id)));
     const frei = kennungen.filter((_id, nr) => !gebunden[nr]);
     const gespraeche = await Promise.all(frei.map(async (id) => ({ id, daten: await anbieterGespraeche.hole(id) })));
-    const treffer = gespraeche.filter(({ daten }) => gehoertZumAnruf(call, daten)).map(({ id }) => id);
+    const treffer = gespraeche.filter(({ daten }) => gehoertZumAnruf(call, mandantenToken(call.tenantId), daten)).map(({ id }) => id);
     return { treffer, vollstaendig: liste?.has_more !== true };
   }
 
@@ -205,6 +212,10 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
       return ANRUFSTART_AUSGANG.ABGEGLICHEN;
     }
     if (treffer.length === 0 && jetztMs() < Date.parse(versuchtIso) + ABGLEICH_FRIST_MS) return ANRUFSTART_AUSGANG.OFFEN;
+    if (await leitungGemeldet(store, call.id)) {
+      armeTimer(call);
+      return ANRUFSTART_AUSGANG.ABGEGLICHEN;
+    }
     await beendeStartUnklar(call.id);
     return ANRUFSTART_AUSGANG.UNKLAR;
   }
