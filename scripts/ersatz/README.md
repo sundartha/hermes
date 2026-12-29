@@ -133,7 +133,7 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz; für `grenzen` siehe „Art `grenzen`“.
 
 `node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 

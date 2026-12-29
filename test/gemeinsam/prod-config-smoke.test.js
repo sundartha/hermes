@@ -31,8 +31,9 @@ test("Produktionskonfiguration (GAP-33): der Server bootet unter den ausgeliefer
   }
 });
 
-test("Produktionskonfiguration (GAP-33): Outbound ins Inland kommt unter ausgelieferten Werten bis zum Provider durch", async () => {
+test("Produktionskonfiguration (GAP-33): Outbound ins Inland kommt unter ausgelieferten Werten bis zum Provider durch", async (t) => {
   const anbieter = await starteAbbrechendeAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
+  t.after(() => anbieter.close());
   const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...anbieter.env } });
   try {
     const res = await placeCall(srv, TARGET_DOMESTIC);
@@ -44,12 +45,12 @@ test("Produktionskonfiguration (GAP-33): Outbound ins Inland kommt unter ausgeli
     );
   } finally {
     await srv.stop();
-    await anbieter.close();
   }
 });
 
-test("Produktionskonfiguration (GAP-33): Outbound ins Ausland kommt unter ausgelieferten Werten bis zum Provider durch", async () => {
+test("Produktionskonfiguration (GAP-33): Outbound ins Ausland kommt unter ausgelieferten Werten bis zum Provider durch", async (t) => {
   const anbieter = await starteAbbrechendeAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
+  t.after(() => anbieter.close());
   const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...anbieter.env } });
   try {
     const res = await placeCall(srv, TARGET_INTERNATIONAL);
@@ -62,13 +63,13 @@ test("Produktionskonfiguration (GAP-33): Outbound ins Ausland kommt unter ausgel
     );
   } finally {
     await srv.stop();
-    await anbieter.close();
   }
 });
 
-test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelieferten Werten mit eingeschaltetem Briefing nur Ziele auf diesem Rechner an", async () => {
+test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelieferten Werten mit eingeschaltetem Briefing nur Ziele auf diesem Rechner an", async (t) => {
   const beobachter = beobachterUmgebung();
   const anbieter = await starteErfolgreicheAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
+  t.after(() => anbieter.close());
   const anfragenVorher = anthropicAttrappe.anfragen();
   const srv = await starteHermesAufPglite({ env: { ...prodEnv({ PRECALL_BRIEFING_ENABLED: "true" }), ...anbieter.env, ...beobachter.env } });
   try {
@@ -76,7 +77,6 @@ test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelief
     assert.equal(res.status, 200, await res.text());
   } finally {
     await srv.stop();
-    await anbieter.close();
   }
   pruefeNurLokal(beobachter.eintraege());
   assert.ok(
