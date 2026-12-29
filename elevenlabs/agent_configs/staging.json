@@ -623,6 +623,10 @@
             "env_var_label": "hermes_init_webhook_token"
           }
         }
+      },
+      "webhooks": {
+        "post_call_webhook_id": "f434c79fc4f444b5857e27e3949d35a6",
+        "events": ["call_initiation_failure"]
       }
     }
   }
