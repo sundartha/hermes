@@ -583,3 +583,20 @@
     padding-block: 0.625rem 0.75rem;
   }
 }
+
+/* Kleinste Handys: Zeichen und Knopf sind kleiner, damit „Verwalten“ neben das Zeichen passt. */
+@media (max-width: 349.98px) {
+  #kb-assistent ~ .kb-posten::before {
+    width: 1.75rem;
+    height: 1.75rem;
+    background-size: 1.125rem;
+  }
+
+  #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
+    padding-inline: 0.75rem;
+  }
+
+  .kb #kb-assistent ~ .kb-posten > .kb-tun {
+    font-size: 0.8125rem;
+  }
+}
