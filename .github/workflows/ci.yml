@@ -269,6 +269,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Werkzeuge aus hermes auschecken
@@ -337,7 +338,9 @@ jobs:
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
         if: ${{ !inputs.hermes_ref }}
-        run: node tools/testverteilung.mjs verteilen --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        env:
+          BASIS: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node tools/testverteilung.mjs verteilen ${BASIS:+--basis "$BASIS"} --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Web-Testdateien nach Dauer auf Teile verteilen
         id: verteilen_web
@@ -371,6 +374,7 @@ jobs:
     needs: verteilung
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
+      && needs.verteilung.outputs.anzahl != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1112,7 +1116,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl, website-auswahl]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl, website-auswahl, verteilung]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1126,7 +1130,7 @@ jobs:
           AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | (.["website-auswahl"].outputs.betroffen == "false") as $ohne_website | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not))) or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | (.["website-auswahl"].outputs.betroffen == "false") as $ohne_website | (.verteilung.outputs.anzahl == "0") as $ohne_tests | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf" and (.key != "webtests" or ($ohne_website | not)) and (.key != "tests" or ($ohne_tests | not))) or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

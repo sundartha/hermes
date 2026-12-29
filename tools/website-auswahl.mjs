@@ -10,7 +10,7 @@ const WEBSITE = "apps/web/";
 const IMMER = [WEBSITE, ".github/", "package.json", "package-lock.json"];
 const TESTLAUF = "test/testbaenke-run.mjs";
 const WERKZEUG = "tools/website-auswahl.mjs";
-const NENNT_DATEIEN = /\.(?:[cm]?[jt]s|[jt]sx|astro|json|css|html)$/;
+export const NENNT_DATEIEN = /\.(?:[cm]?[jt]s|[jt]sx|astro|json|css|html)$/;
 const TYPESCRIPT = /\.[cm]?ts$/;
 const GENANNT = /(?<=["'`]|url\()[^"'`()\s?#]+(?=[^"'`()\s]*["'`)])/g;
 const JSON_EINZUG = 2;
@@ -28,11 +28,14 @@ function ordnerVon(pfade) {
   return ordner;
 }
 
+export function genannteNamen(quelltext) {
+  return [...new Set(quelltext.match(GENANNT))];
+}
+
 function genanntePfade(datei, text) {
   const quelltext = TYPESCRIPT.test(datei) ? stripTypeScriptTypes(text) : text;
   const wurzeln = datei.startsWith(WEBSITE) ? [posix.dirname(datei), WEBSITE, "."] : [posix.dirname(datei)];
-  const genannt = new Set(quelltext.match(GENANNT));
-  return [...genannt].flatMap((name) => wurzeln.map((wurzel) => posix.join(wurzel, name).replace(/\/$/, "")));
+  return genannteNamen(quelltext).flatMap((name) => wurzeln.map((wurzel) => posix.join(wurzel, name).replace(/\/$/, "")));
 }
 
 export function websiteAuswahl({ pfade, lies, geaenderte }) {
@@ -62,18 +65,21 @@ function git(...argumente) {
   return execFileSync("git", argumente, { encoding: "utf8", maxBuffer: AUSGABE_PUFFER }).split("\0").filter(Boolean);
 }
 
+export function standGegen(basis) {
+  return {
+    pfade: git("ls-files", "-z"),
+    lies: (pfad) => readFileSync(pfad, "utf8"),
+    geaenderte: git("diff", "--name-only", "--no-renames", "-z", basis, "--"),
+  };
+}
+
 function main() {
   const { values } = parseArgs({ options: { basis: { type: "string" } } });
   if (values.basis === undefined) throw new Error("Nutzung: node tools/website-auswahl.mjs --basis <rev>");
-  const auswahl = websiteAuswahl({
-    pfade: git("ls-files", "-z"),
-    lies: (pfad) => readFileSync(pfad, "utf8"),
-    geaenderte: git("diff", "--name-only", "--no-renames", "-z", values.basis, "--"),
-  });
-  console.log(JSON.stringify(auswahl, null, JSON_EINZUG));
+  console.log(JSON.stringify(websiteAuswahl(standGegen(values.basis)), null, JSON_EINZUG));
 }
 
-if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     main();
   } catch (fehler) {
