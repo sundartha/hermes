@@ -8,6 +8,7 @@ import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { makeLeitungsplaetze, speicherBereiche } from "../../src/store/eingang.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
 import { ABSENDER as EIGENE_NUMMER, MANDANT as ANRUFER, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
@@ -25,6 +26,7 @@ const UNBEKANNT = "+12025550199";
 const ABSENDER = "+4930555000330";
 const UNERREICHBAR = LOCALES.en.nummerNichtErreichbar;
 const istUnerreichbar = (text) => text.includes(UNERREICHBAR);
+const istStoerungsansage = (text) => text.includes(LOCALES.en.turnErrorSpeech);
 const KURZE_FRIST_MS = 60;
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const LIEST_NUMMERN = /\bFROM number\b/;
@@ -189,38 +191,48 @@ test("28c: eine Nummer, die noch nicht aktiv ist, wird auf B nicht angenommen", 
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
 
-test("28c: scheitert das Nachladen, bleibt die Ansage und der Fehler steht im Protokoll", async (t) => {
+test("28c: scheitert die Suche nach der Nummer an der Datenbank, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async (t) => {
   const db = await aufbau();
   const b = await instanz(db);
   await nummerKaufenAufA(db);
-  const { meldung, beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
+  const { beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
   let ergebnis;
-  const zeilen = await ohneLog(async () => {
+  await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);
   });
   await beheben();
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-  assert.ok(zeilen.some((zeile) => zeile.includes(`[pg] nummer nachladen fehlgeschlagen: ${meldung}`)), zeilen.join("|"));
+  assert.ok(istStoerungsansage(ergebnis.text), `englische Stoerungsansage: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, []);
 });
 
-test("28c: haengt das Nachladen laenger als die Frist, bleibt die Ansage", async () => {
+test("28c: antwortet die Suche nach der Nummer 13,5 s lang nicht, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async () => {
   const db = await aufbau();
   let freigeben;
   const tor = new Promise((weiter) => (freigeben = weiter));
+  let melden;
+  const sucheHaengt = new Promise((weiter) => (melden = weiter));
   const haengt = { an: false };
-  const b = await instanz(db, { einstellungenFristMs: KURZE_FRIST_MS }, async (text) => {
-    if (haengt.an && LIEST_NUMMERN.test(text)) await tor;
+  const b = await instanz(db, {}, async (text, ohneAusleihe) => {
+    if (!haengt.an || !LIEST_NUMMERN.test(text)) return;
+    melden();
+    await ohneAusleihe(() => tor);
   });
   await nummerKaufenAufA(db);
   haengt.an = true;
+  steuereTestUhr({ art: "anhalten" });
   let ergebnis;
-  const zeilen = await ohneLog(async () => {
-    ergebnis = await anrufAn(b, E164);
+  await ohneLog(async () => {
+    const anruf = anrufAn(b, E164);
+    await sucheHaengt;
+    steuereTestUhr({ art: "vorstellen", ms: 13_500 });
+    try {
+      ergebnis = await anruf;
+    } finally {
+      freigeben();
+    }
   });
-  freigeben();
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
-  assert.ok(zeilen.some((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen: Frist abgelaufen")), zeilen.join("|"));
+  assert.ok(istStoerungsansage(ergebnis.text), `englische Stoerungsansage: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, []);
 });
 
 test("SG-38 Unter der App-Rolle ist keine Nummer eines fremden Mandanten lesbar und die Schluesseltabelle hat nur Hash und Mandant", async () => {
@@ -275,18 +287,18 @@ test("28a: stand die Nummer beim Start von B noch als beantragt in der Datenbank
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
 });
 
-test("28c: scheitert das Lesen der Nummernzeile, bleibt die Ansage und der Fehler steht im Protokoll", async () => {
+test("28c: scheitert das Lesen der Nummernzeile, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async () => {
   const db = await aufbau();
   const b = await instanz(db, {}, async (text) => {
     if (/FROM number WHERE tenant_id = \$1 AND e164 = \$2/.test(text)) throw new Error("Zeilenausfall");
   });
   await nummerKaufenAufA(db);
   let ergebnis;
-  const zeilen = await ohneLog(async () => {
+  await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);
   });
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
-  assert.ok(zeilen.some((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen: Zeilenausfall")), zeilen.join("|"));
+  assert.ok(istStoerungsansage(ergebnis.text), `englische Stoerungsansage: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, []);
 });
 
 async function nummerFreigebenAufA(db, id = "num_eingang", mandant = MANDANT) {
@@ -316,46 +328,6 @@ test("28a: steht die Nummer in der Datenbank nicht mehr auf aktiv, wird sie auf 
   const ergebnis = await anrufAn(b, E164);
   assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-});
-
-test("28c: laesst sich der Mandant zur gefundenen Nummer nicht laden, bleibt die Ansage", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const mandantAus = { an: false };
-  const b = await instanz(db, {}, async (text) => {
-    if (mandantAus.an && /\bFROM tenant\b/.test(text)) throw new Error("Mandantenausfall");
-  });
-  await mandantAnlegen(db, MANDANT);
-  await nummerKaufenAufA(db);
-  mandantAus.an = true;
-  let ergebnis;
-  await ohneLog(async () => {
-    ergebnis = await anrufAn(b, E164);
-  });
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage ohne ladbaren Mandanten: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-});
-
-test("28c: haengt das Laden des Mandanten zur gefundenen Nummer, bekommt der Anrufer nach der Frist die Ansage und der Ausfall steht im Protokoll", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db);
-  let freigeben;
-  const tor = new Promise((weiter) => (freigeben = weiter));
-  const haengt = { an: false };
-  const b = await instanz(db, {}, async (text, ohneAusleihe) => {
-    if (haengt.an && /\bFROM tenant\b/.test(text)) await ohneAusleihe(() => tor);
-  });
-  haengt.an = true;
-  let ergebnis;
-  const zeilen = await ohneLog(async () => {
-    try {
-      ergebnis = await anrufAn(b, E164);
-    } finally {
-      freigeben();
-    }
-  });
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage ohne ladbaren Mandanten: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-  assert.ok(zeilen.some((zeile) => zeile.includes("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen")), zeilen.join("|"));
 });
 
 async function abfragenFuerSucheBei(mandantenzahl) {
@@ -484,13 +456,12 @@ test("Startet ein Kunde einen Anruf, waehlt Hermes von seiner eigenen Nummer auc
     numberRecordByE164: store.numberRecordByE164,
   });
   t.after(route.schliesse);
-  const { beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
+  const { meldung, beheben } = await stoereDatenbank(t, sqlInEigenerAusleihe(db), sucheUeberAlleKunden("number"));
   const antwort = await route.anlegen("Termin verschieben");
-  const ohneKunden = await store.numberRecordByE164(EIGENE_NUMMER);
+  await assert.rejects(store.numberRecordByE164(EIGENE_NUMMER), { message: meldung }, "ohne Angabe des Kunden scheitert die gestoerte Suche");
   await beheben();
   assert.equal(antwort.status, 200, `Antwort auf den Anrufstart: ${JSON.stringify(antwort.body)}`);
   assert.equal(antwort.body.status, "dialing");
-  assert.equal(ohneKunden, null, "ohne Angabe des Kunden scheitert die gestoerte Suche");
 });
 
 test("Bei 2.000 Nummern findet Hermes den Kunden einer angerufenen Nummer ueber den Index, ohne die ganze Tabelle zu lesen", async () => {
