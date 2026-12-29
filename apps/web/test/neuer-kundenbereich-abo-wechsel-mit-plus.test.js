@@ -208,6 +208,15 @@ describe("/app, Fenster „Dein Abo“: Wechsel zu Plus und von Plus weg", { ski
     });
   });
 
+  test("Von Starter zu Plus, während ein Gespräch läuft (409): Die Meldung sagt, dass es nach dem Auflegen geht, und Plus lässt sich dann bestellen", async () => {
+    await visit({ upgrade: conflict("call_in_progress") }, async ({ tab }) => {
+      await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
+      await pressWithKeyboard(tab, BUTTON.toPlus.de);
+      await look(tab, "Die Meldung nennt das laufende Gespräch", messageMatches(/Gerade läuft ein Gespräch.*nach dem Auflegen/));
+      await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
+    });
+  });
+
   test("Von Starter zu Plus, der Kunde gibt die Zahlung bei der Bank nicht frei: Abgebrochen wird der Wechsel zu Plus", async () => {
     await visit({ upgrade: NEEDS_APPROVAL, abortUpgrade: DONE }, async ({ tab, abortRequests }) => {
       await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);

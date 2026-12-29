@@ -30,6 +30,13 @@ async function verbrauche(name, minuten) {
   );
 }
 
+const anrufSeit = (name, abgehobenVorS) =>
+  sql(
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at)
+     VALUES ($1, $2, $1, 'outbound', 'active', $3, $4)`,
+    [randomUUID(), mandantVon(name), new Date(jetztMs() - 120_000).toISOString(), abgehobenVorS === null ? null : new Date(jetztMs() - abgehobenVorS * 1000).toISOString()],
+  );
+
 async function starterKunde(name, { monat = zehnTageAlterMonat(), zeile = {}, zahlung = "gelingt" } = {}) {
   const lines = { object: "list", has_more: false, url: "/v1/invoices", data: [{ ...monatszeile(STARTER.unit_amount, monat), ...zeile }] };
   const bestand = starterBestand(name, {
@@ -139,4 +146,20 @@ test("Für den laufenden Monat liegt noch keine bezahlte Rechnung vor: 409 upgra
   const kunde = await starterKunde("unbezahlt", { monat, zeile: { period: { start: monat.beginn - 30 * TAG_S, end: monat.beginn } } });
 
   assert.deepEqual(await kunde.hole(`${VORSCHAU}?plan=plus`), abgewiesen("upgrade_not_possible"));
+});
+
+test("Während der Kunde telefoniert, geht der Wechsel nicht: 409 call_in_progress, nichts wird abgebucht, denn der Rest des Gesprächs zählte sonst in keinem der beiden Monate", async () => {
+  const kunde = await starterKunde("telefoniert");
+  await anrufSeit("telefoniert", 30);
+
+  assert.deepEqual(await bestelle(kunde, "plus", await zeigeAngebot(kunde, "plus")), abgewiesen("call_in_progress"));
+  assert.deepEqual(await abgebucht("telefoniert"), []);
+});
+
+test("Es klingelt erst, niemand hat abgehoben: der Wechsel geht, das Gespräch zählt dann im neuen Monat", async () => {
+  const kunde = await starterKunde("klingelt");
+  await anrufSeit("klingelt", null);
+
+  assert.deepEqual(await bestelle(kunde, "plus", await zeigeAngebot(kunde, "plus")), ERLEDIGT);
+  assert.deepEqual(await abgebucht("klingelt"), [1666]);
 });

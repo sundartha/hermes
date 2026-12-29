@@ -191,8 +191,8 @@ bucht nichts ab, und die Seite zeigt das neue Angebot. Scheitert die Zahlung, la
 Monat und seine Minuten weiter. Grenzen:
 - Solange die Rechnung für den laufenden Monat noch nicht bezahlt ist, bei einer Verlängerung etwa eine
   Stunde lang, antwortet Hermes 409 `upgrade_not_possible`.
-- Ein Gespräch, das beim Wechsel noch läuft, zählt mit den Minuten bis dahin. Der Rest dieses Gesprächs
-  wird keinem der beiden Monate angerechnet.
+- Solange ein Gespräch läuft, antwortet Hermes 409 `call_in_progress`. Ein Gespräch zählt in dem Monat, in
+  dem abgehoben wurde, sein Rest wäre nach dem Wechsel sonst frei.
 - Ein Abo mit einem festen Enddatum, das in den neuen Monat fällt, bekommt keine Vorschau (502).
 
 Das Kundenportal in den Stripe-Einstellungen schaltet Antonio ab, aber erst, wenn der
