@@ -10,6 +10,8 @@ export const KEY_FACTS_LIMITS = Object.freeze({ maxItems: 10, maxLen: 200 });
 
 export const ANRUFSTART_JOB = "anrufstart";
 
+export const AUFTRAG_ZURUECK = "auftrag-zurueck";
+
 export const RECIPIENT_NAME_MAX_LENGTH = 80;
 
 export const OPENING_SENTENCE_MAX_LENGTH = 200;

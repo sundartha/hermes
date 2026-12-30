@@ -1,4 +1,4 @@
-import { PROVISIONING_JOB_STATUS } from "../../../../begriffe/eingang.ts";
+import { AUFTRAG_ZURUECK, PROVISIONING_JOB_STATUS } from "../../../../begriffe/eingang.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
 import {
@@ -68,7 +68,7 @@ export function makeMemoryQueue(): MemoryQueue {
     const status = await Promise.resolve()
       .then(() => handler(job))
       .then(
-        () => PROVISIONING_JOB_STATUS.DONE,
+        (ergebnis) => (ergebnis === AUFTRAG_ZURUECK ? PROVISIONING_JOB_STATUS.QUEUED : PROVISIONING_JOB_STATUS.DONE),
         () => PROVISIONING_JOB_STATUS.FAILED,
       );
     Object.assign(job, { status });

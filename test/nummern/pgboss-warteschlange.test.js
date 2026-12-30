@@ -314,3 +314,64 @@ test("K1-21: nach einem erledigten Auftrag legt enqueue mit demselben Schlüssel
   assert.equal(await zustandInPgBoss(db, zweite), "queued");
   assert.equal(await zustandInPgBoss(db, erste), "done");
 });
+
+const AUFTRAG_ZURUECK = "auftrag-zurueck";
+const ANRUFSTART = "anrufstart";
+const anrufstart = (callId) => ({ kind: ANRUFSTART, payload: { callId }, idempotencyKey: callId });
+
+const schluesselInDerAblage = async (db) => {
+  const { rows } = await db.abfragen("SELECT data FROM pgboss.job WHERE name = $1", [`${ANRUFSTART}_totpost`]);
+  return rows.map((zeile) => zeile.data.idempotencyKey);
+};
+
+function serverDerBeimErstenAuftragAbschaltet(queue) {
+  const abschalten = new AbortController();
+  const gesehen = [];
+  const handler = async (job) => {
+    gesehen.push(job.idempotencyKey);
+    if (gesehen.length > 1) return undefined;
+    await queue.enqueue(anrufstart("call_spaeter"));
+    abschalten.abort();
+    return AUFTRAG_ZURUECK;
+  };
+  return { gesehen, abruf: () => queue.drain(handler, ANRUFSTART, { abbruch: abschalten.signal }) };
+}
+
+const holeAlle = async (queue) => {
+  const gesehen = [];
+  await queue.drain(async (job) => gesehen.push(job.idempotencyKey), ANRUFSTART, { gleichzeitig: true });
+  return gesehen;
+};
+
+test("Ein zurückgegebener Auftrag geht an genau einen anderen Server und liegt nicht in der Ablage für gescheiterte Aufträge", async (t) => {
+  const { db, queue, weitereQueue } = await pgBossUmgebung(t);
+  const id = await queue.enqueue(anrufstart("call_zurueck"));
+  await serverDerBeimErstenAuftragAbschaltet(queue).abruf();
+  assert.equal(await zustandInPgBoss(db, id), "queued");
+  const jeServer = await Promise.all([holeAlle(weitereQueue()), holeAlle(weitereQueue())]);
+  assert.deepEqual(jeServer.flat().sort(), ["call_spaeter", "call_zurueck"]);
+  assert.equal(await zustandInPgBoss(db, id), "done");
+  assert.deepEqual(await schluesselInDerAblage(db), []);
+});
+
+test("Ein Server, der beim Abschalten einen Auftrag zurückgibt, holt weder diesen noch einen neuen Auftrag", async (t) => {
+  const { queue } = await pgBossUmgebung(t);
+  await queue.enqueue(anrufstart("call_nicht_nochmal"));
+  const server = serverDerBeimErstenAuftragAbschaltet(queue);
+  await server.abruf();
+  assert.deepEqual(server.gesehen, ["call_nicht_nochmal"]);
+});
+
+test("Geht bei der Rückgabe nur die Antwort der Datenbank verloren, holt ein anderer Server den Auftrag trotzdem, und er gilt nicht als gescheitert", async (t) => {
+  const { db, queue, weitereQueue } = await pgBossUmgebung(t);
+  await queue.enqueue(anrufstart("call_antwort_weg"));
+  const instanz = await queue.start();
+  const resume = instanz.resume.bind(instanz);
+  instanz.resume = async (...angaben) => {
+    await resume(...angaben);
+    throw new Error("Verbindung verloren");
+  };
+  await Promise.allSettled([serverDerBeimErstenAuftragAbschaltet(queue).abruf()]);
+  assert.deepEqual((await holeAlle(weitereQueue())).sort(), ["call_antwort_weg", "call_spaeter"]);
+  assert.deepEqual(await schluesselInDerAblage(db), []);
+});

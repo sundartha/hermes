@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { AUFTRAG_ZURUECK, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { MS_PER_SECOND, safeEqual } from "../utils/eingang.ts";
 import { REQUEST_TIMEOUT_MS } from "./convai.ts";
 
@@ -17,7 +17,7 @@ export const ANRUFSTART_GRUND_NICHT_LESBAR = "anruf-nicht-lesbar";
 
 const LESE_VERSUCHE = 9;
 
-export const ANRUFSTART_GRUND_ABSCHALTEN = "abschalten";
+const OHNE_ANRUF = "[anrufstart] Auftrag ohne bekannten Anruf";
 
 export const ANRUFSTART_AUSGANG = Object.freeze({
   GESTARTET: "gestartet",
@@ -26,6 +26,7 @@ export const ANRUFSTART_AUSGANG = Object.freeze({
   UNKLAR: "unklar",
   ABGESPERRT: "abgesperrt",
   ABGELAUFEN: "abgelaufen",
+  UEBERGEBEN: AUFTRAG_ZURUECK,
 });
 
 export const ANRUFSTART_SPERRE = Object.freeze({
@@ -119,28 +120,27 @@ const leseEinmal = <A extends Anruf>(store: Abhaengigkeiten<A>["store"], callId:
     (fehler: unknown): Lesung<A> => ({ call: null, gescheitert: true, fehler }),
   );
 
+type Lesewerk<A extends Anruf> = Pick<Abhaengigkeiten<A>, "store" | "beendeOhneWahl"> & { platz?: Platz<A> | undefined; abschaltend: () => boolean };
+
 async function leseMitWiederholung<A extends Anruf>(
-  { store, platz }: Pick<Abhaengigkeiten<A>, "store"> & { platz?: Platz<A> | undefined },
+  { store, platz, abschaltend }: Omit<Lesewerk<A>, "beendeOhneWahl">,
   callId: string,
   versuch = 1,
 ): Promise<Lesung<A>> {
   const lesung = await leseEinmal(store, callId);
-  if (lesung.call || versuch >= LESE_VERSUCHE || !platz) return lesung;
+  if (lesung.call || versuch >= LESE_VERSUCHE || !platz || abschaltend()) return lesung;
   await platz.warte(ANRUFSTART_WARTE_TAKT_MS);
-  return leseMitWiederholung({ store, platz }, callId, versuch + 1);
+  return leseMitWiederholung({ store, platz, abschaltend }, callId, versuch + 1);
 }
 
-async function leseOderBeende<A extends Anruf>(
-  abhaengig: Pick<Abhaengigkeiten<A>, "store" | "beendeOhneWahl"> & { platz?: Platz<A> | undefined },
-  callId: string,
-): Promise<A | null> {
+async function leseOderBeende<A extends Anruf>(abhaengig: Lesewerk<A>, callId: string): Promise<A | null> {
   const lesung = await leseMitWiederholung(abhaengig, callId);
-  if (!lesung.call)
-    await abhaengig.beendeOhneWahl(callId, ANRUFSTART_GRUND_NICHT_LESBAR).catch((fehler: unknown) => {
-      console.error(`[anrufstart] Beenden des unlesbaren Anrufs gescheitert call=${callId}:`, fehler instanceof Error ? fehler.message : String(fehler));
-    });
+  if (lesung.call || abhaengig.abschaltend()) return lesung.call;
+  await abhaengig.beendeOhneWahl(callId, ANRUFSTART_GRUND_NICHT_LESBAR).catch((fehler: unknown) => {
+    console.error(`[anrufstart] Beenden des unlesbaren Anrufs gescheitert call=${callId}:`, fehler instanceof Error ? fehler.message : String(fehler));
+  });
   if (lesung.gescheitert) throw lesung.fehler;
-  return lesung.call;
+  throw new Error(OHNE_ANRUF);
 }
 
 async function leitungGemeldet<A extends Anruf>(store: Abhaengigkeiten<A>["store"], callId: string): Promise<boolean> {
@@ -220,22 +220,18 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
     return ANRUFSTART_AUSGANG.UNKLAR;
   }
 
-  async function sperrGrund(call: A): Promise<string | null> {
-    const grund = await ersterSperrGrund(sperren, call);
-    if (grund) return grund;
-    if (sperren.abschaltend?.()) return ANRUFSTART_GRUND_ABSCHALTEN;
-    return null;
-  }
+  const abschaltend = () => sperren.abschaltend?.() ?? false;
 
   async function sperreVorDemStart(call: A): Promise<boolean> {
     if (sperren.abgebrochen(call)) return true;
-    const grund = await sperrGrund(call);
+    const grund = await ersterSperrGrund(sperren, call);
     if (grund) await beendeOhneWahl(call.id, grund);
     return grund !== null;
   }
 
   async function wartePlatz(aktuell: A, fristEnde: number): Promise<AnrufstartAusgang | null> {
     if (await sperreVorDemStart(aktuell)) return ANRUFSTART_AUSGANG.ABGESPERRT;
+    if (abschaltend()) return ANRUFSTART_AUSGANG.UEBERGEBEN;
     if (!platz || (jetztMs() < fristEnde && (await platz.belege(aktuell)))) return null;
     if (!(jetztMs() < fristEnde)) {
       await platz.beendeNachWartefrist(aktuell.id);
@@ -243,14 +239,15 @@ export function makeAnrufstartAuftrag<A extends Anruf>({
     }
     await platz.warte(ANRUFSTART_WARTE_TAKT_MS);
     const neu = await store.leseCall(aktuell.id);
-    if (!neu) throw new Error("[anrufstart] Auftrag ohne bekannten Anruf");
+    if (!neu) throw new Error(OHNE_ANRUF);
     return wartePlatz(neu, fristEnde);
   }
 
   return async function fuehreAnrufstartAus(auftrag: { payload?: unknown } | null): Promise<AnrufstartAusgang> {
     const gelesen = AUFTRAG.safeParse(auftrag?.payload);
-    const call = gelesen.success ? await leseOderBeende({ store, platz, beendeOhneWahl }, gelesen.data.callId) : null;
-    if (!call) throw new Error("[anrufstart] Auftrag ohne bekannten Anruf");
+    if (!gelesen.success) throw new Error(OHNE_ANRUF);
+    const call = await leseOderBeende({ store, platz, beendeOhneWahl, abschaltend }, gelesen.data.callId);
+    if (!call) return ANRUFSTART_AUSGANG.UEBERGEBEN;
     if (call.elevenlabsConversationId) return ANRUFSTART_AUSGANG.GESTARTET;
     const versuchtIso = await store.anrufstartMarker.lies(call.id);
     if (versuchtIso) return gleicheMitAnbieterAb(call, versuchtIso);
