@@ -10,7 +10,6 @@ const HTTP_FOUND = 302;
 const SECRET = "test-session-secret-0123456789";
 
 process.env.RATE_LIMIT_PER_MIN = String(LIMIT);
-process.env.SERVER_INSTANCES = "1";
 
 const { makeWebAuthRoutes } = await import("../../src/kundenkonto/web-auth.js");
 const { mountSelfServiceRoutes } = await import("../../src/kundenkonto/routen/self-service-routes.js");

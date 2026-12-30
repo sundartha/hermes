@@ -16,7 +16,7 @@ export const MELDUNG_ZEIT_S = 1767225600;
 export const ROUTEN_KONFIG = Object.freeze({
   billing: Object.freeze({ ...ABGLEICH_KONFIG.billing, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
   server: Object.freeze({ publicUrl: "https://hermes.route.invalid" }),
-  safety: Object.freeze({ rateLimitPerMin: UNERREICHBARES_LIMIT_PRO_MIN, serverInstanzen: 1 }),
+  safety: Object.freeze({ rateLimitPerMin: UNERREICHBARES_LIMIT_PRO_MIN }),
 });
 
 export function signaturKopf(koerper, { geheimnis = STRIPE_ROUTEN_GEHEIMNIS, zeitS = MELDUNG_ZEIT_S } = {}) {

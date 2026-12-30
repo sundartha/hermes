@@ -101,7 +101,6 @@ export {
   startFrist,
   ueberwacheClients,
 } from "./pg-pool.ts";
-export { anteiligesLimit } from "./rate-limit-anteil.ts";
 export { KEINE_TELEMETRIE, starteTelemetrie } from "./telemetrie.ts";
 export {
   VERBATIM_QUOTE_MIN_WORDS,

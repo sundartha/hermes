@@ -102,11 +102,6 @@ test("Lastlauf grenzen: stimmt die erste Instanz und meldet die zweite MINUTEN_S
   assert.ok(!meldung.includes(INSTANZ_A), "die Instanz mit den richtigen Werten wird nicht bemängelt");
 });
 
-test("Lastlauf grenzen: meldet Staging SERVER_INSTANCES 1, entsteht kein Kunde, und die Meldung nennt Soll 2 und Ist 1", async (t) => {
-  const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { werte: { SERVER_INSTANCES: 1 } } });
-  nenntEinstellung(meldung, "SERVER_INSTANCES", { soll: 2, ist: 1 });
-});
-
 test("SG-30 Lastlauf grenzen: meldet nur die zweite Instanz echte Telefonie, startet k6 nicht", async (t) => {
   const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { jeInstanz: { [INSTANZ_B]: { anrufe: "echt" } } } });
   assert.ok(gruende(meldung).includes(TELEFONIE), meldung);

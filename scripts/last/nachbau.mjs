@@ -225,7 +225,7 @@ async function starteServer({ kennung, commit, datenbankAlsHermes, hermes, ersat
   const { anzahl, ...grenzen } = groesse.server;
   const name = serverName(kennung, nummer);
   const teil = containerTeil(anzahl === 1 ? "Hermes" : `Hermes ${nummer}`, name);
-  const verbund = verteiler ? { anzahl, nummer } : undefined;
+  const verbund = verteiler ? { nummer } : undefined;
   const umgebung = hermesEinstellungen({ hermes, port, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand, bremsenWieProduktion, verbund, meldungenAn: servermeldungen?.url });
   await starteContainerTeil(teil, () => starteHermes({ kennung, name, verzeichnis, nodeVersion, webQuelle, umgebung, groesse: grenzen, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,

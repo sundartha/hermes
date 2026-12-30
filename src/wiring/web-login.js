@@ -6,7 +6,6 @@ import {
   MS_PER_DAY,
   MS_PER_HOUR,
   MS_PER_MINUTE,
-  anteiligesLimit,
   umhuelleAnbieter,
   zeitplanImProzess,
 } from "../utils/eingang.ts";
@@ -48,9 +47,6 @@ import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { makeEmailBerichtigen, makeEmailHatKonto, makeKaufKonto, makeWorkosManagement, mountKundenwunsch } from "../kundenkonto/eingang.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 
-const limitJeInstanz = () =>
-  anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
-
 function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehleVersuch }) {
   return mountWiderruf({
     app,
@@ -58,7 +54,7 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehl
     store,
     mailer,
     webAuthPendingMw,
-    abrufeJeMinute: limitJeInstanz(),
+    abrufeJeMinute: globaleConfig.safety.rateLimitPerMin,
     zaehleVersuch,
   });
 }

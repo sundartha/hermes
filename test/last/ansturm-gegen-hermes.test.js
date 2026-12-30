@@ -26,13 +26,12 @@ const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const TREIBER = fileURLToPath(new URL("./k6-gegen-hermes.mjs", import.meta.url));
 const AUFRUFKENNUNG = "1800000000000-0";
 const KAEUFER = 30;
-const FUENF_SERVER = "5";
 const KASSEN_JE_ADRESSE = 20;
 const FREMDE_ADRESSE = "203.0.113.9";
 
 const emailVon = (nummer) => `k6-${AUFRUFKENNUNG}-kaeufer-${nummer}@last.invalid`;
 
-async function starteNachbauAufPglite(t, { zusatz = {}, ...auswahl }) {
+async function starteNachbauAufPglite(t, auswahl) {
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, ersatzEinstellungen({ hermes: durchleitung.url }));
   const telnyxSchluessel = (await (await ersatz.hole("/ersatz/telnyx-schluessel")).text()).trim();
@@ -40,7 +39,7 @@ async function starteNachbauAufPglite(t, { zusatz = {}, ...auswahl }) {
   const werte = hermesEinstellungen({ webOrdner: website, hermes: BASE_ENV.PUBLIC_URL, ersatz: ersatz.url, telnyxSchluessel, ...auswahl });
   const vomTestserver = new Set(["PORT", "DATABASE_URL"]);
   const gesetzt = Object.entries(werte).filter(([name, wert]) => wert !== undefined && !vomTestserver.has(name));
-  const env = { ...Object.fromEntries(gesetzt), RATE_LIMIT_PER_MIN: werte.RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN: werte.LOGIN_RATE_LIMIT_PER_MIN, ...zusatz };
+  const env = { ...Object.fromEntries(gesetzt), RATE_LIMIT_PER_MIN: werte.RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN: werte.LOGIN_RATE_LIMIT_PER_MIN };
   const srv = await starteHermesAufPglite({ env });
   t.after(() => srv.stop());
   durchleitung.zeigeAuf(srv.localUrl);
@@ -89,7 +88,7 @@ test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in 
 });
 
 test("Kaufen 30 Käufer kurz nacheinander bei eingeschalteten Bremsen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const nachbau = await starteNachbauAufPglite(t, { bremsenWieProduktion: true, zusatz: { SERVER_INSTANCES: FUENF_SERVER } });
+  const nachbau = await starteNachbauAufPglite(t, { bremsenWieProduktion: true });
   const vonEinerAdresse = [];
   for (let versuch = 0; versuch <= KASSEN_JE_ADRESSE; versuch += 1) vonEinerAdresse.push(await oeffneKasseVonEinerAdresse(nachbau.srv));
   assert.deepEqual(vonEinerAdresse, [...Array(KASSEN_JE_ADRESSE).fill(HTTP_OK), HTTP_ZU_VIELE], "die Bremse der Kasse ist an und lässt je Adresse 20 Aufrufe zu");

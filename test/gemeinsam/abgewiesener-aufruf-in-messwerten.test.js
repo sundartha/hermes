@@ -10,7 +10,7 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { metrikenVon, startEmpfaenger } from "./otlp-empfaenger.js";
 
-const EIN_AUFRUF_JE_MINUTE = { safety: { rateLimitPerMin: 1, serverInstanzen: 1 }, server: {} };
+const EIN_AUFRUF_JE_MINUTE = { safety: { rateLimitPerMin: 1 }, server: {} };
 const BESUCHER = { headers: { "x-forwarded-for": "203.0.113.5" } };
 
 const attributeVon = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
