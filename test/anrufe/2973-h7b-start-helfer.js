@@ -5,7 +5,6 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 
 export const MANDANT = "t_start_h7b";
 const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
-const ZUSTAND = { gelesen: false, rueckfrageImGespraech: false };
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
 
 export const BEENDETER_ANRUF = "call_h7b_beendet";
@@ -16,14 +15,9 @@ const OFFENE_FRAGE = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], statu
 const ANRUF_EINFUEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, consults, instanz)
   VALUES ($1, $2, 'token', 'outbound', $6, $3, 3600, $4::jsonb, $5)`;
 
-function beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }) {
+function beobachteteDatenbank(db, { lesenScheitert }) {
   const beobachtet = (ausfuehren) => async (text, ...rest) => {
-    if (String(text).includes(LAUFENDE_ANRUFE_LESEN)) {
-      if (lesenScheitert) throw new Error(LESEFEHLER);
-      const erstesLesen = !ZUSTAND.gelesen;
-      ZUSTAND.gelesen = true;
-      if (neuerAnruf && erstesLesen) await anrufNurInDerDatenbank(db);
-    }
+    if (lesenScheitert && String(text).includes(LAUFENDE_ANRUFE_LESEN)) throw new Error(LESEFEHLER);
     return ausfuehren(text, ...rest);
   };
   return new Proxy(db, {
@@ -34,7 +28,7 @@ function beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }) {
   });
 }
 
-async function anrufNurInDerDatenbank(db) {
+async function anrufNurInDerDatenbank(db, { rueckfrageImGespraech }) {
   const fragen = (status) => JSON.stringify([{ ...OFFENE_FRAGE, status }]);
   const jetzt = new Date().toISOString();
   await db.transaction(async (tx) => {
@@ -42,7 +36,7 @@ async function anrufNurInDerDatenbank(db) {
     await tx.query(ANRUF_EINFUEGEN, [FREMDER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "active"]);
     await tx.query(ANRUF_EINFUEGEN, [BEENDETER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "completed"]);
     await tx.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
-    if (!ZUSTAND.rueckfrageImGespraech) return;
+    if (!rueckfrageImGespraech) return;
     const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
     await tx.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
   });
@@ -52,15 +46,13 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://start-h7b-attrappe.invalid/hermes"), {
     SESSION_SECRET: "start-h7b-signierwert",
   });
-  ZUSTAND.gelesen = false;
-  ZUSTAND.rueckfrageImGespraech = rueckfrageImGespraech;
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
   await db.exec(`CREATE ROLE start_h7b_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO start_h7b_app;
     SET ROLE start_h7b_app;`);
-  poolAufPglite(beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }));
+  poolAufPglite(beobachteteDatenbank(db, { lesenScheitert }));
   store = await import("../../src/store/eingang.js");
   await store.oeffneSpeicher();
   const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
@@ -79,6 +71,7 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
       }],
     }),
   );
+  if (neuerAnruf) await anrufNurInDerDatenbank(db, { rueckfrageImGespraech });
   const meldungen = [];
   const log = console.log;
   console.log = (...teile) => {
