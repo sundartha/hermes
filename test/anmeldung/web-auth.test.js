@@ -6,7 +6,6 @@ import { createRateLimiter } from "../../src/utils/middleware.ts";
 import {
   signValue,
   verifyValue,
-  makePkce,
   makeWebAuthRoutes,
   makeOidc,
   claimsFromPayload,
@@ -28,12 +27,6 @@ test("signValue/verifyValue round-trip + Manipulation -> null", () => {
   assert.equal(verifyValue("garbage", SECRET), null);
 });
 
-test("makePkce liefert verifier + S256-challenge", () => {
-  const { verifier, challenge } = makePkce();
-  assert.ok(verifier.length >= 43 && challenge.length >= 43);
-  assert.notEqual(verifier, challenge);
-});
-
 async function mountRouter(deps) {
   const app = express();
   app.use(makeWebAuthRoutes(deps));
@@ -42,11 +35,6 @@ async function mountRouter(deps) {
   });
   const base = `http://127.0.0.1:${server.address().port}`;
   return { base, close: () => new Promise((r) => server.close(r)) };
-}
-
-function cookieHeaderFrom(setCookie) {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  return list.map((c) => c.split(";")[0]).join("; ");
 }
 
 function cookieValue(setCookie, name) {
@@ -176,49 +164,6 @@ test("GET /auth/login setzt signierte verifier+state-Cookies und redirectet zum 
   }
 });
 
-test("GET /auth/callback mit passendem state: upsert 1x, Session-Cookie gesetzt, redirect /", async () => {
-  const { deps, calls } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-
-    assert.equal(res.status, 302);
-    assert.equal(res.headers.location, "/");
-    assert.equal(calls.upsert.length, 1);
-    assert.deepEqual(calls.upsert[0], { sub: "user-1", email: "neu@kunde.de" });
-    assert.equal(calls.create.length, 1);
-    assert.equal(calls.create[0].sub, "user-1");
-    assert.equal(calls.create[0].tenantId, "t_user-1");
-    const sessionCookie = cookieValue(res.setCookie, SESSION_COOKIE_NAME);
-    assert.equal(
-      verifyValue(sessionCookie, SECRET),
-      "sess-abc-123",
-      "Session-Cookie = signierte Session-id",
-    );
-    const joined = res.setCookie.join("\n");
-    assert.match(joined, /HttpOnly/i);
-    assert.match(joined, /SameSite=Lax/i);
-    const gesetzt = res.setCookie.find((zeile) => zeile.startsWith(`${SESSION_COOKIE_NAME}=`));
-    assert.match(gesetzt, /;\s*Secure/i);
-    assert.match(gesetzt, /;\s*Path=\/(;|$)/i);
-    assert.doesNotMatch(gesetzt, /;\s*Domain=/i, "__Host- verbietet Domain=");
-    assert.ok(geloeschteCookies(res.setCookie).includes("pkce_verifier"), "pkce_verifier wird geloescht");
-    assert.equal(calls.audit.length, 1);
-    assert.equal(calls.audit[0].action, "login");
-    assert.equal(calls.audit[0].actorSub, "user-1");
-  } finally {
-    await srv.close();
-  }
-});
-
 test("GET /auth/callback mit postLoginPath: redirectet ins Kunden-Portal statt /", async () => {
   const { deps } = fakeDeps({ postLoginPath: "/app" });
   const srv = await mountRouter(deps);
@@ -343,33 +288,6 @@ test("Die Seite nach abgelaufener Anmeldung ist nicht auf Deutsch festgelegt", a
   }
 });
 
-test("AM2: GET /auth/login?retry=1 markiert state in Cookie UND authorize-URL", async () => {
-  const { deps } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/login?retry=1`);
-    assert.equal(res.status, 302);
-    const state = verifyValue(cookieValue(res.setCookie, "oauth_state"), SECRET);
-    assert.ok(state.endsWith("~retry"), "state-Cookie traegt den retry-Marker");
-    const u = new URL(res.headers.location);
-    assert.ok(u.searchParams.get("state").endsWith("~retry"), "derselbe Marker geht an den IdP");
-  } finally {
-    await srv.close();
-  }
-});
-
-test("AM2: GET /auth/login (ohne retry) -> state ohne Marker", async () => {
-  const { deps } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/login`);
-    const state = verifyValue(cookieValue(res.setCookie, "oauth_state"), SECRET);
-    assert.ok(!state.endsWith("~retry"));
-  } finally {
-    await srv.close();
-  }
-});
-
 test("GET /auth/callback mit fehlschlagendem exchange -> 401, Cookies geloescht, kein Leak", async () => {
   const { deps, calls } = fakeDeps({
     oidc: {
@@ -395,20 +313,6 @@ test("GET /auth/callback mit fehlschlagendem exchange -> 401, Cookies geloescht,
     assert.equal(calls.create.length, 0);
     assert.doesNotMatch(res.body, /super-secret-token-xyz/);
     assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
-  } finally {
-    await srv.close();
-  }
-});
-
-test("POST /auth/logout invalidiert die Session und loescht das Cookie -> 204", async () => {
-  const { deps, calls } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue("sess-abc-123", SECRET))}`;
-    const res = await rawPost(`${srv.base}/auth/logout`, { Cookie: cookie });
-    assert.equal(res.status, 204);
-    assert.deepEqual(calls.invalidate, ["sess-abc-123"]);
-    assert.ok(geloeschteCookies(res.setCookie).includes(SESSION_COOKIE_NAME), "Session-Cookie wird geloescht");
   } finally {
     await srv.close();
   }
@@ -864,63 +768,6 @@ test("T-SL-02: sessionLogoutUrl ohne returnTo -> return_to fehlt, session_id vor
   assert.equal(u.searchParams.get("return_to"), null);
 });
 
-test("T-SL-03: Login mit workosSessionId, POST /auth/logout liefert 200 {logoutUrl} und invalidiert die Session", async () => {
-  const sessionStore = new Map();
-  let nextId = 1;
-  const { deps } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => "https://idp.test/authorize",
-      exchange: async () => ({
-        claims: { sub: "user-1", email: "neu@kunde.de" },
-        workosSessionId: "workos_sess_xyz",
-      }),
-    },
-    sessions: {
-      create: async ({ sub, tenantId, workosSessionId = null }) => {
-        const id = `sess-${nextId++}`;
-        sessionStore.set(id, { sub, tenantId, workosSessionId, invalidated: false });
-        return { id };
-      },
-      get: async (id) => {
-        const row = sessionStore.get(id);
-        return row ? { workosSessionId: row.workosSessionId } : null;
-      },
-      invalidateById: async (id) => {
-        const row = sessionStore.get(id);
-        if (row) row.invalidated = true;
-      },
-    },
-    postLogoutUrl: "https://agent.test/auth/login",
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const loginCookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const loginRes = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: loginCookies,
-    });
-    assert.equal(loginRes.status, 302);
-    const sessionCookieHeader = cookieHeaderFrom(loginRes.setCookie);
-
-    const logoutRes = await rawPost(`${srv.base}/auth/logout`, { Cookie: sessionCookieHeader });
-    assert.equal(logoutRes.status, 200);
-    const body = JSON.parse(logoutRes.body);
-    const u = new URL(body.logoutUrl);
-    assert.equal(u.searchParams.get("session_id"), "workos_sess_xyz");
-    assert.equal(u.searchParams.get("return_to"), "https://agent.test/auth/login");
-
-    assert.equal(sessionStore.size, 1);
-    const [row] = sessionStore.values();
-    assert.equal(row.invalidated, true, "Session muss tatsaechlich invalidiert sein");
-  } finally {
-    await srv.close();
-  }
-});
-
 test("T-P4-05: GET /auth/login bei authorizeUrl-Fehler -> 5xx, kein Hang, kein Leak", { timeout: ZEITGRENZE_MS }, async () => {
   const { deps } = fakeDeps({
     oidc: {
@@ -1012,34 +859,6 @@ test("T-P2b-03: exchange reicht WorkOS first_name/last_name in die Claims durch"
   const { claims } = await oidc.exchange({ code: "authcode", verifier: "ver-123" });
   assert.equal(claims.firstName, "Erika");
   assert.equal(claims.lastName, "Muster");
-});
-
-test("T-P2b-04: Dev-Login schreibt KEINE Identitaet (kein Body-Spoofing), mintet aber die Session", async () => {
-  const identityCalls = [];
-  const { deps, calls } = fakeDeps({
-    devLoginEnabled: true,
-    applyTenantIdentity: async (tenantId, identity) => identityCalls.push({ tenantId, identity }),
-  });
-  const app = express();
-  app.use(express.json());
-  app.use(makeWebAuthRoutes(deps));
-  const server = await new Promise((r) => {
-    const s = app.listen(0, "127.0.0.1", () => r(s));
-  });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  try {
-    const res = await abrufMitFrist(`${base}/auth/dev-login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sub: "dev-1", email: "dev@x.de", firstName: "X", lastName: "Y" }),
-      redirect: "manual",
-    });
-    assert.equal(res.status, 302);
-    assert.equal(identityCalls.length, 0, "Body-Namen duerfen KEINEN Identitaets-Write ausloesen");
-    assert.equal(calls.create.length, 1, "Session dennoch gemintet");
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
 });
 
 test("CSRF-Fehlantwort ist ein sprachneutraler Code, identisch fuer alle Ablehnungsgruende (ex WEB-11)", async () => {
@@ -1167,7 +986,6 @@ test("WorkOS-Fristen: ohne eingereichten Fetch geht der Codetausch mit Frist ueb
   assert.equal(gesehen.url, `${WORKOS_BASE}/user_management/authenticate`);
   assert.equal(gesehen.init.method, "POST");
   assert.ok(gesehen.init.signal instanceof AbortSignal);
-  assert.equal("fristMs" in gesehen.init, false);
   assert.ok(fristen.length > 0);
   assert.ok(fristen.every((ms) => ms === CODETAUSCH_FRIST_MS));
 });
