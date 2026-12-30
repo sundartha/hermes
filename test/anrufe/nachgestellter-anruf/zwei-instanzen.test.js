@@ -9,7 +9,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, makeTelnyxSigner, mcpPost, nowSeconds, read
 import { makeJsonMessage, text } from "../../anthropic-sse-fixtures.js";
 import { abrufMitFrist } from "../../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../../gemeinsam/anbieter-attrappe.mjs";
-import { POSTGRES_VARIABLE } from "../../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../../gemeinsam/test-rolle.js";
 import { vorspannMandantenUmgebung } from "../../gemeinsam/vorspann-fahrzeug.js";
 import { warteBis } from "../../pg-helpers.js";

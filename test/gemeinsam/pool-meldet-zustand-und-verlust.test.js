@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "./fehlerausgabe.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";

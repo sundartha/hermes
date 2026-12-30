@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { baueAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { ROOT } from "../helpers.js";
 import { legeBestandAb } from "./bestand-ablegen.js";
 import { fuelleBestand } from "./bestand-fuellen.mjs";

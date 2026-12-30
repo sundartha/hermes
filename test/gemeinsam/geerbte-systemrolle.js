@@ -1,4 +1,4 @@
-import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { SYSTEM_LESER } from "./system-leser.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";

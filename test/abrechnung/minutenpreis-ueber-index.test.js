@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makePostgresPreisliste } from "../../src/store/eingang.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 180_000 });

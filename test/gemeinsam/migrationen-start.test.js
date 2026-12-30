@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const HTTP_OK = 200;

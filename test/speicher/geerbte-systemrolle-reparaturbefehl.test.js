@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { anmeldungMitSystemrolle, fuehreAlsVerwalterAus, legeErbendeRolleAn, vererbeAlsVerwalter, vererbeSelbst } from "../gemeinsam/geerbte-systemrolle.js";
 import { genannteReparaturBefehle, reparaturBefehl } from "../gemeinsam/system-leser.js";
 import { makePgStore } from "../pg-helpers.js";

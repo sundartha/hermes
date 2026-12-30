@@ -6,7 +6,7 @@ import { stelleZu } from "../../scripts/ersatz/hilfe.mjs";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";

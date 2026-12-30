@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { bisZeitpunkt, mitSchritten } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { starteWeiche } from "../gemeinsam/einfrierbare-leitung.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { legeNummernAn, makePgStore } from "../pg-helpers.js";

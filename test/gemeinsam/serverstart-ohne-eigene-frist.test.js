@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { startServer, startServerExpectExit } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { startAnhalten } from "./start-anhalten.js";

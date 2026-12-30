@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { POSTGRES_VARIABLE, adresseFuer, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, adresseFuer, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { hoechstdauerFaellig, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { HTTP_OK, ereignis } from "./vorspann-zwei-instanzen-hilfen.js";

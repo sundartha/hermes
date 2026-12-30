@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { postgresAenderungen } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
-import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import {
   OIDC_KAUF_ECHT_GEHEIMNIS,
   STRIPE_REGISTER_SCHLUESSEL,

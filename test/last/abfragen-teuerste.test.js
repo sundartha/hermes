@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

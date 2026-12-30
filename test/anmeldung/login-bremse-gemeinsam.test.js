@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { letzteZeilen } from "../gemeinsam/instanz-ausgabe.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {

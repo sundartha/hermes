@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { verbunden } from "./bestand-welt.js";
 import { adresseMitTls, KENNWORT, ohnePostgresServer, ROLLE, starteServer } from "./lastdatenbank-welt.js";
 import { K6_GESTARTET, maengel, starteLauf } from "./staging-welt.js";

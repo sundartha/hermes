@@ -4,7 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { nowSeconds } from "../helpers.js";

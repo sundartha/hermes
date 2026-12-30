@@ -1,4 +1,4 @@
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 
 export function verwaltungsAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);

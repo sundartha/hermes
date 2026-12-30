@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
-import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { warteBis } from "../pg-helpers.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { zweiProzesseAnAdresse } from "./zwei-prozesse-an-adresse.js";

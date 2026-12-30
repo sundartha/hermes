@@ -6,7 +6,7 @@ import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { imMandantenArbeit, inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
 import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
-import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
 import { liesUeberAlleKunden, makePgStore } from "../pg-helpers.js";

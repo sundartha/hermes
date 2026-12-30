@@ -4,7 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { makePgStore, warteBis } from "../pg-helpers.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresVorhanden, seedeMandant } from "./hermes-mit-postgres.js";

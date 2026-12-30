@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import pg from "pg";
 
-import { POSTGRES_VARIABLE, mitVerbindung } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE, mitVerbindung } from "./postgres-datenbank.js";
 
 export const SPERR_QUELLE_NAME = "sperr-aenderungen";
 const BEENDEN_FRIST_MS = 5_000;

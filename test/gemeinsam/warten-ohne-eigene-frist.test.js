@@ -12,7 +12,7 @@ import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { sperreDatenbank } from "../anrufe/hermes-mit-postgres.js";
 import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
 import { warteBis } from "../pg-helpers.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { frageKind } from "./kind-fragen.js";
 import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
 import { ohneZuWarten } from "./speicher-mit-haltestellen.js";

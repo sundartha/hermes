@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { warteAuf } from "./instanz-ausgabe.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "../anrufe/hermes-mit-postgres.js";
