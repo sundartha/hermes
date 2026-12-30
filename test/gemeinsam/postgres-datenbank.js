@@ -159,10 +159,18 @@ async function leserechtUebernehmen(kopie) {
   if (rows.length > 0) await kopie.exec(LESERECHT_UEBERNEHMEN_SQL);
 }
 
+const EINSTELLUNG_IN_DATENBANK = /^ALTER\s+ROLE\s+CURRENT_USER\s+IN\s+DATABASE\s+(?<datenbank>"[^"]+"|\w+)\s/i;
+
+function gehoertZurDatenbank(befehl, rolle, eigeneDatenbank) {
+  if (nackterName(rolle).startsWith(eigeneLeserolle(eigeneDatenbank))) return true;
+  const datenbank = EINSTELLUNG_IN_DATENBANK.exec(befehl)?.groups.datenbank;
+  return datenbank !== undefined && nackterName(datenbank) === eigeneDatenbank;
+}
+
 const ROLLENBEFEHLE = {
   DROP: () => NICHTS_TUN,
   CREATE: (befehl, rolle) => rolleAnlegen(befehl, rolle),
-  ALTER: (befehl, rolle, eigeneRolle) => (nackterName(rolle).startsWith(eigeneRolle) ? befehl : ablehnen(befehl)),
+  ALTER: (befehl, rolle, eigeneDatenbank) => (gehoertZurDatenbank(befehl, rolle, eigeneDatenbank) ? befehl : ablehnen(befehl)),
 };
 
 function betrifftFremdeRolle(rumpf, datenbank) {
@@ -176,7 +184,7 @@ function fuerGeteiltenServer(text, eigeneDatenbank) {
     const { rumpf = "", verb, rolle, datenbank } = rest.at(-1);
     const fremdesRecht = datenbank !== undefined && nackterName(datenbank) !== eigeneDatenbank;
     if (fremdesRecht || betrifftFremdeRolle(rumpf, eigeneDatenbank)) ablehnen(treffer);
-    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneLeserolle(eigeneDatenbank));
+    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneDatenbank);
   });
 }
 

@@ -41,9 +41,11 @@ const mitZweiKunden = (name, pruefe) =>
     if (!db) return;
     const pool = new pg.Pool(portalPoolOptionen(db.adresse));
     const allesGetrennt = merkeTrennungen(pool);
-    const verwaltung = adresseFuer(process.env[POSTGRES_VARIABLE], new URL(db.adresse).pathname.slice(1));
+    const datenbank = new URL(db.adresse).pathname.slice(1);
+    const verwaltung = adresseFuer(process.env[POSTGRES_VARIABLE], datenbank);
     try {
       await mitVerbindung(verwaltung, async (verbindung) => {
+        await verbindung.query(`ALTER ROLE ${db.rolle} IN DATABASE ${datenbank} SET statement_timeout = '30s'`);
         await verbindung.query("UPDATE tenant SET private_number = $2 WHERE id = $1", [B, PRIVATE_NUMMER_VON_B]);
         const runner = await createPortalRunner({ pool });
         await pruefe({
