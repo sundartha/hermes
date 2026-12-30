@@ -50,6 +50,12 @@ const PAYMENT_REFUSED = json(HTTP.paymentRequired, { error: "payment_failed" });
 const NEEDS_APPROVAL = json(HTTP.ok, { status: "requires_action", clientSecret: "pi_attrappe_secret_attrappe" });
 const conflict = (error) => json(HTTP.conflict, { error });
 
+const PLANS_FROM_PREVIOUS_SERVER = json(HTTP.ok, [
+  { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 25, numberCount: 1, featured: false },
+  { slug: "plus", name: "Plus", amountCents: 811, currency: "eur", cadence: "month", includedMinutes: 60, numberCount: 1, featured: true },
+  { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120, numberCount: 1, featured: false },
+]);
+
 const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
   visitWindow({ subscription: RUNNING_SUBSCRIPTION, plans: PLAN_PRICES, preview: (plan) => PREVIEWS[plan], browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
@@ -85,8 +91,8 @@ async function offered(tab, ...patterns) {
 
 describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekommt", { skip: SKIP }, () => {
   for (const { lang, size, plus, pro } of [
-    { lang: "de", plus: ["Hermes Plus", "60 Minuten im Monat", "8,11 €", "4,78 €"], pro: ["Hermes Pro", "120 Minuten im Monat", "10,31 €", "6,98 €"] },
-    { lang: "en", size: PHONE, plus: ["Hermes Plus", "60 minutes of calls a month", "€8.11", "€4.78"], pro: ["Hermes Pro", "120 minutes of calls a month", "€10.31", "€6.98"] },
+    { lang: "de", plus: ["Hermes Plus", "50 Minuten im Monat", "8,11 €", "4,78 €"], pro: ["Hermes Pro", "100 Minuten im Monat", "10,31 €", "6,98 €"] },
+    { lang: "en", size: PHONE, plus: ["Hermes Plus", "50 minutes of calls a month", "€8.11", "€4.78"], pro: ["Hermes Pro", "100 minutes of calls a month", "€10.31", "€6.98"] },
   ]) {
     test(`Starter läuft (${lang}): Plus und Pro stehen da, jeder mit seinen Minuten, seinem Monatspreis und seinem Betrag für heute`, async () => {
       await visit({ lang, size }, async ({ tab }) => {
@@ -117,8 +123,8 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
   }
 
   for (const { lang, offer } of [
-    { lang: "de", offer: "Dein neuer Monat beginnt heute, mit allen 60 Minuten. Plus kostet 8,11 € im Monat, inklusive Mehrwertsteuer. Für das, was von deinem jetzigen Monat übrig ist, ziehen wir 3,33 € ab. Heute zahlst du 4,78 €." },
-    { lang: "en", offer: "Your new month starts today, with all 60 minutes. Plus is €8.11 a month, VAT included. We take off €3.33 for what is left of your current month. Today you pay €4.78." },
+    { lang: "de", offer: "Dein neuer Monat beginnt heute, mit allen 50 Minuten. Plus kostet 8,11 € im Monat, inklusive Mehrwertsteuer. Für das, was von deinem jetzigen Monat übrig ist, ziehen wir 3,33 € ab. Heute zahlst du 4,78 €." },
+    { lang: "en", offer: "Your new month starts today, with all 50 minutes. Plus is €8.11 a month, VAT included. We take off €3.33 for what is left of your current month. Today you pay €4.78." },
   ]) {
     test(`Starter läuft (${lang}): Vor dem Klick auf Plus steht da, dass heute ein neuer Monat beginnt, was abgezogen wird und was der Kunde zahlt`, async () => {
       await visit({ lang }, async ({ tab }) => {
@@ -128,6 +134,19 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
       });
     });
   }
+
+  test("Starter läuft, und der bisherige Server nennt noch 60 und 120 Minuten: Das Angebot nennt trotzdem 50 für Plus und 100 für Pro, zum Preis vom Server", async () => {
+    await visit({ plans: PLANS_FROM_PREVIOUS_SERVER }, async ({ tab }) => {
+      await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
+      for (const [pattern, expected] of [
+        [BUTTON.toPlus.de, ["50 Minuten im Monat", "mit allen 50 Minuten", "8,11 €"]],
+        [BUTTON.toPro.de, ["100 Minuten im Monat", "mit allen 100 Minuten", "10,31 €"]],
+      ]) {
+        const text = await offerText(tab, pattern);
+        assert.deepEqual(expected.filter((part) => !text.includes(part)), [], `Im Angebot fehlt etwas (gesehen: ${text})`);
+      }
+    });
+  });
 
   test("Starter läuft, alle Minuten sind verbraucht: Es wird nichts abgezogen, und das Angebot nennt nur den vollen Preis", async () => {
     await visit({ preview: () => upgradePreview(FULL_PLUS_CENTS, PLUS_DATE, 0) }, async ({ tab }) => {
