@@ -178,6 +178,7 @@ const NAMEN = Object.freeze({
   fristenRundeMax: "hermes.deadline.round.max",
   wartezeit: "hermes.wartezeit",
   werkzeugAufrufe: "hermes.werkzeug.aufrufe",
+  datenbankanweisungen: "hermes.db.statements",
 });
 
 export const WARTESTRECKE = Object.freeze({
@@ -194,6 +195,7 @@ let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
 let wartezeitHistogramm: Histogramm | null = null;
 let werkzeugZaehler: Zaehler | null = null;
+let anweisungsZaehler: Zaehler | null = null;
 let fristenRundeSeitMs: number | null = null;
 let laengsteFristenRundeMs: number | null = null;
 
@@ -447,6 +449,17 @@ export function zaehleWerkzeugaufruf({ werkzeug, ergebnis, assistent }: Werkzeug
   fangeFehler("werkzeugaufruf", () => werkzeugZaehler?.add(1, { werkzeug, ergebnis, assistent }));
 }
 
+function anweisungsMessung(meter: Meter): Beenden {
+  anweisungsZaehler = meter.createCounter(NAMEN.datenbankanweisungen);
+  return () => {
+    anweisungsZaehler = null;
+  };
+}
+
+export function zaehleDatenbankanweisung(): void {
+  fangeFehler("datenbankanweisung", () => anweisungsZaehler?.add(1));
+}
+
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
   const beginn = monotonMs();
   let fehlgeschlagen = true;
@@ -506,6 +519,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     const beendeSpeichern = speichernMessung(meter);
     const beendeWartezeit = wartezeitMessung(meter);
     const beendeWerkzeuge = werkzeugMessung(meter);
+    const beendeAnweisungen = anweisungsMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
@@ -519,6 +533,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
       beendeSpeichern();
       beendeWartezeit();
       beendeWerkzeuge();
+      beendeAnweisungen();
       beendeEventloop();
     };
   });

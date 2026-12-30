@@ -13,7 +13,8 @@ const ZUSTAND_SQL = `SELECT
     COALESCE(max(extract(epoch FROM clock_timestamp() - xact_start))
       FILTER (WHERE datname = current_database() AND usesysid IS NOT NULL AND pid <> pg_backend_pid()), 0)::float8 AS "aeltesteTransaktionS",
     (SELECT COALESCE(json_agg(json_build_object('tabelle', schemaname || '.' || relname, 'lebend', GREATEST(n_live_tup, (SELECT reltuples::bigint FROM pg_class WHERE oid = relid)), 'tot', n_dead_tup)), '[]')
-      FROM pg_stat_user_tables) AS tabellen
+      FROM pg_stat_user_tables
+      WHERE relid NOT IN (SELECT oid FROM pg_class WHERE relkind = 'p')) AS tabellen
   FROM pg_stat_activity`;
 
 interface Serverwerte {

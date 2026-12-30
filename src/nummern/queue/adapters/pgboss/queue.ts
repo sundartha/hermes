@@ -4,6 +4,7 @@ import {
   MS_PER_HOUR,
   MS_PER_MINUTE,
   MS_PER_SECOND,
+  ZaehlenderClient,
   jetztMs,
   loescheWecker,
   stelleWecker,
@@ -77,6 +78,7 @@ const FETCH_BATCH_SIZE = 5;
 const STOP_TIMEOUT_MS = 20000;
 const ZEITPLAN_ABFRAGE_FRIST_MS = 2000;
 const ZEITPLAN_MERKDAUER_MS = MS_PER_MINUTE;
+const ZAEHLENDE_VERBINDUNG = { Client: ZaehlenderClient };
 const ID_SEPARATOR = "/";
 const MS_JE_SEKUNDE = MS_PER_SECOND;
 const MINUTEN_JE_STUNDE = 60;
@@ -106,6 +108,7 @@ async function createBoss({ connectionString, schema, poolMax, clock, logger, bo
     ...(connectionString === undefined ? {} : { connectionString }),
     schema,
     max: poolMax,
+    ...ZAEHLENDE_VERBINDUNG,
     schedule: true,
     ...(clock ? { clock } : {}),
     ...bossOptions,
