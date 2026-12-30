@@ -1,3 +1,4 @@
+import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
@@ -26,7 +27,10 @@ export { makeDurableAudit } from "./durable-audit.js";
 async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
   const store = makePgStore(runner, { wache, schreibvorgaenge });
-  await direkt((startRunner) => store.init(startRunner));
+  await direkt(async (startRunner) => {
+    await startRunner.withClient(abfragefristAnRolleSetzen);
+    await store.init(startRunner);
+  });
   return store;
 }
 

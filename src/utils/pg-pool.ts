@@ -3,13 +3,9 @@ import { ZaehlenderClient } from "./zaehlender-client.ts";
 export const POOL_GRENZEN = Object.freeze({
   maxHaupt: 6,
   maxPortal: 10,
-  maxWarteschlange: 8,
   connectionTimeoutMillis: 10_000,
   statementTimeoutMs: 30_000,
   startStatementTimeoutMs: 300_000,
-  datenbankBudget: 80,
-  instanzen: 2,
-  zusatzInstanzenBeimDeploy: 1,
 });
 
 type PoolUeberschreibung = Record<string, unknown>;
@@ -29,7 +25,6 @@ interface PoolOptionen extends PoolUeberschreibung {
   connectionString: string;
   max: number;
   connectionTimeoutMillis: number;
-  statement_timeout: number;
   Client: typeof ZaehlenderClient;
 }
 
@@ -38,7 +33,6 @@ function poolOptionen(connectionString: string, max: number, ueberschreibungen: 
     connectionString,
     max,
     connectionTimeoutMillis: POOL_GRENZEN.connectionTimeoutMillis,
-    statement_timeout: POOL_GRENZEN.statementTimeoutMs,
     Client: ZaehlenderClient,
     ...ueberschreibungen,
   };
