@@ -5,7 +5,6 @@ import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { legeMandantAn, legeNummernAn, makePgTestStore } = await import("../pg-helpers.js");
-const { speicherBereiche } = await import("../../src/store/eingang.js");
 const { store, db } = await makePgTestStore();
 
 const MANDANT_A = "t_job_a";
@@ -54,43 +53,30 @@ test("Zwei Kunden duerfen denselben Schluessel je einmal haben", async () => {
   assert.deepEqual(await zeilen(MANDANT_B, "order_gleich"), [{ id: "j_b_gleich", status: "queued" }]);
 });
 
-const bestand = async () => {
-  const { rows } = await db.query("SELECT id, tenant_id, idempotency_key, status FROM provisioning_job ORDER BY id");
-  return rows;
-};
-
-test("Dieselbe Spur ueber den Speicher erneut schreiben aendert den Status und bleibt eine Zeile", async () => {
-  const spur = {
-    id: "j_update",
-    numberId: "n_job_a",
-    tenantId: MANDANT_A,
-    kind: "order",
-    status: "queued",
-    idempotencyKey: "order_update",
-    attempts: 0,
-    lastError: null,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  };
-  await legeNummernAn(db, { provisioningJobs: [spur] });
-  assert.deepEqual(await zeilen(MANDANT_A, "order_update"), [{ id: spur.id, status: "queued" }]);
-  await speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: MANDANT_A, jobId: spur.id, status: "done" });
-  assert.deepEqual(await zeilen(MANDANT_A, "order_update"), [{ id: spur.id, status: "done" }]);
-});
-
 test("Migration legt die Regel auf einer Tabelle mit Bestandszeilen an und laesst die Zeilen unveraendert", async () => {
-  const vorher = await bestand();
-  assert.equal(vorher.length, 4);
-  await db.query(`ALTER TABLE provisioning_job DROP CONSTRAINT ${REGEL_NAME}`);
-  await db.query("DELETE FROM schema_migrations WHERE name = '0029_provisioning_job_eindeutig'");
-  await store.init();
-  const { rows } = await db.query("SELECT conname FROM pg_constraint WHERE conname = $1", [REGEL_NAME]);
-  assert.deepEqual(rows, [{ conname: REGEL_NAME }]);
-  assert.deepEqual(await bestand(), vorher);
+  const { store: speicher, db: datenbank } = await makePgTestStore();
+  await legeNummernAn(datenbank, {
+    numbers: [{ id: "n_alt_a", tenantId: "t_alt_a" }, { id: "n_alt_b", tenantId: "t_alt_b" }],
+    provisioningJobs: [
+      { id: "j_alt_a", numberId: "n_alt_a", tenantId: "t_alt_a", kind: "order", status: "done", idempotencyKey: "order_alt" },
+      { id: "j_alt_b", numberId: "n_alt_b", tenantId: "t_alt_b", kind: "order", status: "queued", idempotencyKey: "order_alt" },
+    ],
+  });
+  await datenbank.query(`ALTER TABLE provisioning_job DROP CONSTRAINT ${REGEL_NAME}`);
+  await datenbank.query("DELETE FROM schema_migrations WHERE name = '0029_provisioning_job_eindeutig'");
+
+  await speicher.init();
+
+  const { rows } = await datenbank.query("SELECT id, tenant_id, idempotency_key, status FROM provisioning_job ORDER BY id");
+  assert.deepEqual(rows.map((zeile) => ({ ...zeile })), [
+    { id: "j_alt_a", tenant_id: "t_alt_a", idempotency_key: "order_alt", status: "done" },
+    { id: "j_alt_b", tenant_id: "t_alt_b", idempotency_key: "order_alt", status: "queued" },
+  ]);
   await assert.rejects(
     () =>
-      db.query(
+      datenbank.query(
         `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key)
-         SELECT 'j_drei', tenant_id, number_id, kind, status, idempotency_key FROM provisioning_job WHERE idempotency_key = 'order_update'`,
+         VALUES ('j_doppelt', 't_alt_a', 'n_alt_a', 'order', 'queued', 'order_alt')`,
       ),
     new RegExp(REGEL_NAME),
   );

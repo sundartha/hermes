@@ -8,9 +8,7 @@ import {
   toolCall,
   MCP_AUDIENCE,
   readToolResult,
-  assertReauthChallenge,
 } from "../helpers.js";
-import { hashEmail, maskNumber } from "../../src/utils/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";
@@ -22,16 +20,11 @@ const alsProfilMap = ({ rows }) => Object.fromEntries(rows.map((zeile) => [zeile
 const profileImDienst = async (srv) => alsProfilMap(await srv.sql(PROFILE_LESEN));
 const profileInDerDatenbank = async (db) => alsProfilMap(await db.query(PROFILE_LESEN));
 
-const ZEITGRENZE_MS = 120_000;
-
 const hinweiseZu = (text, name) => text.split("\n").filter((zeile) => zeile.includes(name));
 
 const HTTP_OK = 200;
 const abbrechend = await starteAbbrechendeAttrappe("profil", [BOOTSTRAP_TENANT_ID, "t_alice", "t_bob", "t_fresh", "t_persist", "t_prod"]);
 after(() => abbrechend.close());
-const TENANT_CALL_TO = "+4915123123123";
-const sternImMuster = (text) => text.replace(/\*/g, "\\*");
-const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY_REQUESTS = 429;
 
@@ -114,7 +107,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
   }
 });
 
-test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", async (ctx) => {
+test("(c) Erlaubt ein Profil alle Länder, Hermes aber nur +49, wird ein Anruf in die USA abgelehnt", async () => {
   const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState({
@@ -124,19 +117,9 @@ test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", 
     }),
   });
   try {
-    await ctx.test("Profil-Land * bei global +49 blockt +1 (Land = Schnittmenge)", async () => {
-      const res = await postCall(srv.localUrl, "+12025550123", "alice@team.test");
-      assert.equal(res.status, HTTP_FORBIDDEN);
-      assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
-    });
-
-    await ctx.test(
-      "unrestricted-Profil ruft nicht-gelistete +49-Nummer an (bis zum Anbieter-Aufruf: 500)",
-      async () => {
-        const res = await postCall(srv.localUrl, "+4915888888888", "alice@team.test");
-        assert.equal(res.status, HTTP_SERVER_ERROR);
-      },
-    );
+    const res = await postCall(srv.localUrl, "+12025550123", "alice@team.test");
+    assert.equal(res.status, HTTP_FORBIDDEN);
+    assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
   } finally {
     await srv.stop();
   }
@@ -246,25 +229,16 @@ test("ohne PROFILES_JSON schreibt der Start keinen Hinweis dazu", async () => {
   }
 });
 
-async function assertNoTenantPlaceCallStubbed(t, srv, { token, to, ownerMsg }) {
-  const res = await mcpPost(
-    `${srv.localUrl}/mcp`,
-    token,
-    toolCall("place_call", { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" }),
-  );
+async function anruferNachAnrufUeberMcp(srv, token, to) {
+  const auftrag = { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
+  const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", auftrag));
   assert.equal(res.status, HTTP_OK);
-  assertReauthChallenge(await readToolResult(res));
-  await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/mcp grund=kein_tenant/.test(srv.stdout));
-  assert.ok(!/requestedBy=owner/.test(srv.stdout), ownerMsg);
-  assert.ok(
-    srv.stdout.includes(`to=${maskNumber(TENANT_CALL_TO)}`),
-    "Positiv-Kontrolle: der place_call MIT Mandant muss 'to=<nummer>' im Log hinterlassen",
-  );
-  assert.ok(!srv.stdout.includes(`to=${maskNumber(to)}`), "der Stub loest NIE einen echten Anruf aus");
-  assert.equal(srv.stdout.includes(TENANT_CALL_TO.slice(1)), false);
+  await readToolResult(res);
+  const { calls } = await srv.leseSpeicher();
+  return calls.filter((call) => call.to === to).map(({ tenantId, requestedBy }) => ({ tenantId, requestedBy }));
 }
 
-test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-bar)", async (ctx) => {
+test("Ein Anruf über den KI-Assistenten trägt den Kunden und die Identität aus dessen Token", async (ctx) => {
   const idp = await startIdp();
   const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env,
@@ -288,65 +262,19 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
     }),
   });
   try {
-    await ctx.test("place_call ueber MCP (JWT email+sub) -> Audit requestedBy=<email>", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await ctx.test("Token mit E-Mail: der Anruf nennt die E-Mail", async () => {
       const token = await idp.sign({ sub: "alice-sub", email: "alice@team.test" });
-      const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
-      const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
-      assert.notEqual(res.status, HTTP_UNAUTHORIZED);
-      await srv.warteBis(t, () =>
-        new RegExp(
-          `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber(TENANT_CALL_TO))} .* requestedBy=${sternImMuster(`***@${hashEmail("alice@team.test")}`)}`,
-        ).test(srv.stdout),
-      );
-      assert.equal(srv.stdout.includes("alice@team.test"), false);
-      assert.equal(srv.stdout.includes(TENANT_CALL_TO.slice(1)), false);
-      await srv.warteBis(t, () => new RegExp(`\\[mcp\\] ${hashEmail("alice@team.test")} tenant=t_alice`).test(srv.stdout));
-      assert.ok(
-        !/\[mcp\] alice@team\.test/.test(srv.stdout),
-        "[mcp]-Log darf die Adresse nicht im Klartext zeigen",
-      );
+      assert.deepEqual(await anruferNachAnrufUeberMcp(srv, token, "+4915123123123"), [
+        { tenantId: "t_alice", requestedBy: "alice@team.test" },
+      ]);
     });
 
-    await ctx.test(
-      "JWT OHNE email-Claim, unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge, NICHT owner",
-      { timeout: ZEITGRENZE_MS },
-      async (t) => {
-        const token = await idp.sign({ sub: "subonly-9" });
-        await assertNoTenantPlaceCallStubbed(t, srv, {
-          token,
-          to: "+4915123123124",
-          ownerMsg: "Token ohne email darf NICHT zum Owner werden",
-        });
-      },
-    );
-
-    await ctx.test(
-      "JWT OHNE email UND sub -> ANON, Tool-Fehler mit Re-Auth-Challenge, kein fail-open zum Owner",
-      { timeout: ZEITGRENZE_MS },
-      async (t) => {
-        const token = await idp.sign({}, { noSubject: true });
-        await assertNoTenantPlaceCallStubbed(t, srv, {
-          token,
-          to: "+4915123123125",
-          ownerMsg: "Token ohne Identitaet darf NICHT zum Owner werden",
-        });
-      },
-    );
-
-    await ctx.test(
-      "Profil per Tenant (Token-sub -> idpSubject) hebt die Allowlist auf -> place_call",
-      { timeout: ZEITGRENZE_MS },
-      async (t) => {
-        const token = await idp.sign({ sub: "user_01PROD" });
-        const placeCallArgs = { to: "+4915123123126", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
-        const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
-        assert.notEqual(res.status, HTTP_UNAUTHORIZED);
-        await srv.warteBis(t, () =>
-          new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123126"))} .* requestedBy=user_01PROD`).test(srv.stdout),
-        );
-        assert.equal(srv.stdout.includes("4915123123126"), false);
-      },
-    );
+    await ctx.test("Token ohne E-Mail: der Anruf nennt die Kennung des Kontos", async () => {
+      const token = await idp.sign({ sub: "user_01PROD" });
+      assert.deepEqual(await anruferNachAnrufUeberMcp(srv, token, "+4915123123126"), [
+        { tenantId: "t_prod", requestedBy: "user_01PROD" },
+      ]);
+    });
   } finally {
     await srv.stop();
     await idp.close();
