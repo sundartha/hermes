@@ -68,10 +68,10 @@ export function leitzahl(export_, woche) {
   return { mitErgebnis: gesamtDerWoche(MIT_ERGEBNIS), zahlende: gesamtDerWoche(ZAHLENDE) };
 }
 
-export async function starteHermesMitExport(after) {
+export async function starteHermesMitExport(after, env = {}) {
   const empfaenger = await startEmpfaenger();
   after(() => empfaenger.stop());
-  const srv = await starteHermesAufPglite({ env: messwerteUmgebung(empfaenger) });
+  const srv = await starteHermesAufPglite({ env: { ...messwerteUmgebung(empfaenger), ...env } });
   after(() => srv.stop());
   await srv.hintergrund.abwarten();
   await srv.hintergrund.anhalten();
