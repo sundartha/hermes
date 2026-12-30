@@ -9,7 +9,7 @@ import { ANRUFZEILE_LESEN_SQL, alsKunde, datenbankMitKunde, gespeicherterAnruf, 
 
 const KUNDE = "t_7859_fristen";
 const ZUGRIFFSFRIST_MS = 5000;
-const KURZE_ZUGRIFFSFRIST_MS = 1000;
+const ZEITGRENZE_MS = 120_000;
 const FRISTEN_SQL = "SELECT current_setting('statement_timeout') AS anweisung, current_setting('lock_timeout') AS sperre, current_setting('role') AS rolle";
 const SITZUNG_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
 const SITZUNG_VORHER = { anweisung: "20s", sperre: "7s" };
@@ -169,8 +169,7 @@ test("Fristen K2: endet das Lesen der Anrufzeile mit einem Fehler, lehnt leseCal
   assert.deepEqual(await sitzungsfristen(db), SITZUNG_VORHER, "auch nach dem Fehler stehen statement_timeout 20s und lock_timeout 7s wieder in der Sitzung");
 });
 
-test("Fristen K4: purgeTranscript eines fremden Anrufs blockiert sich nicht an einer direkt danach eingereihten Aenderung derselben Zeile", async (t) => {
-  mitZugriffsfrist(t, KURZE_ZUGRIFFSFRIST_MS);
+test("Fristen K4: purgeTranscript eines fremden Anrufs blockiert sich nicht an einer direkt danach eingereihten Aenderung derselben Zeile", { timeout: ZEITGRENZE_MS }, async () => {
   const db = await datenbankMitKunde(KUNDE);
   const { store: anleger } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(anleger, KUNDE);

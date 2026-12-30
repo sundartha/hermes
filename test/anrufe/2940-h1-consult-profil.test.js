@@ -152,6 +152,7 @@ async function kundeMitFreigabeNichtLesbar() {
   const datenbank = makePgStoreMitSperre({ withClient: (fn) => fn(client) });
   await datenbank.init();
   await db.query(`INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $2, 'DE')`, [TENANT, "sub-h1"]);
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [TENANT]);
   await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [TENANT, { allowConsult: true }]);
   kaputt.an = true;
   return datenbank;

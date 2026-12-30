@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { adminAdresse, postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { umleitungVonBrevo } from "../anrufe/mail-attrappe.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -37,7 +37,7 @@ test("ERSATZ-KUNDENMAIL-1: schließt ein Kunde ein Abo ab, nimmt der Ersatz-Serv
     const quellen = { quellen: [await postgresAenderungen(t, db.adresse), echterAnbieter.quelle], kind: srv.child, ausgabe: () => srv.stdout };
     durchleitung.zeigeAuf(srv.localUrl);
     const hermes = (pfad, optionen = {}) => abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
-    const mails = () => mitVerbindung(db.adresse, async (verbindung) => (await verbindung.query(FREIGEGEBEN_SQL)).rows);
+    const mails = () => mitVerbindung(adminAdresse(db.adresse), async (verbindung) => (await verbindung.query(FREIGEGEBEN_SQL)).rows);
 
     await bezahleUeberStripe(hermes, ersatz, await meldeBeiHermesAn(hermes, ersatz, KUNDIN));
     await warteBis(t, quellen, async () => (await mails()).length === ANLAESSE.length);

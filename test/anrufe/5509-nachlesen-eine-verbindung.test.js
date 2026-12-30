@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { config } from "../../src/config.ts";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_5509_kunde";
@@ -8,14 +9,17 @@ const ZIEL = "+4915112345509";
 const ABSENDER = "+4930555005509";
 const UNBEKANNT = "call_5509_unbekannt";
 const GELESENE_ZEILE = "FROM call WHERE";
-const ZUGRIFF_FRIST_MS = 1000;
+const ZEITGRENZE_MS = 120_000;
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
 function stoerbarerRunner(db, fehler) {
   const client = {
     query: (text, params) => {
-      if (fehler.haengt && text.includes(GELESENE_ZEILE)) return new Promise(() => {});
+      if (fehler.haengt && text.includes(GELESENE_ZEILE)) {
+        fehler.haengt.resolve();
+        return new Promise(() => {});
+      }
       if (fehler.an && text.includes(GELESENE_ZEILE)) throw new Error("lesen-ausgefallen-5509");
       return db.query(text, params);
     },
@@ -79,14 +83,25 @@ test("NACHLESEN-4: ein Lesefehler wird weitergereicht und die Zeile bleibt unabg
   assert.equal((await b.leseCall(call.id)).billedAt ?? null, null);
 });
 
-test("NACHLESEN-5: eine haengende Nachlesung ueber den Client der Schlange bricht nach der Zugriffsfrist ab", async (t) => {
+test("NACHLESEN-5: eine haengende Nachlesung ueber den Client der Schlange bricht nach der Zugriffsfrist ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { b, call, fehler } = await zweiInstanzen();
-  fehler.haengt = true;
+  t.mock.method(console, "error", () => {});
+  fehler.haengt = Promise.withResolvers();
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const ergebnis = assert.rejects(b.markBilled(call.id), /Zugriffsfrist abgelaufen/);
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
-  t.mock.timers.tick(ZUGRIFF_FRIST_MS - 1);
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  let stand = "offen";
+  b.markBilled(call.id).then(
+    () => {
+      stand = "abgerechnet";
+    },
+    (abbruch) => {
+      stand = abbruch.message;
+    },
+  );
+  await fehler.haengt.promise;
+  t.mock.timers.tick(config.store.webhookZustellungZugriffFristMs - 1);
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(stand, "offen", "1 ms vor Ablauf der Zugriffsfrist");
   t.mock.timers.tick(1);
-  await ergebnis;
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(stand, "webhook_zustellung: Zugriffsfrist abgelaufen", "bei Ablauf der Zugriffsfrist");
 });

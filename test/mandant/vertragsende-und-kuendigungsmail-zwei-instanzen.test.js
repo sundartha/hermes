@@ -91,7 +91,13 @@ async function nummerEintragen(tenant) {
 }
 
 const vermerke = async (tenant) => (await gemeinsam.query(VERMERKE_SQL, [tenant])).rows[0];
-const kuendigungsZeilen = async (tenant) => (await gemeinsam.query(KUENDIGUNG_ZEILEN_SQL, [tenant])).rows;
+async function kuendigungsZeilen(tenant) {
+  await gemeinsam.query("BEGIN");
+  await gemeinsam.query("SELECT set_config('app.current_tenant', $1, true)", [tenant]);
+  const { rows } = await gemeinsam.query(KUENDIGUNG_ZEILEN_SQL, [tenant]);
+  await gemeinsam.query("COMMIT");
+  return rows;
+}
 
 function stripeAbo({ kunde, status = "active", kuendigungZumEnde = false }) {
   const id = `sub_${kunde}`;

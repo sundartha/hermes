@@ -227,26 +227,6 @@ async function backfillNumberGeo(db) {
   if (written) console.log(`[migrate] number geo backfill: ${written} Zeile(n) geheilt`);
 }
 
-export async function rekeyProfilesToTenant(db) {
-  const inserted = (
-    await db.query(
-      `INSERT INTO profile (tenant_id, data)
-         SELECT a.tenant_id, p.data FROM profile p JOIN account a ON a.email = p.tenant_id
-         ON CONFLICT (tenant_id) DO NOTHING
-       RETURNING tenant_id`,
-    )
-  ).rows.length;
-  const deleted = (
-    await db.query(
-      `DELETE FROM profile
-        WHERE tenant_id IN (SELECT email FROM account WHERE email IS NOT NULL)
-       RETURNING tenant_id`,
-    )
-  ).rows.length;
-  if (inserted || deleted)
-    console.log(`[migrate] profile rekey email->tenant_id: +${inserted} -${deleted}`);
-}
-
 const MINUTES_PER_HOUR = 60;
 
 const DEMO_EVENTS = [
@@ -367,7 +347,6 @@ async function releaseMigrationLock(db) {
 async function migrateUnderLock(db, tenantId, eintraege) {
   await applyMigrations(db, eintraege);
   await backfillPeriodStart(db);
-  await rekeyProfilesToTenant(db);
   await backfillAccountEmailCase(db);
   await backfillNumberGeo(db);
   await seedDefaultsInTenantScope(db, tenantId);

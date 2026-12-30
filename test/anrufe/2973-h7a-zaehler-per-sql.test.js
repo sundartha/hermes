@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -9,6 +10,7 @@ const FREMD = "t_h7a_fremd";
 const OHNE_MANDANTENZEILE = "t_h7a_ohne_mandantenzeile";
 const ZIEL = "+4915112349977";
 const ABSENDER = "+4930555000377";
+const EINE_STUNDE_MS = 3_600_000;
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
@@ -94,12 +96,11 @@ test("H7a-2: clearNoSpeechStreak auf B setzt den Zaehler von A in der Datenbank 
 test("H7a-4: die Rueckfrage-Abfrage von A steht fuer B in consultPolledAtMs", async () => {
   const { db, a, b } = await zweiInstanzen();
   const call = await angelegt(a);
-  const vorher = Date.now();
+  steuereTestUhr({ art: "anhalten" });
+  steuereTestUhr({ art: "vorstellen", ms: EINE_STUNDE_MS });
   await a.noteConsultPoll(call.id);
-  const nachher = Date.now();
-  const gelesen = (await b.leseCallUngebunden(call.id)).consultPolledAtMs;
-  assert.ok(gelesen >= vorher && gelesen <= nachher, String(gelesen));
-  assert.equal((await zeile(db, KUNDE, call.id)).abfrage, (await a.leseCall(call.id)).consultPolledAtMs);
+  assert.equal((await b.leseCallUngebunden(call.id)).consultPolledAtMs, jetztMs(), "B liest den Zeitpunkt der Abfrage");
+  assert.equal((await zeile(db, KUNDE, call.id)).abfrage, jetztMs(), "derselbe Zeitpunkt steht auf der Zeile");
 });
 
 test("H7a-5: ein Lesefehler beim Zaehlen wirft und zaehlt nichts, nie 0 oder 'nicht gefunden'", async (t) => {

@@ -7,8 +7,9 @@ import {
   meldeVorspannRueckfall,
 } from "../../src/elevenlabs/vorspann-erzeugen.ts";
 import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
-const KURZE_FRIST_MS = 20;
+const FRIST_MS = 5000;
 const TESTFRIST_MS = 10_000;
 const PFLICHTSATZ = "Hier spricht eine KI.";
 const EROEFFNUNG = { text: `${PFLICHTSATZ} Es geht um X.`, pflichtsatz: PFLICHTSATZ, voiceId: "stimme" };
@@ -46,16 +47,18 @@ test("3365-K5: Vorspann erzeugen - Audio-Strom bricht ab -> tts_fehler", async (
 });
 
 test("3365-K5: Vorspann erzeugen - Synthese haengt -> tts_frist nach Ablauf der Frist", { timeout: TESTFRIST_MS }, async () => {
-  let erledigt = false;
-  const haengt = async () => {
-    while (!erledigt) await new Promise((weiter) => setImmediate(weiter));
-    return new Promise(() => {});
-  };
-  const beginn = Date.now();
-  const ergebnis = await erzeugeVorspann({ eroeffnung: EROEFFNUNG, synthese: haengt, fristMs: KURZE_FRIST_MS });
-  erledigt = true;
-  assert.deepEqual(ergebnis, { rueckfall: "tts_frist" });
-  assert.ok(Date.now() - beginn >= KURZE_FRIST_MS - 1, "kein vorzeitiger Rueckfall");
+  steuereTestUhr({ art: "anhalten" });
+  const haengt = () => new Promise(() => {});
+  let stand = "offen";
+  erzeugeVorspann({ eroeffnung: EROEFFNUNG, synthese: haengt, fristMs: FRIST_MS }).then((ergebnis) => {
+    stand = ergebnis;
+  });
+  steuereTestUhr({ art: "vorstellen", ms: FRIST_MS - 1 });
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(stand, "offen", "1 ms vor Ablauf der Frist gibt es noch kein Ergebnis");
+  steuereTestUhr({ art: "vorstellen", ms: 1 });
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.deepEqual(stand, { rueckfall: "tts_frist" }, "bei Ablauf der Frist");
 });
 
 test("3365-K3: Vorspann erzeugen - gelungene Synthese liefert Text und Audio samt Content-Type, gesprochen wird genau die Eroeffnung", async () => {

@@ -6,7 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -97,6 +97,7 @@ async function mitInstanzen(t, anrufId, lauf) {
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte();
+    await verwaltungArbeitetFuer(sql, MANDANT.id);
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = await starte(SCHNELLER_TAKT);
@@ -214,6 +215,7 @@ test(
     await mitInstanzen(t, "call_kz_3", async ({ a, b, sql, hole, frageAuf, antworteAuf, gestellt }) => {
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt(a);
+      await verwaltungArbeitetFuer(sql, FREMDER.id);
       await sql(FREMDER_ANRUF_SQL, ["call_kz_fremd", FREMDER.id, JSON.stringify([gestelltFrage])]);
       assert.equal((await hole(b)).event, "consult");
       const [eigene] = (await sql(FRAGEN_SQL, ["call_kz_3"])).rows[0].consults;

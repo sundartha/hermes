@@ -6,7 +6,7 @@ import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { mitVerbindung } from "./postgres-datenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
-import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "./test-rolle.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { adminAdresse, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
@@ -47,7 +47,11 @@ process.exit(0);
 async function frageBeiEingefrorenerDatenbank(t, { aktion, anfrage, abreissen }) {
   const db = await echteDatenbankMitRolle(t);
   await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
-  await mitVerbindung(adminAdresse(db.adresse), (verbindung) => legeLaufendenAnrufAn((text, werte) => verbindung.query(text, werte), BELEGEN));
+  await mitVerbindung(adminAdresse(db.adresse), async (verbindung) => {
+    const sql = (text, werte) => verbindung.query(text, werte);
+    await verwaltungArbeitetFuer(sql, BELEGEN.tenantId);
+    await legeLaufendenAnrufAn(sql, BELEGEN);
+  });
   const ziel = new URL(db.adresse);
   const weiche = await starteWeiche(ziel);
   t.after(() => weiche.schliessen());

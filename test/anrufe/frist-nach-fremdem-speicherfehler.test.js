@@ -97,8 +97,12 @@ async function zeileZu({ db }, ziel) {
 }
 
 async function fristVon({ db }, callId, art) {
-  const { rows } = await db.query(FRIST_SQL, [callId, art]);
-  return rows[0]?.faellig_um;
+  const mandant = await speicher.mandantZuAnmeldung(LOGIN_SUB);
+  return db.transaction(async (transaktion) => {
+    await transaktion.query(MANDANT_SETZEN_SQL, [mandant]);
+    const { rows } = await transaktion.query(FRIST_SQL, [callId, art]);
+    return rows[0]?.faellig_um;
+  });
 }
 
 const hebeAb = (hermes, callId) =>
