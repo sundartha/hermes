@@ -26,6 +26,7 @@ const byId = (id) => document.getElementById(id);
 const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
 const more = byId("kb-mehr");
+const roll = byId("kb-anrufe-rolle");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
 const sheetBody = byId("kb-anruf-rumpf");
@@ -185,9 +186,14 @@ function item(call) {
   return li;
 }
 
+function listScrollsInside() {
+  return getComputedStyle(roll).overflowY === "auto";
+}
+
 function applyVisibility() {
+  const everyCall = showAll || listScrollsInside();
   for (const [index, entry] of [...list.children].entries()) {
-    entry.hidden = !showAll && index >= SHOWN_AT_FIRST && entry.dataset.id !== lastOpenedId;
+    entry.hidden = !everyCall && index >= SHOWN_AT_FIRST && entry.dataset.id !== lastOpenedId;
   }
   more.hidden = !list.querySelector(":scope > [hidden]");
 }
@@ -246,6 +252,8 @@ more.addEventListener("click", () => {
   applyVisibility();
   firstOlder?.querySelector(".kb-zeile").focus({ preventScroll: true });
 });
+
+addEventListener("resize", applyVisibility);
 
 sheet.addEventListener("close", () => {
   const id = openId;

@@ -180,29 +180,23 @@ body.kb {
   }
 
   .kb-sprache {
-    margin-left: -0.5rem;
+    order: 1;
+    justify-content: center;
   }
 }
 
-/* Ab dem halben Bildschirm: die Verweise in der ersten Zeile, darunter links die Sprache und rechts die zwei Knöpfe für sich. */
+/* Ab dem halben Bildschirm steht alles mittig im Balken: oben die Verweise und die Sprache, darunter die zwei Knöpfe für sich.
+   Jede Zeile ist für sich mittig, auch wenn die Knöpfe breiter sind als die Zeile darüber. */
 @media (min-width: 560px) {
   .kb-fuss {
-    display: grid;
-    grid-template: "nav nav" auto "sprache recht" auto / auto 1fr;
     gap: 0.25rem 1.75rem;
-  }
-
-  .kb-fuss nav {
-    grid-area: nav;
+    justify-content: center;
   }
 
   .kb-fuss-recht {
-    grid-area: recht;
-  }
-
-  .kb-sprache {
-    grid-area: sprache;
-    margin-left: -0.5rem;
+    flex: 0 0 100%;
+    justify-content: center;
+    margin: 0;
   }
 }
 
@@ -216,12 +210,12 @@ body.kb {
   }
 }
 
-/* Breit: Säule links, daneben das Blatt. Auf JKs Bildschirm (1800 × 1043) passt alles ohne Scrollen hinein. */
+/* Breit: Säule links, daneben das Blatt. */
 @media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
   body.kb {
     --rand: clamp(2.25rem, 10vw - 5.25rem, 3.5rem);
     --kachel: 2.25rem;
-    --fuss: 7.5rem;
+    --fuss: 5.75rem;
     --saeule: clamp(21rem, 30vw, 34rem);
     --konto-rechts: min(100vw - var(--rand), var(--saeule) + var(--rand) + 84rem);
   }
@@ -232,7 +226,7 @@ body.kb {
   }
 
   .kb-blatt {
-    padding: 3rem var(--rand) 1.5rem;
+    padding: 1.75rem var(--rand) 0.875rem;
   }
 
   .kb-zwei {
@@ -245,8 +239,88 @@ body.kb {
   }
 
   .kb-fuss {
+    align-content: center;
+    row-gap: 0.125rem;
     min-height: var(--fuss);
-    padding-block: 0.625rem 0.875rem;
+    padding-block: 0.375rem 0.5rem;
+  }
+
+  .kb-fuss a,
+  .kb-sprache button {
+    min-height: 2.25rem;
+  }
+}
+
+/* Breit und hoch genug für die Säule: Die Seite steht fest wie eine App und scrollt nicht.
+   Nur die Liste der Anrufe scrollt in sich (anrufe.css). Passt die Karte in einem niedrigen Fenster nicht ganz hinein, scrollt auch sie in sich (karte.css).
+   Darunter scrollt die Seite wie am halben Bildschirm. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) {
+  body.kb {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .kb-saal {
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .kb-blatt {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .kb-zwei {
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+
+  /* Ohne Anrufe steht links die große Wahl. Reicht ein niedriges Fenster dafür nicht, scrollt sie in sich. Der Rand lässt den Schatten der Knöpfe sichtbar. */
+  .kb-neu {
+    min-height: 0;
+    margin: 0 -0.5rem -0.5rem 0;
+    padding: 0 0.5rem 0.5rem 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(85, 34, 46, 0.4) transparent;
+  }
+}
+
+/* Ist das feste Fenster niedriger als 56,25rem (etwa ein Notebook), rückt alles etwas enger zusammen, damit die Karte ganz hineinpasst. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 56.24em) {
+  body.kb {
+    --fuss: 5.25rem;
+  }
+
+  .kb-blatt {
+    padding-block: 1.25rem 0.625rem;
+  }
+
+  .kb-fuss {
+    row-gap: 0;
+    padding-block: 0.25rem 0.375rem;
+  }
+}
+
+/* Noch niedriger, etwa ein 13-Zoll-Notebook mit Lesezeichenleiste: Mosaik und Fuß werden flacher. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 52.4em) {
+  body.kb {
+    --kachel: 1.5rem;
+    --fuss: 5rem;
+  }
+
+  .kb-blatt {
+    padding-block: 1rem 0.375rem;
+  }
+
+  .kb-fuss {
+    padding-block: 0.25rem;
   }
 }
 

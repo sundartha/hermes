@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import {
-  NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
+  NO_SHEET, SHEET, WAYS_TO_CLOSE_SHEET, WAYS_TO_CLOSE_WINDOW, assertAtBottom, assertCallListScrolls, assertPageScrolls, pullDown, tabUntil, takeHandle, tapClose, tapInto,
 } from "./neuer-kundenbereich-blatt.js";
 import {
   CONNECT_TITLE, CONNECT_TITLE_EN, DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, TAB_AND_CLOCK, account,
@@ -11,6 +11,7 @@ import {
 } from "./neuer-kundenbereich-im-browser.js";
 
 const MORE = "Ältere Anrufe";
+const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const READ_ALONG = "Gespräch nachlesen";
 const ANSWERED_FOR_YOU = "Hermes hat für dich abgenommen";
 const HAS_CALLED = "Hermes hat angerufen";
@@ -195,8 +196,26 @@ async function assertRowsShown(tab, names, expected) {
 }
 
 function listTests() {
-  test("Von sechs Anrufen stehen die vier neuesten da. „Ältere Anrufe“ zeigt alle und verschwindet", async () => {
-    await withCalls({ calls: SIX }, async (tab) => {
+  test("1280 px: Alle sechs Anrufe stehen in der Liste, ohne „Ältere Anrufe“", async () => {
+    await withCalls({ size: DESKTOP, calls: SIX }, async (tab) => {
+      const all = await seeRow(tab, OLDER.at(-1));
+      await assertRowsShown(tab, [...NEWEST, ...OLDER], true);
+      assertSilentAbout(all.texts, MORE);
+    });
+  });
+
+  test("Wird das Fenster vom Vollbild auf die halbe Breite gezogen, stehen wieder nur die vier neuesten Anrufe da, mit „Ältere Anrufe“", async () => {
+    await withCalls({ size: DESKTOP, calls: SIX }, async (tab) => {
+      await seeRow(tab, OLDER.at(-1));
+      await tab.resize(HALF_SCREEN);
+      await seeRow(tab, MORE);
+      await assertRowsShown(tab, NEWEST, true);
+      await assertRowsShown(tab, OLDER, false);
+    });
+  });
+
+  test("390 px: Von sechs Anrufen stehen die vier neuesten da. „Ältere Anrufe“ zeigt alle und verschwindet", async () => {
+    await withCalls({ size: PHONE, calls: SIX }, async (tab) => {
       await seeRow(tab, MORE);
       await assertRowsShown(tab, NEWEST, true);
       await assertRowsShown(tab, OLDER, false);
@@ -825,16 +844,19 @@ async function openByKeyboard(tab, name) {
 }
 
 function sheetTests() {
-  for (const [size, ways] of [[PHONE, WAYS_TO_CLOSE_SHEET], [DESKTOP, WAYS_TO_CLOSE_WINDOW]]) {
+  for (const [size, ways, whatScrolls, assertScrolls] of [
+    [PHONE, WAYS_TO_CLOSE_SHEET, "die Seite", assertPageScrolls],
+    [DESKTOP, WAYS_TO_CLOSE_WINDOW, "die Liste der Anrufe", (tab) => assertCallListScrolls(tab, INBOUND.callerName)],
+  ]) {
     for (const [way, close] of ways) {
-      test(`${size.width} px: Das Fenster schließt durch ${way}. Danach steht der Fokus auf der Zeile, und die Seite lässt sich scrollen`, async () => {
+      test(`${size.width} px: Das Fenster schließt durch ${way}. Danach steht der Fokus auf der Zeile, und ${whatScrolls} lässt sich scrollen`, async () => {
         await withCalls({ size, calls: SIX }, async (tab) => {
           await openByKeyboard(tab, INBOUND.callerName);
           await lookWhen(tab, "Das Fenster ist offen", sheetSays(INBOUND.summary));
           await close(tab);
           await tab.until("Das Fenster ist zu", NO_SHEET);
           assert.ok(await tab.evaluate(rowHasFocus(INBOUND.callerName)), "Der Fokus steht nicht auf der Zeile des Anrufs");
-          await assertPageScrolls(tab);
+          await assertScrolls(tab);
         });
       });
     }
@@ -905,9 +927,22 @@ function sheetTests() {
       await assertAtBottom(tab, "Das Blatt öffnet verschoben");
     });
   });
+}
 
-  test("1280 px: Mit der Tastatur lassen sich ältere Anrufe zeigen und ein Anruf öffnen und schließen", async () => {
-    await withCalls({ calls: SIX }, async (tab) => {
+function keyboardTests() {
+  test("1280 px: Mit der Tastatur lässt sich auch der älteste Anruf öffnen und schließen", async () => {
+    await withCalls({ size: DESKTOP, calls: SIX }, async (tab) => {
+      const oldest = SIX.at(-1);
+      await openByKeyboard(tab, oldest.recipientName);
+      await lookWhen(tab, "Der Anruf ist offen", sheetSays(oldest.summary));
+      await tab.press("Escape");
+      await tab.until("Der Anruf ist zu", NO_SHEET);
+      assert.ok(await tab.evaluate(rowHasFocus(oldest.recipientName)), "Der Fokus steht nicht auf der Zeile des Anrufs");
+    });
+  });
+
+  test("900 px: Mit der Tastatur lassen sich ältere Anrufe zeigen und ein Anruf öffnen und schließen", async () => {
+    await withCalls({ size: HALF_SCREEN, calls: SIX }, async (tab) => {
       await openByKeyboard(tab, MORE);
       const oldest = SIX.at(-1);
       await seeRow(tab, oldest.recipientName);
@@ -967,8 +1002,8 @@ function refreshTests() {
     });
   }
 
-  test("Aufgeklappte ältere Anrufe bleiben stehen, wenn ein neuer Anruf dazukommt", async () => {
-    await withCalls({ calls: SIX }, async (tab) => {
+  test("390 px: Aufgeklappte ältere Anrufe bleiben stehen, wenn ein neuer Anruf dazukommt", async () => {
+    await withCalls({ size: PHONE, calls: SIX }, async (tab) => {
       await seeRow(tab, MORE);
       await tab.evaluate(clickRow(MORE));
       await openCall(tab, { name: OLDER.at(-1), says: SIX.at(-1).summary });
@@ -1056,6 +1091,7 @@ describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP },
   conversationTests();
   foreignTextTests();
   sheetTests();
+  keyboardTests();
   refreshTests();
   viewTests();
 });
