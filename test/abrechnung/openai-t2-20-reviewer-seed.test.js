@@ -51,9 +51,7 @@ const EXIT_ABORT = 1;
 const SEED_CALL_COUNT = REVIEWER_SEED_CALLS.length;
 const SEED_ITEM_TEXTS = REVIEWER_SEED_CALLS.flatMap((entry) => entry.actionItems);
 const SEED_SUMMARIES = new Set(REVIEWER_SEED_CALLS.map((entry) => entry.summary));
-const ANRUF_SCHLUESSEL = "anruf_schluessel";
-const MANDANT_ARBEIT = "mandant_arbeit";
-const CHANGEABLE_KEYS = new Set(["call", "action_item", ANRUF_SCHLUESSEL, MANDANT_ARBEIT]);
+const CHANGEABLE_KEYS = new Set(["call", "action_item"]);
 
 function verwaltungsAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -532,18 +530,6 @@ test("Reviewer-Seed: --apply schreibt nur Anrufe/Items, ist idempotent und ersch
       assertSeedItems(
         newEntries(before.action_item, after.action_item).map(itemAusZeile),
         seedCallIds,
-      );
-      assert.deepEqual(
-        after[ANRUF_SCHLUESSEL].filter((zeile) => !seedCallIds.has(zeile.call_id)),
-        before[ANRUF_SCHLUESSEL],
-        "Anruf-Schluessel aendern sich nur fuer die Seed-Anrufe",
-      );
-      const fremdeArbeit = (stand) =>
-        stand[MANDANT_ARBEIT].filter((zeile) => zeile.tenant_id !== REVIEWER_TENANT);
-      assert.deepEqual(
-        fremdeArbeit(after),
-        fremdeArbeit(before),
-        "Arbeitsmarken aendern sich nur fuer den gesaeten Mandanten",
       );
     });
 

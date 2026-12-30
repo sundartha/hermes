@@ -379,30 +379,6 @@ test("K1, K10: 12 Monate nach Abo-Ende löscht der tägliche Lauf Mandant, alle 
   );
 });
 
-async function alteTabellenUnerreichbar(db) {
-  const { rows } = await db.query("SELECT current_user AS rolle");
-  await db.exec(`RESET ROLE;
-    ALTER TABLE konsult_platz RENAME TO konsult_platz_unerreichbar;
-    ALTER TABLE mandant_arbeit RENAME TO mandant_arbeit_unerreichbar;
-    SET ROLE ${rows[0].rolle};`);
-}
-
-test("Sind die alten Tabellen konsult_platz und mandant_arbeit nicht mehr erreichbar, löscht der tägliche Lauf ein abgelaufenes Konto trotzdem vollständig und vermerkt es einmal im audit_log", async () => {
-  await mitHermes(
-    async (db) => {
-      await mandantAnlegen(db, FALL);
-    },
-    async (h) => {
-      await alteTabellenUnerreichbar(h.db);
-
-      await h.lauf(STICHTAG);
-
-      await h.geloescht(FALL);
-      assert.equal((await auditZeilen(h.db, FALL)).length, 1, "die Löschung steht einmal im audit_log");
-    },
-  );
-});
-
 test("K1b: gehört die idp_subject eines abgelaufenen Mandanten als Anmeldung oder idp_subject einem anderen Mandanten, wird der abgelaufene gelöscht, die fremde Anmeldung bei WorkOS aber nicht", async () => {
   const ANDERER = "t_anderer_aktiv";
   const ANDERER_SUB = "user_anderer";

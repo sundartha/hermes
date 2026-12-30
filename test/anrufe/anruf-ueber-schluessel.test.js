@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import http from "node:http";
 import { test } from "node:test";
 import express from "express";
@@ -31,11 +30,9 @@ const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const AGENT_ID = "agent_schluesselsuche";
 const ABSENDER = "+4930555000417";
 const ZIEL = "+4915112349417";
-const ANBIETER_KENNUNG = "v3:schluesselsuche-anbieter-kennung";
 const KONVERSATION = "conv_schluesselsuche_gebunden";
 const NEUE_KONVERSATION = "conv_schluesselsuche_neu";
 const ANDERE_KONVERSATION = "conv_schluesselsuche_andere";
-const NEUE_MIGRATION = "0054_anruf_schluessel_suche";
 const NULLZEICHEN = "\u0000";
 const KEIN_WARTENDER_ANRUF = "abgelehnt grund=kein_wartender_anruf";
 const ABGEHOBEN = "2026-01-01T09:00:00.000Z";
@@ -45,11 +42,8 @@ config.voice.elevenLabsToolToken = SCHLUESSELSUCHE_WERKZEUG_TOKEN;
 config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
 config.voice.elevenLabsOutbound.agentId = AGENT_ID;
 
-const sha256 = (wert) => createHash("sha256").update(wert).digest("hex");
 const kundeNr = (nr) => `t_schluesselsuche_${String(nr).padStart(3, "0")}`;
 const ANRUF_KUNDE = kundeNr(7);
-
-const ohneNebentabelle = (db, art) => db.query("DELETE FROM anruf_schluessel WHERE art = $1", [art]);
 
 async function umgebungMitKunden(anzahl) {
   const { store: verwalter, runner, db } = await makePgTestStore();
@@ -149,9 +143,8 @@ const consultRuf = (url, konversation = KONVERSATION) =>
   });
 
 async function initAbfragenBei(anzahlKunden) {
-  const { anleger, runner, db } = await umgebungMitKunden(anzahlKunden);
+  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
   const call = await legeAnrufAn(anleger, wartenderElAnruf());
-  await ohneNebentabelle(db, "stream_token");
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   await mitServer(initRouter(store), async (url) => {
     const antwort = await initMitToken(url, call.streamToken);
@@ -163,9 +156,8 @@ async function initAbfragenBei(anzahlKunden) {
 }
 
 async function consultAbfragenBei(anzahlKunden) {
-  const { anleger, runner, db } = await umgebungMitKunden(anzahlKunden);
+  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
-  await ohneNebentabelle(db, "el_konversation");
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   const gefragt = [];
   await mitServer(werkzeugRouter(store, gefragt), async (url) => {
@@ -193,11 +185,10 @@ test("Consult-Webhook: findet den Anruf zur Konversationskennung bei 10 und bei 
 test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, leeres, fehlendes Token, ein Token mit Nullzeichen, beendeter und schon gebundener Anruf ergeben 404 kein_wartender_anruf", async (t) => {
   const protokoll = [];
   t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
+  const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
   const anderer = await legeAnrufAn(anleger, wartenderElAnruf());
   const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
   const beendet = await legeAnrufAn(anleger, { ...wartenderElAnruf(), status: "completed", endedAt: BEENDET });
-  await ohneNebentabelle(db, "stream_token");
   const { store } = await mitschneidendeInstanz(runner);
   await mitServer(initRouter(store), async (url) => {
     const richtig = await initMitToken(url, wartend.streamToken);
@@ -237,36 +228,6 @@ test("Consult-Webhook: eine Rueckfrage zu unbekannter oder leerer Kennung, zu ei
     }
   });
   assert.deepEqual(gefragt, []);
-});
-
-test("Bestand: ein Anruf, der vor der neuen Migration angelegt wurde, wird danach ueber Token und Konversationskennung gefunden", async () => {
-  const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
-  const gebunden = await legeAnrufAn(anleger, gebundenerAnruf());
-  await db.query(`DELETE FROM anruf_schluessel WHERE call_id = ANY($1)`, [[wartend.id, gebunden.id]]);
-  await db.query(`DELETE FROM schema_migrations WHERE name = $1`, [NEUE_MIGRATION]);
-  await anleger.init();
-  const { store } = await mitschneidendeInstanz(runner);
-  await mitServer(initRouter(store), async (url) => {
-    const antwort = await initMitToken(url, wartend.streamToken);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal((await antwort.json()).marke, wartend.id);
-  });
-  const gefragt = [];
-  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
-    assert.equal((await consultRuf(url)).status, HTTP_OK);
-  });
-  assert.deepEqual(gefragt, [gebunden.id]);
-});
-
-test("Schluesseltabelle: haelt zu Token, Anbieter-Kennung, Konversationskennung und beiden Nummern nur deren SHA-256, keinen Klartext", async () => {
-  const { anleger, db } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const call = await legeAnrufAn(anleger, { ...gebundenerAnruf(), twilioSid: ANBIETER_KENNUNG });
-  const { rows } = await db.query(`SELECT art, wert_hash, tenant_id FROM anruf_schluessel WHERE call_id = $1`, [call.id]);
-  const klartexte = [call.streamToken, ANBIETER_KENNUNG, KONVERSATION, ABSENDER, ZIEL];
-  assert.deepEqual(rows.map((zeile) => zeile.wert_hash).sort(), klartexte.map(sha256).sort());
-  const tabelle = JSON.stringify(rows);
-  for (const klartext of klartexte) assert.equal(tabelle.includes(klartext), false, klartext);
 });
 
 test("Ist die Suche nach dem Anruf nicht lesbar, antworten Init und Consult mit 500, nie 404, auch fuer unbekannte Token und Kennungen", async (t) => {

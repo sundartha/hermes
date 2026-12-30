@@ -450,3 +450,86 @@ test("Das Löschen der Fristspalten in einer anderen Datei braucht die Freigabe"
   const basisDateien = { ...BASIS_DATEIEN, ...migration(FRIST_NAME, FRIST_FREIGEGEBEN) };
   brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
 });
+
+const FUNKTIONEN_ENDE = "_alte_merklisten_funktionen_loeschen.sql";
+const MERKLISTEN_ENDE = "_alte_merklisten_tabellen_loeschen.sql";
+const TRANSKRIPTFRIST_ENDE = "_alte_transkriptfrist_loeschen.sql";
+const MERKLISTEN_ZEITPUNKT = "20261230130000";
+const ALTE_FUNKTIONEN = [
+  "anruf_schluessel_pflegen()",
+  "mandant_arbeit_anruf()",
+  "mandant_arbeit_transkript_frist()",
+  "mandant_arbeit_transkript_zeile()",
+  "mandant_arbeit_tabelle()",
+  "mandant_arbeit_melden(TEXT, TEXT, TIMESTAMPTZ)",
+  "nummer_schluessel_pflegen()",
+  "nummer_lebend_pflegen()",
+  "nummern_lebend_gesamt()",
+  "offener_auftrag_schluessel_pflegen()",
+];
+const ALTE_MERKLISTEN = ["mandant_arbeit", "anruf_schluessel", "nummer_schluessel", "offener_auftrag_schluessel", "konsult_platz", "nummer_lebend_zahl"];
+const FUNKTIONEN_FREIGEGEBEN = `${KOPF}\n${ALTE_FUNKTIONEN.map(funktionLoeschen).join("")}`;
+const MERKLISTEN_FREIGEGEBEN = `${KOPF}LOCK TABLE call IN ACCESS EXCLUSIVE MODE;\n\n${ALTE_MERKLISTEN.map(tabelleLoeschen).join("")}`;
+const TRANSKRIPTFRIST_FREIGEGEBEN = `${KOPF}\n${spalteLoeschen("call.transcript_delete_by")}`;
+
+const MERKLISTEN_FREIGABEN = [
+  {
+    was: "der zehn Funktionen der alten Merklisten",
+    ende: FUNKTIONEN_ENDE,
+    freigegeben: FUNKTIONEN_FREIGEGEBEN,
+    andereDatei: MERKLISTEN_ENDE,
+    nichtFreigegeben: [
+      ["andere Funktion", funktionLoeschen("anruf_frist_lesbar(TEXT, TIMESTAMPTZ)")],
+      ["abhängige Objekte mitlöschen", funktionLoeschen("mandant_arbeit_anruf() CASCADE")],
+      ["Tabelle aus der anderen Freigabe", tabelleLoeschen("mandant_arbeit")],
+      ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
+    ],
+  },
+  {
+    was: "der sechs alten Merklisten",
+    ende: MERKLISTEN_ENDE,
+    freigegeben: MERKLISTEN_FREIGEGEBEN,
+    andereDatei: FUNKTIONEN_ENDE,
+    nichtFreigegeben: [
+      ["andere Tabelle", tabelleLoeschen("anruf_frist")],
+      ["abhängige Objekte mitlöschen", tabelleLoeschen("anruf_schluessel CASCADE")],
+      ["Funktion aus der anderen Freigabe", funktionLoeschen("mandant_arbeit_anruf()")],
+      ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
+    ],
+  },
+  {
+    was: "der gespeicherten Transkriptfrist",
+    ende: TRANSKRIPTFRIST_ENDE,
+    freigegeben: TRANSKRIPTFRIST_FREIGEGEBEN,
+    andereDatei: MERKLISTEN_ENDE,
+    nichtFreigegeben: [
+      ["andere Spalte", spalteLoeschen("call.transcript_closed_at")],
+      ["abhängige Objekte mitlöschen", spalteLoeschen("call.transcript_delete_by CASCADE")],
+      ["Funktion aus der anderen Freigabe", funktionLoeschen("mandant_arbeit_anruf()")],
+      ["Tabelle aus der anderen Freigabe", tabelleLoeschen("mandant_arbeit")],
+    ],
+  },
+];
+
+for (const { was, ende, freigegeben, andereDatei, nichtFreigegeben } of MERKLISTEN_FREIGABEN) {
+  const name = `${MERKLISTEN_ZEITPUNKT}${ende}`;
+  const spaetererName = `${ANDERER_ZEITPUNKT}${ende}`;
+
+  test(`Das freigegebene Löschen ${was} ist grün, gleich mit welchem Zeitpunkt`, (context) => {
+    for (const datei of [name, spaetererName]) {
+      const ergebnis = mitNeuen(context, migration(datei, freigegeben));
+      assert.equal(ergebnis.status, 0, `${datei} löscht nur Freigegebenes und muss grün sein: ${ergebnis.ausgabe}`);
+    }
+  });
+
+  test(`Jede weitere Löschung in der Migration ${was} braucht die Freigabe`, (context) => {
+    for (const [fall, zusatz] of nichtFreigegeben) brauchtFreigabe(mitNeuen(context, migration(name, `${freigegeben}${zusatz}`)), fall);
+  });
+
+  test(`Das Löschen ${was} in einer anderen oder zweiten Datei braucht die Freigabe`, (context) => {
+    const namen = [`${MERKLISTEN_ZEITPUNKT}_x.sql`, `${MERKLISTEN_ZEITPUNKT}_x${ende}`, `${MERKLISTEN_ZEITPUNKT}${andereDatei}`, `alt/${name}`];
+    for (const datei of namen) brauchtFreigabe(mitNeuen(context, migration(datei, freigegeben)), datei);
+    const basisDateien = { ...BASIS_DATEIEN, ...migration(name, freigegeben) };
+    brauchtFreigabe(mitNeuen(context, migration(spaetererName, freigegeben), basisDateien), "zweite Migration mit demselben Namensende");
+  });
+}
