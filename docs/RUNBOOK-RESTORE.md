@@ -119,12 +119,13 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      SELECT has_column_privilege('hermes_system_leser', 'transcript_segment', 'text', 'SELECT') AS liest_gespraechstext; -- erwartet: f
      SELECT c.table_name, string_agg(c.column_name, ', ' ORDER BY c.column_name) AS lesbare_spalten
        FROM information_schema.columns c
-      WHERE c.table_schema = 'public' AND c.table_name IN ('account', 'kundenmail', 'tenant')
+      WHERE c.table_schema = 'public' AND c.table_name IN ('account', 'instanz_lebenszeichen', 'kundenmail', 'tenant')
         AND has_column_privilege('hermes_system_leser', format('%I.%I', c.table_schema, c.table_name), c.column_name, 'SELECT')
       GROUP BY 1 ORDER BY 1;
-     -- erwartet: account    | created_at, tenant_id
-     --           kundenmail | abo_kennung, angelegt_at, anlass, freigegeben_at, tenant_id, vertragsschluss_at
-     --           tenant     | abo_zustand, id, status, stripe_plan_slug, stripe_subscription_id
+     -- erwartet: account               | created_at, tenant_id
+     --           instanz_lebenszeichen | gemeldet_um, kennung
+     --           kundenmail            | abo_kennung, angelegt_at, anlass, freigegeben_at, tenant_id, vertragsschluss_at
+     --           tenant                | abo_zustand, id, status, stripe_plan_slug, stripe_subscription_id
      ```
      In `transcript_segment` darf die Rolle absichtlich nur `call_id` und `tenant_id` lesen. Fehlt dort das
      Recht, nur `GRANT SELECT (call_id, tenant_id) ON transcript_segment TO hermes_system_leser;` ausfuehren.
@@ -136,10 +137,11 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      ausfuehren, ist `liest_gesamtkosten = f`, `GRANT SELECT ON anruf_kosten_gesamt TO hermes_system_leser;`.
      `kundenkennzahl` enthaelt nur Summen ohne Kundenbezug und hat ebenfalls keine Regel `system_leser`. Ist
      `liest_kundenkennzahl = f`, `GRANT SELECT ON kundenkennzahl TO hermes_system_leser;` ausfuehren.
-     `account`, `kundenmail` und `tenant` haben keine Regel `system_leser`, dort begrenzt allein das Recht je Spalte. Fehlt
+     `account`, `instanz_lebenszeichen`, `kundenmail` und `tenant` haben keine Regel `system_leser`, dort begrenzt allein das Recht je Spalte. Fehlt
      eine der erwarteten Spalten oder die ganze Zeile, den passenden Befehl ausfuehren:
      ```sql
      GRANT SELECT (tenant_id, created_at) ON account TO hermes_system_leser;
+     GRANT SELECT (kennung, gemeldet_um) ON instanz_lebenszeichen TO hermes_system_leser;
      GRANT SELECT (tenant_id, abo_kennung, anlass, vertragsschluss_at, freigegeben_at, angelegt_at) ON kundenmail TO hermes_system_leser;
      GRANT SELECT (id, status, abo_zustand, stripe_plan_slug, stripe_subscription_id) ON tenant TO hermes_system_leser;
      ```

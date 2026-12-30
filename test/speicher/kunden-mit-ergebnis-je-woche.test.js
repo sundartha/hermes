@@ -162,6 +162,22 @@ for (const { wann, zeitpunkt } of [
   });
 }
 
+const DREIZEHN_WOCHEN = [
+  "2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15",
+  "2027-02-22", "2027-03-01", "2027-03-08", "2027-03-15", "2027-03-22", "2027-03-29",
+];
+
+test("Sind 13 Wochen festgehalten, sendet Hermes nur die letzten 12, und die älteste bleibt gespeichert", ZEITGRENZE, async (t) => {
+  await hermes.legeZahlendenKundenAn("kunde-treu");
+  await hermes.laufAm("2027-04-07T10:00:00.000Z");
+
+  const export_ = await hermes.naechsterExport(t);
+
+  assert.deepEqual((await festgehalteneWochen()).map(({ woche }) => woche), DREIZEHN_WOCHEN, "festgehaltene Wochen");
+  const gesendet = [MIT_ERGEBNIS, ZAHLENDE].map((name) => punkteVon(export_, name).map((punkt) => merkmaleVon(punkt).zeitraum).toSorted());
+  assert.deepEqual(gesendet, [DREIZEHN_WOCHEN.slice(1), DREIZEHN_WOCHEN.slice(1)], "gesendete Wochen je Messwert");
+});
+
 test("Weder die festgehaltenen Zeilen noch der Export nennen Kunde, Abo, Nummer oder Gesprächsinhalt", ZEITGRENZE, async (t) => {
   await hermes.legeZahlendenKundenAn("kunde-geheim");
   await hermes.legeAnrufAn("anruf-geheim", "kunde-geheim", { nummer: "+4915198765432", zusammenfassung: "Zahnarzt am Dienstag" });

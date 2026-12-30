@@ -23,6 +23,7 @@ const SICHTEN = ["anruf_kosten_gesamt", "anruf_telnyx_stand"];
 const SUMMEN_OHNE_KUNDEN = "kundenkennzahl";
 const NUR_EINZELNE_SPALTEN = {
   account: ["created_at", "tenant_id"],
+  instanz_lebenszeichen: ["gemeldet_um", "kennung"],
   kundenmail: ["abo_kennung", "angelegt_at", "anlass", "freigegeben_at", "tenant_id", "vertragsschluss_at"],
   tenant: ["abo_zustand", "id", "status", "stripe_plan_slug", "stripe_subscription_id"],
 };
@@ -197,7 +198,7 @@ aufPostgres("Wechselt Hermes in die Systemrolle, liest es die Zeilen aller Kunde
   assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
 });
 
-aufPostgres("Die Systemrolle liest nur die dreizehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf, die Wochensummen ohne Kundenbezug und Teile von Konten, Kundenmails und Mandanten", async () => {
+aufPostgres("Die Systemrolle liest nur die dreizehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf, die Wochensummen ohne Kundenbezug, die Lebenszeichen der Server und Teile von Konten, Kundenmails und Mandanten", async () => {
   const { rows } = await mitVerbindung(hermes, (verbindung) =>
     verbindung.query("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v', 'm', 'p') ORDER BY relname"),
   );

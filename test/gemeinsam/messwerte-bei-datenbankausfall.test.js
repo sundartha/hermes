@@ -17,6 +17,7 @@ const FRIST_DATENBANKZUSTAND_MS = 2_000;
 const ANRUFE_HEUTE = "hermes.today.calls";
 const LEITUNGEN = "hermes.lines.occupied";
 const WARTESCHLANGE = "hermes.queue.length";
+const ZAHLENDE_KUNDEN = "hermes.customers.base";
 const VERBINDUNGEN = "hermes.db.pool.open";
 const DATENBANKZUSTAND = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
 
@@ -228,5 +229,21 @@ test("Antwortet die Datenbank nicht auf die Frage nach ihrem Zustand, gibt Herme
   const werte = await sendeBisZurFrist(naechsterExport);
 
   assert.deepEqual(gemeldeterDatenbankzustand(werte), [], "Messwerte, während die Datenbank hängt");
+  assert.ok(werte[VERBINDUNGEN], `${VERBINDUNGEN} fehlt, während die Datenbank hängt`);
+});
+
+test("Antwortet die Datenbank nicht auf die Frage nach den Wochenwerten der Kunden, fehlen nur diese Messwerte, und keine Verbindung bleibt belegt", ZEITGRENZE, async (t) => {
+  stelleUhrAuf("2027-04-06T12:00:00.000Z");
+  await laufendesHermes().db.query(
+    "INSERT INTO kundenkennzahl (zeitraum, kennzahl, merkmal, auspraegung, zaehler, nenner) VALUES ('2027-03-29', 'kunden_mit_ergebnis', 'gesamt', 'gesamt', 3, 4)",
+  );
+  const naechsterExport = await starteMessung(t, { kundenkennzahlen: speicher.kundenkennzahlen });
+  const zahlende = (werte) => werte[ZAHLENDE_KUNDEN]?.punkte.map(({ asDouble, asInt }) => Number(asDouble ?? asInt));
+  assert.deepEqual(zahlende(await naechsterExport()), [4], "zahlende Kunden, bevor die Datenbank hängt");
+  const sendeBisZurFrist = haengendeDatenbankFuerMessung(t);
+
+  const werte = await sendeBisZurFrist(naechsterExport);
+
+  assert.equal(zahlende(werte), undefined, "zahlende Kunden, während die Datenbank hängt");
   assert.ok(werte[VERBINDUNGEN], `${VERBINDUNGEN} fehlt, während die Datenbank hängt`);
 });
