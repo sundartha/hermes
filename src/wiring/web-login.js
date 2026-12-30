@@ -224,10 +224,7 @@ function mountPortalState({ app, webAuthMw, portalStore }) {
 
 function mountStripeKunden(app, pfad, dienste) {
   app.post(pfad, makeStripeWebhookRoute(dienste));
-  return async (kunde) => {
-    const verlauf = await verarbeiteKunde(dienste, kunde);
-    if (verlauf.art === "offen") console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${verlauf.grund}`);
-  };
+  return (kunde) => verarbeiteKunde(dienste, kunde);
 }
 
 export async function wireWebLogin({

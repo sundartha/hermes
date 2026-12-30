@@ -25,16 +25,12 @@ export type OffeneKundenDienste = Omit<AbgleichDeps, "req" | "store"> & {
   mandantFuerStripeKunde: MandantFuerStripeKunde;
 };
 
-type Verlauf = { art: "offen"; grund: string } | { art: "erledigt" };
-
 interface Stand {
   mandant: string;
   abgleich: AbgleichErgebnis;
 }
 
 const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-const nummernkaufOffen = (stand: Stand | null): boolean => provisionWiederholen(stand?.abgleich.aktivierung?.provisioned);
 
 function aktivierungAlarmieren({ messaging, config, store, sendeAlarm }: OffeneKundenDienste, { mandant, abgleich }: Stand): void {
   if (abgleich.aktivierung?.activated !== false) return;
@@ -56,6 +52,7 @@ async function lesenUndAnwenden(dienste: OffeneKundenDienste, kunde: string, sei
   const { id: mandant, gelesen } = gefunden;
   const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen, deps: { ...dienste, req: null } });
   if (abgleich.stripeFehler) throw new Error(`Stripe nicht erreichbar kunde=${kunde}`);
+  if (provisionWiederholen(abgleich.aktivierung?.provisioned)) throw new Error(`Nummernkauf nicht gespeichert tenant=${mandant}`);
   return { mandant, abgleich };
 }
 
@@ -81,10 +78,6 @@ async function versuche(dienste: OffeneKundenDienste, kunde: string, gemeldetAm:
   try {
     for (;;) {
       const stand = await lesenUndAnwenden(dienste, kunde, seit);
-      if (nummernkaufOffen(stand)) {
-        await fehlversuchVermerken(dienste, kunde, seit);
-        return stand;
-      }
       const danach = await stripeAbgleich.lage(kunde);
       if (!danach?.offen) return stand;
       if (danach.gemeldetAm === seit) throw new Error(`Kunde nach dem Abgleich noch offen kunde=${kunde}`);
@@ -96,22 +89,15 @@ async function versuche(dienste: OffeneKundenDienste, kunde: string, gemeldetAm:
   }
 }
 
-function verlaufZu(dienste: OffeneKundenDienste, stand: Stand | null): Verlauf {
-  if (!stand) return { art: "erledigt" };
-  if (nummernkaufOffen(stand)) return { art: "offen", grund: `Nummernkauf nicht gespeichert tenant=${stand.mandant}` };
-  aktivierungAlarmieren(dienste, stand);
-  return { art: "erledigt" };
-}
-
-export async function verarbeiteKunde(dienste: OffeneKundenDienste, kunde: string): Promise<Verlauf> {
+export async function verarbeiteKunde(dienste: OffeneKundenDienste, kunde: string): Promise<void> {
   try {
     const lage = await dienste.store.stripeAbgleich.lage(kunde);
     const stand = lage?.offen
       ? await versuche(dienste, kunde, lage.gemeldetAm)
       : await gespeicherterStand(dienste, kunde, lage?.ergebnis ?? null);
-    return verlaufZu(dienste, stand);
+    if (stand) aktivierungAlarmieren(dienste, stand);
   } catch (err) {
-    return { art: "offen", grund: fehlertext(err) };
+    console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${fehlertext(err)}`);
   }
 }
 
