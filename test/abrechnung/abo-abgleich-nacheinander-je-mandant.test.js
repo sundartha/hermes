@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import express from "express";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { andereInstanzHaeltSperre, sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -25,9 +26,6 @@ const PERIODENBEGINN = 1767225600;
 const PERIODENENDE = 1769904000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const STRIPE_LESEDAUER_MS = 300;
-const FREMDE_SPERRE_HALTEN_MS = 800;
-const FREMDE_SPERRE_GILT_S = 30;
 const NUMMER_EINGEREIHT = { ok: true, wert: { reason: "queued" } };
 
 const [
@@ -81,30 +79,26 @@ function laufendesAbo() {
   };
 }
 
-function fristAbgelaufen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
-
 function stripeAttrappe() {
   const abolesungen = [];
   let gleichzeitigOffen = 0;
   let hoechstensGleichzeitig = 0;
-  let naechsteLesungGekommen = () => {};
-  let ersteGekommen;
-  const ersteLesung = new Promise((weiter) => {
-    ersteGekommen = weiter;
-  });
+  let freigabe = Promise.resolve();
+  let weiterlesen = () => {};
+  const { promise: ersteLesung, resolve: ersteGekommen } = Promise.withResolvers();
+  const { promise: zweiteLesung, resolve: zweiteGekommen } = Promise.withResolvers();
+  function ersteLesungAnhalten() {
+    ({ promise: freigabe, resolve: weiterlesen } = Promise.withResolvers());
+  }
   async function aboListeLesen() {
-    ersteGekommen();
+    const angehalten = freigabe;
+    freigabe = Promise.resolve();
     gleichzeitigOffen += 1;
     hoechstensGleichzeitig = Math.max(hoechstensGleichzeitig, gleichzeitigOffen);
     abolesungen.push(gleichzeitigOffen);
-    naechsteLesungGekommen();
-    const weitereLesung = new Promise((weiter) => {
-      naechsteLesungGekommen = weiter;
-    });
-    await Promise.race([weitereLesung, fristAbgelaufen(STRIPE_LESEDAUER_MS)]);
+    if (abolesungen.length === 1) ersteGekommen();
+    else zweiteGekommen();
+    await angehalten;
     gleichzeitigOffen -= 1;
     return Response.json({ object: "list", data: [laufendesAbo()], has_more: false });
   }
@@ -123,6 +117,9 @@ function stripeAttrappe() {
   return {
     abolesungen,
     ersteLesung,
+    zweiteLesung,
+    ersteLesungAnhalten,
+    weiterlesen: () => weiterlesen(),
     hoechstensGleichzeitig: () => hoechstensGleichzeitig,
     fetchAttrappe,
   };
@@ -253,37 +250,23 @@ async function mitStripe(ablauf) {
   try {
     return await ablauf({ db: hermes.db, attrappe, melde });
   } finally {
+    attrappe.weiterlesen();
     globalThis.fetch = echtesFetch;
     await hermes.db.query("DELETE FROM stripe_ereignis_register");
   }
 }
 
-const sperreVon = async (db, schluessel) =>
-  (
-    await db.query("SELECT sperre_inhaber FROM stripe_ereignis_register WHERE schluessel = $1", [
-      schluessel,
-    ])
-  ).rows;
-
-async function fremdeInstanzSperrt(db, schluessel) {
-  await db.query(
-    `INSERT INTO stripe_ereignis_register (schluessel, sperre_inhaber, sperre_bis)
-     VALUES ($1, 'andere-instanz', now() + ($2::int * interval '1 second'))
-     ON CONFLICT (schluessel) DO UPDATE SET sperre_inhaber = EXCLUDED.sperre_inhaber, sperre_bis = EXCLUDED.sperre_bis`,
-    [schluessel, FREMDE_SPERRE_GILT_S],
-  );
-  return () =>
-    db.query(
-      "UPDATE stripe_ereignis_register SET sperre_inhaber = NULL, sperre_bis = NULL WHERE schluessel = $1",
-      [schluessel],
-    );
-}
-
 test("eine zweite Stripe-Meldung kommt, während Hermes das Abo desselben Kunden noch liest: Hermes liest es danach noch einmal, nie überlappend", async () => {
   await mitStripe(async ({ attrappe, melde }) => {
+    attrappe.ersteLesungAnhalten();
     const erste = melde();
     await attrappe.ersteLesung;
-    const antworten = await Promise.all([erste, melde()]);
+    const zweite = melde();
+    await Promise.race([zweite, attrappe.zweiteLesung]);
+    assert.equal(attrappe.abolesungen.length, 1, "solange die erste Antwort von Stripe aussteht, liest Hermes kein zweites Mal");
+
+    attrappe.weiterlesen();
+    const antworten = await Promise.all([erste, zweite]);
     for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK, antwort.koerper);
 
     assert.equal(attrappe.abolesungen.length, 2, "das laufende Lesen kennt die zweite Meldung noch nicht");
@@ -295,27 +278,31 @@ test("eine zweite Stripe-Meldung kommt, während Hermes das Abo desselben Kunden
   });
 });
 
-test("hält eine andere Instanz die Abgleich-Sperre dieses Mandanten, fragt Hermes Stripe erst nach deren Freigabe und wendet die Meldung dann an", async () => {
+test("hält eine andere Instanz die Abgleich-Sperre dieses Mandanten, fragt Hermes Stripe erst nach deren Freigabe und wendet die Meldung dann an", async (t) => {
   await mitStripe(async ({ db, attrappe, melde }) => {
-    const freigeben = await fremdeInstanzSperrt(db, `abgleich:${MANDANT}`);
+    const sperre = await andereInstanzHaeltSperre(t, db, `abgleich:${MANDANT}`);
     const antwort = melde();
-    await fristAbgelaufen(FREMDE_SPERRE_HALTEN_MS);
+    await sperre.bisHermesDaranWartet(antwort);
     assert.equal(
       attrappe.abolesungen.length,
       0,
       "solange die andere Instanz abgleicht, fragt Hermes Stripe nicht",
     );
 
-    await freigeben();
+    await sperre.freigeben();
     const { status, koerper } = await antwort;
     assert.equal(status, HTTP_OK, koerper);
     assert.equal(attrappe.abolesungen.length, 1, "nach der Freigabe gleicht Hermes mit Stripe ab");
+    await sperre.beheben();
   });
 });
 
 test("die Abgleich-Sperre eines anderen Mandanten hält den Abgleich dieses Mandanten nicht auf", async () => {
   await mitStripe(async ({ db, attrappe, melde }) => {
-    await fremdeInstanzSperrt(db, `abgleich:${ANDERER_MANDANT}`);
+    await db.query(
+      "INSERT INTO stripe_ereignis_register (schluessel, sperre_inhaber, sperre_bis) VALUES ($1, 'andere-instanz', now() + interval '1 hour')",
+      [`abgleich:${ANDERER_MANDANT}`],
+    );
     const { status, koerper } = await melde();
     assert.equal(status, HTTP_OK, koerper);
     assert.equal(attrappe.abolesungen.length, 1);
@@ -324,20 +311,21 @@ test("die Abgleich-Sperre eines anderen Mandanten hält den Abgleich dieses Mand
 
 test("während des Abgleichs hält Hermes die Sperre abgleich:<Mandant> für andere Instanzen in der Datenbank, danach ist sie frei", async () => {
   await mitStripe(async ({ db, attrappe, melde }) => {
+    attrappe.ersteLesungAnhalten();
     const antwort = melde();
     await attrappe.ersteLesung;
-    const waehrend = await sperreVon(db, `abgleich:${MANDANT}`);
-    assert.equal(waehrend.length, 1, "die Sperre ist für andere Instanzen sichtbar");
-    assert.ok(
-      waehrend[0].sperre_inhaber,
+    assert.equal(
+      await sperreFuerAndereInstanzen(db, `abgleich:${MANDANT}`),
+      "belegt",
       "die Sperre hat einen Inhaber, solange Hermes mit Stripe abgleicht",
     );
 
+    attrappe.weiterlesen();
     const { status, koerper } = await antwort;
     assert.equal(status, HTTP_OK, koerper);
     assert.equal(
-      (await sperreVon(db, `abgleich:${MANDANT}`))[0].sperre_inhaber,
-      null,
+      await sperreFuerAndereInstanzen(db, `abgleich:${MANDANT}`),
+      "frei",
       "nach dem Abgleich ist die Sperre frei",
     );
   });

@@ -46,6 +46,7 @@ const WHEEL_PX_PER_SECOND = 100_000;
 const MOST_WHEEL_TURNS = 60;
 const MOST_TAB_STOPS = 40;
 const FROM_WINDOW_EDGE_PX = 8;
+const STRIPE_SHADOW_PX = 4;
 
 const BACK = Object.freeze({
   prices: { de: "Zurück zu den Preisen", en: "Back to pricing" },
@@ -150,10 +151,19 @@ function footerLines() {
   return lines.map((line) => ({ texts: line.texts.join(" "), middle: (line.left + line.right) / HALF }));
 }
 
+function sidesOfForm(shadowPx) {
+  const texts = [...document.querySelectorAll("main form input:not([type=checkbox], [type=radio])")].filter(isShown).map(edges);
+  const payment = edges(document.querySelector("main form iframe"));
+  return {
+    textFields: { left: Math.round(Math.min(...texts.map(({ left }) => left))), right: Math.round(Math.max(...texts.map(({ right }) => right))) },
+    paymentField: { left: Math.round(payment.left + shadowPx), right: Math.round(payment.right - shadowPx) },
+  };
+}
+
 const inTheCheckout = (call) =>
   inPage(call, {
     scope: "main, footer",
-    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt, footerLines],
+    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt, footerLines, sidesOfForm],
   });
 const backLink = (label) => `[...document.querySelectorAll("main a")].find((link) => isShown(link) && shownText(link) === ${JSON.stringify(label)})`;
 
@@ -319,6 +329,19 @@ describe("/app/bezahlen am Rechner, am halben Bildschirm und am Handy: Der Fuß 
         await shownOrder(tab);
         const lines = await tab.evaluate(inTheCheckout("footerLines()"));
         assert.equal(lines.length, LINKS_BUTTONS_AND_LOGO, `Im Fuß stehen diese Zeilen: ${lines.map(({ texts }) => texts).join(" | ")}`);
+      });
+    });
+  }
+});
+
+describe("/app/bezahlen: Das Kartenfeld von Stripe schließt links und rechts mit den Feldern darüber ab", { skip: SKIP }, () => {
+  for (const size of [LARGE_WINDOW, HALF_SCREEN, COMMON_PHONE, PHONE]) {
+    test(`${nameOfSize(size)}: Name, E-Mail und Kartenfeld haben dieselben Kanten, und nichts ragt seitlich aus dem Fenster`, { timeout: ZEITGRENZE_MS }, async () => {
+      await visit({ size }, async ({ tab }) => {
+        await shownOrder(tab);
+        const { textFields, paymentField } = await tab.evaluate(inTheCheckout(`sidesOfForm(${STRIPE_SHADOW_PX})`));
+        assert.deepEqual(paymentField, textFields, "Kanten des Kartenfelds gegen Kanten der Felder darüber");
+        assert.equal(await tab.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0, "So viele Pixel lässt sich die Seite seitlich schieben");
       });
     });
   }

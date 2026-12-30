@@ -1,18 +1,17 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { andereInstanzHaeltSperre, sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
-import request from "../gemeinsam/testserver-anfrage.mjs";
-import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const KONTO_LOESCHEN = "konto-loeschen";
 const ABGLEICH = "abgleich";
 const WEBHOOK_PFAD = "/webhooks/stripe";
-const KASSE_PFAD = "/api/self-service/billing/checkout-session";
 const KASSE = "cs_wiederzahlung";
 const WORKOS_BASIS = "https://api.workos.test";
 const WORKOS_VERWALTUNG = "wm-wiederzahlung";
@@ -22,8 +21,6 @@ const LOKAL = "http://127.0.0.1:";
 const HTTP_OK = 200;
 const HTTP_NICHT_DA = 404;
 const MS_PER_S = 1000;
-const GEGENSEITE_DARF_ARBEITEN_MS = 1000;
-const SITZUNG_TTL_S = 10 * 365 * 24 * 60 * 60;
 const AUDIT_AKTION = "konto_geloescht_nach_frist";
 
 const SUB = "wiederzahlung-kunde";
@@ -43,59 +40,48 @@ const ZWOELF_MONATE_NACH_ERSTER_SPERRE = "2026-12-24T10:00:00.000Z";
 const TAG_VOR_ABLAUF_DER_NEUEN_SPERRE = "2027-06-23T10:00:00.000Z";
 const ZWOELF_MONATE_NACH_NEUER_SPERRE = "2027-06-24T10:00:00.000Z";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, nummernFreigabe, runNummernAbgleich;
-let withStripeStub, steuereTestUhr, jetztMs;
-
-before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
-    await importNachUmgebung(
-      { VOICE_TARIFF_DEFAULT_CENTS: "6" },
-      () => import("../../src/config.ts"),
-      () => import("../../src/wiring/web-login.js"),
-      () => import("../../src/app.js"),
-      () => import("../../src/kundenkonto/web-auth.js"),
-      () => import("../pg-helpers.js"),
-      () => import("../../src/nummern/eingang.ts"),
-      () => import("../../src/utils/zeitquelle.ts"),
-    );
-  const { makeStripeStub } = await import("../helpers.js");
-  Object.assign(config.billing, {
-    stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
-    stripeStarterPriceId: PREIS_JE_TARIF.starter,
-    stripeBusinessPriceId: PREIS_JE_TARIF.business,
-    stripeNumberSetupPriceId: "price_test_einrichtung",
-    paymentCurrency: "eur",
-    stripeCustomerRetryDelayMs: 0,
-  });
-  config.server.publicUrl = "https://hermes.wiederzahlung.invalid";
-  Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
-  Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosApiBase: WORKOS_BASIS, workosManagementApiKey: WORKOS_VERWALTUNG });
-  Object.assign(config.telephony, { telnyxApiKey: TELNYX_RESERVIERUNG_SCHLUESSEL, telnyxApiBase: TELNYX_BASIS });
-  withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
+const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, oeffneFassadeAufTestdatenbank, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
+  await importNachUmgebung(
+    { VOICE_TARIFF_DEFAULT_CENTS: "6" },
+    () => import("../../src/config.ts"),
+    () => import("../../src/wiring/web-login.js"),
+    () => import("../../src/app.js"),
+    () => import("../../src/kundenkonto/web-auth.js"),
+    () => import("../pg-helpers.js"),
+    () => import("../../src/nummern/eingang.ts"),
+    () => import("../../src/utils/zeitquelle.ts"),
+  );
+const { makeStripeStub } = await import("../helpers.js");
+Object.assign(config.billing, {
+  stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
+  stripeStarterPriceId: PREIS_JE_TARIF.starter,
+  stripeBusinessPriceId: PREIS_JE_TARIF.business,
+  stripeNumberSetupPriceId: "price_test_einrichtung",
+  paymentCurrency: "eur",
+  stripeCustomerRetryDelayMs: 0,
 });
+config.server.publicUrl = "https://hermes.wiederzahlung.invalid";
+Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
+Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosApiBase: WORKOS_BASIS, workosManagementApiKey: WORKOS_VERWALTUNG });
+Object.assign(config.telephony, { telnyxApiKey: TELNYX_RESERVIERUNG_SCHLUESSEL, telnyxApiBase: TELNYX_BASIS });
+const withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
+const { speicher: fassade, db: sperrDatenbank } = await oeffneFassadeAufTestdatenbank();
 
 function stelleUhr(zeitpunkt) {
   steuereTestUhr({ art: "anhalten" });
   steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
 }
 
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
-
 function anbieterAttrappe() {
-  const nichts = async () => {};
-  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimAnlegenDerKasse: nichts, beimWorkosLoeschen: nichts };
+  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimWorkosLoeschen: async () => {} };
   stand.setzeAbos = (liste) => {
     stand.abos = liste;
   };
   stand.setzeEreignisse = (liste) => {
     stand.ereignisse = liste;
   };
-  stand.waehrendKasseEntsteht = (arbeit) => {
-    stand.beimAnlegenDerKasse = arbeit;
+  stand.setzeSitzungen = (liste) => {
+    stand.sitzungen = liste;
   };
   stand.waehrendWorkosLoescht = (arbeit) => {
     stand.beimWorkosLoeschen = arbeit;
@@ -103,12 +89,6 @@ function anbieterAttrappe() {
   stand.workosLoeschungen = () =>
     stand.anfragen.filter((a) => a.origin === WORKOS_BASIS && a.methode === "DELETE").map((a) => decodeURIComponent(a.pfad.slice(NUTZER_PFAD.length)));
   const liste = (daten) => Response.json({ object: "list", data: daten, has_more: false });
-  const kasseAnlegen = async () => {
-    await stand.beimAnlegenDerKasse();
-    const sitzung = { id: KASSE, object: "checkout.session", status: "open", client_secret: `${KASSE}_secret_erfunden` };
-    stand.sitzungen.push(sitzung);
-    return Response.json(sitzung);
-  };
   const anmeldungLoeschen = async () => {
     await stand.beimWorkosLoeschen();
     return new Response(null, { status: HTTP_OK });
@@ -116,7 +96,6 @@ function anbieterAttrappe() {
   const wege = [
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/subscriptions", antwort: () => liste(stand.abos) },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/checkout/sessions", antwort: () => liste(stand.sitzungen) },
-    { passt: (z, m) => m === "POST" && z.pathname === "/v1/checkout/sessions", antwort: kasseAnlegen },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => liste(stand.ereignisse) },
     { passt: (z, m) => z.origin === TELNYX_BASIS && m === "DELETE", antwort: () => Response.json({}, { status: HTTP_OK }) },
     { passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE", antwort: anmeldungLoeschen },
@@ -248,6 +227,7 @@ function mitHermes(ablauf) {
     const db = await testdatenbankAlsRolleOhneSuperuser();
     const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
     const store = makePgStoreMitSperre(runner);
+    store.stripeEreignisRegister = fassade.stripeEreignisRegister;
     await store.init();
     const hermes = await hermesStarten({ db, store, runner });
     const melde = async (ereignis) => {
@@ -260,12 +240,6 @@ function mitHermes(ablauf) {
       return await ablauf({
         db,
         anbieter,
-        basis: hermes.basis,
-        melde,
-        anmelden: async () => {
-          const { id } = await webAuth.makeSessions(runner).create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
-          return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
-        },
         sende: async (ereignis) => {
           const antwort = await melde(ereignis);
           assert.equal(antwort.status, HTTP_OK, `der Stripe-Webhook nimmt ${ereignis.type} an`);
@@ -341,43 +315,48 @@ async function erstesAboBeenden(h) {
   assert.equal((await mandantszeile(h.db)).suspended_at, ERSTE_SPERRE, "Ausgangslage: die 12 Monate beginnen mit dem Ende des Abos");
 }
 
-test("Öffnet ein Kunde seine Kasse, während der Löschlauf sein abgelaufenes Konto erreicht, bekommt er sie, und Konto und WorkOS-Anmeldung bleiben", async () => {
-  await mitHermes(async (h) => {
-    await erstesAboBeenden(h);
-    stelleUhr(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-    const cookie = await h.anmelden();
-    let loeschlauf;
-    h.anbieter.waehrendKasseEntsteht(async () => {
-      loeschlauf = h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-      await Promise.race([loeschlauf, verstrichen(GEGENSEITE_DARF_ARBEITEN_MS)]);
+for (const { waehrend, sperre, danachBeiStripe } of [
+  {
+    waehrend: "Öffnet der Kunde auf einem anderen Server gerade seine Kasse",
+    sperre: `checkout:${TENANT}`,
+    danachBeiStripe: { abos: [stripeAbo({ id: ERSTES_ABO, status: "canceled" })], sitzungen: [{ id: KASSE, object: "checkout.session", status: "open" }] },
+  },
+  {
+    waehrend: "Verarbeitet ein anderer Server gerade die Zahlung des Kunden",
+    sperre: `abgleich:${TENANT}`,
+    danachBeiStripe: { abos: [stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO })], sitzungen: [] },
+  },
+]) {
+  test(`${waehrend}, wenn der Löschlauf sein abgelaufenes Konto erreicht, bleiben Konto und WorkOS-Anmeldung`, async (t) => {
+    await mitHermes(async (h) => {
+      await erstesAboBeenden(h);
+      const andereInstanz = await andereInstanzHaeltSperre(t, sperrDatenbank, sperre);
+      const loeschlauf = h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
+      await andereInstanz.bisHermesDaranWartet(loeschlauf);
+
+      h.anbieter.setzeAbos(danachBeiStripe.abos);
+      h.anbieter.setzeSitzungen(danachBeiStripe.sitzungen);
+      await andereInstanz.freigeben();
+      await loeschlauf;
+
+      await bleibtErhalten(h, "nach dem Löschlauf");
+      await andereInstanz.beheben();
     });
-
-    const antwort = await request("POST", `${h.basis}${KASSE_PFAD}`, { cookie, body: { plan: "starter", sprache: "de" } });
-    assert.ok(loeschlauf, `Testaufbau: der Löschlauf startet, während Stripe die Kasse anlegt (Antwort: ${antwort.status} ${antwort.body})`);
-    await loeschlauf;
-
-    assert.equal(antwort.status, HTTP_OK, `der Kunde bekommt seine Kasse: ${antwort.body}`);
-    assert.equal(JSON.parse(antwort.body).kasse, KASSE);
-    await bleibtErhalten(h, "nach dem Löschlauf mit offener Kasse");
   });
-});
+}
 
-test("Meldet Stripe eine Zahlung, während WorkOS gerade die Anmeldung des Kunden löscht, bleibt kein halb gelöschtes Konto: Mandant ohne Anmeldung gibt es nicht", async () => {
+test("Während WorkOS die Anmeldung eines abgelaufenen Kontos löscht, kann kein anderer Server eine Zahlung dieses Kunden verarbeiten: Es bleibt kein bezahltes Konto ohne Anmeldung", async () => {
   await mitHermes(async (h) => {
     await erstesAboBeenden(h);
-    let zahlungsmeldung;
+    const sperreJeLoeschung = [];
     h.anbieter.waehrendWorkosLoescht(async () => {
-      h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO })]);
-      zahlungsmeldung = h.melde(checkoutBezahlt());
-      await Promise.race([zahlungsmeldung, verstrichen(GEGENSEITE_DARF_ARBEITEN_MS)]);
+      sperreJeLoeschung.push(await sperreFuerAndereInstanzen(sperrDatenbank, `abgleich:${TENANT}`));
     });
 
     await h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-    assert.ok(zahlungsmeldung, "Testaufbau: die Zahlung wird gemeldet, während WorkOS die Anmeldung löscht");
-    await zahlungsmeldung;
 
-    assert.deepEqual(h.anbieter.workosLoeschungen(), [SUB], "Ausgangslage: die Anmeldung bei WorkOS ist gelöscht");
-    assert.equal(await mandantszeile(h.db), null, "ohne Anmeldung bei WorkOS bleibt auch kein Mandant zurück, in den der Kunde nicht mehr hineinkommt");
-    assert.deepEqual(await anmeldungen(h.db), [], "auch in Hermes bleibt keine Anmeldung zurück");
+    assert.deepEqual(h.anbieter.workosLoeschungen(), [SUB], "Ausgangslage: der Löschlauf löscht die Anmeldung bei WorkOS");
+    assert.deepEqual(sperreJeLoeschung, ["belegt"], `die Sperre abgleich:${TENANT}, solange WorkOS löscht`);
+    assert.equal(await mandantszeile(h.db), null, "danach ist auch der Mandant gelöscht");
   });
 });

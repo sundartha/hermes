@@ -24,6 +24,8 @@ import {
 } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
+import { starteAttrappe } from "./attrappen-server.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, TRAEGER_SID, seedWartenderElCall } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -33,6 +35,8 @@ const FRISCH_BEANTWORTET_S = 1;
 const LANGE_HER_S = 3600;
 const UNLESBAR = "kein-zeitpunkt";
 const BEIDE_FRISTEN = 2;
+const HTTP_SERVER_FEHLER = 500;
+const BIS_ZUM_NAECHSTEN_VERSUCH_MS = 61_000;
 
 function fakeTimer() {
   const auftraege = [];
@@ -633,15 +637,40 @@ test("Uebergabe durch den Lauf eines fremden Prozesses: scheitert die Umleitung,
   assert.deepEqual(ergebnis, { beendet: 0, offen: 0, gelesen: true });
 });
 
-test("Uebergabe durch den Lauf: scheitern Umleitung und Auflegen, bleibt die Uebergabe-Frist stehen und der naechste Takt versucht es erneut", async () => {
-  const { beobachtung, lauf } = ubFremderLauf({ auflegenWirft: true });
-  let ergebnis;
-  const zeilen = await ubFehlerzeilen(async () => {
-    ergebnis = await lauf.uebergabeTakt();
+async function starteStoerendesTelnyx() {
+  const befehle = [];
+  const attrappe = await starteAttrappe(async (anfrage, antwort) => {
+    const teile = [];
+    for await (const teil of anfrage) teile.push(teil);
+    if (anfrage.method === "POST") {
+      const angaben = new URLSearchParams(Buffer.concat(teile).toString());
+      befehle.push(angaben.has("Url") ? "umleiten" : "auflegen");
+    }
+    antwort.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
+    antwort.end("{}");
   });
-  assert.deepEqual(beobachtung.frist, []);
-  assert.equal(ergebnis.offen, 1);
-  assert.ok(zeilen.some((zeile) => zeile.startsWith("[fristen] Uebergabe umleiten fehlgeschlagen: call_fremd")));
+  return { ...attrappe, befehle };
+}
+
+test("Nimmt Telnyx bei einem wartenden Anrufer weder das Umleiten noch das Auflegen an, schickt Hermes im naechsten Lauf beide Befehle noch einmal", { timeout: ZEITGRENZE_MS }, async () => {
+  const telnyx = await starteStoerendesTelnyx();
+  const answeredAt = abgelaufenSeit();
+  const srv = await starteHermesAufTestdatenbank({
+    env: { ...serverUhrUmgebung(BIS_ZUM_NAECHSTEN_VERSUCH_MS), TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "test-key", TELNYX_ACCOUNT_SID: "AC_uebergabe" },
+    seed: abgelaufenerSeed(answeredAt),
+  });
+  try {
+    await srv.hintergrund.anhalten();
+    await setzeFrist(srv.sql, { callId: SPAWN_CALL_ID, art: "uebergabe", um: answeredAt });
+    await srv.hintergrund.starte("fristen");
+    assert.deepEqual(telnyx.befehle, ["umleiten", "auflegen"]);
+    await stelleServerUhrVor(srv);
+    await srv.hintergrund.starte("fristen");
+    assert.deepEqual(telnyx.befehle, ["umleiten", "auflegen", "umleiten", "auflegen"]);
+  } finally {
+    await srv.stop();
+    await telnyx.close();
+  }
 });
 
 test("umleitenOderAuflegen meldet true bei Umleitung und bei Auflegen als Ersatz, false wenn auch das Auflegen scheitert", async () => {

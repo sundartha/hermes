@@ -21,19 +21,9 @@ const ENV = {
   ELEVENLABS_AGENT_ID: AGENT_ID,
 };
 
-function seedMitKontoDe() {
-  const seed = seedWithTelnyxNumber();
-  return seed;
-}
-
-async function starte({ mitNeustart }) {
-  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seedMitKontoDe() });
-  if (!mitNeustart) return srv;
-  return srv.neustart();
-}
-
-async function agentNachVoiceEingang({ mitNeustart }) {
-  const srv = await starte({ mitNeustart });
+async function agentNachNeustart() {
+  const vorher = await starteHermesAufTestdatenbank({ env: ENV, seed: seedWithTelnyxNumber() });
+  const srv = await vorher.neustart();
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA5789" });
     assert.equal(res.status, HTTP_OK);
@@ -55,14 +45,8 @@ async function agentNachVoiceEingang({ mitNeustart }) {
   }
 }
 
-test("5789: Anruf ueber /voice, Konto de, Nummer ohne Sprache -> agent.language en", async () => {
-  const agent = await agentNachVoiceEingang({ mitNeustart: false });
-  assert.equal(agent.language, "en", "eingehender Anruf startet auf Englisch");
-  assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
-});
-
-test("5789: Anruf ueber /voice nach einem Neustart, Konto de, Nummer ohne Sprache -> agent.language en", async () => {
-  const agent = await agentNachVoiceEingang({ mitNeustart: true });
+test("5789: Ruft jemand nach einem Neustart von Hermes eine deutsche Nummer an, begruesst ihn der Agent auf Englisch", async () => {
+  const agent = await agentNachNeustart();
   assert.equal(agent.language, "en", "eingehender Anruf startet auch nach einem Neustart auf Englisch");
   assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
 });

@@ -9,7 +9,6 @@ import {
   POLL_MS,
   RUHE_TAKTE,
   baueElMitStore,
-  baueHarness,
   baueStore,
   beendeSchleifen,
   isoVor,
@@ -17,13 +16,13 @@ import {
   mitAnbieter,
   okAntwort,
   leererZustand,
-  ruhe,
   seedAusgehenderElCall,
 } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GESPRAECH_S = 240;
 const RUNDEN_JE_SCHRITT = 20;
+const GESPRAECH_MIT_EINER_ZEILE = { ...CONVERSATION_IN_PROGRESS, transcript: [{ role: "agent", message: "Guten Tag, hier spricht die KI." }] };
 
 function haltAbrufFest(anbieter) {
   let freigeben;
@@ -40,43 +39,39 @@ async function ruhezeitVergeht(t) {
   for (let runde = 0; runde < RUNDEN_JE_SCHRITT; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 }
 
-test("Abfrage durch den Lauf: ein unbekannter Anruf und ein Anruf ohne Gespraech fragen den Anbieter nicht", async () => {
+test("Abfrage durch den Lauf: ein unbekannter Anruf und ein Anruf ohne Gespraech fragen den Anbieter nicht", { timeout: ZEITGRENZE_MS }, async () => {
   const state = leererZustand();
   const ohneGespraech = seedAusgehenderElCall(state, { answeredVorS: GESPRAECH_S, mitGespraech: false });
-  const harness = baueHarness(state);
+  const el = baueElMitStore(baueStore(state, {}));
   const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
 
   await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf("call_unbekannt");
-    await harness.el.abfrageDurchLauf(ohneGespraech.id);
-    await ruhe(RUHE_TAKTE);
+    await el.abfrageDurchLauf("call_unbekannt");
+    await el.abfrageDurchLauf(ohneGespraech.id);
+    await offeneArbeitAbwarten();
   });
 
-  assert.equal(anbieter.gets, 0);
+  assert.equal(anbieter.gets, 0, "Anfragen bei ElevenLabs");
 });
 
 test("Abfrage durch den Lauf: ein zweiter Aufruf waehrend der laufenden Abfrage startet keine zweite Kette", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: GESPRAECH_S, mitGespraech: true });
-  const harness = baueHarness(state);
-  const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
+  const el = baueElMitStore(baueStore(state, {}));
+  const anbieter = makeAnbieter();
+  const antworten = haltAbrufFest(anbieter);
+  t.after(() => antworten(okAntwort(GESPRAECH_MIT_EINER_ZEILE)));
 
   await mitAnbieter({ state, anbieter }, async () => {
-    const freigeben = haltAbrufFest(anbieter);
-    await harness.el.abfrageDurchLauf(call.id);
+    await el.abfrageDurchLauf(call.id);
     await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 1);
-    await harness.el.abfrageDurchLauf(call.id);
-    await ruhe(RUHE_TAKTE);
-    assert.equal(anbieter.offen, 1);
-    assert.equal(anbieter.gets, 1);
-    freigeben(okAntwort(CONVERSATION_IN_PROGRESS));
-    await beendeSchleifen(state, anbieter, t);
+    await el.abfrageDurchLauf(call.id);
+    antworten(okAntwort(GESPRAECH_MIT_EINER_ZEILE));
+    await offeneArbeitAbwarten();
   });
 
-  assert.equal(anbieter.maxOffen, 1);
+  assert.equal(anbieter.gets, 1, "Anfragen bei ElevenLabs nach zwei Aufrufen, von denen der zweite in die offene Abfrage des ersten fiel");
 });
-
-const GESPRAECH_MIT_EINER_ZEILE = { ...CONVERSATION_IN_PROGRESS, transcript: [{ role: "agent", message: "Guten Tag, hier spricht die KI." }] };
 
 function laufenderAnruf(state) {
   const call = seedAusgehenderElCall(state, { answeredVorS: GESPRAECH_S, mitGespraech: true });

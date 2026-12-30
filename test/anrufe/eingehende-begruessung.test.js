@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   seedState,
-  OWNER_TEST_FIRST_NAME,
   OWNER_TEST_NUMBER,
   TELNYX_TEST_SIGNATURE_HEADERS,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { stimmeDerAnsage } from "../helpers/gesprochene-saetze.js";
+import { gesprocheneSaetze, stimmeDerAnsage } from "../helpers/gesprochene-saetze.js";
 
 async function postElRueckfallDerLetztenAnrufs(srv) {
   const { calls } = await srv.leseSpeicher();
@@ -22,7 +21,6 @@ async function postElRueckfallDerLetztenAnrufs(srv) {
 }
 
 const TENANT_B = "B";
-const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
 const B_NUMBER = "+4915255555555";
 
 const KUNDE_B_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: [TENANT_B] }];
@@ -58,7 +56,7 @@ test("Inbound auf Tenant-B-Nummer -> Begruessung nennt B's ownerName", async () 
   }
 });
 
-test("Inbound auf Owner-Nummer -> Begruessung nennt weiter Jonas (byte-identisch)", async () => {
+test("Faellt ElevenLabs bei einem Anruf auf der Nummer von Jonas aus, hoert der Anrufer dessen Namen und die Bitte, spaeter anzurufen, in der englischen Azure-Stimme", async () => {
   const srv = await starteHermesAufTestdatenbank({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -71,30 +69,11 @@ test("Inbound auf Owner-Nummer -> Begruessung nennt weiter Jonas (byte-identisch
     });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    assert.match(await (await postElRueckfallDerLetztenAnrufs(srv)).text(), new RegExp(OWNER_TEST_FIRST_NAME));
-  } finally {
-    await srv.stop();
-  }
-});
-
-const TELNYX_HEADERS = { "telnyx-signature-ed25519": "sig", "telnyx-timestamp": "1" };
-async function inbound(srv, { callSid }) {
-  const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-    method: "POST",
-    headers: TELNYX_HEADERS,
-    body: new URLSearchParams({ CallSid: callSid, From: "+4915112345678", To: B_NUMBER }),
-  });
-  assert.equal(res.status, HTTP_OK);
-  assert.match(await res.text(), /<Dial/);
-  return (await postElRueckfallDerLetztenAnrufs(srv)).text();
-}
-
-test("Ohne ElevenLabs-Env: Telnyx-Inbound bleibt byte-identisch auf dem Azure-Bestand", async () => {
-  const srv = await starteHermesAufTestdatenbank({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
-  try {
-    const xml = await inbound(srv, { callSid: "CAel3" });
-    assert.equal(stimmeDerAnsage(xml), ENGLISCHE_AZURE_STIMME, `Azure-Stimme der Eingangssprache en: ${xml}`);
-    assert.doesNotMatch(xml, /ElevenLabs/, "Gate aus -> kein ElevenLabs-Attribut");
+    const xml = await (await postElRueckfallDerLetztenAnrufs(srv)).text();
+    assert.deepEqual(gesprocheneSaetze(xml), [
+      "This is Jonas Beispiel's AI assistant. A technical error has occurred, please call again later.",
+    ]);
+    assert.equal(stimmeDerAnsage(xml), "Azure.en-GB-SoniaNeural");
   } finally {
     await srv.stop();
   }

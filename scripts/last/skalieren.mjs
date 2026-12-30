@@ -1,17 +1,18 @@
 import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
-import { SKALIERUNG } from "./arten.mjs";
+import { SCHRUMPFEN, SKALIERUNG } from "./arten.mjs";
 import { aufZehntel, istZahl } from "./messwert.mjs";
+import { gueltigkeit } from "./ressourcen.mjs";
 import { MAX_FEHLERQUOTE_PROZENT } from "./schwellen.mjs";
 import { gueltigkeitAllerStufen, messeStufe, mitFortlaufendemBestand } from "./stress.mjs";
-import { fuehreRenderSchritt, laufendeInstanzen } from "./wechsel.mjs";
-import { STAGING_DIENST } from "./ziel.mjs";
+import { fuehreRenderSchritt, laufendeInstanzen, leseBeendet } from "./wechsel.mjs";
+import { LastlaufAbbruch, STAGING_DIENST } from "./ziel.mjs";
 
 const TAKT_MS = 5000;
 const NICHT_GEMESSEN = "nicht gemessen";
 const { serverMindestens, serverHoechstens, zielCpuProzent, raten, stufenHoechstens, datenbankCpuVollAbProzent } = SKALIERUNG;
-const AUFTRAG = Object.freeze({
+const auftragMit = (min) => ({
   enabled: true,
-  min: serverMindestens,
+  min,
   max: serverHoechstens,
   criteria: { cpu: { enabled: true, percentage: zielCpuProzent }, memory: { enabled: false, percentage: zielCpuProzent } },
 });
@@ -34,11 +35,39 @@ export function naechsteStufe({ rate, nummer, server, datenbankCpuProzent, verlo
   return raten[raten.indexOf(rate) + 1];
 }
 
-async function beobachteServer({ render, uhr }, arbeit) {
+export function gleichzeitigeKunden({ ELEVENLABS_PLAETZE, ELEVENLABS_PLAETZE_RESERVE, TELNYX_PLAETZE, TELNYX_PLAETZE_RESERVE }) {
+  const freieLeitungen = Math.min(ELEVENLABS_PLAETZE - ELEVENLABS_PLAETZE_RESERVE, TELNYX_PLAETZE - TELNYX_PLAETZE_RESERVE);
+  return freieLeitungen + SCHRUMPFEN.wartendeKunden;
+}
+
+function baueBeobachtung() {
   const verlauf = [];
+  let laufende = [];
+  let gesehen = new Set();
+  let imTakt = async () => {};
+  return {
+    verlauf,
+    merke: (instanzen) => {
+      laufende = instanzen;
+      laufende.forEach((instanz) => gesehen.add(instanz));
+      if (laufende.length !== verlauf.at(-1)) verlauf.push(laufende.length);
+    },
+    beginnePhase: () => {
+      gesehen = new Set(laufende);
+    },
+    verschwundene: () => [...gesehen].filter((instanz) => !laufende.includes(instanz)),
+    setzeAufgabeImTakt: (aufgabe) => {
+      imTakt = aufgabe;
+    },
+    erledigeAufgabe: () => imTakt(),
+  };
+}
+
+async function beobachteServer({ render, uhr }, arbeit) {
+  const beobachtung = baueBeobachtung();
   const lies = async () => {
-    const anzahl = await laufendeInstanzen(render).then(({ length }) => length, () => verlauf.at(-1));
-    if (anzahl !== verlauf.at(-1)) verlauf.push(anzahl);
+    const laufende = await laufendeInstanzen(render).catch(() => undefined);
+    if (laufende !== undefined) beobachtung.merke(laufende);
   };
   await lies();
   let laeuft = true;
@@ -46,16 +75,19 @@ async function beobachteServer({ render, uhr }, arbeit) {
     while (laeuft) {
       await uhr.warten(TAKT_MS);
       await lies();
+      await beobachtung.erledigeAufgabe();
     }
   };
-  const last = arbeit(verlauf).finally(() => {
+  const last = arbeit(beobachtung).finally(() => {
     laeuft = false;
   });
-  const [stufen] = await Promise.all([last, beobachte()]);
-  return { stufen, server: verlauf };
+  const [phasen] = await Promise.all([last, beobachte()]);
+  return { ...phasen, server: beobachtung.verlauf };
 }
 
-async function steigere(umgebung, verlauf) {
+const verlorenIn = ({ verloreneAnrufe, unklareAnrufstarts }) => summeWennGemessen([verloreneAnrufe, unklareAnrufstarts]);
+
+async function steigere(umgebung, { verlauf }) {
   const stufen = [];
   let rate = raten[0];
   while (rate !== undefined) {
@@ -65,7 +97,8 @@ async function steigere(umgebung, verlauf) {
     const stufe = {
       ergebnis,
       punkt: { ...punkt, server: verlauf.slice(ab) },
-      verloreneAnrufe: summeWennGemessen([ergebnis.verloreneAnrufe, ergebnis.unklareAnrufstarts]),
+      name: `Stufe ${stufen.length + 1} (${rate} Anrufe je Minute)`,
+      verloreneAnrufe: verlorenIn(ergebnis),
     };
     stufen.push(stufe);
     rate = naechsteStufe({
@@ -79,30 +112,100 @@ async function steigere(umgebung, verlauf) {
   return stufen;
 }
 
+const istGewachsen = (server) => Math.max(...server) > serverMindestens;
+
 function gruendeDerServer(server) {
   if (server.length === 0) return [`Zahl der Server ${NICHT_GEMESSEN}`];
-  return Math.max(...server) > serverMindestens ? [] : ["Staging ist nicht gewachsen"];
+  return istGewachsen(server) ? [] : ["Staging ist nicht gewachsen"];
 }
 
-function gruendeDerAnrufe(stufen) {
-  const verloren = summe(stufen.flatMap(({ ergebnis }) => [ergebnis.verloreneAnrufe, ergebnis.unklareAnrufstarts]));
+function gruendeDerUebergabe(beendet, wartende) {
+  const ohneZeitpunkt = beendet.filter(({ um }) => um === undefined).map(({ instanz }) => instanz);
+  if (ohneZeitpunkt.length > 0) return [`Zeitpunkt des Beendens fehlt im Log von Render: ${ohneZeitpunkt.join(", ")}`];
+  const einerWartete = beendet.some(({ um }) => wartende.some(({ von, bis }) => von <= um && um <= bis));
+  return einerWartete ? [] : ["Beim Beenden keines Servers wartete ein Anruf auf eine Leitung, die Übergabe ist damit nicht geprüft"];
+}
+
+export function gruendeDesSchrumpfens({ server, serverCpuProzent, beendet, wartende }) {
+  const amEnde = server.at(-1);
+  const cpu = istZahl(serverCpuProzent) ? `${aufZehntel(serverCpuProzent)} %` : NICHT_GEMESSEN;
   return [
-    ...(verloren > 0 ? [`Verlorene Anrufe: ${verloren}`] : []),
-    ...(stufen.some(({ verloreneAnrufe }) => verloreneAnrufe === undefined) ? [`Verlorene Anrufe ${NICHT_GEMESSEN}`] : []),
+    ...(amEnde > serverMindestens ? [`Staging ist nicht auf zwei Server zurückgegangen, es laufen noch ${amEnde} (CPU der Server in der Schrumpfphase im Durchschnitt: ${cpu})`] : []),
+    ...gruendeDerUebergabe(beendet, wartende),
   ];
 }
 
-function gruendeDerFehlerquote(stufen) {
-  return stufen.flatMap(({ ergebnis: { fehlerquoteProzent }, punkt: { anrufeJeMinute } }, stelle) => {
+async function setzeMindestens(dienst, { text, min }) {
+  try {
+    await fuehreRenderSchritt({ text, aendere: () => dienst.skalierungSetzen(auftragMit(min)) });
+    return [];
+  } catch (fehler) {
+    if (!(fehler instanceof LastlaufAbbruch)) throw fehler;
+    return [fehler.text];
+  }
+}
+
+function erlaubeVerkleinernNach({ dienst, uhr }, gruende) {
+  const faelligUm = uhr.jetzt() + SCHRUMPFEN.verkleinernNachMs;
+  let erledigt = false;
+  return async () => {
+    if (erledigt || uhr.jetzt() < faelligUm) return;
+    erledigt = true;
+    gruende.push(...(await setzeMindestens(dienst, { text: "Verkleinern auf zwei Server erlauben", min: serverMindestens })));
+  };
+}
+
+async function schrumpfe({ dienst, render, uhr, grenzwerte, fuehreAus, k6Befehl, konfiguration, jetztMs }, beobachtung) {
+  const { verlauf } = beobachtung;
+  const ab = verlauf.length - 1;
+  const beginnMs = uhr.jetzt();
+  beobachtung.beginnePhase();
+  const gruende = await setzeMindestens(dienst, { text: "Zahl der Server festhalten", min: Math.max(serverMindestens, verlauf.at(-1)) });
+  beobachtung.setzeAufgabeImTakt(erlaubeVerkleinernNach({ dienst, uhr }, gruende));
+  const kunden = gleichzeitigeKunden(grenzwerte);
+  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, ...SCHRUMPFEN.anrufProfil, gleichzeitigeKunden: kunden, aufrufkennung: `${jetztMs()}-schrumpfen` });
+  const server = verlauf.slice(ab);
+  const beendet = await leseBeendet({ render, uhr }, beobachtung.verschwundene(), beginnMs);
+  const { ressourcen, wartendeAnrufe, kundenwege, fehlerquoteProzent } = ergebnis;
+  gruende.push(...gruendeDesSchrumpfens({ server, serverCpuProzent: ressourcen.server.cpu.durchschnittProzent, beendet, wartende: wartendeAnrufe }));
+  return {
+    ergebnis,
+    name: "Schrumpfphase",
+    verloreneAnrufe: verlorenIn(ergebnis),
+    gruende,
+    punkt: { gleichzeitigeKunden: kunden, kundenwege, fehlerquoteProzent, server, beendet, wartendeAnrufe, ressourcen },
+  };
+}
+
+async function wachseUndSchrumpfe(umgebung, beobachtung) {
+  const stufen = await steigere(umgebung, beobachtung);
+  return { stufen, schrumpfung: istGewachsen(beobachtung.verlauf) ? await schrumpfe(umgebung, beobachtung) : undefined };
+}
+
+function gruendeDerAnrufe(messungen) {
+  const verloren = summe(messungen.flatMap(({ ergebnis }) => [ergebnis.verloreneAnrufe, ergebnis.unklareAnrufstarts]));
+  return [
+    ...(verloren > 0 ? [`Verlorene Anrufe: ${verloren}`] : []),
+    ...(messungen.some(({ verloreneAnrufe }) => verloreneAnrufe === undefined) ? [`Verlorene Anrufe ${NICHT_GEMESSEN}`] : []),
+  ];
+}
+
+function gruendeDerFehlerquote(messungen) {
+  return messungen.flatMap(({ ergebnis: { fehlerquoteProzent }, name }) => {
     if (fehlerquoteProzent < MAX_FEHLERQUOTE_PROZENT) return [];
     const wert = istZahl(fehlerquoteProzent) ? `${fehlerquoteProzent} %, erlaubt sind unter ${MAX_FEHLERQUOTE_PROZENT} %` : NICHT_GEMESSEN;
-    return [`Fehlerquote in Stufe ${stelle + 1} (${anrufeJeMinute} Anrufe je Minute): ${wert}`];
+    return [`Fehlerquote in ${name}: ${wert}`];
   });
 }
 
-function langsamsteMessungJeRoute(stufen) {
+function gueltigkeitDesLaufs(stufen, schrumpfung) {
+  const gruende = [gueltigkeitAllerStufen(stufen).grund, schrumpfung?.ergebnis.grund && `${schrumpfung.name}: ${schrumpfung.ergebnis.grund}`];
+  return gueltigkeit(gruende.filter((grund) => grund !== undefined));
+}
+
+function langsamsteMessungJeRoute(messungen) {
   const jeRoute = new Map();
-  for (const route of stufen.flatMap(({ ergebnis }) => ergebnis.routen ?? [])) {
+  for (const route of messungen.flatMap(({ ergebnis }) => ergebnis.routen ?? [])) {
     const bisher = jeRoute.get(route.name);
     if (bisher === undefined || !(route.istMs <= bisher.istMs)) jeRoute.set(route.name, route);
   }
@@ -111,22 +214,24 @@ function langsamsteMessungJeRoute(stufen) {
 
 export async function laufeSkalieren({ render, uhr, ...optionen }) {
   const dienst = renderZugang({ ...render, serviceId: STAGING_DIENST });
-  await fuehreRenderSchritt({ text: "automatisches Skalieren einschalten", aendere: () => dienst.skalierungSetzen(AUFTRAG) });
-  const umgebung = { ...optionen, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
-  const { stufen, server } = await beobachteServer({ render, uhr }, (verlauf) => steigere(umgebung, verlauf));
-  const gruende = [...gruendeDerServer(server), ...gruendeDerAnrufe(stufen), ...gruendeDerFehlerquote(stufen)];
+  await fuehreRenderSchritt({ text: "automatisches Skalieren einschalten", aendere: () => dienst.skalierungSetzen(auftragMit(serverMindestens)) });
+  const umgebung = { ...optionen, dienst, render, uhr, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
+  const { stufen, schrumpfung, server } = await beobachteServer({ render, uhr }, (beobachtung) => wachseUndSchrumpfe(umgebung, beobachtung));
+  const messungen = schrumpfung === undefined ? stufen : [...stufen, schrumpfung];
+  const gruende = [...gruendeDerServer(server), ...(schrumpfung?.gruende ?? []), ...gruendeDerAnrufe(messungen), ...gruendeDerFehlerquote(messungen)];
   const letzte = stufen.at(-1);
   return {
     ergebnis: {
       ...letzte.ergebnis,
-      ...gueltigkeitAllerStufen(stufen),
-      fehlerquoteProzent: hoechsterWennGemessen(stufen.map(({ ergebnis }) => ergebnis.fehlerquoteProzent)),
-      verloreneAnrufe: summeWennGemessen(stufen.map(({ verloreneAnrufe }) => verloreneAnrufe)),
-      unklareAnrufstarts: summeWennGemessen(stufen.map(({ ergebnis }) => ergebnis.unklareAnrufstarts)),
-      abgelehnt: summeWennGemessen(stufen.map(({ ergebnis }) => ergebnis.abgelehnt)),
-      routen: langsamsteMessungJeRoute(stufen),
+      ...gueltigkeitDesLaufs(stufen, schrumpfung),
+      fehlerquoteProzent: hoechsterWennGemessen(messungen.map(({ ergebnis }) => ergebnis.fehlerquoteProzent)),
+      verloreneAnrufe: summeWennGemessen(messungen.map(({ verloreneAnrufe }) => verloreneAnrufe)),
+      unklareAnrufstarts: summeWennGemessen(messungen.map(({ ergebnis }) => ergebnis.unklareAnrufstarts)),
+      abgelehnt: summeWennGemessen(messungen.map(({ ergebnis }) => ergebnis.abgelehnt)),
+      routen: langsamsteMessungJeRoute(messungen),
       server,
       stufen: stufen.map(({ punkt }) => punkt),
+      schrumpfen: schrumpfung?.punkt,
     },
     urteil: { gruen: gruende.length === 0, gruende },
     letzteStufe: letzte.punkt,
@@ -140,12 +245,19 @@ function beschreibeLangsameRouten(routen) {
   return `Routen über ihrem Zeitbudget (macht den Lauf nicht rot): ${texte.join(", ")}`;
 }
 
+function beschreibeSchrumpfen(schrumpfen) {
+  if (schrumpfen === undefined) return "Schrumpfphase: entfallen, weil Staging nicht gewachsen ist";
+  const { gleichzeitigeKunden: kunden, wartendeAnrufe, beendet } = schrumpfen;
+  return `Schrumpfphase: ${kunden} Kunden gleichzeitig, ${wartendeAnrufe.length} Anrufe warteten auf eine Leitung, beendete Server: ${beendet.length}`;
+}
+
 export function fasseSkalierenZusammen({ ergebnis, urteil }) {
-  const { server, stufen, verloreneAnrufe, unklareAnrufstarts, abgelehnt, routen } = ergebnis;
+  const { server, stufen, schrumpfen, verloreneAnrufe, unklareAnrufstarts, abgelehnt, routen } = ergebnis;
   return [
     urteil.gruen ? "Urteil: grün" : `Urteil: rot (${urteil.gruende.join("; ")})`,
     `Server im Lauf: ${server.length === 0 ? NICHT_GEMESSEN : server.join(", ")}`,
     `Stufen in Anrufen je Minute: ${stufen.map(({ anrufeJeMinute }) => anrufeJeMinute).join(", ")}`,
+    beschreibeSchrumpfen(schrumpfen),
     `Verlorene Anrufe: ${verloreneAnrufe ?? NICHT_GEMESSEN}, davon Anrufversuche mit unklarem Ausgang: ${unklareAnrufstarts ?? NICHT_GEMESSEN}`,
     `Absagen, weil alles belegt war: ${abgelehnt ?? NICHT_GEMESSEN}`,
     beschreibeLangsameRouten(routen),
