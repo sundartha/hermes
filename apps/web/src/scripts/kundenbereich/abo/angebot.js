@@ -1,7 +1,7 @@
 import { fetchPlans, fetchUpgradePreview } from "../../../lib/api.js";
 import { fuelleText, getLang, t } from "../../../lib/i18n.js";
 import { PLAN_CATALOG, findPlan, formatPlanPrice, planName } from "../../../lib/plans.js";
-import { fill, periodEndDay } from "../../../lib/subscribe.js";
+import { fill, paysTodaysPrice, periodEndDay, talkTimeSentence } from "../../../lib/subscribe.js";
 
 const element = (id) => document.getElementById(id);
 const alle = (auswahl) => document.querySelectorAll(auswahl);
@@ -34,15 +34,15 @@ async function ladeHochstufung(tarif, { subscription, publishableKey }) {
   };
 }
 
-function zeichneHochstufung(tarif, angebot) {
+function zeichneHochstufung(tarif, angebot, vergleichStimmt) {
   const { betrag, abzug, creditCents, hebtKuendigungAuf } = angebot;
   const ziel = planName(tarif.slug);
   const preis = geld(tarif);
-  const { includedMinutes: minuten } = findPlan(tarif.slug);
   const ort = block("hochstufung", tarif.slug);
   hochstufungen.set(tarif.slug, angebot);
-  trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten }) });
-  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { minuten, betrag, abzug, ziel, preis });
+  trageEin(ort, { preis, menge: talkTimeSentence(findPlan(tarif.slug)) });
+  angabe(ort, "menge").hidden = !vergleichStimmt;
+  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { betrag, abzug, ziel, preis });
   ort.querySelector(".hebt-auf").hidden = !hebtKuendigungAuf;
   const knopf = ort.querySelector("button");
   knopf.textContent = fill(t("buchen.hochKnopf"), { betrag, ziel });
@@ -72,10 +72,10 @@ export function verwirfAngebot() {
   for (const ort of alle("[data-hochstufung], [data-herabstufung], #aboTarifZeile")) ort.hidden = true;
 }
 
-async function zeigeHochstufung(tarif, stand, meinLauf) {
+async function zeigeHochstufung(tarif, stand, { meinLauf, vergleichStimmt }) {
   try {
     const angebot = await ladeHochstufung(tarif, stand);
-    if (meinLauf === lauf) zeichneHochstufung(tarif, angebot);
+    if (meinLauf === lauf) zeichneHochstufung(tarif, angebot, vergleichStimmt);
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
   }
@@ -93,7 +93,8 @@ export async function zeigeAngebot(stand) {
     const hoehere = tarife.filter(({ slug }) => rang(slug) > rang(planSlug));
     const kleinereUndGuenstigere = tarife.filter(({ slug, amountCents }) => rang(slug) < rang(planSlug) && amountCents < priceCents);
     if (herab) for (const tarif of kleinereUndGuenstigere) zeichneHerabstufung(tarif, stand);
-    if (hoch) for (const tarif of hoehere) zeigeHochstufung(tarif, stand, meinLauf);
+    const vergleichStimmt = paysTodaysPrice(stand.subscription, tarife);
+    if (hoch) for (const tarif of hoehere) zeigeHochstufung(tarif, stand, { meinLauf, vergleichStimmt });
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
   }
