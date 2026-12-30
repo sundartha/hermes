@@ -63,9 +63,10 @@ type Store = {
   setTenantGeo: (tenant: string, geo: ReturnType<typeof tenantGeoForCountry>) => Promise<unknown>;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
-  kundenmailVerwerfen: (verwurf: { thema: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
+  kundenmailVerwerfen: (verwurf: { thema: string; tenantId: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
   kundenmailFreigeben: (freigabe: {
     anlass: string;
+    tenantId: string;
     aboKennung: string;
     planSlug: string | null;
     daten: Record<string, unknown>;
@@ -251,9 +252,9 @@ async function kuendigungVormerken(
   });
 }
 
-async function kuendigungVerwerfen({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+async function kuendigungVerwerfen({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   if (zustand.aboKennung == null) return;
-  await deps.store.kundenmailVerwerfen({ thema: "kuendigung", aboKennung: zustand.aboKennung, jetzt: jetztDatum() });
+  await deps.store.kundenmailVerwerfen({ thema: "kuendigung", tenantId: tenant, aboKennung: zustand.aboKennung, jetzt: jetztDatum() });
 }
 
 async function ruecknahmeVormerken(
@@ -331,6 +332,7 @@ async function vertragFreigeben(auftrag: AbgleichAbhaengigkeiten, zustand: Kunde
   if (zustand.ergebnis !== KUNDENZUSTAND.AKTIV || !zustand.aboKennung) return;
   await auftrag.deps.store.kundenmailFreigeben({
     anlass: "vertrag",
+    tenantId: auftrag.tenant,
     aboKennung: zustand.aboKennung,
     planSlug: zustand.planSlug,
     daten: preisUndMinuten(auftrag, zustand),
@@ -380,7 +382,7 @@ async function zahlungsproblemVormerken(
   if (aboKennung == null || aboKennung !== davor.subscriptionId) return;
   const jetzt = jetztDatum();
   if (davor.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN && zustand.ergebnis === KUNDENZUSTAND.AKTIV) {
-    await deps.store.kundenmailVerwerfen({ thema: "zahlung", aboKennung, jetzt });
+    await deps.store.kundenmailVerwerfen({ thema: "zahlung", tenantId: tenant, aboKennung, jetzt });
     return;
   }
   if (davor.zustand !== KUNDENZUSTAND.AKTIV || zustand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN) return;

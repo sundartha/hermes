@@ -30,8 +30,8 @@ interface Anspruch<Gefunden, Beansprucht> {
   beanspruchen: (client: Leser<Beansprucht>, kunde: { tenantId: string; zeilen: Gefunden[] }) => Promise<{ rows: Beansprucht[] }>;
 }
 
-interface Ergebnis {
-  kennungen: string[];
+interface Ergebnis<Geschrieben> {
+  zeilen: Geschrieben[];
   fehler: unknown[];
 }
 
@@ -75,11 +75,11 @@ export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte
   } while (zeilen.length === PORTION);
 }
 
-export async function jeKundeMitFaelligem(
-  { runner, schreiber }: { runner: Laeufer; schreiber: Laeufer },
+export async function jeKundeMitFaelligem<Geschrieben>(
+  { runner, schreiber }: { runner: Laeufer; schreiber: Laeufer<Geschrieben> },
   { name, suche, schreiben, werte = [] }: Auftrag,
-): Promise<Ergebnis> {
-  const ergebnis: Ergebnis = { kennungen: [], fehler: [] };
+): Promise<Ergebnis<Geschrieben>> {
+  const ergebnis: Ergebnis<Geschrieben> = { zeilen: [], fehler: [] };
   const scheitert = (wobei: string, fehler: unknown) => {
     console.error(`[${name}] ${wobei} fehlgeschlagen:`, fehlerText(fehler));
     ergebnis.fehler.push(fehler);
@@ -89,7 +89,7 @@ export async function jeKundeMitFaelligem(
       const { rows } = await schreiber.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, () => client.query(schreiben, [tenantId, ids, ...werte])),
       );
-      for (const { id } of rows) ergebnis.kennungen.push(id);
+      ergebnis.zeilen.push(...rows);
     } catch (fehler) {
       scheitert(`Kunde ${tenantId}`, fehler);
     }
