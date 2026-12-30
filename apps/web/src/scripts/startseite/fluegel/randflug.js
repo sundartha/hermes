@@ -34,7 +34,7 @@ export function neuerWechselflug() {
     if (anteil === 0 || anteil === 1) gilt = "";
     else if (gilt !== fuer) {
       const hindernisse = [von, nach].flatMap(({ abschnitt, zuSehen = abschnitt }) => hindernisseIn(zuSehen, rest));
-      plan = planeUmweg({ ab, an, hindernisse, ganz, fenster, darfHinaus: von.darfHinaus === true });
+      plan = planeUmweg({ ab, an, hindernisse, ganz, fenster, darfHinaus: von.darfHinaus === true, ruhe: MASS.ruhe[von.ruhe ?? "sonst"] });
       gilt = fuer;
     }
     if (gilt === "") return anteil === 0 ? von.lage : nach.lage;
