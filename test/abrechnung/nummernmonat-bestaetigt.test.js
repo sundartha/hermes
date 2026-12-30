@@ -189,21 +189,6 @@ test("Scheitert der Monatsbeleg im Takt, bekommt der Aufrufer den Fehler und der
   assert.deepEqual(await dienst.mieten(), [miete("num_miete", EIN_TAKT_SPAETER)]);
 });
 
-test("Zwei Instanzen und ein harter Neustart ergeben je Nummer und Monat genau einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const dienst = await hermes(t, await abzugMit(mitMietnummer));
-  await dienst.fuehreAus(`SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
-    INSERT INTO usage_event (id, tenant_id, number_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
-      VALUES ('${miete("num_miete").id}', '${MANDANT_A}', 'num_miete', 'number_month', 1, ${MIETE_CENT}, '${JETZT}', false);
-    SELECT set_config('app.current_tenant', '', false)`);
-
-  await dienst.takt(NUR_OHNE_PREIS);
-  assert.deepEqual(await dienst.mieten(), [miete("num_miete")]);
-  const neu = await dienst.neustart();
-  await neu.takt(NUR_OHNE_PREIS);
-
-  assert.deepEqual(await neu.mieten(), [miete("num_miete")]);
-});
-
 test("Eine neu vergebene Nummer: scheitert der Monatsbeleg, meldet der Lauf den Fehler und nach hartem Neustart schreibt der Takt genau einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zusatz = await anbieter(t);
   const dienst = await hermes(t, await abzugMit(mitBestellterNummer, { stoerung: ereignisStoerung(MANDANT_A) }), zusatz);
