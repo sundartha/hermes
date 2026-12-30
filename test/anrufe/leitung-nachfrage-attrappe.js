@@ -64,7 +64,7 @@ export function gewaehlteLeitung(rumpf) {
 }
 
 export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "processing" }), gespraechsliste = async () => [] } = {}) {
-  const stand = { sonst: OHNE_ANGABE, leitungen: new Map(), auflegeAntworten: new Map(), abfragen: [], auflegen: [], gehalten: [] };
+  const stand = { sonst: OHNE_ANGABE, leitungen: new Map(), auflegeAntworten: new Map(), abfragen: [], auflegen: [], gewaehlt: [], gehalten: [] };
 
   function beantworteAbfrage(antwort, leitung) {
     const naechste = stand.leitungen.get(leitung) ?? stand.sonst;
@@ -96,7 +96,10 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     if (texml) return (anfrage.method === "GET" ? beantworteAbfrage : beantworteAuflegen)(antwort, decodeURIComponent(texml[1]));
     const aufgelegt = AUFLEGEN_PFAD.exec(anfrage.url);
     if (aufgelegt) return beantworteAuflegen(antwort, decodeURIComponent(aufgelegt[1]));
-    if (anfrage.url === WAHL_PFAD) return sende(antwort, json({ data: { call_control_id: gewaehlteLeitung(rumpf) } }));
+    if (anfrage.url === WAHL_PFAD) {
+      stand.gewaehlt.push(gewaehlteLeitung(rumpf));
+      return sende(antwort, json({ data: { call_control_id: gewaehlteLeitung(rumpf) } }));
+    }
     if (anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, json(await gespraech(stand, gespraechAus(anfrage.url))));
     if (anfrage.url.startsWith(GESPRAECHSLISTE_PFAD)) {
       const kennungen = await gespraechsliste();
@@ -118,6 +121,8 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     abfragen: () => stand.abfragen,
     gefragt: (leitung) => stand.abfragen.filter((eintrag) => eintrag === leitung).length,
     aufgelegt: (leitung) => stand.auflegen.filter((eintrag) => eintrag === leitung).length,
+    alleAufgelegten: () => stand.auflegen,
+    gewaehlt: (leitung) => stand.gewaehlt.includes(leitung),
     offen: () => stand.gehalten.map(({ leitung }) => leitung),
     gibFrei: (wie) => {
       for (const { antwort } of stand.gehalten.splice(0)) sende(antwort, wie);

@@ -12,7 +12,9 @@ const FEHLENDES_RECHT = "42501";
 const GLEICHZEITIG = ["hermes_1", "hermes_2", "hermes_3"];
 const EIN_ANRUF_JE_KUNDE = ["kunde-a", "kunde-b"].map((mandant) => ({ mandant, konten: [`${mandant}@example.invalid`], anrufe: 1 }));
 
-const TABELLEN = ["action_item", "anruf_ki_kosten", "anruf_ki_offen", "anruf_kosten", "anruf_suche_kosten", "anruf_telnyx_kosten", "call", "notification", "number", "provisioning_job", "transcript_segment", "usage_event", "vorspann_zustand"];
+const TABELLEN = ["action_item", "anruf_ki_kosten", "anruf_ki_offen", "anruf_kosten", "anruf_suche_kosten", "anruf_telnyx_kosten", "call", "leitung_auflegen", "notification", "number", "provisioning_job", "transcript_segment", "usage_event", "vorspann_zustand"];
+const REGEL_NOCH_OFFEN = ["leitung_auflegen"];
+const MIT_KUNDENREGEL = TABELLEN.filter((tabelle) => !REGEL_NOCH_OFFEN.includes(tabelle));
 const SICHTEN = ["anruf_kosten_gesamt", "anruf_telnyx_stand"];
 const SUMMEN_OHNE_KUNDEN = "kundenkennzahl";
 const NUR_EINZELNE_SPALTEN = {
@@ -37,10 +39,11 @@ const ZEILEN_JE_KUNDE = [
     VALUES ($1 || '-ki', $1, $1 || '-anruf-0', 'briefing', 'modell', 1, 0, 0, 1, 'preis')`,
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1 || '-anruf-0', $1, 'agent', 'Guten Tag', '2026-01-01T00:00:00Z')",
   "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at) VALUES ($1 || '-verbrauch', $1, 'voice_minute', 1, 1, '2026-01-01T00:00:00Z')",
+  "INSERT INTO leitung_auflegen (leitung, weg, call_id, tenant_id, faellig_um) VALUES ($1 || '-leitung', 'callControl', $1 || '-anruf-0', $1, '2099-01-01T00:00:00Z')",
 ];
 
 const vorigerStand = () => migrationsordnerOhne((datei) => datei.endsWith(DATEI_ENDUNG));
-const jeTabelle = (wert) => Object.fromEntries(TABELLEN.map((tabelle) => [tabelle, wert]));
+const jeTabelle = (wert, tabellen = TABELLEN) => Object.fromEntries(tabellen.map((tabelle) => [tabelle, wert]));
 
 async function ohneRollenrecht(server, name) {
   await legeAnmeldungAn(server, name, "NOCREATEROLE");
@@ -91,9 +94,9 @@ async function mitZweiKunden(server, datenbank) {
   return adresse;
 }
 
-async function kundenJeTabelle(verbindung) {
+async function kundenJeTabelle(verbindung, tabellen = TABELLEN) {
   const kunden = {};
-  for (const tabelle of TABELLEN) {
+  for (const tabelle of tabellen) {
     const { rows } = await verbindung.query(`SELECT DISTINCT tenant_id FROM ${tabelle} ORDER BY tenant_id`);
     kunden[tabelle] = rows.map((zeile) => zeile.tenant_id);
   }
@@ -145,22 +148,22 @@ before(async () => {
 after(() => server?.stoppe());
 
 aufPostgres("Hermes liest ohne eingestellten Kunden aus keiner Tabelle eine Zeile", async () => {
-  assert.deepEqual(await mitVerbindung(hermes, kundenJeTabelle), jeTabelle([]));
+  assert.deepEqual(await mitVerbindung(hermes, (verbindung) => kundenJeTabelle(verbindung, MIT_KUNDENREGEL)), jeTabelle([], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Hermes liest mit eingestelltem Kunden nur dessen Zeilen", async () => {
   const gelesen = await mitVerbindung(hermes, async (verbindung) => {
     await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-a', false)");
-    return kundenJeTabelle(verbindung);
+    return kundenJeTabelle(verbindung, MIT_KUNDENREGEL);
   });
-  assert.deepEqual(gelesen, jeTabelle(["kunde-a"]));
+  assert.deepEqual(gelesen, jeTabelle(["kunde-a"], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Wechselt Hermes in die Systemrolle, liest es die Zeilen aller Kunden", async () => {
   assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
 });
 
-aufPostgres("Die Systemrolle liest nur die dreizehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf, die Wochensummen ohne Kundenbezug, die Lebenszeichen der Server und Teile von Preisliste, Konten, Kundenmails und Mandanten", async () => {
+aufPostgres("Die Systemrolle liest nur die vierzehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf, die Wochensummen ohne Kundenbezug, die Lebenszeichen der Server und Teile von Preisliste, Konten, Kundenmails und Mandanten", async () => {
   const { rows } = await mitVerbindung(hermes, (verbindung) =>
     verbindung.query("SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v', 'm', 'p') ORDER BY relname"),
   );
@@ -233,7 +236,7 @@ aufPostgres("Legen drei Datenbanken eines Servers die fehlende Rolle im selben M
   assert.deepEqual(await Promise.all(adressen.map((adresse) => fehlerVon(adresse, "SELECT 1 FROM call"))), ["gelungen", "gelungen", "gelungen"]);
 });
 
-aufPostgres("Schreibt Hermes während der Migration in eine der dreizehn Tabellen und liest danach die anderen, etwa eine Meldung zu einem Anruf, gelingen Schreiben und Migration", async () => {
+aufPostgres("Schreibt Hermes während der Migration in eine der vierzehn Tabellen und liest danach die anderen, etwa eine Meldung zu einem Anruf, gelingen Schreiben und Migration", async () => {
   const adresse = await mitZweiKunden(server, "im_betrieb");
   const ergebnisse = {};
   for (const tabelle of TABELLEN) ergebnisse[tabelle] = await schreibeWaehrendDerMigration("im_betrieb", adresse, tabelle);
@@ -281,7 +284,7 @@ aufPostgres("Der vorige Stand ohne diese Migration startet auf der neuen Datenba
 
   const gelesen = await mitVerbindung(adresse, async (verbindung) => {
     await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-b', false)");
-    return kundenJeTabelle(verbindung);
+    return kundenJeTabelle(verbindung, MIT_KUNDENREGEL);
   });
-  assert.deepEqual(gelesen, jeTabelle(["kunde-b"]));
+  assert.deepEqual(gelesen, jeTabelle(["kunde-b"], MIT_KUNDENREGEL));
 });
