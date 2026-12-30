@@ -28,14 +28,14 @@ const legal = [
       <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
     ))}
   </nav>
-  <p class="kb-fuss-recht">
-    <a id="kb-kuendigen" href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
-    <a href={WIDERRUF_PAGE_PATH}><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></a>
-  </p>
   <div class="kb-sprache" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
     <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
     <button type="button" data-lang="en" aria-pressed="true">EN</button>
   </div>
+  <p class="kb-fuss-recht">
+    <a id="kb-kuendigen" href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
+    <a href={WIDERRUF_PAGE_PATH}><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></a>
+  </p>
 </footer>
 
 <script>

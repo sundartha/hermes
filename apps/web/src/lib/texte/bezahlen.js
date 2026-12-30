@@ -1,16 +1,12 @@
 const bold = (text) => ({ tag: "b", text });
 
-function kurzsatz(lang, schluss) {
+function kurzsatz(lang) {
   const tarif = bold("Hermes {tarif}");
   const [preis, setup, heute] = [bold("{preis}"), bold("{setup}"), bold("{heute}")];
-  const kern =
-    lang === "de"
-      ? [tarif, " für ", preis, " im Monat, dazu heute einmalig ", setup, " Setup-Gebühr. Heute ", heute, "{steuer}. Das Abo verlängert sich jeden Monat und ist monatlich kündbar. "]
-      : [tarif, " for ", preis, " a month, plus a one-time ", setup, " setup fee today. Due today: ", heute, "{steuer}. The subscription renews every month and can be cancelled monthly. "];
-  return [...kern, ...schluss];
+  return lang === "de"
+    ? [tarif, ": ", preis, " im Monat, einmalig ", setup, " Setup. Heute ", heute, "{steuer}. Verlängert sich jeden Monat, monatlich kündbar. ", { tag: "a", text: "Datenschutz", href: "/datenschutz" }]
+    : [tarif, ": ", preis, " a month, one-time setup fee ", setup, ". Today ", heute, "{steuer}. Renews every month, cancel monthly. ", { tag: "a", text: "Privacy", href: "/legal/privacy" }];
 }
-
-const datenschutz = { en: { tag: "a", text: "privacy policy", href: "/legal/privacy" }, de: { tag: "a", text: "Datenschutzerklärung", href: "/datenschutz" } };
 
 export default {
   en: {
@@ -20,11 +16,9 @@ export default {
     "buchen.zurueckPreise": "Back to pricing",
     "buchen.titel": "Sign up and subscribe",
     "buchen.schonKonto": "Already have an account?",
-    "buchen.kurz": kurzsatz("en", ["Booking creates your Hermes account; the ", datenschutz.en, " applies."]),
-    "buchen.kurzAngemeldet": kurzsatz("en", ["The ", datenschutz.en, " applies."]),
-    "buchen.nummernland":
-      "Numbers from your own country are available for: {laender}. Your billing address decides. Everyone else gets a US number, and so do you if no number is free in your country right now.",
-    "buchen.steuerEnthalten": ", VAT included",
+    "buchen.kurz": kurzsatz("en"),
+    "buchen.nummernland": "Phone number from your country: {laender}. Otherwise, or if none is free: a US number.",
+    "buchen.steuerEnthalten": " incl. VAT",
     "buchen.steuerOffen": " (final price)",
     "buchen.menge": "{verhaeltnis} times as much talk time as Starter, every month",
     "buchen.mengeStarter": "Talk time for every month",
@@ -35,7 +29,7 @@ export default {
     "buchen.mail": "Email",
     "buchen.nameFehlt": "Please enter your name.",
     "buchen.mailFehlt": "Please check your email address.",
-    "buchen.agb": ["I accept the ", { tag: "a", text: "terms", href: "/legal/terms" }, "."],
+    "buchen.agb": ["I accept the ", { tag: "a", text: "terms and withdrawal policy", href: "/legal/terms" }, "."],
     "buchen.hakenFehlt": "Please tick the box to continue.",
     "buchen.kaufen": "Subscribe with obligation to pay",
     "buchen.betragGeaendert": "The amount has changed. Please check it and click again.",
@@ -170,11 +164,9 @@ export default {
     "buchen.zurueckPreise": "Zurück zu den Preisen",
     "buchen.titel": "Konto anlegen und buchen",
     "buchen.schonKonto": "Schon ein Konto?",
-    "buchen.kurz": kurzsatz("de", ["Mit der Buchung legst du dein Hermes-Konto an; es gilt die ", datenschutz.de, "."]),
-    "buchen.kurzAngemeldet": kurzsatz("de", ["Es gilt die ", datenschutz.de, "."]),
-    "buchen.nummernland":
-      "Eine Nummer aus dem eigenen Land gibt es für: {laender}. Es zählt deine Rechnungsadresse. Alle anderen bekommen eine US-Nummer, ebenso, wenn im eigenen Land gerade keine Nummer frei ist.",
-    "buchen.steuerEnthalten": ", inklusive Mehrwertsteuer",
+    "buchen.kurz": kurzsatz("de"),
+    "buchen.nummernland": "Telefonnummer aus deinem Land: {laender}. Sonst, oder wenn keine frei ist: US-Nummer.",
+    "buchen.steuerEnthalten": " inkl. MwSt",
     "buchen.steuerOffen": " (Endpreis)",
     "buchen.menge": "{verhaeltnis}-mal so viel Gesprächszeit wie Starter, jeden Monat",
     "buchen.mengeStarter": "Gesprächszeit für jeden Monat",
@@ -185,7 +177,7 @@ export default {
     "buchen.mail": "E-Mail",
     "buchen.nameFehlt": "Bitte gib deinen Namen an.",
     "buchen.mailFehlt": "Bitte prüf deine E-Mail-Adresse.",
-    "buchen.agb": ["Ich stimme den ", { tag: "a", text: "AGB", href: "/agb" }, " zu."],
+    "buchen.agb": ["Ich stimme den ", { tag: "a", text: "AGB mit Widerrufsbelehrung", href: "/agb" }, " zu."],
     "buchen.hakenFehlt": "Bitte setz den Haken, dann geht es weiter.",
     "buchen.kaufen": "Zahlungspflichtig abonnieren",
     "buchen.betragGeaendert": "Der Betrag hat sich geändert. Bitte prüf ihn und klick noch einmal.",

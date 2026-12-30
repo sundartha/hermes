@@ -533,6 +533,7 @@
 
 .kauf .nummernland {
   margin-top: 1.25rem;
+  text-wrap: balance;
   font-size: max(0.9375rem, 12px);
 }
 
@@ -904,6 +905,190 @@
 
   .neu .fu-marke small {
     font-size: max(0.65rem, 9px);
+  }
+}
+
+/* ── Unter dem Rechner: oben dieselben Streifen wie im Kundenbereich, der Fuß steht mittig wie dort:
+   erst die Verweise, darunter Kündigen und Widerrufen, darunter die Marke. ── */
+@media (max-width: 1000px) {
+  .streifen {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 5;
+    height: 1.125rem;
+    background: linear-gradient(var(--ocker) 0 31.82%, var(--wandweiss) 31.82% 45.45%, var(--rot) 45.45% 77.27%, var(--wandweiss) 77.27% 86.36%, transparent 86.36%);
+    pointer-events: none;
+  }
+
+  .saal {
+    padding-top: 1.625rem;
+  }
+
+  .neu .fu nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1.25rem;
+  }
+
+  .neu .fu-recht {
+    justify-content: center;
+  }
+
+  .neu .fu-unten {
+    justify-content: center;
+  }
+}
+
+/* ── Halber Bildschirm und Tablet: wie das Band im Kundenbereich. Oben die Streifen, im dunklen Band links die Bestellung
+   und rechts Midas, sein Schild liegt als Streifen am Boden. Darunter das Formular auf Papier, dann Borte und Fuß.
+   1rem wächst mit dem Fenster wie im Kundenbereich (kundenbereich/grund.css). ── */
+@media (min-width: 640px) and (max-width: 1000px) {
+  :root {
+    font-size: clamp(100%, min(12.8px + 0.7vw, 1.9vh), 200%);
+  }
+
+  .kasse {
+    --rand: max(4.5vw, 1.25rem);
+    --boden: 4rem;
+    grid-template-rows: auto 1fr;
+  }
+
+  .saal,
+  .schau {
+    grid-area: 1 / 1;
+  }
+
+  .zahlen {
+    grid-area: 2 / 1;
+  }
+
+  /* Auch ohne Bestellung ist das Band hoch genug für Midas. */
+  .saal {
+    min-height: calc(min(24rem, 46vw) * 0.75 + var(--boden) + 2rem);
+    padding: 1.875rem var(--rand-rechts) calc(var(--boden) + 2rem) var(--rand-links);
+  }
+
+  .saal-kopf {
+    max-width: none;
+    margin: 0 0 1.125rem;
+  }
+
+  .saal .marke {
+    font-size: 1.875rem;
+  }
+
+  .karte {
+    width: min(23rem, 54%);
+    max-width: none;
+    margin: 0;
+    padding: 1.375rem 1.5rem 1.125rem;
+    border-radius: 2rem;
+  }
+
+  .karte h1 {
+    font-size: 2.75rem;
+  }
+
+  .kasse .menge {
+    margin-top: 0.625rem;
+  }
+
+  .bestellung > div {
+    padding-block: 0.5625rem;
+    font-size: 1rem;
+  }
+
+  .bestellung > .bestellung-heute {
+    padding-block: 0.8125rem 0.125rem;
+  }
+
+  .bestellung .bestellung-heute dd {
+    font-size: 2.5rem;
+  }
+
+  /* Midas steht rechts neben der Karte auf dem Boden des Bandes. */
+  .schau {
+    z-index: 2;
+    height: auto;
+    background: none;
+  }
+
+  .schau::before,
+  .sockelband {
+    display: none;
+  }
+
+  /* Der Boden bleibt auch stehen, wenn es keine Bestellung und damit kein Schild gibt. */
+  .schau::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--boden);
+    border-top: 2px solid var(--ocker);
+    background: var(--aubergine-tief);
+  }
+
+  .exponat {
+    right: calc(var(--rand-rechts) - 1.5rem);
+    bottom: var(--boden);
+    width: min(24rem, 46%);
+  }
+
+  .etikett {
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    min-height: var(--boden);
+    padding: 0.5rem var(--rand-rechts) 0.5rem var(--rand-links);
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: #dcc8bd;
+    font-size: 0.875rem;
+    white-space: normal;
+  }
+
+  .etikett b {
+    flex: none;
+    margin: 0 1.25rem 0 0;
+    color: #e3b96a;
+    font-size: 0.8125rem;
+  }
+
+  /* Das Formular steht mittig auf dem Papier, Name und E-Mail nebeneinander wie am Rechner. */
+  .zahlen {
+    padding: 2.5rem var(--rand-rechts) 3.25rem var(--rand-links);
+  }
+
+  .zahlen > * {
+    max-width: 36rem;
+  }
+
+  .kauf h2 {
+    font-size: 2.75rem;
+  }
+
+  .kauf #neukunde {
+    margin-bottom: 1.25rem;
+  }
+
+  .kauf #neukunde p {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+  }
+
+  .kauf #angaben {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .neu > .borte {
+    display: block;
   }
 }
 

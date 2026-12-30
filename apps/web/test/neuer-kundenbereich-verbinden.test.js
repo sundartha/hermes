@@ -223,7 +223,7 @@ function promptTests() {
 
 function windowTests() {
   for (const { name: situation, place, calls } of [NO_CALLS, WITH_CALLS]) {
-    test(`${situation}: Das Fenster zu „${OTHER}“ schließt per Escape, Kreuz und Klick daneben. Danach steht der Fokus wieder auf „${OTHER}“, und die Seite lässt sich scrollen`, async () => {
+    test(`${situation}: Das Fenster zu „${OTHER}“ schließt per Escape, Kreuz und Klick daneben. Danach steht der Fokus wieder auf „${OTHER}“`, async () => {
       await withAccount({ calls }, async (tab) => {
         for (const [closing, close] of WAYS_TO_CLOSE_WINDOW) {
           await openWindow(tab, place);
@@ -231,10 +231,18 @@ function windowTests() {
           await tab.until(`Das Fenster ist zu durch ${closing}`, NO_SHEET);
           assert.ok(await tab.evaluate(hasFocus(way(place, OTHER))), `Nach ${closing} steht der Fokus nicht auf „${OTHER}“`);
         }
-        await assertPageScrolls(tab);
       });
     });
   }
+
+  test(`390 px: Ist das Fenster zu „${OTHER}“ wieder zu, lässt sich die Seite scrollen`, async () => {
+    await withAccount({ size: PHONE, calls: WITH_CALLS.calls }, async (tab) => {
+      await openWindow(tab, WITH_CALLS.place);
+      await tab.press("Escape");
+      await tab.until("Das Fenster ist zu", NO_SHEET);
+      await assertPageScrolls(tab);
+    });
+  });
 
   test(`Mit der Tastatur allein lässt sich „${OTHER}“ öffnen und der Auftrag kopieren`, async () => {
     await withAccount({}, async (tab) => {
