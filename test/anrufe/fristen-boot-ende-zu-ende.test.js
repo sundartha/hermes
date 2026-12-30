@@ -4,8 +4,9 @@ import { BASE_ENV } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_frist_boot";
@@ -33,8 +34,9 @@ async function datenbankAnlegen(storeHolen) {
   await db.exec(`CREATE ROLE frist_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_app;
     SET ROLE frist_boot_app;`);
-  poolAufPglite(db);
-  return db;
+  const ausleihen = sitzungsSperre();
+  poolAufPglite(db, { ausleihen });
+  return zwischenAusleihen(db, ausleihen);
 }
 
 function aussenweltAbfangen() {

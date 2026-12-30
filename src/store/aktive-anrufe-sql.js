@@ -1,4 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { liesUeberAlleKunden, liesUeberAlleKundenMitVerbindung } from "../db/ueber-alle-kunden.ts";
 import { imMandanten } from "./fristen-sql.js";
 
 export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
@@ -37,7 +38,7 @@ export function macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }) {
     async alle() {
       const zeilen = await runner
         .withClient(async (client) => {
-          const mandanten = (await client.query(MANDANTEN_SQL)).rows;
+          const mandanten = await liesUeberAlleKundenMitVerbindung(client, MANDANTEN_SQL);
           const gelesen = [];
           for (const { id } of mandanten) gelesen.push(...(await imMandanten(client, id, [AKTIVE_SQL, [id]])));
           return gelesen;
@@ -46,8 +47,8 @@ export function macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }) {
       return zeilenZuAnrufen(zeilen, [], []);
     },
     async beginne() {
-      const { rows } = await runner.withClient((client) => client.query(BEGINN_SQL)).catch(meldeFehler);
-      return rows.map((zeile) => ({
+      const zeilen = await liesUeberAlleKunden(runner, BEGINN_SQL).catch(meldeFehler);
+      return zeilen.map((zeile) => ({
         id: zeile.call_id,
         tenantId: zeile.tenant_id,
         status: ANRUF_AKTIV,

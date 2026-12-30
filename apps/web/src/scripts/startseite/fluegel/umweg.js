@@ -85,7 +85,7 @@ function besterVorgaenger(ort, vorher, { fenster, ruhe }) {
   for (const davor of vorher) {
     const quer = (ort.links - davor.links) * jeFenster;
     const wachsen = (ort.groesse - davor.groesse) * MASS.schritte;
-    const summe = davor.summe + ruhe.weg * quer * quer + GEWICHT.wachsen * wachsen * wachsen;
+    const summe = davor.summe + ruhe.weg * quer * quer + GEWICHT.wachsen * wachsen * wachsen + GEWICHT.ueberDenRand * Math.abs(ort.hinaus - davor.hinaus);
     if (summe >= kleinste) continue;
     kleinste = summe;
     bester = davor;

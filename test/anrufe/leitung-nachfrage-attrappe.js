@@ -64,7 +64,7 @@ export function gewaehlteLeitung(rumpf) {
 }
 
 export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "processing" }), gespraechsliste = async () => [] } = {}) {
-  const stand = { sonst: OHNE_ANGABE, leitungen: new Map(), auflegeAntworten: new Map(), abfragen: [], auflegen: [], gewaehlt: [], gehalten: [] };
+  const stand = { sonst: OHNE_ANGABE, leitungen: new Map(), auflegeAntworten: new Map(), abfragen: [], auflegen: [], umgeleitet: [], gewaehlt: [], gehalten: [] };
 
   function beantworteAbfrage(antwort, leitung) {
     const naechste = stand.leitungen.get(leitung) ?? stand.sonst;
@@ -84,6 +84,13 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     sende(antwort, stand.auflegeAntworten.get(leitung) ?? (kenntLeitungNicht ? abfrage : json({ data: { result: "ok" } })));
   }
 
+  function beantworteTexml(antwort, leitung, { methode, rumpf }) {
+    if (methode === "GET") return beantworteAbfrage(antwort, leitung);
+    if (!new URLSearchParams(rumpf).has("Url")) return beantworteAuflegen(antwort, leitung);
+    stand.umgeleitet.push(leitung);
+    return sende(antwort, json({ status: "in-progress" }));
+  }
+
   async function beantworte(anfrage, antwort) {
     const rumpf = await leseRumpf(anfrage);
     if (anfrage.url.startsWith("/v1/text-to-speech/")) {
@@ -93,7 +100,7 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     const abgefragt = anfrage.method === "GET" && LEITUNG_PFAD.exec(anfrage.url);
     if (abgefragt) return beantworteAbfrage(antwort, decodeURIComponent(abgefragt[1]));
     const texml = TEXML_PFAD.exec(anfrage.url);
-    if (texml) return (anfrage.method === "GET" ? beantworteAbfrage : beantworteAuflegen)(antwort, decodeURIComponent(texml[1]));
+    if (texml) return beantworteTexml(antwort, decodeURIComponent(texml[1]), { methode: anfrage.method, rumpf });
     const aufgelegt = AUFLEGEN_PFAD.exec(anfrage.url);
     if (aufgelegt) return beantworteAuflegen(antwort, decodeURIComponent(aufgelegt[1]));
     if (anfrage.url === WAHL_PFAD) {
@@ -122,6 +129,7 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     gefragt: (leitung) => stand.abfragen.filter((eintrag) => eintrag === leitung).length,
     aufgelegt: (leitung) => stand.auflegen.filter((eintrag) => eintrag === leitung).length,
     alleAufgelegten: () => stand.auflegen,
+    umgeleitet: (leitung) => stand.umgeleitet.filter((eintrag) => eintrag === leitung).length,
     gewaehlt: (leitung) => stand.gewaehlt.includes(leitung),
     offen: () => stand.gehalten.map(({ leitung }) => leitung),
     gibFrei: (wie) => {
