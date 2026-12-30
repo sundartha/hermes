@@ -39,6 +39,7 @@ const STRIPE_KONFIG = Object.freeze({
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: BUSINESS_PREIS,
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 const PERIODENENDE_SEKUNDEN = sekunden("2026-03-01T00:00:00.000Z");
 
