@@ -37,16 +37,18 @@ for (const titel of PANELS) {
   });
 }
 
-test("Fehlt in der Produktion jede Minute einmal der Preis bei ElevenLabs und bei Telnyx, zeigt das Panel 15 in 15 und 30 in 30 Minuten, ohne Staging", async () => {
+test("Fehlt in der Produktion jede Minute einmal der Preis bei ElevenLabs und bei Telnyx und scheitert einmal das Löschen, zeigt das Panel je 30 in 30 und 15 in 15 Minuten, ohne Staging", async () => {
   const fehlend = (dienst, quelle, jeMinute) => sendetVon(dienst).zaehler("hermes_cost_collect_failed_total", { quelle }, jeMinute);
   const reihen = [
     ...fehlend(DIENSTE.produktion, "elevenlabs", 1),
     ...fehlend(DIENSTE.produktion, "telnyx", 1),
+    ...fehlend(DIENSTE.produktion, "loeschen", 1),
     ...fehlend(DIENSTE.test, "elevenlabs", 4),
     ...fehlend(DIENSTE.test, "telnyx", 4),
+    ...fehlend(DIENSTE.test, "loeschen", 4),
   ];
-  const werte = await zeige("Fehlende Anrufkosten je Quelle (je 15 min, Telnyx je 30 min)", { umgebung: "Produktion", reihen });
-  assert.deepEqual(werte, { elevenlabs: 15, telnyx: 30 });
+  const werte = await zeige("Fehlende Anrufkosten je Quelle (je 15 min, ElevenLabs und Telnyx je 30 min)", { umgebung: "Produktion", reihen });
+  assert.deepEqual(werte, { elevenlabs: 30, telnyx: 30, loeschen: 15 });
 });
 
 test("Beantworten zwei Server der Produktion je 60 Anfragen in der Minute, zeigt „HTTP-Anfragen je Route“ 2 je Sekunde", async () => {

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
-import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
+import { beginneMinutenlauf, bisMinutenlaufFertig } from "../anrufe/minutenlauf-zeuge.js";
+import { MINUTENTAKT_AUF_SIGNAL } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
+import { starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 import { ersterKostenstand } from "./fehlende-kosten.js";
 
 const GRENZE = { timeout: 180_000 };
@@ -19,7 +19,7 @@ const ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction,
     answered_at, ended_at, max_duration_s, provider, call_control_id, el_call_control_id, elevenlabs_conversation_id)
   VALUES ($1, $2, 'tok_' || $1, 'outbound', $3, '+15005550006', '+14155550100', 'Termin vereinbaren', $4, $5, $6, 600, 'telnyx', $7, $8, $9)`;
 const GESAMT_LESEN = "SELECT telnyx_mikro_usd::float8 AS telnyx, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
-const ELEVENLABS_LESEN = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs FROM anruf_kosten WHERE call_id = $1";
+const LOESCHEN_VORMERKEN = "INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, elevenlabs_loeschen_offen) VALUES ($1, $2, 120000, true)";
 const STOERUNG_FUNKTION = `CREATE FUNCTION test_vermerk_stoerung() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'test: Schreiben gestoert'; END $$`;
 const anrufUnveraenderbar = (id) =>
@@ -82,19 +82,13 @@ async function telnyxMeldet(callId, leitung, betrag) {
   assert.equal(antwort.status, HTTP_OK, "Voraussetzung: Hermes nimmt die Kostenmeldung an");
 }
 
-async function beginneLauf() {
-  const zuletztBeendet = `call_zeuge_${randomUUID()}`;
-  await anruf(zuletztBeendet, { angenommen: false, endeVorMinuten: 2 });
-  starteMinutenlauf(umgebung.srv);
-  return zuletztBeendet;
+async function anrufMitLoeschung(id, angaben) {
+  await anruf(id, angaben);
+  await umgebung.srv.sql(LOESCHEN_VORMERKEN, [id, BOOTSTRAP_TENANT_ID]);
 }
 
-async function elevenlabsKosten(callId) {
-  const { rows } = await umgebung.srv.sql(ELEVENLABS_LESEN, [callId]);
-  return rows[0]?.elevenlabs;
-}
-
-const bisLaufFertig = (t, zuletztBeendet) => umgebung.srv.warteBis(t, async () => (await elevenlabsKosten(zuletztBeendet)) === 0);
+const beginneLauf = () => beginneMinutenlauf(umgebung.srv, { beendetUm: vorMinuten(2) });
+const bisLaufFertig = (t, zeuge) => bisMinutenlaufFertig(t, umgebung.srv, zeuge);
 const einLauf = async (t) => bisLaufFertig(t, await beginneLauf());
 
 async function gezaehlt(t) {
@@ -198,55 +192,52 @@ test("Kommt der Telnyx-Betrag erst, nachdem Hermes ihn als fehlend gezählt hat,
   assert.deepEqual({ vorDemBetrag, amAnruf: rows[0] }, { vorDemBetrag: { telnyx: 1, speicher: 0 }, amAnruf: { telnyx: 42_100, vollstaendig: true } });
 });
 
-test("Kann Hermes am Anruf nicht vermerken, dass der Telnyx-Betrag fehlt, zählt es einen Speicherfehler, legt den ElevenLabs-Betrag trotzdem ab und zählt Telnyx, sobald der Vermerk gelingt", GRENZE, async (t) => {
-  umgebung.elevenlabs.antworte("conv_tf_gestoert", gespraech(0.12));
-  await anruf("call_tf_gestoert", { endeVorMinuten: 60, gespraechId: "conv_tf_gestoert" });
+test("Kann Hermes am Anruf nicht vermerken, dass der Telnyx-Betrag fehlt, zählt es einen Speicherfehler, löscht vorgemerkte Gespräche bei ElevenLabs trotzdem und zählt Telnyx, sobald der Vermerk gelingt", GRENZE, async (t) => {
+  await anrufMitLoeschung("call_tf_gestoert", { endeVorMinuten: 60, gespraechId: "conv_tf_gestoert" });
 
   await umgebung.srv.sql(anrufUnveraenderbar("call_tf_gestoert"));
   const gestoert = await neuGezaehlt(t, () => einLauf(t));
-  const elevenlabsMikroUsd = await elevenlabsKosten("call_tf_gestoert");
+  const loeschungen = umgebung.elevenlabs.loeschungen("conv_tf_gestoert");
   await umgebung.srv.sql(ANRUF_WIEDER_AENDERBAR);
   const wiederSchreibbar = await neuGezaehlt(t, () => einLauf(t));
   const danach = await neuGezaehlt(t, () => einLauf(t));
 
   assert.deepEqual(
-    { gestoert, elevenlabsMikroUsd, wiederSchreibbar, danach },
+    { gestoert, loeschungen, wiederSchreibbar, danach },
     {
       gestoert: { telnyx: 0, speicher: 1 },
-      elevenlabsMikroUsd: 120_000,
+      loeschungen: [200],
       wiederSchreibbar: { telnyx: 1, speicher: 0 },
       danach: { telnyx: 0, speicher: 0 },
     },
   );
 });
 
-test("Kann Hermes die Telnyx-Beträge nicht lesen, zählt es einen Speicherfehler und legt den ElevenLabs-Betrag trotzdem ab", GRENZE, async (t) => {
-  umgebung.elevenlabs.antworte("conv_tf_unlesbar", gespraech(0.12));
-  await anruf("call_tf_unlesbar", { endeVorMinuten: 5, gespraechId: "conv_tf_unlesbar" });
+test("Kann Hermes die Telnyx-Beträge nicht lesen, zählt es einen Speicherfehler und löscht vorgemerkte Gespräche bei ElevenLabs trotzdem", GRENZE, async (t) => {
+  await anrufMitLoeschung("call_tf_unlesbar", { endeVorMinuten: 5, gespraechId: "conv_tf_unlesbar" });
 
   await umgebung.srv.sql("REVOKE SELECT ON anruf_telnyx_kosten FROM hermes_system_leser");
   const unlesbar = await neuGezaehlt(t, () => einLauf(t));
   await umgebung.srv.sql("GRANT SELECT ON anruf_telnyx_kosten TO hermes_system_leser");
 
   assert.deepEqual(
-    { unlesbar, elevenlabsMikroUsd: await elevenlabsKosten("call_tf_unlesbar") },
-    { unlesbar: { telnyx: 0, speicher: 1 }, elevenlabsMikroUsd: 120_000 },
+    { unlesbar, loeschungen: umgebung.elevenlabs.loeschungen("conv_tf_unlesbar") },
+    { unlesbar: { telnyx: 0, speicher: 1 }, loeschungen: [200] },
   );
 });
 
-test("Antwortet ElevenLabs nicht, zählt Hermes den fehlenden Telnyx-Betrag trotzdem", GRENZE, async (t) => {
-  umgebung.elevenlabs.antworte("conv_tf_haengt", gespraech(0.12));
+test("Antwortet ElevenLabs auf das Löschen nicht, zählt Hermes den fehlenden Telnyx-Betrag trotzdem", GRENZE, async (t) => {
   const antworten = umgebung.elevenlabs.halte("conv_tf_haengt");
   t.after(antworten);
-  await anruf("call_tf_haengt", { endeVorMinuten: 60, gespraechId: "conv_tf_haengt" });
+  await anrufMitLoeschung("call_tf_haengt", { endeVorMinuten: 60, gespraechId: "conv_tf_haengt" });
 
-  let zuletztBeendet;
+  let zeuge;
   const waehrendElevenLabsHaengt = await neuGezaehlt(t, async () => {
-    zuletztBeendet = await beginneLauf();
+    zeuge = await beginneLauf();
     await umgebung.srv.warteBis(t, () => umgebung.elevenlabs.wartende("conv_tf_haengt") === 1, [umgebung.elevenlabs.ereignisse]);
   });
   antworten();
-  await bisLaufFertig(t, zuletztBeendet);
+  await bisLaufFertig(t, zeuge);
 
   assert.deepEqual(waehrendElevenLabsHaengt, { telnyx: 1, speicher: 0 });
 });

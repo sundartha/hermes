@@ -12,7 +12,7 @@ const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
 const HTTP_STOERUNG = 503;
 const KENNZAHL = "hermes.cost.collect_failed";
-const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0 });
+const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0, loeschen: 0 });
 
 const LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
