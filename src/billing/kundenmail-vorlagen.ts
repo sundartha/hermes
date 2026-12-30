@@ -69,7 +69,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
           worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
           ...preiszeile(daten, sprache),
           worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
-          ...enthaltenzeile({ planSlug: plan.slug, daten }, sprache, [worte.rufnummer(plan.numberCount)]),
+          ...enthaltenzeile({ plan, daten }, sprache, [worte.rufnummer(plan.numberCount)]),
           worte.laufzeit,
           worte.kuendigen,
         ],

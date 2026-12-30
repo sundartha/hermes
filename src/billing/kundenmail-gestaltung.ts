@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { KONTAKT_ADRESSE, verhaeltnisZuStarter } from "../begriffe/eingang.ts";
+import { KONTAKT_ADRESSE, verhaeltnisZuStarter, type Tarif } from "../begriffe/eingang.ts";
 import { escapeXml } from "../utils/eingang.ts";
 
 export type Sprache = "de" | "en";
@@ -78,12 +78,12 @@ function gespraechszeit(verhaeltnis: number, sprache: Sprache): string {
 }
 
 export function enthaltenzeile(
-  { planSlug, daten }: { planSlug: string; daten: Record<string, unknown> },
+  { plan, daten }: { plan: Tarif; daten: Record<string, unknown> },
   sprache: Sprache,
   ausserdem: readonly string[] = [],
 ): readonly (readonly [string, string])[] {
   const { minuten } = MINUTEN_DATEN.parse(daten);
-  const verhaeltnis = verhaeltnisZuStarter(planSlug, minuten);
+  const verhaeltnis = verhaeltnisZuStarter(plan, minuten);
   const enthalten = verhaeltnis == null ? ausserdem : [...ausserdem, gespraechszeit(verhaeltnis, sprache)];
   return enthalten.length === 0 ? [] : [[ENTHALTEN_WORTE[sprache].name, enthalten.join(", ")]];
 }
