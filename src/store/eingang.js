@@ -321,7 +321,6 @@ export const {
   recordElCallControlId,
   bindInboundElConversation,
   markInboundElFallback,
-  recordCallCostEvidence,
   recordActualSender,
   recordElDetectorCounts,
   recordBridgedAt,
