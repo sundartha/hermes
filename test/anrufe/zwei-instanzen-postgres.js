@@ -3,7 +3,7 @@ import pg from "pg";
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgStartUmgebung, verteilerUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
@@ -103,6 +103,7 @@ export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env 
     ANTHROPIC_BASE_URL: modell.url,
     WEBHOOK_ZUSTELLUNG_SECRET,
     WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: GROSSZUEGIGE_ZUGRIFFSFRIST_MS,
+    ...verteilerUmgebung(),
     ...env,
   });
   let instanzen = [];
@@ -136,6 +137,7 @@ export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {}, aender
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
     TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
     ANTHROPIC_BASE_URL: modell.url,
+    ...verteilerUmgebung(),
     ...env,
   });
   const gestartet = [];

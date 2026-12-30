@@ -96,6 +96,7 @@ export { inPaketen } from "./pakete.ts";
 export {
   POOL_GRENZEN,
   hauptPoolOptionen,
+  laufendeAdresse,
   poolFehlerZeile,
   portalPoolOptionen,
   startFrist,

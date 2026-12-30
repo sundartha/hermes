@@ -1,7 +1,7 @@
 import { createHistogram } from "node:perf_hooks";
 import { config } from "../config.ts";
 import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.js";
-import { ZaehlenderClient, anfrage, monotonMs, stelleTakt } from "../utils/eingang.ts";
+import { ZaehlenderClient, anfrage, laufendeAdresse, monotonMs, stelleTakt } from "../utils/eingang.ts";
 
 const MESSTAKT_MS = 10;
 const NS_JE_MS = 1e6;
@@ -68,7 +68,7 @@ export function starteLebenszeichen(
     if (pruefungLaeuft) return;
     pruefungLaeuft = true;
     try {
-      await pruefeDatenbank(speicher.databaseUrl, herzschlagFristMs);
+      await pruefeDatenbank(laufendeAdresse(speicher), herzschlagFristMs);
     } catch (fehler) {
       console.warn(`${DB_LOG_VORSILBE} ${fehlerart(fehler)}`);
       return;

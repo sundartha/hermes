@@ -38,6 +38,24 @@ function poolOptionen(connectionString: string, max: number, ueberschreibungen: 
   };
 }
 
+interface DatenbankAdressen {
+  databaseUrl: string;
+  poolerUrl?: string | undefined;
+}
+
+function verteilerPort(poolerUrl: string): string {
+  const port = URL.canParse(poolerUrl) ? new URL(poolerUrl).port : "";
+  if (!port) throw new Error("fehlt/ungueltig: DATABASE_POOLER_URL");
+  return port;
+}
+
+export function laufendeAdresse({ databaseUrl, poolerUrl }: DatenbankAdressen): string {
+  if (!databaseUrl || !poolerUrl) return databaseUrl;
+  const adresse = new URL(databaseUrl);
+  adresse.port = verteilerPort(poolerUrl);
+  return adresse.href;
+}
+
 function verlangeAdresse(connectionString: string): void {
   if (!connectionString) {
     throw new Error("DATABASE_URL fehlt - ohne Datenbankadresse wird kein Pool angelegt.");

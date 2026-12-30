@@ -1,7 +1,6 @@
 import { once } from "node:events";
 import net from "node:net";
 
-const RELAIS_HOST = "127.0.0.1";
 const BELIEBIGER_PORT = 0;
 
 function uebergib(socket, stuecke) {
@@ -11,7 +10,7 @@ function uebergib(socket, stuecke) {
 export async function starteDatenbankRelais(datenbankAdresse) {
   const ziel = new URL(datenbankAdresse);
   const verbindungen = new Set();
-  const zustand = { angehalten: false, uebergaben: [] };
+  const zustand = { angehalten: false, angenommen: 0, uebergaben: [] };
 
   function oeffneZiel(verbindung) {
     const socket = net.connect({ host: ziel.hostname, port: Number(ziel.port) });
@@ -29,6 +28,7 @@ export async function starteDatenbankRelais(datenbankAdresse) {
   const server = net.createServer((kunde) => {
     const verbindung = { kunde, ziel: null, zumZiel: [], zumKunden: [] };
     verbindungen.add(verbindung);
+    zustand.angenommen += 1;
     kunde.on("data", (stueck) => weiter(verbindung, { nachKunde: false, stueck }));
     kunde.on("error", () => verbindung.ziel?.destroy());
     kunde.on("close", () => {
@@ -37,10 +37,9 @@ export async function starteDatenbankRelais(datenbankAdresse) {
     });
     if (!zustand.angehalten) verbindung.ziel = oeffneZiel(verbindung);
   });
-  server.listen(BELIEBIGER_PORT, RELAIS_HOST);
+  server.listen(BELIEBIGER_PORT, ziel.hostname);
   await once(server, "listening");
   const adresse = new URL(datenbankAdresse);
-  adresse.hostname = RELAIS_HOST;
   adresse.port = String(server.address().port);
 
   const trennen = () => {
@@ -52,6 +51,7 @@ export async function starteDatenbankRelais(datenbankAdresse) {
 
   return {
     adresse: adresse.href,
+    angenommen: () => zustand.angenommen,
     anhalten() {
       zustand.angehalten = true;
     },

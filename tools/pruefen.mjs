@@ -206,6 +206,13 @@ const FREIGEGEBENE_LOESCHUNGEN = [
     stellen: ZEITPUNKT_STELLEN,
     anweisungen: new Map([[SPALTE_LOESCHEN, new Set(["ALTER TABLE call DROP COLUMN IF EXISTS transcript_delete_by;"])]]),
   },
+  {
+    ende: "_alte_uebersetzungsspalte_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Map([
+      [SPALTE_LOESCHEN, new Set(["ALTER TABLE zusammenfassung_uebersetzt DROP COLUMN IF EXISTS text;"])],
+    ]),
+  },
 ];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
 const UNSICHERES_SQL = /\$|\\|\/\*(?:(?!\*\/)[\s\S])*\/\*/;
