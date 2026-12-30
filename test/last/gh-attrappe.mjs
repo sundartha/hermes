@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { starteElternwaechterPerPpid } from "../gemeinsam/elternwaechter.mjs";
+import { lasseFristAblaufenFallsVerlangt } from "../gemeinsam/frist-im-kind.mjs";
 
 const SEITE_STANDARD = 30;
 const SEITE_HOECHSTENS = 100;
@@ -83,6 +84,7 @@ async function ladeArtefakt(lauf) {
   if (treffer.download === "scheitert") scheitere(`error downloading ${values.name}: HTTP 502`);
   if (treffer.download === "hängt") {
     starteElternwaechterPerPpid(process.ppid);
+    lasseFristAblaufenFallsVerlangt(process.ppid);
     await bleibStumm();
   }
   legeAb(treffer);

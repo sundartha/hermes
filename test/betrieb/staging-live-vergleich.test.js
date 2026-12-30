@@ -6,7 +6,8 @@ import { describe, it, after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { VERGLEICH_LINKS_STATUS_TOKEN, VERGLEICH_RECHTS_STATUS_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { vergleiche } from "../../scripts/staging-live-vergleich.mjs";
+import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
+import { vergleiche, vergleicheUmgebungen } from "../../scripts/staging-live-vergleich.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SKRIPT = join(REPO, "scripts", "staging-live-vergleich.mjs");
@@ -22,11 +23,10 @@ const GRUNDZUSTAND = {
 
 const offeneServer = [];
 
-function startePartei({ zustand, token, anrufe = "gesperrt", statuscode = 200, haengt = false, koerper }) {
+function startePartei({ zustand, token, anrufe = "gesperrt", statuscode = 200, koerper }) {
   const anfragen = [];
   const server = createServer((req, res) => {
     anfragen.push({ methode: req.method, pfad: req.url, autorisierung: req.headers.authorization });
-    if (haengt) return;
     if (req.headers.authorization !== `Bearer ${token}`) {
       res.writeHead(401).end();
       return;
@@ -178,12 +178,19 @@ describe("staging-live-vergleich: Fehlerwege", () => {
     assert.equal(ergebnis.stdout, "");
   });
 
-  it("Seite antwortet nicht innerhalb der Frist: Seite genannt, Exit 2", async () => {
-    const links = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN });
-    const rechts = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_RECHTS_STATUS_TOKEN, haengt: true });
-    const ergebnis = await lauf(links, rechts, { fristMs: 300 });
-    assert.equal(ergebnis.status, 2);
-    assert.match(ergebnis.stderr, /rechts: nicht erreichbar/);
+  it("Seite antwortet nicht innerhalb von 10 Sekunden: nur diese Seite genannt, Exit 2", async (t) => {
+    t.mock.method(globalThis, "fetch", async (adresse, init) =>
+      adresse.startsWith("https://links.example/") ? Response.json(GRUNDZUSTAND) : antwortetNie(adresse, init),
+    );
+    let ergebnis;
+    const fristen = await mitKurzerFrist(async () => {
+      ergebnis = await vergleicheUmgebungen({
+        links: { basis: "https://links.example", statusToken: VERGLEICH_LINKS_STATUS_TOKEN },
+        rechts: { basis: "https://rechts.example", statusToken: VERGLEICH_RECHTS_STATUS_TOKEN },
+      });
+    });
+    assert.deepEqual(ergebnis, { status: 2, stdout: "", stderr: "rechts: nicht erreichbar innerhalb von 10000 ms" });
+    assert.deepEqual(fristen, [10_000, 10_000], "jede der beiden Seiten hat 10 Sekunden Zeit");
   });
 
   it("fehlende Einstellung: Seite genannt, Exit 2, keine Anfrage", async () => {
