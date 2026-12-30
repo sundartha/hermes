@@ -18,6 +18,7 @@ const ZIEL = "+4915112997488";
 const BETRAG_MIKRO_USD = 120_000;
 const BETRAG_SQL = "SELECT elevenlabs_mikro_usd::float8 AS betrag FROM anruf_kosten_gesamt WHERE call_id = $1";
 const BEGINN_SQL = "SELECT started_at FROM call WHERE id = $1";
+const ENDE_NICHT_LESBAR_SQL = "UPDATE call SET ended_at = 'gestern' WHERE id = $1";
 const MIT_GEHEIMNIS = { ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS };
 const ENDET_OHNE_ABZUWARTEN = { SHUTDOWN_DRAIN_TIMEOUT_MS: "0" };
 const RICHTUNGEN = [
@@ -123,6 +124,21 @@ for (const { richtung, kennung, lege, legeUndBeende } of RICHTUNGEN) {
     assert.deepEqual(await standVon(welt, id), ergebnisDa(1), "nach dem Ende der Wartezeit");
   });
 }
+
+for (const { fall, name, antwort, ausgang } of [
+  { fall: "ist das Gespräch fertig, steht das Ergebnis da", name: "fertig", antwort: FERTIG, ausgang: ergebnisDa(1) },
+  { fall: "ist das Gespräch nicht fertig, ist keine Auswertung möglich, statt dass der Kunde ewig wartet", name: "nie_fertig", antwort: LAEUFT_NOCH, ausgang: keineAuswertung(1) },
+])
+  test(`Ist das gespeicherte Ende eines Anrufs nicht lesbar, liest Hermes das Gespräch nur einmal; ${fall}`, GRENZE, async () => {
+    const id = await aufgelegt(welt, `call_ende_nicht_lesbar_${name}`);
+    await welt.srv.sql(ENDE_NICHT_LESBAR_SQL, [id]);
+    welt.anbieter.gespraechIst(id, antwort);
+
+    await sekundenVergehen(welt, 60);
+    assert.deepEqual(await standVon(welt, id), ausgang, "nach dem ersten Abruf");
+    await sekundenVergehen(welt, 600);
+    assert.deepEqual(await standVon(welt, id), ausgang, "10 Minuten später");
+  });
 
 test("Startet Hermes neu, während es das Gespräch gerade bei ElevenLabs liest, steht das Ergebnis eine Minute später trotzdem da", START, async (t) => {
   const eigene = await starteOhneEigenenTakt(ENDET_OHNE_ABZUWARTEN);

@@ -83,6 +83,7 @@ for (const { fall, id, nummern } of [
     await welt.vergehen(MINUTE_MS);
     assert.equal(await endstatus(welt, id, { nummer: nummern[1] }), HTTP_OK);
     assert.deepEqual(await endeVon(welt, id), ende);
+    await wartetAufNaechstenAbruf(t, welt, id);
     welt.anbieter.gespraechIst(id, FERTIG);
     await welt.vergehen(LETZTER_ABRUF_NACH_MS - MINUTE_MS);
     await erwarteErgebnisUndPosteingang(t, welt, { callId: id });

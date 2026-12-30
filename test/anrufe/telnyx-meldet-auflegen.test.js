@@ -11,7 +11,6 @@ import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { BESETZT, leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
 import { geschriebeneZeilen, protokolliereTranskript } from "./transkript-protokoll.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
-import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997488";
@@ -83,7 +82,6 @@ test("Nach dem Auflegen wertet Hermes das Gespräch aus, get_call_result liefert
 
   assert.equal(await melde(hermes, aufgelegt), 200);
   assert.deepEqual(await endeVon(srv, callId).then(({ status, grund }) => ({ status, grund })), { status: "completed", grund: null }, "direkt nach dem Auflegen");
-  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
   const ergebnis = await srv.warteBis(t, async () => {
     const stand = await werkzeug(srv, "get_call_result", { call_id: callId });
     return stand.result_pending ? null : stand;
