@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import pg from "pg";
 
-import { LOGIN_SUB, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { LOGIN_SUB, starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -20,7 +20,7 @@ const VERBINDUNG_WEG = "Datenbank kurz nicht erreichbar";
 process.env.ELEVENLABS_TOOL_TOKEN = GEHEIMNIS;
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
 const speicher = await import("../../src/store/eingang.js");
 
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";

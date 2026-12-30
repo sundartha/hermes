@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { schalteNebenkanaeleAb, seedCall, seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -179,7 +179,7 @@ it("lässt sich ein Anruf nicht anlegen, sagt die Antwort das, und kein Leitungs
 const TENANT = "T";
 
 schalteNebenkanaeleAb();
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [TENANT]);
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 

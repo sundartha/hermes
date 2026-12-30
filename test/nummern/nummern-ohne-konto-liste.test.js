@@ -8,7 +8,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import {
   EIGENE_VERBINDUNG,
   FREMDE_VERBINDUNG,
@@ -29,7 +29,7 @@ const WEITERE_WAISE = { id: "pn_waise_2", e164: "+4930555003003" };
 const mitBekannterNummer = (db) => nummerAnlegen(db, { id: "num_bekannt", e164: BEKANNT.e164, anbieterId: BEKANNT.id });
 
 async function datenbank(aufbau) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE ROLE liste_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO liste_rolle; SET ROLE liste_rolle;");
   const store = makePgStoreMitSperre({ withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) });
   await store.init();

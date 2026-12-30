@@ -5,7 +5,7 @@ import express from "express";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedCall, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { makePgStore, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -43,7 +43,7 @@ async function neueInstanz(db, baue = makePgStore) {
 }
 
 async function datenbankMitKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

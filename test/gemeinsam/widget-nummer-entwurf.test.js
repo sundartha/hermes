@@ -3,7 +3,7 @@ import { test } from "node:test";
 import crypto from "node:crypto";
 
 import { nummerZeigen } from "../../src/ui/widgets/my-number/karte.ts";
-import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { legacySnapshotTestdatenbank } from "../mcp-draht-pfade.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { LAUFENDE_ANIMATIONEN, OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
@@ -100,7 +100,7 @@ test("Nummernkarte: wer reduzierte Bewegung eingestellt hat, sieht keine Animati
 
 test("Nummernkarte: die Ressourcen-Adresse trägt den SHA-256 des ausgelieferten HTML als Kennung", async () => {
   const kennung = crypto.createHash("sha256").update(NUMMER, "utf8").digest("hex");
-  const { inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+  const { inhalte } = await legacySnapshotTestdatenbank({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
   const uris = Object.keys(inhalte).filter((uri) => uri.startsWith("ui://hermes/my-number/"));
   assert.deepEqual(uris, [`ui://hermes/my-number/${kennung}.html`]);
 });

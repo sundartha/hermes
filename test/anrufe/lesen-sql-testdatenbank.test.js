@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_lesen_kunde";
 const FREMD = "t_lesen_fremd";
@@ -36,7 +36,7 @@ async function legeAn(store) {
 }
 
 test("LESEN-1: Instanz B findet einen Anruf von Instanz A ueber leseCall aus der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -47,7 +47,7 @@ test("LESEN-1: Instanz B findet einen Anruf von Instanz A ueber leseCall aus der
 });
 
 test("LESEN-2: Instanz A bekommt fuer einen eigenen Anruf die Werte der Zeile", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   const gelesen = await a.leseCall(call.id);
@@ -58,7 +58,7 @@ test("LESEN-2: Instanz A bekommt fuer einen eigenen Anruf die Werte der Zeile", 
 });
 
 test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit fremdem Mandanten-Kontext", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -68,7 +68,7 @@ test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit
 });
 
 test("LESEN-4: ein Lesefehler der Datenbank wirft und gilt nicht als nicht gefunden", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);

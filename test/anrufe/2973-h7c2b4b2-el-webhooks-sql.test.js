@@ -17,7 +17,7 @@ const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, H7C2B4B2_F
 const { stoereDatenbank } = await import("../gemeinsam/datenbank-stoerung.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgStoreMitSperre, makePgTestStore, oeffneFassadeAufPglite, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgStoreMitSperre, makePgTestStore, oeffneFassadeAufTestdatenbank, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -48,7 +48,7 @@ config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
 config.voice.elevenLabsOutbound.agentId = AGENT_ID;
 
 before(async () => {
-  await oeffneFassadeAufPglite();
+  await oeffneFassadeAufTestdatenbank();
 });
 
 const profilFreigegeben = (store) =>
@@ -65,7 +65,7 @@ async function zweiInstanzen() {
 }
 
 async function instanzOhneSuperuser() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStoreMitSperre({ withClient: (fn) => fn(db) });
   await store.init();
   return { store, sql: (text) => db.query(text) };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_zsql_kunde";
 const FREMD = "t_zsql_fremd";
@@ -40,7 +40,7 @@ async function legeAn(store, { tenantId, to, requestedBy = null }) {
 }
 
 test("ZAEHLUNG-3R: die Zaehlung filtert nach Mandant, setzt den Kontext selbst und liefert unter fremdem Kontext dasselbe", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   await legeAn(store, { tenantId: KUNDE, to: ZIEL });
   await legeAn(store, { tenantId: KUNDE, to: ANDERES_ZIEL });
@@ -54,13 +54,13 @@ test("ZAEHLUNG-3R: die Zaehlung filtert nach Mandant, setzt den Kontext selbst u
 });
 
 test("ZAEHLUNG-3S: ohne Mandant wird nicht gezaehlt, sondern abgelehnt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   await assert.rejects(store.countOutboundCallsSince(SEIT_FRUEH, {}), /tenantId/);
 });
 
 test("ZAEHLUNG-5S: ein bestaetigt angelegter Anruf steht auf einer zweiten Instanz derselben Datenbank sofort in der Zaehlung", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   assert.equal(await b.countOutboundCallsSince(SEIT_FRUEH, { tenantId: KUNDE }), 0);
@@ -71,7 +71,7 @@ test("ZAEHLUNG-5S: ein bestaetigt angelegter Anruf steht auf einer zweiten Insta
 });
 
 test("ZAEHLUNG-4S: ein Datenbankfehler beim Anlegen oder Zaehlen wirft, statt 0 oder einen Anruf vorzutaeuschen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = store.createCall({ direction: "outbound", from: "+4930555000300", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
@@ -80,7 +80,7 @@ test("ZAEHLUNG-4S: ein Datenbankfehler beim Anlegen oder Zaehlen wirft, statt 0 
 });
 
 test("ZAEHLUNG-6: eingehende Anrufe zaehlen nicht, ein Anruf genau zur Fenstergrenze zaehlt, einer davor nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const eingehend = store.createCall({ direction: "inbound", from: ZIEL, to: "+4930555000300", tenantId: KUNDE });
   await store.persistCall(eingehend.id);

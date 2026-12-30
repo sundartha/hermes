@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
 import pg from "pg";
 
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -28,7 +28,7 @@ const DATENBANKZUSTAND = [
   "hermes.db.rows.counted",
 ];
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
 const { wackeligeWarteschlange } = await import("./pgboss-umgebung.js");
 

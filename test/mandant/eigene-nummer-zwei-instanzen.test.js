@@ -5,7 +5,7 @@ import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -224,7 +224,7 @@ async function speicherInstanz(db) {
 }
 
 async function zweiSpeicher() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await speicherInstanz(db);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, ["T"]);
   await db.query(`INSERT INTO tenant (id, status, owner_name, first_name, country) VALUES ('T', 'active', 'Alice Beispiel', 'Alice', 'DE')`);

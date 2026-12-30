@@ -8,7 +8,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage,
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const AUFTRAGGEBER = "Max Mustermann";
@@ -94,14 +94,14 @@ describe("Begrüßung über place_call mit Vorspann", () => {
   for (const [sprache, { satz, vorspann }] of Object.entries(RAHMEN_DRITTE)) {
     test(`Anruf an Dritte (${sprache}): der Vorspann ist Kopf mit Hermes, Satz ohne Schlusspunkt, Gedankenstrich und KI-Hinweis mit Auftraggeber`, { timeout: ZEITGRENZE_MS }, async () => {
       const callId = await placeCall({ to: DRITTE_NUMMERN[sprache], language: sprache, satz });
-      const start = await initInhaltAufPglite(srv, { callId });
+      const start = await initInhaltAufTestdatenbank(srv, { callId });
       assert.equal(start.dynamic_variables.eroeffnung_gesagt, vorspann, `der Vorspann an Dritte in ${sprache} folgt dem neuen Rahmen`);
     });
   }
 
   test("Anruf an die eigene Nummer mit Vorspann: genau eine Logzeile weg=vorspann rahmen=eigen mit dem Satz des Aufrufers", { timeout: ZEITGRENZE_MS }, async (t) => {
     const callId = await placeCall({ to: EIGENE_NUMMER, language: "de", satz: SATZ_EIGENE_NUMMER });
-    await initInhaltAufPglite(srv, { callId });
+    await initInhaltAufTestdatenbank(srv, { callId });
     await genauEineBegruessungsZeile({
       t,
       srv,

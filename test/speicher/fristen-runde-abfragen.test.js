@@ -17,11 +17,11 @@ const VERGANGEN = "2020-01-01T00:00:00.000Z";
 const VORSPANN_ARTEN = ["klingel", "wiedergabe", "elBein"];
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const db = await pgliteAlsRolleOhneSuperuser();
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const zaehler = { abfragen: 0 };
-poolAufPglite({
+poolAufTestdatenbank({
   query: (text, werte) => {
     zaehler.abfragen += 1;
     return db.query(text, werte);

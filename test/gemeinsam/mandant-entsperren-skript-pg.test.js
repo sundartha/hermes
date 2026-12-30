@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
+import { skriptLaufGegenTestdatenbank } from "./skript-lauf-pg.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const SKRIPT = "scripts/unlock-tenant.js";
 const MANDANT = "t_entsperren";
@@ -15,7 +15,7 @@ const STAND_SQL = "SELECT status, suspended_at IS NOT NULL AS gesperrt_seit FROM
 const PROTOKOLL_SQL = "SELECT action FROM audit_log WHERE tenant_id = $1";
 
 async function gesperrterMandant() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await makePgStoreMitSperre(runner).init();
@@ -28,7 +28,7 @@ async function imMandanten(db, [text, werte]) {
   return (await db.query(text, werte)).rows;
 }
 
-const entsperren = (db) => skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--apply"]);
+const entsperren = (db) => skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--apply"]);
 
 test("unlock-tenant --apply: nach Exit 0 ist der Kunde in der Datenbank aktiv, der Sperrzeitpunkt leer und die Entsperrung protokolliert", async () => {
   const db = await gesperrterMandant();

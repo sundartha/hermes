@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mitSchritten } from "../../src/store/eingang.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ganz_oder_gar_nicht";
 const ANDERER = "t_bleibt_stehen";
@@ -55,7 +55,7 @@ const VOLLER_BESTAND = { call: 1, transcript_segment: 2, action_item: 1, notific
 const LEERER_BESTAND = { call: 0, transcript_segment: 0, action_item: 0, notification: 0 };
 
 async function vorbereiten() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStore(runnerFuer(db));
   await store.init();
   await mandantMitGespraech(db, { tenantId: KUNDE, anrufId: ANRUF_DES_KUNDEN, zeilen: ["Guten Tag", "Bis Donnerstag"] });
@@ -129,7 +129,7 @@ const runnerMitAbrissBeimZuruecknehmen = (db, verworfen) => mitSchritten({
 });
 
 test("scheitert nach gescheitertem Loeschen auch das Zuruecknehmen, wird die Verbindung verworfen und eraseTenantData lehnt mit dem urspruenglichen Fehler ab", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const verworfen = [];
   const store = makePgStore(runnerMitAbrissBeimZuruecknehmen(db, verworfen));
   await store.init();

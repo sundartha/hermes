@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { andereInstanzSchreibtZuerst, andereInstanzSpeichertEnde, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 async function instanz(runner) {
   const store = makePgStore(runner);
@@ -30,7 +30,7 @@ test("Beenden einmal: von zwei Instanzen, die den Anruf als aktiv im Spiegel hab
 });
 
 test("Beenden einmal: speichert eine andere Instanz das Ende, nachdem diese den Anruf noch als laufend gelesen hat, meldet diese verloren, und das Ende der anderen bleibt", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await instanz({ withClient: (arbeit) => arbeit(db) });
   const call = await neuerAnruf(a);
   const { schreibt } = andereInstanzSpeichertEnde(call.id, { status: "failed", grund: "busy", endeUm: "2026-01-15T10:30:00.000Z" });

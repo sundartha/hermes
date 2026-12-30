@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
-import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { legacySnapshotTestdatenbank } from "../mcp-draht-pfade.js";
 import { zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
-const { resources, inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const { resources, inhalte } = await legacySnapshotTestdatenbank({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
 const CALL_RESSOURCE = resources.find(({ name }) => name === "call");
 const CALL_HTML = inhalte[CALL_RESSOURCE.uri];
 

@@ -13,7 +13,7 @@ import {
 } from ".././helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
-import { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from ".././pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from ".././pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const EIGENE_NUMMER = "+491713920012";
@@ -27,7 +27,7 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
 before(async () => {
-  await oeffneFassadeAufPglite();
+  await oeffneFassadeAufTestdatenbank();
 });
 
 const inboundInput = (over = {}) => ({

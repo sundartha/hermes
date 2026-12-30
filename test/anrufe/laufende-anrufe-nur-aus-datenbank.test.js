@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_laufend_kunde";
 const ABSENDER = "+4930555006763";
@@ -25,7 +25,7 @@ const anlegen = (store, { goal, from }) =>
 
 async function mitNieGeschriebenemAnruf(t) {
   t.mock.method(console, "error", () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await neueInstanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);

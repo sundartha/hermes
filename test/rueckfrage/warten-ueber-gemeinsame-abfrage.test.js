@@ -14,7 +14,7 @@ import {
   laufenderAnruf,
   speicher,
   zeitAnhalten,
-} from "./warten-auf-pglite.js";
+} from "./warten-auf-testdatenbank.js";
 
 const { makeConsultDelivery } = await import("../../src/consult/eingang.ts");
 

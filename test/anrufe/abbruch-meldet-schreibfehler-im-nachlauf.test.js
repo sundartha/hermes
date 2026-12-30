@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
 const CONVERSATION_ID = "conv_nachlauf_schreibfehler_4739";
@@ -12,7 +12,7 @@ const MANDANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
 const PLATTE_VOLL = "53100";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
 const store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { applySchema, migrate, seedDefaults } from "../../src/db/migrate.js";
 import { demoCalendar } from "../../src/store/eingang.js";
-import { makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const OTHER_TENANT_ID = "other";
 const APP_ROLE = "app_user";
@@ -149,7 +149,7 @@ test("Gegenprobe: ohne RLS-Rolle (Superuser) waeren beide Tenants sichtbar", asy
 });
 
 test("Seeding der Owner-Defaults passiert die FORCE-RLS-WITH-CHECK (GUC vor Seed)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await applySchema({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) });
   await db.exec(
     `CREATE ROLE ${OWNER_ROLE} NOLOGIN NOBYPASSRLS;
@@ -170,7 +170,7 @@ test("Seeding der Owner-Defaults passiert die FORCE-RLS-WITH-CHECK (GUC vor Seed
 });
 
 test("Ohne GUC blockt die FORCE-RLS-WITH-CHECK das Owner-Seeding", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await applySchema({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) });
   await db.exec(
     `CREATE ROLE ${OWNER_ROLE} NOLOGIN NOBYPASSRLS;
@@ -255,7 +255,7 @@ function erwarteteDefaults(tenantId) {
 }
 
 test("migrate als Rolle ohne Superuser legt auf leerer DB die Defaults des Tenants unter FORCE RLS an", async () => {
-  const conn = await pgliteAlsRolleOhneSuperuser();
+  const conn = await testdatenbankAlsRolleOhneSuperuser();
   await migrate(conn, MIGRATE_TENANT_ID);
   assert.deepEqual(
     await tenantDefaults(conn, MIGRATE_TENANT_ID),
@@ -266,7 +266,7 @@ test("migrate als Rolle ohne Superuser legt auf leerer DB die Defaults des Tenan
 });
 
 test("migrate als Rolle ohne Superuser heilt die Nummer eines fremden Tenants und seedet danach den eigenen", async () => {
-  const conn = await pgliteAlsRolleOhneSuperuser();
+  const conn = await testdatenbankAlsRolleOhneSuperuser();
   await applySchema(conn);
   await conn.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMD_TENANT_ID]);
   await conn.query(`SELECT set_config('app.current_tenant', $1, false)`, [FREMD_TENANT_ID]);

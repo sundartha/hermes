@@ -2,8 +2,8 @@ import { after } from "node:test";
 import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TELNYX_BASIS = "https://telnyx.frist-boot-pg.invalid";
@@ -26,7 +26,7 @@ async function datenbankAnlegen(storeHolen) {
     GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_pg_app;
     SET ROLE frist_boot_pg_app;`);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(db, { ausleihen });
+  poolAufTestdatenbank(db, { ausleihen });
   return zwischenAusleihen(db, ausleihen);
 }
 

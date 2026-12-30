@@ -10,7 +10,7 @@ import { warteAufMail } from "../abrechnung/widerruf-hilfen.js";
 import { kindAnbinden } from "../abrechnung/nachbuchlauf-hilfen.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { sperreDatenbank } from "../anrufe/hermes-mit-postgres.js";
-import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "../anrufe/init-inhalt-testdatenbank.js";
 import { warteBis } from "../pg-helpers.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { frageKind } from "./kind-fragen.js";
@@ -59,7 +59,7 @@ function starteKind(t) {
 }
 
 const AUFTRAGSWEGE = {
-  "Auftrag an Hermes auf pglite": frageKind,
+  "Auftrag an Hermes auf der Testdatenbank": frageKind,
   "Auftrag an Hermes im Nachbuchlauf": (kind, auftrag) => kindAnbinden(kind).auftrag(auftrag),
 };
 
@@ -131,7 +131,7 @@ async function hermesMitSpaeterAnnahme(t) {
 const ANNAHMEWEGE = {
   angerufenerHebtAb: { starte: (srv) => angerufenerHebtAb(srv, CALL_ID), pfade: ["/voice/vorspann"] },
   initInhaltFuer: { starte: (srv) => initInhaltFuer(srv, { callId: CALL_ID }), pfade: ["/voice/vorspann", "/webhooks/elevenlabs/init"] },
-  initInhaltAufPglite: { starte: (srv) => initInhaltAufPglite(srv, { callId: CALL_ID }), pfade: ["/voice/vorspann", "/webhooks/elevenlabs/init"] },
+  initInhaltAufTestdatenbank: { starte: (srv) => initInhaltAufTestdatenbank(srv, { callId: CALL_ID }), pfade: ["/voice/vorspann", "/webhooks/elevenlabs/init"] },
 };
 
 for (const [name, { starte, pfade }] of Object.entries(ANNAHMEWEGE)) {

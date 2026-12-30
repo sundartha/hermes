@@ -4,7 +4,7 @@ import express from "express";
 import { once } from "node:events";
 
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -40,7 +40,7 @@ async function instanz(runner) {
 }
 
 async function zweiInstanzen(optionenA) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer(db));
   const a = await instanz(runnerFuer(db, optionenA));
   const b = await instanz(runnerFuer(db));

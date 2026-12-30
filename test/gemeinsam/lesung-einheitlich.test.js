@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID as KUNDE, neueHermesDatenbank, warteBis } from "../pg-helpers.js";
 import { mitVerbindung } from "./postgres-datenbank.js";
-import { fuegeBestandszeileEin, leseBestand } from "./pglite-bestand.js";
+import { fuegeBestandszeileEin, leseBestand } from "./testdatenbank-bestand.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 
 const FALL = { timeout: 120_000 };

@@ -11,7 +11,7 @@ import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -154,14 +154,14 @@ test("Paket 15: gezaehlt werden nur aktive Anrufe innerhalb ihrer Hoechstdauer",
 
 test("Ein klingelnder Anruf ohne answeredAt zaehlt 1900 s nach dem Waehlen als laufend, nach 7201 s nicht mehr", async () => {
   const klingelt = (seitMs) => ({ id: "call_klingelt", status: "active", startedAt: vor(seitMs, FESTE_UHR_MS) });
-  const { speicher: fassade } = await oeffneFassadeAufPglite();
+  const { speicher: fassade } = await oeffneFassadeAufTestdatenbank();
   const zaehlen = (call) => laufendeAnrufe({ ...fassade, aktiveAnrufeAlle: async () => [call] }, FESTE_UHR_MS);
   assert.equal(await zaehlen(klingelt(KLINGELT_SEIT_1900_S_MS)), 1, "ein seit 1900 s klingelnder Anruf laeuft noch, der Deploy wartet auf ihn");
   assert.equal(await zaehlen(klingelt(KLINGELT_SEIT_7201_S_MS)), 0, "7200 s nach dem Waehlen gilt er als abgelaufen");
 });
 
 test("Paket 15: die Speicher-Fassade reicht classifyCallTime und ELEVENLABS_HOECHSTDAUER_S an den Endpunkt weiter", async () => {
-  const { speicher: fassade } = await oeffneFassadeAufPglite();
+  const { speicher: fassade } = await oeffneFassadeAufTestdatenbank();
   assert.equal(fassade.classifyCallTime, classifyCallTime);
   assert.equal(fassade.ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_HOECHSTDAUER_S);
 });

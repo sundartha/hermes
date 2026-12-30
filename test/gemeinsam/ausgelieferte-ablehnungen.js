@@ -133,7 +133,7 @@ const pgGateSeed = (faelle) =>
     calls: faelle.flatMap(earlierCallRows),
   });
 
-export async function gateRejectionTextsAufPglite() {
+export async function gateRejectionTextsAufTestdatenbank() {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
   const srv = await starteHermesAufTestdatenbank({
     seed: pgGateSeed(GATE_CASES),

@@ -1,12 +1,12 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV } from "../helpers.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_frist_boot";
@@ -35,7 +35,7 @@ async function datenbankAnlegen(storeHolen) {
     GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_app;
     SET ROLE frist_boot_app;`);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(db, { ausleihen });
+  poolAufTestdatenbank(db, { ausleihen });
   return zwischenAusleihen(db, ausleihen);
 }
 
@@ -111,7 +111,7 @@ await mandantAnlegen();
 const server = await serverImportieren();
 
 function beendetUndAbgerechnet(t, id) {
-  return warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+  return warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
     const gelesen = await zeile(db, id);
     return gelesen?.status === "completed" && gelesen.billed_at !== null;
   });

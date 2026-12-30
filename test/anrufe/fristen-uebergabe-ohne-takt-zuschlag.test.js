@@ -1,12 +1,12 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_uebergabe_ohne_zuschlag";
@@ -32,7 +32,7 @@ await sitzung.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASS
   GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_ohne_zuschlag_app;
   SET ROLE uebergabe_ohne_zuschlag_app;`);
 const ausleihen = sitzungsSperre();
-poolAufPglite(sitzung, { ausleihen });
+poolAufTestdatenbank(sitzung, { ausleihen });
 const db = zwischenAusleihen(sitzung, ausleihen);
 
 const imMandanten = (anweisung, parameter = []) =>
@@ -84,7 +84,7 @@ test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme 
   assert.equal(antwort.status, 200);
   await warteBis(
     t,
-    { quellen: [pgliteAenderungen] },
+    { quellen: [testdatenbankAenderungen] },
     async () => (await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF])).length > 0,
   );
   const [zeile] = await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF]);

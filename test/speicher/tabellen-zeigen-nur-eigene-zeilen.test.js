@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
+import { testdatenbankAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const REGEL_VERLETZT = "42501";
 const KUNDEN = ["kunde-a", "kunde-b"];
@@ -27,7 +27,7 @@ const UEBERNEHMEN = {
   zusammenfassung_uebersetzt: "ON CONFLICT (call_id, sprache) DO UPDATE SET tenant_id = EXCLUDED.tenant_id",
 };
 
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 await schemaErneutAnwenden(db);
 for (const kunde of KUNDEN) {
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [kunde]);

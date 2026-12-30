@@ -63,9 +63,9 @@ process.env.LLM_REQUEST_TIMEOUT_MS = String(SPEECH_PATH_TIMEOUT_MS);
 process.env.CALL_SUMMARY_TIMEOUT_MS = String(SUMMARY_TIMEOUT_MS);
 process.env.LLM_BACKOFF_MS = "1";
 process.env.LLM_BREAKER_THRESHOLD = "100";
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

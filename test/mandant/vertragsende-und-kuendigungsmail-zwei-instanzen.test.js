@@ -6,7 +6,7 @@ import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
@@ -52,7 +52,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

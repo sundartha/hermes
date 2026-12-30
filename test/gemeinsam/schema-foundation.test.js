@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
 
 async function freshDb() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await applySchema({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) });
   return db;
 }

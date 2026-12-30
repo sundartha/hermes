@@ -6,7 +6,7 @@ import pg from "pg";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KUNDE = "t_start_kunde";
@@ -49,7 +49,7 @@ function zugriff(runner) {
 }
 
 async function datenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = {
     withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
   };

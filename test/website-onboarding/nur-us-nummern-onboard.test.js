@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
 const KAUFLAND = "US";
@@ -14,7 +14,7 @@ const ANMELDUNGEN = [
 ];
 const SCHALTER_WERTE = ["", "US"];
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 
 let betreiberSitzung = null;

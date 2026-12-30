@@ -15,7 +15,7 @@ const ZEITGRENZE_MS = 120_000;
 const weiter = () => new Promise((fertig) => setImmediate(fertig));
 
 async function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
-  const { runner: pglite, db } = await makePgTestStore();
+  const { runner: testdatenbank, db } = await makePgTestStore();
   await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), BELEGEN);
   const aufrufe = [];
   const zustand = { commitFertig: null, ereignisse: new EventEmitter() };
@@ -33,7 +33,7 @@ async function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
       return echt.query(text, parameter);
     },
   });
-  return { aufrufe, zustand, runner: { withClient: (arbeit) => pglite.withClient((echt) => arbeit(steuere(echt))) } };
+  return { aufrufe, zustand, runner: { withClient: (arbeit) => testdatenbank.withClient((echt) => arbeit(steuere(echt))) } };
 }
 
 function bisCommitOffen(t, zustand) {

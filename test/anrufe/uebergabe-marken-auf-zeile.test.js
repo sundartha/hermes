@@ -3,11 +3,11 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
+const { makePgStore, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const KUNDE = "t_6759_marken_kunde";
 const ENDE = "2026-12-08T10:00:00.000Z";
@@ -53,7 +53,7 @@ async function neueInstanz(db) {
 }
 
 async function mitAnruf() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

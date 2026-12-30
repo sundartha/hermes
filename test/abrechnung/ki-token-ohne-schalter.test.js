@@ -63,8 +63,8 @@ const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
 BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 BASE_ENV.PAYMENT_ENABLED = "false";
-const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess } = await import("./server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
 const store = await import("../../src/store/eingang.js");
 
 const MANDANT_SQL = "SELECT set_config('app.current_tenant', $1, true)";

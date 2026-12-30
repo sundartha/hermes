@@ -2,7 +2,7 @@ import { TestClock } from "pg-boss";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
@@ -57,7 +57,7 @@ async function eigeneDatenbank(t) {
 }
 
 async function testdatenbank() {
-  const eingebettet = await neuePglite();
+  const eingebettet = await neueTestdatenbank();
   return {
     queueOptionen: { bossOptions: { db: bossDatenbank(eingebettet) } },
     abfragen: (sql, parameter) => eingebettet.query(sql, parameter),
@@ -85,7 +85,7 @@ export function warteschlangeAnAdresse(t, adresse) {
 
 export async function wackeligeWarteschlange(t) {
   const baue = warteschlangenBau(t);
-  const eingebettet = await neuePglite();
+  const eingebettet = await neueTestdatenbank();
   const echt = bossDatenbank(eingebettet);
   const zustand = { ausfall: true };
   const db = {
@@ -101,7 +101,7 @@ export async function wackeligeWarteschlange(t) {
 
 export async function haengendeWarteschlange(t) {
   const baue = warteschlangenBau(t);
-  const eingebettet = await neuePglite();
+  const eingebettet = await neueTestdatenbank();
   const echt = bossDatenbank(eingebettet);
   const zustand = { haengt: false };
   const db = {
@@ -114,7 +114,7 @@ export async function haengendeWarteschlange(t) {
 
 export async function verzoegerteWarteschlange(t, optionen = {}) {
   const baue = warteschlangenBau(t);
-  const eingebettet = await neuePglite();
+  const eingebettet = await neueTestdatenbank();
   const echt = bossDatenbank(eingebettet);
   const zustand = {
     verzoegert: false,

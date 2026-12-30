@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
 
 const RLS_AUSNAHMEN = Object.freeze({
@@ -38,7 +38,7 @@ async function rlsInventar(db) {
 const abgeschirmt = (eintrag) => eintrag.enabled && eintrag.forced && eintrag.policies > 0;
 
 async function schemaInventar() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await applySchema({ query: (text, parameter) => db.query(text, parameter), exec: (sql) => db.exec(sql) });
   return { inventar: await rlsInventar(db) };
 }

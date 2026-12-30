@@ -12,9 +12,9 @@ const HTTP_OK = 200;
 const KENNUNG = "fahrzeug";
 let ereignisZaehler = 0;
 
-export async function initInhaltAufPglite(srv, { callId, agentId = `agent_${KENNUNG}`, signal: testSignal }) {
+export async function initInhaltAufTestdatenbank(srv, { callId, agentId = `agent_${KENNUNG}`, signal: testSignal }) {
   const anruf = async () => (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
-  const ereignis = { data: { id: `evt-pglite-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
+  const ereignis = { data: { id: `evt-testdatenbank-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
   const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

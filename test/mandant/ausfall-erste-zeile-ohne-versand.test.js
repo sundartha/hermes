@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-09-01T10:00:00.000Z");
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 
 test("Ausfall-SQL: die erste Notiz ohne Versand legt die Zeile mit ausdrücklich leeren Versandfeldern an", async () => {
   const speicher = makePgStoreMitSperre({ withClient: (fn) => fn(db) });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -30,7 +30,7 @@ async function neueDatenbankMitKunde() {
   laufendeNummer += 1;
   const sub = `sub-begruessung-${laufendeNummer}`;
   const tenant = `t_${sub}`;
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   await instanz(runner);
   await db.query(`INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $2, 'DE')`, [tenant, sub]);

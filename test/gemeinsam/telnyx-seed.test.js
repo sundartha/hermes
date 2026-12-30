@@ -5,7 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { makePgTestStore } from ".././pg-helpers.js";
-import { neuePglite } from ".././pglite-helfer.js";
+import { neueTestdatenbank } from ".././testdatenbank.js";
 
 const TELNYX_NR = "+13125550100";
 
@@ -17,7 +17,7 @@ function pgStoreOn(db) {
 }
 
 test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, provider=telnyx", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store1 = pgStoreOn(db);
   await store1.init();
   await store1.seedBootstrapNumber(TELNYX_NR, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
@@ -37,7 +37,7 @@ test("pg: frischer Store ohne Seed -> keine Telnyx-Nummer (fail-closed)", async 
 });
 
 test("pg: Nummer mit Trennzeichen wird normalisiert geseedet (TD-2)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = pgStoreOn(db);
   await store.init();
   await store.seedBootstrapNumber("+49 151-1234 567", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);

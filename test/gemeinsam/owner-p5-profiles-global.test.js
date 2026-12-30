@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -34,7 +34,7 @@ test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () =
 });
 
 test("P5: Migration owner-keyed profile bleibt nach Schema-Migrate erreichbar", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const conn = { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
   await db.exec(
     `CREATE TABLE tenant (id TEXT PRIMARY KEY);

@@ -51,9 +51,9 @@ const calls = [
   seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
   seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
 ];
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

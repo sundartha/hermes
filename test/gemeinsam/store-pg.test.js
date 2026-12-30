@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
@@ -288,7 +288,7 @@ test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben den Neu
 });
 
 test("Re-init ist idempotent: keine Default-Duplikate (Kalender bleibt 3)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await reopen(db);
   const second = await reopen(db);
   assert.equal((await second.getCalendar(BOOTSTRAP_TENANT_ID)).length, demoCalendar().length);

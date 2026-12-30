@@ -33,7 +33,7 @@ Object.assign(process.env, {
   PLATFORM_SPEND_WARN_PERCENT: "0",
 });
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 after(async () => {
@@ -68,7 +68,7 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie }) => {
     throw new Error("Erfassen kaputt kunde-preis@example.test");
   });
   const { logzeilen, warnzeilen, preisprobe } = erfasseKonsole();
-  await starteHermesMitPglite({ alarmPostfach: "" });
+  await starteHermesImTestprozess({ alarmPostfach: "" });
   await preisprobe;
   mock.restoreAll();
   return { erfasst, logzeilen, warnzeilen };

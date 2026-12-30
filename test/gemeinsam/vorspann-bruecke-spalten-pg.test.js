@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import pg from "pg";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
@@ -30,7 +30,7 @@ async function speicherOeffnen(db) {
   const echterPool = pg.Pool;
   process.env.DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), "hermes-bruecke-spalten-"));
   Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-  poolAufPglite(db);
+  poolAufTestdatenbank(db);
   try {
     return await SPEICHER_OEFFNER[zaehler++]();
   } finally {
@@ -39,7 +39,7 @@ async function speicherOeffnen(db) {
 }
 
 async function neueDatenbank() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = await speicherOeffnen(db);
   return { db, store };
 }

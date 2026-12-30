@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -97,7 +97,7 @@ async function startApp(store, runner) {
 }
 
 test("Kriterium 1 (#3305): die alte Instanz ueberschreibt die neuere Sprache nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
@@ -109,7 +109,7 @@ test("Kriterium 1 (#3305): die alte Instanz ueberschreibt die neuere Sprache nic
 });
 
 test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderungen bleiben", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true });
@@ -134,7 +134,7 @@ test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderunge
 });
 
 test("Kriterium 3: scheitert das Schreiben, antwortet die Route 503 und die Zeile bleibt unveraendert", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   let schreibenKaputt = false;
   const runner = runnerFuer(db, (text) => {
     if (schreibenKaputt && /INSERT INTO settings/.test(text)) throw new Error("Datenbank weg");
@@ -158,7 +158,7 @@ test("Kriterium 3: scheitert das Schreiben, antwortet die Route 503 und die Zeil
 });
 
 test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, ein Folge-Schreibfehler kommt beim Aufrufer an, danach wird wieder gespeichert", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   let verbindungKaputt = false;
   let schreibenKaputt = false;
   const runner = runnerFuer(db, (text) => {
@@ -198,7 +198,7 @@ test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, ein Folge-
 });
 
 test("Kriterium 4: Antworten tragen keinen stand und bleiben schluesselgleich", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   const app = await startApp(a, runner);
@@ -219,7 +219,7 @@ test("Kriterium 4: Antworten tragen keinen stand und bleiben schluesselgleich", 
 });
 
 test("Kriterium 5: ein neuer Mandant bekommt beim ersten Speichern eine vollstaendige Zeile", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   assert.equal(await zeile(db, TENANT_ID), undefined, "ohne Speichern keine Zeile");

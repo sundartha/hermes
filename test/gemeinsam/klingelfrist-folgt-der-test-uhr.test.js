@@ -13,10 +13,10 @@ const UEBER_DAS_LEASE_ENDE_MS = LEASE_MS;
 const ANFRAGE = { art: "vorspann", limitJeMandant: 10, leaseMs: LEASE_MS };
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const db = await pgliteAlsRolleOhneSuperuser();
-poolAufPglite(db);
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
+const db = await testdatenbankAlsRolleOhneSuperuser();
+poolAufTestdatenbank(db);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);

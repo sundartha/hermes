@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { legeMandantAn, migrationenStarten, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeMandantAn, migrationenStarten, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_fristspalten";
 const ANRUF = "call_fristspalten";
@@ -14,7 +14,7 @@ const ABGEHOBEN = "2026-12-30T10:00:00.000Z";
 const LEASE_BIS = "2099-01-01T00:00:00.000Z";
 
 test("Die Fristen eines Anrufs stehen nur noch in anruf_frist: call und vorspann_zustand haben keine Spalte frist_* mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await migrationenStarten(db);
   const { rows } = await db.query(
     `SELECT table_name || '.' || column_name AS spalte FROM information_schema.columns
@@ -24,7 +24,7 @@ test("Die Fristen eines Anrufs stehen nur noch in anruf_frist: call und vorspann
 });
 
 test("Nichts gleicht anruf_frist mehr mit alten Spalten ab: die vier Funktionen und zwei Trigger dafür gibt es nicht mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await migrationenStarten(db);
   const { rows } = await db.query(
     `SELECT 'Funktion ' || proname AS rest FROM pg_proc
@@ -89,7 +89,7 @@ async function laufenderAnrufMitAllenFristen(db) {
 
 test("Ein laufender Anruf behält beim Löschen der alten Spalten alle acht Fristen mit Zeitpunkt, Lease und Versuchen", async (t) => {
   const { vorher, mitLoeschung } = ordnerVorUndMitLoeschung(t);
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await migrationenStarten(db, vorher);
   await laufenderAnrufMitAllenFristen(db);
 

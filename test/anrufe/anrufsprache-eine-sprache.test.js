@@ -6,7 +6,7 @@ import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -62,7 +62,7 @@ describe("Begrüßung und Gespräch folgen der gewählten Anrufsprache, nie dem 
     });
     const text = await antwort.text();
     assert.equal(antwort.status, HTTP_OK, text);
-    return initInhaltAufPglite(srv, { callId: JSON.parse(text).callId, signal: t.signal });
+    return initInhaltAufTestdatenbank(srv, { callId: JSON.parse(text).callId, signal: t.signal });
   }
 
   for (const { name, language, to, gespraech, begruessung } of FAELLE)

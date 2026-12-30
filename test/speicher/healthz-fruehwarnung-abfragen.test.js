@@ -23,11 +23,11 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   VALUES ($1, $2, $3, 'outbound', 'active', $4, '+4915112340005', 'Termin', $5, $6, ${DAUER_S}, 'telnyx')`;
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const db = await pgliteAlsRolleOhneSuperuser();
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const zaehler = { abfragen: 0 };
-poolAufPglite({
+poolAufTestdatenbank({
   query: (text, werte) => {
     zaehler.abfragen += 1;
     return db.query(text, werte);

@@ -5,7 +5,7 @@ import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/
 import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 
 const ANGELEGT_MS = Date.parse("2026-11-17T10:00:00.000Z");
 const WARTEFRIST_MS = 120 * 1000;

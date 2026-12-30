@@ -2,7 +2,7 @@ import { test, mock, after } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV, OWNER_TEST_NUMBER } from "../helpers.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { datenbankOhneSonderrechte, poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { datenbankOhneSonderrechte, poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const EXIT_AUS = new Error("process.exit aufgerufen");
@@ -16,7 +16,7 @@ Object.assign(process.env, BASE_ENV, {
 
 let store = null;
 const db = await datenbankOhneSonderrechte(() => store, { appRolleDatenbankAnlegen: true });
-poolAufPglite(db);
+poolAufTestdatenbank(db);
 store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");
 {

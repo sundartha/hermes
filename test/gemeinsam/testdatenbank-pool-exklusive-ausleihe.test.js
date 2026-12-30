@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { neuePglite } from "../pglite-helfer.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const ERSTER_MANDANT = "t_erste_ausleihe";
@@ -18,8 +18,8 @@ async function mandantVon(client) {
   return rows[0].mandant;
 }
 
-test("pglite-Pool: die zweite Ausleihe wartet auf die Freigabe der ersten, deren Mandant bleibt unverfaelscht", async () => {
-  poolAufPglite(await neuePglite());
+test("Testdatenbank-Pool: die zweite Ausleihe wartet auf die Freigabe der ersten, deren Mandant bleibt unverfaelscht", async () => {
+  poolAufTestdatenbank(await neueTestdatenbank());
   const pool = new pg.Pool({});
 
   const erste = await pool.connect();

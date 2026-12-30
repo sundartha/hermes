@@ -60,7 +60,7 @@ test("die Überschreibungen des lokalen Starts enthalten keinen Schlüssel für 
   for (const name of NIE_UEBERSCHRIEBEN) assert.ok(!Object.hasOwn(UEBERSCHREIBUNGEN, name), `${name} kommt aus .env.example, nicht aus den Überschreibungen`);
 });
 
-test("lokaler Start auf pglite mit .env.example und nur den genannten Überschreibungen meldet sich bereit", async (t) => {
+test("lokaler Start auf der Testdatenbank mit .env.example und nur den genannten Überschreibungen meldet sich bereit", async (t) => {
   const ergebnis = await starteHermesAufTestdatenbank({ env: startUmgebung() }).then(
     (srv) => ({ srv }),
     (fehler) => ({ fehler }),

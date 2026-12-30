@@ -3,7 +3,7 @@ import { mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { config } from "../../src/config.ts";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -76,7 +76,7 @@ const CONFIG = Object.freeze({
 const db = await neueHermesDatenbank();
 let vorAbfrage = () => {};
 Object.assign(config.store, pgSpeicherKonfiguration("postgres://bootstrap-heal.invalid/hermes"));
-poolAufPglite({
+poolAufTestdatenbank({
   query: async (text, werte) => {
     vorAbfrage();
     return db.query(text, werte);

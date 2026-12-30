@@ -1,10 +1,10 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV } from "../helpers.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 10_000;
@@ -19,7 +19,7 @@ const db = await aufraeumenVormerken(() => store)(await vorlage("leer", async ()
 await db.exec(`CREATE ROLE instanz_zahl_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO instanz_zahl_app;
   SET ROLE instanz_zahl_app;`);
-poolAufPglite(db);
+poolAufTestdatenbank(db);
 globalThis.fetch = async (url) => {
   throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${String(url)})`);
 };
@@ -59,6 +59,6 @@ test("Nach dem Start übernimmt Hermes den laufenden Anruf eines ausgefallenen S
     [TOTER],
   );
   mock.timers.tick(TAKT_MS);
-  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await besitzerVon("call_instanz_zahl")) !== TOTER);
+  await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => (await besitzerVon("call_instanz_zahl")) !== TOTER);
   assert.notEqual(await besitzerVon("call_instanz_zahl"), TOTER);
 });

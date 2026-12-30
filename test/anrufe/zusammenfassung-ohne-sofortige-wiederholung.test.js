@@ -59,8 +59,8 @@ const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = modell.url;
 BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 BASE_ENV.METRICS_ENABLED = "true";
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 const store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 

@@ -6,13 +6,13 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { withFetch } = await import("../helpers.js");
 const { CONVERSATION_IN_PROGRESS, ERROR_ENVELOPES } = await import("../fixtures/elevenlabs-conversations.js");
-const speicherDb = await pgliteAlsRolleOhneSuperuser();
-poolAufPglite(speicherDb);
+const speicherDb = await testdatenbankAlsRolleOhneSuperuser();
+poolAufTestdatenbank(speicherDb);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");

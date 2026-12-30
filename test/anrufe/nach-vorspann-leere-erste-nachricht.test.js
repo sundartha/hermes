@@ -8,7 +8,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage,
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const AUFTRAGGEBER = "Max Mustermann";
@@ -79,7 +79,7 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
 
   test("eigene Nummer: first_message ist leer, eroeffnung_gesagt ist der gesprochene Vorspann, keine Aufforderung zum Sprechen", async () => {
     const callId = await placeCall({ to: EIGENE_NUMMER, language: "de", satz: SATZ_EIGENE_NUMMER });
-    const start = await initInhaltAufPglite(srv, { callId });
+    const start = await initInhaltAufTestdatenbank(srv, { callId });
     leereErsteNachricht(start);
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_EIGENE_NUMMER);
     keineAufforderung(start);
@@ -87,7 +87,7 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
 
   test("Dritte in gleicher Sprache: first_message ist leer, eroeffnung_gesagt ist der gesprochene Vorspann mit KI-Hinweis", async () => {
     const callId = await placeCall({ to: DRITTE_NUMMER, language: "de", satz: SATZ_DRITTE });
-    const start = await initInhaltAufPglite(srv, { callId });
+    const start = await initInhaltAufTestdatenbank(srv, { callId });
     leereErsteNachricht(start);
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_DRITTE);
     keineAufforderung(start);
@@ -95,7 +95,7 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
 
   test("Gesprächssprache es ohne Übersetzung der festen Sätze: first_message ist leer, der Anrufstart bricht nicht ab, eroeffnung_gesagt ist der Dritt-Satz mit KI-Hinweis", async () => {
     const callId = await placeCall({ to: SPANISCHE_NUMMER, language: "es", satz: SATZ_SPANISCH });
-    const start = await initInhaltAufPglite(srv, { callId });
+    const start = await initInhaltAufTestdatenbank(srv, { callId });
     leereErsteNachricht(start);
     assert.equal(start.conversation_config_override.agent.language, "es");
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_SPANISCH);

@@ -114,7 +114,7 @@ export async function stdioSnapshot(env, { ressourcen = false, zusatzUris = [] }
   }
 }
 
-export async function legacySnapshotPglite(env, optionen = {}) {
+export async function legacySnapshotTestdatenbank(env, optionen = {}) {
   const srv = await starteHermesAufTestdatenbank({ seed: seedState({}), env });
   try {
     return await httpSnapshot(`${srv.localUrl}/mcp`, null, optionen);
@@ -123,7 +123,7 @@ export async function legacySnapshotPglite(env, optionen = {}) {
   }
 }
 
-export async function tokenSnapshotPglite(env = {}, optionen = {}) {
+export async function tokenSnapshotTestdatenbank(env = {}, optionen = {}) {
   const srv = await starteHermesAufTestdatenbank({
     seed: seedState({}),
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TOKEN_FIXTURE, ...env },
@@ -141,7 +141,7 @@ export async function tokenSnapshotPglite(env = {}, optionen = {}) {
   }
 }
 
-export async function oauthSnapshotPglite({ subject, env = {}, ressourcen = false, zusatzUris = [] }) {
+export async function oauthSnapshotTestdatenbank({ subject, env = {}, ressourcen = false, zusatzUris = [] }) {
   const idp = await startIdp();
   const srv = await starteHermesAufTestdatenbank({
     seed: seedState({}),
@@ -162,15 +162,15 @@ export async function oauthSnapshotPglite({ subject, env = {}, ressourcen = fals
   }
 }
 
-export const MCP_WIRE_PATHS_PGLITE = Object.freeze([
-  { label: "HTTP Legacy, ohne Consult", snapshot: () => legacySnapshotPglite({}) },
-  { label: "HTTP Legacy, mit Consult", snapshot: () => legacySnapshotPglite(CONSULT_ON) },
-  { label: "HTTP OAuth, ohne Consult", snapshot: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT }) },
+export const MCP_WIRE_PATHS_TESTDATENBANK = Object.freeze([
+  { label: "HTTP Legacy, ohne Consult", snapshot: () => legacySnapshotTestdatenbank({}) },
+  { label: "HTTP Legacy, mit Consult", snapshot: () => legacySnapshotTestdatenbank(CONSULT_ON) },
+  { label: "HTTP OAuth, ohne Consult", snapshot: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT }) },
   {
     label: "HTTP OAuth, mit Consult",
-    snapshot: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: CONSULT_ON }),
+    snapshot: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, env: CONSULT_ON }),
   },
-  { label: "HTTP OAuth, ohne Mandant", snapshot: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT }) },
+  { label: "HTTP OAuth, ohne Mandant", snapshot: () => oauthSnapshotTestdatenbank({ subject: NO_TENANT_SUBJECT }) },
   { label: "stdio, ohne Consult-Env", snapshot: () => stdioSnapshot({}) },
   { label: "stdio, mit Consult-Env", snapshot: () => stdioSnapshot(CONSULT_ON) },
 ]);

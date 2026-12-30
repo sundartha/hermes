@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const WENIGE_KUNDEN = 10;
 const VIELE_KUNDEN = 200;
@@ -52,7 +52,7 @@ const UNBENUTZTE_NUMMER = "+4930555000498";
 const UNBEKANNTER_ANRUF = "call_schluessel_speicher_unbekannt";
 
 async function umgebungOhneSuperuser(anzahlKunden) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await makePgStore(runner).init();
   for (let nr = 0; nr < anzahlKunden; nr += 1) {

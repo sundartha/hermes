@@ -1,9 +1,9 @@
 import { test } from "node:test";
 
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { stoereDatenbank } from "./datenbank-stoerung.js";
 
-const db = await neuePglite();
+const db = await neueTestdatenbank();
 await db.exec("CREATE TABLE probe (id text PRIMARY KEY, wert int); INSERT INTO probe VALUES ('x', 1), ('y', 1)");
 const sql = (text) => db.query(text);
 
@@ -22,7 +22,7 @@ test("griff", async (t) => {
 test("griff, Datenbank vor dem Testende geschlossen", async (t) => {
   let offen = true;
   const bisZumSchliessen = async (text) => {
-    if (!offen) throw new Error("PGlite is closed");
+    if (!offen) throw new Error("Die Testdatenbank ist geschlossen.");
     return db.query(text);
   };
   await stoereDatenbank(t, bisZumSchliessen, updateVon("y"));

@@ -5,7 +5,7 @@ import {
   BOOTSTRAP_TENANT_ID,
   makePgTestStore,
   legeMandantAn,
-  pgliteAlsRolleOhneSuperuser,
+  testdatenbankAlsRolleOhneSuperuser,
 } from "../pg-helpers.js";
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -182,7 +182,7 @@ test("Mandant X sieht keinen Eintrag von Mandant Y", async () => {
 });
 
 test("Ohne Superuser-Rechte bleibt die Trennung der Mandanten bestehen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = makePgStore(runnerFuer(db));
   await a.init();
   await db.query(`SELECT set_config('app.current_tenant', 'mandant-y', false)`);

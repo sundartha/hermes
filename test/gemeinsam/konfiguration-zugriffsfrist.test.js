@@ -43,13 +43,13 @@ test("Zugriffsfrist der Webhook-Zustellung: eine zu kleine Frist nennt ihren Nam
 });
 
 process.env[VARIABLE] = String(FRIST_GESETZT_MS);
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStore, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const WARTEN = "offen";
 const ABGEBROCHEN = "frist";
 
 test("Zugriffsfrist der Webhook-Zustellung: ein haengender Anruf-Zugriff bricht genau nach der konfigurierten Frist ab", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const haengt = { an: false };
   const runner = {
     withClient: (fn) => (haengt.an ? new Promise(() => {}) : fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) })),

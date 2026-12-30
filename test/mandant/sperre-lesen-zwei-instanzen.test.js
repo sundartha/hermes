@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const TENANT = "t_sperre_lesen";
 const NEUER_MANDANT = "t_sperre_lesen_neu";
@@ -39,7 +39,7 @@ async function instanz(runner) {
 }
 
 const gemeinsam = await (async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer(db));
   return db;
 })();

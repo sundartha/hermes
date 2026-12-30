@@ -54,9 +54,9 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { saeeBestand, leseBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher, db: datenbank } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { saeeBestand, leseBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher, db: datenbank } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   datenbank,
   seedState({
