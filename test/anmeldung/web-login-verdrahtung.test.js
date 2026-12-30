@@ -390,6 +390,24 @@ test("Logout: Abmelde-Adresse fuehrt zur Login-Seite der oeffentlichen URL zurue
   }
 });
 
+test("Logout nach einer Anmeldung über WorkOS: das alte Sitzungs-Cookie öffnet den Kundenbereich nicht mehr", async () => {
+  const w = await boot();
+  try {
+    const { session } = await oidcLogin(w.url, { id: "user_abgemeldet", email: "ab@example.test", email_verified: true });
+    await w.runner.withClient((c) => c.query("UPDATE tenant SET status = 'active' WHERE id = $1", [tenantIdForSubject("user_abgemeldet")]));
+    const kundenbereich = () => abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
+    assert.equal((await kundenbereich()).status, 200, "vor dem Logout gilt das Cookie");
+
+    const logout = await abrufMitFrist(`${w.url}/auth/logout`, { method: "POST", headers: { cookie: session } });
+    assert.equal(logout.status, 200);
+    assert.ok((await logout.json()).logoutUrl, "die Sitzung kam von WorkOS, der Browser bekommt die Abmelde-Adresse");
+
+    assert.equal((await kundenbereich()).status, 401, "nach dem Logout gilt das Cookie nicht mehr");
+  } finally {
+    w.close();
+  }
+});
+
 test("Ratenbegrenzung gilt unter /auth, nicht auf anderen Routen", async () => {
   const w = await boot({
     deps: {
