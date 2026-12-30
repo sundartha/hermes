@@ -6,10 +6,10 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const VON_AUSSEN = Object.freeze({ "X-Forwarded-For": "203.0.113.9" });
-const KATALOG = [
-  { slug: "starter", amountCents: 799, currency: "eur", cadence: "month", includedMinutes: 20, numberCount: 1, featured: false },
-  { slug: "plus", amountCents: 1499, currency: "eur", cadence: "month", includedMinutes: 50, numberCount: 1, featured: true },
-  { slug: "business", amountCents: 2799, currency: "eur", cadence: "month", includedMinutes: 100, numberCount: 1, featured: false },
+const OEFFENTLICHE_TARIFE = [
+  { slug: "starter", name: "Starter", amountCents: 799, currency: "eur", cadence: "month", talkTimeRatio: 1, numberCount: 1, featured: false },
+  { slug: "plus", name: "Plus", amountCents: 1499, currency: "eur", cadence: "month", talkTimeRatio: 2.5, numberCount: 1, featured: true },
+  { slug: "business", name: "Pro", amountCents: 2799, currency: "eur", cadence: "month", talkTimeRatio: 5, numberCount: 1, featured: false },
 ];
 
 test("S3: findPlan(bekannt) -> Katalog-Objekt", () => {
@@ -49,23 +49,10 @@ describe("Katalog über HTTP", () => {
   async function assertKatalog(headers) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/plans`, { headers });
     assert.equal(res.status, HTTP_OK);
-    const plans = await res.json();
-    assert.ok(Array.isArray(plans), "Antwort ist kein Array");
-    assert.deepEqual(
-      plans.map(({ slug, amountCents, currency, cadence, includedMinutes, numberCount, featured }) => ({
-        slug,
-        amountCents,
-        currency,
-        cadence,
-        includedMinutes,
-        numberCount,
-        featured,
-      })),
-      KATALOG,
-    );
+    assert.deepEqual(await res.json(), OEFFENTLICHE_TARIFE);
   }
 
-  test("GET /api/plans nennt ohne Anmeldung Starter für 7,99 € mit 20, Plus für 14,99 € mit 50 und Pro für 27,99 € mit 100 Minuten", () => assertKatalog({}));
+  test("GET /api/plans nennt ohne Anmeldung Starter für 7,99 €, Plus für 14,99 € mit 2,5-mal und Pro für 27,99 € mit 5-mal so viel Gesprächszeit, aber keine Minuten", () => assertKatalog({}));
 
   test("GET /api/plans liefert denselben Katalog auch von außen ohne Anmeldung", () => assertKatalog(VON_AUSSEN));
 });

@@ -7,7 +7,8 @@ import pg from "pg";
 import { adresseFuer, mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { geschwaerztUndSummiert } from "./abfragen.mjs";
 import { ABLESE_FRIST_MS } from "./messwert.mjs";
-import { cgroupVon } from "./nachbau-container.mjs";
+import { cgroupVon, serverName } from "./nachbau-container.mjs";
+import { mitRessourcenDesNachbaus } from "./nachbau-ressourcen.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
 import { messeImTakt } from "./ressourcen.mjs";
 
@@ -106,14 +107,24 @@ export async function messeWaehrend({ container, datenbank }, last) {
   const { ergebnis, dauerS, serverCpuMs, datenbankCpuMs } = gemessen;
   const summen = { serverCpuMs, datenbankCpuMs, anweisungen: summe(abfragen, "aufrufe"), datenbankZeitMs: summe(abfragen, "gesamt") };
   return {
-    ergebnis,
-    kennzahlen: {
-      anrufe,
-      dauerS,
-      jeAnruf: jeAnruf(summen, anrufe),
-      serverSpeicherHoechstMb,
-      ressourcen,
-      abfragen: abfragen.slice(0, HOECHSTENS_ABFRAGEN).map(({ text, aufrufe, gesamt }) => ({ text, aufrufe, zeitMs: gesamt })),
-    },
+    ...ergebnis,
+    anrufe,
+    dauerS,
+    jeAnruf: jeAnruf(summen, anrufe),
+    serverSpeicherHoechstMb,
+    ressourcen,
+    abfragen: abfragen.slice(0, HOECHSTENS_ABFRAGEN).map(({ text, aufrufe, gesamt }) => ({ text, aufrufe, zeitMs: gesamt })),
   };
+}
+
+async function containerQuelle(container, grenzen) {
+  const cgroup = await cgroupVon(container);
+  return { grenzen, lies: async () => ({ cpuMs: await leseCpuMs(cgroup), speicherMb: await leseSpeicherMb(cgroup) }) };
+}
+
+export async function messeAnsturmWaehrend({ kennung, container, groesse, datenbank, servermeldungen, ersatz }, last) {
+  const { anzahl, ...grenzen } = groesse.server;
+  const server = await Promise.all(Array.from({ length: anzahl }, (_leer, stelle) => containerQuelle(serverName(kennung, stelle + 1), grenzen)));
+  const datenbankQuelle = { ...(await containerQuelle(container.postgres, groesse.datenbank)), adresse: datenbank, oeffneDatenbank: oeffneNachbauDatenbank };
+  return mitRessourcenDesNachbaus({ server, datenbank: datenbankQuelle, servermeldungen, ersatz, abfrage: fetch }, last);
 }

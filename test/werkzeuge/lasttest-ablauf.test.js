@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { arbeitsplatz, jobAusfuehren } from "../helpers/workflow-aufruf.js";
 import { mitSchrittenDerBauAktion } from "../helpers/website-bau-aktion.js";
+import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 import * as reihenlage from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, GRUEN, ROT, bashSchritt, brichtAb, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
@@ -20,11 +21,12 @@ const NACHT_ENDET_UTC = 5;
 
 const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`);
 const ladeAblauf = () => workflow("lasttest.yml");
-const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
+const kontext = (inputs, temp = "/tmp") => ({ matrix: { durchgang: 3 }, github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
 const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
-const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000" };
+const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000", groesse: "Produktion" };
+const PRODUKTION = { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } };
 
 async function startAufruf(inputs, { lageBei = (temp) => kontext(inputs, temp), gesucht: { name, programm } = VERGLEICH } = {}) {
   const ablauf = ladeAblauf();
@@ -136,14 +138,45 @@ for (const { fall, kaeufer } of KAEUFER_ANGABEN) {
   });
 }
 
+test("Ansturm von Hand: als Größe stehen nur die Produktion und 3 Server mit einer Datenbank mit 1 Kern zur Wahl, vorausgewählt ist die Produktion", () => {
+  const { groesse } = ladeAblauf().on.workflow_dispatch.inputs;
+  assert.equal(groesse?.type, "choice", "es gibt die Auswahl groesse");
+  assert.deepEqual(groesse.options, ["Produktion", "3 Server, Datenbank mit 1 Kern"]);
+  assert.equal(groesse.default, "Produktion");
+});
+
+for (const { wahl, gemessen } of [
+  { wahl: "Produktion", gemessen: PRODUKTION },
+  { wahl: "3 Server, Datenbank mit 1 Kern", gemessen: { server: { anzahl: 3, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 1, speicherMb: 4096 } } },
+]) {
+  test(`Ansturm von Hand: mit der Größe „${wahl}“ misst er ${gemessen.server.anzahl} Server und eine Datenbank mit ${gemessen.datenbank.cpu} CPU, während Render für die Produktion 2 Server und 0,1 CPU meldet`, async () => {
+    const vonHand = reihenlage.VON_HAND("ansturm");
+    const inputs = { ...ANSTURM_VON_HAND, groesse: wahl };
+    const { ergebnisse } = await reihenlage.fahreAblauf({ github: { ...vonHand.github, event: { inputs } }, inputs }, PRODUKTION_IN_RENDER_GROESSE);
+    const lageBei = (temp) => ({ ...kontext(inputs, temp), needs: ergebnisse });
+    const { argumente } = await startAufruf(inputs, { gesucht: ANSTURM, lageBei });
+    const angaben = argumente.filter((argument) => argument.startsWith("--groesse="));
+    assert.equal(angaben.length, 1, `das Programm bekommt die Größe als --groesse=<JSON>: ${JSON.stringify(argumente)}`);
+    assert.deepEqual(JSON.parse(angaben[0].replace("--groesse=", "")), gemessen);
+  });
+}
+
+test("Ansturm in der Nacht: jeder Durchgang schickt 1000 Käufer durch einen Nachbau in der Größe, die Render für die Produktion meldet", async () => {
+  const { lage, ergebnisse } = await reihenlage.nachbauNachts();
+  const lageBei = (temp) => ({ ...lage, matrix: { durchgang: 3 }, needs: ergebnisse, runner: { temp } });
+  const { argumente } = await startAufruf({}, { gesucht: ANSTURM, lageBei });
+  assert.ok(argumente.includes("--kaeufer=1000"), JSON.stringify(argumente));
+  assert.ok(argumente.includes(`--groesse=${JSON.stringify(PRODUKTION)}`), JSON.stringify(argumente));
+});
+
 for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
-  test(`Ansturm: endet er ${ausgang}, liegt sein Ergebnisordner als Artefakt lasttest-ansturm am Lauf`, async () => {
+  test(`Ansturm: endet Durchgang 3 ${ausgang}, liegt sein Ergebnisordner als eigenes Artefakt lasttest-ansturm-durchgang-3 am Lauf`, async () => {
     const aufruf = await startAufruf(ANSTURM_VON_HAND, { gesucht: ANSTURM });
     const ablage = laufendeSchritte(aufruf.job, aufruf.lage, status).filter(nutztAktion("upload-artifact"));
-    assert.deepEqual(ablage.map((schritt) => schritt.with.name), ["lasttest-ansturm"]);
+    assert.deepEqual(ablage.map((schritt) => textMitAusdruecken(schritt.with.name, aufruf.lage)), ["lasttest-ansturm-durchgang-3"]);
     const [{ with: angaben }] = ablage;
-    const abgelegt = textMitAusdruecken(angaben.path, aufruf.lage).trim();
-    assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
+    const abgelegt = resolve(aufruf.ordner, textMitAusdruecken(angaben.path, aufruf.lage).trim());
+    assert.doesNotMatch(relative(abgelegt, ergebnisordner(aufruf)), /^\.\./, `${abgelegt} enthält den Ergebnisordner ${ergebnisordner(aufruf)}`);
   });
 }
 
@@ -197,7 +230,7 @@ test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze
   assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
 });
 
-const laedtErgebnisse = (ablauf) => [...reihenlage.artJobs(ablauf).map(({ name }) => name), reihenlage.zusammenfassungJob(ablauf)?.name];
+const laedtErgebnisse = (ablauf) => [...reihenlage.artJobs(ablauf).map(({ name }) => name), reihenlage.zusammenfassungJob(ablauf)?.name, reihenlage.zusammenfassungDesAnsturms(ablauf).name];
 
 test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der Ablauf darf im Repo nur lesen", () => {
   const ablauf = ladeAblauf();
@@ -219,9 +252,19 @@ test("Lasttest: der Vergleich darf zusätzlich die Artefakte des Repos lesen, un
   assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
 });
 
-test("Lasttest: die Arten und die Zusammenfassung der Reihe dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
+test("Lasttest: die Arten und die Zusammenfassungen von Reihe und Ansturm dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
   const ablauf = ladeAblauf();
   for (const name of laedtErgebnisse(ablauf)) assert.deepEqual(ablauf.jobs[name].permissions, { contents: "read", actions: "read" }, name);
+});
+
+test("Ansturm: die Zusammenfassung bekommt kein Geheimnis und keine Variable, und nur der Schritt, der mit früheren Läufen vergleicht, bekommt das Token", () => {
+  const ablauf = ladeAblauf();
+  const { steps, ...job } = reihenlage.zusammenfassungDesAnsturms(ablauf).job;
+  assert.doesNotMatch(JSON.stringify([job, steps]), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  const mitToken = steps.filter((schritt) => NUTZT_TOKEN.test(JSON.stringify(schritt)));
+  assert.deepEqual(mitToken.map(({ run }) => run?.includes("scripts/last/ansturm-lauf.mjs")), [true]);
+  assert.equal(mitToken[0].env.GITHUB_TOKEN, "${{ github.token }}", "die Abfrage der früheren Läufe und gh lesen das Token aus GITHUB_TOKEN");
+  assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
 });
 
 function gruppen(ablauf, lage) {

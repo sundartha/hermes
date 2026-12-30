@@ -61,6 +61,22 @@ interface Tagessummen {
   abos: { tarif: string; anzahl: number }[];
 }
 
+interface Kundenkennzahl {
+  zeitraum: string;
+  kennzahl: string;
+  merkmal: string;
+  auspraegung: string;
+  zaehler: number;
+  nenner: number;
+}
+
+interface Datenbankzustand {
+  belegt: number;
+  grenze: number;
+  aeltesteTransaktionS: number;
+  toteZeilen: { tabelle: string; anteil: number; tot: number; zeilen: number }[];
+}
+
 interface AnrufZaehler {
   gestartet: Zaehler;
   abgelehnt: Zaehler;
@@ -103,6 +119,8 @@ interface Quellen {
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
   leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | undefined;
   tagessummen?: (() => Promise<Tagessummen>) | undefined;
+  kundenkennzahlen?: (() => Promise<Kundenkennzahl[]>) | undefined;
+  datenbankzustand?: (() => Promise<Datenbankzustand>) | undefined;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
@@ -127,6 +145,12 @@ const NAMEN = Object.freeze({
   eventloopMax: "hermes.eventloop.delay.max",
   poolOffen: "hermes.db.pool.open",
   poolWartend: "hermes.db.pool.waiting",
+  verbindungenBelegt: "hermes.db.connections.used",
+  verbindungenGrenze: "hermes.db.connections.limit",
+  aeltesteTransaktion: "hermes.db.transaction.oldest_age",
+  toteZeilenAnteil: "hermes.db.rows.dead_share",
+  toteZeilen: "hermes.db.rows.dead",
+  gezaehlteZeilen: "hermes.db.rows.counted",
   warteschlangeLaenge: "hermes.queue.length",
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
@@ -137,6 +161,8 @@ const NAMEN = Object.freeze({
   kostenHeute: "hermes.today.cost_usd",
   anmeldungenHeute: "hermes.today.signups",
   abos: "hermes.subscriptions",
+  kundenZaehler: "hermes.customers.part",
+  kundenNenner: "hermes.customers.base",
   anrufGestartet: "hermes.call.started",
   anrufAbgelehnt: "hermes.call.denied",
   anrufBeendet: "hermes.call.ended",
@@ -152,6 +178,7 @@ const NAMEN = Object.freeze({
   fristenRundeMax: "hermes.deadline.round.max",
   wartezeit: "hermes.wartezeit",
   werkzeugAufrufe: "hermes.werkzeug.aufrufe",
+  datenbankanweisungen: "hermes.db.statements",
 });
 
 export const WARTESTRECKE = Object.freeze({
@@ -168,6 +195,7 @@ let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
 let wartezeitHistogramm: Histogramm | null = null;
 let werkzeugZaehler: Zaehler | null = null;
+let anweisungsZaehler: Zaehler | null = null;
 let fristenRundeSeitMs: number | null = null;
 let laengsteFristenRundeMs: number | null = null;
 
@@ -310,6 +338,49 @@ function tagessummenMessung(meter: Meter, tagessummen: Quellen["tagessummen"]): 
   );
 }
 
+function kundenkennzahlenMessung(meter: Meter, kundenkennzahlen: Quellen["kundenkennzahlen"]): void {
+  if (!kundenkennzahlen) return;
+  const zaehlerwert = meter.createObservableGauge(NAMEN.kundenZaehler);
+  const nennerwert = meter.createObservableGauge(NAMEN.kundenNenner);
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("kundenkennzahlen", async () => {
+        for (const { zaehler, nenner, kennzahl, zeitraum, merkmal, auspraegung } of await kundenkennzahlen()) {
+          const merkmale = { kennzahl, zeitraum, merkmal, auspraegung };
+          ergebnis.observe(zaehlerwert, zaehler, merkmale);
+          ergebnis.observe(nennerwert, nenner, merkmale);
+        }
+      }),
+    [zaehlerwert, nennerwert],
+  );
+}
+
+function datenbankzustandMessung(meter: Meter, datenbankzustand: Quellen["datenbankzustand"]): void {
+  if (!datenbankzustand) return;
+  const belegt = meter.createObservableGauge(NAMEN.verbindungenBelegt);
+  const grenze = meter.createObservableGauge(NAMEN.verbindungenGrenze);
+  const aeltesteTransaktion = meter.createObservableGauge(NAMEN.aeltesteTransaktion, { unit: "s" });
+  const anteilTot = meter.createObservableGauge(NAMEN.toteZeilenAnteil);
+  const tot = meter.createObservableGauge(NAMEN.toteZeilen);
+  const zeilen = meter.createObservableGauge(NAMEN.gezaehlteZeilen);
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehlerAsync("datenbankzustand", async () => {
+        const zustand = await datenbankzustand();
+        ergebnis.observe(belegt, zustand.belegt);
+        ergebnis.observe(grenze, zustand.grenze);
+        ergebnis.observe(aeltesteTransaktion, zustand.aeltesteTransaktionS);
+        for (const eintrag of zustand.toteZeilen) {
+          const merkmale = { tabelle: eintrag.tabelle };
+          ergebnis.observe(anteilTot, eintrag.anteil, merkmale);
+          ergebnis.observe(tot, eintrag.tot, merkmale);
+          ergebnis.observe(zeilen, eintrag.zeilen, merkmale);
+        }
+      }),
+    [belegt, grenze, aeltesteTransaktion, anteilTot, tot, zeilen],
+  );
+}
+
 function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
@@ -378,6 +449,14 @@ export function zaehleWerkzeugaufruf({ werkzeug, ergebnis, assistent }: Werkzeug
   fangeFehler("werkzeugaufruf", () => werkzeugZaehler?.add(1, { werkzeug, ergebnis, assistent }));
 }
 
+function anweisungsMessung(meter: Meter): void {
+  anweisungsZaehler = meter.createCounter(NAMEN.datenbankanweisungen);
+}
+
+export function zaehleDatenbankanweisung(): void {
+  fangeFehler("datenbankanweisung", () => anweisungsZaehler?.add(1));
+}
+
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
   const beginn = monotonMs();
   let fehlgeschlagen = true;
@@ -431,18 +510,21 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen }: Quellen): Beenden {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung, tagessummen, kundenkennzahlen, datenbankzustand }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
     const beendeWartezeit = wartezeitMessung(meter);
     const beendeWerkzeuge = werkzeugMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
+    anweisungsMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
     tagessummenMessung(meter, tagessummen);
+    kundenkennzahlenMessung(meter, kundenkennzahlen);
+    datenbankzustandMessung(meter, datenbankzustand);
     return () => {
       beendeAnrufe();
       beendeSpeichern();

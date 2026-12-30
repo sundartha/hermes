@@ -21,6 +21,7 @@ import {
 } from "./erfundene-geheimnisse.js";
 import { starteNachbau } from "./nachbau.js";
 import { PLUS, PRO, STARTER, kennungenVon, starterBestand } from "./stripe-bestand.js";
+import { stripeKundeVerarbeitet } from "./stripe-kunden-warteschlange.js";
 
 const GRENZE_JE_ADRESSE = "3";
 const START = { timeout: 120_000 };
@@ -105,7 +106,7 @@ function sendeBezahltMeldung(name, { adresse, geheimnis = STRIPE_ROUTEN_GEHEIMNI
   return sende(STRIPE, { adresse, rumpf, kopf: { "stripe-signature": stripeSignatur(rumpf, { geheimnis, jetztMs: nowSeconds() * 1000 }) } });
 }
 
-test("Meldet Stripe von einer Adresse 5 bezahlte Käufe in einer Minute, sind alle 5 Kunden mit Tarif starter freigeschaltet", async () => {
+test("Meldet Stripe von einer Adresse 5 bezahlte Käufe in einer Minute, sind alle 5 Kunden mit Tarif starter freigeschaltet", START, async (t) => {
   for (const name of KAEUFER) await legeGesperrtenKundenMitBezahltemAboAn(name);
   assert.deepEqual((await mandantenZu(KAEUFER)).map(({ status }) => status), ["suspended", "suspended", "suspended", "suspended", "suspended"], "Vorbedingung: alle Kunden sind gesperrt");
 
@@ -113,6 +114,7 @@ test("Meldet Stripe von einer Adresse 5 bezahlte Käufe in einer Minute, sind al
   for (const name of KAEUFER) antworten.push((await sendeBezahltMeldung(name, { adresse: "203.0.113.1" })).status);
 
   assert.deepEqual(antworten, [200, 200, 200, 200, 200]);
+  for (const name of KAEUFER) await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, kennungenVon(name).kunde));
   assert.deepEqual(await mandantenZu(KAEUFER), [
     { kunde: "cus_kaeufer_1", status: "active", tarif: "starter" },
     { kunde: "cus_kaeufer_2", status: "active", tarif: "starter" },

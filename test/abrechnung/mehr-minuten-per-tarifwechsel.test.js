@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { mcpPost, toolCall, readToolResult, startIdp } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_LESEN_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { HTTP_OK, HTTP_PAYMENT_REQUIRED, ZIEL, aufbau, mitServer, rufe } from "../helpers/ausgehende-sperren.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
@@ -21,6 +22,7 @@ const BUSINESS_PREIS = "price_business_tarifwechsel";
 const STARTER_MINUTEN = 30;
 const BUSINESS_MINUTEN = 120;
 const MS_PER_S = 1000;
+const ZEITGRENZE_MS = 120_000;
 const TAG_S = 86_400;
 const PERIODE_BEGANN_VOR_TAGEN = 5;
 const PERIODE_ENDET_IN_TAGEN = 25;
@@ -84,7 +86,7 @@ async function serverSekunden(srv) {
   return Math.floor(Date.parse(antwort.headers.get("date")) / MS_PER_S);
 }
 
-async function meldeAboGeaendert(srv) {
+async function meldeAboGeaendert(t, srv) {
   const zeit = await serverSekunden(srv);
   const rumpf = JSON.stringify({
     id: `evt_tarifwechsel_${crypto.randomUUID()}`,
@@ -99,9 +101,10 @@ async function meldeAboGeaendert(srv) {
     body: rumpf,
   });
   assert.equal(eingang.status, HTTP_OK, "die signierte Stripe-Meldung wird angenommen");
+  await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, STRIPE_KUNDE));
 }
 
-async function starterMitAufgebrauchtenMinuten(srv, stripe) {
+async function starterMitAufgebrauchtenMinuten(t, srv, stripe) {
   const jetzt = await serverSekunden(srv);
   const periode = {
     periodenbeginn: jetzt - PERIODE_BEGANN_VOR_TAGEN * TAG_S,
@@ -110,7 +113,7 @@ async function starterMitAufgebrauchtenMinuten(srv, stripe) {
   const verbrauchtAm = new Date((jetzt - VERBRAUCH_VOR_TAGEN * TAG_S) * MS_PER_S).toISOString();
   await srv.sql(NUTZUNG_SQL, [`ue_${NAME}`, TENANT, USAGE_EVENT_KIND.VOICE_MINUTE, STARTER_MINUTEN, verbrauchtAm]);
   stripe.liefere(stripeAbo({ preis: STARTER_PREIS, ...periode }));
-  await meldeAboGeaendert(srv);
+  await meldeAboGeaendert(t, srv);
   return periode;
 }
 
@@ -156,9 +159,9 @@ async function mitHermes(lauf) {
   }
 }
 
-test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechsel unter „Your subscription“, nicht die nächste Periode", async () => {
+test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechsel unter „Your subscription“, nicht die nächste Periode", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(async ({ srv, stripe, idp }) => {
-    await starterMitAufgebrauchtenMinuten(srv, stripe);
+    await starterMitAufgebrauchtenMinuten(t, srv, stripe);
     const ergebnis = await placeCall(srv, idp);
     assert.equal(ergebnis.isError, true, `aufgebrauchte Minuten lehnen place_call ab: ${JSON.stringify(ergebnis)}`);
     const text = ergebnis.content.map((teil) => teil.text).join("\n");
@@ -175,13 +178,13 @@ test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechs
   });
 });
 
-test("Tarifwechsel im Portal: Starter-Kunde mit aufgebrauchten Minuten bekommt nach der Stripe-Meldung mit Business-Preis sofort die Business-Minuten", async () => {
+test("Tarifwechsel im Portal: Starter-Kunde mit aufgebrauchten Minuten bekommt nach der Stripe-Meldung mit Business-Preis sofort die Business-Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(async ({ srv, stripe }) => {
-    const periode = await starterMitAufgebrauchtenMinuten(srv, stripe);
+    const periode = await starterMitAufgebrauchtenMinuten(t, srv, stripe);
     assert.equal((await rufe(srv, NAME)).body.reason, "minutes", "vor dem Wechsel sind die Starter-Minuten aufgebraucht");
 
     stripe.liefere(stripeAbo({ preis: BUSINESS_PREIS, ...periode }));
-    await meldeAboGeaendert(srv);
+    await meldeAboGeaendert(t, srv);
 
     const danach = await rufe(srv, NAME);
     assert.notEqual(danach.status, HTTP_PAYMENT_REQUIRED, `nach dem Wechsel nicht mehr wegen Minuten abgelehnt: ${JSON.stringify(danach.body)}`);
@@ -192,12 +195,12 @@ test("Tarifwechsel im Portal: Starter-Kunde mit aufgebrauchten Minuten bekommt n
   });
 });
 
-test("Tarifwechsel im Portal mit gescheiterter Nachzahlung: Stripe meldet Starter-Preis und pending_update -> weiter Starter, weiter minutes", async () => {
+test("Tarifwechsel im Portal mit gescheiterter Nachzahlung: Stripe meldet Starter-Preis und pending_update -> weiter Starter, weiter minutes", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(async ({ srv, stripe }) => {
-    const periode = await starterMitAufgebrauchtenMinuten(srv, stripe);
+    const periode = await starterMitAufgebrauchtenMinuten(t, srv, stripe);
 
     stripe.liefere(stripeAbo({ preis: STARTER_PREIS, ausstehenderPreis: BUSINESS_PREIS, ...periode }));
-    await meldeAboGeaendert(srv);
+    await meldeAboGeaendert(t, srv);
 
     const danach = await rufe(srv, NAME);
     assert.equal(danach.status, HTTP_PAYMENT_REQUIRED, JSON.stringify(danach.body));

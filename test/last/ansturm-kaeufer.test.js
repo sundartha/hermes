@@ -176,8 +176,10 @@ async function fahreKaeufer(t, { nummer = 0, zustand, stoerung = {}, laufEndetNa
   assert.ok(kaeufer, `der Lasttreiber hat das Szenario kaeufer, hat aber ${Object.keys(options.scenarios).join(", ")}`);
   fahreBisZumEnde(ablaeufe[kaeufer.exec]);
   const fehler = k6.zaehler.filter(([name]) => name === "ablauf_fehler").length;
-  const belege = () => belegzeilen.leseKaeuferBelege(zeilenAus(ausgabe).map(imRahmenVonK6));
-  return { ersteAnfrage, angefragt, nachgefragt, fehler, fehlerzeilen: zeilenAus(fehlerausgabe), belege, dauerMin: vergangenMin() };
+  const alleBelege = () => belegzeilen.leseKaeuferBelege(zeilenAus(ausgabe).map(imRahmenVonK6));
+  const belege = () => alleBelege().map((beleg) => Object.fromEntries(Object.entries(beleg).filter(([feld]) => feld !== "fertigUm")));
+  const fertigNachS = () => alleBelege().map(({ fertigUm }) => (fertigUm - LAST_BEGINN) / MS_JE_SEKUNDE);
+  return { ersteAnfrage, angefragt, nachgefragt, fehler, fehlerzeilen: zeilenAus(fehlerausgabe), belege, fertigNachS, dauerMin: vergangenMin() };
 }
 
 const konto = (accountEmail, nummerDa) => jsonAntwort({ accountEmail, subscription: { zustand: "aktiv" }, agent: nummerDa ? { numberStatus: "active", number: "+12025550123" } : { numberStatus: "pending", number: null } });
@@ -383,6 +385,17 @@ for (const [fall, zustand, grund] of [
   test(`Hat ein angekommener Käufer nach 60 Minuten keine Rufnummer, nennt die Fehlerzeile den Grund: ${fall}`, async (t) => {
     const { fehlerzeilen } = await fahreKaeufer(t, { zustand });
     assert.deepEqual(fehlerzeilen, [`ablauf_fehler | kaeufer | route_kontostand | ${grund}`]);
+  });
+}
+
+for (const [fall, zustand, stoerung, sekunden] of [
+  ["nach 42 Sekunden im Konto ankommt, auch wenn seine Rufnummer erst nach 98 Sekunden da ist", (email) => (uhr.vergangenMs < 42_000 ? jsonAntwort({}, HTTP_NICHT_ANGEMELDET) : konto(email, uhr.vergangenMs >= 98_000)), {}, 42],
+  ["nach 30 Sekunden an der Kasse abgewiesen wird", (email) => konto(email, true), { [`${HERMES}${KASSE_OEFFNEN}`]: () => jsonAntwort({}, HTTP_ZU_VIELE) }, 30],
+  ["nach 30 Sekunden bezahlt und dann 60 Sekunden vergeblich auf sein Konto wartet", () => jsonAntwort({}, HTTP_NICHT_ANGEMELDET), {}, 90],
+]) {
+  test(`Der Lasttreiber meldet, wann ein Käufer angekommen oder gescheitert ist, denn so lange gelten die Messwerte: ${sekunden} Sekunden nach Beginn der Last, wenn er ${fall}`, async (t) => {
+    const { fertigNachS } = await fahreKaeufer(t, { nummer: 500, zustand, stoerung });
+    assert.deepEqual(fertigNachS(), [sekunden]);
   });
 }
 

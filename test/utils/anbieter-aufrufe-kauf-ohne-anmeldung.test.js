@@ -8,7 +8,6 @@ import { ANLEGEN, HTTP_STOERUNG, kaufGemeldet } from "../helpers/kauf-ohne-anmel
 
 const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
-const HTTP_NICHT_VERFUEGBAR = 503;
 const KUNDE = "cus_kauf_ohne_konto";
 
 const kaufe = ({ anbieter }) => anbieter.stripe.kaufAnlegen({ kunde: KUNDE, preis: PREIS.starter, email: "max.muster@kunde.de" });
@@ -39,11 +38,11 @@ test("Ein Kauf ohne Anmeldung zählt je Anbieter-Aufruf genau einen erfolgreiche
   ]);
 });
 
-test("Antwortet WorkOS auf das Anlegen mit 500, wiederholt Stripe die Meldung, und der Betreiber sieht die Störung als Fehler gezählt", ZEITGRENZE, async (t) => {
+test("Antwortet WorkOS auf das Anlegen mit 500, ist die Meldung trotzdem angenommen, und der Betreiber sieht die Störung als Fehler gezählt", ZEITGRENZE, async (t) => {
   const { status, mandanten, punkte } = await kaufMelden(t, ({ anbieter }) =>
     anbieter.stoere(({ vorgang }) => (vorgang === ANLEGEN ? { status: HTTP_STOERUNG, koerper: {} } : null)),
   );
-  assert.equal(status, HTTP_NICHT_VERFUEGBAR, "Stripe soll die Meldung wiederholen");
+  assert.equal(status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   assert.deepEqual(mandanten, [], "es entsteht kein Mandant");
   assert.deepEqual(
     punkte.filter(({ anbieter, vorgang }) => anbieter === "workos" && vorgang === "nutzer-anlegen"),

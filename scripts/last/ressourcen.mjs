@@ -1,6 +1,6 @@
 import { cpus } from "node:os";
 
-import { ABLESE_FRIST_MS, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
+import { ABLESE_FRIST_MS, aufZehntel, bisZum, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
 import { sammleDatenbankBeiRender, sammleServerBeiRender } from "./ressourcen-render.mjs";
 import { sammleLeitungsplaetze, sammleServer } from "./ressourcen-server.mjs";
@@ -9,7 +9,6 @@ export const ERSATZ_STATUS_PFAD = "/status";
 const TAKT_MS = 10_000;
 const HTTP_OK = 200;
 const PROZENT = 100;
-const ZEHNTEL = 10;
 const ZIFFERN = 3;
 const HOECHSTENS_CPU_PROZENT = 80;
 const EIGENE_ABFRAGE = 1;
@@ -17,8 +16,9 @@ const BYTES_JE_MB = 1_000_000;
 const LEER = "–";
 const OHNE_MESSWERT = `${LEER} (Hermes hat dafür keinen eigenen Messwert)`;
 
+export const KEIN_VOLLER_TAKT = "kein_voller_takt";
 const GRUND = Object.freeze({
-  keinTakt: "kein_voller_takt",
+  keinTakt: KEIN_VOLLER_TAKT,
   ersatzVeraltet: "ersatz_veraltet",
   ersatzNichtErreichbar: "ersatz_nicht_erreichbar",
   ersatzUnlesbar: "ersatz_status_unlesbar",
@@ -26,9 +26,7 @@ const GRUND = Object.freeze({
   ohneVerpassteStarts: "k6_meldet_keine_zahl",
 });
 
-const aufZehntel = (wert) => Math.round(wert * ZEHNTEL) / ZEHNTEL;
-
-async function leseErsatz({ abfrage, ersatz }) {
+async function frageErsatz({ abfrage, ersatz }) {
   try {
     const antwort = await abfrage(`${ersatz}${ERSATZ_STATUS_PFAD}`, { redirect: "error", signal: AbortSignal.timeout(ABLESE_FRIST_MS) });
     if (antwort.status !== HTTP_OK) return { grund: `ersatz_status_http_${antwort.status}` };
@@ -37,6 +35,11 @@ async function leseErsatz({ abfrage, ersatz }) {
   } catch {
     return { grund: GRUND.ersatzNichtErreichbar };
   }
+}
+
+async function leseErsatz(zugang) {
+  const um = Date.now();
+  return { um, ...(await frageErsatz(zugang)) };
 }
 
 function ersatzCpu(anfang, takte, ende) {
@@ -63,16 +66,16 @@ function zaehleUnbekannte({ status }) {
   return istZahl(summe) ? summe : undefined;
 }
 
-function unbekannteImLauf(anfang, takte, ende) {
+function unbekannteImLauf(anfang, spaetere) {
   const vorher = zaehleUnbekannte(anfang);
-  const nachher = [...takte, ende].map(zaehleUnbekannte).findLast(istZahl);
+  const nachher = spaetere.map(zaehleUnbekannte).findLast(istZahl);
   if (vorher === undefined) return nichtGemessen(anfang.grund ?? GRUND.ersatzUnlesbar);
-  if (nachher === undefined) return nichtGemessen(ende.grund ?? GRUND.ersatzUnlesbar);
+  if (nachher === undefined) return nichtGemessen(grundDerTakte(spaetere));
   const neuGestartet = nachher < vorher;
   return { wert: neuGestartet ? nachher : nachher - vorher };
 }
 
-function sammleErsatz(zugang) {
+export function sammleErsatz(zugang) {
   const takte = [];
   let anfang;
   return {
@@ -82,13 +85,15 @@ function sammleErsatz(zugang) {
     takt: () => {
       takte.push(leseErsatz(zugang));
     },
-    ende: async () => {
-      const [erste, letzte, ...imTakt] = await Promise.all([anfang, leseErsatz(zugang), ...takte]);
+    ende: async (_ergebnis, endeMs) => {
+      const [erste, letzte, ...alleTakte] = await Promise.all([anfang, leseErsatz(zugang), ...takte]);
+      const imTakt = bisZum(alleTakte, endeMs);
       const offene = imTakt.map(({ status }) => (istZahl(status?.offeneAnfragen) ? Math.max(0, status.offeneAnfragen - EIGENE_ABFRAGE) : undefined));
       return {
         ...ersatzCpu(erste, imTakt, letzte),
         offeneAnfragen: fasseAblesungenZusammen(offene, grundDerTakte(imTakt)),
-        unbekanntePfade: unbekannteImLauf(erste, imTakt, letzte),
+        unbekanntePfade: unbekannteImLauf(erste, bisZum([...alleTakte, letzte], endeMs)),
+        takteOhneAntwort: { wert: imTakt.filter(({ status }) => status === undefined).length },
       };
     },
   };
@@ -100,7 +105,7 @@ function cpuZeiten(kerne) {
   return { gesamt, ruhend: zeiten.reduce((summe, { idle }) => summe + idle, 0) };
 }
 
-function sammleLasttreiber(kerne) {
+export function sammleLasttreiber(kerne = cpus) {
   const takte = [];
   let zuletzt;
   return {
@@ -111,17 +116,20 @@ function sammleLasttreiber(kerne) {
       const jetzt = cpuZeiten(kerne);
       const gesamt = jetzt.gesamt - zuletzt.gesamt;
       const beschaeftigt = gesamt - (jetzt.ruhend - zuletzt.ruhend);
-      takte.push(gesamt > 0 ? aufZehntel((beschaeftigt * PROZENT) / gesamt) : undefined);
+      takte.push({ um: Date.now(), prozent: gesamt > 0 ? aufZehntel((beschaeftigt * PROZENT) / gesamt) : undefined });
       zuletzt = jetzt;
     },
-    ende: ({ verpassteStarts }) => ({
-      cpuProzent: fasseAblesungenZusammen(takte, takte.length === 0 ? GRUND.keinTakt : GRUND.cpuZeitenStehen),
-      verpassteStarts: istZahl(verpassteStarts) ? { wert: verpassteStarts } : nichtGemessen(GRUND.ohneVerpassteStarts),
-    }),
+    ende: ({ verpassteStarts }, endeMs) => {
+      const anteile = bisZum(takte, endeMs).map(({ prozent }) => prozent);
+      return {
+        cpuProzent: fasseAblesungenZusammen(anteile, anteile.length === 0 ? GRUND.keinTakt : GRUND.cpuZeitenStehen),
+        verpassteStarts: istZahl(verpassteStarts) ? { wert: verpassteStarts } : nichtGemessen(GRUND.ohneVerpassteStarts),
+      };
+    },
   };
 }
 
-function ungueltigWegen({ ersatz, lasttreiber }) {
+export function ungueltigWegen({ ersatz, lasttreiber }) {
   const ueberlastet = [
     ["Ersatz-Server", ersatz.cpuProzent.hoechst],
     ["Lasttreiber", lasttreiber.cpuProzent.hoechst],
@@ -137,16 +145,16 @@ export function gueltigkeit(gruende) {
   return gruende.length === 0 ? { gueltig: true } : { gueltig: false, grund: gruende.join("; ") };
 }
 
-function vereine(...quellen) {
+export function vereine(...quellen) {
   return {
     beginn: () => quellen.forEach((quelle) => quelle.beginn()),
     takt: () => quellen.forEach((quelle) => quelle.takt()),
     abbruch: () => Promise.all(quellen.map((quelle) => quelle.abbruch?.())),
-    ende: async (ergebnis) => Object.assign({}, ...(await Promise.all(quellen.map((quelle) => quelle.ende(ergebnis))))),
+    ende: async (ergebnis, endeMs) => Object.assign({}, ...(await Promise.all(quellen.map((quelle) => quelle.ende(ergebnis, endeMs))))),
   };
 }
 
-export async function messeImTakt(quellen, arbeit) {
+export async function messeImTakt(quellen, arbeit, endeDerMessung = () => Number.POSITIVE_INFINITY) {
   const sammler = Object.entries(quellen);
   for (const [, quelle] of sammler) quelle.beginn();
   const takt = setInterval(() => {
@@ -158,11 +166,12 @@ export async function messeImTakt(quellen, arbeit) {
       await Promise.all(sammler.map(([, quelle]) => quelle.abbruch?.()));
       throw fehler;
     });
-  const ressourcen = Object.fromEntries(await Promise.all(sammler.map(async ([name, quelle]) => [name, await quelle.ende(ergebnis)])));
+  const endeMs = endeDerMessung(ergebnis);
+  const ressourcen = Object.fromEntries(await Promise.all(sammler.map(async ([name, quelle]) => [name, await quelle.ende(ergebnis, endeMs)])));
   return { ergebnis, ressourcen };
 }
 
-export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, render, fuehreAus, kerne = cpus }) {
+export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, render, fuehreAus, kerne }) {
   return async (befehl, konfiguration) => {
     const quellen = {
       server: vereine(sammleServerBeiRender(render), sammleServer(metrik)),
@@ -176,7 +185,7 @@ export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, render, fueh
   };
 }
 
-const BEI_RENDER = Object.freeze([
+const VERBRAUCH = Object.freeze([
   { text: "CPU", feld: "cpu" },
   { text: "Arbeitsspeicher", feld: "speicher" },
 ]);
@@ -185,7 +194,7 @@ const ZEILEN = Object.freeze([
   {
     name: "Server",
     lies: ({ server }) => server,
-    auslastung: [...BEI_RENDER, { text: "Verzögerung der Ereignisschleife (p99)", feld: "eventloopP99Ms", einheit: " ms" }],
+    auslastung: [...VERBRAUCH, { text: "Verzögerung der Ereignisschleife (p99)", feld: "eventloopP99Ms", einheit: " ms" }],
     stau: [
       { text: "wartende Datenbankzugriffe", feld: "dbPoolWartend" },
       { text: "Alter des ältesten Auftrags", feld: "warteschlangeAlterS", einheit: " s" },
@@ -216,7 +225,7 @@ const ZEILEN = Object.freeze([
     name: "Datenbank",
     lies: ({ datenbank }) => datenbank,
     auslastung: [
-      ...BEI_RENDER,
+      ...VERBRAUCH,
       { text: "offene Verbindungen", feld: "verbindungenOffen" },
       { text: "aktive Verbindungen", feld: "verbindungenAktiv" },
       { text: "Größe", feld: "groesseBytes", einheit: " MB", teiler: BYTES_JE_MB },
@@ -260,7 +269,7 @@ function verbrauchText(wert) {
 function wertText(wert, { einheit = "", teiler = 1 }) {
   if (wert.nichtGemessen !== undefined) return `nicht gemessen (${wert.nichtGemessen})`;
   if (wert.wert !== undefined) return `${wert.wert}${einheit}`;
-  if (wert.einheit !== undefined) return verbrauchText(wert);
+  if (wert.einheit !== undefined || wert.hoechstProzent !== undefined) return verbrauchText(wert);
   return spanneText(wert, (zahl) => `${aufZehntel(zahl / teiler)}${einheit}`);
 }
 

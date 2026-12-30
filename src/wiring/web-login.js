@@ -33,7 +33,9 @@ import {
   makeStripeWebhookRoute,
   runContractEndCleanupSweep,
   runKontoLoeschLauf,
+  runOffeneKundenLauf,
   runStuendlicherAbgleich,
+  verarbeiteKunde,
   mountWiderruf,
   kundenmailLauf,
   seitenSprache,
@@ -94,6 +96,12 @@ const KUNDENMAIL_INTERVAL_MS = MS_PER_MINUTE;
 
 function scheduleKundenmail(zeitplan, dienste) {
   return scheduleSweep(zeitplan, { name: "kundenmail", logTag: "[kundenmail]", intervalMs: KUNDENMAIL_INTERVAL_MS }, () => kundenmailLauf(dienste));
+}
+
+const STRIPE_OFFEN_INTERVAL_MS = MS_PER_MINUTE;
+
+function scheduleStripeOffen(zeitplan, dienste) {
+  return scheduleSweep(zeitplan, { name: "stripe-offen", logTag: "[stripe-offen]", intervalMs: STRIPE_OFFEN_INTERVAL_MS }, () => runOffeneKundenLauf(dienste));
 }
 
 const KUNDENWUNSCH_INTERVAL_MS = MS_PER_DAY;
@@ -163,14 +171,14 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const applyTenantIdentity = makeApplyTenantIdentity(store);
   const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
-  const alarm = ({ schluessel, meldezeile }) =>
-    sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass: "kauf-konto", schluessel, status: "alert", meldezeile });
+  const alarm = ({ schluessel, meldezeile, anlass = "kauf-konto" }) =>
+    sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass, schluessel, status: "alert", meldezeile });
   const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
   const emailDienste = {
     emailHatKonto: makeEmailHatKonto({ accounts, workos }),
     emailBerichtigen: makeEmailBerichtigen({ accounts, workos, billing: stripeBilling, store, abrechnung }),
   };
-  return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste };
+  return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm };
 }
 
 function loginBremseMiddleware(portalRunner, config) {
@@ -178,7 +186,7 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos }) {
+async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
   await scheduleKundenwunsch(zeitplan, wuenscheAufraeumen);
@@ -190,6 +198,7 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
     auditStore, sipRegistrar: nummern?.sipRegistrar,
   });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
+  await scheduleStripeOffen(zeitplan, offeneKunden);
   await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {
     bereiche: abgleich.bereiche,
@@ -213,6 +222,11 @@ function mountPortalState({ app, webAuthMw, portalStore }) {
   });
 }
 
+function mountStripeKunden(app, pfad, dienste) {
+  app.post(pfad, makeStripeWebhookRoute(dienste));
+  return (kunde) => verarbeiteKunde(dienste, kunde);
+}
+
 export async function wireWebLogin({
   app,
   config,
@@ -227,6 +241,7 @@ export async function wireWebLogin({
   sendeAlarm,
   sendeVorfall,
   nummern,
+  reiheStripeKundeEin,
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
@@ -235,7 +250,7 @@ export async function wireWebLogin({
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
-  const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste } = verdrahteKauf({ store, accounts, config, sendeVorfall });
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm } = verdrahteKauf({ store, accounts, config, sendeVorfall });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -305,7 +320,7 @@ export async function wireWebLogin({
     auditStore, sipRegistrar: nummern?.sipRegistrar,
     mandantFuerStripeKunde,
   };
-  app.post(stripeWebhookPath, makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
+  const verarbeiteStripeKunde = mountStripeKunden(app, stripeWebhookPath, { config, messaging, sendeAlarm, reiheStripeKundeEin, ...stripeWebhookDeps });
 
   console.log("[boot] Web-Login aktiv");
 
@@ -317,7 +332,7 @@ export async function wireWebLogin({
   const zeitplaeneAnmelden = () =>
     anmeldenZeitplaene({
       alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
-      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos });
+      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden: { stripeAbgleich: store.stripeAbgleich, reiheEin: reiheStripeKundeEin, alarm } });
 
-  return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
+  return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden, verarbeiteStripeKunde };
 }

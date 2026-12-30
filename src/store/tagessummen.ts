@@ -2,8 +2,8 @@ import { CANCELED, CATALOG_SLUGS, FAILURE_REASON_BASE_TOKENS, MIKRO_USD_JE_USD, 
 
 const ANGENOMMEN = "angenommen";
 const LAUFEND = "laufend";
-const SONSTIGE = "sonstige";
-const ABGEBROCHEN: AnrufZustand = "cancelled";
+export const SONSTIGE = "sonstige";
+export const ABGEBROCHEN: AnrufZustand = "cancelled";
 const RICHTUNGEN = ["inbound", "outbound"];
 const ERGEBNISSE = [ANGENOMMEN, LAUFEND, ...FAILURE_REASON_BASE_TOKENS, SONSTIGE];
 

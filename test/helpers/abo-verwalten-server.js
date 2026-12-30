@@ -1,6 +1,7 @@
 import express from "express";
 
 import { config } from "../../src/config.ts";
+import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -10,6 +11,7 @@ import {
   STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
@@ -71,7 +73,8 @@ async function starten({ kunden, protokoll, ...einstellungen }) {
   const app = express();
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
   const laeufe = new Map();
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const stripeKunden = stripeKundenWarteschlange(makeMemoryQueue);
+  const { zeitplaeneAnmelden, verarbeiteStripeKunde } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
     config: konfiguration(einstellungen),
@@ -82,19 +85,26 @@ async function starten({ kunden, protokoll, ...einstellungen }) {
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
+    reiheStripeKundeEin: stripeKunden.reiheStripeKundeEin,
   });
   const cookies = new Map();
   for (const angaben of kunden) cookies.set(angaben.kunde, await anmelden(runner, angaben));
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
+  const basis = `http://${LOKAL}:${server.address().port}`;
   let angemeldet = null;
   const kundenmailLauf = async () => {
     angemeldet ??= zeitplaeneAnmelden();
     await angemeldet;
     await laeufe.get("kundenmail")();
   };
-  return { cookies, server, kundenmailLauf, basis: `http://${LOKAL}:${server.address().port}` };
+  const melde = async (ereignis) => {
+    const antwort = await signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis);
+    await stripeKunden.arbeiteAb(verarbeiteStripeKunde);
+    return antwort;
+  };
+  return { cookies, server, kundenmailLauf, melde, basis };
 }
 
 function mitMailversand(stripeAntwort, mails) {
@@ -120,7 +130,7 @@ export async function mitAngemeldetemKunden(
 ) {
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
-  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, protokoll, preise, minuten, veroeffentlichbarerSchluessel });
+  const { cookies, server, basis, kundenmailLauf, melde: zustellen } = await starten({ kunden, protokoll, preise, minuten, veroeffentlichbarerSchluessel });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };
@@ -135,7 +145,7 @@ export async function mitAngemeldetemKunden(
     const antwort = frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(KUNDE) : undefined });
     return versand ? mitVersandlauf(antwort) : antwort;
   };
-  const melde = (ereignis) => mitVersandlauf(signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis));
+  const melde = (ereignis) => mitVersandlauf(zustellen(ereignis));
   try {
     await withStripeStub(mitMailversand(stripe.fetchAttrappe, mails), () => lauf({ hole, sende, melde, mails, protokoll }));
   } finally {

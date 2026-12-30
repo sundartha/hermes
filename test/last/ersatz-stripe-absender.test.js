@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import * as stripe from "../../scripts/ersatz/stripe.mjs";
-import { warteBis } from "../pg-helpers.js";
-import { kaufeAmErsatz } from "./ersatz-kauf-melden.js";
+import { alleStripeMeldungenZugestellt, kaufeAmErsatz } from "./ersatz-kauf-melden.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
@@ -22,13 +21,13 @@ for (const [nummer, adresse] of [
 
 async function meldeEinenKauf(t, hermesAntwortet) {
   const { ersatz, empfaenger } = await kaufeAmErsatz(t, hermesAntwortet);
-  const meldungen = await warteBis(t, { quellen: [empfaenger.quelle] }, () => (empfaenger.meldungen().length === hermesAntwortet.length ? empfaenger.meldungen() : null));
-  return { ersatz, meldungen };
+  await alleStripeMeldungenZugestellt(ersatz);
+  return { ersatz, meldungen: empfaenger.meldungen() };
 }
 
-test("Weist Hermes eine Stripe-Meldung ab, kommt jede Wiederholung von der nächsten Webhook-Adresse, die Stripe veröffentlicht", ZEITGRENZE, async (t) => {
+test("Weist Hermes eine der drei Meldungen eines Kaufs zweimal ab, kommen alle fünf Zustellungen von verschiedenen Webhook-Adressen, die Stripe veröffentlicht", ZEITGRENZE, async (t) => {
   const { meldungen } = await meldeEinenKauf(t, [HTTP_ZU_VIELE, HTTP_ZU_VIELE, HTTP_OK]);
-  assert.deepEqual(meldungen.map(({ kopf }) => kopf["x-forwarded-for"]), ["3.18.12.63", "3.130.192.231", "13.235.14.237"]);
+  assert.deepEqual(meldungen.map(({ kopf }) => kopf["x-forwarded-for"]).sort(), ["13.235.122.149", "13.235.14.237", "18.211.135.69", "3.130.192.231", "3.18.12.63"]);
 });
 
 for (const [fall, hermesAntwortet, abgewiesen] of [

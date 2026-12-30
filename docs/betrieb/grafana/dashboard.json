@@ -605,7 +605,7 @@
     },
     {
       "type": "row",
-      "title": "Heute",
+      "title": "Kunden",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -616,13 +616,637 @@
       "panels": []
     },
     {
+      "type": "table",
+      "title": "Kunden mit Ergebnis",
+      "description": "Welcher Anteil der zahlenden Kunden in einer Woche mindestens einen Anruf mit Ergebnis hatte, die neueste Woche oben. Ein Anruf hat ein Ergebnis, wenn Hermes mit einem Menschen gesprochen hat und eine Zusammenfassung vorliegt. Auch eine Absage zählt. Zahlend ist, wer am Ende der Woche ein laufendes Abo ohne offene Zahlung hatte. Eine Woche läuft von Montag bis Sonntag (UTC), steht spätestens zwei Tage nach ihrem Ende fest und ändert sich danach nicht mehr. Wochen ohne zahlende Kunden fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Kunden mit Ergebnis",
+              "Value #C": "Zahlende Kunden"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Anrufe mit Ergebnis je aktivem Kunden",
+      "description": "Wie viele Anrufe mit Ergebnis ein aktiver Kunde in einer Woche im Durchschnitt hatte, die neueste Woche oben. Aktiv ist, wer in der Woche mindestens einen Anruf hatte, auch wenn alle scheiterten und auch ohne laufendes Abo. Was als Ergebnis zählt und wann eine Woche feststeht, erklärt „Kunden mit Ergebnis“. Wochen ohne Anrufe fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Je aktivem Kunden",
+              "Value #B": "Anrufe mit Ergebnis",
+              "Value #C": "Aktive Kunden"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "table",
+      "title": "Anrufe mit Ergebnis je aktivem Kunden, nach Richtung",
+      "description": "Wie sich die Anrufe mit Ergebnis der letzten festgehaltenen Woche auf ausgehende und eingehende verteilen. Geteilt wird jeweils durch alle aktiven Kunden der Woche. Eine Richtung mit weniger als zehn Kunden steht nicht einzeln da: Kleine Richtungen werden zu „Andere“ zusammengefasst, und hat auch „Andere“ weniger als zehn Kunden, fehlt sie.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 38
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"richtung\"}) / max by (zeitraum, auspraegung) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"richtung\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"richtung\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"haeufigkeit\", merkmal=\"richtung\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "auspraegung": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "auspraegung": "Richtung",
+              "Value #A": "Je aktivem Kunden",
+              "Value #B": "Anrufe mit Ergebnis",
+              "Value #C": "Aktive Kunden"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Richtung",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Richtung"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "outbound": {
+                        "text": "Ausgehend"
+                      },
+                      "inbound": {
+                        "text": "Eingehend"
+                      },
+                      "andere": {
+                        "text": "Andere"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Ausgehende Aufträge mit Ergebnis",
+      "description": "Welcher Anteil der ausgehenden Aufträge einer Woche ein Ergebnis hatte, die neueste Woche oben. Eingehende Anrufe zählen nicht mit. Was als Ergebnis zählt und wann eine Woche feststeht, erklärt „Kunden mit Ergebnis“. Wochen ohne ausgehende Aufträge fehlen.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 38
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Aufträge mit Ergebnis",
+              "Value #C": "Alle Aufträge"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Warum Aufträge kein Ergebnis hatten",
+      "description": "Woran die ausgehenden Aufträge der letzten festgehaltenen Woche ohne Ergebnis lagen, der häufigste Grund oben. Jeder Auftrag ohne Ergebnis hat genau einen Grund, geteilt wird durch alle ausgehenden Aufträge der Woche. Ein Grund mit weniger als zehn Kunden steht nicht einzeln da: Kleine Gründe werden zu „Andere“ zusammengefasst, und hat auch „Andere“ weniger als zehn Kunden, fehlt sie.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"grund\"}) / max by (zeitraum, auspraegung) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"grund\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"grund\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum, auspraegung) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"gelingen\", merkmal=\"grund\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "auspraegung": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "auspraegung": "Grund",
+              "Value #A": "Anteil",
+              "Value #B": "Aufträge mit diesem Grund",
+              "Value #C": "Alle Aufträge"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Aufträge mit diesem Grund",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Grund"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "no-answer": {
+                        "text": "Keine Antwort"
+                      },
+                      "mailbox": {
+                        "text": "Mailbox"
+                      },
+                      "busy": {
+                        "text": "Besetzt"
+                      },
+                      "canceled": {
+                        "text": "Abgebrochen"
+                      },
+                      "failed": {
+                        "text": "Fehlgeschlagen"
+                      },
+                      "not-placed": {
+                        "text": "Nicht gestartet"
+                      },
+                      "unreachable": {
+                        "text": "Nicht erreichbar"
+                      },
+                      "result-unknown": {
+                        "text": "Ausgang unbekannt"
+                      },
+                      "at-capacity": {
+                        "text": "Hermes ausgelastet"
+                      },
+                      "provider-error": {
+                        "text": "Fehler beim Sprachdienst"
+                      },
+                      "content-guardrail": {
+                        "text": "Von der Inhaltsprüfung beendet"
+                      },
+                      "max-duration-cap": {
+                        "text": "Höchstdauer erreicht"
+                      },
+                      "budget-exhausted": {
+                        "text": "Minuten aufgebraucht"
+                      },
+                      "niemand": {
+                        "text": "Abgehoben, niemand sprach"
+                      },
+                      "ohne_zusammenfassung": {
+                        "text": "Ohne Zusammenfassung"
+                      },
+                      "unklar": {
+                        "text": "Unklar, wer dran war"
+                      },
+                      "sonstige": {
+                        "text": "Nicht abgehoben, Grund unbekannt"
+                      },
+                      "andere": {
+                        "text": "Andere"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Erneut angerufen binnen 24 Stunden",
+      "description": "Nach welchem Anteil der ausgehenden Anrufe mit Ergebnis der Kunde binnen 24 Stunden nach dem Gesprächsende dieselbe Nummer erneut anrufen ließ, die neueste Woche oben. Ein hoher Anteil kann heißen, dass ein Anruf sein Anliegen nicht erledigt hat. Mehrere weitere Aufträge zählen für einen Anruf einmal, auch wenn sie selbst kein Ergebnis hatten. Es zählt die Woche des ersten Anrufs. Was als Ergebnis zählt, erklärt „Kunden mit Ergebnis“. Eine Woche steht frühestens 26 Stunden und spätestens zwei Tage nach ihrem Ende fest. Wochen ohne ausgehende Anrufe mit Ergebnis fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Erneut angerufen",
+              "Value #C": "Ausgehende Anrufe mit Ergebnis"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 56
+      },
+      "panels": []
+    },
+    {
       "type": "bargauge",
       "title": "Anrufe heute",
       "gridPos": {
         "h": 8,
         "w": 16,
         "x": 0,
-        "y": 28
+        "y": 57
       },
       "datasource": {
         "type": "prometheus",
@@ -652,7 +1276,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 28
+        "y": 57
       },
       "datasource": {
         "type": "prometheus",
@@ -681,7 +1305,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 36
+        "y": 65
       },
       "datasource": {
         "type": "prometheus",
@@ -716,7 +1340,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 36
+        "y": 65
       },
       "datasource": {
         "type": "prometheus",
@@ -744,7 +1368,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 36
+        "y": 65
       },
       "datasource": {
         "type": "prometheus",
@@ -779,7 +1403,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 44
+        "y": 73
       },
       "datasource": {
         "type": "prometheus",
@@ -807,7 +1431,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 44
+        "y": 73
       },
       "datasource": {
         "type": "prometheus",
@@ -837,7 +1461,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 81
       },
       "panels": []
     },
@@ -848,7 +1472,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 61
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -868,7 +1492,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 61
+        "y": 90
       },
       "datasource": {
         "type": "prometheus",
@@ -888,7 +1512,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 69
+        "y": 98
       },
       "datasource": {
         "type": "prometheus",
@@ -908,7 +1532,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 69
+        "y": 98
       },
       "datasource": {
         "type": "prometheus",
@@ -928,7 +1552,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 77
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -948,7 +1572,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 77
+        "y": 106
       },
       "datasource": {
         "type": "prometheus",
@@ -963,12 +1587,252 @@
     },
     {
       "type": "timeseries",
+      "title": "Belegte Datenbankverbindungen",
+      "description": "Wie viele Verbindungen auf dem Datenbankserver belegt sind und wie viele er höchstens zulässt. Alle Verbindungen zählen, auch die anderer Programme. Gemessen wird einmal je Minute, kurze Spitzen fehlen. Einige Plätze der Grenze hält Postgres für Administratoren frei, Hermes bekommt deshalb schon kurz vor der Grenze keine Verbindung mehr.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 114
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_db_connections_used{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "belegt"
+        },
+        {
+          "refId": "B",
+          "expr": "max(hermes_db_connections_limit{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "Grenze"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Älteste offene Transaktion",
+      "description": "Wie lange die älteste Transaktion in der Datenbank von Hermes schon offen ist, 0 heißt keine. Bleibt eine lange offen, kann Postgres überschriebene Zeilen nicht entfernen: Tabellen wachsen, und Abfragen werden langsamer. Gemessen wird einmal je Minute. Transaktionen anderer Datenbankrollen sieht Hermes nicht.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 114
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_db_transaction_oldest_age_seconds{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "Alter"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Anteil toter Zeilen",
+      "description": "Welcher Anteil der Zeilen gelöscht oder überschrieben ist und noch Platz belegt, über alle Tabellen und in der am stärksten betroffenen. Postgres schätzt die Zahlen und räumt solche Zeilen von selbst auf, Werte bis etwa 20 % sind normal. Tabellen mit weniger als 1.000 Zeilen zählen nicht, tote mitgerechnet. Steigt der Anteil weiter, zuerst „Älteste offene Transaktion“ prüfen: Eine lange offene Transaktion verhindert das Aufräumen. Gemessen wird einmal je Minute.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 122
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "{{tabelle}}"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Zeilen hinter dem Anteil",
+      "description": "Aus wie vielen Zeilen „Anteil toter Zeilen“ zuletzt entstand, der höchste Anteil oben. „Zeilen“ sind lebende und tote zusammen. „alle Tabellen“ ist die Summe aller Tabellen ab 1.000 Zeilen, daneben steht nur die am stärksten betroffene. Hat keine Tabelle tote Zeilen, fehlt diese. Wechselt sie, kann die vorige noch einige Minuten mit dastehen.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 122
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (tabelle) (hermes_db_rows_dead{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (tabelle) (hermes_db_rows_counted{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "tabelle": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "tabelle": "Tabelle",
+              "Value #A": "Anteil",
+              "Value #B": "Tote Zeilen",
+              "Value #C": "Zeilen"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "title": "Datenbankanweisungen je Anruf",
+      "description": "Wie viele Anweisungen Hermes im gewählten Zeitraum an die Datenbank schickte, geteilt durch die begonnenen ein- und ausgehenden Anrufe. Hintergrundarbeit zählt mit, bei wenigen Anrufen ist der Wert deshalb hoch. Ohne Anruf im Zeitraum fehlt er. BEGIN und COMMIT zählen je als eine Anweisung, gescheiterte zählen mit. Mehrere Anweisungen in einem Aufruf zählen als eine. Die teuersten Abfragen stehen bei Render in der Datenbank unter „Top Queries“.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 130
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]))) / (sum(max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum(max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 0,
+              "Value #B": 1,
+              "Value #C": 2
+            },
+            "renameByName": {
+              "Value #A": "Anweisungen je Anruf",
+              "Value #B": "Anweisungen",
+              "Value #C": "Anrufe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 85
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -988,7 +1852,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -1009,7 +1873,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 146
       },
       "datasource": {
         "type": "prometheus",
@@ -1030,7 +1894,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 146
       },
       "datasource": {
         "type": "prometheus",
@@ -1051,7 +1915,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 101
+        "y": 154
       },
       "datasource": {
         "type": "prometheus",
@@ -1072,7 +1936,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 101
+        "y": 154
       },
       "datasource": {
         "type": "prometheus",
@@ -1093,7 +1957,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 109
+        "y": 162
       },
       "datasource": {
         "type": "prometheus",
@@ -1114,7 +1978,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 109
+        "y": 162
       },
       "datasource": {
         "type": "prometheus",
@@ -1135,7 +1999,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 117
+        "y": 170
       },
       "datasource": {
         "type": "prometheus",
@@ -1155,7 +2019,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 117
+        "y": 170
       },
       "datasource": {
         "type": "prometheus",
@@ -1175,7 +2039,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 178
       },
       "datasource": {
         "type": "prometheus",
@@ -1196,7 +2060,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 133
+        "y": 186
       },
       "datasource": {
         "type": "prometheus",
@@ -1217,7 +2081,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 133
+        "y": 186
       },
       "datasource": {
         "type": "prometheus",
@@ -1238,7 +2102,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 141
+        "y": 194
       },
       "datasource": {
         "type": "prometheus",
@@ -1259,7 +2123,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 141
+        "y": 194
       },
       "datasource": {
         "type": "prometheus",
@@ -1280,7 +2144,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 149
+        "y": 202
       },
       "datasource": {
         "type": "prometheus",
@@ -1300,7 +2164,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 149
+        "y": 202
       },
       "datasource": {
         "type": "prometheus",
@@ -1320,7 +2184,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 157
+        "y": 210
       },
       "datasource": {
         "type": "prometheus",
@@ -1340,7 +2204,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 157
+        "y": 210
       },
       "datasource": {
         "type": "prometheus",
@@ -1360,7 +2224,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 165
+        "y": 218
       },
       "datasource": {
         "type": "prometheus",

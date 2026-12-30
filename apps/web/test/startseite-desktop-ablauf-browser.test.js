@@ -30,7 +30,8 @@ const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.wi
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const STORY_RUNS = `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`;
-const TAVERN_HAS_PROMISED_MS = 3600;
+const TAVERN_HAS_PROMISED_MS = 7400;
+const NOTE_STOPS = [["chat", "400"], ["Hermes", "2100"], ["Taverne", "4800"], ["Hermes", "7200"], ["chat", "9000"]];
 const BARELY_SHOWN = 0.1;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes"];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
@@ -79,16 +80,36 @@ function phonePlaces() {
   return [...document.querySelector(window.scopeUnderTest).querySelectorAll(".ab-klingel")].map((bell) => bell.getBoundingClientRect().top - bell.ownerSVGElement.getBoundingClientRect().top);
 }
 
+function figureOfHermes() {
+  return inScope("svg .ab-hoerer")[0].parentElement.getBoundingClientRect();
+}
+
+function stopsOfNote(moments) {
+  const NEAR_PX = 40;
+  const places = {
+    chat: inScope("svg .ab-s1")[0].parentElement.getBoundingClientRect(),
+    Hermes: figureOfHermes(),
+    Taverne: inScope("svg .ab-klingel")[0].getBoundingClientRect(),
+  };
+  const distanceTo = ({ left, top, right, bottom }, note) => Math.hypot(Math.max(left - note.left, 0, note.left - right), Math.max(top - note.top, 0, note.top - bottom));
+  return moments.map((moment) => {
+    stopStoryAt(moment);
+    const [note] = shownNotes();
+    if (!note) return "unsichtbar";
+    const [nearest] = Object.entries(places).sort(([, one], [, other]) => distanceTo(one, note) - distanceTo(other, note));
+    return distanceTo(nearest[1], note) <= NEAR_PX ? nearest[0] : "unterwegs";
+  });
+}
+
 function taskReachesHermes() {
   const REACH_PX = 24;
   const [string] = inScope("svg .ab-c1");
   const [chat] = inScope("svg .ab-s1").map((task) => task.parentElement);
   const card = chat.getBoundingClientRect();
-  const note = inScope("svg .ab-hin")[0].getBoundingClientRect();
   const placeAt = (length) => string.getPointAtLength(length).matrixTransform(string.getScreenCTM());
   const [start, end] = [placeAt(0), placeAt(string.getTotalLength())];
   const isNear = ({ x: left, y: top }, box) => left > box.left - REACH_PX && left < box.right + REACH_PX && top > box.top - REACH_PX && top < box.bottom + REACH_PX;
-  return isNear(start, card) && isNear(end, note);
+  return isNear(start, card) && isNear(end, figureOfHermes());
 }
 
 function unusedWidthPercent() {
@@ -194,7 +215,7 @@ function watchAgreement(headText) {
 const CONSTANTS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)}; const SECTION = ${JSON.stringify(SECTION)};`;
 const FUNCTIONS = [
   CONSTANTS, ...CALLER_FUNCTIONS, ...TURNING_FUNCTIONS, everyLine, undrawnWords, wrongAboutWingInCorner, textInPicture, missingInPicture, undrawnInPicture, pictureShown, marcusInTavern, taskReachesHermes, unusedWidthPercent,
-  phonePlaces, shownNotes, promiseShown, stopStoryAt, promiseVanishes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
+  phonePlaces, figureOfHermes, stopsOfNote, shownNotes, promiseShown, stopStoryAt, promiseVanishes, suddenlyThere, watchStory, assistantInChat, watchAgreement,
 ];
 
 function condition(call, scope = SECTION) {
@@ -261,6 +282,14 @@ function noteTests(onDesktop) {
         await bringIntoView(tab);
         await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
         assert.deepEqual(await ask(tab, "suddenlyThere()"), []);
+      }));
+
+    test(`${size.width}×${size.height}: Der Zettel geht vom Chat zu Hermes, weiter zur Taverne, zurück zu Hermes und wieder hoch zum Chat`, () =>
+      onDesktop(size, async (tab) => {
+        await bringIntoView(tab);
+        await tab.until("Der Ablauf hat begonnen", STORY_RUNS);
+        const moments = NOTE_STOPS.map(([, moment]) => Number(moment));
+        assert.deepEqual(await ask(tab, `stopsOfNote(${JSON.stringify(moments)})`), NOTE_STOPS.map(([place]) => place));
       }));
 
     test(`${size.width}×${size.height}: Wählt man mitten im Anruf einen anderen Auftrag, gleitet der Zettel aus Hermes’ Hand zum Chat zurück, und die Zusage blendet aus`, () =>
@@ -333,14 +362,14 @@ function callerTests(onDesktop) {
 }
 
 function lookTests(onDesktop) {
-  test("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zum Zettel in Hermes’ Hand", () =>
+  test("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zu Hermes", () =>
     onDesktop({ ...HALF_WINDOW, reducedMotion: true }, async (tab) => {
       const MOST_UNUSED_PERCENT = 10;
       await bringIntoView(tab);
       await waitForFinishedPicture(tab);
       const unused = await ask(tab, "unusedWidthPercent()");
       assert.ok(unused <= MOST_UNUSED_PERCENT, `Neben dem Bild bleiben ${unused} % der Breite leer`);
-      assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit dem Zettel in Hermes’ Hand");
+      assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit Hermes");
     }));
 
   test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, dazu die drei Aufträge zum Aussuchen, kein Werkzeugname und keine MCP-Adresse, in beiden Sprachen", () =>

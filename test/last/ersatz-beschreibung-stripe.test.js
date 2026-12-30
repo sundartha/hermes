@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { legeStripeBestandAn } from "../gemeinsam/nachbau.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, mitEingerichteterKarte, rechnungVon, starterBestand, ueberfaelligerBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
 import {
   antwortVon,
   beschreibeBefunde,
@@ -12,13 +11,13 @@ import {
   pruefeAntwort,
   pruefeWert,
 } from "./anbieter-pruefung.js";
+import { alleStripeMeldungenZugestellt } from "./ersatz-kauf-melden.js";
 import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const DIENST = "stripe";
 const PFADE_PFAD = "/ersatz/pfade";
-const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const EREIGNIS_SCHEMA = ["components", "schemas", "event"];
 const SITZUNG_SCHEMA = ["components", "schemas", "checkout.session"];
@@ -327,38 +326,42 @@ test(
   },
 );
 
-test(
-  "ERSATZ-BESCHREIBUNG-STRIPE-2: die Meldung checkout.session.completed an Hermes erfüllt das Schema event und ihr data.object das Schema checkout.session",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const empfaenger = await starteEmpfaenger(t, (meldung, antwort) =>
-      antworteMit(antwort, HTTP_OK, { received: true }),
-    );
-    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
-    const fassung = ladeFassung(DIENST);
-    await legeAboAn(ersatz);
-    const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () =>
-      empfaenger.meldungen().find((eintrag) => eintrag.pfad === MELDUNG_PFAD),
-    );
-    assert.equal(meldung.daten?.type, EREIGNIS_ART, `die Meldung an Hermes ist ${EREIGNIS_ART}`);
-    const weg = `Meldung ${EREIGNIS_ART}`;
-    const { daten: ereignis } = meldung;
-    const befunde = [
-      ...pruefeWert({ fassung, schemaTeile: EREIGNIS_SCHEMA, wert: ereignis, weg }),
-      ...pruefeWert({
-        fassung,
-        schemaTeile: SITZUNG_SCHEMA,
-        wert: ereignis.data?.object,
-        weg: `${weg} data.object`,
-      }).map((befund) => ({ ...befund, zeiger: `/data/object${befund.zeiger}` })),
-    ];
-    assert.deepEqual(
-      befunde,
-      [],
-      `Abweichungen vom Ereignisschema der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
-    );
-  },
-);
+for (const [art, schema] of [
+  ["checkout.session.completed", "checkout.session"],
+  ["customer.subscription.created", "subscription"],
+  ["invoice.paid", "invoice"],
+]) {
+  test(
+    `ERSATZ-BESCHREIBUNG-STRIPE-2: die Meldung ${art} an Hermes erfüllt das Schema event und ihr data.object das Schema ${schema}`,
+    { timeout: ZEITGRENZE_MS },
+    async (t) => {
+      const empfaenger = await starteEmpfaenger(t, (meldung, antwort) =>
+        antworteMit(antwort, HTTP_OK, { received: true }),
+      );
+      const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+      const fassung = ladeFassung(DIENST);
+      await legeAboAn(ersatz);
+      await alleStripeMeldungenZugestellt(ersatz);
+      const ereignis = empfaenger.meldungen().map(({ daten }) => daten).find(({ type }) => type === art);
+      assert.ok(ereignis, `nach dem Kauf bekommt Hermes die Meldung ${art}, bekam nur: ${empfaenger.meldungen().map(({ daten }) => daten.type).join(", ")}`);
+      const weg = `Meldung ${art}`;
+      const befunde = [
+        ...pruefeWert({ fassung, schemaTeile: EREIGNIS_SCHEMA, wert: ereignis, weg }),
+        ...pruefeWert({
+          fassung,
+          schemaTeile: ["components", "schemas", schema],
+          wert: ereignis.data?.object,
+          weg: `${weg} data.object`,
+        }).map((befund) => ({ ...befund, zeiger: `/data/object${befund.zeiger}` })),
+      ];
+      assert.deepEqual(
+        befunde,
+        [],
+        `Abweichungen vom Ereignisschema der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+      );
+    },
+  );
+}
 
 test(
   "ERSATZ-BESCHREIBUNG-STRIPE-3: eine Kasse auf der eigenen Seite erfüllt offen und ohne Kunden bezahlt das Schema checkout.session, und ihr Kunde und ihr Abo erfüllen die Beschreibung",

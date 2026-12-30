@@ -11,7 +11,7 @@ import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 export const ARTEN = Object.freeze(["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen"]);
-export const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus" });
+export const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus", stripeGrenzen: "echt" });
 export const K6_GESTARTET = new Error("k6 gestartet");
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
@@ -122,8 +122,8 @@ export async function echterErsatzNachLetztemLauf(t, abweichend = {}) {
   const antwort = await server.hole(SETZEN_PFAD, { method: "POST", headers: ZUGANGS_KOPF, body: JSON.stringify({ ...VOM_LETZTEN_LAUF, ...abweichend }) });
   assert.equal(antwort.status, HTTP_OK);
   const werte = async () => {
-    const { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten } = await server.status();
-    return { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten };
+    const { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten, stripeGrenzen } = await server.status();
+    return { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten, stripeGrenzen };
   };
   return { werte, abfrage: (adresse, optionen) => server.hole(new URL(adresse).pathname, optionen) };
 }

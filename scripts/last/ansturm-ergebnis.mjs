@@ -1,12 +1,14 @@
 import { NUMMER_FRIST_MIN } from "./arten.mjs";
 import { KAUFSCHRITTE } from "./ergebnis.js";
 import { istZahl, nichtGemessen } from "./messwert.mjs";
+import { ressourcenTabelle } from "./ressourcen.mjs";
 
 const P95_PROZENT = 95;
 const PROZENT = 100;
 const MS_JE_SEKUNDE = 1000;
 const SCHRITTFOLGE = Object.values(KAUFSCHRITTE);
 const NIEMAND_DA = "kein Käufer kam an";
+const DEZIMAL = new Intl.NumberFormat("de-DE");
 const EINE_NACHKOMMASTELLE = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 const alsSekunden = (ms) => `${EINE_NACHKOMMASTELLE.format(ms / MS_JE_SEKUNDE)} s`;
@@ -35,7 +37,6 @@ function fasseGescheiterteZusammen(gescheiterte, ohneErgebnis) {
 }
 
 export function fasseAnsturmZusammen(belege, kaeufer) {
-  if (belege.length === 0) throw new Error(`Der Lasttreiber hat keinen der ${kaeufer} Käufer gemeldet`);
   const angekommene = belege.filter(({ angekommen }) => angekommen === true);
   const gescheiterte = belege.filter(({ angekommen }) => angekommen === false);
   const niemand = angekommene.length === 0;
@@ -59,20 +60,52 @@ function beschreibeGescheiterte(gescheitert) {
   return ["Nicht angekommen, nach Schritt und Grund:", "", ...zeilen, ""];
 }
 
-export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
-  const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
-  const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
+const beschreibeGrenze = ({ cpu, speicherMb }) => `${DEZIMAL.format(cpu)} CPU und ${speicherMb} MB`;
+
+function beschreibeGroesse({ server, datenbank }) {
+  return `${server.anzahl} Server mit ${server.anzahl > 1 ? "je " : ""}${beschreibeGrenze(server)}, Datenbank mit ${beschreibeGrenze(datenbank)}`;
+}
+
+export const ungueltigText = (grund) => `Ungültig: ${grund}`;
+
+export function beschreibeWartezeit({ wartezeitMs }) {
+  return beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
+}
+
+export function beschreibeRufnummern({ rufnummern, angekommen }) {
+  return beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
   );
+}
+
+export const warneUngueltig = (grund) => `::warning title=Ansturm::${ungueltigText(grund)}`;
+
+export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe }) {
   return [
+    ...(gueltig ? [] : [ungueltigText(grund), ""]),
     `${angekommen} von ${kaeufer} Käufern kamen angemeldet in ihrem Konto an.`,
     "",
     ...beschreibeGescheiterte(gescheitert),
-    `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
-    `- Rufnummern: ${nummern}`,
-    `- Dateien der Website je Käufer: ${dateienJeKaeufer}`,
+    `- Größe: ${beschreibeGroesse(groesse)}`,
+    `- Wartezeit nach dem Bezahlen: ${beschreibeWartezeit({ wartezeitMs })}`,
+    `- Rufnummern: ${beschreibeRufnummern({ rufnummern, angekommen })}`,
+    `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
-    `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
+    `- Abgewiesene Stripe-Meldungen: ${beschreibe(abgewieseneStripeMeldungen, String)}`,
+    `- Abgewiesene Stripe-Aufrufe: ${beschreibe(abgewieseneStripeAufrufe, String)}`,
+    "",
+    "## Ressourcen",
+    "",
+    "Gemessen vom Beginn der Last, bis der letzte Käufer angekommen oder gescheitert ist.",
+    "",
+    ressourcenTabelle(ressourcen),
     "",
   ].join("\n");
+}
+
+export function meldeAnsturm(ergebnis, { seite, ausgabe }) {
+  const text = beschreibeAnsturm(ergebnis);
+  ausgabe(text);
+  if (!ergebnis.gueltig) ausgabe(warneUngueltig(ergebnis.grund));
+  seite(text);
 }

@@ -29,6 +29,12 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
   const inS = (grenzen) => ({ grenzen, wert: dauerS, jeMinute: menge });
   const telnyx = { anbieter: "telnyx" };
   const ausgehend = { direction: "outbound" };
+  const kundenMitErgebnis = { kennzahl: "kunden_mit_ergebnis", zeitraum: "2027-01-04", merkmal: "gesamt", auspraegung: "gesamt" };
+  const haeufigkeit = { ...kundenMitErgebnis, kennzahl: "haeufigkeit" };
+  const haeufigkeitAusgehend = { ...haeufigkeit, merkmal: "richtung", auspraegung: "outbound" };
+  const gelingen = { ...kundenMitErgebnis, kennzahl: "gelingen" };
+  const gelingenMailbox = { ...gelingen, merkmal: "grund", auspraegung: "mailbox" };
+  const nachfassen = { ...kundenMitErgebnis, kennzahl: "nachfassen" };
   return [
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "angenommen" }, menge),
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "laufend" }, menge),
@@ -37,10 +43,28 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     stand("hermes_today_cost_usd", ausgehend, menge),
     stand("hermes_today_signups", {}, menge),
     stand("hermes_subscriptions", { plan: "plus" }, menge),
+    stand("hermes_customers_part", kundenMitErgebnis, menge),
+    stand("hermes_customers_base", kundenMitErgebnis, menge * 2),
+    stand("hermes_customers_part", haeufigkeit, menge * 5),
+    stand("hermes_customers_base", haeufigkeit, menge * 2),
+    stand("hermes_customers_part", haeufigkeitAusgehend, menge * 3),
+    stand("hermes_customers_base", haeufigkeitAusgehend, menge * 2),
+    stand("hermes_customers_part", gelingen, menge * 3),
+    stand("hermes_customers_base", gelingen, menge * 4),
+    stand("hermes_customers_part", gelingenMailbox, menge),
+    stand("hermes_customers_base", gelingenMailbox, menge * 4),
+    stand("hermes_customers_part", nachfassen, menge),
+    stand("hermes_customers_base", nachfassen, menge * 3),
     stand("hermes_eventloop_delay_p99_milliseconds", {}, menge),
     stand("hermes_eventloop_delay_max_milliseconds", {}, menge),
     stand("hermes_db_pool_open", {}, menge),
     stand("hermes_db_pool_waiting", {}, menge),
+    stand("hermes_db_connections_used", {}, menge),
+    stand("hermes_db_connections_limit", {}, menge),
+    stand("hermes_db_transaction_oldest_age_seconds", {}, menge),
+    stand("hermes_db_rows_dead_share", { tabelle: "alle Tabellen" }, menge),
+    stand("hermes_db_rows_dead", { tabelle: "alle Tabellen" }, menge),
+    stand("hermes_db_rows_counted", { tabelle: "alle Tabellen" }, menge),
     stand("hermes_queue_length", { art: "outbound" }, menge),
     stand("hermes_queue_oldest_age_seconds", { art: "outbound" }, menge),
     stand("hermes_lines_occupied", telnyx, menge),
@@ -48,6 +72,7 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     stand("hermes_deadline_round_max_milliseconds", {}, menge),
     zaehler("hermes_anbieter_aufrufe_total", { ...telnyx, vorgang: "anruf-waehlen", ergebnis: "ok" }, menge),
     zaehler("hermes_anbieter_aufrufe_total", { ...telnyx, vorgang: "anruf-waehlen", ergebnis: "fehler" }, menge),
+    zaehler("hermes_db_statements_total", {}, menge),
     zaehler("hermes_call_started_total", ausgehend, menge),
     zaehler("hermes_call_denied_total", { grund: "blocked" }, menge),
     zaehler("hermes_call_ended_total", { ...ausgehend, ergebnis: "failed", grund: "busy" }, menge),

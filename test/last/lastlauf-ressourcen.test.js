@@ -158,6 +158,7 @@ test("Lastlauf Ressourcen: ein Ersatz-Server ohne Angabe seiner CPU-Zahl meldet 
     cpuAnzahl: veraltet,
     offeneAnfragen: { durchschnitt: 2, hoechst: 2, messungen: 3 },
     unbekanntePfade: { wert: 2 },
+    takteOhneAntwort: { wert: 0 },
   });
   assert.equal(lauf.ergebnis.gueltig, true);
 });

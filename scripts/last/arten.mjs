@@ -11,6 +11,7 @@ export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
 export const BROWSER_VERBINDUNGEN = 6;
 export const KAUFSEITEN = Object.freeze({ bezahlen: "/app/bezahlen", konto: "/app" });
+export const UNVERAENDERLICHER_ORDNER = "/_astro/";
 const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
 const KURZES_GESPRAECH_MS = 10_000;
 export const GRENZEN = Object.freeze([
@@ -34,8 +35,11 @@ export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "glei
 const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
 export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
-export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt" });
-const ERSATZ_WERTE_AUFRAEUMEN = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, fehlerquote: 5 });
+export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt", stripeGrenzen: "aus" });
+const ERSATZ_WERTE_JE_ART = Object.freeze({
+  [ART_AUFRAEUMEN]: Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, fehlerquote: 5 }),
+  [ART_ANSTURM]: Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, stripeGrenzen: "echt" }),
+});
 export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS, wartezeiten: "aus" });
 
 const KUNDE = "kunde";
@@ -123,7 +127,7 @@ export function anrufProfil(art) {
 }
 
 export function ersatzWerte(art) {
-  return art === ART_AUFRAEUMEN ? ERSATZ_WERTE_AUFRAEUMEN : ERSATZ_WERTE_LASTLAUF;
+  return ERSATZ_WERTE_JE_ART[art] ?? ERSATZ_WERTE_LASTLAUF;
 }
 
 export function wechselPlan(art) {

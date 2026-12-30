@@ -5,7 +5,7 @@ import {
   jetztMs,
   stelleTakt,
 } from "../utils/eingang.ts";
-import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB } from "../begriffe/eingang.ts";
+import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB, STRIPE_KUNDE_JOB } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store/eingang.js";
 import {
   makeProvisioningAbgleich,
@@ -43,10 +43,14 @@ interface Speicher {
 }
 
 
+type StripeKundeHandler = (kunde: string) => unknown;
+
 interface Orchestrator extends Vergabe, Ausloeser {
   startQueue: () => Promise<void>;
   stopQueue: () => Promise<boolean>;
   reiheAnrufstartEin: (callId: string) => unknown;
+  reiheStripeKundeEin: (kunde: string) => unknown;
+  setzeStripeKundeHandler: (handler: StripeKundeHandler) => void;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaelligeZeitplaene: () => Promise<string[]>;
   runProvisioningDrainExclusive: () => Promise<void>;
@@ -67,6 +71,7 @@ interface Abhaengigkeiten {
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
+  stripeKundeHandler?: StripeKundeHandler | null;
 }
 
 interface Warteschlange extends TaktWarteschlange {
@@ -94,9 +99,11 @@ export function makeProvisioningOrchestrator({
   audit,
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
+  stripeKundeHandler: anfangsHandler = null,
 }: Abhaengigkeiten): Orchestrator {
   const bereiche = speicherBereiche(store);
   let gestoppt = false;
+  let stripeKundeHandler = anfangsHandler;
 
   function stelleEin(auftrag: Auftrag) {
     if (gestoppt) return Promise.resolve(null);
@@ -159,11 +166,15 @@ export function makeProvisioningOrchestrator({
   const reiheAnrufstartEin = (callId: string) =>
     stelleEin({ kind: ANRUFSTART_JOB, payload: { callId }, idempotencyKey: `${ANRUFSTART_JOB}_${callId}` });
 
+  const reiheStripeKundeEin = (kunde: string) =>
+    stelleEin({ kind: STRIPE_KUNDE_JOB, payload: { kunde }, idempotencyKey: `${STRIPE_KUNDE_JOB}_${kunde}` });
+
   return {
     ...makeProvisioningTakt({
       config,
       queue,
       anrufstartHandler,
+      holeStripeKundeHandler: () => stripeKundeHandler,
       runProvisioningDrainExclusive,
       starteTakt: stelleTakt,
       merkeStopp: () => {
@@ -171,6 +182,10 @@ export function makeProvisioningOrchestrator({
       },
     }),
     reiheAnrufstartEin,
+    reiheStripeKundeEin,
+    setzeStripeKundeHandler: (handler) => {
+      stripeKundeHandler = handler;
+    },
     plane,
     ueberfaelligeZeitplaene,
     queueProvisioning,

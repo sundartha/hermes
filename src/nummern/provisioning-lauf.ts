@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { handleProvisionJob as HandleProvisionJob, Nummernkauf } from "./provisioning.ts";
 import {
   NUMBER_STATUS,
@@ -5,6 +6,7 @@ import {
   PROVIDER,
   PROVISION_NUMBER_JOB,
   ANRUFSTART_JOB,
+  STRIPE_KUNDE_JOB,
 } from "../begriffe/eingang.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
@@ -13,7 +15,9 @@ import { loescheTakt, type stelleTakt } from "../utils/eingang.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
 const TAKT_INTERVALL_MS = 30_000;
-const ANRUFSTART_TAKT_MS = 2000;
+const SCHNELLER_TAKT_MS = 2000;
+const STRIPE_KUNDEN_GLEICHZEITIG = 5;
+const STRIPE_KUNDE = z.object({ kunde: z.string().min(1) });
 
 type Taktgeber = ReturnType<typeof stelleTakt>;
 
@@ -56,7 +60,7 @@ export interface LaufNummernkauf extends Nummernkauf {
 export interface LaufAbhaengigkeiten {
   bereiche: { nummernkauf: LaufNummernkauf };
   config: ElevenlabsKonfig;
-  queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean }) => Promise<unknown> };
+  queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean | number; abbruch?: AbortSignal }) => Promise<unknown> };
   metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (
@@ -172,6 +176,7 @@ interface TaktAbhaengigkeiten {
   config: { provisioning: { provisioningEnabled: boolean } };
   queue: TaktWarteschlange;
   anrufstartHandler: ((job: WarteschlangenJob) => unknown) | null;
+  holeStripeKundeHandler: () => ((kunde: string) => unknown) | null;
   runProvisioningDrainExclusive: () => Promise<void>;
   starteTakt: typeof stelleTakt;
   merkeStopp: () => void;
@@ -181,23 +186,27 @@ export function makeProvisioningTakt({
   config,
   queue,
   anrufstartHandler,
+  holeStripeKundeHandler,
   runProvisioningDrainExclusive,
   starteTakt,
   merkeStopp,
 }: TaktAbhaengigkeiten): { startQueue: () => Promise<void>; stopQueue: () => Promise<boolean> } {
-  let anrufstartGestoppt = false;
+  const abschalten = new AbortController();
+  const schnelleTakte: Taktgeber[] = [];
+  let offeneAbrufe: Promise<void> = Promise.resolve();
 
-  let offeneAnrufstarts: Promise<void> = Promise.resolve();
-
-  function meldeAnrufstartFehler(fehler: unknown) {
-    console.error("[anrufstart-takt]", Reflect.get(Object(fehler), "message"));
-  }
-
-  function beginneAnrufstartTakt() {
-    if (anrufstartGestoppt) return;
-    const drain = Promise.resolve().then(() => queue.drain(anrufstartHandler, ANRUFSTART_JOB, { gleichzeitig: true }));
-    const abruf = drain.then(() => undefined, meldeAnrufstartFehler);
-    offeneAnrufstarts = Promise.all([offeneAnrufstarts, abruf]).then(() => undefined);
+  function starteSchnellenTakt(handler: (job: WarteschlangenJob) => unknown, art: string, gleichzeitig: true | number) {
+    const beginneAbruf = () => {
+      const drain = Promise.resolve().then(() => queue.drain(handler, art, { gleichzeitig, abbruch: abschalten.signal }));
+      const abruf = drain.then(
+        () => undefined,
+        (fehler: unknown) => {
+          console.error(`[${art}-takt]`, Reflect.get(Object(fehler), "message"));
+        },
+      );
+      offeneAbrufe = Promise.all([offeneAbrufe, abruf]).then(() => undefined);
+    };
+    schnelleTakte.push(starteTakt(beginneAbruf, SCHNELLER_TAKT_MS).unref());
   }
 
   function macheTakt(abruf: () => Promise<void>, praefix: string) {
@@ -216,11 +225,12 @@ export function makeProvisioningTakt({
   }
 
   let takt: Taktgeber | undefined;
-  let anrufstartTakt: Taktgeber | undefined;
 
   async function startQueue() {
-    if (anrufstartHandler)
-      anrufstartTakt = starteTakt(beginneAnrufstartTakt, ANRUFSTART_TAKT_MS).unref();
+    if (anrufstartHandler) starteSchnellenTakt(anrufstartHandler, ANRUFSTART_JOB, true);
+    const stripeKundeHandler = holeStripeKundeHandler();
+    if (stripeKundeHandler)
+      starteSchnellenTakt(({ payload }) => stripeKundeHandler(STRIPE_KUNDE.parse(payload).kunde), STRIPE_KUNDE_JOB, STRIPE_KUNDEN_GLEICHZEITIG);
     if (typeof queue.start !== "function") return;
     await queue.start([PROVISION_NUMBER_JOB]);
     if (config.provisioning.provisioningEnabled)
@@ -231,11 +241,11 @@ export function makeProvisioningTakt({
   }
 
   async function stopQueue() {
-    loescheTakt(anrufstartTakt);
-    anrufstartGestoppt = true;
-    await offeneAnrufstarts;
-    if (typeof queue.stop !== "function") return false;
+    schnelleTakte.forEach(loescheTakt);
     loescheTakt(takt);
+    abschalten.abort();
+    await offeneAbrufe;
+    if (typeof queue.stop !== "function") return false;
     merkeStopp();
     await runProvisioningDrainExclusive();
     await queue.stop();

@@ -12,7 +12,6 @@ const HALBE_FLUEGELHOEHE = 8;
 const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 const ORT_HOEHE = 100;
 const zwischen = (spanne) => spanne && ((anteil) => glatt(strecke(anteil, ...spanne)));
-const nochOben = ({ hinunter, landung }, anteil) => (landung ? imTaktDerFahrt(landung)(1 - anteil) : 1 - zwischen(hinunter)(anteil));
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function gemesseneOberkante(ort) {
@@ -91,14 +90,14 @@ export function neuerBote(element, { orte, kamera, fahrt, teile, rahmen }) {
   };
   const lageBei = (stand) => {
     const weg = welt.lage.wege[fahrt.nummerBei(stand)] ?? {};
-    const { ueber, hinauf, seitwaerts, quer, hoch } = weg;
+    const { ueber, hinauf, hinunter, seitwaerts, quer, hoch } = weg;
     const formen = [zwischen(quer), zwischen(hoch)];
     const [links, oben, dreh, groesse] = SPALTEN.map((spalte) => fahrt.direkt(stand, (halt) => lageAmHalt(halt)[spalte - 1], formen[spalte - 1]));
     const anteil = fahrt.anteilBei(stand);
     const seitlich = Math.max(Math.min(links, HALBE_FLUEGELBREITE * groesse), links + bogenBei(anteil) * (seitwaerts ?? 0));
     if (ueber === undefined) return [seitlich, oben, dreh, groesse];
     const ueberDenKoepfen = Math.max(HALBE_FLUEGELHOEHE * groesse, kamera.mass.hoehe - ORT_HOEHE + ueber);
-    return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * imTaktDerFahrt(hinauf)(anteil) * nochOben(weg, anteil), dreh, groesse];
+    return [seitlich, oben + Math.min(0, ueberDenKoepfen - oben) * imTaktDerFahrt(hinauf)(anteil) * (1 - zwischen(hinunter)(anteil)), dreh, groesse];
   };
   const setze = ([links, oben, dreh, groesse]) => {
     element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);

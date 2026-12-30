@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { postenZu, STARTER } from "../gemeinsam/stripe-bestand.js";
-import { FEHLER_VON_STRIPE } from "./bezahlseite-ablauf.js";
+import { FEHLER_VON_STRIPE, KASSEN_AUFLISTEN } from "./bezahlseite-ablauf.js";
 import { FEHLER_VON_WORKOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
 const alarmEingang = await starteBetterStackAttrappe();
@@ -64,11 +64,11 @@ for (const { fall, name, ursache, eintreten } of [
     },
   },
 ]) {
-  test(`Bezahlt, aber ${fall}: genau ein Alarm ${ursache}, egal wie oft Stripe wiederholt, und keiner mehr, sobald das Konto entsteht`, async () => {
+  test(`Bezahlt, aber ${fall}: genau ein Alarm ${ursache}, egal wie oft Stripe etwas zu ihm meldet, und keiner mehr, sobald das Konto entsteht`, async () => {
     const { kasse } = await kauft(name);
     const beheben = await eintreten(kasse);
 
-    assert.deepEqual(await alleAnlaesse(kasse), [503, 503, 503, 503]);
+    assert.deepEqual(await alleAnlaesse(kasse), [200, 200, 200, 200]);
     genauEinAlarm(kasse, ursache);
 
     await beheben();
@@ -83,13 +83,24 @@ test("Zu den bezahlten Kassen eines Käufers laufen zwei Abos: Hermes legt sich 
   const offen = await legeKasseAn(erste.customer, MERKMAL_OHNE_KONTO);
   const zweite = await nachbau.bezahleKasse({ kasse: offen.id, email: mailadresseVon("zwei_abos") });
 
-  assert.equal(await stripeMeldetKauf(zweite), 503);
+  assert.equal(await stripeMeldetKauf(zweite), 200);
 
   assert.deepEqual(await kontenZu(mailadresseVon("zwei_abos")), []);
   const [{ text }, ...weitere] = alarmeZu(erste);
   assert.deepEqual(weitere, [], "genau ein Alarm");
   assert.match(text, /\babo_unklar\b/);
   assert.match(text, new RegExp(`\\babo=(${erste.subscription}|${zweite.subscription})\\b`));
+});
+
+test("Stripe nennt zum bezahlten Kauf kein Abo: Es entsteht kein Konto, und der Betreiber bekommt genau einen Alarm abo_unklar mit dem Stripe-Kunden und abo=unbekannt", async () => {
+  const { kasse } = await kauft("ohne_abo");
+  const kassenOhneAbo = { object: "list", data: [{ ...kasse, subscription: null }], has_more: false };
+  await nachbau.bestelle({ ...KASSEN_AUFLISTEN, status: 200, inhalt: JSON.stringify(kassenOhneAbo) });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  genauEinAlarm({ customer: kasse.customer, subscription: "abo=unbekannt" }, "abo_unklar");
+  assert.deepEqual(await kontenZu(mailadresseVon("ohne_abo")), []);
 });
 
 test("Erst ist WorkOS gestört, dann gehört die E-Mail jemand anderem: Für die neue Ursache kommt genau ein weiterer Alarm, als eigener Vorfall", async () => {
@@ -135,7 +146,7 @@ test("Stripe nimmt den Vermerk über den gesendeten Alarm nicht an: Der Alarm ko
   assert.equal(zweiter, erster);
 });
 
-test("Der Käufer hat schon einen Mandanten, an dem aber kein Konto mehr hängt: Stripe bekommt 200 statt einer Schleife aus 503, und es kommt genau ein Alarm konto_vergeben", async () => {
+test("Der Käufer hat schon einen Mandanten, an dem aber kein Konto mehr hängt: Die Meldungen sind angenommen, und es kommt genau ein Alarm konto_vergeben", async () => {
   const { kasse } = await kauft("mandant_ohne_konto");
   const email = mailadresseVon("mandant_ohne_konto");
   await legeWorkosNutzerAn(email, { external_id: kasse.customer });

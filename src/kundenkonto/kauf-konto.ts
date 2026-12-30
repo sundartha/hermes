@@ -194,7 +194,7 @@ async function nutzerBestimmen(deps: Abhaengigkeiten, kauf: Kauf) {
   throw new Error(`WorkOS legt den Nutzer nicht an kunde=${kunde}`);
 }
 
-async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<KaufErgebnis> {
+async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<NonNullable<KaufErgebnis>> {
   const wer = await nutzerBestimmen(deps, kauf);
   if ("mandant" in wer) return { id: wer.mandant };
   const { kunde, sitzung, email, sprache, firstName, lastName } = kauf;
@@ -215,7 +215,7 @@ async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<Kauf
     const kauf = kaufAuswerten(deps, kunde, bezahlt);
     if (!kauf) return null;
     const konto = await kontoEintragen(deps, kauf);
-    return konto?.id ? { ...konto, gelesen: bezahlt.gelesen } : konto;
+    return konto.id ? { ...konto, gelesen: bezahlt.gelesen } : konto;
   } catch (error) {
     const ursache = error instanceof AboUnklar ? URSACHE.ABO_UNKLAR : URSACHE.GESCHEITERT;
     if (!(await deps.store.findTenantByCustomer(kunde))) await kaufAlarmieren(deps, bezahlt.sitzung, { ursache, kunde });

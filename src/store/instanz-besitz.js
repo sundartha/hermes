@@ -10,7 +10,7 @@ const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())
   ON CONFLICT (kennung) DO UPDATE SET gemeldet_um = now()`;
 const ABMELDEN_SQL = `DELETE FROM instanz_lebenszeichen WHERE kennung = $1`;
-const LEBENDE_SQL = `
+export const LEBENDE_SQL = `
   SELECT kennung FROM instanz_lebenszeichen WHERE gemeldet_um > now() - make_interval(secs => $1)`;
 const AUFRAEUMEN_SQL = `
   DELETE FROM instanz_lebenszeichen WHERE gemeldet_um < now() - make_interval(mins => $1)`;

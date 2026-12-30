@@ -12,6 +12,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kaufAufbau } from "../gemeinsam/kauf-zwei-instanzen-aufbau.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -119,7 +120,7 @@ test(
     ]);
     for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK);
     await diagnose(async () => {
-      await warteBis(t, { quellen }, async () => (await sql(ANZAHL_SQL, [MANDANT]))[0].erledigt === 1);
+      await warteBis(t, { quellen }, async () => (await sql(ANZAHL_SQL, [MANDANT]))[0].erledigt === 1 && (await stripeKundeVerarbeitet(sql, STRIPE_KUNDE)));
     });
     assert.deepEqual((await sql(ANZAHL_SQL, [MANDANT]))[0], { nummern: 1, auftraege: 1, erledigt: 1 });
     const bestellungen = telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path === BESTELL_PFAD);

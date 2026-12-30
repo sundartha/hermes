@@ -2,6 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
@@ -203,7 +204,8 @@ async function kundeAnlegen(db, runner) {
 async function hermesStarten({ store, runner }) {
   const app = express();
   installGlobalMiddleware({ app, config });
-  await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: sendBootstrapAlertSms,
     app,
     config,
@@ -220,6 +222,7 @@ async function hermesStarten({ store, runner }) {
   });
   return {
     basis: `http://${LOKAL}:${server.address().port}`,
+    arbeiteStripeKundenAb,
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }
@@ -240,10 +243,15 @@ after(() => hermes.schliessen());
 
 async function mitStripe(ablauf) {
   const attrappe = stripeAttrappe();
+  const melde = async () => {
+    const antwort = await melden(hermes.basis);
+    await hermes.arbeiteStripeKundenAb();
+    return antwort;
+  };
   const echtesFetch = globalThis.fetch;
   globalThis.fetch = attrappe.fetchAttrappe;
   try {
-    return await ablauf({ db: hermes.db, attrappe, melde: () => melden(hermes.basis) });
+    return await ablauf({ db: hermes.db, attrappe, melde });
   } finally {
     globalThis.fetch = echtesFetch;
     await hermes.db.query("DELETE FROM stripe_ereignis_register");

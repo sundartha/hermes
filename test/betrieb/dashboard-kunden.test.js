@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import dashboard from "../../docs/betrieb/grafana/dashboard.json" with { type: "json" };
+import { DIENSTE } from "../last/grafana-welt.js";
+import { zeige } from "./dashboard-ansicht.js";
+import { sendetVon } from "./hermes-reihen.js";
+
+const woche = (zeitraum, mitErgebnis, zahlende) => {
+  const merkmale = { kennzahl: "kunden_mit_ergebnis", zeitraum, merkmal: "gesamt", auspraegung: "gesamt" };
+  return (server) => [...server.stand("hermes_customers_part", merkmale, mitErgebnis), ...server.stand("hermes_customers_base", merkmale, zahlende)];
+};
+const DREI_WOCHEN = [woche("2027-01-11", 0, 5), woche("2027-01-25", 6, 8), woche("2027-01-18", 2, 4)];
+const serverMeldet = (instanz) => DREI_WOCHEN.flatMap((reihenVon) => reihenVon(sendetVon(DIENSTE.produktion, instanz)));
+
+test("Im Abschnitt „Kunden“ steht „Kunden mit Ergebnis“ als erstes Panel", () => {
+  const vonObenNachUnten = dashboard.panels.toSorted((eins, zwei) => eins.gridPos.y - zwei.gridPos.y || eins.gridPos.x - zwei.gridPos.x).map(({ title }) => title);
+  const beginn = vonObenNachUnten.indexOf("Kunden");
+  assert.notEqual(beginn, -1, "Das Dashboard hat keinen Abschnitt „Kunden“");
+  assert.equal(vonObenNachUnten[beginn + 1], "Kunden mit Ergebnis");
+});
+
+test("„Kunden mit Ergebnis“ zeigt je Woche Anteil und beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige("Kunden mit Ergebnis", { umgebung: "Produktion", reihen: [...serverMeldet("a"), ...serverMeldet("b")] }), [
+    { "Woche ab": "2027-01-25", Anteil: "75 %", "Kunden mit Ergebnis": 6, "Zahlende Kunden": 8 },
+    { "Woche ab": "2027-01-18", Anteil: "50 %", "Kunden mit Ergebnis": 2, "Zahlende Kunden": 4 },
+    { "Woche ab": "2027-01-11", Anteil: "0 %", "Kunden mit Ergebnis": 0, "Zahlende Kunden": 5 },
+  ]);
+});
+
+test("Hat noch keine Woche einen Wert, bleibt „Kunden mit Ergebnis“ leer statt 0 % zu zeigen", async () => {
+  assert.deepEqual(await zeige("Kunden mit Ergebnis", { umgebung: "Produktion", reihen: [] }), []);
+});
+
+const HAEUFIGKEIT = "Anrufe mit Ergebnis je aktivem Kunden";
+const HAEUFIGKEIT_NACH_RICHTUNG = "Anrufe mit Ergebnis je aktivem Kunden, nach Richtung";
+
+const summenVon = (instanz, kennzahl) => {
+  const server = sendetVon(DIENSTE.produktion, instanz);
+  return (zeitraum, [merkmal, auspraegung], [zaehler, nenner]) => {
+    const merkmale = { kennzahl, zeitraum, merkmal, auspraegung };
+    return [...server.stand("hermes_customers_part", merkmale, zaehler), ...server.stand("hermes_customers_base", merkmale, nenner)];
+  };
+};
+
+const haeufigkeitMeldet = (instanz) => {
+  const summe = summenVon(instanz, "haeufigkeit");
+  return [
+    ...serverMeldet(instanz),
+    ...summe("2027-01-18", ["gesamt", "gesamt"], [5, 2]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [36, 12]),
+    ...summe("2027-01-25", ["richtung", "outbound"], [24, 12]),
+    ...summe("2027-01-25", ["richtung", "inbound"], [12, 12]),
+  ];
+};
+const ZWEI_SERVER = { umgebung: "Produktion", reihen: [...haeufigkeitMeldet("a"), ...haeufigkeitMeldet("b")] };
+
+test("„Anrufe mit Ergebnis je aktivem Kunden“ zeigt je Woche 2,5 bei fünf Anrufen und zwei Kunden, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(HAEUFIGKEIT, ZWEI_SERVER), [
+    { "Woche ab": "2027-01-25", "Je aktivem Kunden": 3, "Anrufe mit Ergebnis": 36, "Aktive Kunden": 12 },
+    { "Woche ab": "2027-01-18", "Je aktivem Kunden": 2.5, "Anrufe mit Ergebnis": 5, "Aktive Kunden": 2 },
+  ]);
+});
+
+test("Nach Richtung zeigt das Dashboard für die letzte Woche ausgehende und eingehende Anrufe mit Ergebnis je aktivem Kunden", async () => {
+  const zeilen = await zeige(HAEUFIGKEIT_NACH_RICHTUNG, ZWEI_SERVER);
+
+  assert.deepEqual(zeilen.toSorted((eins, zwei) => eins.Richtung.localeCompare(zwei.Richtung)), [
+    { "Woche ab": "2027-01-25", Richtung: "Ausgehend", "Je aktivem Kunden": 2, "Anrufe mit Ergebnis": 24, "Aktive Kunden": 12 },
+    { "Woche ab": "2027-01-25", Richtung: "Eingehend", "Je aktivem Kunden": 1, "Anrufe mit Ergebnis": 12, "Aktive Kunden": 12 },
+  ]);
+});
+
+const GELINGEN = "Ausgehende Aufträge mit Ergebnis";
+const GRUENDE = "Warum Aufträge kein Ergebnis hatten";
+
+const GRUND_IM_DASHBOARD = [
+  { grund: "no-answer", text: "Keine Antwort", auftraege: 30, anteil: "15 %" },
+  { grund: "mailbox", text: "Mailbox", auftraege: 20, anteil: "10 %" },
+  { grund: "provider-error", text: "Fehler beim Sprachdienst", auftraege: 16, anteil: "8 %" },
+  { grund: "content-guardrail", text: "Von der Inhaltsprüfung beendet", auftraege: 15, anteil: "7.5 %" },
+  { grund: "busy", text: "Besetzt", auftraege: 14, anteil: "7 %" },
+  { grund: "canceled", text: "Abgebrochen", auftraege: 13, anteil: "6.5 %" },
+  { grund: "failed", text: "Fehlgeschlagen", auftraege: 12, anteil: "6 %" },
+  { grund: "not-placed", text: "Nicht gestartet", auftraege: 11, anteil: "5.5 %" },
+  { grund: "unreachable", text: "Nicht erreichbar", auftraege: 10, anteil: "5 %" },
+  { grund: "result-unknown", text: "Ausgang unbekannt", auftraege: 9, anteil: "4.5 %" },
+  { grund: "at-capacity", text: "Hermes ausgelastet", auftraege: 8, anteil: "4 %" },
+  { grund: "niemand", text: "Abgehoben, niemand sprach", auftraege: 7, anteil: "3.5 %" },
+  { grund: "ohne_zusammenfassung", text: "Ohne Zusammenfassung", auftraege: 6, anteil: "3 %" },
+  { grund: "unklar", text: "Unklar, wer dran war", auftraege: 5, anteil: "2.5 %" },
+  { grund: "sonstige", text: "Nicht abgehoben, Grund unbekannt", auftraege: 4, anteil: "2 %" },
+  { grund: "andere", text: "Andere", auftraege: 3, anteil: "1.5 %" },
+  { grund: "max-duration-cap", text: "Höchstdauer erreicht", auftraege: 2, anteil: "1 %" },
+  { grund: "budget-exhausted", text: "Minuten aufgebraucht", auftraege: 1, anteil: "0.5 %" },
+];
+
+const gelingenMeldet = (instanz) => {
+  const summe = summenVon(instanz, "gelingen");
+  return [
+    ...haeufigkeitMeldet(instanz),
+    ...summe("2027-01-18", ["gesamt", "gesamt"], [6, 10]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [14, 200]),
+    ...GRUND_IM_DASHBOARD.toReversed().flatMap(({ grund, auftraege }) => summe("2027-01-25", ["grund", grund], [auftraege, 200])),
+  ];
+};
+const GELINGEN_VON_ZWEI_SERVERN = { umgebung: "Produktion", reihen: [...gelingenMeldet("a"), ...gelingenMeldet("b")] };
+
+test("„Ausgehende Aufträge mit Ergebnis“ zeigt je Woche 60 % bei sechs von zehn Aufträgen, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(GELINGEN, GELINGEN_VON_ZWEI_SERVERN), [
+    { "Woche ab": "2027-01-25", Anteil: "7 %", "Aufträge mit Ergebnis": 14, "Alle Aufträge": 200 },
+    { "Woche ab": "2027-01-18", Anteil: "60 %", "Aufträge mit Ergebnis": 6, "Alle Aufträge": 10 },
+  ]);
+});
+
+test("„Warum Aufträge kein Ergebnis hatten“ zeigt für die letzte Woche jeden Grund in Worten mit Anteil und beiden Anzahlen, den häufigsten oben", async () => {
+  assert.deepEqual(
+    await zeige(GRUENDE, GELINGEN_VON_ZWEI_SERVERN),
+    GRUND_IM_DASHBOARD.map(({ text, auftraege, anteil }) => ({ "Woche ab": "2027-01-25", Grund: text, Anteil: anteil, "Aufträge mit diesem Grund": auftraege, "Alle Aufträge": 200 })),
+  );
+});
+
+const NACHFASSEN = "Erneut angerufen binnen 24 Stunden";
+
+const nachfassenMeldet = (instanz) => {
+  const summe = summenVon(instanz, "nachfassen");
+  return [...gelingenMeldet(instanz), ...summe("2027-01-18", ["gesamt", "gesamt"], [1, 4]), ...summe("2027-01-25", ["gesamt", "gesamt"], [6, 60])];
+};
+
+test("„Erneut angerufen binnen 24 Stunden“ zeigt je Woche 25 % bei einem von vier Anrufen, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(NACHFASSEN, { umgebung: "Produktion", reihen: [...nachfassenMeldet("a"), ...nachfassenMeldet("b")] }), [
+    { "Woche ab": "2027-01-25", Anteil: "10 %", "Erneut angerufen": 6, "Ausgehende Anrufe mit Ergebnis": 60 },
+    { "Woche ab": "2027-01-18", Anteil: "25 %", "Erneut angerufen": 1, "Ausgehende Anrufe mit Ergebnis": 4 },
+  ]);
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN]) {
+  test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
+    assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
+  });
+}

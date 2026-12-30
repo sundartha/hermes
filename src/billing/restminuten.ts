@@ -21,6 +21,7 @@ interface MinutenfaktorSaetze {
 }
 
 const SEKUNDEN_JE_MINUTE = MS_PER_MINUTE / MS_PER_SECOND;
+const PROZENT_GANZ = 100;
 const TARIFE_MIT_MINUTEN = ["starter", "plus", "business"] as const;
 
 function abgehobenMs(anruf: LaufenderAnruf): number | null {
@@ -45,6 +46,12 @@ export function laufendeMinuten(laufende: readonly LaufenderAnruf[], jetztMs: nu
 
 export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
   return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten(laufende, jetztMs));
+}
+
+export function restanteil({ includedMinutes, remainingMinutes }: { includedMinutes: number; remainingMinutes: number }): number {
+  if (remainingMinutes <= 0) return 0;
+  const verbraucht = Math.round(((includedMinutes - remainingMinutes) / includedMinutes) * PROZENT_GANZ);
+  return Math.max(1, PROZENT_GANZ - verbraucht);
 }
 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {

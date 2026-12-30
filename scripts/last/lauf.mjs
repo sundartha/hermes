@@ -66,10 +66,16 @@ function grundTexte() {
   return Object.fromEntries(Object.values(MCP_DENIAL_TEXTS).flatMap((sprache) => GRUND_SCHLUESSEL.map((grund) => [sprache[grund], grund])));
 }
 
+function leseGemeldeteKaeufer(zeilen, kaeufer) {
+  const belege = leseKaeuferBelege(zeilen);
+  if (belege.length === 0) throw new Error(`Der Lasttreiber hat keinen der ${kaeufer} Käufer gemeldet`);
+  return belege;
+}
+
 function mitBelegen(ergebnis, konfiguration, zeilen) {
   if (konfiguration.grenzen) return { ...ergebnis, grenzBelege: leseGrenzBelege(zeilen) };
   if (konfiguration.aufraeumen) return { ...ergebnis, kundenBelege: leseKundenBelege(zeilen) };
-  if (konfiguration.kaeufer) return { ...ergebnis, kaeuferBelege: leseKaeuferBelege(zeilen) };
+  if (konfiguration.kaeufer) return { ...ergebnis, kaeuferBelege: leseGemeldeteKaeufer(zeilen, konfiguration.kaeufer) };
   return konfiguration.belege ? { ...ergebnis, anrufe: leseAnrufBelege(zeilen) } : ergebnis;
 }
 

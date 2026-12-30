@@ -1,52 +1,30 @@
 import type { Response } from "express";
 import { z } from "zod";
 import { verifyStripeSignature } from "../billing/webhook.ts";
-import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis, type MandantFuerStripeKunde } from "../billing/abo-abgleich.ts";
-import { provisionAuditDetail } from "../billing/provision-outcome.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_SERVICE_UNAVAILABLE,
   antworteFehler,
   MS_PER_SECOND,
-  jetztDatum,
   jetztMs,
 } from "../utils/eingang.ts";
 
-type AbgleichDeps = AbgleichAbhaengigkeiten["deps"];
-
-interface Konfiguration {
-  billing: AbgleichDeps["config"]["billing"] & { stripeWebhookSecret: string | null | undefined };
-  server: AbgleichDeps["config"]["server"];
+interface Abhaengigkeiten {
+  config: { billing: { stripeWebhookSecret: string | null | undefined } };
+  store: { stripeAbgleich: { melde: (kunde: string) => Promise<unknown> } };
+  audit?: ((action: string, req: unknown, detail: string) => unknown) | undefined;
+  reiheStripeKundeEin: (kunde: string) => unknown;
 }
-
-type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
-  sendeAlarm: Alarm;
-  config: Konfiguration;
-  messaging: unknown;
-  mandantFuerStripeKunde: MandantFuerStripeKunde;
-};
 
 interface Anfrage {
   rawBody: Buffer;
   headers: { "stripe-signature"?: string | undefined };
 }
 
-export const AKTIVIERUNG_ALARM_PRAEFIX = "[Hermes] Aktivierung wartet auf Provisioning: ";
-
 const TEXT_ODER_LEER = z.string().nullish().catch(null);
 const MELDUNGS_OBJEKT = z.object({ object: TEXT_ODER_LEER, id: TEXT_ODER_LEER, customer: TEXT_ODER_LEER }).passthrough();
 const MELDUNGS_DATEN = z.object({ object: MELDUNGS_OBJEKT });
 const MELDUNG = z.object({ id: TEXT_ODER_LEER, data: MELDUNGS_DATEN.nullish().catch(null) });
-
-type Alarm = (args: {
-  messaging: unknown;
-  config: unknown;
-  store: unknown;
-  prefix: string;
-  detail: string;
-  logTag: string;
-  jetzt: () => Date;
-}) => void;
 
 export function kundeDesEreignisses(roh: unknown): { kunde: string | null; ereignis: string | undefined } | null {
   const meldung = MELDUNG.safeParse(roh);
@@ -65,18 +43,7 @@ function kundeDerMeldung(text: string): { kunde: string | null; ereignis: string
   }
 }
 
-type Alarmwege = Pick<Abhaengigkeiten, "config" | "store" | "messaging" | "sendeAlarm">;
-
-function aktivierungAlarmieren({ messaging, config, store, sendeAlarm }: Alarmwege, mandant: string, abgleich: AbgleichErgebnis): void {
-  if (abgleich.aktivierung?.activated !== false) return;
-  sendeAlarm({
-    messaging, config, store, prefix: AKTIVIERUNG_ALARM_PRAEFIX,
-    detail: `tenant=${mandant} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}`,
-    logTag: "stripe-money-event", jetzt: () => jetztDatum(),
-  });
-}
-
-function signaturGueltig(req: Anfrage, config: Konfiguration): boolean {
+function signaturGueltig(req: Anfrage, config: Abhaengigkeiten["config"]): boolean {
   return verifyStripeSignature({
     rawBody: req.rawBody,
     signatureHeader: req.headers["stripe-signature"],
@@ -85,37 +52,28 @@ function signaturGueltig(req: Anfrage, config: Konfiguration): boolean {
   });
 }
 
-type Verlauf = { art: "kein_mandant" } | { art: "fehler" } | { art: "ok"; mandant: string; abgleich: AbgleichErgebnis };
+const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-async function abgleichFuer(
-  meldung: { kunde: string | null; ereignis: string | undefined },
-  { mandantFuerStripeKunde, ...deps }: Omit<Abhaengigkeiten, "messaging" | "sendeAlarm">,
-  req: unknown,
-): Promise<Verlauf> {
+async function vermerken({ store }: Abhaengigkeiten, kunde: string, ereignis: string | undefined): Promise<boolean> {
   try {
-    const { kunde } = meldung;
-    if (!kunde) return { art: "kein_mandant" };
-    const { stripeAbgleich } = deps.store;
-    const seit = await stripeAbgleich.melde(kunde);
-    const nachgesehenAm = await stripeAbgleich.uhr();
-    const gefunden = await mandantFuerStripeKunde(kunde);
-    const mandant = gefunden?.id;
-    if (mandant === undefined) {
-      await stripeAbgleich.erledige(kunde, { gelesenAm: nachgesehenAm });
-      return { art: "kein_mandant" };
-    }
-    const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen: gefunden?.gelesen, deps: { ...deps, req } });
-    return abgleich.stripeFehler ? { art: "fehler" } : { art: "ok", mandant, abgleich };
+    await store.stripeAbgleich.melde(kunde);
+    return true;
   } catch (err) {
-    console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(meldung.ereignis)}: ${err instanceof Error ? err.message : String(err)}`);
-    return { art: "fehler" };
+    console.error(`[stripe-webhook] Meldung nicht gespeichert event=${String(ereignis)}: ${fehlertext(err)}`);
+    return false;
   }
 }
 
-export function makeStripeWebhookRoute(abhaengigkeiten: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
-  const { messaging, sendeAlarm, ...dienste } = abhaengigkeiten;
-  if (typeof sendeAlarm !== "function") throw new Error("makeStripeWebhookRoute: sendeAlarm fehlt");
-  const { config, store, audit } = dienste;
+async function einreihen({ reiheStripeKundeEin }: Abhaengigkeiten, kunde: string): Promise<void> {
+  try {
+    await reiheStripeKundeEin(kunde);
+  } catch (err) {
+    console.error(`[stripe-webhook] Kunde nicht eingereiht, der Minutenlauf holt ihn nach kunde=${kunde}: ${fehlertext(err)}`);
+  }
+}
+
+export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
+  const { config, audit } = dienste;
   return async (req, res) => {
     if (!signaturGueltig(req, config)) {
       audit?.("stripe_webhook_rejected", req, "signature");
@@ -127,13 +85,14 @@ export function makeStripeWebhookRoute(abhaengigkeiten: Abhaengigkeiten): (req: 
       antworteFehler(res, HTTP_BAD_REQUEST, "bad_payload");
       return;
     }
-    const verlauf = await abgleichFuer(meldung, dienste, req);
-    if (verlauf.art === "fehler") {
-      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
-      return;
+    const { kunde, ereignis } = meldung;
+    if (kunde) {
+      if (!(await vermerken(dienste, kunde, ereignis))) {
+        antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
+        return;
+      }
+      await einreihen(dienste, kunde);
     }
-    if (verlauf.art === "kein_mandant") audit?.("stripe_webhook_ignored", req, "no_tenant");
-    else aktivierungAlarmieren({ messaging, config, store, sendeAlarm }, verlauf.mandant, verlauf.abgleich);
     res.json({ received: true });
   };
 }

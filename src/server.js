@@ -285,6 +285,8 @@ const telemetrie = await starteTelemetrie({
   warteschlangeZustand: provisioningQueue.warteschlangeZustand,
   leitungsplaetzeBelegung: store.leitungsplaetze.belegung,
   tagessummen: store.tagessummen,
+  kundenkennzahlen: store.kundenkennzahlen,
+  datenbankzustand: store.datenbankzustand,
 });
 
 const deps = {
@@ -320,6 +322,7 @@ const deps = {
   consultDelivery,
   elevenLabsOutbound,
   anrufstartVerdrahtung,
+  stripeKundeVerdrahtung: { setzeHandler: provisioning.setzeStripeKundeHandler },
   vorspannErzeuger,
   vorspannAblauf,
   auflegen,

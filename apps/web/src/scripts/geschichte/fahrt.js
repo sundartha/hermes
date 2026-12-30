@@ -1,3 +1,4 @@
+const HALB = 0.5;
 const gleichmaessig = (anteil) => anteil;
 
 export function neueFahrt() {
@@ -12,6 +13,7 @@ export function neueFahrt() {
     },
     anteilBei: (stand) => (istUnterwegs(stand) ? fahrt.anteil : 0),
     nummerBei: (stand) => (istUnterwegs(stand) ? fahrt.nummer : null),
+    standUnterwegs: (stand) => (fahrt === null ? stand : (fahrt.von + fahrt.bis) * HALB),
     direkt(stand, wertBei, form = gleichmaessig) {
       if (!istUnterwegs(stand)) return wertBei(stand);
       const [start, ziel] = [wertBei(fahrt.von), wertBei(fahrt.bis)];

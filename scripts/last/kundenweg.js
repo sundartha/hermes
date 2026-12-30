@@ -4,7 +4,7 @@ import { sleep } from "k6";
 import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
-import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS } from "./arten.mjs";
+import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS, UNVERAENDERLICHER_ORDNER } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
 import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile, ZEITUEBERSCHREITUNG } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
@@ -57,7 +57,6 @@ const ROUTE_ABRECHNUNG = "route_abrechnung";
 const PFAD_ABRECHNUNG = "/api/self-service/billing/status";
 const PFAD_BESTEHENDES_ABO = "/api/self-service/billing/subscription";
 const SKRIPT_ODER_STYLESHEET = /\.(?:js|css)(?:\?|$)/;
-const DAUERHAFT_IM_SPEICHER = /^\/_astro\//;
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
   return `k6-${aufrufkennung}-${szenario}-${nummer}@last.invalid`;
@@ -515,7 +514,7 @@ function websiteGescheitert(kunde, pfad, antwort) {
 }
 
 function brauchtAnfrage(browser, datei) {
-  return !(browser.marken.has(datei) && DAUERHAFT_IM_SPEICHER.test(datei));
+  return !(browser.marken.has(datei) && datei.startsWith(UNVERAENDERLICHER_ORDNER));
 }
 
 function dateiAnfrage({ konfig }, browser, datei) {
@@ -615,8 +614,9 @@ export function kaeufer(kunde) {
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
   const browser = { marken: new Map(), gescheitert: [] };
   const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const fertigUm = gescheitert ? Date.now() : stand.um;
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined });
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined, fertigUm });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;

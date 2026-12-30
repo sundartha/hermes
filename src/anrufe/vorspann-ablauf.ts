@@ -17,6 +17,7 @@ import { fristenEinstellungen } from "../config.ts";
 import { abgehobenAtVon, setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
 import {
   ANRUF_AKTIV,
+  BUDGET_FAILURE_REASON,
   ELEVENLABS_HOECHSTDAUER_S,
   callFailureReason,
   type AnrufZustand,
@@ -24,7 +25,6 @@ import {
 import { VERSAEUMTE_FRIST, WARTESTRECKE, imHintergrund, messeWartezeit, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
-import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
 import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
 import { abgehobenUm } from "./elevenlabs-waehlt.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";

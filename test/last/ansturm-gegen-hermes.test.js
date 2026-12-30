@@ -11,7 +11,8 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { BASE_ENV } from "../helpers.js";
 import { ZAHLUNGSSTATUS, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { alleStripeMeldungenZugestellt } from "./ersatz-kauf-melden.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { erfundeneWebsite, KAUFSEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { KASSE_OEFFNEN } from "./kasse-attrappe.mjs";
@@ -105,13 +106,11 @@ test("Kaufen 30 Käufer kurz nacheinander bei eingeschalteten Bremsen", { timeou
     assert.deepEqual(adressen, Array.from({ length: KAEUFER }, (_, nummer) => [`198.18.0.${nummer}`]));
   });
 
-  await t.test("nimmt Hermes alle 30 Stripe-Meldungen an", async (unter) => {
+  await t.test("nimmt Hermes alle 90 Stripe-Meldungen an, drei je Kauf", async () => {
     const kassen = await (await nachbau.ersatz.hole(BEZAHLTE_KASSEN, { headers: ZUGANGS_KOPF })).json();
-    assert.equal(kassen.data.length, KAEUFER, "alle Käufer haben beim Ersatz bezahlt, also gehen 30 Meldungen hinaus");
-    const zugestellt = await warteBis(unter, { quellen: [nachbau.durchleitung.quelle] }, () => {
-      const beantwortet = nachbau.durchleitung.meldungen().filter(({ pfad, status }) => pfad === STRIPE_MELDUNG_PFAD && status !== null);
-      return beantwortet.length >= KAEUFER ? beantwortet : null;
-    });
-    assert.deepEqual(zugestellt.map(({ status }) => status), Array.from({ length: KAEUFER }, () => HTTP_OK));
+    assert.equal(kassen.data.length, KAEUFER, "alle Käufer haben beim Ersatz bezahlt, also gehen 90 Meldungen hinaus");
+    await alleStripeMeldungenZugestellt(nachbau.ersatz);
+    const zugestellt = nachbau.durchleitung.meldungen().filter(({ pfad }) => pfad === STRIPE_MELDUNG_PFAD);
+    assert.deepEqual({ anzahl: zugestellt.length, antworten: [...new Set(zugestellt.map(({ status }) => status))] }, { anzahl: 90, antworten: [HTTP_OK] });
   });
 });
