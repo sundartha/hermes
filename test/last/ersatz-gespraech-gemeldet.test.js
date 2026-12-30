@@ -152,7 +152,7 @@ for (const { richtung, beginne } of [
   { richtung: "ausgehenden", beginne: hermesRuftAn },
   { richtung: "eingehenden", beginne: rufeHermesAn },
 ])
-  test(`Läuft Hermes gegen den Ersatz-Server, entstehen Ergebnis und Betrag eines ${richtung} Anrufs aus dem gemeldeten Gespräch, ohne Takt und ohne Abruf`, MIT_HERMES, async (t) => {
+  test(`Läuft Hermes gegen den Ersatz-Server, entstehen Ergebnis und Betrag eines ${richtung} Anrufs aus dem gemeldeten Gespräch, ohne Takt, ohne Abruf und ohne dass Hermes eine Meldung mit einem Serverfehler ablehnt`, MIT_HERMES, async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const durchleitung = await starteDurchleitung(t);
     const ersatz = await starteErsatz(
@@ -173,5 +173,6 @@ for (const { richtung, beginne } of [
 
       assert.deepEqual(ergebnis, { status: "completed", zusammengefasst: true, betrag: true });
       assert.equal(await gespraechsabrufe(ersatz), 0, "Gesprächsabrufe bei ElevenLabs");
+      assert.deepEqual((await ersatz.status()).fehlerVonHermes, [], "Meldungen, die Hermes mit einem Serverfehler ablehnte");
     });
   });
