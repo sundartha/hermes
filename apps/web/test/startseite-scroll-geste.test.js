@@ -112,6 +112,7 @@ describe("Startseite: Wie schwer die Szene unter dem Finger liegt", () => {
 describe("Startseite: Wo die Seite hält", () => {
   const SECTIONS = [
     { name: "Ein Abschnitt, der kaum höher als das Fenster ist, hat einen Halt in seiner Mitte", section: { von: 1000, bis: 1040, letzter: false }, first: 1020, last: 1020 },
+    { name: "Klappt am iPhone die Leiste ein und aus, hat ein Abschnitt trotzdem nur einen Halt", section: { von: 1000, bis: 1100, letzter: false, spiel: 100 }, first: 1050, last: 1050 },
     { name: "Am letzten Abschnitt hält die Seite an ihrem Ende", section: { von: 1000, bis: 1040, letzter: true }, first: 1040, last: 1040 },
     { name: "Ein deutlich höherer Abschnitt hält oben und unten", section: { von: 1000, bis: 1400, letzter: false }, first: 1000, last: 1400 },
   ];

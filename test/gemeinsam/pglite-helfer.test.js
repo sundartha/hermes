@@ -113,6 +113,13 @@ for (const { sql, erwartet } of [
   });
 }
 
+test("Uhr: verstellt ein Test Date, liefert now() in der Testdatenbank die verstellte Zeit", async (t) => {
+  const db = await neuePglite();
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2031-05-06T07:08:09.000Z") });
+  const { rows } = await db.query("SELECT now() AS zeit");
+  assert.deepEqual(rows, [{ zeit: new Date("2031-05-06T07:08:09.000Z") }]);
+});
+
 async function kindAusfuehren(fall) {
   const { status, ausgabe } = await skriptLauf(`pglite-helfer-kind.js ${fall}`, [process.execPath, KIND, fall]);
   assert.equal(status, 0, `Kind ${fall} endete rot:\n${ausgabe}`);

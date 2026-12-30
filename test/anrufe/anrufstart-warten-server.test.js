@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteBis } from "../pg-helpers.js";
-import { mitHermesAufPostgres, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL, mitHermesAufPostgres, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -290,18 +290,25 @@ for (const warteschlange of WARTESCHLANGEN)
     });
   });
 
-test("Gleichzeitig (pgboss): SIGTERM einer von zwei Instanzen, waehrend auf beiden Anrufe warten: jeder Anruf endet ohne Wahl mit abschalten oder wird genau einmal gewaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gleichzeitig (pgboss): wird einer von zwei Servern beendet, waehrend zwei Anrufe warten, wird jeder Anruf genau einmal gewaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { QUEUE_BACKEND: "pgboss", SHUTDOWN_DRAIN_TIMEOUT_MS: SERVER_FRIST_MS };
-  await mitZweiWartendenServern(t, { env }, async ({ a, b, sql, starts, bis }) => {
+  await mitZweiWartendenServern(t, { env }, async ({ a, b, starte, sql, starts, bis }) => {
+    await sql(AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL);
     await fuelleAllePlaetze(sql);
     const anrufer = neueAnrufe();
-    const ids = [];
-    for (const instanz of [a, b]) ids.push((await (await anrufer.rufeAn(instanz)).json()).callId);
-    await bis(async () => {
-      const { rows } = await sql(ANRUFSTART_JOBS_SQL);
-      return rows.length === 2 && rows.every((zeile) => zeile.state === "active");
-    });
+    const wartenAufServern = (anzahl) =>
+      bis(async () => {
+        const { rows } = await sql(ANRUFSTART_JOBS_SQL);
+        return rows.length === anzahl && rows.every((zeile) => zeile.state === "active");
+      });
+    await b.stop();
+    assert.equal((await anrufer.rufeAn(a)).status, HTTP_OK);
+    await wartenAufServern(1);
+    const bleibt = await starte();
+    assert.equal((await anrufer.rufeAn(bleibt)).status, HTTP_OK);
+    await wartenAufServern(2);
+
     const beendet = new Promise((fertig) => a.child.once("exit", fertig));
     a.child.kill("SIGTERM");
     await beendet;
@@ -309,17 +316,11 @@ test("Gleichzeitig (pgboss): SIGTERM einer von zwei Instanzen, waehrend auf beid
 
     await sql(ZWEI_PLAETZE_FREI_SQL);
     const ende = await bis(async () => {
-      const zeilen = (await sql(ANRUF_SQL)).rows;
+      const zeilen = await anrufe(sql);
       return zeilen.every((zeile) => zeile.call_control_id || zeile.status === "failed") && zeilen;
     });
-    const abgeschaltet = ende.filter((zeile) => zeile.status === "failed");
-    const gewaehlt = ende.filter((zeile) => zeile.call_control_id);
-    for (const zeile of abgeschaltet) {
-      assert.equal(zeile.failure_reason, "not-placed:abschalten");
-      assert.equal(zeile.call_control_id, null);
-    }
-    for (const zeile of gewaehlt) assert.equal(zeile.call_control_id, `cc_callee_${zeile.id}`);
-    assert.equal(abgeschaltet.length + gewaehlt.length, ids.length);
-    assert.equal(starts().length, gewaehlt.length, "jeder nicht abgeschaltete Anruf wird genau einmal gewaehlt");
+    assert.deepEqual(ende.map((zeile) => zeile.failure_reason), [null, null]);
+    assert.deepEqual(ende.map((zeile) => zeile.call_control_id), ende.map((zeile) => `cc_callee_${zeile.id}`));
+    assert.equal(starts().length, 2, "zwei Anrufe, zwei Wahlen");
   });
 });

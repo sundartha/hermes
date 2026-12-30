@@ -44,7 +44,7 @@ async function anrufNurInDerDatenbank(db) {
     await tx.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
     if (!ZUSTAND.rueckfrageImGespraech) return;
     const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
-    await tx.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
+    await tx.query(`UPDATE call SET answered_at = $2 WHERE tenant_id = $1`, [MANDANT, angenommen]);
   });
 }
 

@@ -1,5 +1,6 @@
 import type { Express, RequestHandler } from "express";
 import { speicherBereiche } from "../store/eingang.js";
+import type { ZaehleVersuch } from "../utils/eingang.ts";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
 import { makeWiderrufRoutes, type KundenAngaben } from "./widerruf-route.ts";
 import { widerrufLauf, type ZustellDienste } from "./widerruf-zustellung.ts";
@@ -19,7 +20,7 @@ export function mountWiderruf({
   runner,
   store,
   mailer,
-  versucheJeFenster,
+  zaehleVersuch,
   webAuthPendingMw,
   abrufeJeMinute,
 }: {
@@ -29,7 +30,7 @@ export function mountWiderruf({
   app: Express;
   runner: Runner;
   store: unknown;
-  versucheJeFenster: number;
+  zaehleVersuch: ZaehleVersuch;
 }): () => Promise<void> {
   const { konto, mandant }: Bereiche = speicherBereiche(store);
   const dienste: ZustellDienste = {
@@ -41,6 +42,6 @@ export function mountWiderruf({
     ownerName: (await mandant.tenantContext(tenantId)).ownerName,
     planSlug: (await konto.tenantSubscription(tenantId)).planSlug,
   });
-  app.use(makeWiderrufRoutes({ dienste, versucheJeFenster, angaben: { webAuthPendingMw, abrufeJeMinute, lese } }));
+  app.use(makeWiderrufRoutes({ dienste, zaehleVersuch, angaben: { webAuthPendingMw, abrufeJeMinute, lese } }));
   return () => widerrufLauf(dienste);
 }

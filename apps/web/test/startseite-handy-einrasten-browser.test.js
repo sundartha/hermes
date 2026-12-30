@@ -101,8 +101,8 @@ function endAndFreeTests(onPhone) {
       }));
   }
 
-  test("Ganz unten am Seitenende führt ein flotter Wisch nach oben an den Anfang des letzten Abschnitts und nicht gleich zu den Wünschen", () =>
-    onPhone(PHONE, async (tab) => {
+  test("Passt der letzte Abschnitt nicht ganz ins Fenster, führt ein flotter Wisch vom Seitenende nach oben an seinen Anfang und nicht gleich zu den Wünschen", () =>
+    onPhone(TINY_PHONE, async (tab) => {
       const end = await goTo(tab, await ask(tab, "endOfPage()", [endOfPage]));
       const place = await flick(tab, -FLICK_PX);
       assert.ok(place < end, "Der Wisch bewegt die Seite nicht, der Test misst nichts");

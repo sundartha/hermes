@@ -328,7 +328,7 @@
 
 @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
   [data-fassung="desktop"] .wunsch-saal {
-    padding: 0 var(--rand) calc(100lvh - 100svh + 1.1 * var(--innen));
+    padding: 0 var(--rand) calc(1.1 * var(--innen));
   }
 
   /* Die Frage bricht vor „du dir?“ um. */
