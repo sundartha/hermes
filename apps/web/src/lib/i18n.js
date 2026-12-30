@@ -26,7 +26,15 @@ function browserLang() {
   return language.split("-")[0].toLowerCase() === "de" ? "de" : "en";
 }
 
+export function festeSprache() {
+  const wurzel = globalThis.document?.documentElement;
+  const sprache = wurzel?.dataset?.festeSprache;
+  return SUPPORTED_LANGS.has(sprache) ? sprache : null;
+}
+
 export function getLang() {
+  const fest = festeSprache();
+  if (fest) return fest;
   let saved = null;
   try {
     saved = localStorage.getItem(LANG_KEY);
@@ -36,13 +44,17 @@ export function getLang() {
   return chosenLang ?? browserLang();
 }
 
-export function setLang(lang) {
-  const next = SUPPORTED_LANGS.has(lang) ? lang : "en";
-  chosenLang = next;
+export function merkeSprache(lang) {
+  chosenLang = lang;
   try {
-    localStorage.setItem(LANG_KEY, next);
+    localStorage.setItem(LANG_KEY, lang);
   } catch {
   }
+}
+
+export function setLang(lang) {
+  const next = SUPPORTED_LANGS.has(lang) ? lang : "en";
+  merkeSprache(next);
   document.documentElement.lang = next;
   document.dispatchEvent(new CustomEvent(LANG_EVENT));
   return next;
@@ -55,11 +67,12 @@ export function t(key, lang = getLang()) {
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 function richNode(part, parent) {
-  if (typeof part === "string") return document.createTextNode(part);
+  const { ownerDocument } = parent;
+  if (typeof part === "string") return ownerDocument.createTextNode(part);
   const element =
     parent.namespaceURI === SVG_NAMESPACE
-      ? document.createElementNS(SVG_NAMESPACE, part.tag)
-      : document.createElement(part.tag);
+      ? ownerDocument.createElementNS(SVG_NAMESPACE, part.tag)
+      : ownerDocument.createElement(part.tag);
   element.textContent = part.text;
   if (part.className) element.className = part.className;
   if (part.href) element.setAttribute("href", part.href);
