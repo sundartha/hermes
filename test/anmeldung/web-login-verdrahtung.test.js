@@ -173,7 +173,6 @@ async function boot(overrides = {}) {
   try {
     result = await wireWebLogin(deps);
     await result.zeitplaeneAnmelden();
-    if (overrides.warten) await bisGeschehen(overrides.warten, { logs: capture.logs, log, stripeAbrufe: stub.stripeAbrufe, ereignisAbrufe: stub.ereignisAbrufe, audits });
     await hintergrundlaeufeAbwarten();
   } finally {
     capture.restore();
@@ -496,15 +495,19 @@ test("Neuer Tenant erhaelt das Land aus provisioningCountry", async () => {
   }
 });
 
-test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gelaufen = ({ log }) => log.calls.some((c) => c[0] === "tenantsPendingContractEndCleanup");
-  const w = await boot({ warten: { t, bis: gelaufen } });
+test("Der Lauf zum Vertragsende fragt den Speicher nach beendeten Vertraegen und meldet keinen Fehler", { timeout: ZEITGRENZE_MS }, async () => {
+  const zeitplan = aufzeichnenderZeitplan();
+  const w = await boot({ deps: { zeitplan } });
+  const capture = captureConsole();
   try {
+    const vertragsende = zeitplan.plaene.find((p) => p.name === "contract-end");
+    await vertragsende.lauf.lauf();
     const names = w.log.calls.map((c) => c[0]);
     assert.ok(names.includes("tenantsPendingContractEndCleanup"), "Vertragsende-Aufraeumen lief");
     assert.ok(!names.includes("tenantsPendingCancellationMail"), "einen eigenen Kuendigungsmail-Lauf gibt es nicht mehr, die Bestaetigung geht ueber die Ausgangsliste");
-    assert.doesNotMatch(w.logs.err, /\[contract-end\]/);
+    assert.doesNotMatch(w.logs.err + capture.logs.err, /\[contract-end\]/);
   } finally {
+    capture.restore();
     w.close();
   }
 });
@@ -530,26 +533,24 @@ const anzahl = (calls, name) => calls.filter((c) => c[0] === name).length;
 const vorkommen = (text, teil) => text.split(teil).length - 1;
 const aktiveTimer = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
 
-test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und der Abgleich fragt Stripe jede Stunde", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Beim Start laeuft kein Hintergrundlauf: Der Abgleich fragt Stripe jede Stunde, das Vertragsende laeuft alle sechs Stunden, beide nicht frueher", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const fake = await makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
-  const laeufe = (zahl) => ({ log }) =>
-    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl;
-  const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
-  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess }, warten: { t, bis: (stand) => laeufe(1)(stand) && stand.ereignisAbrufe.length + stand.stripeAbrufe.length >= 1 } });
+  const vertragsenden = () => anzahl(fake.log.calls, "tenantsPendingContractEndCleanup");
+  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess } });
+  const abgleiche = () => w.ereignisAbrufe.length;
   try {
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    assert.equal(w.ereignisAbrufe.length, 1, "der Abgleich fragt Stripe beim Anmelden einmal nach Ereignissen");
+    assert.equal(vertragsenden(), 0, "beim Start laeuft kein Aufraeumen zum Vertragsende");
+    assert.equal(abgleiche(), 0, "beim Start fragt der Abgleich Stripe nicht");
     await zeitVorstellen(t, STUNDE_MS - 1);
-    assert.equal(w.ereignisAbrufe.length, 1, "vor Ablauf einer Stunde fragt der Abgleich Stripe nicht erneut");
-    await zeitVorstellen(t, 1, abgleiche(2));
-    assert.equal(w.ereignisAbrufe.length, 2, "nach einer Stunde fragt der Abgleich Stripe erneut");
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    await zeitVorstellen(t, SECHS_STUNDEN_MS - STUNDE_MS - 1, abgleiche(6));
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    const logs = await zeitVorstellen(t, 1, () => laeufe(2)({ log: fake.log }) && abgleiche(7)());
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 2);
-    assert.equal(w.ereignisAbrufe.length, 7, "in sechs Stunden laeuft der Abgleich sechsmal nach dem ersten Lauf");
+    assert.equal(abgleiche(), 0, "vor Ablauf einer Stunde fragt der Abgleich Stripe nicht");
+    await zeitVorstellen(t, 1, () => abgleiche() >= 1);
+    assert.equal(abgleiche(), 1, "nach einer Stunde fragt der Abgleich Stripe einmal");
+    await zeitVorstellen(t, SECHS_STUNDEN_MS - STUNDE_MS - 1, () => abgleiche() >= 5);
+    assert.equal(vertragsenden(), 0, "vor Ablauf von sechs Stunden laeuft kein Aufraeumen zum Vertragsende");
+    const logs = await zeitVorstellen(t, 1, () => vertragsenden() >= 1 && abgleiche() >= 6);
+    assert.equal(vertragsenden(), 1);
+    assert.equal(abgleiche(), 6, "in sechs Stunden laeuft der Abgleich sechsmal");
     assert.deepEqual(w.stripeAbrufe, [], "ohne Ereignis bei Stripe fragt der Abgleich kein Abo ab");
     assert.equal(logs.err, "");
   } finally {
@@ -580,11 +581,13 @@ test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen,
   fake.store.load = kaputt;
   fake.store.tenantsPendingContractEndCleanup = kaputt;
   const alleGemeldet = (err) => SWEEP_TAGS.every((tag) => vorkommen(err, `[${tag}] sweep kaputt`) >= 1);
-  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess }, warten: { t, bis: ({ logs }) => alleGemeldet(logs.err) } });
+  const w = await boot({ fake, deps: { config: mitZahlung, zeitplan: zeitplanImProzess } });
   try {
-    for (const tag of SWEEP_TAGS) assert.equal(vorkommen(w.logs.err, `[${tag}] sweep kaputt`), 1, tag);
-    const logs = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
-    for (const tag of SWEEP_TAGS) assert.equal(vorkommen(logs.err, `[${tag}] sweep kaputt`), 1, tag);
+    for (const tag of SWEEP_TAGS) assert.equal(vorkommen(w.logs.err, `[${tag}] sweep kaputt`), 0, `${tag} laeuft nicht beim Start`);
+    const ersterTakt = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
+    for (const tag of SWEEP_TAGS) assert.equal(vorkommen(ersterTakt.err, `[${tag}] sweep kaputt`), 1, `${tag} im ersten Takt`);
+    const zweiterTakt = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
+    for (const tag of SWEEP_TAGS) assert.equal(vorkommen(zweiterTakt.err, `[${tag}] sweep kaputt`), 1, `${tag} im zweiten Takt`);
     const start = await abrufMitFrist(`${w.url}/auth/login`, { redirect: "manual" });
     assert.equal(start.status, 302);
   } finally {
@@ -619,20 +622,18 @@ function aufzeichnenderZeitplan() {
   return { plaene, plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) };
 }
 
-async function abgleichNachErstemLauf(t, w, plaene) {
+function geplanterAbgleich(plaene) {
   const abgleich = plaene.find((p) => p.name === "abgleich");
   assert.ok(abgleich, "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein");
-  await warteBis(t, { quellen: [hintergrund] }, () => w.ereignisAbrufe.length >= 1);
-  await hintergrundlaeufeAbwarten();
   return abgleich;
 }
 
-test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo eines Kunden mit Ereignis bei Stripe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo eines Kunden mit Ereignis bei Stripe ab", { timeout: ZEITGRENZE_MS }, async () => {
   const fake = await makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({ fake, deps: { zeitplan } });
   try {
-    const abgleich = await abgleichNachErstemLauf(t, w, zeitplan.plaene);
+    const abgleich = geplanterAbgleich(zeitplan.plaene);
     stub.stripeEreignisse = [stripeEreignis("cus_ohne")];
     await abgleich.lauf.lauf();
     assert.ok(w.stripeAbrufe.some((url) => /customer=cus_ohne/.test(url)), "der Abgleich fragt die Abos des Kunden cus_ohne bei Stripe ab");
@@ -641,7 +642,7 @@ test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant u
   }
 });
 
-test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereignis abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereignis abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async () => {
   const fake = await makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({
@@ -651,7 +652,7 @@ test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereigni
   });
   const capture = captureConsole();
   try {
-    const abgleich = await abgleichNachErstemLauf(t, w, zeitplan.plaene);
+    const abgleich = geplanterAbgleich(zeitplan.plaene);
     stub.stripeEreignisse = [stripeEreignis("cus_heil"), stripeEreignis("cus_heil")];
     await abgleich.lauf.lauf();
     assert.equal(w.stripeAbrufe.length, 1, "zwei Ereignisse desselben Kunden ergeben genau eine Abo-Abfrage");

@@ -67,10 +67,10 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw }) {
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
-async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLauf: sofort = true }, sweep) {
-  const meldeFehler = (error) => console.error(logTag, error.message);
-  if (sofort) imHintergrund(sweep, meldeFehler);
-  await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeFehler });
+const meldeSweepFehler = (logTag) => (error) => console.error(logTag, error.message);
+
+async function scheduleSweep(zeitplan, { name, logTag, intervalMs }, sweep) {
+  await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeSweepFehler(logTag) });
 }
 
 function scheduleContractEndCleanup(zeitplan, deps) {
@@ -99,9 +99,12 @@ function scheduleKundenmail(zeitplan, dienste) {
 }
 
 const STRIPE_OFFEN_INTERVAL_MS = MS_PER_MINUTE;
+const STRIPE_OFFEN_LOG = "[stripe-offen]";
 
 function scheduleStripeOffen(zeitplan, dienste) {
-  return scheduleSweep(zeitplan, { name: "stripe-offen", logTag: "[stripe-offen]", intervalMs: STRIPE_OFFEN_INTERVAL_MS }, () => runOffeneKundenLauf(dienste));
+  const lauf = () => runOffeneKundenLauf(dienste);
+  imHintergrund(lauf, meldeSweepFehler(STRIPE_OFFEN_LOG));
+  return scheduleSweep(zeitplan, { name: "stripe-offen", logTag: STRIPE_OFFEN_LOG, intervalMs: STRIPE_OFFEN_INTERVAL_MS }, lauf);
 }
 
 const KUNDENWUNSCH_INTERVAL_MS = MS_PER_DAY;
@@ -113,7 +116,7 @@ function scheduleKundenwunsch(zeitplan, loescheAbgelaufene) {
 const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleKontoLoeschen(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS, ersterLauf: false }, () => runKontoLoeschLauf(deps));
+  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS }, () => runKontoLoeschLauf(deps));
 }
 
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
@@ -121,7 +124,7 @@ const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
 function scheduleNummernAbgleich(zeitplan, deps, nummern) {
   return scheduleSweep(
     zeitplan,
-    { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS, ersterLauf: false },
+    { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS },
     async () => {
       if (!nummern?.abgleich) {
         console.warn("[abgleich-nummern] kein Abgleich injiziert - Lauf uebersprungen");
@@ -181,9 +184,10 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm };
 }
 
-function loginBremseMiddleware(portalRunner, config) {
-  const { zaehlen } = makeLoginBremse(portalRunner, config.auth.sessionSecret);
-  return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
+function mountLoginBremse({ app, runner, config }) {
+  const { zaehlen } = makeLoginBremse(runner, config.auth.sessionSecret);
+  app.use("/auth", createGeteilterRateLimiter({ zaehlen, zweck: "login", limit: config.auth.loginRateLimitPerMin }));
+  return zaehlen;
 }
 
 async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden }) {
@@ -251,12 +255,11 @@ export async function wireWebLogin({
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
   const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm } = verdrahteKauf({ store, accounts, config, sendeVorfall });
-  const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
   const adminMw = adminOnly({ adminEmails: config.auth.adminEmails });
 
-  app.use("/auth", loginBremseMiddleware(portalRunner, config));
+  const zaehleVersuch = mountLoginBremse({ app, runner: portalRunner, config });
   app.use(
     makeWebAuthRoutes({
       secret: config.auth.sessionSecret,
@@ -275,7 +278,7 @@ export async function wireWebLogin({
     }),
   );
 
-  mountPortalState({ app, webAuthMw, portalStore });
+  mountPortalState({ app, webAuthMw, portalStore: makePortalStore(portalRunner) });
 
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
@@ -304,6 +307,7 @@ export async function wireWebLogin({
         auditStore,
         mailer,
         sessions,
+        zaehleVersuch,
         numberProvisioner: telnyxProvisioner,
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,

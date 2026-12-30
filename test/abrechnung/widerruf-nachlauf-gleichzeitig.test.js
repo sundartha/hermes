@@ -46,7 +46,7 @@ async function hinterlasseOffeneWiderrufe(adresse, { mail, umgebung }) {
 }
 
 test(
-  "Zwei Instanzen starten mit offenen Widerrufen und laufen gleichzeitig los: jede Mail geht zusammen genau einmal raus",
+  "Der Nachlauf für offene Widerrufe läuft auf zwei Instanzen gleichzeitig los: jede Mail geht zusammen genau einmal raus",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (process.env.CI && !process.env[POSTGRES_VARIABLE]) {
@@ -60,14 +60,17 @@ test(
     await hinterlasseOffeneWiderrufe(datenbank.adresse, { mail, umgebung });
     const vorher = new Map(KUNDEN.map((email) => [email, mail.versuche(email)]));
 
+    const { a, b } = await zweiProzesseAnAdresse(t, datenbank.adresse, umgebung);
     await mitVerbindung(datenbank.adresse, async (sperre) => {
       await sperre.query("BEGIN");
       await sperre.query("LOCK TABLE widerruf IN SHARE MODE");
-      await zweiProzesseAnAdresse(t, datenbank.adresse, umgebung);
+      const nachlaeufe = Promise.all([a, b].map((instanz) => instanz.hintergrund.starte("widerruf")));
+      nachlaeufe.catch(() => {});
       await mitVerbindung(datenbank.adresse, (verbindung) =>
-        bisAnzahl(t, verbindung, { sql: WARTENDE_SQL, anzahl: INSTANZEN, fehlt: "nicht jede Instanz startet beim Hochfahren einen Nachlauf" }),
+        bisAnzahl(t, verbindung, { sql: WARTENDE_SQL, anzahl: INSTANZEN, fehlt: "nicht auf jeder Instanz wartet ein Nachlauf auf die Sperre" }),
       );
       await sperre.query("COMMIT");
+      await nachlaeufe;
       await bisAnzahl(t, sperre, { sql: OFFENE_SQL, anzahl: 0, fehlt: "der Nachlauf hat nicht alle offenen Mails verschickt" });
     });
 

@@ -27,7 +27,7 @@ const TREIBER = fileURLToPath(new URL("./k6-gegen-hermes.mjs", import.meta.url))
 const AUFRUFKENNUNG = "1800000000000-0";
 const KAEUFER = 30;
 const FUENF_SERVER = "5";
-const KASSEN_JE_ADRESSE = 4;
+const KASSEN_JE_ADRESSE = 20;
 const FREMDE_ADRESSE = "203.0.113.9";
 
 const emailVon = (nummer) => `k6-${AUFRUFKENNUNG}-kaeufer-${nummer}@last.invalid`;
@@ -92,7 +92,7 @@ test("Kaufen 30 Käufer kurz nacheinander bei eingeschalteten Bremsen", { timeou
   const nachbau = await starteNachbauAufPglite(t, { bremsenWieProduktion: true, zusatz: { SERVER_INSTANCES: FUENF_SERVER } });
   const vonEinerAdresse = [];
   for (let versuch = 0; versuch <= KASSEN_JE_ADRESSE; versuch += 1) vonEinerAdresse.push(await oeffneKasseVonEinerAdresse(nachbau.srv));
-  assert.deepEqual(vonEinerAdresse, [HTTP_OK, HTTP_OK, HTTP_OK, HTTP_OK, HTTP_ZU_VIELE], "die Bremse der Kasse ist an und lässt je Adresse 4 Aufrufe zu");
+  assert.deepEqual(vonEinerAdresse, [...Array(KASSEN_JE_ADRESSE).fill(HTTP_OK), HTTP_ZU_VIELE], "die Bremse der Kasse ist an und lässt je Adresse 20 Aufrufe zu");
 
   const { kaeufer } = await kaufeMitDemLasttreiber(nachbau, { anzahl: KAEUFER, nurBisAnkunft: true });
 
