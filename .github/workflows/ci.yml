@@ -67,6 +67,7 @@ concurrency:
 env:
   BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
   HERMES_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
+  HERMES_TEST_PGBOUNCER_URL: postgres://postgres@localhost:6432/postgres
 
 jobs:
   pruefungen:
@@ -397,6 +398,10 @@ jobs:
         if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/postgres
 
+      - name: PgBouncer starten
+        if: ${{ !inputs.hermes_ref }}
+        uses: ./.github/actions/pgbouncer
+
       - name: Node 22 und npm ci
         if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/node-npm-ci
@@ -474,11 +479,12 @@ jobs:
           )
           bash -c "$TEST_BEFEHL \"\$@\"" testlauf "${reporter[@]}" "${dateien[@]}"
 
-      - name: Server-Log von Postgres bei Rot sichern
+      - name: Server-Logs von Postgres und PgBouncer bei Rot sichern
         if: failure()
         run: |
           mkdir -p .pruefung
           docker logs postgres > .pruefung/postgres.log 2>&1
+          docker logs pgbouncer > .pruefung/pgbouncer.log 2>&1
 
       - name: Protokoll bei Rot hochladen
         if: failure()
@@ -488,6 +494,7 @@ jobs:
           path: |
             .pruefung/regression.log
             .pruefung/postgres.log
+            .pruefung/pgbouncer.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -655,6 +662,10 @@ jobs:
         if: steps.tests.outputs.geaendert
         uses: ./.github/actions/postgres
 
+      - name: PgBouncer starten
+        if: steps.tests.outputs.geaendert
+        uses: ./.github/actions/pgbouncer
+
       - name: Node 22 und npm ci (mit apps/web)
         if: steps.tests.outputs.geaendert
         uses: ./.github/actions/node-npm-ci
@@ -754,6 +765,10 @@ jobs:
       - name: Postgres starten
         if: steps.src.outputs.geaendert
         uses: ./.github/actions/postgres
+
+      - name: PgBouncer starten
+        if: steps.src.outputs.geaendert
+        uses: ./.github/actions/pgbouncer
 
       - name: Node 22 und npm ci
         if: steps.src.outputs.geaendert
@@ -1070,6 +1085,10 @@ jobs:
       - name: Postgres starten
         if: steps.auswahl.outputs.betroffen == 'true'
         uses: ./.github/actions/postgres
+
+      - name: PgBouncer starten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/pgbouncer
 
       - name: Nachgestellter Anruf, Szenario mit zwei Instanzen, Attrappen und signierten Meldungen
         if: steps.auswahl.outputs.betroffen == 'true'

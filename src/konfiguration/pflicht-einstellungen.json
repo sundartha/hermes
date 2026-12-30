@@ -10,6 +10,11 @@
     "zweck": "Adresse der Postgres-Datenbank, in der Konten, Anrufe und Transkripte liegen."
   },
   {
+    "name": "DATABASE_POOLER_URL",
+    "pflicht": [],
+    "zweck": "Adresse des Verbindungsverteilers (PgBouncer) vor der Datenbank, von der nur der Port zählt; ohne sie spricht Hermes direkt mit Postgres."
+  },
+  {
     "name": "STRIPE_SECRET_KEY",
     "pflicht": ["produktion", "staging", "lokal"],
     "zweck": "Stripe-Zugang für Abos und Abrechnung; ohne ihn wird nichts abgerechnet."

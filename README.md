@@ -102,6 +102,14 @@ npm test          # Regressionsschutz, muss gruen sein
 
 Der Server läuft ohne Passwort und ist deshalb nur an `127.0.0.1` gebunden. Ein ohne Docker installiertes Postgres 16 geht auch, wenn es mit denselben drei `-c`-Einstellungen startet und die Locale `C.UTF-8` kennt (manche macOS-Fassung kennt sie nicht).
 
+Tests mit mehreren Servern laufen in der CI hinter PgBouncer. Lokal ist er freiwillig, ohne ihn laufen sie direkt gegen Postgres, und die Tests nur für den Verteiler werden übersprungen. Unter Linux läuft er mit derselben Konfiguration wie in der CI:
+
+```bash
+docker run --detach --name hermes-test-pgbouncer --network host \
+  --volume "$PWD/.github/actions/pgbouncer:/etc/pgbouncer:ro" edoburu/pgbouncer:v1.26.2-p0
+export HERMES_TEST_PGBOUNCER_URL=postgres://postgres@127.0.0.1:6432/postgres
+```
+
 ### 3d. Einrichtung für den Arbeitsweg
 
 Der Arbeitsweg steht in `CLAUDE.md` (Abschnitt „Arbeitsweg“). Einrichtung:
