@@ -81,6 +81,7 @@ test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwo
       "die Start-Ablehnung MUSS einen Grund tragen - auch auf dem TeXML-Weg",
     );
 
+    await srv.hintergrund.abwarten();
     const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
     const state = await stateRes.json();
     const notification = state.notifications.find((item) => item.callId === callId);
