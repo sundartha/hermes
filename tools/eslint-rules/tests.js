@@ -9,7 +9,7 @@ import { pfadInDerWurzel } from "./bestand.js";
 import { alleKnoten, festerText, nachAnfang, schluesselName, zugriffsName } from "./knoten.js";
 
 const MELDUNG =
-  "Ein Test startet sich selbst: spawn/exec/fork mit dem eigenen Dateinamen, oder node --test ohne feste andere Datei (das trifft dann auch diese Datei). Ein Muster wie --test-name-pattern schützt nicht, sobald es den aufrufenden Test trifft; das hat am 13.11. 1.220 Prozesse und 20 GB erzeugt. Teste das Kind in einer eigenen, festen Fixture-Datei, oder nimm für ein Kriterium dieser Datei kriteriumLauf aus test/gemeinsam/kriterium-lauf.mjs.";
+  "Ein Test startet sich selbst: spawn/exec/fork mit dem eigenen Dateinamen, oder node --test ohne feste andere Datei (das trifft dann auch diese Datei). Ein Muster wie --test-name-pattern schützt nicht, sobald es den aufrufenden Test trifft; das hat am 13.11. 1.220 Prozesse und 20 GB erzeugt. Teste das Kind in einer eigenen, festen Fixture-Datei.";
 const STARTER = new Set(["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]);
 const EIGENE_NAMEN = new Set(["__filename"]);
 const TESTLAUF = /(^|\s)--test(\s|=|$)/;

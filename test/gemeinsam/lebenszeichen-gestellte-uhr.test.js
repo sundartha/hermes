@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { warteBis } from "../pg-helpers.js";
-import { datenbankAdresse, neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { neuePglite } from "../pglite-helfer.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -15,7 +15,6 @@ const LANGER_TAKT_MS = 200;
 const HOEHERE_GRENZE_MS = 30;
 const ANHALTEN_MS = 50;
 const ADRESSE = "http://127.0.0.1:9/herzschlag";
-const GLEICHZEITIGE_PRUEFVERBINDUNGEN = 10;
 const DATENBANKFRIST_MS = 1000;
 const KURZE_MELDEFRIST_MS = 50;
 const GESUNDE_TAKTE = 5;
@@ -41,12 +40,9 @@ function gestellteUhr() {
   return uhr;
 }
 
-async function pgSpeicher(t) {
-  let zugang;
-  t.after(() => zugang?.schliessen());
+async function pgSpeicher() {
   const db = await neuePglite();
-  zugang = await datenbankAdresse(db, () => pgliteSocketServer(db, { maxConnections: GLEICHZEITIGE_PRUEFVERBINDUNGEN }));
-  return pgSpeicherKonfiguration(zugang.adresse);
+  return pgSpeicherKonfiguration(await db.adresse());
 }
 
 function meldungenAufzeichnen(t, antworte) {
@@ -77,7 +73,7 @@ async function starteMitUhr(
   uhr,
   { taktMs = TAKT_MS, grenzeMs = GRENZE_MS, fristMs = DATENBANKFRIST_MS, antworte = antwortetMit(HTTP_OK) } = {},
 ) {
-  const speicher = await pgSpeicher(t);
+  const speicher = await pgSpeicher();
   const meldungen = meldungenAufzeichnen(t, antworte);
   datenbankfristAnhalten(t);
   starteLebenszeichen(
@@ -174,7 +170,7 @@ test("Lebenszeichen: ein Verzug nur im Messtakt verhindert die nächste Meldung"
 });
 
 test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const speicher = await pgSpeicher(t);
+  const speicher = await pgSpeicher();
   const gemeldet = Promise.withResolvers();
   const meldungen = meldungenAufzeichnen(t, (adresse) => {
     gemeldet.resolve();

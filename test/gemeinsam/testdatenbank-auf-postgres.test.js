@@ -7,16 +7,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { skriptLauf } from "./skript-lauf.js";
-import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";
 
-const SCHALTER = "HERMES_TESTDATENBANK";
 const PROZESS = "HERMES_TESTDATENBANK_PROZESS";
 const KIND = fileURLToPath(new URL("./testdatenbank-auf-postgres-kind.js", import.meta.url));
 const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.meta.url));
 const ECHTES_POSTGRES_TESTS = fileURLToPath(new URL("./postgres-echt.test.js", import.meta.url));
 const ZEITGRENZE_MS = 120_000;
-const NUR_POSTGRES = { [SCHALTER]: "postgres" };
 const LESEROLLE = "kennzahlen_leser";
 const GRENZE_SQL = `SELECT rolconnlimit AS grenze FROM pg_roles WHERE rolname = '${LESEROLLE}'`;
 
@@ -26,10 +24,10 @@ function umgebungMit(zusatz) {
   return Object.fromEntries(Object.entries(umgebung).filter(([, wert]) => wert !== undefined));
 }
 
-async function testprozess(t, zusatz = NUR_POSTGRES) {
+async function testprozess(t) {
   const abbruch = new AbortController();
   const kind = spawn(process.execPath, [KIND], {
-    env: umgebungMit(zusatz),
+    env: umgebungMit({}),
     stdio: ["ignore", "ignore", "pipe", "ipc"],
     serialization: "advanced",
     signal: abbruch.signal,
@@ -134,9 +132,12 @@ mitPostgres("Legen vier Testprozesse immer wieder dieselbe geteilte Rolle an, sc
   await Promise.all(prozesse.map((prozess) => prozess.beenden()));
 });
 
-mitPostgres("Eine Testdatenbank aus der Schema-Vorlage gleicht auch auf Postgres einer frisch angelegten, samt Leserecht der Systemrolle", async () => {
-  const { code, ausgabe } = await testdateiLaufenLassen(PGLITE_TESTS, NUR_POSTGRES);
-  assert.equal(code, 0, ausgabe);
+test("Eine Testdatenbank läuft auf Postgres in der Hauptversion, die auch die Prüfung der Migrationen annimmt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  const [{ version }] = await prozess.frage("abfragen", { text: "SELECT current_setting('server_version_num')::int / 10000 AS version" });
+  assert.equal(version, hauptversionLautSquawk());
+  await prozess.beenden();
 });
 
 test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
@@ -147,21 +148,8 @@ test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, stat
 });
 
 test("Ohne HERMES_TEST_POSTGRES_URL scheitert der Lauf und sagt, was zu tun ist", { timeout: ZEITGRENZE_MS }, async () => {
-  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(PGLITE_TESTS, { ...NUR_POSTGRES, [POSTGRES_VARIABLE]: undefined });
+  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(PGLITE_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.notEqual(code, 0, ausgabe);
-  assert.match(ausgabe, /HERMES_TESTDATENBANK=postgres braucht HERMES_TEST_POSTGRES_URL\. Starte Postgres und setze .*README\.md, Abschnitt 3d/);
+  assert.match(ausgabe, /Tests brauchen HERMES_TEST_POSTGRES_URL\. Starte Postgres und setze HERMES_TEST_POSTGRES_URL auf seine Adresse, siehe README\.md, Abschnitt 3d\./);
   assert.equal(uebersprungen, 0, ausgabe);
-});
-
-test("Ein unbekannter Wert in HERMES_TESTDATENBANK lässt den Lauf scheitern, statt still PGlite zu nehmen", { timeout: ZEITGRENZE_MS }, async () => {
-  const { code, ausgabe } = await testdateiLaufenLassen(PGLITE_TESTS, { [SCHALTER]: "postgers" });
-  assert.notEqual(code, 0, ausgabe);
-  assert.match(ausgabe, /HERMES_TESTDATENBANK=postgers gibt es nicht\. Erlaubt ist HERMES_TESTDATENBANK=postgres/);
-});
-
-test("Ein leeres HERMES_TESTDATENBANK gilt wie nicht gesetzt: PGlite, ohne Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const prozess = await testprozess(t, { [SCHALTER]: "", [POSTGRES_VARIABLE]: undefined });
-  await prozess.frage("oeffnen");
-  assert.deepEqual(await prozess.frage("abfragen", { text: "SELECT 1 AS eins" }), [{ eins: 1 }]);
-  await prozess.beenden();
 });

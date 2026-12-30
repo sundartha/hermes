@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
 import { warteBis } from "../pg-helpers.js";
 import {
   antwortVon,
@@ -13,7 +11,6 @@ import {
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ABLAGE_TABELLE = "webhook_zustellung";
-const KRITERIUM_NAME = "S4-K1";
 const RUECKFALL_QUELLE = "dial_ende";
 const EIGENE_VERARBEITUNG_LOG = /\[el-rueckfall\] \{"callId":"call_s4b"/;
 const WIEDERHOLT_LOG = /\[webhook-idempotenz\] wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt/;
@@ -88,13 +85,4 @@ test("S4-K2b: Rückfall mit gültiger Signatur, aber fremdem CallSid bekommt nic
       assert.equal(zeilen.length, 1, "fremder CallSid legt keine Antwort unter der Kennung von A ab");
     },
   );
-});
-
-test("S4-K12: unter CI und ohne Postgres-Adresse schlägt der Rückfall-Abnahmetest fehl, statt zu überspringen", () => {
-  const umgebung = { ...process.env, CI: "true" };
-  delete umgebung[POSTGRES_VARIABLE];
-  delete umgebung.NODE_TEST_CONTEXT;
-  const lauf = kriteriumLauf("test/anrufe/webhook-zustellung-rueckfall.test.js", `${KRITERIUM_NAME}:`, umgebung);
-  assert.notEqual(lauf.status, 0, `der Lauf darf nicht grün sein:\n${lauf.stdout}`);
-  assert.match(lauf.stdout + lauf.stderr, new RegExp(`${POSTGRES_VARIABLE} fehlt unter CI|braucht ${POSTGRES_VARIABLE}`));
 });

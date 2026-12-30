@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { groesse, oeffneBestandDatenbank, testmandanten, zaehleBestand } from "../../scripts/last/bestand-datenbank.mjs";
 import { GROESSE_GRENZE_BYTES, STAGING_SPEICHER_BYTES } from "../../scripts/last/bestand-stufen.mjs";
-import { befuellteDatenbank, DATENBANK_KENNWORT, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
+import { DATENBANK_KENNWORT, UNERREICHBARE_DATENBANK } from "./bestand-adressen.js";
+import { befuellteDatenbank, verbunden } from "./bestand-welt.js";
 
 const STAGING_SPEICHER_5_GB = 5_000_000_000;
 const ACHTZIG_PROZENT_VON_5_GB = 4_000_000_000;
