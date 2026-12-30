@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeAdresse, calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, meldeAnAdresse, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -18,7 +18,6 @@ const SPEICHERN_SCHEITERT_SQL = [
   `CREATE TRIGGER el_bein_speichern_scheitert BEFORE UPDATE OF el_call_control_id ON call FOR EACH ROW
     WHEN (NEW.el_call_control_id IS DISTINCT FROM OLD.el_call_control_id) EXECUTE FUNCTION el_bein_speichern_scheitert()`,
 ];
-const SPEICHERN_WIEDER_SQL = ["DROP TRIGGER IF EXISTS el_bein_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS el_bein_speichern_scheitert()"];
 
 const umgebung = { vorElAntwort: async () => {}, zaehler: 0 };
 
@@ -56,21 +55,23 @@ test("3553-K1: die Kennung des EL-Beins steht nach der Wahl in der Ablage", { ti
   await elBeinGespeichert(t, callId);
 });
 
-test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler steht nur im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
+test("3553-K1: kann Hermes die Kennung der ElevenLabs-Leitung nicht speichern, legt es beide Leitungen je einmal auf, und der Anruf endet als gescheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, signer, attrappe } = umgebung;
+  t.after(() => (umgebung.vorElAntwort = async () => {}));
   umgebung.vorElAntwort = () => fuehreAus(srv, SPEICHERN_SCHEITERT_SQL);
   const callId = await neuerAnruf();
-  assert.ok(callId);
-  try {
-    assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-    await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}:`));
-  } finally {
-    umgebung.vorElAntwort = async () => {};
-    await fuehreAus(srv, SPEICHERN_WIEDER_SQL);
-  }
-  assert.ok(srv.stdout.includes(`el-wahl fehlgeschlagen call=${callId}: ${SPEICHERFEHLER}`), `der Speicherfehler aus der Datenbank steht im Log:\n${srv.stdout}`);
-  assert.ok(!srv.stdout.includes(`el-bein-speichern fehlgeschlagen call=${callId}`), srv.stdout);
-  assert.ok(!srv.stdout.includes(`abheben fehlgeschlagen call=${callId}`), srv.stdout);
+  assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
+  await srv.hintergrund.abwarten();
+  assert.equal((await anrufIn(callId)).elCallControlId ?? null, null, "Vorbedingung: die Kennung ist nicht gespeichert");
+  assert.deepEqual(attrappe.pfade.filter((pfad) => pfad.endsWith("/actions/hangup")).sort(), [
+    `/v2/calls/${calleeVon(callId)}/actions/hangup`,
+    `/v2/calls/${elVon(callId)}/actions/hangup`,
+  ]);
+
+  await meldeAnAdresse({ srv, signer }, calleeAdresse(attrappe, callId), { typ: "call.hangup", leitung: calleeVon(callId), status: "completed" });
+  await srv.hintergrund.abwarten();
+  const { status, failureReason } = await anrufIn(callId);
+  assert.deepEqual({ status, failureReason }, { status: "failed", failureReason: "el_uebergabe_gescheitert" });
 });
 
 test("3553-K2: nach einem Neustart kennt Hermes das EL-Bein und legt beim Abbrechen beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
