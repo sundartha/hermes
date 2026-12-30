@@ -371,6 +371,19 @@
     box-shadow: inset 0 0 0 1px rgba(30, 27, 23, 0.5);
   }
 
+  /* Liegen die Zettel auf der dunkelroten Wand (grund.css), steht das Konto hell darüber wie im Band. */
+  body.kb:has(.kb-karte:not([hidden])) .kb-konto {
+    color: inherit;
+  }
+
+  body.kb:has(.kb-karte:not([hidden])) .kb-email {
+    color: #dcc8bd;
+  }
+
+  body.kb:has(.kb-karte:not([hidden])) .kb-abmelden {
+    box-shadow: inset 0 0 0 1px rgba(239, 231, 216, 0.6);
+  }
+
   .kb-kopf {
     align-self: stretch;
     padding: 3.25rem 0 0;

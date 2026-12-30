@@ -1,7 +1,7 @@
-/* Die Karte neben den Anrufen: kleine Zettel aus Papier, die Nummer mit goldenem Nagel, wie bei den Tarifen der Startseite.
+/* Die Karte neben den Anrufen: kleine Zettel aus Papier auf dunkelrotem Grund, die Nummer mit goldenem Nagel, wie bei den Tarifen der Startseite.
    Je Angabe ein Zettel, links was gilt, rechts was man tun kann. Die Gesprächszeit hebt sich in Rot ab. */
 .kb-karte {
-  --wurf: rgba(60, 35, 10, 0.2);
+  --wurf: rgba(0, 0, 0, 0.32);
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -342,7 +342,6 @@
 /* Unter den Anrufen liegen die Zettel auf einem eigenen dunkelroten Abschnitt, wie die Tarife der Startseite. */
 @media (max-width: 999.98px) {
   .kb-karte {
-    --wurf: rgba(0, 0, 0, 0.32);
     margin-top: 4rem;
     background: var(--aubergine);
     box-shadow: 0 0 0 100vmax var(--aubergine);
@@ -595,7 +594,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: rgba(85, 34, 46, 0.4) transparent;
+    scrollbar-color: rgba(239, 231, 216, 0.4) transparent;
   }
 
   .kb-karte::before {

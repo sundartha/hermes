@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
+import { colorBytes, contrastBetween, pictureOfArea } from "./lesbarkeit.js";
 import { inPage, wheelDownOver } from "./neuer-kundenbereich-blatt.js";
 import {
   CALL, DESKTOP, EMAIL, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
@@ -47,6 +49,15 @@ const STANDING = inPage(`({
 })`);
 const CARD_TOP = inPage("boxOf(shownCard()).top");
 const PAGE_OVERFLOW = "document.documentElement.scrollHeight - innerHeight";
+const writingWithoutLetters = (text) => inPage(`(() => {
+  const holder = [...document.querySelectorAll("header *")].find((element) => isShown(element) && !element.children.length && oneLine(element.innerText) === ${JSON.stringify(text)});
+  const range = document.createRange();
+  range.selectNodeContents(holder);
+  const { left, top, width, height } = range.getBoundingClientRect();
+  const color = (${colorBytes})(getComputedStyle(holder).color);
+  Object.assign(holder.style, { transition: "none", color: "transparent" });
+  return { color, area: { left: Math.ceil(left), top: Math.ceil(top), width: Math.floor(width), height: Math.floor(height) } };
+})()`);
 const FOOTER_LINES = inPage(`(() => {
   const parts = [...document.querySelectorAll("footer a[href], footer button")].filter(isShown).map((part) => ({ text: oneLine(part.innerText), ...boxOf(part) }));
   const lines = [];
@@ -111,6 +122,19 @@ describe("Neuer Kundenbereich /app: Am Rechner ist alles auf einen Blick zu sehe
       assert.equal(moved.signOut.top - signOut.top, moved.number.top - number.top, `„${SIGN_OUT}“ und die Nummer haben sich verschieden weit bewegt`);
     });
   });
+
+  for (const size of [SMALL_LAPTOP, FULL_HD]) {
+    for (const text of [EMAIL, SIGN_OUT]) {
+      test(`${size.width} × ${size.height} px: „${text}“ steht oben rechts über den Zetteln auf der dunkelroten Wand und hebt sich an jeder Stelle mit mindestens ${AA_NORMAL_TEXT}:1 vom Grund ab`, async () => {
+        await withFullAccount({ size }, async (tab) => {
+          const { color, area } = await tab.evaluate(writingWithoutLetters(text));
+          const { pixels } = await pictureOfArea(tab, area);
+          const weakest = Math.min(...pixels.map((ground) => contrastBetween(color, ground)));
+          assert.ok(pixels.length > 0 && weakest >= AA_NORMAL_TEXT, `Schwächste Stelle unter der Schrift: ${weakest.toFixed(RATIO_DECIMALS)}:1`);
+        });
+      });
+    }
+  }
 
   for (const [lang, size] of [["de", PHONE], ["en", PHONE], ["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", DESKTOP], ["en", DESKTOP]]) {
     test(`Fuß (${lang}, ${size.width} px): Jede Zeile steht mittig im schwarzen Balken`, async () => {
