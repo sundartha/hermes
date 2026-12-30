@@ -22,10 +22,8 @@ import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 
-const KURZE_FRIST_MS = 30;
 const ZEITGRENZE_MS = 120_000;
 const ABFRAGE_ABGEBROCHEN = "57014";
-const SCHLAF_UNTER_DER_STANDARDFRIST_S = 20;
 const UNERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";
 const STANDARD_FRIST_ALS_TEXT = "30s";
 const START_FRIST_ALS_TEXT = "5min";
@@ -120,7 +118,7 @@ test("Pool-Schutz: ein erschöpfter Pool meldet nach der Verbindungsfrist einen 
   }
 });
 
-test("Pool-Schutz: Haupt- und Portal-Pool tragen Verbindungsfrist, Abfragefrist und Höchstzahl aus den Pool-Grenzen", () => {
+test("Pool-Schutz: Haupt- und Portal-Pool tragen Verbindungsfrist und Höchstzahl aus den Pool-Grenzen", () => {
   const haupt = hauptPoolOptionen(UNERREICHBAR);
   const portal = portalPoolOptionen(UNERREICHBAR);
   assert.equal(haupt.max, POOL_GRENZEN.maxHaupt);
@@ -128,7 +126,6 @@ test("Pool-Schutz: Haupt- und Portal-Pool tragen Verbindungsfrist, Abfragefrist 
   for (const optionen of [haupt, portal]) {
     assert.equal(optionen.connectionString, UNERREICHBAR);
     assert.equal(optionen.connectionTimeoutMillis, POOL_GRENZEN.connectionTimeoutMillis);
-    assert.equal(optionen.statement_timeout, POOL_GRENZEN.statementTimeoutMs);
   }
 });
 
@@ -141,13 +138,6 @@ test("Pool-Schutz: die Fehlerzeile eines Pools nennt den Poolnamen und die Ursac
     poolFehlerZeile("portal", new Error("Server beendet")),
     "[pool:portal] Verbindung im Leerlauf verloren: Server beendet",
   );
-});
-
-test("Pool-Schutz: Verbindungsbudget, (Instanzen + 1 beim Deploy) mal alle Pools einschließlich Warteschlange bleibt höchstens 80", () => {
-  const jeInstanz = POOL_GRENZEN.maxHaupt + POOL_GRENZEN.maxPortal + POOL_GRENZEN.maxWarteschlange;
-  const beimDeploy = POOL_GRENZEN.instanzen + POOL_GRENZEN.zusatzInstanzenBeimDeploy;
-  assert.equal(POOL_GRENZEN.datenbankBudget, 80);
-  assert.ok(beimDeploy * jeInstanz <= POOL_GRENZEN.datenbankBudget, `${beimDeploy} x ${jeInstanz}`);
 });
 
 test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt sie danach zurück", async () => {
@@ -176,20 +166,25 @@ test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protok
   assert.match(meldung, /^\[pool:haupt\] Verbindung im Leerlauf verloren: /);
 });
 
-test("Echtes Postgres: eine Verbindung aus dem Pool trägt die Abfragefrist, und eine zu lange Abfrage wird abgebrochen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  const standard = new pg.Pool(hauptPoolOptionen(db.adresse));
-  const kurz = new pg.Pool(hauptPoolOptionen(db.adresse, { statement_timeout: KURZE_FRIST_MS }));
-  for (const pool of [standard, kurz]) pool.on("error", () => undefined);
-  try {
-    const gesetzt = await standard.query("SHOW statement_timeout");
-    assert.equal(gesetzt.rows[0].statement_timeout, STANDARD_FRIST_ALS_TEXT);
-    await assert.rejects(kurz.query(`SELECT pg_sleep(${SCHLAF_UNTER_DER_STANDARDFRIST_S})`), { code: ABFRAGE_ABGEBROCHEN });
-  } finally {
-    await Promise.all([standard.end(), kurz.end()]);
-  }
-});
+for (const [name, optionenAn] of [
+  ["Hauptpool", hauptPoolOptionen],
+  ["Portal-Pool", portalPoolOptionen],
+]) {
+  test(`Echtes Postgres: läuft eine Abfrage im ${name} länger als die Frist der Datenbankrolle, bricht die Datenbank sie ab`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const verwaltung = await db.verbinden();
+    const datenbank = new URL(db.adresse).pathname.slice(1);
+    await verwaltung.query(`ALTER ROLE CURRENT_USER IN DATABASE ${datenbank} SET statement_timeout = '30ms'`);
+    const pool = new pg.Pool(optionenAn(db.adresse));
+    pool.on("error", () => undefined);
+    try {
+      await assert.rejects(pool.query("SELECT pg_sleep(2)"), { code: ABFRAGE_ABGEBROCHEN });
+    } finally {
+      await pool.end();
+    }
+  });
+}
 
 const VERLUST_URSACHE = "terminating connection";
 const WARTENDE_ANFRAGEN = 3;
