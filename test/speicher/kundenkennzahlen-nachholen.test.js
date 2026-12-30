@@ -54,12 +54,12 @@ test("Hermes holt keine Woche nach, deren Anrufe nach der eingestellten Aufbewah
   assert.deepEqual(await festgehalteneWochen(), ["2027-01-18", "2027-01-25", "2027-02-01"]);
 });
 
-test("Lässt sich eine Woche nicht speichern, hält Hermes die anderen fest, und der nächste Lauf holt sie vollständig nach", ZEITGRENZE, async (t) => {
+test("Lässt sich eine Woche nicht speichern, scheitert der Lauf und nennt sie, die anderen hält Hermes fest, und der nächste Lauf holt sie vollständig nach", ZEITGRENZE, async (t) => {
   await hermes.legeZahlendenKundenAn("kunde-stoerung");
   await hermes.legeAnrufAn("anruf-stoerung", "kunde-stoerung", anrufAm("2027-01-13"));
   await hermes.sql("ALTER TABLE kundenkennzahl ADD CONSTRAINT stoerung CHECK (zeitraum <> '2027-01-11')");
 
-  await hermes.laufAm("2027-01-27T10:00:00.000Z").catch(() => undefined);
+  await assert.rejects(hermes.laufAm("2027-01-27T10:00:00.000Z"), /kunden_mit_ergebnis ab 2027-01-11: .*stoerung/);
   const waehrendDerStoerung = await festgehalteneWochen();
   await hermes.sql("ALTER TABLE kundenkennzahl DROP CONSTRAINT stoerung");
   await hermes.laufAm("2027-01-27T11:00:00.000Z");
