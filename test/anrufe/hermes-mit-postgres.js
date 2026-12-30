@@ -270,16 +270,17 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf
   const anbieter = await starteAnrufstartAttrappe({ t });
   const starte = (warten) => starteMitWarten({ db, anbieter, env: mitPinnung(env, mandantGepinnt), warten });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  let srv = await starte();
+  let srv;
   let aenderungen;
   try {
+    srv = await starte();
     await srv.stop();
     await seedeBootstrapMandant(sql);
     aenderungen = await postgresAenderungen(t, db.adresse);
     srv = await starte({ aenderungen });
     return await lauf({ srv, anbieter, db, sql, ...mitQuelle(aenderungen, () => ({ srv, anbieter })) });
   } finally {
-    await srv.stop();
+    await srv?.stop();
     await anbieter.schliessen();
     await aenderungen?.schliessen();
     await verwaltung.end();

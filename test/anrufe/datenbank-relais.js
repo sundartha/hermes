@@ -1,7 +1,6 @@
 import { once } from "node:events";
 import net from "node:net";
 
-const RELAIS_HOST = "127.0.0.1";
 const BELIEBIGER_PORT = 0;
 
 function uebergib(socket, stuecke) {
@@ -38,10 +37,9 @@ export async function starteDatenbankRelais(datenbankAdresse) {
     });
     if (!zustand.angehalten) verbindung.ziel = oeffneZiel(verbindung);
   });
-  server.listen(BELIEBIGER_PORT, RELAIS_HOST);
+  server.listen(BELIEBIGER_PORT, ziel.hostname);
   await once(server, "listening");
   const adresse = new URL(datenbankAdresse);
-  adresse.hostname = RELAIS_HOST;
   adresse.port = String(server.address().port);
 
   const trennen = () => {
