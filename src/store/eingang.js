@@ -105,7 +105,7 @@ async function createPgBackend() {
     starteInstanzTakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
-    ...macheKundenkennzahlen(runner),
+    ...macheKundenkennzahlen(runner, { kennung, aufbewahrungTage: config.privacy.retentionDays }),
     datenbankzustand: macheDatenbankzustand(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
