@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { neuePglite } from "../pglite-helfer.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
@@ -14,7 +14,7 @@ const PROBE_FEHLT = "Probe fehlt an der Fassade";
 const pools = poolAufPglite(await neuePglite());
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
-const [pool] = pools;
+const pool = hauptPoolAus(pools);
 
 async function mitAbgelehnterVerbindung(aufruf) {
   const echteVerbindung = pool.connect;

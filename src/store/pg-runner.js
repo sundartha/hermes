@@ -6,11 +6,11 @@ const sichtAuf = (client) => ({
   exec: (sql) => client.query(sql),
 });
 
-export async function createPgPoolRunner(connectionString) {
+export async function createPgPoolRunner(connectionString, { name = "haupt", ...ueberschreibungen } = {}) {
   const pg = (await import("pg")).default;
-  const pool = new pg.Pool(hauptPoolOptionen(connectionString));
-  pool.on("error", (err) => console.error(poolFehlerZeile("haupt", err)));
-  ueberwacheClients(pool, "haupt");
+  const pool = new pg.Pool(hauptPoolOptionen(connectionString, ueberschreibungen));
+  pool.on("error", (err) => console.error(poolFehlerZeile(name, err)));
+  ueberwacheClients(pool, name);
   const runner = mitSchritten({
     async withClient(fn) {
       const client = await pool.connect();
@@ -29,4 +29,13 @@ export async function createPgPoolRunner(connectionString) {
     close: () => pool.end(),
     poolZustand: () => ({ wartend: pool.waitingCount, offen: pool.totalCount }),
   };
+}
+
+export async function mitDirekterVerbindung(connectionString, arbeit) {
+  const { runner, close } = await createPgPoolRunner(connectionString, { name: "direkt", max: 1 });
+  try {
+    return await arbeit(runner);
+  } finally {
+    await close();
+  }
 }

@@ -35,6 +35,7 @@ test("B8-Pool: der Speicher meldet den Pool; verlorene Leerlauf-Verbindungen wer
   const poolEreignisse = poolEreignisseMelden(t);
   const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   const { warteBis } = await import("../pg-helpers.js");
+  await speicher.pruefeVerbindung();
   const zustand = speicher.poolZustand();
   assert.equal(zustand.wartend, 0);
   assert.ok(zustand.offen >= 1);
