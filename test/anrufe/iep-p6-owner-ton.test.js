@@ -199,7 +199,7 @@ test("IEP-P6-34: Positiv-Kontrolle - Hinweis-Wortlaut und Hinweis-Merkmale sind 
   );
 });
 
-const INIT_CONFIG = Object.freeze({ telnyx: { telnyxElevenLabs: { voiceId: "" } } });
+const INIT_CONFIG = Object.freeze({ voice: { elevenLabsToolToken: "", elevenLabsOutbound: { environment: "production" } } });
 const INIT_TO = "+4930111222333";
 
 function initHarness() {

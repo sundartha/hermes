@@ -270,7 +270,7 @@ async function zuordnungFuer({
   return { grund: null, call };
 }
 
-const eroeffnungSicher = ({ kunde, config, call }: { kunde: Kundenstand; config: Konfiguration; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, config, call }).length === 0;
+const eroeffnungSicher = ({ kunde, call }: { kunde: Kundenstand; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, call }).length === 0;
 
 function bindungsLogZeile({
   bindung,
@@ -303,9 +303,9 @@ function meldeBindung({
   if (outboundAntwort && zeile.bindung.changed) meldeFirstMessageErgebnis({ callId: zeile.call.id, antwort: outboundAntwort });
 }
 
-function inboundSperrgrundFuer({ config, call, kunde }: { config: Konfiguration; call: Anruf; kunde: Kundenstand }): InitGrund | null {
+function inboundSperrgrundFuer({ call, kunde }: { call: Anruf; kunde: Kundenstand }): InitGrund | null {
   if (istOutboundElProfil(call)) return null;
-  if (!eroeffnungSicher({ kunde, config, call })) return INIT_GRUND.EROEFFNUNG;
+  if (!eroeffnungSicher({ kunde, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
 
@@ -388,7 +388,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   meldeEingang({ res, call, kunde });
   if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: call.id });
 
-  const sperrgrund = inboundSperrgrundFuer({ config, call, kunde });
+  const sperrgrund = inboundSperrgrundFuer({ call, kunde });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });
