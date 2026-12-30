@@ -13,10 +13,18 @@ const PHONES = [
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
+const LOW_WINDOW_HEIGHT = 640;
+const DIGITS = 2;
 const HALF_WINDOWS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 990 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
-const LOW_COMPUTER = Object.freeze({ width: 1366, height: 600 });
+const HIGH_COMPUTERS = COMPUTERS.filter(({ height }) => height > LOW_WINDOW_HEIGHT);
+const HALF_WINDOW_WITH_NARROW_COLUMN = Object.freeze({ width: 740, height: 990 });
+const CLOSING_LINES = Object.freeze({ "en-US": ["Your assistant is", "waiting for its number."], "de-DE": ["Dein Assistent", "wartet auf seine Nummer."] });
+const HEADING_REACHES_AT_LEAST = 0.75;
 const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
+const LINKS_IN_FOOTER = 6;
+const FINGER_PX = 44;
+const SAFARI_BAR_PX = 42;
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
 const LANGUAGES = ["en-US", "de-DE"];
@@ -126,6 +134,39 @@ function wrongAboutWingInClosing() {
   };
 }
 
+function wingAboveScreenPx() {
+  scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  return Math.max(0, Math.ceil(-closing.querySelector(".schluss-fluegel").getBoundingClientRect().top));
+}
+
+function footerFields(selector) {
+  return [...document.querySelectorAll(`footer ${selector}`)].filter(isShown).map((link) => {
+    const { width, height } = link.getBoundingClientRect();
+    return { text: link.innerText, width: Math.round(width), height: Math.round(height) };
+  });
+}
+
+function closingHeading() {
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  const heading = closing.querySelector("h2");
+  const lines = new Map();
+  let right = 0;
+  const texts = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    for (const { index, 0: word } of texts.currentNode.data.matchAll(/\S+/g)) {
+      const place = document.createRange();
+      place.setStart(texts.currentNode, index);
+      place.setEnd(texts.currentNode, index + word.length);
+      const box = place.getBoundingClientRect();
+      const row = Math.round((box.top - heading.getBoundingClientRect().top) / box.height);
+      lines.set(row, [...(lines.get(row) ?? []), word]);
+      right = Math.max(right, box.right);
+    }
+  }
+  return { lines: [...lines.values()].map((words) => words.join(" ")), shareOfWayToWing: right / closing.querySelector(".schluss-fluegel").getBoundingClientRect().left };
+}
+
 function widthsWithoutOwnLineForHighlight(widths) {
   const heading = [...document.querySelectorAll("section")].findLast(isShown).querySelector("h2");
   const highlight = document.createRange();
@@ -165,7 +206,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -225,6 +266,30 @@ function bubbleTests(onHome) {
   }
 }
 
+function closingHeadingTests(onHome) {
+  for (const browserLanguage of LANGUAGES) {
+    for (const size of COMPUTERS) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Computer steht die Überschrift im Schluss in zwei Zeilen`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          assert.deepEqual((await tab.evaluate(inPage("closingHeading()"))).lines, CLOSING_LINES[browserLanguage]);
+        }));
+    }
+
+    for (const size of HIGH_COMPUTERS) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Computer reicht die Überschrift im Schluss nach rechts bis nah an den Flügel`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const { shareOfWayToWing } = await tab.evaluate(inPage("closingHeading()"));
+          assert.ok(shareOfWayToWing >= HEADING_REACHES_AT_LEAST, `Sie endet bei ${shareOfWayToWing.toFixed(DIGITS)} des Wegs zum Flügel, erwartet mindestens ${HEADING_REACHES_AT_LEAST}`);
+        }));
+    }
+
+    test(`${HALF_WINDOW_WITH_NARROW_COLUMN.width}×${HALF_WINDOW_WITH_NARROW_COLUMN.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
+      onHome({ ...HALF_WINDOW_WITH_NARROW_COLUMN, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage(`widthsWithoutOwnLineForHighlight(${JSON.stringify(HEADING_WIDTHS)})`)), []);
+      }));
+  }
+}
+
 function closingOnPhoneTests(onHome) {
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
@@ -241,6 +306,36 @@ function closingOnPhoneTests(onHome) {
           assert.ok(buttonNarrowerThanTextColumnPx <= ROUNDING_PX, `Der Knopf ist ${buttonNarrowerThanTextColumnPx} px schmaler als die Textspalte`);
         }));
     }
+  }
+}
+
+function footerOnPhoneTests(onHome) {
+  for (const size of PHONES) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind die sechs Verweise im Fuß gleich breite Felder, groß genug für den Finger`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const fields = await tab.evaluate(inPage('footerFields("nav a")'));
+          assert.equal(fields.length, LINKS_IN_FOOTER, JSON.stringify(fields));
+          const widths = fields.map(({ width }) => width);
+          assert.ok(Math.max(...widths) - Math.min(...widths) <= ROUNDING_PX, `Verschieden breit: ${JSON.stringify(fields)}`);
+          assert.deepEqual(fields.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
+        }));
+    }
+  }
+
+  test("Der Fuß am Handy hat oben dieselbe Farbe wie unten", () =>
+    onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+      const { top, bottom } = await tab.evaluate(`(() => { const { top, bottom } = document.querySelector("body > footer").getBoundingClientRect(); return { top: top + scrollY, bottom: bottom + scrollY }; })()`);
+      assert.deepEqual(await colorAtLeftEdge(tab, top + ROUNDING_PX), await colorAtLeftEdge(tab, bottom - STRIP_HEIGHT_PX));
+    }));
+
+  for (const { width, height } of [{ width: 390, height: 664 }, { width: 440, height: 796 }]) {
+    test(`${width}×${height}: Klappt Safari am iPhone seine Leiste ein und aus, ragt der Flügel im Schluss trotzdem nicht oben aus dem Bildschirm`, () =>
+      onHome({ width, height, browserLanguage: "en-US", touch: true }, async (tab) => {
+        await tab.evaluate(`document.querySelector('[data-fassung="desktop"]').style.setProperty("--spiel", "${SAFARI_BAR_PX}px")`);
+        const above = await tab.evaluate(inPage("wingAboveScreenPx()"));
+        assert.equal(above, 0, `Der Flügel ragt ${above} px über den Bildschirm hinaus`);
+      }));
   }
 }
 
@@ -360,13 +455,10 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   }
 
   closingOnPhoneTests(onHome);
+  closingHeadingTests(onHome);
+  footerOnPhoneTests(onHome);
 
   for (const browserLanguage of LANGUAGES) {
-    test(`${LOW_COMPUTER.width}×${LOW_COMPUTER.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
-      onHome({ ...LOW_COMPUTER, browserLanguage }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(inPage(`widthsWithoutOwnLineForHighlight(${JSON.stringify(HEADING_WIDTHS)})`)), []);
-      }));
-
     test(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, () =>
       onHome({ ...SMALLEST_PHONE, browserLanguage }, async (tab) => {
         assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Ablauf: SECTIONS.Ablauf })}, ${ROUNDING_PX})`)), []);
