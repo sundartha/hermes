@@ -126,11 +126,13 @@
 /* Ist es auch hoch, steht die Überschrift groß in zwei Zeilen und der Flügel neben ihr. */
 @media (min-width: 560px) and (max-width: 999.98px) and (max-aspect-ratio: 1/1) and (min-height: 760.02px) {
   [data-fassung="desktop"] .ablauf {
-    padding-top: calc(2 * var(--e));
+    --titel: min(10.4vw, 3.9 * var(--e));
+    justify-content: flex-start;
+    padding-top: calc(var(--titel-oben) - 0.11 * var(--titel));
   }
 
   [data-fassung="desktop"] .ablauf h2 {
-    font-size: min(10.4vw, 3.9 * var(--e));
+    font-size: var(--titel);
     line-height: 0.98;
   }
 
@@ -237,6 +239,34 @@
 
   [data-fassung="desktop"] .ab-hoch {
     display: none;
+  }
+}
+
+/* Am Computer beginnt die Überschrift so hoch wie in den anderen Abschnitten. Was darunter frei bleibt, verteilt sich über und
+   unter dem Bild. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+  [data-fassung="desktop"] .ablauf {
+    --titel: min(5.1vw, 8.7vh);
+    justify-content: flex-start;
+    padding: calc(var(--titel-oben) - 0.13 * var(--titel)) 0 0;
+  }
+
+  [data-fassung="desktop"] .ablauf h2 {
+    font-size: var(--titel);
+  }
+
+  [data-fassung="desktop"] .ablauf .wrap {
+    flex: 1;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 2fr) auto minmax(0, 3fr);
+  }
+
+  [data-fassung="desktop"] .ablauf-bild {
+    grid-row: 4;
+  }
+
+  [data-fassung="desktop"] .ab-quer .ab-fluegel {
+    top: -32%;
   }
 }
 

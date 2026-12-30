@@ -461,7 +461,7 @@
 /* Quer mit mehr Höhe: größere Uhren, und an ihnen das lange Schild. */
 @media (min-aspect-ratio: 1001/1000) and (min-height: 680px) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(18.5 * var(--e));
+    --uh: calc(18.5 * var(--e) + 0.8 * var(--luft, 0px));
     --schild-kurz: none;
     --schild-lang: inline;
     --schild-lage: translate(51.6px, 40px) rotate(-3deg);
@@ -472,14 +472,14 @@
 
 @media (min-aspect-ratio: 1001/1000) and (min-height: 791px) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(20.5 * var(--e));
+    --uh: calc(20.5 * var(--e) + 0.8 * var(--luft, 0px));
   }
 }
 
 /* Hochkant ab 560 px (halber Bildschirm, Tablet): das Regal über die ganze Breite, darunter die Punkte in zwei Spalten. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(262 * var(--h));
+    --uh: calc(262 * var(--h) + 0.8 * var(--luft));
     --kopf: calc(30 * var(--h));
     --brett: calc(9 * var(--h));
     --luecke: calc(15 * var(--h));
