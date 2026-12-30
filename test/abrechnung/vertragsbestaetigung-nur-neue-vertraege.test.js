@@ -198,7 +198,7 @@ test("Zwei Instanzen: dieselbe Meldung zum Aktivwerden kommt gleichzeitig auf zw
   });
 });
 
-test("Tarif beim Aktivwerden: wechselt der Kauf, solange die Zahlung offen ist, von Starter auf Pro, nennt die Vertragsbestätigung Pro mit seinem Preis und seinen Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Tarif beim Aktivwerden: wechselt der Kauf, solange die Zahlung offen ist, von Starter auf Pro, nennt die Vertragsbestätigung Pro mit seinem Preis", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   await mitHermes(t, { abos: [offenerKauf({ tarif: "starter" })] }, async (hermes) => {
     await zuerstOffen(hermes);
@@ -213,7 +213,8 @@ test("Tarif beim Aktivwerden: wechselt der Kauf, solange die Zahlung offen ist, 
     const kopf = vertragskopf(mails[0].text);
     assert.ok(kopf.includes("Pro"), `der Vertragsinhalt nennt den Tarif Pro: ${JSON.stringify(kopf)}`);
     assert.ok(kopf.includes("19,99 €"), "der Vertragsinhalt nennt den Preis von Pro");
-    assert.match(kopf, /\b120\b[^\n]*Minuten/i, "der Vertragsinhalt nennt die Minuten von Pro");
+    const enthalten = kopf.split("\n").filter((zeile) => zeile.startsWith("Enthalten:"));
+    assert.deepEqual(enthalten, ["Enthalten: 1 Rufnummer"], "zu einem früheren Preis mit 120 Minuten nennt der Vertragsinhalt weder Minuten noch ein Verhältnis zu Starter");
     assert.ok(!kopf.includes("Starter"), "der Vertragsinhalt nennt nicht den Tarif vom Beginn des Kaufs");
     assert.ok(!kopf.includes("4,99 €"), "der Vertragsinhalt nennt nicht den Preis vom Beginn des Kaufs");
   });
