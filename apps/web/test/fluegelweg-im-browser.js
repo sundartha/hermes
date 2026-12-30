@@ -426,15 +426,17 @@ export async function assertWingHoversOverWishHeading(tab, langs) {
 }
 
 export async function assertWingStaysWhenPageMovesOnePx(tab, stops) {
-  const HOVERS_PX = 8;
+  const HOVERS_WIDTHS = 0.1;
   for (const stop of stops) {
     await ask(tab, `wingAt(${JSON.stringify(stop)})`);
-    const before = await ask(tab, "middleOf(flyingWingInWindow())");
+    const wing = await ask(tab, "flyingWingInWindow()");
+    const before = middleOf(wing);
     await tab.evaluate(`scrollBy({ top: -1, behavior: "instant" })`);
     await ask(tab, "wingComesToRest()");
     const after = await ask(tab, "middleOf(flyingWingInWindow())");
-    const jumpedPx = Math.round(Math.hypot(after.left - before.left, after.top - before.top));
-    assert.ok(jumpedPx <= HOVERS_PX, `#${stop}: Der Flügel springt um ${jumpedPx} px, erwartet sind höchstens ${HOVERS_PX} px`);
+    const jumpedPx = Math.hypot(after.left - before.left, after.top - before.top);
+    const hoversPx = wing.width * HOVERS_WIDTHS;
+    assert.ok(jumpedPx <= hoversPx, `#${stop}: Der Flügel springt um ${jumpedPx.toFixed(1)} px, erwartet sind höchstens ${hoversPx.toFixed(1)} px, ein Zehntel seiner Breite`);
   }
 }
 
