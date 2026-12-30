@@ -11,7 +11,7 @@
     --abstand: calc(2rem + var(--hoch) * 0.125);
     --fuge: calc(0.5rem + var(--hoch) * 0.0357);
     --zettel: 7.375rem;
-    --rest: calc(13rem + var(--hoch) * 0.357);
+    --rest: calc(12.875rem + var(--hoch) * 0.375);
     --zeile: clamp(4.5rem, (100svh - var(--band) - var(--luft) - var(--abstand) - var(--zettel) - 3.75rem) / 3, 7rem);
   }
 
@@ -34,7 +34,7 @@
   }
 
   .kb .kb-blatt {
-    padding-block: var(--luft) calc(1.5rem + var(--hoch) * 0.143);
+    padding-block: var(--luft) calc(1.375rem + var(--hoch) * 0.16);
   }
 
   .kb .kb-anrufe {
@@ -106,9 +106,26 @@
   }
 }
 
-/* Auf schmalen Handys passt die Inschrift sonst nicht in eine Zeile. */
+/* Schmale Handys: etwas kleinere Schrift, damit Inschrift, Zettel und Fuß einzeilig bleiben. */
 @media (max-width: 374.98px) {
   .kb .kb-schild {
     font-size: 0.6875rem;
+  }
+
+  .kb .kb-karte > #kb-verbrauch > .kb-minuten-dazu {
+    font-size: 0.8125rem;
+  }
+
+  .kb .kb-karte > #kb-assistent ~ .kb-posten > h2 {
+    font-size: 0.75rem;
+  }
+
+  .kb .kb-karte > #kb-assistent ~ .kb-posten > .kb-tun {
+    font-size: 0.8125rem;
+  }
+
+  .kb .kb-fuss-recht a {
+    padding-inline: 0.25rem;
+    font-size: 0.8125rem;
   }
 }
