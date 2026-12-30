@@ -43,7 +43,7 @@ export async function mitZweiInstanzen(t, lauf, envJeInstanz = [{}, {}]) {
     await sql(ZUSAMMENFASSUNGEN_AN_SQL, [BOOTSTRAP_TENANT_ID]);
     const instanzen = [await starte(envJeInstanz[0]), await starte(envJeInstanz[1])];
     const quellen = [aenderungen, anbieter.ereignisse, modell.ereignisse, ...instanzen.map(({ ereignisse }) => ereignisse)];
-    await lauf({ instanzen, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
+    await lauf({ instanzen, adresse: db.adresse, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
   });
 }
 
