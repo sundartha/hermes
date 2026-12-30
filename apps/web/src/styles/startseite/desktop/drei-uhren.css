@@ -22,7 +22,14 @@
   text-wrap: balance;
 }
 
-/* Das Regal: drei Spalten, die Zeilen teilen sich alle drei Uhren, damit Minuten, Namen und Preise auf einer Höhe stehen. */
+/* Womit die Schilder an den Uhren vergleichen: einmal für alle Tarife. */
+[data-fassung="desktop"] .uhren .uhr-vergleich {
+  margin-top: calc(0.5 * var(--luecke));
+  font: 500 var(--f-vergleich) / 1.3 var(--sans);
+  color: var(--still);
+}
+
+/* Das Regal: drei Spalten, die Zeilen teilen sich alle drei Uhren, damit Namen und Preise auf einer Höhe stehen. */
 [data-fassung="desktop"] .uhren .regal {
   position: relative;
   display: grid;
@@ -48,7 +55,7 @@
 
 [data-fassung="desktop"] .uhren .uhr-wahl {
   position: relative;
-  grid-row: 1 / span 5;
+  grid-row: 1 / span 3;
   display: grid;
   /* Die Zeichnung einer großen Uhr ist am Handy breiter als ihre Spalte: Sie ragt dann nach beiden Seiten gleich weit hinaus, statt alles nach rechts zu schieben. */
   grid-template-columns: minmax(0, 1fr);
@@ -173,14 +180,14 @@
   translate: 0 var(--schild-zahl-hoehe, 0);
 }
 
-/* Das Wort steht kursiv wie „Minuten“ unter dem Brett. */
+/* Das Wort steht kursiv unter der Zahl. */
 [data-fassung="desktop"] .uhren .su-schild-wort {
   fill: var(--aubergine);
   font: italic 400 7px / 1 var(--serif);
 }
 
 /* Derselbe Inhalt als Satz für Vorleseprogramme: Die Zeichnung selbst ist für sie ausgeblendet.
-   Er liegt winzig mitten in der Minutenzahl. Der Flügel weicht jeder Schrift aus, auch dieser:
+   Er liegt winzig mitten im Namen des Tarifs. Der Flügel weicht jeder Schrift aus, auch dieser:
    Frei über der Uhr hätte der unsichtbare Satz seine Bahn verschoben. */
 [data-fassung="desktop"] .uhren .uhr-vorlesen {
   position: absolute;
@@ -231,38 +238,17 @@
   translate: -50% 0;
 }
 
-/* Unter dem Brett: die Minuten groß, dann der Name, dann der Preis. */
-[data-fassung="desktop"] .uhren .minuten {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.3em;
-  padding-top: calc(var(--brett) + var(--luecke));
-  white-space: nowrap;
-}
-
-[data-fassung="desktop"] .uhren .minuten b {
-  font: 400 var(--f-zahl) / 0.82 var(--serif);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-[data-fassung="desktop"] .uhren .minuten i {
-  font: 400 italic var(--f-wort) / 1 var(--serif);
-  color: var(--gold);
-}
-
+/* Unter dem Brett: der Name, dann der Preis. Der Name liegt vor der Uhr: Dreht sie sich beim Wählen um, ragt ihre Ecke kurz bis zu ihm. */
 [data-fassung="desktop"] .uhren .uhr-name {
-  margin-top: calc(0.45 * var(--luecke));
+  z-index: 1;
+  padding-top: calc(var(--brett) + var(--luecke));
   font: 600 var(--f-name) / 1.2 var(--sans);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--still);
 }
 
-/* Der Preis steht unter dem Knopf: Die Zeile dazwischen gehört dem Knopf, der neben der Wahl im Regal liegt. */
 [data-fassung="desktop"] .uhren .uhr-preis {
-  grid-row: 5;
   display: grid;
   margin-top: var(--vor-preis);
   font: 500 var(--f-klein) / 1.25 var(--sans);
@@ -276,10 +262,8 @@
   white-space: nowrap;
 }
 
-/* Kaufen: der Knopf, zwischen Name und Preis. Er liegt über der Fläche der Wahl, damit ein Klick ihn trifft. */
+/* Kaufen: der Knopf. */
 [data-fassung="desktop"] .uhren .uhr-kauf {
-  position: relative;
-  z-index: 1;
   grid-row: 4;
   display: grid;
   align-content: start;
@@ -330,11 +314,112 @@
   translate: -50% 0;
 }
 
+/* Der Kopf des Zettels gehört dem gewählten Tarif: groß seine Minuten, daneben sein Name als Stempel auf dem Papier. Für jeden Tarif
+   steht ein Kopf im Dokument, zu sehen ist nur der gewählte. */
 [data-fassung="desktop"] .uhren .uhr-alle h3 {
-  font: 700 var(--f-klein) / 1.2 var(--sans);
-  letter-spacing: 0.14em;
+  position: relative;
+  display: none;
+  padding-bottom: 0.55em;
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 75%, var(--papier));
+  font: 400 var(--f-punkt) / 1 var(--serif);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .uhren:has(.u-0 input:checked) .uhr-alle .alle-0,
+[data-fassung="desktop"] .uhren:has(.u-1 input:checked) .uhr-alle .alle-1,
+[data-fassung="desktop"] .uhren:has(.u-2 input:checked) .uhr-alle .alle-2 {
+  display: block;
+}
+
+/* Die Zahl läuft beim Wechsel zur neuen, wie Sand durch die Uhr: --minuten ist eine ganze Zahl, die der Browser stufenlos überblendet. */
+@property --minuten {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+[data-fassung="desktop"] .uhren .uhr-alle {
+  transition: --minuten 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+[data-fassung="desktop"] .uhren:has(.u-0 input:checked) .uhr-alle {
+  --minuten: var(--m0);
+}
+
+[data-fassung="desktop"] .uhren:has(.u-1 input:checked) .uhr-alle {
+  --minuten: var(--m1);
+}
+
+[data-fassung="desktop"] .uhren:has(.u-2 input:checked) .uhr-alle {
+  --minuten: var(--m2);
+}
+
+[data-fassung="desktop"] .uhren .alle-minuten {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.32em;
+  align-items: end;
+  justify-items: start;
+}
+
+/* Die echte Zahl hält den Platz und ist für Vorleseprogramme da, zu sehen ist die laufende darüber. */
+[data-fassung="desktop"] .uhren .alle-minuten b {
+  position: relative;
+  grid-row: 1 / span 2;
+  font: 400 2.9em / 0.8 var(--serif);
+  letter-spacing: -0.02em;
+  color: transparent;
+  counter-reset: minuten var(--minuten);
+}
+
+[data-fassung="desktop"] .uhren .alle-minuten b::after {
+  content: counter(minuten);
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--tinte);
+  white-space: nowrap;
+}
+
+[data-fassung="desktop"] .uhren .alle-minuten i {
+  font: 400 italic 1.42em / 1 var(--serif);
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .uhren .alle-minuten small {
+  grid-column: 2;
+  margin-top: 0.3em;
+  font: 600 max(var(--f-klein), 0.62em) / 1 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tinte) 62%, var(--papier));
+}
+
+/* Der Stempel: leicht schräg und mit doppeltem Rand, wie mit einem Gummistempel aufgedrückt. */
+[data-fassung="desktop"] .uhren .alle-stempel {
+  position: absolute;
+  top: 0;
+  right: 0.35em;
+  padding: 0.5em 0.75em 0.46em;
+  border: 0.14em solid currentColor;
+  border-radius: 0.3em;
+  outline: 0.07em solid currentColor;
+  outline-offset: 0.14em;
+  font: 700 max(var(--f-klein), 0.74em) / 1 var(--sans);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
   text-transform: uppercase;
   color: var(--aubergine);
+  opacity: 0.88;
+  rotate: -6deg;
+  animation: uhr-stempeln 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+@keyframes uhr-stempeln {
+  from {
+    opacity: 0;
+    scale: 1.35;
+  }
 }
 
 [data-fassung="desktop"] .uhren .uhr-alle ul {
@@ -405,14 +490,13 @@
 /* Quer: links das Regal, rechts unten, was in allen Tarifen steckt. Der Flügel sitzt frei oben rechts. */
 @media (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(15.5 * var(--e));
+    --uh: calc(17.3 * var(--e));
     --kopf: calc(2.4 * var(--e));
     --brett: calc(0.5 * var(--e));
     --luecke: calc(0.9 * var(--e));
     --vor-preis: calc(0.8 * var(--e));
     --f-frage: calc(1.75 * var(--e));
-    --f-zahl: calc(3.7 * var(--e));
-    --f-wort: calc(1.55 * var(--e));
+    --f-vergleich: max(0.6875rem, calc(0.9375 * var(--e)));
     --f-name: calc(0.875 * var(--e));
     --f-preis: calc(2.7 * var(--e));
     --f-klein: max(0.6875rem, calc(0.8125 * var(--e)));
@@ -426,11 +510,11 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     column-gap: calc(4.5 * var(--e));
   }
 
-  [data-fassung="desktop"] .uhren :is(h2, .uhr-frage) {
+  [data-fassung="desktop"] .uhren :is(h2, .uhr-frage, .uhr-vergleich) {
     grid-column: 1 / -1;
   }
 
@@ -440,7 +524,7 @@
 
   [data-fassung="desktop"] .uhren .regal {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 4;
     align-self: start;
     margin-top: calc(0.6 * var(--e));
   }
@@ -451,7 +535,7 @@
 
   [data-fassung="desktop"] .uhren .uhr-neben {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     align-self: center;
     margin-top: calc(3 * var(--e));
   }
@@ -478,7 +562,7 @@
 /* Quer mit mehr Höhe: größere Uhren, und an ihnen das lange Schild. */
 @media (min-aspect-ratio: 1001/1000) and (min-height: 680px) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(17.5 * var(--e));
+    --uh: calc(18.5 * var(--e));
     --schild-kurz: none;
     --schild-lang: inline;
     --schild-lage: translate(51.6px, 40px) rotate(-3deg);
@@ -489,21 +573,20 @@
 
 @media (min-aspect-ratio: 1001/1000) and (min-height: 791px) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(19.5 * var(--e));
+    --uh: calc(20.5 * var(--e));
   }
 }
 
 /* Hochkant ab 560 px (halber Bildschirm, Tablet): das Regal über die ganze Breite, darunter die Punkte in zwei Spalten. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(234 * var(--h));
+    --uh: calc(220 * var(--h));
     --kopf: calc(30 * var(--h));
     --brett: calc(9 * var(--h));
     --luecke: calc(15 * var(--h));
     --vor-preis: calc(12 * var(--h));
     --f-frage: calc(30 * var(--h));
-    --f-zahl: calc(66 * var(--h));
-    --f-wort: calc(28 * var(--h));
+    --f-vergleich: max(0.6875rem, calc(16 * var(--h)));
     --f-name: calc(15.5 * var(--h));
     --f-preis: calc(46 * var(--h));
     --f-klein: max(0.6875rem, calc(14.5 * var(--h)));
@@ -557,8 +640,7 @@
     --luecke: calc(9 * var(--u) + 0.012 * var(--luft));
     --vor-preis: calc(9 * var(--u) + 0.02 * var(--luft));
     --f-frage: calc(20 * var(--u));
-    --f-zahl: calc(40 * var(--u));
-    --f-wort: calc(17 * var(--u));
+    --f-vergleich: max(0.6875rem, calc(12.5 * var(--u)));
     --f-name: max(0.6875rem, calc(12 * var(--u)));
     --f-preis: calc(27 * var(--u));
     --f-klein: max(0.6875rem, calc(12 * var(--u)));
@@ -576,18 +658,12 @@
     margin: calc(14 * var(--u) + 0.08 * var(--luft)) calc(4 * var(--u)) 0;
   }
 
-  [data-fassung="desktop"] .uhren .minuten {
-    display: grid;
-    justify-items: center;
-    gap: 0;
-  }
-
   /* Die nicht gewählten Uhren treten samt ihrer Zeilen zurück. Ihr Schild bleibt hell, damit man es weiter lesen kann. */
-  [data-fassung="desktop"] .uhren :is(.su-uhr, .minuten, .uhr-name, .uhr-preis) {
+  [data-fassung="desktop"] .uhren :is(.su-uhr, .uhr-name, .uhr-preis) {
     transition: opacity 0.4s;
   }
 
-  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) :is(.minuten, .uhr-name, .uhr-preis) {
+  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) :is(.uhr-name, .uhr-preis) {
     opacity: 0.74;
   }
 
@@ -676,7 +752,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-fassung="desktop"] .uhren :is(.uhr-glas::before, .uhr-kauf, .sanduhr, .su-uhr, .su-strahl, .su-schild-blatt, .minuten, .uhr-name, .uhr-preis) {
+  [data-fassung="desktop"] .uhren :is(.uhr-glas::before, .uhr-kauf, .sanduhr, .su-uhr, .su-strahl, .su-schild-blatt, .uhr-name, .uhr-preis, .uhr-alle, .alle-stempel) {
     transition: none !important;
     animation: none !important;
   }
