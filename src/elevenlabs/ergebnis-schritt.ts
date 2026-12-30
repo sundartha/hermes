@@ -1,4 +1,4 @@
-import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis, naechsterAbrufMs } from "../begriffe/eingang.ts";
+import { ANBIETER_GESPRAECH_DONE, beendetMsAus, fertigesAnbieterErgebnis, naechsterAbrufMs } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
 import { fehlerKennung, jetztMs } from "../utils/eingang.ts";
 
@@ -47,10 +47,10 @@ interface Ausgang {
 
 const inMs = (ms: number): string => new Date(jetztMs() + ms).toISOString();
 
-const wartezeitUm = (call: Anruf): boolean => jetztMs() - Date.parse(call.endedAt) >= ergebnisWartezeitMs;
+const wartezeitUm = (call: Anruf): boolean => jetztMs() - beendetMsAus(call.endedAt) >= ergebnisWartezeitMs;
 
 const naechsterAbrufUm = (call: Anruf): string =>
-  new Date(naechsterAbrufMs({ beendetMs: Date.parse(call.endedAt), jetztMs: jetztMs(), wartezeitMs: ergebnisWartezeitMs })).toISOString();
+  new Date(naechsterAbrufMs({ beendetMs: beendetMsAus(call.endedAt), jetztMs: jetztMs(), wartezeitMs: ergebnisWartezeitMs })).toISOString();
 
 const NOCH_NICHT_DA: Ausgang = { lage: "noch-nicht-da", betragFehlt: null };
 

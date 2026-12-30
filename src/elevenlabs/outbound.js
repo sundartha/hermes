@@ -10,6 +10,7 @@ import {
 } from "../utils/eingang.ts";
 import {
   ANBIETER_GESPRAECH_DONE,
+  beendetMsAus,
   ersterAbrufMs,
   fertigesAnbieterErgebnis,
   AUSWERTUNG,
@@ -802,7 +803,7 @@ function makeHaltAnrufStartFest({ store, planeNaechsteAbfrage, wendeStartfehlerA
     try {
       const { endedAt } = (await store.leseCall(call.id)) ?? {};
       if (!endedAt) return;
-      const faelligMs = ersterAbrufMs({ beendetMs: Date.parse(endedAt), wartezeitMs: ergebnisWartezeitMs });
+      const faelligMs = ersterAbrufMs({ beendetMs: beendetMsAus(endedAt), wartezeitMs: ergebnisWartezeitMs });
       await store.ergebnisVerschieben(call, new Date(faelligMs).toISOString());
     } catch (fehler) {
       console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
