@@ -1,4 +1,4 @@
-import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis, naechsterAbrufMs } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
 import { fehlerKennung, jetztMs } from "../utils/eingang.ts";
 
@@ -36,7 +36,6 @@ interface ErgebnisWege<Art extends Gespraech> {
   hatGesprocheneZeile: (gespraech: Art) => boolean;
   ergebnisSchreiben: (callId: string, stand: { auswertbar: boolean }) => Promise<unknown>;
   schrittMs: number;
-  abstandMs: () => number;
 }
 
 type Lage = "auswertbar" | "nicht-auswertbar" | "noch-nicht-da";
@@ -49,6 +48,9 @@ interface Ausgang {
 const inMs = (ms: number): string => new Date(jetztMs() + ms).toISOString();
 
 const wartezeitUm = (call: Anruf): boolean => jetztMs() - Date.parse(call.endedAt) >= ergebnisWartezeitMs;
+
+const naechsterAbrufUm = (call: Anruf): string =>
+  new Date(naechsterAbrufMs({ beendetMs: Date.parse(call.endedAt), jetztMs: jetztMs(), wartezeitMs: ergebnisWartezeitMs })).toISOString();
 
 const NOCH_NICHT_DA: Ausgang = { lage: "noch-nicht-da", betragFehlt: null };
 
@@ -86,7 +88,7 @@ async function ermittleAusgang<Art extends Gespraech>(
 async function sichereOderVerschiebe<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf, stand: Stand): Promise<Ausgang | null> {
   const ausgang = await ermittleAusgang(wege, call, stand);
   if (ausgang.lage !== "noch-nicht-da") return ausgang;
-  await wege.store.ergebnisVerschieben(call, inMs(wege.abstandMs()));
+  await wege.store.ergebnisVerschieben(call, naechsterAbrufUm(call));
   return null;
 }
 

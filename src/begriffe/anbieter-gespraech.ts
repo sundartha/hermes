@@ -1,7 +1,25 @@
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
+
 export const ANBIETER_GESPRAECH_DONE = "done";
 
 const FERTIGE_STATUS: readonly unknown[] = Object.freeze([ANBIETER_GESPRAECH_DONE, "failed"]);
 
 export function fertigesAnbieterErgebnis<Gespraech extends { status?: unknown }>(gespraech: Gespraech | null | undefined): Gespraech | null {
   return gespraech && FERTIGE_STATUS.includes(gespraech.status) ? gespraech : null;
+}
+
+const ERSTER_ABRUF_NACH_MS = MS_PER_MINUTE;
+
+interface NachDemEnde {
+  beendetMs: number;
+  wartezeitMs: number;
+}
+
+export function ersterAbrufMs({ beendetMs, wartezeitMs }: NachDemEnde): number {
+  return beendetMs + Math.min(ERSTER_ABRUF_NACH_MS, wartezeitMs);
+}
+
+export function naechsterAbrufMs({ beendetMs, jetztMs, wartezeitMs }: NachDemEnde & { jetztMs: number }): number {
+  const erster = ersterAbrufMs({ beendetMs, wartezeitMs });
+  return jetztMs < erster ? erster : beendetMs + wartezeitMs;
 }

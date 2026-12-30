@@ -5,7 +5,7 @@ ElevenLabs schickt zwei Ereignisse an `POST /webhooks/elevenlabs/meldungen`:
 | Ereignis in der Agent-Datei | Meldung | Was Hermes damit macht | Ohne die Meldung |
 |---|---|---|---|
 | `call_initiation_failure` | `call_initiation_failure`: Telnyx hat einen Anruf schon beim Wählen abgelehnt | beendet den Anruf sofort mit dem Grund (besetzt, keine Antwort, abgelehnt) | Der Anruf endet erst über die Frist von 268 Sekunden |
-| `transcript` | `post_call_transcription`: das fertige Gespräch samt Kosten | speichert Gespräch und Betrag und erstellt sofort das Ergebnis | Hermes liest das Gespräch selbst bei ElevenLabs, das Ergebnis kommt später |
+| `transcript` | `post_call_transcription`: das fertige Gespräch samt Kosten | speichert Gespräch und Betrag und erstellt sofort das Ergebnis | Hermes liest das Gespräch selbst bei ElevenLabs, frühestens 60 Sekunden nach dem Auflegen |
 
 Das Ereignis `audio` bleibt aus: Hermes bekommt keine Tonaufnahmen. Ohne diese Einrichtung startet Hermes normal.
 
@@ -48,6 +48,8 @@ Keine Zeile enthält Gesprächstext.
 Ist das Gespräch unbekannt oder das Ergebnis schon erledigt, antwortet Hermes mit 200 und schreibt nichts.
 
 ## Es kommt nichts an
+
+Ergebnisse gehen dabei nicht verloren, sie kommen nur später: Hermes liest das Gespräch 60 Sekunden nach dem Auflegen selbst. Ist es dann noch nicht fertig oder scheitert das Lesen oder Speichern, liest Hermes es ein letztes Mal am Ende der Wartezeit (`ERGEBNIS_WARTEZEIT_MS`, Vorgabe 10 Minuten). Dazwischen fragt es nicht. Ist das Gespräch auch dann nicht fertig, ist keine Auswertung möglich.
 
 1. Zuerst bei ElevenLabs nachsehen, ob der Webhook noch eingeschaltet ist, und ihn sonst wieder einschalten.
 2. Steht im Log `[el-meldung] abgelehnt grund=signatur`, passen die Geheimnisse nicht zusammen: `ELEVENLABS_WEBHOOK_SECRET` bei Render fehlt, ist noch nicht ausgerollt oder gehört zum Webhook der anderen Umgebung.
