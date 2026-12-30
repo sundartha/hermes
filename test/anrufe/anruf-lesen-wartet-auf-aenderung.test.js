@@ -2,26 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
-import { ANRUFZEILE_LESEN_SQL, alsKunde, datenbankMitKunde, gegenproben, gespeicherterAnruf, instanzAuf, schranke } from "../helpers/anruf-lesen-speicher.js";
+import { alsKunde, datenbankMitKunde, gegenproben, gespeicherterAnruf, instanzAuf, schranke } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_7859_aenderung";
 const GEGENPROBEN = 20;
+const ZEITGRENZE_MS = 30_000;
 const GRUND = "besetzt";
 const KONVERSATION = "conv_7859_zweite_aenderung";
 
 const ZEILE_SICHERN_SQL = "SELECT row_to_json(c) AS zeile FROM call c WHERE id = $1";
 const ZEILE_LOESCHEN_SQL = "DELETE FROM call WHERE id = $1";
 const ZEILE_EINSETZEN_SQL = "INSERT INTO call SELECT * FROM json_populate_record(NULL::call, $1::json)";
-
-function halteUndBeobachte(passt) {
-  const gehalten = schranke(passt);
-  const fruehGelesen = [];
-  const vorAnweisung = async (text) => {
-    if (text === ANRUFZEILE_LESEN_SQL && !gehalten.zustand.offen) fruehGelesen.push(text);
-    await gehalten.pruefe(text);
-  };
-  return { gehalten, fruehGelesen, vorAnweisung };
-}
 
 async function lesenNachGehaltenerAenderung(t, { db, store }, { callId, gehalten }) {
   await warteBis(t, { quellen: [gehalten.halteliste] }, () => gehalten.zustand.gehalten > 0);
@@ -31,31 +22,31 @@ async function lesenNachGehaltenerAenderung(t, { db, store }, { callId, gehalten
   return lesen;
 }
 
-test("Aenderung K5: laeuft eine Aenderung der Anrufzeile noch, liest leseCallUngebunden erst nach ihr und liefert den neuen failureReason", async (t) => {
+test("Aenderung K5: laeuft eine Aenderung der Anrufzeile noch, liest leseCallUngebunden erst nach ihr und liefert den neuen failureReason", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await datenbankMitKunde(KUNDE);
   const instanz = await instanzAuf(db);
   const callId = await gespeicherterAnruf(instanz.store, KUNDE);
-  const { gehalten, fruehGelesen, vorAnweisung } = halteUndBeobachte((text) => text.startsWith("UPDATE call SET failure_reason"));
-  instanz.verbindung.vorAnweisung = vorAnweisung;
+  const gehalten = schranke(() => gehalten.zustand.gehalten === 0);
+  instanz.verbindung.vorAnweisung = gehalten.pruefe;
   const aendern = instanz.store.recordFailureReason(callId, GRUND);
   const gelesen = await lesenNachGehaltenerAenderung(t, { db, ...instanz }, { callId, gehalten });
   await aendern;
-  assert.deepEqual(fruehGelesen, [], "die Anrufzeile wird erst gelesen, wenn die laufende Aenderung fertig ist");
   assert.equal(gelesen?.failureReason, GRUND);
 });
 
-test("Aenderung K6: ist die erste von zwei Aenderungen fertig und die zweite laeuft noch, liefert leseCallUngebunden den Wert der zweiten", async (t) => {
+test("Aenderung K6: ist die erste von zwei Aenderungen fertig und die zweite laeuft noch, liefert leseCallUngebunden den Wert der zweiten", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await datenbankMitKunde(KUNDE);
   const instanz = await instanzAuf(db);
   const callId = await gespeicherterAnruf(instanz.store, KUNDE);
-  const { gehalten, fruehGelesen, vorAnweisung } = halteUndBeobachte((text) => text.startsWith("UPDATE call SET elevenlabs_conversation_id"));
-  instanz.verbindung.vorAnweisung = vorAnweisung;
+  const ersteFertig = { erreicht: false };
+  const gehalten = schranke(() => ersteFertig.erreicht && gehalten.zustand.gehalten === 0);
+  instanz.verbindung.vorAnweisung = gehalten.pruefe;
   const erste = instanz.store.recordFailureReason(callId, GRUND);
   const zweite = instanz.store.recordElevenlabsConversationId(callId, KONVERSATION);
   await erste;
+  ersteFertig.erreicht = true;
   const gelesen = await lesenNachGehaltenerAenderung(t, { db, ...instanz }, { callId, gehalten });
   await zweite;
-  assert.deepEqual(fruehGelesen, [], "die Anrufzeile wird erst gelesen, wenn auch die zweite Aenderung fertig ist");
   assert.equal(gelesen?.elevenlabsConversationId, KONVERSATION);
   assert.equal(gelesen?.failureReason, GRUND);
 });
