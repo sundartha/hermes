@@ -41,8 +41,6 @@ export const ANRUF_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at
 export const STAND_SQL = `SELECT transcript_closed_at,
   (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS zeilen
   FROM call c WHERE c.id = $1`;
-export const FRIST_SQL = `SELECT (transcript_delete_by::timestamptz = ended_at::timestamptz + interval '24 hours') AS frist_passt
-  FROM call WHERE id = $1`;
 
 export const GESPRAECH = [
   { role: "agent", text: "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel." },
