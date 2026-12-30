@@ -9,6 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { WARTEZEIT_VERGEHT_SQL } from "./leitung-nachfrage-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -20,6 +21,7 @@ const WAHL_PFAD = "/v2/calls";
 const TAKT_MS = 40;
 const ERNEUT_MS = 300;
 const LANGE_WARTEZEIT_MS = 50_000;
+const WARTEZEIT_OHNE_TAKTE_MS = 60_000;
 const STILLE_MS = 3 * ERNEUT_MS + 3 * TAKT_MS;
 const BEGINN = "2026-01-05T10:00:00.000Z";
 const ENDE = "2026-01-05T10:01:00.000Z";
@@ -123,13 +125,24 @@ before(async () => {
   };
   const seed = seedState({
     tenants: [MANDANT],
-    calls: [NEUSTART, AUFGELEGT_BESTAETIGT, SCHON_WEG, NIE_GEKANNT, ANGENOMMEN, SPAET_GEMELDET, FUENF_VERSUCHE, TAKT_SCHEITERT],
+    calls: [NEUSTART, SCHON_WEG, NIE_GEKANNT, ANGENOMMEN, SPAET_GEMELDET, FUENF_VERSUCHE, TAKT_SCHEITERT],
   });
-  umgebung.srv = await starteHermesAufTestdatenbank({ env: umgebung.env, seed });
+  await Promise.all([
+    starteHermesAufTestdatenbank({ env: umgebung.env, seed }).then((srv) => {
+      umgebung.srv = srv;
+    }),
+    starteHermesAufTestdatenbank({
+      env: { ...umgebung.env, AUFLEGEN_ERNEUT_MS: String(WARTEZEIT_OHNE_TAKTE_MS) },
+      seed: seedState({ tenants: [MANDANT], calls: [AUFGELEGT_BESTAETIGT] }),
+    }).then((srv) => {
+      umgebung.ohneTakte = srv;
+    }),
+  ]);
+  await umgebung.ohneTakte.hintergrund.anhalten();
 }, GRENZE);
 
 after(async () => {
-  await umgebung.srv?.stop();
+  await Promise.all([umgebung.srv?.stop(), umgebung.ohneTakte?.stop()]);
   await umgebung.attrappe?.close();
 });
 
@@ -182,6 +195,19 @@ async function melde(t, { callId, typ, leitung }) {
   await umgebung.srv.warteBis(t, () => verarbeitet(callId) > vorher, [umgebung.attrappe.ereignisse]);
 }
 
+async function meldeOhneTakte({ callId, typ, leitung }) {
+  const srv = umgebung.ohneTakte;
+  assert.equal((await sende({ callId, typ, leitung, srv })).status, HTTP_OK);
+  await srv.hintergrund.abwarten();
+}
+
+const fristenTakt = () => umgebung.ohneTakte.hintergrund.starte("fristen");
+
+async function taktNachDerWartezeit(callId) {
+  await umgebung.ohneTakte.sql(WARTEZEIT_VERGEHT_SQL, [callId, WARTEZEIT_OHNE_TAKTE_MS]);
+  await fristenTakt();
+}
+
 async function spaetGemeldet(t, { call, leitung, antworten = [] }) {
   telnyx.antworten.set(leitung, [...antworten]);
   await melde(t, { callId: call.id, typ: "call.answered", leitung });
@@ -189,9 +215,9 @@ async function spaetGemeldet(t, { call, leitung, antworten = [] }) {
 }
 
 async function anrufStarten(to) {
-  await umgebung.srv.sql("DELETE FROM leitungsplatz");
+  await umgebung.ohneTakte.sql("DELETE FROM leitungsplatz");
   const antwort = await abrufMitFrist(
-    `${umgebung.srv.localUrl}/api/calls`,
+    `${umgebung.ohneTakte.localUrl}/api/calls`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -202,29 +228,30 @@ async function anrufStarten(to) {
   return (await antwort.json()).callId;
 }
 
-test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500, legt Hermes jede ohne weiteres Ereignis ein zweites Mal auf; nach call.hangup folgt kein weiterer Befehl", GRENZE, async (t) => {
+test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500, legt Hermes jede ohne weiteres Ereignis ein zweites Mal auf; nach call.hangup folgt kein weiterer Befehl", GRENZE, async () => {
   const callId = await anrufStarten("+4915112389010");
   const angerufener = `cc_vorspann-${callId}`;
   const elevenLabs = `cc_vorspann-${callId}-el`;
   telnyx.antworten.set(angerufener, [SCHEITERT, { status: HTTP_OK }]);
   telnyx.antworten.set(elevenLabs, [SCHEITERT, { status: HTTP_OK }]);
+  const befehle = () => ({ angerufener: auflegeBefehle(angerufener), elevenLabs: auflegeBefehle(elevenLabs) });
   telnyx.wiedergabeScheitert = true;
   try {
-    assert.equal((await sende({ callId, typ: "call.answered", leitung: angerufener })).status, HTTP_OK);
-    await umgebung.srv.warteBis(t, () => auflegeBefehle(angerufener) >= 1 && auflegeBefehle(elevenLabs) >= 1, [umgebung.attrappe.ereignisse]);
+    await meldeOhneTakte({ callId, typ: "call.answered", leitung: angerufener });
   } finally {
     telnyx.wiedergabeScheitert = false;
   }
+  assert.deepEqual(befehle(), { angerufener: 1, elevenLabs: 1 }, "scheitert die Ansage, geht je Leitung ein Auflegebefehl hinaus");
 
-  assert.equal(await befehleBis(t, angerufener, 2), 2, "die Leitung zum Angerufenen wird nach dem gescheiterten ersten Befehl ein zweites Mal aufgelegt");
-  assert.equal(await befehleBis(t, elevenLabs, 2), 2, "die Leitung zu ElevenLabs wird nach dem gescheiterten ersten Befehl ein zweites Mal aufgelegt");
+  await fristenTakt();
+  assert.deepEqual(befehle(), { angerufener: 1, elevenLabs: 1 }, "solange die Wartezeit laeuft, folgt fuer keine Leitung ein zweiter Befehl");
+  await taktNachDerWartezeit(callId);
+  assert.deepEqual(befehle(), { angerufener: 2, elevenLabs: 2 }, "nach der Wartezeit folgt je Leitung genau ein zweiter Befehl");
 
-  await melde(t, { callId, typ: "call.hangup", leitung: angerufener });
-  await melde(t, { callId, typ: "call.hangup", leitung: elevenLabs });
-  await umgebung.srv.hintergrund.abwarten();
-  const [weitereAnAngerufenen, weitereAnElevenLabs] = await Promise.all([bleibtStill(angerufener), bleibtStill(elevenLabs)]);
-  assert.equal(weitereAnAngerufenen, 0, "nach call.hangup geht fuer die Leitung zum Angerufenen kein Befehl mehr hinaus");
-  assert.equal(weitereAnElevenLabs, 0, "nach call.hangup geht fuer die Leitung zu ElevenLabs kein Befehl mehr hinaus");
+  await meldeOhneTakte({ callId, typ: "call.hangup", leitung: angerufener });
+  await meldeOhneTakte({ callId, typ: "call.hangup", leitung: elevenLabs });
+  await taktNachDerWartezeit(callId);
+  assert.deepEqual(befehle(), { angerufener: 2, elevenLabs: 2 }, "nach call.hangup geht fuer keine der beiden Leitungen noch ein Befehl hinaus");
 });
 
 test("9010 K2: startet Hermes nach einem gescheiterten ersten Auflegen neu, legt die neue Instanz die Leitung auf", GRENZE, async (t) => {
@@ -242,13 +269,14 @@ test("9010 K2: startet Hermes nach einem gescheiterten ersten Auflegen neu, legt
   );
 });
 
-test("9010 K3: kommt nach dem angenommenen Auflegebefehl call.hangup fuer die Leitung, folgt kein weiterer Befehl", GRENZE, async (t) => {
+test("9010 K3: kommt nach dem angenommenen Auflegebefehl call.hangup fuer die Leitung, folgt kein weiterer Befehl", GRENZE, async () => {
   const leitung = "cc_9010_aufgelegt_bestaetigt";
-  await spaetGemeldet(t, { call: AUFGELEGT_BESTAETIGT, leitung });
-  await melde(t, { callId: AUFGELEGT_BESTAETIGT.id, typ: "call.hangup", leitung });
+  await meldeOhneTakte({ callId: AUFGELEGT_BESTAETIGT.id, typ: "call.answered", leitung });
+  assert.equal(auflegeBefehle(leitung), 1, "die spaet gemeldete Leitung wird aufgelegt");
 
-  assert.equal(await bleibtStill(leitung), 0, "nach call.hangup geht kein weiterer Auflegebefehl hinaus");
-  assert.equal(auflegeBefehle(leitung), 1);
+  await meldeOhneTakte({ callId: AUFGELEGT_BESTAETIGT.id, typ: "call.hangup", leitung });
+  await taktNachDerWartezeit(AUFGELEGT_BESTAETIGT.id);
+  assert.equal(auflegeBefehle(leitung), 1, "nach call.hangup geht auch nach der Wartezeit kein weiterer Auflegebefehl hinaus");
 });
 
 test("9010 K3: antwortet Telnyx auf das Auflegen mit 90018 (schon beendet), folgt kein weiterer Befehl", GRENZE, async (t) => {
@@ -335,13 +363,13 @@ test("9108 K9: scheitert das Auflegen zweimal mit 500 und meldet Telnyx beim dri
   assert.ok(warnungen.length >= 1, `eine Warnung nennt Leitung, Anruf und den Grund ${GRUND_SERVER_FEHLER} der gescheiterten Wiederholung:\n${zeilenMit(STUFE_WARNUNG, leitung).join("\n")}`);
 });
 
-test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt", GRENZE, async (t) => {
+test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt", GRENZE, async () => {
   const callId = await anrufStarten("+4915112389011");
   const fremd = "cc_9010_fremd";
-  for (const typ of LEITUNG_MELDET_SICH) await melde(t, { callId, typ, leitung: fremd });
-  await melde(t, { callId, typ: "call.hangup", leitung: fremd });
+  for (const typ of LEITUNG_MELDET_SICH) await meldeOhneTakte({ callId, typ, leitung: fremd });
+  await meldeOhneTakte({ callId, typ: "call.hangup", leitung: fremd });
 
-  await verstrichen(STILLE_MS);
+  await taktNachDerWartezeit(callId);
   assert.equal(auflegeBefehle(fremd), 0, "fuer eine Leitung, die Hermes nie auflegen wollte, geht kein Auflegebefehl hinaus");
 });
 

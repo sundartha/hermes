@@ -175,6 +175,9 @@ export const EINGEHEND_SQL = `INSERT INTO call (id, tenant_id, stream_token, dir
     'v3:' || a.id, a.gespraech, a.begonnen, a.abgehoben, a.dauer
   FROM jsonb_to_recordset($1::jsonb) AS a(id text, tenant_id text, gespraech text, begonnen text, abgehoben text, dauer int)`;
 
+export const WARTEZEIT_VERGEHT_SQL = `UPDATE leitung_auflegen SET faellig_um = faellig_um - $2::int * interval '1 millisecond',
+  lease_bis = lease_bis - $2::int * interval '1 millisecond' WHERE call_id = $1`;
+
 export const ENDE_SQL = `SELECT c.status, c.failure_reason, c.answered_at, c.ended_at, c.bridged_at, c.call_control_id, c.el_call_control_id,
     (SELECT COALESCE(sum(quantity), 0)::int FROM usage_event u WHERE u.call_id = c.id AND u.kind = 'voice_minute') AS minuten,
     (SELECT count(*)::int FROM usage_event u WHERE u.call_id = c.id AND u.kind = 'voice_minute') AS buchungen
