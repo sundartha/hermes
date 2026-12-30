@@ -72,7 +72,10 @@ test("Bemerken zwei Server gleichzeitig, dass zu einem Anruf der Telnyx-Betrag f
     await sql("BEGIN");
     await sql("SELECT 1 FROM call WHERE id = 'call_ohne_telnyx' FOR UPDATE");
     for (const instanz of instanzen) starteMinutenlauf(instanz);
-    const beideWollenVermerken = async () => (await sql(WARTENDE_SQL)).rows[0].anzahl >= 2;
+    const beideWollenVermerken = async () => {
+      await sql("SELECT pg_stat_clear_snapshot()");
+      return (await sql(WARTENDE_SQL)).rows[0].anzahl >= 2;
+    };
     const amVermerkVorbei = () => attrappe.wartende("conv_ohne_telnyx") === 2;
     await warteBis(t, { quellen: [attrappe.ereignisse, ...empfaenger.map(({ ereignisse }) => ereignisse)] }, async () => amVermerkVorbei() || beideWollenVermerken());
     await sql("COMMIT");

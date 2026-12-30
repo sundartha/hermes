@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -29,7 +30,7 @@ for (const id of [A, B]) {
   await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [id]);
 }
 
-const vorMs = (ms) => (ms === null ? null : new Date(Date.now() - ms).toISOString());
+const vorMs = (ms) => (ms === null ? null : new Date(jetztMs() - ms).toISOString());
 
 async function anruf(tenantId, id, { status = "active", frist = null, abgehobenVorMs = null, maxDurationS = null, abgehobenText = null } = {}) {
   await kontext(tenantId);
@@ -104,9 +105,9 @@ test("Altzeile: ohne eigene Hoechstdauer gilt der ElevenLabs-Hoechstwert von 720
 
 test("Altzeile: der Abhebe-Zeitstempel wird als Zeitpunkt gelesen, nicht als Text, auch mit Zeitzonen-Versatz", async () => {
   const abgehobenVor = (STANDARD_S + 60) * SEKUNDE_MS;
-  const versetzt = new Date(Date.now() - abgehobenVor + NEUN_STUNDEN_MS).toISOString().replace("Z", "+09:00");
+  const versetzt = new Date(jetztMs() - abgehobenVor + NEUN_STUNDEN_MS).toISOString().replace("Z", "+09:00");
   await anruf(A, "alt_versatz_faellig", { abgehobenText: versetzt });
-  const jungVersetzt = new Date(Date.now() - 60 * SEKUNDE_MS + NEUN_STUNDEN_MS).toISOString().replace("Z", "+09:00");
+  const jungVersetzt = new Date(jetztMs() - 60 * SEKUNDE_MS + NEUN_STUNDEN_MS).toISOString().replace("Z", "+09:00");
   await anruf(A, "alt_versatz_offen", { abgehobenText: jungVersetzt });
   const treffer = ids(await speicher.faelligeFristen(ANFRAGE));
   assert.ok(treffer.includes("alt_versatz_faellig"));

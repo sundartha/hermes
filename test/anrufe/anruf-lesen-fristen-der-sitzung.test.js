@@ -125,6 +125,24 @@ test("Fristen K1: fragt ein Kunde nach seinem Anruf, bricht die Datenbank jedes 
   assert.deepEqual(await sitzungsfristen(db), SITZUNG_VORHER, "Fristen der Sitzung danach");
 });
 
+for (const { fall, optionen, transaktionen } of [
+  { fall: "Sucht Hermes zu einem Anruf erst den Kunden und liest ihn dann", optionen: undefined, transaktionen: 2 },
+  { fall: "Liest Hermes den Anruf eines bekannten Kunden", optionen: { mandant: KUNDE }, transaktionen: 1 },
+])
+  test(`${fall}, gilt fuer eine fremde Abfrage vor jeder Transaktion auf derselben Verbindung deren normale Frist`, async (t) => {
+    mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
+    const db = await datenbankMitKunde(KUNDE);
+    const { store, verbindung } = await instanzAuf(db);
+    const callId = await gespeicherterAnruf(store, KUNDE);
+    await bekannteSitzungsfristen(db);
+    const fremdeAbfragen = [];
+    verbindung.vorAnweisung = async (text) => {
+      if (/^\s*BEGIN\b/i.test(text)) fremdeAbfragen.push(await sitzungsfristen(db));
+    };
+    assert.equal((await store.leseCall(callId, optionen))?.id, callId);
+    assert.deepEqual(fremdeAbfragen, Array(transaktionen).fill(SITZUNG_VORHER), "Fristen einer fremden Abfrage vor jeder Transaktion des Lesens");
+  });
+
 test("Fristen K2: nach einem erfolgreichen leseCall stehen die Fristen der Sitzung wieder auf ihren Werten von vorher", async (t) => {
   mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
   const db = await datenbankMitKunde(KUNDE);
