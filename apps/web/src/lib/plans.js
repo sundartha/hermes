@@ -61,6 +61,8 @@ export function formatTalkTimeRatio(plan, lang) {
   return lang === "en" ? ratio : ratio.replace(".", ",");
 }
 
+export const hasMoreTalkTime = (plan) => plan.includedMinutes > smallestMinutes;
+
 export const shareOfMostMinutes = (plan) => plan.includedMinutes / mostMinutes;
 
 export function talkTimeBars(plan) {

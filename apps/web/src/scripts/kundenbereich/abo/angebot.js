@@ -1,7 +1,7 @@
 import { fetchPlans, fetchUpgradePreview } from "../../../lib/api.js";
 import { fuelleText, getLang, t } from "../../../lib/i18n.js";
 import { PLAN_CATALOG, findPlan, formatPlanPrice, planName } from "../../../lib/plans.js";
-import { fill, periodEndDay } from "../../../lib/subscribe.js";
+import { fill, periodEndDay, talkTimeSentence } from "../../../lib/subscribe.js";
 
 const element = (id) => document.getElementById(id);
 const alle = (auswahl) => document.querySelectorAll(auswahl);
@@ -38,11 +38,10 @@ function zeichneHochstufung(tarif, angebot) {
   const { betrag, abzug, creditCents, hebtKuendigungAuf } = angebot;
   const ziel = planName(tarif.slug);
   const preis = geld(tarif);
-  const { includedMinutes: minuten } = findPlan(tarif.slug);
   const ort = block("hochstufung", tarif.slug);
   hochstufungen.set(tarif.slug, angebot);
-  trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten }) });
-  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { minuten, betrag, abzug, ziel, preis });
+  trageEin(ort, { preis, menge: talkTimeSentence(findPlan(tarif.slug)) });
+  fuelleText(angabe(ort, "text"), creditCents > 0 ? "buchen.hochText" : "buchen.hochTextOhneAbzug", { betrag, abzug, ziel, preis });
   ort.querySelector(".hebt-auf").hidden = !hebtKuendigungAuf;
   const knopf = ort.querySelector("button");
   knopf.textContent = fill(t("buchen.hochKnopf"), { betrag, ziel });

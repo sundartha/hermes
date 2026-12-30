@@ -275,10 +275,8 @@
 }
 
 .menge {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
+  display: grid;
+  gap: 0.375rem;
   color: var(--text);
   font-size: max(0.875rem, 12px);
   font-weight: 500;
@@ -289,13 +287,11 @@
   margin-top: 0.5rem;
 }
 
-/* Die Balken geben nach, wenn es eng ist: So bleibt der Satz daneben in derselben Zeile. */
+/* Die Balken stehen über dem Satz: So sehen kurze und lange Sätze bei allen Tarifen gleich aus. */
 .balken {
   display: flex;
-  flex: 1 1 0;
   gap: 0.125rem;
-  min-width: 3.5rem;
-  max-width: 5.75rem;
+  width: 5.75rem;
 }
 
 .balken i {
