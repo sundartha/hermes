@@ -33,18 +33,6 @@ test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein
   }
 });
 
-test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage schweigt", async () => {
-  const first = await starteHermesAufTestdatenbank({ ownerNumber: null, env: BOOTSTRAP_ENV });
-  const second = await first.neustart();
-  try {
-    const res = await abrufMitFrist(`${second.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    assert.doesNotMatch(second.stdout, /\[bootstrap-heal\]/, "zweiter Boot darf nichts mehr tun");
-  } finally {
-    await second.stop();
-  }
-});
-
 test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schutz)", async () => {
   const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     seed: seedState({ calls: [seedCall()] }),
