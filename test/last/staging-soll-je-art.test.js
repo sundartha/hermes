@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ART_GRENZEN, INSTANZ_A, INSTANZ_B, laufend, PRODUKTION, SOLL_OHNE_GRENZEN, ZWEI_INSTANZEN } from "./staging-soll.js";
+import { ART_GRENZEN, ART_SKALIEREN, INSTANZ_A, INSTANZ_B, instanzenDerArt, laufend, PRODUKTION, SOLL_OHNE_GRENZEN, ZWEI_INSTANZEN } from "./staging-soll.js";
 import { ARTEN, gruende, K6_GESTARTET, maengel, starteLauf } from "./staging-welt.js";
 import { ZUGAENGE } from "./staging-zugaenge.js";
 
@@ -123,12 +123,14 @@ for (const [art, staging] of [
 }
 
 for (const [art, beiRender, antwortende] of [
-  ...ARTEN_OHNE_GRENZEN.map((art) => [art, 2, ZWEI_INSTANZEN]),
+  ...ARTEN_OHNE_GRENZEN.filter((art) => art !== ART_SKALIEREN).map((art) => [art, 2, ZWEI_INSTANZEN]),
+  [ART_SKALIEREN, 1, [INSTANZ_A]],
+  [ART_SKALIEREN, 3, ZWEI_INSTANZEN],
   ["kurz", 0, [INSTANZ_A]],
   [ART_GRENZEN, 1, [INSTANZ_A]],
   [ART_GRENZEN, 3, ZWEI_INSTANZEN],
 ]) {
-  const soll = art === ART_GRENZEN ? 2 : 1;
+  const soll = instanzenDerArt(art).length;
   test(`Lastlauf ${art}: laufen bei Render ${beiRender} statt ${soll} Instanzen, entsteht kein Kunde, und eine einzige Meldung nennt beide Zahlen`, async (t) => {
     const { meldung } = await endetVorK6(t, { art, staging: { instanzen: antwortende }, beiRender: { instanzen: laufend(beiRender) } });
     const [mangel, ...weitere] = maengel(meldung);

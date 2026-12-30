@@ -3,7 +3,8 @@ import { GESPRAECH_MS_HOECHSTENS } from "./bestand-stufen.mjs";
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 const ART_AUFRAEUMEN = "aufraeumen";
-export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", ART_AUFRAEUMEN, "grenzen"]);
+export const ART_SKALIEREN = "skalieren";
+export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", ART_AUFRAEUMEN, "grenzen", ART_SKALIEREN]);
 export const REIHE_NACHT = "nacht";
 const ART_NACHBAU = "vergleich";
 export const ART_ANSTURM = "ansturm";
@@ -20,6 +21,18 @@ export const GRENZEN = Object.freeze([
   Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
 ]);
 export const GRENZ_INSTANZEN = 2;
+const SKALIER_RATE_START = 100;
+const SKALIER_RATE_SCHRITT = 20;
+const SKALIER_RATE_ENDE = 200;
+export const SKALIERUNG = Object.freeze({
+  serverMindestens: 2,
+  serverHoechstens: 4,
+  zielCpuProzent: 60,
+  raten: Object.freeze(Array.from({ length: (SKALIER_RATE_ENDE - SKALIER_RATE_START) / SKALIER_RATE_SCHRITT + 1 }, (leer, nummer) => SKALIER_RATE_START + nummer * SKALIER_RATE_SCHRITT)),
+  stufeDauer: "5m",
+  stufenHoechstens: 8,
+  datenbankCpuVollAbProzent: 80,
+});
 export const RESTMINUTEN = Object.freeze({
   name: "minuten",
   szenario: "grenze_minuten",
@@ -84,6 +97,7 @@ const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
   aufraeumen: Object.freeze({ aufraeumen: true }),
   grenzen: Object.freeze({ grenzen: true }),
+  [ART_SKALIEREN]: Object.freeze({ gespraechMs: KURZES_GESPRAECH_MS, skalieren: true }),
   vergleich: Object.freeze({ gespraechMs: 5000 }),
 });
 
@@ -136,6 +150,7 @@ export function wechselPlan(art) {
 
 function profilFuer(art, rate) {
   if (art === ART_STRESS) return { executor: "constant-arrival-rate", rate, duration: STUFE_DAUER };
+  if (art === ART_SKALIEREN) return { executor: "constant-arrival-rate", rate, duration: SKALIERUNG.stufeDauer };
   if (art === "spitze") return { executor: "ramping-arrival-rate", ...SPITZE };
   return { executor: "constant-arrival-rate", ...KONSTANT[art] };
 }

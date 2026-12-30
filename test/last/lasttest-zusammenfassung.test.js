@@ -22,7 +22,7 @@ const urteilsworte = (seite) => VOLL.map((art) => /^(grün|rot|abgebrochen|nicht
 const sagtKurzWarNichtGruen = ({ ausserhalb }) => ausserhalb.some((zeile) => /\bkurz\b/.test(zeile) && zeile.includes("nicht grün"));
 const alleGruen = (arten) => Object.fromEntries(arten.map((art) => [art, gruen()]));
 
-for (const [was, arten] of [["nacht", ["kurz", "last"]], ["voll", VOLL], ["grenzen", ["kurz", "grenzen"]], ["kurz", ["kurz"]]]) {
+for (const [was, arten] of [["nacht", ["kurz", "last"]], ["voll", VOLL], ["grenzen", ["kurz", "grenzen"]], ["skalieren", ["kurz", "skalieren"]], ["kurz", ["kurz"]]]) {
   test(`Lasttest: nach der Reihe ${was} steht auf der Seite des Laufs der Commit und je gefahrener Art Urteil, Kennzahlen und Link zum Job`, async () => {
     const seite = await fasseZusammen(was, { ergebnisse: alleGruen(arten) });
     assert.ok(seite.kopf.includes(COMMIT_KURZ), `über der Tabelle steht der Commit: ${seite.kopf}`);

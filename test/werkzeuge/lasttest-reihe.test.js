@@ -7,6 +7,7 @@ import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 
 const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
+const ALLE_ARTEN = [...VOLL, "skalieren"];
 const MIN_JE_STUNDE = 60;
 const MIN_JE_TAG = 1440;
 const VERSPAETETER_START_MIN = 10;
@@ -26,7 +27,7 @@ const REIHEN = [
   ["nacht", ["kurz", "last"]],
   ["voll", VOLL],
   ["kurz", ["kurz"]],
-  ...VOLL.slice(1).map((art) => [art, ["kurz", art]]),
+  ...ALLE_ARTEN.slice(1).map((art) => [art, ["kurz", art]]),
 ];
 
 for (const [was, erwartet] of REIHEN) {
@@ -133,8 +134,8 @@ test("Lasttest: die nächtliche Reihe ist auch bei verspätetem Start und ausges
 
 test("Lasttest: zur Wahl stehen genau der Vergleich, der Ansturm, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
   const { was } = ladeLasttest().on.workflow_dispatch.inputs;
-  assert.deepEqual(arten.STAGING_ARTEN, VOLL);
-  assert.deepEqual([...was.options].sort(), ["vergleich", "ansturm", "nacht", "voll", ...arten.STAGING_ARTEN].sort());
+  assert.deepEqual(arten.STAGING_ARTEN, ALLE_ARTEN);
+  assert.deepEqual([...was.options].sort(), ["vergleich", "ansturm", "nacht", "voll", ...ALLE_ARTEN].sort());
   assert.equal(was.default, "vergleich");
 });
 
@@ -170,7 +171,7 @@ test("Lasttest: eine Reihe wartet nicht auf sich selbst", () => {
 
 test("Lasttest: jede Art misst den Commit des Laufs, der Checkout nennt keinen anderen Stand", () => {
   const jobs = artJobs(ladeLasttest());
-  assert.deepEqual(jobs.map(({ art }) => art), VOLL);
+  assert.deepEqual(jobs.map(({ art }) => art), ALLE_ARTEN);
   for (const { art, job } of jobs) {
     const checkouts = job.steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"));
     assert.equal(checkouts.length, 1, art);

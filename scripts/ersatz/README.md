@@ -134,7 +134,7 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dieselben Werte und laufen mit einer Instanz, nur `skalieren` beginnt mit zwei; für `grenzen` siehe „Art `grenzen`“.
 
 `node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 
@@ -213,7 +213,7 @@ Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also a
 
 ### Reihe gegen Staging
 
-`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 21:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
+`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. `skalieren` gehört zu keiner Reihe und startet nur, wenn es bei `was` gewählt ist. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 21:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung, und `zeitfenster`: Beginn und Ende der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
@@ -264,7 +264,7 @@ Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von H
 
 `--abbild <Datei>` füllt die Datenbank vor dem Start von Hermes aus einem Abbild (`pg_dump --format custom` der Datenbank von Hermes). Hermes bringt das Schema danach mit seinen Migrationen auf seinen Stand, `anrufe` zählt nur die Anrufe der Last. Scheitert das Einspielen, startet Hermes nicht, und die Meldung zeigt die Fehlerzeilen von `pg_restore`. `--ohne-cpu-grenze` lässt Hermes und Postgres ohne CPU-Grenze laufen, die Speichergrenzen bleiben. Solche Messwerte sind nicht mit denen in Render-Größe vergleichbar.
 
-Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen`, `ausfall` und `aufraeumen` brauchen Staging, der Nachbau lehnt sie ab.
+Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen`, `ausfall`, `aufraeumen` und `skalieren` brauchen Staging, der Nachbau lehnt sie ab.
 
 Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind während des Laufs aus dem Netz des Rechners erreichbar.
 
@@ -278,6 +278,19 @@ Die Art prüft die Grenzen je Kunde und braucht diese Werte. Die ersten drei Pun
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
 - Servermesswerte: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“). Die Vorabprüfung vergleicht sie hier nicht; die Zusammenfassung nennt die verwendeten Werte
+
+## Art `skalieren`
+
+Die Art zeigt, ob Staging unter steigender Last Server dazubekommt (`scripts/last/skalieren.mjs`, alle Zahlen in `SKALIERUNG` in `scripts/last/arten.mjs`). Nach den Prüfungen vor der Last und vor dem ersten Kunden schaltet sie bei Render das automatische Skalieren ein: zwei bis vier Server, Ziel 60 % CPU. `scripts/last/modus.mjs` schaltet es wieder aus, sobald es Staging das nächste Mal umstellt, also im Job `zurueckstellen`, vor jeder anderen Art und im Ablauf „staging“.
+
+Die Last steigt in Stufen von 100 bis 200 Anrufen je Minute, je fünf Minuten, mit Gesprächen von 10 Sekunden, damit die Leitungsplätze reichen. Kommt in einer Stufe ein Server dazu, läuft sie noch einmal. Der Anstieg endet, wenn
+
+- ein Anruf verloren geht oder das nicht gemessen ist,
+- eine Stufe lang vier Server liefen,
+- eine Stufe lang drei Server liefen und die CPU der Datenbank im Durchschnitt bei mindestens 80 % lag oder nicht gemessen ist,
+- die höchste Stufe oder acht Stufen gefahren sind.
+
+Rot ist der Lauf, wenn nie ein dritter Server lief, ein Anruf verloren ging oder eine Stufe die Fehlerquote von 0,5 % erreichte, und auch, wenn eines davon nicht gemessen ist. Verloren ist ein angenommener Anruf, der nicht normal endet, und ein Anrufversuch, der mit 5xx, ohne Antwort oder mit unklarem Ausgang endet. Absagen, weil alles belegt ist, und Routen über ihrem Zeitbudget stehen im Ergebnis, machen den Lauf aber nicht rot.
 
 ## Art `aufraeumen`
 
