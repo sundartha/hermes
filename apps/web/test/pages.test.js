@@ -46,10 +46,11 @@ const REDIRECTS = {
 };
 const SIGN_IN_REDIRECT = "auth/login/index.html";
 const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
-const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
+const GERMAN_HOME = "de/index.html";
+const FOR_SEARCH_ENGINES = ["index.html", GERMAN_HOME, ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
 const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...FOR_OPERATORS, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
 const IN_BOTH_LANGUAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
-const ALL_PAGES = [...IN_BOTH_LANGUAGES, ...FOR_OPERATORS];
+const ALL_PAGES = [...IN_BOTH_LANGUAGES, GERMAN_HOME, ...FOR_OPERATORS];
 
 function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");

@@ -1,0 +1,34 @@
+---
+// Startseite: eine Fassung für alle Fenstergrößen, vom Handy bis zum großen Bildschirm.
+// Sie steht unter zwei Adressen: „/“ kommt englisch an und richtet sich nach dem Browser, „/de/“ kommt deutsch an
+// und bleibt deutsch. Den Text darin setzt src/middleware.js ein.
+import Rahmen from "../../layouts/Rahmen.astro";
+import Desktop from "./Desktop.astro";
+import Verbinden from "./Verbinden.astro";
+import VerbindenKnopf from "./VerbindenKnopf.astro";
+import HomeHeadData from "../site/HomeHeadData.astro";
+import { t } from "../../lib/i18n.js";
+
+const { lang = "en" } = Astro.props;
+const description = t("startseite.beschreibung", lang);
+---
+
+<Rahmen
+  title={t("startseite.titel", lang)}
+  titleKey="startseite.titel"
+  description={description}
+  descriptionKey="startseite.beschreibung"
+  lang={lang}
+  festeSprache={lang !== "en"}
+  randlos
+  grosserFluegel
+  eigenerCookiePlatz
+>
+  <HomeHeadData slot="head" description={description} lang={lang} />
+  <VerbindenKnopf slot="kopf" class="k k-glas k-klein" />
+  <Desktop />
+  <Verbinden />
+  <script>
+    import "../../scripts/startseite/fassung.js";
+  </script>
+</Rahmen>
