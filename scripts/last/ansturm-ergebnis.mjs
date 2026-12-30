@@ -37,7 +37,6 @@ function fasseGescheiterteZusammen(gescheiterte, ohneErgebnis) {
 }
 
 export function fasseAnsturmZusammen(belege, kaeufer) {
-  if (belege.length === 0) throw new Error(`Der Lasttreiber hat keinen der ${kaeufer} Käufer gemeldet`);
   const angekommene = belege.filter(({ angekommen }) => angekommen === true);
   const gescheiterte = belege.filter(({ angekommen }) => angekommen === false);
   const niemand = angekommene.length === 0;

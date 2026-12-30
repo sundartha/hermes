@@ -177,7 +177,7 @@ Darunter steht die Tabelle „Ressourcen“ der übrigen Testarten. Sie gilt vom
 - Ereignisschleife, wartende Datenbankzugriffe, Alter der Aufträge und Leitungsplätze melden die Server selbst wie in der Produktion über OTLP, hier an das Programm (`scripts/last/servermeldungen.mjs`). Sie melden einmal je Minute, deshalb zählt noch die erste Meldung jedes Servers nach dem letzten Käufer. Auf sie wartet das Programm höchstens 5 Minuten. Fehlt ein Server, gelten diese Werte als nicht gemessen.
 - „Lasttreiber“ ist die CPU des ganzen Rechners, „Ersatz-Server“ die CPU des einen Kerns, den er nutzen kann.
 
-Brauchte einer von beiden in einem Messtakt mehr als 80 % CPU, begrenzte der Rechner die Messung und nicht Hermes. Dann beginnt der Text mit „Ungültig: …“, der Lauf zeigt bei GitHub eine Warnung und endet trotzdem mit 0. In `ergebnis.json` stehen `gueltig`, `grund` und `ressourcen`.
+Brauchte einer von beiden in einem Messtakt mehr als 80 % CPU, begrenzte der Rechner die Messung und nicht Hermes. Antwortete der Ersatz-Server in einem Messtakt nicht lesbar auf `GET /status`, lässt sich das nicht ausschließen, und der Grund nennt die Zahl dieser Messtakte. In beiden Fällen beginnt der Text mit „Ungültig: …“, der Lauf zeigt bei GitHub eine Warnung und endet trotzdem mit 0. In `ergebnis.json` stehen `gueltig`, `grund` und `ressourcen`.
 
 ### Zwei Stände vergleichen
 

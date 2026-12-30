@@ -96,6 +96,7 @@ export function sammleErsatz(zugang) {
         ...ersatzCpu(erste, imTakt, letzte),
         offeneAnfragen: fasseAblesungenZusammen(offene, grundDerTakte(imTakt)),
         unbekanntePfade: unbekannteImLauf(erste, bisZum([...alleTakte, letzte], endeMs)),
+        takteOhneAntwort: { wert: imTakt.filter(({ status }) => status === undefined).length },
       };
     },
   };
