@@ -551,5 +551,8 @@ Der Knopf „Rollback“ nimmt die alten Werte selbst mit. Vor einem „Manual D
 - Die drei Preislisten ohne die neue Kennung. Hat schon jemand zum neuen Preis gekauft, die neue Kennung
   hinten anhängen, sonst gilt dieses Abo als unklar.
 
+Direkt nach `Hermes` auch `hermes-web` auf den alten Stand setzen. Sonst wirbt die Website mit den neuen
+Preisen und Minuten, während der Server die alten berechnet.
+
 Das ist ein Notbehelf: Der nächste Sync stellt die Werte aus `render.yaml` wieder her. Für noch ältere Stände
 gelten die Hinweise in Abschnitt 14 und 15.

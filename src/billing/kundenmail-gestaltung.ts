@@ -57,6 +57,24 @@ export function preiszeile(daten: Record<string, unknown>, sprache: Sprache): re
   return preisCents == null ? [] : [PREIS_WORTE[sprache](betrag(preisCents, sprache))];
 }
 
+const MINUTEN_DATEN = z.object({ minuten: GANZE_ZAHL.nullish().catch(null) });
+
+const ENTHALTEN_WORTE = {
+  de: { name: "Enthalten", minuten: (anzahl: number) => `${String(anzahl)} Gesprächsminuten im Monat` },
+  en: { name: "Included", minuten: (anzahl: number) => `${String(anzahl)} call minutes per month` },
+};
+
+export function enthaltenzeile(
+  daten: Record<string, unknown>,
+  sprache: Sprache,
+  ausserdem: readonly string[] = [],
+): readonly (readonly [string, string])[] {
+  const { minuten } = MINUTEN_DATEN.parse(daten);
+  const worte = ENTHALTEN_WORTE[sprache];
+  const enthalten = minuten == null ? ausserdem : [...ausserdem, worte.minuten(minuten)];
+  return enthalten.length === 0 ? [] : [[worte.name, enthalten.join(", ")]];
+}
+
 export const absatz = (text: string): Baustein => ({ art: "absatz", text });
 
 export const FIRMA = "Sundartha UG (haftungsbeschränkt)";

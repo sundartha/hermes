@@ -13,6 +13,7 @@ import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre
 import { offenePaketeNachfuehren, type GutschriftDienste } from "./minutenpaket-gutschrift.ts";
 import { paketrestMitnehmen, type RestSpeicher } from "./minutenpaket-rest.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
+import { kontingentFuerTarif } from "./restminuten.ts";
 import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
@@ -305,7 +306,12 @@ async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: 
   }
 }
 
-async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, { planSlug, preisKennung, preisCents }: Kundenzustand) {
+  return { preisCents, minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung) };
+}
+
+async function vertragVormerken(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  const { tenant, deps } = auftrag;
   if (!zustand.aboKennung) return;
   const jetzt = jetztDatum();
   await deps.store.kundenmailVormerken({
@@ -315,28 +321,29 @@ async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zusta
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
     vertragsschlussAt: vertragsdatum(zustand.abgeschlossenAm, jetzt),
-    daten: { preisCents: zustand.preisCents },
+    daten: preisUndMinuten(auftrag, zustand),
     freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
     jetzt,
   });
 }
 
-async function vertragFreigeben({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+async function vertragFreigeben(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   if (zustand.ergebnis !== KUNDENZUSTAND.AKTIV || !zustand.aboKennung) return;
-  await deps.store.kundenmailFreigeben({
+  await auftrag.deps.store.kundenmailFreigeben({
     anlass: "vertrag",
     aboKennung: zustand.aboKennung,
     planSlug: zustand.planSlug,
-    daten: { preisCents: zustand.preisCents },
+    daten: preisUndMinuten(auftrag, zustand),
     jetzt: jetztDatum(),
   });
 }
 
 async function tarifwechselVormerken(
-  { tenant, deps }: AbgleichAbhaengigkeiten,
+  auftrag: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
   davor: Gelesen["abo"],
 ): Promise<void> {
+  const { tenant, deps } = auftrag;
   const { aboKennung, planSlug } = zustand;
   const alterTarif = davor.planSlug;
   const gewechselt =
@@ -358,7 +365,7 @@ async function tarifwechselVormerken(
     sprache: zustand.sprache,
     planSlug,
     vertragsschlussAt: jetzt,
-    daten: { alterTarif, preisCents: zustand.preisCents },
+    daten: { alterTarif, ...preisUndMinuten(auftrag, zustand) },
     freigeben: true,
     jetzt,
   });
