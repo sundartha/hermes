@@ -548,7 +548,8 @@ export function isInCallConsult(call, consult) {
 }
 
 export function hasOpenInCallConsult(call) {
-  return (call?.consults ?? []).some((consult) => consult.status === CONSULT_STATUS.OPEN && isInCallConsult(call, consult));
+  if (!Array.isArray(call?.consults)) return false;
+  return call.consults.some((consult) => consult.status === CONSULT_STATUS.OPEN && isInCallConsult(call, consult));
 }
 
 function zustellbareKlingelAntwort(call) {
