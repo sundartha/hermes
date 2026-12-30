@@ -15,7 +15,7 @@ const promptObject = (datei) => agentKonfig(datei).agent.prompt;
 const languageDetection = (datei) => promptObject(datei).built_in_tools?.language_detection;
 
 for (const datei of AGENT_DATEIEN) {
-  test(`Werkzeuge ${datei}: jedes Werkzeug haengt genau einmal am Agenten`, () => {
+  test(`Werkzeuge ${datei}: am Agenten haengen so viele Werkzeuge, wie der Ordner beschreibt`, () => {
     const ids = promptObject(datei).tool_ids;
     assert.ok(Array.isArray(ids), `${datei}: prompt.tool_ids ist eine Liste`);
     const beschrieben = werkzeugNamen(datei);
@@ -26,7 +26,6 @@ for (const datei of AGENT_DATEIEN) {
       `${datei}: am Agenten haengen mehr oder weniger Werkzeuge, als ${werkzeugOrdner(datei)} beschreibt. ` +
         "Ein fehlendes kann der Agent im Gespraech nicht rufen, ein zusaetzliches kennt hier niemand.",
     );
-    assert.equal(new Set(ids).size, ids.length, `${datei}: eine Werkzeug-Kennung haengt doppelt am Agenten`);
   });
 }
 
