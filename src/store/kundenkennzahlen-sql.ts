@@ -9,18 +9,29 @@ import {
   GRUENDE_NACH_ABHEBEN,
   KUNDENZUSTAND,
   LEBENSZEICHEN_FRIST_S,
-  NUMBER_STATUS,
+  USAGE_EVENT_KIND,
   type Erreicht,
 } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
-import { MS_PER_DAY, MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum } from "../utils/eingang.ts";
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum, monthStart } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
-import { ZAEHLBEGINN, geschuetzteGruppen, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
+import {
+  ANDERE,
+  ZAEHLBEGINN,
+  geschuetzteGruppen,
+  istReif,
+  offeneMonate,
+  offeneWochen,
+  utcTag,
+  type Zeitraum,
+  type Zeitraumlage,
+} from "./kundenkennzahlen.ts";
 import { ANZAHL_RUECKFRAGEN } from "./tagessummen-sql.ts";
 import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
 
 const EXPORT_FRIST_MS = 2000;
 const EXPORT_WOCHEN = 12;
+const EXPORT_STARTMONATE = 6;
 const MENSCH: Erreicht = "person";
 const MAILBOX: Erreicht = "mailbox";
 const NIEMAND: Erreicht = "nobody";
@@ -31,13 +42,13 @@ const BEGINN_ZEITPUNKT = `${BEGINN}::timestamptz`;
 const ENDE_ZEITPUNKT = `${ENDE}::timestamptz`;
 const alsAnrufzeit = (zeitpunkt: string): string => `to_char((${zeitpunkt}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
-const ANRUFE_DER_WOCHE = `call WHERE started_at >= ${BEGINN} COLLATE "C" AND started_at < ${ENDE} COLLATE "C"
+const ANRUFE_IM_ZEITRAUM = `call WHERE started_at >= ${BEGINN} COLLATE "C" AND started_at < ${ENDE} COLLATE "C"
   AND tenant_id <> '${BOOTSTRAP_TENANT_ID}' AND NOT diagnostic`;
 
 const MIT_ERGEBNIS = `summary <> '' AND (
   (direction = 'outbound' AND result->>'reached' = '${MENSCH}') OR (direction = 'inbound' AND answered_at IS NOT NULL))`;
 
-const OFFENE_ANRUFE_SQL = `SELECT count(*)::int AS anzahl FROM ${ANRUFE_DER_WOCHE}
+const OFFENE_ANRUFE_SQL = `SELECT count(*)::int AS anzahl FROM ${ANRUFE_IM_ZEITRAUM}
   AND (status = '${ANRUF_AKTIV}' OR auswertung = '${AUSWERTUNG.OFFEN}')`;
 
 const ABOS_OHNE_VERTRAG = `SELECT kunde, abo, '-infinity'::timestamptz AS beginn FROM (
@@ -54,6 +65,8 @@ const ABOS = `SELECT kunde, abo, beginn FROM (
     ${ABOS_OHNE_VERTRAG}
   ) alle
   WHERE kunde <> '${BOOTSTRAP_TENANT_ID}'`;
+
+const ERSTES_ABO_JE_KUNDE = `SELECT kunde, min(beginn) AS beginn FROM (${ABOS}) abos GROUP BY kunde`;
 
 const JUENGSTES_ABO_JE_KUNDE = `SELECT DISTINCT ON (kunde) kunde, abo FROM (${ABOS}) abos
   WHERE beginn < ${ENDE_ZEITPUNKT}
@@ -77,10 +90,10 @@ const ZAHLENDE_AM_ENDE = `SELECT kunde FROM (${JUENGSTES_ABO_JE_KUNDE}) juengste
 const KUNDEN_MIT_ERGEBNIS_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
     count(erfolgreich.kunde)::int AS zaehler, count(*)::int AS nenner
   FROM (${ZAHLENDE_AM_ENDE}) zahlend
-  LEFT JOIN (SELECT DISTINCT tenant_id AS kunde FROM ${ANRUFE_DER_WOCHE} AND ${MIT_ERGEBNIS}) erfolgreich USING (kunde)`;
+  LEFT JOIN (SELECT DISTINCT tenant_id AS kunde FROM ${ANRUFE_IM_ZEITRAUM} AND ${MIT_ERGEBNIS}) erfolgreich USING (kunde)`;
 
 const HAEUFIGKEIT_SQL = `WITH anrufe AS (
-    SELECT tenant_id AS kunde, 'richtung' AS merkmal, direction AS auspraegung, ${MIT_ERGEBNIS} AS mit_ergebnis FROM ${ANRUFE_DER_WOCHE}
+    SELECT tenant_id AS kunde, 'richtung' AS merkmal, direction AS auspraegung, ${MIT_ERGEBNIS} AS mit_ergebnis FROM ${ANRUFE_IM_ZEITRAUM}
   ), aktive AS (SELECT count(DISTINCT kunde)::int AS anzahl FROM anrufe)
   SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
     count(*) FILTER (WHERE mit_ergebnis)::int AS zaehler, (SELECT anzahl FROM aktive) AS nenner
@@ -103,7 +116,7 @@ const GRUND_OHNE_ERGEBNIS = `CASE
 
 const GELINGEN_SQL = `WITH auftraege AS (
     SELECT tenant_id AS kunde, 'grund' AS merkmal, ${GRUND_OHNE_ERGEBNIS} AS auspraegung, (${MIT_ERGEBNIS}) IS TRUE AS mit_ergebnis
-    FROM ${ANRUFE_DER_WOCHE} AND direction = 'outbound'
+    FROM ${ANRUFE_IM_ZEITRAUM} AND direction = 'outbound'
   )
   SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
     count(*) FILTER (WHERE mit_ergebnis)::int AS zaehler, count(*)::int AS nenner
@@ -124,7 +137,7 @@ const NACHFASSEN_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
         AND zweiter.direction = 'outbound' AND NOT zweiter.diagnostic
         AND zweiter.started_at > erster.ended_at COLLATE "C" AND zweiter.started_at <= ${NACHFASSEN_BIS} COLLATE "C"
     ))::int AS zaehler, count(*)::int AS nenner
-  FROM (SELECT tenant_id, to_e164, ended_at FROM ${ANRUFE_DER_WOCHE} AND direction = 'outbound' AND ${MIT_ERGEBNIS}) erster`;
+  FROM (SELECT tenant_id, to_e164, ended_at FROM ${ANRUFE_IM_ZEITRAUM} AND direction = 'outbound' AND ${MIT_ERGEBNIS}) erster`;
 
 const UNBEKANNT = "unbekannt";
 const STUNDE_BEIM_KUNDEN = `to_char(started_at::timestamptz AT TIME ZONE coalesce(tenant.timezone, '${DEFAULT_TIMEZONE}'), 'HH24')`;
@@ -138,7 +151,7 @@ const ZIELLAND = `(
 
 const ANRUFE_SQL = `WITH anrufe AS (
     SELECT tenant_id, direction, language, started_at, to_e164, consults, (${MIT_ERGEBNIS}) IS TRUE AS mit_ergebnis
-    FROM ${ANRUFE_DER_WOCHE}
+    FROM ${ANRUFE_IM_ZEITRAUM}
   ), nach_merkmal AS (
     SELECT anrufe.tenant_id AS kunde, merkmal, auspraegung, mit_ergebnis
     FROM anrufe JOIN tenant ON tenant.id = anrufe.tenant_id
@@ -161,9 +174,9 @@ const ANRUFE_SQL = `WITH anrufe AS (
   GROUP BY merkmal, gruppe`;
 
 const START_TAGE = 7;
-const NEUE_KUNDEN = `SELECT kunde, min(beginn) AS beginn, min(beginn) + interval '${String((START_TAGE * MS_PER_DAY) / MS_PER_HOUR)} hours' AS frist
-  FROM (${ABOS}) abos
-  GROUP BY kunde HAVING min(beginn) >= ${BEGINN_ZEITPUNKT} AND min(beginn) < ${ENDE_ZEITPUNKT}`;
+const NEUE_KUNDEN = `SELECT kunde, beginn, beginn + interval '${String((START_TAGE * MS_PER_DAY) / MS_PER_HOUR)} hours' AS frist
+  FROM (${ERSTES_ABO_JE_KUNDE}) erstes
+  WHERE beginn >= ${BEGINN_ZEITPUNKT} AND beginn < ${ENDE_ZEITPUNKT}`;
 const ANRUF_BEIM_START = `SELECT 1 FROM call
         WHERE tenant_id = neue.kunde AND NOT diagnostic
           AND started_at >= ${alsAnrufzeit("neue.beginn")} COLLATE "C" AND started_at < ${alsAnrufzeit("neue.frist")} COLLATE "C"`;
@@ -175,7 +188,7 @@ const START_SQL = `WITH start AS (
       WHEN EXISTS (
         SELECT 1 FROM number
         WHERE number.tenant_id = neue.kunde AND number.created_at < neue.frist
-          AND number.status NOT IN ('${NUMBER_STATUS.PROVISIONING}', '${NUMBER_STATUS.FAILED}')
+          AND number.provider_number_id IS NOT NULL
       ) THEN 'nummer_aktiv'
       ELSE 'bezahlt' END AS auspraegung
     FROM (${NEUE_KUNDEN}) neue
@@ -188,9 +201,29 @@ const START_SQL = `WITH start AS (
   FROM (${geschuetzteGruppen("SELECT * FROM start")}) geschuetzt
   GROUP BY merkmal, gruppe`;
 
+const BLEIBEN = "bleiben";
+const STARTMONAT = "startmonat";
+const BLEIBEN_SQL = `WITH kunden AS (
+    SELECT kunde, '${STARTMONAT}' AS merkmal, to_char(beginn AT TIME ZONE 'UTC', 'YYYY-MM') AS auspraegung, EXISTS (
+      SELECT 1 FROM usage_event
+      WHERE tenant_id = erstes.kunde AND kind = '${USAGE_EVENT_KIND.VOICE_MINUTE}'
+        AND occurred_at >= ${BEGINN} COLLATE "C" AND occurred_at < ${ENDE} COLLATE "C"
+    ) AS telefoniert_noch
+    FROM (${ERSTES_ABO_JE_KUNDE}) erstes
+    WHERE beginn >= '${monthStart(ZAEHLBEGINN).toISOString()}'::timestamptz AND beginn < ${BEGINN_ZEITPUNKT}
+  )
+  SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
+    count(*) FILTER (WHERE telefoniert_noch)::int AS zaehler, count(*)::int AS nenner
+  FROM kunden
+  UNION ALL
+  SELECT merkmal, gruppe, count(*) FILTER (WHERE telefoniert_noch)::int, count(*)::int
+  FROM (${geschuetzteGruppen("SELECT * FROM kunden")}) geschuetzt
+  GROUP BY merkmal, gruppe`;
+
 interface Kennzahl {
   name: string;
   sql: string;
+  offeneZeitraeume?: (lage: Zeitraumlage) => Zeitraum[];
   anrufeBisTageNachEnde?: number;
   fruehestensNachStunden?: number;
 }
@@ -202,6 +235,7 @@ const KENNZAHLEN: Kennzahl[] = [
   { name: "nachfassen", sql: NACHFASSEN_SQL, fruehestensNachStunden: NACHFASSEN_FRUEHESTENS_NACH_STUNDEN },
   { name: "anrufe", sql: ANRUFE_SQL },
   { name: "start", sql: START_SQL, anrufeBisTageNachEnde: START_TAGE, fruehestensNachStunden: 0 },
+  { name: BLEIBEN, sql: BLEIBEN_SQL, offeneZeitraeume: offeneMonate },
 ];
 
 const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl
@@ -218,10 +252,20 @@ const FESTHALTEN_SQL = `WITH zeilen AS (
   INSERT INTO kundenkennzahl (zeitraum, kennzahl, merkmal, auspraegung, zaehler, nenner)
   SELECT gesamt.zeitraum, $2, merkmal, auspraegung, zaehler, nenner FROM zeilen CROSS JOIN gesamt WHERE merkmal <> 'gesamt'`;
 
-const FUER_EXPORT_SQL = `SELECT zeitraum::text AS zeitraum, kennzahl, merkmal, auspraegung, zaehler::float8 AS zaehler, nenner::float8 AS nenner
-  FROM (SELECT *, dense_rank() OVER (PARTITION BY kennzahl ORDER BY zeitraum DESC) AS rang FROM kundenkennzahl) festgehalten
-  WHERE nenner > 0 AND rang <= $3 AND (merkmal = 'gesamt' OR rang = 1)
-    AND $2 = (SELECT min(kennung) FROM (${LEBENDE_SQL}) lebende)`;
+const FUER_EXPORT_SQL = `WITH wochen AS (
+    SELECT *, dense_rank() OVER (PARTITION BY kennzahl ORDER BY zeitraum DESC) AS rang
+    FROM kundenkennzahl WHERE kennzahl <> '${BLEIBEN}'
+  ), startmonate AS (
+    SELECT *, dense_rank() OVER (ORDER BY auspraegung DESC) AS rang
+    FROM kundenkennzahl WHERE kennzahl = '${BLEIBEN}' AND merkmal = '${STARTMONAT}' AND auspraegung <> '${ANDERE}'
+  )
+  SELECT zeitraum::text AS zeitraum, kennzahl, merkmal, auspraegung, zaehler::float8 AS zaehler, nenner::float8 AS nenner
+  FROM (
+    SELECT * FROM wochen WHERE rang <= $3 AND (merkmal = 'gesamt' OR rang = 1)
+    UNION ALL
+    SELECT * FROM startmonate WHERE rang <= $4
+  ) auswahl
+  WHERE nenner > 0 AND $2 = (SELECT min(kennung) FROM (${LEBENDE_SQL}) lebende)`;
 
 interface Summe {
   merkmal: string;
@@ -249,24 +293,24 @@ interface Angaben {
   aufbewahrungTage: number;
 }
 
-const grenzen = ({ beginn, ende }: Woche): string[] => [beginn.toISOString(), ende.toISOString()];
+const grenzen = ({ beginn, ende }: Zeitraum): string[] => [beginn.toISOString(), ende.toISOString()];
 
-async function zaehleOffeneAnrufe(runner: Laeufer, woche: Woche): Promise<number> {
-  const [zeile] = await liesUeberAlleKunden<{ anzahl: number }>(runner, OFFENE_ANRUFE_SQL, { werte: grenzen(woche) });
+async function zaehleOffeneAnrufe(runner: Laeufer, zeitraum: Zeitraum): Promise<number> {
+  const [zeile] = await liesUeberAlleKunden<{ anzahl: number }>(runner, OFFENE_ANRUFE_SQL, { werte: grenzen(zeitraum) });
   if (!zeile) throw new Error("Die Abfrage der offenen Anrufe lieferte keine Zeile");
   return zeile.anzahl;
 }
 
-async function halteFest(runner: Laeufer, woche: Woche, { name, sql }: Kennzahl): Promise<void> {
-  const summen = await liesUeberAlleKunden<Summe>(runner, sql, { werte: grenzen(woche) });
-  await runner.withClient((client) => client.query(FESTHALTEN_SQL, [utcTag(woche.beginn), name, JSON.stringify(summen)]));
+async function halteFest(runner: Laeufer, zeitraum: Zeitraum, { name, sql }: Kennzahl): Promise<void> {
+  const summen = await liesUeberAlleKunden<Summe>(runner, sql, { werte: grenzen(zeitraum) });
+  await runner.withClient((client) => client.query(FESTHALTEN_SQL, [utcTag(zeitraum.beginn), name, JSON.stringify(summen)]));
 }
 
-async function halteFestWennReif(runner: Laeufer, woche: Woche, { kennzahl, jetzt }: { kennzahl: Kennzahl; jetzt: Date }): Promise<void> {
+async function halteFestWennReif(runner: Laeufer, zeitraum: Zeitraum, { kennzahl, jetzt }: { kennzahl: Kennzahl; jetzt: Date }): Promise<void> {
   const { anrufeBisTageNachEnde = 0, fruehestensNachStunden } = kennzahl;
-  const ende = new Date(woche.ende.getTime() + anrufeBisTageNachEnde * MS_PER_DAY);
-  const offeneAnrufe = await zaehleOffeneAnrufe(runner, { beginn: woche.beginn, ende });
-  if (istReif({ ende, jetzt, offeneAnrufe, fruehestensNachStunden })) await halteFest(runner, woche, kennzahl);
+  const ende = new Date(zeitraum.ende.getTime() + anrufeBisTageNachEnde * MS_PER_DAY);
+  const offeneAnrufe = await zaehleOffeneAnrufe(runner, { beginn: zeitraum.beginn, ende });
+  if (istReif({ ende, jetzt, offeneAnrufe, fruehestensNachStunden })) await halteFest(runner, zeitraum, kennzahl);
 }
 
 async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<void> {
@@ -274,10 +318,11 @@ async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<vo
   const festgehalten = await liesUeberAlleKunden<{ kennzahl: string; zeitraum: string }>(runner, FESTGEHALTEN_SQL);
   const gescheitert: string[] = [];
   for (const kennzahl of KENNZAHLEN) {
-    const erledigt = festgehalten.filter((zeile) => zeile.kennzahl === kennzahl.name).map(({ zeitraum }) => zeitraum);
-    for (const woche of offeneWochen({ zaehlbeginn: ZAEHLBEGINN, jetzt, aufbewahrungTage, erledigt })) {
-      await halteFestWennReif(runner, woche, { kennzahl, jetzt }).catch((fehler: unknown) =>
-        gescheitert.push(`${kennzahl.name} ab ${utcTag(woche.beginn)}: ${fehlerText(fehler)}`),
+    const erledigt = festgehalten.filter((zeile) => zeile.kennzahl === kennzahl.name).map((zeile) => zeile.zeitraum);
+    const { offeneZeitraeume = offeneWochen } = kennzahl;
+    for (const zeitraum of offeneZeitraeume({ zaehlbeginn: ZAEHLBEGINN, jetzt, aufbewahrungTage, erledigt })) {
+      await halteFestWennReif(runner, zeitraum, { kennzahl, jetzt }).catch((fehler: unknown) =>
+        gescheitert.push(`${kennzahl.name} ab ${utcTag(zeitraum.beginn)}: ${fehlerText(fehler)}`),
       );
     }
   }
@@ -286,6 +331,6 @@ async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<vo
 
 export const macheKundenkennzahlen = (runner: Laeufer, { kennung, aufbewahrungTage }: Angaben): Kundenkennzahlen => ({
   kundenkennzahlen: () =>
-    liesUeberAlleKunden<Kundenkennzahl>(runner, FUER_EXPORT_SQL, { werte: [LEBENSZEICHEN_FRIST_S, kennung, EXPORT_WOCHEN], fristMs: EXPORT_FRIST_MS }),
+    liesUeberAlleKunden<Kundenkennzahl>(runner, FUER_EXPORT_SQL, { werte: [LEBENSZEICHEN_FRIST_S, kennung, EXPORT_WOCHEN, EXPORT_STARTMONATE], fristMs: EXPORT_FRIST_MS }),
   kundenkennzahlenFesthalten: () => festhalten(runner, aufbewahrungTage),
 });

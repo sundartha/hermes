@@ -64,8 +64,9 @@ const AKTIVE_NUMMER = { angelegt: ABO_BEGINN };
 
 for (const { kunden, angaben, stufe, mitErgebnis = 0 } of [
   { kunden: "ohne Nummer und ohne Anruf", angaben: {}, stufe: "bezahlt" },
-  { kunden: "mit einer noch nicht fertig eingerichteten Nummer", angaben: { nummer: { angelegt: ABO_BEGINN, status: "provisioning" } }, stufe: "bezahlt" },
-  { kunden: "mit einer gescheiterten Nummer", angaben: { nummer: { angelegt: ABO_BEGINN, status: "failed" } }, stufe: "bezahlt" },
+  { kunden: "mit einer noch nicht fertig eingerichteten Nummer", angaben: { nummer: { angelegt: ABO_BEGINN, status: "provisioning", beimAnbieter: null } }, stufe: "bezahlt" },
+  { kunden: "mit einer gescheiterten Nummer", angaben: { nummer: { angelegt: ABO_BEGINN, status: "failed", beimAnbieter: null } }, stufe: "bezahlt" },
+  { kunden: "mit einer gescheiterten Nummer, die am Ende des Abos freigegeben wurde,", angaben: { nummer: { angelegt: ABO_BEGINN, status: "released", beimAnbieter: null } }, stufe: "bezahlt" },
   { kunden: "mit einer erst nach sieben Tagen angelegten Nummer", angaben: { nummer: { angelegt: SIEBEN_TAGE_1_STUNDE_DANACH } }, stufe: "bezahlt" },
   { kunden: "mit aktiver Nummer und ohne Anruf", angaben: { nummer: AKTIVE_NUMMER }, stufe: "nummer_aktiv" },
   { kunden: "mit einer inzwischen wieder abgegebenen Nummer", angaben: { nummer: { angelegt: ABO_BEGINN, status: "released" } }, stufe: "nummer_aktiv" },

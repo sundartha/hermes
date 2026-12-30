@@ -215,8 +215,28 @@ test("„Wie weit neue Kunden in 7 Tagen kommen“ zeigt für die letzte Woche j
   );
 });
 
-for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN, AUFTEILUNG, START, STUFEN]) {
-  test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
+const BLEIBEN = "Neue Kunden, die in den Monaten danach noch telefonieren";
+
+const bleibenMeldet = (instanz) => {
+  const summe = summenVon(instanz, "bleiben");
+  return [
+    ...startMeldet(instanz),
+    ...summe("2027-03-01", ["startmonat", "2027-01"], [9, 12]),
+    ...summe("2027-03-01", ["startmonat", "2027-02"], [16, 20]),
+    ...summe("2027-02-01", ["startmonat", "2027-01"], [6, 12]),
+  ];
+};
+
+test("„Neue Kunden, die in den Monaten danach noch telefonieren“ zeigt den neuesten Startmonat oben, darunter je Monat danach den Anteil und beide Anzahlen, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(BLEIBEN, { umgebung: "Produktion", reihen: [...bleibenMeldet("a"), ...bleibenMeldet("b")] }), [
+    { Startmonat: "2027-02", "Monat ab": "2027-03-01", Anteil: "80 %", "Telefonieren noch": 16, "Kunden des Startmonats": 20 },
+    { Startmonat: "2027-01", "Monat ab": "2027-02-01", Anteil: "50 %", "Telefonieren noch": 6, "Kunden des Startmonats": 12 },
+    { Startmonat: "2027-01", "Monat ab": "2027-03-01", Anteil: "75 %", "Telefonieren noch": 9, "Kunden des Startmonats": 12 },
+  ]);
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN, AUFTEILUNG, START, STUFEN, BLEIBEN]) {
+  test(`Hat noch kein Zeitraum einen Wert, bleibt „${titel}“ leer`, async () => {
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
   });
 }
