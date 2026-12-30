@@ -6,7 +6,7 @@ import {
 } from "../anrufe/ergebnis-ueber-werkzeuge.js";
 import { FERTIG, ZUSAMMENFASSUNG } from "../anrufe/gespraech-nach-auflegen.js";
 import {
-  DRITTER_VERSUCH_NACH_MS, ZWEITER_VERSUCH_NACH_MS, bewertungGescheitert, eingehendAufgelegt, ergebnisDa, starteWelt, warte,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, ZWEITER_VERSUCH_NACH_MS, bewertungGescheitert, eingehendAufgelegt, ergebnisDa, starteWelt, warte,
 } from "../anrufe/welt-nach-auflegen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
@@ -49,6 +49,7 @@ async function ersterVersuchGescheitert(t, id) {
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await eingehendAufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   await warte(t, welt, { worauf: `${id} steht im Posteingang`, bis: async () => {
     const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true, language: "de" });

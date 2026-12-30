@@ -15,15 +15,18 @@ import { transkriptGeschlossen } from "./transkript-protokoll.js";
 const HTTP_OK = 200;
 const BETREIBER = seedCall().tenantId;
 const TAKT_MS = 50;
-export const ABSTAND_MS = 1_000;
+const ABFRAGE_IM_GESPRAECH_MS = 1_000;
 export const SEKUNDE_MS = 1_000;
+export const ERSTER_ABRUF_NACH_MS = 60 * SEKUNDE_MS;
+export const LETZTER_ABRUF_NACH_MS = 600 * SEKUNDE_MS;
 export const ZWEITER_VERSUCH_NACH_MS = 5 * MINUTE_MS + SEKUNDE_MS;
 export const DRITTER_VERSUCH_NACH_MS = 30 * MINUTE_MS + SEKUNDE_MS;
 const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
 
 const REGULAER_BEENDET = Object.freeze({ status: "completed", grund: null });
 
-const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
+const NAECHSTER_ABRUF_SQL = `SELECT (extract(epoch FROM f.faellig_um) * 1000)::float8 AS ms, c.ended_at AS ende
+  FROM anruf_frist f JOIN call c ON c.id = f.call_id WHERE f.call_id = $1 AND f.art = 'abfrage'`;
 const ZEILEN_LOESCHEN_SQL = "DELETE FROM transcript_segment WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
 const TRANSKRIPT_GESCHLOSSEN_SQL = "UPDATE call SET transcript_closed_at = $2 WHERE id = $1";
@@ -38,7 +41,7 @@ export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}
   };
   try {
     const srv = await starteHermesAufPglite({
-      env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }), ...MINUTENTAKT_AUF_SIGNAL, ...env },
+      env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABFRAGE_IM_GESPRAECH_MS }), ...MINUTENTAKT_AUF_SIGNAL, ...env },
       seed: seedState({
         settings: { allowSummaries },
         tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }, ...weitereMandanten],
@@ -47,6 +50,7 @@ export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}
     const neu = {
       srv, anbieter, modell, signer,
       jetztMs: nowSeconds() * SEKUNDE_MS - uhrVorMs,
+      letzterAbrufNachMs: Number(env.ERGEBNIS_WARTEZEIT_MS ?? LETZTER_ABRUF_NACH_MS),
       async vergehen(ms) {
         this.jetztMs += ms;
         await stelleUhr(this);
@@ -113,12 +117,22 @@ export async function posteingang({ srv }, callId) {
   return entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);
 }
 
-export async function gefragtOhneErgebnis(t, welt, callId) {
-  const { srv, modell, jetztMs } = welt;
-  await warte(t, welt, { worauf: `${callId} ist aufgelegt und noch ohne Ergebnis, also muss Hermes ElevenLabs weiter nach dem Gespräch fragen`, bis: async () => {
-    const { rows } = await srv.sql(NAECHSTE_ABFRAGE_SQL, [callId]);
-    return modell.aufrufe(callId).length > 0 || rows[0]?.ms === jetztMs + ABSTAND_MS;
-  } });
+export async function wartetAufNaechstenAbruf(t, welt, callId) {
+  const { srv, anbieter, modell, jetztMs, letzterAbrufNachMs } = welt;
+  const gelesen = {};
+  const inSekunden = (ms) => `${ms / SEKUNDE_MS} s`;
+  const abrufGeplant = async () => {
+    const { rows: [frist] } = await srv.sql(NAECHSTER_ABRUF_SQL, [callId]);
+    const endeMs = Date.parse(frist?.ende);
+    const erwartet = jetztMs - endeMs < ERSTER_ABRUF_NACH_MS ? ERSTER_ABRUF_NACH_MS : letzterAbrufNachMs;
+    Object.assign(gelesen, { erwartet: inSekunden(erwartet), geplant: inSekunden(frist?.ms - endeMs) });
+    return modell.aufrufe(callId).length > 0 || gelesen.geplant === gelesen.erwartet;
+  };
+  await warteAuf(
+    () => `${callId} ist aufgelegt und noch ohne Ergebnis: Hermes liest das Gespräch das nächste Mal ${gelesen.erwartet} nach dem Auflegen, geplant ist ${gelesen.geplant}`,
+    (signal) => srv.warteBis({ signal }, abrufGeplant, [anbieter.ereignisse, modell.ereignisse]),
+    t.signal,
+  );
   assert.equal(modell.aufrufe(callId).length, 0, "ElevenLabs hat das Gespräch noch nicht fertig, also darf Hermes es noch nicht bewerten");
 }
 

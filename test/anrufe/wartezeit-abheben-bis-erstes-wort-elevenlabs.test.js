@@ -17,6 +17,7 @@ import { legeEingehendenAnrufAn, meldeEndstatus, werkzeug } from "./gespraech-na
 import { gleichzeitigZugestellt } from "./gleichzeitig-zugestellt.js";
 import { adminAdresse, mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { BESETZT, NACH_GESPRAECH_AUFGELEGT, leitungsmeldung, stelleMeldungZu } from "./telnyx-leitung-melden.js";
+import { ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ZWEI_SERVER = { timeout: 180_000 };
@@ -24,6 +25,7 @@ const STRECKE = "abheben_bis_erstes_wort";
 const ZUSAMMENFASSUNG = "Termin am Donnerstag um 10 Uhr vereinbart.";
 const EINGEHENDER_ANRUF = "call_erstes_wort_eingehend";
 const EINGEHEND_ABGEHOBEN_VOR_MS = 90_000;
+const AUFGELEGT_NACH_MS = 70_000;
 const ANRUF_SQL = "SELECT from_e164 AS von, started_at FROM call WHERE id = $1";
 const SCHREIBEN_SPERREN_SQL = "LOCK TABLE call IN SHARE MODE";
 
@@ -67,14 +69,14 @@ async function gespraechGefuehrt(t, hermes, { nr = 1, ziel = ZIEL, beginnNachMs 
   const nach = (ms) => spaeter(anruf.startedAt, ms);
   const leitung = `leitung_${nr}`;
   hermes.gespraechIst(`conv_${nr}`, fertig({ beginn: ohneBeginn ? null : nach(beginnNachMs), zeilen }));
-  await uhrVorstellen(hermes.srv, 74_000);
+  await uhrVorstellen(hermes.srv, AUFGELEGT_NACH_MS + ERSTER_ABRUF_NACH_MS);
   assert.equal(await melde(hermes, anruf, { typ: "call.initiated", leitung, um: nach(2_000) }), 200);
   assert.equal(await melde(hermes, anruf, { typ: "call.answered", leitung, um: nach(10_000), gewaehltUm: nach(2_000) }), 200);
-  assert.equal(await melde(hermes, anruf, { typ: "call.hangup", leitung, um: nach(70_000), ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
+  assert.equal(await melde(hermes, anruf, { typ: "call.hangup", leitung, um: nach(AUFGELEGT_NACH_MS), ursache: NACH_GESPRAECH_AUFGELEGT }), 200);
   return anruf;
 }
 
-test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit: 2 Sekunden bis zur Wahl, 3 vom Abheben bis zum ersten Wort des Agenten, 4 vom Auflegen bis zum Ergebnis", ZEITGRENZE, async (t) => {
+test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit: 2 Sekunden bis zur Wahl, 3 vom Abheben bis zum ersten Wort des Agenten, 60 vom Auflegen bis zum Ergebnis", ZEITGRENZE, async (t) => {
   const hermes = await starteMitGespraechen(t);
 
   const { id } = await gespraechGefuehrt(t, hermes, { zeilen: [ANGERUFENER, WERKZEUGAUFRUF, agentSpricht(3), agentSpricht(20)] });
@@ -88,7 +90,7 @@ test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit
   assert.deepEqual(jeStrecke, {
     auftrag_bis_gewaehlt: { werte: 1, sekunden: 2 },
     abheben_bis_erstes_wort: { werte: 1, sekunden: 3 },
-    auflegen_bis_ergebnis: { werte: 1, sekunden: 4 },
+    auflegen_bis_ergebnis: { werte: 1, sekunden: 60 },
   });
 });
 
@@ -111,6 +113,7 @@ async function eingehenderAnruf(t, hermes) {
   hermes.gespraechIst(`conv_${EINGEHENDER_ANRUF}`, fertig({ beginn: abgehoben, zeilen: [agentSpricht(2), ANGERUFENER] }));
   await legeEingehendenAnrufAn(srv.sql, { callId: EINGEHENDER_ANRUF, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
   assert.equal(await meldeEndstatus(srv, { callId: EINGEHENDER_ANRUF, signer, jetztMs }), 200);
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
   assert.equal((await ergebnisVon(t, hermes, EINGEHENDER_ANRUF)).result_summary, ZUSAMMENFASSUNG);
 }
 
@@ -140,7 +143,7 @@ test("Lässt sich das Gespräch beim ersten Versuch nicht ganz speichern und gel
   await srv.warteBis(t, async () => (await stoerung.treffer()) === 1, [anbieter.ereignisse]);
   await srv.hintergrund.abwarten();
   await stoerung.beheben();
-  await uhrVorstellen(srv, 1_000);
+  await uhrVorstellen(srv, LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NACH_MS);
   assert.equal((await ergebnisVon(t, hermes, id)).result_summary, ZUSAMMENFASSUNG);
 
   assert.equal(anbieter.gespraechsabfragen("conv_1"), 2, "Vorbedingung: Hermes hat das Gespräch zweimal geholt");
@@ -188,11 +191,11 @@ test("Sichern zwei Server dasselbe Gespräch gleichzeitig, ergeben ihre Messwert
     assert.equal(status, 200, JSON.stringify(koerper));
     const [{ von, started_at: beauftragtUm }] = (await sql(ANRUF_SQL, [koerper.callId])).rows;
     const nach = (ms) => spaeter(beauftragtUm, ms);
-    await uhrVorstellen(a, 74_000);
-    await uhrVorstellen(b, 74_000);
+    await uhrVorstellen(a, AUFGELEGT_NACH_MS + ERSTER_ABRUF_NACH_MS);
+    await uhrVorstellen(b, AUFGELEGT_NACH_MS + ERSTER_ABRUF_NACH_MS);
     const anLeitung = { leitung: "leitung_1", von, an: ZIEL };
     assert.equal(await stelleMeldungZu(a, leitungsmeldung(signer, { ...anLeitung, typ: "call.answered", um: nach(10_000) })), 200);
-    assert.equal(await stelleMeldungZu(a, leitungsmeldung(signer, { ...anLeitung, typ: "call.hangup", um: nach(70_000), ursache: NACH_GESPRAECH_AUFGELEGT })), 200);
+    assert.equal(await stelleMeldungZu(a, leitungsmeldung(signer, { ...anLeitung, typ: "call.hangup", um: nach(AUFGELEGT_NACH_MS), ursache: NACH_GESPRAECH_AUFGELEGT })), 200);
 
     const ersterLauf = laeufe[0].starte("fristen");
     await warteBis(t, { quellen: [anbieter.ereignisse] }, () => antworten.anzahl() === 1);

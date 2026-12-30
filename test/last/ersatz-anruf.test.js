@@ -135,6 +135,7 @@ const hermesUmgebung = (ersatzUrl, schluessel, elevenlabsUrl) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+  ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   RETENTION_DAYS: TRANSKRIPT_AUFBEWAHRUNG_TAGE,
 });
 
@@ -247,6 +248,7 @@ test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ere
     HERMES_ADRESSE: durchleitung.url,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
+    ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   }, { gespraechMs: GESPRAECH_MS });
   const schluessel = await telnyxSchluessel(ersatz);
   elevenlabsDurchleitung.zeigeAuf(ersatz.url);

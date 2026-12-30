@@ -577,9 +577,12 @@ async function verbundenesGespraech(t) {
   return callId;
 }
 
+const ABRUF_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() - interval '1 second' WHERE call_id = $1 AND art = 'abfrage'";
+
 async function liefertDasGespraechSpaeter(callId) {
   await verstrichen(STILLE_MS);
   elevenLabs.fertig.add(gespraechVon(callId));
+  await hermesSql(ABRUF_FAELLIG_SQL, [callId]);
   await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
 }
 

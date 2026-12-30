@@ -14,8 +14,10 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const ZEITGRENZE_MS = 120_000;
@@ -127,6 +129,7 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Gespraech oh
     await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
     await postStatus(srv, id, "completed");
     el.setzeAntwort(GESPRAECH_FERTIG);
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     assert.equal(anrufIn(stand, id).status, "completed");
     await pruefeGesichertesGespraech({ t, srv }, stand, id);
@@ -146,6 +149,7 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
     el.setzeAntwort(GESPRAECH_FERTIG);
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.deepEqual(await res.json(), { status: "cancelled" });
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     await srv.warteBis(t, abgeschlossen(srv, [id]));
     const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     assert.equal(anrufIn(stand, id).status, "cancelled");
@@ -176,6 +180,7 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
     const gemeldetesEnde = await abbruch.json();
     assert.equal(meldung.status, HTTP_OK);
     await meldung.text();
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     const call = anrufIn(stand, id);
     assert.deepEqual(gemeldetesEnde, { status: call.status }, "der Abbruch nennt das Ende, das wirklich gilt");
@@ -209,6 +214,7 @@ for (const { fall, antwort, id } of GESPRAECHSERGEBNISSE) {
       const beendet = await srv.warteBis(t, abgerechnet(srv, id));
       const traegerEnde = anrufIn(beendet, id).endedAt;
       el.setzeAntwort(antwort);
+      await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
       const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
       const call = anrufIn(stand, id);
       assert.deepEqual(

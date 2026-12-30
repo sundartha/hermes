@@ -13,7 +13,7 @@ import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit
 const HTTP_OK = 200;
 const MS_JE_S = 1_000;
 const TAKT_MS = 50;
-const ABSTAND_MS = 100;
+const ABFRAGE_IM_GESPRAECH_MS = 100;
 const ZUSAMMENFASSUNGEN_AN_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
   VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false)
   ON CONFLICT (tenant_id) DO UPDATE SET allow_summaries = true`;
@@ -28,7 +28,7 @@ export async function mitZweiInstanzen(t, lauf, envJeInstanz = [{}, {}]) {
   const signer = makeTelnyxSigner();
   const starte = async (env) => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, {
-      ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }),
+      ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABFRAGE_IM_GESPRAECH_MS }),
       ...env,
     });
     t.after(() => instanz.stop());
@@ -43,14 +43,25 @@ export async function mitZweiInstanzen(t, lauf, envJeInstanz = [{}, {}]) {
     await sql(ZUSAMMENFASSUNGEN_AN_SQL, [BOOTSTRAP_TENANT_ID]);
     const instanzen = [await starte(envJeInstanz[0]), await starte(envJeInstanz[1])];
     const quellen = [aenderungen, anbieter.ereignisse, modell.ereignisse, ...instanzen.map(({ ereignisse }) => ereignisse)];
-    await lauf({ instanzen, adresse: db.adresse, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
+    const welt = {
+      instanzen, adresse: db.adresse, sql, anbieter, modell, signer,
+      warte: (bedingung) => warteBis(t, { quellen }, bedingung),
+      jetztMs: nowSeconds() * MS_JE_S,
+      async vergehen(ms) {
+        await Promise.all(this.instanzen.map(({ hintergrund }) => hintergrund.abwarten()));
+        this.jetztMs += ms;
+        const zeitpunkt = new Date(this.jetztMs).toISOString();
+        await Promise.all(this.instanzen.map(({ uhr }) => uhr.stellen(zeitpunkt)));
+      },
+    };
+    await welt.vergehen(0);
+    await lauf(welt);
   });
 }
 
-export const auflegenAnBeidenInstanzen = ({ instanzen, sql, signer }, anrufe) =>
+export const auflegenAnBeidenInstanzen = ({ instanzen, sql, signer, jetztMs }, anrufe) =>
   Promise.all(
     anrufe.map(async (callId) => {
-      const jetztMs = nowSeconds() * MS_JE_S;
       await legeVerbundenenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
       assert.deepEqual(await beideLeitungenAufgelegt(instanzen, { callId, signer, jetztMs }), [HTTP_OK, HTTP_OK]);
     }),
@@ -62,10 +73,9 @@ export const bisGemeldet = ({ sql, warte }, anrufe) =>
     return folgen.every(({ meldungen }) => meldungen.length > 0);
   });
 
-export const eingehendAufgelegtAnBeidenInstanzen = ({ instanzen, sql, signer }, anrufe) =>
+export const eingehendAufgelegtAnBeidenInstanzen = ({ instanzen, sql, signer, jetztMs }, anrufe) =>
   Promise.all(
     anrufe.map(async (callId) => {
-      const jetztMs = nowSeconds() * MS_JE_S;
       await legeEingehendenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
       const antworten = await Promise.all(instanzen.map((instanz) => meldeEndstatus(instanz, { callId, signer, jetztMs })));
       assert.ok(antworten.includes(HTTP_OK), `${callId}: mindestens eine Instanz bestätigt das Ende: ${antworten}`);
