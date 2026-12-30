@@ -876,13 +876,13 @@ function ergebnisWege({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFu
 }
 
 function makeUebernimmGespraech({ wege, meldeMedienweg, umhuelleAbschluss }) {
-  return async function uebernimmGespraech(call, conversation) {
+  return umhuelleAbschluss(async (call, conversation) => {
     meldeMedienweg({ conversation, callId: call.id, conversationId: conversation.conversation_id });
     const schliesseAb = await sichereGemeldetesGespraech(wege, call, conversation);
     if (!schliesseAb) return false;
     imHintergrund(umhuelleAbschluss(schliesseAb), meldeErgebnisabrufFehler(call.id));
     return true;
-  };
+  });
 }
 
 export function makeElevenLabsOutbound({

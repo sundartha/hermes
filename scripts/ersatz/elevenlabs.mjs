@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { GESPRAECH_HOECHSTENS_MS } from "./einstellungen.mjs";
+import { erzeugeGespraechsmeldung } from "./elevenlabs-meldung.mjs";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
 import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, wartePause, weg } from "./hilfe.mjs";
 
@@ -97,6 +98,7 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
   const gespraeche = new Map();
   const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
   const dauern = erzeugeDauern(werte);
+  const meldeGespraech = erzeugeGespraechsmeldung(umgebung);
   const starteGespraech = (kennung) => {
     if (gespraeche.get(kennung)?.status === "done") return;
     gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
@@ -106,6 +108,7 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
     if (!gespraech || gespraech.status === "done") return;
     Object.assign(gespraech, { status: "done", ende: Date.now() });
     setTimeout(() => gespraeche.delete(kennung), BEHALTEN_MS).unref();
+    meldeGespraech(lesbar(gespraech, { kennung, agentId, mitVariablen: true }));
   };
   const setzeVariablen = (kennung, variablen) => {
     const gespraech = gespraeche.get(kennung);
