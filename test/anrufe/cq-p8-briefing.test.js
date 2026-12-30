@@ -10,6 +10,7 @@ const PEER_NUMBER = "+4915112345678";
 const BRIEFING_TEST_TIMEOUT_MS = 2000;
 const DELAY_BEYOND_TIMEOUT_FACTOR = 2;
 const DELAY_BEYOND_TIMEOUT_MS = BRIEFING_TEST_TIMEOUT_MS * DELAY_BEYOND_TIMEOUT_FACTOR;
+const ZEITGRENZE_MS = 60_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
 const CENTS_PER_EURO = 100;
@@ -45,6 +46,7 @@ let nextToolInput = FULL_BRIEFING_INPUT;
 let nextUsage = { input_tokens: 50, output_tokens: 40 };
 let requestCount = 0;
 let lastRequest = null;
+let anfrageAngekommen = null;
 
 let server;
 let config, store, fetchPrecallBriefing, withConfig;
@@ -55,6 +57,7 @@ server = http.createServer((req, res) => {
   req.on("end", () => {
     requestCount += 1;
     lastRequest = JSON.parse(body);
+    res.setHeader("connection", "close");
     if (mode === "error500") {
       res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
       res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
@@ -65,6 +68,10 @@ server = http.createServer((req, res) => {
       res.end(
         JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "bad" } }),
       );
+      return;
+    }
+    if (mode === "schweigt") {
+      anfrageAngekommen.resolve();
       return;
     }
     if (mode === "delay") {
@@ -100,6 +107,7 @@ store = speicher;
 ({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 });
 
@@ -236,10 +244,21 @@ test("B11 assistantContextEnabled aus (Briefing-Flag bleibt an) -> null, kein Re
   assert.equal(requestCount, before, "ohne Konsument darf kein Request ausgeloest werden");
 });
 
-test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () => {
-  mode = "delay";
+async function briefingBisZurFrist(t) {
+  mode = "schweigt";
+  anfrageAngekommen = Promise.withResolvers();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ausgang = fetchPrecallBriefing(briefingArgs());
+  await anfrageAngekommen.promise;
+  assert.equal(await Promise.race([ausgang, Promise.resolve("offen")]), "offen", "vor Ablauf der Frist wartet Hermes noch auf das Modell");
+  t.mock.timers.tick(config.llm.briefingTimeoutMs);
+  t.mock.timers.reset();
+  return ausgang;
+}
+
+test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const before = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
-  const result = await fetchPrecallBriefing(briefingArgs());
+  const result = await briefingBisZurFrist(t);
   assert.equal(result, null);
   const after = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(
@@ -284,15 +303,14 @@ async function anzahlNutzungsereignisse() {
   return anzahl;
 }
 
-test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event", async () => {
-  mode = "delay";
+test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eventsBefore = await anzahlNutzungsereignisse();
   const gateMicroCents = async () => {
     const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
     return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
   };
   const costBefore = await gateMicroCents();
-  await fetchPrecallBriefing(briefingArgs());
+  await briefingBisZurFrist(t);
   assert.equal(await anzahlNutzungsereignisse(), eventsBefore, "kein Ledger-Beleg fuer eine Schaetzung");
   assert.ok((await gateMicroCents()) > costBefore, "Budget-Achse bucht trotzdem");
 });

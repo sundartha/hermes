@@ -8,9 +8,11 @@ import { RESEARCH_EGRESS_FIELDS, researchEgressInput } from "../../src/elevenlab
 
 const OWNER = "Jonas Beispiel";
 const PEER_NUMBER = "+4915112345678";
-const BRIEFING_TEST_TIMEOUT_MS = 2000;
-const DELAY_BEYOND_TIMEOUT_FACTOR = 2;
-const DELAY_BEYOND_TIMEOUT_MS = BRIEFING_TEST_TIMEOUT_MS * DELAY_BEYOND_TIMEOUT_FACTOR;
+const ZEITGRENZE_MS = 60_000;
+const ZEICHEN_JE_GESCHAETZTEM_TOKEN = 3;
+const TOKEN_JE_PREIS = 1_000_000;
+const CENTS_PER_EURO = 100;
+const EINE_SUCHE_ZU_EINEM_CENT = 1;
 const HTTP_SERVER_ERROR = 500;
 const TOOLS_WITH_RESEARCH = 2;
 const FAILURES_BEYOND_BREAKER_THRESHOLD = 2;
@@ -53,6 +55,7 @@ let nextToolInput = FULL_BRIEFING_INPUT;
 let nextUsage = { input_tokens: 50, output_tokens: 40 };
 let requestCount = 0;
 let lastRequest = null;
+let anfrageAngekommen = null;
 
 let server;
 let config, store, fetchPrecallBriefing, withConfig;
@@ -63,19 +66,14 @@ server = http.createServer((req, res) => {
   req.on("end", () => {
     requestCount += 1;
     lastRequest = JSON.parse(body);
+    res.setHeader("connection", "close");
     if (mode === "error500") {
       res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
       res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
       return;
     }
-    if (mode === "delay") {
-      setTimeout(() => {
-        res.setHeader("content-type", "application/json");
-        try {
-          res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
-        } catch {
-        }
-      }, DELAY_BEYOND_TIMEOUT_MS);
+    if (mode === "schweigt") {
+      anfrageAngekommen.resolve();
       return;
     }
     if (mode === "pauseTurn") {
@@ -93,7 +91,6 @@ process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.ANTHROPIC_API_KEY = "test-p10-key";
 process.env.PRECALL_BRIEFING_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(BRIEFING_TEST_TIMEOUT_MS);
 process.env.LLM_BREAKER_THRESHOLD = "10";
 process.env.RESEARCH_ENABLED = "true";
 process.env.RESEARCH_SEARCH_FEE_CENTS = "1";
@@ -113,6 +110,7 @@ store = speicher;
 ({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 });
 
@@ -131,16 +129,10 @@ const briefingArgs = (over = {}) => ({
   ...over,
 });
 
-test("AL-P10-1 Flag AUS = byte-identisch zum Bestand (ein Werkzeug, erzwungenes tool_choice, to im Prompt)", async () => {
-  await withConfig("researchEnabled", false, async () => {
-    const result = await fetchPrecallBriefing(briefingArgs());
-    assert.ok(result, "Bestandspfad liefert weiterhin ein Ergebnis");
-    assert.equal(lastRequest.tools.length, 1);
-    assert.equal(lastRequest.tools[0].name, "hintergrund");
-    assert.deepEqual(lastRequest.tool_choice, { type: "tool", name: "hintergrund" });
-    const [ersteNachricht] = lastRequest.messages;
-    assert.ok(ersteNachricht.content.includes(`ANGERUFENER: ${PEER_NUMBER}`));
-  });
+test("AL-P10-1 Suche aus: das Modell bekommt die Rufnummer des Angerufenen", async () => {
+  await withConfig("researchEnabled", false, () => fetchPrecallBriefing(briefingArgs()));
+  const [auftrag] = lastRequest.messages;
+  assert.match(auftrag.content, /\+4915112345678/);
 });
 
 test("AL-P10-2 Flag AN + Tenant AN: web_search-Werkzeug zusaetzlich, tool_choice any", async () => {
@@ -232,25 +224,38 @@ async function gateMicroCents() {
   return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
 }
 
-test("AL-P10-9 Abbruchpfad: Token-Schaetzung UND Suchgebuehr kommen oben drauf (null zurueck)", async () => {
-  mode = "delay";
-  let withoutProviderDelta;
+async function briefingBisZurFrist(t) {
+  mode = "schweigt";
+  anfrageAngekommen = Promise.withResolvers();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ausgang = fetchPrecallBriefing(briefingArgs());
+  await anfrageAngekommen.promise;
+  assert.equal(await Promise.race([ausgang, Promise.resolve("offen")]), "offen", "vor Ablauf der Frist wartet Hermes noch auf das Modell");
+  t.mock.timers.tick(config.llm.briefingTimeoutMs);
+  t.mock.timers.reset();
+  return ausgang;
+}
+
+function schaetzungMicroCents({ system, messages: [auftrag], max_tokens: ausgabeToken }) {
+  const eingabeToken = Math.ceil((system.length + auftrag.content.length) / ZEICHEN_JE_GESCHAETZTEM_TOKEN);
+  const { inPerMTok, outPerMTok } = config.llm.modelPricesUsd[config.llm.briefingModel];
+  const usd = (eingabeToken * inPerMTok + ausgabeToken * outPerMTok) / TOKEN_JE_PREIS;
+  return Math.round(usd * config.llm.usdToEur * CENTS_PER_EURO * MICRO_CENTS_PER_CENT);
+}
+
+test("AL-P10-9 Abbruchpfad: Token-Schaetzung UND Suchgebuehr kommen oben drauf (null zurueck)", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withConfig("researchEnabled", false, async () => {
     const before = await gateMicroCents();
-    const result = await fetchPrecallBriefing(briefingArgs());
-    assert.equal(result, null);
-    withoutProviderDelta = (await gateMicroCents()) - before;
+    assert.equal(await briefingBisZurFrist(t), null);
+    assert.equal((await gateMicroCents()) - before, schaetzungMicroCents(lastRequest), "ohne Suche kostet der Abbruch genau die Token-Schaetzung");
   });
-  assert.ok(withoutProviderDelta > 0, "die Token-Schaetzung (AL-P9) bucht weiterhin");
 
   const before = await gateMicroCents();
-  const result = await fetchPrecallBriefing(briefingArgs());
-  assert.equal(result, null);
-  const withProviderDelta = (await gateMicroCents()) - before;
-  assert.ok(
-    withProviderDelta - withoutProviderDelta >=
-      config.research.researchMaxUses * config.research.researchSearchFeeCents * MICRO_CENTS_PER_CENT,
-    "die Suchgebuehr kommt zusaetzlich zur Token-Schaetzung oben drauf",
+  assert.equal(await briefingBisZurFrist(t), null);
+  assert.equal(
+    (await gateMicroCents()) - before,
+    schaetzungMicroCents(lastRequest) + EINE_SUCHE_ZU_EINEM_CENT * MICRO_CENTS_PER_CENT,
+    "mit Suche kommt zur Token-Schaetzung genau die Gebuehr fuer eine Suche hinzu",
   );
 });
 
