@@ -22,7 +22,7 @@ import {
 } from "./utils/eingang.ts";
 import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
-import { ELEVENLABS_MELDUNGEN_PATH, PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
+import { ELEVENLABS_MELDUNGEN_PATH, OEFFENTLICHER_TARIFKATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
 import {
   voiceControl,
   webhookEvents,
@@ -171,7 +171,7 @@ export function registerPublicRoutes({ app, config, store, minutenverbrauch, hea
 
   app.get(SECURITY_TXT_PATH, (_req, res) => res.type("text/plain").send(SECURITY_TXT_BODY));
 
-  app.get("/api/plans", (_req, res) => res.json(PLAN_CATALOG));
+  app.get("/api/plans", (_req, res) => res.json(OEFFENTLICHER_TARIFKATALOG));
 
   app.use(makeMinutenverbrauchRoutes(minutenverbrauch));
 
