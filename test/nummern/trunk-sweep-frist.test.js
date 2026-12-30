@@ -65,20 +65,20 @@ async function pruefeLeitung(t, { nummer, beantworte, fristMs }) {
   });
   t.after(() => attrappe.close());
   const { anfragen, ereignisse } = attrappe;
-  let zeilen = null;
-  const lauf = sweepeLeitungen({ nummern: speicherBereiche(store).nummern, elRead: leseclient(attrappe.url), jetztIso: GEPRUEFT_AM }).then((ergebnis) => {
-    zeilen = ergebnis;
+  let ergebnis = null;
+  const lauf = sweepeLeitungen({ nummern: speicherBereiche(store).nummern, elRead: leseclient(attrappe.url), jetztIso: GEPRUEFT_AM }).then((fertig) => {
+    ergebnis = fertig;
     ereignisse.emit("aenderung");
   });
   if (fristMs) {
     const erwarteteAnfragen = fristMs === LISTE_FRIST_MS ? 1 : 2;
-    await warteBis(t, { quellen: [ereignisse] }, () => anfragen.length === erwarteteAnfragen || zeilen !== null);
-    assert.equal(zeilen, null, "ohne Antwort wartet der Lauf auf die Frist");
+    await warteBis(t, { quellen: [ereignisse] }, () => anfragen.length === erwarteteAnfragen || ergebnis !== null);
+    assert.equal(ergebnis, null, "ohne Antwort wartet der Lauf auf die Frist");
     steuereTestUhr({ art: "vorstellen", ms: fristMs });
   }
   await lauf;
   const { rows: [beleg] } = await db.query(BELEG_SQL, [nummer.id]);
-  return { zeilen, anfragen, beleg: { belegtAm: new Date(beleg.belegt_at).toISOString(), fingerabdruck: beleg.fingerabdruck } };
+  return { ...ergebnis, anfragen, beleg: { belegtAm: new Date(beleg.belegt_at).toISOString(), fingerabdruck: beleg.fingerabdruck } };
 }
 
 const UNVERAENDERT = { belegtAm: BELEGT_AM, fingerabdruck: FINGERABDRUCK };
@@ -90,11 +90,12 @@ for (const { fall, status, beantworte, fristMs } of [
   { fall: "kommt statt der Nummernliste etwas anderes zurück", status: "fehler", beantworte: antwortet(HTTP_OK) },
   { fall: "läuft das Holen der Nummernliste in die Frist", status: "timeout", beantworte: schweigt, fristMs: LISTE_FRIST_MS },
 ]) {
-  test(`Bei der Leitungsprüfung ${fall}: Hermes ändert nichts an den Nummern und nennt status=${status}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Bei der Leitungsprüfung ${fall}: Hermes ändert nichts an den Nummern, nennt status=${status}, und der Lauf gilt als gescheitert`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const nummer = await belegteNummer(t);
 
-    const { zeilen, anfragen, beleg } = await pruefeLeitung(t, { nummer, beantworte, fristMs });
+    const { zeilen, gescheitert, anfragen, beleg } = await pruefeLeitung(t, { nummer, beantworte, fristMs });
 
+    assert.equal(gescheitert, true, "ohne Nummernliste zählt der Lauf nicht als Erfolg");
     assert.deepEqual(zeilen, [`[el-trunk] sweep uebersprungen grund=nummernliste status=${status}`]);
     assert.deepEqual(anfragen, [LISTE], "nach der gescheiterten Liste folgt keine weitere Anfrage");
     assert.deepEqual(beleg, UNVERAENDERT);
@@ -106,17 +107,18 @@ for (const { fall, status, beantworte, fristMs } of [
   { fall: "bricht die Verbindung ab", status: "fehler", beantworte: brichtAb },
   { fall: "antwortet ElevenLabs nicht bis zur Frist", status: "timeout", beantworte: schweigt, fristMs: EINZELABRUF_FRIST_MS },
 ]) {
-  test(`Beim Nachlesen einer auffälligen Nummer ${fall}: sie zählt als unbekannt statt als belegt, ihr Beleg bleibt stehen, und das Protokoll nennt status=${status}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Beim Nachlesen einer auffälligen Nummer ${fall}: sie zählt als unbekannt statt als belegt, ihr Beleg bleibt stehen, das Protokoll nennt status=${status}, und der Lauf gilt als erledigt`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const nummer = await belegteNummer(t);
     const kennung = nummer.providerAgentPhoneNumberId;
     const liste = antwortet(HTTP_OK, [{ phone_number_id: kennung, ...abweichendeLeitung(nummer.e164) }]);
 
-    const { zeilen, anfragen, beleg } = await pruefeLeitung(t, {
+    const { zeilen, gescheitert, anfragen, beleg } = await pruefeLeitung(t, {
       nummer,
       beantworte: (res, req) => (req.url === LISTE_PFAD ? liste(res) : beantworte(res)),
       fristMs,
     });
 
+    assert.equal(gescheitert, false, "eine einzelne nicht lesbare Nummer lässt den Lauf nicht scheitern");
     assert.deepEqual(anfragen, [LISTE, `${LISTE}/${kennung}`]);
     assert.equal(zeilen.length, 2, zeilen.join(" | "));
     assert.match(zeilen[0], new RegExp(`abruf_fehler .*status=${status}$`));

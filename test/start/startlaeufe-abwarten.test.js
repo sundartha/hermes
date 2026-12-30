@@ -25,13 +25,6 @@ const STARTLAEUFE = [
     bestand: KUNDE_MIT_DEUTSCHER_NUMMER,
   },
   {
-    lauf: "die Prüfung der Rufnummern",
-    dienst: "ElevenLabs",
-    anfrage: { methode: "GET", pfad: "/v1/convai/phone-numbers" },
-    env: {},
-    bestand: {},
-  },
-  {
     lauf: "die Probe des Mailversands",
     dienst: "Brevo",
     anfrage: { methode: "GET", pfad: "/v3/account" },

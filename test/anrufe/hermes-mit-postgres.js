@@ -16,7 +16,7 @@ import { jeTabelleEineTransaktion } from "../gemeinsam/je-tabelle-eine-transakti
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
-import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
+import { hintergrundDesKindes, uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
@@ -208,6 +208,7 @@ function starteNebenher(t, adresse, zusatz) {
     child: kind,
     ereignisse,
     uhr: uhrDesKindes(kind),
+    hintergrund: hintergrundDesKindes(kind),
     ausgabe: () => ausgabe.text,
     bereit,
     anhalten: () => kind.kill("SIGSTOP"),
