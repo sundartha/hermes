@@ -18,7 +18,7 @@ const AUSFUEHRBAR = 0o755;
 const NACHGESTELLTES_NETZ = new URL("../last/github-jobs-vorspann.mjs", import.meta.url).href;
 
 export const VON_HAND = (was, runId = LAUF_NUMMER, bestand = "S1") => {
-  const inputs = { was, alt: "", neu: "", bestand, kaeufer: "1000" };
+  const inputs = { was, alt: "", neu: "", bestand, kaeufer: "1000", groesse: "Produktion" };
   return { github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: { inputs } }, inputs };
 };
 export const NACHTS = (runId = LAUF_NUMMER, termin) => ({ github: { event_name: "schedule", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: termin === undefined ? {} : { schedule: termin } } });

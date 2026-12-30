@@ -47,6 +47,13 @@ on:
         description: Nur für ansturm, Zahl der neuen Käufer je Durchgang innerhalb von 60 Sekunden (ganze Zahl von 1 bis 5000)
         type: string
         default: "1000"
+      groesse:
+        description: Nur für ansturm, Größe von Servern und Datenbank (Produktion ist, was Render gerade für die Produktion meldet)
+        type: choice
+        default: Produktion
+        options:
+          - Produktion
+          - 3 Server, Datenbank mit 1 Kern
 
 permissions:
   contents: read
@@ -152,7 +159,7 @@ jobs:
         env:
           DURCHGANG: ${{ matrix.durchgang }}
           KAEUFER: ${{ github.event_name == 'schedule' && '1000' || inputs.kaeufer }}
-          GROESSE: ${{ needs.groesse.outputs.groesse }}
+          GROESSE: ${{ inputs.groesse == '3 Server, Datenbank mit 1 Kern' && '{"server":{"anzahl":3,"cpu":0.5,"speicherMb":512},"datenbank":{"cpu":1,"speicherMb":4096}}' || needs.groesse.outputs.groesse }}
         run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --groesse="$GROESSE" --ergebnisse "lasttest-ergebnisse/durchgang-$DURCHGANG"
 
       - name: Ergebnis des Durchgangs ablegen

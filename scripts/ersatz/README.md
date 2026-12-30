@@ -111,7 +111,7 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
 | `ersatz_…` | siehe nächste Tabelle |
 
-Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf und der Nachbau, auch beim Anlegen des Bestands, vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ersatzWerte` je Art, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+Fehlerquote, Rückfrage-Anteil, Gesprächsdauer, Wartezeiten und die Grenzen von Stripe stellt jeder Staging-Lastlauf und der Nachbau, auch beim Anlegen des Bestands, vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ersatzWerte` je Art, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -160,6 +160,8 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was
 ### Ansturm neuer Käufer
 
 Mit `ansturm` misst der Ablauf den Commit des Laufs, die Zahl der Käufer je Durchgang steht in `kaeufer`. Jede Nacht um 1:23 Uhr UTC startet er außerdem von selbst mit 1000 Käufern, neben dem Vergleich zweier Stände. Er wartet nicht auf Staging. Vorher liest der Job `groesse` bei Render, wie viele Server die Produktion hat und wie groß sie und die Datenbank sind (`scripts/last/produktionsgroesse.mjs`, nur lesend mit `RENDER_API_KEY`). Lässt sich das nicht lesen oder kennt er den Plan nicht, ist er rot, nennt den Grund, und es wird nichts gemessen. Ältere Datenbanken meldet Render unter dem alten Plannamen, etwa `basic_256mb` statt `0.1c-256mb`. Der Job kennt `basic_256mb`, `basic_1gb`, `pro_4gb` und `basic_4gb`; ihre Größen stehen in der [Doku von Render](https://render.com/docs/compute-plans.md?tab=postgres).
+
+Von Hand lässt sich mit `groesse` statt der Produktion „3 Server, Datenbank mit 1 Kern“ wählen: drei Server mit je 0,5 CPU und 512 MB, dazu eine Datenbank mit 1 CPU und 4096 MB (Plan `pro_4gb`). Der Job `groesse` läuft auch dann und muss gelingen. Gemessen wird aber die gewählte Größe. Mit den Läufen in der Größe der Produktion wird ein solcher Lauf nicht verglichen, solange sich die Größen unterscheiden.
 
 Gemessen wird in fünf Durchgängen, jeder auf einem eigenen GitHub-Rechner. Scheitert einer, laufen die übrigen zu Ende. Jeder legt seinen Ergebnisordner als Artefakt `lasttest-ansturm-durchgang-<n>` ab. Danach fasst `scripts/last/ansturm-lauf.mjs` sie zusammen: Die Seite des Laufs nennt, wie viele Käufer im Durchschnitt ankamen, und je Durchgang Ankunft, Wartezeit, Rufnummern und ob er gültig ist. Dieselben Angaben stehen mit Commit, Größe und Zahl der Käufer in `lauf.json` im Artefakt `lasttest-ansturm`.
 

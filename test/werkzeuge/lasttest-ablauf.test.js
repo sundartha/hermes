@@ -25,7 +25,8 @@ const kontext = (inputs, temp = "/tmp") => ({ matrix: { durchgang: 3 }, github: 
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
 const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
-const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000" };
+const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000", groesse: "Produktion" };
+const PRODUKTION = { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } };
 
 async function startAufruf(inputs, { lageBei = (temp) => kontext(inputs, temp), gesucht: { name, programm } = VERGLEICH } = {}) {
   const ablauf = ladeAblauf();
@@ -137,21 +138,35 @@ for (const { fall, kaeufer } of KAEUFER_ANGABEN) {
   });
 }
 
-test("Ansturm von Hand: gemessen wird die Größe, die Render für die Produktion meldet", async () => {
-  const { ergebnisse } = await reihenlage.fahreAblauf(reihenlage.VON_HAND("ansturm"), PRODUKTION_IN_RENDER_GROESSE);
-  const lageBei = (temp) => ({ ...kontext(ANSTURM_VON_HAND, temp), needs: ergebnisse });
-  const { argumente } = await startAufruf(ANSTURM_VON_HAND, { gesucht: ANSTURM, lageBei });
-  const angaben = argumente.filter((argument) => argument.startsWith("--groesse="));
-  assert.equal(angaben.length, 1, `das Programm bekommt die Größe als --groesse=<JSON>: ${JSON.stringify(argumente)}`);
-  assert.deepEqual(JSON.parse(angaben[0].replace("--groesse=", "")), { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
+test("Ansturm von Hand: als Größe stehen nur die Produktion und 3 Server mit einer Datenbank mit 1 Kern zur Wahl, vorausgewählt ist die Produktion", () => {
+  const { groesse } = ladeAblauf().on.workflow_dispatch.inputs;
+  assert.equal(groesse?.type, "choice", "es gibt die Auswahl groesse");
+  assert.deepEqual(groesse.options, ["Produktion", "3 Server, Datenbank mit 1 Kern"]);
+  assert.equal(groesse.default, "Produktion");
 });
+
+for (const { wahl, gemessen } of [
+  { wahl: "Produktion", gemessen: PRODUKTION },
+  { wahl: "3 Server, Datenbank mit 1 Kern", gemessen: { server: { anzahl: 3, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 1, speicherMb: 4096 } } },
+]) {
+  test(`Ansturm von Hand: mit der Größe „${wahl}“ misst er ${gemessen.server.anzahl} Server und eine Datenbank mit ${gemessen.datenbank.cpu} CPU, während Render für die Produktion 2 Server und 0,1 CPU meldet`, async () => {
+    const vonHand = reihenlage.VON_HAND("ansturm");
+    const inputs = { ...ANSTURM_VON_HAND, groesse: wahl };
+    const { ergebnisse } = await reihenlage.fahreAblauf({ github: { ...vonHand.github, event: { inputs } }, inputs }, PRODUKTION_IN_RENDER_GROESSE);
+    const lageBei = (temp) => ({ ...kontext(inputs, temp), needs: ergebnisse });
+    const { argumente } = await startAufruf(inputs, { gesucht: ANSTURM, lageBei });
+    const angaben = argumente.filter((argument) => argument.startsWith("--groesse="));
+    assert.equal(angaben.length, 1, `das Programm bekommt die Größe als --groesse=<JSON>: ${JSON.stringify(argumente)}`);
+    assert.deepEqual(JSON.parse(angaben[0].replace("--groesse=", "")), gemessen);
+  });
+}
 
 test("Ansturm in der Nacht: jeder Durchgang schickt 1000 Käufer durch einen Nachbau in der Größe, die Render für die Produktion meldet", async () => {
   const { lage, ergebnisse } = await reihenlage.nachbauNachts();
   const lageBei = (temp) => ({ ...lage, matrix: { durchgang: 3 }, needs: ergebnisse, runner: { temp } });
   const { argumente } = await startAufruf({}, { gesucht: ANSTURM, lageBei });
   assert.ok(argumente.includes("--kaeufer=1000"), JSON.stringify(argumente));
-  assert.ok(argumente.includes(`--groesse=${JSON.stringify({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } })}`), JSON.stringify(argumente));
+  assert.ok(argumente.includes(`--groesse=${JSON.stringify(PRODUKTION)}`), JSON.stringify(argumente));
 });
 
 for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {

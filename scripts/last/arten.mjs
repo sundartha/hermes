@@ -35,7 +35,7 @@ export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "glei
 const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
 export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
-export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt" });
+export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt", stripeGrenzen: "aus" });
 const ERSATZ_WERTE_JE_ART = Object.freeze({
   [ART_AUFRAEUMEN]: Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, fehlerquote: 5 }),
   [ART_ANSTURM]: Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, stripeGrenzen: "echt" }),
