@@ -78,6 +78,7 @@ const NORMALWERTE = Object.freeze({ ...werteImNormalmodus(), DATABASE_URL: adres
 const AUF_DER_LASTDATENBANK = Object.freeze({ DATABASE_URL: adresseAmDienst("hermes_last") });
 export const NORMAL = Object.freeze({ gruppen: [GRUPPE_ECHT], instanzen: 1, werte: NORMALWERTE });
 export const LAST = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 1, werte: Object.freeze({ ...NORMALWERTE, ...AUF_DER_LASTDATENBANK, ...WERTE_LAST }) });
+export const SKALIEREN = Object.freeze({ ...LAST, instanzen: 2 });
 export const GRENZEN = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 2, werte: Object.freeze({ ...NORMALWERTE, ...AUF_DER_LASTDATENBANK, ...WERTE_GRENZEN }) });
 
 const UMGESTELLTE_WERTE = new Set(Object.keys(WERTE_GRENZEN).flatMap((name) => [NORMAL, LAST, GRENZEN].map(({ werte }) => werte[name])));
@@ -127,14 +128,24 @@ function werteWege(werte) {
   };
 }
 
-function dienstWege(instanzen, dienst, skaliereLaufende) {
+function dienstWege({ instanzen, dienst, skaliereLaufende, automatik = {} }) {
   let anzahl = instanzen;
+  let { skalierung, laufend: vonRenderGestartet } = automatik;
+  if (vonRenderGestartet !== undefined) skaliereLaufende(vonRenderGestartet);
   return {
     anzahl: () => anzahl,
-    zeige: () => [HTTP_OK, { id: STAGING_DIENST, name: DIENST_NAME, ownerId: "tea-erfunden", autoDeployTrigger: "off", ...dienst, serviceDetails: { url: STAGING_ADRESSE, numInstances: anzahl, ...dienst.serviceDetails } }],
+    startetBeimDeploy: () => vonRenderGestartet ?? anzahl,
+    skalierung: () => skalierung,
+    schalteSkalierungAb: () => {
+      skalierung = undefined;
+      return [HTTP_OHNE_INHALT];
+    },
+    zeige: () => [HTTP_OK, { id: STAGING_DIENST, name: DIENST_NAME, ownerId: "tea-erfunden", autoDeployTrigger: "off", ...dienst, serviceDetails: { url: STAGING_ADRESSE, numInstances: anzahl, ...(skalierung && { autoscaling: skalierung }), ...dienst.serviceDetails } }],
     skaliere: ({ numInstances }) => {
       if (!Number.isInteger(numInstances)) return [HTTP_UNGUELTIG, {}];
+      if (skalierung?.enabled) return [HTTP_ANGENOMMEN];
       anzahl = numInstances;
+      vonRenderGestartet = undefined;
       skaliereLaufende(anzahl);
       return [HTTP_ANGENOMMEN];
     },
@@ -162,6 +173,7 @@ function baueAntworten(stand, auslieferung, abbild) {
     [/^GET \/env-groups$/, (_, { suche }) => gruppen.finde(suche.get("name"))],
     [new RegExp(`^GET /services/${STAGING_DIENST}$`), () => stand.dienst.zeige()],
     [new RegExp(`^POST /services/${STAGING_DIENST}/scale$`), (_, { koerper }) => stand.dienst.skaliere(koerper)],
+    [new RegExp(`^DELETE /services/${STAGING_DIENST}/autoscaling$`), () => stand.dienst.schalteSkalierungAb()],
     ...deployWege(auslieferung, abbild),
   ];
   return (anfrage) => {
@@ -193,15 +205,15 @@ async function leiteWeiter({ abfrage }, { url, headers, methode, text }, ausgang
   }
 }
 
-export async function starteRender(t, { start = NORMAL, laeuft = start, dienst = {}, gruppen = (alle) => alle, stoerung = () => undefined, ...lage } = {}) {
+export async function starteRender(t, { start = NORMAL, laeuft = start, dienst = {}, gruppen = (alle) => alle, stoerung = () => undefined, automatik, ...lage } = {}) {
   const uhr = stelleUhr();
   const auslieferung = stelleAuslieferung(uhr, { laeuft, ...lage });
-  const stand = { werte: new Map(Object.entries(start.werte)), dienst: dienstWege(start.instanzen, dienst, auslieferung.skaliere), gruppen: gruppen(baueGruppen(start.gruppen)) };
+  const stand = { werte: new Map(Object.entries(start.werte)), dienst: dienstWege({ instanzen: start.instanzen, dienst, skaliereLaufende: auslieferung.skaliere, automatik }), gruppen: gruppen(baueGruppen(start.gruppen)) };
   const anfragen = [];
   const verknuepftNachher = [];
   const verknuepft = () => stand.gruppen.filter(({ dienste }) => dienste.has(STAGING_DIENST)).map(({ name }) => name);
   const zeigeStand = () => ({ gruppen: verknuepft(), instanzen: stand.dienst.anzahl(), werte: Object.fromEntries(stand.werte) });
-  const antworten = baueAntworten(stand, auslieferung, zeigeStand);
+  const antworten = baueAntworten(stand, auslieferung, () => ({ ...zeigeStand(), instanzen: stand.dienst.startetBeimDeploy() }));
   const auftraege = () => anfragen.filter(istAuftrag).map(alsAuftrag);
   const beantworte = (anfrage, angemeldet) => {
     if (!angemeldet) return [HTTP_NICHT_ANGEMELDET, {}];
@@ -242,6 +254,8 @@ export async function starteRender(t, { start = NORMAL, laeuft = start, dienst =
     aenderungenVorDemAuftrag: () => vorDerErsten(anfragen, istAuftrag).filter(istAenderung).map(alsAnfrage),
     gelesen: () => [...new Set(vorDerErsten(anfragen, istAenderung).filter(({ methode, pfad }) => methode === "GET" && !pfad.includes("/deploys")).map(alsAnfrage))],
     stand: zeigeStand,
+    skalierung: stand.dienst.skalierung,
+    laufendeServer: () => auslieferung.zaehle()[1].length,
     fremdeVerknuepfungen: () => stand.gruppen.filter(({ dienste }) => dienste.has(FREMDER_DIENST)).length,
   };
 }

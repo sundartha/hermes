@@ -307,8 +307,8 @@ export async function mitAufbau(angaben, arbeit) {
 
 function waehleNachbauArt(art) {
   const name = waehleArt(art);
-  const { grenzen, aufraeumen } = anrufProfil(name);
-  if (name === ART_STRESS || wechselPlan(name) !== undefined || grenzen || aufraeumen) {
+  const { grenzen, aufraeumen, skalieren } = anrufProfil(name);
+  if (name === ART_STRESS || wechselPlan(name) !== undefined || grenzen || aufraeumen || skalieren) {
     throw new Error(`Die Art ${name} kann nur der Staging-Lastlauf fahren, nicht der Nachbau`);
   }
   return name;

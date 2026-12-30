@@ -144,6 +144,8 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     wertEntfernen: (name) => anfrage(wert(name), { methode: "DELETE", kopf }),
     instanzenSetzen: (numInstances) =>
       anfrage(dienst + "/scale", { methode: "POST", kopf, koerper: { numInstances } }),
+    skalierungSetzen: (koerper) => anfrage(dienst + "/autoscaling", { methode: "PUT", kopf, koerper }),
+    skalierungEntfernen: () => anfrage(dienst + "/autoscaling", { methode: "DELETE", kopf }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
     ereignisse: (seit) => anfrage(dienst + ereignisFilter(seit), { kopf }),

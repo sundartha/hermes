@@ -22,9 +22,10 @@ const FETT = /\*\*|__|<(strong|b)>/;
 const WORT_FUER_UNTERSCHIED = /abweich|weicht|ander|unterschied|ungleich|verschieden/i;
 export const LAUF = "https://github.com/sundartha/hermes/actions/runs/4711";
 export const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
-export const ART_IM_TEXT = new RegExp(`\\b(${VOLL.join("|")})\\b`, "g");
+const ALLE_ARTEN = [...VOLL, "skalieren"];
+export const ART_IM_TEXT = new RegExp(`\\b(${ALLE_ARTEN.join("|")})\\b`, "g");
 
-export const linkZumJob = (art) => `${LAUF}/job/${ERSTER_ART_JOB + VOLL.indexOf(art)}`;
+export const linkZumJob = (art) => `${LAUF}/job/${ERSTER_ART_JOB + ALLE_ARTEN.indexOf(art)}`;
 
 function legeArtefakteAb({ ergebnisse, angaben, ordner, ergebnisName }) {
   const passt = new RegExp(`^${angaben.pattern.replaceAll("*", ".*")}$`);

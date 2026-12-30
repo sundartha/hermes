@@ -1,9 +1,9 @@
 import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 
-import { ART_KURZ, REIHE_NACHT, STAGING_ARTEN } from "./arten.mjs";
+import { ART_KURZ, ART_SKALIEREN, REIHE_NACHT, STAGING_ARTEN } from "./arten.mjs";
 
-const REIHEN = Object.freeze({ [REIHE_NACHT]: [ART_KURZ, "last"], voll: STAGING_ARTEN });
+const REIHEN = Object.freeze({ [REIHE_NACHT]: [ART_KURZ, "last"], voll: STAGING_ARTEN.filter((art) => art !== ART_SKALIEREN) });
 
 function reiheFuer(was) {
   if (Object.hasOwn(REIHEN, was)) return REIHEN[was];

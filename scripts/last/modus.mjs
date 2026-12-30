@@ -11,13 +11,12 @@ import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
 import { adresseAmDienst } from "./lastdatenbank.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
-import { antwortText, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
+import { fuehreRenderSchritt, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
 import { abbruch, pruefeUmstellZiel, STAGING_ADRESSE, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
 
 const ARGUMENTE_AB = 2;
 const EXIT_GRUEN = 0;
 const HTTP_OK = 200;
-const HTTP_ERFOLG_BIS = 300;
 const HTTP_UNBEKANNT = 404;
 const HTTP_NICHT_BEREIT = 503;
 const STATUS_LESBAR = Object.freeze([HTTP_OK, HTTP_NICHT_BEREIT]);
@@ -66,7 +65,7 @@ async function leseIst({ zugang, render, konto, dienst, gruppen, modus, namen })
     leseGruppe(konto, gruppen.normal, dienst),
     Promise.all(namen.map((name) => leseWert(render, name))),
   ]);
-  return { instanzen, gruppen: { last, normal }, werte: Object.fromEntries(werte) };
+  return { instanzen, skaliertAutomatisch: daten.serviceDetails.autoscaling?.enabled === true, gruppen: { last, normal }, werte: Object.fromEntries(werte) };
 }
 
 function mitDatenbank(soll, { modus, ist, werte }) {
@@ -88,14 +87,9 @@ function planeSchritte({ ist, soll, modus, dienst, render, konto }) {
     if (ist.werte[name] !== wert) schritte.push(wertSchritt(render, name, wert));
   }
   if (!richtige.verknuepft) schritte.push({ text: `Gruppe ${richtige.name} verknüpfen`, aendere: () => konto.gruppeVerknuepfen(richtige.id, dienst) });
-  if (ist.instanzen !== soll.instanzen) schritte.push({ text: "Zahl der Instanzen setzen", aendere: () => render.instanzenSetzen(soll.instanzen) });
+  if (ist.skaliertAutomatisch) schritte.push({ text: "automatisches Skalieren abschalten", aendere: () => render.skalierungEntfernen() });
+  if (ist.skaliertAutomatisch || ist.instanzen !== soll.instanzen) schritte.push({ text: "Zahl der Instanzen setzen", aendere: () => render.instanzenSetzen(soll.instanzen) });
   return schritte;
-}
-
-async function fuehreAus({ text, aendere }) {
-  const { status } = await aendere();
-  if (status >= HTTP_OK && status < HTTP_ERFOLG_BIS) return;
-  abbruch("umstellen_gescheitert", `Schritt „${text}“ bei Render: ${antwortText(status)}. Prüfen, ob RENDER_API_KEY hermes-staging ändern darf und ob Render gestört ist.`);
 }
 
 async function leseAbweichende({ abfrage, werte }, soll) {
@@ -194,7 +188,7 @@ export async function stelleModusHer({
   const bekannte = await leseBekannteDeploys(render);
   if (modus === LAST) await bringeErsatzAufStand(kontext);
   for (const schritt of schritte) {
-    await fuehreAus(schritt);
+    await fuehreRenderSchritt(schritt);
     ausgabe(`Render, hermes-staging: ${schritt.text}: erledigt`);
   }
   await liefereAus(kontext, { render, soll, bekannte, ausgabe });

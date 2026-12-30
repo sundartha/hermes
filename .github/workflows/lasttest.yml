@@ -23,6 +23,7 @@ on:
           - ausfall
           - aufraeumen
           - grenzen
+          - skalieren
       alt:
         description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
         type: string
@@ -403,9 +404,22 @@ jobs:
       ART: grenzen
     steps: *art_fahren
 
+  skalieren:
+    name: Skalieren (skalieren)
+    needs: [reihe, kurz, grenzen]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'skalieren') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: skalieren
+    steps: *art_fahren
+
   zurueckstellen:
     name: Staging in den Normalmodus zurückstellen
-    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen, skalieren]
     if: ${{ always() && needs.reihe.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -429,7 +443,7 @@ jobs:
 
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen
-    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen, skalieren]
     if: ${{ always() && needs.reihe.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
