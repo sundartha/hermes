@@ -304,6 +304,8 @@ services:
         sync: false
       - key: ELEVENLABS_TOOL_TOKEN
         sync: false
+      - key: ELEVENLABS_WEBHOOK_SECRET
+        sync: false
       - key: ERSATZ_ADRESSE
         sync: false
       - key: ERSATZ_STRIPE_GEHEIMNIS

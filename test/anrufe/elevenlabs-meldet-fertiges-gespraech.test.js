@@ -12,7 +12,6 @@ import {
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
-const TAKT_STEHT_STILL_MS = "600000";
 const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const ZWEI_MB = 2_000_000;
 const FUENF_MB = 5 * 1024 * 1024;
@@ -33,7 +32,8 @@ const RICHTUNGEN = [
 let welt;
 
 before(async () => {
-  welt = await starteWelt({ env: { FRISTEN_TAKT_MS: TAKT_STEHT_STILL_MS, ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS } });
+  welt = await starteWelt({ env: { ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS } });
+  await welt.srv.hintergrund.anhalten();
 }, START);
 
 after(() => welt?.stop());
