@@ -1,4 +1,4 @@
-import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice, formatTalkTimeRatio } from "./plans.js";
+import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice, formatTalkTimeRatio, hasMoreTalkTime } from "./plans.js";
 
 export const SITE_URL = "https://sundartha.com";
 export const MCP_URL = "https://app.sundartha.com/mcp";
@@ -46,8 +46,8 @@ const OUT_OF_MINUTES = "When the minutes are used up, Hermes stops making and an
 const HIGHER_USE = `Some destinations use several minutes per minute of talk time. Minutes used by country: ${SITE_URL}/minutenverbrauch`;
 
 export function talkTimeFact(plan) {
-  const ratio = formatTalkTimeRatio(plan, "en");
-  return ratio === "1" ? "Talk time for every month" : `${ratio}× the talk time of Starter every month`;
+  if (!hasMoreTalkTime(plan)) return "Talk time for every month";
+  return `${formatTalkTimeRatio(plan, "en")}× the talk time of Starter every month`;
 }
 
 function planFacts(checkoutUrl) {

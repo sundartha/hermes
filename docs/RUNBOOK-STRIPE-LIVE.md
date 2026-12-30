@@ -538,7 +538,7 @@ Preis-Wächter kann eine Abweichung melden.
 4. Den Workflow `staging` auf `master` starten. Danach muss `/intern/status` von Staging `[20,25,30]`,
    `[50,60]` und `[100,120]` melden.
 
-**Produktion, erst wenn #10249 und #10250 gemergt sind:** Den Blueprint freigeben, `Hermes` ausliefern,
+**Produktion, erst wenn #10249, #10250 und #10350 gemergt sind:** Den Blueprint freigeben, `Hermes` ausliefern,
 direkt danach `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“ und „Website
 live“). Danach muss `/intern/status` `[20,25,30]`, `[50,60]` und `[100,120]` melden. Dann der Check aus
 Abschnitt 14. Zwischen `Hermes` und `hermes-web` keine Pause lassen: Solange die bisherige Website läuft,

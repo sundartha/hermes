@@ -64,88 +64,147 @@ const FREIGEGEBENE_LOESCHUNGEN = [
   {
     ende: "_alte_sprachspalten_loeschen.sql",
     stellen: NUMMER_STELLEN,
-    ausnahme: SPALTE_LOESCHEN,
-    anweisungen: new Set([
-      "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
-      "ALTER TABLE number DROP COLUMN IF EXISTS language;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;",
+    anweisungen: new Map([
+      [
+        SPALTE_LOESCHEN,
+        new Set([
+          "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
+          "ALTER TABLE number DROP COLUMN IF EXISTS language;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;",
+        ]),
+      ],
     ]),
   },
   {
     ende: "_alte_abrechnungsspalten_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: SPALTE_LOESCHEN,
-    anweisungen: new Set([
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_activation_pending;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold_due_at;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_period_credit_revoked;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS workos_delete_pending;",
-      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_number_setup_fee_exempt;",
-      "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_key;",
-      "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_baseline_cents;",
-      "ALTER TABLE usage DROP COLUMN IF EXISTS cost_correction_micro_cents_rem;",
-      "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_schluessel;",
-      "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_vorgemerkt_am;",
-      "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_spend_month_key;",
-      "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_period_key;",
-      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_at;",
-      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_lease_bis;",
-      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_versuche;",
-      "ALTER TABLE number DROP COLUMN IF EXISTS payment_intent_id;",
+    anweisungen: new Map([
+      [
+        SPALTE_LOESCHEN,
+        new Set([
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_activation_pending;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold_due_at;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_period_credit_revoked;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS workos_delete_pending;",
+          "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_number_setup_fee_exempt;",
+          "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_key;",
+          "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_baseline_cents;",
+          "ALTER TABLE usage DROP COLUMN IF EXISTS cost_correction_micro_cents_rem;",
+          "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_schluessel;",
+          "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_vorgemerkt_am;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_spend_month_key;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_period_key;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_at;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_lease_bis;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_versuche;",
+          "ALTER TABLE number DROP COLUMN IF EXISTS payment_intent_id;",
+        ]),
+      ],
     ]),
   },
   {
     ende: "_alte_abrechnungstabellen_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: TABELLE_LOESCHEN,
-    anweisungen: new Set([
-      "DROP TABLE IF EXISTS tenant_budget;",
-      "DROP TABLE IF EXISTS budget_reservierung;",
-      "DROP TABLE IF EXISTS cost_cross_check;",
+    anweisungen: new Map([
+      [
+        TABELLE_LOESCHEN,
+        new Set([
+          "DROP TABLE IF EXISTS tenant_budget;",
+          "DROP TABLE IF EXISTS budget_reservierung;",
+          "DROP TABLE IF EXISTS cost_cross_check;",
+        ]),
+      ],
     ]),
   },
   {
     ende: "_kennzahlen_schema_und_rolle_entfallen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: SCHEMA_LOESCHEN,
-    anweisungen: new Set(["DROP SCHEMA IF EXISTS kennzahlen CASCADE;"]),
+    anweisungen: new Map([[SCHEMA_LOESCHEN, new Set(["DROP SCHEMA IF EXISTS kennzahlen CASCADE;"])]]),
+  },
+  {
+    ende: "_alte_fristspalten_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Map([
+      [
+        FUNKTION_LOESCHEN,
+        new Set([
+          "DROP FUNCTION IF EXISTS anruf_frist_spiegel;",
+          "DROP FUNCTION IF EXISTS anruf_frist_vorspann_spiegel;",
+          "DROP FUNCTION IF EXISTS anruf_frist_vorspann_uebernehmen;",
+          "DROP FUNCTION IF EXISTS anruf_frist_uebernehmen;",
+        ]),
+      ],
+      [
+        SPALTE_LOESCHEN,
+        new Set([
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_hoechstdauer_at;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_lease_bis;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_versuche;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_at;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_lease_bis;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_versuche;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_abfrage_at;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_abfrage_lease_bis;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_abfrage_versuche;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_uebergabe_at;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_uebergabe_lease_bis;",
+          "ALTER TABLE call DROP COLUMN IF EXISTS frist_uebergabe_versuche;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_klingel_at;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_klingel_lease_bis;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_klingel_versuche;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_wiedergabe_at;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_wiedergabe_lease_bis;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_wiedergabe_versuche;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_el_bein_at;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_el_bein_lease_bis;",
+          "ALTER TABLE vorspann_zustand DROP COLUMN IF EXISTS frist_el_bein_versuche;",
+        ]),
+      ],
+    ]),
   },
   {
     ende: "_alte_merklisten_funktionen_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: FUNKTION_LOESCHEN,
-    anweisungen: new Set([
-      "DROP FUNCTION IF EXISTS anruf_schluessel_pflegen();",
-      "DROP FUNCTION IF EXISTS mandant_arbeit_anruf();",
-      "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_frist();",
-      "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_zeile();",
-      "DROP FUNCTION IF EXISTS mandant_arbeit_tabelle();",
-      "DROP FUNCTION IF EXISTS mandant_arbeit_melden(TEXT, TEXT, TIMESTAMPTZ);",
-      "DROP FUNCTION IF EXISTS nummer_schluessel_pflegen();",
-      "DROP FUNCTION IF EXISTS nummer_lebend_pflegen();",
-      "DROP FUNCTION IF EXISTS nummern_lebend_gesamt();",
-      "DROP FUNCTION IF EXISTS offener_auftrag_schluessel_pflegen();",
+    anweisungen: new Map([
+      [
+        FUNKTION_LOESCHEN,
+        new Set([
+          "DROP FUNCTION IF EXISTS anruf_schluessel_pflegen();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_anruf();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_frist();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_zeile();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_tabelle();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_melden(TEXT, TEXT, TIMESTAMPTZ);",
+          "DROP FUNCTION IF EXISTS nummer_schluessel_pflegen();",
+          "DROP FUNCTION IF EXISTS nummer_lebend_pflegen();",
+          "DROP FUNCTION IF EXISTS nummern_lebend_gesamt();",
+          "DROP FUNCTION IF EXISTS offener_auftrag_schluessel_pflegen();",
+        ]),
+      ],
     ]),
   },
   {
     ende: "_alte_merklisten_tabellen_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: TABELLE_LOESCHEN,
-    anweisungen: new Set([
-      "DROP TABLE IF EXISTS mandant_arbeit;",
-      "DROP TABLE IF EXISTS anruf_schluessel;",
-      "DROP TABLE IF EXISTS nummer_schluessel;",
-      "DROP TABLE IF EXISTS offener_auftrag_schluessel;",
-      "DROP TABLE IF EXISTS konsult_platz;",
-      "DROP TABLE IF EXISTS nummer_lebend_zahl;",
+    anweisungen: new Map([
+      [
+        TABELLE_LOESCHEN,
+        new Set([
+          "DROP TABLE IF EXISTS mandant_arbeit;",
+          "DROP TABLE IF EXISTS anruf_schluessel;",
+          "DROP TABLE IF EXISTS nummer_schluessel;",
+          "DROP TABLE IF EXISTS offener_auftrag_schluessel;",
+          "DROP TABLE IF EXISTS konsult_platz;",
+          "DROP TABLE IF EXISTS nummer_lebend_zahl;",
+        ]),
+      ],
     ]),
   },
   {
     ende: "_alte_transkriptfrist_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
-    ausnahme: SPALTE_LOESCHEN,
-    anweisungen: new Set(["ALTER TABLE call DROP COLUMN IF EXISTS transcript_delete_by;"]),
+    anweisungen: new Map([[SPALTE_LOESCHEN, new Set(["ALTER TABLE call DROP COLUMN IF EXISTS transcript_delete_by;"])]]),
   },
 ];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
@@ -289,7 +348,7 @@ function ausschlussFreigegeben(pfad, sql) {
   const freigabe = FREIGEGEBENE_LOESCHUNGEN.find((eintrag) => istFreigegebeneDatei(pfad, eintrag));
   if (freigabe === undefined) return false;
   const zeilen = sql.split("\n");
-  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === freigabe.ausnahme && freigabe.anweisungen.has(zeilen[stelle + 1])));
+  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || freigabe.anweisungen.get(zeile)?.has(zeilen[stelle + 1]));
 }
 
 function unerlaubterAusschluss(pfad) {

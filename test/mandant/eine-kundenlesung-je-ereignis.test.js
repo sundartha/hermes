@@ -7,6 +7,7 @@ import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, 
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -204,7 +205,8 @@ test("das Ende eines ausgehenden ElevenLabs-Anrufs liest den Kunden genau einmal
         await srv.sql("UPDATE settings SET allow_summaries = true WHERE tenant_id = $1", [TENANT]);
         const anrufImSpeicher = async () => (await srv.leseSpeicher()).calls.find((call) => call.id === AUSGEHENDER_ANRUF);
         const lesungen = await kundenlesungenWaehrend(srv, async () => {
-          await srv.sql("UPDATE call SET answered_at = now(), frist_abfrage_at = now() WHERE id = $1", [AUSGEHENDER_ANRUF]);
+          await srv.sql("UPDATE call SET answered_at = now() WHERE id = $1", [AUSGEHENDER_ANRUF]);
+          await setzeFrist(srv.sql, { callId: AUSGEHENDER_ANRUF, art: "abfrage", inZeit: "0 seconds" });
           await srv.warteBis(t, async () => {
             const stand = await srv.leseSpeicher();
             const anruf = stand.calls.find((call) => call.id === AUSGEHENDER_ANRUF);

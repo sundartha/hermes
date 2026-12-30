@@ -43,7 +43,7 @@ test("Bei 20.000 Anrufen findet Hermes die Anrufe der Woche und die noch offenen
   await db.query(ANRUFE_AUS_100_TAGEN);
   await db.query("ANALYZE call");
   steuereTestUhr({ art: "anhalten" });
-  steuereTestUhr({ art: "vorstellen", ms: Date.parse("2027-01-13T10:00:00.000Z") - jetztMs() });
+  steuereTestUhr({ art: "vorstellen", ms: Date.parse("2027-01-20T10:00:00.000Z") - jetztMs() });
 
   const gesendet = await abfragenWaehrend(() => starteGeplantenLauf(LAUF));
 

@@ -38,6 +38,7 @@ const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amou
 const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
 const visit = paymentPage();
 
+const TALK_TIME = `document.querySelector(".menge").innerText.replace(/\\s+/g, " ").trim()`;
 const TALK_TIME_BARS = `[...document.querySelectorAll(".menge .balken i")].map((bar) => getComputedStyle(bar).backgroundColor === "rgba(0, 0, 0, 0)" ? "leer" : "voll")`;
 
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
@@ -129,21 +130,26 @@ describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, ()
 });
 
 describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
-  for (const { lang, browserLanguage, size, minutes, back } of [
-    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Minuten im Monat", back: /^Zurück zu den Preisen$/ },
-    { lang: "en", browserLanguage: "en-US", size: PHONE, minutes: "minutes of calls a month", back: /^Back to pricing$/ },
+  for (const { lang, browserLanguage, size, tarif, sentence, filled } of [
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, tarif: "starter", sentence: "Gesprächszeit für jeden Monat", filled: "2 von 10" },
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, tarif: "plus", sentence: "2,5-mal so viel Gesprächszeit wie Starter, jeden Monat", filled: "5 von 10" },
+    { lang: "en", browserLanguage: "en-US", size: PHONE, tarif: "business", sentence: "5 times as much talk time as Starter, every month", filled: "10 von 10" },
   ]) {
-    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs und füllt im selben Verhältnis Balken: Starter 20 und 2 von 10, Plus 50 und 5, Pro 100 und 10`, async () => {
-      for (const [tarif, expected, filled] of [["starter", "20", "2 von 10"], ["plus", "50", "5 von 10"], ["business", "100", "10 von 10"]]) {
-        await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
-          const { text } = await shownOrder(tab);
-          assert.deepEqual([...text.matchAll(new RegExp(`(\\d+) ${minutes}`, "g"))].map(([, found]) => found), [expected], `${tarif} (gesehen: „${text}“)`);
-          const bars = await tab.evaluate(TALK_TIME_BARS);
-          assert.equal(`${bars.filter((bar) => bar === "voll").length} von ${bars.length}`, filled, `${tarif}: gefüllte Balken`);
-        });
-      }
+    test(`${lang}, ${size.width} px: Die Bestellung von ${tarif} sagt „${sentence}“, füllt ${filled} Balken und nennt keine Minutenzahl`, async () => {
+      await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
+        const { text } = await shownOrder(tab);
+        assert.equal(await tab.evaluate(TALK_TIME), sentence);
+        assert.doesNotMatch(text, /\d\s*(?:Minuten|minutes)/, "Die Bestellung nennt eine Minutenzahl");
+        const bars = await tab.evaluate(TALK_TIME_BARS);
+        assert.equal(`${bars.filter((bar) => bar === "voll").length} von ${bars.length}`, filled, "gefüllte Balken");
+      });
     });
+  }
 
+  for (const { lang, browserLanguage, size, back } of [
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, back: /^Zurück zu den Preisen$/ },
+    { lang: "en", browserLanguage: "en-US", size: PHONE, back: /^Back to pricing$/ },
+  ]) {
     test(`${lang}, ${size.width} px: Wer den falschen Tarif gewählt hat, kommt mit einem Verweis zurück zu den Preisen der Startseite`, async () => {
       await visit({ search: "?tarif=starter", browserLanguage, size }, async ({ tab }) => {
         const { links } = await shownOrder(tab);
