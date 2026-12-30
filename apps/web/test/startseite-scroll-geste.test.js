@@ -102,7 +102,8 @@ describe("Startseite: Wann ein Finger die Seite weiterschiebt", () => {
     { name: "Die ersten 3 px gehen zur Seite: noch offen, der nächste Schritt entscheidet", moved: { quer: 3, hoch: 0 }, direction: "offen" },
     { name: "Nach 3 px zur Seite geht es nach oben: die Seite geht mit", moved: { quer: 3, hoch: 20 }, direction: "hoch" },
     { name: "Schräg gewischt, etwas mehr zur Seite als nach oben: die Seite geht mit", moved: { quer: 30, hoch: 20 }, direction: "hoch" },
-    { name: "Deutlich zur Seite gewischt: die Seite bleibt liegen", moved: { quer: 30, hoch: 4 }, direction: "quer" },
+    { name: "Deutlich zur Seite gewischt: noch offen, die Seite bleibt liegen", moved: { quer: 30, hoch: 4 }, direction: "offen" },
+    { name: "Erst deutlich zur Seite, dann nach oben gewischt: die Seite geht mit", moved: { quer: 30, hoch: 15 }, direction: "hoch" },
     { name: "Zur Seite gewischt in einer Reihe, die sich seitlich schieben lässt: sofort die Reihe, nicht die Seite", moved: { quer: 3, hoch: 0, rolltQuer: true }, direction: "quer" },
     { name: "Nach oben gewischt in einer Reihe, die sich seitlich schieben lässt: die Seite geht mit", moved: { quer: 2, hoch: 9, rolltQuer: true }, direction: "hoch" },
   ];
