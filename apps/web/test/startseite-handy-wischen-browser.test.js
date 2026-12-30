@@ -32,6 +32,8 @@ const CLOCK_PLACE = `(() => { const { left, top, width, height } = document.quer
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
+const PINNED_IN_STORY = `[...document.querySelectorAll('[data-geschichte="desktop"], [data-geschichte="desktop"] *')].filter((part) => ["sticky", "fixed"].includes(getComputedStyle(part).position)).map((part) => part.className)`;
+const SOUND_BUTTON_ABOVE_EDGE = `(() => { const button = document.querySelector('[data-geschichte="desktop"] [data-teil="ton"]'); const { left, bottom, width, height } = button.getBoundingClientRect(); return { aboveEdge: Math.round(innerHeight - bottom), canBeTapped: document.elementFromPoint(left + width / 2, bottom - height / 2)?.closest("button") === button }; })()`;
 const EARLY_PLACES = Object.freeze({ "auf dem Startbildschirm": "top", "bei den Tarifen": "preise" });
 
 const phoneCall = callTools(`${PHONE_VERSION} [data-anker="top"]`);
@@ -266,6 +268,27 @@ function restingFingerTests(onPhone) {
     }));
 }
 
+function pinnedPartsTests(onPhone) {
+  test("In der Geschichte heftet am Handy nichts per sticky oder fixed am Fenster, denn Safari legt sonst einen einfarbigen Streifen hinter seine Leiste", () =>
+    onPhone(PHONE, async (tab) => {
+      assert.deepEqual(await tab.evaluate(PINNED_IN_STORY), []);
+    }));
+
+  test("„Mit Ton“ steht in jeder Szene an derselben Stelle über dem unteren Rand und lässt sich antippen, vor und zurück", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, firstScene, ...others] = (await ask(tab, "sceneStops()")).slice(0, -1);
+      await goTo(tab, firstScene);
+      const first = await tab.evaluate(SOUND_BUTTON_ABOVE_EDGE);
+      const later = [];
+      for (const distance of [...others.map(() => SHORT_SWIPE_PX), ...others.map(() => -SHORT_SWIPE_PX)]) {
+        await swipeAndLetGo(tab, distance);
+        later.push(await tab.evaluate(SOUND_BUTTON_ABOVE_EDGE));
+      }
+      assert.equal(first.canBeTapped, true, "In der ersten Szene liegt etwas über der Taste oder sie ist nicht im Fenster");
+      assert.deepEqual(later, later.map(() => first));
+    }));
+}
+
 function textSelectionTests(onPhone) {
   test("Die Uhrzeit einer Szene lässt sich nicht markieren, sonst hält ein ruhender Finger das Wischen auf", () =>
     onPhone(PHONE, async (tab) => {
@@ -280,4 +303,4 @@ function textSelectionTests(onPhone) {
     }));
 }
 
-describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, pinnedPartsTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);

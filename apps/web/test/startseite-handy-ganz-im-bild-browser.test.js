@@ -241,6 +241,24 @@ function edgeColorTests(onHome) {
   }
 }
 
+function colorBesidePageTests(onHome) {
+  const BESIDE_PAGE = "getComputedStyle(document.body).backgroundColor";
+  const colorOf = (selector) => `getComputedStyle(document.querySelector('${selector}')).backgroundColor`;
+
+  test("Am Seitenende hat die Fläche unter der Seite, die Safari hinter seiner Leiste zeigt, die Farbe des Fußes, und zurück am Anfang wieder die des Startbildschirms", () =>
+    onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+      const footer = await tab.evaluate(colorOf("body > .fu"));
+      const start = await tab.evaluate(colorOf('[data-fassung="desktop"] .start'));
+      const besidePageAt = async (place) => {
+        await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+        await tab.settle();
+        return tab.evaluate(BESIDE_PAGE);
+      };
+      assert.equal(await besidePageAt("document.documentElement.scrollHeight"), footer, "Am Seitenende");
+      assert.equal(await besidePageAt(0), start, "Zurück am Anfang");
+    }));
+}
+
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
   let server;
@@ -305,6 +323,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   halfWindowAndQuestionTests(onHome);
   edgeColorTests(onHome);
+  colorBesidePageTests(onHome);
   headingHeightTests(onHome);
 
   for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {

@@ -770,6 +770,17 @@
     will-change: transform;
   }
 
+  /* Auch der Halter der Tasten klebt hier nicht: Im Simulator (iOS 27.2) genügte er Safari zusammen mit dem Flügel für den
+     Streifen, und der blieb dann auf der ganzen Seite. ablauf.js schiebt ihn mit der Bühne. */
+  [data-fassung="desktop"] .fa-skip-halter {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(var(--bl) + var(--voll));
+    overflow-anchor: none;
+    will-change: transform;
+  }
+
   [data-fassung="desktop"] :is(.fa-vorn, .fa-welt) {
     inset: var(--bl) 0 var(--bu);
   }
