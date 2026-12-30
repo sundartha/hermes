@@ -1,12 +1,24 @@
-import { ANRUF_AKTIV, AUSWERTUNG, BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, LEBENSZEICHEN_FRIST_S, type Erreicht } from "../begriffe/eingang.ts";
+import {
+  ANRUF_AKTIV,
+  AUSWERTUNG,
+  BOOTSTRAP_TENANT_ID,
+  CANCELED,
+  FAILURE_REASON_BASE_TOKENS,
+  KUNDENZUSTAND,
+  LEBENSZEICHEN_FRIST_S,
+  type Erreicht,
+} from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
 import { ZAEHLBEGINN, geschuetzteGruppen, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
+import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
 
 const EXPORT_FRIST_MS = 2000;
 const EXPORT_WOCHEN = 12;
 const MENSCH: Erreicht = "person";
+const MAILBOX: Erreicht = "mailbox";
+const NIEMAND: Erreicht = "nobody";
 
 const BEGINN = `$1::text`;
 const ENDE = `$2::text`;
@@ -68,9 +80,32 @@ const HAEUFIGKEIT_SQL = `WITH anrufe AS (
   FROM (${geschuetzteGruppen("SELECT * FROM anrufe")}) geschuetzt
   GROUP BY merkmal, gruppe`;
 
+const GRUND_OHNE_ABHEBEN = `coalesce(nullif(split_part(failure_reason, ':', 1), ''), CASE WHEN status = '${ABGEBROCHEN}' THEN '${CANCELED}' END)`;
+const BEKANNTE_GRUENDE = FAILURE_REASON_BASE_TOKENS.map((grund) => `'${grund}'`).join(", ");
+
+const GRUND_OHNE_ERGEBNIS = `CASE
+    WHEN answered_at IS NULL THEN CASE WHEN ${GRUND_OHNE_ABHEBEN} IN (${BEKANNTE_GRUENDE}) THEN ${GRUND_OHNE_ABHEBEN} ELSE '${SONSTIGE}' END
+    WHEN result->>'reached' = '${MAILBOX}' THEN 'mailbox'
+    WHEN result->>'reached' = '${NIEMAND}' THEN 'niemand'
+    WHEN coalesce(summary, '') = '' THEN 'ohne_zusammenfassung'
+    ELSE 'unklar' END`;
+
+const GELINGEN_SQL = `WITH auftraege AS (
+    SELECT tenant_id AS kunde, 'grund' AS merkmal, ${GRUND_OHNE_ERGEBNIS} AS auspraegung, (${MIT_ERGEBNIS}) IS TRUE AS mit_ergebnis
+    FROM ${ANRUFE_DER_WOCHE} AND direction = 'outbound'
+  )
+  SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
+    count(*) FILTER (WHERE mit_ergebnis)::int AS zaehler, count(*)::int AS nenner
+  FROM auftraege
+  UNION ALL
+  SELECT merkmal, gruppe, count(*)::int, (SELECT count(*)::int FROM auftraege)
+  FROM (${geschuetzteGruppen("SELECT * FROM auftraege WHERE NOT mit_ergebnis")}) geschuetzt
+  GROUP BY merkmal, gruppe`;
+
 const KENNZAHLEN = [
   { name: "kunden_mit_ergebnis", sql: KUNDEN_MIT_ERGEBNIS_SQL },
   { name: "haeufigkeit", sql: HAEUFIGKEIT_SQL },
+  { name: "gelingen", sql: GELINGEN_SQL },
 ];
 
 const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl
