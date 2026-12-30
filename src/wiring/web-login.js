@@ -111,6 +111,12 @@ function scheduleKundenwunsch(zeitplan, loescheAbgelaufene) {
   return scheduleSweep(zeitplan, { name: "kundenwunsch", logTag: "[kundenwunsch]", intervalMs: KUNDENWUNSCH_INTERVAL_MS }, loescheAbgelaufene);
 }
 
+const COOKIE_PROTOKOLL_INTERVAL_MS = MS_PER_DAY;
+
+function scheduleCookieProtokoll(zeitplan, loescheAbgelaufene) {
+  return scheduleSweep(zeitplan, { name: "cookie-protokoll", logTag: "[cookie-consent]", intervalMs: COOKIE_PROTOKOLL_INTERVAL_MS }, loescheAbgelaufene);
+}
+
 const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleKontoLoeschen(zeitplan, deps) {
@@ -188,10 +194,11 @@ function mountLoginBremse({ app, runner, config }) {
   return zaehlen;
 }
 
-async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden }) {
+async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, cookieProtokollAufraeumen, workos, offeneKunden }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
   await scheduleKundenwunsch(zeitplan, wuenscheAufraeumen);
+  await scheduleCookieProtokoll(zeitplan, cookieProtokollAufraeumen);
   await scheduleKundenmail(zeitplan, { ablage: makeKundenmailAblage(portalRunner), mailer, accounts, alarmieren });
   await scheduleContractEndCleanup(zeitplan, {
     store,
@@ -280,7 +287,7 @@ export async function wireWebLogin({
 
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
-  mountCookieConsentLog({ app, runner: portalRunner });
+  const cookieProtokollAufraeumen = mountCookieConsentLog({ app, runner: portalRunner });
   const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, webAuthPendingMw, zaehleVersuch });
   const wuenscheAufraeumen = mountKundenwunsch({
     app,
@@ -334,7 +341,7 @@ export async function wireWebLogin({
   const zeitplaeneAnmelden = () =>
     anmeldenZeitplaene({
       alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
-      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden: { stripeAbgleich: store.stripeAbgleich, reiheEin: reiheStripeKundeEin, alarm } });
+      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, cookieProtokollAufraeumen, workos, offeneKunden: { stripeAbgleich: store.stripeAbgleich, reiheEin: reiheStripeKundeEin, alarm } });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden, verarbeiteStripeKunde };
 }
