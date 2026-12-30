@@ -10,6 +10,10 @@ export function talkTimeSentence(plan) {
   return fill(t("buchen.menge"), { verhaeltnis: formatTalkTimeRatio(plan, getLang()) });
 }
 
+export function paysTodaysPrice({ planSlug, priceCents }, plans) {
+  return plans.some(({ slug, amountCents }) => slug === planSlug && amountCents === priceCents);
+}
+
 const PERCENT_MIN = 0;
 const PERCENT_MAX = 100;
 
