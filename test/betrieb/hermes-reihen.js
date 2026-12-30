@@ -90,6 +90,7 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     zaehler("hermes_http_server_ohne_route_total", { method: "GET", status_class: "4xx" }, menge),
     zaehler("hermes_cost_collect_failed_total", { quelle: "elevenlabs" }, menge),
     zaehler("hermes_cost_collect_failed_total", { quelle: "telnyx" }, menge),
+    zaehler("hermes_cost_collect_failed_total", { quelle: "loeschen" }, menge),
     zaehler("hermes_stripe_subscription_conflict_total", {}, menge),
     zaehler("hermes_number_order_given_up_total", {}, menge),
     zaehler("hermes_transcript_overdue_total", {}, menge),

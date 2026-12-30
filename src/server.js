@@ -89,23 +89,16 @@ const durableAudit = makeDurableAudit({ audit, auditStoreRef });
 
 const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, tenantId });
 
-const ANRUFKOSTEN_ABRUF_FRIST_MS = 10_000;
+const GESPRAECH_LOESCHEN_FRIST_MS = 10_000;
 
 const anrufkostenLauf = macheAnrufkostenLauf({
   speicher: store.anrufkosten,
-  leseGespraech: (conversationId) =>
-    elevenlabsConvai().fetchConversation({
-      fetchImpl: anfrage,
-      account: config.voice.elevenLabsOutbound,
-      conversationId,
-      timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
-    }),
   loescheGespraech: (conversationId) =>
     elevenlabsConvai().endConversation({
       fetchImpl: anfrage,
       account: config.voice.elevenLabsOutbound,
       conversationId,
-      timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
+      timeoutMs: GESPRAECH_LOESCHEN_FRIST_MS,
     }),
   jetzt: jetztMs,
 });
