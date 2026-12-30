@@ -6,7 +6,7 @@ import { STATUSZEILE_TEXTE } from "../../src/i18n/statuszeile-texte.ts";
 
 const TRENNER = " · ";
 const NUMMER = "+4930123456";
-const RESTMINUTEN = 42;
+const RESTANTEIL = 42;
 
 const FAELLE = [
   { name: "leerer Nummernstatus", numberStatus: "", nummer: null, erwartet: (texte) => texte.keineNummer },
@@ -35,7 +35,7 @@ for (const sprache of ["de", "en"]) {
         endetAm: null,
         nummer,
         numberStatus,
-        restminuten: RESTMINUTEN,
+        restanteil: RESTANTEIL,
       });
 
       assert.equal(zeile.split(TRENNER)[1], nummernteil, `Nummernteil der Statuszeile ist „${nummernteil}“`);
