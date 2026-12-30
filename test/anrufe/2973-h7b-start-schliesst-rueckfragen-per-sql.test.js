@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { BEANTWORTETER_ANRUF, BEENDETER_ANRUF, FREMDER_ANRUF, MANDANT, startMitDatenbank } from "./2973-h7b-start-helfer.js";
 
-test("H7b-13: eine offene Rueckfrage eines Anrufs, den nur die Datenbank kennt, wird beim Start geschlossen", async () => {
-  const { db, fehler, meldungen } = await startMitDatenbank({ neuerAnruf: true });
+test("H7b-13: eine offene Rueckfrage aus dem Gespraech eines Anrufs, den nur die Datenbank kennt, wird beim Start geschlossen", async () => {
+  const { db, fehler, meldungen } = await startMitDatenbank({ neuerAnruf: true, rueckfrageImGespraech: true });
   assert.equal(fehler, undefined);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   assert.ok(meldungen.some((meldung) => meldung.startsWith("[boot] verwaiste Rueckfragen geschlossen: 1 Anrufe")), meldungen.join("\n"));

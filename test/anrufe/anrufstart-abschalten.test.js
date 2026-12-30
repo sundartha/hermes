@@ -5,7 +5,8 @@ import { ANRUFSTART_AUSGANG, ANRUFSTART_SPERRE, makeAnrufstartAuftrag } from "..
 import * as speicher from "../../src/store/eingang.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
-import { AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "./hermes-mit-postgres.js";
+import { CONSULT_ON } from "../mcp-draht-pfade.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const MANDANT = "t_anrufstart_abschalten";
@@ -27,6 +28,7 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour')`;
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
 const ANRUF_SQL = "SELECT status, failure_reason, call_control_id FROM call WHERE id = $1";
+const KEY_FACTS_SQL = "SELECT context->'key_facts' AS key_facts FROM call WHERE id = $1";
 const VOR_121_SEKUNDEN_BEAUFTRAGT_SQL = `UPDATE call
   SET started_at = to_char(now() AT TIME ZONE 'UTC' - interval '121 seconds', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id = $1`;
 
@@ -121,17 +123,17 @@ for (const fall of FAELLE)
     assert.deepEqual(aufbau.spur, fall.spur);
   });
 
-async function mitWartendemAnrufAufA(t, lauf) {
+async function mitWartendemAnrufAufA(t, lauf, { zusatzEnv = {}, auftrag = {} } = {}) {
   const attrappe = await starteAttrappe();
   t.after(() => attrappe.close());
   const vorspann = vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "abschalten" });
-  const env = { ...vorspann, SHUTDOWN_DRAIN_TIMEOUT_MS: SERVER_FRIST_MS, QUEUE_BACKEND: "pgboss" };
+  const env = { ...vorspann, SHUTDOWN_DRAIN_TIMEOUT_MS: SERVER_FRIST_MS, QUEUE_BACKEND: "pgboss", ...zusatzEnv };
   await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, starte, sql, aenderungen }) => {
     await b.stop();
     await sql(AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL);
     const bis = (bedingung) => warteBis(t, { quellen: [aenderungen, attrappe.ereignisse, a.ereignisse] }, bedingung);
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
-    const antwort = await neueAnrufe().rufeAn(a);
+    const antwort = await rufeAnMit(a, { to: ZIEL, ...auftrag });
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
     await bis(async () => (await sql(JOB_SQL)).rows[0]?.state === "active");
@@ -226,4 +228,25 @@ test("Bricht der Kunde den Anruf nach dem Ende seines Servers ab, wird er auch b
     assert.equal((await anruf(callId)).status, "cancelled");
     assert.equal(wahlen(), 0);
   });
+});
+
+test("Beantwortet der Kunde die offene Frage seines wartenden Anrufs erst nach dem Ende des Servers, nimmt der neue Server die Antwort an und sie steht im Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitWartendemAnrufAufA(
+    t,
+    async ({ callId, starte, sql, beendeA, wahlen }) => {
+      await beendeA();
+      const neuer = await starte();
+      const antwort = await abrufMitFrist(`${neuer.localUrl}/api/calls/${callId}/consult/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event_id: "c0", answers: ["Donnerstag 10 Uhr"] }),
+      });
+      const { error, merged_facts: uebernommen } = await antwort.json();
+      assert.deepEqual({ status: antwort.status, error, uebernommen }, { status: HTTP_OK, error: undefined, uebernommen: 1 });
+      assert.deepEqual((await sql(KEY_FACTS_SQL, [callId])).rows[0].key_facts, ["Donnerstag 10 Uhr"]);
+      assert.equal(wahlen(), 0, "die Antwort kam vor der Wahl");
+    },
+    { zusatzEnv: CONSULT_ON, auftrag: { context: { open_questions: ["Welcher Termin passt?"] } } },
+  );
 });

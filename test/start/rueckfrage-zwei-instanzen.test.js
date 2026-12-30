@@ -13,6 +13,7 @@ import { warteBis } from "../pg-helpers.js";
 const ZEITGRENZE_MS = 120_000;
 const LEBEN_FRIST_S = 30;
 const EINMAL = 1;
+const MINUTE_MS = 60_000;
 const HTTP_UPSTREAM_FEHLER = 502;
 const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RUECKFRAGEN_GESCHLOSSEN = "[boot] verwaiste Rueckfragen geschlossen";
@@ -65,11 +66,12 @@ const voiceUmgebung = (url) => ({
 });
 
 async function offeneRueckfrageAnlegen(sql, besitzer, id = ANRUF) {
+  const angenommenUm = new Date(Date.now() - MINUTE_MS).toISOString();
   const frage = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], status: "open", askedAt: new Date().toISOString(), answeredAt: null, answeredFacts: 0 };
   await sql.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, consults, instanz)
-     VALUES ($1, $2, 'token', 'outbound', 'active', $3, 3600, $4::jsonb, $5)`,
-    [id, MANDANT, new Date().toISOString(), JSON.stringify([frage]), besitzer],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s, consults, instanz)
+     VALUES ($1, $2, 'token', 'outbound', 'active', $3, $3, 3600, $4::jsonb, $5)`,
+    [id, MANDANT, angenommenUm, JSON.stringify([frage]), besitzer],
   );
 }
 
