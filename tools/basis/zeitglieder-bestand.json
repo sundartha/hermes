@@ -1,7 +1,6 @@
 {
   "test/_iel-inbound-harness.js": 1,
   "test/anrufe/al-p10-precall-research.test.js": 1,
-  "test/anrufe/call-termination-order.test.js": 2,
   "test/anrufe/cq-p8-briefing.test.js": 1,
   "test/anrufe/el-consult-timeout-spur.test.js": 3,
   "test/anrufe/el-geldpfad-s1.test.js": 1,
