@@ -1669,13 +1669,81 @@
       }
     },
     {
+      "type": "table",
+      "title": "Datenbankanweisungen je Anruf",
+      "description": "Wie viele Anweisungen Hermes im gewählten Zeitraum an die Datenbank schickte, geteilt durch die begonnenen ein- und ausgehenden Anrufe. Hintergrundarbeit zählt mit, bei wenigen Anrufen ist der Wert deshalb hoch. Ohne Anruf im Zeitraum fehlt er. BEGIN und COMMIT zählen je als eine Anweisung, gescheiterte zählen mit. Mehrere Anweisungen in einem Aufruf zählen als eine. Die teuersten Abfragen stehen bei Render in der Datenbank unter „Top Queries“.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 130
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]))) / (sum(max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]))) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_db_statements_total{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "sum(max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range]) - (last_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[1d] offset $__range) or 0 * max_over_time(hermes_call_started_total{instance=~\"${umgebung}-.+\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 0,
+              "Value #B": 1,
+              "Value #C": 2
+            },
+            "renameByName": {
+              "Value #A": "Anweisungen je Anruf",
+              "Value #B": "Anweisungen",
+              "Value #C": "Anrufe"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
       "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 130
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -1695,7 +1763,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 130
+        "y": 138
       },
       "datasource": {
         "type": "prometheus",
@@ -1716,7 +1784,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 138
+        "y": 146
       },
       "datasource": {
         "type": "prometheus",
@@ -1737,7 +1805,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 138
+        "y": 146
       },
       "datasource": {
         "type": "prometheus",
@@ -1758,7 +1826,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 146
+        "y": 154
       },
       "datasource": {
         "type": "prometheus",
@@ -1779,7 +1847,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 146
+        "y": 154
       },
       "datasource": {
         "type": "prometheus",
@@ -1800,7 +1868,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 154
+        "y": 162
       },
       "datasource": {
         "type": "prometheus",
@@ -1821,7 +1889,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 154
+        "y": 162
       },
       "datasource": {
         "type": "prometheus",
@@ -1842,7 +1910,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 162
+        "y": 170
       },
       "datasource": {
         "type": "prometheus",
@@ -1862,7 +1930,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 162
+        "y": 170
       },
       "datasource": {
         "type": "prometheus",
@@ -1882,7 +1950,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 170
+        "y": 178
       },
       "datasource": {
         "type": "prometheus",
@@ -1903,7 +1971,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 178
+        "y": 186
       },
       "datasource": {
         "type": "prometheus",
@@ -1924,7 +1992,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 178
+        "y": 186
       },
       "datasource": {
         "type": "prometheus",
@@ -1945,7 +2013,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 186
+        "y": 194
       },
       "datasource": {
         "type": "prometheus",
@@ -1966,7 +2034,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 186
+        "y": 194
       },
       "datasource": {
         "type": "prometheus",
@@ -1987,7 +2055,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 194
+        "y": 202
       },
       "datasource": {
         "type": "prometheus",
@@ -2007,7 +2075,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 194
+        "y": 202
       },
       "datasource": {
         "type": "prometheus",
@@ -2027,7 +2095,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 202
+        "y": 210
       },
       "datasource": {
         "type": "prometheus",
@@ -2047,7 +2115,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 202
+        "y": 210
       },
       "datasource": {
         "type": "prometheus",
@@ -2067,7 +2135,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 210
+        "y": 218
       },
       "datasource": {
         "type": "prometheus",

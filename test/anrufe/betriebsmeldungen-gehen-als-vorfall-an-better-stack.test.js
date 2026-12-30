@@ -8,6 +8,7 @@ import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
@@ -19,6 +20,7 @@ const STARTER_PREIS = "price_starter_vorfall";
 const STRIPE_KONFIG = {
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_vorfall",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 };
 const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
 const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";

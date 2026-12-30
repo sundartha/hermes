@@ -8,7 +8,7 @@ export const KUENDIGUNG = "Bestätigung deiner Kündigung";
 export const RUECKNAHME = "Deine Kündigung ist zurückgenommen";
 export const ANGENOMMEN = Object.freeze({ status: 200 });
 
-const deutschesAbo = (preis) => (name, felder) => aboVon(name, { metadata: { sprache: "de" }, items: postenZu(preis), ...felder });
+export const deutschesAbo = (preis) => (name, felder) => aboVon(name, { metadata: { sprache: "de" }, items: postenZu(preis), ...felder });
 export const starterAbo = deutschesAbo(STARTER);
 export const proAbo = deutschesAbo(PRO);
 
@@ -20,8 +20,8 @@ export const speichernDesAbos = (name) => ({
 
 export const zeileMit = ({ text }, anfang) => text.split("\n").filter((zeile) => zeile.startsWith(`${anfang}:`));
 
-export async function starteMailAblauf(t) {
-  const hermes = await starteHermesMitNachbau(t);
+export async function starteMailAblauf(t, einstellungen) {
+  const hermes = await starteHermesMitNachbau(t, einstellungen);
   const { nachbau, gesperrterKunde, mailsAn, stelleZu, stripeEreignis } = hermes;
 
   const betreffeAn = async (name) => (await mailsAn(name)).map(({ betreff }) => betreff);

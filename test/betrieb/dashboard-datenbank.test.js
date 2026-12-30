@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DIENSTE } from "../last/grafana-welt.js";
+import { anrufstartReihen, anweisungsReihen, DIENSTE, JETZT_MS } from "../last/grafana-welt.js";
 import { zeige } from "./dashboard-ansicht.js";
 import { sendetVon } from "./hermes-reihen.js";
 
@@ -70,4 +70,49 @@ for (const { wer, reihen } of [
 test(`Ist keine Tabelle groß genug, zeigt „${ZEILEN}“ alle Tabellen mit 0 % bei 0 Zeilen, statt leer zu sein`, async () => {
   const reihen = toteZeilen("a", "alle Tabellen", { anteil: 0, tot: 0, zeilen: 0 });
   assert.deepEqual(await zeige(ZEILEN, { umgebung: "Produktion", reihen }), [{ Tabelle: "alle Tabellen", Anteil: "0 %", "Tote Zeilen": 0, Zeilen: 0 }]);
+});
+
+const JE_ANRUF = "Datenbankanweisungen je Anruf";
+const vorStunden = (stunden) => JETZT_MS - stunden * 3_600_000;
+const vonServer = (instanz) => ({ dienst: DIENSTE.produktion, instanz, lebtBisMs: JETZT_MS });
+const anweisungen = (instanz, ...aufrufe) => anweisungsReihen({ ...vonServer(instanz), aufrufe });
+const anrufe = (instanz, richtung, ...aufrufe) => anrufstartReihen({ ...vonServer(instanz), richtung, aufrufe });
+
+for (const { wer, reihen } of [
+  {
+    wer: "Schickt ein Server 600 Anweisungen bei 12 ausgehenden und 8 eingehenden Anrufen",
+    reihen: [
+      ...anweisungen("a", { umMs: vorStunden(2), anzahl: 600 }),
+      ...anrufe("a", "outbound", { umMs: vorStunden(2), anzahl: 12 }),
+      ...anrufe("a", "inbound", { umMs: vorStunden(2), anzahl: 8 }),
+    ],
+  },
+  {
+    wer: "Schickt ein Server 400 Anweisungen bei 20 Anrufen und ein zweiter 200 ohne Anruf",
+    reihen: [
+      ...anweisungen("a", { umMs: vorStunden(2), anzahl: 400 }),
+      ...anrufe("a", "outbound", { umMs: vorStunden(2), anzahl: 20 }),
+      ...anweisungen("b", { umMs: vorStunden(2), anzahl: 200 }),
+    ],
+  },
+  {
+    wer: "Kommen vor dem Zeitraum 5.000 Anweisungen und 10 Anrufe zusammen und darin 600 und 20",
+    reihen: [
+      ...anweisungen("a", { umMs: vorStunden(5), anzahl: 5000 }, { umMs: vorStunden(2), anzahl: 600 }),
+      ...anrufe("a", "outbound", { umMs: vorStunden(5), anzahl: 10 }, { umMs: vorStunden(2), anzahl: 20 }),
+    ],
+  },
+]) {
+  test(`${wer}, zeigt „${JE_ANRUF}“ 30 je Anruf aus 600 Anweisungen und 20 Anrufen`, async () => {
+    const zeilen = await zeige(JE_ANRUF, { umgebung: "Produktion", zeitraum: "3h", reihen });
+    assert.deepEqual(zeilen, [{ "Anweisungen je Anruf": 30, Anweisungen: 600, Anrufe: 20 }]);
+    assert.deepEqual(Object.keys(zeilen[0]), ["Anweisungen je Anruf", "Anweisungen", "Anrufe"], "Spalten von links nach rechts");
+  });
+}
+
+test(`Beginnt im Zeitraum kein Anruf, zeigt „${JE_ANRUF}“ die 600 Anweisungen, aber keinen Wert je Anruf`, async () => {
+  const reihen = [...anweisungen("a", { umMs: vorStunden(2), anzahl: 600 }), ...anrufe("a", "outbound", { umMs: vorStunden(5), anzahl: 10 })];
+  const [zeile] = await zeige(JE_ANRUF, { umgebung: "Produktion", zeitraum: "3h", reihen });
+  assert.equal(zeile.Anweisungen, 600, "Anweisungen");
+  assert.equal(zeile["Anweisungen je Anruf"], undefined, "Anweisungen je Anruf");
 });
