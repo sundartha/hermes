@@ -119,7 +119,7 @@ export async function untilWing(tab, where, condition) {
   await tab.settle();
   assert.equal(await tab.evaluate(ofWing(condition)), true, `Der Flügel bleibt nicht ${where}`);
 }
-const untilInLogo = (tab) => untilWing(tab, "im Logo", "onlyWingInLogo()");
+export const untilInLogo = (tab) => untilWing(tab, "im Logo", "onlyWingInLogo()");
 export const untilAt = (tab, what, target) => untilWing(tab, `an: ${what}`, `isAt(${target})`);
 
 export async function assertHidesNothing(tab, where) {
