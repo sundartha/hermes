@@ -515,7 +515,10 @@ und laufende Gespraeche koennen abbrechen.
 
 ### Produktion
 
-Erst, wenn Staging alle Schritte bestanden hat.
+Erst, wenn Staging alle Schritte bestanden hat. Ab Schritt 2 sind ausgehende Anrufe
+pausiert, und die Pause uebersteht jeden Deploy: Auch ein Abbruch endet erst, wenn sie
+wieder freigegeben sind. Scheitert nach der Freigabe in Schritt 3 etwas, weiter mit
+"Rueckweg".
 
 1. Zuerst den Code ohne Verteiler ausrollen: Die Produktion meldet unter `/healthz`
    einen Commit, der `4e7f91e5b` enthaelt. Er kommt ueber "Ablauf", Schritt 4,
@@ -526,7 +529,8 @@ Erst, wenn Staging alle Schritte bestanden hat.
    des Neustarts.
 3. "Einen Wert der Produktion aendern", Schritt 2 bis 5, gehen. An `hermes-db` darf
    der Plan nur `connectionPool` zeigen, an `Hermes` zusaetzlich
-   `DATABASE_POOLER_URL` aus dieser Datenbank.
+   `DATABASE_POOLER_URL` aus dieser Datenbank. Zeigt er etwas anderes, nicht
+   freigeben und mit Schritt 6 die Anrufe wieder freigeben.
 4. Warten, bis die Datenbank wieder laeuft, und denselben Commit noch einmal
    ausliefern, wie auf Staging in Schritt 4.
 5. Den Befehl aus Staging, Schritt 5, in der Shell von `Hermes` ausfuehren. Nur die
@@ -539,13 +543,22 @@ Erst, wenn Staging alle Schritte bestanden hat.
    laufenden Commit neu ausliefern. Hermes spricht dann wieder direkt mit der
    Datenbank, sie startet dafuer nicht neu. Ohne Verteiler duerfen hoechstens drei
    Server laufen, bei mehr zuerst auf drei verringern.
-2. **Dauerhaft:** Der naechste Sync setzt den geleerten Wert wieder. Bis zu einem
+2. **Gleich danach:** Warten, bis `/healthz` gesund ist. In der Produktion dann
+   `notfall` mit `anrufe-freigeben` starten und einen Testanruf machen, sonst bleiben
+   alle ausgehenden Anrufe gesperrt.
+3. **Nach jedem Rollback:** Er nimmt die Umgebungswerte des Ziel-Deploys und kann den
+   Verteiler so wieder einschalten. `DATABASE_POOLER_URL` pruefen, bei Bedarf wieder
+   leeren und neu ausliefern.
+4. **Dauerhaft:** Der naechste Sync setzt den geleerten Wert wieder. Bis zu einem
    Pull Request deshalb nichts freigeben. Der Pull Request streicht
    `DATABASE_POOLER_URL` aus dem Blueprint und setzt `connectionPool: none` an der
    Datenbank. `connectionPool` nur zu streichen schaltet nichts aus, Render behaelt
    dann den alten Stand. Die Tests `test/start/blueprint-wie-bei-render.test.js` und
    `test/start/staging-blueprint-getrennt.test.js` gehen mit. Die Freigabe aendert
-   die Datenbank, wieder mit einem Neustart rechnen.
+   die Datenbank, wieder mit einem Neustart rechnen. In der Produktion deshalb wie beim
+   Einschalten vorher die Anrufe pausieren, nach dem Neustart den laufenden Commit neu
+   ausliefern und, sobald `/healthz` gesund ist, die Anrufe freigeben und einen
+   Testanruf machen.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
