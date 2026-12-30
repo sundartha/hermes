@@ -12,6 +12,7 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { jeTabelleEineTransaktion } from "../gemeinsam/je-tabelle-eine-transaktion.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
@@ -53,12 +54,6 @@ const mitPinnung = (env, mandantGepinnt = true) =>
 const AENDERUNG_KANAL = "hermes_test_aenderung";
 const AENDERUNG_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
   BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$`;
-
-const jeTabelleEineTransaktion = (befehle) => `DO $d$ DECLARE tabelle text; BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
-    ${befehle.map((befehl) => `EXECUTE format('${befehl}', tabelle);`).join("\n    ")}
-    COMMIT;
-  END LOOP; END $d$`;
 
 const AENDERUNG_TRIGGER_SQL = jeTabelleEineTransaktion([
   `CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_zeile AFTER INSERT OR UPDATE OR DELETE ON %I
