@@ -65,7 +65,6 @@ test("Bei 20.000 Anrufen findet Hermes jeden gesuchten Anruf über den passenden
   const db = await neueHermesDatenbank();
   await db.query("INSERT INTO tenant (id, status) SELECT 'kunde-' || n, 'active' FROM generate_series(0, 19) AS n");
   await db.query(ANRUFE_SAEEN);
-  await db.query("DELETE FROM anruf_schluessel");
   await db.query("ANALYZE call");
   const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
   const store = makePgStore(runner);

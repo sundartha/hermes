@@ -150,7 +150,6 @@ test("Sind Auftraege zweier Kunden liegen geblieben, liest der Abgleich nur dies
   const b = await umgebung.server();
   await kundenOhneAuftrag(umgebung);
   await zweiKundenWartenAufIhreNummer(umgebung);
-  await umgebung.ausfuehren("DELETE FROM offener_auftrag_schluessel");
 
   const { gelieferteKunden } = await b.kundenLesungenWaehrend(b.offeneAuftraegeAbgleichen);
   await b.abarbeiten();
