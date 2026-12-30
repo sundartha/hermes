@@ -283,6 +283,8 @@ Die Art prüft die Grenzen je Kunde und braucht diese Werte. Die ersten drei Pun
 
 Die Art zeigt, ob Staging unter steigender Last Server dazubekommt (`scripts/last/skalieren.mjs`, alle Zahlen in `SKALIERUNG` in `scripts/last/arten.mjs`). Nach den Prüfungen vor der Last und vor dem ersten Kunden schaltet sie bei Render das automatische Skalieren ein: zwei bis vier Server, Ziel 60 % CPU. `scripts/last/modus.mjs` schaltet es wieder aus, sobald es Staging das nächste Mal umstellt, also im Job `zurueckstellen`, vor jeder anderen Art und im Ablauf „staging“.
 
+Sie braucht den Verbindungsverteiler auf Staging. Ist er an der Datenbank aus oder nennt `DATABASE_POOLER_URL` am Dienst nicht dieselbe Datenbank wie `DATABASE_URL`, endet schon `kurz` rot, bevor etwas umgestellt oder `hermes_last` neu gebaut ist (`scripts/last/verteiler.mjs`). Eingeschaltet wird er nach `docs/RUNBOOK-LAB-LIVE.md`, „Verbindungsverteiler einschalten“.
+
 Die Last steigt in Stufen von 100 bis 200 Anrufen je Minute, je fünf Minuten, mit Gesprächen von 10 Sekunden, damit die Leitungsplätze reichen. Kommt in einer Stufe ein Server dazu, läuft sie noch einmal. Der Anstieg endet, wenn
 
 - ein Anruf verloren geht oder das nicht gemessen ist,

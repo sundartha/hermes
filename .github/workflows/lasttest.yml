@@ -262,6 +262,13 @@ jobs:
         with:
           k6-version: "1.8.2"
 
+      - name: Verbindungsverteiler von Staging prüfen, bevor etwas umgestellt wird
+        if: ${{ env.ART == 'kurz' && contains(fromJSON(needs.reihe.outputs.arten), 'skalieren') }}
+        env:
+          ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/verteiler.mjs
+
       - name: Datenbank hermes_last neu aus dem Abbild des Bestands aufbauen
         if: ${{ env.ART == 'kurz' }}
         env:

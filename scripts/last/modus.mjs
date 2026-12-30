@@ -11,13 +11,12 @@ import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
 import { adresseAmDienst } from "./lastdatenbank.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
-import { fuehreRenderSchritt, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
+import { fuehreRenderSchritt, laufendeInstanzen, leseRenderDienst, leseRenderZugang, leseWertAmDienst, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
 import { abbruch, pruefeUmstellZiel, STAGING_ADRESSE, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
 
 const ARGUMENTE_AB = 2;
 const EXIT_GRUEN = 0;
 const HTTP_OK = 200;
-const HTTP_UNBEKANNT = 404;
 const HTTP_NICHT_BEREIT = 503;
 const STATUS_LESBAR = Object.freeze([HTTP_OK, HTTP_NICHT_BEREIT]);
 const LESE_TAKTE = Object.freeze({ taktMs: 20_000, fristMs: 80_000 });
@@ -48,14 +47,7 @@ async function leseGruppe(konto, name, dienst) {
   return { name, id: gruppe.id, verknuepft: gruppe.serviceLinks.some(({ id }) => id === dienst) };
 }
 
-async function leseWert(render, name) {
-  const { status, daten } = await render.wertLesen(name);
-  if (status === HTTP_UNBEKANNT) return [name, undefined];
-  if (status !== HTTP_OK || typeof daten?.value !== "string") renderNichtLesbar(status, `den Wert ${name}`);
-  return [name, daten.value];
-}
-
-async function leseIst({ zugang, render, konto, dienst, gruppen, modus, namen }) {
+async function leseIst({ zugang, konto, dienst, gruppen, modus, namen }) {
   const daten = await leseRenderDienst(zugang);
   if (modus === LAST) pruefeAutoDeployAus(daten);
   const instanzen = daten.serviceDetails.numInstances;
@@ -63,7 +55,7 @@ async function leseIst({ zugang, render, konto, dienst, gruppen, modus, namen })
   const [last, normal, werte] = await Promise.all([
     leseGruppe(konto, gruppen.last, dienst),
     leseGruppe(konto, gruppen.normal, dienst),
-    Promise.all(namen.map((name) => leseWert(render, name))),
+    Promise.all(namen.map(async (name) => [name, await leseWertAmDienst(zugang, name)])),
   ]);
   return { instanzen, skaliertAutomatisch: daten.serviceDetails.autoscaling?.enabled === true, gruppen: { last, normal }, werte: Object.fromEntries(werte) };
 }
@@ -179,7 +171,7 @@ export async function stelleModusHer({
   const zugang = kontext.zugangRender;
   const render = renderZugang({ ...zugang, serviceId: dienst });
   const konto = renderKonto(zugang);
-  const ist = await leseIst({ zugang, render, konto, dienst, gruppen, modus, namen: [...Object.keys(soll.werte), DATENBANK] });
+  const ist = await leseIst({ zugang, konto, dienst, gruppen, modus, namen: [...Object.keys(soll.werte), DATENBANK] });
   const schritte = planeSchritte({ ist, soll: mitDatenbank(soll, { modus, ist, werte: kontext.werte }), modus, dienst, render, konto });
   if (schritte.length === 0 && (await laeuftSchonImSoll(kontext, soll))) {
     ausgabe(`Render, hermes-staging: Modus ${modus} ist schon eingestellt`);
