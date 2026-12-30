@@ -5,6 +5,7 @@ import {
   NUMBER_STATUS,
 } from "../begriffe/eingang.ts";
 import { STATUSZEILE_TEXTE, type StatuszeilenTexte, spracheVon } from "../i18n/eingang.ts";
+import { restanteil } from "./restminuten.ts";
 import { tarifFehlt, type TarifLesung } from "./subscribe.ts";
 
 const TRENNER = " · ";
@@ -19,7 +20,7 @@ export interface StatuszeilenEingabe {
   endetAm: number | null | undefined;
   nummer: string | null | undefined;
   numberStatus: string | null | undefined;
-  restminuten: number | null | undefined;
+  restanteil: number | null | undefined;
 }
 
 const datumVon = (sekunden: number): string => new Date(sekunden * MS_PRO_S).toISOString().slice(0, DATUM_LAENGE);
@@ -48,9 +49,9 @@ function nummerTeil(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): str
   return wirdEingerichtet ? texte.nummerWirdEingerichtet : texte.keineNummer;
 }
 
-function minutenTeil(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): string {
+function gespraechszeitTeil(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): string {
   const laeuft = eingabe.zustand === KUNDENZUSTAND.AKTIV || eingabe.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN;
-  return laeuft && typeof eingabe.restminuten === "number" ? texte.minuten(eingabe.restminuten) : texte.keineMinuten;
+  return laeuft && typeof eingabe.restanteil === "number" ? texte.gespraechszeit(eingabe.restanteil) : texte.keineMinuten;
 }
 
 export function statuszeile(eingabe: StatuszeilenEingabe): string {
@@ -59,7 +60,7 @@ export function statuszeile(eingabe: StatuszeilenEingabe): string {
   return [
     zustand,
     nummerTeil(texte, eingabe),
-    minutenTeil(texte, eingabe),
+    gespraechszeitTeil(texte, eingabe),
     texte.naechsterSchritt(naechster),
     texte.kontakt(KONTAKT_ADRESSE),
   ].join(TRENNER);
@@ -82,7 +83,7 @@ export function statuszeileAusKopie({
   sprache: unknown;
   aboLesung: TarifLesung & { abo: Kopie };
   agent: { number: string | null; numberStatus: string | null | undefined };
-  quota: { remainingMinutes: number } | null;
+  quota: { includedMinutes: number; remainingMinutes: number } | null;
 }): string {
   const { abo } = aboLesung;
   return statuszeile({
@@ -92,6 +93,6 @@ export function statuszeileAusKopie({
     endetAm: abo.endetAm ?? abo.currentPeriodEnd,
     nummer: agent.number,
     numberStatus: agent.numberStatus,
-    restminuten: quota?.remainingMinutes ?? null,
+    restanteil: quota ? restanteil(quota) : null,
   });
 }
