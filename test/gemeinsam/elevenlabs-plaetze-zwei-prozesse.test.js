@@ -3,7 +3,7 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
 import { EL_OUTBOUND_BOOT_ENV } from "../helpers.js";

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { warteBis } from "../pg-helpers.js";
 

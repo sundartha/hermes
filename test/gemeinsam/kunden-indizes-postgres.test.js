@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { makePgStore, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import {
   KUNDEN_INDIZES,
   TABELLEN,

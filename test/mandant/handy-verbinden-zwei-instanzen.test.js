@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { adminAdresse, mitZweiHermesAufPostgres, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { ABGEWIESEN, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, fensterOeffnen, gemerkt, rufeAn } from "../helpers/handy-verbinden.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 

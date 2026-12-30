@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { fuelleBestand, leseInhalt } from "./bestand-fuellen.mjs";
 
 const [, , beobachtungsDatei, auftragText, ...k6Argumente] = process.argv;

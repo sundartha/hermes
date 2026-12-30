@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { adminAdresse, nebenherBis, starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { LISTE_ABFRAGEN, falscherSipBenutzer, nummernEintrag, starteNummernkonto, vorhandenerAusgang } from "../gemeinsam/el-nummernkonto.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import {

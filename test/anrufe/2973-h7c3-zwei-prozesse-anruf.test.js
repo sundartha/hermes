@@ -3,7 +3,7 @@ import test from "node:test";
 import pg from "pg";
 
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {
   anrufAnBis,

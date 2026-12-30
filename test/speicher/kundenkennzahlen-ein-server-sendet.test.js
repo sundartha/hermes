@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

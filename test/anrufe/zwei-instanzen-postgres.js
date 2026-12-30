@@ -2,7 +2,7 @@ import pg from "pg";
 
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

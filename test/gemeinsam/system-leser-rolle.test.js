@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { befuelle } from "../last/bestand-welt.js";
 import { ohnePostgresServer, starteServer } from "../last/lastdatenbank-welt.js";
-import { mitVerbindung } from "./echtes-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { alsVerwalter, HERMES, legeAnmeldungAn, legeDatenbankAn, migrationsordnerOhne, starte, waehrendDieMigrationWartet } from "./migration-im-betrieb.js";
 import { gibSystemLeser, SYSTEM_LESER } from "./system-leser.js";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";

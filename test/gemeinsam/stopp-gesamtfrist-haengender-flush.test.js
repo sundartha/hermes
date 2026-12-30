@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
 

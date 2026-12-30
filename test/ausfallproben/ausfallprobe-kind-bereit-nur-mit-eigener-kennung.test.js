@@ -10,7 +10,7 @@ import {
   warteBereit,
 } from "../../scripts/ausfallproben/hermes-kind.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { BEREIT_FRIST_MS } from "../../scripts/ausfallproben/schwellen.mjs";
 
 const LOOPBACK = "127.0.0.1";

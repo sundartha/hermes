@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { gibSystemLeser, SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artJobs, ladeLasttest, spieltEin, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";

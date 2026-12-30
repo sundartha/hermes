@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn, warteBis } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const FREMDER_KUNDE = "t_fremd_aufgaben";

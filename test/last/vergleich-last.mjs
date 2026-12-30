@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
 import { waehleKunde } from "../../scripts/last/kundenwahl.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { leseInhalt } from "./bestand-fuellen.mjs";
 import { ergebnisAusZahlen } from "./k6-zahlen.js";
 import { kerneJeTeil } from "./nachbau-kerne.mjs";

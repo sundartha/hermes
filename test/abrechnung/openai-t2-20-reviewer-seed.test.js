@@ -29,7 +29,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { MS_PER_HOUR } from "../../src/utils/eingang.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { nameMitProzess } from "../gemeinsam/testdatenbank-namen.js";
 import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";

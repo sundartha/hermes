@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 
 const ERGEBNIS = "LAST_ERGEBNIS=";
 const ABRUFE = 20;

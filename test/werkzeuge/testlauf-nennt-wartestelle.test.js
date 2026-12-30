@@ -28,7 +28,7 @@ const EL_BEIN_ATTRAPPE = pathToFileURL(resolve(import.meta.dirname, "../anrufe/e
 const INIT_INHALT = pathToFileURL(resolve(import.meta.dirname, "../anrufe/init-inhalt-pglite.js")).href;
 const WIDERRUF_HILFEN = pathToFileURL(resolve(import.meta.dirname, "../abrechnung/widerruf-hilfen.js")).href;
 const HERMES_MIT_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../anrufe/hermes-mit-postgres.js")).href;
-const ECHTES_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/echtes-postgres.js")).href;
+const POSTGRES_DATENBANK = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/postgres-datenbank.js")).href;
 const SKRIPT_LAUF = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf.js")).href;
 const SKRIPT_LAUF_PG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf-pg.js")).href;
 const PGLITE_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pglite-helfer.js")).href;
@@ -451,7 +451,7 @@ test("Endet eine Datenbanksitzung nie, nennt die Ausgabe an der Zeitgrenze die n
   if (!process.env.HERMES_TEST_POSTGRES_URL) return t.skip("kein Postgres");
   const { status, ausgabe } = await testlauf(t, {
     "sitzung.test.js": `${LADEN}import { gibDatenbankFrei, sperreDatenbank } from ${JSON.stringify(HERMES_MIT_POSTGRES)};
-import { echteDatenbank } from ${JSON.stringify(ECHTES_POSTGRES)};
+import { echteDatenbank } from ${JSON.stringify(POSTGRES_DATENBANK)};
 const aufraeumen = [];
 let db;
 before(async () => { db = await echteDatenbank({ after: (haken) => aufraeumen.push(haken) }); });

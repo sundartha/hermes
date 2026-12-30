@@ -12,7 +12,7 @@ import { warteBis } from "../pg-helpers.js";
 import { HALT_MELDUNG } from "./antwort-halt.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { halteDatenbankAn, stoereDatenbank } from "./datenbank-stoerung.js";
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
