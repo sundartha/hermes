@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neueUhr, pgBossUmgebung, pgliteUmgebung } from "../gemeinsam/pgboss-umgebung.js";
+import { neueUhr, pgBossUmgebung, pgBossUmgebungAufTestdatenbank } from "../gemeinsam/pgboss-umgebung.js";
 
 const NAME = "plane";
 const MINUTE_MS = 60_000;
@@ -68,7 +68,7 @@ test("die Queue des Zeitplans hat Frist 24 Stunden und Herzschlagfenster 30 Seku
 
 test("stürzt die Instanz mit dem laufenden Lauf ab, startet der nächste Takt nach dem Herzschlagfenster statt nach 24 Stunden", async (t) => {
   const clock = neueUhr();
-  const { db, queue, weitereQueue } = await pgliteUmgebung(t, { clock });
+  const { db, queue, weitereQueue } = await pgBossUmgebungAufTestdatenbank(t, { clock });
   const echt = db.queueOptionen.bossOptions.db;
   const absturz = { aus: false };
   const sterbendeDb = {
@@ -76,7 +76,7 @@ test("stürzt die Instanz mit dem laufenden Lauf ab, startet der nächste Takt n
     executeSql: (...argumente) =>
       absturz.aus && /SET heartbeat_on/.test(argumente[0]) ? Promise.resolve({ rows: [] }) : echt.executeSql(...argumente),
   };
-  const sterbende = weitereQueue({ bossOptions: { db: sterbendeDb, backend: "pglite" } });
+  const sterbende = weitereQueue({ bossOptions: { db: sterbendeDb } });
   const zaehler = { a: 0, b: 0 };
   let freigeben;
   const blockiert = new Promise((fertig) => {

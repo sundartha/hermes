@@ -24,6 +24,11 @@ const seitenende = () => seite.scrollHeight - innerHeight;
 const offenerDialog = () => document.querySelector("dialog[open]") !== null;
 const rastetDerBrowserEin = () => seite.hasAttribute("data-rastet-ein") && !seite.hasAttribute("data-gefuehrt");
 
+function fensterOhneLeiste(abschnitt) {
+  const { minHeight, scrollMarginTop, scrollMarginBottom } = getComputedStyle(abschnitt);
+  return parseFloat(minHeight) + parseFloat(scrollMarginTop) + parseFloat(scrollMarginBottom) || 0;
+}
+
 function scrolltDieSeite(ereignis) {
   const { deltaX, deltaY, ctrlKey, target } = ereignis;
   return !ctrlKey && deltaY !== 0 && Math.abs(deltaX) <= Math.abs(deltaY) && !rolltSelbst(target);
@@ -75,12 +80,13 @@ class Anhalten {
 
   zonen() {
     const letzter = this.abschnitte.at(-1);
+    const spiel = Math.max(...this.abschnitte.slice(0, -1).map(fensterOhneLeiste)) - innerHeight;
     return this.abschnitte.map((abschnitt) => {
       const { oben, unten } = lageImDokument(abschnitt);
       const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(abschnitt);
       const von = Math.min(seitenende(), oben - parseFloat(scrollMarginTop));
       const ende = unten - innerHeight + parseFloat(scrollMarginBottom);
-      return zoneAus({ von, bis: Math.max(von, abschnitt === letzter ? seitenende() : ende), letzter: abschnitt === letzter, hoehe: innerHeight });
+      return zoneAus({ von, bis: Math.max(von, abschnitt === letzter ? seitenende() : ende), letzter: abschnitt === letzter, hoehe: innerHeight, spiel });
     });
   }
 

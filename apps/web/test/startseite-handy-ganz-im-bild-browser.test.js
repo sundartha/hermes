@@ -21,6 +21,12 @@ const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
+const STRIP_WIDTH_PX = 6;
+const STRIP_HEIGHT_PX = 56;
+const BEHIND_CLOCK_PX = 72;
+const BEHIND_BAR_PX = 104;
+const LARGEST_COLOR_STEP = 2;
+const WIDEST_PHONE = 430;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const NARROWEST_WITH_NOTE_IN_ONE_LINE = 680;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
@@ -100,7 +106,26 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+function placeOfSection(id) {
+  const { top, bottom } = document.getElementById(id).getBoundingClientRect();
+  return { top: top + scrollY, bottom: bottom + scrollY };
+}
+
+async function meanColor(base64) {
+  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))]));
+  const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+  canvas.imageSmoothingQuality = "high";
+  canvas.drawImage(image, 0, 0, 1, 1);
+  return [...canvas.getImageData(0, 0, 1, 1).data];
+}
+
+async function colorAtLeftEdge(tab, top) {
+  const strip = { ["x"]: 0, ["y"]: top, width: STRIP_WIDTH_PX, height: STRIP_HEIGHT_PX, scale: 1 };
+  const { data } = await tab.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: strip });
+  return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
+}
+
+const inPage = (call) => `(() => { ${[isShown, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -131,6 +156,25 @@ function halfWindowAndQuestionTests(onHome) {
           assert.equal(await tab.evaluate(inPage("linesOfSmallPrint()")), 1);
         }));
     }
+  }
+}
+
+function edgeColorTests(onHome) {
+  const EDGES = [
+    { name: "Schutz", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
+    { name: "Tarife", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
+    { name: "Tarife", where: "hinter der Leiste des Browsers", edgeAndInside: ({ bottom }) => [bottom - STRIP_HEIGHT_PX, bottom - STRIP_HEIGHT_PX - BEHIND_BAR_PX] },
+    { name: "Wünsche", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
+    { name: "Wünsche", where: "hinter der Leiste des Browsers", edgeAndInside: ({ bottom }) => [bottom - STRIP_HEIGHT_PX, bottom - STRIP_HEIGHT_PX - BEHIND_BAR_PX] },
+  ];
+  for (const { name, where, edgeAndInside } of EDGES) {
+    test(`${name} am Handy: Der Streifen ${where} hat dieselbe Farbe wie die Seite daneben`, () =>
+      onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+        const [edge, inside] = edgeAndInside(await tab.evaluate(inPage(`placeOfSection(${JSON.stringify(SECTIONS[name])})`)));
+        const [atEdge, atInside] = [await colorAtLeftEdge(tab, edge), await colorAtLeftEdge(tab, inside)];
+        const step = Math.max(...atEdge.map((value, channel) => Math.abs(value - atInside[channel])));
+        assert.ok(step <= LARGEST_COLOR_STEP, `Der Streifen hat die Farbe ${atEdge}, die Seite daneben ${atInside}`);
+      }));
   }
 }
 
@@ -197,8 +241,9 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   }
 
   halfWindowAndQuestionTests(onHome);
+  edgeColorTests(onHome);
 
-  for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
+  for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {
       test(`${size.width}×${size.height}, ${browserLanguage}: Schluss und Fuß der Seite passen zusammen ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {

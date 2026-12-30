@@ -1,6 +1,5 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { fromPglite } from "pg-boss";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import { diag, DiagLogLevel } from "@opentelemetry/api";
@@ -8,7 +7,7 @@ import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makeConfigOverrides } from ".././helpers.js";
 import { neuePglite } from ".././pglite-helfer.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from ".././gemeinsam/otlp-empfaenger.js";
-import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from ".././gemeinsam/pgboss-umgebung.js";
+import { bossDatenbank, neueUhr, pgBossUmgebung, wackeligeWarteschlange } from ".././gemeinsam/pgboss-umgebung.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 const TOKEN = "t".repeat(20);
@@ -151,7 +150,7 @@ test("K4-5b: ohne Messmöglichkeit wird für die Warteschlange nichts beobachtet
 
 test("K4-6b: eine kurze Seite wartender Aufträge kostet genau eine Abfrage je Auftragsart", async (t) => {
   const eingebettet = await neuePglite();
-  const echt = fromPglite(eingebettet);
+  const echt = bossDatenbank(eingebettet);
   let abfragen = 0;
   const db = {
     ...echt,
@@ -160,7 +159,7 @@ test("K4-6b: eine kurze Seite wartender Aufträge kostet genau eine Abfrage je A
       return echt.executeSql(...argumente);
     },
   };
-  const queue = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ bossOptions: { db, backend: "pglite" } }));
+  const queue = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ bossOptions: { db } }));
   t.after(() => queue.stop());
   const kosten = async () => {
     const vorher = abfragen;

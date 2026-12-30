@@ -92,18 +92,22 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
 }
 
 /* Safari auf dem iPhone zeigt die Seite auch hinter der Uhr und hinter seiner Leiste. Jeder Abschnitt ragt dort deshalb oben und
-   unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild. */
+   unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild.
+   --spiel: so viel höher wird das Fenster, wenn die Leiste einklappt. Der Inhalt ist so hoch wie das kleine Fenster und steht
+   mitten im großen: So ist er mit und ohne Leiste ganz zu sehen, und die Seite muss dabei nicht umbauen. */
 @media (max-aspect-ratio: 1/1) and (pointer: coarse) {
   [data-fassung="desktop"] {
-    --ob: 4.5rem;
-    --un: 5rem;
+    --spiel: calc(100lvh - 100svh);
+    --ob: calc(4.5rem + 0.5 * var(--spiel));
+    --un: calc(6.5rem + 0.5 * var(--spiel));
   }
 
   [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss) {
-    min-height: calc(var(--ob) + 100lvh + var(--un));
+    min-height: calc(var(--ob) + 100svh + var(--un));
+    overflow: clip visible;
     border: solid transparent;
     border-width: var(--ob) 0 var(--un);
-    scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
+    scroll-margin: -4.5rem 0 -6.5rem;
   }
 
   [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss)::before {
@@ -111,9 +115,9 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
   }
 
   [data-fassung="desktop"] > .schluss {
-    min-height: calc(var(--ob) + 100lvh - var(--fuss));
+    --ob: calc(4.5rem + var(--spiel));
+    min-height: calc(var(--ob) + 100svh - var(--fuss));
     border-bottom: 0;
-    overflow: clip visible;
     scroll-margin-bottom: 100lvh;
   }
 }

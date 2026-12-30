@@ -4,8 +4,9 @@ import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_uebergabe_ohne_zuschlag";
@@ -26,11 +27,13 @@ const { warteBis } = await import("../pg-helpers.js");
 
 let store = null;
 const anlegen = aufraeumenVormerken(() => store);
-const db = await anlegen(await vorlage("leer", async () => {}, []));
-await db.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
+const sitzung = await anlegen(await vorlage("leer", async () => {}, []));
+await sitzung.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_ohne_zuschlag_app;
   SET ROLE uebergabe_ohne_zuschlag_app;`);
-poolAufPglite(db);
+const ausleihen = sitzungsSperre();
+poolAufPglite(sitzung, { ausleihen });
+const db = zwischenAusleihen(sitzung, ausleihen);
 
 const imMandanten = (anweisung, parameter = []) =>
   db.transaction(async (tx) => {

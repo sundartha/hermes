@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import {
-  SWEEP_FEHLER,
   SWEEP_FINGERABDRUCK,
   abweichendeLeitung,
   passendeLeitung,
@@ -99,8 +98,8 @@ async function belegBeimAnruf(store) {
   };
 }
 
-const ohneFehler = (zeilen) =>
-  assert.equal(zeilen.includes(SWEEP_FEHLER), false, `der Sweep laeuft ohne Fehler durch: ${zeilen.join(" | ")}`);
+const ohneFehler = ({ zeilen, gescheitert }) =>
+  assert.equal(gescheitert, false, `der Sweep laeuft ohne Fehler durch: ${zeilen.join(" | ")}`);
 
 for (const { fall, tenantId, vorDemStart } of [
   { fall: "eines Kunden, den A schon kennt", tenantId: KUNDE, vorDemStart: true },
@@ -114,10 +113,10 @@ for (const { fall, tenantId, vorDemStart } of [
     if (!vorDemStart) await db.kundeAnlegen(tenantId);
     await db.nummerAnlegen(tenantId);
 
-    const zeilen = await sweepe(a, passt);
+    const ergebnis = await sweepe(a, passt);
 
     assert.deepEqual(await belegBeimAnruf(b), { zeitpunkt: JETZT, fingerabdruck: SWEEP_FINGERABDRUCK });
-    ohneFehler(zeilen);
+    ohneFehler(ergebnis);
     assert.equal(await a.ensureTenant(tenantId), true);
   });
 }
@@ -127,11 +126,11 @@ test("Steht der Beleg nur in der Datenbank und weicht die Leitung ab, ist er nac
   await db.belegEintragen({ zeitpunkt: FRUEHER, fingerabdruck: SWEEP_FINGERABDRUCK });
   assert.deepEqual(await belegBeimAnruf(b), { zeitpunkt: FRUEHER, fingerabdruck: SWEEP_FINGERABDRUCK });
 
-  const zeilen = await sweepe(a, weichtAb);
+  const ergebnis = await sweepe(a, weichtAb);
 
   assert.deepEqual(await belegBeimAnruf(b), OHNE_BELEG);
   assert.deepEqual((await db.nummerInDatenbank()).beleg, OHNE_BELEG);
-  ohneFehler(zeilen);
+  ohneFehler(ergebnis);
 });
 
 for (const { fall, beleg } of [
@@ -141,17 +140,17 @@ for (const { fall, beleg } of [
   test(`Weicht die Leitung ab und ist ${fall} gesetzt, sind danach beide Felder leer`, async () => {
     const { db, a } = await kundeMitNummerAufZweiInstanzen({ beleg });
 
-    const zeilen = await sweepe(a, weichtAb);
+    const ergebnis = await sweepe(a, weichtAb);
 
     assert.deepEqual((await db.nummerInDatenbank()).beleg, OHNE_BELEG);
-    ohneFehler(zeilen);
+    ohneFehler(ergebnis);
   });
 }
 
 test("Gibt eine andere Instanz die Nummer frei, waehrend der Sweep ihre Leitung abruft, bekommt die freigegebene Nummer keinen Beleg", async () => {
   const { db, a } = await kundeMitNummerAufZweiInstanzen();
 
-  const zeilen = await sweepe(a, async () => {
+  const ergebnis = await sweepe(a, async () => {
     await db.freigeben();
     return passt();
   });
@@ -159,7 +158,7 @@ test("Gibt eine andere Instanz die Nummer frei, waehrend der Sweep ihre Leitung 
   const nummer = await db.nummerInDatenbank();
   assert.equal(nummer.status, "released");
   assert.deepEqual(nummer.beleg, OHNE_BELEG);
-  ohneFehler(zeilen);
+  ohneFehler(ergebnis);
 });
 
 test("Bei gleichem Fingerabdruck bleibt der erste Zeitpunkt, auch wenn er nur in der Datenbank steht", async () => {
@@ -167,10 +166,10 @@ test("Bei gleichem Fingerabdruck bleibt der erste Zeitpunkt, auch wenn er nur in
   const erster = { zeitpunkt: FRUEHER, fingerabdruck: SWEEP_FINGERABDRUCK };
   await db.belegEintragen(erster);
 
-  const zeilen = await sweepe(a, passt);
+  const ergebnis = await sweepe(a, passt);
 
   assert.deepEqual(await belegBeimAnruf(b), erster);
-  ohneFehler(zeilen);
+  ohneFehler(ergebnis);
 });
 
 test("Bei neuem Fingerabdruck werden Zeitpunkt und Fingerabdruck ersetzt", async () => {
@@ -178,8 +177,8 @@ test("Bei neuem Fingerabdruck werden Zeitpunkt und Fingerabdruck ersetzt", async
     beleg: { zeitpunkt: FRUEHER, fingerabdruck: ANDERER_FINGERABDRUCK },
   });
 
-  const zeilen = await sweepe(a, passt);
+  const ergebnis = await sweepe(a, passt);
 
   assert.deepEqual(await belegBeimAnruf(b), { zeitpunkt: JETZT, fingerabdruck: SWEEP_FINGERABDRUCK });
-  ohneFehler(zeilen);
+  ohneFehler(ergebnis);
 });

@@ -21,6 +21,10 @@
   inset: 0;
 }
 
+.f-dach-hoch {
+  display: none;
+}
+
 .f-himmel i {
   opacity: 0;
   will-change: opacity;

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createPortalRunner } from "../src/kundenkonto/eingang.ts";
+import { imMandantenArbeit } from "../src/store/eingang.js";
 
 export async function readAcrossTenants(readRows, { runner } = {}) {
   const active = runner ?? (await createPortalRunner());
@@ -8,8 +9,7 @@ export async function readAcrossTenants(readRows, { runner } = {}) {
       const tenants = (await client.query(`SELECT id FROM tenant`)).rows;
       const out = [];
       for (const t of tenants) {
-        await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [t.id]);
-        out.push(...(await readRows(client, t.id)));
+        out.push(...(await imMandantenArbeit(client, { tenantId: t.id }, () => readRows(client, t.id))));
       }
       return out;
     });

@@ -20,10 +20,6 @@
   pointer-events: none;
 }
 
-[data-fassung="desktop"] .schluss .wrap {
-  position: relative;
-}
-
 [data-fassung="desktop"] .schluss h2 {
   max-width: 13ch;
   font-size: clamp(3 * var(--e), min(6vw, 10vh), 6 * var(--e));
@@ -130,20 +126,46 @@
   }
 }
 
-/* Am Handy steht der Flügel so groß wie möglich unter dem Knopf, der fast so breit ist wie das Fenster. */
+/* Am Handy steht der Flügel wie in den anderen Abschnitten oben rechts neben der Überschrift: Der Knopf ist fast so breit wie das Fenster. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] > .schluss {
-    padding-bottom: calc(6 * var(--e)); /* Platz für den Flügel, sonst ragt er in den Knopf */
+    justify-content: center;
+    padding: calc(1.25 * var(--e)) 0 calc(0.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss .verbinden {
+    margin-top: calc(1.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-mit {
+    margin-top: calc(1.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    margin-top: calc(0.625 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss .wrap {
+    position: relative;
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    font-size: min(11.8vw, 3.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss h2 em {
+    width: fit-content;
   }
 
   [data-fassung="desktop"] .schluss-fluegel {
-    right: 4vw;
-    bottom: calc(1.25 * var(--e));
-    width: min(32vw, 8 * var(--e));
+    top: calc(-1.75 * var(--e));
+    right: 0;
+    bottom: auto;
+    width: 22vw;
   }
 
   [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {
-    max-width: 46vw;
+    max-width: none;
   }
 }
 

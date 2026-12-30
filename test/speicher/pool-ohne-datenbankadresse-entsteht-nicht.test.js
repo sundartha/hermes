@@ -95,7 +95,14 @@ test("Speicher ohne Datenbankadresse: oeffneSpeicher bricht mit DATABASE_URL ab 
   assert.deepEqual(pools, [], "erwartet: ohne Datenbankadresse entsteht kein pg.Pool");
 });
 
-test("Speicher mit Datenbankadresse: genau ein Pool mit dieser Adresse, höchstens 6 Verbindungen, 10 s Frist für den Aufbau und 30 s je Anweisung", { timeout: ZEITGRENZE_MS }, async () => {
+test("Speicher mit Datenbankadresse: der Hauptpool mit höchstens 6 Verbindungen und die eine eigene Verbindung für den Start nutzen diese Adresse, 10 s Frist für den Aufbau und 30 s je Anweisung", { timeout: ZEITGRENZE_MS }, async () => {
   const { ausgabe, pools } = await speicherOeffnenImKind(ADRESSE);
-  assert.deepEqual(pools, [{ connectionString: ADRESSE, max: 6, connectionTimeoutMillis: 10_000, statement_timeout: 30_000 }], `erwartet: genau ein Pool mit diesen Optionen:\n${ausgabe}`);
+  assert.deepEqual(
+    pools.toSorted((links, rechts) => links.max - rechts.max),
+    [
+      { connectionString: ADRESSE, max: 1, connectionTimeoutMillis: 10_000, statement_timeout: 30_000 },
+      { connectionString: ADRESSE, max: 6, connectionTimeoutMillis: 10_000, statement_timeout: 30_000 },
+    ],
+    `erwartet: genau diese beiden Pools:\n${ausgabe}`,
+  );
 });

@@ -88,6 +88,13 @@ body:where(:has([data-fassung="desktop"])) > .borte {
   --fuss: calc(19 * var(--e));
 }
 
+/* Am Handy steht der Fuß dicht, damit er mit dem ganzen Schluss auf einen Bildschirm passt. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] {
+    --fuss: calc(7.1 * var(--e) + 10.875rem);
+  }
+}
+
 @media (min-width: 560px) and (max-width: 659.98px) {
   [data-fassung="desktop"] {
     --fuss: calc(14.9 * var(--e) + 5.3125rem);
@@ -129,6 +136,18 @@ body:where(:has([data-fassung="desktop"])) > .fu::before {
 
 body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
   display: contents;
+}
+
+@media (max-width: 559.98px) {
+  body:where(:has([data-fassung="desktop"])) > .borte {
+    height: calc(1.75 * var(--e));
+    background-size: calc(1.75 * var(--e)) calc(1.75 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    row-gap: calc(0.25 * var(--e));
+    padding-block: calc(1.125 * var(--e)) var(--e);
+  }
 }
 
 /* Der Flügel steht als ::before, weil ein Sprachwechsel den Inhalt der Marke ersetzt. Die Zeile ist so hoch wie
@@ -212,6 +231,13 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
   font-size: max(0.9rem, 0.875 * var(--e));
   font-weight: 400;
   transition: background-color 0.2s;
+}
+
+@media (max-width: 559.98px) {
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+    padding: 0 calc(0.5 * var(--e));
+    line-height: 1.2;
+  }
 }
 
 /* Schmal steht im Kopf neben der Marke nur „Anmelden“, als feine Linie wie ein Knopf. Der große Knopf steht gleich darunter. */

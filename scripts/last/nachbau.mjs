@@ -50,7 +50,6 @@ const ARGUMENTE_AB = 2;
 const JSON_EINRUECKUNG = 2;
 const DATENBANK = "hermes";
 const RECHNER = "http://127.0.0.1";
-const ABZUGLEICHEN_SQL = "SELECT count(*)::int AS nummern FROM number WHERE status = 'active' AND provider_agent_phone_number_id IS NOT NULL";
 const SCHREIBT_AN_NUMMERN_SQL = "SELECT count(*)::int AS schreibend FROM pg_locks WHERE relation = 'number'::regclass AND mode = 'RowExclusiveLock'";
 
 const fuehreAus = promisify(execFile);
@@ -205,8 +204,7 @@ async function starteDatenbank({ kennung, container }, { port, groesse, abbild, 
   return teil;
 }
 
-async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
-  const { nummern } = await leseZeile(datenbank, ABZUGLEICHEN_SQL);
+function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
   let bisher;
   let ruhigSeit;
   return async () => {
@@ -216,9 +214,8 @@ async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
       bisher = nummernabfragen;
       ruhigSeit = Date.now();
     }
-    const nichtBegonnen = nummern > 0 && nummernabfragen === 0;
-    if (nichtBegonnen || Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
-      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen bei ${nummern} registrierten Nummern, ${schreibend} laufende Schreibvorgänge`);
+    if (Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
+      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen, ${schreibend} laufende Schreibvorgänge`);
     }
   };
 }
@@ -242,7 +239,7 @@ async function starteStand(grundlage, { serverPorts, startabgleichFristS, ...ang
   const { ersatz, datenbank } = grundlage;
   const { signal } = angaben;
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
-  const abgleich = startabgleichFristS && { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: await pruefeAbgleichFertig({ ersatz, datenbank }, signal), signal };
+  const abgleich = startabgleichFristS && { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: pruefeAbgleichFertig({ ersatz, datenbank }, signal), signal };
   const teile = [];
   for (const [stelle, port] of serverPorts.entries()) teile.push(await starteServer(grundlage, { nummer: stelle + 1, port, telnyxSchluessel }, angaben));
   if (abgleich) await warteBisBereit(teile[0], abgleich);

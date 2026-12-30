@@ -96,12 +96,12 @@
   }
 }
 
-/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 756, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
+/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 710, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
    darüber hinaus an Platz hat, es verteilt sich auf die Abstände. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
-    --u: min(calc(1vw / 4.02), calc(1svh / 7.56));
-    --luft: max(0px, calc(100svh - 756 * var(--u)));
+    --u: min(calc(1vw / 4.02), calc(1svh / 7.1));
+    --luft: max(0px, calc(100svh - 710 * var(--u)));
     --e: calc(16 * var(--u));
     justify-content: flex-start;
     padding: 0;
@@ -114,7 +114,7 @@
     flex-direction: column;
     width: auto;
     margin: 0;
-    padding: calc(15 * var(--u) + 0.12 * var(--luft)) calc(22 * var(--u)) calc(100lvh - 100svh + 13 * var(--u) + 0.08 * var(--luft));
+    padding: calc(15 * var(--u) + 0.12 * var(--luft)) calc(22 * var(--u)) calc(13 * var(--u) + 0.08 * var(--luft));
   }
 
   [data-fassung="desktop"] .preise h2 {

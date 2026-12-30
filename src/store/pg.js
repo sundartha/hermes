@@ -114,9 +114,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anleger = macheMandantAnleger({ ...SPALTE_JE_SCHLUESSEL, ...STAMMDATEN_SPALTEN });
   const schreiber = schreibvorgaenge.laeufer(runner);
 
-  async function init() {
+  async function init(startRunner = runner) {
     wache.leeren();
-    await runner.withClient((client) => mitStartFrist(client, () => aufbauen(client, prepareSchema)));
+    await startRunner.withClient((client) => mitStartFrist(client, () => aufbauen(client, prepareSchema)));
   }
 
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };

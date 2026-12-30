@@ -128,8 +128,8 @@
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .schutz {
     --kopf: calc(16.5 * var(--e));
-    --bild: min(115vw, max(17rem, (100svh - var(--kopf)) / 0.9938));
-    --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.9938);
+    --bild: min(115vw, max(17rem, (100svh - var(--kopf)) / 0.935));
+    --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.935);
     padding-top: calc(1.125 * var(--e) + 0.24 * var(--luft));
   }
 
@@ -158,6 +158,7 @@
   [data-fassung="desktop"] .sw-szene {
     width: var(--bild);
     margin-top: calc(var(--bild) * -0.2313 + 0.5 * var(--luft));
+    margin-bottom: calc(var(--bild) * -0.0588);
     margin-left: calc((100vw - var(--bild)) * 0.55);
   }
 
@@ -193,6 +194,18 @@
 
   [data-fassung="desktop"] .sw-szene {
     margin-top: calc(var(--bild) * -0.2313 + 0.64 * var(--luft) - min(var(--luft), 2.75 * var(--e)));
+  }
+}
+
+/* Hinter der Leiste von Safari (grund.css) geht der Boden weiter. */
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+  [data-fassung="desktop"] .schutz::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: auto 0 calc(-1 * var(--un));
+    height: var(--un);
+    background: #3b1620;
   }
 }
 
