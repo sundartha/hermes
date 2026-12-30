@@ -5,9 +5,10 @@ import { BASE_ENV } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_abfrage_boot";
@@ -41,8 +42,9 @@ async function datenbankAnlegen(storeHolen) {
   await db.exec(`CREATE ROLE abfrage_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO abfrage_boot_app;
     SET ROLE abfrage_boot_app;`);
-  poolAufPglite(db);
-  return db;
+  const ausleihen = sitzungsSperre();
+  poolAufPglite(db, { ausleihen });
+  return zwischenAusleihen(db, ausleihen);
 }
 
 const alsMandant = (db, arbeit) =>

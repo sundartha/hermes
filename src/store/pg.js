@@ -38,8 +38,7 @@ import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { geltendeFristMs, ohneZeitpunkt } from "../db/antwortfrist.ts";
-import { offenerSchritt } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit, inTransaktion } from "../db/im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
@@ -71,30 +70,10 @@ export { macheSpeicherSperre } from "./sperre.js";
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
 const CALL_DES_KUNDEN_SQL = `SELECT * FROM call WHERE tenant_id = $2 AND (id = $1 OR twilio_sid = $1) ORDER BY (id = $1) DESC, id LIMIT 1`;
-const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
-const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 
 const zugriffFristMs = () => geltendeFristMs(config.store.webhookZustellungZugriffFristMs);
 const lesefristMs = () => Math.ceil(zugriffFristMs() * LESEFRIST_ANTEIL);
-
-function mitLesefrist(runner) {
-  return {
-    withClient: (fn) =>
-      runner.withClient(async (client) => {
-        const fristMs = lesefristMs();
-        const frist = String(fristMs);
-        if (offenerSchritt(client)) return inTransaktion(client, { fristMs }, () => fn(client));
-        const { rows } = await client.query(FRISTEN_LESEN_SQL);
-        await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
-        try {
-          return await fn(client);
-        } finally {
-          await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
-        }
-      }),
-  };
-}
 
 async function mitStartFrist(client, arbeit) {
   const { anheben, zuruecksetzen } = startFrist();
@@ -309,29 +288,29 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
     }
   }
 
-  const anrufDesKundenLesen = (client, { id, mandant }) =>
-    imMandantenArbeit(client, { tenantId: mandant }, async () => {
+  const anrufDesKundenLesen = (client, { id, mandant, fristMs }) =>
+    imMandantenArbeit(client, { tenantId: mandant, fristMs }, async () => {
       const { rows } = await client.query(CALL_DES_KUNDEN_SQL, [id, mandant]);
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
 
-  async function anrufLesen(client, id) {
-    const gefunden = await findeAnrufZuKennung(client, id);
+  async function anrufLesen(client, id, fristMs) {
+    const gefunden = await findeAnrufZuKennung(client, id, { fristMs });
     if (!gefunden) return null;
-    return imMandantenArbeit(client, { tenantId: gefunden.tenantId }, async () => {
+    return imMandantenArbeit(client, { tenantId: gefunden.tenantId, fristMs }, async () => {
       const rows = (await client.query(CALL_ZEILE_SQL, [gefunden.callId])).rows;
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
   }
 
   async function leseAusDatenbank(id, { client, inReihe = false, nurUnter } = {}) {
-    const lesen = (frisch) =>
-      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant }) : anrufLesen(frisch, id);
+    const lesen = (frisch, fristMs) =>
+      nurUnter ? anrufDesKundenLesen(frisch, { id, mandant: nurUnter.mandant, fristMs }) : anrufLesen(frisch, id, fristMs);
     try {
       if (!client && !inReihe) await anlegenAbwarten(anrufAnlegen, id);
       const gelesen = client
         ? await lesen(client)
-        : await mitZeitgrenze(mitLesefrist(runner), { arbeit: lesen, nurFrist: true });
+        : await mitZeitgrenze(runner, { arbeit: (frisch) => lesen(frisch, lesefristMs()), nurFrist: true });
       wacheNachLesen(wache, { callId: id, nurUnter }, gelesen);
       return gelesen;
     } catch (err) {
