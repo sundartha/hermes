@@ -8,7 +8,6 @@ import {
   makeFixedWindowCounter,
   RATE_WINDOW_MS,
   RATE_SWEEP_INTERVAL_MS,
-  anteiligesLimit,
   makeHealthzRoutes,
   uebernehmeBesucherAdresse,
   anfrageKennungMiddleware,
@@ -136,8 +135,7 @@ export function installGlobalMiddleware({
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 
-  const limitJeInstanz = anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen);
-  const rateLimiter = createRateLimiter(limitJeInstanz);
+  const rateLimiter = createRateLimiter(config.safety.rateLimitPerMin);
   const initSchranke = makeInitTokenSchranke(config);
   app.use((req, res, next) => {
     if (istInitWebhookAnfrage(req)) return initSchranke(req, res, next);
@@ -155,9 +153,9 @@ export function installGlobalMiddleware({
   app.use((req, res, next) => (hatEigenenParser(req) ? next() : urlencodedParser(req, res, next)));
   app.use((req, res, next) => (hatEigenenParser(req) ? next() : jsonParser(req, res, next)));
 
-  const mcpDrosseln = makeMcpDrosseln({ limitPerMin: limitJeInstanz });
+  const mcpDrosseln = makeMcpDrosseln({ limitPerMin: config.safety.rateLimitPerMin });
 
-  return { mcpDrosseln, limitJeInstanz, mcpBodyParsers: [urlencodedParser, jsonParser] };
+  return { mcpDrosseln, mcpBodyParsers: [urlencodedParser, jsonParser] };
 }
 
 function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} }) {
@@ -252,7 +250,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     vorspannAblauf,
     auflegen,
     mcpDrosseln,
-    limitJeInstanz,
     mcpBodyParsers,
     texte,
     abrechnungsverfolgung,
@@ -302,7 +299,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       store,
       config,
       audit,
-      neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
+      neuerBegrenzer: () => createRateLimiter(config.safety.rateLimitPerMin, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
       ergebnisseIn: texte.ergebnisseIn,
     }),
@@ -384,7 +381,7 @@ export async function buildApp(deps) {
   const app = express();
   app.set("trust proxy", 1);
 
-  const { mcpDrosseln, limitJeInstanz, mcpBodyParsers } = installGlobalMiddleware({
+  const { mcpDrosseln, mcpBodyParsers } = installGlobalMiddleware({
     app,
     config,
     telemetrie,
@@ -454,7 +451,7 @@ export async function buildApp(deps) {
 
   app.use(elevenLabsMeldungen(deps));
 
-  registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
+  registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, mcpBodyParsers }, operatorAuth });
 
   app.use(errorHandler);
 

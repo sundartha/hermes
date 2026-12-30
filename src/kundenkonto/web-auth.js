@@ -11,7 +11,6 @@ import {
   jetztMs,
   fristSignal,
   createRateLimiter,
-  anteiligesLimit,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_FOUND,
@@ -151,9 +150,7 @@ export function makeWebAuthRoutes(deps) {
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
-  const begrenzer = createRateLimiter(
-    anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen),
-  );
+  const begrenzer = createRateLimiter(config.safety.rateLimitPerMin);
 
   async function mintSession(res, { sub, email, firstName, lastName, sprache, workosSessionId }) {
     const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email, ...(sprache && { sprache }) });
