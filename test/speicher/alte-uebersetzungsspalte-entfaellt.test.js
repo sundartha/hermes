@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { datenbankVorDemAusrollen } from "../gemeinsam/datenbank-vor-dem-ausrollen.js";
-import { migrationenStarten, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
+import { migrationenStarten, neueHermesDatenbank, testdatenbankAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const LETZTE_MIGRATION_DAVOR = 20261230151243;
@@ -20,7 +20,7 @@ const ALTE_SPALTE_SQL = `SELECT column_name FROM information_schema.columns
 const alteSpalte = async (db) => (await db.query(ALTE_SPALTE_SQL)).rows.map((zeile) => zeile.column_name);
 
 test("Startet Hermes auf einer Datenbank im Stand davor, ist die alte Spalte text der übersetzten Ergebnisse weg, und die gespeicherte Übersetzung steht unverändert da", ZEITGRENZE, async (t) => {
-  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, pgliteAlsRolleOhneSuperuser);
+  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, testdatenbankAlsRolleOhneSuperuser);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
   await db.exec(BESTAND_ANLEGEN);
   assert.deepEqual(await alteSpalte(db), ["text"], "Vorbedingung: vor dem Ausrollen gibt es die alte Spalte");
