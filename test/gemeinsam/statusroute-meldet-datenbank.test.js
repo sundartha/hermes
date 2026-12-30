@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { performance } from "node:perf_hooks";
 
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { hauptPoolAus, poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
@@ -23,7 +22,6 @@ import {
   COMMIT,
   INSTANZ,
   STANDARD_FRIST_MS,
-  FRIST_UNSCHAERFE_MS,
   ABRUFE_PRO_MINUTE,
   MEHRERE_ABRUFE,
   FEHLERDETAIL,
@@ -40,6 +38,7 @@ import {
   abgelehnteAuditZeilen,
   pruefeAbgelehnt,
 } from "./statusroute-hilfe.mjs";
+import { warteAufErgebnis } from "./instanz-ausgabe.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
@@ -323,16 +322,39 @@ test("[NIE4] mehr als 30 Abrufe je Minute bekommen in der App 429, auch mit guel
   assert.equal(antworten[ABRUFE_PRO_MINUTE].status, HTTP_TOO_MANY_REQUESTS);
 });
 
-test("[NIE5] eine haengende Datenbankprobe belegt in der App hoechstens eine Verbindung, die Antwort kommt nach 2000 ms als 503", async (t) => {
+function zaehleAngemeldeteAbrufe() {
+  let gezaehlt = 0;
+  let alleDa;
+  const dreiAbrufe = new Promise((fertig) => {
+    alleDa = fertig;
+  });
+  const auth = {
+    ...config.auth,
+    get statusToken() {
+      gezaehlt += 1;
+      if (gezaehlt === MEHRERE_ABRUFE) setImmediate(alleDa);
+      return SCHLUESSEL;
+    },
+  };
+  return { konfigurationMitZaehler: { ...config, auth }, dreiAbrufe };
+}
+
+test("[NIE5] eine haengende Datenbankprobe belegt in der App hoechstens eine Verbindung, die Antwort kommt nach genau 2000 ms als 503", async (t) => {
   datenbankStellen(haengt);
-  const beginn = performance.now();
-  const antworten = await mitApp(t, (basis) =>
-    Promise.all(Array.from({ length: MEHRERE_ABRUFE }, () => abrufen(basis))),
-  );
-  const dauer = performance.now() - beginn;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { konfigurationMitZaehler, dreiAbrufe } = zaehleAngemeldeteAbrufe();
+  let beantwortet = 0;
+  const antworten = await mitAppMit({ config: konfigurationMitZaehler, speicher, buildApp }, async (basis) => {
+    const abrufe = Array.from({ length: MEHRERE_ABRUFE }, () => abrufen(basis).finally(() => (beantwortet += 1)));
+    await warteAufErgebnis("drei angemeldete Abrufe an der Statusroute", () => dreiAbrufe, t.signal);
+    t.mock.timers.tick(STANDARD_FRIST_MS - 1);
+    await abrufen(basis, { pfad: "/healthz" });
+    assert.equal(beantwortet, 0, "nach 1999 ms ist noch kein Abruf beantwortet");
+    t.mock.timers.tick(1);
+    return Promise.all(abrufe);
+  });
   for (const antwort of antworten) pruefeZustand(antwort, HTTP_SERVICE_UNAVAILABLE, false);
   assert.equal(datenbank.verbindungen, 1);
-  assert.ok(dauer >= STANDARD_FRIST_MS - FRIST_UNSCHAERFE_MS, `Antwort nach ${dauer} ms`);
 });
 
 test("[NIE6] der Status-Schluessel oeffnet /intern/anrufpause weder lesend noch schreibend, der Deploy-Token unveraendert", async (t) => {

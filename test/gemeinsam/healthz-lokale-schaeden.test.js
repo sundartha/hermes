@@ -14,29 +14,6 @@ const TAKTE_JE_FENSTER = 20;
 const GRENZE_MS = 2000;
 const FENSTER_FOLGE = 6;
 const POOL_STAU_MS = 300_000;
-const KURZ = Object.freeze({
-  taktMs: 4,
-  taktJeFenster: 2,
-  loopGrenzeMs: 150,
-  loopFensterFolge: 2,
-  poolStauMs: 1000,
-});
-const BLOCKADE_MS = 400;
-const RUNDEN = 6;
-
-function blockiere(ms) {
-  const ende = performance.now() + ms;
-  while (performance.now() < ende) continue;
-}
-
-async function mitBlockaden(runden) {
-  for (let runde = 0; runde < runden; runde += 1) {
-    blockiere(BLOCKADE_MS);
-    await new Promise((fertig) => setImmediate(fertig));
-    await new Promise((fertig) => setImmediate(fertig));
-  }
-}
-
 async function mitHealthz({ poolZustand, healthzOptionen }, aufruf) {
   const router = express.Router();
   registerPublicRoutes({ app: router, config: CONFIG, store: { poolZustand }, healthzOptionen });
@@ -144,11 +121,15 @@ test("Healthz: ohne Pool (json-Speicher) bleibt es auch nach langer Zeit bei 200
   });
 });
 
-test("Healthz: der echte Event-Loop, dauerhaft blockiert -> 503, ein einzelner Ausreisser nicht", async () => {
-  await mitHealthz({ healthzOptionen: { schwellen: KURZ } }, async (hole) => {
-    await mitBlockaden(1);
+test("Healthz: mit der Uhr und den Grenzen des Betriebs bleibt ein einzelner Ausreisser gesund, sechs Fenster mit 2001 ms Verzug ergeben 503", async (t) => {
+  const { uhr, fenster } = simulierteUhr(t);
+  t.mock.method(performance, "now", uhr);
+  await mitHealthz({}, async (hole) => {
+    fenster(GRENZE_MS + 1);
     assert.equal((await hole()).status, HTTP_OK);
-    await mitBlockaden(RUNDEN);
-    assert.equal((await hole()).status, HTTP_SERVICE_UNAVAILABLE);
+    wiederholt(FENSTER_FOLGE - 1, () => fenster(GRENZE_MS + 1));
+    const krank = await hole();
+    assert.equal(krank.status, HTTP_SERVICE_UNAVAILABLE);
+    assert.equal(krank.koerper.schaden, "event-loop");
   });
 });
