@@ -7,6 +7,7 @@ import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
 const LAUF = "kundenkennzahlen";
+const BEGINN_JE_KUNDE = "call_tenant_started_at_idx";
 const ANRUFE_AUS_100_TAGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
   SELECT 'anruf-' || n, 'kunde-' || (n % 7), 'strom-' || n, 'outbound', 'completed',
     to_char(timestamp '2027-01-13 09:00:00' - (n % 100) * interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS".000Z"')
@@ -31,7 +32,7 @@ async function abfragenWaehrend(arbeit) {
   return gesendet;
 }
 
-test("Bei 20.000 Anrufen findet Hermes die Anrufe der Woche und die noch offenen über den Index auf ihrem Beginn, ohne alle Anrufe zu lesen", ZEITGRENZE, async () => {
+test("Bei 20.000 Anrufen findet Hermes die Anrufe der Woche und die noch offenen über den Index auf ihrem Beginn, erneute Anrufe desselben Kunden auch über Kunde und Beginn, ohne alle Anrufe zu lesen", ZEITGRENZE, async () => {
   const { halteLauftakteAn, offeneArbeitAbwarten, starteGeplantenLauf } = await import("../../src/utils/eingang.ts");
   const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
   const { db } = laufendesHermes();
@@ -51,5 +52,6 @@ test("Bei 20.000 Anrufen findet Hermes die Anrufe der Woche und die noch offenen
     await transaktion.query(`SET LOCAL ROLE ${SYSTEM_LESER}`);
     return zugriffeDerAbfragen(transaktion, anrufabfragen, "call");
   });
-  liestUeber(zugriffe, "call_started_at_idx", "Anrufe der Woche und offene Anrufe");
+  const ohneErneuteAnrufe = zugriffe.filter(({ index }) => index !== BEGINN_JE_KUNDE);
+  liestUeber(ohneErneuteAnrufe, "call_started_at_idx", "Anrufe der Woche und offene Anrufe");
 });
