@@ -132,6 +132,11 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
     border-bottom: 0;
     scroll-margin-bottom: 100lvh;
   }
+
+  /* Unter dem Schluss steht der Fuß, sonst läge die Körnung dunkel auf dessen oberem Teil. */
+  [data-fassung="desktop"] > .schluss::before {
+    bottom: 0;
+  }
 }
 
 /* Was nicht im Fenster ist, bewegt sich nicht. Sonst malt der Browser es bei jedem Bild neu, und das Sichtbare ruckelt. */
