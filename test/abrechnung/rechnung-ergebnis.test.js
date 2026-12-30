@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { antwortZurZahlung, befundAus, koennteNeuesMittelBelasten, mussStorniertWerden, zahlungUnterwegs } from "../../src/billing/rechnung-ergebnis.ts";
+import { antwortZurZahlung, befundAus, koennteNeuesMittelBelasten, mussStorniertWerden, unbestaetigteZahlung, zahlungUnterwegs } from "../../src/billing/rechnung-ergebnis.ts";
 
 const versuch = (zahlung, status = "open") => ({ object: "invoice_payment", status, payment: { type: "payment_intent", payment_intent: { object: "payment_intent", client_secret: "pi_1_secret_erfunden", ...zahlung } } });
 const rechnung = (status, ...versuche) => ({ id: "in_wechsel", object: "invoice", status, payments: { object: "list", has_more: false, data: versuche } });
@@ -74,6 +74,18 @@ for (const { fall, beiStripe, erwartet } of [
 ]) {
   test(`Die Rechnung für den Wechsel ließ sich nicht stornieren, könnte ein neues Zahlungsmittel sie noch bezahlen? ${fall}`, () => {
     assert.equal(koennteNeuesMittelBelasten(befundAus(beiStripe)), erwartet);
+  });
+}
+
+for (const { fall, beiStripe, erwartet } of [
+  { fall: "Klarna wartet auf die Bestätigung: ja, diese Zahlung mit ihrem Zahlungsmittel", beiStripe: NIE_BESTAETIGT, erwartet: { zahlung: "pi_1", zahlungsmittel: "pm_klarna" } },
+  { fall: "die Bank wartet auf den Kunden: nein", beiStripe: FREIGABE, erwartet: null },
+  { fall: "die Rechnung ist bezahlt: nein", beiStripe: BEZAHLT, erwartet: null },
+  { fall: "die Rechnung ist abgeschrieben: nein", beiStripe: rechnung("uncollectible"), erwartet: null },
+  { fall: "zur offenen Rechnung gibt es keine Zahlung: nein", beiStripe: rechnung("open"), erwartet: null },
+]) {
+  test(`Muss Hermes die Zahlung noch bestätigen? ${fall}`, () => {
+    assert.deepEqual(unbestaetigteZahlung(beiStripe), erwartet);
   });
 }
 
