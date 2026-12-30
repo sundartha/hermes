@@ -197,7 +197,6 @@ export function makeProvisioningTakt({
 
   function starteSchnellenTakt(handler: (job: WarteschlangenJob) => unknown, art: string, gleichzeitig: true | number) {
     const beginneAbruf = () => {
-      if (abschalten.signal.aborted) return;
       const drain = Promise.resolve().then(() => queue.drain(handler, art, { gleichzeitig, abbruch: abschalten.signal }));
       const abruf = drain.then(
         () => undefined,
