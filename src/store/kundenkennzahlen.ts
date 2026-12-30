@@ -5,6 +5,7 @@ const MS_JE_WOCHE = TAGE_JE_WOCHE * MS_PER_DAY;
 export const ZAEHLBEGINN = new Date("2027-01-04T00:00:00.000Z");
 const FRUEHESTENS_NACH_STUNDEN = 1;
 const SPAETESTENS_NACH_STUNDEN = 47;
+const MINDESTENS_KUNDEN = "10";
 
 export interface Woche {
   beginn: Date;
@@ -34,3 +35,13 @@ export function istReif({ ende, jetzt, offeneAnrufe }: { ende: Date; jetzt: Date
   if (seitEndeMs < FRUEHESTENS_NACH_STUNDEN * MS_PER_HOUR) return false;
   return offeneAnrufe === 0 || seitEndeMs >= SPAETESTENS_NACH_STUNDEN * MS_PER_HOUR;
 }
+
+export const geschuetzteGruppen = (faelleSql: string): string => `WITH faelle AS (${faelleSql}),
+  grosse AS (
+    SELECT merkmal, auspraegung FROM faelle GROUP BY merkmal, auspraegung HAVING count(DISTINCT kunde) >= ${MINDESTENS_KUNDEN}
+  ), gruppiert AS (
+    SELECT faelle.*, coalesce(grosse.auspraegung, 'andere') AS gruppe FROM faelle LEFT JOIN grosse USING (merkmal, auspraegung)
+  )
+  SELECT * FROM gruppiert WHERE (merkmal, gruppe) IN (
+    SELECT merkmal, gruppe FROM gruppiert GROUP BY merkmal, gruppe HAVING count(DISTINCT kunde) >= ${MINDESTENS_KUNDEN}
+  )`;
