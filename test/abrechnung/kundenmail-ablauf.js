@@ -7,7 +7,6 @@ export const VERTRAG = "Deine Bestellbestätigung für Hermes";
 export const KUENDIGUNG = "Bestätigung deiner Kündigung";
 export const RUECKNAHME = "Deine Kündigung ist zurückgenommen";
 export const ANGENOMMEN = Object.freeze({ status: 200 });
-export const ERNEUT_ZUSTELLEN = Object.freeze({ status: 503 });
 
 export const deutschesAbo = (preis) => (name, felder) => aboVon(name, { metadata: { sprache: "de" }, items: postenZu(preis), ...felder });
 export const starterAbo = deutschesAbo(STARTER);

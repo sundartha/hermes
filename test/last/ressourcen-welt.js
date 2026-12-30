@@ -32,7 +32,7 @@ export const ruhe = async () => {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 };
 
-function stelleRechner() {
+export function stelleRechner() {
   const kerne = [0, 1].map(() => ({ user: 0, nice: 0, sys: 0, idle: 0, irq: 0 }));
   return {
     arbeite(ms, lastProzent) {

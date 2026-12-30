@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test, mock } from "node:test";
 import express from "express";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
@@ -109,7 +110,8 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
   app.use(express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }));
   const plaene = [];
   const kaeufe = [];
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { zeitplaeneAnmelden, arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: () => {},
     app,
     config,
@@ -131,7 +133,7 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { plaene, kaeufe, zeitplaeneAnmelden, basis: `http://${LOKAL}:${server.address().port}` };
+  return { plaene, kaeufe, zeitplaeneAnmelden, arbeiteStripeKundenAb, basis: `http://${LOKAL}:${server.address().port}` };
 }
 
 async function signiertSenden(basis, meldung) {
@@ -230,6 +232,7 @@ test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich
     await lauf();
     const perMeldung = await signiertSenden(hermes.basis, ereignis(PER_MELDUNG.kunde));
     assert.equal(perMeldung.status, 200);
+    await hermes.arbeiteStripeKundenAb();
     await store.schreibvorgaengeAbwarten();
 
     const abgeglichen = (await store.tenantSubscription(BEZAHLT.tenant));

@@ -17,6 +17,7 @@ const FUER_DEN_DOCKER_CLIENT = /^(PATH|HOME|DOCKER_\w+)$/;
 const UNBERUEHRT_VON_STRG_C = Object.freeze({ detached: true });
 const KENNZEICHEN = "hermes-nachbau";
 const STAND_ORDNER = "/stand";
+export const ZWISCHENSPEICHER_KOPF = "X-Zwischenspeicher";
 export const WEB_ORDNER = "/nachbau-web";
 const CGROUP_WURZEL = "/sys/fs/cgroup";
 const CGROUP_PFAD = /^0::(.+)$/m;
@@ -143,6 +144,7 @@ ${serverPorts.map((serverPort) => `    server 127.0.0.1:${serverPort} max_fails=
     location ${UNVERAENDERLICHER_ORDNER} {
       proxy_pass http://hermes;
       proxy_cache website;
+      add_header ${ZWISCHENSPEICHER_KOPF} $upstream_cache_status;
     }
   }
 }

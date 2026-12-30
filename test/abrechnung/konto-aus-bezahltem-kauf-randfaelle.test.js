@@ -8,7 +8,6 @@ import { EMAIL, genauEinKonto, kaufe, KUNDE, mandantZu } from "../helpers/kauf-o
 const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
-const HTTP_NICHT_VERFUEGBAR = 503;
 const FREMDE_EMAIL = "zentrale@fremde-firma.de";
 
 const kontenInhaber = async (hermes) => (await hermes.bestand()).konten.map(({ sub }) => sub);
@@ -43,7 +42,7 @@ test("Entsteht der WorkOS-Nutzer des Käufers, während Hermes nach ihm sucht, b
   });
 });
 
-test("Lehnt WorkOS das Anlegen ab, ohne dass es den Nutzer gibt, wiederholt Stripe die Meldung, nichts entsteht, und der Fehler im Log nennt den Stripe-Kunden", ZEITGRENZE, async (t) => {
+test("Lehnt WorkOS das Anlegen ab, ohne dass es den Nutzer gibt, ist die Meldung angenommen, und es entsteht nichts", ZEITGRENZE, async (t) => {
   await mitHermes(t, async (hermes) => {
     const kauf = kaufe(hermes);
     const vorher = await hermes.bestand();
@@ -51,15 +50,10 @@ test("Lehnt WorkOS das Anlegen ab, ohne dass es den Nutzer gibt, wiederholt Stri
       vorgang === ANLEGEN ? { status: HTTP_UNGUELTIG, koerper: { code: "user_creation_error", message: "Could not create user." } } : null,
     );
 
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR, "mit 503 wiederholt Stripe die Meldung");
+    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
 
     assert.deepEqual(await hermes.bestand(), vorher, "kein Konto, kein Mandant, kein WorkOS-Nutzer");
     assert.deepEqual(hermes.bestellt, []);
-    const fehler = hermes.protokoll.filter((zeile) => zeile.startsWith("[stripe-webhook] Ereignis nicht angewendet"));
-    assert.ok(
-      fehler.some((zeile) => zeile.includes(KUNDE)),
-      `der Fehler zur nicht angewendeten Meldung nennt ${KUNDE}:\n${hermes.protokoll.join("\n")}`,
-    );
   });
 });
 

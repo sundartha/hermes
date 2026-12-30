@@ -15,6 +15,7 @@ import {
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "./erfundene-geheimnisse.js";
 import { einrichtungPfad, starteNachbau } from "./nachbau.js";
+import { stripeKundenWarteschlange } from "./stripe-kunden-warteschlange.js";
 import { PAKET_PREISE, PLUS, PRO, STARTER, kennungenVon } from "./stripe-bestand.js";
 import request from "./testserver-anfrage.mjs";
 import { importNachUmgebung } from "./umgebung-import.js";
@@ -24,7 +25,6 @@ const SITZUNG_DAUER_S = 3600;
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 export const NUMMER_BESTELLT = Object.freeze({ ok: true, wert: { reason: "queued" } });
-const STRIPE_KUNDE = "stripe_kunde";
 const NUMMER_IN_ARBEIT = async () => NUMMER_BESTELLT;
 export const mandantVon = (name) => `t_sub-${name}`;
 export const OEFFENTLICHE_ADRESSE = "https://abo-kunde.test";
@@ -79,9 +79,10 @@ function minutenlaufVon({ laeufe, warteschlange, verarbeiteStripeKunde }) {
       await lauf();
       await offeneArbeitAbwarten();
     },
+    warteschlangeNimmtAn: warteschlange.setzeAnnahme,
     async arbeiteEingereihteAb() {
       assert.equal(typeof verarbeiteStripeKunde, "function", "wireWebLogin gibt verarbeiteStripeKunde(kunde) zurück");
-      await warteschlange.drain(({ payload }) => verarbeiteStripeKunde(payload.kunde), STRIPE_KUNDE, { gleichzeitig: 5 });
+      await warteschlange.arbeiteAb(verarbeiteStripeKunde);
       await offeneArbeitAbwarten();
     },
   };
@@ -90,7 +91,7 @@ function minutenlaufVon({ laeufe, warteschlange, verarbeiteStripeKunde }) {
 async function starteHermes(t, { config, wireWebLogin, makeMemoryQueue, sendeAlarm, sendeVorfall, store, runner, protokoll, provision = NUMMER_IN_ARBEIT }) {
   const app = express();
   const laeufe = new Map();
-  const warteschlange = makeMemoryQueue();
+  const warteschlange = stripeKundenWarteschlange(makeMemoryQueue);
   app.set("trust proxy", 1);
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
   const { zeitplaeneAnmelden, verarbeiteStripeKunde } = await wireWebLogin({
@@ -105,7 +106,7 @@ async function starteHermes(t, { config, wireWebLogin, makeMemoryQueue, sendeAla
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
-    reiheStripeKundeEin: async (kunde) => warteschlange.enqueue({ kind: STRIPE_KUNDE, payload: { kunde }, idempotencyKey: `${STRIPE_KUNDE}_${kunde}` }),
+    reiheStripeKundeEin: warteschlange.reiheStripeKundeEin,
   });
   await zeitplaeneAnmelden();
   await offeneArbeitAbwarten();
@@ -132,6 +133,17 @@ const landAus = (db) => async (mandant) => {
   return { ...rows[0] };
 };
 
+function zustellungAn(adresse, laufende) {
+  const stelleNurZu = (ereignis, { bei = adresse, geheimnis = ERSATZ_STRIPE_TESTGEHEIMNIS, verspaetungMs = 0 } = {}) =>
+    signiertSenden({ basis: bei, pfad: WEBHOOK_PFAD, geheimnis, jetztMs: jetztMs() - verspaetungMs }, ereignis);
+  const stelleZu = async (ereignis, zustellung = {}) => {
+    const antwort = await stelleNurZu(ereignis, zustellung);
+    await laufende.get(zustellung.bei ?? adresse).arbeiteEingereihteAb();
+    return antwort;
+  };
+  return { stelleNurZu, stelleZu };
+}
+
 async function ausDatenbank(bisher, neu) {
   await bisher.schreibvorgaengeAbwarten();
   await neu.init();
@@ -156,8 +168,13 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
   const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }, { macheTagessummen }, { makeMemoryQueue }] = await ladeHermes(nachbau);
   const { store, runner, db } = await makePgTestStore({ mitHalt: true });
   const protokoll = [];
-  const starte = (einstellungen = {}, provision, speicher = store) => starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, makeMemoryQueue, sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
-  const { adresse, versendeKundenmails, stuendlicherAbgleich, reiheOffeneKundenEin, arbeiteEingereihteAb } = await starte({ abrechnung }, ersteProvision);
+  const laufende = new Map();
+  const starte = async (einstellungen = {}, provision, speicher = store) => {
+    const server = await starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, makeMemoryQueue, sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
+    laufende.set(server.adresse, server);
+    return server;
+  };
+  const { adresse, versendeKundenmails, ...hauptserver } = await starte({ abrechnung }, ersteProvision);
   let meldungen = 0;
 
   const frage = async (methode, pfad, { cookie, body, bei = adresse } = {}) => {
@@ -198,16 +215,13 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     meldungen += 1;
     return { id: `evt_abo_kunde_${meldungen}`, type, created: Math.floor(jetztMs() / 1000), data: { object: objekt } };
   };
-  const stelleZu = (ereignis, { bei = adresse, geheimnis = ERSATZ_STRIPE_TESTGEHEIMNIS, verspaetungMs = 0 } = {}) =>
-    signiertSenden({ basis: bei, pfad: WEBHOOK_PFAD, geheimnis, jetztMs: jetztMs() - verspaetungMs }, ereignis);
+  const { stelleNurZu, stelleZu } = zustellungAn(adresse, laufende);
 
   return {
     adresse,
     nachbau,
     protokoll,
-    stuendlicherAbgleich,
-    reiheOffeneKundenEin,
-    arbeiteEingereihteAb,
+    ...hauptserver,
     vermerkeMeldung: (kunde) => store.stripeAbgleich.melde(kunde),
     liesBeiStripe,
     holeOhneAnmeldung: (pfad) => frage("GET", pfad),
@@ -224,6 +238,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     meldetSichNeuAn: async (name) => alsAngemeldet(await neueSitzung(name)),
     stripeEreignis,
     stelleZu,
+    stelleNurZu,
     landVon: landAus(db),
     async angemeldeterBesucher(name) {
       const cookie = await meldeAn(name, { kontoStatus: "suspended", beiStripe: false });

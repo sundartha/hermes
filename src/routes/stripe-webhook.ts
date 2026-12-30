@@ -1,7 +1,6 @@
 import type { Response } from "express";
 import { z } from "zod";
 import { verifyStripeSignature } from "../billing/webhook.ts";
-import { verarbeiteKunde, type OffeneKundenDienste, type Verlauf } from "../billing/offene-kunden-lauf.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_SERVICE_UNAVAILABLE,
@@ -10,9 +9,12 @@ import {
   jetztMs,
 } from "../utils/eingang.ts";
 
-type Abhaengigkeiten = OffeneKundenDienste & {
+interface Abhaengigkeiten {
   config: { billing: { stripeWebhookSecret: string | null | undefined } };
-};
+  store: { stripeAbgleich: { melde: (kunde: string) => Promise<unknown> } };
+  audit?: ((action: string, req: unknown, detail: string) => unknown) | undefined;
+  reiheStripeKundeEin: (kunde: string) => unknown;
+}
 
 interface Anfrage {
   rawBody: Buffer;
@@ -50,19 +52,28 @@ function signaturGueltig(req: Anfrage, config: Abhaengigkeiten["config"]): boole
   });
 }
 
-async function vermerkenUndVerarbeiten(dienste: Abhaengigkeiten, kunde: string, req: unknown): Promise<Verlauf> {
-  let seit: string;
+const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+async function vermerken({ store }: Abhaengigkeiten, kunde: string, ereignis: string | undefined): Promise<boolean> {
   try {
-    seit = await dienste.store.stripeAbgleich.melde(kunde);
+    await store.stripeAbgleich.melde(kunde);
+    return true;
   } catch (err) {
-    return { art: "fehler", grund: err instanceof Error ? err.message : String(err) };
+    console.error(`[stripe-webhook] Meldung nicht gespeichert event=${String(ereignis)}: ${fehlertext(err)}`);
+    return false;
   }
-  return verarbeiteKunde(dienste, kunde, { seit, req });
+}
+
+async function einreihen({ reiheStripeKundeEin }: Abhaengigkeiten, kunde: string): Promise<void> {
+  try {
+    await reiheStripeKundeEin(kunde);
+  } catch (err) {
+    console.error(`[stripe-webhook] Kunde nicht eingereiht, der Minutenlauf holt ihn nach kunde=${kunde}: ${fehlertext(err)}`);
+  }
 }
 
 export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
-  const { config, audit, sendeAlarm } = dienste;
-  if (typeof sendeAlarm !== "function") throw new Error("makeStripeWebhookRoute: sendeAlarm fehlt");
+  const { config, audit } = dienste;
   return async (req, res) => {
     if (!signaturGueltig(req, config)) {
       audit?.("stripe_webhook_rejected", req, "signature");
@@ -75,14 +86,13 @@ export function makeStripeWebhookRoute(dienste: Abhaengigkeiten): (req: Anfrage,
       return;
     }
     const { kunde, ereignis } = meldung;
-    const verlauf: Verlauf = kunde ? await vermerkenUndVerarbeiten(dienste, kunde, req) : { art: "kein_mandant" };
-    if (verlauf.art === "fehler") {
-      console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(ereignis)}: ${verlauf.grund}`);
-      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
-      return;
+    if (kunde) {
+      if (!(await vermerken(dienste, kunde, ereignis))) {
+        antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
+        return;
+      }
+      await einreihen(dienste, kunde);
     }
-    if (verlauf.art === "offen") console.error(`[stripe-webhook] Kunde bleibt offen, Hermes holt ihn nach kunde=${String(kunde)} event=${String(ereignis)}: ${verlauf.grund}`);
-    if (verlauf.art === "kein_mandant") audit?.("stripe_webhook_ignored", req, "no_tenant");
     res.json({ received: true });
   };
 }

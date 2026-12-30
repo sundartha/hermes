@@ -7,13 +7,13 @@ import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN, STRIPE_FALSCHES_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { metrikenVon, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { GEKUENDIGT, PRO, aboVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { offeneKundenAblauf } from "./offene-kunden-ablauf.js";
 
 const STAND = "/api/self-service/billing/status?sprache=de";
 const KASSE = "/api/self-service/billing/checkout-session";
 const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
 const FEHLER_VON_STRIPE = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
 const ANGENOMMEN = Object.freeze({ status: 200 });
-const ERNEUT_ZUSTELLEN = Object.freeze({ status: 503 });
 const ABGELEHNT = Object.freeze({ status: 400 });
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const KNAPP_UEBER_FUENF_MINUTEN_MS = 301_000;
@@ -21,7 +21,9 @@ const ALARM = "[Hermes] Aktivierung wartet auf Provisioning: ";
 const ABO_KONFLIKT = "hermes.stripe.subscription_conflict";
 const EXPORT_INTERVALL_MS = 60_000;
 
-const { nachbau, angemeldeterKunde, gesperrterKunde, liesBeiStripe, meldetSichNeuAn, meldeAboAenderung, stripeEreignis, stelleZu, weiteresHermes, sql } = await starteHermesMitNachbau({ after });
+const hermes = await starteHermesMitNachbau({ after });
+const { nachbau, angemeldeterKunde, gesperrterKunde, liesBeiStripe, meldetSichNeuAn, meldeAboAenderung, stripeEreignis, stelleZu, weiteresHermes, sql } = hermes;
+const { minutenVergehen } = offeneKundenAblauf(hermes);
 
 const FREIGESCHALTET = Object.freeze({ status: "active", planSlug: "starter", zustand: "aktiv", hasCard: true });
 
@@ -75,27 +77,26 @@ test("Der Kunde hat nach einem beendeten Abo neu gekauft, dann erst meldet Strip
   assert.deepEqual(await standVon(kunde), FREIGESCHALTET);
 });
 
-test("Stripe fällt beim Lesen der Abos aus: 503, für den Kunden ändert sich nichts; die nächste Zustellung schaltet ihn frei", async () => {
+test("Stripe fällt beim Lesen der Abos aus: Die Meldung ist angenommen, für den Kunden ändert sich nichts, und eine Minute später schaltet Hermes ihn selbst frei", async () => {
   const kunde = await gesperrterKunde("stripe_ausfall", starterBestand("stripe_ausfall"));
   const vorher = await allesVon(kunde);
   await nachbau.bestelle({ ...ABO_LISTE, ...FEHLER_VON_STRIPE });
-  const meldung = stripeEreignis("customer.subscription.created", aboVon("stripe_ausfall"));
 
-  assert.deepEqual(await stelleZu(meldung), ERNEUT_ZUSTELLEN);
+  assert.deepEqual(await stelleZu(stripeEreignis("customer.subscription.created", aboVon("stripe_ausfall"))), ANGENOMMEN);
   assert.deepEqual(await allesVon(kunde), vorher);
-  assert.deepEqual(await stelleZu(meldung), ANGENOMMEN);
+  await minutenVergehen(1);
   assert.deepEqual(await standVon(kunde), FREIGESCHALTET);
 });
 
-test("Die Datenbank fällt aus, als das Abo schon eingetragen, der Kunde aber noch gesperrt ist: 503; die nächste Zustellung schaltet ihn frei", async (t) => {
+test("Die Datenbank fällt aus, als das Abo schon eingetragen, der Kunde aber noch gesperrt ist: Die Meldung ist angenommen, und eine Minute später schaltet Hermes ihn selbst frei", async (t) => {
   const kunde = await gesperrterKunde("db_ausfall", starterBestand("db_ausfall"));
   const meldung = stripeEreignis("customer.subscription.created", aboVon("db_ausfall"));
   const stoerung = await stoereDatenbank(t, sql, { tabelle: "tenant", bei: "UPDATE", wenn: `NEW.id = '${mandantVon("db_ausfall")}' AND OLD.status = 'suspended' AND NEW.status = 'active'` });
 
-  assert.deepEqual(await stelleZu(meldung), ERNEUT_ZUSTELLEN);
+  assert.deepEqual(await stelleZu(meldung), ANGENOMMEN);
   assert.equal((await standVon(kunde)).status, "suspended");
   await stoerung.beheben();
-  assert.deepEqual(await stelleZu(meldung), ANGENOMMEN);
+  await minutenVergehen(1);
   assert.deepEqual(await standVon(kunde), FREIGESCHALTET);
 });
 

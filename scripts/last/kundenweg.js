@@ -614,8 +614,9 @@ export function kaeufer(kunde) {
   sleep(startNachS(nummer, kunde.konfig.kaeufer));
   const browser = { marken: new Map(), gescheitert: [] };
   const { gescheitert, sitzung, stand, wartezeitMs } = kommeAn(besucher, browser, emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, nummer));
+  const fertigUm = gescheitert ? Date.now() : stand.um;
   const melde = (beleg) => kunde.hilfen.meldeBeleg(kaeuferZeile({ kaeufer: nummer, ...beleg }));
-  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined });
+  melde({ angekommen: !gescheitert, wartezeitMs, ...gescheitert, gescheiterteLadevorgaenge: browser.gescheitert.length || undefined, fertigUm });
   if (gescheitert) return;
   const beginnMs = exec.scenario.startTime;
   const endeMs = beginnMs + NUMMER_FRIST_MIN * MS_JE_MINUTE;

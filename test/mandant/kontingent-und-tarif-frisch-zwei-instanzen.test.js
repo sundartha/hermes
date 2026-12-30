@@ -6,13 +6,13 @@ import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/kundenkonto/web-auth.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
@@ -224,7 +224,7 @@ async function bezahltAn(speicher, kunde) {
       },
     },
   });
-  const route = makeStripeWebhookRoute({
+  const { route } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://kontingent-frisch.invalid" } },
     store,

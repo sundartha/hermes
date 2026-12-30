@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import express from "express";
 
-import { makeStripeWebhookRoute } from "../../src/billing/eingang.ts";
 import { installGlobalMiddleware } from "../../src/app.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { ABGLEICH_KONFIG, stripeAbo } from "./abo-abgleich-mit-liste.js";
 
 const MS_JE_SEKUNDE = 1000;
@@ -47,7 +47,7 @@ export function speicherMitStripeKunde(store, { tenant, kunde = `cus_${tenant}` 
 }
 
 export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abhaengigkeiten }) {
-  const route = makeStripeWebhookRoute({
+  const { route } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => abhaengigkeiten.store.findTenantByCustomer(kunde),
     sendeAlarm: () => {},
     config: ROUTEN_KONFIG,
