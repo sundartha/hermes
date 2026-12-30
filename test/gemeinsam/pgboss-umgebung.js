@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 
 import { TestClock } from "pg-boss";
@@ -118,6 +119,7 @@ export async function verzoegerteWarteschlange(t, optionen = {}) {
   const baue = warteschlangenBau(t);
   const eingebettet = await neueTestdatenbank();
   const echt = bossDatenbank(eingebettet);
+  const herzschlagPruefung = new AsyncLocalStorage();
   const zustand = {
     verzoegert: false,
     wartende: [],
@@ -127,7 +129,7 @@ export async function verzoegerteWarteschlange(t, optionen = {}) {
   const db = {
     ...echt,
     executeSql: async (...argumente) => {
-      if (zustand.verzoegert)
+      if (zustand.verzoegert && herzschlagPruefung.getStore())
         await new Promise((fertig) => {
           zustand.wartende.push(fertig);
           zustand.ankunft.emit("aenderung");
@@ -136,5 +138,6 @@ export async function verzoegerteWarteschlange(t, optionen = {}) {
     },
   };
   const queue = baue({ ...optionen, bossOptions: { db } });
-  return { queue, zustand };
+  const ueberfaellige = () => herzschlagPruefung.run(true, queue.ueberfaellige);
+  return { queue: { ...queue, ueberfaellige }, zustand };
 }

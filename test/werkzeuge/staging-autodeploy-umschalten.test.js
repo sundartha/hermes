@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
+import { RENDER_SCHLUESSEL_ABGELEHNT } from "../gemeinsam/erfundene-geheimnisse.js";
+
 const SCHLUESSEL = "rnd_" + "k".repeat(30);
 const COMMIT = "d".repeat(40);
 const STAGING = { id: "srv-staging1", name: "hermes-staging" };
@@ -34,6 +36,7 @@ async function render({
   leseStatus = 200,
 } = {}) {
   const aufrufe = [];
+  const schreibversuche = [];
   const einstellungsAnfragen = [];
   const antwort = createServer(async (anfrage, rueckgabe) => {
     const koerper = await lesen(anfrage);
@@ -42,6 +45,7 @@ async function render({
       rueckgabe.writeHead(code, { "content-type": "application/json" });
       rueckgabe.end(JSON.stringify(daten));
     };
+    if (anfrage.method !== "GET") schreibversuche.push(`${anfrage.method} ${url.pathname}`);
     if (anfrage.headers.authorization !== "Bearer " + SCHLUESSEL) return antworten(401, {});
     const einstellungsPfad = url.pathname.match(/^\/services\/(srv-[a-z0-9]+)\/env-vars$/);
     if (einstellungsPfad !== null) {
@@ -68,7 +72,7 @@ async function render({
   });
   await new Promise((fertig) => antwort.listen(0, "127.0.0.1", fertig));
   server.push(antwort);
-  return { adresse: `http://127.0.0.1:${antwort.address().port}`, aufrufe, einstellungsAnfragen };
+  return { adresse: `http://127.0.0.1:${antwort.address().port}`, aufrufe, schreibversuche, einstellungsAnfragen };
 }
 
 async function befehl(adresse, argumente, schluessel = SCHLUESSEL) {
@@ -165,12 +169,12 @@ test("staging-bauen ist rot, wenn Render den Bau ablehnt, und baut den zweiten D
   assert.ok(zeilen.includes("Abbruch im Schritt staging_bauen: HTTP 500"));
 });
 
-test("staging-bauen mit falschem Schluessel ist rot und baut nichts", async () => {
-  const { adresse, aufrufe } = await render();
-  const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT], "falsch");
+test("staging-bauen mit einem Schluessel, den Render ablehnt, ist rot, versucht keinen Bau und gibt den Schluessel nur als Maskierung fuer GitHub aus", async () => {
+  const { adresse, schreibversuche } = await render();
+  const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT], RENDER_SCHLUESSEL_ABGELEHNT);
   assert.equal(exit, 1);
-  assert.deepEqual(aufrufe, []);
-  assert.ok(zeilen.every((zeile) => !zeile.includes(SCHLUESSEL)));
+  assert.deepEqual(schreibversuche, []);
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes(RENDER_SCHLUESSEL_ABGELEHNT)), [`::add-mask::${RENDER_SCHLUESSEL_ABGELEHNT}`]);
 });
 
 test("staging-bauen verlangt einen 40-stelligen Commit", async () => {
