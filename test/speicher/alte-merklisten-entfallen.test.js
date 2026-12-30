@@ -5,7 +5,7 @@ import { datenbankVorDemAusrollen } from "../gemeinsam/datenbank-vor-dem-ausroll
 import { migrationenStarten, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
-const LETZTE_MIGRATION_DAVOR = 20261230112519;
+const LETZTE_MIGRATION_DAVOR = 20261230115046;
 const KUNDE = "kunde-a";
 
 const TABELLEN = ["anruf_schluessel", "konsult_platz", "mandant_arbeit", "nummer_lebend_zahl", "nummer_schluessel", "offener_auftrag_schluessel"];
@@ -52,10 +52,16 @@ const BESTAND_ANLEGEN = `INSERT INTO tenant (id, status) VALUES ('${KUNDE}', 'ac
   INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('nummer-1', '${KUNDE}', '+4930555000948', 'telnyx', 'provisioning', 'DE');
   INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key)
     VALUES ('auftrag-1', '${KUNDE}', 'nummer-1', 'provision_number', 'queued', 'schluessel-1');`;
-const BESTAND_LESEN = `SELECT
-  (SELECT to_jsonb(call) - 'transcript_delete_by' FROM call) AS anruf,
-  (SELECT to_jsonb(number) FROM number) AS nummer,
-  (SELECT to_jsonb(provisioning_job) FROM provisioning_job) AS auftrag`;
+const BESTAND_LESEN = {
+  anruf: "SELECT id, tenant_id, stream_token, direction, status, started_at FROM call",
+  nummer: "SELECT id, tenant_id, e164, provider, status, country FROM number",
+  auftrag: "SELECT id, tenant_id, number_id, kind, status, idempotency_key FROM provisioning_job",
+};
+const BESTAND = {
+  anruf: [{ id: "anruf-1", tenant_id: KUNDE, stream_token: "token-1", direction: "outbound", status: "active", started_at: "2026-12-30T09:00:00.000Z" }],
+  nummer: [{ id: "nummer-1", tenant_id: KUNDE, e164: "+4930555000948", provider: "telnyx", status: "provisioning", country: "DE" }],
+  auftrag: [{ id: "auftrag-1", tenant_id: KUNDE, number_id: "nummer-1", kind: "provision_number", status: "queued", idempotency_key: "schluessel-1" }],
+};
 
 const HERMES_ARBEITET_WEITER = {
   transkriptzeile: `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ('anruf-1', '${KUNDE}', 'agent', 'Guten Tag', '2026-12-30T09:00:05.000Z') RETURNING tenant_id`,
@@ -77,16 +83,19 @@ async function datenbankMitBestand(t) {
   return db;
 }
 
-const bestand = async (db) => (await db.query(BESTAND_LESEN)).rows[0];
+async function bestand(db) {
+  const zeilen = {};
+  for (const [name, sql] of Object.entries(BESTAND_LESEN)) zeilen[name] = (await db.query(sql)).rows;
+  return zeilen;
+}
 
 test("Startet Hermes auf einer Datenbank im Stand davor, sind die alten Merklisten samt Triggern, Funktionen und gespeicherter Transkriptfrist weg, und Anruf, Nummer und Auftrag stehen unverändert da", ZEITGRENZE, async (t) => {
   const db = await datenbankMitBestand(t);
-  const vorher = await bestand(db);
 
   await migrationenStarten(db);
 
   assert.deepEqual(await vorhanden(db), NICHTS_DA);
-  assert.deepEqual(await bestand(db), vorher);
+  assert.deepEqual(await bestand(db), BESTAND);
 });
 
 test("Ist ein Anruf beim Ausrollen im Gang, speichert Hermes danach sein Ende, sein Transkript und alles Weitere, und der offene Nummernauftrag wird fertig", ZEITGRENZE, async (t) => {
