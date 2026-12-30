@@ -163,7 +163,8 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     const frame = document.createElement("iframe");
     frame.title = "Stripe";
     frame.src = frameUrl;
-    frame.style.width = "100%";
+    frame.style.margin = "-4px";
+    frame.style.width = "calc(100% + 8px)";
     addEventListener("message", ({ source, data }) => {
       if (frame.isConnected && source === frame.contentWindow) report(data.fieldEvent);
     });

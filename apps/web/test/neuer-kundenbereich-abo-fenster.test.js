@@ -40,6 +40,7 @@ const NO_CALLS_UNTIL_PAID = /(?:telefoniert|ruft).{0,40}(?:nicht|niemand)/i;
 const TALK_TIME_RETURNS = /15\. Januar.{0,60}(?:von vorn|wieder|neu)|(?:von vorn|wieder|neu).{0,60}15\. Januar/i;
 const PURCHASE = /zahlungspflichtig|Konto anlegen/i;
 
+const STRIPE_SHADOW_PX = 4;
 const OLD_CARD = "4242";
 const NEW_CARD = "5555";
 const CARD_CHANGED_ELSEWHERE = "1881";
@@ -64,6 +65,14 @@ const WINDOW = inPage(`sheet && {
 }`);
 const PAGE_TEXT = inPage(`shownTexts().join(" ")`);
 const STRIPE_FIELD_SHOWN = inPage(`inSheet("iframe").length === 1`);
+const SIDES_IN_WINDOW = inPage(`(() => {
+  const sides = (one, shadowPx) => {
+    const { left, right } = one.getBoundingClientRect();
+    return { left: Math.round(left + shadowPx), right: Math.round(right - shadowPx) };
+  };
+  const [frame] = inSheet("iframe");
+  return { paymentField: sides(frame, ${STRIPE_SHADOW_PX}), heading: sides(frame.closest("section").querySelector("h3"), 0) };
+})()`);
 const windowSays = (text) => inPage(`Boolean(sheet) && oneLine(sheet.innerText).includes(${JSON.stringify(text)})`);
 const windowMatches = (pattern) => inPage(`Boolean(sheet) && ${pattern}.test(oneLine(sheet.innerText))`);
 const messageMatches = (pattern) => inPage(`inSheet('[role="alert"], [role="status"], [aria-live]').some((one) => ${pattern}.test(oneLine(one.innerText)))`);
@@ -302,6 +311,16 @@ function changeTests() {
 }
 
 function paymentMethodTests() {
+  for (const size of [PHONE, DESKTOP]) {
+    test(`${size.width} px, Zahlungsmittel ändern: Das Kartenfeld von Stripe füllt im Fenster dieselbe Breite wie die Überschrift darüber`, async () => {
+      await withSubscription({}, async ({ tab }) => {
+        await openStripeField(tab);
+        const { paymentField, heading } = await tab.evaluate(SIDES_IN_WINDOW);
+        assert.deepEqual(paymentField, heading, "Kanten des Kartenfelds gegen Kanten der Überschrift");
+      }, { size });
+    });
+  }
+
   test("Zahlungsmittel ändern: Das Stripe-Feld öffnet im Fenster, danach stehen die neuen letzten vier Stellen da", async () => {
     await withSubscription({}, async ({ tab, methodRequests, answerWith, becomes }) => {
       answerWith({ confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
