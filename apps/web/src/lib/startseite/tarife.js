@@ -1,7 +1,7 @@
 import { PLAN_CATALOG } from "../plans.js";
 
 export {
-  shareOfMostMinutes as anteilDerMeistenMinuten,
+  shareOfMostTalkTime as anteilDerMeistenGespraechszeit,
   hasMoreTalkTime as hatMehrAlsDerKleinste,
   formatTalkTimeRatio as malGeschrieben,
 } from "../plans.js";

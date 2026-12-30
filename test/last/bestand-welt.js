@@ -3,10 +3,6 @@ import pg from "pg";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
-export const DATENBANK_KENNWORT = "bestand-kennwort-nur-im-test";
-export const DATENBANK_ADRESSE = `postgres://hermes:${DATENBANK_KENNWORT}@datenbank-bestand.example.invalid:5432/hermes`;
-export const UNERREICHBARE_DATENBANK = `postgres://hermes:${DATENBANK_KENNWORT}@127.0.0.1:1/hermes`;
-
 const UHRZEIT_DER_DATENBANK = "2026-12-26T00:00:00.000Z";
 
 export const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'DE')";

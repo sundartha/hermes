@@ -3,8 +3,8 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { makeGracefulShutdown } from "../../src/abschalten.js";
-import { REIFE, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { bisAngehalten, DATENBANKFEHLER, datenbankAntwortetWeiter, halteAn, oeffneSpeicherMitHaltestellen, vergissHaltestellen } from "./speicher-mit-haltestellen.js";
@@ -168,14 +168,6 @@ const SCHREIBER = [
     schreibt: /INSERT INTO anruf_frist/,
     starte: ({ store, callId, tenantId }) => store.setzeHoechstdauerFrist({ callId, tenantId, faelligAt: FRIST_FAELLIG, maxDurationS: 600 }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'", [callId]),
-  },
-  {
-    name: "ein Kostenbeleg,",
-    haeltBei: ANRUF_LESEN,
-    schreibt: /INSERT INTO call_cost_evidence/,
-    starte: ({ store, callId }) =>
-      store.recordCallCostEvidence({ callId, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.BELEGT, betragMikroCents: 1234, waehrung: "EUR", quelle: "test" }),
-    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call_cost_evidence WHERE call_id = $1", [callId]),
   },
   {
     name: "eine abgerechnete Sprachminute,",

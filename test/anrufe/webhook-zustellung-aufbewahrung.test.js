@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
 import { warteBis } from "../pg-helpers.js";
 import {
   mitDatenbankVorDemStart,
@@ -16,7 +14,6 @@ const KURZER_TAKT_MS = "500";
 const DEUTLICH_VOR_DEM_STANDARDTAKT_MS = 30_000;
 const STANDARD_TAKT_ZEILE = "[webhook-zustellung] loeschtakt_ms=60000";
 const KURZER_TAKT_ZEILE = `[webhook-zustellung] loeschtakt_ms=${KURZER_TAKT_MS}`;
-const KRITERIUM_10_NAME = "K10";
 const ALTER_ANKER = "anker_abgelaufen";
 const FRISCHER_ANKER = "anker_vier_minuten";
 const ZEILE_ANLEGEN_SQL = `INSERT INTO webhook_zustellung (anker, kennung, angenommen_um)
@@ -76,12 +73,3 @@ for (const [name, schluessel, ablage] of [
     });
   });
 }
-
-test("K12: unter CI und ohne Postgres-Adresse schlägt der Aufbewahrungstest fehl, statt zu überspringen", () => {
-  const umgebung = { ...process.env, CI: "true" };
-  delete umgebung[POSTGRES_VARIABLE];
-  delete umgebung.NODE_TEST_CONTEXT;
-  const lauf = kriteriumLauf("test/anrufe/webhook-zustellung-aufbewahrung.test.js", `${KRITERIUM_10_NAME}:`, umgebung);
-  assert.notEqual(lauf.status, 0, `der Lauf darf nicht grün sein:\n${lauf.stdout}`);
-  assert.match(lauf.stdout + lauf.stderr, new RegExp(`${POSTGRES_VARIABLE} fehlt unter CI|braucht ${POSTGRES_VARIABLE}`));
-});

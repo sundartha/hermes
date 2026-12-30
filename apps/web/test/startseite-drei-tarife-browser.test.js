@@ -37,8 +37,8 @@ const SMALL_PRINT = {
   "de-DE": ["Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."],
 };
 const HOURGLASS = {
-  "en-US": { starter: "20 minutes STARTER €7.99 a month", plus: "50 minutes PLUS RECOMMENDED €14.99 a month", pro: "100 minutes PRO €27.99 a month" },
-  "de-DE": { starter: "20 Minuten STARTER 7,99 € im Monat", plus: "50 Minuten PLUS EMPFOHLEN 14,99 € im Monat", pro: "100 Minuten PRO 27,99 € im Monat" },
+  "en-US": { starter: "STARTER €7.99 a month", plus: "PLUS RECOMMENDED €14.99 a month", pro: "PRO €27.99 a month" },
+  "de-DE": { starter: "STARTER 7,99 € im Monat", plus: "PLUS EMPFOHLEN 14,99 € im Monat", pro: "PRO 27,99 € im Monat" },
 };
 const BUYING = {
   "en-US": {
@@ -77,6 +77,11 @@ const READ_ALOUD = {
   "de-DE": ["2,5-mal so viel Gesprächszeit wie Starter", "5-mal so viel Gesprächszeit wie Starter"],
 };
 
+const COMPARISON = {
+  "en-US": "Talk time compared to Starter, per month",
+  "de-DE": "Gesprächszeit im Vergleich zu Starter, je Monat",
+};
+
 function linesUnder(label) {
   const lines = [...label.children].filter((line) => isShown(line) && !isOnlyForScreenReaders(line) && !line.querySelector("svg"));
   return lines.map(shownText).join(" ");
@@ -103,9 +108,19 @@ function tagsOnShelf() {
   return inScope("label").filter((label) => label.querySelector("svg text")).map((label) => {
     const [tag] = [...label.querySelectorAll("svg g")].filter((group) => group.querySelector(":scope > text"));
     const paper = tag.getBoundingClientRect();
-    const [minutes] = [...label.children].filter((line) => isShown(line) && !line.querySelector("svg") && !isOnlyForScreenReaders(line));
-    const below = minutes.getBoundingClientRect();
-    return { insideWindow: paper.left >= 0 && paper.right <= innerWidth, aboveMinutes: paper.bottom <= below.top };
+    const [name] = [...label.children].filter((line) => isShown(line) && !line.querySelector("svg") && !isOnlyForScreenReaders(line));
+    return { insideWindow: paper.left >= 0 && paper.right <= innerWidth, aboveName: paper.bottom <= name.getBoundingClientRect().top };
+  });
+}
+
+function linesOfEach(sentence) {
+  const says = (element) => shownText(element) === sentence;
+  const holders = inScope("*").filter((element) => says(element) && !isOnlyForScreenReaders(element) && ![...element.children].some(says));
+  return holders.map((holder) => {
+    const range = document.createRange();
+    range.selectNodeContents(holder);
+    const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+    return new Set(boxes.map((box) => Math.round(box.top))).size;
   });
 }
 
@@ -115,7 +130,7 @@ function tapHourglass(name) {
   document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF).dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [linesUnder, plans, reachableLinks, tagsOnShelf, tapHourglass] }));
+const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [linesUnder, plans, reachableLinks, tagsOnShelf, linesOfEach, tapHourglass] }));
 
 async function afterTapping(tab, names) {
   for (const name of names) {
@@ -141,12 +156,21 @@ function tagTests(onHome) {
       }));
   }
 
-  for (const size of SIZES)
-    test(`${size.width}×${size.height}: Die Schilder von Plus und Pro bleiben im Fenster und über den Minuten ihres Tarifs`, () =>
-      onHome(size, async (tab) => {
-        const inPlace = { insideWindow: true, aboveMinutes: true };
-        assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
-      }));
+  for (const size of SIZES) {
+    for (const browserLanguage of ["en-US", "de-DE"]) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die Schilder von Plus und Pro bleiben im Fenster und über dem Namen ihres Tarifs`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const inPlace = { insideWindow: true, aboveName: true };
+          assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
+        }));
+
+      test(`${size.width}×${size.height}, ${browserLanguage}: Bei den Tarifen steht genau einmal und in einer Zeile „${COMPARISON[browserLanguage]}“`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const linesOfEach = await ask(tab, `linesOfEach(${JSON.stringify(COMPARISON[browserLanguage])})`);
+          assert.deepEqual(linesOfEach, [1], "Zeilen je Stelle, an der der Satz zu sehen ist (eine leere Liste heißt: Er fehlt)");
+        }));
+    }
+  }
 }
 
 describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, () => {
@@ -190,7 +214,7 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
     });
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`Computer, ${browserLanguage}: Unter jeder der drei Sanduhren stehen Minuten, Name, Preis, Knopf und Setup-Gebühr`, () =>
+    test(`Computer, ${browserLanguage}: Unter jeder der drei Sanduhren stehen nur Name, Preis und Knopf, keine Minuten`, () =>
       onHome({ browserLanguage }, async (tab) => {
         const { hourglasses } = await ask(tab, "plans()");
         assert.deepEqual(hourglasses, ALL_WITH_BUTTON[browserLanguage]);
@@ -241,7 +265,7 @@ describe("Startseite mit drei Tarifen: Starter, Plus und Pro", { skip: SKIP }, (
     }));
 
   for (const browserLanguage of ["en-US", "de-DE"]) {
-    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus ist gewählt und zeigt seinen Knopf, bei Starter und Pro stehen Minuten, Name und Preis`, () =>
+    test(`Handy, ${browserLanguage}: Der empfohlene Tarif Plus ist gewählt und zeigt seinen Knopf, bei Starter und Pro stehen nur Name und Preis`, () =>
       onHome({ ...PHONE, browserLanguage }, async (tab) => {
         const { hourglasses } = await ask(tab, "plans()");
         assert.deepEqual(hourglasses, PLUS_CHOSEN[browserLanguage]);

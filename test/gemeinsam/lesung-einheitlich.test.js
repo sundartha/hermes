@@ -2,20 +2,12 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { BOOTSTRAP_TENANT_ID as KUNDE, neueHermesDatenbank, warteBis } from "../pg-helpers.js";
+import { mitVerbindung } from "./echtes-postgres.js";
+import { fuegeBestandszeileEin, leseBestand } from "./pglite-bestand.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 
-const POSTGRES_DA = Boolean(process.env[POSTGRES_VARIABLE]);
-const FALL = { timeout: 120_000, skip: POSTGRES_DA ? false : `kein Postgres (${POSTGRES_VARIABLE} fehlt)` };
-
-assert.ok(POSTGRES_DA || !process.env.CI, `${POSTGRES_VARIABLE} fehlt unter CI: der Test darf nicht still entfallen`);
-
-async function hilfenAufPostgres() {
-  process.env.HERMES_TESTDATENBANK = "postgres";
-  return { ...(await import("../pg-helpers.js")), ...(await import("./pglite-bestand.js")) };
-}
-
-const { BOOTSTRAP_TENANT_ID: KUNDE, fuegeBestandszeileEin, leseBestand, neueHermesDatenbank, warteBis } = POSTGRES_DA ? await hilfenAufPostgres() : {};
+const FALL = { timeout: 120_000 };
 
 const ANRUF = {
   id: "c1",

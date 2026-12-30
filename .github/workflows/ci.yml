@@ -627,8 +627,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    env:
-      HERMES_TESTDATENBANK: postgres
     strategy:
       fail-fast: false
       matrix:

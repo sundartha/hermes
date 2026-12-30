@@ -6,7 +6,6 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
-import { datenbankAdresse } from "../pglite-helfer.js";
 
 const ZEITGRENZE_MS = 120_000;
 const UNERREICHBAR = "postgres://127.0.0.1:1/hermes";
@@ -42,12 +41,8 @@ function stopStubServer(server) {
 }
 
 async function mitDatenbank(arbeit) {
-  const { adresse, schliessen } = await datenbankAdresse(await neueHermesDatenbank());
-  try {
-    return await arbeit(pgSpeicherUmgebung(adresse));
-  } finally {
-    await schliessen();
-  }
+  const db = await neueHermesDatenbank();
+  return arbeit(pgSpeicherUmgebung(await db.adresse()));
 }
 
 test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN Netzzugriff", { timeout: ZEITGRENZE_MS }, async () => {

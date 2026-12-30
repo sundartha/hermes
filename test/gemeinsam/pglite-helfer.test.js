@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makePgStore } from "../../src/store/pg.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { VORLAGEN_ORDNER, aufraeumenVormerken, neuePglite, vorlage } from "../pglite-helfer.js";
+import { aufraeumenVormerken, neuePglite, vorlage } from "../pglite-helfer.js";
 import { skriptLauf } from "./skript-lauf.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -59,26 +57,6 @@ async function mitFrischVariable(wert, lauf) {
   }
 }
 
-function vorlagenDateien(name) {
-  if (!fs.existsSync(VORLAGEN_ORDNER)) return [];
-  return fs.readdirSync(VORLAGEN_ORDNER).filter((datei) => datei.startsWith(`${name}-`));
-}
-
-function vorlagenLoeschen(name) {
-  for (const datei of vorlagenDateien(name)) fs.rmSync(path.join(VORLAGEN_ORDNER, datei));
-}
-
-const leerEinrichten = async () => {};
-test("Vorlagen: mit TESTVORLAGEN_FRISCH entsteht keine Datei im gemeinsamen Vorrat", async () => {
-  const name = `probe-frisch-${process.pid}`;
-  try {
-    await mitFrischVariable("1", () => vorlage(name, leerEinrichten, ["eins"]));
-    assert.deepEqual(vorlagenDateien(name), []);
-  } finally {
-    vorlagenLoeschen(name);
-  }
-});
-
 function tabelleAnlegen(tabelle) {
   return (db) => db.exec(`CREATE TABLE ${tabelle} (wert int)`);
 }
@@ -89,31 +67,51 @@ async function tabellen(abbild) {
   return rows.map(({ tablename }) => tablename);
 }
 
+test("Vorlagen: eine mit TESTVORLAGEN_FRISCH gebaute Vorlage landet nicht im gemeinsamen Vorrat", async () => {
+  const name = `probe-frisch-${process.pid}`;
+  await mitFrischVariable("1", () => vorlage(name, tabelleAnlegen("frisch_gebaut"), ["eins"]));
+  await mitFrischVariable(undefined, async () => {
+    const abbild = await vorlage(name, tabelleAnlegen("spaeter_gebaut"), ["eins"]);
+    assert.deepEqual(await tabellen(abbild), ["spaeter_gebaut"]);
+  });
+});
+
 test("Vorlagen: mit TESTVORLAGEN_FRISCH baut die Vorlage neu, statt sie aus dem gemeinsamen Vorrat zu laden", async () => {
   const name = `probe-kette-${process.pid}`;
-  try {
-    await mitFrischVariable(undefined, () => vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]));
-    await mitFrischVariable("1", async () => {
-      const abbild = await vorlage(name, tabelleAnlegen("frisch_gebaut"), ["eins"]);
-      assert.deepEqual(await tabellen(abbild), ["frisch_gebaut"]);
-    });
-  } finally {
-    vorlagenLoeschen(name);
-  }
+  await mitFrischVariable(undefined, () => vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]));
+  await mitFrischVariable("1", async () => {
+    const abbild = await vorlage(name, tabelleAnlegen("frisch_gebaut"), ["eins"]);
+    assert.deepEqual(await tabellen(abbild), ["frisch_gebaut"]);
+  });
 });
 
 test("Vorlagen: ohne TESTVORLAGEN_FRISCH kommt die Vorlage beim zweiten Mal aus dem gemeinsamen Vorrat", async () => {
   const name = `probe-vorrat-${process.pid}`;
-  try {
-    await mitFrischVariable(undefined, async () => {
-      await vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]);
-      const abbild = await vorlage(name, tabelleAnlegen("neu_gebaut"), ["eins"]);
-      assert.deepEqual(await tabellen(abbild), ["aus_dem_vorrat"]);
-    });
-  } finally {
-    vorlagenLoeschen(name);
-  }
+  await mitFrischVariable(undefined, async () => {
+    await vorlage(name, tabelleAnlegen("aus_dem_vorrat"), ["eins"]);
+    const abbild = await vorlage(name, tabelleAnlegen("neu_gebaut"), ["eins"]);
+    assert.deepEqual(await tabellen(abbild), ["aus_dem_vorrat"]);
+  });
 });
+
+for (const { sql, erwartet } of [
+  { sql: "5::int8", erwartet: 5 },
+  { sql: "9007199254740993::int8", erwartet: 9007199254740993n },
+  { sql: "1.50::numeric", erwartet: "1.50" },
+  { sql: "true", erwartet: true },
+  { sql: String.raw`'\x0102'::bytea`, erwartet: new Uint8Array([1, 2]) },
+  { sql: "'2026-01-02T03:04:05Z'::timestamptz", erwartet: new Date("2026-01-02T03:04:05.000Z") },
+  { sql: "'2026-01-02'::date", erwartet: new Date("2026-01-02T00:00:00.000Z") },
+  { sql: `'{"a":1}'::jsonb`, erwartet: { a: 1 } },
+  { sql: "ARRAY[1,NULL,3]::int4[]", erwartet: [1, null, 3] },
+  { sql: "'1 day'::interval", erwartet: "1 day" },
+]) {
+  test(`Werte: ${sql} kommt aus der Testdatenbank als ${typeof erwartet === "object" ? erwartet.constructor.name : typeof erwartet}`, async () => {
+    const db = await neuePglite();
+    const { rows } = await db.query(`SELECT ${sql} AS wert`);
+    assert.deepEqual(rows, [{ wert: erwartet }]);
+  });
+}
 
 async function kindAusfuehren(fall) {
   const { status, ausgabe } = await skriptLauf(`pglite-helfer-kind.js ${fall}`, [process.execPath, KIND, fall]);

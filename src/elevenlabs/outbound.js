@@ -388,7 +388,7 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
   }
 }
 
-async function persistProviderResult({ store, callId, conversation, belegNachreifbar, stimmenAnzahlFuer }) {
+async function persistProviderResult({ store, callId, conversation, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
@@ -402,17 +402,9 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
   const speicherFehler = await sichereFelder({ store, callId, conversation });
   const call = await store.leseCall(callId);
-  const { anrufFuehrtTelnyxSip, gespraechskostenErfassen, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
+  const { anrufFuehrtTelnyxSip, gespraechskostenErfassen } = await import("../billing/eingang.ts");
   const fuehrtTelnyxSip = anrufFuehrtTelnyxSip(call);
   const kennungFehler = await sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip });
-  await recordElevenLabsKostenBelege({
-    store,
-    callId,
-    conversation,
-    belegNachreifbar,
-    erwarteTelnyxSip: fuehrtTelnyxSip,
-    jetzt: () => jetztDatum(),
-  });
   const betragFehlt = await gespraechskostenErfassen({ tenantId: call?.tenantId, callId, gespraech: conversation });
   if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
   return betragFehlt;
@@ -647,7 +639,7 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
   const call = await store.leseCall(callId);
   const politik = nachlaufPolitikFuer(call);
   try {
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
@@ -693,7 +685,7 @@ async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimm
   const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, stimmenAnzahlFuer });
     await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
@@ -874,7 +866,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenA
     ergebnisSchreiben,
     holeGespraech,
     sichereGespraech: (call, conversation) =>
-      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
+      persistProviderResult({ store, callId: call.id, conversation, stimmenAnzahlFuer }),
     meldeBetragFehlt,
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
     schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,

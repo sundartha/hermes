@@ -1288,7 +1288,7 @@ function wiederholungPruefen(basis) {
   const aufrufe = wiederholungsAufrufe(dateien);
   console.log(`Wiederholung: ${dateien.length} Testdateien`);
   if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
-    console.log("Wiederholung rot: Die CI wiederholt auf echtem Postgres. Ist der Test dort immer rot, stell ihn lokal mit HERMES_TESTDATENBANK=postgres nach (README.md, Abschnitt 3d). Ist er mit demselben Code mal rot und mal grün, wackelt er. Behebe in beiden Fällen die Ursache.");
+    console.log("Wiederholung rot: Ist der Test immer rot, stell ihn lokal nach: Starte Postgres und setze HERMES_TEST_POSTGRES_URL auf seine Adresse (README.md, Abschnitt 3d). Ist er mit demselben Code mal rot und mal grün, wackelt er. Behebe in beiden Fällen die Ursache.");
     return false;
   }
   console.log(`Wiederholung: ${dateien.length} Testdateien grün.`);

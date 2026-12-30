@@ -90,12 +90,6 @@ function abgleichBereich(speicher) {
   };
 }
 
-function kostenbelegeBereich(speicher) {
-  return {
-    recordCallCostEvidence: async (eintrag) => speicher.recordCallCostEvidence(eintrag),
-  };
-}
-
 function kuendigungBereich(speicher) {
   return {
     setTenantSubscription: async (tenantId, patch) =>
@@ -284,7 +278,6 @@ export function speicherBereiche(speicher) {
     gespraech: {
       getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
     },
-    kostenbelege: kostenbelegeBereich(speicher),
     mandant: {
       tenantContext: async (tenantId) => {
         const kunde = await speicher.kundeOderRueckfall(tenantId);
