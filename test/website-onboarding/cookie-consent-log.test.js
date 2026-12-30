@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { mitCookieProtokoll, websiteDienst } from "../helpers/cookie-consent-dienst.js";
 import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
@@ -101,39 +102,27 @@ test("Cookie-Einwilligung: ein Widerruf ist eine neue Zeile, die fruehere Entsch
   });
 });
 
-test("Cookie-Einwilligung: das Protokoll hat keine Spalte, die eine Person erkennbar macht", async () => {
+test("Cookie-Einwilligung: das Protokoll speichert nur Zeitpunkt, Kennung und Inhalt der Entscheidung und die Seite, nichts, was eine Person erkennbar macht", async () => {
   const { db } = await makePgTestStore();
   const { rows } = await db.query(
-    `SELECT column_name FROM information_schema.columns WHERE table_name = 'cookie_consent_log'`,
+    `SELECT column_name FROM information_schema.columns WHERE table_name = 'cookie_consent_log' ORDER BY ordinal_position`,
   );
-  const spalten = rows.map((zeile) => zeile.column_name);
-  assert.ok(spalten.includes("consent_id"), "die Tabelle cookie_consent_log fehlt");
-  for (const verboten of ["ip", "user_agent", "tenant_id", "sub", "email"])
-    assert.ok(!spalten.includes(verboten), `Datenminimierung: Spalte ${verboten} darf es nicht geben`);
-});
-
-const schreibenScheitert = (runner) => ({
-  withClient: (fn) =>
-    runner.withClient((client) =>
-      fn({
-        query: (text, parameter) =>
-          text.includes("INSERT INTO cookie_consent_log")
-            ? Promise.reject(new Error("db weg: geheime Details"))
-            : client.query(text, parameter),
-      }),
-    ),
+  assert.deepEqual(
+    rows.map((zeile) => zeile.column_name),
+    ["id", "at", "consent_id", "version", "statistics", "marketing", "site"],
+    "Datenminimierung: Das Protokoll hat genau diese Spalten",
+  );
 });
 
 test("Cookie-Einwilligung: Schreibfehler -> 500 internal_error ohne Fehlerdetail", async (t) => {
   t.mock.method(console, "error", () => {});
-  await mitCookieProtokoll(
-    async ({ sende }) => {
-      const antwort = await sende(anfrageMit({}));
-      assert.equal(antwort.status, HTTP_SERVER_ERROR);
-      assert.deepEqual(await antwort.json(), { error: "internal_error" });
-    },
-    { laeuferUmhuellen: schreibenScheitert },
-  );
+  await mitCookieProtokoll(async ({ db, sende }) => {
+    const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "cookie_consent_log", bei: "INSERT" });
+    const antwort = await sende(anfrageMit({}));
+    assert.equal(antwort.status, HTTP_SERVER_ERROR);
+    assert.deepEqual(await antwort.json(), { error: "internal_error" });
+    await stoerung.beheben();
+  });
 });
 
 const zeileMitAlter = (db, tage) =>
