@@ -6,10 +6,16 @@ import { leseProduktionsStand } from "./umgebungsstand.mjs";
 
 const PLAN = /^(\d+(?:\.\d+)?)c-(\d+)(mb|gb?)$/;
 const MB_JE_GB = 1024;
+const NEUER_NAME_DES_DATENBANKPLANS = new Map([
+  ["basic_256mb", "0.1c-256mb"],
+  ["basic_1gb", "0.5c-1g"],
+  ["pro_4gb", "1c-4g"],
+  ["basic_4gb", "2c-4g"],
+]);
 
 export function groesseAusPlan(plan) {
   if (plan.nichtGemessen !== undefined) throw new Error(plan.nichtGemessen);
-  const [, cpu, speicher, einheit] = PLAN.exec(plan) ?? [];
+  const [, cpu, speicher, einheit] = PLAN.exec(NEUER_NAME_DES_DATENBANKPLANS.get(plan) ?? plan) ?? [];
   const groesse = { cpu: Number(cpu), speicherMb: Number(speicher) * (einheit === "mb" ? 1 : MB_JE_GB) };
   if (!(groesse.cpu > 0 && groesse.speicherMb > 0)) throw new Error(`der Plan „${plan}“ nennt keine CPU und keinen Speicher wie „0.5c-512mb“`);
   return groesse;
