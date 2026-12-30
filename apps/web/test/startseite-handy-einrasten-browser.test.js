@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
-import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
+import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo, swipeStartingSideways, swipeWithEveryMoveReported } from "./wischen-im-browser.js";
 
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
@@ -10,6 +10,8 @@ const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 const GENTLE_SWIPE_PX = 90;
 const SWIPE_TOLERANCE_PX = 40;
 const FLICK_PX = 200;
+const SLANTED_START_PX = 3;
+const SIDEWAYS_START_PX = 40;
 const LEAST_SHARE_OF_FINGER = 0.4;
 const MOST_SWIPES_TO_END = 60;
 const LEGAL_AND_LANGUAGE = ["Cancel contracts here", "Withdraw from contract", "DE", "EN"];
@@ -67,6 +69,22 @@ function sectionTests(onPhone) {
           await assertOnePartFillsWindow(tab, where);
         }
       }
+    }));
+
+  test("Beginnt ein Wisch nach oben 3 px seitlich, führt er wie ein gerader Wisch genau einen Abschnitt weiter", () =>
+    onPhone(PHONE, async (tab) => {
+      await scrollToSection(tab, "schutz");
+      await swipeWithEveryMoveReported(tab, SHORT_SWIPE_PX, SLANTED_START_PX);
+      assert.equal(await assertOnePartFillsWindow(tab, "Wisch, der 3 px seitlich beginnt"), "Tarife");
+    }));
+
+  test("Wischt man nach geraden Wischen erst deutlich zur Seite und dann nach oben, füllt danach trotzdem genau ein Abschnitt das Fenster", () =>
+    onPhone(PHONE, async (tab) => {
+      await scrollToSection(tab, "loslegen");
+      await swipeAndLetGo(tab, SHORT_SWIPE_PX);
+      assert.equal(await assertOnePartFillsWindow(tab, "Gerade gewischt"), "Schutz");
+      await swipeStartingSideways(tab, SHORT_SWIPE_PX, SIDEWAYS_START_PX);
+      await assertOnePartFillsWindow(tab, "Erst 40 px zur Seite, dann nach oben gewischt");
     }));
 
   test("Auch auf dem Startbildschirm rastet die Seite ein: Ein langer Wisch führt in die Geschichte", () =>

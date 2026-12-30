@@ -32,6 +32,7 @@ const TRANSKRIPT_CRON = "*/1 * * * *";
 const PREISLISTE_CRON = "0 */1 * * *";
 const KUNDENKENNZAHLEN_CRON = "0 */1 * * *";
 const NUMMERNPRUEFUNG_CRON = "0 */1 * * *";
+const NUMMERNTAUSCH_CRON = "0 */24 * * *";
 
 const SWEEP_NAMEN = [
   "number-month",
@@ -44,7 +45,7 @@ const SWEEP_NAMEN = [
 ];
 
 test(
-  "Zeitplan-Sweep-Takt: der Boot mit pgboss legt die Sweep-Zeitpläne mit dem Takt der Konfiguration und die Zeitpläne anrufkosten und transkript mit Takt jede Minute und preisliste, kundenkennzahlen und nummern-elevenlabs mit Takt jede Stunde an",
+  "Zeitplan-Sweep-Takt: der Boot mit pgboss legt die Sweep-Zeitpläne mit dem Takt der Konfiguration und die Zeitpläne anrufkosten und transkript mit Takt jede Minute, preisliste, kundenkennzahlen und nummern-elevenlabs mit Takt jede Stunde und nummerntausch mit Takt einmal am Tag an",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
@@ -66,6 +67,7 @@ test(
     erwartet.push({ name: "zeitplan_preisliste", cron: PREISLISTE_CRON });
     erwartet.push({ name: "zeitplan_kundenkennzahlen", cron: KUNDENKENNZAHLEN_CRON });
     erwartet.push({ name: "zeitplan_nummern-elevenlabs", cron: NUMMERNPRUEFUNG_CRON });
+    erwartet.push({ name: "zeitplan_nummerntausch", cron: NUMMERNTAUSCH_CRON });
     assert.deepEqual(
       rows.filter((zeile) => zeile.name !== "zeitplan_aufbewahrung"),
       erwartet.sort((a, b) => a.name.localeCompare(b.name)),

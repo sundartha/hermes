@@ -704,9 +704,9 @@ function sucheBrowserSelbst(pfad) {
   return alleKnoten({ ast: baum, visitorKeys: VisitorKeys }).some(istBrowsersuche);
 }
 
-function widgetBrowserDateien() {
+function widgetBrowserDateien(nutzer = graph()) {
   if (!existsSync(WIDGET_RAHMEN)) throw new Error(`${WIDGET_RAHMEN} fehlt: die Widget-Browsertests laufen sonst still ohne festes Chromium.`);
-  const dateien = betroffeneTests([WIDGET_RAHMEN]).alle;
+  const dateien = betroffeneTests([WIDGET_RAHMEN], nutzer).alle;
   if (dateien.length === 0) throw new Error(`Keine Testdatei lädt ${WIDGET_RAHMEN}: die Liste der Widget-Browserdateien ist leer.`);
   const eigene = git(["ls-files", "--cached", "--others", "--exclude-standard", "test"]).split("\n").filter((pfad) => CODE.test(pfad) && pfad !== WIDGET_RAHMEN && existsSync(pfad) && sucheBrowserSelbst(pfad));
   if (eigene.length > 0) throw new Error(`Diese Dateien suchen selbst einen Browser statt ${WIDGET_RAHMEN} zu nutzen: ${eigene.join(", ")}`);
@@ -714,14 +714,17 @@ function widgetBrowserDateien() {
 }
 
 function widgetBrowser(basis) {
-  const alle = widgetBrowserDateien();
+  const nutzer = graph();
+  const alle = widgetBrowserDateien(nutzer);
   const regeln = alle.filter((pfad) => pfad.startsWith(WIDGET_REGELN));
   const aeltere = alle.filter((pfad) => !regeln.includes(pfad));
   const geaenderte = git(["diff", "--name-only", basis]).split("\n").filter(Boolean);
-  const erreicht = betroffeneTests(geaenderte.filter((pfad) => existsSync(pfad))).alle;
+  const vorhandene = geaenderte.filter((pfad) => existsSync(pfad));
+  const erreicht = betroffeneTests(vorhandene, nutzer).alle;
+  const ausTestdateien = betroffeneTests(vorhandene.filter((pfad) => pfad.startsWith("test/")), nutzer).alle;
   const traeger = (pfad) => pfad === WIDGET_RAHMEN || WIDGET_TRAEGER.some((eintrag) => pfad.startsWith(eintrag));
   const aeltereBetroffen = erreicht.some((pfad) => aeltere.includes(pfad)) || geaenderte.some((pfad) => aeltere.includes(pfad) || traeger(pfad));
-  const regelnBetroffen = geaenderte.some((pfad) => traeger(pfad) || regeln.includes(pfad) || WIDGET_QUELLEN.some((quelle) => pfad.startsWith(quelle))) || geaenderte.some((pfad) => pfad.startsWith("test/") && existsSync(pfad) && betroffeneTests([pfad]).alle.some((test) => regeln.includes(test)));
+  const regelnBetroffen = geaenderte.some((pfad) => traeger(pfad) || regeln.includes(pfad) || WIDGET_QUELLEN.some((quelle) => pfad.startsWith(quelle))) || ausTestdateien.some((pfad) => regeln.includes(pfad));
   const dateien = [...(aeltereBetroffen ? aeltere : []), ...(regelnBetroffen ? regeln : [])];
   return { dateien, betroffen: dateien.length > 0, alle };
 }
