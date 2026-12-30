@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
-import { artJobs, fahreAblauf, ladeLasttest, NACHTS, reiheNachts, VON_HAND, zurueckstellJob, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
+import { artJobs, fahreAblauf, ladeLasttest, nachbauNachts, reiheNachts, VON_HAND, zurueckstellJob, zusammenfassungDesAnsturms, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
 import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 
@@ -56,16 +56,43 @@ test("Lasttest: bricht jemand die Reihe von Hand ab, startet keine weitere Art",
   assert.deepEqual(gefahren, ["kurz", "last", "spitze"]);
 });
 
-for (const [start, lage] of [["von Hand", VON_HAND("vergleich")], ["nachts", NACHTS()]]) {
-  test(`Lasttest: beim Vergleich ${start} läuft nur der Vergleich und keine Art gegen Staging`, async () => {
-    assert.ok(artJobs(ladeLasttest()).length > 0, "der Ablauf kennt die Arten gegen Staging");
-    assert.deepEqual((await fahreAblauf(lage)).jobs, ["vergleich"]);
+test("Lasttest: beim Vergleich von Hand läuft nur der Vergleich und keine Art gegen Staging", async () => {
+  assert.ok(artJobs(ladeLasttest()).length > 0, "der Ablauf kennt die Arten gegen Staging");
+  assert.deepEqual((await fahreAblauf(VON_HAND("vergleich"))).jobs, ["vergleich"]);
+});
+
+test("Lasttest: jede Nacht laufen neben dem Vergleich von selbst die Durchgänge des Ansturms und ihre Zusammenfassung, aber keine Art gegen Staging", async () => {
+  assert.ok(artJobs(ladeLasttest()).length > 0, "der Ablauf kennt die Arten gegen Staging");
+  const { jobs, arten: gefahren } = await nachbauNachts();
+  const { name: zusammenfassung } = zusammenfassungDesAnsturms(ladeLasttest());
+  assert.deepEqual(jobs.toSorted(), ["vergleich", "groesse", "ansturm", zusammenfassung].toSorted());
+  assert.deepEqual(gefahren, []);
+});
+
+test("Lasttest: beim Ansturm liest ein Job erst die Größe der Produktion, dann läuft der Ansturm und danach seine Zusammenfassung, kein Vergleich und keine Art gegen Staging", async () => {
+  const { produktion } = PRODUKTION_IN_RENDER_GROESSE;
+  const { name: zusammenfassung } = zusammenfassungDesAnsturms(ladeLasttest());
+  assert.deepEqual((await fahreAblauf(VON_HAND("ansturm"), { produktion })).jobs, ["groesse", "ansturm", zusammenfassung]);
+});
+
+for (const [ausgang, fall] of [["failure", "scheitert ein Durchgang"], ["cancelled", "überschreitet ein Durchgang seine Frist"]]) {
+  test(`Lasttest: ${fall}, werden die Durchgänge des Ansturms trotzdem zusammengefasst`, async () => {
+    const { name: zusammenfassung } = zusammenfassungDesAnsturms(ladeLasttest());
+    const { jobs } = await fahreAblauf(VON_HAND("ansturm"), { ...PRODUKTION_IN_RENDER_GROESSE, ausgaenge: { ansturm: ausgang } });
+    assert.deepEqual(jobs, ["groesse", "ansturm", zusammenfassung]);
   });
 }
 
-test("Lasttest: beim Ansturm liest ein Job erst die Größe der Produktion, dann läuft der Ansturm, kein Vergleich und keine Art gegen Staging", async () => {
-  const { produktion } = PRODUKTION_IN_RENDER_GROESSE;
-  assert.deepEqual((await fahreAblauf(VON_HAND("ansturm"), { produktion })).jobs, ["groesse", "ansturm"]);
+test("Lasttest: bricht jemand den Ansturm von Hand ab, wird nichts zusammengefasst", async () => {
+  const { name: zusammenfassung } = zusammenfassungDesAnsturms(ladeLasttest());
+  const { jobs } = await fahreAblauf(VON_HAND("ansturm"), { ...PRODUKTION_IN_RENDER_GROESSE, vonHandAbgebrochenBei: "ansturm" });
+  assert.ok(!jobs.includes(zusammenfassung), jobs.join(", "));
+});
+
+test("Lasttest: der Ansturm läuft in fünf Durchgängen, und scheitert einer, laufen die übrigen zu Ende", () => {
+  const { strategy: reihe } = ladeLasttest().jobs.ansturm;
+  assert.deepEqual(reihe?.matrix, { durchgang: [1, 2, 3, 4, 5] });
+  assert.equal(reihe["fail-fast"], false, "sonst bricht GitHub nach dem ersten roten Durchgang die anderen ab");
 });
 
 test("Lasttest: nur die Auswahl ansturm startet den Ansturm", async () => {
