@@ -19,7 +19,7 @@ const HTTP_FOUND = 302;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 
-const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, { oeffneFassadeAufPglite }] = await importNachUmgebung(
+const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, { oeffneFassadeAufTestdatenbank }] = await importNachUmgebung(
   { VOICE_TARIFF_DEFAULT_CENTS: "6" },
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.js"),
@@ -46,7 +46,7 @@ Object.assign(config.auth, {
 Object.assign(config.server, { publicUrl: HERMES_ADRESSE, webDistDir: "website-gebaut" });
 config.safety.rateLimitPerMin = VIELE_ANMELDUNGEN;
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const runner = {
   withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
 };

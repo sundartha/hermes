@@ -6,7 +6,7 @@ import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { TELNYX_TEST_PEER_NUMBER, mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -64,7 +64,7 @@ describe("Die gewünschte Startsprache gilt für den Anruf", () => {
       });
       const koerper = await antwort.json();
       assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
-      const inhalt = await initInhaltAufPglite(srv, { callId: koerper.callId });
+      const inhalt = await initInhaltAufTestdatenbank(srv, { callId: koerper.callId });
       assert.equal(inhalt.conversation_config_override.agent.language, beimAnbieter);
     });
 

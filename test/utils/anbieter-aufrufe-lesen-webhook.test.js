@@ -41,11 +41,11 @@ await new Promise((bereit) => stripeStub.listen(0, "127.0.0.1", bereit));
 process.env.STRIPE_API_BASE = `http://127.0.0.1:${stripeStub.address().port}`;
 process.env.STRIPE_SECRET_KEY = STRIPE_LESEN_SCHLUESSEL;
 
-const { sqlWieHermes, starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { sqlWieHermes, starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { mitVergehendenPausen } = await import("../helpers/pausen-vergehen.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const { legeMandantAn } = await import("../pg-helpers.js");
 

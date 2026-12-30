@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_suche_kunde";
 const VON_GESCHRIEBEN = "+4930555006773";
@@ -43,7 +43,7 @@ async function gestarteteInstanz(runner) {
 
 async function instanzMitMandant(t) {
   t.mock.method(console, "error", () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = haltbarerRunner(db);
   await gestarteteInstanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);

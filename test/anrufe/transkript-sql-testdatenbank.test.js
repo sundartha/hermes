@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const KUNDE = "t_tsql_kunde";
 const FREMD = "t_tsql_fremd";
@@ -45,7 +45,7 @@ async function zeilenInDatenbank(db, tenantId, callId) {
 }
 
 test("TRANSKRIPT-1: eine Zeile von Instanz A steht nach dem Warten in der Datenbank und ist bei Instanz B sichtbar", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -66,7 +66,7 @@ test("TRANSKRIPT-1: eine Zeile von Instanz A steht nach dem Warten in der Datenb
 });
 
 test("TRANSKRIPT-2: Mandant Fremd sieht die Zeilen nicht, auch wenn die Verbindung mit fremdem Kontext schreibt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await setzeKontext(db, FREMD);
@@ -77,7 +77,7 @@ test("TRANSKRIPT-2: Mandant Fremd sieht die Zeilen nicht, auch wenn die Verbindu
 });
 
 test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und ein spaeteres Schreiben am selben Anruf legt keine Zeile doppelt an", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Hallo [laughs] Welt");
@@ -89,7 +89,7 @@ test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und ein spa
 });
 
 test("TRANSKRIPT-4: Loeschen leert die Datenbank auch fuer Zeilen, die eine andere Instanz geschrieben hat", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -102,7 +102,7 @@ test("TRANSKRIPT-4: Loeschen leert die Datenbank auch fuer Zeilen, die eine ande
 });
 
 test("TRANSKRIPT-5: ein Schreibfehler wirft und laesst die Zeile weder im Speicher noch als unbekannten Anruf zurueck", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Bleibt");
@@ -117,14 +117,14 @@ test("TRANSKRIPT-5: ein Schreibfehler wirft und laesst die Zeile weder im Speich
 });
 
 test("TRANSKRIPT-6: ein unbekannter Anruf wird still uebergangen wie bisher", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   await a.addTranscript("call_gibt_es_nicht", "agent", "x");
   await a.purgeTranscript("call_gibt_es_nicht");
 });
 
 test("TRANSKRIPT-7: die Zeile des Anrufers steht nach dem bestaetigten Schreiben im Anruf und in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "caller", "Ich moechte Montag");
@@ -133,7 +133,7 @@ test("TRANSKRIPT-7: die Zeile des Anrufers steht nach dem bestaetigten Schreiben
 });
 
 test("TRANSKRIPT-8: scheitert das Schreiben, verschwindet genau diese Zeile und der Fehler kommt an", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Vorher");
@@ -155,7 +155,7 @@ async function zeileHinterWartenderSicherung(a, callId, text) {
 }
 
 test("TRANSKRIPT-9: eine schon wartende Sicherung schreibt die noch unbestaetigte Zeile nicht zusaetzlich", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   const { sicherung, schreiben } = await zeileHinterWartenderSicherung(a, call.id, "Guten Tag");
@@ -169,7 +169,7 @@ test("TRANSKRIPT-9: eine schon wartende Sicherung schreibt die noch unbestaetigt
 });
 
 test("TRANSKRIPT-10: scheitert das Schreiben hinter einer wartenden Sicherung, steht die Zeile weder im Anruf noch in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   const { sicherung, schreiben } = await zeileHinterWartenderSicherung(a, call.id, `Kaputt${String.fromCharCode(0)}`);
@@ -181,7 +181,7 @@ test("TRANSKRIPT-10: scheitert das Schreiben hinter einer wartenden Sicherung, s
 });
 
 test("TRANSKRIPT-11: kennt B weniger Zeilen als die Datenbank, laesst ihr naechstes Schreiben am selben Anruf alle Zeilen stehen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -196,7 +196,7 @@ test("TRANSKRIPT-11: kennt B weniger Zeilen als die Datenbank, laesst ihr naechs
 });
 
 test("TRANSKRIPT-12: hat A eine Zeile durch einen anderen Text ersetzt, bringt das naechste Schreiben von B den alten Text nicht zurueck", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -212,7 +212,7 @@ test("TRANSKRIPT-12: hat A eine Zeile durch einen anderen Text ersetzt, bringt d
 });
 
 test("TRANSKRIPT-14: das naechste Schreiben von B legt keine Zeile neu an, die Zeilen von A behalten ihre Kennungen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -228,7 +228,7 @@ test("TRANSKRIPT-14: das naechste Schreiben von B legt keine Zeile neu an, die Z
 });
 
 test("TRANSKRIPT-15: hat A eine Zeile durch denselben Text mit anderer Rolle ersetzt, bringt das naechste Schreiben von B die alte Rolle nicht zurueck", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);

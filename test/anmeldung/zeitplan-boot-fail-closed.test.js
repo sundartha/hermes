@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { BASE_ENV, OWNER_TEST_NUMBER } from "../helpers.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { datenbankOhneSonderrechte, poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { datenbankOhneSonderrechte, poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const EXIT_AUS = new Error("process.exit aufgerufen");
@@ -17,7 +17,7 @@ Object.assign(process.env, BASE_ENV, {
 
 let store = null;
 const db = await datenbankOhneSonderrechte(() => store, { appRolleDatenbankAnlegen: true });
-poolAufPglite(db);
+poolAufTestdatenbank(db);
 const PgPool = pg.Pool;
 pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
   async query(text, parameter) {

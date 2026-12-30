@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_schl_kunde";
 const FREMD = "t_schl_fremd";
@@ -52,7 +52,7 @@ async function setzeAnbieterKennungAufZeile(db, { id, tenantId }, sid) {
 }
 
 test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Token und Anbieter-Kennung gefunden", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, b, c] = [await neueInstanz(db), await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
@@ -65,7 +65,7 @@ test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Toke
 });
 
 test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht nicht alle Mandanten durch", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const mitschnitt = [];
   const [a, b] = [await neueInstanz(db), await neueInstanz(db, mitschnitt)];
@@ -77,7 +77,7 @@ test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht 
 });
 
 test("SCHLUESSEL-5: ueber Stream-Token und Gespraechskennung findet Hermes weder einen beendeten noch einen unbekannten Anruf", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { elevenlabsConversationId: KONVERSATION });
@@ -88,7 +88,7 @@ test("SCHLUESSEL-5: ueber Stream-Token und Gespraechskennung findet Hermes weder
 });
 
 test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht gefunden", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE);
@@ -101,7 +101,7 @@ test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht ge
 });
 
 test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die alte nicht mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [a, ohne, neu, alt, aktuell] = [0, 1, 2, 3, 4].map(() => neueInstanz(db));
   const [anlegen, vorher, danach, spaeter, jetzt] = await Promise.all([a, ohne, neu, alt, aktuell]);
@@ -117,7 +117,7 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
 });
 
 test("SCHLUESSEL-9: ein laufender Anruf wird ueber seine Anruf-ID uebernommen, ein unbekannter nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const a = await neueInstanz(db);
   const call = await legeAn(a, KUNDE);
@@ -127,7 +127,7 @@ test("SCHLUESSEL-9: ein laufender Anruf wird ueber seine Anruf-ID uebernommen, e
 });
 
 test("SCHLUESSEL-11: zwei gleichzeitige Uebernahmen desselben Anrufs liefern denselben Eintrag", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const a = await neueInstanz(db);
   const call = await legeAn(a, KUNDE, { twilioSid: SID });

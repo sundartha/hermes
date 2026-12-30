@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 let ops, makePgStore, BOOTSTRAP, publicCall, KOSTENPROFIL;
 let BRIDGE_STATE, bridgeStateOf;
@@ -34,7 +34,7 @@ function neuerElInboundCall(state) {
 }
 
 async function makePgTestStore() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
   };

@@ -21,7 +21,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pinCall, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { erzeugeTexte } from "../../src/anrufe/eingang.ts";
 
 const HTTP_OK = 200;
@@ -78,7 +78,7 @@ test("Ein Satz mit Zahlen, Uhrzeit und Preis steht unverändert im Vorspann, in 
   const srv = await starteHermesMitEigenerNummer();
   try {
     const callId = await placeCall(srv, SATZ);
-    const start = await initInhaltAufPglite(srv, { callId });
+    const start = await initInhaltAufTestdatenbank(srv, { callId });
     assert.equal(
       start.dynamic_variables.eroeffnung_gesagt,
       `${KOPF_EIGENE_NUMMER} ${SATZ}`,
@@ -96,7 +96,7 @@ test("Die Anrufbeantworter-Nachricht enthält den Satz unverändert und keine an
   const srv = await starteHermesMitEigenerNummer();
   try {
     const callId = await placeCall(srv, SATZ);
-    const { voicemail_line: voicemail } = (await initInhaltAufPglite(srv, { callId })).dynamic_variables;
+    const { voicemail_line: voicemail } = (await initInhaltAufTestdatenbank(srv, { callId })).dynamic_variables;
     assert.ok(
       voicemail.includes(`${SATZ} ${VOICEMAIL_NACH_SATZ}`),
       `voicemail_line trägt den Satz des Aufrufers ohne angehängte Frage direkt vor dem Schluss: ${voicemail}`,

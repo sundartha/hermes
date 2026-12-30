@@ -5,7 +5,7 @@ import { abhebenBisElGewaehlt, beinLegtAuf, meldeEreignis, vorspannMandanten } f
 import { seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const GRENZE = { timeout: 120_000 };
 const INSTANZ = "inst-6125";
@@ -96,7 +96,7 @@ describe("ElevenLabs nimmt den Anruf nicht an, während der Angerufene die Ansag
 
   it("Ziffern aus der gesprochenen Eröffnung stehen nicht im Log", GRENZE, async (t) => {
     const callId = await neuerAnruf({ objective: "Tisch 4711 reservieren", opening_sentence: "Tisch 4711 möchte ich reservieren." });
-    const { dynamic_variables: variablen } = await initInhaltAufPglite(srv, { callId, signal: t.signal });
+    const { dynamic_variables: variablen } = await initInhaltAufTestdatenbank(srv, { callId, signal: t.signal });
     assert.ok(variablen.eroeffnung_gesagt.slice(0, LOG_ANFANG_ZEICHEN).includes("Tisch 4711"), "Vorbedingung: die Ziffern stehen in dem Teil, den Hermes loggt");
     await warteAuf(t, () => logzeilen(callId, "eroeffnung").length === 1);
     assert.ok(!srv.stdout.includes("Tisch 4711"));

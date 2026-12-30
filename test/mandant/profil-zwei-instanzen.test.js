@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const ZEILE_SQL = `SELECT data FROM profile WHERE tenant_id = $1`;
 
@@ -22,7 +22,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

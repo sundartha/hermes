@@ -2,13 +2,13 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_abfrage_boot";
@@ -43,7 +43,7 @@ async function datenbankAnlegen(storeHolen) {
     GRANT CREATE, USAGE ON SCHEMA public TO abfrage_boot_app;
     SET ROLE abfrage_boot_app;`);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(db, { ausleihen });
+  poolAufTestdatenbank(db, { ausleihen });
   return zwischenAusleihen(db, ausleihen);
 }
 
@@ -186,7 +186,7 @@ test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, s
 
 test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist wieder ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_NEU);
-  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+  await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
     const [gelesen] = await imMandanten(db, "SELECT status, billed_at FROM call WHERE id = $1", [ANRUF_NEU]);
     return (await store.leseCallUngebunden(ANRUF_NEU))?.status === "failed" && gelesen.billed_at !== null;
   });

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const KUNDE = "t_7826_kunde";
@@ -34,7 +34,7 @@ async function neueInstanz(db) {
 }
 
 async function mitKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

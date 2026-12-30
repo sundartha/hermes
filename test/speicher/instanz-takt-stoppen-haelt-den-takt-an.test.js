@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { LEBENSZEICHEN_TAKT_MS } from "../../src/begriffe/speicher.ts";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 const lebendeInstanzen = async () => (await db.query("SELECT kennung FROM instanz_lebenszeichen")).rows;
 

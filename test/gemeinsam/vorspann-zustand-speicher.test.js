@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const { vorspannZustand } = speicher;
 
 const ANRUF = { tenantId: "t_eins", callId: "call_1" };

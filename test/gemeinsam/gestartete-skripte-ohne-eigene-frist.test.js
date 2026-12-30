@@ -9,9 +9,9 @@ import { test } from "node:test";
 import { bauMessBaum, spawnDry } from "../_iel-messbaum.mjs";
 import { testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { brichOffeneStellenAb, wartestand } from "./instanz-ausgabe.js";
-import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
+import { skriptLaufGegenTestdatenbank } from "./skript-lauf-pg.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { HAENGT_ZEILE, startAnhalten } from "./start-anhalten.js";
 import { ersteStdioAntwort } from "./stdio-antwort.js";
@@ -42,7 +42,7 @@ function neuerOrdner(t) {
 
 const SKRIPTWEGE = {
   "Skript gegen die Testdatenbank": {
-    starte: async () => skriptLaufGegenPglite(await neuePglite(), ["-e", `console.log("fertig"); process.exit(${EXIT_DES_SKRIPTS})`]),
+    starte: async () => skriptLaufGegenTestdatenbank(await neueTestdatenbank(), ["-e", `console.log("fertig"); process.exit(${EXIT_DES_SKRIPTS})`]),
     status: EXIT_DES_SKRIPTS,
     ausgabe: /fertig/,
   },

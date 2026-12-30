@@ -187,7 +187,7 @@ const speicherBis = (t, srv, bedingung) =>
     return bedingung(stand) && stand;
   });
 
-async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
+async function mitServerAufTestdatenbank({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
   const el = await starteAnbieterAttrappe();
   const answeredAt = isoVor(FRISCH_S);
   const call = seedCall({
@@ -249,7 +249,7 @@ await new Promise((bereit) => modellServer.listen(0, "127.0.0.1", bereit));
 after(() => new Promise((zu) => modellServer.close(zu)));
 
 test("#8555: abgeschlossener Anruf mit Zusammenfassung behält keinen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufPglite({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` } }, async ({ srv, el }) => {
+  await mitServerAufTestdatenbank({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` } }, async ({ srv, el }) => {
     el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
     const stand = await speicherBis(t, srv, hatBenachrichtigung);
     assert.equal(anrufIn(stand).status, "completed");
@@ -268,7 +268,7 @@ const SCHEITERNDE_ZUSAMMENFASSUNG = [
 
 for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
   test(`#8555 K4.1/K4.3: Anruf ${name}, die eigene Zusammenfassung scheitert -> das Transkript bleibt für den nächsten Versuch, keine Meldung`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServerAufPglite(
+    await mitServerAufTestdatenbank(
       { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
@@ -283,7 +283,7 @@ for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
 }
 
 test("#8555: ein Anruf mit Status failed behält das Transkript nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufPglite(
+  await mitServerAufTestdatenbank(
     { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: "30" } },
     async ({ srv, el }) => {
       el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_luecke_kunde";
 
@@ -24,7 +24,7 @@ async function mitKunde(db) {
 }
 
 test("lesen-sql-luecken: ein Lesefehler wird mit dem Meldungstext des Lesewegs geloggt", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const b = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000300", to: "+4915112349944", goal: "Test", tenantId: KUNDE });

@@ -120,7 +120,7 @@ test("(g) Rundlauf: spendMonthKey/spendMonthCostCents und der Sub-Cent-Rest steh
   assert.equal(reloaded.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "der Sub-Cent-Rest ueberlebt den Reload");
 });
 
-test("(i) pg-Rundlauf (PGlite): trackUsage -> save -> reopen -> Schluessel+Cents hydriert", async () => {
+test("(i) pg-Rundlauf (Testdatenbank): trackUsage -> save -> reopen -> Schluessel+Cents hydriert", async () => {
   const { store, db } = await makePgTestStore();
   await store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
   const reopened = await reopen(db);

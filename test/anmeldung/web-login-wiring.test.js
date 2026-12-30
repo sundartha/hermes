@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { neuePglite } from ".././pglite-helfer.js";
+import { neueTestdatenbank } from ".././testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { guardedBoot } from "../../src/konfiguration/boot-guard.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -10,8 +10,8 @@ import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { webLoginBasisKonfiguration } from ".././gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
-async function makePgliteRunner() {
-  const db = await neuePglite();
+async function makeTestdatenbankRunner() {
+  const db = await neueTestdatenbank();
   await applySchema({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) });
   return { withClient: (fn) => fn({ query: (t, p) => db.query(t, p) }) };
 }
@@ -42,7 +42,7 @@ function captureConsole() {
 }
 
 async function makeDeps(overrides) {
-  const runner = await makePgliteRunner();
+  const runner = await makeTestdatenbankRunner();
   return {
     app: express(),
     config: baseConfig,
@@ -158,7 +158,7 @@ test("S2-16: selfServiceEnabled+multiTenant mountet /api/self-service/state (401
 });
 
 test("Web-Login legt den Tenant mit country/timezone an (ex LANG-02)", async () => {
-  const runner = await makePgliteRunner();
+  const runner = await makeTestdatenbankRunner();
   const deps = await makeDeps({
     config: { ...baseConfig, auth: { ...baseConfig.auth, devLoginEnabled: true } },
     createPortalRunner: () => runner,
@@ -188,8 +188,8 @@ test("Web-Login legt den Tenant mit country/timezone an (ex LANG-02)", async () 
 
 const { default: pg } = await import("pg");
 const { config } = await import("../../src/config.ts");
-const { poolAufPglite } = await import(".././abrechnung/server-mit-testdatenbank.js");
-const { pgliteAlsRolleOhneSuperuser } = await import(".././pg-helpers.js");
+const { poolAufTestdatenbank } = await import(".././abrechnung/server-mit-testdatenbank.js");
+const { testdatenbankAlsRolleOhneSuperuser } = await import(".././pg-helpers.js");
 const { appOhneAbhaengigkeiten } = await import(".././gemeinsam/app-ohne-abhaengigkeiten.js");
 const { pgSpeicherKonfiguration } = await import(".././gemeinsam/pg-start-umgebung.js");
 const { makeConfigOverrides } = await import(".././helpers.js");
@@ -208,12 +208,12 @@ function pgStartKonfiguration(auth = {}) {
   };
 }
 
-function pgPoolAufPglite(t, db) {
+function pgPoolAufTestdatenbank(t, db) {
   const echterPool = pg.Pool;
   t.after(() => {
     pg.Pool = echterPool;
   });
-  return poolAufPglite(db);
+  return poolAufTestdatenbank(db);
 }
 
 function appAusBuildApp(t, zusatz) {
@@ -221,9 +221,9 @@ function appAusBuildApp(t, zusatz) {
 }
 
 test("[NIE1] Start mit pg und SESSION_SECRET ohne eingespritzten createPortalRunner bietet /auth/login an und baut den Portal-Pool aus src/kundenkonto/portal-pool.js", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await applySchema(db);
-  const pools = pgPoolAufPglite(t, db);
+  const pools = pgPoolAufTestdatenbank(t, db);
   const basis = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () =>
     appAusBuildApp(t, { config: pgStartKonfiguration() }),
   );
@@ -236,9 +236,9 @@ test("[NIE1] Start mit pg und SESSION_SECRET ohne eingespritzten createPortalRun
 });
 
 test("[NIE2] ein über buildApp durchgereichter createPortalRunner wird von wireWebLogin unverändert benutzt", async (t) => {
-  const runner = await makePgliteRunner();
+  const runner = await makeTestdatenbankRunner();
   const aufrufe = [];
-  const pools = pgPoolAufPglite(t, await neuePglite());
+  const pools = pgPoolAufTestdatenbank(t, await neueTestdatenbank());
   const basis = await appAusBuildApp(t, {
     config: pgStartKonfiguration({ devLoginEnabled: true }),
     createPortalRunner: async (...argumente) => {

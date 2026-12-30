@@ -7,7 +7,7 @@ import {
   postgresVorhanden,
   rufeAnMit,
 } from "./hermes-mit-postgres.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ZWEIMAL = 2;
@@ -75,7 +75,7 @@ const runnerFuer = (db, vorQuery = () => {}) => ({
 });
 
 async function zweiInstanzen(vorQueryA) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await makePgStore(runnerFuer(db)).init();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

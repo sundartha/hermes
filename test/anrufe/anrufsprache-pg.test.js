@@ -7,8 +7,8 @@ Object.assign(process.env, {
   ELEVENLABS_OUTBOUND_VORSPANN: "true",
 });
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", vorspannWahlAbgelehnt: true });
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", vorspannWahlAbgelehnt: true });
 const { KOSTENPROFIL } = await import("../../src/begriffe/kostenarten.ts");
 const { EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
 const { INIT_TOKEN_HEADER, ELEVENLABS_INIT_PATH } = await import("../../src/begriffe/anrufe.ts");

@@ -7,7 +7,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { aufbau } from "../nummern/zwei-server-hilfen.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const SUB = "sub-newsletter-bestand";
@@ -55,7 +55,7 @@ async function hermesStarten(db) {
 }
 
 async function datenbankMitNewsletterKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await hermesStarten(db);
   await db.query(
     `INSERT INTO tenant (id, status, idp_subject, country, timezone, private_number, ${NEWSLETTER_SPALTEN})

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const ZIEL = "+4915112348322";
@@ -19,7 +19,7 @@ const kunde = (nr) => `${KUNDE_BEGINN}${String(nr).padStart(4, "0")}`;
 const absender = (nr) => `+49305558${String(nr).padStart(5, "0")}`;
 
 async function datenbankOeffnen() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await makePgStore(runner).init();
   const { rows } = await db.query(
@@ -40,7 +40,7 @@ async function gezaehlt(abfrage) {
   if (dienstVerbindung.nachAbfrage) await dienstVerbindung.nachAbfrage();
   return ergebnis;
 }
-poolAufPglite({
+poolAufTestdatenbank({
   query: (text, werte) => gezaehlt(() => dienstVerbindung.db.query(text, werte)),
   exec: (sql) => gezaehlt(() => dienstVerbindung.db.exec(sql)),
 });

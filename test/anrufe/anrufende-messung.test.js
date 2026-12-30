@@ -5,7 +5,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
-import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";

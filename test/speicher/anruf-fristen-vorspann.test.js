@@ -22,10 +22,10 @@ const VORHER_MS = 2 * MS_JE_S;
 const VORSPANN_ARTEN = ["klingel", "wiedergabe", "elBein"];
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const db = await pgliteAlsRolleOhneSuperuser();
-poolAufPglite(db);
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
+const db = await testdatenbankAlsRolleOhneSuperuser();
+poolAufTestdatenbank(db);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { steuereTestUhr, jetztMs } = await import("../../src/utils/zeitquelle.ts");
 

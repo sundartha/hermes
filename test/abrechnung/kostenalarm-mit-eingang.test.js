@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesMitPglite, LOGIN_SUB } from "./server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "./server-mit-testdatenbank.js";
 
 const ZEITGRENZE_MS = 120_000;
 const WILLKOMMENSMAIL = new Set(["Willkommen bei Hermes", "Welcome to Hermes"]);
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", eingang: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", eingang: true });
 
 test("KV2-1 (e) Verhalten: mit Alarm-Eingang, ohne SMS und Mail, warnt der Serverstart nicht mit 'kosten_alarm_ohne_ziel'", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();

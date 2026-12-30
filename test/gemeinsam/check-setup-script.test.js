@@ -6,8 +6,8 @@ import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL, LLM_SCHLUESSEL_ABGELEHNT } from "./erfundene-geheimnisse.js";
 import { fehlerAntwort, starteOpenaiAnbieter, textAntwort, werkzeugAntwort } from "./openai-anbieter.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
-import { saeeBestand } from "./pglite-bestand.js";
-import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
+import { saeeBestand } from "./testdatenbank-bestand.js";
+import { skriptLaufGegenTestdatenbank } from "./skript-lauf-pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ANTWORT_NACH_EINER_MINUTE = fileURLToPath(new URL("antwort-nach-einer-minute.mjs", import.meta.url));
@@ -38,7 +38,7 @@ async function eingerichteteDatenbank() {
 }
 
 async function runCheckSetup(db) {
-  const { status, ausgabe } = await skriptLaufGegenPglite(db, ["scripts/check-setup.js"]);
+  const { status, ausgabe } = await skriptLaufGegenTestdatenbank(db, ["scripts/check-setup.js"]);
   return { code: status, output: ausgabe };
 }
 
@@ -57,7 +57,7 @@ test("npm run check meldet die aktive Owner-Nummer aus dem Store (C-P5: kein Pro
 });
 
 async function checkMit(env) {
-  const { status, ausgabe } = await skriptLaufGegenPglite(await eingerichteteDatenbank(), ["scripts/check-setup.js"], {
+  const { status, ausgabe } = await skriptLaufGegenTestdatenbank(await eingerichteteDatenbank(), ["scripts/check-setup.js"], {
     PUBLIC_URL: NICHT_ERREICHBAR,
     ...env,
   });

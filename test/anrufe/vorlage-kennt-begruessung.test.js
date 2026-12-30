@@ -8,7 +8,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage,
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -81,7 +81,7 @@ describe("Init im Vorspann-Weg", () => {
     const rpc = await readRpcMessage(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", koerper)));
     const callId = rpc.result?.structuredContent?.call_id;
     assert.ok(!rpc.error && rpc.result?.isError !== true && callId, `place_call nimmt den Satz an: ${JSON.stringify(rpc)}`);
-    const start = await initInhaltAufPglite(srv, { callId, signal: t.signal });
+    const start = await initInhaltAufTestdatenbank(srv, { callId, signal: t.signal });
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, RAHMEN.eigen.de(SATZ_EIGENE_NUMMER));
   });
 });

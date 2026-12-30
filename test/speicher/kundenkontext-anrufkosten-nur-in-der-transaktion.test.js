@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE_A = "t_8322_k2_kosten_a";
 const KUNDE_B = "t_8322_k2_kosten_b";
@@ -35,9 +35,9 @@ async function beendeterAnruf(store, tenantId, from) {
 
 async function oeffneWelt() {
   steuereTestUhr({ art: "anhalten" });
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   Object.assign(config.store, pgSpeicherKonfiguration("postgres://kundenkontext-anrufkosten.invalid/hermes"));
-  poolAufPglite(db);
+  poolAufTestdatenbank(db);
   const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.js"));
   await kundeAnlegen(db, KUNDE_A);
   await kundeAnlegen(db, KUNDE_B);

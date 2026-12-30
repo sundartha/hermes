@@ -2,19 +2,19 @@ import fs from "node:fs";
 import pg from "pg";
 
 import { starteElternwaechter } from "../gemeinsam/elternwaechter.mjs";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { aenderungAnEltern } from "../helpers/speicher-aenderung-melden.js";
-import { aufraeumenVormerken } from "../pglite-helfer.js";
+import { aufraeumenVormerken } from "../testdatenbank.js";
 import { liesAlsMandant } from "./nachbuchlauf-hilfen.js";
-import { poolAufPglite, serverImportieren } from "./server-mit-testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren } from "./server-mit-testdatenbank.js";
 
 starteElternwaechter({ sanft: true });
-pgliteAenderungen.on("aenderung", aenderungAnEltern(process));
+testdatenbankAenderungen.on("aenderung", aenderungAnEltern(process));
 
 const abzugLesen = new Blob([fs.readFileSync(process.argv[2])]);
 const db = await aufraeumenVormerken()(abzugLesen);
 await db.exec("SET ROLE migrations_rolle");
-poolAufPglite(db);
+poolAufTestdatenbank(db);
 const pool = new pg.Pool();
 
 const AUFTRAEGE = Object.freeze({

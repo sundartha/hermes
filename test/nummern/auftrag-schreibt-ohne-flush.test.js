@@ -12,8 +12,8 @@ process.env.TELNYX_API_KEY = "KEYtest-k8";
 process.env.TELNYX_CONNECTION_ID = "k8-verbindung";
 process.env.TELNYX_API_BASE = ANBIETER;
 
-const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 

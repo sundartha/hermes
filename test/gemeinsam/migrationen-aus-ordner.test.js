@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { makePgTestStore, migrationenStarten } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const ECHTER_ORDNER = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));
 const TAG_NACH_JEDER_ECHTEN_MIGRATION = "20991231";
@@ -36,7 +36,7 @@ function dateienHinzufuegen(ordner, dateien) {
 const starten = (db, ordner) => migrationenStarten(db, ordner);
 
 async function leereDatenbank() {
-  return neuePglite();
+  return neueTestdatenbank();
 }
 
 async function datenbankAufHeutigemStand() {

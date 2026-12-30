@@ -2,7 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
-import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { leseBestand, saeeBestand } from "./testdatenbank-bestand.js";
 
 const RETENTION_DAYS = 30;
 const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();

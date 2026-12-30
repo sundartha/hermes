@@ -10,7 +10,7 @@ import { countryForE164 } from "../../src/begriffe/rufnummern.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
@@ -64,7 +64,7 @@ async function vorspannInit(srv, identity, auftrag = {}) {
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, `Vorbedingung: der Anruf muss ueberhaupt starten: ${antwort}`);
   assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"), "Vorbedingung: der Vorspann-Anruf wurde gewaehlt");
-  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
+  return initInhaltAufTestdatenbank(srv, { callId: JSON.parse(antwort).callId });
 }
 
 const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.goal === OBJECTIVE);

@@ -5,7 +5,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { paketGutschreiben } from "../../src/billing/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { legeAnrufeAn, legeMandantAn, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { legeAnrufeAn, legeMandantAn, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const MINUTE_MS = 60_000;
 const TAG_MS = 86_400_000;
@@ -24,7 +24,7 @@ const FAELLE = [
   { kennung: "teuer", ziel: "zu einem teuren Ziel, das doppelt zählt", minutenfaktor: 2, verbraucht: 20, minutenLaenger: 5, endetInMinuten: 8 },
 ];
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const abo = { stripePlanSlug: "starter", stripeCurrentPeriodStart: PERIODENBEGINN, stripeCurrentPeriodEnd: PERIODENENDE, stripeAboZustand: "aktiv" };
 
 async function kaufeZehnMinuten(kunde, paket) {

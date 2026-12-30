@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { skriptLaufGegenPglite } from "../gemeinsam/skript-lauf-pg.js";
+import { skriptLaufGegenTestdatenbank } from "../gemeinsam/skript-lauf-pg.js";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const ALT = "+17067101188";
 const NEU = "+12025550143";
@@ -22,7 +22,7 @@ const EL_ENV = {
 };
 
 async function datenbank({ mitAlt = false } = {}) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   const runner = { withClient: (arbeit) => arbeit({ query: (t, w) => db.query(t, w), exec: (sql) => db.exec(sql) }) };
   await makePgStoreMitSperre(runner).init();
@@ -39,7 +39,7 @@ async function schreibenVerbieten(db, tabelle, bedingung = "") {
     CREATE TRIGGER ${tabelle}_gesperrt BEFORE INSERT OR UPDATE ON ${tabelle} FOR EACH ROW ${bedingung} EXECUTE FUNCTION schreiben_verboten();`);
 }
 
-const lauf = skriptLaufGegenPglite;
+const lauf = skriptLaufGegenTestdatenbank;
 
 async function zeilen(db, tenantId, text) {
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);

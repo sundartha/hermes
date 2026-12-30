@@ -15,7 +15,7 @@ import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -154,7 +154,7 @@ const eigeneNummerSeed = () =>
 async function startVon(srv, ziel) {
   const anruf = await anrufAn(srv, ziel);
   assert.ok(anruf, `kein ElevenLabs-Start an ${ziel}`);
-  const daten = await initInhaltAufPglite(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
+  const daten = await initInhaltAufTestdatenbank(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
   assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   return { eroeffnung: daten.dynamic_variables.eroeffnung_gesagt, variablen: daten.dynamic_variables };
 }

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 
 const STAENDE = [
   { name: "Ada Lovelace", land: "DE", nummer: "+4915112345678" },

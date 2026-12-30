@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_5509_kunde";
 const ZIEL = "+4915112345509";
@@ -25,7 +25,7 @@ function stoerbarerRunner(db, fehler) {
 }
 
 async function zweiInstanzen() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const roh = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (s) => db.exec(s) }) };
   const a = makePgStore(roh);
   await a.init();

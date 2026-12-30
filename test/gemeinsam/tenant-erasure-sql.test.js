@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const OTHER = "other";
@@ -19,7 +19,7 @@ function runnerFuer(db, vorQuery) {
 }
 
 async function aufbau(vorQuery = () => {}) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = makePgStore(runnerFuer(db, vorQuery));
   await store.init();
   await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [OTHER]);

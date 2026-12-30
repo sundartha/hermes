@@ -4,8 +4,8 @@ import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ANGENOMMEN_AM = "2026-12-10T12:00:00.000Z";
 const FRUEHWARNUNG_UM = "2026-12-10T13:00:00.000Z";
@@ -24,7 +24,7 @@ async function datenbankAnlegen(storeHolen) {
   await db.exec(`CREATE ROLE rueckfall_kostendecke_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO rueckfall_kostendecke_app;
     SET ROLE rueckfall_kostendecke_app;`);
-  poolAufPglite(db);
+  poolAufTestdatenbank(db);
   return db;
 }
 

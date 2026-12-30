@@ -1,13 +1,13 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { ohneZuWarten } from "./speicher-mit-haltestellen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 
 let store;
 before(async () => {
-  ({ speicher: store } = await oeffneFassadeAufPglite());
+  ({ speicher: store } = await oeffneFassadeAufTestdatenbank());
 });
 
 test("T1: verschachtelter withStoreLock-Aufruf lehnt sofort mit reentrant-Fehler ab", ZEITGRENZE, async () => {

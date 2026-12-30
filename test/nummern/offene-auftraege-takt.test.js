@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
-import { makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, neueHermesDatenbank, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const MIT_AUFTRAG = ["t_offen_0", "t_offen_2", "t_offen_3"];
@@ -32,7 +32,7 @@ async function auftragAnlegen(db, mandant, { status = "queued", instanz = null }
 }
 
 async function aufbau(anzahl) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStore(runnerFuer(db), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   await store.init();
   await mandantenAnlegen(db, anzahl);

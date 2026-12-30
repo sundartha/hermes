@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
 import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 180_000;
@@ -80,14 +80,14 @@ async function anrufen(srv, { to = TELNYX_TEST_PEER_NUMBER, language, grund, ide
 
 async function anrufInhalt(srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
-  return initInhaltAufPglite(srv, { callId });
+  return initInhaltAufTestdatenbank(srv, { callId });
 }
 
 const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
 
 async function anrufUndAuflegen(t, srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
-  const inhalt = await initInhaltAufPglite(srv, { callId });
+  const inhalt = await initInhaltAufTestdatenbank(srv, { callId });
   await elGewaehlt(srv, callId);
   await beinLegtAuf(srv, callId);
   await beinLegtAuf(srv, callId, { vomElBein: true });

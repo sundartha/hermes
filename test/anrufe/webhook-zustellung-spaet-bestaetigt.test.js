@@ -3,7 +3,7 @@ import { describe, it, mock } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
@@ -46,7 +46,7 @@ function mitSpaeterBestaetigung(db) {
 }
 
 async function starteInstanz(datenbank, modul) {
-  poolAufPglite(datenbank);
+  poolAufTestdatenbank(datenbank);
   const { webhookZustellung } = await oeffneSpeicherAn(await modul());
   return webhookZustellung;
 }

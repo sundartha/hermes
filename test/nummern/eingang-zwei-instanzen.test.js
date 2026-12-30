@@ -16,7 +16,7 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { legeNummernAn, makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeNummernAn, makePgStore, neueHermesDatenbank, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_eingang_a";
 const FREMD = "t_eingang_fremd";
@@ -72,7 +72,7 @@ async function mandantAnlegen(db, id) {
 }
 
 async function aufbau() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(db);
   await mandantAnlegen(db, MANDANT);
   return db;
@@ -161,7 +161,7 @@ test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an", asyn
   assert.equal((await b.exportTenantDataGelesen(MANDANT)).calls.some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
 });
 test("28a: ist der Mandant erst nach dem Start von B entstanden, nimmt B den Anruf auf seine Nummer an", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const b = await instanz(db);
   await mandantAnlegen(db, MANDANT);
   await nummerKaufenAufA(db);
@@ -293,7 +293,7 @@ test("28a: steht die Nummer in der Datenbank nicht mehr auf aktiv, wird sie auf 
 });
 
 async function abfragenFuerSucheBei(mandantenzahl) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(db);
   for (let nr = 0; nr < mandantenzahl; nr += 1) {
     const mandant = `t_zaehl_${String(nr).padStart(2, "0")}`;

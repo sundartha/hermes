@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_fsql_kunde";
 const FREMD = "t_fsql_fremd";
@@ -52,7 +52,7 @@ const ZEITMARKEN = [
 ];
 
 test("FELDER-1: Versandmarken und Abrechnungsmarke stehen nach dem Warten in der Datenbank und bleiben beim zweiten Aufruf beim ersten Wert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   for (const [name, feld, spalte] of ZEITMARKEN) {
@@ -67,7 +67,7 @@ test("FELDER-1: Versandmarken und Abrechnungsmarke stehen nach dem Warten in der
 });
 
 test("FELDER-2: markInboxEntry schreibt nur fuer einen Anruf, der in den Posteingang gehoert, einmal", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   assert.equal(await a.markInboxEntry(call.id, false), null);
@@ -78,7 +78,7 @@ test("FELDER-2: markInboxEntry schreibt nur fuer einen Anruf, der in den Postein
 });
 
 test("FELDER-3: recordWebhookAnchors haengt neue Anker an, ohne Doppelte, und die Datenbank hat sie", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.recordWebhookAnchors(call.id, ["anker-1"]);
@@ -88,7 +88,7 @@ test("FELDER-3: recordWebhookAnchors haengt neue Anker an, ohne Doppelte, und di
 });
 
 test("FELDER-6: recordElDetectorCounts steht in der Datenbank, und weder ein zweites noch ein anderes Schreiben aendert den ersten Wert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.recordElDetectorCounts(call.id, { elTags: 2, elB1: 1 });
@@ -102,7 +102,7 @@ test("FELDER-6: recordElDetectorCounts steht in der Datenbank, und weder ein zwe
 });
 
 test("FELDER-7: eine zweite Instanz sieht die Felder sofort, und Mandant Fremd sieht die Zeile nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -113,7 +113,7 @@ test("FELDER-7: eine zweite Instanz sieht die Felder sofort, und Mandant Fremd s
 });
 
 test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
@@ -134,7 +134,7 @@ test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", a
 });
 
 test("FELDER-9: ein unbekannter Anruf liefert wie bisher nichts und schreibt nichts", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   assert.equal(await a.markBilled("call_unbekannt"), null);
   assert.equal(await a.recordWebhookAnchors("call_unbekannt", ["x"]), null);
@@ -142,7 +142,7 @@ test("FELDER-9: ein unbekannter Anruf liefert wie bisher nichts und schreibt nic
 });
 
 test("FELDER-10: eine Instanz mit altem Stand ueberschreibt eine Marke einer anderen Instanz nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);

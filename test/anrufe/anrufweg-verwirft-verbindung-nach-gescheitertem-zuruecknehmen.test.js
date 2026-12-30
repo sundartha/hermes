@@ -4,7 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { config } from "../../src/config.ts";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { leerePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
@@ -65,7 +65,7 @@ const db = await neueHermesDatenbank();
 await leerePreisliste((text, werte) => db.query(text, werte));
 const datenbank = mitAbrissBeimZuruecknehmen(db);
 const verworfen = [];
-poolAufPglite(datenbank);
+poolAufTestdatenbank(datenbank);
 merkeVerworfene(verworfen);
 const speicher = await oeffneSpeicherAn(await import("../../src/store/eingang.js"));
 await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), { callId: ANRUF, tenantId: KUNDE });

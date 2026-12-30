@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_klingelt_weiter";
@@ -58,8 +58,8 @@ test("Ist die Frist in der Datenbank nicht lesbar, beendet der Fristenlauf weder
     maxDurationS: EIGENE_HOECHSTDAUER_S,
   });
 
-  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(abgelaufen.id))?.billedAt);
-  const stand = await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+  await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => (await store.leseCallUngebunden(abgelaufen.id))?.billedAt);
+  const stand = await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
     const call = await store.leseCallUngebunden(haengt.id);
     return call?.billedAt ? call : null;
   });

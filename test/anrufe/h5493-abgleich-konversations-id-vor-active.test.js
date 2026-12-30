@@ -7,7 +7,7 @@ import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/sto
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_h5493_kunde";
 const ZIEL = "+4915112340093";
@@ -68,7 +68,7 @@ function beobachteteDatenbank(db, { bremsSchritte, ablehnen }) {
 }
 
 async function neuerAufbau({ bremsSchritte = BREMS_SCHRITTE, ablehnen = false } = {}) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await makePgStore(unbeobachtet(db)).init();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);

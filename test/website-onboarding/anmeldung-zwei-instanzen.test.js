@@ -11,7 +11,7 @@ import { neben, nummerVorDemCommitAnhalten } from "../gemeinsam/offene-transakti
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const SUB = "sub-anmeldung";
@@ -37,7 +37,7 @@ function nacheinander() {
   };
 }
 
-function pgliteRunner(db) {
+function testdatenbankRunner(db) {
   const allein = nacheinander();
   return { withClient: (arbeit) => allein(() => arbeit(db)) };
 }
@@ -148,8 +148,8 @@ function zugang(t, runner) {
 }
 
 async function datenbank(t) {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const runner = pgliteRunner(db);
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const runner = testdatenbankRunner(db);
   await makePgStoreMitSperre(runner).init();
   return { ...zugang(t, runner), ausfuehren: (sql) => runner.withClient((client) => client.exec(sql)) };
 }
