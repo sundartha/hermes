@@ -492,7 +492,7 @@ export {
 } from "./state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
-export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { bisZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
