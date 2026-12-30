@@ -8,7 +8,6 @@ import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mj
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 
 const ZEITGRENZE_MS = 120_000;
@@ -21,11 +20,6 @@ const HEIL_SMS = /geheilt/;
 const HEILUNG_FERTIG = "[bootstrap-heal] Leerer Store aus den Deploy-Parametern geheilt";
 const FREMDER_MANDANT = "tenant_start_sperre_fremd";
 const HEILUNG_UEBERSPRUNGEN = "[bootstrap-heal] uebersprungen: andere Instanz";
-const SWEEP_UEBERSPRUNGEN = "[el-trunk] sweep uebersprungen grund=andere_instanz";
-const ZWEI_SCHLUESSEL_FORM = 2;
-const AGENT_ID = "agent_start_sperre";
-const SIP_USER = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER;
-const NUMMERNLISTE = "GET /v1/convai/phone-numbers";
 const ALARM_ZIEL = "+15005550009";
 const DIDS = Object.freeze([
   { id: "num_start_a", e164: "+15005550101", registrierung: "phnum_start_a" },
@@ -132,33 +126,6 @@ function heilMeldungen(vorfaelle) {
   return vorfaelle.meldungen.filter((meldung) => HEIL_SMS.test(meldung.text)).length;
 }
 
-async function starteElAttrappe(t, { halten = false } = {}) {
-  const abfragen = [];
-  const gehalten = [];
-  let offen = !halten;
-  const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
-    const abfrage = `${req.method} ${req.url}`;
-    abfragen.push(abfrage);
-    vermerke(abfrage);
-    const antwort = DIDS.map(({ registrierung, e164 }) => ({
-      phone_number_id: registrierung,
-      phone_number: e164,
-      assigned_agent: { agent_id: AGENT_ID },
-      inbound_trunk: { has_auth_credentials: true, username: SIP_USER, allowed_numbers: [e164] },
-      outbound_trunk: {},
-    }));
-    const antworten = () => res.writeHead(HTTP_OK, { "content-type": "application/json" }).end(JSON.stringify(antwort));
-    if (offen) antworten();
-    else gehalten.push(antworten);
-  });
-  t.after(() => attrappe.close());
-  const freigeben = () => {
-    offen = true;
-    gehalten.splice(0).forEach((antworten) => antworten());
-  };
-  return { ...attrappe, abfragen, freigeben };
-}
-
 async function nummernEinfuegen(verbindung, mandant) {
   await verbindung.query("BEGIN");
   await verbindung.query(`SELECT set_config('app.current_tenant', $1, true)`, [mandant]);
@@ -197,17 +164,6 @@ function bisAmGleichstand(t, { leser, sperren, instanz }) {
 
 function heilUmgebung(sms, vorfaelle) {
   return { TELNYX_API_KEY: "test", TELNYX_API_BASE: sms.url, PLATFORM_ALERT_SMS_TO: ALARM_ZIEL, BETTERSTACK_ALERT_URL: vorfaelle.url };
-}
-
-function sweepUmgebung(el, mandant) {
-  return {
-    ELEVENLABS_INBOUND_ENABLED: "true",
-    ELEVENLABS_INBOUND_TENANT_IDS: mandant,
-    ...EL_INBOUND_ACCESS_BOOT_ENV,
-    ELEVENLABS_API_KEY: "test",
-    ELEVENLABS_API_BASE: el.url,
-    ELEVENLABS_AGENT_ID: AGENT_ID,
-  };
 }
 
 test(
@@ -291,53 +247,5 @@ test(
       assert.ok(!b.ausgabe().includes(HEILUNG_FERTIG), `B heilt nicht${belege}`);
       assert.equal(await zaehle(db, "number"), DIDS.length, `nur die Nummern des anderen Mandanten${belege}`);
       assert.equal(heilMeldungen(vorfaelle), 0, `keine Alarm-Meldung${belege}`);
-    }),
-);
-
-test(
-  "Start-Sweep: B startet, waehrend der Sweep von A laeuft, und fragt die Nummernliste kein zweites Mal ab",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitRollenDatenbank(t, async (db) => {
-      const el = await starteElAttrappe(t, { halten: true });
-      const mandant = await schemaVorbereiten(db, nummernEinfuegen);
-      const umgebung = sweepUmgebung(el, mandant);
-      const instanzen = starteHermesNebenher(t, db.adresse, [umgebung, umgebung]);
-      await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN) >= EINMAL);
-      el.freigeben();
-      assert.deepEqual(
-        await Promise.all(instanzen.map((instanz) => instanz.bereit)),
-        [true, true],
-        `beide Instanzen laufen:\n${instanzen.map((instanz) => instanz.ausgabe()).join("\n---\n")}`,
-      );
-      await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, "[el-trunk] sweep fertig") >= EINMAL);
-      assert.deepEqual(el.abfragen, [NUMMERNLISTE], "eine einzige Abfrage fuer alle aktiven Nummern");
-      assert.equal(zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN), EINMAL, "die andere Instanz meldet das Ueberspringen");
-    }),
-);
-
-test(
-  "Startsperre: Zwei-Schluessel-Form, ein gehaltener Ein-Schluessel-Lock laesst den Sweep nicht ausfallen",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitRollenDatenbank(t, async (db) => {
-      const el = await starteElAttrappe(t, { halten: true });
-      const mandant = await schemaVorbereiten(db, nummernEinfuegen);
-      const halter = await db.verbinden();
-      for (const wert of ["anmeldung@example.test", mandant, "2"]) {
-        await halter.query("SELECT pg_advisory_lock(hashtext($1))", [wert]);
-      }
-      const [instanz] = starteHermesNebenher(t, db.adresse, [sweepUmgebung(el, mandant)]);
-      assert.equal(await instanz.bereit, true, instanz.ausgabe());
-      await nebenherBis(t, { instanzen: [instanz], quellen: [el.ereignisse] }, () => el.abfragen.length > 0);
-      const { rows } = await halter.query(
-        `SELECT 1 FROM pg_locks
-          WHERE locktype = 'advisory' AND objsubid = ${ZWEI_SCHLUESSEL_FORM} AND granted
-            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
-      );
-      assert.equal(rows.length, EINMAL, "der Sweep haelt genau eine Sperre in der Zwei-Schluessel-Form");
-      el.freigeben();
-      await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes("[el-trunk] sweep fertig"));
-      assert.deepEqual(el.abfragen, [NUMMERNLISTE], "eine einzige Abfrage fuer alle aktiven Nummern");
     }),
 );

@@ -162,7 +162,7 @@ function anbieterFehler(status) {
 
 function lauf({ store, elRead, config: sweepKonfig = sweepConfig(), logger = fakeLogger() }) {
   const sweep = beleg.makeTrunkSweep({ store, config: sweepKonfig, elRead, logger, jetzt: () => new Date(T0_ISO) });
-  return { logger, laeuft: sweep.runBootSweep() };
+  return { logger, laeuft: sweep.pruefeNummern() };
 }
 
 test("IEX-A8-1: Fingerabdruck ist deterministisch, 16 Hex von sha256(sipUser), leer/kein String -> null", () => {
@@ -513,12 +513,12 @@ function wirftGeheim() {
   throw new Error(GEHEIMER_FEHLERTEXT);
 }
 
-test('IEX-A8-14: scheitert das Lesen der aktiven Nummern -> runBootSweep resolved, genau "sweep fehler", kein Fehlertext, kein Abruf', async () => {
+test("IEX-A8-14: scheitert das Lesen der aktiven Nummern -> der Lauf gilt als gescheitert, kein Fehlertext im Protokoll, kein Abruf", async () => {
   const store = fakeStore([nummer({ index: 1 })], { aktiveNummern: async () => wirftGeheim() });
   const elRead = fakeElRead({ phnum_a8_1: () => passendeRegistrierung(didFuer(1)) });
   const { logger, laeuft } = lauf({ store, elRead });
-  await assert.doesNotReject(laeuft);
-  assert.deepEqual(logger.zeilen, [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
+  await assert.rejects(laeuft);
+  assert.deepEqual(logger.zeilen, []);
   assert.deepEqual(elRead.abrufe, []);
 });
 
@@ -562,7 +562,7 @@ async function startFakeEl(body) {
   };
 }
 
-test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und Beleg danach", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEX-A8-19: Spawn E2E - Dienst antwortet, waehrend der stuendliche Lauf auf den GET wartet, Ergebniszeile und Beleg danach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sipUser = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER;
   const fakeEl = await startFakeEl([
     {
@@ -587,12 +587,15 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
       },
       seed,
     });
+    const nummernpruefung = srv.hintergrund.starte("nummern-elevenlabs");
+    nummernpruefung.catch(() => {});
     await srv.warteBis(t, () => fakeEl.empfangen.anzahl > 0, [fakeEl.ereignisse]);
     const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(health.status, HTTP_OK, "Dienst antwortet, waehrend der Anbieter-GET haengt");
     assert.equal(srv.stdout.includes("sweep fertig"), false);
 
     fakeEl.freigeben();
+    await nummernpruefung;
     await srv.warteBis(t, () =>
       /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/.test(srv.stdout),
     );
@@ -601,7 +604,6 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
       const { rows: [gespeichert] } = await srv.sql("SELECT el_inbound_trunk_zugang_fp FROM number WHERE id = $1", ["num_telnyx"]);
       return gespeichert.el_inbound_trunk_zugang_fp;
     };
-    await srv.warteBis(t, async () => (await belegGespeichert()) === fp);
     assert.equal(await belegGespeichert(), fp);
     assert.equal(srv.stdout.includes(sipUser), false);
     assert.equal(srv.stdout.includes(fp), false);
@@ -635,11 +637,10 @@ for (const [label, methode, beleg_, antwort] of SCHREIB_FAELLE) {
     assert.equal(geschrieben, true);
   });
 
-  test(`IEX-A8-20: ${label} - scheitert das Schreiben des Speichers, meldet der Sweep genau "sweep fehler"`, async () => {
+  test(`IEX-A8-20: ${label} - scheitert das Schreiben des Speichers, gilt der Lauf als gescheitert, und der Fehlertext steht nicht im Protokoll`, async () => {
     const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: async () => wirftGeheim() });
     const { logger, laeuft } = lauf({ store, elRead: fakeElRead({ phnum_a8_1: antwort }) });
-    await assert.doesNotReject(laeuft);
-    assert.deepEqual(logger.zeilen.slice(-1), [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
+    await assert.rejects(laeuft);
     assert.equal(logger.text().includes(GEHEIMER_FEHLERTEXT), false);
   });
 }
@@ -659,10 +660,8 @@ test("IEX-A8-20: scheitert ein Schreiben, waehrend ein anderer Abruf noch laeuft
       return passendeRegistrierung(didFuer(ZWEITE_NUMMER));
     },
   }, { listeOhneAngaben: true });
-  const { logger, laeuft } = lauf({ store, elRead });
-  await laeuft;
+  await assert.rejects(lauf({ store, elRead }).laeuft);
   assert.deepEqual(geschrieben, [{ tenantId: "tenant_a8", numberId: "num_a8_2" }]);
-  assert.deepEqual(logger.zeilen.slice(-1), [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
 });
 
 const SWEEP_KUNDE = "tenant_a8";

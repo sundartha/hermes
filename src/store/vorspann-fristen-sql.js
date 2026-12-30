@@ -30,7 +30,7 @@ export function macheVorspannFristenSql({ runner, schreiber = runner }) {
     faellige: async ({ limitJeMandant, leaseMs }) => {
       try {
         const jetzt = angehalteneZeit();
-        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: ARTEN, limitJeMandant, leaseMs, jetzt }));
+        const gefunden = await holeFaellige(runner, { arten: ARTEN, limitJeMandant, leaseMs, jetzt });
         return gefunden.map(({ art, ...treffer }) => ({ ...treffer, frist: art }));
       } catch (fehler) {
         console.error(FEHLER, fehler.message);

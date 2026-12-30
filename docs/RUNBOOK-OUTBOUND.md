@@ -26,18 +26,18 @@ Absender = eigene Nummer des Mandanten, sonst Abbruch.
 Damit ElevenLabs über eine Nummer selbst wählen kann, braucht sie dort die Zugangsdaten unserer
 Telnyx-Verbindung (`outbound_trunk_config`, Quelle: `ausgangsTrunkKoerper` in
 `src/nummern/ausgangs-trunk.ts`). Hermes schickt sie beim Anlegen einer Nummer mit. Bestehenden aktiven
-Nummern ohne passenden Ausgang trägt der Abgleich beim Serverstart sie nach, sofern `PROVISIONING_ENABLED`
+Nummern ohne passenden Ausgang trägt der stündliche Abgleich (zur vollen Stunde) sie nach, sofern `PROVISIONING_ENABLED`
 an ist; der eingehende Teil bleibt dabei unverändert. Die Zugangsdaten kommen aus
 `TELNYX_SIP_TRUNK_USERNAME` und `TELNYX_SIP_TRUNK_PASSWORD`, die nur im Render-Dashboard stehen.
 
 Fehlt einer der beiden Werte, startet der Server trotzdem, legt Nummern ohne Ausgang an und nennt die
 fehlende Variable: `[boot] Konfig-Warnung: <NAME> ist leer - Nummern bleiben bei ElevenLabs ohne Ausgang.`
-Vorhandene Ausgänge bleiben unverändert. Sind beide Werte eingetragen, rüstet der nächste Start nach.
+Vorhandene Ausgänge bleiben unverändert. Sind beide Werte eingetragen, rüstet der nächste stündliche Lauf nach.
 
 **Wie vielen Nummern fehlt er?** Die Zeile `[el-trunk] sweep fertig …` nennt `ohne_ausgang=<Zahl>`: aktive
 Nummern, die nach dem Abgleich keinen passenden Ausgang haben, auch solche ohne Registrierung. Scheitert das
-Schreiben, steht dort `[el-trunk] schreiben_fehlgeschlagen nummer_id=… status=…`; der nächste Start versucht es
-erneut.
+Schreiben, steht dort `[el-trunk] schreiben_fehlgeschlagen nummer_id=… status=…`; der nächste stündliche Lauf
+versucht es erneut.
 
 **Zugangsdaten wechseln:** Ein geändertes Passwort bei gleichem Benutzer erkennt der Abgleich nicht, weil
 ElevenLabs das Passwort nicht zeigt. Ein geänderter Benutzer wird erkannt, wenn ElevenLabs ihn zeigt.
@@ -76,8 +76,10 @@ vorhandenen Build mit den neuen Werten aus, es kommt kein neuer Code live. „Re
    `https://hermes-staging-erpv.onrender.com/voice/vorspann`) und „Enable Call Cost“ einschalten.
 2. **Render, am Hermes-Dienst:** `TELNYX_SIP_TRUNK_CONNECTION_ID` mit der Kennung dieser Verbindung eintragen. Prüfen,
    dass auch `TELNYX_SIP_TRUNK_USERNAME` und `TELNYX_SIP_TRUNK_PASSWORD` stehen.
-3. **Mit „Save and deploy“ ausliefern** und warten, bis kein Server ohne die Kennung mehr läuft. Im Protokoll muss
-   `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen, denn Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
+3. **Mit „Save and deploy“ ausliefern** und warten, bis kein Server ohne die Kennung mehr läuft. Dann die nächste
+   volle Stunde abwarten: Der erste Abgleich nach dem Ende des letzten alten Servers muss im Protokoll bei
+   `[el-trunk] sweep fertig` den Wert `ohne_ausgang=0` nennen. Eine frühere Zeile zählt nicht, sie kann von einem alten
+   Server ohne die neuen Zugangsdaten stammen. Nummern ohne Ausgang können auf dem neuen Weg nicht anrufen.
 4. **Nur Staging, für den Lasttest:** bei `hermes-ersatz` dieselbe `TELNYX_SIP_TRUNK_CONNECTION_ID` eintragen und
    mit „Save and deploy“ ausliefern.
 5. **Erst jetzt** umstellen. In der Produktion steht der Wert schon in `render.yaml`: den Blueprint freigeben und

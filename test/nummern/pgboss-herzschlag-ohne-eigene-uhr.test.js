@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pgliteUmgebung } from "../gemeinsam/pgboss-umgebung.js";
+import { pgBossUmgebungAufTestdatenbank } from "../gemeinsam/pgboss-umgebung.js";
 
 const INTERVALL_MS = 15 * 60_000;
 const RESERVE_MS = 15 * 60_000;
@@ -11,7 +11,7 @@ const ZEITPLAN = "aufbewahrung";
 
 test("pgboss-herzschlag-ohne-eigene-uhr: ohne eigene Uhr ist ein Zeitplan ohne fertigen Lauf genau nach Intervall plus 15 min Reserve noch puenktlich und eine Minute spaeter ueberfaellig", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: BEGINN_MS });
-  const { queue } = await pgliteUmgebung(t);
+  const { queue } = await pgBossUmgebungAufTestdatenbank(t);
   await queue.plane(ZEITPLAN, INTERVALL_MS, () => new Promise(() => {}));
 
   assert.deepEqual(await queue.ueberfaellige(), [], "direkt nach dem Planen ist nichts ueberfaellig");

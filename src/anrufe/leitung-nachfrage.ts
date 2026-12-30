@@ -34,7 +34,7 @@ interface Nachfrage {
 interface Abhaengigkeiten {
   store: {
     faelligeNachfragen: (anfrage: { limit: number }) => Promise<Nachfrage[]>;
-    vermerkeLeitungLebt: (vermerk: { callId: string; lebteUm: string }) => Promise<void>;
+    vermerkeLeitungLebt: (vermerk: { callId: string; tenantId: string; lebteUm: string }) => Promise<void>;
     leseCallUngebunden: (callId: string) => Promise<Anruf | null>;
   };
   voiceControl: (provider: string | undefined) => {
@@ -92,7 +92,7 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     if (!gefragt) return;
     const gefragtUm = jetztDatum().toISOString();
     const ergebnis = await frageStand(gefragt);
-    if (ergebnis.stand === "lebt") await store.vermerkeLeitungLebt({ callId, lebteUm: gefragtUm });
+    if (ergebnis.stand === "lebt") await store.vermerkeLeitungLebt({ callId, tenantId: gefragt.call.tenantId, lebteUm: gefragtUm });
     else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, () => beende(gefragt, ergebnis.endeUm, ergebnis.status));
     else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, () => beendeUndLegeDanachAuf(gefragt, ergebnis.status));
   }

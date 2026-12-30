@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import {
-  SWEEP_FEHLER,
   SWEEP_FINGERABDRUCK,
   abweichendeLeitung,
   passendeLeitung,
@@ -65,12 +64,12 @@ const belegInDatenbank = (tenantId) =>
 test("K13: der gesetzte Trunk-Beleg steht in der Datenbank", async () => {
   const nummer = await mandantMitNummer();
 
-  const zeilen = await sweepeUndWarte([nummer], passendeLeitung);
+  const { gescheitert } = await sweepeUndWarte([nummer], passendeLeitung);
 
   const zeile = await belegInDatenbank(nummer.tenantId);
   assert.equal(zeile.el_inbound_trunk_zugang_fp, SWEEP_FINGERABDRUCK);
   assert.equal(new Date(zeile.el_inbound_trunk_belegt_at).toISOString(), GEPRUEFT_AM);
-  assert.equal(zeilen.includes(SWEEP_FEHLER), false);
+  assert.equal(gescheitert, false);
 });
 
 test("K13: der geleerte Trunk-Beleg ist in der Datenbank geleert", async () => {
@@ -82,7 +81,7 @@ test("K13: der geleerte Trunk-Beleg ist in der Datenbank geleert", async () => {
   assert.deepEqual(await belegInDatenbank(nummer.tenantId), { el_inbound_trunk_belegt_at: null, el_inbound_trunk_zugang_fp: null });
 });
 
-test("K13: scheitert das Schreiben eines Belegs, meldet der Sweep einen Fehler ohne dessen Text, und die uebrigen Nummern bekommen ihren Beleg", async () => {
+test("K13: scheitert das Schreiben eines Belegs, gilt der Lauf als gescheitert, der Fehlertext steht nicht im Protokoll, und die uebrigen Nummern bekommen ihren Beleg", async () => {
   const gesperrt = await mandantMitNummer();
   const andere = await mandantMitNummer();
   await laufendesHermes().db.exec(`
@@ -92,21 +91,21 @@ test("K13: scheitert das Schreiben eines Belegs, meldet der Sweep einen Fehler o
       FOR EACH ROW WHEN (NEW.tenant_id = '${gesperrt.tenantId}' AND NEW.el_inbound_trunk_belegt_at IS NOT NULL)
       EXECUTE FUNCTION test_trunk_gesperrt();`);
 
-  const zeilen = await sweepe([gesperrt, andere], passendeLeitung);
+  const { zeilen, gescheitert } = await sweepe([gesperrt, andere], passendeLeitung);
   await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   await laufendesHermes().db.exec("DROP TRIGGER test_trunk_gesperrt ON number;");
 
   assert.equal((await belegInDatenbank(andere.tenantId)).el_inbound_trunk_zugang_fp, SWEEP_FINGERABDRUCK);
   assert.equal((await belegInDatenbank(gesperrt.tenantId)).el_inbound_trunk_belegt_at, null);
-  assert.equal(zeilen.at(-1), SWEEP_FEHLER);
+  assert.equal(gescheitert, true);
   assert.equal(zeilen.join("\n").includes(SCHREIBFEHLER), false);
 });
 
 test("K13: ein unveraenderter Beleg behaelt seinen ersten Zeitpunkt", async () => {
   const nummer = await mandantMitNummer({ belegt: true });
 
-  const zeilen = await sweepe([nummer], passendeLeitung);
+  const { gescheitert } = await sweepe([nummer], passendeLeitung);
 
   assert.equal(new Date((await belegInDatenbank(nummer.tenantId)).el_inbound_trunk_belegt_at).toISOString(), ANGELEGT_AM);
-  assert.equal(zeilen.includes(SWEEP_FEHLER), false);
+  assert.equal(gescheitert, false);
 });
