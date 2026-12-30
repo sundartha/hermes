@@ -114,17 +114,25 @@ test("Stripe kennt die Kasse des Besuchers nicht: 409 checkout_expired statt ein
   assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse: "cs_unbekannt" })), ABGELAUFEN);
 });
 
-for (const { fall, stoerung } of [
-  { fall: "lehnt die Zustimmung mit 400 ab", stoerung: ABGELEHNT },
-  { fall: "scheitert beim Festhalten der Zustimmung mit 500", stoerung: FEHLER_VON_STRIPE },
-]) {
-  test(`Die Kasse des Besuchers ist offen, und Stripe ${fall}: 502 statt einer Freigabe ohne Zustimmung, der nächste Knopfdruck gelingt`, async () => {
-    const browser = neuerBrowser();
-    const { koerper } = await browser.oeffneKasse();
-    await nachbau.bestelle({ ...schreiben(koerper.kasse), ...stoerung });
+test("Die Kasse des Besuchers ist offen, und Stripe lehnt die Zustimmung mit 400 ab: 502 statt einer Freigabe ohne Zustimmung, der nächste Knopfdruck gelingt", async () => {
+  const browser = neuerBrowser();
+  const { koerper } = await browser.oeffneKasse();
+  await lehntSchreibenAb(koerper.kasse);
 
-    assert.deepEqual(kurz(await browser.drueckeKnopf()), STRIPE_GESTOERT);
-    assert.equal(await zugestimmt(koerper.kasse), false, "an der Kasse steht keine Zustimmung");
-    assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
-  });
-}
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), STRIPE_GESTOERT);
+  assert.equal(await zugestimmt(koerper.kasse), false, "an der Kasse steht keine Zustimmung");
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
+});
+
+test("Stripe ist gestört und beantwortet das Festhalten der Zustimmung mit 500: 502 statt einer Freigabe ohne Zustimmung, Hermes fragt Stripe nicht noch einmal, und der nächste Knopfdruck gelingt", async () => {
+  const browser = neuerBrowser();
+  const { koerper } = await browser.oeffneKasse();
+  await nachbau.bestelle({ ...schreiben(koerper.kasse), ...FEHLER_VON_STRIPE });
+  const bisher = (await aufrufeBeiStripe()).length;
+
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), STRIPE_GESTOERT);
+
+  assert.deepEqual((await aufrufeBeiStripe()).slice(bisher), [`POST /v1/checkout/sessions/${koerper.kasse}`], "Aufrufe bei Stripe für diesen Knopfdruck");
+  assert.equal(await zugestimmt(koerper.kasse), false, "an der Kasse steht keine Zustimmung");
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
+});

@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { postenZu, STARTER } from "../gemeinsam/stripe-bestand.js";
-import { FEHLER_VON_STRIPE } from "./bezahlseite-ablauf.js";
+import { FEHLER_VON_STRIPE, KASSEN_AUFLISTEN } from "./bezahlseite-ablauf.js";
 import { FEHLER_VON_WORKOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
 const alarmEingang = await starteBetterStackAttrappe();
@@ -90,6 +90,17 @@ test("Zu den bezahlten Kassen eines Käufers laufen zwei Abos: Hermes legt sich 
   assert.deepEqual(weitere, [], "genau ein Alarm");
   assert.match(text, /\babo_unklar\b/);
   assert.match(text, new RegExp(`\\babo=(${erste.subscription}|${zweite.subscription})\\b`));
+});
+
+test("Stripe nennt zum bezahlten Kauf kein Abo: Es entsteht kein Konto, und der Betreiber bekommt genau einen Alarm abo_unklar mit dem Stripe-Kunden und abo=unbekannt", async () => {
+  const { kasse } = await kauft("ohne_abo");
+  const kassenOhneAbo = { object: "list", data: [{ ...kasse, subscription: null }], has_more: false };
+  await nachbau.bestelle({ ...KASSEN_AUFLISTEN, status: 200, inhalt: JSON.stringify(kassenOhneAbo) });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  genauEinAlarm({ customer: kasse.customer, subscription: "abo=unbekannt" }, "abo_unklar");
+  assert.deepEqual(await kontenZu(mailadresseVon("ohne_abo")), []);
 });
 
 test("Erst ist WorkOS gestört, dann gehört die E-Mail jemand anderem: Für die neue Ursache kommt genau ein weiterer Alarm, als eigener Vorfall", async () => {

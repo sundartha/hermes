@@ -313,7 +313,7 @@ async function leseKaufSitzung(billing, sessionId) {
   try {
     return await billing.retrieveCheckoutSession(sessionId);
   } catch (fehler) {
-    if (fehler?.providerStatus === HTTP_NOT_FOUND) return null;
+    if (fehler.providerStatus === HTTP_NOT_FOUND) return null;
     throw fehler;
   }
 }
@@ -416,8 +416,8 @@ async function haltZustimmungFest(billing, sessionId, eintrag) {
   try {
     return await billing.setCheckoutSessionMetadata(sessionId, eintrag);
   } catch (fehler) {
-    if (fehler?.providerStatus === HTTP_NOT_FOUND) return null;
-    if (fehler?.providerStatus !== HTTP_BAD_REQUEST) throw fehler;
+    if (fehler.providerStatus === HTTP_NOT_FOUND) return null;
+    if (fehler.providerStatus !== HTTP_BAD_REQUEST) throw fehler;
     const kasse = await leseKaufSitzung(billing, sessionId);
     if (kasse?.status === "open") throw fehler;
     return kasse;
