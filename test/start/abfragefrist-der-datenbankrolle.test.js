@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { warteschlangeAnAdresse } from "../gemeinsam/pgboss-umgebung.js";
